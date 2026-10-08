@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
-import { syncAllOfficialNames } from './officialNames';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
@@ -15,7 +14,6 @@ import {
 	getNewsCount,
 	getNewsEnabled,
 	getNewsMode,
-	getOfficialNames,
 	setAboutOpenDefault,
 	setHideNativeNotice,
 	setLinkColumns,
@@ -23,12 +21,11 @@ import {
 	setNewsCount,
 	setNewsEnabled,
 	setNewsMode,
-	setOfficialNames,
 	type LinksScope,
 	type NewsMode,
 } from './prefs';
 import { resolveSteamId3 } from './steamUser';
-import { Btn, Switch, TextInput, UrlTemplateField } from './ui';
+import { Btn, LinkPreview, Switch, TextInput, UrlTemplateField } from './ui';
 
 /**
  * Settings panel (rebuilt 2026-10-06, refined 2026-10-07): four tabs, one
@@ -229,10 +226,7 @@ const GamesTab = () => {
 	};
 
 	const applyChange = () =>
-		refreshOverrideCache().then(() => {
-			syncAllOfficialNames();
-			refreshCurrentPage();
-		});
+		refreshOverrideCache().then(refreshCurrentPage);
 
 	const setAppid = (entry: ShortcutEntry, appid: number | null) => {
 		if (entry.appid === undefined) return;
@@ -345,6 +339,7 @@ const GamesTab = () => {
 type Preset = { name: string; url_template: string; enabled_by_default?: boolean; default?: boolean };
 
 const SAMPLE_GAME = 'Elden Ring';
+const SAMPLE_APPID = 1245620;
 
 const SCOPES: Array<{ data: LinksScope; label: string }> = [
 	{ data: 'all', label: 'All games' },
@@ -415,7 +410,7 @@ const LinkButtonsTab = () => {
 					</div>
 					<Btn
 						onClick={(e: React.MouseEvent) => {
-							const url = applyTemplate(p.url_template, 1245620, SAMPLE_GAME);
+							const url = applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME);
 							if (url) openInBrowser(e, url);
 						}}
 					>
@@ -426,7 +421,7 @@ const LinkButtonsTab = () => {
 						checked={p.enabled_by_default ?? false}
 						onChange={(checked) => backend.save_preset(p.name, p.url_template, checked).then(reload)}
 					/>
-					<Btn onClick={() => backend.delete_preset(p.name).then(reload)}>Remove</Btn>
+					{!p.default && <Btn onClick={() => backend.delete_preset(p.name).then(reload)}>Remove</Btn>}
 				</div>
 			))}
 
@@ -434,8 +429,7 @@ const LinkButtonsTab = () => {
 				Add a button
 			</SectionTitle>
 			<div style={{ padding: '4px 4px 8px' }}>
-				<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="https://howlongtobeat.com/?q={query}" />
-				<div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+				<div style={{ display: 'flex', gap: 10 }}>
 					<div style={{ flex: 1, minWidth: 0 }}>
 						<TextInput value={newName} placeholder="Button name, e.g. HowLongToBeat" onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
 					</div>
@@ -443,6 +437,10 @@ const LinkButtonsTab = () => {
 						Add
 					</Btn>
 				</div>
+				<div style={{ marginTop: 8 }}>
+					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="https://howlongtobeat.com/?q={query}" />
+				</div>
+				<LinkPreview template={newTemplate} gameName={SAMPLE_GAME} appid={SAMPLE_APPID} />
 			</div>
 			{message && <div style={{ ...smallMuted, padding: '0 4px' }}>{message}</div>}
 		</div>
@@ -602,7 +600,6 @@ const GeneralTab = () => {
 	const [openMethod, setOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod());
 	const [hideNotice, setHideNotice] = useState(getHideNativeNotice());
 	const [cols, setCols] = useState(getLinkColumns());
-	const [officialNames, setOfficialNamesState] = useState(getOfficialNames());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
 
 	return (
@@ -622,17 +619,6 @@ const GeneralTab = () => {
 			</SettingRow>
 
 			<SectionTitle>Game page</SectionTitle>
-			<SettingRow label="Show official Steam names" description="Non-Steam games matched to a Steam game show that game’s Steam name instead of the shortcut’s. Display only — your shortcuts are never changed. Can be turned off per game from the gear on its page.">
-				<Switch
-					label="Show official Steam names"
-					checked={officialNames}
-					onChange={(v) => {
-						setOfficialNames(v);
-						setOfficialNamesState(v);
-						syncAllOfficialNames();
-					}}
-				/>
-			</SettingRow>
 			<SettingRow label="Hide Steam’s “non-Steam game” notice" description="Replaces the box saying detailed information is unavailable with this plugin’s sections.">
 				<Switch
 					label="Hide Steam’s non-Steam notice"

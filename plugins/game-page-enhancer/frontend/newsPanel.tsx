@@ -67,7 +67,12 @@ function NewsRow({ item, first }: { item: NewsItem; first: boolean }) {
 					/>
 				)}
 				<div style={{ minWidth: 0, flex: 1 }}>
-					<span className={`${c.Text} gpe-news-title`} style={{ display: 'block', whiteSpace: 'normal', fontSize: 15, lineHeight: 1.3, textAlign: 'left' }}>
+					<span
+						className={c.Text}
+						// inline !important: the skin's `.Anchor .Link:hover .Text { font-weight: 400 !important }` beats any stylesheet rule of ours, but not an inline !important
+						ref={(el) => el?.style.setProperty('font-weight', '600', 'important')}
+						style={{ display: 'block', whiteSpace: 'normal', fontSize: 15, lineHeight: 1.3, textAlign: 'left' }}
+					>
 						{item.title}
 					</span>
 					<div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '5px 0 6px', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>

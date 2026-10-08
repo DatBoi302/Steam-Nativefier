@@ -31,10 +31,14 @@ needs exporting/importing by hand. The old plugin's `.star` file and data
 folder are left untouched on disk (not deleted by this session) in case
 anything needs to be checked against it.
 
+## Round 7 (2026-10-08)
+
+Native-style info button (toggles About) next to the favourite heart; reformatted Add-a-link (name+Add / URL / token chips / live preview); "All plugin settings" beside the cog; built-in links can't be removed; official-name swap removed; extra opt-in built-in links; dead GetAppList fallback removed.
+
 ## How a game gets matched (non-Steam -> Steam AppID)
 
 1. On the first visit to a non-Steam page with no match, the backend searches Steam's store (`storesearch`) for the shortcut's display name, scoring candidates by normalized-name similarity (edition suffixes stripped, roman numerals folded, punctuation ignored). >= 0.9 confidence is applied automatically.
-2. If that misses, it also tries names derived from the shortcut's exe / install-folder name, then an exact-match lookup in the full Steam app list (`GetAppList`, cached 14 days).
+2. If that misses, it also tries names derived from the shortcut's exe / install-folder name.
 3. Anything below the threshold is shown as candidates; the user can pick one, paste a store link / AppID, or search by another name. Failed guesses are remembered for 3 days.
 
 ## Round 6 (2026-10-08) -- pending live verification

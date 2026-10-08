@@ -1,4 +1,3 @@
-import { useAboutOpen, toggleAbout } from './aboutStore';
 import { getSectionClasses } from './dom';
 import { makeLinkHandlers, type LinkDescriptor } from './openLink';
 
@@ -18,13 +17,9 @@ import { makeLinkHandlers, type LinkDescriptor } from './openLink';
  * `.BasicUI .Anchor` its own grey-box look that hid the user's theme. The one
  * deliberate difference from native: `LinkInner`s are `position:absolute`
  * with JS-measured `left`/`top`; we lay out with flex and neutralize that.
- *
- * `aboutAppid`, when given, appends an "About" entry that expands/collapses
- * the About panel (aboutPanel.tsx) instead of navigating anywhere.
  */
-export function LinksRow({ links, aboutAppid }: { links: LinkDescriptor[]; aboutAppid?: number }) {
+export function LinksRow({ links }: { links: LinkDescriptor[] }) {
 	const c = getSectionClasses();
-	const aboutOpen = useAboutOpen(aboutAppid ?? -1);
 	// the HOST element carries `AppDetailsSection LinksSection Panel` + role=region (see libraryLinks.tsx), so this renders from the Container down
 	return (
 		<>
@@ -40,22 +35,6 @@ export function LinksRow({ links, aboutAppid }: { links: LinkDescriptor[]; about
 								</div>
 							</div>
 						))}
-						{aboutAppid !== undefined && (
-							<div className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
-								<div
-									className={`${c.Anchor} Panel`}
-									role="button"
-									aria-expanded={aboutOpen}
-									tabIndex={0}
-									onClick={() => toggleAbout(aboutAppid)}
-									onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleAbout(aboutAppid)}
-								>
-									<div className={c.Link}>
-										<span className={c.Text}>About {aboutOpen ? '▴' : '▾'}</span>
-									</div>
-								</div>
-							</div>
-						)}
 					</div>
 				</div>
 			</div>

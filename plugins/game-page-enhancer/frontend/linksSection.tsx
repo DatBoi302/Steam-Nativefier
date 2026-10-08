@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { getSectionClasses } from './dom';
-import { getMatchInfo, isShortcutApp } from './matchStore';
+import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
-import { syncOfficialName } from './officialNames';
 import { makeLinkHandlers } from './openLink';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
-import { getOfficialNameOptOuts, getOfficialNames, setOfficialNameOptOut } from './prefs';
-import { Btn, Collapse, GearIcon, Muted, Section, TextInput, UrlTemplateField } from './ui';
+import { Btn, Collapse, GearIcon, LinkPreview, Muted, Section, TextInput, UrlTemplateField } from './ui';
 
 /**
  * Right-column "Links" section: the non-Steam-native quick links (Nexus,
@@ -64,25 +62,10 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 	};
 
 	return (
-		<div style={{ paddingTop: 12 }}>
+		<div className="gpe-collapse-pad">
 			{shortcut && (
 				<>
 					<MatchEditor appid={appid} displayName={displayName} />
-					{getMatchInfo(appid) && getOfficialNames() && (
-						<div style={{ margin: '8px 0 0' }}>
-							<button
-								type="button"
-								className={`gpe-toggle ${getOfficialNameOptOuts().includes(appid) ? '' : 'on'}`}
-								onClick={() => {
-									setOfficialNameOptOut(appid, !getOfficialNameOptOuts().includes(appid));
-									syncOfficialName(appid);
-									onChange();
-								}}
-							>
-								Show the official Steam name
-							</button>
-						</div>
-					)}
 					<div className="gpe-divider" style={{ margin: '14px 0' }} />
 				</>
 			)}
@@ -101,20 +84,18 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Add a link</SubTitle>
-			<UrlTemplateField value={template} onChange={setTemplate} placeholder="https://example.com/?s={plus}" />
-			<div className="gpe-row" style={{ margin: '8px 0 0' }}>
+			<div className="gpe-row" style={{ margin: 0 }}>
 				<TextInput value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Button name" />
 				<Btn variant="primary" onClick={add}>
 					Add
 				</Btn>
 			</div>
+			<div style={{ marginTop: 8 }}>
+				<UrlTemplateField value={template} onChange={setTemplate} placeholder="https://example.com/?s={plus}" />
+			</div>
+			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
 			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 
-			<div className="gpe-row" style={{ margin: '12px 0 0', justifyContent: 'flex-end' }}>
-				<Btn variant="ghost" onClick={openPluginSettings}>
-					All plugin settings ›
-				</Btn>
-			</div>
 		</div>
 	);
 }
@@ -131,7 +112,11 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 			title="Links"
 			rightColumn
 			headerRight={
-				<button
+				<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+					<button type="button" className={`gpe-btn ghost gpe-fade ${managing ? 'on' : ''}`} tabIndex={managing ? 0 : -1} onClick={openPluginSettings}>
+						All plugin settings ›
+					</button>
+					<button
 					type="button"
 					className={`gpe-gear ${managing ? 'open' : ''}`}
 					title="Manage links & game match"
@@ -142,8 +127,9 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 						setManaging((m) => !m);
 					}}
 				>
-					<GearIcon />
-				</button>
+						<GearIcon />
+					</button>
+				</div>
 			}
 		>
 			{links.length === 0 ? (

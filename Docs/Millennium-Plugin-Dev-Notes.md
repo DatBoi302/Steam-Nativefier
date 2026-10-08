@@ -756,3 +756,21 @@ can paste any URL they like into the preset.
 - The ISteamNews `contents` field is already rendered text (no `[img]`/`{STEAM_CLAN_IMAGE}`) for many
   feeds, so news thumbnails mostly won't exist; the code only shows one when present.
 - How guessing works: see README "How a game gets matched".
+
+## Round 7 findings (2026-10-08, later)
+
+- **Native info button** (the circled "i" left of the favourite heart) exists only on real games; markup:
+  `div.MenuButton.Focusable[role=button] > div.DotDotDot > svg.SVGIcon_Button.SVGIcon_Information`, inside
+  `.AppButtonsContainer` (children: gear `.MenuButtonContainer`, info, `.FavoriteButton`). Injected as plain DOM before
+  the heart (`infoButton.ts`; same trick `steam-librarian` uses for its "+" button) and it toggles the About panel.
+- **A skin's `!important` hover rules beat our stylesheet `!important`** (Minimal Dark:
+  `.Anchor .Link:hover .Text { font-weight: 400 !important }`). Only an INLINE `!important`
+  (`el.style.setProperty('font-weight','600','important')`) wins.
+- **`ISteamApps/GetAppList/v2` (and v0002) now return 404** and `IStoreService/GetAppList` needs a key -> the
+  exact-match app-list fallback was removed from `appid_guess.lua` (it was re-attempting a 30s fetch on every
+  low-confidence guess).
+- Built-in presets can be switched off but never removed (backend `delete_preset` ignores `default` presets);
+  seed_version 3 adds HowLongToBeat / IsThereAnyDeal / SteamGridDB / ProtonDB (all OFF by default; URL patterns
+  are unverified guesses -- use the Test button).
+- The "official Steam name" display swap was REMOVED (confusing; user keeps their own names/artwork). The matched
+  name is still used, invisibly, to build link URLs. NEVER modify a user's artwork automatically.

@@ -18,7 +18,7 @@ import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
 import { getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
-import { syncOfficialName } from './officialNames';
+import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -89,6 +89,8 @@ function injectMatched(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	console.log('[GamePageEnhancer] injectMatched: page appid=' + appid + ' resolved=' + resolved);
 
+	mountInfoButton(doc, appid);
+
 	// Row first without waiting for store facts would flash in a DLC link late;
 	// the lookup is cached and fast, and on failure the row just omits DLC.
 	getAppInfo(resolved).then((info) => {
@@ -99,7 +101,7 @@ function injectMatched(appid: number, resolved: number) {
 			order: 0,
 			hostClass: `${getSectionClasses().AppDetailsSection} ${getSectionClasses().LinksSection} Panel`,
 			onHost: (host) => host.setAttribute('role', 'region'),
-			render: () => <LinksRow links={buildLinks(resolved, info)} aboutAppid={appid} />,
+			render: () => <LinksRow links={buildLinks(resolved, info)} />,
 		});
 		// directly under the play bar, above the links row -- same order as a native game's page
 		mountRowBeforeColumns({
@@ -173,9 +175,9 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, NEWS_MARKER);
 		removeHosts(doc, MATCH_MARKER);
 		removeHosts(doc, ABOUT_MARKER);
+		removeHosts(doc, INFO_MARKER);
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
-		syncOfficialName(appid);
 
 		markNonSteamPage(doc, appid, getHideNativeNotice());
 

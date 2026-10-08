@@ -142,6 +142,36 @@ end
 
 seed_new_builtins()
 
+--- Seed v3: extra built-ins, all OFF by default (switch them on in settings or
+--- per game). Added to an existing store only once, so deleting a user-added
+--- copy never resurrects them.
+local EXTRA_BUILTINS = {
+	{ name = "HowLongToBeat", url_template = "https://howlongtobeat.com/?q={query}" },
+	{ name = "IsThereAnyDeal", url_template = "https://isthereanydeal.com/search/?q={query}" },
+	{ name = "SteamGridDB", url_template = "https://www.steamgriddb.com/search/grids?term={query}" },
+	{ name = "ProtonDB", url_template = "https://www.protondb.com/app/{appid}" },
+}
+
+local function seed_extra_builtins()
+	if presets_store:get("seed_version", 1) >= 3 then
+		return
+	end
+	local presets = presets_store:get("presets", {})
+	local have = {}
+	for _, p in ipairs(presets) do
+		have[p.name] = true
+	end
+	for _, e in ipairs(EXTRA_BUILTINS) do
+		if not have[e.name] then
+			table.insert(presets, { name = e.name, url_template = e.url_template, enabled_by_default = false, default = true })
+		end
+	end
+	presets_store:set("presets", presets)
+	presets_store:set("seed_version", 3)
+end
+
+seed_extra_builtins()
+
 --- Read & parse the given user's shortcuts.vdf into a flat list of non-Steam entries.
 --- Returns a JSON STRING, not a raw table -- see get_override_map's comment for why
 --- (a raw Lua table with non-sequential/string keys came back as `null` in JS; a
@@ -213,9 +243,8 @@ local GUESS_FAILED_COOLDOWN_SECONDS = 3 * 24 * 60 * 60 -- 3 days
 --- full candidate list either way, so the settings UI can show/override
 --- lower-confidence matches instead of silently guessing wrong.
 ---
---- `http` is confirmed real (see appid_guess.lua) -- primary source is
---- Steam's store search, with a lazily-fetched GetAppList exact-match
---- fallback for delisted/region-blocked apps the search endpoint misses.
+--- `http` is confirmed real (see appid_guess.lua) -- source is Steam's store
+--- search (also tried with names derived from the shortcut's exe/folder).
 --- Look up one shortcut's entry (for its Exe / StartDir, extra matching
 --- signals) in the given user's shortcuts.vdf. Best-effort: nil on any failure.
 local function find_shortcut(steamid3, shortcut_appid)
@@ -401,7 +430,8 @@ function delete_preset(name)
 	local presets = presets_store:get("presets", {})
 	local kept = {}
 	for _, p in ipairs(presets) do
-		if p.name ~= name then
+		-- built-in presets can be switched off but never removed
+		if p.name ~= name or p.default then
 			table.insert(kept, p)
 		end
 	end

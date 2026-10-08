@@ -76,9 +76,7 @@ export function setLinkColumns(n: number) {
 
 export type LinksScope = 'all' | 'nonsteam' | 'steam';
 const KEY_LINKS_SCOPE = 'gpe-links-scope';
-const KEY_OFFICIAL_NAMES = 'gpe-official-names';
 const KEY_ABOUT_OPEN = 'gpe-about-open-default';
-const KEY_NO_OFFICIAL_NAME = 'gpe-no-official-name'; // per-game opt-outs, JSON number[]
 
 /** Which game pages get the right-column Links box (the extra links: Nexus, SteamDB, ...). */
 export function getLinksScope(): LinksScope {
@@ -90,35 +88,10 @@ export function setLinksScope(scope: LinksScope) {
 	write(KEY_LINKS_SCOPE, scope);
 }
 
-/** Show a matched non-Steam game's official Steam title in place of its shortcut name (default on; per-game opt-out from the page's gear). */
-export function getOfficialNames(): boolean {
-	return read(KEY_OFFICIAL_NAMES) !== 'false';
-}
-
-export function setOfficialNames(on: boolean) {
-	write(KEY_OFFICIAL_NAMES, String(on));
-}
-
 export function getAboutOpenDefault(): boolean {
 	return read(KEY_ABOUT_OPEN) === 'true';
 }
 
 export function setAboutOpenDefault(open: boolean) {
 	write(KEY_ABOUT_OPEN, String(open));
-}
-
-export function getOfficialNameOptOuts(): number[] {
-	try {
-		const parsed = JSON.parse(read(KEY_NO_OFFICIAL_NAME) ?? '[]');
-		return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : [];
-	} catch {
-		return [];
-	}
-}
-
-export function setOfficialNameOptOut(appid: number, optOut: boolean) {
-	const set = new Set(getOfficialNameOptOuts());
-	if (optOut) set.add(appid);
-	else set.delete(appid);
-	write(KEY_NO_OFFICIAL_NAME, JSON.stringify(Array.from(set)));
 }

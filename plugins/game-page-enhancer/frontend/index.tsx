@@ -2,7 +2,6 @@ import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLinkButtonsFeature } from './linkButtons';
 import { refreshOverrideCache } from './matchStore';
-import { syncAllOfficialNames } from './officialNames';
 import { refreshPresetCache } from './presetStore';
 import { renderNotePreview } from './notePreview';
 import { startPageWatcher } from './pageWatcher';
@@ -43,11 +42,7 @@ async function initializePlugin() {
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).
-	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
-		startPageWatcher();
-		// the app list may not be populated yet at plugin init; also re-synced per page visit
-		setTimeout(syncAllOfficialNames, 5000);
-	});
+	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(startPageWatcher);
 }
 
 export default definePlugin(() => {

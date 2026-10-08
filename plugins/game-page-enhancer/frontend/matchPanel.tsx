@@ -11,7 +11,6 @@ import {
 } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
-import { syncAllOfficialNames } from './officialNames';
 import { resolveSteamId3 } from './steamUser';
 import { Btn, Muted, Section, TextInput } from './ui';
 
@@ -33,10 +32,7 @@ import { Btn, Muted, Section, TextInput } from './ui';
 type GuessResult = { ok: boolean; results?: GuessCandidate[]; applied?: boolean; error?: string };
 
 const changed = () =>
-	refreshOverrideCache().then(() => {
-		syncAllOfficialNames();
-		refreshCurrentPage();
-	});
+	refreshOverrideCache().then(refreshCurrentPage);
 
 const capsule = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;
 
@@ -163,7 +159,7 @@ export function MatchEditor({ appid, displayName, initialCandidates }: { appid: 
 							{current.name ?? `AppID ${current.appid}`}
 						</div>
 						<Muted>
-							AppID {current.appid} · {current.source === 'manual' ? 'set by you' : 'matched automatically'}
+							AppID {current.appid} · {current.source === 'manual' ? 'set by you' : `matched automatically${current.confidence ? ` (${Math.round(current.confidence * 100)}%)` : ''}`}
 						</Muted>
 					</div>
 					<Btn onClick={() => backend.set_override(appid, null as unknown as number, '').then(changed)}>Remove</Btn>
@@ -200,7 +196,7 @@ export function MatchEditor({ appid, displayName, initialCandidates }: { appid: 
 				</div>
 			)}
 			<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
-				<Muted>Can’t find it? Search the store, open the game, copy its link, paste it above.</Muted>
+				<Muted>Can’t find it? Search the store, copy its link, paste above.</Muted>
 				<Btn {...storeSearch}>Steam store ↗</Btn>
 			</div>
 			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}

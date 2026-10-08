@@ -13,7 +13,6 @@
 
 local json       = require("json")
 local logger     = require("logger")
-local millennium = require("millennium")
 
 local M = {}
 
@@ -171,116 +170,6 @@ local function search_store(query)
 end
 
 -- --------------------------------------------------------------------------
--- Full applist fallback (GetAppList v2) -- catches delisted/region-blocked
--- apps the store search endpoint returns nothing for. This is a ~10-20MB
--- JSON response with every AppID Steam has ever issued, so it's fetched and
--- parsed lazily (only on an actual fallback need, never eagerly on plugin
--- load) and cached to disk so a restart doesn't re-fetch it every time.
--- --------------------------------------------------------------------------
-
-local APPLIST_MAX_AGE_SECONDS = 14 * 24 * 60 * 60 -- 14 days
-local applist_path = nil
-local applist_index = nil -- built lazily: { [simplify(name)] = appid }
-
-local function get_applist_path()
-	if applist_path then
-		return applist_path
-	end
-	applist_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/applist_cache.json"
-	return applist_path
-end
-
-local function read_cached_applist()
-	local f = io.open(get_applist_path(), "r")
-	if not f then
-		return nil
-	end
-	local contents = f:read("*a")
-	f:close()
-	if not contents or contents == "" then
-		return nil
-	end
-	local ok, decoded = pcall(json.decode, contents)
-	if not ok or type(decoded) ~= "table" or type(decoded.apps) ~= "table" then
-		return nil
-	end
-	if type(decoded.fetched_at) ~= "number" or (os.time() - decoded.fetched_at) > APPLIST_MAX_AGE_SECONDS then
-		return nil -- stale, force a re-fetch
-	end
-	return decoded.apps
-end
-
-local function write_cached_applist(apps)
-	local f, err = io.open(get_applist_path(), "w")
-	if not f then
-		logger:error("appid_guess: failed to open applist cache for write: " .. tostring(err))
-		return
-	end
-	f:write(json.encode({ fetched_at = os.time(), apps = apps }))
-	f:close()
-end
-
-local function fetch_applist()
-	local url = "https://api.steampowered.com/ISteamApps/GetAppList/v2/"
-	local call_ok, response = pcall(http.request, url, { method = "GET", timeout = 30 })
-	if not call_ok or not response or response.status ~= 200 then
-		logger:error("appid_guess: GetAppList fetch failed: " .. tostring(call_ok and response and response.status or response))
-		return nil
-	end
-	local decode_ok, decoded = pcall(json.decode, response.body)
-	if not decode_ok or not decoded or not decoded.applist or not decoded.applist.apps then
-		logger:error("appid_guess: GetAppList response didn't parse as expected")
-		return nil
-	end
-	-- flatten to the shape our cache file + index builder expect: [{appid, name}]
-	local apps = {}
-	for _, app in ipairs(decoded.applist.apps) do
-		if app.appid and app.name and app.name ~= "" then
-			table.insert(apps, { appid = app.appid, name = app.name })
-		end
-	end
-	logger:info("appid_guess: fetched GetAppList, " .. #apps .. " named apps")
-	return apps
-end
-
---- Lazily builds (fetching + caching to disk if needed) the
---- simplify(name) -> appid exact-match index. Returns nil if unavailable
---- (offline, request failed, etc) -- callers must treat that as "no
---- fallback available this time", not an error.
-local function ensure_applist_index()
-	if applist_index then
-		return applist_index
-	end
-	if not ok_http or not http then
-		return nil
-	end
-
-	local apps = read_cached_applist()
-	if not apps then
-		apps = fetch_applist()
-		if apps then
-			write_cached_applist(apps)
-		end
-	end
-	if not apps then
-		return nil
-	end
-
-	local index = {}
-	for _, app in ipairs(apps) do
-		local key = simplify(app.name)
-		-- first-seen wins -- GetAppList has many duplicate-named entries
-		-- (demos, soundtracks, dedicated servers); the lowest/earliest
-		-- appid for a given normalized name is usually the base game.
-		if key ~= "" and index[key] == nil then
-			index[key] = app.appid
-		end
-	end
-	applist_index = index
-	return applist_index
-end
-
--- --------------------------------------------------------------------------
 -- Public API
 -- --------------------------------------------------------------------------
 
@@ -376,31 +265,6 @@ function M.guess(name, exe, start_dir)
 	table.sort(results, function(a, b)
 		return a.confidence > b.confidence
 	end)
-
-	-- Store search is region-filtered and blind to delisted apps -- if it
-	-- came back empty or with nothing confident, also try an exact-match
-	-- lookup against the full GetAppList index before giving up. That index
-	-- is normalized-exact-match only (no fuzzy scoring), so it's only worth
-	-- consulting when the fast path didn't already find something solid.
-	if not results[1] or results[1].confidence < 0.9 then
-		local index = ensure_applist_index()
-		if index then
-			local key = simplify(query)
-			local appid = index[key]
-			if appid then
-				local already_listed = false
-				for _, r in ipairs(results) do
-					if r.appid == appid then
-						already_listed = true
-						break
-					end
-				end
-				if not already_listed then
-					table.insert(results, 1, { appid = appid, name = name, confidence = 0.95 })
-				end
-			end
-		end
-	end
 
 	table.sort(results, function(a, b)
 		return a.confidence > b.confidence

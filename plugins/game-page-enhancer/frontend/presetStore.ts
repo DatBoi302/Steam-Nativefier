@@ -71,13 +71,10 @@ export function applyTemplate(template: string, appid: number, displayName: stri
 
 export const TOKEN_PATTERN = /\{(query|plus|slug|compact|nexus|appid)\}/;
 
-/** Resolve whatever async lookups the enabled templates need (currently the Nexus domain), so the synchronous renderers can use them. Never rejects. */
-export function prepareLinks(appid: number, displayName: string): Promise<void> {
-	const state = gameStateCache[String(appid)];
-	const name = state?.slug_override || displayName;
+/** Looks up (and caches) a game's Nexus Mods domain so `{nexus}` can be filled in synchronously afterwards. Never rejects. */
+export function ensureNexus(name: string): Promise<void> {
 	const key = compactName(name);
-	const needsNexus = presetCache.some((p) => p.url_template.includes('{nexus}') && isPresetEnabledFor(appid, p));
-	if (!needsNexus || !key || nexusDomains.has(key)) return Promise.resolve();
+	if (!key || nexusDomains.has(key)) return Promise.resolve();
 	return backend
 		.resolve_nexus(name)
 		.then((r) => {
@@ -85,6 +82,18 @@ export function prepareLinks(appid: number, displayName: string): Promise<void> 
 			if (domain) nexusDomains.set(key, domain);
 		})
 		.catch((e: unknown) => console.warn('[GamePageEnhancer] resolve_nexus failed: ' + String(e)));
+}
+
+/** Resolve whatever async lookups the enabled templates need (currently the Nexus domain), so the synchronous renderers can use them. */
+export function prepareLinks(appid: number, displayName: string): Promise<void> {
+	const name = gameStateCache[String(appid)]?.slug_override || displayName;
+	const needsNexus = presetCache.some((p) => p.url_template.includes('{nexus}') && isPresetEnabledFor(appid, p));
+	return needsNexus ? ensureNexus(name) : Promise.resolve();
+}
+
+/** A template filled in for a sample/current game -- for live previews in the UI. */
+export function previewTemplate(template: string, appid: number, name: string): Promise<string | null> {
+	return (template.includes('{nexus}') ? ensureNexus(name) : Promise.resolve()).then(() => applyTemplate(template, appid, name));
 }
 
 export function isPresetEnabledFor(appid: number, p: Preset): boolean {

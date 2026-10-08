@@ -78,23 +78,12 @@ export const autoGuessOutcome = new Map<number, GuessOutcome>();
 /**
  * The best title to build link URLs from: a matched non-Steam game's official
  * Steam name (what sites like Nexus/PCGamingWiki actually list) beats the
- * user's own shortcut name. Trademark symbols stripped.
+ * user's own shortcut name. Used only for URLs -- nothing displayed is ever
+ * renamed. Trademark symbols stripped.
  */
 export function getLinkName(appid: number): string | undefined {
-	const matched = getMatchInfo(appid)?.name;
-	const name = matched || getOriginalName(appid);
+	const name = getMatchInfo(appid)?.name || getDisplayName(appid);
 	return name ? name.replace(/[™®©]/g, '').trim() : undefined;
-}
-
-/** The shortcut's own name, even if display_name has been swapped for the official title (see officialNames.ts). */
-const originalNames = new Map<number, string>();
-
-export function rememberOriginalName(appid: number, name: string) {
-	if (!originalNames.has(appid)) originalNames.set(appid, name);
-}
-
-export function getOriginalName(appid: number): string | undefined {
-	return originalNames.get(appid) ?? getDisplayName(appid);
 }
 
 /**

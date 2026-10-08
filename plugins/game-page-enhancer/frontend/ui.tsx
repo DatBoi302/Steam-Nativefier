@@ -1,5 +1,6 @@
-import { useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { getNativeHeaderClass, getSectionClasses } from './dom';
+import { previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /**
  * Small building blocks for what this plugin injects into the library page and
@@ -159,6 +160,30 @@ export function UrlTemplateField({ value, onChange, placeholder }: { value: stri
 					</span>
 				))}
 			</div>
+		</div>
+	);
+}
+
+/** Live preview of a URL template filled in for a sample/current game, so it can be compared against a real link. Hidden until the template has a token. */
+export function LinkPreview({ template, gameName, appid }: { template: string; gameName: string; appid: number }) {
+	const [url, setUrl] = useState<string | null>(null);
+	useEffect(() => {
+		if (!TOKEN_PATTERN.test(template)) {
+			setUrl(null);
+			return undefined;
+		}
+		let cancelled = false;
+		const timer = setTimeout(() => previewTemplate(template, appid, gameName).then((u) => !cancelled && setUrl(u)), 200);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	}, [template, gameName, appid]);
+	if (!url) return null;
+	return (
+		<div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.4 }}>
+			<span style={{ opacity: 0.6 }}>Preview for “{gameName}”: </span>
+			<code style={{ wordBreak: 'break-all', opacity: 0.9 }}>{url}</code>
 		</div>
 	);
 }
