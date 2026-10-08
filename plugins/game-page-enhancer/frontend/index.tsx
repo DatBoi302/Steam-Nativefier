@@ -1,0 +1,61 @@
+import { definePlugin } from 'millennium';
+import { startLibraryLinksFeature } from './libraryLinks';
+import { startLinkButtonsFeature } from './linkButtons';
+import { refreshOverrideCache } from './matchStore';
+import { syncAllOfficialNames } from './officialNames';
+import { refreshPresetCache } from './presetStore';
+import { renderNotePreview } from './notePreview';
+import { startPageWatcher } from './pageWatcher';
+import { SettingsContent } from './settings';
+
+/**
+ * Millennium's own loader REQUIRES `icon` (checked explicitly:
+ * `void 0!==a.title&&void 0!==a.icon&&void 0!==a.content`, confirmed by
+ * reading `non-steam-playtimes`'s compiled output) -- without it, it
+ * console.warns and silently never mounts the plugin's settings panel at
+ * all. Simple inline SVG, no icon asset pipeline needed.
+ */
+const PluginIcon = () => (
+	<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+		<path d="M3.9 12a5 5 0 0 1 5-5h4v2h-4a3 3 0 1 0 0 6h4v2h-4a5 5 0 0 1-5-5zm7-1h6v2h-6v-2zm3-4h4a5 5 0 0 1 0 10h-4v-2h4a3 3 0 1 0 0-6h-4V7z" />
+	</svg>
+);
+
+/**
+ * This plugin = three features on a game's library page:
+ *   - native-style Store/Community/Discussions/Guides row + News & Updates
+ *     section for non-Steam games (libraryLinks.tsx, newsPanel.tsx)
+ *   - Custom Link Buttons row on every game (linkButtons.tsx; absorbed
+ *     2026-09-24 from the formerly separate `dev.hudock.notesenhancer`)
+ *   - clickable hyperlinks in the Notes preview (notePreview.tsx, wired in
+ *     through the chunk patch in backend/main.lua)
+ * One shared route watcher (pageWatcher.ts) drives all of them.
+ */
+async function initializePlugin() {
+	console.log('[GamePageEnhancer] frontend initialized');
+	// @ts-expect-error -- deliberate global: called from the chunk-patched
+	// Notes-preview component (real Steam compiled JS, not our own code), so
+	// this one bridge can't be a normal import.
+	window.__notesEnhancerRenderPreview = renderNotePreview;
+
+	startLibraryLinksFeature();
+	startLinkButtonsFeature();
+	// Start watching routes only once the caches the handlers read are loaded
+	// (otherwise an already-open game page could be treated as "no override
+	// yet" and trigger a pointless re-guess).
+	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
+		startPageWatcher();
+		// the app list may not be populated yet at plugin init; also re-synced per page visit
+		setTimeout(syncAllOfficialNames, 5000);
+	});
+}
+
+export default definePlugin(() => {
+	initializePlugin();
+
+	return {
+		title: 'Game Page Enhancer',
+		icon: <PluginIcon />,
+		content: <SettingsContent />,
+	};
+});

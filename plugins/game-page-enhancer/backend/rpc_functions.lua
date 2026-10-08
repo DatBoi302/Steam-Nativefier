@@ -1,0 +1,523 @@
+--[[
+	RPC surface callable from the frontend as `backend.<name>(...)`.
+	Functions must be annotated with `---@ffi` to be exposed (per the
+	Millennium plugin template convention).
+]]
+
+local logger    = require("logger")
+local millennium = require("millennium")
+local vdf       = require("vdf")
+local Store     = require("store")
+local json      = require("json")
+local appid_guess = require("appid_guess")
+local news        = require("news")
+local nexus       = require("nexus")
+
+-- Overrides (and only overrides) live in our own file, never in Steam's.
+-- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
+-- same convention `non-steam-playtimes` uses for its sessions.json -- confirmed
+-- the hard way that `steam_path .. "/ext/data/<id>/"` does NOT survive a Steam
+-- client update (the whole `ext/` dir got wiped mid-testing); this does.
+local overrides_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/overrides.json"
+local overrides = Store.new(overrides_path)
+
+-- --------------------------------------------------------------------------
+-- Custom Link Buttons (absorbed 2026-09-24 from the formerly-separate
+-- `dev.hudock.notesenhancer` plugin, per direct user request to install
+-- this as one plugin). Own store file, same plugin folder.
+-- --------------------------------------------------------------------------
+
+local presets_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/presets.json"
+local presets_store = Store.new(presets_path)
+
+--- One-time migration: if this plugin's own presets store is empty (fresh
+--- merge, never seeded/used yet) AND the OLD `dev.hudock.notesenhancer`
+--- plugin's presets.json still exists on disk, copy its contents in wholesale
+--- rather than losing the user's presets/per-game toggles on switchover.
+--- Runs before the default-presets seed below so migrated data always wins
+--- over reseeding. Safe to call every load -- becomes a no-op the moment
+--- `presets_store` has any data of its own.
+local function migrate_legacy_notesenhancer_presets()
+	if presets_store:get("presets", nil) ~= nil then
+		return
+	end
+	local legacy_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.notesenhancer/presets.json"
+	local f = io.open(legacy_path, "r")
+	if not f then
+		return
+	end
+	local contents = f:read("*a")
+	f:close()
+	if not contents or contents == "" then
+		return
+	end
+	local ok = presets_store:import_json(contents)
+	if ok then
+		logger:info("rpc_functions: migrated legacy dev.hudock.notesenhancer presets.json into merged plugin store")
+	else
+		logger:error("rpc_functions: found legacy presets.json but failed to import it")
+	end
+end
+
+migrate_legacy_notesenhancer_presets()
+
+--- First-run seed: a small, genuinely useful default set so the feature does
+--- something out of the box instead of starting empty. `default = true` just
+--- marks these as pre-installed for the UI -- otherwise a completely normal
+--- preset, deletable/editable like any user-added one. Skipped entirely if
+--- migration above already populated the store.
+--- Nexus Mods: the old template (`.../search/?gsearch={query}&gsearchtype=games`)
+--- landed on a results page for an empty query (`""`) -- confirmed live
+--- 2026-10-06. The user then supplied a working example of a game's page,
+--- https://www.nexusmods.com/games/helldivers2 -- Nexus game pages are
+--- `/games/<domain>`, where the domain is (for most games) the lowercase
+--- alphanumeric-only title. `{compact}` produces exactly that. (An interim
+--- DuckDuckGo site-search workaround shipped for one round; replaced.)
+local NEXUS_TEMPLATE = "https://www.nexusmods.com/games/{nexus}"
+
+--- CS.RIN.RU forum search by AppID -- same URL the already-installed
+--- `non-steam-linker` plugin uses (fid 10 = the games subforum, first-post
+--- search). `{appid}` is the REAL Steam AppID (the matched one for non-Steam).
+local CSRIN_TEMPLATE = "https://cs.rin.ru/forum/search.php?keywords={appid}&fid%5B%5D=10&sr=topics&sf=firstpost"
+
+local DEFAULT_PRESETS = {
+	{ name = "SteamDB", url_template = "https://steamdb.info/search/?a=all&q={query}", enabled_by_default = false, default = true },
+	{ name = "PCGamingWiki", url_template = "https://www.pcgamingwiki.com/wiki/{slug}", enabled_by_default = true, default = true },
+	{ name = "Nexus Mods", url_template = NEXUS_TEMPLATE, enabled_by_default = true, default = true },
+	{ name = "CS.RIN.RU", url_template = CSRIN_TEMPLATE, enabled_by_default = true, default = true },
+}
+
+if presets_store:get("presets", nil) == nil then
+	presets_store:set("presets", DEFAULT_PRESETS)
+end
+
+--- Built-in templates that shipped broken get replaced in place -- but only
+--- if the stored value is still EXACTLY a known-bad one, so a template the
+--- user edited themselves is never touched. (`{nexus}` = the game's real
+--- Nexus domain, looked up from Nexus's public game list -- see nexus.lua.)
+local KNOWN_BAD_TEMPLATES = {
+	["Nexus Mods"] = {
+		["https://www.nexusmods.com/search/?gsearch={query}&gsearchtype=games"] = true,
+		["https://duckduckgo.com/?q=site%3Anexusmods.com+{query}"] = true,
+		["https://www.nexusmods.com/games/{compact}"] = true,
+	},
+}
+
+local function upgrade_known_bad_presets()
+	local presets = presets_store:get("presets", {})
+	local changed = false
+	for _, p in ipairs(presets) do
+		local bad = p.default and KNOWN_BAD_TEMPLATES[p.name]
+		if bad and bad[p.url_template] then
+			p.url_template = NEXUS_TEMPLATE
+			changed = true
+		end
+	end
+	if changed then
+		presets_store:set("presets", presets)
+		logger:info("rpc_functions: upgraded broken built-in Nexus Mods preset template")
+	end
+end
+
+upgrade_known_bad_presets()
+
+--- One-time additions of newly introduced built-ins to an EXISTING store
+--- (a fresh store already has them via DEFAULT_PRESETS). Version-flagged so a
+--- preset the user later deletes doesn't keep coming back.
+local function seed_new_builtins()
+	if presets_store:get("seed_version", 1) >= 2 then
+		return
+	end
+	local presets = presets_store:get("presets", {})
+	local have = {}
+	for _, p in ipairs(presets) do
+		have[p.name] = true
+	end
+	if not have["CS.RIN.RU"] then
+		table.insert(presets, { name = "CS.RIN.RU", url_template = CSRIN_TEMPLATE, enabled_by_default = true, default = true })
+		presets_store:set("presets", presets)
+	end
+	presets_store:set("seed_version", 2)
+end
+
+seed_new_builtins()
+
+--- Read & parse the given user's shortcuts.vdf into a flat list of non-Steam entries.
+--- Returns a JSON STRING, not a raw table -- see get_override_map's comment for why
+--- (a raw Lua table with non-sequential/string keys came back as `null` in JS; a
+--- pre-encoded string sidesteps whatever's going on in that bridge entirely).
+---@ffi
+---@param steamid3 string the logged-in user's SteamID3 (folder name under userdata/)
+---@return string json { ok: boolean, entries: table[]|nil, error: string|nil }
+function list_nonsteam_shortcuts(steamid3)
+	local path = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/shortcuts.vdf"
+	local f = io.open(path, "rb")
+	if not f then
+		return json.encode({ ok = false, error = "could not open " .. path })
+	end
+	local bytes = f:read("*a")
+	f:close()
+
+	local entries, err = vdf.parse_shortcuts(bytes)
+	if not entries then
+		logger:error("list_nonsteam_shortcuts: parse failed: " .. tostring(err))
+		return json.encode({ ok = false, error = err })
+	end
+
+	-- attach any saved override alongside each entry, keyed by the client-facing
+	-- (unsigned) appid -- see vdf.lua's parse_shortcuts for the sign-conversion note.
+	for _, entry in ipairs(entries) do
+		entry.override = overrides:get(tostring(entry.appid), nil)
+	end
+
+	return json.encode({ ok = true, entries = entries })
+end
+
+--- Manually set (or clear, by passing nil fields) the resolved AppID for one shortcut.
+---@ffi
+---@param shortcut_appid number the shortcut's client-facing (unsigned) appid
+---@param appid number|nil the real Steam AppID to link to; nil clears the override
+---@param name string|nil the Steam game's title, when known (shown in the UI)
+---@return boolean ok
+function set_override(shortcut_appid, appid, name)
+	local key = tostring(shortcut_appid)
+	if appid == nil then
+		return overrides:delete(key)
+	end
+	return overrides:set(key, { appid = appid, source = "manual", name = name })
+end
+
+--- Store an automatically-guessed AppID, distinct from a manual override so the
+--- UI can show "guessed" vs "you set this" differently.
+---@ffi
+---@param shortcut_appid number
+---@param appid number
+---@param confidence number 0-1 confidence score from the matching heuristic
+---@param name string|nil the matched Steam game's title (shown in the UI)
+---@return boolean ok
+function set_guessed_appid(shortcut_appid, appid, confidence, name)
+	return overrides:set(tostring(shortcut_appid), { appid = appid, source = "guessed", confidence = confidence, name = name })
+end
+
+-- A shortcut whose name genuinely can't be matched (a launcher exe, a
+-- private mod, a typo'd name) would otherwise get re-queried against the
+-- store-search API on every single page visit forever, since the frontend's
+-- auto-guess-on-visit (libraryLinks.tsx) has no server-side memory of past
+-- failures. Cooldown before retrying a shortcut that already failed.
+local GUESS_FAILED_COOLDOWN_SECONDS = 3 * 24 * 60 * 60 -- 3 days
+
+--- Search Steam's store for candidates matching a shortcut's display name, and
+--- auto-apply the top one as a "guessed" override if it's confident enough
+--- (>= 0.9 -- effectively an exact or near-exact name match) so the user
+--- doesn't have to manually confirm the obvious cases. Always returns the
+--- full candidate list either way, so the settings UI can show/override
+--- lower-confidence matches instead of silently guessing wrong.
+---
+--- `http` is confirmed real (see appid_guess.lua) -- primary source is
+--- Steam's store search, with a lazily-fetched GetAppList exact-match
+--- fallback for delisted/region-blocked apps the search endpoint misses.
+--- Look up one shortcut's entry (for its Exe / StartDir, extra matching
+--- signals) in the given user's shortcuts.vdf. Best-effort: nil on any failure.
+local function find_shortcut(steamid3, shortcut_appid)
+	if not steamid3 or steamid3 == "" then
+		return nil
+	end
+	local path = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/shortcuts.vdf"
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local bytes = f:read("*a")
+	f:close()
+	local entries = vdf.parse_shortcuts(bytes)
+	for _, e in ipairs(entries or {}) do
+		if e.appid == shortcut_appid then
+			return e
+		end
+	end
+	return nil
+end
+
+---@ffi
+---@param shortcut_appid number
+---@param name string shortcut display name to search for
+---@param steamid3 string|nil logged-in user's SteamID3 -- lets the guess also use the shortcut's exe/install-folder name
+---@param force boolean|nil true for an explicit user-clicked Guess: ignore the failed-guess cooldown
+---@return string json { ok: boolean, results?: {appid:number, name:string, confidence:number}[], applied?: boolean, cooldown?: boolean, error?: string }
+function guess_appid_for_shortcut(shortcut_appid, name, steamid3, force)
+	local key = tostring(shortcut_appid)
+	local existing = overrides:get(key, nil)
+	if not force and type(existing) == "table" and existing.source == "guess_failed" then
+		local age = os.time() - (existing.checked_at or 0)
+		if age < GUESS_FAILED_COOLDOWN_SECONDS then
+			return json.encode({ ok = true, results = {}, applied = false, cooldown = true })
+		end
+	end
+
+	local sc = find_shortcut(steamid3, shortcut_appid)
+	local ok, results_or_err = appid_guess.guess(name, sc and sc.Exe, sc and sc.StartDir)
+	if not ok then
+		return json.encode({ ok = false, error = results_or_err })
+	end
+
+	local results = results_or_err
+	local applied = false
+	if results[1] and results[1].confidence >= 0.9 then
+		overrides:set(key, {
+			appid = results[1].appid,
+			source = "guessed",
+			confidence = results[1].confidence,
+			name = results[1].name,
+		})
+		applied = true
+	else
+		-- Not confident enough to auto-apply -- remember that this shortcut
+		-- was checked so the frontend's per-navigation auto-guess doesn't
+		-- hit the search API again immediately. Doesn't touch/clear any
+		-- existing real override (there shouldn't be one, since a confident
+		-- override would already exist and short-circuit this whole call
+		-- from the frontend side -- but never overwrite one just in case).
+		if not (type(existing) == "table" and existing.appid) then
+			overrides:set(key, { source = "guess_failed", checked_at = os.time() })
+		end
+	end
+
+	return json.encode({ ok = true, results = results, applied = applied })
+end
+
+--- Flat { [shortcut_appid_string]: resolved_appid } map for the frontend to preload
+--- into libraryLinks.tsx's module-level cache on startup -- its nav watcher
+--- needs a synchronous lookup, so this gets fetched once and cached
+--- client-side rather than RPC'd per navigation.
+---
+--- Returns a JSON STRING, not a raw table. Confirmed live (2026-09-17): the
+--- backend-side data was correct (logged "iterated 1 entries" right before
+--- returning) but the frontend received `null` anyway -- the Lua->JS FFI
+--- bridge apparently can't reliably marshal a table whose only key is a
+--- non-sequential string like "2820438294" (looks like it's guessing
+--- array-vs-object off the Lua `#` length operator, which is 0 for that
+--- shape, and giving up rather than falling back to an object). Our own
+--- json.encode (already proven correct, see backend/json.lua) doesn't have
+--- that problem, so we do the encoding ourselves and let the frontend
+--- JSON.parse it -- same fix export_overrides/import_overrides already used.
+---@ffi
+---@return string json
+function get_override_map()
+	local map = {}
+	for key, entry in pairs(overrides.data) do
+		if type(entry) == "table" and entry.appid then
+			map[key] = entry.appid
+		end
+	end
+	return json.encode(map)
+end
+
+--- Full detail per match -- { [shortcut_appid_string]: { appid, name?, source, confidence? } } --
+--- so the page UI can say WHAT a non-Steam game was matched to, not just an id.
+---@ffi
+---@return string json
+function get_override_info()
+	local info = {}
+	for key, entry in pairs(overrides.data) do
+		if type(entry) == "table" and entry.appid then
+			info[key] = { appid = entry.appid, name = entry.name, source = entry.source, confidence = entry.confidence }
+		end
+	end
+	return json.encode(info)
+end
+
+--- Full backup of the override map, as a JSON string the frontend can offer to save to disk.
+---@ffi
+---@return string json
+function export_overrides()
+	return overrides:export_json()
+end
+
+--- Restore the override map from a previously exported JSON string. Overwrites everything.
+--- Returns a JSON STRING (single value) rather than Lua's usual (ok, err)
+--- multi-return -- untested/unconfirmed how multi-return maps across the FFI
+--- bridge, and this session has repeatedly found that bridge doesn't behave
+--- how the Lua-side signature alone would suggest (see json.lua/store.lua's
+--- comments). Safer to keep this consistent with every other non-trivial
+--- return value here: one JSON-encoded object, decoded once on the JS side.
+---@ffi
+---@param json_str string
+---@return string json { ok: boolean, error: string|nil }
+function import_overrides(json_str)
+	local ok, err = overrides:import_json(json_str)
+	return json.encode({ ok = ok, error = err })
+end
+
+-- --------------------------------------------------------------------------
+-- Custom Link Buttons RPC surface (moved from dev.hudock.notesenhancer)
+-- --------------------------------------------------------------------------
+
+--- Slugify a game name into a best-guess URL path segment, e.g.
+--- "Baldur's Gate 3" -> "baldurs-gate-3". Deliberately conservative --
+--- this is a starting suggestion, always user-overridable, never applied silently.
+---@ffi
+---@param name string
+---@return string slug
+function guess_slug(name)
+	local slug = name:lower()
+	slug = slug:gsub("'", "")
+	slug = slug:gsub("[^%w]+", "-")
+	slug = slug:gsub("^-+", ""):gsub("-+$", "")
+	return slug
+end
+
+--- List all globally-defined preset link templates.
+---@ffi
+---@return string json presets
+function list_presets()
+	return json.encode(presets_store:get("presets", {}))
+end
+
+--- `url_template` must contain "{slug}" and/or "{query}" and/or "{appid}".
+---@ffi
+---@param name string display name, e.g. "Nexus Mods"
+---@param url_template string
+---@param enabled_by_default boolean|nil omit to leave an existing preset's flag unchanged (defaults to false for a brand new one)
+---@return boolean ok
+function save_preset(name, url_template, enabled_by_default)
+	local presets = presets_store:get("presets", {})
+	for _, p in ipairs(presets) do
+		if p.name == name then
+			p.url_template = url_template
+			if enabled_by_default ~= nil then
+				p.enabled_by_default = enabled_by_default
+			end
+			return presets_store:set("presets", presets)
+		end
+	end
+	table.insert(presets, { name = name, url_template = url_template, enabled_by_default = enabled_by_default or false })
+	return presets_store:set("presets", presets)
+end
+
+---@ffi
+---@param name string
+---@return boolean ok
+function delete_preset(name)
+	local presets = presets_store:get("presets", {})
+	local kept = {}
+	for _, p in ipairs(presets) do
+		if p.name ~= name then
+			table.insert(kept, p)
+		end
+	end
+	return presets_store:set("presets", kept)
+end
+
+--- Per-game record: explicit per-preset on/off overrides, plus an optional
+--- manual slug/query override for when the auto-guessed one is wrong.
+---@ffi
+---@param app_key string the game's own AppID, stringified (native or non-Steam pseudo-appid) -- works uniformly for any game page
+---@return string json record { preset_overrides: table<string,boolean>, slug_override: string|nil }
+function get_game_preset_state(app_key)
+	local all = presets_store:get("game_state", {})
+	return json.encode(all[app_key] or { preset_overrides = {}, slug_override = nil })
+end
+
+---@ffi
+---@param app_key string
+---@param record table { preset_overrides: table<string,boolean>, slug_override: string|nil }
+---@return boolean ok
+function set_game_preset_state(app_key, record)
+	local all = presets_store:get("game_state", {})
+	all[app_key] = record
+	return presets_store:set("game_state", all)
+end
+
+--- Everything the Custom Link Buttons injector needs, in one call -- presets
+--- list + every game's per-preset overrides -- so it can be cached
+--- client-side at startup instead of an RPC round-trip per game-page render.
+---@ffi
+---@return string json { presets: table[], game_state: table<string, table> }
+function get_all_preset_data()
+	return json.encode({
+		presets = presets_store:get("presets", {}),
+		game_state = presets_store:get("game_state", {}),
+	})
+end
+
+---@ffi
+---@return string json
+function export_all()
+	return presets_store:export_json()
+end
+
+---@ffi
+---@param json_str string
+---@return string json { ok: boolean, error: string|nil }
+function import_all(json_str)
+	local ok, err = presets_store:import_json(json_str)
+	return json.encode({ ok = ok, error = err })
+end
+
+-- --------------------------------------------------------------------------
+-- News & Updates panel (non-Steam games, via the resolved Steam AppID)
+-- --------------------------------------------------------------------------
+
+--- Latest news / patch notes for a (resolved, real) Steam AppID. Cached
+--- backend-side for 30 minutes per (appid, mode, count).
+---@ffi
+---@param appid number real Steam AppID (the resolved override, NOT the shortcut's pseudo-appid)
+---@param mode string "updates" (patch notes) | "news" (official announcements) | "all"
+---@param count number
+---@return string json { ok: boolean, items?: table[], fallback?: boolean, error?: string }
+function get_app_news(appid, mode, count)
+	return json.encode(news.get(appid, mode, count))
+end
+
+--- Store-page facts for a real Steam AppID (has DLC? title, developers, ...).
+--- Cached backend-side for 6 hours. `ok = false` when the store won't say
+--- (region/age-gated, delisted) -- callers must treat that as "unknown".
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, name?: string, dlc_count?: number, short_description?: string, developers?: string[], publishers?: string[], release_date?: string, genres?: string[], error?: string }
+function get_app_info(appid)
+	return json.encode(news.app_info(appid))
+end
+
+--- The game's real Nexus Mods domain name (e.g. "helldivers2"), from Nexus's
+--- public game list; "" when unknown (caller falls back to a compacted name).
+---@ffi
+---@param name string
+---@return string json { domain: string }
+function resolve_nexus(name)
+	-- JSON object, not a bare string: the RPC bridge JSON-parses string results,
+	-- and a bare numeric-looking string (e.g. "368524757") arrives as a NUMBER.
+	return json.encode({ domain = nexus.resolve(name) or "" })
+end
+
+--- The logged-in user's SteamID3 (folder name under userdata/), read from
+--- config/loginusers.vdf (most recent user, else the first listed). Used when
+--- the frontend can't derive it from SteamClient (it can't from the settings
+--- window).
+---@ffi
+---@return string json { id: string } -- "" when it can't be determined. A JSON OBJECT on purpose: the RPC bridge JSON-parses string results, so a bare "368524757" arrived in JS as the NUMBER 368524757 and the frontend's `typeof id === "string"` check threw it away ("Could not find your account folder", live-confirmed)
+function detect_steamid3()
+	local f = io.open(millennium.steam_path() .. "/config/loginusers.vdf", "r")
+	if not f then
+		return json.encode({ id = "" })
+	end
+	local text = f:read("*a")
+	f:close()
+	local first, recent
+	for id, body in text:gmatch('"(7656%d+)"%s*(%b{})') do
+		first = first or id
+		if body:find('"MostRecent"%s*"1"') then
+			recent = id
+		end
+	end
+	local id64 = recent or first
+	if not id64 then
+		return json.encode({ id = "" })
+	end
+	-- SteamID3 = id64 - 76561197960265728. A 17-digit id64 doesn't fit a Lua
+	-- double exactly (> 2^53), so subtract the offset in two small pieces.
+	local hi, lo = tonumber(id64:sub(1, -9)), tonumber(id64:sub(-8))
+	return json.encode({ id = string.format("%d", (hi - 765611979) * 100000000 + (lo - 60265728)) })
+end
+
+logger:info("Registered RPC Functions")

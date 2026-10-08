@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'react';
+import { asJson } from './bridge';
+import { getSectionClasses } from './dom';
+import { Section } from './ui';
+import { makeLinkHandlers } from './openLink';
+import type { NewsMode } from './prefs';
+
+/**
+ * "Updates" / "News" section for non-Steam games -- what a real Steam game's
+ * page shows below its links row. Content comes from the matched Steam game
+ * (the resolved AppID override), fetched by the Lua backend
+ * (`get_app_news`, see backend/news.lua) from ISteamNews so CORS never
+ * applies. Rendered as plain text only -- post bodies are BBCode/HTML and are
+ * stripped to text backend-side, never injected as markup.
+ *
+ * Markup copies the native titled section (confirmed from the non-Steam DOM
+ * dump: `h2.SectionHeader > div.Label > div.LabelText` above
+ * `div.AppDetailsSectionContainer.AppDetailsSectionHasLabel > div.Body`) so
+ * it picks up the same Steam/theme styling as Notes / Screenshots beside it.
+ */
+
+type NewsItem = {
+	gid: string;
+	title: string;
+	url: string;
+	date: number;
+	feed?: string;
+	patchnotes?: boolean;
+	text: string;
+	thumb?: string;
+};
+
+type State =
+	| { kind: 'loading' }
+	| { kind: 'ok'; items: NewsItem[]; fallback: boolean }
+	| { kind: 'error'; message: string };
+
+function formatDate(epochSeconds: number): string {
+	try {
+		return new Date(epochSeconds * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+	} catch {
+		return '';
+	}
+}
+
+const muted = { opacity: 0.6 } as const;
+
+const RECENT_DAYS = 14;
+
+function NewsRow({ item, first }: { item: NewsItem; first: boolean }) {
+	const c = getSectionClasses();
+	// Plain httpUrl only (no steam:// form): the community announcement page loads fine in a Steam
+	// browser tab, whereas the store's /news/.../view/ URL sat on "Loading..." forever there.
+	const handlers = makeLinkHandlers({ label: item.title, httpUrl: item.url });
+	// Anchor/Link/Text are the native links-row classes, so hover/press/border come from the active skin.
+	// The title keeps its weight on hover via `.gpe-news-title` (!important) -- the skin's hover rule reset it.
+	return (
+		<div className={`${c.Anchor} Panel gpe-news-item`} role="link" tabIndex={0} {...handlers} style={{ display: 'block', marginTop: first ? 0 : 8 }}>
+			<div className={c.Link} style={{ textAlign: 'left', padding: 10, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+				{item.thumb && (
+					<img
+						className="gpe-news-thumb"
+						alt=""
+						loading="lazy"
+						src={item.thumb}
+						onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
+					/>
+				)}
+				<div style={{ minWidth: 0, flex: 1 }}>
+					<span className={`${c.Text} gpe-news-title`} style={{ display: 'block', whiteSpace: 'normal', fontSize: 15, lineHeight: 1.3, textAlign: 'left' }}>
+						{item.title}
+					</span>
+					<div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '5px 0 6px', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+						<span style={muted}>{formatDate(item.date)}</span>
+						{item.patchnotes && (
+							<span style={{ padding: '0 6px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.25)', fontSize: 10 }}>Patch notes</span>
+						)}
+					</div>
+					{item.text && (
+						<div
+							style={{
+								fontSize: 13,
+								lineHeight: 1.45,
+								display: '-webkit-box',
+								WebkitLineClamp: 3,
+								WebkitBoxOrient: 'vertical',
+								overflow: 'hidden',
+								...muted,
+							}}
+						>
+							{item.text}
+						</div>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMode; count: number }) {
+	const [state, setState] = useState<State>({ kind: 'loading' });
+
+	useEffect(() => {
+		let cancelled = false;
+		setState({ kind: 'loading' });
+		backend
+			.get_app_news(appid, mode, count)
+			.then(asJson<{ ok: boolean; items?: NewsItem[]; fallback?: boolean; error?: string }>)
+			.then((result) => {
+				if (cancelled) return;
+				if (!result.ok) {
+					setState({ kind: 'error', message: result.error ?? 'could not load' });
+					return;
+				}
+				setState({ kind: 'ok', items: Array.isArray(result.items) ? result.items : [], fallback: !!result.fallback });
+			})
+			.catch((e: unknown) => !cancelled && setState({ kind: 'error', message: String(e) }));
+		return () => {
+			cancelled = true;
+		};
+	}, [appid, mode, count]);
+
+	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
+	const newest = state.kind === 'ok' ? Math.max(0, ...state.items.map((i) => i.date)) : 0;
+	const isRecent = newest > 0 && Date.now() / 1000 - newest < RECENT_DAYS * 86400;
+	const title = (
+		<>
+			{baseTitle}
+			{isRecent && (
+				<span
+					style={{
+						marginInlineStart: 8,
+						padding: '1px 6px',
+						borderRadius: 3,
+						fontSize: 10,
+						letterSpacing: 0.5,
+						background: 'var(--SystemAccentColor, #df600c)',
+						color: '#fff',
+					}}
+				>
+					NEW
+				</span>
+			)}
+		</>
+	);
+	const allNews = makeLinkHandlers({
+		label: 'All news',
+		httpUrl: `https://steamcommunity.com/games/${appid}/announcements/`,
+	});
+
+	return (
+		<Section title={title}>
+			{state.kind === 'loading' && <div style={{ padding: '8px 4px', ...muted }}>Loading…</div>}
+			{state.kind === 'error' && <div style={{ padding: '8px 4px', ...muted }}>Couldn't load news right now ({state.message}).</div>}
+			{state.kind === 'ok' && state.items.length === 0 && <div style={{ padding: '8px 4px', ...muted }}>No posts found for this game.</div>}
+			{state.kind === 'ok' && state.fallback && state.items.length > 0 && (
+				<div style={{ padding: '4px 4px 8px', fontSize: 12, ...muted }}>
+					No tagged patch notes for this game -- showing the latest announcements instead.
+				</div>
+			)}
+			{state.kind === 'ok' && state.items.map((item, i) => <NewsRow key={item.gid} item={item} first={i === 0} />)}
+			{state.kind === 'ok' && state.items.length > 0 && (
+				<div
+					role="link"
+					tabIndex={0}
+					{...allNews}
+					style={{ padding: '10px 4px 4px', cursor: 'pointer', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.4, ...muted }}
+				>
+					All news ›
+				</div>
+			)}
+		</Section>
+	);
+}

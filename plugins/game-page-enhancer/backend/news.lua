@@ -1,0 +1,287 @@
+--[[
+	News / update-history fetch for the "News & Updates" panel shown on
+	non-Steam game pages (using the resolved Steam AppID of the matched game).
+
+	Source: ISteamNews/GetNewsForApp/v2 -- public, no key. Confirmed live
+	2026-10-06 (HELLDIVERS 2, 553850):
+	  - `tags=patchnotes` filters to developer posts tagged as patch notes
+	    (= "update history").
+	  - `feeds=steam_community_announcements` restricts to official posts
+	    (drops third-party feeds like SteamDB / press sites).
+	  - Items carry `tags` (e.g. {"patchnotes"}), `date`, `title`, `contents`.
+	Done in the Lua backend (not a browser fetch) so CORS never applies.
+
+	Modes:
+	  "updates"  patch notes only; if the game has none tagged, falls back to
+	             official announcements and says so (`fallback = true`)
+	  "news"     official announcements (includes patch notes)
+	  "all"      everything, including third-party feeds
+]]
+
+local json   = require("json")
+local logger = require("logger")
+
+local ok_http, http = pcall(require, "http")
+
+local M = {}
+
+local CACHE_TTL_SECONDS = 30 * 60
+local cache = {} -- key -> { at = os.time(), payload = <table> }
+
+local ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " }
+
+--- Cut `s` to at most `limit` bytes without splitting a UTF-8 sequence,
+--- preferring a word boundary, appending an ellipsis when something was cut.
+local function truncate(s, limit)
+	if #s <= limit then
+		return s
+	end
+	local cut = limit
+	while cut > 0 do
+		local b = s:byte(cut + 1)
+		if b and b >= 0x80 and b < 0xC0 then
+			cut = cut - 1 -- landed mid-character, back up
+		else
+			break
+		end
+	end
+	local piece = s:sub(1, cut)
+	local space = piece:match("^.*()%s")
+	if space and space > limit * 0.6 then
+		piece = piece:sub(1, space - 1)
+	end
+	return piece .. "\226\128\166" -- "…"
+end
+
+--- Steam news bodies are BBCode / light HTML. The panel shows plain text
+--- only (never injects markup), so strip everything down to readable text.
+local function to_plain(s, limit)
+	s = s or ""
+	-- Steam's embedded browser has no emoji font: 4-byte UTF-8 sequences (all
+	-- emoji) and the emoji variation selector render as empty tofu boxes
+	-- (confirmed live, same in Steam's own store UI), so drop them.
+	s = s:gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", "")
+	s = s:gsub("\239\184\143", "")
+	s = s:gsub("%[img[^%]]*%].-%[/img%]", "")
+	s = s:gsub("{STEAM_CLAN_IMAGE}[^%s%]]*", "")
+	s = s:gsub("%[%*%]", " \226\128\162 ") -- list bullets -> "•"
+	s = s:gsub("%[/?[%a][^%]]*%]", " ")
+	s = s:gsub("<[^>]*>", " ")
+	s = s:gsub("&#(%d+);", function(n)
+		n = tonumber(n)
+		if n and n < 128 then
+			return string.char(n)
+		end
+		return " "
+	end)
+	s = s:gsub("&(%a+);", function(e)
+		return ENTITIES[e] or " "
+	end)
+	s = s:gsub("%s+", " ")
+	s = s:match("^%s*(.-)%s*$") or s
+	return truncate(s, limit)
+end
+
+--- Developers often post patch notes WITHOUT Steam's `patchnotes` tag, so
+--- tag-only filtering misses real updates. Heuristic on the title (lowercased).
+local UPDATE_WORDS = {
+	"patch", "update", "hotfix", "hot fix", "changelog", "change log", "release notes",
+	"version", "fixes", "bugfix", "bug fix", "build %d", "balance", "playtest",
+}
+
+local function looks_like_update(item)
+	if item.patchnotes then
+		return true
+	end
+	local t = (item.title or ""):lower()
+	for _, w in ipairs(UPDATE_WORDS) do
+		if t:find(w) then
+			return true
+		end
+	end
+	return t:find("%f[%d]v?%d+%.%d+") ~= nil -- "0.1.015", "v1.2", "7.0.1"
+end
+
+local function fetch_items(appid, count, tags, official_only)
+	local url = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=" .. tostring(appid)
+		.. "&count=" .. tostring(count) .. "&maxlength=1500&format=json"
+	if tags then
+		url = url .. "&tags=" .. tags
+	end
+	if official_only then
+		url = url .. "&feeds=steam_community_announcements"
+	end
+
+	local call_ok, res = pcall(http.request, url, { method = "GET", timeout = 12 })
+	if not call_ok or not res or res.status ~= 200 then
+		logger:warn("news: request failed (" .. tostring(call_ok and res and res.status or res) .. ") for appid " .. tostring(appid))
+		return nil
+	end
+	local decode_ok, data = pcall(json.decode, res.body)
+	if not decode_ok or type(data) ~= "table" or type(data.appnews) ~= "table" then
+		logger:warn("news: unexpected response shape for appid " .. tostring(appid))
+		return nil
+	end
+
+	local items = {}
+	for _, it in ipairs(data.appnews.newsitems or {}) do
+		local is_patch = false
+		for _, t in ipairs(it.tags or {}) do
+			if t == "patchnotes" then
+				is_patch = true
+			end
+		end
+		local link = it.url
+		if it.feedname == "steam_community_announcements" and it.gid then
+			-- The store's /news/app/<id>/view/<gid> page spins forever inside
+			-- Steam's embedded browser (confirmed live); the community
+			-- announcement page is server-rendered and loads.
+			link = "https://steamcommunity.com/games/" .. tostring(appid) .. "/announcements/detail/" .. tostring(it.gid)
+		end
+		-- first embedded image (a Steam-hosted clan image) as a thumbnail
+		local thumb
+		local img = (it.contents or ""):match("{STEAM_CLAN_IMAGE}(/[^%s%[%]\"']+)")
+		if img then
+			thumb = "https://clan.akamai.steamstatic.com/images" .. img
+		else
+			thumb = (it.contents or ""):match('<img[^>]-src="(https://[^"]+)"')
+		end
+		table.insert(items, {
+			thumb = thumb,
+			gid = tostring(it.gid),
+			title = to_plain(it.title, 140),
+			url = link,
+			date = it.date,
+			feed = it.feedlabel,
+			patchnotes = is_patch,
+			text = to_plain(it.contents, 360),
+		})
+	end
+	return items
+end
+
+--- @param appid number resolved Steam AppID
+--- @param mode string "updates" | "news" | "all"
+--- @param count number
+--- @return table payload { ok, items?, fallback?, error? }
+function M.get(appid, mode, count)
+	if not ok_http or not http then
+		return { ok = false, error = "http module unavailable" }
+	end
+	count = math.max(1, math.min(tonumber(count) or 5, 20))
+	mode = (mode == "news" or mode == "all") and mode or "updates"
+
+	local key = tostring(appid) .. "|" .. mode .. "|" .. tostring(count)
+	local hit = cache[key]
+	if hit and (os.time() - hit.at) < CACHE_TTL_SECONDS then
+		return hit.payload
+	end
+
+	local items, fallback
+	if mode == "updates" then
+		-- tagged patch notes + official posts that merely LOOK like updates,
+		-- merged newest-first and de-duplicated
+		local tagged = fetch_items(appid, count, "patchnotes", true) or {}
+		local official = fetch_items(appid, math.max(count * 4, 20), nil, true)
+		if not official and #tagged == 0 then
+			items = nil
+		else
+			local seen, merged = {}, {}
+			for _, it in ipairs(tagged) do
+				seen[it.gid] = true
+				table.insert(merged, it)
+			end
+			for _, it in ipairs(official or {}) do
+				if not seen[it.gid] and looks_like_update(it) then
+					seen[it.gid] = true
+					table.insert(merged, it)
+				end
+			end
+			table.sort(merged, function(a, b)
+				return (a.date or 0) > (b.date or 0)
+			end)
+			items = {}
+			for i = 1, math.min(count, #merged) do
+				items[i] = merged[i]
+			end
+			if #items == 0 then
+				items = fetch_items(appid, count, nil, true)
+				fallback = true
+			end
+		end
+	elseif mode == "news" then
+		items = fetch_items(appid, count, nil, true)
+	else
+		items = fetch_items(appid, count, nil, false)
+	end
+
+	if not items then
+		return { ok = false, error = "could not reach Steam news" }
+	end
+
+	local payload = { ok = true, items = items, fallback = fallback or false }
+	cache[key] = { at = os.time(), payload = payload }
+	return payload
+end
+
+-- --------------------------------------------------------------------------
+-- Store-page facts (appdetails) -- used to decide whether to show a DLC link,
+-- and available for an "About" panel later.
+-- --------------------------------------------------------------------------
+
+local INFO_TTL_SECONDS = 6 * 60 * 60
+local info_cache = {}
+
+local function names_of(list)
+	local out = {}
+	for _, v in ipairs(list or {}) do
+		local text = type(v) == "table" and v.description or tostring(v)
+		-- store entries with a missing localisation come back as "#category_foo_bar"
+		if text:sub(1, 1) == "#" then
+			text = text:gsub("^#category_", ""):gsub("^#tag_", ""):gsub("^#", ""):gsub("_", " ")
+			text = text:sub(1, 1):upper() .. text:sub(2)
+		end
+		table.insert(out, text)
+	end
+	return out
+end
+
+--- @param appid number real Steam AppID
+--- @return table { ok, name?, dlc_count?, short_description?, developers?, publishers?, release_date?, genres?, error? }
+function M.app_info(appid)
+	if not ok_http or not http then
+		return { ok = false, error = "http module unavailable" }
+	end
+	local hit = info_cache[appid]
+	if hit and (os.time() - hit.at) < INFO_TTL_SECONDS then
+		return hit.payload
+	end
+
+	local url = "https://store.steampowered.com/api/appdetails?appids=" .. tostring(appid) .. "&l=english"
+	local call_ok, res = pcall(http.request, url, { method = "GET", timeout = 12 })
+	if not call_ok or not res or res.status ~= 200 then
+		return { ok = false, error = "store unreachable" }
+	end
+	local decode_ok, data = pcall(json.decode, res.body)
+	local entry = decode_ok and type(data) == "table" and data[tostring(appid)]
+	if type(entry) ~= "table" or not entry.success or type(entry.data) ~= "table" then
+		return { ok = false, error = "store has no details for this app" }
+	end
+
+	local d = entry.data
+	local payload = {
+		ok = true,
+		name = d.name,
+		dlc_count = type(d.dlc) == "table" and #d.dlc or 0,
+		short_description = to_plain(d.short_description, 400),
+		developers = d.developers or {},
+		publishers = d.publishers or {},
+		release_date = type(d.release_date) == "table" and d.release_date.date or nil,
+		genres = names_of(d.genres),
+		categories = names_of(d.categories),
+	}
+	info_cache[appid] = { at = os.time(), payload = payload }
+	return payload
+end
+
+return M

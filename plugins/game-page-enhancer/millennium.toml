@@ -1,0 +1,57 @@
+[plugin]
+id = "dev.hudock.gamepageenhancer"
+name = "Game Page Enhancer"
+version = "0.0.1"
+author = "John Hudock"
+description = "Gives non-Steam library entries a native-style game page (Store/Community/Discussions/Guides links) via guessed or user-set AppID mappings, adds a Custom Link Buttons panel (SteamDB/PCGamingWiki/Nexus/user-defined) to every game's page, and makes Notes hyperlinks clickable in the library preview."
+
+[assets]
+# reference resources to be included inside the plugin at compile time
+resources = ["resources/**/*"]
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[frontend.globals]
+# Hook imports/references at compile time
+
+# [webkit] removed 2026-10-07: webview/preload.ts only logged "attached to", but
+# having a webkit entry makes Millennium register an isolated world in -- and
+# RELOAD -- every store/community page the user opens ("webkit_world_mgr:
+# reloaded page for session ..." in the log), which looked like the plugin
+# misbehaving when clicking a link that opens the store.
+
+[compiler]
+# output path
+# auto = automatically detect Millennium installation and install plugin
+# any other path = used as the output path for the build
+output_path = "auto"
+
+[dev]
+# Restart the plugin backend on any source change (default: true).
+auto_restart = true
+
+# Reload Steam's UI frontend after a restart, depending on which files changed:
+#   "never"    = never reload the UI (default)
+#   "backend"  = reload when .lua files changed
+#   "frontend" = reload when .ts/.tsx/.js/.jsx/.css files changed
+#   "both"     = reload on any source change
+reload_steamui_when = "both"
+
+[inspect]
+depth = 4
+colors = true
+show_hidden = true
+
+[logger]
+padding = 0
+backend_prefix  = "BCK"
+frontend_prefix = "FRT"
+webview_prefix  = "WEB"
+
+[patches]
+debug = true

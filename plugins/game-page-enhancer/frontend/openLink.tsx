@@ -1,0 +1,203 @@
+import { Menu, MenuItem, showContextMenu } from 'millennium';
+
+/**
+ * Shared link-opening logic for every button in this plugin.
+ *
+ * History (see dev notes): `BrowserView.Create`/`CreatePopup` never worked;
+ * `SteamClient.URL.ExecuteSteamURL("steam://...")` does (in-window nav), and
+ * `window.open(url, ...)` from the library window opens a tab in the MAIN
+ * Steam window (log: `pathname -> /browser/`) -- that is what "open in Steam"
+ * means for an arbitrary web page. `SteamClient.WebChat.OpenURLInClient` does
+ * not exist in this client build, and middle-click doesn't reach our handlers
+ * the way it does on web pages, so the interaction model is now:
+ *   left-click  = the user's chosen default (Steam or browser; a setting)
+ *   right-click = a context menu offering every option
+ */
+
+export type LinkDescriptor = {
+	label: string;
+	/** Always a plain https:// URL -- the browser target, and what a Steam browser tab loads. */
+	httpUrl: string;
+	/** A real `steam://` command, when one exists -- enables true in-window navigation via ExecuteSteamURL. */
+	steamUrl?: string;
+};
+
+const PREFERRED_METHOD_KEY = 'gpe-preferred-open-method';
+export type OpenMethod = 'browser' | 'steam';
+
+/** localStorage: a pure client-side UI preference. */
+export function getPreferredOpenMethod(): OpenMethod {
+	try {
+		return localStorage.getItem(PREFERRED_METHOD_KEY) === 'browser' ? 'browser' : 'steam';
+	} catch {
+		return 'steam';
+	}
+}
+
+export function setPreferredOpenMethod(method: OpenMethod) {
+	try {
+		localStorage.setItem(PREFERRED_METHOD_KEY, method);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not persist preferred open method: ' + String(e));
+	}
+}
+
+type ClickLike = { currentTarget?: EventTarget | null };
+
+/** The window of the clicked element's own document, like Steam's own link handler does. */
+function resolveWindow(e: ClickLike): any {
+	const ct = e?.currentTarget as (Node & { ownerDocument?: Document }) | null | undefined;
+	return ct?.ownerDocument?.defaultView ?? window;
+}
+
+/** Candidate `SteamClient` objects, most reliable first: this plugin's own realm, then the clicked window's. */
+function steamClients(e: ClickLike): any[] {
+	const win = resolveWindow(e);
+	return [(globalThis as any).SteamClient, win?.SteamClient].filter(Boolean);
+}
+
+/**
+ * "Open in Steam" for an arbitrary web page (SteamDB, wikis, ...). Confirmed
+ * by the user's logs/testing: `window.open(...)` from the library window
+ * always handed https URLs to the OS browser. What Steam's own browser tab
+ * does take is `MainWindowBrowserManager.ShowURL(url)` -- the call Steam
+ * itself makes to show a page in the main window's browser, and the one the
+ * installed `steam-librarian` plugin uses for exactly this (its "extra
+ * options" open SteamDB pages that way). Order: ShowURL, then the
+ * `steam://openurl/<url>` command, then window.open as a last resort.
+ */
+export function openInSteam(e: ClickLike, link: LinkDescriptor) {
+	const win = resolveWindow(e);
+	try {
+		if (link.steamUrl) {
+			for (const sc of steamClients(e)) {
+				if (typeof sc?.URL?.ExecuteSteamURL === 'function') {
+					console.log('[GamePageEnhancer] open in Steam: ExecuteSteamURL ' + link.steamUrl);
+					sc.URL.ExecuteSteamURL(link.steamUrl);
+					return;
+				}
+			}
+		}
+		const browserManager = [(globalThis as any).MainWindowBrowserManager, win?.MainWindowBrowserManager].find(
+			(m) => typeof m?.ShowURL === 'function',
+		);
+		if (browserManager) {
+			console.log('[GamePageEnhancer] open in Steam: MainWindowBrowserManager.ShowURL ' + link.httpUrl);
+			browserManager.ShowURL(link.httpUrl);
+			return;
+		}
+		for (const sc of steamClients(e)) {
+			if (typeof sc?.URL?.ExecuteSteamURL === 'function') {
+				console.log('[GamePageEnhancer] open in Steam: steam://openurl ' + link.httpUrl);
+				sc.URL.ExecuteSteamURL(`steam://openurl/${link.httpUrl}`);
+				return;
+			}
+		}
+		console.log('[GamePageEnhancer] open in Steam: window.open ' + link.httpUrl);
+		win.open(link.httpUrl, undefined, 'menubar,location,resizable,scrollbars,status,noopener');
+	} catch (err) {
+		console.warn('[GamePageEnhancer] openInSteam threw: ' + String(err));
+	}
+}
+
+/**
+ * Several routes, because a single one silently failed after the window-realm
+ * change (left everything "opening in Steam"): the plugin realm's
+ * `SteamClient.System.OpenInSystemBrowser` (confirmed working in the very
+ * first round), then the clicked window's, then Steam's own
+ * `steam://openurl_external/<url>` command (what `non-steam-linker` uses).
+ */
+export function openInBrowser(e: ClickLike, httpUrl: string) {
+	try {
+		for (const sc of steamClients(e)) {
+			if (typeof sc?.System?.OpenInSystemBrowser === 'function') {
+				console.log('[GamePageEnhancer] open in browser: OpenInSystemBrowser ' + httpUrl);
+				sc.System.OpenInSystemBrowser(httpUrl);
+				return;
+			}
+		}
+		for (const sc of steamClients(e)) {
+			if (typeof sc?.URL?.ExecuteSteamURL === 'function') {
+				console.log('[GamePageEnhancer] open in browser: steam://openurl_external ' + httpUrl);
+				sc.URL.ExecuteSteamURL(`steam://openurl_external/${httpUrl}`);
+				return;
+			}
+		}
+	} catch (err) {
+		console.warn('[GamePageEnhancer] openInBrowser threw: ' + String(err));
+	}
+	console.warn('[GamePageEnhancer] open in browser: no Steam API available, falling back to window.open');
+	resolveWindow(e).open(httpUrl, '_blank');
+}
+
+function copyLink(e: ClickLike, text: string) {
+	try {
+		const win = resolveWindow(e);
+		if (win.navigator?.clipboard?.writeText) {
+			win.navigator.clipboard.writeText(text);
+			return;
+		}
+		const ta = win.document.createElement('textarea');
+		ta.value = text;
+		win.document.body.appendChild(ta);
+		ta.select();
+		win.document.execCommand('copy');
+		ta.remove();
+	} catch (err) {
+		console.warn('[GamePageEnhancer] copy failed: ' + String(err));
+	}
+}
+
+function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) {
+	if (method === 'steam') openInSteam(e, link);
+	else openInBrowser(e, link.httpUrl);
+}
+
+function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor) {
+	const preferred = getPreferredOpenMethod();
+	const items: Array<{ key: OpenMethod; text: string }> = [
+		{ key: 'steam', text: 'Open in Steam' },
+		{ key: 'browser', text: 'Open in browser' },
+	];
+	showContextMenu(
+		<Menu label={link.label}>
+			{items.map((i) => (
+				<MenuItem key={i.key} onSelected={() => openWithMethod(e, i.key, link)}>
+					{i.text}
+					{preferred === i.key ? '  ·  default' : ''}
+				</MenuItem>
+			))}
+			<MenuItem onSelected={() => copyLink(e, link.httpUrl)}>Copy link</MenuItem>
+		</Menu>,
+		e.currentTarget as EventTarget,
+		{ bForcePopup: true },
+	);
+}
+
+/**
+ * Left click = the default action (a setting). Right click = a context menu
+ * with every option. Keyboard Enter/Space = the default action.
+ */
+export function makeLinkHandlers(link: LinkDescriptor) {
+	return {
+		onClick: (e: React.MouseEvent) => {
+			e.preventDefault();
+			openWithMethod(e, getPreferredOpenMethod(), link);
+		},
+		onContextMenu: (e: React.MouseEvent) => {
+			e.preventDefault();
+			try {
+				showLinkMenu(e, link);
+			} catch (err) {
+				console.warn('[GamePageEnhancer] context menu failed, opening the other option instead: ' + String(err));
+				openWithMethod(e, getPreferredOpenMethod() === 'steam' ? 'browser' : 'steam', link);
+			}
+		},
+		onKeyDown: (e: React.KeyboardEvent) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				openWithMethod(e, getPreferredOpenMethod(), link);
+			}
+		},
+	};
+}

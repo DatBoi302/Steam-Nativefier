@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react';
+import { getAboutClasses } from './dom';
+import { getAppInfo, type AppInfo } from './matchStore';
+
+/**
+ * The expandable "about this game" panel under the play bar -- what the info
+ * button opens on a real game (portrait, description, developer / publisher /
+ * release date, features). It sizes itself like the native one (a height that
+ * animates between 0 and 196px, inside the same container markup) and is
+ * toggled by the "About" entry in the links row. Facts come from the store's
+ * appdetails for the matched Steam game (`get_app_info`).
+ */
+
+export const ABOUT_OPEN_HEIGHT = 196;
+
+function Association({ label, values, c }: { label: string; values?: string[]; c: ReturnType<typeof getAboutClasses> }) {
+	if (!values?.length) return null;
+	return (
+		<div className={c.AssociationList}>
+			<div className={c.Label}>{label}</div>
+			<div className={c.Association}>
+				{values.map((v, i) => (
+					<span key={v} className={c.Name}>
+						{v}
+						{i < values.length - 1 ? ', ' : ''}
+					</span>
+				))}
+			</div>
+		</div>
+	);
+}
+
+/** Pretty-prints a store category whose localisation was missing (`#category_playable_at_your_own_pace` -> "Playable at your own pace"). */
+function cleanLabel(raw: string): string {
+	if (!raw.startsWith('#')) return raw;
+	const t = raw.replace(/^#(category_|tag_)?/, '').replace(/_/g, ' ').trim();
+	return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * Content of the About panel. The HOST element (see libraryLinks.tsx) is the
+ * native `AppGameInfoContainer ... Glassy` node itself -- a direct child of the
+ * overview panel's `Container.Glassy`, exactly where the native one lives -- so
+ * theme rules written against that structure match; this renders only what's
+ * inside it. The open/closed class + height are applied to the host from
+ * outside React.
+ */
+export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
+	const [info, setInfo] = useState<AppInfo | undefined>();
+	const c = getAboutClasses();
+
+	useEffect(() => {
+		let cancelled = false;
+		getAppInfo(resolved).then((i) => !cancelled && setInfo(i));
+		return () => {
+			cancelled = true;
+		};
+	}, [resolved]);
+
+	return (
+		<>
+			<div className={c.Container}>
+				<div className={c.InnerContainer}>
+					<div className={c.Portrait}>
+						<div className={c.PortraitImage}>
+							<img
+								alt=""
+								src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${resolved}/library_600x900.jpg`}
+								style={{ width: '100%', display: 'block', borderRadius: 2 }}
+							/>
+						</div>
+					</div>
+					<div className={`${c.Description} ${c.SectionContainer}`}>
+						<div className={c.GameDescription}>
+							{info?.ok ? info.short_description || 'No description available.' : info ? 'Details unavailable for this game.' : 'Loading…'}
+						</div>
+					</div>
+					<div className={`${c.Stats} ${c.SectionContainer}`}>
+						<Association label="Developer:" values={info?.developers} c={c} />
+						<Association label="Publisher:" values={info?.publishers} c={c} />
+						<Association label="Genre:" values={info?.genres} c={c} />
+						{info?.release_date && (
+							<div className={c.Release}>
+								<div className={c.Label}>Release Date:</div>
+								<div className={c.Date}>{info.release_date}</div>
+							</div>
+						)}
+					</div>
+					<div className={`${c.FeaturesList} ${c.SectionContainer}`}>
+						{(info?.categories ?? []).slice(0, 8).map((cat) => (
+							<div key={cat} style={{ padding: '2px 0', whiteSpace: 'nowrap' }}>
+								{cleanLabel(cat)}
+							</div>
+						))}
+					</div>
+				</div>
+			</div>
+			<div className={c.GameInfoShadow} />
+		</>
+	);
+}

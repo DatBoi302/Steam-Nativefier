@@ -1,0 +1,127 @@
+import { asJson } from './bridge';
+import { getOverride, isShortcutApp } from './matchStore';
+import type { LinkDescriptor } from './openLink';
+
+/**
+ * Link-button presets + per-game on/off state (module-level cache, loaded at
+ * startup and after every change so rendering can stay synchronous).
+ */
+
+export type Preset = { name: string; url_template: string; enabled_by_default?: boolean; default?: boolean };
+type GameState = { preset_overrides?: Record<string, boolean>; slug_override?: string };
+
+let presetCache: Preset[] = [];
+let gameStateCache: Record<string, GameState> = {};
+
+export function getPresetCache(): Preset[] {
+	return presetCache;
+}
+
+export function refreshPresetCache(): Promise<void> {
+	return backend
+		.get_all_preset_data()
+		.then(asJson<{ presets: Preset[]; game_state: Record<string, GameState> }>)
+		.then((data) => {
+			presetCache = Array.isArray(data.presets) ? data.presets : [];
+			gameStateCache = data.game_state && !Array.isArray(data.game_state) ? data.game_state : {};
+		})
+		.catch((e: unknown) => console.error('[GamePageEnhancer] get_all_preset_data FAILED: ' + String(e)));
+}
+
+function slugify(name: string): string {
+	return name
+		.toLowerCase()
+		.replace(/'/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Fills a preset template; every occurrence of a token is replaced.
+ *   {query}    URL-encoded game name (spaces as %20)
+ *   {plus}     URL-encoded game name with spaces as + (WordPress-style `?s=Drop+Command` searches)
+ *   {slug}     hyphenated lowercase name           (wiki pages)
+ *   {compact}  lowercase letters+digits only
+ *   {nexus}    the game's real Nexus Mods domain (looked up from Nexus's public
+ *              game list by the backend -- cached below; falls back to {compact})
+ *   {appid}    the game's REAL Steam AppID
+ */
+const nexusDomains = new Map<string, string>();
+
+function compactName(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export function applyTemplate(template: string, appid: number, displayName: string): string | null {
+	if (!displayName) return null; // never emit a broken "search for nothing" URL
+	return template
+		.split('{slug}')
+		.join(slugify(displayName))
+		.split('{compact}')
+		.join(compactName(displayName))
+		.split('{nexus}')
+		.join(nexusDomains.get(compactName(displayName)) || compactName(displayName))
+		.split('{plus}')
+		.join(encodeURIComponent(displayName).replace(/%20/g, '+'))
+		.split('{query}')
+		.join(encodeURIComponent(displayName))
+		.split('{appid}')
+		.join(String(appid));
+}
+
+export const TOKEN_PATTERN = /\{(query|plus|slug|compact|nexus|appid)\}/;
+
+/** Resolve whatever async lookups the enabled templates need (currently the Nexus domain), so the synchronous renderers can use them. Never rejects. */
+export function prepareLinks(appid: number, displayName: string): Promise<void> {
+	const state = gameStateCache[String(appid)];
+	const name = state?.slug_override || displayName;
+	const key = compactName(name);
+	const needsNexus = presetCache.some((p) => p.url_template.includes('{nexus}') && isPresetEnabledFor(appid, p));
+	if (!needsNexus || !key || nexusDomains.has(key)) return Promise.resolve();
+	return backend
+		.resolve_nexus(name)
+		.then((r) => {
+			const domain = (r as unknown as { domain?: string })?.domain;
+			if (domain) nexusDomains.set(key, domain);
+		})
+		.catch((e: unknown) => console.warn('[GamePageEnhancer] resolve_nexus failed: ' + String(e)));
+}
+
+export function isPresetEnabledFor(appid: number, p: Preset): boolean {
+	return gameStateCache[String(appid)]?.preset_overrides?.[p.name] ?? p.enabled_by_default ?? false;
+}
+
+/** The links to show for a page: every preset enabled for it, filled in. A non-Steam game with no match skips `{appid}` templates (its own id is meaningless to those sites). */
+export function getLinksForApp(appid: number, displayName: string): LinkDescriptor[] {
+	const state = gameStateCache[String(appid)];
+	const nameForTemplate = state?.slug_override || displayName;
+	const matched = getOverride(appid);
+	const unmatchedShortcut = isShortcutApp(appid) && matched === undefined;
+	const realAppid = matched ?? appid;
+	const links: LinkDescriptor[] = [];
+	for (const p of presetCache) {
+		if (!isPresetEnabledFor(appid, p)) continue;
+		if (unmatchedShortcut && p.url_template.includes('{appid}')) continue;
+		const httpUrl = applyTemplate(p.url_template, realAppid, nameForTemplate);
+		if (httpUrl) links.push({ label: p.name, httpUrl });
+	}
+	return links;
+}
+
+/** Turn one preset on/off for one game only. */
+export function setPresetForGame(appid: number, presetName: string, enabled: boolean): Promise<void> {
+	const current = gameStateCache[String(appid)] ?? {};
+	const record: GameState = {
+		...current,
+		preset_overrides: { ...(current.preset_overrides ?? {}), [presetName]: enabled },
+	};
+	return backend.set_game_preset_state(String(appid), record).then(refreshPresetCache);
+}
+
+/** Add a new preset. `allGames = false` makes it default-off and turns it on for just `appid`. */
+export function addPreset(name: string, template: string, allGames: boolean, appid: number): Promise<void> {
+	return backend
+		.save_preset(name, template, allGames)
+		.then(() => (allGames ? undefined : setPresetForGame(appid, name, true)))
+		.then(refreshPresetCache);
+}
