@@ -31,6 +31,10 @@ needs exporting/importing by hand. The old plugin's `.star` file and data
 folder are left untouched on disk (not deleted by this session) in case
 anything needs to be checked against it.
 
+## Tooling note
+
+The workflow, CDP live-verification scripts and gotchas for this kind of work are captured in the `millennium-plugin-dev` Claude skill (`~/.agents/skills/millennium-plugin-dev`, packaged at `~/.agents/.skill/millennium-plugin-dev.skill`).
+
 ## v0.1.0 -- ship pass (2026-10-08)
 
 Type-ahead game search (match card + Games tab); native-complete links row (Points Shop, Workshop, Market, Support, DLC when applicable); About gains reviews / price / Metacritic; Achievements section from Goldberg/GSE/CODEX/RUNE saves (+ Achievement Watcher schema); `{underscore}` token; descriptive placeholders; Esc closes the gear panel; Reset-preferences + version in settings; noisy store results ranked down.
