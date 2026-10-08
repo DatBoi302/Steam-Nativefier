@@ -49,6 +49,12 @@ export type AppInfo = {
 	release_date?: string;
 	genres?: string[];
 	categories?: string[];
+	has_cards?: boolean;
+	has_workshop?: boolean;
+	reviews?: { desc: string; positive: number; total: number; percent: number };
+	price?: { text: string; discount: number };
+	metacritic?: number;
+	website?: string;
 };
 
 const infoCache = new Map<number, Promise<AppInfo>>();
@@ -103,4 +109,25 @@ export function parseAppId(text: string): number | null {
 		}
 	}
 	return null;
+}
+
+export type Achievement = { id: string; name: string; desc?: string; hidden?: boolean; icon?: string; icongray?: string; earned: boolean; time?: number };
+export type AchievementData = { ok: boolean; found: boolean; source?: string; total?: number; earned?: number; list?: Achievement[] };
+
+const achievementCache = new Map<number, Promise<AchievementData>>();
+
+/** Achievement progress for a real Steam AppID (read-only, from emulator saves on disk). Cached per session. */
+export function getAchievements(appid: number): Promise<AchievementData> {
+	let p = achievementCache.get(appid);
+	if (!p) {
+		p = backend
+			.get_achievements(appid)
+			.then(asJson<AchievementData>)
+			.catch((e: unknown) => {
+				console.warn('[GamePageEnhancer] get_achievements failed: ' + String(e));
+				return { ok: false, found: false } as AchievementData;
+			});
+		achievementCache.set(appid, p);
+	}
+	return p;
 }

@@ -192,7 +192,7 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 }
 
 /** Appends a section to the end of the left column (where the native "news/updates" content lives on a real game's page). */
-export function mountInLeftColumn({ doc, marker, appid, render }: Omit<MountOptions, 'order'>) {
+export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
 	ensureStyles(doc);
 	Millennium.findElement(doc, '.LeftColumn', 5000)
 		.then((nodes) => {
@@ -207,7 +207,10 @@ export function mountInLeftColumn({ doc, marker, appid, render }: Omit<MountOpti
 				host.setAttribute(marker, 'true');
 				host.setAttribute('data-appid', String(appid));
 				host.className = 'gpe-host';
-				col.appendChild(host);
+				host.setAttribute('data-gpe-order', String(order));
+				// sections are mounted as their data arrives, so order among OUR hosts by `order`, not by arrival
+				const later = Array.from(col.querySelectorAll(':scope > [data-gpe-order]')).find((el) => Number(el.getAttribute('data-gpe-order')) > order);
+				col.insertBefore(host, later ?? null);
 				const root = createRoot(host);
 				roots.set(host, root);
 				root.render(render());
@@ -266,6 +269,12 @@ export function ensureStyles(doc: Document) {
 		.gpe-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .6; transition: background-color .15s, border-color .15s, opacity .15s; }
 		.gpe-toggle:hover { opacity: 1; border-color: var(--gpe-accent); }
 		.gpe-toggle.on { opacity: 1; background: color-mix(in srgb, var(--gpe-accent) 35%, transparent); border-color: var(--gpe-accent); }
+		.gpe-suggest { margin-top: 6px; border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; background: rgba(0,0,0,0.3); overflow: hidden; }
+		.gpe-suggest-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); transition: background-color .12s; }
+		.gpe-suggest-row:last-child { border-bottom: none; }
+		.gpe-suggest-row:hover, .gpe-suggest-row:focus { outline: none; background: rgba(255,255,255,0.09); }
+		.gpe-suggest-action { flex: none; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; opacity: 0; color: var(--gpe-accent); transition: opacity .12s; }
+		.gpe-suggest-row:hover .gpe-suggest-action, .gpe-suggest-row:focus .gpe-suggest-action { opacity: 1; }
 		.gpe-news-item { background: rgba(0,0,0,0.18); }
 		.gpe-news-item > div { border: 1px solid rgba(255,255,255,0.06) !important; }
 		.gpe-news-item:hover > div { border-color: var(--gpe-accent) !important; }

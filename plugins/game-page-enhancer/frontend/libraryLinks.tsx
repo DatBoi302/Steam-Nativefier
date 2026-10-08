@@ -1,3 +1,4 @@
+import { AchievementsPanel } from './achievementsPanel';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
@@ -5,6 +6,7 @@ import { getAboutClasses, getLibraryDocument, getSectionClasses, markNonSteamPag
 import { LinksRow } from './linksRow';
 import {
 	autoGuessOutcome,
+	getAchievements,
 	getAppInfo,
 	getDisplayName,
 	getOverride,
@@ -17,7 +19,7 @@ import { UnmatchedPanel } from './matchPanel';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementsEnabled, getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
@@ -36,35 +38,37 @@ const ROW_MARKER = 'data-gpe-links';
 const NEWS_MARKER = 'data-gpe-news';
 const MATCH_MARKER = 'data-gpe-match';
 const ABOUT_MARKER = 'data-gpe-about';
+const ACH_MARKER = 'data-gpe-ach';
 
 /**
- * `steamUrl`s: real `steam://url/<Name>/<appid>` commands for the original
- * four (confirmed working live); `steam://openurl/<https url>` (a standard
- * Steam command) for DLC and Support, which have no confirmed named route.
- * Right-click opens the https form in the OS browser; middle-click opens it in
- * a Steam browser tab. DLC only appears when the store says the game has DLC,
- * like the native row.
+ * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
+ *   Store Page, DLC (if the store lists DLC), Community Hub, Points Shop (if
+ *   the game has trading cards), Discussions, Guides, Workshop (if it has
+ *   Steam Workshop), Market (if it has trading cards), Support.
+ * `steamUrl`s are real `steam://url/<Route>/<appid>` commands where the route
+ * is one Steam itself defines (confirmed live for the first four; Workshop,
+ * Market, Support are the routes the native row uses); Points Shop and DLC
+ * have none, so they use `steam://openurl/<https url>`. Right-click offers the
+ * https form in the OS browser. Optional entries need the store lookup to have
+ * succeeded; without it the row simply omits them.
  */
 function buildLinks(id: number, info: AppInfo | undefined): LinkDescriptor[] {
+	const known = !!info?.ok;
 	const dlc = `https://store.steampowered.com/dlc/${id}/`;
+	const points = `https://store.steampowered.com/points/shop/app/${id}`;
 	const support = `https://help.steampowered.com/en/wizard/HelpWithGame/?appid=${id}`;
-	const links: LinkDescriptor[] = [
+	const entries: Array<LinkDescriptor | false> = [
 		{ label: 'Store Page', httpUrl: `https://store.steampowered.com/app/${id}`, steamUrl: `steam://url/StoreAppPage/${id}` },
-	];
-	if (info?.ok && (info.dlc_count ?? 0) > 0) {
-		links.push({ label: 'DLC', httpUrl: dlc, steamUrl: `steam://openurl/${dlc}` });
-	}
-	links.push(
+		known && (info?.dlc_count ?? 0) > 0 && { label: 'DLC', httpUrl: dlc, steamUrl: `steam://openurl/${dlc}` },
 		{ label: 'Community Hub', httpUrl: `https://steamcommunity.com/app/${id}`, steamUrl: `steam://url/CommunityFilePage/${id}` },
-		{
-			label: 'Discussions',
-			httpUrl: `https://steamcommunity.com/app/${id}/discussions/`,
-			steamUrl: `steam://url/SteamPIDiscussionsPage/${id}`,
-		},
+		known && !!info?.has_cards && { label: 'Points Shop', httpUrl: points, steamUrl: `steam://openurl/${points}` },
+		{ label: 'Discussions', httpUrl: `https://steamcommunity.com/app/${id}/discussions/`, steamUrl: `steam://url/SteamPIDiscussionsPage/${id}` },
 		{ label: 'Guides', httpUrl: `https://steamcommunity.com/app/${id}/guides/`, steamUrl: `steam://url/SteamPIGuidesPage/${id}` },
-		{ label: 'Support', httpUrl: support, steamUrl: `steam://openurl/${support}` },
-	);
-	return links;
+		known && !!info?.has_workshop && { label: 'Workshop', httpUrl: `https://steamcommunity.com/app/${id}/workshop/`, steamUrl: `steam://url/SteamWorkshopPage/${id}` },
+		known && !!info?.has_cards && { label: 'Market', httpUrl: `https://steamcommunity.com/market/search?appid=${id}`, steamUrl: `steam://url/CommunityMarketApp/${id}` },
+		{ label: 'Support', httpUrl: support, steamUrl: `steam://url/HelpAppPage/${id}` },
+	];
+	return entries.filter((e): e is LinkDescriptor => !!e);
 }
 
 /** Keeps the About host's open/closed class + height in sync with the toggle in the links row (they live in separate React roots). */
@@ -115,6 +119,13 @@ function injectMatched(appid: number, resolved: number) {
 		});
 	});
 
+	if (getAchievementsEnabled()) {
+		getAchievements(resolved).then((data) => {
+			if (!data.ok || !data.found) return;
+			mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render: () => <AchievementsPanel data={data} /> });
+		});
+	}
+
 	if (getNewsEnabled()) {
 		const mode = getNewsMode();
 		const count = getNewsCount();
@@ -122,6 +133,7 @@ function injectMatched(appid: number, resolved: number) {
 			doc,
 			marker: NEWS_MARKER,
 			appid,
+			order: 20,
 			render: () => <NewsPanel appid={resolved} mode={mode} count={count} />,
 		});
 	}
@@ -175,6 +187,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, NEWS_MARKER);
 		removeHosts(doc, MATCH_MARKER);
 		removeHosts(doc, ABOUT_MARKER);
+		removeHosts(doc, ACH_MARKER);
 		removeHosts(doc, INFO_MARKER);
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively

@@ -279,4 +279,51 @@ function M.guess(name, exe, start_dir)
 	return true, top
 end
 
+--- Live name search for the UI (type-ahead): up to 8 store results, scored
+--- against the query, nothing applied or remembered.
+--- @param query string
+--- @return boolean ok
+--- @return table|string results_or_error { appid, name, confidence }[] best-first
+function M.search(query)
+	if not ok_http or not http then
+		return false, "http module unavailable"
+	end
+	local q = normalize_name(query or "")
+	if #q < 2 then
+		return true, {}
+	end
+	local ok, raw = search_store(q)
+	if not ok then
+		return false, raw
+	end
+	-- Demos / soundtracks / artbooks / playtests are rarely what the user wants
+	-- to link a game to: sort them below real games (kept, never hidden).
+	local NOISE = { "demo", "soundtrack", "artbook", "art book", "playtest", "dedicated server", "ost", "wallpaper", "beta" }
+	local function noisy(name)
+		local n = " " .. name:lower() .. " "
+		for _, w in ipairs(NOISE) do
+			if n:find("[%s%-:%(]" .. w .. "[%s%-:%)]") then
+				return true
+			end
+		end
+		return false
+	end
+	local results = {}
+	for _, item in ipairs(raw) do
+		local conf = score_match(q, item.name)
+		table.insert(results, { appid = item.appid, name = item.name, confidence = conf, _rank = conf - (noisy(item.name) and 0.5 or 0) })
+	end
+	table.sort(results, function(a, b)
+		return a._rank > b._rank
+	end)
+	for _, r in ipairs(results) do
+		r._rank = nil
+	end
+	local top = {}
+	for i = 1, math.min(8, #results) do
+		top[i] = results[i]
+	end
+	return true, top
+end
+
 return M

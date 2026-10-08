@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { asJson } from './bridge';
 import {
 	autoGuessOutcome,
 	getAppInfo,
@@ -11,7 +10,7 @@ import {
 } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
-import { resolveSteamId3 } from './steamUser';
+import { SuggestionList, useLiveSearch } from './liveSearch';
 import { Btn, Muted, Section, TextInput } from './ui';
 
 /**
@@ -28,8 +27,6 @@ import { Btn, Muted, Section, TextInput } from './ui';
  * opened in Steam's browser can't hand a choice back to a plugin, so
  * "click the game in the store and import it" isn't possible.)
  */
-
-type GuessResult = { ok: boolean; results?: GuessCandidate[]; applied?: boolean; error?: string };
 
 const changed = () =>
 	refreshOverrideCache().then(refreshCurrentPage);
@@ -113,30 +110,12 @@ function PasteMatch({ appid, initial }: { appid: number; initial?: string }) {
 	);
 }
 
-export function MatchEditor({ appid, displayName, initialCandidates }: { appid: number; displayName: string; initialCandidates?: GuessCandidate[] }) {
+export function MatchEditor({ appid, displayName }: { appid: number; displayName: string }) {
 	const current = getMatchInfo(appid);
 	const [query, setQuery] = useState(displayName);
-	const [candidates, setCandidates] = useState<GuessCandidate[]>(initialCandidates ?? []);
-	const [busy, setBusy] = useState(false);
-	const [message, setMessage] = useState('');
-
-	useEffect(() => setCandidates(initialCandidates ?? []), [initialCandidates]);
-
-	const search = () => {
-		setBusy(true);
-		setMessage('');
-		resolveSteamId3()
-			.then((id) => backend.guess_appid_for_shortcut(appid, query.trim() || displayName, id ?? '', true))
-			.then(asJson<GuessResult>)
-			.then((r) => {
-				if (!r.ok) return setMessage(`Search failed: ${r.error}`);
-				if (r.applied) return changed(); // confident match applied -- page re-renders as matched
-				setCandidates(r.results ?? []);
-				if (!r.results?.length) setMessage('Nothing found. Try a different name, or paste the store link.');
-			})
-			.catch((e: unknown) => setMessage(`Search error: ${String(e)}`))
-			.finally(() => setBusy(false));
-	};
+	// a matched game doesn't search until the user edits the box; an unmatched one searches right away
+	const [touched, setTouched] = useState(false);
+	const live = useLiveSearch(query, touched || !current);
 
 	const pick = (c: GuessCandidate) => backend.set_guessed_appid(appid, c.appid, c.confidence, c.name).then(changed);
 
@@ -165,41 +144,25 @@ export function MatchEditor({ appid, displayName, initialCandidates }: { appid: 
 					<Btn onClick={() => backend.set_override(appid, null as unknown as number, '').then(changed)}>Remove</Btn>
 				</div>
 			) : (
-				<Muted style={{ marginBottom: 2 }}>Not matched to a Steam game yet.</Muted>
+				<Muted style={{ marginBottom: 2 }}>Not matched to a Steam game yet — start typing its name below.</Muted>
 			)}
+
+			<div className="gpe-divider" />
+			<Muted style={{ marginBottom: 4 }}>Search by name</Muted>
+			<TextInput
+				value={query}
+				onChange={(e) => (setQuery(e.target.value), setTouched(true))}
+				placeholder="Type the game’s name…"
+			/>
+			<SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />
 
 			<div className="gpe-divider" />
 			<PasteMatch appid={appid} />
 
-			<div className="gpe-divider" />
-			<Muted style={{ marginBottom: 4 }}>Or search by name</Muted>
-			<div className="gpe-row" style={{ margin: 0 }}>
-				<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="Game name" />
-				<Btn disabled={busy} onClick={search}>
-					{busy ? '…' : 'Search'}
-				</Btn>
-			</div>
-			{candidates.length > 0 && (
-				<div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 8 }}>
-					{candidates.map((c) => (
-						<div key={c.appid} className="gpe-row" style={{ margin: 0 }}>
-							<Thumb id={c.appid} />
-							<div style={{ flex: 1, minWidth: 0 }}>
-								<div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</div>
-								<Muted>
-									{Math.round(c.confidence * 100)}% · {c.appid}
-								</Muted>
-							</div>
-							<Btn onClick={() => pick(c)}>Use</Btn>
-						</div>
-					))}
-				</div>
-			)}
 			<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
 				<Muted>Can’t find it? Search the store, copy its link, paste above.</Muted>
 				<Btn {...storeSearch}>Steam store ↗</Btn>
 			</div>
-			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 		</div>
 	);
 }
@@ -212,9 +175,9 @@ export function UnmatchedPanel({ appid, displayName }: { appid: number; displayN
 			<Muted style={{ marginBottom: 8 }}>
 				{!outcome?.done
 					? `Looking for “${displayName}” on Steam…`
-					: `No confident match for “${displayName}”. Pick the right game, paste its store link, or search again — then this page gets Store/Community links, About and News & Updates.`}
+					: `No confident match for “${displayName}”. Pick the right game from the list, or paste its store link — then this page gets Store/Community links, About and News & Updates.`}
 			</Muted>
-			<MatchEditor appid={appid} displayName={displayName} initialCandidates={outcome?.candidates} />
+			<MatchEditor appid={appid} displayName={displayName} />
 		</Section>
 	);
 }

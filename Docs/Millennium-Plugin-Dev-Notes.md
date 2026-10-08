@@ -774,3 +774,24 @@ can paste any URL they like into the preset.
   are unverified guesses -- use the Test button).
 - The "official Steam name" display swap was REMOVED (confusing; user keeps their own names/artwork). The matched
   name is still used, invisibly, to build link URLs. NEVER modify a user's artwork automatically.
+
+## Round 8 findings (2026-10-08, ship pass)
+
+- **Native links row logic** (read from `steamui/chunk~2dcc5aaf7.js`, function `N`): Store, DLC (store lists DLC),
+  Community, Points Shop (game has trading cards, `store.../points/shop/app/<id>`), Discussions, Guides,
+  Workshop (`SteamWorkshopPage`), Market (`CommunityMarketApp`, trading cards), Support (`HelpAppPage`).
+  Verified live: `steam://url/SteamWorkshopPage/<appid>` navigates to the workshop page.
+  Store appdetails category ids: 29 = Trading Cards, 30/51 = Workshop, 22 = Achievements.
+- **Type-ahead search** = backend `search_store_names` (storesearch API, 8 results, demos/soundtracks/artbooks ranked
+  down, never hidden). The suggestion list picks on `mousedown` (+`preventDefault`) so a click lands before the
+  input's blur handler resets things.
+- **Non-Steam achievements are readable from disk:** Goldberg `%APPDATA%/Goldberg SteamEmu Saves/<appid>/achievements.json`,
+  GSE/gbe_fork `%APPDATA%/GSE Saves/<appid>/achievements.json` (`{ID:{earned,earned_time}}`), CODEX/RUNE
+  `C:/Users/Public/Documents/Steam/{CODEX,RUNE}/<appid>/achievements.ini`; names/icons/descriptions from Achievement
+  Watcher's cache `%APPDATA%/Achievement Watcher/steam_cache/schema/english/<appid>.db` (JSON; hidden ones have no
+  description). Saves are keyed by the REAL Steam AppID, i.e. our matched id. `backend/achievements.lua`, read-only.
+  Not implemented: writing/tracking achievements, notifications, other emulators' formats.
+- **appdetails extras:** `appreviews/<id>?json=1&num_per_page=0` gives review summary without a key; appdetails has
+  `price_overview`, `metacritic`, `website`.
+- Heredocs containing apostrophes inside nested quoted heredocs broke the bash tool once ("unexpected EOF") and ran
+  NOTHING -- when a multi-file edit fails that way, write a script file with the Write tool and run it.

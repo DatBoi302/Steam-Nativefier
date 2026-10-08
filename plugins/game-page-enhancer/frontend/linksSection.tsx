@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { getSectionClasses } from './dom';
+import { useEffect, useState } from 'react';
+import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
@@ -85,13 +85,13 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Add a link</SubTitle>
 			<div className="gpe-row" style={{ margin: 0 }}>
-				<TextInput value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Button name" />
+				<TextInput value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name — e.g. HowLongToBeat" />
 				<Btn variant="primary" onClick={add}>
 					Add
 				</Btn>
 			</div>
 			<div style={{ marginTop: 8 }}>
-				<UrlTemplateField value={template} onChange={setTemplate} placeholder="https://example.com/?s={plus}" />
+				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link — e.g. https://example.com/?s={plus}" />
 			</div>
 			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
 			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
@@ -106,6 +106,15 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 	const [everOpened, setEverOpened] = useState(false);
 	const [, bump] = useState(0);
 	const links = getLinksForApp(appid, displayName);
+
+	// Esc closes the manager (listener goes on the library window's document, not this module's)
+	useEffect(() => {
+		if (!managing) return undefined;
+		const doc = getLibraryDocument();
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setManaging(false);
+		doc.addEventListener('keydown', onKey);
+		return () => doc.removeEventListener('keydown', onKey);
+	}, [managing]);
 
 	return (
 		<Section

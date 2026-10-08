@@ -31,6 +31,10 @@ needs exporting/importing by hand. The old plugin's `.star` file and data
 folder are left untouched on disk (not deleted by this session) in case
 anything needs to be checked against it.
 
+## v0.1.0 -- ship pass (2026-10-08)
+
+Type-ahead game search (match card + Games tab); native-complete links row (Points Shop, Workshop, Market, Support, DLC when applicable); About gains reviews / price / Metacritic; Achievements section from Goldberg/GSE/CODEX/RUNE saves (+ Achievement Watcher schema); `{underscore}` token; descriptive placeholders; Esc closes the gear panel; Reset-preferences + version in settings; noisy store results ranked down.
+
 ## Round 7 (2026-10-08)
 
 Native-style info button (toggles About) next to the favourite heart; reformatted Add-a-link (name+Add / URL / token chips / live preview); "All plugin settings" beside the cog; built-in links can't be removed; official-name swap removed; extra opt-in built-in links; dead GetAppList fallback removed.

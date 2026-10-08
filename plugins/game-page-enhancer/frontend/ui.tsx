@@ -128,6 +128,7 @@ export const URL_TOKENS: Array<[string, string]> = [
 	['{query}', 'game name for search URLs (spaces as %20)'],
 	['{plus}', 'game name with + for spaces (?s=Drop+Command)'],
 	['{slug}', 'hyphenated name (wiki pages)'],
+	['{underscore}', 'name with _ for spaces, case kept (Wikipedia: Half-Life_2)'],
 	['{nexus}', 'its Nexus Mods address, looked up automatically'],
 	['{compact}', 'name with no spaces or symbols'],
 	['{appid}', 'its Steam AppID'],

@@ -269,8 +269,49 @@ function M.app_info(appid)
 	end
 
 	local d = entry.data
+
+	-- category ids: 29 = Steam Trading Cards (=> Points Shop + Market links on
+	-- the native row), 30/51 = Steam Workshop
+	local has_cards, has_workshop = false, false
+	for _, c in ipairs(d.categories or {}) do
+		if c.id == 29 then
+			has_cards = true
+		elseif c.id == 30 or c.id == 51 then
+			has_workshop = true
+		end
+	end
+
+	-- user-review summary (public, no key); best-effort, never blocks the rest
+	local reviews
+	local rok, rres = pcall(http.request, "https://store.steampowered.com/appreviews/" .. tostring(appid) .. "?json=1&num_per_page=0&language=all&purchase_type=all", { method = "GET", timeout = 8 })
+	if rok and rres and rres.status == 200 then
+		local dok, rdata = pcall(json.decode, rres.body)
+		local q = dok and type(rdata) == "table" and rdata.query_summary
+		if type(q) == "table" and (q.total_reviews or 0) > 0 then
+			reviews = {
+				desc = q.review_score_desc,
+				positive = q.total_positive,
+				total = q.total_reviews,
+				percent = math.floor(100 * (q.total_positive or 0) / q.total_reviews + 0.5),
+			}
+		end
+	end
+
+	local price
+	if d.is_free then
+		price = { text = "Free", discount = 0 }
+	elseif type(d.price_overview) == "table" then
+		price = { text = d.price_overview.final_formatted, discount = d.price_overview.discount_percent or 0 }
+	end
+
 	local payload = {
 		ok = true,
+		has_cards = has_cards,
+		has_workshop = has_workshop,
+		reviews = reviews,
+		price = price,
+		metacritic = type(d.metacritic) == "table" and d.metacritic.score or nil,
+		website = type(d.website) == "string" and d.website or nil,
 		name = d.name,
 		dlc_count = type(d.dlc) == "table" and #d.dlc or 0,
 		short_description = to_plain(d.short_description, 400),

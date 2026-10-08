@@ -95,3 +95,27 @@ export function getAboutOpenDefault(): boolean {
 export function setAboutOpenDefault(open: boolean) {
 	write(KEY_ABOUT_OPEN, String(open));
 }
+
+const KEY_ACHIEVEMENTS = 'gpe-achievements';
+
+/** Show the Achievements section (read from emulator save files) for matched non-Steam games (default on; only appears when a save exists). */
+export function getAchievementsEnabled(): boolean {
+	return read(KEY_ACHIEVEMENTS) !== 'false';
+}
+
+export function setAchievementsEnabled(on: boolean) {
+	write(KEY_ACHIEVEMENTS, String(on));
+}
+
+export const PLUGIN_VERSION = '0.1.0';
+
+/** Forgets every UI preference this plugin stores in localStorage (`gpe-*`). Presets, AppID matches and backups live in the backend and are untouched. */
+export function resetPrefs() {
+	try {
+		Object.keys(localStorage)
+			.filter((k) => k.startsWith('gpe-'))
+			.forEach((k) => localStorage.removeItem(k));
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not reset preferences: ' + String(e));
+	}
+}

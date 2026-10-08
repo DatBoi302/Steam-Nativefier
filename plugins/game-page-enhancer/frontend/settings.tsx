@@ -8,12 +8,16 @@ import { refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getAboutOpenDefault,
+	getAchievementsEnabled,
+	setAchievementsEnabled,
 	getHideNativeNotice,
 	getLinkColumns,
 	getLinksScope,
 	getNewsCount,
 	getNewsEnabled,
 	getNewsMode,
+	PLUGIN_VERSION,
+	resetPrefs,
 	setAboutOpenDefault,
 	setHideNativeNotice,
 	setLinkColumns,
@@ -25,6 +29,7 @@ import {
 	type NewsMode,
 } from './prefs';
 import { resolveSteamId3 } from './steamUser';
+import { SuggestionList, useLiveSearch } from './liveSearch';
 import { Btn, LinkPreview, Switch, TextInput, UrlTemplateField } from './ui';
 
 /**
@@ -113,6 +118,10 @@ function ShortcutCard({
 }) {
 	const matchedId = entry.override?.appid;
 	const [draft, setDraft] = useState(matchedId ? String(matchedId) : '');
+	const [focused, setFocused] = useState(false);
+	// typing something that isn't an AppID or a store link = searching by name: show matching games to click
+	const nameQuery = focused && draft.trim() && !parseAppId(draft) ? draft : '';
+	const live = useLiveSearch(nameQuery, nameQuery !== '');
 	const [name, setName] = useState(entry.override?.name);
 	useEffect(() => setDraft(matchedId ? String(matchedId) : ''), [matchedId]);
 	useEffect(() => {
@@ -164,13 +173,22 @@ function ShortcutCard({
 				{matchedId ? <Badge kind="ok">Matched</Badge> : <Badge kind="warn">No match</Badge>}
 			</div>
 			<div style={{ display: 'flex', gap: 8 }}>
-				<div style={{ flex: 1, minWidth: 0 }} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()}>
-					<TextInput value={draft} placeholder="AppID or store link" onChange={(e) => setDraft(e.target.value)} />
+				<div
+					style={{ flex: 1, minWidth: 0 }}
+					onFocus={() => setFocused(true)}
+					onBlur={() => {
+						setFocused(false);
+						commit();
+					}}
+					onKeyDown={(e) => e.key === 'Enter' && commit()}
+				>
+					<TextInput value={draft} placeholder="Game name, AppID or store link" onChange={(e) => setDraft(e.target.value)} />
 				</div>
 				<Btn disabled={busy} onClick={onGuess}>
 					{busy ? '…' : 'Guess'}
 				</Btn>
 			</div>
+			{nameQuery && <SuggestionList query={nameQuery} results={live.results} loading={live.loading} error={live.error} onPick={onPick} />}
 			{candidates && candidates.length > 0 && (
 				<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
 					{candidates.map((c) => (
@@ -431,14 +449,14 @@ const LinkButtonsTab = () => {
 			<div style={{ padding: '4px 4px 8px' }}>
 				<div style={{ display: 'flex', gap: 10 }}>
 					<div style={{ flex: 1, minWidth: 0 }}>
-						<TextInput value={newName} placeholder="Button name, e.g. HowLongToBeat" onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+						<TextInput value={newName} placeholder="Name — e.g. HowLongToBeat" onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
 					</div>
 					<Btn variant="primary" onClick={add}>
 						Add
 					</Btn>
 				</div>
 				<div style={{ marginTop: 8 }}>
-					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="https://howlongtobeat.com/?q={query}" />
+					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="Link — e.g. https://howlongtobeat.com/?q={query}" />
 				</div>
 				<LinkPreview template={newTemplate} gameName={SAMPLE_GAME} appid={SAMPLE_APPID} />
 			</div>
@@ -601,6 +619,9 @@ const GeneralTab = () => {
 	const [hideNotice, setHideNotice] = useState(getHideNativeNotice());
 	const [cols, setCols] = useState(getLinkColumns());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
+	const [achievements, setAchievements] = useState(getAchievementsEnabled());
+	const [confirmReset, setConfirmReset] = useState(false);
+	const [resetNote, setResetNote] = useState('');
 
 	return (
 		<div>
@@ -637,6 +658,17 @@ const GeneralTab = () => {
 					onChange={(v) => {
 						setAboutOpenDefault(v);
 						setAboutOpen(v);
+						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Show achievements" description="For non-Steam games matched to a Steam game: unlocked achievements read from Goldberg / GSE / CODEX / RUNE save files already on this PC (names and icons from Achievement Watcher's cache when installed). Appears only when a save exists. Read-only.">
+				<Switch
+					label="Show achievements"
+					checked={achievements}
+					onChange={(v) => {
+						setAchievementsEnabled(v);
+						setAchievements(v);
 						refreshCurrentPage();
 					}}
 				/>
@@ -682,6 +714,27 @@ const GeneralTab = () => {
 				}
 				onRestored={() => refreshPresetCache().then(refreshCurrentPage)}
 			/>
+			<SectionTitle>About</SectionTitle>
+			<SettingRow
+				label={`Game Page Enhancer ${PLUGIN_VERSION}`}
+				description={resetNote || 'Native-style game pages for non-Steam games, News & Updates, About panel and quick links. Reset forgets the display preferences on this page (not your matches, links or backups).'}
+			>
+				<Btn
+					onClick={() => {
+						if (!confirmReset) {
+							setConfirmReset(true);
+							setTimeout(() => setConfirmReset(false), 4000);
+							return;
+						}
+						resetPrefs();
+						setConfirmReset(false);
+						setResetNote('Preferences reset — reopen this page to see the defaults.');
+						refreshCurrentPage();
+					}}
+				>
+					{confirmReset ? 'Click again to confirm' : 'Reset preferences'}
+				</Btn>
+			</SettingRow>
 			<Field label=" " bottomSeparator="none" />
 		</div>
 	);

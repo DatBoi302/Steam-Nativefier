@@ -79,6 +79,35 @@ export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
 						<Association label="Developer:" values={info?.developers} c={c} />
 						<Association label="Publisher:" values={info?.publishers} c={c} />
 						<Association label="Genre:" values={info?.genres} c={c} />
+						{info?.reviews && (
+							<div className={c.AssociationList}>
+								<div className={c.Label}>Reviews:</div>
+								<div className={c.Association}>
+									<span className={c.Name}>
+										{info.reviews.desc} ({info.reviews.percent}% of {info.reviews.total.toLocaleString()})
+									</span>
+								</div>
+							</div>
+						)}
+						{info?.price && (
+							<div className={c.AssociationList}>
+								<div className={c.Label}>Price:</div>
+								<div className={c.Association}>
+									<span className={c.Name}>
+										{info.price.text}
+										{info.price.discount > 0 ? ` (-${info.price.discount}%)` : ''}
+									</span>
+								</div>
+							</div>
+						)}
+						{!!info?.metacritic && (
+							<div className={c.AssociationList}>
+								<div className={c.Label}>Metacritic:</div>
+								<div className={c.Association}>
+									<span className={c.Name}>{info.metacritic}</span>
+								</div>
+							</div>
+						)}
 						{info?.release_date && (
 							<div className={c.Release}>
 								<div className={c.Label}>Release Date:</div>

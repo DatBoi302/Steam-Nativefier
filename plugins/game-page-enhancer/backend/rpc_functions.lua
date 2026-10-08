@@ -12,6 +12,7 @@ local json      = require("json")
 local appid_guess = require("appid_guess")
 local news        = require("news")
 local nexus       = require("nexus")
+local achievements = require("achievements")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -504,7 +505,7 @@ end
 --- (region/age-gated, delisted) -- callers must treat that as "unknown".
 ---@ffi
 ---@param appid number
----@return string json { ok: boolean, name?: string, dlc_count?: number, short_description?: string, developers?: string[], publishers?: string[], release_date?: string, genres?: string[], error?: string }
+---@return string json { ok: boolean, name?: string, dlc_count?: number, short_description?: string, developers?: string[], publishers?: string[], release_date?: string, genres?: string[], categories?: string[], has_cards?: boolean, has_workshop?: boolean, reviews?: table, price?: table, metacritic?: number, website?: string, error?: string }
 function get_app_info(appid)
 	return json.encode(news.app_info(appid))
 end
@@ -548,6 +549,34 @@ function detect_steamid3()
 	-- double exactly (> 2^53), so subtract the offset in two small pieces.
 	local hi, lo = tonumber(id64:sub(1, -9)), tonumber(id64:sub(-8))
 	return json.encode({ id = string.format("%d", (hi - 765611979) * 100000000 + (lo - 60265728)) })
+end
+
+--- Type-ahead search over Steam's store for the match editors: up to 8 results
+--- for what the user has typed so far. Nothing is applied or remembered.
+---@ffi
+---@param query string
+---@return string json { ok: boolean, results?: {appid:number, name:string, confidence:number}[], error?: string }
+function search_store_names(query)
+	local ok, results_or_err = appid_guess.search(query)
+	if not ok then
+		return json.encode({ ok = false, error = results_or_err })
+	end
+	return json.encode({ ok = true, results = results_or_err })
+end
+
+--- Achievement progress for a (real, matched) Steam AppID from emulator save files
+--- on disk (Goldberg / GSE / CODEX / RUNE) + Achievement Watcher's schema cache.
+--- `found = false` when no save exists. Read-only.
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, found: boolean, source?: string, total?: number, earned?: number, list?: table[] }
+function get_achievements(appid)
+	local ok, result = pcall(achievements.get, appid)
+	if not ok then
+		logger:error("get_achievements failed: " .. tostring(result))
+		return json.encode({ ok = false, error = tostring(result) })
+	end
+	return json.encode(result)
 end
 
 logger:info("Registered RPC Functions")

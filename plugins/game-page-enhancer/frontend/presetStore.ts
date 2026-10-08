@@ -41,6 +41,7 @@ function slugify(name: string): string {
  *   {query}    URL-encoded game name (spaces as %20)
  *   {plus}     URL-encoded game name with spaces as + (WordPress-style `?s=Drop+Command` searches)
  *   {slug}     hyphenated lowercase name           (wiki pages)
+ *   {underscore} name with _ for spaces, case kept (Wikipedia/Fandom: /wiki/Half-Life_2)
  *   {compact}  lowercase letters+digits only
  *   {nexus}    the game's real Nexus Mods domain (looked up from Nexus's public
  *              game list by the backend -- cached below; falls back to {compact})
@@ -55,6 +56,8 @@ function compactName(name: string): string {
 export function applyTemplate(template: string, appid: number, displayName: string): string | null {
 	if (!displayName) return null; // never emit a broken "search for nothing" URL
 	return template
+		.split('{underscore}')
+		.join(encodeURIComponent(displayName.trim().replace(/\s+/g, '_')))
 		.split('{slug}')
 		.join(slugify(displayName))
 		.split('{compact}')
@@ -69,7 +72,7 @@ export function applyTemplate(template: string, appid: number, displayName: stri
 		.join(String(appid));
 }
 
-export const TOKEN_PATTERN = /\{(query|plus|slug|compact|nexus|appid)\}/;
+export const TOKEN_PATTERN = /\{(query|plus|slug|underscore|compact|nexus|appid)\}/;
 
 /** Looks up (and caches) a game's Nexus Mods domain so `{nexus}` can be filled in synchronously afterwards. Never rejects. */
 export function ensureNexus(name: string): Promise<void> {
