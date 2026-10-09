@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { resolveSteamId3 } from './steamUser';
 
 /**
  * Non-Steam entry -> Steam AppID matches (module-level cache; read and written
@@ -18,15 +19,31 @@ export function getOverride(appid: number): number | undefined {
 	return cache[String(appid)]?.appid;
 }
 
+let excluded = new Set<number>();
+
+/** True when the user excluded this non-Steam game from matching (batch-select in settings). */
+export function isExcluded(appid: number): boolean {
+	return excluded.has(appid);
+}
+
 export function refreshOverrideCache(): Promise<void> {
-	return backend
-		.get_override_info()
-		.then(asJson<Record<string, MatchInfo>>)
-		.then((info) => {
-			cache = info ?? {};
-			console.log('[GamePageEnhancer] match cache loaded: ' + Object.keys(cache).length + ' match(es)');
-		})
-		.catch((e: unknown) => console.error('[GamePageEnhancer] get_override_info FAILED: ' + String(e)));
+	return Promise.all([
+		backend
+			.get_override_info()
+			.then(asJson<Record<string, MatchInfo>>)
+			.then((info) => {
+				cache = info ?? {};
+				console.log('[GamePageEnhancer] match cache loaded: ' + Object.keys(cache).length + ' match(es)');
+			}),
+		backend
+			.get_excluded()
+			.then(asJson<{ excluded?: number[] }>)
+			.then((r) => {
+				excluded = new Set(r.excluded ?? []);
+			}),
+	])
+		.then(() => undefined)
+		.catch((e: unknown) => console.error('[GamePageEnhancer] loading matches FAILED: ' + String(e)));
 }
 
 /** `overview.BIsShortcut()` (confirmed via the installed `steam-librarian` plugin) = "this page is a non-Steam entry". */
@@ -111,23 +128,59 @@ export function parseAppId(text: string): number | null {
 	return null;
 }
 
-export type Achievement = { id: string; name: string; desc?: string; hidden?: boolean; icon?: string; icongray?: string; earned: boolean; time?: number };
-export type AchievementData = { ok: boolean; found: boolean; source?: string; total?: number; earned?: number; list?: Achievement[] };
+export type Achievement = {
+	id: string;
+	name: string;
+	desc?: string;
+	hidden?: boolean;
+	icon?: string;
+	icongray?: string;
+	earned: boolean;
+	time?: number;
+	/** share of all players who unlocked it, in percent (from Steam's schema) */
+	percent?: number;
+	/** for achievements that count something ("kill 50 enemies"): how far along, and the goal */
+	progress?: { cur: number; max: number };
+};
+export type AchievementData = {
+	ok: boolean;
+	found: boolean;
+	source?: string;
+	path?: string;
+	total?: number;
+	earned?: number;
+	/** no schema and a save that only lists unlocked ids: `total` is not the game's real total */
+	partial?: boolean;
+	schema?: string;
+	list?: Achievement[];
+	/** when nothing was found: the folders that were searched, and the custom location (if any) that was tried */
+	roots?: string[];
+	custom?: string;
+};
 
-const achievementCache = new Map<number, Promise<AchievementData>>();
+const achievementCache = new Map<string, Promise<AchievementData>>();
 
-/** Achievement progress for a real Steam AppID (read-only, from emulator saves on disk). Cached per session. */
-export function getAchievements(appid: number): Promise<AchievementData> {
-	let p = achievementCache.get(appid);
+/**
+ * Achievement progress for a real Steam AppID (read-only, from emulator saves on disk). Cached per session;
+ * `shortcutAppid` lets the backend also look in the game's own install folder.
+ */
+export function getAchievements(appid: number, shortcutAppid?: number): Promise<AchievementData> {
+	const key = `${appid}:${shortcutAppid ?? 0}`;
+	let p = achievementCache.get(key);
 	if (!p) {
-		p = backend
-			.get_achievements(appid)
+		p = resolveSteamId3()
+			.then((id3) => backend.get_achievements(appid, shortcutAppid ?? 0, id3 ?? ''))
 			.then(asJson<AchievementData>)
 			.catch((e: unknown) => {
 				console.warn('[GamePageEnhancer] get_achievements failed: ' + String(e));
 				return { ok: false, found: false } as AchievementData;
 			});
-		achievementCache.set(appid, p);
+		achievementCache.set(key, p);
 	}
 	return p;
+}
+
+/** Forget cached achievement results (after the save location changed, or to re-read the save files). */
+export function clearAchievementCache() {
+	achievementCache.clear();
 }

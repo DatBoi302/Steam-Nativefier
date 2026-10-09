@@ -107,7 +107,30 @@ export function setAchievementsEnabled(on: boolean) {
 	write(KEY_ACHIEVEMENTS, String(on));
 }
 
-export const PLUGIN_VERSION = '0.1.0';
+const KEY_ACH_COLUMN = 'gpe-ach-column';
+export type AchievementColumn = 'right' | 'left';
+
+/** Which column the Achievements section sits in: the right one like Steam's own (default), or the left. */
+export function getAchievementColumn(): AchievementColumn {
+	return read(KEY_ACH_COLUMN) === 'left' ? 'left' : 'right';
+}
+
+export function setAchievementColumn(c: AchievementColumn) {
+	write(KEY_ACH_COLUMN, c);
+}
+
+const KEY_DIM_MISSING = 'gpe-dim-missing';
+
+/** Grey out non-Steam games in the library list whose exe is gone, like Steam does for uninstalled games (default on). */
+export function getDimMissing(): boolean {
+	return read(KEY_DIM_MISSING) !== 'false';
+}
+
+export function setDimMissing(on: boolean) {
+	write(KEY_DIM_MISSING, String(on));
+}
+
+export const PLUGIN_VERSION = '0.2.0';
 
 /** Forgets every UI preference this plugin stores in localStorage (`gpe-*`). Presets, AppID matches and backups live in the backend and are untouched. */
 export function resetPrefs() {

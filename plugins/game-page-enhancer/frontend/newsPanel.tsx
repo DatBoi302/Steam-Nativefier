@@ -51,7 +51,7 @@ function NewsRow({ item, first }: { item: NewsItem; first: boolean }) {
 	const c = getSectionClasses();
 	// Plain httpUrl only (no steam:// form): the community announcement page loads fine in a Steam
 	// browser tab, whereas the store's /news/.../view/ URL sat on "Loading..." forever there.
-	const handlers = makeLinkHandlers({ label: item.title, httpUrl: item.url });
+	const handlers = makeLinkHandlers({ label: item.title, httpUrl: item.url }, 'news');
 	// Anchor/Link/Text are the native links-row classes, so hover/press/border come from the active skin.
 	// The title keeps its weight on hover via `.gpe-news-title` (!important) -- the skin's hover rule reset it.
 	return (
@@ -151,7 +151,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	const allNews = makeLinkHandlers({
 		label: 'All news',
 		httpUrl: `https://steamcommunity.com/games/${appid}/announcements/`,
-	});
+	}, 'news');
 
 	return (
 		<Section title={title}>

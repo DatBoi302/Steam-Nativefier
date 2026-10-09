@@ -28,7 +28,7 @@ export function LinksRow({ links }: { links: LinkDescriptor[] }) {
 					<div className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center' }}>
 						{links.map((l) => (
 							<div key={l.label} className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
-								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l)}>
+								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l, 'native')}>
 									<div className={c.Link}>
 										<span className={c.Text}>{l.label}</span>
 									</div>

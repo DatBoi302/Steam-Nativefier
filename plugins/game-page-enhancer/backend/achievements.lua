@@ -1,28 +1,55 @@
 --[[
 	Achievements for non-Steam games, read from what's already on disk -- never
-	written to, never sent anywhere.
+	written to, never sent anywhere (the only network call is the public,
+	key-less Steam schema lookup below, which sends just the AppID).
 
-	Progress (which achievements are unlocked, and when) comes from the save
-	files achievement emulators write per Steam AppID:
-	  - Goldberg Steam Emu:  %APPDATA%/Goldberg SteamEmu Saves/<appid>/achievements.json
-	  - GSE / gbe_fork:      %APPDATA%/GSE Saves/<appid>/achievements.json
-	      { "ACH_NAME": { "earned": true, "earned_time": 1687334678 }, ... }
-	  - CODEX / RUNE:        C:/Users/Public/Documents/Steam/{CODEX,RUNE}/<appid>/achievements.ini
-	      [ACH_NAME] / Achieved=1 / UnlockTime=...
-	Names, descriptions and icons come from Achievement Watcher's schema cache
-	when it is installed (%APPDATA%/Achievement Watcher/steam_cache/schema/english/<appid>.db,
-	JSON; hidden achievements carry no description, like on Steam). Without it
-	the raw achievement ids are shown.
+	PROGRESS (which achievements are unlocked, and when) comes from the files
+	achievement emulators write per Steam AppID. Every known layout is a list of
+	candidate files; the one with the most unlocks wins:
+	  Goldberg / GSE (gbe_fork)   %APPDATA%/{Goldberg SteamEmu Saves,GSE Saves}/<id>/achievements.json
+	                              { "ACH": { "earned": true, "earned_time": 1687334678 } }
+	  CODEX / RUNE / RLD!         <Public Documents>/Steam/{CODEX,RUNE}/<id>/achievements.ini, %APPDATA%/Steam/{CODEX,RUNE}/<id>,
+	                              %PROGRAMDATA%/Steam/RLD!/<id>   ([ACH] Achieved=1 UnlockTime=...)
+	  OnlineFix                   <Public Documents>/OnlineFix/<id>/Stats/Achievements.ini   ([ACH] achieved=true timestamp=...)
+	  EMPRESS                     <Public Documents>/EMPRESS/<id>/remote/<id>/achievements.json (also under %APPDATA%)
+	  SKIDROW                     <Public Documents|%APPDATA%>/SKIDROW/<id>/SteamEmu/UserStats/achiev.ini
+	  3DM-style                   %PROGRAMDATA%/Steam/Player/<id>/stats/achievements.ini   ([Steam] ACH001 = NAME ...)
+	  + every folder Achievement Watcher watches (%APPDATA%/Achievement Watcher/cfg/userdir.db),
+	    + folders the user added in the plugin's settings, + the game's own folder,
+	    + a per-game location the user set (a file or a folder).
 
-	Verified against this machine's real files (57 Goldberg/GSE saves, 191
-	cached schemas). `appid` is the REAL Steam AppID the shortcut was matched to --
-	that's what these emulators key their saves by.
+	SCHEMA (names, descriptions, icons, the REAL total, rarity) matters because
+	CODEX/RUNE-style files only list what was unlocked: without a schema "2 of 2" is
+	meaningless and there are no icons. Order of preference:
+	  1. Steam's public, key-less IPlayerService/GetGameAchievements (cached on disk, 14 days)
+	  2. Achievement Watcher's own schema cache (%APPDATA%/Achievement Watcher/steam_cache/schema/english/<id>.db)
+	  3. none -- only the unlocked ids are shown, as "N unlocked" (no total, no bar).
+	Icons are `<hash>.jpg` files on Steam's community CDN.
 ]]
 
-local json   = require("json")
-local logger = require("logger")
+local json       = require("json")
+local logger     = require("logger")
+local millennium = require("millennium")
+
+local ok_http, http = pcall(require, "http")
 
 local M = {}
+
+local SCHEMA_TTL = 14 * 24 * 60 * 60
+local EMPTY_TTL = 24 * 60 * 60
+local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+-- Steam's embedded browser cannot load the old `steamcommunity/public/images/apps/...` paths (verified: every
+-- host fails there, incl. the steamcdn-a.akamaihd.net URLs Achievement Watcher caches); `community_assets` works.
+local ICON_BASE = "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/"
+
+--- Rebuilds a working icon URL from either a bare `<hash>.jpg` or any old-style full URL.
+local function icon_url(id, icon)
+	if type(icon) ~= "string" or icon == "" then
+		return nil
+	end
+	local file = icon:match("([^/]+)$")
+	return file and (ICON_BASE .. id .. "/" .. file) or nil
+end
 
 local function read_file(path)
 	local f = io.open(path, "rb")
@@ -37,118 +64,455 @@ local function read_file(path)
 	return text
 end
 
-local function appdata()
-	local a = os.getenv("APPDATA")
-	return a and a:gsub("\\", "/") or nil
+local function env(name)
+	local v = os.getenv(name)
+	return v and v:gsub("\\", "/"):gsub("/+$", "") or nil
 end
 
---- Returns { earned = { [id] = unix_time_or_0 }, source = "..." } or nil.
-local function load_progress(appid)
-	local a = appdata()
-	local json_sources = {}
-	if a then
-		table.insert(json_sources, { a .. "/Goldberg SteamEmu Saves/" .. appid .. "/achievements.json", "Goldberg" })
-		table.insert(json_sources, { a .. "/GSE Saves/" .. appid .. "/achievements.json", "GSE" })
-	end
-	for _, src in ipairs(json_sources) do
-		local text = read_file(src[1])
-		if text and text ~= "" then
-			local ok, data = pcall(json.decode, text)
-			if ok and type(data) == "table" then
-				local state, count = {}, 0
-				for id, v in pairs(data) do
-					if type(v) == "table" then
-						state[id] = (v.earned == true or v.earned == 1) and (tonumber(v.earned_time) or 0) or false
-						count = count + 1
-					end
-				end
-				if count > 0 then
-					return { state = state, source = src[2] }
-				end
-			end
-		end
-	end
-
-	for _, group in ipairs({ "CODEX", "RUNE" }) do
-		local text = read_file("C:/Users/Public/Documents/Steam/" .. group .. "/" .. appid .. "/achievements.ini")
-		if text and text:find("%[") then
-			local state, count, current = {}, 0, nil
-			for line in text:gmatch("[^\r\n]+") do
-				local section = line:match("^%[(.-)%]")
-				if section then
-					current = (section ~= "SteamAchievements") and section or nil
-					if current then
-						state[current] = false
-						count = count + 1
-					end
-				elseif current then
-					local k, v = line:match("^(%w+)%s*=%s*(%S*)")
-					if k == "Achieved" and v == "1" then
-						state[current] = state[current] or 0
-					elseif k == "UnlockTime" and state[current] ~= false then
-						state[current] = tonumber(v) or 0
-					end
-				end
-			end
-			if count > 0 then
-				return { state = state, source = group }
-			end
-		end
-	end
-	return nil
+local function norm(path)
+	return (path:gsub("\\", "/"):gsub("//+", "/"))
 end
 
-local function load_schema(appid)
-	local a = appdata()
-	if not a then
+-- --------------------------------------------------------------------------
+-- progress parsers. Each returns { state = { [id] = false | unix_time(0 = unknown) }, count = n } or nil
+-- --------------------------------------------------------------------------
+
+local function truthy(v)
+	if v == nil then
+		return false
+	end
+	v = tostring(v):lower()
+	return v == "1" or v == "true" or v == "yes"
+end
+
+local function parse_json_progress(text)
+	local ok, data = pcall(json.decode, text)
+	if not ok or type(data) ~= "table" then
 		return nil
 	end
-	local text = read_file(a .. "/Achievement Watcher/steam_cache/schema/english/" .. appid .. ".db")
+	local state, count, progress = {}, 0, {}
+	for id, v in pairs(data) do
+		if type(v) == "table" then
+			local cur, max = tonumber(v.progress or v.CurProgress), tonumber(v.max_progress or v.MaxProgress)
+			if max and max > 0 then
+				progress[id] = { cur = cur or 0, max = max }
+			end
+			local earned = v.earned
+			if earned == nil then
+				earned = v.Achieved
+			end
+			if earned == nil then
+				earned = v.achieved
+			end
+			local t = v.earned_time or v.UnlockTime or v.unlock_time or v.unlocktime or v.timestamp or v.Time
+			state[id] = truthy(earned) and (tonumber(t) or 0) or false
+			count = count + 1
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	return { state = state, count = count, progress = progress }
+end
+
+local function parse_ini_progress(text)
+	if not text:find("%[") then
+		return nil
+	end
+	local state, count, current, list_mode, progress = {}, 0, nil, false, {}
+	for line in text:gmatch("[^\r\n]+") do
+		local section = line:match("^%s*%[(.-)%]")
+		if section then
+			local low = section:lower()
+			list_mode = (low == "steam")
+			current = (low ~= "steamachievements" and low ~= "steam" and low ~= "settings") and section or nil
+			if current then
+				state[current] = false
+				count = count + 1
+			end
+		else
+			local k, v = line:match("^%s*([%w_]+)%s*=%s*(.-)%s*$")
+			if k then
+				local kl = k:lower()
+				if current then
+					if kl == "achieved" or kl == "haveachieved" then
+						if truthy(v) then
+							state[current] = state[current] or 0
+						end
+					elseif kl == "curprogress" or kl == "maxprogress" then
+						progress[current] = progress[current] or { cur = 0, max = 0 }
+						progress[current][kl == "curprogress" and "cur" or "max"] = tonumber(v) or 0
+					elseif kl == "unlocktime" or kl == "timestamp" or kl == "time" or kl == "haveachievedtime" then
+						if state[current] ~= false then
+							state[current] = tonumber(v) or state[current]
+						end
+					end
+				elseif list_mode and kl:match("^ach%d+$") and v ~= "" then
+					-- 3DM-style: "ACH001 = NAME" lists the UNLOCKED achievements
+					state[v] = 0
+					count = count + 1
+				end
+			end
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	for id, p in pairs(progress) do
+		if not (p.max and p.max > 0) then
+			progress[id] = nil
+		end
+	end
+	return { state = state, count = count, progress = progress }
+end
+
+local function parse_file(path)
+	local text = read_file(path)
+	if not text or text == "" then
+		return nil
+	end
+	local first = text:match("^%s*(.)")
+	if first == "{" then
+		return parse_json_progress(text)
+	end
+	return parse_ini_progress(text)
+end
+
+-- --------------------------------------------------------------------------
+-- where to look
+-- --------------------------------------------------------------------------
+
+local FILE_NAMES = { "achievements.json", "achievements.ini", "Achievements.ini", "achiev.ini" }
+
+--- Sub-folders tried under any "root" the user (or Achievement Watcher) points at.
+local function suffixes(id)
+	return {
+		"",
+		id .. "/",
+		"Stats/",
+		id .. "/Stats/",
+		"stats/",
+		id .. "/stats/",
+		"remote/" .. id .. "/",
+		id .. "/remote/" .. id .. "/",
+		"SteamEmu/UserStats/",
+		id .. "/SteamEmu/UserStats/",
+		"steam_settings/",
+		"saves/",
+		"saves/" .. id .. "/",
+	}
+end
+
+local function add_root(cands, root, id, source)
+	root = norm(root):gsub("/+$", "")
+	cands.roots_seen = cands.roots_seen or {}
+	local lower = root:lower()
+	if cands.roots_seen[lower] then
+		return -- Achievement Watcher's list, the user's folders and the game dirs often overlap
+	end
+	cands.roots_seen[lower] = true
+	for _, suffix in ipairs(suffixes(id)) do
+		for _, name in ipairs(FILE_NAMES) do
+			table.insert(cands, { path = root .. "/" .. suffix .. name, source = source })
+		end
+	end
+end
+
+local aw_roots_cache
+
+--- Folders Achievement Watcher is configured to watch.
+local function aw_roots()
+	if aw_roots_cache then
+		return aw_roots_cache
+	end
+	aw_roots_cache = {}
+	local a = env("APPDATA")
+	if a then
+		local text = read_file(a .. "/Achievement Watcher/cfg/userdir.db")
+		if text then
+			local ok, data = pcall(json.decode, text)
+			if ok and type(data) == "table" then
+				for _, e in ipairs(data) do
+					if type(e) == "table" and type(e.path) == "string" then
+						table.insert(aw_roots_cache, e.path)
+					end
+				end
+			end
+		end
+	end
+	return aw_roots_cache
+end
+
+--- @param opts table { custom?: string, folders?: string[], game_dirs?: string[] }
+local function candidates(id, opts)
+	local c = {}
+	local a, pub, pd = env("APPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
+
+	if opts.custom and opts.custom ~= "" then
+		local p = norm(opts.custom)
+		table.insert(c, { path = p, source = "Custom location" })
+		add_root(c, p, id, "Custom location")
+	end
+
+	if a then
+		table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "Goldberg" })
+		table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "GSE" })
+		table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
+		table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
+		table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
+		table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+	end
+	table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
+	table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
+	table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "OnlineFix" })
+	table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
+	table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+	table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "RLD!" })
+	table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "Steam emulator" })
+
+	for _, root in ipairs(opts.folders or {}) do
+		add_root(c, root, id, "Added folder")
+	end
+	for _, root in ipairs(aw_roots()) do
+		add_root(c, root, id, "Achievement Watcher folder")
+	end
+	for _, dir in ipairs(opts.game_dirs or {}) do
+		add_root(c, dir, id, "Game folder")
+	end
+	return c
+end
+
+--- The save with the most unlocks among everything found (so a stale empty file never hides a real one).
+local remembered = {} -- appid -> path of the save found last time (re-reading ONE file beats probing ~700 candidate paths)
+
+--- Forget remembered locations (after the user changed a save location or the extra folders).
+function M.forget()
+	remembered = {}
+end
+
+local function load_progress(id, opts)
+	if remembered[id] and not (opts.custom and opts.custom ~= "") then
+		local p = parse_file(remembered[id].path)
+		if p then
+			local earned = 0
+			for _, v in pairs(p.state) do
+				if v ~= false then
+					earned = earned + 1
+				end
+			end
+			p.earned, p.source, p.path = earned, remembered[id].source, remembered[id].path
+			return p
+		end
+		remembered[id] = nil
+	end
+	local best
+	local seen = {}
+	for _, cand in ipairs(candidates(id, opts)) do
+		if not seen[cand.path] then
+			seen[cand.path] = true
+			local p = parse_file(cand.path)
+			if p then
+				local earned = 0
+				for _, v in pairs(p.state) do
+					if v ~= false then
+						earned = earned + 1
+					end
+				end
+				p.earned, p.source, p.path = earned, cand.source, cand.path
+				if not best or earned > best.earned then
+					best = p
+				end
+			end
+		end
+	end
+	if best then
+		remembered[id] = { path = best.path, source = best.source }
+	end
+	return best
+end
+
+-- --------------------------------------------------------------------------
+-- schema
+-- --------------------------------------------------------------------------
+
+local function schema_cache_path(id)
+	return PLUGIN_DIR .. "/ach_schema_" .. id .. ".json"
+end
+
+--- Normalised schema list: { { id, name, desc, hidden, icon, icongray, percent } } or nil
+local function fetch_schema(id)
+	if not ok_http or not http then
+		return nil
+	end
+	local url = "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=" .. id .. "&language=english"
+	local call_ok, res = pcall(http.request, url, { method = "GET", timeout = 12 })
+	if not call_ok or not res or res.status ~= 200 then
+		logger:warn("achievements: schema fetch failed for " .. id .. ": " .. tostring(call_ok and res and res.status or res))
+		return nil
+	end
+	local ok, data = pcall(json.decode, res.body)
+	if not ok or type(data) ~= "table" then
+		return nil
+	end
+	local list = {}
+	local raw = data.response and data.response.achievements
+	if type(raw) == "table" then
+		for _, a in ipairs(raw) do
+			if a.internal_name and not a.archived then
+				table.insert(list, {
+					id = a.internal_name,
+					name = a.localized_name,
+					desc = a.localized_desc,
+					hidden = a.hidden == true,
+					icon = icon_url(id, a.icon),
+					icongray = icon_url(id, a.icon_gray),
+					percent = tonumber(a.player_percent_unlocked),
+					max_progress = tonumber(a.max_progress_int),
+				})
+			end
+		end
+	end
+	return list
+end
+
+local function load_cached_schema(id)
+	local text = read_file(schema_cache_path(id))
 	if not text then
 		return nil
 	end
 	local ok, data = pcall(json.decode, text)
-	if ok and type(data) == "table" and type(data.achievement) == "table" and type(data.achievement.list) == "table" then
-		return data.achievement.list
+	if ok and type(data) == "table" and type(data.fetched_at) == "number" and data.v == 2 then -- v2: entries carry max_progress
+		return data
 	end
 	return nil
 end
 
+local function aw_schema(id)
+	local a = env("APPDATA")
+	if not a then
+		return nil
+	end
+	local text = read_file(a .. "/Achievement Watcher/steam_cache/schema/english/" .. id .. ".db")
+	if not text then
+		return nil
+	end
+	local ok, data = pcall(json.decode, text)
+	if not (ok and type(data) == "table" and type(data.achievement) == "table" and type(data.achievement.list) == "table") then
+		return nil
+	end
+	local list = {}
+	for _, m in ipairs(data.achievement.list) do
+		if m.name then
+			table.insert(list, {
+				id = m.name,
+				name = m.displayName,
+				desc = m.description,
+				hidden = m.hidden == 1 or m.hidden == true,
+				icon = icon_url(id, m.icon),
+				icongray = icon_url(id, m.icongray),
+			})
+		end
+	end
+	return #list > 0 and list or nil
+end
+
+--- Cached Steam schema, refreshed when stale; a failed refresh falls back to the stale copy, then to Achievement Watcher's.
+local function load_schema(id)
+	local cached = load_cached_schema(id)
+	local age = cached and (os.time() - cached.fetched_at) or math.huge
+	local ttl = (cached and #(cached.list or {}) == 0) and EMPTY_TTL or SCHEMA_TTL
+	if cached and age < ttl then
+		if #(cached.list or {}) > 0 then
+			return cached.list, "steam"
+		end
+	else
+		local fresh = fetch_schema(id)
+		if fresh then
+			local f = io.open(schema_cache_path(id), "w")
+			if f then
+				f:write(json.encode({ v = 2, fetched_at = os.time(), list = fresh }))
+				f:close()
+			end
+			if #fresh > 0 then
+				return fresh, "steam"
+			end
+		elseif cached and #(cached.list or {}) > 0 then
+			return cached.list, "steam"
+		end
+	end
+	local aw = aw_schema(id)
+	if aw then
+		return aw, "achievement-watcher"
+	end
+	return nil, nil
+end
+
+-- --------------------------------------------------------------------------
+
 --- @param appid number real Steam AppID
---- @return table { ok, found, source?, total?, earned?, list?: table[] }
-function M.get(appid)
+--- @param opts table|nil { custom?: string, folders?: string[], game_dirs?: string[] }
+--- @return table { ok, found, source?, path?, total?, earned?, partial?, list?: table[] }
+function M.get(appid, opts)
+	opts = opts or {}
 	local id = string.format("%d", appid)
-	local progress = load_progress(id)
+	local progress = load_progress(id, opts)
 	if not progress then
 		return { ok = true, found = false }
 	end
 
-	local schema = load_schema(id)
-	local list, seen = {}, {}
-	local function add(entry_id, meta)
-		local t = progress.state[entry_id]
+	local schema, schema_source = load_schema(id)
+	local by_lower = {}
+	for k, v in pairs(progress.state) do
+		by_lower[k:lower()] = v
+	end
+
+	local prog_lower = {}
+	for k, v in pairs(progress.progress or {}) do
+		prog_lower[k:lower()] = v
+	end
+	--- {cur, max} for achievements that track progress (e.g. "kill 50 enemies": 12 / 50); full when unlocked
+	local function progress_of(key, schema_max, earned)
+		local p = prog_lower[tostring(key):lower()]
+		local max = (schema_max and schema_max > 0) and schema_max or (p and p.max) or nil
+		if not max then
+			return nil
+		end
+		return { cur = earned and max or math.min(max, (p and p.cur) or 0), max = max }
+	end
+
+	local list, used = {}, {}
+	for _, s in ipairs(schema or {}) do
+		local t = by_lower[tostring(s.id):lower()]
+		used[tostring(s.id):lower()] = true
+		local earned = t ~= nil and t ~= false
 		table.insert(list, {
-			id = entry_id,
-			name = (meta and meta.displayName and meta.displayName ~= "") and meta.displayName or entry_id,
-			desc = meta and meta.description or nil,
-			hidden = meta and (meta.hidden == 1 or meta.hidden == true) or false,
-			icon = meta and meta.icon or nil,
-			icongray = meta and meta.icongray or nil,
-			earned = t ~= nil and t ~= false,
+			id = s.id,
+			name = (s.name and s.name ~= "") and s.name or s.id,
+			-- like Steam: a hidden achievement keeps its description secret until it's unlocked
+			desc = (earned or not s.hidden) and s.desc or nil,
+			hidden = s.hidden or false,
+			icon = icon_url(id, s.icon),
+			icongray = icon_url(id, s.icongray),
+			percent = s.percent,
+			progress = progress_of(s.id, s.max_progress, earned),
+			earned = earned,
 			time = (type(t) == "number" and t > 0) and t or nil,
 		})
-		seen[entry_id] = true
 	end
-	if schema then
-		for _, meta in ipairs(schema) do
-			if meta.name then
-				add(meta.name, meta)
-			end
+	-- saved ids the schema doesn't know about (only worth showing when they were actually unlocked, unless there is no schema at all)
+	local has_locked = false
+	for k, t in pairs(progress.state) do
+		if t == false then
+			has_locked = true
 		end
-	end
-	for entry_id in pairs(progress.state) do
-		if not seen[entry_id] then
-			add(entry_id, nil)
+		if not used[k:lower()] and (t ~= false or schema == nil) then
+			table.insert(list, {
+				id = k,
+				name = k,
+				hidden = false,
+				earned = t ~= false,
+				time = (type(t) == "number" and t > 0) and t or nil,
+			})
 		end
 	end
 
@@ -158,7 +522,7 @@ function M.get(appid)
 			earned = earned + 1
 		end
 	end
-	-- newest unlocks first, then the rest in schema order
+	-- newest unlocks first, then the rest easiest-first (highest global unlock rate), schema order otherwise
 	table.sort(list, function(x, y)
 		if x.earned ~= y.earned then
 			return x.earned
@@ -166,11 +530,50 @@ function M.get(appid)
 		if x.earned then
 			return (x.time or 0) > (y.time or 0)
 		end
-		return false
+		return (x.percent or -1) > (y.percent or -1)
 	end)
 
-	logger:info("achievements: appid " .. id .. " -> " .. earned .. "/" .. #list .. " via " .. progress.source)
-	return { ok = true, found = true, source = progress.source, total = #list, earned = earned, list = list, schema = schema ~= nil }
+	logger:info("achievements: appid " .. id .. " -> " .. earned .. "/" .. #list .. " via " .. progress.source .. " (" .. progress.path .. "), schema=" .. tostring(schema_source))
+	return {
+		ok = true,
+		found = true,
+		source = progress.source,
+		path = progress.path,
+		total = #list,
+		earned = earned,
+		-- no schema and a save that only lists unlocked ids (CODEX/RUNE) => the total is NOT the game's real total
+		partial = schema == nil and not has_locked,
+		schema = schema_source,
+		list = list,
+	}
+end
+
+--- Folders worth showing the user as "where I looked" (the built-in locations + the extra roots).
+function M.search_roots(opts)
+	local roots, seen = {}, {}
+	local a, pub, pd = env("APPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
+	local function add(p)
+		if p and not seen[p] then
+			seen[p] = true
+			table.insert(roots, p)
+		end
+	end
+	if a then
+		add(a .. "/Goldberg SteamEmu Saves")
+		add(a .. "/GSE Saves")
+	end
+	add(pub .. "/Steam/CODEX")
+	add(pub .. "/Steam/RUNE")
+	add(pub .. "/OnlineFix")
+	add(pub .. "/EMPRESS")
+	add(pd .. "/Steam/RLD!")
+	for _, r in ipairs(aw_roots()) do
+		add(norm(r))
+	end
+	for _, r in ipairs((opts or {}).folders or {}) do
+		add(norm(r))
+	end
+	return roots
 end
 
 return M

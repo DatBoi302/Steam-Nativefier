@@ -3,6 +3,7 @@ import {
 	autoGuessOutcome,
 	getAppInfo,
 	getMatchInfo,
+	isExcluded,
 	parseAppId,
 	refreshOverrideCache,
 	type AppInfo,
@@ -84,6 +85,7 @@ function PasteMatch({ appid, initial }: { appid: number; initial?: string }) {
 				<TextInput
 					value={text}
 					onChange={(e) => (setText(e.target.value), setMessage(''))}
+					onClear={() => (setText(''), setMessage(''))}
 					onKeyDown={(e) => e.key === 'Enter' && apply()}
 					placeholder="https://store.steampowered.com/app/2067820/RetroSpace/"
 				/>
@@ -143,6 +145,11 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 					</div>
 					<Btn onClick={() => backend.set_override(appid, null as unknown as number, '').then(changed)}>Remove</Btn>
 				</div>
+			) : isExcluded(appid) ? (
+				<div className="gpe-row" style={{ margin: '0 0 2px', justifyContent: 'space-between' }}>
+					<Muted>Excluded from automatic matching. Picking a game below still works.</Muted>
+					<Btn onClick={() => backend.set_excluded(JSON.stringify([appid]), false).then(changed)}>Include Again</Btn>
+				</div>
 			) : (
 				<Muted style={{ marginBottom: 2 }}>Not matched to a Steam game yet — start typing its name below.</Muted>
 			)}
@@ -152,9 +159,10 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 			<TextInput
 				value={query}
 				onChange={(e) => (setQuery(e.target.value), setTouched(true))}
+				onClear={() => (setQuery(''), setTouched(true))}
 				placeholder="Type the game’s name…"
 			/>
-			<SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />
+			{(touched || !current) && <SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />}
 
 			<div className="gpe-divider" />
 			<PasteMatch appid={appid} />

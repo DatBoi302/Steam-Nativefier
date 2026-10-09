@@ -22,21 +22,28 @@ export type LinkDescriptor = {
 	steamUrl?: string;
 };
 
-const PREFERRED_METHOD_KEY = 'gpe-preferred-open-method';
+/** Which group of buttons a click belongs to: the native-style Store/Community/... row, the custom Links box, or News posts (each has its own default). */
+export type LinkKind = 'native' | 'custom' | 'news';
+
+const PREFERRED_METHOD_KEYS: Record<LinkKind, string> = {
+	custom: 'gpe-preferred-open-method',
+	native: 'gpe-preferred-open-method-native',
+	news: 'gpe-preferred-open-method-news',
+};
 export type OpenMethod = 'browser' | 'steam';
 
-/** localStorage: a pure client-side UI preference. */
-export function getPreferredOpenMethod(): OpenMethod {
+/** localStorage: a pure client-side UI preference. Native-row buttons default to Steam, custom links too unless changed. */
+export function getPreferredOpenMethod(kind: LinkKind = 'custom'): OpenMethod {
 	try {
-		return localStorage.getItem(PREFERRED_METHOD_KEY) === 'browser' ? 'browser' : 'steam';
+		return localStorage.getItem(PREFERRED_METHOD_KEYS[kind]) === 'browser' ? 'browser' : 'steam';
 	} catch {
 		return 'steam';
 	}
 }
 
-export function setPreferredOpenMethod(method: OpenMethod) {
+export function setPreferredOpenMethod(method: OpenMethod, kind: LinkKind = 'custom') {
 	try {
-		localStorage.setItem(PREFERRED_METHOD_KEY, method);
+		localStorage.setItem(PREFERRED_METHOD_KEYS[kind], method);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not persist preferred open method: ' + String(e));
 	}
@@ -153,11 +160,11 @@ function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) 
 	else openInBrowser(e, link.httpUrl);
 }
 
-function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor) {
-	const preferred = getPreferredOpenMethod();
+function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor, kind: LinkKind) {
+	const preferred = getPreferredOpenMethod(kind);
 	const items: Array<{ key: OpenMethod; text: string }> = [
 		{ key: 'steam', text: 'Open in Steam' },
-		{ key: 'browser', text: 'Open in browser' },
+		{ key: 'browser', text: 'Open in Browser' },
 	];
 	showContextMenu(
 		<Menu label={link.label}>
@@ -178,25 +185,25 @@ function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor) {
  * Left click = the default action (a setting). Right click = a context menu
  * with every option. Keyboard Enter/Space = the default action.
  */
-export function makeLinkHandlers(link: LinkDescriptor) {
+export function makeLinkHandlers(link: LinkDescriptor, kind: LinkKind = 'custom') {
 	return {
 		onClick: (e: React.MouseEvent) => {
 			e.preventDefault();
-			openWithMethod(e, getPreferredOpenMethod(), link);
+			openWithMethod(e, getPreferredOpenMethod(kind), link);
 		},
 		onContextMenu: (e: React.MouseEvent) => {
 			e.preventDefault();
 			try {
-				showLinkMenu(e, link);
+				showLinkMenu(e, link, kind);
 			} catch (err) {
 				console.warn('[GamePageEnhancer] context menu failed, opening the other option instead: ' + String(err));
-				openWithMethod(e, getPreferredOpenMethod() === 'steam' ? 'browser' : 'steam', link);
+				openWithMethod(e, getPreferredOpenMethod(kind) === 'steam' ? 'browser' : 'steam', link);
 			}
 		},
 		onKeyDown: (e: React.KeyboardEvent) => {
 			if (e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();
-				openWithMethod(e, getPreferredOpenMethod(), link);
+				openWithMethod(e, getPreferredOpenMethod(kind), link);
 			}
 		},
 	};

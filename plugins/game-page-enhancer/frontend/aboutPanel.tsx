@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAboutClasses } from './dom';
 import { getAppInfo, type AppInfo } from './matchStore';
+import { makeLinkHandlers } from './openLink';
 
 /**
  * The expandable "about this game" panel under the play bar -- what the info
@@ -13,18 +14,32 @@ import { getAppInfo, type AppInfo } from './matchStore';
 
 export const ABOUT_OPEN_HEIGHT = 196;
 
-function Association({ label, values, c }: { label: string; values?: string[]; c: ReturnType<typeof getAboutClasses> }) {
+/** Where clicking a developer / publisher / genre name goes -- the same store pages Steam's own About panel links to. */
+function storeUrl(kind: 'developer' | 'publisher' | 'genre', name: string): string {
+	const n = encodeURIComponent(name);
+	return kind === 'genre' ? `https://store.steampowered.com/genre/${n}/` : `https://store.steampowered.com/${kind}/${n}`;
+}
+
+function Association({ label, values, c, kind }: { label: string; values?: string[]; c: ReturnType<typeof getAboutClasses>; kind?: 'developer' | 'publisher' | 'genre' }) {
 	if (!values?.length) return null;
 	return (
 		<div className={c.AssociationList}>
 			<div className={c.Label}>{label}</div>
 			<div className={c.Association}>
-				{values.map((v, i) => (
-					<span key={v} className={c.Name}>
-						{v}
-						{i < values.length - 1 ? ', ' : ''}
-					</span>
-				))}
+				{values.map((v, i) => {
+					const url = kind ? storeUrl(kind, v) : undefined;
+					return (
+						<span key={v}>
+							<span
+								className={c.Name}
+								{...(url ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' }, ...makeLinkHandlers({ label: v, httpUrl: url, steamUrl: `steam://openurl/${url}` }, 'native') } : {})}
+							>
+								{v}
+							</span>
+							{i < values.length - 1 ? ', ' : ''}
+						</span>
+					);
+				})}
 			</div>
 		</div>
 	);
@@ -76,9 +91,9 @@ export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
 						</div>
 					</div>
 					<div className={`${c.Stats} ${c.SectionContainer}`}>
-						<Association label="Developer:" values={info?.developers} c={c} />
-						<Association label="Publisher:" values={info?.publishers} c={c} />
-						<Association label="Genre:" values={info?.genres} c={c} />
+						<Association label="Developer:" values={info?.developers} c={c} kind="developer" />
+						<Association label="Publisher:" values={info?.publishers} c={c} kind="publisher" />
+						<Association label="Genre:" values={info?.genres} c={c} kind="genre" />
 						{info?.reviews && (
 							<div className={c.AssociationList}>
 								<div className={c.Label}>Reviews:</div>

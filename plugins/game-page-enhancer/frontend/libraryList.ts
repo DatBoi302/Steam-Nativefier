@@ -1,0 +1,378 @@
+import { asJson } from './bridge';
+import { Millennium } from 'millennium';
+import { getGameListStateClasses, getLibraryDocument } from './dom';
+import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { getDimMissing } from './prefs';
+import { resolveSteamId3 } from './steamUser';
+
+/**
+ * Greys out non-Steam games in the library's left-hand list when their exe is
+ * gone, exactly like Steam does for uninstalled Steam games.
+ *
+ * Steam shows every shortcut as installed, so the backend checks that each
+ * shortcut's exe still exists (`get_shortcut_install_status`). The list rows
+ * (`.GameListEntryContainer`, parent `.Container.Installed|Uninstalled`) are
+ * restyled by swapping the parent's `Installed` pair for the `Uninstalled` pair
+ * (hash + literal name, hashes read from Steam's own CSS module) -- so the
+ * colour is whatever the active skin uses for uninstalled games. The list is
+ * virtualised and React reuses row nodes, so a MutationObserver re-applies the
+ * state to whatever game each row currently shows. Rows are identified by the
+ * `appid` prop on the React fiber, never by the (user-editable) displayed name.
+ *
+ * Beyond the list colour, a missing game is also marked uninstalled in Steam's
+ * own data (see `applyOverviews`), so Steam's "Installed" filter leaves it out and
+ * its page offers no Play button. Reverted when the exe comes back or the setting
+ * is switched off.
+ *
+ * Refreshed once shortly after the plugin starts and on demand from the settings
+ * page (a full scan is slow); opening a game page re-checks just that game.
+ */
+
+let missing = new Set<number>();
+let offlineDrives: string[] = [];
+let checkedAt = 0;
+let observer: MutationObserver | undefined;
+let observedRoot: Element | undefined;
+let pending: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+
+export const getMissingShortcuts = (): ReadonlySet<number> => missing;
+export const getInstallCheckTime = () => checkedAt;
+/** Drives whose games were skipped because the drive itself isn't connected. */
+export const getOfflineDrives = (): readonly string[] => offlineDrives;
+
+export function onInstallStatus(cb: () => void): () => void {
+	listeners.add(cb);
+	return () => listeners.delete(cb);
+}
+
+function fiberOf(el: Element): any {
+	const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+	return key ? (el as any)[key] : null;
+}
+
+/** The app a library-list row shows (null if the row isn't a game row). */
+function rowAppId(row: Element): number | null {
+	let f = fiberOf(row);
+	for (let i = 0; f && i < 12; i++, f = f.return) {
+		const id = f.memoizedProps?.appid;
+		if (typeof id === 'number') return id;
+	}
+	return null;
+}
+
+/** The list icon (the 32px game icon) of an app's row, if that row is currently rendered. */
+export function getListIconSrc(appid: number): string | undefined {
+	const doc = getLibraryDocument();
+	for (const row of Array.from(doc.querySelectorAll('.GameListEntryContainer'))) {
+		if (rowAppId(row) === appid) return row.querySelector('img')?.getAttribute('src') ?? undefined;
+	}
+	return undefined;
+}
+
+type StatePair = { Installed: string; Uninstalled: string };
+
+/** Hash + literal pairs from the live list when the CSS module lookup fails. */
+function statePairFromDom(doc: Document): StatePair | null {
+	const find = (literal: string) => {
+		const el = doc.querySelector(`.Container.${literal}.Focusable`);
+		if (!el) return null;
+		const list = Array.from(el.classList);
+		const i = list.indexOf(literal);
+		return i > 0 ? list[i - 1] : null;
+	};
+	const ins = find('Installed');
+	const un = find('Uninstalled');
+	return ins && un ? { Installed: ins, Uninstalled: un } : null;
+}
+
+function setState(container: Element, pair: StatePair, uninstalled: boolean) {
+	const on = uninstalled ? 'Uninstalled' : 'Installed';
+	const off = uninstalled ? 'Installed' : 'Uninstalled';
+	container.classList.remove(off, pair[off]);
+	container.classList.add(pair[on], on);
+	if (uninstalled) container.setAttribute('data-gpe-dim', '1');
+	else container.removeAttribute('data-gpe-dim');
+}
+
+/** Makes every visible row match the current missing-set (and the user's preference). */
+function sync() {
+	pending = undefined;
+	const doc = getLibraryDocument();
+	const rows = doc.querySelectorAll('.GameListEntryContainer');
+	if (rows.length === 0) return;
+	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely
+	if (missing.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
+	const enabled = getDimMissing();
+	const pair = getGameListStateClasses() ?? statePairFromDom(doc);
+	for (const row of Array.from(rows)) {
+		const container = row.parentElement;
+		if (!container) continue;
+		const dimmed = container.hasAttribute('data-gpe-dim');
+		const want = enabled && missing.has(rowAppId(row) ?? -1);
+		if (want === dimmed) continue;
+		if (want && !pair) continue; // can't tell which classes make it look uninstalled -- leave the row alone
+		if (pair) setState(container, pair, want);
+		else container.removeAttribute('data-gpe-dim');
+	}
+}
+
+function schedule() {
+	if (pending === undefined) pending = setTimeout(sync, 150);
+}
+
+/** The scrollable element holding the game rows (the observer only needs to watch that, not all of Steam's UI). */
+function findListRoot(doc: Document): Element | null {
+	const first = doc.querySelector('.GameListEntryContainer');
+	const view = doc.defaultView;
+	for (let el = first?.parentElement ?? null; el && view; el = el.parentElement) {
+		if (/(auto|scroll)/.test(view.getComputedStyle(el).overflowY)) return el;
+	}
+	return null;
+}
+
+function ensureObserver() {
+	if (observedRoot?.isConnected && observer) return;
+	observer?.disconnect();
+	observer = undefined;
+	observedRoot = undefined;
+	const doc = getLibraryDocument();
+	const root = findListRoot(doc);
+	if (!root) return; // library list not on screen right now; try again on the next tick
+	observedRoot = root;
+	observer = new (doc.defaultView as any).MutationObserver(schedule) as MutationObserver;
+	// `class`: React rewrites a row's whole className whenever it gains / loses `Selected`, which would undo our swap
+	observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+	schedule();
+}
+
+const CACHE_KEY = 'gpe-missing-cache';
+const SLICE = 8; // exes checked per backend call
+let scanning: Promise<void> | undefined;
+let scanProgress: { done: number; total: number } | undefined;
+
+/** Progress of a running full check (null when idle). */
+export const getScanProgress = () => scanProgress ?? null;
+
+function saveCache() {
+	try {
+		localStorage.setItem(CACHE_KEY, JSON.stringify({ at: checkedAt, missing: Array.from(missing), offline: offlineDrives }));
+	} catch {
+		/* a pure convenience cache */
+	}
+}
+
+function loadCache() {
+	try {
+		const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
+		if (c && Array.isArray(c.missing)) {
+			missing = new Set<number>(c.missing);
+			offlineDrives = Array.isArray(c.offline) ? c.offline : [];
+			checkedAt = Number(c.at) || 0;
+		}
+	} catch {
+		/* ignore */
+	}
+}
+
+/**
+ * Re-checks EVERY shortcut's exe and updates the list. This stats hundreds of
+ * files (about a minute with ~600 shortcuts on spinning disks), so it only runs
+ * at start-up and when asked from the settings page -- never on a timer -- and
+ * overlapping calls share one scan.
+ */
+export function refreshInstallStatus(): Promise<void> {
+	if (scanning) return scanning;
+	scanning = (async () => {
+		const id3 = await resolveSteamId3();
+		if (!id3) return;
+		// Slices of a few exes each, with a pause between: one long backend call would freeze Steam's UI (cold disks make a stat slow).
+		const found = new Set<number>();
+		const offline = new Set<string>();
+		let offset = 0;
+		let total = 0;
+		scanProgress = { done: 0, total: 0 };
+		while (true) {
+			const r = asJson<{ ok: boolean; total?: number; next?: number; missing?: number[]; offline?: string[] }>(await backend.get_shortcut_install_status(id3, offset, SLICE));
+			if (!r.ok) return;
+			(r.missing ?? []).forEach((id) => found.add(id));
+			(r.offline ?? []).forEach((d) => offline.add(d));
+			total = r.total ?? total;
+			if (r.next === undefined || r.next === null) break;
+			offset = r.next;
+			scanProgress = { done: offset, total };
+			listeners.forEach((cb) => cb());
+			await new Promise((res) => setTimeout(res, 40));
+		}
+		missing = found;
+		offlineDrives = Array.from(offline).sort();
+		checkedAt = Date.now();
+		saveCache();
+		listeners.forEach((cb) => cb());
+		schedule();
+		scheduleOverviews();
+	})()
+		.catch((e: unknown) => console.warn('[GamePageEnhancer] install status check failed: ' + String(e)))
+		.finally(() => {
+			scanning = undefined;
+			scanProgress = undefined;
+			listeners.forEach((cb) => cb());
+		});
+	return scanning;
+}
+
+/** Cheap single-game re-check when its page is opened (one stat instead of hundreds). */
+function checkOne(appid: number) {
+	resolveSteamId3()
+		.then((id3) => (id3 ? backend.check_shortcut_install(id3, appid) : null))
+		.then((raw) => {
+			if (!raw) return;
+			const r = asJson<{ ok: boolean; found?: boolean; missing?: boolean }>(raw);
+			if (!r.ok || !r.found) return;
+			if (r.missing === missing.has(appid)) return;
+			if (r.missing) missing.add(appid);
+			else missing.delete(appid);
+			saveCache();
+			listeners.forEach((cb) => cb());
+			schedule();
+			scheduleOverviews();
+		})
+		.catch(() => undefined);
+}
+
+/** Re-applies the list styling (and Steam-side state) after the preference changed. */
+export function applyInstallDimming() {
+	schedule();
+	scheduleOverviews();
+}
+
+// ---------------------------------------------------------------------------
+// Steam-side "uninstalled" state
+// ---------------------------------------------------------------------------
+
+/**
+ * Steam decides Installed / Uninstalled (list colour, the "Installed" filter, a
+ * game page's Play vs Install button) from `overview.per_client_data[0]`
+ * (`installed`, `display_status`; 11 = ready to launch, 9 = ready to install).
+ * Those objects aren't observable, so changing them restyles nothing live -- the
+ * DOM swap above does that -- but every filter pass and every page render reads
+ * them. Originals are remembered and put back.
+ */
+const flipped = new Map<number, { installed: boolean; status: number }>();
+let overviewTimer: ReturnType<typeof setTimeout> | undefined;
+const appStoreOf = () => (globalThis as any).appStore;
+
+function applyOverviews() {
+	overviewTimer = undefined;
+	const store = appStoreOf();
+	if (!store?.GetAppOverviewByAppID) return;
+	const enabled = getDimMissing();
+	if (enabled) {
+		for (const id of missing) {
+			const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
+			if (!c0) continue;
+			if (!flipped.has(id)) {
+				// already flipped by an earlier load of this plugin (hot reload)? then the normal values are installed / ready to launch
+				// A shortcut is "installed / ready to launch" by nature. If it already reads uninstalled, we (an earlier load of this
+				// plugin) or another plugin (Steam Librarian's "check shortcuts exist") flipped it -- remember the natural values.
+				flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
+			}
+			if (c0.installed !== false) c0.installed = false;
+			if (c0.display_status !== 9) c0.display_status = 9;
+		}
+	}
+	for (const [id, orig] of Array.from(flipped)) {
+		if (enabled && missing.has(id)) continue;
+		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
+		if (c0) {
+			c0.installed = orig.installed;
+			c0.display_status = orig.status;
+		}
+		flipped.delete(id);
+	}
+	syncPlayButton();
+}
+
+function scheduleOverviews() {
+	if (overviewTimer === undefined) overviewTimer = setTimeout(applyOverviews, 250);
+}
+
+/**
+ * A missing game's page: Steam now shows "Install" (it thinks the game is
+ * uninstalled), which means nothing for a non-Steam shortcut -- relabel it "Not
+ * Installed" and swallow the click. The text is changed IN PLACE (never replacing
+ * the node) so React's later updates still land on it.
+ */
+function syncPlayButton(attempt = 0) {
+	const appid = getCurrentAppid();
+	if (!appid) return;
+	const doc = getLibraryDocument();
+	Millennium.findElement(doc, '.PlayButtonContainer', 2500)
+		.then((nodes) => {
+			if (getCurrentAppid() !== appid) return;
+			const isMissing = getDimMissing() && missing.has(appid) && flipped.has(appid);
+			let relabelled = false;
+			nodes.forEach((container) => {
+				const text = container.querySelector('.ButtonText');
+				const node = text?.firstChild;
+				if (!container.hasAttribute('data-gpe-play')) {
+					container.setAttribute('data-gpe-play', '1');
+					container.addEventListener(
+						'click',
+						(e) => {
+							if (container.getAttribute('data-gpe-missing') === '1') {
+								e.stopPropagation();
+								e.preventDefault();
+							}
+						},
+						true,
+					);
+				}
+				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
+				if (!node || node.nodeType !== 3) return;
+				if (isMissing && /^(Install|Download)$/.test(node.nodeValue ?? '')) {
+					text?.setAttribute('data-gpe-orig', node.nodeValue ?? '');
+					node.nodeValue = 'Not Installed';
+					relabelled = true;
+				} else if (isMissing && node.nodeValue === 'Not Installed') {
+					relabelled = true;
+				} else if (!isMissing && node.nodeValue === 'Not Installed') {
+					node.nodeValue = text?.getAttribute('data-gpe-orig') ?? 'Play';
+				}
+			});
+			// the page may still be rendering its button: look again a few times
+			if (isMissing && !relabelled && attempt < 5) setTimeout(() => syncPlayButton(attempt + 1), 400);
+		})
+		.catch(() => undefined);
+}
+
+/** Steam reports overview changes (e.g. after a launch) and may reset our flag: re-apply. */
+function watchOverviewChanges() {
+	try {
+		const g = globalThis as any;
+		g.__gpeOverviewReg?.unregister?.();
+		g.__gpeOverviewReg = g.SteamClient?.Apps?.RegisterForAppOverviewChanges?.(() => scheduleOverviews());
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not watch app overview changes: ' + String(e));
+	}
+}
+
+export function isScanning() {
+	return !!scanning;
+}
+
+export function startLibraryListFeature() {
+	loadCache(); // dim immediately from the last result; the real scan follows once Steam has settled
+	onAppPage((appid) => {
+		checkOne(appid);
+		scheduleOverviews(); // also re-labels this page's Play button
+	});
+	watchOverviewChanges();
+	scheduleOverviews();
+	setInterval(ensureObserver, 2000);
+	ensureObserver();
+	setTimeout(refreshInstallStatus, 45_000);
+}
+
+// debugging aid (CDP): `__gpeScan()` runs the full install check
+(globalThis as any).__gpeScan = refreshInstallStatus;

@@ -35,6 +35,23 @@ anything needs to be checked against it.
 
 The workflow, CDP live-verification scripts and gotchas for this kind of work are captured in the `millennium-plugin-dev` Claude skill (`~/.agents/skills/millennium-plugin-dev`, packaged at `~/.agents/.skill/millennium-plugin-dev.skill`).
 
+## v0.2.0 -- settings polish, achievements overhaul, library list (2026-10-09)
+
+- **Settings:** own drop-down (`Select`) that closes on outside click / Esc / window blur (Millennium's stayed open); "Add a Link" moved to the top of Link Buttons; Title Case everywhere; clear (x) button on the AppID / search / filter inputs (clearing never deletes a match by itself -- Enter on an empty box or "Unmatch" does); the hover "Use" label is now an accent pill with a sliding highlight bar.
+- **Library list:** non-Steam games whose exe no longer exists are greyed exactly like uninstalled Steam games (skin colour, via the `Uninstalled` class pair). Checked at start, on opening a game, every ~90 s and from General & Backup ("Check Now"; switch to turn off). "Not installed" badge on the Games tab cards.
+- **Achievements:** real totals + names + descriptions + icons + global rarity from Steam's key-less `IPlayerService/GetGameAchievements` (cached 14 days; Achievement Watcher's schema is the offline fallback) -- fixes "2 / 2" with broken pictures for CODEX/RUNE games (those saves only list *unlocked* ids). Icons now load from `shared.cloudflare.steamstatic.com/community_assets/...` (the old `steamcommunity/public/images` URLs fail in Steam's browser for every host). Many more save locations (OnlineFix, EMPRESS, SKIDROW, RLD!, 3DM-style, every folder Achievement Watcher watches, the game's own folder), extra folders in settings, and a per-game location field in the gear panel / "Change location" on the section. Hidden achievements keep their description secret until unlocked; All / Unlocked / Locked filter.
+
+### v0.2.0 follow-up (2026-10-09, round 3)
+
+- **Achievements, 1:1 with Steam:** section and page are built from Steam's own markup and classes (`nativeClasses.ts`); hover card (flips near edges, gold rare %, progress bars), rare glow in both places, "Locked Achievements" list, a single "Hidden Achievements" row, Global tab (bars, %, checkmarks, spoiler click), friend comparison (only when friends own the game; two unlock dates / progress bars per row), native tab slide + jelly tab highlight, left/right column setting (also a Left|Right switch in the gear panel).
+- **Library:** missing non-Steam games are also marked uninstalled in Steam's own data (the Installed filter leaves them out, the page shows "Not Installed"); the full check runs in small slices (no UI freeze) and shows progress.
+- **Settings:** Games tab can multi-select games (Match / Unmatch / Exclude / Include) and filter by No Match / Excluded / Not Installed; the "Matched" tag turns into a red "Unmatch" on hover; drop-downs are instant in-window lists in the skin's menu look; native-looking tooltips; separate click defaults for Steam-page buttons, Links and News; About developer / publisher / genre names are links; the gear panel shows the Steam match above the links.
+- **Heads-up:** Steam Librarian's "Check shortcuts exist" option freezes Steam for about a minute after every UI reload (it loops over every shortcut on each `/library/home` visit) — this plugin does the same job in slices and caches it, so that option can be switched off.
+
+### v0.2.0 follow-up (2026-10-09, round 2)
+
+Library scan no longer runs on a timer (start-up + "Check Now" + a one-game check when you open it; last result cached so dimming is instant); Achievements rebuilt in Steam's own markup (right column by default, left optional) with a native-style "View My Achievements" page (tabs, search, rarity, unlock times) and no on-page "Change location"; separate left-click defaults for the Steam-page row and the Links box; drop-downs use Steam's own context menu (skin inherited, closes on outside click); placeholders drawn by the plugin (skins hid `::placeholder`); no more "No games found" under a matched game.
+
 ## v0.1.0 -- ship pass (2026-10-08)
 
 Type-ahead game search (match card + Games tab); native-complete links row (Points Shop, Workshop, Market, Support, DLC when applicable); About gains reviews / price / Metacritic; Achievements section from Goldberg/GSE/CODEX/RUNE saves (+ Achievement Watcher schema); `{underscore}` token; descriptive placeholders; Esc closes the gear panel; Reset-preferences + version in settings; noisy store results ranked down.

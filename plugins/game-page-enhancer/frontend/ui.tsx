@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { getNativeHeaderClass, getSectionClasses } from './dom';
+import { applyMenuLook, nc } from './nativeClasses';
 import { previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /**
@@ -48,8 +49,244 @@ export function Btn({ variant, className, ...rest }: ButtonHTMLAttributes<HTMLBu
 	return <button type="button" {...rest} className={`gpe-btn ${variant ?? ''} ${className ?? ''}`} />;
 }
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-	return <input type="text" spellCheck={false} {...props} className="gpe-input" />;
+/**
+ * Plain text input. The placeholder is drawn by us (a span over the empty box)
+ * because some skins blank out `::placeholder`. With `onClear` a small x appears
+ * inside the box while it has text. The x is a plain `span` drawn with two CSS
+ * bars (no <button>, no SVG: skins restyle those and the old version showed up as
+ * two overlapping circles); it reacts on mouse-DOWN (default prevented) so the
+ * input keeps focus and the field's own blur handling never runs because of the click.
+ */
+export function TextInput({ onClear, placeholder, ...props }: InputHTMLAttributes<HTMLInputElement> & { onClear?: () => void }) {
+	const filled = String(props.value ?? '') !== '';
+	return (
+		<div className="gpe-input-wrap">
+			<input type="text" spellCheck={false} {...props} className={`gpe-input ${filled && onClear ? 'has-clear' : ''}`} />
+			{!filled && placeholder && <span className="gpe-ph">{placeholder}</span>}
+			{filled && onClear && (
+				<span
+					role="button"
+					className="gpe-clear"
+					title="Clear"
+					aria-label="Clear"
+					onMouseDown={(e) => {
+						e.preventDefault();
+						onClear();
+					}}
+				/>
+			)}
+		</div>
+	);
+}
+
+/**
+ * Drop-down. An in-window list (opens instantly, closes on an outside click,
+ * Esc, the window losing focus or picking something; arrow keys + Enter work)
+ * built from Steam's own context-menu classes, so it takes the user's skin.
+ * Earlier attempts: Millennium's `Dropdown` stayed open until a pick; a
+ * hard-coded dark list ignored the theme; `showContextMenu` inherits the theme
+ * but spawns a popup window (slow to appear, can't be positioned or sped up).
+ */
+export function Select<T extends string | number>({
+	options,
+	value,
+	onChange,
+	disabled,
+	label,
+	className,
+	align = 'left',
+	native,
+	display,
+}: {
+	options: Array<{ data: T; label: string }>;
+	value: T;
+	onChange: (v: T) => void;
+	disabled?: boolean;
+	label?: string;
+	className?: string;
+	align?: 'left' | 'right';
+	/** Steam's own DialogDropDown button markup (for places that copy a native page, e.g. "Compare to...") */
+	native?: boolean;
+	/** text for the button instead of the selected option's label */
+	display?: string;
+}) {
+	const [open, setOpen] = useState(false);
+	const [hi, setHi] = useState(-1);
+	const [up, setUp] = useState(false);
+	const root = useRef<HTMLDivElement | null>(null);
+	const menuRef = useRef<HTMLDivElement | null>(null);
+	const current = options.find((o) => o.data === value);
+
+	useLayoutEffect(() => {
+		if (open && menuRef.current) applyMenuLook(menuRef.current);
+	}, [open]);
+
+	useEffect(() => {
+		if (!open) return undefined;
+		const doc = root.current?.ownerDocument ?? document;
+		const win = doc.defaultView;
+		const away = (e: Event) => {
+			if (!root.current?.contains(e.target as Node)) setOpen(false);
+		};
+		const close = () => setOpen(false);
+		doc.addEventListener('mousedown', away, true);
+		win?.addEventListener('blur', close);
+		return () => {
+			doc.removeEventListener('mousedown', away, true);
+			win?.removeEventListener('blur', close);
+		};
+	}, [open]);
+
+	const toggle = () => {
+		if (!open) {
+			const rect = root.current?.getBoundingClientRect();
+			const view = root.current?.ownerDocument?.defaultView;
+			if (rect && view) {
+				const need = Math.min(270, options.length * 34 + 12);
+				setUp(view.innerHeight - rect.bottom < need && rect.top > view.innerHeight - rect.bottom);
+			}
+			setHi(Math.max(0, options.findIndex((o) => o.data === value)));
+		}
+		setOpen((o) => !o);
+	};
+
+	const choose = (o: { data: T }) => {
+		setOpen(false);
+		if (o.data !== value) onChange(o.data);
+	};
+
+	const onKeyDown = (e: React.KeyboardEvent) => {
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			e.stopPropagation();
+			setOpen(false);
+		} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			if (!open) toggle();
+			else setHi((h) => (h + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+		} else if ((e.key === 'Enter' || e.key === ' ') && open && hi >= 0) {
+			e.preventDefault();
+			choose(options[hi]);
+		}
+	};
+
+	return (
+		<div className={`gpe-select ${open ? 'open' : ''} ${className ?? ''}`} ref={root} onKeyDown={onKeyDown}>
+			{native ? (
+				<button type="button" className="DialogDropDown _DialogInputContainer  Focusable" role="combobox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={toggle}>
+					<div className="DialogDropDown_CurrentDisplay">{display ?? current?.label ?? ''}</div>
+					<div className="DialogDropDown_Arrow">
+						<svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<path d="M1 1l4 4 4-4" />
+						</svg>
+					</div>
+				</button>
+			) : (
+				<button type="button" className="gpe-select-btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={toggle}>
+					<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{display ?? current?.label ?? ''}</span>
+					<svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+						<path d="M1 1l4 4 4-4" />
+					</svg>
+				</button>
+			)}
+			{open && (
+				<div className={`gpe-select-list ${up ? 'up' : ''} ${align === 'right' ? 'right' : ''}`} role="listbox">
+					<div ref={menuRef} className={`${nc('menu', 'contextMenuContents')} gpe-select-menu`}>
+						{options.map((o, i) => (
+							<div
+								key={String(o.data)}
+								role="option"
+								aria-selected={o.data === value}
+								className={`${nc('menu', 'contextMenuItem')} gpe-select-item ${o.data === value ? 'sel' : ''} ${i === hi ? 'hi' : ''}`}
+								onMouseEnter={() => setHi(i)}
+								onMouseDown={(e) => {
+									e.preventDefault();
+									choose(o);
+								}}
+							>
+								<span>{o.label}</span>
+								{o.data === value && (
+									<svg viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+										<path d="M1 5.2l3.2 3.2L11 1.6" />
+									</svg>
+								)}
+							</div>
+						))}
+					</div>
+				</div>
+			)}
+		</div>
+	);
+}
+
+/**
+ * Animates an absolutely positioned highlight from its old box to a new one
+ * with a jelly feel: it stretches toward the target, overshoots a little and
+ * settles (Web Animations API; boxes are left/width in px inside the container).
+ */
+export function jellyMove(el: HTMLElement, from: { left: number; width: number } | null, to: { left: number; width: number }) {
+	el.style.left = `${to.left}px`;
+	el.style.width = `${to.width}px`;
+	if (!from || (from.left === to.left && from.width === to.width) || typeof el.animate !== 'function') return;
+	const dir = to.left >= from.left ? 1 : -1;
+	const spanLeft = Math.min(from.left, to.left);
+	const spanRight = Math.max(from.left + from.width, to.left + to.width);
+	const overshoot = Math.min(10, Math.abs(to.left - from.left) * 0.06 + 3) * dir;
+	el.animate(
+		[
+			{ left: `${from.left}px`, width: `${from.width}px`, transform: 'scale(1,1)', offset: 0 },
+			{ left: `${spanLeft}px`, width: `${spanRight - spanLeft}px`, transform: 'scale(1,.86)', offset: 0.42 },
+			{ left: `${to.left + overshoot}px`, width: `${to.width}px`, transform: 'scale(.97,1.06)', offset: 0.75 },
+			{ left: `${to.left}px`, width: `${to.width}px`, transform: 'scale(1,1)', offset: 1 },
+		],
+		{ duration: 430, easing: 'cubic-bezier(.3,.9,.4,1)' },
+	);
+}
+
+/**
+ * Two-or-more-sided toggle button (e.g. Left | Right): the chosen side is
+ * highlighted by a thumb that slides across with a jelly squish.
+ */
+export function Segmented<T extends string | number>({
+	options,
+	value,
+	onChange,
+	label,
+}: {
+	options: Array<{ data: T; label: string }>;
+	value: T;
+	onChange: (v: T) => void;
+	label?: string;
+}) {
+	const root = useRef<HTMLDivElement | null>(null);
+	const thumb = useRef<HTMLSpanElement | null>(null);
+	const prev = useRef<{ left: number; width: number } | null>(null);
+	const idx = Math.max(
+		0,
+		options.findIndex((o) => o.data === value),
+	);
+
+	useLayoutEffect(() => {
+		const r = root.current;
+		const t = thumb.current;
+		if (!r || !t) return;
+		const btn = r.querySelectorAll<HTMLElement>('.gpe-seg-btn')[idx];
+		if (!btn) return;
+		const to = { left: btn.offsetLeft, width: btn.offsetWidth };
+		jellyMove(t, prev.current, to);
+		prev.current = to;
+	}, [idx, options.length]);
+
+	return (
+		<div className="gpe-seg" ref={root} role="radiogroup" aria-label={label}>
+			<span className="gpe-seg-thumb" ref={thumb} />
+			{options.map((o) => (
+				<button key={String(o.data)} type="button" role="radio" aria-checked={o.data === value} className={`gpe-seg-btn ${o.data === value ? 'on' : ''}`} onClick={() => o.data !== value && onChange(o.data)}>
+					{o.label}
+				</button>
+			))}
+		</div>
+	);
 }
 
 export function Muted({ children, style }: { children: ReactNode; style?: React.CSSProperties }) {
@@ -153,7 +390,10 @@ export function UrlTemplateField({ value, onChange, placeholder }: { value: stri
 	};
 	return (
 		<div>
-			<input ref={ref} type="text" spellCheck={false} className="gpe-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+			<div className="gpe-input-wrap">
+					<input ref={ref} type="text" spellCheck={false} className="gpe-input" value={value} onChange={(e) => onChange(e.target.value)} />
+					{!value && placeholder && <span className="gpe-ph">{placeholder}</span>}
+				</div>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
 				{URL_TOKENS.map(([token, text]) => (
 					<span key={token} className="gpe-chip" title={text} onClick={() => insert(token)}>

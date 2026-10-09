@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
+import { AchievementLocator } from './achievementLocator';
 import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
+import { getAchievementColumn, getAchievementsEnabled, setAchievementColumn, type AchievementColumn } from './prefs';
+import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
-import { Btn, Collapse, GearIcon, LinkPreview, Muted, Section, TextInput, UrlTemplateField } from './ui';
+import { Btn, Collapse, GearIcon, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
+
+export const ACH_COLUMN_OPTIONS: Array<{ data: AchievementColumn; label: string }> = [
+	{ data: 'left', label: 'Left' },
+	{ data: 'right', label: 'Right' },
+];
 
 /**
  * Right-column "Links" section: the non-Steam-native quick links (Nexus,
@@ -45,6 +53,7 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 	const [message, setMessage] = useState('');
 	const presets = getPresetCache();
 	const shortcut = isShortcutApp(appid);
+	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 
 	// presets are read fresh on every render, so a plain re-render is enough (re-injecting the page would close this panel)
 	const apply = (p: Promise<unknown>) => p.then(onChange);
@@ -63,13 +72,6 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 
 	return (
 		<div className="gpe-collapse-pad">
-			{shortcut && (
-				<>
-					<MatchEditor appid={appid} displayName={displayName} />
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-				</>
-			)}
-
 			<SubTitle>Links on this game</SubTitle>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
 				{presets.map((p) => {
@@ -83,19 +85,39 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 			</div>
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
-			<SubTitle>Add a link</SubTitle>
+			<SubTitle>Add a Link</SubTitle>
 			<div className="gpe-row" style={{ margin: 0 }}>
-				<TextInput value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name — e.g. HowLongToBeat" />
+				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name" />
 				<Btn variant="primary" onClick={add}>
 					Add
 				</Btn>
 			</div>
 			<div style={{ marginTop: 8 }}>
-				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link — e.g. https://example.com/?s={plus}" />
+				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link" />
 			</div>
 			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
 			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 
+			{shortcut && getOverride(appid) && getAchievementsEnabled() && (
+				<>
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+					<SubTitle>Achievements</SubTitle>
+					<div className="gpe-row" style={{ margin: '0 0 10px', justifyContent: 'space-between' }}>
+						<span>Display Column</span>
+						<Segmented
+							label="Achievements column"
+							options={ACH_COLUMN_OPTIONS}
+							value={achColumn}
+							onChange={(v) => {
+								setAchievementColumn(v);
+								setAchColumn(v);
+								refreshAchievementsSection();
+							}}
+						/>
+					</div>
+					<AchievementLocator resolved={getOverride(appid) as number} shortcutAppid={appid} />
+				</>
+			)}
 		</div>
 	);
 }
@@ -141,6 +163,13 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 				</div>
 			}
 		>
+			{isShortcutApp(appid) && everOpened && (
+				<Collapse open={managing}>
+					<div className="gpe-collapse-pad" style={{ paddingBottom: 4 }}>
+						<MatchEditor appid={appid} displayName={displayName} />
+					</div>
+				</Collapse>
+			)}
 			{links.length === 0 ? (
 				<Muted>No links enabled for this game.</Muted>
 			) : (

@@ -1,5 +1,7 @@
 import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
+import { startLibraryListFeature } from './libraryList';
+import { startTooltips } from './tooltip';
 import { startLinkButtonsFeature } from './linkButtons';
 import { refreshOverrideCache } from './matchStore';
 import { refreshPresetCache } from './presetStore';
@@ -39,6 +41,8 @@ async function initializePlugin() {
 
 	startLibraryLinksFeature();
 	startLinkButtonsFeature();
+	startLibraryListFeature();
+	startTooltips();
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).

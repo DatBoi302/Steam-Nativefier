@@ -42,11 +42,17 @@ const moduleCache = new Map<string, ClassBag>();
  * Steam build, key names don't). Only successful lookups are cached, so a
  * lookup that ran before the module loaded is retried next time.
  */
+const failedLookups = new Map<string, number>();
+
 function findBag(id: string, keys: string[]): ClassBag | undefined {
 	const cached = moduleCache.get(id);
 	if (cached) return cached;
+	// a scan walks every CSS module; don't repeat a failed one on every render (the module may just not be loaded yet -> retry after a pause)
+	const failedAt = failedLookups.get(id);
+	if (failedAt !== undefined && Date.now() - failedAt < 3000) return undefined;
 	const bag = findClassModule((m: Record<string, string>) => keys.every((k) => m?.[k])) as ClassBag | undefined;
 	if (bag) moduleCache.set(id, bag);
+	else failedLookups.set(id, Date.now());
 	return bag;
 }
 
@@ -125,6 +131,11 @@ export function getSectionClasses(): SectionClasses {
 		);
 	}
 	return out;
+}
+
+/** A class from the same CSS module as `AppDetailsSection` (e.g. `Highlight`, the tinted block above a section's body), as `hash name`. */
+export function sectionClass(name: string): string {
+	return pair([findBag('section', ['AppDetailsSection', 'AppDetailsSectionContainer', 'RightColumnSection', 'Body'])], name);
 }
 
 const roots = new WeakMap<Element, Root>();
@@ -233,8 +244,13 @@ export function ensureStyles(doc: Document) {
 		style.id = 'gpe-styles';
 		doc.head.appendChild(style);
 	}
-	// always (re)written: after a plugin hot-reload the document survives, and stale CSS would too
-	style.textContent = `
+	// rewritten only when the CSS changed (after a plugin hot-reload the document survives with the old build's CSS); a rewrite restyles the whole window, so never on every mount
+	if (style.getAttribute('data-gpe-v') === STYLE_VERSION) return;
+	style.setAttribute('data-gpe-v', STYLE_VERSION);
+	style.textContent = STYLE_CSS;
+}
+
+const STYLE_CSS = `
 		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #df600c)); }
 		[data-gpe-nonsteam="hide"] .LeftColumn > .AppDetailsSection { display: none !important; }
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; }
@@ -269,12 +285,24 @@ export function ensureStyles(doc: Document) {
 		.gpe-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .6; transition: background-color .15s, border-color .15s, opacity .15s; }
 		.gpe-toggle:hover { opacity: 1; border-color: var(--gpe-accent); }
 		.gpe-toggle.on { opacity: 1; background: color-mix(in srgb, var(--gpe-accent) 35%, transparent); border-color: var(--gpe-accent); }
-		.gpe-suggest { margin-top: 6px; border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; background: rgba(0,0,0,0.3); overflow: hidden; }
-		.gpe-suggest-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); transition: background-color .12s; }
+		.gpe-input-wrap { position: relative; width: 100%; min-width: 0; }
+		.gpe-input.has-clear { padding-right: 28px; }
+		.gpe-ph { position: absolute; left: 10px; right: 10px; top: 50%; transform: translateY(-50%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; opacity: .42; font-size: inherit; }
+		.gpe-select { position: relative; width: 100%; }
+		.gpe-select-btn { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 30px; padding: 0 10px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.10); background: rgba(0,0,0,0.35); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+		.gpe-select-btn:hover { border-color: rgba(255,255,255,0.28); background: rgba(0,0,0,0.45); }
+		.gpe-select-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
+		@keyframes gpe-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+		.gpe-suggest { margin-top: 6px; border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; background: rgba(0,0,0,0.3); overflow: hidden; animation: gpe-pop .14s ease-out; }
+		.gpe-suggest-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); transition: background-color .12s, padding-left .12s; }
+		.gpe-suggest-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--gpe-accent); transform: scaleY(0); transition: transform .14s ease; }
 		.gpe-suggest-row:last-child { border-bottom: none; }
 		.gpe-suggest-row:hover, .gpe-suggest-row:focus { outline: none; background: rgba(255,255,255,0.09); }
-		.gpe-suggest-action { flex: none; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; opacity: 0; color: var(--gpe-accent); transition: opacity .12s; }
-		.gpe-suggest-row:hover .gpe-suggest-action, .gpe-suggest-row:focus .gpe-suggest-action { opacity: 1; }
+		.gpe-suggest-row:hover::before, .gpe-suggest-row:focus::before { transform: scaleY(1); }
+		.gpe-suggest-action { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 12px; border-radius: 11px; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: #fff; background: var(--gpe-accent); box-shadow: 0 1px 6px rgba(0,0,0,0.35); opacity: 0; transform: translateX(8px) scale(.92); transition: opacity .14s ease, transform .14s ease, filter .12s; }
+		.gpe-suggest-row:hover .gpe-suggest-action, .gpe-suggest-row:focus .gpe-suggest-action { opacity: 1; transform: none; }
+		.gpe-suggest-row:hover .gpe-suggest-action:hover { filter: brightness(1.15); }
+		.gpe-suggest-row:active .gpe-suggest-action { transform: scale(.95); }
 		.gpe-news-item { background: rgba(0,0,0,0.18); }
 		.gpe-news-item > div { border: 1px solid rgba(255,255,255,0.06) !important; }
 		.gpe-news-item:hover > div { border-color: var(--gpe-accent) !important; }
@@ -287,8 +315,65 @@ export function ensureStyles(doc: Document) {
 		.gpe-news-item { transition: transform .12s; }
 		.gpe-news-item:hover { transform: translateX(2px); }
 		.gpe-news-thumb { flex: none; width: 112px; height: 63px; object-fit: cover; border-radius: 3px; background: rgba(0,0,0,0.3); }
-	`;
-}
+			.gpe-clear { position: absolute; top: 50%; right: 6px; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; cursor: pointer; opacity: .55; transition: opacity .12s, background-color .12s; }
+		.gpe-clear::before, .gpe-clear::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 1.6px; margin: -0.8px 0 0 -5px; background: currentColor; border-radius: 1px; transform: rotate(45deg); }
+		.gpe-clear::after { transform: rotate(-45deg); }
+		.gpe-clear:hover { opacity: 1; background: rgba(255,255,255,0.14); }
+		.gpe-clear:active { background: rgba(255,255,255,0.24); }
+		.gpe-select-btn:focus-visible, .gpe-select.open .gpe-select-btn { outline: none; border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); }
+		.gpe-select-btn svg { flex: none; opacity: .7; transition: transform .12s ease; }
+		.gpe-select.open .gpe-select-btn svg { transform: rotate(180deg); }
+		.gpe-select-list { position: absolute; z-index: 80; left: 0; min-width: 100%; top: calc(100% + 4px); animation: gpe-drop .09s ease-out; transform-origin: top center; }
+		.gpe-select-list.right { left: auto; right: 0; }
+		.gpe-select-list.up { top: auto; bottom: calc(100% + 4px); transform-origin: bottom center; animation-name: gpe-drop-up; }
+		.gpe-select-menu { position: static !important; display: block !important; max-height: 264px; overflow-y: auto; opacity: 1 !important; transform: none !important; margin: 0 !important; width: auto !important; min-width: 100%; box-sizing: border-box; }
+		.gpe-select-item { display: flex !important; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; cursor: pointer; }
+		.gpe-select-item.hi { background: color-mix(in srgb, var(--gpe-accent) 24%, transparent); }
+		.gpe-select-item.sel { font-weight: 600; }
+		@keyframes gpe-drop { from { opacity: 0; transform: translateY(-3px) scaleY(.96); } to { opacity: 1; transform: none; } }
+		@keyframes gpe-drop-up { from { opacity: 0; transform: translateY(3px) scaleY(.96); } to { opacity: 1; transform: none; } }
+		.gpe-seg { position: relative; display: inline-flex; padding: 3px; border-radius: 7px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.10); }
+		.gpe-seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 5px; background: var(--gpe-accent); box-shadow: 0 2px 8px rgba(0,0,0,0.35); pointer-events: none; z-index: 0; }
+		.gpe-seg-btn { position: relative; z-index: 1; min-width: 64px; height: 26px; padding: 0 14px; border: none; background: none; color: inherit; font: inherit; font-size: 12px; letter-spacing: .3px; cursor: pointer; border-radius: 5px; opacity: .7; transition: opacity .15s, color .15s; }
+		.gpe-seg-btn:hover { opacity: 1; }
+		.gpe-seg-btn.on { opacity: 1; color: #fff; font-weight: 600; }
+		.gpe-badge-btn { font: inherit; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; cursor: pointer; background: rgba(80,200,120,0.22); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, transform .08s; }
+		.gpe-badge-btn .h { display: none; }
+		.gpe-badge-btn:hover { background: rgba(214,64,64,0.45); border-color: rgba(255,120,120,0.55); color: #fff; }
+		.gpe-badge-btn:hover .n { display: none; }
+		.gpe-badge-btn:hover .h { display: inline; }
+		.gpe-badge-btn:active { transform: scale(.95); }
+		.gpe-pill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; pointer-events: none; z-index: 0; }
+		.gpe-tab { position: relative; z-index: 1; }
+		.gpe-tab.gpe-tab { background: transparent !important; }
+		.gpe-tab:not([aria-selected="true"]):hover { background: rgba(255,255,255,0.08) !important; }
+		.gpe-ach .AvatarContainer img, .gpe-ach .Avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+		.gpe-ach .Avatar { overflow: hidden; }
+		.gpe-check { flex: none; position: relative; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,0.4); background: rgba(0,0,0,0.3); cursor: pointer; transition: background-color .12s, border-color .12s, transform .08s; }
+		.gpe-check:hover { border-color: var(--gpe-accent); }
+		.gpe-check:active { transform: scale(.9); }
+		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
+		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+		.gpe-card.selected { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); }
+		.gpe-card.excluded { opacity: .62; }
+		.gpe-bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 4px 8px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.28); animation: gpe-drop .12s ease-out; }
+		.gpe-tip { position: fixed !important; z-index: 100000; display: none; max-width: 320px; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 6px 10px !important; font-size: 12px; line-height: 1.35; white-space: normal; pointer-events: none; opacity: 1 !important; transform: none !important; box-shadow: 0 6px 20px rgba(0,0,0,0.5); animation: gpe-tip-in .12s ease-out; }
+		@keyframes gpe-tip-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+		.gpe-ach-loc { height: 28px; font-size: 11px; white-space: nowrap; }
+		.gpe-hovercard { width: 410px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .12s ease-out; box-shadow: 0 10px 34px rgba(0,0,0,0.55); }
+		@keyframes gpe-hover-in { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
+		.gpe-ach .AchievementIconWrapper { position: relative; }
+		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
+		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+`;
+
+// cheap content hash so an unchanged stylesheet is never rewritten
+const STYLE_VERSION = (() => {
+	let h = 5381;
+	for (let i = 0; i < STYLE_CSS.length; i++) h = ((h << 5) + h + STYLE_CSS.charCodeAt(i)) | 0;
+	return String(h);
+})();
+
 
 /** Marks a non-Steam page's column container so the CSS above can hide Steam's placeholder box. */
 export function markNonSteamPage(doc: Document, appid: number, hideNotice: boolean) {
@@ -300,8 +385,12 @@ export function markNonSteamPage(doc: Document, appid: number, hideNotice: boole
 		.catch(() => undefined);
 }
 
-/** Inserts a section as the FIRST child of the right column (above Notes / Screenshots), where native sections like Notes live. */
-export function mountInRightColumn({ doc, marker, appid, render }: Omit<MountOptions, 'order'>) {
+/**
+ * Inserts a section into the right column above the native sections (Notes /
+ * Screenshots ...). Our own hosts sort among themselves by `order` (lower =
+ * higher up): the Links box is 0, Achievements 1.
+ */
+export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
 	ensureStyles(doc);
 	Millennium.findElement(doc, '.RightColumn', 5000)
 		.then((nodes) => {
@@ -315,8 +404,14 @@ export function mountInRightColumn({ doc, marker, appid, render }: Omit<MountOpt
 				const host = doc.createElement('div');
 				host.setAttribute(marker, 'true');
 				host.setAttribute('data-appid', String(appid));
+				host.setAttribute('data-gpe-order', String(order));
 				host.className = 'gpe-host';
-				col.insertBefore(host, col.firstChild);
+				const ours = Array.from(col.querySelectorAll(':scope > [data-gpe-order]'));
+				const later = ours.find((el) => Number(el.getAttribute('data-gpe-order')) > order);
+				const lastEarlier = ours.length ? ours[ours.length - 1] : null;
+				if (later) col.insertBefore(host, later);
+				else if (lastEarlier) col.insertBefore(host, lastEarlier.nextSibling);
+				else col.insertBefore(host, col.firstChild);
 				const root = createRoot(host);
 				roots.set(host, root);
 				root.render(render());
@@ -401,4 +496,15 @@ export function getAboutClasses(): AboutClasses {
 	const out = {} as AboutClasses;
 	for (const n of names) out[n] = pair(bags, n);
 	return out;
+}
+
+/**
+ * Hashed classes of the library list's row state (`Installed` / `Uninstalled`):
+ * the skin colours uninstalled rows through the hashed one, and the literal name
+ * sits next to it in the markup, so both are needed (null when unresolvable --
+ * callers then fall back to reading them off a live row).
+ */
+export function getGameListStateClasses(): { Installed: string; Uninstalled: string } | null {
+	const bag = findBag('gamelist-state', ['Installed', 'Uninstalled']);
+	return bag ? { Installed: bag.Installed, Uninstalled: bag.Uninstalled } : null;
 }

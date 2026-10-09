@@ -277,6 +277,9 @@ end
 function guess_appid_for_shortcut(shortcut_appid, name, steamid3, force)
 	local key = tostring(shortcut_appid)
 	local existing = overrides:get(key, nil)
+	if not force and type(existing) == "table" and existing.source == "excluded" then
+		return json.encode({ ok = true, results = {}, applied = false, excluded = true })
+	end
 	if not force and type(existing) == "table" and existing.source == "guess_failed" then
 		local age = os.time() - (existing.checked_at or 0)
 		if age < GUESS_FAILED_COOLDOWN_SECONDS then
@@ -307,7 +310,7 @@ function guess_appid_for_shortcut(shortcut_appid, name, steamid3, force)
 		-- existing real override (there shouldn't be one, since a confident
 		-- override would already exist and short-circuit this whole call
 		-- from the frontend side -- but never overwrite one just in case).
-		if not (type(existing) == "table" and existing.appid) then
+		if not (type(existing) == "table" and (existing.appid or existing.source == "excluded")) then
 			overrides:set(key, { source = "guess_failed", checked_at = os.time() })
 		end
 	end
@@ -340,6 +343,46 @@ function get_override_map()
 		end
 	end
 	return json.encode(map)
+end
+
+--- Shortcut appids the user excluded from matching (batch-selected in settings): never auto-guessed,
+--- no "find this game" panel. Stored as `{ source = "excluded" }` in the overrides file.
+---@ffi
+---@return string json { excluded: number[] }
+function get_excluded()
+	local list = {}
+	for key, entry in pairs(overrides.data) do
+		if type(entry) == "table" and entry.source == "excluded" then
+			table.insert(list, tonumber(key))
+		end
+	end
+	return json.encode({ excluded = list })
+end
+
+--- Exclude / include many shortcuts at once (one file write). Excluding drops any existing match.
+---@ffi
+---@param list_json string JSON array of shortcut appids
+---@param excluded boolean
+---@return string json { ok: boolean, count?: number }
+function set_excluded(list_json, excluded)
+	local ok, list = pcall(json.decode, list_json)
+	if not ok or type(list) ~= "table" then
+		return json.encode({ ok = false })
+	end
+	local n = 0
+	for _, id in ipairs(list) do
+		local key = string.format("%d", id)
+		local entry = overrides.data[key]
+		if excluded then
+			overrides.data[key] = { source = "excluded" }
+			n = n + 1
+		elseif type(entry) == "table" and entry.source == "excluded" then
+			overrides.data[key] = nil
+			n = n + 1
+		end
+	end
+	overrides:save()
+	return json.encode({ ok = true, count = n })
 end
 
 --- Full detail per match -- { [shortcut_appid_string]: { appid, name?, source, confidence? } } --
@@ -567,16 +610,182 @@ end
 --- Achievement progress for a (real, matched) Steam AppID from emulator save files
 --- on disk (Goldberg / GSE / CODEX / RUNE) + Achievement Watcher's schema cache.
 --- `found = false` when no save exists. Read-only.
+-- Achievement locations the user set (per game) or added (global folders): own small store, same plugin folder.
+local ach_prefs = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/achievement_paths.json")
+
+local function ach_options(appid, shortcut_appid, steamid3)
+	local games = ach_prefs:get("games", {})
+	local opts = { custom = games[tostring(appid)], folders = ach_prefs:get("folders", {}), game_dirs = {} }
+	local sc = shortcut_appid and shortcut_appid ~= 0 and find_shortcut(steamid3, shortcut_appid) or nil
+	if sc then
+		local exe = tostring(sc.Exe or sc.exe or ""):gsub('^"', ""):gsub('"$', "")
+		local dir = exe:match("^(.*)[/\\][^/\\]*$")
+		if dir and dir ~= "" then
+			table.insert(opts.game_dirs, dir)
+		end
+		local start = tostring(sc.StartDir or ""):gsub('^"', ""):gsub('"$', "")
+		if start ~= "" and start ~= dir then
+			table.insert(opts.game_dirs, start)
+		end
+	end
+	return opts
+end
+
+--- Unlocked achievements (and the game's full list, when Steam's schema can be fetched) for a matched non-Steam game.
 ---@ffi
----@param appid number
----@return string json { ok: boolean, found: boolean, source?: string, total?: number, earned?: number, list?: table[] }
-function get_achievements(appid)
-	local ok, result = pcall(achievements.get, appid)
+---@param appid number the REAL Steam AppID the shortcut was matched to
+---@param shortcut_appid number|nil the shortcut's own appid (lets the search include the game's install folder)
+---@param steamid3 string|nil
+---@return string json { ok: boolean, found: boolean, source?: string, path?: string, total?: number, earned?: number, partial?: boolean, list?: table[] }
+function get_achievements(appid, shortcut_appid, steamid3)
+	local opts = ach_options(appid, shortcut_appid, steamid3)
+	local ok, result = pcall(achievements.get, appid, opts)
 	if not ok then
 		logger:error("get_achievements failed: " .. tostring(result))
 		return json.encode({ ok = false, error = tostring(result) })
 	end
+	if not result.found then
+		result.roots = achievements.search_roots(opts)
+		result.custom = opts.custom
+	end
 	return json.encode(result)
+end
+
+--- Where achievements are looked for besides the built-in locations.
+---@ffi
+---@return string json { ok: boolean, folders: string[], games: table<string,string> }
+function get_achievement_config()
+	return json.encode({ ok = true, folders = ach_prefs:get("folders", {}), games = ach_prefs:get("games", {}) })
+end
+
+--- Sets (or, with an empty path, clears) the achievement save location for one game: a file or a folder.
+---@ffi
+---@param appid number the real Steam AppID
+---@param path string
+---@return string json { ok: boolean }
+function set_achievement_path(appid, path)
+	local games = ach_prefs:get("games", {})
+	path = tostring(path or ""):gsub('^%s*"?', ""):gsub('"?%s*$', "")
+	if path == "" then
+		games[tostring(appid)] = nil
+	else
+		games[tostring(appid)] = path
+	end
+	ach_prefs:set("games", games)
+	achievements.forget()
+	return json.encode({ ok = true })
+end
+
+--- Replaces the list of extra folders searched for every game (newline-separated).
+---@ffi
+---@param folders_text string
+---@return string json { ok: boolean, folders: string[] }
+function set_achievement_folders(folders_text)
+	local list = {}
+	for line in tostring(folders_text or ""):gmatch("[^\r\n]+") do
+		local p = line:gsub('^%s*"?', ""):gsub('"?%s*$', "")
+		if p ~= "" then
+			table.insert(list, p)
+		end
+	end
+	ach_prefs:set("folders", list)
+	achievements.forget()
+	return json.encode({ ok = true, folders = list })
+end
+
+-- --------------------------------------------------------------------------
+-- Is a non-Steam game still installed? Steam doesn't know (shortcuts always
+-- look installed), so check that the shortcut's exe is still on disk.
+-- --------------------------------------------------------------------------
+
+--- A drive that isn't connected makes every game on it look "uninstalled"; those must not be greyed out.
+--- (os.rename onto itself is a cheap existence probe; only a plain "no such file" counts as offline.)
+local function drive_online(drives, letter)
+	if drives[letter] == nil then
+		local ok, err = os.rename(letter .. ":/", letter .. ":/")
+		drives[letter] = ok and true or not (type(err) == "string" and err:find("No such file", 1, true))
+	end
+	return drives[letter]
+end
+
+local function exe_missing(exe, drives, offline)
+	exe = tostring(exe or "")
+	local quoted = exe:match('^%s*"([^"]*)"')
+	local path = (quoted or exe):gsub("^%s+", ""):gsub("%s+$", "")
+	path = path:gsub("%%([%w_]+)%%", function(name)
+		return os.getenv(name) or ("%" .. name .. "%")
+	end)
+	-- only judge plain local absolute paths: bare commands, URLs, UNC shares and the
+	-- sandboxed WindowsApps folder can't be checked reliably, so they count as present
+	if not path:match("^%a:[/\\]") or path:lower():find("windowsapps", 1, true) then
+		return false
+	end
+	local letter = path:sub(1, 1):upper()
+	if not drive_online(drives, letter) then
+		offline[letter] = true
+		return false
+	end
+	local f = io.open(path, "rb")
+	if f then
+		f:close()
+		return false
+	end
+	return true
+end
+
+--- Shortcut appids (unsigned, as the library uses them) whose exe no longer exists -- ONE SLICE at a time.
+--- Checking ~600 exes can take a minute on cold / slow disks, and a long backend call stalls Steam's UI while
+--- it runs, so the frontend walks the list in small slices (`offset`, `limit`) and yields between them.
+---@ffi
+---@param steamid3 string
+---@param offset number first entry of the slice (0-based; entries are ordered by appid)
+---@param limit number slice length
+---@return string json { ok: boolean, total?: number, next?: number, missing?: number[], offline?: string[], error?: string }
+function get_shortcut_install_status(steamid3, offset, limit)
+	local path = millennium.steam_path() .. "/userdata/" .. tostring(steamid3) .. "/config/shortcuts.vdf"
+	local f = io.open(path, "rb")
+	if not f then
+		return json.encode({ ok = false, error = "could not open " .. path })
+	end
+	local bytes = f:read("*a")
+	f:close()
+	local entries, err = vdf.parse_shortcuts(bytes)
+	if not entries then
+		return json.encode({ ok = false, error = err })
+	end
+	table.sort(entries, function(a, b)
+		return (a.appid or 0) < (b.appid or 0)
+	end)
+	offset = tonumber(offset) or 0
+	limit = tonumber(limit) or 10
+	local missing, drives, offline_set = {}, {}, {}
+	local last = math.min(#entries, offset + limit)
+	for i = offset + 1, last do
+		local e = entries[i]
+		if e.appid and exe_missing(e.Exe or e.exe, drives, offline_set) then
+			table.insert(missing, e.appid)
+		end
+	end
+	local offline = {}
+	for letter in pairs(offline_set) do
+		table.insert(offline, letter .. ":")
+	end
+	table.sort(offline)
+	return json.encode({ ok = true, total = #entries, next = last < #entries and last or nil, missing = missing, offline = offline })
+end
+
+--- Re-checks ONE shortcut's exe (used when its page is opened; the full scan is slow).
+---@ffi
+---@param steamid3 string
+---@param shortcut_appid number
+---@return string json { ok: boolean, found?: boolean, missing?: boolean }
+function check_shortcut_install(steamid3, shortcut_appid)
+	local e = find_shortcut(steamid3, shortcut_appid)
+	if not e then
+		return json.encode({ ok = true, found = false })
+	end
+	local offline = {}
+	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
 end
 
 logger:info("Registered RPC Functions")

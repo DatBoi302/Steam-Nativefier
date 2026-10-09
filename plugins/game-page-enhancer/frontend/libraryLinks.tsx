@@ -2,7 +2,8 @@ import { AchievementsPanel } from './achievementsPanel';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
-import { getAboutClasses, getLibraryDocument, getSectionClasses, markNonSteamPage, mountInLeftColumn, mountRowBeforeColumns, removeHosts } from './dom';
+import { getAboutClasses, getLibraryDocument, getSectionClasses, markNonSteamPage, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
+import { closeAchievementsOverlay } from './achievementsOverlay';
 import { LinksRow } from './linksRow';
 import {
 	autoGuessOutcome,
@@ -10,6 +11,7 @@ import {
 	getAppInfo,
 	getDisplayName,
 	getOverride,
+	isExcluded,
 	isShortcutApp,
 	refreshOverrideCache,
 	type AppInfo,
@@ -19,7 +21,7 @@ import { UnmatchedPanel } from './matchPanel';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementsEnabled, getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
@@ -88,6 +90,30 @@ function bindAboutHost(host: HTMLElement, appid: number) {
 	});
 }
 
+/** Mounts the Achievements section (right or left column, per the user's setting) when a save exists for this game. */
+function injectAchievements(appid: number, resolved: number) {
+	if (!getAchievementsEnabled()) return;
+	const doc = getLibraryDocument();
+	getAchievements(resolved, appid).then((data) => {
+		if (!data.ok || !data.found || getCurrentAppid() !== appid) return;
+		const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
+		const right = getAchievementColumn() === 'right';
+		const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} />;
+		if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
+		else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
+	});
+}
+
+/** Re-mounts only the Achievements section (after the column setting changed) -- re-injecting the whole page would close the gear panel. */
+export function refreshAchievementsSection() {
+	const appid = getCurrentAppid();
+	if (!appid || !isShortcutApp(appid)) return;
+	const resolved = getOverride(appid);
+	if (!resolved) return;
+	removeHosts(getLibraryDocument(), ACH_MARKER);
+	injectAchievements(appid, resolved);
+}
+
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
 function injectMatched(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
@@ -119,12 +145,7 @@ function injectMatched(appid: number, resolved: number) {
 		});
 	});
 
-	if (getAchievementsEnabled()) {
-		getAchievements(resolved).then((data) => {
-			if (!data.ok || !data.found) return;
-			mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render: () => <AchievementsPanel data={data} /> });
-		});
-	}
+	injectAchievements(appid, resolved);
 
 	if (getNewsEnabled()) {
 		const mode = getNewsMode();
@@ -189,6 +210,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, ABOUT_MARKER);
 		removeHosts(doc, ACH_MARKER);
 		removeHosts(doc, INFO_MARKER);
+		closeAchievementsOverlay();
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
 
@@ -200,6 +222,7 @@ export function startLibraryLinksFeature() {
 			injectMatched(appid, resolved);
 			return;
 		}
+		if (isExcluded(appid)) return; // excluded from matching in settings: no guessing, no "find this game" panel
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;
 		injectUnmatched(appid, displayName);

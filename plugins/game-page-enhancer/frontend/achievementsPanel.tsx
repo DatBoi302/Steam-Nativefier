@@ -1,88 +1,117 @@
-import { useState } from 'react';
-import type { AchievementData } from './matchStore';
-import { Muted, Section } from './ui';
+import { achievementHoverProps } from './achievementHover';
+import { openAchievementsOverlay } from './achievementsOverlay';
+import { AchIcon, isSecret } from './achievementParts';
+import { getNativeHeaderClass, getSectionClasses, sectionClass } from './dom';
+import type { Achievement, AchievementData } from './matchStore';
+import { nat } from './nativeClasses';
+import { Muted } from './ui';
 
 /**
- * Achievements for a matched non-Steam game, from emulator save files already
- * on the user's disk (backend/achievements.lua: Goldberg / GSE / CODEX / RUNE
- * + Achievement Watcher's schema cache). Mirrors the native look: a count +
- * progress bar, the most recent unlocks as icons, and an expandable full list.
- * Rendered only when a save exists. Read-only.
+ * The Achievements section, built in Steam's own markup (right column of a
+ * real game): "You've unlocked 19/132 (14%)", a progress bar, the latest
+ * unlock featured (icon + name + description), a strip of more unlocked
+ * icons with a "+N" chip, a "Locked Achievements" strip, and a "View My
+ * Achievements" button that opens our copy of Steam's achievements page.
+ * Hovering an icon shows Steam's hover card (achievementHover.tsx). All native
+ * classes (nativeClasses.ts), so it follows the user's skin. Data: emulator
+ * save files + Steam's schema (backend/achievements.lua); rendered only when
+ * a save exists. Read-only.
  */
 
-const fmtDate = (t?: number) => {
-	if (!t) return '';
-	try {
-		return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-	} catch {
-		return '';
-	}
-};
+const STRIP = 7; // icons per strip before the "+N" chip, like Steam's right column
 
-export function AchievementsPanel({ data }: { data: AchievementData }) {
-	const [open, setOpen] = useState(false);
+function Strip({ items, achieved, onMore }: { items: Achievement[]; achieved: boolean; onMore: () => void }) {
+	if (items.length === 0) return null;
+	const shown = items.slice(0, STRIP);
+	const rest = items.length - shown.length;
+	return (
+		<div className={nat('Additional')}>
+			<div className={nat('InnerContainer', 'ItemWrapper')}>
+				{shown.map((a) => (
+					<div key={a.id} className={nat('ItemWrapper')}>
+						<div role="link" className={`${nat('AdditionalItem')} ${nat(achieved ? 'Achieved' : 'NotAchieved')} Panel`} onClick={onMore} {...achievementHoverProps(a)}>
+							<div className={`${nat('AchievementHoverContainer')} Panel`}>
+								<AchIcon a={a} />
+							</div>
+						</div>
+					</div>
+				))}
+				{rest > 0 && (
+					<div className={nat('ItemWrapper')}>
+						<div className={`${nat('AdditionalItem')} ${nat('RemainderContainer')} Panel`} role="button" onClick={onMore}>
+							<div className={nat('Remainder')}>
+								<div className={nat('RemainderText')}>+{rest}</div>
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rightColumn }: { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string; rightColumn: boolean }) {
+	const c = getSectionClasses();
+	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	const list = data.list ?? [];
 	const earned = data.earned ?? 0;
 	const total = data.total ?? list.length;
+	const partial = !!data.partial;
 	const pct = total > 0 ? Math.round((100 * earned) / total) : 0;
-	const preview = list.slice(0, 12); // already sorted: newest unlocks first, then locked
+	const unlocked = list.filter((a) => a.earned); // newest first (backend order)
+	const locked = list.filter((a) => !a.earned);
+	const featured = unlocked[0];
+	const allDone = !partial && total > 0 && earned >= total;
+	const open = () => openAchievementsOverlay({ data, resolved, shortcutAppid, gameName });
 
 	return (
-		<Section
-			title={
-				<>
-					Achievements
-					<span style={{ marginInlineStart: 10, fontSize: 12, opacity: 0.75, letterSpacing: 0 }}>
-						{earned} / {total}
-					</span>
-				</>
-			}
-		>
-			<div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '2px 0 10px' }}>
-				<div style={{ flex: 1, height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
-					<div style={{ width: `${pct}%`, height: '100%', background: 'var(--gpe-accent)', transition: 'width .4s ease' }} />
+		<div className={`${c.AppDetailsSection} gpe-ach Panel`} role="region">
+			<h2 className={headerClass}>
+				<div className={c.Label}>
+					<div className={c.LabelText}>Achievements</div>
 				</div>
-				<span style={{ fontSize: 12, opacity: 0.75, minWidth: 34, textAlign: 'right' }}>{pct}%</span>
-			</div>
-			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-				{preview.map((a) => (
-					<img
-						key={a.id}
-						alt={a.name}
-						title={`${a.name}${a.desc ? ' — ' + a.desc : a.hidden && !a.earned ? ' — hidden achievement' : ''}${a.earned ? ` (unlocked ${fmtDate(a.time)})` : ''}`}
-						src={(a.earned ? a.icon : a.icongray || a.icon) || undefined}
-						onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')}
-						style={{ width: 46, height: 46, borderRadius: 3, background: 'rgba(0,0,0,0.3)', opacity: a.earned ? 1 : 0.45 }}
-					/>
-				))}
-				{list.length > preview.length && (
-					<button type="button" className="gpe-btn ghost" style={{ height: 46 }} onClick={() => setOpen((o) => !o)}>
-						{open ? 'Hide list' : `+${list.length - preview.length} more`}
-					</button>
-				)}
-			</div>
-			<div className={`gpe-collapse ${open ? 'open' : ''}`} aria-hidden={!open}>
-				<div>
-					<div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 10 }}>
-						{list.map((a) => (
-							<div key={a.id} className="gpe-row" style={{ margin: 0, opacity: a.earned ? 1 : 0.55 }}>
-								<img
-									alt=""
-									src={(a.earned ? a.icon : a.icongray || a.icon) || undefined}
-									onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')}
-									style={{ flex: 'none', width: 34, height: 34, borderRadius: 3, background: 'rgba(0,0,0,0.3)' }}
-								/>
-								<div style={{ flex: 1, minWidth: 0 }}>
-									<div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
-									<Muted>{a.desc || (a.hidden ? 'Hidden achievement' : '')}</Muted>
-								</div>
-								{a.earned && <Muted style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.time)}</Muted>}
-							</div>
-						))}
+			</h2>
+			<div className={`${c.AppDetailsSectionContainer} ${c.AppDetailsSectionHasLabel} ${rightColumn ? c.RightColumnSection : ''} Panel`}>
+				<div className={`${sectionClass('Highlight')} ${nat('HighlightDiv')}`} role="button" style={{ cursor: 'pointer' }} onClick={open}>
+					<div className={nat('UnlockedLabel')}>
+						<span> {allDone ? `You've unlocked all achievements! ${earned}/${total}` : `You've unlocked ${partial ? earned : `${earned}/${total}`}`}</span>
+						{!partial && !allDone && <span className={nat('UnlockedLabelPercent')}> ({pct}%)</span>}
 					</div>
+					{!partial && (
+						<div className={nat('AchievementProgressContainer')}>
+							<div className={nat('AchievementProgress')} style={{ width: `${pct}%` }} />
+						</div>
+					)}
+					<div className={nat('GlobalStatLabel')} />
+				</div>
+				<div className={c.Body}>
+					{featured && (
+						<div role="link" className={`${nat('RightAchievementSection')} ${nat('Achieved')} ${nat('Featured')} Panel`} onClick={open}>
+							<div className={`${nat('AchievementHoverContainer')} Panel`} {...achievementHoverProps(featured)}>
+								<AchIcon a={featured} />
+							</div>
+							<div className={nat('TextSection')}>
+								<div className={nat('Name', 'TextSection')}>{featured.name}</div>
+								<div className={nat('Desc', 'TextSection')}>{isSecret(featured) ? 'Hidden achievement' : featured.desc || ''}</div>
+							</div>
+						</div>
+					)}
+					<Strip items={unlocked.slice(1)} achieved onMore={open} />
+					{locked.length > 0 && (
+						<div className={`${nat('UnachievedSection')} ${nat('ShowDivider')}`}>
+							<div className={nat('Label', 'UnachievedSection')}>Locked Achievements</div>
+							<Strip items={locked} achieved={false} onMore={open} />
+						</div>
+					)}
+					<Muted style={{ marginTop: 8 }}>
+						<span title={data.path}>From {data.source} save files on this PC.</span>
+						{partial && ' Steam’s full list couldn’t be loaded, so only unlocked achievements are shown.'}
+					</Muted>
+					<button type="button" className={`${c.Button} ${nat('BottomRight')}`} role="button" style={{ padding: '0 22px', minWidth: 170 }} onClick={open}>
+						View My Achievements
+					</button>
 				</div>
 			</div>
-			<Muted style={{ marginTop: 8 }}>Read from {data.source} save files on this PC.</Muted>
-		</Section>
+		</div>
 	);
 }
