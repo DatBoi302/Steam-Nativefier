@@ -101,6 +101,7 @@ export const natAll = (...names: string[]) => names.map((n) => nat(n)).join(' ')
  *   ahover  blurred-art hover base (AppDetailsHover, Background, BlurContainer)
  *   menu    context menu           (contextMenu, contextMenuContents, contextMenuItem)
  *   dialog  text input / dropdown  (DialogInput, DialogInputPlaceholder, DialogDropDown...)
+ *   avatar  friend avatar          (avatarHolder, avatarStatus, avatar; `Small` / `no-drag` are plain global classes)
  */
 const GROUPS: Record<string, (m: Bag) => boolean> = {
 	page: (m) => !!(m?.AchievementTabs && m?.Page),
@@ -118,6 +119,7 @@ const GROUPS: Record<string, (m: Bag) => boolean> = {
 	ahover: (m) => !!(m?.AppDetailsHover && m?.BlurContainer),
 	menu: (m) => !!(m?.contextMenuContents && m?.contextMenuItem && m?.ForceDesktop && m?.ContextMenuPosition), // the desktop menu module (the gamepad one has the same key names)
 	dialog: (m) => !!(m?.DialogInput && m?.DialogInputPlaceholder),
+	avatar: (m) => !!(m?.avatarHolder && m?.avatarStatus && m?.avatar && Object.keys(m).length < 12),
 };
 const groupCache = new Map<string, Bag>();
 const groupFailed = new Map<string, number>();

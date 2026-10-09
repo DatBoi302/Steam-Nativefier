@@ -1,14 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { AchievementLocator } from './achievementLocator';
-import { AchIcon, fmtCount, fmtDate, fmtPercent, getRareColor, isRare, isSecret } from './achievementParts';
+import { AchIcon, fmtCount, fmtDate, fmtPercent, getRareColor, isRare, isSecret, SteamAvatar } from './achievementParts';
 import { getLibraryDocument } from './dom';
 import { friendAvatar, getFriendAchievements, getFriendsWhoOwn, getMyAvatar, type Friend, type FriendAch } from './friendsCompare';
 import { getListIconSrc } from './libraryList';
 import type { Achievement, AchievementData } from './matchStore';
 import { nat, nc } from './nativeClasses';
 import { getCurrentAppid } from './pageWatcher';
-import { jellyMove, Select } from './ui';
+import { Select } from './ui';
 
 /**
  * Our copy of Steam's achievements page (what "View My Achievements" opens on
@@ -24,7 +24,7 @@ import { jellyMove, Select } from './ui';
  * (rows filled like a bar by the global unlock rate, % on the right, a check
  * for what you own). "Compare to..." (only when friends own the game) shows
  * each achievement with both users' unlock dates / progress.
- * Added on top of native: the jelly tab highlight and a "Save Location" button.
+ * Added on top of native: a "Save Location" button and a soft fade on the tab slide.
  * Esc, the X, or a click on the dimmed area closes it.
  */
 
@@ -32,8 +32,17 @@ export const OVERLAY_MARKER = 'data-gpe-achoverlay';
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
+let outsideClick: ((e: MouseEvent) => void) | undefined;
 
 export function closeAchievementsOverlay() {
+	if (outsideClick) {
+		try {
+			getLibraryDocument().removeEventListener('mousedown', outsideClick, true);
+		} catch {
+			/* document gone */
+		}
+		outsideClick = undefined;
+	}
 	try {
 		root?.unmount();
 	} catch {
@@ -53,12 +62,14 @@ export function openAchievementsOverlay(props: Props) {
 	host = doc.createElement('div');
 	host.setAttribute(OVERLAY_MARKER, String(getCurrentAppid() ?? ''));
 	host.className = `${nc('overlay', 'AchievementsOverlayContainer')} ${nat('OverlayAppDetailsTransitionEntered')} gpe-ach gpe-ach-overlay`;
-	host.style.cssText = 'position:absolute;inset:0;z-index:40;';
-	host.addEventListener('mousedown', (e) => {
-		// a click on the dimmed area (outside the page panel and the close button) closes it
-		const t = e.target as Element;
-		if (!t.closest('.gpe-ach-page') && !t.closest('.CloseButton')) closeAchievementsOverlay();
-	});
+	host.style.cssText = 'position:absolute;inset:0;z-index:40;background:rgba(18,18,18,0.4);backdrop-filter:blur(10px) brightness(0.65) saturate(0.7);';
+	// a click anywhere outside the page panel / close button / our drop-down list closes it at once (also a click on the games list on the left)
+	outsideClick = (e: MouseEvent) => {
+		const t = e.target as Element | null;
+		if (t?.closest?.('.gpe-ach-page, .CloseButton, .gpe-select-list, .gpe-tip')) return;
+		closeAchievementsOverlay();
+	};
+	doc.addEventListener('mousedown', outsideClick, true);
 	parent.appendChild(host);
 	root = createRoot(host);
 	root.render(<AchievementsPage {...props} />);
@@ -83,7 +94,7 @@ const Check = () => (
 );
 
 /** Content of one tab; slides in from the side the tab lies on, using Steam's own ContentTransition rules. */
-function Pane({ animate, children }: { animate: boolean; children: React.ReactNode }) {
+function Pane({ animate, listClass = '', children }: { animate: boolean; listClass?: string; children: React.ReactNode }) {
 	const [phase, setPhase] = useState<'enter' | 'active' | 'done'>(animate ? 'enter' : 'done');
 	useEffect(() => {
 		if (!animate) return undefined;
@@ -103,9 +114,9 @@ function Pane({ animate, children }: { animate: boolean; children: React.ReactNo
 	}, [animate]);
 	return (
 		<div className={`${nc('wrap', 'ContentWrapper')} ${nc('tabs', 'ContentTransition')} ${phase === 'enter' ? nc('tabs', 'Enter') : phase === 'active' ? nc('tabs', 'EnterActive') : ''}`}>
-			<div className="Panel">
-				<div className={`${nc('tabs', 'TabContentsScroll')} ${nc('scroll', 'ScrollPanel')} ${nc('scroll', 'ScrollY')} Panel`}>
-					<div className={`${nc('list', 'AchievementList')} ${nc('page', 'List')} Panel`}>{children}</div>
+			<div className="Panel" style={{ opacity: phase === 'enter' ? 0 : 1, transition: 'opacity .3s ease-out' }}>
+				<div className={`${nc('tabs', 'TabContentsScroll')} _TabContentsScroll ${nc('scroll', 'ScrollPanel')} ${nc('scroll', 'ScrollY')} Panel`}>
+					<div className={`${nc('list', 'AchievementList')} ${nc('page', 'List')} Panel ${listClass}`}>{children}</div>
 				</div>
 			</div>
 		</div>
@@ -176,31 +187,6 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 		setTab(next);
 	};
 
-	// ---- jelly highlight under the tab strip: same look as Steam's selected tab, but it slides + squishes
-	const tabsRef = useRef<HTMLDivElement | null>(null);
-	const pillRef = useRef<HTMLDivElement | null>(null);
-	const probeRef = useRef<HTMLDivElement | null>(null);
-	const lastBox = useRef<{ left: number; width: number } | null>(null);
-	const [pillStyle, setPillStyle] = useState<React.CSSProperties>({});
-	useLayoutEffect(() => {
-		const probe = probeRef.current;
-		if (!probe) return;
-		const cs = probe.ownerDocument.defaultView?.getComputedStyle(probe);
-		if (cs) setPillStyle({ background: cs.backgroundColor, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow });
-	}, []);
-	useLayoutEffect(() => {
-		const strip = tabsRef.current;
-		const pill = pillRef.current;
-		if (!strip || !pill) return;
-		const el = strip.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
-		if (!el) return;
-		const box = { left: el.offsetLeft, width: el.offsetWidth };
-		pill.style.top = `${el.offsetTop}px`;
-		pill.style.height = `${el.offsetHeight}px`;
-		jellyMove(pill, lastBox.current, box);
-		lastBox.current = box;
-	}, [tab]);
-
 	// ---- data for the lists
 	const q = query.trim().toLowerCase();
 	const match = (a: Achievement) => !q || a.name.toLowerCase().includes(q) || (a.desc ?? '').toLowerCase().includes(q);
@@ -225,7 +211,9 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 						<div className={nc('list', 'ProgressLabel')}>{`${fmtCount(prog.cur)} / ${fmtCount(prog.max)}`}</div>
 					</>
 				)}
-				<div className={nc('list', 'AvatarContainer')}>{src ? <img alt="" src={src} /> : null}</div>
+				<div className={nc('list', 'AvatarContainer')}>
+						<SteamAvatar src={src} />
+					</div>
 			</div>
 		);
 		return (
@@ -351,9 +339,8 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 										<div className={nc('tabs', 'Glyphs')} />
 										<div className={nc('tabs', 'TabRowTabs')} role="tablist" aria-orientation="horizontal">
 											<div className={nc('tabs', 'TabsRowScroll')}>
-												<div ref={tabsRef} className={`${nc('tabs', 'FixCenterAlignScroll')} ${nc('scroll', 'ScrollPanel')} ${nc('scroll', 'ScrollX')} Panel`} style={{ position: 'relative' }}>
+												<div className={`${nc('tabs', 'FixCenterAlignScroll')} ${nc('scroll', 'ScrollPanel')} ${nc('scroll', 'ScrollX')} Panel`}>
 													<div className={nc('tabs', 'TabRowSpacer')} />
-													<div ref={pillRef} className="gpe-pill" style={pillStyle} />
 													{TABS.map((t) => (
 														<div
 															key={t.id}
@@ -361,7 +348,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 															role="tab"
 															aria-selected={tab === t.id}
 															tabIndex={0}
-															className={`${nc('tabs', 'Tab')} ${tab === t.id ? nc('tabs', 'Selected') : ''} gpe-tab Panel`}
+															className={`${nc('tabs', 'Tab')} ${tab === t.id ? nc('tabs', 'Selected') : ''} Panel`}
 															onClick={() => switchTab(t.id)}
 															onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && switchTab(t.id)}
 														>
@@ -369,7 +356,6 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 														</div>
 													))}
 													<div className={nc('tabs', 'TabRowSpacer')} />
-													<div ref={probeRef} className={`${nc('tabs', 'Tab')} ${nc('tabs', 'Selected')}`} style={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 0, height: 0, padding: 0 }} />
 												</div>
 											</div>
 										</div>
@@ -378,7 +364,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 								</div>
 								<div className={`${nc('tabs', 'TabContents')} Panel`}>
 									<div className={`${nc('wrap', 'TransitionGroup')} ${dir === 'right' ? nc('tabs', 'Right') : nc('tabs', 'Left')}`}>
-										<Pane key={tab} animate={fresh}>
+										<Pane key={tab} animate={fresh} listClass={compare ? 'gpe-compare' : ''}>
 											{tab === 'mine' ? (
 												<>
 													<div className={`${nc('head', 'AchievementSearchHeader')} ${nc('page', 'MyAchievementsHeader')} Panel`}>
@@ -434,7 +420,9 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 												<>
 													<div className={`${nc('head', 'AchievementSearchHeader')} Panel`}>
 														<div className={nc('head', 'LeftContent')}>
-															<div className={nc('list', 'Avatar')}>{myAvatar && <img alt="" src={myAvatar} />}</div>
+															<div className={nc('list', 'Avatar')}>
+																	<SteamAvatar src={myAvatar} />
+																</div>
 														</div>
 														<SearchBox value={query} onChange={setQuery} />
 														<div className={nc('head', 'RightContent')}>

@@ -20,10 +20,11 @@ import { Muted } from './ui';
 
 const STRIP = 7; // icons per strip before the "+N" chip, like Steam's right column
 
-function Strip({ items, achieved, onMore }: { items: Achievement[]; achieved: boolean; onMore: () => void }) {
-	if (items.length === 0) return null;
+/** `hidden` = still-locked secret achievements: never shown as icons, they only add to the "+N" count (like Steam). */
+function Strip({ items, achieved, onMore, hidden = 0 }: { items: Achievement[]; achieved: boolean; onMore: () => void; hidden?: number }) {
+	if (items.length + hidden === 0) return null;
 	const shown = items.slice(0, STRIP);
-	const rest = items.length - shown.length;
+	const rest = items.length - shown.length + hidden;
 	return (
 		<div className={nat('Additional')}>
 			<div className={nat('InnerContainer', 'ItemWrapper')}>
@@ -59,7 +60,8 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 	const partial = !!data.partial;
 	const pct = total > 0 ? Math.round((100 * earned) / total) : 0;
 	const unlocked = list.filter((a) => a.earned); // newest first (backend order)
-	const locked = list.filter((a) => !a.earned);
+	const locked = list.filter((a) => !a.earned && !isSecret(a));
+	const hiddenLeft = list.filter(isSecret).length;
 	const featured = unlocked[0];
 	const allDone = !partial && total > 0 && earned >= total;
 	const open = () => openAchievementsOverlay({ data, resolved, shortcutAppid, gameName });
@@ -97,10 +99,10 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						</div>
 					)}
 					<Strip items={unlocked.slice(1)} achieved onMore={open} />
-					{locked.length > 0 && (
+					{locked.length + hiddenLeft > 0 && (
 						<div className={`${nat('UnachievedSection')} ${nat('ShowDivider')}`}>
 							<div className={nat('Label', 'UnachievedSection')}>Locked Achievements</div>
-							<Strip items={locked} achieved={false} onMore={open} />
+							<Strip items={locked} achieved={false} onMore={open} hidden={hiddenLeft} />
 						</div>
 					)}
 					<Muted style={{ marginTop: 8 }}>

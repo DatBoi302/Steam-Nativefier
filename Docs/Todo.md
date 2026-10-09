@@ -104,3 +104,23 @@ I would also like to formally thank you for the hard work, and for the general l
 **Non-Native Steam Global Achievements Page (plugin popup, current)**
 
 ![image-20261009084407835](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009084407835.png)
+
+## Claude status after round 6 (2026-10-09)
+
+| Item | Status |
+|---|---|
+| A1 hidden achievements out of the page strip | Done: only counted in `+N` |
+| A2 blur / outside click / margins / row spacing | Done (blur values read from Steam's overlay; 20 px margins; 88 px pitch; click outside or on games list closes) |
+| A3 tab jelly removed on achievements page only; fade added to the page slide | Done (other jelly uses untouched) |
+| A5 compare rows + avatars | Done: Steam's own 28 px avatar markup, 88 px rows |
+| Global avatar | Done (28 px) |
+| A10 Matched/Unmatch no size shift | Done (both labels stacked in one grid cell) |
+| A11 Play button | Done: faded play triangle + "Not Installed" |
+| A12 whole card selectable | Done (transparent hit layer over the card while selecting) |
+| B2/C2 tags/flags from the Steam store entry | Done: Settings > General > Library List; tags + feature categories applied to matched games' overviews. Review scores / Deck compatibility are available the same way if you want them |
+| B5 tooltips | Overlay added; settings page was already covered |
+| Header height | Done: Settings > General > Game Page (switch + slider, 100 = real-game height) |
+| About price | Removed |
+| Jelly elsewhere | Added: on/off switches, settings tab underline, selection check pop |
+| Links Box Columns check mark | Fixed (skin svg fill) |
+| B1, C1, C3, B6 | Left as you said |

@@ -207,7 +207,7 @@ export function Select<T extends string | number>({
 								<span>{o.label}</span>
 								{o.data === value && (
 									<svg viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-										<path d="M1 5.2l3.2 3.2L11 1.6" />
+										<path d="M1 5.2l3.2 3.2L11 1.6" fill="none" style={{ fill: 'none' }} />
 									</svg>
 								)}
 							</div>
@@ -289,6 +289,38 @@ export function Segmented<T extends string | number>({
 	);
 }
 
+/**
+ * Tab strip with a sliding accent underline that squishes between tabs (jelly, like Segmented).
+ */
+export function TabStrip<T extends string>({ tabs, value, onChange }: { tabs: Array<{ id: T; title: string }>; value: T; onChange: (v: T) => void }) {
+	const root = useRef<HTMLDivElement | null>(null);
+	const bar = useRef<HTMLSpanElement | null>(null);
+	const prev = useRef<{ left: number; width: number } | null>(null);
+	const idx = Math.max(
+		0,
+		tabs.findIndex((t) => t.id === value),
+	);
+	useLayoutEffect(() => {
+		const r = root.current;
+		const b = bar.current;
+		const btn = r?.querySelectorAll<HTMLElement>('.gpe-tabstrip-btn')[idx];
+		if (!b || !btn) return;
+		const to = { left: btn.offsetLeft, width: btn.offsetWidth };
+		jellyMove(b, prev.current, to);
+		prev.current = to;
+	}, [idx, tabs.length]);
+	return (
+		<div className="gpe-tabstrip" ref={root} role="tablist">
+			<span className="gpe-tabstrip-bar" ref={bar} />
+			{tabs.map((t) => (
+				<button key={t.id} type="button" role="tab" aria-selected={t.id === value} className={`gpe-btn gpe-tabstrip-btn ${t.id === value ? 'on' : ''}`} onClick={() => onChange(t.id)}>
+					{t.title}
+				</button>
+			))}
+		</div>
+	);
+}
+
 export function Muted({ children, style }: { children: ReactNode; style?: React.CSSProperties }) {
 	return (
 		<div className="gpe-muted" style={{ fontSize: 12, lineHeight: 1.4, ...style }}>
@@ -304,6 +336,29 @@ export function Muted({ children, style }: { children: ReactNode; style?: React.
  * Steam's `--SystemAccentColor` when present.
  */
 export function Switch({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+	const knob = useRef<HTMLSpanElement | null>(null);
+	const first = useRef(true);
+	// the knob stretches while it travels and settles with a little overshoot (same jelly feel as the Left | Right switch)
+	useLayoutEffect(() => {
+		if (first.current) {
+			first.current = false;
+			return;
+		}
+		const k = knob.current;
+		if (!k || typeof k.animate !== 'function') return;
+		const from = checked ? 2 : 20;
+		const to = checked ? 20 : 2;
+		const dir = checked ? 1 : -1;
+		k.animate(
+			[
+				{ left: `${from}px`, width: '16px', transform: 'scale(1,1)', offset: 0 },
+				{ left: `${checked ? from : to}px`, width: '24px', transform: 'scale(1,.9)', offset: 0.45 },
+				{ left: `${to + 2 * dir}px`, width: '16px', transform: 'scale(.94,1.06)', offset: 0.78 },
+				{ left: `${to}px`, width: '16px', transform: 'scale(1,1)', offset: 1 },
+			],
+			{ duration: 300, easing: 'cubic-bezier(.3,.9,.4,1)' },
+		);
+	}, [checked]);
 	return (
 		<button
 			type="button"
@@ -327,15 +382,15 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
 			}}
 		>
 			<span
+				ref={knob}
 				style={{
 					position: 'absolute',
 					top: 2,
 					left: checked ? 20 : 2,
 					width: 16,
 					height: 16,
-					borderRadius: '50%',
+					borderRadius: 8,
 					background: '#fff',
-					transition: 'left 0.15s',
 				}}
 			/>
 		</button>

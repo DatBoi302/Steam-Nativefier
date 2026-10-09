@@ -1,6 +1,7 @@
 import { Millennium, findClassModule } from 'millennium';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
+import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 
 /**
@@ -329,6 +330,7 @@ const STYLE_CSS = `
 		.gpe-select-menu { position: static !important; display: block !important; max-height: 264px; overflow-y: auto; opacity: 1 !important; transform: none !important; margin: 0 !important; width: auto !important; min-width: 100%; box-sizing: border-box; }
 		.gpe-select-item { display: flex !important; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; cursor: pointer; }
 		.gpe-select-item.hi { background: color-mix(in srgb, var(--gpe-accent) 24%, transparent); }
+		.gpe-select-item svg, .gpe-select-item svg path { fill: none !important; } /* a skin's svg path fill would paint the open check's inner triangle */
 		.gpe-select-item.sel { font-weight: 600; }
 		@keyframes gpe-drop { from { opacity: 0; transform: translateY(-3px) scaleY(.96); } to { opacity: 1; transform: none; } }
 		@keyframes gpe-drop-up { from { opacity: 0; transform: translateY(3px) scaleY(.96); } to { opacity: 1; transform: none; } }
@@ -337,23 +339,40 @@ const STYLE_CSS = `
 		.gpe-seg-btn { position: relative; z-index: 1; min-width: 64px; height: 26px; padding: 0 14px; border: none; background: none; color: inherit; font: inherit; font-size: 12px; letter-spacing: .3px; cursor: pointer; border-radius: 5px; opacity: .7; transition: opacity .15s, color .15s; }
 		.gpe-seg-btn:hover { opacity: 1; }
 		.gpe-seg-btn.on { opacity: 1; color: #fff; font-weight: 600; }
-		.gpe-badge-btn { font: inherit; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; cursor: pointer; background: rgba(80,200,120,0.22); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, transform .08s; }
-		.gpe-badge-btn .h { display: none; }
+		.gpe-tabstrip { position: relative; display: flex; gap: 8px; flex-wrap: wrap; }
+		.gpe-tabstrip-btn { height: 34px; padding: 0 16px; opacity: .55; transition: opacity .15s; }
+		.gpe-tabstrip-btn:hover, .gpe-tabstrip-btn.on { opacity: 1; }
+		.gpe-tabstrip-bar { position: absolute; bottom: 0; left: 0; width: 0; height: 2px; border-radius: 2px; background: currentColor; pointer-events: none; z-index: 1; }
+		.gpe-badge-btn { display: inline-grid; place-items: center; font: inherit; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; cursor: pointer; background: rgba(80,200,120,0.22); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, transform .08s; }
+		.gpe-badge-btn .n, .gpe-badge-btn .h { grid-area: 1 / 1; }
+		.gpe-badge-btn .h { visibility: hidden; }
 		.gpe-badge-btn:hover { background: rgba(214,64,64,0.45); border-color: rgba(255,120,120,0.55); color: #fff; }
-		.gpe-badge-btn:hover .n { display: none; }
-		.gpe-badge-btn:hover .h { display: inline; }
+		.gpe-badge-btn:hover .n { visibility: hidden; }
+		.gpe-badge-btn:hover .h { visibility: visible; }
 		.gpe-badge-btn:active { transform: scale(.95); }
-		.gpe-pill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; pointer-events: none; z-index: 0; }
-		.gpe-tab { position: relative; z-index: 1; }
-		.gpe-tab.gpe-tab { background: transparent !important; }
-		.gpe-tab:not([aria-selected="true"]):hover { background: rgba(255,255,255,0.08) !important; }
-		.gpe-ach .AvatarContainer img, .gpe-ach .Avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+		/* Steam's virtualised list: rows are 88px apart (75 + 13) on My Achievements, 76px apart (70 + 6) on Global; the flex gap is 8 */
+		.gpe-ach-overlay .AchievementList > .AchievementListItemBase + * { margin-top: 5px; }
+		.gpe-ach-overlay .AchievementList > .GlobalAchievementListItem + .GlobalAchievementListItem { margin-top: -2px; }
+		/* with a friend picked, Steam's rows are 88px tall and touch each other */
+		.gpe-ach-overlay .AchievementList.gpe-compare { row-gap: 0; }
+		.gpe-ach-overlay .AchievementList.gpe-compare > :first-child { margin-bottom: 8px; }
+		.gpe-ach-overlay .AchievementList.gpe-compare > .AchievementListItemBase { height: 88px !important; min-height: 0 !important; margin-top: 0; box-sizing: border-box; }
+		.gpe-ach-overlay .AchievementList.gpe-compare > .AchievementListItemBase > * { box-sizing: border-box; height: 100%; }
+		.gpe-ach-overlay .AchievementListItemBase .Content { min-width: 0; }
 		.gpe-ach .Avatar { overflow: hidden; }
 		.gpe-check { flex: none; position: relative; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,0.4); background: rgba(0,0,0,0.3); cursor: pointer; transition: background-color .12s, border-color .12s, transform .08s; }
 		.gpe-check:hover { border-color: var(--gpe-accent); }
 		.gpe-check:active { transform: scale(.9); }
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
-		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+		@keyframes gpe-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
+		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-pop .22s ease-out; }
+				.TopCapsule[data-gpe-hdr] { height: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)) !important; }
+		.PlayButtonContainer svg.gpe-play-missing { opacity: .5; } /* a faded play triangle instead of Steam's download arrow */
+		.gpe-card { position: relative; }
+		.gpe-card-hit { position: absolute; inset: 0; z-index: 5; cursor: pointer; border-radius: inherit; }
+		.gpe-card.selectable { transition: background-color .12s, border-color .12s; }
+		.gpe-card.selectable:hover { background: rgba(255,255,255,0.05); }
+		.gpe-check { pointer-events: none; }
 		.gpe-card.selected { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); }
 		.gpe-card.excluded { opacity: .62; }
 		.gpe-bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 4px 8px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.28); animation: gpe-drop .12s ease-out; }
@@ -382,6 +401,21 @@ export function markNonSteamPage(doc: Document, appid: number, hideNotice: boole
 			if (getCurrentAppid() !== appid) return;
 			nodes.forEach((col) => col.setAttribute('data-gpe-nonsteam', hideNotice ? 'hide' : 'show'));
 		})
+		.catch(() => undefined);
+}
+
+/**
+ * Gives a non-Steam game page the artwork-header height a real game gets.
+ * Steam writes the real-game value (`--header-height`, a px number from the window width) on every
+ * header, but a non-Steam page's `.FallbackArt` rule pins it to 24vw. `--gpe-hdr-k` blends between
+ * the two: 0 = 24vw (Steam's), 1 = `--header-height` (native max), negative = shorter.
+ */
+export function applyHeaderHeight(doc: Document, appid: number | null, enabled: boolean, boost: number) {
+	doc.documentElement.style.setProperty('--gpe-hdr-k', String(Math.max(-1, Math.min(1, boost / 100))));
+	const set = (nodes: ArrayLike<Element>) => Array.from(nodes).forEach((n) => (enabled ? n.setAttribute('data-gpe-hdr', '1') : n.removeAttribute('data-gpe-hdr')));
+	if (!appid || !isShortcutApp(appid)) return Array.from(doc.querySelectorAll('.TopCapsule[data-gpe-hdr]')).forEach((n) => n.removeAttribute('data-gpe-hdr')); // never touch a real game's header
+	Millennium.findElement(doc, '.TopCapsule', 5000)
+		.then((nodes) => getCurrentAppid() === appid && set(nodes))
 		.catch(() => undefined);
 }
 

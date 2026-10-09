@@ -26,6 +26,19 @@ export function isExcluded(appid: number): boolean {
 	return excluded.has(appid);
 }
 
+/** Every non-Steam shortcut that has a Steam match: `[shortcut appid, Steam appid]`. */
+export function getAllMatches(): Array<[number, number]> {
+	const out: Array<[number, number]> = [];
+	for (const [k, v] of Object.entries(cache)) if (v && typeof v.appid === 'number' && v.appid > 0) out.push([Number(k), v.appid]);
+	return out;
+}
+
+const matchListeners = new Set<() => void>();
+/** Called after the match cache was reloaded (a match was added / removed / changed). */
+export function onMatchesChanged(cb: () => void) {
+	matchListeners.add(cb);
+}
+
 export function refreshOverrideCache(): Promise<void> {
 	return Promise.all([
 		backend
@@ -42,7 +55,7 @@ export function refreshOverrideCache(): Promise<void> {
 				excluded = new Set(r.excluded ?? []);
 			}),
 	])
-		.then(() => undefined)
+		.then(() => matchListeners.forEach((cb) => cb()))
 		.catch((e: unknown) => console.error('[GamePageEnhancer] loading matches FAILED: ' + String(e)));
 }
 
@@ -69,7 +82,6 @@ export type AppInfo = {
 	has_cards?: boolean;
 	has_workshop?: boolean;
 	reviews?: { desc: string; positive: number; total: number; percent: number };
-	price?: { text: string; discount: number };
 	metacritic?: number;
 	website?: string;
 };

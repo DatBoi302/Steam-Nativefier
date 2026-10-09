@@ -52,6 +52,26 @@ export function setNewsCount(count: number) {
 	write(KEY_NEWS_COUNT, String(count));
 }
 
+const KEY_STORE_META = 'gpe-store-meta-on';
+
+/** Give matched non-Steam games the Steam tags / feature categories of their match, so Steam's own library filters include them. On by default. */
+export const getStoreMetaEnabled = () => read(KEY_STORE_META) !== 'false';
+export const setStoreMetaEnabled = (on: boolean) => write(KEY_STORE_META, String(on));
+
+const KEY_HEADER_ON = 'gpe-header-boost-on';
+const KEY_HEADER_K = 'gpe-header-boost';
+
+/** Taller artwork header on non-Steam game pages (Steam gives them a shorter one than real games). On by default. */
+export const getHeaderBoostEnabled = () => read(KEY_HEADER_ON) !== 'false';
+export const setHeaderBoostEnabled = (on: boolean) => write(KEY_HEADER_ON, String(on));
+/** -100..100: 0 = Steam's own non-Steam header height, 100 = exactly a real game's header height (the max), negative = shorter. */
+export function getHeaderBoost(): number {
+	const raw = read(KEY_HEADER_K);
+	const n = Number(raw);
+	return raw !== null && Number.isFinite(n) ? Math.max(-100, Math.min(100, Math.round(n))) : 100;
+}
+export const setHeaderBoost = (n: number) => write(KEY_HEADER_K, String(n));
+
 const KEY_HIDE_NOTICE = 'gpe-hide-native-notice';
 const KEY_LINK_COLUMNS = 'gpe-link-columns';
 

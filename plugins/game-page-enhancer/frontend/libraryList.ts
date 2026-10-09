@@ -297,6 +297,35 @@ function scheduleOverviews() {
 	if (overviewTimer === undefined) overviewTimer = setTimeout(applyOverviews, 250);
 }
 
+const PLAY_ICON =
+	'<path class="playTriangle" d="M65.321,33.521c-11.274-6.615-20.342-1.471-20.342,11.52V210.96c0,12.989,9.068,18.135,20.342,11.521l137.244-82.348 c11.274-6.618,11.274-17.646,0-24.509L65.321,33.521z"></path>';
+
+/**
+ * Steam's "Install" button carries a download icon, which is misleading for a shortcut whose exe is gone:
+ * show Steam's own play triangle instead (tinted red by CSS) and put the download icon back afterwards.
+ * Only the svg's attributes/children change -- the node itself stays, so React can still replace it.
+ */
+function swapPlayIcon(container: Element, isMissing: boolean) {
+	const svg = container.querySelector('svg.SVGIcon_Button');
+	if (!svg) return;
+	if (isMissing && svg.classList.contains('SVGIcon_Download')) {
+		svg.setAttribute('data-gpe-orig', JSON.stringify({ c: svg.getAttribute('class'), v: svg.getAttribute('viewBox'), h: svg.innerHTML }));
+		svg.setAttribute('class', 'SVGIcon_Button SVGIcon_Play gpe-play-missing');
+		svg.setAttribute('viewBox', '0 0 256 256');
+		svg.innerHTML = PLAY_ICON;
+	} else if (!isMissing && svg.hasAttribute('data-gpe-orig')) {
+		try {
+			const o = JSON.parse(svg.getAttribute('data-gpe-orig') ?? '{}');
+			svg.setAttribute('class', o.c);
+			svg.setAttribute('viewBox', o.v);
+			svg.innerHTML = o.h;
+		} catch {
+			/* leave it */
+		}
+		svg.removeAttribute('data-gpe-orig');
+	}
+}
+
 /**
  * A missing game's page: Steam now shows "Install" (it thinks the game is
  * uninstalled), which means nothing for a non-Steam shortcut -- relabel it "Not
@@ -329,6 +358,7 @@ function syncPlayButton(attempt = 0) {
 					);
 				}
 				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
+				swapPlayIcon(container, isMissing);
 				if (!node || node.nodeType !== 3) return;
 				if (isMissing && /^(Install|Download)$/.test(node.nodeValue ?? '')) {
 					text?.setAttribute('data-gpe-orig', node.nodeValue ?? '');

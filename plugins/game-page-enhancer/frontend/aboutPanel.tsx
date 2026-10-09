@@ -104,17 +104,6 @@ export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
 								</div>
 							</div>
 						)}
-						{info?.price && (
-							<div className={c.AssociationList}>
-								<div className={c.Label}>Price:</div>
-								<div className={c.Association}>
-									<span className={c.Name}>
-										{info.price.text}
-										{info.price.discount > 0 ? ` (-${info.price.discount}%)` : ''}
-									</span>
-								</div>
-							</div>
-						)}
 						{!!info?.metacritic && (
 							<div className={c.AssociationList}>
 								<div className={c.Label}>Metacritic:</div>

@@ -20,3 +20,9 @@ Done (all in `plugins/game-page-enhancer/`):
 1. DONE: README v0.2.0 round-3 block, Dev-Notes Round 12, memory paragraph, skill `millennium-plugin-dev` updated (references/native-ui.md, gotchas/live-verify/architecture additions, scripts prof.py + bundle_module.py, cdp.py timeout/utf-8, 2 new evals) and repackaged (`~/.agents/.skill/millennium-plugin-dev.skill`; both skill folders identical).
 2. Final reply to the user: lead with the Steam Librarian answer (not RS2 styling, not our plugin: its `check_shortcuts_exist` loop on every /library/home visit; suggest switching it off), summarise what was built, say everything was DOM-verified only (eyeball: hover card, overlay, selects, tooltips, jelly animations, segmented), nothing committed (ask), mention the skill/context file.
 3. Open ideas (not built): native achievement toasts, tag/category injection for native filters. Uncommitted: ~30 files — commit when asked (end message with the harness attribution line).
+
+
+## Round 6 (2026-10-09, after v0.2.0 commit 632eefc) -- see README "follow-up 2" + Dev-Notes Round 13
+Done and live-deployed (tsc + lua clean): achievements page geometry/blur/avatars/compare rows, outside-click close, no jelly on achievement tabs, hidden achievements only in `+N`, taller header (prefs `gpe-header-boost*`, `dom.applyHeaderHeight`), `storeMeta.ts` (tags/categories for matched shortcuts), Play icon swap (`libraryList.swapPlayIcon`), whole-card multi-select, badge no width shift, jelly Switch/TabStrip/check-pop, price removed, select-check fill fix, tooltips also on the overlay.
+Left for the user: B1 (Steam Librarian explanation, "next session"), C1 native achievement notifications + "make sure all games get achievements" (postponed until a focused achievements session), C3 batch actions (withheld).
+Unverified visually: everything (DOM/geometry only). Not committed after 632eefc until the end of this round (check `git log`).

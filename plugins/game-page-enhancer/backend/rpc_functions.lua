@@ -548,7 +548,7 @@ end
 --- (region/age-gated, delisted) -- callers must treat that as "unknown".
 ---@ffi
 ---@param appid number
----@return string json { ok: boolean, name?: string, dlc_count?: number, short_description?: string, developers?: string[], publishers?: string[], release_date?: string, genres?: string[], categories?: string[], has_cards?: boolean, has_workshop?: boolean, reviews?: table, price?: table, metacritic?: number, website?: string, error?: string }
+---@return string json { ok: boolean, name?: string, dlc_count?: number, short_description?: string, developers?: string[], publishers?: string[], release_date?: string, genres?: string[], categories?: string[], has_cards?: boolean, has_workshop?: boolean, reviews?: table, metacritic?: number, website?: string, error?: string }
 function get_app_info(appid)
 	return json.encode(news.app_info(appid))
 end

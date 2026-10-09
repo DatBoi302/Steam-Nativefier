@@ -18,6 +18,7 @@ const SCOPES = [
 	'[data-gpe-news]',
 	'[data-gpe-about]',
 	'[data-gpe-ach]',
+	'.gpe-ach-overlay',
 	'[data-gpe-match]',
 	'[data-gpe-info]',
 	'[data-clb-links]',

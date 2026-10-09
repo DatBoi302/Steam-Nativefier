@@ -2,7 +2,7 @@ import { AchievementsPanel } from './achievementsPanel';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
-import { getAboutClasses, getLibraryDocument, getSectionClasses, markNonSteamPage, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
+import { applyHeaderHeight, getAboutClasses, getLibraryDocument, getSectionClasses, markNonSteamPage, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
 import { closeAchievementsOverlay } from './achievementsOverlay';
 import { LinksRow } from './linksRow';
 import {
@@ -21,7 +21,7 @@ import { UnmatchedPanel } from './matchPanel';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getHeaderBoost, getHeaderBoostEnabled, getHideNativeNotice, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
@@ -212,9 +212,13 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, INFO_MARKER);
 		closeAchievementsOverlay();
 
-		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
+		if (!isShortcutApp(appid)) {
+			applyHeaderHeight(doc, null, false, 0); // React may reuse the header node: a real game keeps Steam's own height
+			return; // real Steam games already have all of this natively
+		}
 
 		markNonSteamPage(doc, appid, getHideNativeNotice());
+		applyHeaderHeight(doc, appid, getHeaderBoostEnabled(), getHeaderBoost());
 
 		const resolved = getOverride(appid);
 		console.log('[GamePageEnhancer] appid=' + appid + ' match lookup -> ' + resolved);

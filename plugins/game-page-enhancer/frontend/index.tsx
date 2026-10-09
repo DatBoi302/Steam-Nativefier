@@ -1,6 +1,7 @@
 import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
+import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
 import { startLinkButtonsFeature } from './linkButtons';
 import { refreshOverrideCache } from './matchStore';
@@ -46,7 +47,10 @@ async function initializePlugin() {
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).
-	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(startPageWatcher);
+	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
+		startPageWatcher();
+		startStoreMeta();
+	});
 }
 
 export default definePlugin(() => {

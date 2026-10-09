@@ -104,3 +104,13 @@ export function AchIcon({ a, size, bare, className }: { a: Achievement; size?: n
 		</div>
 	);
 }
+
+/** Steam's own small avatar (friends-list markup, 28 px via the `Small` class) so sizes/rounding come from Steam's CSS. */
+export function SteamAvatar({ src }: { src?: string }) {
+	return (
+		<div className={`${nc('avatar', 'avatarHolder')} no-drag Small`}>
+			<div className={`${nc('avatar', 'avatarStatus')} none`} />
+			{src ? <img alt="" className={nc('avatar', 'avatar')} draggable={false} src={src} /> : null}
+		</div>
+	);
+}

@@ -297,19 +297,11 @@ function M.app_info(appid)
 		end
 	end
 
-	local price
-	if d.is_free then
-		price = { text = "Free", discount = 0 }
-	elseif type(d.price_overview) == "table" then
-		price = { text = d.price_overview.final_formatted, discount = d.price_overview.discount_percent or 0 }
-	end
-
 	local payload = {
 		ok = true,
 		has_cards = has_cards,
 		has_workshop = has_workshop,
 		reviews = reviews,
-		price = price,
 		metacritic = type(d.metacritic) == "table" and d.metacritic.score or nil,
 		website = type(d.website) == "string" and d.website or nil,
 		name = d.name,

@@ -1,10 +1,10 @@
 import { Field, SliderField } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
-import { ensureStyles, getLibraryDocument } from './dom';
+import { applyHeaderHeight, ensureStyles, getLibraryDocument } from './dom';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
-import { refreshCurrentPage } from './pageWatcher';
+import { getCurrentAppid, refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getAboutOpenDefault,
@@ -15,6 +15,10 @@ import {
 	type AchievementColumn,
 	setDimMissing,
 	setAchievementsEnabled,
+	getHeaderBoost,
+	getHeaderBoostEnabled,
+	getStoreMetaEnabled,
+	setStoreMetaEnabled,
 	getHideNativeNotice,
 	getLinkColumns,
 	getLinksScope,
@@ -24,6 +28,8 @@ import {
 	PLUGIN_VERSION,
 	resetPrefs,
 	setAboutOpenDefault,
+	setHeaderBoost,
+	setHeaderBoostEnabled,
 	setHideNativeNotice,
 	setLinkColumns,
 	setLinksScope,
@@ -35,8 +41,9 @@ import {
 } from './prefs';
 import { applyInstallDimming, getInstallCheckTime, getMissingShortcuts, getOfflineDrives, getScanProgress, onInstallStatus, refreshInstallStatus } from './libraryList';
 import { resolveSteamId3 } from './steamUser';
+import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
-import { Btn, LinkPreview, Segmented, Select, Switch, TextInput, UrlTemplateField } from './ui';
+import { Btn, LinkPreview, Segmented, Select, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
 
 /**
  * Settings panel (rebuilt 2026-10-06, refined 2026-10-07): four tabs, one
@@ -172,9 +179,10 @@ function ShortcutCard({
 	};
 
 	return (
-		<div className={`gpe-card ${selected ? 'selected' : ''} ${excluded ? 'excluded' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+		<div className={`gpe-card ${selecting ? 'selectable' : ''} ${selected ? 'selected' : ''} ${excluded ? 'excluded' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-				{selecting && <span className={`gpe-check ${selected ? 'on' : ''}`} role="checkbox" aria-checked={selected} tabIndex={0} onClick={onToggleSelect} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onToggleSelect()} />}
+				{selecting && <div className="gpe-card-hit" role="checkbox" aria-checked={selected} tabIndex={0} onClick={onToggleSelect} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onToggleSelect()} />}
+				{selecting && <span className={`gpe-check ${selected ? 'on' : ''}`} />}
 				<div style={{ flex: 'none', width: 92, height: 35, borderRadius: 2, background: 'rgba(0,0,0,0.3)', overflow: 'hidden' }}>
 					{matchedId && (
 						<img
@@ -770,6 +778,10 @@ const GeneralTab = () => {
 	const [nativeOpenMethod, setNativeOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('native'));
 	const [newsOpenMethod, setNewsOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('news'));
 	const [hideNotice, setHideNotice] = useState(getHideNativeNotice());
+	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
+	const [hdrOn, setHdrOn] = useState(getHeaderBoostEnabled());
+	const [hdrK, setHdrK] = useState(getHeaderBoost());
+	const applyHdr = (on: boolean, k: number) => applyHeaderHeight(getLibraryDocument(), getCurrentAppid(), on, k);
 	const [cols, setCols] = useState(getLinkColumns());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
@@ -859,6 +871,21 @@ const GeneralTab = () => {
 				/>
 			</SettingRow>
 
+			<SettingRow
+				label="Steam Tags & Features for Matched Games"
+				description="A matched non-Steam game gets its Steam match’s tags and features (Single-player, Co-op, Controller support, Steam Cloud …) so Steam’s own library filters, tag filters and dynamic collections include it like a real game. Looked up from the Steam store a few games at a time and remembered for 30 days."
+			>
+				<Switch
+					label="Steam Tags and Features for Matched Games"
+					checked={storeMeta}
+					onChange={(v) => {
+						setStoreMetaEnabled(v);
+						setStoreMeta(v);
+						void syncStoreMeta();
+					}}
+				/>
+			</SettingRow>
+
 			<SectionTitle>Game Page</SectionTitle>
 			<SettingRow label="Hide Steam’s “Non-Steam Game” Notice" description="Replaces the box saying detailed information is unavailable with this plugin’s sections.">
 				<Switch
@@ -871,6 +898,32 @@ const GeneralTab = () => {
 					}}
 				/>
 			</SettingRow>
+			<SettingRow label="Taller Artwork Header" description="Steam gives non-Steam game pages a shorter header (logo + background art) than real games. Turn this on to use the same height a real game gets.">
+				<Switch
+					label="Taller Artwork Header"
+					checked={hdrOn}
+					onChange={(v) => {
+						setHeaderBoostEnabled(v);
+						setHdrOn(v);
+						applyHdr(v, hdrK);
+					}}
+				/>
+			</SettingRow>
+			<SliderField
+				label="Header Height"
+				description="0 = Steam’s own height for non-Steam games, 100 = exactly a real game’s header (the maximum), below 0 = shorter."
+				value={hdrK}
+				min={-100}
+				max={100}
+				step={5}
+				showValue
+				disabled={!hdrOn}
+				onChange={(v) => {
+					setHeaderBoost(v);
+					setHdrK(v);
+					applyHdr(hdrOn, v);
+				}}
+			/>
 			<SettingRow label="Open the About Panel by Default" description="The panel with the game’s description, developer and features, toggled by “About” in the links row.">
 				<Switch
 					label="Open the About Panel by Default"
@@ -1018,21 +1071,8 @@ export const SettingsContent = () => {
 	useEffect(() => ensureStyles(getLibraryDocument()), []);
 	return (
 		<div className="gpe-settings-root">
-			<div style={{ display: 'flex', gap: 8, padding: '4px 4px 8px', flexWrap: 'wrap' }}>
-				{TABS.map((t) => (
-					<Btn
-						key={t.id}
-						style={{
-							height: 34,
-							padding: '0 16px',
-							opacity: tab === t.id ? 1 : 0.55,
-							boxShadow: tab === t.id ? 'inset 0 -2px 0 currentColor' : 'none',
-						}}
-						onClick={() => setTab(t.id)}
-					>
-						{t.title}
-					</Btn>
-				))}
+			<div style={{ padding: '4px 4px 8px' }}>
+				<TabStrip<TabId> tabs={TABS} value={tab} onChange={setTab} />
 			</div>
 			{tab === 'games' && <GamesTab />}
 			{tab === 'links' && <LinkButtonsTab />}
