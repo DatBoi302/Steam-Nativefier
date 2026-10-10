@@ -41,6 +41,13 @@ The workflow, CDP live-verification scripts and gotchas for this kind of work ar
 - **Library list:** non-Steam games whose exe no longer exists are greyed exactly like uninstalled Steam games (skin colour, via the `Uninstalled` class pair). Checked at start, on opening a game, every ~90 s and from General & Backup ("Check Now"; switch to turn off). "Not installed" badge on the Games tab cards.
 - **Achievements:** real totals + names + descriptions + icons + global rarity from Steam's key-less `IPlayerService/GetGameAchievements` (cached 14 days; Achievement Watcher's schema is the offline fallback) -- fixes "2 / 2" with broken pictures for CODEX/RUNE games (those saves only list *unlocked* ids). Icons now load from `shared.cloudflare.steamstatic.com/community_assets/...` (the old `steamcommunity/public/images` URLs fail in Steam's browser for every host). Many more save locations (OnlineFix, EMPRESS, SKIDROW, RLD!, 3DM-style, every folder Achievement Watcher watches, the game's own folder), extra folders in settings, and a per-game location field in the gear panel / "Change location" on the section. Hidden achievements keep their description secret until unlocked; All / Unlocked / Locked filter.
 
+### v0.2.0 follow-up 4 (2026-10-10, round 8)
+
+- **Tooltips**: no more fly-in from the top-left corner; they appear centred under the element (the skin's `position:absolute` + `transition` on Steam's tooltip class is overridden).
+- **Achievement toast**: the artwork now fits the toast's icon slot; the Settings "Test" toast carries a sample trophy icon.
+- **Custom notification sound** (Settings -> General): point it at your own mp3/wav/ogg (up to 1.5 MB), Play button to preview, volume slider. Steam's sound is muted while a custom file is set. No sound is bundled.
+- **Uninstalled Play button**: the skin's square-to-circle hover morph animates again; the hover ring stays red.
+
 ### v0.2.0 follow-up 3 (2026-10-10, round 7)
 
 - **Load smoothness**: the page flags (`data-gpe-ns / -hide-notice / -hdr / -missing-page` on `<html>`) are set from the router's own history callback before Steam renders the page, so Steam's "information unavailable" box never flashes, the taller header is there from the first frame and the red Play button is styled immediately. App-page handlers wait for the new page DOM; injected sections fade in; News is cached for the session (revisits show instantly).

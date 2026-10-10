@@ -19,3 +19,7 @@
    - *Achievement Watcher* (xan105): parses those saves and shows notifications / overlay; it does not bundle an emulator.
    For a **public release**: LGPL allows redistribution with licence text + source offer, but the cleaner design is a *separate optional module* the user installs on purpose (the plugin downloads the upstream release on request, never ships it, and never touches a game folder without a confirmation + backup of the original dll). It is only appropriate for DRM-free / legitimately owned copies; the plugin must never be marketed for cracked games. Needs: per-game "Enable achievements" action, dll backup/restore, steam_appid.txt, schema generation (`achievements.json` template from the public schema we already fetch), and a clear "undo".
 6. **Own-build only module.** If the public build must stay free of third-party code, keep (5) in a private branch behind a build flag.
+
+## Round 8 additions
+- **Custom sound: built.** Settings -> General -> Custom Sound (file path, Play, volume). The plugin never ships a sound; the user supplies it (for example the classic Xbox 360 chime they own) because those recordings are copyrighted.
+- **Where the emulator / injection write-up lives:** items 5 and 6 above. Summary: gbe_fork and Achievement Watcher are LGPL-3.0; for a public build keep it a separate optional download, never bundled, with dll backup/restore and a confirmation.

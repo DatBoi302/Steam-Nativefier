@@ -4,3 +4,5 @@
 - Millennium Lua backend: never use the `utf8` library (host crash 0xC0000005); `_ENV` is nil (use `_G`); GC after each RPC keeps the plugin-list RAM badge small. Crash dialog returns until "Restart Plugin" is pressed.
 - Router history listen fires BEFORE React renders: set html-attribute flags there, but inject DOM only after the page node changed (pageWatcher.scheduleAppHandlers).
 - CDP screenshots (cdp_input.py / frames.py in the millennium-plugin-dev skill) work on the visible `Steam` target: LOOK at the UI.
+- Skins can restyle Steam's own classes (TextToolTip got position:absolute + transition): inline `!important` for position/transition on injected copies; never override a skin's `transition`/`transform` just to remove glow.
+- Build's Lua parser rejects `>>` and `&` (use math.floor/%); toast logo slot is 44x44.

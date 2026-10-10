@@ -88,3 +88,17 @@ Achievement Screenshot; Improperly fitted achievement artwork (Ignore the button
 ### Achievement Populating
 
 -   You mentioned previously about writing a doc for the achievement emulator, or how we were going to do that? As I had mentioned, I do not think we could package it with the public build of this plugin, so it have to be a seperate downloadable. Either way, you already wrote something about that, but I cannot seem to find the Doc anywhere. Can you help find that for me?
+
+
+---
+
+## Claude status after round 8 (2026-10-10)
+
+| Item | Status |
+|---|---|
+| B3 Play-button morph | Fixed: the skin's own square-to-circle transition is no longer disabled; hover ring stays red |
+| B5 tooltip | Fixed: the skin forced `position:absolute` + `transition: all .25s` on Steam's tooltip class (fly-in + offset). Now fixed-position, no transition, centred under the element. Native Steam's tooltip sits slightly left of centre; ours is centred |
+| C1 toast artwork | Fixed: icon slot is 44x44, image now fills it. Test toast has a sample trophy icon |
+| Custom sound | Built: Settings -> General -> Custom Sound / Sound Volume (your own file, up to 1.5 MB) |
+| Emulator doc | `Docs/Achievements-Roadmap.md`, items 5 and 6 (+ "Round 8 additions") |
+| B1 tag filter populates over time | Not touched (not blocking): Steam builds its filter results incrementally |
