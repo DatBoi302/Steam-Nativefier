@@ -4,6 +4,17 @@
 	Millennium plugin template convention).
 ]]
 
+-- Memory: the Lua heap here is ~250 KB of live data, but one parse of shortcuts.vdf or an HTTP response leaves
+-- 1-3 MB of garbage that the default collector (waits for the heap to double) keeps around, and Millennium's
+-- plugin list shows the raw heap. So: a tighter collector setting, and a full collection after every RPC (see the
+-- end of this file). Names defined from here on that are functions = the RPC surface.
+pcall(collectgarbage, "setpause", 110)
+pcall(collectgarbage, "setstepmul", 400)
+local globals_before = {}
+for k in pairs(_G) do
+	globals_before[k] = true
+end
+
 local logger    = require("logger")
 local millennium = require("millennium")
 local vdf       = require("vdf")
@@ -538,9 +549,10 @@ end
 ---@param appid number real Steam AppID (the resolved override, NOT the shortcut's pseudo-appid)
 ---@param mode string "updates" (patch notes) | "news" (official announcements) | "all"
 ---@param count number
+---@param lang string Steam UI language ("english", "russian" ...): posts in a script the reader doesn't use are left out
 ---@return string json { ok: boolean, items?: table[], fallback?: boolean, error?: string }
-function get_app_news(appid, mode, count)
-	return json.encode(news.get(appid, mode, count))
+function get_app_news(appid, mode, count, lang)
+	return json.encode(news.get(appid, mode, count, lang))
 end
 
 --- Store-page facts for a real Steam AppID (has DLC? title, developers, ...).
@@ -649,6 +661,43 @@ function get_achievements(appid, shortcut_appid, steamid3)
 		result.custom = opts.custom
 	end
 	return json.encode(result)
+end
+
+--- Unlocked achievement ids of a matched game, for the unlock-notification watcher (polled every few seconds while
+--- the game runs). Re-reads only the save found before; the first call, when none is known yet, does the full search.
+---@ffi
+---@param appid number the real Steam AppID
+---@param shortcut_appid number|nil
+---@param steamid3 string|nil
+---@return string json { ok: boolean, found: boolean, path?: string, source?: string, ids?: { id: string, time?: number }[] }
+function get_achievement_digest(appid, shortcut_appid, steamid3)
+	local ok, result = pcall(achievements.digest, appid, nil)
+	if ok and result == nil then
+		ok, result = pcall(achievements.digest, appid, ach_options(appid, shortcut_appid, steamid3))
+	end
+	if not ok then
+		logger:error("get_achievement_digest failed: " .. tostring(result))
+		return json.encode({ ok = false, found = false })
+	end
+	result.ok = true
+	return json.encode(result)
+end
+
+--- Every achievement save found for a game (several emulators / old copies can each have one), most unlocks first.
+---@ffi
+---@param appid number the real Steam AppID
+---@param shortcut_appid number|nil
+---@param steamid3 string|nil
+---@return string json { ok: boolean, items: { path: string, source: string, earned: number }[] }
+function list_achievement_locations(appid, shortcut_appid, steamid3)
+	local opts = ach_options(appid, shortcut_appid, steamid3)
+	opts.custom = nil -- the point is to show what exists, whatever is chosen now
+	local ok, items = pcall(achievements.locations, appid, opts)
+	if not ok then
+		logger:error("list_achievement_locations failed: " .. tostring(items))
+		return json.encode({ ok = false, items = {} })
+	end
+	return json.encode({ ok = true, items = items })
 end
 
 --- Where achievements are looked for besides the built-in locations.
@@ -789,3 +838,31 @@ function check_shortcut_install(steamid3, shortcut_appid)
 end
 
 logger:info("Registered RPC Functions")
+
+-- --------------------------------------------------------------------------
+-- Diagnostics
+-- --------------------------------------------------------------------------
+
+--- Lua heap of this plugin's backend, before and after a full garbage collection (KB): a quick way to see
+--- whether memory is live data or just collectable garbage. Debug aid: `Millennium.callServerMethod(id, 'debug_memory', {})`.
+---@ffi
+---@return string json { before_kb: number, after_kb: number }
+function debug_memory()
+	local before = collectgarbage("count")
+	collectgarbage("collect")
+	collectgarbage("collect")
+	return json.encode({ before_kb = before, after_kb = collectgarbage("count") })
+end
+
+-- Wrap every RPC defined above so it ends with a full garbage collection (cheap: the live heap is tiny).
+local function collect_after(...)
+	collectgarbage("collect")
+	return ...
+end
+for name, fn in pairs(_G) do
+	if not globals_before[name] and type(fn) == "function" then
+		_G[name] = function(...)
+			return collect_after(fn(...))
+		end
+	end
+end

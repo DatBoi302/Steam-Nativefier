@@ -1,6 +1,8 @@
 import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
+import { startAchievementNotifications } from './achievementNotify';
+import { startPageFlags } from './pageFlags';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
 import { startLinkButtonsFeature } from './linkButtons';
@@ -48,6 +50,8 @@ async function initializePlugin() {
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).
 	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
+		startPageFlags();
+		startAchievementNotifications();
 		startPageWatcher();
 		startStoreMeta();
 	});

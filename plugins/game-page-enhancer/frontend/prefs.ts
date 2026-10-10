@@ -52,11 +52,26 @@ export function setNewsCount(count: number) {
 	write(KEY_NEWS_COUNT, String(count));
 }
 
+const KEY_ACH_NOTIFY = 'gpe-ach-notify';
+const KEY_ACH_SOUND = 'gpe-ach-notify-sound';
+
+/** Steam-style toast when a matched non-Steam game unlocks an achievement while it runs. On by default. */
+export const getAchNotifyEnabled = () => read(KEY_ACH_NOTIFY) !== 'false';
+export const setAchNotifyEnabled = (on: boolean) => write(KEY_ACH_NOTIFY, String(on));
+export const getAchNotifySound = () => read(KEY_ACH_SOUND) !== 'false';
+export const setAchNotifySound = (on: boolean) => write(KEY_ACH_SOUND, String(on));
+
 const KEY_STORE_META = 'gpe-store-meta-on';
 
 /** Give matched non-Steam games the Steam tags / feature categories of their match, so Steam's own library filters include them. On by default. */
 export const getStoreMetaEnabled = () => read(KEY_STORE_META) !== 'false';
 export const setStoreMetaEnabled = (on: boolean) => write(KEY_STORE_META, String(on));
+
+const KEY_LOGO_SCALE = 'gpe-logo-scale';
+
+/** The taller header normally leaves the logo at the size it had; on = it grows with the header (what a real game's logo does). */
+export const getLogoScale = () => read(KEY_LOGO_SCALE) === 'true';
+export const setLogoScale = (on: boolean) => write(KEY_LOGO_SCALE, String(on));
 
 const KEY_HEADER_ON = 'gpe-header-boost-on';
 const KEY_HEADER_K = 'gpe-header-boost';

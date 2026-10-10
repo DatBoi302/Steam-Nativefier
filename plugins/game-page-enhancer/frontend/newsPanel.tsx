@@ -102,14 +102,36 @@ function NewsRow({ item, first }: { item: NewsItem; first: boolean }) {
 	);
 }
 
+let langPromise: Promise<string> | undefined;
+/** Steam's UI language ("english", "russian" ...): news in a script the reader doesn't use is filtered out by the backend. */
+const getUiLanguage = () =>
+	(langPromise ??= Promise.resolve()
+		.then(() => (globalThis as any).SteamClient?.Settings?.GetCurrentLanguage?.())
+		.then((l) => (typeof l === 'string' && l ? l : 'english'))
+		.catch(() => 'english'));
+
+/** Posts already fetched this session: revisiting a game shows them at once (and re-fetches only when they're older than 30 min). */
+const newsCache = new Map<string, { at: number; items: NewsItem[]; fallback: boolean }>();
+const NEWS_FRESH_MS = 30 * 60 * 1000;
+
 export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMode; count: number }) {
-	const [state, setState] = useState<State>({ kind: 'loading' });
+	const cacheKey = `${appid}|${mode}|${count}`;
+	const [state, setState] = useState<State>(() => {
+		const hit = newsCache.get(cacheKey);
+		return hit ? { kind: 'ok', items: hit.items, fallback: hit.fallback } : { kind: 'loading' };
+	});
 
 	useEffect(() => {
 		let cancelled = false;
-		setState({ kind: 'loading' });
-		backend
-			.get_app_news(appid, mode, count)
+		const hit = newsCache.get(cacheKey);
+		if (hit) {
+			setState({ kind: 'ok', items: hit.items, fallback: hit.fallback });
+			if (Date.now() - hit.at < NEWS_FRESH_MS) return undefined;
+		} else {
+			setState({ kind: 'loading' });
+		}
+		getUiLanguage()
+			.then((lang) => backend.get_app_news(appid, mode, count, lang))
 			.then(asJson<{ ok: boolean; items?: NewsItem[]; fallback?: boolean; error?: string }>)
 			.then((result) => {
 				if (cancelled) return;
@@ -117,13 +139,15 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 					setState({ kind: 'error', message: result.error ?? 'could not load' });
 					return;
 				}
-				setState({ kind: 'ok', items: Array.isArray(result.items) ? result.items : [], fallback: !!result.fallback });
+				const items = Array.isArray(result.items) ? result.items : [];
+				newsCache.set(cacheKey, { at: Date.now(), items, fallback: !!result.fallback });
+				setState({ kind: 'ok', items, fallback: !!result.fallback });
 			})
 			.catch((e: unknown) => !cancelled && setState({ kind: 'error', message: String(e) }));
 		return () => {
 			cancelled = true;
 		};
-	}, [appid, mode, count]);
+	}, [appid, mode, count, cacheKey]);
 
 	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
 	const newest = state.kind === 'ok' ? Math.max(0, ...state.items.map((i) => i.date)) : 0;
@@ -155,7 +179,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 
 	return (
 		<Section title={title}>
-			{state.kind === 'loading' && <div style={{ padding: '8px 4px', ...muted }}>Loading…</div>}
+			{state.kind === 'loading' && <div style={{ padding: '8px 4px', minHeight: 140, ...muted }}>Loading…</div>}
 			{state.kind === 'error' && <div style={{ padding: '8px 4px', ...muted }}>Couldn't load news right now ({state.message}).</div>}
 			{state.kind === 'ok' && state.items.length === 0 && <div style={{ padding: '8px 4px', ...muted }}>No posts found for this game.</div>}
 			{state.kind === 'ok' && state.fallback && state.items.length > 0 && (

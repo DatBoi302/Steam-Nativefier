@@ -45,8 +45,8 @@ export function Section({
 }
 
 /** Compact button; hover/press feedback and accent colour come from the injected `.gpe-btn` CSS (accent follows the theme when it defines one). */
-export function Btn({ variant, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' }) {
-	return <button type="button" {...rest} className={`gpe-btn ${variant ?? ''} ${className ?? ''}`} />;
+export function Btn({ variant, tone, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; tone?: 'green' | 'red' | 'amber' | 'blue' | 'accent' }) {
+	return <button type="button" {...rest} className={`gpe-btn ${variant ?? ''} ${tone ? `tone-${tone}` : ''} ${className ?? ''}`} />;
 }
 
 /**
@@ -67,7 +67,6 @@ export function TextInput({ onClear, placeholder, ...props }: InputHTMLAttribute
 				<span
 					role="button"
 					className="gpe-clear"
-					title="Clear"
 					aria-label="Clear"
 					onMouseDown={(e) => {
 						e.preventDefault();
@@ -317,6 +316,20 @@ export function TabStrip<T extends string>({ tabs, value, onChange }: { tabs: Ar
 					{t.title}
 				</button>
 			))}
+		</div>
+	);
+}
+
+/**
+ * Range slider in the plugin's look (Millennium's own SliderField renders as a collapsed box under some skins):
+ * a thin track filled with the accent colour, a round thumb that grows when grabbed, the value on the right.
+ */
+export function Slider({ value, min, max, step = 1, onChange, format, disabled, label }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => string; disabled?: boolean; label?: string }) {
+	const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+	return (
+		<div className={`gpe-slider ${disabled ? 'disabled' : ''}`}>
+			<input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} style={{ ['--pct' as string]: `${pct}%` }} onChange={(e) => onChange(Number(e.target.value))} />
+			<span className="gpe-slider-val">{format ? format(value) : String(value)}</span>
 		</div>
 	);
 }

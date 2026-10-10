@@ -331,6 +331,54 @@ local function load_progress(id, opts)
 	return best
 end
 
+--- Which achievements are unlocked, nothing else -- the change probe of the unlock-notification watcher.
+--- With `opts` nil it only re-reads the save found last time (one small file; cheap enough to poll every couple of
+--- seconds) and returns nil when no save has been found yet, so the caller can do the one expensive search itself.
+--- @return table|nil { found = true, path, source, ids = { { id, time? } } } | { found = false }
+function M.digest(appid, opts)
+	local id = string.format("%d", appid)
+	if not opts and not remembered[id] then
+		return nil
+	end
+	local p = load_progress(id, opts or {})
+	if not p then
+		return { found = false }
+	end
+	local ids = {}
+	for k, v in pairs(p.state) do
+		if v ~= false then
+			table.insert(ids, { id = k, time = (type(v) == "number" and v > 0) and v or nil })
+		end
+	end
+	return { found = true, path = p.path, source = p.source, ids = ids }
+end
+
+--- Every save found for a game (not just the best one): `{ { path, source, earned } }`, most unlocks first.
+--- Probes all candidate paths, so it is meant for the "where are the saves?" panel, not for every page view.
+function M.locations(appid, opts)
+	local id = string.format("%d", appid)
+	local out, seen = {}, {}
+	for _, cand in ipairs(candidates(id, opts or {})) do
+		if not seen[cand.path] then
+			seen[cand.path] = true
+			local p = parse_file(cand.path)
+			if p then
+				local earned = 0
+				for _, v in pairs(p.state) do
+					if v ~= false then
+						earned = earned + 1
+					end
+				end
+				table.insert(out, { path = cand.path, source = cand.source, earned = earned })
+			end
+		end
+	end
+	table.sort(out, function(x, y)
+		return x.earned > y.earned
+	end)
+	return out
+end
+
 -- --------------------------------------------------------------------------
 -- schema
 -- --------------------------------------------------------------------------

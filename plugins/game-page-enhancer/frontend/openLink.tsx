@@ -1,4 +1,4 @@
-import { Menu, MenuItem, showContextMenu } from 'millennium';
+import { showCursorMenu } from './cursorMenu';
 
 /**
  * Shared link-opening logic for every button in this plugin.
@@ -162,23 +162,11 @@ function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) 
 
 function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor, kind: LinkKind) {
 	const preferred = getPreferredOpenMethod(kind);
-	const items: Array<{ key: OpenMethod; text: string }> = [
-		{ key: 'steam', text: 'Open in Steam' },
-		{ key: 'browser', text: 'Open in Browser' },
-	];
-	showContextMenu(
-		<Menu label={link.label}>
-			{items.map((i) => (
-				<MenuItem key={i.key} onSelected={() => openWithMethod(e, i.key, link)}>
-					{i.text}
-					{preferred === i.key ? '  ·  default' : ''}
-				</MenuItem>
-			))}
-			<MenuItem onSelected={() => copyLink(e, link.httpUrl)}>Copy link</MenuItem>
-		</Menu>,
-		e.currentTarget as EventTarget,
-		{ bForcePopup: true },
-	);
+	showCursorMenu(e, [
+		{ label: 'Open in Steam', tag: preferred === 'steam' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'steam', link) },
+		{ label: 'Open in Browser', tag: preferred === 'browser' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'browser', link) },
+		{ label: 'Copy Link', onSelect: () => copyLink(e, link.httpUrl) },
+	]);
 }
 
 /**

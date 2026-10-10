@@ -87,7 +87,7 @@ function PasteMatch({ appid, initial }: { appid: number; initial?: string }) {
 					onChange={(e) => (setText(e.target.value), setMessage(''))}
 					onClear={() => (setText(''), setMessage(''))}
 					onKeyDown={(e) => e.key === 'Enter' && apply()}
-					placeholder="https://store.steampowered.com/app/2067820/RetroSpace/"
+					placeholder="Store Link or AppID"
 				/>
 				<Btn variant="ghost" title="Paste from clipboard" onClick={pasteFromClipboard}>
 					Paste
@@ -160,7 +160,7 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 				value={query}
 				onChange={(e) => (setQuery(e.target.value), setTouched(true))}
 				onClear={() => (setQuery(''), setTouched(true))}
-				placeholder="Type the game’s name…"
+				placeholder="Game Name"
 			/>
 			{(touched || !current) && <SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />}
 

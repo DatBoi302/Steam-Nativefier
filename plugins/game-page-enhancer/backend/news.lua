@@ -102,7 +102,36 @@ local function looks_like_update(item)
 	return t:find("%f[%d]v?%d+%.%d+") ~= nil -- "0.1.015", "v1.2", "7.0.1"
 end
 
-local function fetch_items(appid, count, tags, official_only)
+--- Languages written in a non-Latin script. A reader of any OTHER language doesn't want Cyrillic / CJK /
+--- Arabic ... press posts (Steam's news feed mixes in regional sites such as PlayGround.ru for popular games).
+local NON_LATIN_LANGS = {
+	russian = true, ukrainian = true, bulgarian = true, greek = true, thai = true, japanese = true,
+	koreana = true, schinese = true, tchinese = true, arabic = true,
+}
+
+--- Share of the letters in `s` that are not Latin script (0..1). Counted from the UTF-8 lead bytes (no utf8 library:
+--- a crash was traced to it in the plugin host): A-Z a-z and C3..C9 (accented Latin) are Latin; CD..DF (Greek,
+--- Cyrillic, Hebrew, Arabic), E0 (Thai, Indic) and E3..ED (CJK, Hangul) are not; everything else is neutral.
+local function non_latin_share(s)
+	local latin, other = 0, 0
+	for i = 1, #s do
+		local b = s:byte(i)
+		if (b >= 0x41 and b <= 0x5A) or (b >= 0x61 and b <= 0x7A) or (b >= 0xC3 and b <= 0xC9) then
+			latin = latin + 1
+		elseif (b >= 0xCD and b <= 0xE0) or (b >= 0xE3 and b <= 0xED) then
+			other = other + 1
+		end
+	end
+	local total = latin + other
+	return total == 0 and 0 or other / total
+end
+
+local function is_foreign(title)
+	local ok, share = pcall(non_latin_share, title or "")
+	return ok and share > 0.3
+end
+
+local function fetch_items(appid, count, tags, official_only, skip_foreign)
 	local url = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=" .. tostring(appid)
 		.. "&count=" .. tostring(count) .. "&maxlength=1500&format=json"
 	if tags then
@@ -146,6 +175,7 @@ local function fetch_items(appid, count, tags, official_only)
 		else
 			thumb = (it.contents or ""):match('<img[^>]-src="(https://[^"]+)"')
 		end
+		if not (skip_foreign and is_foreign(it.title)) then
 		table.insert(items, {
 			thumb = thumb,
 			gid = tostring(it.gid),
@@ -156,6 +186,7 @@ local function fetch_items(appid, count, tags, official_only)
 			patchnotes = is_patch,
 			text = to_plain(it.contents, 360),
 		})
+		end
 	end
 	return items
 end
@@ -164,25 +195,38 @@ end
 --- @param mode string "updates" | "news" | "all"
 --- @param count number
 --- @return table payload { ok, items?, fallback?, error? }
-function M.get(appid, mode, count)
+function M.get(appid, mode, count, lang)
 	if not ok_http or not http then
 		return { ok = false, error = "http module unavailable" }
 	end
 	count = math.max(1, math.min(tonumber(count) or 5, 20))
 	mode = (mode == "news" or mode == "all") and mode or "updates"
+	lang = type(lang) == "string" and lang ~= "" and lang or "english"
+	local skip_foreign = not NON_LATIN_LANGS[lang]
 
-	local key = tostring(appid) .. "|" .. mode .. "|" .. tostring(count)
+	local key = tostring(appid) .. "|" .. mode .. "|" .. tostring(count) .. "|" .. (skip_foreign and "l" or "x")
 	local hit = cache[key]
 	if hit and (os.time() - hit.at) < CACHE_TTL_SECONDS then
 		return hit.payload
 	end
 
+	local payload = M.build(appid, mode, count, skip_foreign)
+	if payload.ok and skip_foreign and #payload.items == 0 then
+		payload = M.build(appid, mode, count, false) -- everything is foreign-script: better than an empty panel
+	end
+	if payload.ok then
+		cache[key] = { at = os.time(), payload = payload }
+	end
+	return payload
+end
+
+function M.build(appid, mode, count, skip_foreign)
 	local items, fallback
 	if mode == "updates" then
 		-- tagged patch notes + official posts that merely LOOK like updates,
 		-- merged newest-first and de-duplicated
-		local tagged = fetch_items(appid, count, "patchnotes", true) or {}
-		local official = fetch_items(appid, math.max(count * 4, 20), nil, true)
+		local tagged = fetch_items(appid, count, "patchnotes", true, skip_foreign) or {}
+		local official = fetch_items(appid, math.max(count * 4, 20), nil, true, skip_foreign)
 		if not official and #tagged == 0 then
 			items = nil
 		else
@@ -210,18 +254,19 @@ function M.get(appid, mode, count)
 			end
 		end
 	elseif mode == "news" then
-		items = fetch_items(appid, count, nil, true)
+		items = fetch_items(appid, count * 2, nil, true, skip_foreign)
 	else
-		items = fetch_items(appid, count, nil, false)
+		items = fetch_items(appid, count * 4, nil, false, skip_foreign)
 	end
 
 	if not items then
 		return { ok = false, error = "could not reach Steam news" }
 	end
+	while #items > count do
+		table.remove(items)
+	end
 
-	local payload = { ok = true, items = items, fallback = fallback or false }
-	cache[key] = { at = os.time(), payload = payload }
-	return payload
+	return { ok = true, items = items, fallback = fallback or false }
 end
 
 -- --------------------------------------------------------------------------

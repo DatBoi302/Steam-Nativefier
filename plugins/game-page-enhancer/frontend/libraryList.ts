@@ -297,22 +297,22 @@ function scheduleOverviews() {
 	if (overviewTimer === undefined) overviewTimer = setTimeout(applyOverviews, 250);
 }
 
-const PLAY_ICON =
-	'<path class="playTriangle" d="M65.321,33.521c-11.274-6.615-20.342-1.471-20.342,11.52V210.96c0,12.989,9.068,18.135,20.342,11.521l137.244-82.348 c11.274-6.618,11.274-17.646,0-24.509L65.321,33.521z"></path>';
+/** "Not installed": a ring with a slash through it (drawn in currentColor so the red tint comes from CSS). */
+const MISSING_ICON = '<circle cx="128" cy="128" r="78" fill="none" stroke="currentColor" stroke-width="24"/><path d="M73 183L183 73" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>';
 
 /**
  * Steam's "Install" button carries a download icon, which is misleading for a shortcut whose exe is gone:
- * show Steam's own play triangle instead (tinted red by CSS) and put the download icon back afterwards.
+ * show a muted red "not installed" glyph instead and put the original icon back afterwards.
  * Only the svg's attributes/children change -- the node itself stays, so React can still replace it.
  */
 function swapPlayIcon(container: Element, isMissing: boolean) {
 	const svg = container.querySelector('svg.SVGIcon_Button');
 	if (!svg) return;
-	if (isMissing && svg.classList.contains('SVGIcon_Download')) {
+	if (isMissing && !svg.classList.contains('gpe-play-missing')) {
 		svg.setAttribute('data-gpe-orig', JSON.stringify({ c: svg.getAttribute('class'), v: svg.getAttribute('viewBox'), h: svg.innerHTML }));
-		svg.setAttribute('class', 'SVGIcon_Button SVGIcon_Play gpe-play-missing');
+		svg.setAttribute('class', 'SVGIcon_Button SVGIcon_NotInstalled gpe-play-missing');
 		svg.setAttribute('viewBox', '0 0 256 256');
-		svg.innerHTML = PLAY_ICON;
+		svg.innerHTML = MISSING_ICON;
 	} else if (!isMissing && svg.hasAttribute('data-gpe-orig')) {
 		try {
 			const o = JSON.parse(svg.getAttribute('data-gpe-orig') ?? '{}');
@@ -358,6 +358,8 @@ function syncPlayButton(attempt = 0) {
 					);
 				}
 				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
+				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed: the game’s exe wasn’t found');
+				else container.removeAttribute('data-gpe-tip');
 				swapPlayIcon(container, isMissing);
 				if (!node || node.nodeType !== 3) return;
 				if (isMissing && /^(Install|Download)$/.test(node.nodeValue ?? '')) {

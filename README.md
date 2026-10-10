@@ -41,6 +41,18 @@ The workflow, CDP live-verification scripts and gotchas for this kind of work ar
 - **Library list:** non-Steam games whose exe no longer exists are greyed exactly like uninstalled Steam games (skin colour, via the `Uninstalled` class pair). Checked at start, on opening a game, every ~90 s and from General & Backup ("Check Now"; switch to turn off). "Not installed" badge on the Games tab cards.
 - **Achievements:** real totals + names + descriptions + icons + global rarity from Steam's key-less `IPlayerService/GetGameAchievements` (cached 14 days; Achievement Watcher's schema is the offline fallback) -- fixes "2 / 2" with broken pictures for CODEX/RUNE games (those saves only list *unlocked* ids). Icons now load from `shared.cloudflare.steamstatic.com/community_assets/...` (the old `steamcommunity/public/images` URLs fail in Steam's browser for every host). Many more save locations (OnlineFix, EMPRESS, SKIDROW, RLD!, 3DM-style, every folder Achievement Watcher watches, the game's own folder), extra folders in settings, and a per-game location field in the gear panel / "Change location" on the section. Hidden achievements keep their description secret until unlocked; All / Unlocked / Locked filter.
 
+### v0.2.0 follow-up 3 (2026-10-10, round 7)
+
+- **Load smoothness**: the page flags (`data-gpe-ns / -hide-notice / -hdr / -missing-page` on `<html>`) are set from the router's own history callback before Steam renders the page, so Steam's "information unavailable" box never flashes, the taller header is there from the first frame and the red Play button is styled immediately. App-page handlers wait for the new page DOM; injected sections fade in; News is cached for the session (revisits show instantly).
+- **Native tooltips** (Steam's `TextToolTip`: accent text, acrylic, 13 px) and far fewer of them; **right-click menus** (links, news, about) open instantly **at the cursor** in the skin's menu look.
+- **Uninstalled non-Steam games**: red, not-allowed "not installed" Play button (no hover glow, own tooltip), Steam's download arrow replaced.
+- **Filters**: matched games also get their store *genres* as tags (RetroSpace is "Indie" on its store page but its top-20 tags lack it), so Steam's Tags filters match what the store says.
+- **Achievements**: Global tab greys locked icons, hidden ones are the native "?" tile; "Save Location" panel lists every save found as selectable blocks; **Steam-style "Achievement Unlocked" toasts** while a matched game runs (Settings → General).
+- **News**: posts in a script you don't read (Cyrillic, CJK ...) are filtered out.
+- **Header**: the logo keeps its size when the header grows (switch "Scale Logo With Header").
+- **Settings polish**: own slider (the Millennium one collapsed), tinted bulk buttons, sticky bulk bar, Shift+click range select, progress counts, accent section titles, row hover; simple "Name" / "Link" placeholders everywhere.
+- **Memory**: the Lua backend collects garbage after every call (heap stays ~250 KB; it used to show 1-3 MB of garbage in Millennium's plugin list).
+
 ### v0.2.0 follow-up 2 (2026-10-09, round 6)
 
 - **Achievements page now measures identical to Steam's**: blurred + dimmed backdrop (same blur/brightness as Steam's), 20 px side margins (a missing literal `_TabContentsScroll` class was leaving 54 px of padding), 88 px row pitch (76 on Global), 28 px Steam avatars on the Global header and friend comparison (Steam's own avatar markup), 88 px compare rows. A click anywhere outside the page (also on the games list) closes it. The jelly tab highlight is gone from this page (Steam has none); the tab slide gained a soft fade.

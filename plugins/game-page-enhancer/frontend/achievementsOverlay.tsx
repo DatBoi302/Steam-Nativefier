@@ -264,14 +264,14 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 	};
 
 	const globalRow = (a: Achievement) => {
-		const secret = !!a.hidden && !revealed.has(a.id);
+		const secret = !!a.hidden && !a.earned && !revealed.has(a.id); // an unlocked hidden achievement is shown in full
 		const p = a.percent ?? 0;
 		return (
 			<div key={a.id} className={nc('list', 'GlobalAchievementListItem')} tabIndex={0} onClick={() => secret && setRevealed((s) => new Set(s).add(a.id))}>
 				<div className={nc('list', 'UnlockContainer')}>{a.earned && <Check />}</div>
 				<div className={`${nc('list', 'Content')} ${secret ? nc('list', 'Hidden') : ''}`}>
 					<div className={nc('list', 'ImageContainer')}>
-						<AchIcon a={{ ...a, earned: true, hidden: secret }} bare />
+						<AchIcon a={{ ...a, hidden: secret }} bare />
 					</div>
 					<div className={nc('list', 'Right')}>
 						<div className={nc('list', 'Info')}>
@@ -384,7 +384,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 													</div>
 													{locating && (
 														<div style={{ margin: '0 0 10px' }}>
-															<AchievementLocator resolved={resolved} data={data} />
+															<AchievementLocator resolved={resolved} shortcutAppid={shortcutAppid} data={data} />
 														</div>
 													)}
 													{unlockedRows.map(row)}

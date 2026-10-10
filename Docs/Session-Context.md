@@ -26,3 +26,8 @@ Done (all in `plugins/game-page-enhancer/`):
 Done and live-deployed (tsc + lua clean): achievements page geometry/blur/avatars/compare rows, outside-click close, no jelly on achievement tabs, hidden achievements only in `+N`, taller header (prefs `gpe-header-boost*`, `dom.applyHeaderHeight`), `storeMeta.ts` (tags/categories for matched shortcuts), Play icon swap (`libraryList.swapPlayIcon`), whole-card multi-select, badge no width shift, jelly Switch/TabStrip/check-pop, price removed, select-check fill fix, tooltips also on the overlay.
 Left for the user: B1 (Steam Librarian explanation, "next session"), C1 native achievement notifications + "make sure all games get achievements" (postponed until a focused achievements session), C3 batch actions (withheld).
 Unverified visually: everything (DOM/geometry only). Not committed after 632eefc until the end of this round (check `git log`).
+
+
+## Round 7 (2026-10-10, Todo_2.md) -- see README "follow-up 3", Dev-Notes Round 14, Docs/Achievements-Roadmap.md
+New modules: `pageFlags.ts` (html attributes from router callback), `cursorMenu.tsx`, `achievementNotify.tsx`; `pageWatcher.ts` rewritten (history listen + delayed app handlers); backend `get_achievement_digest`, `list_achievement_locations`, `debug_memory`, GC wrapper; news script filter; store genres in `storeMeta.ts`.
+Open: dropdown next to Play (ask user), custom toast sound, injection module (roadmap), B1 nothing. Debug tools: skill scripts `cdp_input.py`, `frames.py`.

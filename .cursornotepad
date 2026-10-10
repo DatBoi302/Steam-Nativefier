@@ -1,3 +1,6 @@
 2026-10-09: bash-tool heredoc python halves backslashes (\ -> \, \r -> CR); use chr(92) or Edit for Lua/regex text. Read shows +1 leading tab.
 2026-10-09: Steam library window cannot load steamcommunity/public/images/apps/* icons on ANY host; use shared.cloudflare.steamstatic.com/community_assets/images/apps/<id>/<hash>.jpg.
 2026-10-09: library list uninstalled look = swap parent Installed->Uninstalled class pair (hash+literal), identify rows via React fiber appid prop; list is virtualised so MutationObserver.
+- Millennium Lua backend: never use the `utf8` library (host crash 0xC0000005); `_ENV` is nil (use `_G`); GC after each RPC keeps the plugin-list RAM badge small. Crash dialog returns until "Restart Plugin" is pressed.
+- Router history listen fires BEFORE React renders: set html-attribute flags there, but inject DOM only after the page node changed (pageWatcher.scheduleAppHandlers).
+- CDP screenshots (cdp_input.py / frames.py in the millennium-plugin-dev skill) work on the visible `Steam` target: LOOK at the UI.

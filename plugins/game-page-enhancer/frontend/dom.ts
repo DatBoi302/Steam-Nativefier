@@ -1,7 +1,6 @@
 import { Millennium, findClassModule } from 'millennium';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
-import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 
 /**
@@ -232,11 +231,10 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omi
 }
 
 /**
- * Styles injected once into the library document. `data-gpe-nonsteam="hide"`
- * (set on `.ColumnContainer` of a non-Steam page) hides Steam's own "detailed
- * information ... is unavailable because it is a non-Steam game" box in the
- * left column -- our mock sections replace it. Everything else is layout for
- * our own sections.
+ * Styles injected once into the library document. Page-level rules key on attributes of `<html>` that
+ * pageFlags.ts sets from the router callback (`data-gpe-hide-notice` hides Steam's "detailed information ...
+ * is unavailable because it is a non-Steam game" box, `data-gpe-hdr` the taller header, `data-gpe-missing-page`
+ * the red Play button), so they apply from the first painted frame. The rest is layout for our own sections.
  */
 export function ensureStyles(doc: Document) {
 	let style = doc.getElementById('gpe-styles') as HTMLStyleElement | null;
@@ -253,8 +251,9 @@ export function ensureStyles(doc: Document) {
 
 const STYLE_CSS = `
 		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #df600c)); }
-		[data-gpe-nonsteam="hide"] .LeftColumn > .AppDetailsSection { display: none !important; }
-		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; }
+		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
+		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
+		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }
 		.gpe-grid { display: grid; grid-template-columns: repeat(var(--gpe-cols, 3), minmax(0, 1fr)); gap: 6px; }
 		.gpe-grid .gpe-cell > div { width: 100%; box-sizing: border-box; }
 		.gpe-muted { opacity: 0.6; }
@@ -269,6 +268,16 @@ const STYLE_CSS = `
 		.gpe-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 		.gpe-btn.primary { background: var(--gpe-accent); border-color: transparent; color: #fff; }
 		.gpe-btn.primary:hover { filter: brightness(1.12); }
+		.gpe-btn.tone-green { color: #8fe0a8; border-color: rgba(100,210,140,0.38); background: rgba(80,200,120,0.10); }
+		.gpe-btn.tone-green:hover { background: rgba(80,200,120,0.24); border-color: rgba(100,210,140,0.8); }
+		.gpe-btn.tone-red { color: #f09a96; border-color: rgba(230,90,85,0.38); background: rgba(214,64,64,0.10); }
+		.gpe-btn.tone-red:hover { background: rgba(214,64,64,0.26); border-color: rgba(240,110,105,0.85); }
+		.gpe-btn.tone-amber { color: #f2c87a; border-color: rgba(230,170,70,0.38); background: rgba(230,160,60,0.10); }
+		.gpe-btn.tone-amber:hover { background: rgba(230,160,60,0.24); border-color: rgba(240,185,90,0.85); }
+		.gpe-btn.tone-blue { color: #9cc0f2; border-color: rgba(120,160,230,0.38); background: rgba(120,160,230,0.10); }
+		.gpe-btn.tone-blue:hover { background: rgba(120,160,230,0.24); border-color: rgba(140,180,245,0.85); }
+		.gpe-btn.tone-accent { color: var(--gpe-accent); border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); }
+		.gpe-btn.tone-accent:hover { background: color-mix(in srgb, var(--gpe-accent) 28%, transparent); }
 		.gpe-btn.ghost { background: transparent; border-color: transparent; opacity: .75; padding: 0 8px; }
 		.gpe-btn.ghost:hover { opacity: 1; background: rgba(255,255,255,0.08); }
 		.gpe-gear { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: 4px; background: none; color: inherit; cursor: pointer; opacity: .55; transition: opacity .15s, background-color .15s; }
@@ -331,6 +340,9 @@ const STYLE_CSS = `
 		.gpe-select-item { display: flex !important; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; cursor: pointer; }
 		.gpe-select-item.hi { background: color-mix(in srgb, var(--gpe-accent) 24%, transparent); }
 		.gpe-select-item svg, .gpe-select-item svg path { fill: none !important; } /* a skin's svg path fill would paint the open check's inner triangle */
+		.gpe-cm-host { position: fixed; inset: 0; z-index: 100001; }
+		.gpe-cm { position: fixed !important; display: block !important; min-width: 190px; width: max-content; max-width: 360px; opacity: 1 !important; transform: none !important; margin: 0 !important; box-sizing: border-box; animation: gpe-drop .08s ease-out; }
+		.gpe-cm-tag { font-size: 10px; letter-spacing: .6px; text-transform: uppercase; color: var(--gpe-accent); opacity: .85; }
 		.gpe-select-item.sel { font-weight: 600; }
 		@keyframes gpe-drop { from { opacity: 0; transform: translateY(-3px) scaleY(.96); } to { opacity: 1; transform: none; } }
 		@keyframes gpe-drop-up { from { opacity: 0; transform: translateY(3px) scaleY(.96); } to { opacity: 1; transform: none; } }
@@ -342,7 +354,7 @@ const STYLE_CSS = `
 		.gpe-tabstrip { position: relative; display: flex; gap: 8px; flex-wrap: wrap; }
 		.gpe-tabstrip-btn { height: 34px; padding: 0 16px; opacity: .55; transition: opacity .15s; }
 		.gpe-tabstrip-btn:hover, .gpe-tabstrip-btn.on { opacity: 1; }
-		.gpe-tabstrip-bar { position: absolute; bottom: 0; left: 0; width: 0; height: 2px; border-radius: 2px; background: currentColor; pointer-events: none; z-index: 1; }
+		.gpe-tabstrip-bar { position: absolute; bottom: 0; left: 0; width: 0; height: 2px; border-radius: 2px; background: var(--gpe-accent); pointer-events: none; z-index: 1; }
 		.gpe-badge-btn { display: inline-grid; place-items: center; font: inherit; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; border: 1px solid transparent; color: inherit; cursor: pointer; background: rgba(80,200,120,0.22); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, transform .08s; }
 		.gpe-badge-btn .n, .gpe-badge-btn .h { grid-area: 1 / 1; }
 		.gpe-badge-btn .h { visibility: hidden; }
@@ -366,8 +378,16 @@ const STYLE_CSS = `
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
 		@keyframes gpe-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
 		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-pop .22s ease-out; }
-				.TopCapsule[data-gpe-hdr] { height: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)) !important; }
-		.PlayButtonContainer svg.gpe-play-missing { opacity: .5; } /* a faded play triangle instead of Steam's download arrow */
+		html[data-gpe-hdr] .TopCapsule { --gpe-hdr-h: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)); height: var(--gpe-hdr-h) !important; }
+		/* the logo's box is the header minus 16px top and bottom and the logo is sized in % of it: left alone it would grow with the taller header. Keep it the size it had (24vw header), still 16px above the bottom, unless the user wants it to scale */
+		html[data-gpe-hdr]:not([data-gpe-logo-scale]) .TopCapsule .BoxSizerContainer { top: auto !important; bottom: 16px !important; height: min(calc(24vw - 32px), calc(var(--gpe-hdr-h) - 32px)) !important; }
+		/* a non-Steam game whose exe is gone: a muted red, no-hover, not-allowed Play button (Steam's own hover / focus glow removed) */
+		html[data-gpe-missing-page] .PlayButtonContainer, html[data-gpe-missing-page] .PlayButtonContainer * { cursor: not-allowed !important; }
+		html[data-gpe-missing-page] .PlayButtonContainer .PlayButton, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:hover, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:active, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:focus { background: rgba(170,52,52,0.16) !important; box-shadow: inset 0 0 0 1px rgba(214,84,84,0.5) !important; color: #e56a64 !important; filter: none !important; transition: none !important; }
+		html[data-gpe-missing-page] .PlayButtonContainer .PlayButton > *, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton::before, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton::after { transition: none !important; animation: none !important; }
+		html[data-gpe-missing-page] .PlayButtonContainer svg.SVGIcon_Button:not(.gpe-play-missing) { visibility: hidden; } /* Steam's download arrow, until it is swapped for ours */
+		html[data-gpe-missing-page] .PlayButtonContainer .StreamingSelector { display: none !important; }
+		.PlayButtonContainer svg.gpe-play-missing { color: #e56a64; }
 		.gpe-card { position: relative; }
 		.gpe-card-hit { position: absolute; inset: 0; z-index: 5; cursor: pointer; border-radius: inherit; }
 		.gpe-card.selectable { transition: background-color .12s, border-color .12s; }
@@ -375,13 +395,39 @@ const STYLE_CSS = `
 		.gpe-check { pointer-events: none; }
 		.gpe-card.selected { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); }
 		.gpe-card.excluded { opacity: .62; }
+		.gpe-slider { display: flex; align-items: center; gap: 12px; width: 300px; }
+		.gpe-slider.disabled { opacity: .45; pointer-events: none; }
+		.gpe-slider input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: transparent; cursor: pointer; outline: none; }
+		.gpe-slider input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--gpe-accent) var(--pct, 0%), rgba(255,255,255,0.16) var(--pct, 0%)); }
+		.gpe-slider input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--gpe-accent), 0 1px 5px rgba(0,0,0,0.55); transition: transform .12s ease, box-shadow .12s ease; }
+		.gpe-slider input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); }
+		.gpe-slider input[type=range]:active::-webkit-slider-thumb, .gpe-slider input[type=range]:focus-visible::-webkit-slider-thumb { transform: scale(1.3); box-shadow: 0 0 0 2px var(--gpe-accent), 0 0 0 7px color-mix(in srgb, var(--gpe-accent) 30%, transparent), 0 1px 5px rgba(0,0,0,0.55); }
+		.gpe-slider-val { min-width: 46px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+		.gpe-sect > div:first-child { border-left: 3px solid var(--gpe-accent); padding-left: 9px; line-height: 1.2; }
+		.gpe-sect > div + div { padding-left: 12px; }
+		.gpe-setrow { transition: background-color .15s; border-radius: 4px; }
+		.gpe-setrow:hover { background: rgba(255,255,255,0.03); }
+		@keyframes gpe-count { 0% { transform: scale(1.35); color: var(--gpe-accent); } 100% { transform: none; } }
+		.gpe-bulk-count { display: inline-block; font-weight: 600; min-width: 84px; animation: gpe-count .22s ease-out; }
+		.gpe-bulk-note { font-size: 12px; opacity: .75; animation: gpe-fade .25s ease-out; }
+		.gpe-bulkbar { position: sticky; top: 0; z-index: 7; backdrop-filter: blur(10px); background: rgba(14,14,14,0.86) !important; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
 		.gpe-bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 4px 8px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.28); animation: gpe-drop .12s ease-out; }
-		.gpe-tip { position: fixed !important; z-index: 100000; display: none; max-width: 320px; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 6px 10px !important; font-size: 12px; line-height: 1.35; white-space: normal; pointer-events: none; opacity: 1 !important; transform: none !important; box-shadow: 0 6px 20px rgba(0,0,0,0.5); animation: gpe-tip-in .12s ease-out; }
+		.gpe-tip { position: fixed !important; z-index: 100000; display: none; max-width: 300px; width: max-content; margin: 0 !important; white-space: normal; pointer-events: none; animation: gpe-tip-in .1s ease-out; }
 		@keyframes gpe-tip-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+		.gpe-loc-list { display: flex; flex-direction: column; gap: 6px; }
+		.gpe-loc { cursor: pointer; padding: 7px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.10); background: rgba(0,0,0,0.25); transition: border-color .12s, background-color .12s, transform .08s; }
+		.gpe-loc:hover { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); }
+		.gpe-loc:active { transform: scale(.995); }
+		.gpe-loc.on { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 10%, transparent); }
+		.gpe-loc-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+		.gpe-loc-src { font-weight: 600; }
+		.gpe-loc-n { opacity: .7; }
+		.gpe-loc-path { font-size: 11px; opacity: .55; margin-top: 2px; word-break: break-all; }
 		.gpe-ach-loc { height: 28px; font-size: 11px; white-space: nowrap; }
 		.gpe-hovercard { width: 410px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .12s ease-out; box-shadow: 0 10px 34px rgba(0,0,0,0.55); }
 		@keyframes gpe-hover-in { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
 		.gpe-ach .AchievementIconWrapper { position: relative; }
+		.gpe-ach img.gpe-greyed, .gpe-hovercard img.gpe-greyed { filter: grayscale(1) brightness(.62) contrast(.95); }
 		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 `;
@@ -393,31 +439,6 @@ const STYLE_VERSION = (() => {
 	return String(h);
 })();
 
-
-/** Marks a non-Steam page's column container so the CSS above can hide Steam's placeholder box. */
-export function markNonSteamPage(doc: Document, appid: number, hideNotice: boolean) {
-	Millennium.findElement(doc, '.ColumnContainer', 5000)
-		.then((nodes) => {
-			if (getCurrentAppid() !== appid) return;
-			nodes.forEach((col) => col.setAttribute('data-gpe-nonsteam', hideNotice ? 'hide' : 'show'));
-		})
-		.catch(() => undefined);
-}
-
-/**
- * Gives a non-Steam game page the artwork-header height a real game gets.
- * Steam writes the real-game value (`--header-height`, a px number from the window width) on every
- * header, but a non-Steam page's `.FallbackArt` rule pins it to 24vw. `--gpe-hdr-k` blends between
- * the two: 0 = 24vw (Steam's), 1 = `--header-height` (native max), negative = shorter.
- */
-export function applyHeaderHeight(doc: Document, appid: number | null, enabled: boolean, boost: number) {
-	doc.documentElement.style.setProperty('--gpe-hdr-k', String(Math.max(-1, Math.min(1, boost / 100))));
-	const set = (nodes: ArrayLike<Element>) => Array.from(nodes).forEach((n) => (enabled ? n.setAttribute('data-gpe-hdr', '1') : n.removeAttribute('data-gpe-hdr')));
-	if (!appid || !isShortcutApp(appid)) return Array.from(doc.querySelectorAll('.TopCapsule[data-gpe-hdr]')).forEach((n) => n.removeAttribute('data-gpe-hdr')); // never touch a real game's header
-	Millennium.findElement(doc, '.TopCapsule', 5000)
-		.then((nodes) => getCurrentAppid() === appid && set(nodes))
-		.catch(() => undefined);
-}
 
 /**
  * Inserts a section into the right column above the native sections (Notes /

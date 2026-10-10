@@ -1,15 +1,21 @@
-import { Field, SliderField } from 'millennium';
+import { Field } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
-import { applyHeaderHeight, ensureStyles, getLibraryDocument } from './dom';
+import { ensureStyles, getLibraryDocument } from './dom';
+import { updatePageFlags } from './pageFlags';
+import { showTestAchievementToast } from './achievementNotify';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
-import { getCurrentAppid, refreshCurrentPage } from './pageWatcher';
+import { refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getAboutOpenDefault,
 	getAchievementColumn,
 	getAchievementsEnabled,
+	getAchNotifyEnabled,
+	getAchNotifySound,
+	setAchNotifyEnabled,
+	setAchNotifySound,
 	getDimMissing,
 	setAchievementColumn,
 	type AchievementColumn,
@@ -17,6 +23,8 @@ import {
 	setAchievementsEnabled,
 	getHeaderBoost,
 	getHeaderBoostEnabled,
+	getLogoScale,
+	setLogoScale,
 	getStoreMetaEnabled,
 	setStoreMetaEnabled,
 	getHideNativeNotice,
@@ -43,7 +51,7 @@ import { applyInstallDimming, getInstallCheckTime, getMissingShortcuts, getOffli
 import { resolveSteamId3 } from './steamUser';
 import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
-import { Btn, LinkPreview, Segmented, Select, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
+import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
 
 /**
  * Settings panel (rebuilt 2026-10-06, refined 2026-10-07): four tabs, one
@@ -79,7 +87,7 @@ function Badge({ kind, children }: { kind: 'ok' | 'warn' | 'info'; children: Rea
 
 function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
 	return (
-		<div style={{ margin: '18px 4px 6px' }}>
+		<div className="gpe-sect" style={{ margin: '22px 4px 6px' }}>
 			<div style={{ fontSize: 15, fontWeight: 600 }}>{children}</div>
 			{hint && <div style={{ ...smallMuted, marginTop: 2 }}>{hint}</div>}
 		</div>
@@ -89,7 +97,7 @@ function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: Re
 /** A label + description on the left, a control on the right. */
 function SettingRow({ label, description, children }: { label: string; description?: React.ReactNode; children: React.ReactNode }) {
 	return (
-		<div style={rowStyle}>
+		<div className="gpe-setrow" style={rowStyle}>
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ fontWeight: 600 }}>{label}</div>
 				{description && <div style={smallMuted}>{description}</div>}
@@ -135,7 +143,7 @@ function ShortcutCard({
 	excluded: boolean;
 	selecting: boolean;
 	selected: boolean;
-	onToggleSelect: () => void;
+	onToggleSelect: (range?: boolean) => void;
 	candidates?: GuessCandidate[];
 	busy: boolean;
 	onGuess: () => void;
@@ -181,7 +189,7 @@ function ShortcutCard({
 	return (
 		<div className={`gpe-card ${selecting ? 'selectable' : ''} ${selected ? 'selected' : ''} ${excluded ? 'excluded' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-				{selecting && <div className="gpe-card-hit" role="checkbox" aria-checked={selected} tabIndex={0} onClick={onToggleSelect} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onToggleSelect()} />}
+				{selecting && <div className="gpe-card-hit" role="checkbox" aria-checked={selected} tabIndex={0} onClick={(e) => onToggleSelect(e.shiftKey)} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onToggleSelect(e.shiftKey)} />}
 				{selecting && <span className={`gpe-check ${selected ? 'on' : ''}`} />}
 				<div style={{ flex: 'none', width: 92, height: 35, borderRadius: 2, background: 'rgba(0,0,0,0.3)', overflow: 'hidden' }}>
 					{matchedId && (
@@ -207,7 +215,7 @@ function ShortcutCard({
 				</div>
 				{missingExe && <Badge kind="info">Not installed</Badge>}
 				{matchedId ? (
-					<button type="button" className="gpe-badge-btn" title="Remove this game’s Steam match" onClick={() => onSetAppid(null)}>
+					<button type="button" className="gpe-badge-btn" onClick={() => onSetAppid(null)}>
 						<span className="n">Matched</span>
 						<span className="h">Unmatch</span>
 					</button>
@@ -264,6 +272,8 @@ const GamesTab = () => {
 	const [busy, setBusy] = useState<Record<string, boolean>>({});
 	const [candidates, setCandidates] = useState<Record<string, GuessCandidate[]>>({});
 	const [bulkRunning, setBulkRunning] = useState(false);
+	const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+	const lastPicked = useRef<number | null>(null);
 	const [limit, setLimit] = useState(PAGE_SIZE);
 	const [installTick, tickInstall] = useState(0);
 	useEffect(() => onInstallStatus(() => tickInstall((n) => n + 1)), []);
@@ -344,9 +354,13 @@ const GamesTab = () => {
 		setBulkRunning(true);
 		let applied = 0;
 		const targets = entries.filter((e) => !e.override?.appid && e.override?.source !== 'excluded');
+		let done = 0;
 		for (const entry of targets) {
+			setProgress({ done, total: targets.length });
 			if (await guess(entry)) applied++;
+			done++;
 		}
+		setProgress(null);
 		await applyChange();
 		setStatus(`Checked ${targets.length} unmatched game(s): ${applied} matched automatically.`);
 		setBulkRunning(false);
@@ -363,13 +377,31 @@ const GamesTab = () => {
 
 	/** Batch actions on the selected games (settings -> Non-Steam Games -> Select). */
 	const selectedEntries = () => entries.filter((e) => e.appid !== undefined && selected.has(e.appid));
-	const toggleSelected = (id: number) =>
+	const shownIds = useRef<number[]>([]);
+	/** Click toggles one game; Shift+click selects everything between the last click and this one (like a file list). */
+	const toggleSelected = (id: number, range = false) => {
+		const from = lastPicked.current;
+		lastPicked.current = id;
 		setSelected((prev) => {
 			const next = new Set(prev);
+			if (range && from !== null && from !== id) {
+				const ids = shownIds.current;
+				const a = ids.indexOf(from);
+				const b = ids.indexOf(id);
+				if (a >= 0 && b >= 0) {
+					const add = !prev.has(id);
+					for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) {
+						if (add) next.add(x);
+						else next.delete(x);
+					}
+					return next;
+				}
+			}
 			if (next.has(id)) next.delete(id);
 			else next.add(id);
 			return next;
 		});
+	};
 
 	const excludeSelected = async (exclude: boolean) => {
 		const ids = selectedEntries()
@@ -396,9 +428,13 @@ const GamesTab = () => {
 		setBulkRunning(true);
 		const targets = selectedEntries().filter((e) => !isExcludedEntry(e));
 		let applied = 0;
+		let done = 0;
 		for (const entry of targets) {
+			setProgress({ done, total: targets.length });
 			if (await guess(entry)) applied++;
+			done++;
 		}
+		setProgress(null);
 		await applyChange();
 		setStatus(`Checked ${targets.length} selected game(s): ${applied} matched automatically.`);
 		setBulkRunning(false);
@@ -417,6 +453,7 @@ const GamesTab = () => {
 			return !q || (e.AppName ?? '').toLowerCase().includes(q);
 		});
 	}, [entries, filter, mode, installTick]); // eslint-disable-line react-hooks/exhaustive-deps
+	shownIds.current = shown.map((e) => e.appid).filter((a): a is number => a !== undefined);
 
 	return (
 		<div>
@@ -431,40 +468,45 @@ const GamesTab = () => {
 					<Select<Mode> options={MODES} value={mode} onChange={setMode} label="Show" />
 				</div>
 				<Btn
-					style={{ opacity: selecting ? 1 : 0.8 }}
+					tone={selecting ? 'accent' : undefined}
 					onClick={() => {
 						setSelecting((v) => !v);
 						setSelected(new Set());
+						lastPicked.current = null;
 					}}
 				>
 					{selecting ? 'Done Selecting' : 'Select'}
 				</Btn>
-				<Btn disabled={bulkRunning || matchedCount === entries.length} onClick={guessAllUnmatched}>
-					{bulkRunning ? 'Matching…' : 'Match All Missing'}
+				<Btn variant="primary" disabled={bulkRunning || matchedCount === entries.length} onClick={guessAllUnmatched}>
+					{bulkRunning ? (progress ? `Matching ${progress.done + 1}/${progress.total}…` : 'Matching…') : 'Match All Missing'}
 				</Btn>
 			</div>
 			<div style={{ ...smallMuted, padding: '0 4px 6px' }}>
 				{entries.length > 0 && `${entries.length} games · ${matchedCount} matched · ${entries.length - matchedCount - excludedCount} without a match${excludedCount ? ` · ${excludedCount} excluded` : ''}`}
-				{status && (entries.length > 0 ? ` — ${status}` : status)}
+				{status && !selecting && (entries.length > 0 ? ` — ${status}` : status)}
 			</div>
 			{selecting && (
 				<div className="gpe-bulkbar">
-					<span style={{ fontWeight: 600 }}>{selected.size} selected</span>
+					<span key={selected.size} className="gpe-bulk-count">
+						{selected.size} selected
+					</span>
 					<Btn onClick={() => setSelected(new Set(shown.map((e) => e.appid).filter((a): a is number => a !== undefined)))}>Select All Shown</Btn>
 					<Btn disabled={selected.size === 0} onClick={() => setSelected(new Set())}>
 						Clear
 					</Btn>
-					<span style={{ flex: 1 }} />
-					<Btn disabled={selected.size === 0 || bulkRunning} onClick={matchSelected}>
+					<span className="gpe-bulk-note" style={{ flex: 1, minWidth: 0 }}>
+						{bulkRunning && progress ? `Matching ${progress.done + 1} of ${progress.total}…` : selected.size === 0 ? 'Tip: Shift+click selects a range.' : status}
+					</span>
+					<Btn tone="green" disabled={selected.size === 0 || bulkRunning} onClick={matchSelected}>
 						{bulkRunning ? 'Matching…' : 'Match'}
 					</Btn>
-					<Btn disabled={selected.size === 0} onClick={unmatchSelected}>
+					<Btn tone="red" disabled={selected.size === 0} onClick={unmatchSelected}>
 						Unmatch
 					</Btn>
-					<Btn disabled={selected.size === 0} onClick={() => excludeSelected(true)} title="Never auto-match these games (their pages get no Steam match, no “find this game” panel)">
+					<Btn tone="amber" disabled={selected.size === 0} onClick={() => excludeSelected(true)} title="Skip auto-matching for these games">
 						Exclude
 					</Btn>
-					<Btn disabled={selected.size === 0} onClick={() => excludeSelected(false)}>
+					<Btn tone="blue" disabled={selected.size === 0} onClick={() => excludeSelected(false)}>
 						Include
 					</Btn>
 				</div>
@@ -478,7 +520,7 @@ const GamesTab = () => {
 						excluded={isExcludedEntry(entry)}
 						selecting={selecting}
 						selected={entry.appid !== undefined && selected.has(entry.appid)}
-						onToggleSelect={() => entry.appid !== undefined && toggleSelected(entry.appid)}
+						onToggleSelect={(range) => entry.appid !== undefined && toggleSelected(entry.appid, !!range)}
 						candidates={entry.appid !== undefined ? candidates[String(entry.appid)] : undefined}
 						busy={!!(entry.appid !== undefined && busy[entry.appid])}
 						onGuess={() => guess(entry).then((ok) => ok && applyChange())}
@@ -556,7 +598,7 @@ const LinkButtonsTab = () => {
 					<div style={{ flex: 1, minWidth: 0 }}>
 						<TextInput
 							value={newName}
-							placeholder="Name — e.g. HowLongToBeat"
+							placeholder="Name"
 							onChange={(e) => setNewName(e.target.value)}
 							onClear={() => setNewName('')}
 							onKeyDown={(e) => e.key === 'Enter' && add()}
@@ -567,7 +609,7 @@ const LinkButtonsTab = () => {
 					</Btn>
 				</div>
 				<div style={{ marginTop: 8 }}>
-					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="Link — e.g. https://howlongtobeat.com/?q={query}" />
+					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="Link" />
 				</div>
 				<LinkPreview template={newTemplate} gameName={SAMPLE_GAME} appid={SAMPLE_APPID} />
 			</div>
@@ -672,20 +714,20 @@ const NewsTab = () => {
 					/>
 				</div>
 			</SettingRow>
-			<SliderField
-				label="Posts to Show"
-				value={count}
-				min={3}
-				max={10}
-				step={1}
-				showValue
-				disabled={!enabled}
-				onChange={(v) => {
-					changed.current = true;
-					setNewsCount(v);
-					setCount(v);
-				}}
-			/>
+			<SettingRow label="Posts to Show" description="How many posts the News & Updates section lists on a game page.">
+				<Slider
+					value={count}
+					min={3}
+					max={10}
+					disabled={!enabled}
+					label="Posts to show"
+					onChange={(v) => {
+						changed.current = true;
+						setNewsCount(v);
+						setCount(v);
+					}}
+				/>
+			</SettingRow>
 		</div>
 	);
 };
@@ -781,11 +823,13 @@ const GeneralTab = () => {
 	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
 	const [hdrOn, setHdrOn] = useState(getHeaderBoostEnabled());
 	const [hdrK, setHdrK] = useState(getHeaderBoost());
-	const applyHdr = (on: boolean, k: number) => applyHeaderHeight(getLibraryDocument(), getCurrentAppid(), on, k);
+	const [logoScale, setLogoScaleState] = useState(getLogoScale());
 	const [cols, setCols] = useState(getLinkColumns());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
+	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
+	const [achSound, setAchSound] = useState(getAchNotifySound());
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
@@ -845,7 +889,7 @@ const GeneralTab = () => {
 			<SectionTitle>Library List</SectionTitle>
 			<SettingRow
 				label="Treat Missing Non-Steam Games as Uninstalled"
-				description={`Steam can’t tell when a non-Steam game has been uninstalled, so the plugin checks that each game’s exe still exists. A game whose exe is gone is dimmed in the list on the left like an uninstalled Steam game, left out when you filter the library by “Installed”, and its page shows “Not Installed” instead of Play. Checked once shortly after Steam starts, when you open a game (just that game), and when you press Check Now — a full check can take a minute with a big library, so it never runs on a timer.${
+				description={`Dims a non-Steam game whose exe is gone, leaves it out of the “Installed” filter, and shows “Not Installed” on its page. Checked shortly after Steam starts, when you open a game, and with Check Now.${
 					getInstallCheckTime()
 						? ` Last check: ${getMissingShortcuts().size} not installed${getOfflineDrives().length ? `; games on ${getOfflineDrives().join(', ')} skipped (drive not connected)` : ''}.`
 						: ''
@@ -867,13 +911,14 @@ const GeneralTab = () => {
 						setDimMissing(v);
 						setDimMissingState(v);
 						applyInstallDimming();
+						updatePageFlags();
 					}}
 				/>
 			</SettingRow>
 
 			<SettingRow
 				label="Steam Tags & Features for Matched Games"
-				description="A matched non-Steam game gets its Steam match’s tags and features (Single-player, Co-op, Controller support, Steam Cloud …) so Steam’s own library filters, tag filters and dynamic collections include it like a real game. Looked up from the Steam store a few games at a time and remembered for 30 days."
+				description="Gives a matched game its Steam match’s tags and features (Single-player, Co-op, Indie …) so Steam’s own filters and collections include it. Looked up a few at a time, remembered for 30 days."
 			>
 				<Switch
 					label="Steam Tags and Features for Matched Games"
@@ -905,25 +950,38 @@ const GeneralTab = () => {
 					onChange={(v) => {
 						setHeaderBoostEnabled(v);
 						setHdrOn(v);
-						applyHdr(v, hdrK);
+						updatePageFlags();
 					}}
 				/>
 			</SettingRow>
-			<SliderField
-				label="Header Height"
-				description="0 = Steam’s own height for non-Steam games, 100 = exactly a real game’s header (the maximum), below 0 = shorter."
-				value={hdrK}
-				min={-100}
-				max={100}
-				step={5}
-				showValue
-				disabled={!hdrOn}
-				onChange={(v) => {
-					setHeaderBoost(v);
-					setHdrK(v);
-					applyHdr(hdrOn, v);
-				}}
-			/>
+			<SettingRow label="Header Height" description="0 is Steam’s own height for non-Steam games; 100 is exactly a real game’s header, the maximum. Below 0 makes it shorter.">
+				<Slider
+					value={hdrK}
+					min={-100}
+					max={100}
+					step={5}
+					disabled={!hdrOn}
+					label="Header height"
+					format={(v) => (v === 100 ? 'Max' : v === 0 ? 'Default' : String(v))}
+					onChange={(v) => {
+						setHeaderBoost(v);
+						setHdrK(v);
+						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Scale Logo With Header" description="Off: the logo keeps the size it had before the header grew. On: it grows with the header, like a real game’s logo.">
+				<Switch
+					label="Scale Logo With Header"
+					checked={logoScale}
+					disabled={!hdrOn}
+					onChange={(v) => {
+						setLogoScale(v);
+						setLogoScaleState(v);
+						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
 			<SettingRow label="Open the About Panel by Default" description="The panel with the game’s description, developer and features, toggled by “About” in the links row.">
 				<Switch
 					label="Open the About Panel by Default"
@@ -943,6 +1001,28 @@ const GeneralTab = () => {
 						setAchievementsEnabled(v);
 						setAchievements(v);
 						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Achievement Notifications" description="A Steam-style “Achievement Unlocked” toast when a matched non-Steam game unlocks something while it’s running. Checked every few seconds, only while such a game is open.">
+				<Btn onClick={showTestAchievementToast}>Test</Btn>
+				<Switch
+					label="Achievement Notifications"
+					checked={achNotify}
+					onChange={(v) => {
+						setAchNotifyEnabled(v);
+						setAchNotify(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Notification Sound" description="Steam’s notification sound with the toast.">
+				<Switch
+					label="Notification Sound"
+					checked={achSound}
+					disabled={!achNotify}
+					onChange={(v) => {
+						setAchNotifySound(v);
+						setAchSound(v);
 					}}
 				/>
 			</SettingRow>

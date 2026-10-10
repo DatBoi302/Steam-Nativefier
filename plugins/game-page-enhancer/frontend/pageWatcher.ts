@@ -10,15 +10,24 @@
  * to make already-open pages pick them up without navigating away and back.
  */
 
+import { getLibraryDocument } from './dom';
+
 type AppPageHandler = (appid: number) => void;
+type NavigateHandler = (appid: number | null) => void;
 
 const handlers: AppPageHandler[] = [];
+const navHandlers: NavigateHandler[] = [];
 let lastPathname = '';
 let currentAppid: number | null = null;
 let started = false;
 
 export function onAppPage(handler: AppPageHandler) {
 	handlers.push(handler);
+}
+
+/** Runs for EVERY route change (appid = the game page opened, or null), synchronously, before the app-page handlers. */
+export function onNavigate(handler: NavigateHandler) {
+	navHandlers.push(handler);
 }
 
 /** The app whose library page is currently showing (null when elsewhere). */
@@ -36,29 +45,84 @@ function appidFromPath(pathname: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
+function handlePath(pathname: string | undefined) {
+	if (!pathname || pathname === lastPathname) return;
+	lastPathname = pathname;
+
+	const appid = appidFromPath(pathname);
+	currentAppid = appid;
+	console.log('[GamePageEnhancer] pathname changed -> ' + pathname + ' (appid=' + appid + ')');
+	for (const handler of navHandlers) {
+		try {
+			handler(appid);
+		} catch (e) {
+			console.error('[GamePageEnhancer] navigate handler threw: ' + String(e));
+		}
+	}
+	if (!appid) return;
+	scheduleAppHandlers(appid);
+}
+
+function runAppHandlers(appid: number) {
+	for (const handler of handlers) {
+		try {
+			handler(appid);
+		} catch (e) {
+			console.error('[GamePageEnhancer] page handler threw: ' + String(e));
+		}
+	}
+}
+
+/**
+ * The router reports a navigation BEFORE React has swapped the page. The app-page handlers inject into the
+ * page's columns, so they must run on the NEW page: anything mounted into the old columns is thrown away
+ * together with them. Wait until the column container is a different node (the page was re-created) or 450 ms
+ * passed (React reused it); then, as a net for slow renders, look once more after 1.6 s and re-run if none
+ * of our sections survived.
+ */
+function scheduleAppHandlers(appid: number) {
+	const doc = getLibraryDocument();
+	const before = doc.querySelector('.ColumnContainer');
+	const started = Date.now();
+	const wait = () => {
+		if (currentAppid !== appid) return; // moved on already
+		const now = doc.querySelector('.ColumnContainer');
+		if ((now && now !== before) || Date.now() - started > 450) {
+			runAppHandlers(appid);
+			setTimeout(() => {
+				if (currentAppid === appid && !doc.querySelector(`.gpe-host[data-appid="${appid}"]`)) runAppHandlers(appid);
+			}, 1600);
+		} else {
+			setTimeout(wait, 40);
+		}
+	};
+	setTimeout(wait, 40);
+}
+
 export function startPageWatcher() {
 	if (started) return;
 	started = true;
 	// @ts-expect-error -- runtime global, not in Millennium's type defs.
 	console.log('[GamePageEnhancer] watcher starting; typeof MainWindowBrowserManager = ' + typeof window.MainWindowBrowserManager);
 
-	setInterval(() => {
+	// The router's own history reports a navigation the moment it happens, before the page renders (so flags /
+	// CSS can be in place for the first painted frame). A cheap 250 ms poll of the same location stays as a
+	// fallback (and re-attaches the listener if Steam ever replaces the history object).
+	let listened: unknown;
+	const tick = () => {
 		// @ts-expect-error -- runtime global, not in Millennium's type defs for this window.
-		const pathname: string | undefined = window.MainWindowBrowserManager?.m_lastLocation?.pathname;
-		if (!pathname || pathname === lastPathname) return;
-		lastPathname = pathname;
-
-		const appid = appidFromPath(pathname);
-		currentAppid = appid;
-		console.log('[GamePageEnhancer] pathname changed -> ' + pathname + ' (appid=' + appid + ')');
-		if (!appid) return;
-
-		for (const handler of handlers) {
+		const manager = window.MainWindowBrowserManager;
+		const history = manager?.m_history;
+		if (history && history !== listened && typeof history.listen === 'function') {
+			listened = history;
 			try {
-				handler(appid);
+				history.listen((location: { pathname?: string }) => handlePath(location?.pathname));
 			} catch (e) {
-				console.error('[GamePageEnhancer] page handler threw: ' + String(e));
+				console.warn('[GamePageEnhancer] could not listen to the router history, polling only: ' + String(e));
 			}
 		}
-	}, 1000);
+		handlePath(manager?.m_lastLocation?.pathname);
+	};
+	tick();
+	setInterval(tick, 250);
 }

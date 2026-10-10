@@ -65,6 +65,7 @@ I would also like to formally thank you for the hard work, and for the general l
 | C3   | Batch actions beyond match/exclude                | You mentioned "other functions"; none chosen yet \| Withheld for later. |
 
 ## D. Housekeeping
+
 | #    | Item                                                         |
 | ---- | ------------------------------------------------------------ |
 | D1   | Commit v0.2.0 (needs your OK; message ends with the Co-Authored-By line) - APPROVED |

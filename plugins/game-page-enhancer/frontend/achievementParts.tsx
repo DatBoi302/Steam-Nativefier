@@ -80,6 +80,8 @@ export function AchIcon({ a, size, bare, className }: { a: Achievement; size?: n
 	// one retry on Steam's other CDN host before giving up
 	const src = alt && raw ? raw.replace('shared.cloudflare.steamstatic.com', 'shared.fastly.steamstatic.com') : raw;
 	const glow = a.earned && isRare(a);
+	// a locked achievement is shown in grey: Steam's own grey art when the schema has it, otherwise our grayscale filter
+	const greyed = !a.earned && !a.icongray;
 	return (
 		<div className={`${nc('icon', 'AchievementIconWrapper')} ${bare ? '' : nat('Icon', 'RightAchievementSection')} ${className ?? ''}`} style={box}>
 			{glow && (
@@ -97,7 +99,7 @@ export function AchIcon({ a, size, bare, className }: { a: Achievement; size?: n
 				<img
 					alt=""
 					src={src}
-					className={`${nc('icon', 'Icon')} ${glow ? nc('icon', 'IconGlow') : ''}`}
+					className={`${nc('icon', 'Icon')} ${glow ? nc('icon', 'IconGlow') : ''} ${greyed ? 'gpe-greyed' : ''}`}
 					onError={() => (alt || !raw?.includes('shared.cloudflare') ? setFailed(true) : setAlt(true))}
 				/>
 			)}

@@ -1,5 +1,5 @@
 import { ensureStyles, getLibraryDocument } from './dom';
-import { applyMenuLook, nc } from './nativeClasses';
+import { nc } from './nativeClasses';
 
 /**
  * Tooltips in Steam's style for everything this plugin injects (link buttons,
@@ -22,6 +22,7 @@ const SCOPES = [
 	'[data-gpe-match]',
 	'[data-gpe-info]',
 	'[data-clb-links]',
+	'.PlayButtonContainer[data-gpe-missing="1"]',
 ].join(',');
 
 const DELAY_MS = 380;
@@ -41,12 +42,11 @@ function show(el: Element, text: string) {
 	const doc = el.ownerDocument;
 	if (!tip || !tip.isConnected) {
 		tip = doc.createElement('div');
-		tip.className = `${nc('menu', 'contextMenuContents')} gpe-tip`;
+		tip.className = `${nc('tip', 'TextToolTip')} gpe-tip`;
 		doc.body.appendChild(tip);
 	}
 	tip.textContent = text;
 	tip.style.display = 'block';
-	applyMenuLook(tip);
 	tip.style.left = '0px';
 	tip.style.top = '0px';
 	tip.style.visibility = 'hidden';

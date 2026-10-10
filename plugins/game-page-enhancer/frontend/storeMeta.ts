@@ -12,16 +12,28 @@ import { getStoreMetaEnabled } from './prefs';
  * ids (Steam's key-less `IStoreBrowseService/GetItems`, in batches, cached for
  * 30 days in localStorage) and writes them with the overview's own
  * `SetStoreTags` / `SetStoreCategories`, so the game takes part in every native
- * filter. Re-applied whenever Steam reports overview changes (it may reset
+ * filter. A game's top-20 tag list often lacks its genres (RetroSpace is "Indie" on its store page, but
+ * tag 492 isn't among its 20 tags), so each game's store genres (`appdetails?filters=genres`, one request
+ * per game, paced) are mapped to their tag ids and added -- the "Indie" / "Action" ... filters then match
+ * what the store page says. Re-applied whenever Steam reports overview changes (it may reset
  * them), a match changes, or the setting is switched on. Nothing is stored for
  * games without a match. Switching the setting off puts the empty sets back.
  */
 
-type Meta = { t: number; tags: number[]; cats: number[] };
+type Meta = { t: number; tags: number[]; cats: number[]; /** 1 = the store genres were merged into `tags` */ g?: number };
 
 const CACHE_KEY = 'gpe-store-meta-v1';
 const TTL = 30 * 24 * 3600 * 1000;
 const BATCH = 20;
+const GENRE_PAUSE = 1300; // appdetails allows ~200 requests per 5 minutes
+
+/** Store genre -> the tag id Steam's library filters know it by (names are the same on both sides). */
+const GENRE_TAGS: Record<string, number> = {
+	action: 19, adventure: 21, indie: 492, rpg: 122, simulation: 599, strategy: 9, casual: 597, racing: 699, sports: 701,
+	'massively multiplayer': 128, 'free to play': 113, 'early access': 493, utilities: 87, 'animation & modeling': 872,
+	'video production': 784, education: 1036, 'photo editing': 809, 'software training': 1445, 'audio production': 1027,
+	'design & illustration': 84, 'game development': 13906, violent: 4667, gore: 4345, nudity: 6650, 'sexual content': 12095,
+};
 
 let meta: Record<string, Meta> = {};
 let loaded = false;
@@ -97,6 +109,25 @@ async function fetchBatch(ids: number[]) {
 	}
 }
 
+/** Adds a game's store genres to its tag list. Returns false when Steam asked us to slow down. */
+async function mergeGenres(appid: number): Promise<boolean> {
+	const m = meta[String(appid)];
+	if (!m) return true;
+	const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&filters=genres&l=english`);
+	if (res.status === 429 || res.status === 403) return false;
+	if (!res.ok) throw new Error('HTTP ' + res.status);
+	const json = await res.json();
+	const genres: Array<{ description?: string }> = json?.[String(appid)]?.data?.genres ?? [];
+	const tags = new Set(m.tags);
+	for (const g of genres) {
+		const id = GENRE_TAGS[String(g.description ?? '').toLowerCase()];
+		if (id) tags.add(id);
+	}
+	m.tags = Array.from(tags);
+	m.g = 1; // also when the store has nothing (delisted / region-locked): don't ask again for 30 days
+	return true;
+}
+
 /** Fetches what the cache lacks (or has stale), a few Steam apps per request with a pause between, then applies. */
 export function syncStoreMeta(): Promise<void> {
 	load();
@@ -119,6 +150,29 @@ export function syncStoreMeta(): Promise<void> {
 			save();
 			apply();
 			await new Promise((r) => setTimeout(r, 600));
+		}
+		// genres, one game at a time (cached for good once merged)
+		const needGenres = Array.from(new Set(getAllMatches().map(([, steam]) => steam))).filter((id) => meta[String(id)] && !meta[String(id)].g);
+		let done = 0;
+		for (const id of needGenres) {
+			try {
+				if (!(await mergeGenres(id))) {
+					schedule(5 * 60_000); // rate-limited: try again later
+					break;
+				}
+			} catch (e) {
+				console.warn('[GamePageEnhancer] store genre lookup failed: ' + String(e));
+				break;
+			}
+			if (++done % 6 === 0) {
+				save();
+				apply();
+			}
+			await new Promise((r) => setTimeout(r, GENRE_PAUSE));
+		}
+		if (done) {
+			save();
+			apply();
 		}
 	})().finally(() => {
 		running = undefined;
