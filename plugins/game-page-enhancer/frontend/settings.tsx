@@ -4,6 +4,7 @@ import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
+import { loadCustomSound, playCustomSound, resetCustomSound } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -14,6 +15,10 @@ import {
 	getAchievementsEnabled,
 	getAchNotifyEnabled,
 	getAchNotifySound,
+	getAchSoundFile,
+	getAchSoundVolume,
+	setAchSoundFile,
+	setAchSoundVolume,
 	setAchNotifyEnabled,
 	setAchNotifySound,
 	getDimMissing,
@@ -830,6 +835,17 @@ const GeneralTab = () => {
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
 	const [achSound, setAchSound] = useState(getAchNotifySound());
+	const [soundFile, setSoundFile] = useState(getAchSoundFile());
+	const [soundVol, setSoundVol] = useState(getAchSoundVolume());
+	const [soundMsg, setSoundMsg] = useState('');
+	const applySoundFile = async (path: string) => {
+		setAchSoundFile(path);
+		resetCustomSound();
+		if (!path.trim()) return setSoundMsg('');
+		setSoundMsg('Loading…');
+		const r = await loadCustomSound();
+		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
+	};
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
@@ -1023,6 +1039,40 @@ const GeneralTab = () => {
 					onChange={(v) => {
 						setAchNotifySound(v);
 						setAchSound(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Custom Sound" description={soundMsg || 'A sound file (mp3, wav, ogg; up to 1.5 MB) played instead of Steam’s. Leave empty for Steam’s sound.'}>
+				<div style={{ width: 260 }}>
+					<TextInput
+						value={soundFile}
+						placeholder="Sound File Path"
+						disabled={!achNotify || !achSound}
+						onChange={(e) => setSoundFile(e.target.value)}
+						onBlur={() => void applySoundFile(soundFile)}
+						onKeyDown={(e) => e.key === 'Enter' && void applySoundFile(soundFile)}
+						onClear={() => {
+							setSoundFile('');
+							void applySoundFile('');
+						}}
+					/>
+				</div>
+				<Btn disabled={!soundFile.trim()} onClick={() => void playCustomSound()}>
+					Play
+				</Btn>
+			</SettingRow>
+			<SettingRow label="Sound Volume" description="Volume of the custom sound.">
+				<Slider
+					value={soundVol}
+					min={0}
+					max={100}
+					step={5}
+					disabled={!achNotify || !achSound || !soundFile.trim()}
+					label="Sound volume"
+					format={(v) => `${v}%`}
+					onChange={(v) => {
+						setAchSoundVolume(v);
+						setSoundVol(v);
 					}}
 				/>
 			</SettingRow>

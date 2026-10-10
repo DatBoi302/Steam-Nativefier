@@ -117,22 +117,22 @@ I am seeing this output in the Dev Console a lot. Below is just a very tiny samp
 
 ## Claude status after round 7 (2026-10-10)
 
-| Item | Status |
-|---|---|
-| B1 scan mechanics | Unchanged and fine (sliced 8/call, start-up + manual + per visit). Memory of the backend fixed (see New Issues → Performance) |
-| B2 filters | Cause: RetroSpace's store *tag list* really lacks "Indie" (its store genres have it). Now each matched game's store genres are added as tags (all 99 done): RetroSpace has Indie. Please recheck the filter menu |
-| B3 Play button | Red not-allowed "not installed" button, no hover, tooltip; streaming dropdown hidden for those. **The dropdown you saw:** I could not find it on 32 sampled shortcut pages — Steam shows it when the same shortcut exists on another logged-in PC (remote-play selector). Which games, and was another PC online? |
-| B4 Global locked colour | Locked = grey (Steam's grey icon, or grayscale fallback) |
-| B5 tooltips | Native `TextToolTip` look; removed Clear / Unmatch / long hints |
-| B6 "are screenshots helpful?" | Yes — hugely; annotated ones best. I can now also take my own (CDP screenshots), so a *short note on what is wrong* beats extra screenshots |
-| C1 notifications | Built (v1): Settings → General → Achievement Notifications (+ Test, sound). Roadmap + injection options + licences: `Docs/Achievements-Roadmap.md` |
-| C2 tags | Done above |
-| Hidden on Global | Native "?" tile + text; unlocked hidden shown in full |
-| Performance | Lua heap 1-3 MB garbage → ~250 KB after each call; idle JS ~90 % idle |
-| Page visual anomalies / load | Flash of native notice and header jump gone (flags from router callback), fade-ins, news cached |
-| News | Foreign-script posts filtered |
-| Link/News menus | In-window menu at the cursor, instant |
-| Logo | Keeps its size (switch to scale it) |
-| General polish | Slider, tinted bulk buttons, sticky bar, Shift+click range, progress, accent titles, short descriptions |
-| Save location | "Folder or File Path" / "Save Location", saves as blocks when several |
-| Patcher log | Not ours: Millennium core's asset patcher (see chat) |
+| Item | Status | Confirmed |
+|---|---|---|
+| B1 scan mechanics | Unchanged and fine (sliced 8/call, start-up + manual + per visit). Memory of the backend fixed (see New Issues → Performance) |  |
+| B2 filters | Cause: RetroSpace's store *tag list* really lacks "Indie" (its store genres have it). Now each matched game's store genres are added as tags (all 99 done): RetroSpace has Indie. Please recheck the filter menu | Done |
+| B3 Play button | Red not-allowed "not installed" button, no hover, tooltip; streaming dropdown hidden for those. **The dropdown you saw:** I could not find it on 32 sampled shortcut pages — Steam shows it when the same shortcut exists on another logged-in PC (remote-play selector). Which games, and was another PC online? | Animation |
+| B4 Global locked colour | Locked = grey (Steam's grey icon, or grayscale fallback) |  |
+| B5 tooltips | Native `TextToolTip` look; removed Clear / Unmatch / long hints |  |
+| B6 "are screenshots helpful?" | Yes — hugely; annotated ones best. I can now also take my own (CDP screenshots), so a *short note on what is wrong* beats extra screenshots |  |
+| C1 notifications | Built (v1): Settings → General → Achievement Notifications (+ Test, sound). Roadmap + injection options + licences: `Docs/Achievements-Roadmap.md` |  |
+| C2 tags | Done above |  |
+| Hidden on Global | Native "?" tile + text; unlocked hidden shown in full |  |
+| Performance | Lua heap 1-3 MB garbage → ~250 KB after each call; idle JS ~90 % idle |  |
+| Page visual anomalies / load | Flash of native notice and header jump gone (flags from router callback), fade-ins, news cached |  |
+| News | Foreign-script posts filtered |  |
+| Link/News menus | In-window menu at the cursor, instant |  |
+| Logo | Keeps its size (switch to scale it) |  |
+| General polish | Slider, tinted bulk buttons, sticky bar, Shift+click range, progress, accent titles, short descriptions |  |
+| Save location | "Folder or File Path" / "Save Location", saves as blocks when several |  |
+| Patcher log | Not ours: Millennium core's asset patcher (see chat) |  |

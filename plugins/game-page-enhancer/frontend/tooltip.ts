@@ -43,6 +43,16 @@ function show(el: Element, text: string) {
 	if (!tip || !tip.isConnected) {
 		tip = doc.createElement('div');
 		tip.className = `${nc('tip', 'TextToolTip')} gpe-tip`;
+		// skins give the tooltip class `position:absolute` + `transition: all .25s`: it then flew in from (0,0) and
+		// landed offset by the page scroll. Inline !important beats any skin rule.
+		for (const [k, v] of [
+			['position', 'fixed'],
+			['transition', 'none'],
+			['margin', '0'],
+			['transform', 'none'],
+			['white-space', 'normal'],
+			['width', 'max-content'],
+		]) tip.style.setProperty(k, v, 'important');
 		doc.body.appendChild(tip);
 	}
 	tip.textContent = text;

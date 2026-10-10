@@ -3,6 +3,7 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, type Achievement } from './matchStore';
+import { playCustomSound, usesCustomSound } from './notifySound';
 import { getAchNotifyEnabled, getAchNotifySound } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
@@ -31,6 +32,12 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
 const getToaster = (): Toaster | undefined => (globalThis as any).__TOASTER_INSTANCE;
 
+const TEST_ICON =
+	'data:image/svg+xml;utf8,' +
+	encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#c47f17"/></linearGradient></defs><rect width="64" height="64" fill="#2b2f38"/><rect x="3" y="3" width="58" height="58" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M20 14h24v12a12 12 0 0 1-24 0z" fill="url(#g)"/><path d="M20 18h-6v4a8 8 0 0 0 8 8M44 18h6v4a8 8 0 0 1-8 8" fill="none" stroke="url(#g)" stroke-width="3"/><rect x="29" y="38" width="6" height="8" fill="url(#g)"/><rect x="22" y="46" width="20" height="5" rx="1" fill="url(#g)"/></svg>',
+	);
+
 function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined) {
 	const toaster = getToaster();
 	if (!toaster) {
@@ -41,11 +48,12 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 		title,
 		body,
 		subtext,
-		logo: iconUrl ? createElement('img', { src: iconUrl, alt: '', style: { width: 64, height: 64, borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
+		logo: iconUrl ? createElement('img', { src: iconUrl, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
 		duration: 7000,
-		playSound: getAchNotifySound(),
+		playSound: getAchNotifySound() && !usesCustomSound(),
 		showNewIndicator: false,
 	});
+	void playCustomSound();
 }
 
 function toastFor(a: Achievement) {
@@ -56,7 +64,7 @@ function toastFor(a: Achievement) {
 
 /** A sample toast for the settings page's "Test" button. */
 export function showTestAchievementToast() {
-	show('Achievement Unlocked', 'Scrap Lord', 'Rare · 3.2% of players', undefined);
+	show('Achievement Unlocked', 'Scrap Lord', 'Rare · 3.2% of players', TEST_ICON);
 }
 
 async function announce(shortcut: number, resolved: number, fresh: Array<{ id: string; time?: number }>) {
@@ -142,3 +150,4 @@ export function startAchievementNotifications() {
 
 // debugging aid (CDP): `__gpeAchWatch(shortcutAppid)` starts watching as if that game had just started (no need to launch it)
 (globalThis as any).__gpeAchWatch = (shortcut: number) => onLifetime({ unAppID: shortcut, bRunning: true });
+(globalThis as any).__gpeAchTest = showTestAchievementToast;

@@ -837,6 +837,59 @@ function check_shortcut_install(steamid3, shortcut_appid)
 	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
 end
 
+--- Reads a short audio file (mp3 / wav / ogg / m4a / flac, up to 1.5 MB) for the achievement toast's custom sound
+--- and returns it base64-encoded so the frontend can play it from a data URL. Read-only.
+---@ffi
+---@param path string
+---@return string json { ok: boolean, mime?: string, b64?: string, size?: number, error?: string }
+function read_sound_file(path)
+	path = tostring(path or ""):gsub('^%s*"?', ""):gsub('"?%s*$', "")
+	local ext = path:match("%.(%w+)$")
+	local mimes = { mp3 = "audio/mpeg", wav = "audio/wav", ogg = "audio/ogg", oga = "audio/ogg", m4a = "audio/mp4", flac = "audio/flac", aac = "audio/aac" }
+	local mime = ext and mimes[ext:lower()]
+	if not mime then
+		return json.encode({ ok = false, error = "Use an mp3, wav, ogg, m4a or flac file." })
+	end
+	local f = io.open(path, "rb")
+	if not f then
+		return json.encode({ ok = false, error = "File not found." })
+	end
+	local size = f:seek("end")
+	if not size or size > 1572864 then
+		f:close()
+		return json.encode({ ok = false, error = "Too large (limit 1.5 MB)." })
+	end
+	f:seek("set", 0)
+	local data = f:read("*a")
+	f:close()
+	local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local chars = {}
+	for i = 1, 64 do
+		chars[i - 1] = alphabet:sub(i, i)
+	end
+	local out, n = {}, 0
+	local len = #data
+	for i = 1, len - 2, 3 do
+		local a, b, c = data:byte(i, i + 2)
+		local v = a * 65536 + b * 256 + c
+		n = n + 1
+		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. chars[math.floor(v / 64) % 64] .. chars[v % 64]
+	end
+	local rest = len % 3
+	if rest == 1 then
+		local a = data:byte(len)
+		local v = a * 65536
+		n = n + 1
+		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. "=="
+	elseif rest == 2 then
+		local a, b = data:byte(len - 1, len)
+		local v = a * 65536 + b * 256
+		n = n + 1
+		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. chars[math.floor(v / 64) % 64] .. "="
+	end
+	return json.encode({ ok = true, mime = mime, b64 = table.concat(out), size = size })
+end
+
 logger:info("Registered RPC Functions")
 
 -- --------------------------------------------------------------------------

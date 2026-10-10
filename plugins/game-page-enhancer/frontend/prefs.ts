@@ -61,6 +61,19 @@ export const setAchNotifyEnabled = (on: boolean) => write(KEY_ACH_NOTIFY, String
 export const getAchNotifySound = () => read(KEY_ACH_SOUND) !== 'false';
 export const setAchNotifySound = (on: boolean) => write(KEY_ACH_SOUND, String(on));
 
+const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
+const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
+
+/** Path of a user-chosen sound file played instead of Steam's notification sound ('' = Steam's). */
+export const getAchSoundFile = () => read(KEY_ACH_SOUND_FILE) ?? '';
+export const setAchSoundFile = (path: string) => write(KEY_ACH_SOUND_FILE, path.trim());
+/** Volume of that custom sound, 0-100 (default 70). */
+export const getAchSoundVolume = () => {
+	const n = Number(read(KEY_ACH_SOUND_VOL));
+	return Number.isFinite(n) && read(KEY_ACH_SOUND_VOL) !== null ? Math.max(0, Math.min(100, n)) : 70;
+};
+export const setAchSoundVolume = (v: number) => write(KEY_ACH_SOUND_VOL, String(Math.round(v)));
+
 const KEY_STORE_META = 'gpe-store-meta-on';
 
 /** Give matched non-Steam games the Steam tags / feature categories of their match, so Steam's own library filters include them. On by default. */
