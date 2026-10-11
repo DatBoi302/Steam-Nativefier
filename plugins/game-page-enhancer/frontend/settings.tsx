@@ -591,6 +591,43 @@ const LinkButtonsTab = () => {
 		refreshPresetCache().then(() => setPresets(getPresetCache().slice()));
 	}, []);
 
+	// drag to re-order: pointer events on the grip; the list re-orders live while dragging and is saved on release
+	const rowRefs = useRef(new Map<string, HTMLDivElement>());
+	const [dragging, setDragging] = useState<string | null>(null);
+	const order = useRef<Preset[]>([]);
+	order.current = presets;
+	const startDrag = (name: string) => (e: React.PointerEvent) => {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		const handle = e.currentTarget as HTMLElement;
+		const doc = handle.ownerDocument; // listen on the document: re-ordering moves the row's DOM node, which would drop a pointer capture
+		setDragging(name);
+		const move = (ev: PointerEvent) => {
+			const list = order.current;
+			const from = list.findIndex((p) => p.name === name);
+			let to = from;
+			for (let i = 0; i < list.length; i++) {
+				const r = rowRefs.current.get(list[i].name)?.getBoundingClientRect();
+				if (r && ev.clientY >= r.top && ev.clientY < r.bottom) to = i;
+			}
+			if (to === from) return;
+			const next = list.slice();
+			next.splice(to, 0, next.splice(from, 1)[0]);
+			order.current = next;
+			setPresets(next);
+		};
+		const end = () => {
+			doc.removeEventListener('pointermove', move);
+			doc.removeEventListener('pointerup', end);
+			doc.removeEventListener('pointercancel', end);
+			setDragging(null);
+			backend.reorder_presets(JSON.stringify(order.current.map((p) => p.name))).then(reload);
+		};
+		doc.addEventListener('pointermove', move);
+		doc.addEventListener('pointerup', end);
+		doc.addEventListener('pointercancel', end);
+	};
+
 	const add = () => {
 		const name = newName.trim();
 		const template = newTemplate.trim();
@@ -650,7 +687,23 @@ const LinkButtonsTab = () => {
 				</div>
 			</SettingRow>
 			{presets.map((p) => (
-				<div key={p.name} style={rowStyle}>
+				<div
+					key={p.name}
+					ref={(el) => {
+						if (el) rowRefs.current.set(p.name, el);
+						else rowRefs.current.delete(p.name);
+					}}
+					style={{ ...rowStyle, background: dragging === p.name ? 'rgba(255,255,255,0.08)' : undefined }}
+				>
+					<span
+						role="button"
+						aria-label={`Drag to move ${p.name}`}
+						title="Drag to re-order"
+						onPointerDown={startDrag(p.name)}
+						style={{ cursor: dragging ? 'grabbing' : 'grab', opacity: 0.55, padding: '0 4px', userSelect: 'none', touchAction: 'none', letterSpacing: -2, fontSize: 16, lineHeight: 1 }}
+					>
+						⋮⋮
+					</span>
 					<div style={{ flex: 1, minWidth: 0 }}>
 						<div style={{ fontWeight: 600 }}>
 							{p.name} {p.default && <Badge kind="info">built-in</Badge>}

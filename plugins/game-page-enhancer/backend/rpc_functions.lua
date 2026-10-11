@@ -479,6 +479,34 @@ function save_preset(name, url_template, enabled_by_default)
 	return presets_store:set("presets", presets)
 end
 
+--- Sets the order of the link buttons (settings: drag to re-order). Presets not named keep their relative order at the end.
+---@ffi
+---@param names_json string json array of preset names, first = shown first
+---@return boolean ok
+function reorder_presets(names_json)
+	local ok, names = pcall(json.decode, names_json or "[]")
+	if not ok or type(names) ~= "table" then
+		return false
+	end
+	local presets = presets_store:get("presets", {})
+	local by_name, out = {}, {}
+	for _, p in ipairs(presets) do
+		by_name[p.name] = p
+	end
+	for _, n in ipairs(names) do
+		if by_name[n] then
+			table.insert(out, by_name[n])
+			by_name[n] = nil
+		end
+	end
+	for _, p in ipairs(presets) do
+		if by_name[p.name] then
+			table.insert(out, p)
+		end
+	end
+	return presets_store:set("presets", out)
+end
+
 ---@ffi
 ---@param name string
 ---@return boolean ok
