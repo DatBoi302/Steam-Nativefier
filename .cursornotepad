@@ -9,3 +9,4 @@
 - Lua backend: `local fs = require('fs')` (not a global); an uncaught error in an RPC (e.g. nil fs) crashed the host (0xC0000409): require + pcall.
 - steam://url routes = Steam's own (GameHub, GameHubDiscussions, GameHubGuides...); CommunityFilePage is a screenshot page.
 - Steam game menus are in-window (.LibraryContextMenu); library pages have two play bars (sticky copy first) and plugins shift the gear: read coordinates right before a trusted click.
+2026-10-11: new session? read Docs/Handoff.md; ~/.claude/skills/skill-creator is a symlink to ~/.agents/skills, so sync the millennium-plugin-dev copy in BOTH before packaging (quick_validate reads the .agents copy).

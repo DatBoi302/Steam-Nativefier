@@ -49,25 +49,25 @@ These are the issues I discussed wanting to put more focus towards. We can start
 
 ### Global Achievements Page - Hidden Achievement Container Example (Native Steam)
 
-<img src="D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009130329450.png" alt="image-20261009130329450"  />
+<img src="D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009130329450.png" alt="image-20261009130329450"  />
 
 ### Global Achievements Page - Locked vs. Unlocked Achievement Container Example (Native Steam)
 
-![image-20261009203939371](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009203939371.png)
+![image-20261009203939371](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009203939371.png)
 
 ### Global Achievements Page - Locked vs. Unlocked Achievement Container Example (Non-native Steam | Plugin)
 
-![image-20261009204128788](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009204128788.png)
+![image-20261009204128788](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009204128788.png)
 
 (Note: The ones I have unlocked feature the checkmark. All others should be greyed out. **HOWEVER** the progress bars accenting color strip can stay.)
 
 ### Hover Tooltip (Native Steam)
 
-![image-20261009205447730](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009205447730.png)
+![image-20261009205447730](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009205447730.png)
 
 ### Hover Tooltip (Non-native Steam | Plugin)
 
-![image-20261009205354056](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009205354056.png)
+![image-20261009205354056](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009205354056.png)
 
 **Tooltip Visual Assessment:**  (bear in mind the term native is relative, as I am still using the *Minimal Dark* Steam Millennium skin, just as I have been from the start)
 Native Steams tooltip appears to be shorter, which I do like, it feels tighter and less obtrusive. Native Steam, and I believe this is for almost all if not all, using the accent color for the tooltips text color. The background also appears as Acrylic-esque which is major design staple from the *Minimal Dark* skin, basically same as many other items featured by that skin. Essentially **I think you should focus on properly inheriting the styling from Native Steam Tooltips**, and just as with everything else we’ve done that for, it’ll come out damn near perfect.

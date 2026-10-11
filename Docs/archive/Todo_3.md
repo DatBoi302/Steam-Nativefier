@@ -60,9 +60,9 @@
     -   The final resting spot of the tooltip once it completes its “fly down”is not correct either, landing near the mouse, but not where it should be naturally. I will post two screenshots below showing the difference in positioning.
 
 A Native Steam real Tooltip:
-![image-20261010191356248](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010191356248.png)
+![image-20261010191356248](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010191356248.png)
 Our Mock Steam Tooltip:
-![image-20261010191447646](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010191447646.png)
+![image-20261010191447646](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010191447646.png)
 
 ### C1 notifications
 
@@ -74,7 +74,7 @@ Our Mock Steam Tooltip:
 
 Achievement Screenshot; Improperly fitted achievement artwork (Ignore the buttons at the bottom, that is from my image viewer):
 
-![image-20261010192048608](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010192048608.png)
+![image-20261010192048608](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010192048608.png)
 
 ---
 

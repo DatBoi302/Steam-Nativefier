@@ -533,4 +533,3 @@ export function startLibraryListFeature() {
 
 // debugging aid (CDP): `__gpeCaptureIcons()` scrolls the list once and remembers every installed shortcut icon
 (globalThis as any).__gpeCaptureIcons = () => captureIconsNow();
-(globalThis as any).__gpeIconCache = icons;

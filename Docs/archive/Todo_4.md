@@ -69,9 +69,9 @@ We have already damn near created a 1:1 Steam Achievement system, along with an 
 -   This section is stuff I would certainly like to build in:
     -   Game Icon saving. Currently, if you remove a Non-Steam game, its icon disappears in the games list on the left-side sidebar. This is obviously due to the .exe not being there, and thus steam can’t find the icon to use for the game. Also, SteamGrid Booping the icon usually does not work, and instead it needs to be manually downloaded and then replaced in the games properties, doable but time consuming.
     -   I was hoping we can somehow cache the icons, or properly download them, while also efficiently storing them so that all games, regardless of Native or Non-Steam, have their icons appear in the left-side games list. Here is a screenshot of the game list, you can see how the uninstalled Non-Steam games (faded grey names) do not have their icons anymore:
-        ![image-20261010210824450](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010210824450.png)
+        ![image-20261010210824450](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010210824450.png)
     -   Be careful when looking into anything game artwork related. I have custom artwork set for all Non-Steam games (library gird, hero, header, and logo), and some Native games as well. Not their icons though. I am attempting to replace all Steam Library grid artwork with these worn VHS tape stylized designs of the games cover, and it has taken a long time to do. I do not want them being reset. I will show you an example, for no reason other than it looks really cool and I know you appreciate design:
-        ![image-20261010210620876](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010210620876.png)
+        ![image-20261010210620876](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010210620876.png)
 
 -   This section is more so something we should consider, without directly committing too just yet. However, given the scope of our plugin, and just how damn near comprehensive it is becoming, there are certain items I am debating on introducing, at the cost of “stepping on others toes”. Here are some:
     -   One of which items is the “Non-Steam Playtimes”(at-least I think that is the name). That is the plugin I use that shows the games playtime near the play button, just like a Native Steam game has. I am begging to consider whether we should integrate our own version or just leave well enough alone. We could discuss this more in the future.
@@ -80,7 +80,7 @@ We have already damn near created a 1:1 Steam Achievement system, along with an 
 ### Native vs. Non-Steam Comparison
 
 Below is a direct screenshot comparing the game page for *Helldivers 2* (Native) & *RetroSpace* (Non-Steam). I could not at the time think of much annotation to give, I figured viewing it could still be helpful to you:
-![image-20261010211722178](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261010211722178.png)
+![image-20261010211722178](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261010211722178.png)
 
 ## Additional Settings + Organization
 

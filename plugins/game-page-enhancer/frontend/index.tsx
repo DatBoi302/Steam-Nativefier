@@ -28,14 +28,9 @@ const PluginIcon = () => (
 );
 
 /**
- * This plugin = three features on a game's library page:
- *   - native-style Store/Community/Discussions/Guides row + News & Updates
- *     section for non-Steam games (libraryLinks.tsx, newsPanel.tsx)
- *   - Custom Link Buttons row on every game (linkButtons.tsx; absorbed
- *     2026-09-24 from the formerly separate `dev.hudock.notesenhancer`)
- *   - clickable hyperlinks in the Notes preview (notePreview.tsx, wired in
- *     through the chunk patch in backend/main.lua)
- * One shared route watcher (pageWatcher.ts) drives all of them.
+ * What this plugin does and where each piece lives: see README.md (module map). One shared route watcher
+ * (pageWatcher.ts) drives the per-page features; the Notes hyperlink preview is wired in through the chunk patch in
+ * backend/main.lua.
  */
 async function initializePlugin() {
 	console.log('[GamePageEnhancer] frontend initialized');

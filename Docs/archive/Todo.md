@@ -38,10 +38,10 @@ I would also like to formally thank you for the hard work, and for the general l
 
     -   The size of the achievement containers along with the user & friends pfp/avatar needs adjustments. Currently they are way larger than they should be. Comparisons to follow...
         Native Steam:
-        ![image-20261009085618322](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009085618322.png)
+        ![image-20261009085618322](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009085618322.png)
 
         Non-Steam Game:
-        ![image-20261009085547132](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009085547132.png)
+        ![image-20261009085547132](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009085547132.png)
 
     -   One detail that size apparent, other than size, is the spacing. Native Steam seems to offer no spacing in-between the containers. Matching this identically is not necessary. If it can be easily done, great, if not then do not worry about it.
 
@@ -75,12 +75,12 @@ I would also like to formally thank you for the hard work, and for the general l
 
 -   Hidden Achievements should not be shown in the Game Page UI element, there only effect should be show in the `+<#>` detailing how many more achievements are left to unlock
     -   Below is an example of how a game handles this when there are only 3 achievements left to unlock, + 6 more hidden achievements left to unlock:
-        ![image-20261009080720804](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009080720804.png)
+        ![image-20261009080720804](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009080720804.png)
 
 -   Increase the size of the Header margin/area (where the Logo and Background Artwork sit) to match that of a Native Steam Games Header area.
     -   Add a setting to the main Millennium plugin settings page that introduces options for: (Enabling/Disabling this feature), (2) Custom value slider, I guess in theory negative (size decrease) is possible... however, the max Header size increase should max out at Steams Native Header max, so that they are equal equivalents to each other.
     -   Here are some rough measurements I took with PowerToys Measurer, note that this app is often not pixel perfect, therefore your own research on measurements is required for accuracy.
-        ![image-20261009101005138](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009101005138.png)
+        ![image-20261009101005138](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009101005138.png)
 
 -   IDK how to explain this, why, what, or when... but for some reason, every once and a while, the `About this Game` section displays the currency as YEN, lmao. Most of the time it correctly displays as USD, but this should be ALL the time.
     -   As a matter of fact, I do not think Native Games even display price...
@@ -92,19 +92,19 @@ I would also like to formally thank you for the hard work, and for the general l
 
 **Native Steam My Achievements Page (popup)**
 
-![image-20261009083339852](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009083339852.png)
+![image-20261009083339852](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009083339852.png)
 
 **Non-Native Steam My Achievements Page (plugin popup, current)**
 
-![image-20261009083348299](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009083348299.png)
+![image-20261009083348299](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009083348299.png)
 
 **Native Steam Global Achievements Page (popup)**
 
-![image-20261009084423490](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009084423490.png)
+![image-20261009084423490](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009084423490.png)
 
 **Non-Native Steam Global Achievements Page (plugin popup, current)**
 
-![image-20261009084407835](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Docs\Images\image-20261009084407835.png)
+![image-20261009084407835](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\archive\Images\image-20261009084407835.png)
 
 ## Claude status after round 6 (2026-10-09)
 

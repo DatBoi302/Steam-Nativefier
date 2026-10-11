@@ -1,70 +1,29 @@
 [Achievements]
-Are goal here now is to refine the UI and features to be as close to a 1:1 design with Steam Native UI.
+- Achievement Images suffer from the same caveat as the original notification toast, ie: the do not display instantaneously the first time. During my play session, I managed to get 3 achievements. The first ones image appeared after some time, while the other 2 appeared instantly with the toast appearing. I assume this is completely related to the original toast delay. If there is a way to prevent this delay entirely, great, if not that is fine. However, I do worry - is the delay per play session? Or only ever on THAT games very first achievement. It being only once per title is much more bearable than per play session.
+- When getting an Achievement, BOTH the default Steam chime plays and the custom sound, both overtop of each other. Very unfortunate.
+- FYI: The longer this issue persists, the harder it will become for me to test it in a 'live' environment, as achievements are finite.
 
-Note: I annotated the included screenshots that are being sent alongside this message. There is a chance some of items are already done, while others need refinement, etc. | Please advise me how helpful this is, or if something like dropping the screenshots in the project folder would be better, or some other alternative if it would be MORE helpful to you.
-
-- This applies to both menus: Add the rare achievement effect to those unlocked achievements. This effect includes some sort of glow around the icon (see screenshot) and is present on both menus.
-- Continuing from above, on the game page container of achievements (in the hover over modal), rare ones have their percent of players who've unlocked flavor text styled in a gold shade, color possibly theme dependent. This text does not seem to appear gold on the Popup menu for achievements.
-- CogWheel Menu: In the Achievements section, add a column switcher button. Hopefully through a stylish two sided button, with the selected choice being highlighted or any other way of visually representing selection.
-Ex.
-ACHIEVEMENTS
----------------------
-Display Column [Left|Right]
-
-[Achievements Game Page]
-- (Done) Top Row Progress Bar with achievement unlock count and percentage
-- (Done) 2nd Row showing most recent achievement unlocked, with its details
-- (Done) Third Row showing all other unlocked achievements.
- - Third Row Additions/Improvements: (1) The hover over tooltip/modal should be replaced with a modal design more closely resembling Native Steam Games, and as always inheriting the current user set theme. (2) Rare Achievements should have their 'percent of players have this achievement' colored in gold along with a gold outlining effect/glow around the Achievement icon.
-
-[Achievements Popup Menu]
-- More accurately match the native Steam styling, including but not limited too, shadowing on the menu, darker menu background versus achievement container, etc. (View Screenshots to see how it looks natively) - Remember User Selected Millennium theme inheritance.
-- Locked Achievements (not unlocked) should be separated in the Achievement list by a Section Title "Locked Achievements" and their list should be below the unlocked achievements (this list does not natively have a title, only Locked Achievements does).
-- Global Achievements view: Currently looks no different in the plugin. This needs to be changed to more accurately resemble how it looks in Steam.
- - The Achievement containers have their background become a sort-of progress bar based on the global percentage of players who have unlocked said achievement.
- - Right side of the achievement container now shows a percentage value number.
- - Checkmarks to the left of the achievement icon, inside the container, denoting if you have unlocked that achievement. If not, space is blank. (See screenshot).
-- Achievement Comparison (IF POSSIBLE): Unsure if this will be possible, but the inclusion of a drop down menu, allowing you to select friends who own the game, and compare achievements with them, just like in Native Steam.
- - Achievement container become slightly taller to allot for increased information in each container (see screenshot).
- - Shows the users Avatar icon ontop, right aligned, with friends on bottom.
- Compares unlocked date, and for achievements with progress bars, shows individual progress bar for each user, unless completed, then shows unlock date.
-- `My Achievements` tab to `Global Achievements` should do a smooth left to right, right to left (dependent on which tab you're moving too) when switching tabs. The menu items below the page tabs are what should be transitioning/sliding.
- - Not native to Steam, but a jelly style squish expand highlight transition would be a nice touch to the button for switching achievement tabs.
-- `Save Location`: Move this button to the left side as to not effect the Native styling approach we are going for.
-
-[Hidden Achievements]
-- These are not correctly handled. Native Steam handles these by placing a  section at the bottom of the popup menu titled "HIDDEN ACHIEVEMENTS", which includes a single achievement container. The containers title states the number of remaining hidden achievements, and its description states details will be revealed once unlocked.
-
-[Comparison Image]
-- Attached a single image, for easier direct comparison, of the Achievement UI areas.
-- Leftside is Native Steam | Rightside is our Plugin/Non-Native Steam
-- Images shown, in order from top to bottom, are the Popup Menu, the right side column container with a an achievement modal from mouse hover, and lastly a hover over of an achievement from the locked section (achievements no yet unlocked).
-- Native hover over modal properly changes positions if the achievement is too close to the side of the viewport so that it has the proper room to display.
-
-[Other Items]
-- Dropdown menu is now fixed, but does not feel great. Can you improve the plugins dropdown menus, making them more responsive and feel better to use. I recommend you determine what should be done, but to me I wonder if the animation needs its timing cranked up to be MUCH faster.
-- `Add A Link` placeholder text is so ugly. I appreciate you attempting to help users by adding examples for the placeholder text, but something just looks bad about it. I'd say just keep it simple, Name / Link.
-- `Non-Steam Games` Millennium menu: (1) The Clear button seems like it's two circles slightly overlapped, and hovering over them looks weird, simply just look into what's wrong with the styling there. (2) `Unmatch` button is not boxed like other buttons. I suggest styling this more properly, possibly even using the `MATCHED` tag as the button, becoming red and having its text change when hovered over, a somewhat more stylistic design choice.
-- Separate the default click action for the News container, just as we separated for the other actions.
-- CogWheel: Can you move the `Steam Match` Section to be above the Links buttons when the menu becomes expanded. I just dislike how the buttons are separated from their settings by that container being in the middle.
-- The `About this Game` additional details container's middle column should having working links. AKA when hovering over the name of the Developer entry, it becomes the users accent color, this is correct. However, clicking it does nothing, where-as in Native Steam clicking the name would actually send the user to the Developers Steam page.
-
----
-
-[Notes]
-
-- AS ALWAYS - Assure these UI elements are properly adhering to the theme inheritance rule that all of our UI has been bound to this project.
+[Save Location]
+- There seems to be a slight misconception with locations. While your current locations are correct, they are only partially correct.
+ - The location it opens seems to be the location for achievement data, and one or two other files (unsure what these are).
+ - While the real TRUE game save location is not there. The TRUE save locations are almost always in one these locations: AppData/(Roaming/Local), Documents/(./My Games/Game Saves/~etc). There is a small chance the game save is located within the games folder itself.
+ - As it stands, the location you are linking too ARE useful and should be kept, but if we want this to be an effective part of the plugin, we will have to put more effort in parsing save locations.
+ - If I can provide you with anymore information on this to make it easier for you then just ask. If I can help, I will.
  
-- If Achievement Comparison is not possible, that is fine.
+[Size On Disk]
+- You mentioned either having to modify our plugin, or their plugin, to get this to work properly again?
+ - I am curious which you had to do, as if an update to their plugin occurs, or whatever possibility may occur, I want our change to be lasting.
 
-- Look into the ability to spawn Native Steam notifications (or the ones used by Millennium, possibly native) as I would like to integrate Achievement notifications. This can be a future focus given the current list of tasks.
+[Properties-Window]
+- I am unsure if we will bother adding this as apparently the windows are different for Non-Steam games.
+- I am first more concerned with getting the save location opening logic working properly/accurately, before any additional methods of opening said folder.
 
-- Considering integrating an exclusion system for the Non-Steam Games settings tab in which games can be batch selected (similar to our VSCode plugin), to be excluded from the matching system. Additionally, this batching can be used for other functions aswell.
+[Icons - (Non-issues, Comments)]
+- You mentioned being unaware if it would work to remove a game entry, then re-add it, but a that point I kind of assume it wouldn't matter since the only reason you would be re-adding the entry was to relink the game again, thus meaning you have the .exe and if you have the .exe, you do not need the icon. So it's a moot point.
+- My only concern, and I feel this is already covered and fine, is adding a game with a currently blank icon. I'm afraid the blank icon will persist instead. However, I also do not think this is a concern due to the fact that the "saved icons" says roughly the number of non-steam games I have installed. Meaning if it were saving all the icons, for even the uninstalled blank games, that number would be much higher.
 
-- Improve design of general tooltips to look like native Steam tooltips.
+[Links]
+- While in settings, make the buttons re-orderable by drag.
 
-- Look into & better integrate Steam Native tagging/filtering system.
-
-- Assure that uninstalled games are not present when filtering library by 'installed only' & assuring the games 'Play' button is representative of it's uninstalled state.
-
-- Very happy and proud of your hover over animation on the `Non-Steam Games` game list that appears when typing in the Game Name/AppID/Link input. Great Job, it feels responsive and look great!
+[Friends Who Play]
+- Glance over this to whatever degree you feel comfortable. Building it if so, 

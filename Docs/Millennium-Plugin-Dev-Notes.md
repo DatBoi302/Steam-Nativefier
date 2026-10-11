@@ -1,10 +1,16 @@
 # Millennium Plugin Development — Confirmed Facts & Gotchas
 
+> **Status (2026-10-11): historical record.** Sections are from rounds 1-17 and some were superseded later (for example
+> "Theming: STILL UNRESOLVED" was resolved in round 5 by reproducing native markup + CSS-module class lookup; the early
+> "open in Steam" attempts ended with `MainWindowBrowserManager.ShowURL`). The distilled, current playbook is the
+> `millennium-plugin-dev` skill (`references/gotchas.md`, `native-ui.md`, `recipes.md`). Where this file and the skill
+> disagree, the skill and the newest "Round N findings" sections win. Start with `Docs/Handoff.md`.
+
 Everything in this file was confirmed live against a real Millennium install
 (v3.4.1, checked 2026-09-18) via Millennium's own `[frontend]`/`[backend]` log
 panel and/or by grepping the actual unpacked client bundle on disk. None of
 this is guessed — where something is still a guess, it says so explicitly.
-Organized by topic, not chronologically; see `Research and Rough Plan.md` for
+Organized by topic, not chronologically; see `Docs/archive/Research-and-Rough-Plan.md` for
 the blow-by-blow narrative if you want the "how we found this" story.
 
 ## `definePlugin` MUST return an `icon`, or the settings panel silently never appears
