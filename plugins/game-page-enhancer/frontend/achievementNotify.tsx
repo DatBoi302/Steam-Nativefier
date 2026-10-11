@@ -81,6 +81,25 @@ async function announce(shortcut: number, resolved: number, fresh: Array<{ id: s
 	refreshAchievementsSection();
 }
 
+const warmed = new Set<string>();
+const keep: HTMLImageElement[] = []; // keeps the requests alive until they finish
+
+/** Downloads the (coloured) icons of a game's still-locked achievements so the first toast shows its image at once. */
+async function prefetchIcons(shortcut: number, resolved: number) {
+	try {
+		const data = await getAchievements(resolved, shortcut);
+		for (const a of data.list ?? []) {
+			if (a.earned || !a.icon || warmed.has(a.icon)) continue;
+			warmed.add(a.icon);
+			const img = new Image();
+			img.src = a.icon;
+			keep.push(img);
+		}
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not prefetch achievement icons: ' + String(e));
+	}
+}
+
 const running = new Map<number, { stopped: boolean }>();
 
 async function watch(shortcut: number, resolved: number, token: { stopped: boolean }) {
@@ -95,6 +114,7 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 				const ids = d.ids ?? [];
 				if (known === null) {
 					known = new Set(ids.map((i) => i.id.toLowerCase()));
+					void prefetchIcons(shortcut, resolved);
 				} else {
 					const fresh = ids.filter((i) => !known!.has(i.id.toLowerCase()));
 					if (fresh.length) {
@@ -103,6 +123,7 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 					}
 				}
 			} else if (d.ok) {
+				if (known === null) void prefetchIcons(shortcut, resolved);
 				known ??= new Set(); // no save yet: the first unlock creates it, and then everything in it is new
 				delay = SEARCH_MS;
 			}

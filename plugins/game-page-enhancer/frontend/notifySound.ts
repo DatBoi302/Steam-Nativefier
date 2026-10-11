@@ -100,7 +100,11 @@ export function patchSteamNotificationSounds(): () => void {
 	const original = store.ChooseSound;
 	store.ChooseSound = function (this: unknown, e: any, t: any) {
 		const id = original.call(this, e, t);
-		if (!id || t?.millennium) return id;
+		if (!id) return id;
+		// Millennium toasts: Steam asks twice, once with the toast's own data (silenced by `sound: 0`) and once from
+		// the toast window's PlayNotificationSound with the notification TYPE's config (always sound 6). Honour the
+		// toast's `sound: 0` in both, or Steam's chime plays on top of our file.
+		if (t?.millennium) return t.data?.sound === 0 ? null : id;
 		const scope = getNotifScope();
 		if (scope === 'steam') return id;
 		if (scope === 'same') {
