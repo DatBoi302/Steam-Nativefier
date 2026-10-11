@@ -29,6 +29,8 @@ import {
 	setAchNotifyEnabled,
 	getDimMissing,
 	getKeepIcons,
+	getSaveMenuEnabled,
+	setSaveMenuEnabled,
 	setKeepIcons,
 	setAchievementColumn,
 	type AchievementColumn,
@@ -898,6 +900,7 @@ const GeneralTab = () => {
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
 	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
 	const [capturing, setCapturing] = useState(false);
+	const [saveMenu, setSaveMenu] = useState(getSaveMenuEnabled());
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
 	const [achFolders, setAchFolders] = useState('');
@@ -979,6 +982,20 @@ const GeneralTab = () => {
 						setDimMissingState(v);
 						applyInstallDimming();
 						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
+
+			<SettingRow
+				label="Open Save Location in the Game Menu"
+				description="Adds “Open save location” next to “Browse local files” in Steam’s game menu (right-click a game, or the gear on its page → Manage), for Steam and non-Steam games. Paths come from PCGamingWiki and only ones that exist on this PC are offered; for matched non-Steam games the achievement save folders are listed too."
+			>
+				<Switch
+					label="Open save location in the game menu"
+					checked={saveMenu}
+					onChange={(v) => {
+						setSaveMenuEnabled(v);
+						setSaveMenu(v);
 					}}
 				/>
 			</SettingRow>

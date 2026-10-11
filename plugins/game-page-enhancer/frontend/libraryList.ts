@@ -52,7 +52,7 @@ function fiberOf(el: Element): any {
 }
 
 /** The app a library-list row shows (null if the row isn't a game row). */
-function rowAppId(row: Element): number | null {
+export function rowAppId(row: Element): number | null {
 	let f = fiberOf(row);
 	for (let i = 0; f && i < 12; i++, f = f.return) {
 		const id = f.memoizedProps?.appid;

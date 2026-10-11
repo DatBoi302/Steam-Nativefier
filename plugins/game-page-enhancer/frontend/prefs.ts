@@ -127,6 +127,12 @@ export const getNotifScope = (): NotifScope => {
 };
 export const setNotifScope = (v: NotifScope) => write(KEY_NOTIF_SCOPE, v);
 
+const KEY_SAVE_MENU = 'gpe-save-menu';
+
+/** "Open save location" in Steam's game menu (right-click / gear -> Manage). On by default. */
+export const getSaveMenuEnabled = () => read(KEY_SAVE_MENU) !== 'false';
+export const setSaveMenuEnabled = (on: boolean) => write(KEY_SAVE_MENU, String(on));
+
 const KEY_KEEP_ICONS = 'gpe-keep-icons';
 
 /** Remember each non-Steam game's list icon while its exe exists, and keep showing it after the exe is gone. On by default. */

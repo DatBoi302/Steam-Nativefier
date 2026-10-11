@@ -24,6 +24,7 @@ local appid_guess = require("appid_guess")
 local news        = require("news")
 local nexus       = require("nexus")
 local achievements = require("achievements")
+local savedata = require("savedata")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -698,6 +699,45 @@ function list_achievement_locations(appid, shortcut_appid, steamid3)
 		return json.encode({ ok = false, items = {} })
 	end
 	return json.encode({ ok = true, items = items })
+end
+
+--- Folders worth opening for a game: where its save files live (PCGamingWiki, only paths that exist on this PC) plus the
+--- achievement emulator save folders found for it. Native Steam games pass their own AppID, matched non-Steam games the
+--- AppID they are matched to.
+---@ffi
+---@param appid number the real Steam AppID (0 when unknown)
+---@param shortcut_appid number|nil
+---@param steamid3 string|nil
+---@param game_dir string|nil the game's install folder (for paths relative to it)
+---@return string json { ok: boolean, items: { path: string, kind: string, source: string }[], page?: string }
+function find_save_locations(appid, shortcut_appid, steamid3, game_dir)
+	local items, page = {}, nil
+	appid = tonumber(appid) or 0
+	local ok, found, wiki_page = pcall(savedata.find, appid, { game_dir = game_dir ~= "" and game_dir or nil, steam_dir = millennium.steam_path() })
+	if ok then
+		items, page = found or {}, wiki_page
+	else
+		logger:error("find_save_locations failed: " .. tostring(found))
+	end
+	if appid > 0 and shortcut_appid and tonumber(shortcut_appid) and tonumber(shortcut_appid) ~= 0 then
+		local opts = ach_options(appid, shortcut_appid, steamid3)
+		opts.custom = nil
+		local ok2, locs = pcall(achievements.locations, appid, opts)
+		if ok2 then
+			local seen = {}
+			for _, it in ipairs(items) do
+				seen[it.path:lower()] = true
+			end
+			for _, l in ipairs(locs or {}) do
+				local dir = tostring(l.path):gsub("\\", "/"):gsub("/[^/]*$", "")
+				if dir ~= "" and not seen[dir:lower()] then
+					seen[dir:lower()] = true
+					table.insert(items, { path = dir, kind = "folder", source = "Achievements (" .. tostring(l.source) .. ")" })
+				end
+			end
+		end
+	end
+	return json.encode({ ok = true, items = items, page = page })
 end
 
 --- Where achievements are looked for besides the built-in locations.

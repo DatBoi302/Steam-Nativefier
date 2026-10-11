@@ -1,0 +1,205 @@
+import { asJson } from './bridge';
+import { showCursorMenu } from './cursorMenu';
+import { getLibraryDocument } from './dom';
+import { rowAppId } from './libraryList';
+import { getOverride, isShortcutApp } from './matchStore';
+import { getCurrentAppid } from './pageWatcher';
+import { getSaveMenuEnabled } from './prefs';
+import { resolveSteamId3 } from './steamUser';
+
+/**
+ * "Open Save Location" in Steam's own game menu (right-click a game, or the gear on a game page -> Manage), next to
+ * "Browse local files". Steam renders those menus inside the library window (`.LibraryContextMenu`), so a short-lived
+ * MutationObserver, started only when the user opens a menu, adds one more item. The lookup (PCGamingWiki's save paths,
+ * checked against this PC, plus achievement-emulator save folders) runs in the backend when the menu opens, so the
+ * answer is ready by the time the item is hovered.
+ */
+
+type Location = { path: string; kind: 'folder' | 'file'; source: string };
+
+const BROWSE_FALLBACK = 'Browse local files';
+const ITEM_ATTR = 'data-gpe-savemenu';
+
+const results = new Map<number, { at: number; promise: Promise<Location[]> }>();
+const RESULT_TTL = 5 * 60 * 1000;
+
+function localized(token: string, fallback: string): string {
+	try {
+		const t = (window as any).LocalizationManager?.LocalizeString?.(token);
+		return typeof t === 'string' && t && !t.startsWith('#') ? t : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+function gameDirOf(appid: number): Promise<string> {
+	return new Promise((resolve) => {
+		const sc = (globalThis as any).SteamClient;
+		let handle: { unregister?: () => void } | undefined;
+		const done = (v: string) => {
+			clearTimeout(timer);
+			handle?.unregister?.();
+			resolve(v);
+		};
+		const timer = setTimeout(() => done(''), 3000);
+		try {
+			handle = sc.Apps.RegisterForAppDetails(appid, (d: any) => {
+				if (!d) return;
+				const unq = (s: string) => (s ?? '').replace(/^"|"$/g, '');
+				const start = unq(d.strShortcutStartDir);
+				const exe = unq(d.strShortcutExe);
+				done(d.strInstallFolder || start || exe.replace(/[\\/][^\\/]*$/, ''));
+			});
+		} catch {
+			done('');
+		}
+	});
+}
+
+/** The save locations for a game page / list row (native games use their own AppID, matched non-Steam games their match). */
+export function getSaveLocations(appid: number): Promise<Location[]> {
+	const hit = results.get(appid);
+	if (hit && Date.now() - hit.at < RESULT_TTL) return hit.promise;
+	const shortcut = isShortcutApp(appid);
+	const real = shortcut ? getOverride(appid) ?? 0 : appid;
+	const promise = (async () => {
+		if (!real) return [];
+		const [dir, id3] = await Promise.all([gameDirOf(appid), resolveSteamId3()]);
+		const r = asJson<{ ok: boolean; items?: Location[] }>(await backend.find_save_locations(real, shortcut ? appid : 0, id3 ?? '', dir));
+		return r.ok ? r.items ?? [] : [];
+	})().catch((e: unknown) => {
+		console.warn('[GamePageEnhancer] save location lookup failed: ' + String(e));
+		results.delete(appid);
+		return [];
+	});
+	results.set(appid, { at: Date.now(), promise });
+	return promise;
+}
+
+function openFolder(path: string, kind: string) {
+	const dir = kind === 'file' ? path.replace(/[\\/][^\\/]*$/, '') : path;
+	const sc = (globalThis as any).SteamClient;
+	try {
+		sc.System.OpenLocalDirectoryInSystemExplorer(dir.replace(/\//g, '\\'));
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not open ' + dir + ': ' + String(e));
+	}
+}
+
+function closeSteamMenus(doc: Document) {
+	const overlay = doc.querySelector('.ContextMenuMouseOverlay');
+	if (overlay) {
+		for (const type of ['mousedown', 'mouseup', 'click']) overlay.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+	} else {
+		doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+	}
+}
+
+async function choose(e: MouseEvent, appid: number, doc: Document) {
+	const locations = await getSaveLocations(appid);
+	if (locations.length === 1) {
+		closeSteamMenus(doc);
+		openFolder(locations[0].path, locations[0].kind);
+		return;
+	}
+	closeSteamMenus(doc);
+	const entries = locations.length
+		? locations.map((l) => ({
+				label: l.path.replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'),
+				tag: l.source.startsWith('Achievements') ? 'Achievements' : undefined,
+				onSelect: () => openFolder(l.path, l.kind),
+			}))
+		: [{ label: 'No known save location for this game', onSelect: () => undefined as void }];
+	showCursorMenu({ clientX: e.clientX, clientY: e.clientY, currentTarget: doc.body }, entries);
+}
+
+/** Adds the item to a Manage menu (the one that contains "Browse local files"); safe to call repeatedly. */
+function decorate(menu: Element, appid: number, doc: Document) {
+	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
+	const browse = localized('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK);
+	const anchor = Array.from(menu.querySelectorAll('.contextMenuItem')).find((i) => i.textContent?.trim() === browse);
+	if (!anchor) return;
+	const item = anchor.cloneNode(false) as HTMLElement;
+	item.setAttribute(ITEM_ATTR, '1');
+	item.textContent = 'Open save location';
+	item.addEventListener('click', (ev) => void choose(ev, appid, doc));
+	anchor.after(item);
+	void getSaveLocations(appid).then((locs) => {
+		if (!locs.length) {
+			item.textContent = 'Save location (none known)';
+			item.style.opacity = '0.5';
+		}
+	});
+}
+
+let target: { appid: number; at: number } | undefined;
+let menuObserver: MutationObserver | undefined;
+let stopTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scan(doc: Document) {
+	const menus = Array.from(doc.querySelectorAll('.LibraryContextMenu'));
+	if (!menus.length) return;
+	const appid = target && Date.now() - target.at < 30_000 ? target.appid : getCurrentAppid();
+	if (appid === null || appid === undefined) return;
+	menus.forEach((m) => decorate(m, appid, doc));
+}
+
+/** Watches for menus for a few seconds after the user opened one (menus appear / sub-menus open on hover). */
+function watchMenus(doc: Document) {
+	menuObserver?.disconnect();
+	const ObserverCtor = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
+	let idle = 0;
+	menuObserver = new ObserverCtor(() => {
+		idle = 0;
+		scan(doc);
+	});
+	menuObserver.observe(doc.body, { childList: true, subtree: true });
+	scan(doc);
+	clearTimeout(stopTimer);
+	// stop once no menu has been on screen for a while
+	const tick = () => {
+		if (doc.querySelector('.LibraryContextMenu')) idle = 0;
+		else if (++idle >= 3) {
+			menuObserver?.disconnect();
+			menuObserver = undefined;
+			return;
+		}
+		stopTimer = setTimeout(tick, 1500);
+	};
+	stopTimer = setTimeout(tick, 1500);
+}
+
+let installedDoc: Document | undefined;
+
+function install(doc: Document) {
+	installedDoc = doc;
+	const note = (e: MouseEvent) => {
+		if (!getSaveMenuEnabled()) return;
+		const el = e.target as Element | null;
+		const row = el?.closest?.('.GameListEntryContainer');
+		const id = row ? rowAppId(row) : getCurrentAppid();
+		if (id !== null && id !== undefined) {
+			target = { appid: id, at: Date.now() };
+			void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
+		}
+		watchMenus(doc);
+	};
+	// right click on a list row / anything; left click only on the page's own menu buttons (the gear)
+	doc.addEventListener('contextmenu', note, true);
+	doc.addEventListener(
+		'mousedown',
+		(e) => {
+			if (e.button === 0 && (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer')) note(e);
+		},
+		true,
+	);
+}
+
+export function startSaveLocationMenu() {
+	const check = () => {
+		const doc = getLibraryDocument();
+		if (doc !== installedDoc && doc.body) install(doc);
+	};
+	check();
+	setInterval(check, 3000);
+}

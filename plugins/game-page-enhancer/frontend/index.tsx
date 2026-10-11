@@ -3,6 +3,8 @@ import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
 import { startPageFlags } from './pageFlags';
+import { startSaveLocationMenu } from './saveLocation';
+import { startStatsHarmony } from './statsHarmony';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
 import { startLinkButtonsFeature } from './linkButtons';
@@ -52,6 +54,8 @@ async function initializePlugin() {
 	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
+		startSaveLocationMenu();
+		startStatsHarmony();
 		startPageWatcher();
 		startStoreMeta();
 	});
