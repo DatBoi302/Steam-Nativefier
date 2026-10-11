@@ -41,6 +41,14 @@ The workflow, CDP live-verification scripts and gotchas for this kind of work ar
 - **Library list:** non-Steam games whose exe no longer exists are greyed exactly like uninstalled Steam games (skin colour, via the `Uninstalled` class pair). Checked at start, on opening a game, every ~90 s and from General & Backup ("Check Now"; switch to turn off). "Not installed" badge on the Games tab cards.
 - **Achievements:** real totals + names + descriptions + icons + global rarity from Steam's key-less `IPlayerService/GetGameAchievements` (cached 14 days; Achievement Watcher's schema is the offline fallback) -- fixes "2 / 2" with broken pictures for CODEX/RUNE games (those saves only list *unlocked* ids). Icons now load from `shared.cloudflare.steamstatic.com/community_assets/...` (the old `steamcommunity/public/images` URLs fail in Steam's browser for every host). Many more save locations (OnlineFix, EMPRESS, SKIDROW, RLD!, 3DM-style, every folder Achievement Watcher watches, the game's own folder), extra folders in settings, and a per-game location field in the gear panel / "Change location" on the section. Hidden achievements keep their description secret until unlocked; All / Unlocked / Locked filter.
 
+### v0.2.0 follow-up 5 (2026-10-10, round 9)
+
+- **Fixed: Community Hub / Discussions / Guides buttons** (Open in Steam) used wrong `steam://url` routes (a screenshot page / nothing); now the same routes Steam's own row uses.
+- **Notification sound rework** (Settings -> General): "Use a File Path" switch; Notification Sound list = Steam (default) / None / every file in the plugin's `custom_sounds` folder, with Scan, Play and Open Folder; exactly one sound plays (Steam's is muted while a file is chosen); optional replacement of the sound of Steam's *other* toasts.
+- **Game icons are remembered** (Settings -> Library List): non-Steam games keep their list icon after the exe is gone.
+- **NEW chip** tracks what you have seen (per game), clears after viewing / on click, choice in Settings -> News.
+- Shorter tooltip on the uninstalled Play button.
+
 ### v0.2.0 follow-up 4 (2026-10-10, round 8)
 
 - **Tooltips**: no more fly-in from the top-left corner; they appear centred under the element (the skin's `position:absolute` + `transition` on Steam's tooltip class is overridden).

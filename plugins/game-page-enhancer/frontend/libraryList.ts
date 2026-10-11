@@ -2,7 +2,7 @@ import { asJson } from './bridge';
 import { Millennium } from 'millennium';
 import { getGameListStateClasses, getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
-import { getDimMissing } from './prefs';
+import { getDimMissing, getKeepIcons } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -95,12 +95,134 @@ function setState(container: Element, pair: StatePair, uninstalled: boolean) {
 	else container.removeAttribute('data-gpe-dim');
 }
 
+// ---- remembered list icons -------------------------------------------------------------------------------------
+// Steam draws a shortcut's list icon from its exe; once the exe is gone every such game shows the same grey
+// placeholder. While the exe exists the icon is kept (as a small PNG data URL) and put back on the row afterwards.
+const ICON_KEY = 'gpe-icon-cache-v1';
+const SHORTCUT_MIN = 0x80000000; // shortcut app ids have the high bit set
+let iconCache: Record<string, string> | undefined;
+let iconSave: ReturnType<typeof setTimeout> | undefined;
+
+function icons(): Record<string, string> {
+	if (iconCache) return iconCache;
+	try {
+		const raw = JSON.parse(localStorage.getItem(ICON_KEY) ?? '{}');
+		iconCache = raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		iconCache = {};
+	}
+	return iconCache!;
+}
+
+function saveIcons() {
+	clearTimeout(iconSave);
+	iconSave = setTimeout(() => {
+		try {
+			localStorage.setItem(ICON_KEY, JSON.stringify(icons()));
+		} catch (e) {
+			console.warn('[GamePageEnhancer] could not save the icon cache: ' + String(e));
+		}
+	}, 2000);
+}
+
+/** Number of remembered icons (for the settings page). */
+export const getCachedIconCount = () => Object.keys(icons()).length;
+
+/** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG: ~1 KB instead of ~6 KB. */
+function toPng(doc: Document, src: string): Promise<string | undefined> {
+	return new Promise((resolve) => {
+		const img = new (doc.defaultView as any).Image() as HTMLImageElement;
+		img.onload = () => {
+			try {
+				const c = doc.createElement('canvas');
+				c.width = img.naturalWidth || 32;
+				c.height = img.naturalHeight || 32;
+				c.getContext('2d')!.drawImage(img, 0, 0);
+				resolve(c.toDataURL('image/png'));
+			} catch {
+				resolve(undefined);
+			}
+		};
+		img.onerror = () => resolve(undefined);
+		img.src = src;
+	});
+}
+
+const converting = new Set<number>();
+
+/**
+ * Visible rows: puts the remembered icon back on missing shortcuts (Steam shows its grey placeholder there) and remembers the
+ * icon of installed ones. Steam fills `overview.icon_data` only for rows it has drawn (`RequestIconDataForApp` for apps that
+ * were never on screen does nothing), so the cache grows as games scroll past; "Capture Now" scrolls the list once to do all.
+ */
+function syncIcons(doc: Document, rows: Element[]) {
+	const cache = icons();
+	const store = (window as any).appStore;
+	for (const row of rows) {
+		const id = rowAppId(row);
+		if (id === null || id < SHORTCUT_MIN) continue;
+		const key = String(id);
+		if (missing.has(id)) {
+			const img = row.querySelector('img');
+			if (cache[key] && img && img.getAttribute('src') !== cache[key]) img.setAttribute('src', cache[key]);
+			continue;
+		}
+		if (!checkedAt || cache[key] || converting.has(id)) continue; // wait for the install scan: until then a missing game's placeholder could be mistaken for an icon
+		const ov = store?.GetAppOverviewByAppID?.(id);
+		if (!ov?.icon_data) continue;
+		converting.add(id);
+		void toPng(doc, `data:image/${ov.icon_data_format || 'png'};base64,${ov.icon_data}`).then((png) => {
+			converting.delete(id);
+			if (!png || missing.has(id)) return;
+			cache[key] = png;
+			saveIcons();
+			listeners.forEach((cb) => cb());
+		});
+	}
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+let scrolling: Promise<number> | undefined;
+
+/** Scrolls the library list from top to bottom once (and back), so Steam draws every row and its icon gets remembered. Returns how many icons are remembered. */
+export function captureIconsNow(): Promise<number> {
+	if (scrolling) return scrolling;
+	scrolling = (async () => {
+		const doc = getLibraryDocument();
+		const root = findListRoot(doc) as HTMLElement | null;
+		if (!root) return getCachedIconCount();
+		const start = root.scrollTop;
+		const step = Math.max(200, root.clientHeight * 0.8);
+		try {
+			for (let y = 0; y < root.scrollHeight + step; y += step) {
+				root.scrollTop = y;
+				await sleep(350);
+				syncIcons(doc, Array.from(doc.querySelectorAll('.GameListEntryContainer')));
+			}
+			await sleep(600);
+		} finally {
+			root.scrollTop = start;
+		}
+		return getCachedIconCount();
+	})()
+		.catch((e: unknown) => {
+			console.warn('[GamePageEnhancer] icon capture failed: ' + String(e));
+			return getCachedIconCount();
+		})
+		.finally(() => {
+			scrolling = undefined;
+			listeners.forEach((cb) => cb());
+		});
+	return scrolling;
+}
+
 /** Makes every visible row match the current missing-set (and the user's preference). */
 function sync() {
 	pending = undefined;
 	const doc = getLibraryDocument();
 	const rows = doc.querySelectorAll('.GameListEntryContainer');
 	if (rows.length === 0) return;
+	if (getKeepIcons()) syncIcons(doc, Array.from(rows));
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely
 	if (missing.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
 	const enabled = getDimMissing();
@@ -142,7 +264,7 @@ function ensureObserver() {
 	observedRoot = root;
 	observer = new (doc.defaultView as any).MutationObserver(schedule) as MutationObserver;
 	// `class`: React rewrites a row's whole className whenever it gains / loses `Selected`, which would undo our swap
-	observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+	observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'src'] });
 	schedule();
 }
 
@@ -358,7 +480,7 @@ function syncPlayButton(attempt = 0) {
 					);
 				}
 				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
-				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed: the game’s exe wasn’t found');
+				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed (exe missing)');
 				else container.removeAttribute('data-gpe-tip');
 				swapPlayIcon(container, isMissing);
 				if (!node || node.nodeType !== 3) return;
@@ -408,3 +530,7 @@ export function startLibraryListFeature() {
 
 // debugging aid (CDP): `__gpeScan()` runs the full install check
 (globalThis as any).__gpeScan = refreshInstallStatus;
+
+// debugging aid (CDP): `__gpeCaptureIcons()` scrolls the list once and remembers every installed shortcut icon
+(globalThis as any).__gpeCaptureIcons = () => captureIconsNow();
+(globalThis as any).__gpeIconCache = icons;

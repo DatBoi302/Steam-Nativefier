@@ -1,53 +1,116 @@
 import { asJson } from './bridge';
-import { getAchNotifySound, getAchSoundFile, getAchSoundVolume } from './prefs';
+import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNotifScope } from './prefs';
 
 /**
- * Custom sound for the achievement toast. Steam's own toast only knows Steam's built-in sound, so when the user
- * picks a file (Settings -> General) the backend reads it, it is played from a data URL, and Steam's sound is muted.
- * The file is decoded once and kept; nothing is loaded when no file is set.
+ * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
+ * else (a file from the plugin's `custom_sounds` folder, or a typed path) the toast is made silent and the file is
+ * played from a data URL instead: exactly one of the two plays. The file is decoded once and kept; nothing is loaded
+ * while Steam's sound is selected.
  */
 
-type Loaded = { path: string; url?: string; error?: string };
-let loaded: Loaded | undefined;
-let pending: Promise<Loaded> | undefined;
+export type SoundPlan = { steam: boolean; path?: string };
+export type SoundFile = { name: string; size: number };
 
-/** Loads (or reloads, when the path changed) the chosen sound; resolves with the status for the settings page. */
-export function loadCustomSound(): Promise<{ ok: boolean; size?: number; error?: string }> {
-	const path = getAchSoundFile();
-	if (!path) {
-		loaded = undefined;
-		return Promise.resolve({ ok: false });
+/** What should play right now: Steam's sound, nothing, or a file (name inside custom_sounds, or a full path). */
+export function getSoundPlan(): SoundPlan {
+	if (getAchSoundMode() === 'path') {
+		const p = getAchSoundFile();
+		return p ? { steam: false, path: p } : { steam: true };
 	}
-	if (loaded?.path === path) return Promise.resolve(loaded.url ? { ok: true } : { ok: false, error: loaded.error });
-	pending = backend
-		.read_sound_file(path)
-		.then((raw: string) => {
-			const r = asJson<{ ok: boolean; mime?: string; b64?: string; error?: string }>(raw);
-			loaded = r.ok && r.b64 ? { path, url: `data:${r.mime};base64,${r.b64}` } : { path, error: r.error ?? 'Could not read the file.' };
-			return loaded;
-		})
-		.catch((e: unknown) => (loaded = { path, error: String(e) }));
-	return pending.then((l) => (l.url ? { ok: true } : { ok: false, error: l.error }));
+	const c = getAchSoundChoice();
+	if (c === 'native') return { steam: true };
+	if (c === 'none') return { steam: false };
+	return { steam: false, path: c };
 }
 
-/** Forget the decoded file (the path or the file changed). */
-export const resetCustomSound = () => {
-	loaded = undefined;
-};
+let folder: { dir: string; files: SoundFile[] } | undefined;
 
-/** True when a custom file is configured, so Steam's own sound should be muted for the toast. */
-export const usesCustomSound = () => getAchNotifySound() && !!getAchSoundFile();
-
-/** Plays the custom sound (no-op when none is set / the file could not be loaded). */
-export async function playCustomSound() {
-	if (!usesCustomSound()) return;
-	await loadCustomSound();
-	if (!loaded?.url) return;
+/** Scans the custom_sounds folder (the backend creates it when missing). */
+export async function scanSounds(): Promise<{ dir: string; files: SoundFile[] }> {
 	try {
-		const a = new Audio(loaded.url);
+		const r = asJson<{ ok: boolean; dir?: string; files?: SoundFile[] }>(await backend.list_custom_sounds());
+		if (r.ok) folder = { dir: r.dir ?? '', files: r.files ?? [] };
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not scan custom_sounds: ' + String(e));
+	}
+	return folder ?? { dir: '', files: [] };
+}
+
+/** Opens the custom_sounds folder in the system file explorer. */
+export async function openSoundsFolder() {
+	const { dir } = folder ?? (await scanSounds());
+	if (!dir) return;
+	const sc = (globalThis as any).SteamClient;
+	try {
+		sc?.System?.OpenLocalDirectoryInSystemExplorer?.(dir.replace(/\//g, '\\'));
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not open the folder: ' + String(e));
+	}
+}
+
+type Loaded = { path: string; url?: string; error?: string };
+const cache = new Map<string, Loaded>();
+
+/** Loads (and keeps) a sound file; resolves with its status for the settings page. */
+export async function loadSound(path: string): Promise<{ ok: boolean; error?: string; url?: string }> {
+	const hit = cache.get(path);
+	if (hit) return hit.url ? { ok: true, url: hit.url } : { ok: false, error: hit.error };
+	let l: Loaded;
+	try {
+		const r = asJson<{ ok: boolean; mime?: string; b64?: string; error?: string }>(await backend.read_sound_file(path));
+		l = r.ok && r.b64 ? { path, url: `data:${r.mime};base64,${r.b64}` } : { path, error: r.error ?? 'Could not read the file.' };
+	} catch (e) {
+		return { ok: false, error: String(e) }; // backend restarting: don't cache the failure
+	}
+	cache.set(path, l);
+	return l.url ? { ok: true, url: l.url } : { ok: false, error: l.error };
+}
+
+/** Forget decoded files (a file on disk changed). */
+export const resetSounds = () => cache.clear();
+
+/** Plays a sound file at the chosen volume. */
+export async function playFile(path: string) {
+	const r = await loadSound(path);
+	if (!r.url) return;
+	try {
+		const a = new Audio(r.url);
 		a.volume = getAchSoundVolume() / 100;
 		await a.play();
 	} catch (e) {
-		console.warn('[GamePageEnhancer] could not play the custom notification sound: ' + String(e));
+		console.warn('[GamePageEnhancer] could not play the notification sound: ' + String(e));
 	}
+}
+
+/** Plays a file-based plan (Steam's own sound can only be heard through a real toast). */
+export async function playPlan() {
+	const plan = getSoundPlan();
+	if (plan.path) await playFile(plan.path);
+}
+
+/**
+ * Steam's other notification toasts (friend messages, downloads...): `NotificationStore.ChooseSound` returns the
+ * sound id for a toast. Wrapping it lets the user keep Steam's sound, silence it, or replace it with the chosen
+ * sound. Our own achievement toasts already set `sound: 0` when they use a file, so they pass through untouched.
+ * Returns an unpatch function.
+ */
+export function patchSteamNotificationSounds(): () => void {
+	const store = (globalThis as any).NotificationStore;
+	if (!store || typeof store.ChooseSound !== 'function') return () => undefined;
+	const original = store.ChooseSound;
+	store.ChooseSound = function (this: unknown, e: any, t: any) {
+		const id = original.call(this, e, t);
+		if (!id || t?.millennium) return id;
+		const scope = getNotifScope();
+		if (scope === 'steam') return id;
+		if (scope === 'same') {
+			const plan = getSoundPlan();
+			if (plan.steam) return id;
+			if (plan.path) void playFile(plan.path);
+		}
+		return null;
+	};
+	return () => {
+		if (store.ChooseSound !== original) store.ChooseSound = original;
+	};
 }

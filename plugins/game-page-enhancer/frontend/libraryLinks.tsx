@@ -62,10 +62,10 @@ function buildLinks(id: number, info: AppInfo | undefined): LinkDescriptor[] {
 	const entries: Array<LinkDescriptor | false> = [
 		{ label: 'Store Page', httpUrl: `https://store.steampowered.com/app/${id}`, steamUrl: `steam://url/StoreAppPage/${id}` },
 		known && (info?.dlc_count ?? 0) > 0 && { label: 'DLC', httpUrl: dlc, steamUrl: `steam://openurl/${dlc}` },
-		{ label: 'Community Hub', httpUrl: `https://steamcommunity.com/app/${id}`, steamUrl: `steam://url/CommunityFilePage/${id}` },
+		{ label: 'Community Hub', httpUrl: `https://steamcommunity.com/app/${id}`, steamUrl: `steam://url/GameHub/${id}` },
 		known && !!info?.has_cards && { label: 'Points Shop', httpUrl: points, steamUrl: `steam://openurl/${points}` },
-		{ label: 'Discussions', httpUrl: `https://steamcommunity.com/app/${id}/discussions/`, steamUrl: `steam://url/SteamPIDiscussionsPage/${id}` },
-		{ label: 'Guides', httpUrl: `https://steamcommunity.com/app/${id}/guides/`, steamUrl: `steam://url/SteamPIGuidesPage/${id}` },
+		{ label: 'Discussions', httpUrl: `https://steamcommunity.com/app/${id}/discussions/`, steamUrl: `steam://url/GameHubDiscussions/${id}` },
+		{ label: 'Guides', httpUrl: `https://steamcommunity.com/app/${id}/guides/`, steamUrl: `steam://url/GameHubGuides/${id}` },
 		known && !!info?.has_workshop && { label: 'Workshop', httpUrl: `https://steamcommunity.com/app/${id}/workshop/`, steamUrl: `steam://url/SteamWorkshopPage/${id}` },
 		known && !!info?.has_cards && { label: 'Market', httpUrl: `https://steamcommunity.com/market/search?appid=${id}`, steamUrl: `steam://url/CommunityMarketApp/${id}` },
 		{ label: 'Support', httpUrl: support, steamUrl: `steam://url/HelpAppPage/${id}` },

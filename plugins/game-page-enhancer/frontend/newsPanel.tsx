@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { getSectionClasses } from './dom';
 import { Section } from './ui';
 import { makeLinkHandlers } from './openLink';
-import type { NewsMode } from './prefs';
+import { getNewsBadge, getNewsSeen, setNewsSeen, type NewsMode } from './prefs';
 
 /**
  * "Updates" / "News" section for non-Steam games -- what a real Steam game's
@@ -150,13 +150,41 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	}, [appid, mode, count, cacheKey]);
 
 	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
-	const newest = state.kind === 'ok' ? Math.max(0, ...state.items.map((i) => i.date)) : 0;
-	const isRecent = newest > 0 && Date.now() / 1000 - newest < RECENT_DAYS * 86400;
+	const badge = getNewsBadge();
+	// what was already seen when this page opened: the chip stays for the whole visit and is gone on the next one
+	const [seen, setSeen] = useState(() => getNewsSeen(appid));
+	const items = state.kind === 'ok' ? state.items : [];
+	const newest = Math.max(0, ...items.map((i) => i.date));
+	const recentCut = Date.now() / 1000 - RECENT_DAYS * 86400;
+	const unseen = items.filter((i) => i.date > recentCut && i.date > seen).length;
+	const showChip = badge === 'time' ? newest > recentCut : badge === 'off' ? false : unseen > 0;
+
+	useEffect(() => {
+		setSeen(getNewsSeen(appid));
+	}, [appid]);
+	useEffect(() => {
+		if (badge !== 'viewed' || !unseen || !newest) return undefined;
+		const t = setTimeout(() => setNewsSeen(appid, newest), 4000); // viewed for a few seconds = read; the chip itself stays until the next visit
+		return () => clearTimeout(t);
+	}, [appid, badge, unseen, newest]);
+
 	const title = (
 		<>
 			{baseTitle}
-			{isRecent && (
+			{showChip && (
 				<span
+					className="gpe-news-chip"
+					role={badge === 'time' ? undefined : 'button'}
+					data-gpe-tip={badge === 'time' ? undefined : 'Mark as read'}
+					onClick={
+						badge === 'time'
+							? undefined
+							: (e) => {
+									e.stopPropagation();
+									setNewsSeen(appid, newest);
+									setSeen(newest);
+								}
+					}
 					style={{
 						marginInlineStart: 8,
 						padding: '1px 6px',
@@ -165,9 +193,10 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 						letterSpacing: 0.5,
 						background: 'var(--SystemAccentColor, #df600c)',
 						color: '#fff',
+						cursor: badge === 'time' ? undefined : 'pointer',
 					}}
 				>
-					NEW
+					{badge !== 'time' && unseen > 1 ? `${unseen} NEW` : 'NEW'}
 				</span>
 			)}
 		</>

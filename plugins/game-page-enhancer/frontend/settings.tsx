@@ -4,7 +4,7 @@ import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
-import { loadCustomSound, playCustomSound, resetCustomSound } from './notifySound';
+import { getSoundPlan, loadSound, openSoundsFolder, playFile, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -14,14 +14,22 @@ import {
 	getAchievementColumn,
 	getAchievementsEnabled,
 	getAchNotifyEnabled,
-	getAchNotifySound,
+	getAchSoundChoice,
 	getAchSoundFile,
+	getAchSoundMode,
+	getNotifScope,
+	setAchSoundChoice,
+	setAchSoundMode,
+	setNotifScope,
+	type NotifScope,
+	type SoundMode,
 	getAchSoundVolume,
 	setAchSoundFile,
 	setAchSoundVolume,
 	setAchNotifyEnabled,
-	setAchNotifySound,
 	getDimMissing,
+	getKeepIcons,
+	setKeepIcons,
 	setAchievementColumn,
 	type AchievementColumn,
 	setDimMissing,
@@ -35,7 +43,10 @@ import {
 	getHideNativeNotice,
 	getLinkColumns,
 	getLinksScope,
+	getNewsBadge,
 	getNewsCount,
+	setNewsBadge,
+	type NewsBadge,
 	getNewsEnabled,
 	getNewsMode,
 	PLUGIN_VERSION,
@@ -52,7 +63,7 @@ import {
 	type LinksScope,
 	type NewsMode,
 } from './prefs';
-import { applyInstallDimming, getInstallCheckTime, getMissingShortcuts, getOfflineDrives, getScanProgress, onInstallStatus, refreshInstallStatus } from './libraryList';
+import { applyInstallDimming, captureIconsNow, getCachedIconCount, getInstallCheckTime, getMissingShortcuts, getOfflineDrives, getScanProgress, onInstallStatus, refreshInstallStatus } from './libraryList';
 import { resolveSteamId3 } from './steamUser';
 import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
@@ -680,6 +691,7 @@ const NewsTab = () => {
 	const [enabled, setEnabled] = useState(getNewsEnabled());
 	const [mode, setMode] = useState<NewsMode>(getNewsMode());
 	const [count, setCount] = useState(getNewsCount());
+	const [badge, setBadge] = useState<NewsBadge>(getNewsBadge());
 	const changed = useRef(false);
 
 	useEffect(() => {
@@ -715,6 +727,26 @@ const NewsTab = () => {
 							changed.current = true;
 							setNewsMode(v);
 							setMode(v);
+						}}
+					/>
+				</div>
+			</SettingRow>
+			<SettingRow label="New Chip" description="The NEW chip on the News header shows for posts from the last 14 days you haven’t seen yet. Clicking it marks them as read.">
+				<div style={{ width: 280 }}>
+					<Select<NewsBadge>
+						label="New chip"
+						options={[
+							{ data: 'viewed', label: 'Clear After I View the Game' },
+							{ data: 'click', label: 'Clear When I Click It' },
+							{ data: 'time', label: 'Last 14 Days (No Clearing)' },
+							{ data: 'off', label: 'Never Show' },
+						]}
+						value={badge}
+						disabled={!enabled}
+						onChange={(v) => {
+							changed.current = true;
+							setNewsBadge(v);
+							setBadge(v);
 						}}
 					/>
 				</div>
@@ -834,19 +866,38 @@ const GeneralTab = () => {
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
-	const [achSound, setAchSound] = useState(getAchNotifySound());
+	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
+	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
+	const [soundList, setSoundList] = useState<SoundFile[]>([]);
 	const [soundFile, setSoundFile] = useState(getAchSoundFile());
 	const [soundVol, setSoundVol] = useState(getAchSoundVolume());
+	const [notifScope, setNotifScopeState] = useState<NotifScope>(getNotifScope());
 	const [soundMsg, setSoundMsg] = useState('');
+	const scanSoundFolder = async () => {
+		resetSounds();
+		const r = await scanSounds();
+		setSoundList(r.files);
+		setSoundMsg(r.files.length ? `${r.files.length} sound${r.files.length === 1 ? '' : 's'} found` : 'No sounds in the folder yet');
+		return r.files;
+	};
+	useEffect(() => {
+		void scanSoundFolder();
+	}, []);
 	const applySoundFile = async (path: string) => {
 		setAchSoundFile(path);
-		resetCustomSound();
 		if (!path.trim()) return setSoundMsg('');
 		setSoundMsg('Loading…');
-		const r = await loadCustomSound();
+		const r = await loadSound(path.trim());
 		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
 	};
+	const playCurrent = async () => {
+		const plan = getSoundPlan();
+		if (plan.path) await playFile(plan.path);
+		else if (plan.steam) showTestAchievementToast();
+	};
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
+	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
+	const [capturing, setCapturing] = useState(false);
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
 	const [achFolders, setAchFolders] = useState('');
@@ -928,6 +979,30 @@ const GeneralTab = () => {
 						setDimMissingState(v);
 						applyInstallDimming();
 						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
+
+			<SettingRow
+				label="Remember Game Icons"
+				description={`Steam draws a non-Steam game’s list icon from its exe, so it turns into a grey square once the exe is gone. This keeps a copy of each icon while the game exists and keeps showing it afterwards. ${getCachedIconCount()} remembered so far (a game whose exe is already gone can’t be remembered). “Capture Now” scrolls the game list once so every game’s icon is saved.`}
+			>
+				<Btn
+					disabled={!keepIcons || capturing}
+					onClick={() => {
+						setCapturing(true);
+						captureIconsNow().finally(() => setCapturing(false));
+					}}
+				>
+					{capturing ? 'Scrolling…' : 'Capture Now'}
+				</Btn>
+				<Switch
+					label="Remember game icons"
+					checked={keepIcons}
+					onChange={(v) => {
+						setKeepIcons(v);
+						setKeepIconsState(v);
+						applyInstallDimming();
 					}}
 				/>
 			</SettingRow>
@@ -1031,43 +1106,74 @@ const GeneralTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Notification Sound" description="Steam’s notification sound with the toast.">
+			<SettingRow label="Use a File Path" description={soundMode === 'path' ? 'The sound comes from the file path below.' : 'Off: pick from Steam’s sound and the custom_sounds folder. On: type the path of any sound file instead.'}>
 				<Switch
-					label="Notification Sound"
-					checked={achSound}
+					label="Use a file path"
+					checked={soundMode === 'path'}
 					disabled={!achNotify}
 					onChange={(v) => {
-						setAchNotifySound(v);
-						setAchSound(v);
+						setAchSoundMode(v ? 'path' : 'list');
+						setSoundModeState(v ? 'path' : 'list');
+						setSoundMsg('');
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Custom Sound" description={soundMsg || 'A sound file (mp3, wav, ogg; up to 1.5 MB) played instead of Steam’s. Leave empty for Steam’s sound.'}>
-				<div style={{ width: 260 }}>
-					<TextInput
-						value={soundFile}
-						placeholder="Sound File Path"
-						disabled={!achNotify || !achSound}
-						onChange={(e) => setSoundFile(e.target.value)}
-						onBlur={() => void applySoundFile(soundFile)}
-						onKeyDown={(e) => e.key === 'Enter' && void applySoundFile(soundFile)}
-						onClear={() => {
-							setSoundFile('');
-							void applySoundFile('');
-						}}
-					/>
-				</div>
-				<Btn disabled={!soundFile.trim()} onClick={() => void playCustomSound()}>
-					Play
-				</Btn>
-			</SettingRow>
-			<SettingRow label="Sound Volume" description="Volume of the custom sound.">
+			{soundMode === 'list' ? (
+				<SettingRow label="Notification Sound" description={soundMsg || 'Steam’s own sound, silence, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
+					<div style={{ width: 220 }}>
+						<Select<string>
+							label="Notification sound"
+							disabled={!achNotify}
+							options={[
+								{ data: 'native', label: 'Steam (Default)' },
+								{ data: 'none', label: 'None' },
+								...soundList.map((f) => ({ data: f.name, label: f.name.replace(/\.[^.]+$/, '') })),
+								...(soundChoice !== 'native' && soundChoice !== 'none' && !soundList.some((f) => f.name === soundChoice) ? [{ data: soundChoice, label: soundChoice + ' (missing)' }] : []),
+							]}
+							value={soundChoice}
+							onChange={(v) => {
+								setAchSoundChoice(v);
+								setSoundChoice(v);
+								setSoundMsg('');
+							}}
+						/>
+					</div>
+					<Btn disabled={!achNotify} onClick={() => void scanSoundFolder()}>
+						Scan
+					</Btn>
+					<Btn disabled={!achNotify || soundChoice === 'none'} onClick={() => void playCurrent()}>
+						Play
+					</Btn>
+					<Btn onClick={() => void openSoundsFolder()}>Open Folder</Btn>
+				</SettingRow>
+			) : (
+				<SettingRow label="Sound File" description={soundMsg || 'A sound file anywhere on this PC (mp3, wav, ogg, flac; up to 1.5 MB). Empty means Steam’s sound.'}>
+					<div style={{ width: 260 }}>
+						<TextInput
+							value={soundFile}
+							placeholder="Sound File Path"
+							disabled={!achNotify}
+							onChange={(e) => setSoundFile(e.target.value)}
+							onBlur={() => void applySoundFile(soundFile)}
+							onKeyDown={(e) => e.key === 'Enter' && void applySoundFile(soundFile)}
+							onClear={() => {
+								setSoundFile('');
+								void applySoundFile('');
+							}}
+						/>
+					</div>
+					<Btn disabled={!achNotify} onClick={() => void playCurrent()}>
+						Play
+					</Btn>
+				</SettingRow>
+			)}
+			<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}
 					min={0}
 					max={100}
 					step={5}
-					disabled={!achNotify || !achSound || !soundFile.trim()}
+					disabled={!achNotify || !getSoundPlan().path}
 					label="Sound volume"
 					format={(v) => `${v}%`}
 					onChange={(v) => {
@@ -1075,6 +1181,23 @@ const GeneralTab = () => {
 						setSoundVol(v);
 					}}
 				/>
+			</SettingRow>
+			<SettingRow label="Other Steam Notifications" description="Sound of Steam’s own toasts (friend messages, downloads...): keep Steam’s, use the sound above, or silence them.">
+				<div style={{ width: 200 }}>
+					<Select<NotifScope>
+						label="Other Steam notifications"
+						options={[
+							{ data: 'steam', label: 'Steam (Default)' },
+							{ data: 'same', label: 'Use Sound Above' },
+							{ data: 'none', label: 'Silent' },
+						]}
+						value={notifScope}
+						onChange={(v) => {
+							setNotifScope(v);
+							setNotifScopeState(v);
+						}}
+					/>
+				</div>
 			</SettingRow>
 			<SettingRow label="Achievements Column" description="Where the Achievements section goes on a game’s page: the right column like Steam’s own, or the left. (Also in the gear on a game’s page.)">
 				<Segmented

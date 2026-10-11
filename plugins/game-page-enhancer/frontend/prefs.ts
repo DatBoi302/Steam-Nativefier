@@ -52,6 +52,34 @@ export function setNewsCount(count: number) {
 	write(KEY_NEWS_COUNT, String(count));
 }
 
+export type NewsBadge = 'viewed' | 'click' | 'time' | 'off';
+const KEY_NEWS_BADGE = 'gpe-news-badge';
+const KEY_NEWS_SEEN = 'gpe-news-seen';
+
+/** When the NEW chip on the News header goes away: after the game page was viewed, only when clicked, by age alone (14 days), or never shown. */
+export const getNewsBadge = (): NewsBadge => {
+	const v = read(KEY_NEWS_BADGE);
+	return v === 'click' || v === 'time' || v === 'off' ? v : 'viewed';
+};
+export const setNewsBadge = (v: NewsBadge) => write(KEY_NEWS_BADGE, v);
+
+function seenMap(): Record<string, number> {
+	try {
+		const m = JSON.parse(read(KEY_NEWS_SEEN) ?? '{}');
+		return m && typeof m === 'object' ? m : {};
+	} catch {
+		return {};
+	}
+}
+/** Date (epoch seconds) of the newest news post the user has already seen for a game; 0 = none. */
+export const getNewsSeen = (appid: number): number => Number(seenMap()[String(appid)]) || 0;
+export function setNewsSeen(appid: number, newest: number) {
+	const m = seenMap();
+	if ((m[String(appid)] ?? 0) >= newest) return;
+	m[String(appid)] = newest;
+	write(KEY_NEWS_SEEN, JSON.stringify(m));
+}
+
 const KEY_ACH_NOTIFY = 'gpe-ach-notify';
 const KEY_ACH_SOUND = 'gpe-ach-notify-sound';
 
@@ -63,16 +91,47 @@ export const setAchNotifySound = (on: boolean) => write(KEY_ACH_SOUND, String(on
 
 const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
+const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';
+const KEY_ACH_SOUND_CHOICE = 'gpe-ach-sound-choice';
+const KEY_NOTIF_SCOPE = 'gpe-notif-sound-scope';
 
-/** Path of a user-chosen sound file played instead of Steam's notification sound ('' = Steam's). */
+/** Path of a sound file typed in by hand (used when the source switch is on "File Path"). */
 export const getAchSoundFile = () => read(KEY_ACH_SOUND_FILE) ?? '';
 export const setAchSoundFile = (path: string) => write(KEY_ACH_SOUND_FILE, path.trim());
-/** Volume of that custom sound, 0-100 (default 70). */
+/** Volume of a custom sound, 0-100 (default 70). Steam's own sound has no volume control. */
 export const getAchSoundVolume = () => {
-	const n = Number(read(KEY_ACH_SOUND_VOL));
-	return Number.isFinite(n) && read(KEY_ACH_SOUND_VOL) !== null ? Math.max(0, Math.min(100, n)) : 70;
+	const raw = read(KEY_ACH_SOUND_VOL);
+	const n = Number(raw);
+	return raw !== null && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 70;
 };
 export const setAchSoundVolume = (v: number) => write(KEY_ACH_SOUND_VOL, String(Math.round(v)));
+
+export type SoundMode = 'list' | 'path';
+/** Where the sound comes from: the list (Steam's own + the custom_sounds folder) or a typed file path. */
+export const getAchSoundMode = (): SoundMode => {
+	const m = read(KEY_ACH_SOUND_MODE);
+	if (m === 'list' || m === 'path') return m;
+	return getAchSoundFile() ? 'path' : 'list'; // a path set before the switch existed keeps working
+};
+export const setAchSoundMode = (m: SoundMode) => write(KEY_ACH_SOUND_MODE, m);
+
+/** 'native' (Steam's sound), 'none' (silent) or the file name of a sound in the custom_sounds folder. */
+export const getAchSoundChoice = (): string => read(KEY_ACH_SOUND_CHOICE) ?? (read(KEY_ACH_SOUND) === 'false' ? 'none' : 'native');
+export const setAchSoundChoice = (v: string) => write(KEY_ACH_SOUND_CHOICE, v);
+
+export type NotifScope = 'steam' | 'same' | 'none';
+/** What Steam's OTHER notification toasts (friends, downloads...) sound like: Steam's own, the sound chosen above, or silent. */
+export const getNotifScope = (): NotifScope => {
+	const v = read(KEY_NOTIF_SCOPE);
+	return v === 'same' || v === 'none' ? v : 'steam';
+};
+export const setNotifScope = (v: NotifScope) => write(KEY_NOTIF_SCOPE, v);
+
+const KEY_KEEP_ICONS = 'gpe-keep-icons';
+
+/** Remember each non-Steam game's list icon while its exe exists, and keep showing it after the exe is gone. On by default. */
+export const getKeepIcons = () => read(KEY_KEEP_ICONS) !== 'false';
+export const setKeepIcons = (on: boolean) => write(KEY_KEEP_ICONS, String(on));
 
 const KEY_STORE_META = 'gpe-store-meta-on';
 

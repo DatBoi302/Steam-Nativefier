@@ -3,8 +3,8 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, type Achievement } from './matchStore';
-import { playCustomSound, usesCustomSound } from './notifySound';
-import { getAchNotifyEnabled, getAchNotifySound } from './prefs';
+import { getSoundPlan, patchSteamNotificationSounds, playPlan } from './notifySound';
+import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -44,16 +44,17 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 		console.warn('[GamePageEnhancer] no toaster available for the achievement notification');
 		return;
 	}
+	const plan = getSoundPlan();
 	toaster.toast({
 		title,
 		body,
 		subtext,
 		logo: iconUrl ? createElement('img', { src: iconUrl, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
 		duration: 7000,
-		playSound: getAchNotifySound() && !usesCustomSound(),
+		sound: plan.steam ? undefined : 0, // Steam plays `sound` whenever it is non-zero (its playSound flag is never forwarded)
 		showNewIndicator: false,
 	});
-	void playCustomSound();
+	if (plan.path) void playPlan();
 }
 
 function toastFor(a: Achievement) {
@@ -133,8 +134,14 @@ export function startAchievementNotifications() {
 	const g = globalThis as any;
 	try {
 		g.__gpeAchStop?.(); // a hot reload of this plugin: stop the previous instance's watchers first
+		g.__gpeSoundUnpatch?.();
 	} catch {
 		/* nothing to stop */
+	}
+	try {
+		g.__gpeSoundUnpatch = patchSteamNotificationSounds();
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not patch Steam notification sounds: ' + String(e));
 	}
 	try {
 		const reg = g.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.(onLifetime);

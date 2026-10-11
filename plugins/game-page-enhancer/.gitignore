@@ -1,3 +1,5 @@
 node_modules/
 /.millennium
 .millennium/lsp/
+
+custom_sounds/

@@ -6,3 +6,5 @@
 - CDP screenshots (cdp_input.py / frames.py in the millennium-plugin-dev skill) work on the visible `Steam` target: LOOK at the UI.
 - Skins can restyle Steam's own classes (TextToolTip got position:absolute + transition): inline `!important` for position/transition on injected copies; never override a skin's `transition`/`transform` just to remove glow.
 - Build's Lua parser rejects `>>` and `&` (use math.floor/%); toast logo slot is 44x44.
+- Lua backend: `local fs = require('fs')` (not a global); an uncaught error in an RPC (e.g. nil fs) crashed the host (0xC0000409): require + pcall.
+- steam://url routes = Steam's own (GameHub, GameHubDiscussions, GameHubGuides...); CommunityFilePage is a screenshot page.

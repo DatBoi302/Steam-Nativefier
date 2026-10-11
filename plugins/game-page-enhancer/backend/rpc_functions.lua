@@ -837,6 +837,32 @@ function check_shortcut_install(steamid3, shortcut_appid)
 	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
 end
 
+local fs = require("fs")
+local SOUNDS_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/custom_sounds"
+local SOUND_EXTS = { mp3 = true, wav = true, ogg = true, oga = true, m4a = true, flac = true, aac = true }
+
+--- The audio files in the plugin's `custom_sounds` folder (created when missing): what the notification sound list shows.
+---@ffi
+---@return string json { ok: boolean, dir: string, files: {name:string, size:number}[], error?: string }
+function list_custom_sounds()
+	local files = {}
+	local ok, err = pcall(function()
+		if not fs.exists(SOUNDS_DIR) then
+			fs.create_directories(SOUNDS_DIR)
+		end
+		for _, e in ipairs(fs.list(SOUNDS_DIR) or {}) do
+			local ext = e.is_file and tostring(e.name):match("%.(%w+)$")
+			if ext and SOUND_EXTS[ext:lower()] then
+				table.insert(files, { name = tostring(e.name), size = tonumber(e.size) or 0 })
+			end
+		end
+	end)
+	table.sort(files, function(a, b)
+		return a.name:lower() < b.name:lower()
+	end)
+	return json.encode({ ok = ok, dir = SOUNDS_DIR, files = files, error = (not ok) and tostring(err) or nil })
+end
+
 --- Reads a short audio file (mp3 / wav / ogg / m4a / flac, up to 1.5 MB) for the achievement toast's custom sound
 --- and returns it base64-encoded so the frontend can play it from a data URL. Read-only.
 ---@ffi
@@ -844,6 +870,9 @@ end
 ---@return string json { ok: boolean, mime?: string, b64?: string, size?: number, error?: string }
 function read_sound_file(path)
 	path = tostring(path or ""):gsub('^%s*"?', ""):gsub('"?%s*$', "")
+	if not path:find("[/\\]") then
+		path = SOUNDS_DIR .. "/" .. path -- a bare file name = a file in the custom_sounds folder
+	end
 	local ext = path:match("%.(%w+)$")
 	local mimes = { mp3 = "audio/mpeg", wav = "audio/wav", ogg = "audio/ogg", oga = "audio/ogg", m4a = "audio/mp4", flac = "audio/flac", aac = "audio/aac" }
 	local mime = ext and mimes[ext:lower()]
