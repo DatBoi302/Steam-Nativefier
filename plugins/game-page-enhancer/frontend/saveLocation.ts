@@ -32,28 +32,38 @@ function localized(token: string, fallback: string): string {
 	}
 }
 
-function gameDirOf(appid: number): Promise<string> {
-	return new Promise((resolve) => {
+type GameInfo = { dir: string; exe: string };
+
+function gameInfoOf(appid: number): Promise<GameInfo> {
+	return new Promise<GameInfo>((resolve) => {
 		const sc = (globalThis as any).SteamClient;
 		let handle: { unregister?: () => void } | undefined;
-		const done = (v: string) => {
+		const done = (v: GameInfo) => {
 			clearTimeout(timer);
 			handle?.unregister?.();
 			resolve(v);
 		};
-		const timer = setTimeout(() => done(''), 3000);
+		const timer = setTimeout(() => done({ dir: '', exe: '' }), 3000);
 		try {
 			handle = sc.Apps.RegisterForAppDetails(appid, (d: any) => {
 				if (!d) return;
 				const unq = (s: string) => (s ?? '').replace(/^"|"$/g, '');
 				const start = unq(d.strShortcutStartDir);
 				const exe = unq(d.strShortcutExe);
-				done(d.strInstallFolder || start || exe.replace(/[\\/][^\\/]*$/, ''));
+				done({ dir: d.strInstallFolder || start || exe.replace(/[\\/][^\\/]*$/, ''), exe: exe.replace(/^.*[\\/]/, '') });
 			});
 		} catch {
-			done('');
+			done({ dir: '', exe: '' });
 		}
 	});
+}
+
+function appName(appid: number): string {
+	try {
+		return (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.display_name ?? '';
+	} catch {
+		return '';
+	}
 }
 
 /** The save locations for a game page / list row (native games use their own AppID, matched non-Steam games their match). */
@@ -64,8 +74,10 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
 	const promise = (async () => {
 		if (!real) return [];
-		const [dir, id3] = await Promise.all([gameDirOf(appid), resolveSteamId3()]);
-		const r = asJson<{ ok: boolean; items?: Location[] }>(await backend.find_save_locations(real, shortcut ? appid : 0, id3 ?? '', dir));
+		const [info, id3] = await Promise.all([gameInfoOf(appid), resolveSteamId3()]);
+		const folderName = info.dir.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '');
+		const names = [appName(real), appName(appid), folderName].filter((n, i, a) => n && a.indexOf(n) === i);
+		const r = asJson<{ ok: boolean; items?: Location[] }>(await backend.find_save_locations(real, shortcut ? appid : 0, id3 ?? '', info.dir, JSON.stringify({ names, exe: info.exe })));
 		return r.ok ? r.items ?? [] : [];
 	})().catch((e: unknown) => {
 		console.warn('[GamePageEnhancer] save location lookup failed: ' + String(e));
@@ -106,7 +118,7 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
 	const entries = locations.length
 		? locations.map((l) => ({
 				label: l.path.replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'),
-				tag: l.source.startsWith('Achievements') ? 'Achievements' : undefined,
+				tag: l.source.startsWith('Achievements') ? 'Achievements' : l.source.startsWith('Guess') ? 'Guess' : l.source === 'Steam Cloud' ? 'Cloud' : undefined,
 				onSelect: () => openFolder(l.path, l.kind),
 			}))
 		: [{ label: 'No known save location for this game', onSelect: () => undefined as void }];
@@ -203,3 +215,6 @@ export function startSaveLocationMenu() {
 	check();
 	setInterval(check, 3000);
 }
+
+// debugging aid (CDP): `await __gpeSaves(appid)` lists what the "Open save location" item would offer
+(globalThis as any).__gpeSaves = getSaveLocations;

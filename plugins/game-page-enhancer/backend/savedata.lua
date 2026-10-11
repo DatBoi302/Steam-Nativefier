@@ -114,6 +114,21 @@ local function extract_templates(wikitext)
 	return out
 end
 
+--- Developer / publisher names from the infobox (`{{Infobox game/row/developer|Name}}`): their folders hold saves too.
+local function extract_makers(wikitext)
+	local out, seen = {}, {}
+	for kind in ("developer publisher"):gmatch("%a+") do
+		for name in wikitext:gmatch("{{Infobox game/row/" .. kind .. "|%s*([^|}]+)") do
+			name = name:gsub("%s+$", "")
+			if name ~= "" and not seen[name:lower()] then
+				seen[name:lower()] = true
+				table.insert(out, name)
+			end
+		end
+	end
+	return out
+end
+
 -- --------------------------------------------------------------------------
 -- macro expansion
 -- --------------------------------------------------------------------------
@@ -162,6 +177,19 @@ local function macro_value(arg, ctx)
 	return base
 end
 
+--- Resolves `.` / `..` segments (PCGamingWiki writes `{{P|localappdata}}/../LocalLow/...`).
+local function collapse(p)
+	local segs = {}
+	for seg in p:gmatch("[^/]+") do
+		if seg == ".." and #segs > 1 then
+			table.remove(segs)
+		elseif seg ~= "." then
+			table.insert(segs, seg)
+		end
+	end
+	return (p:sub(1, 1) == "/" and "/" or "") .. table.concat(segs, "/")
+end
+
 --- Expands one raw path template. Returns nil when it needs something unknown here (registry keys, unknown macros).
 local function expand(raw, ctx)
 	raw = raw:gsub("<!%-%-.-%-%->", ""):gsub("<ref.-</ref>", ""):gsub("<ref[^>]*/>", ""):gsub("''+", "")
@@ -192,7 +220,7 @@ local function expand(raw, ctx)
 	if p == "" or p:find("[<>|\"]") then
 		return nil
 	end
-	return (p:gsub("/+$", ""))
+	return collapse((p:gsub("/+$", "")))
 end
 
 -- --------------------------------------------------------------------------
@@ -266,8 +294,8 @@ local function wiki_templates(appid)
 	local key = string.format("%d", appid)
 	local hit = cache:get(key, nil)
 	local now = os.time()
-	if hit and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
-		return hit.templates or {}, hit.page
+	if hit and hit.v == 2 and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
+		return hit.templates or {}, hit.page, hit.makers or {}
 	end
 	if not ok_http then
 		return {}, nil
@@ -277,7 +305,7 @@ local function wiki_templates(appid)
 	local page = loc and loc:match("/wiki/([^?#]+)")
 	if not page then
 		if redirect then -- the wiki answered: no page for this game; remember that
-			cache:set(key, { at = now, templates = {} })
+			cache:set(key, { v = 2, at = now, templates = {} })
 		else
 			logger:warn("PCGamingWiki lookup failed: " .. tostring(err))
 		end
@@ -291,13 +319,182 @@ local function wiki_templates(appid)
 	local ok, data = pcall(json.decode, r.body)
 	local text = ok and data and data.parse and data.parse.wikitext and data.parse.wikitext["*"]
 	local templates = type(text) == "string" and extract_templates(text) or {}
-	cache:set(key, { at = now, page = page, templates = templates })
-	return templates, page
+	local makers = type(text) == "string" and extract_makers(text) or {}
+	cache:set(key, { v = 2, at = now, page = page, templates = templates, makers = makers })
+	return templates, page, makers
 end
 
+-- --------------------------------------------------------------------------
+-- heuristic scan: folders named like the game / its developer in the usual save roots
+-- --------------------------------------------------------------------------
+
+local SAVE_DIR_NAMES = { save = true, saves = true, savegame = true, savegames = true, savedata = true, saved = true, profile = true, profiles = true, userdata = true, slots = true }
+-- folders that fuzzy-match too easily and are never a game's saves
+local GENERIC = { microsoft = true, packages = true, temp = true, unity = true, google = true, mozilla = true, nvidia = true, steam = true, discord = true, adobe = true, intel = true, amd = true, programs = true, cache = true, crashdumps = true, d3dscache = true, windows = true, apps = true, data = true, config = true, games = true, mygames = true, savedgames = true }
+
+local function norm(s)
+	return (tostring(s or ""):lower():gsub("[^%w]", ""))
+end
+
+--- Name variants worth matching: the full name, without "The ", without a subtitle / year in brackets.
+local function name_variants(names)
+	local out, seen = {}, {}
+	local function add(v)
+		v = norm(v)
+		if #v >= 3 and not seen[v] then
+			seen[v] = true
+			table.insert(out, v)
+		end
+	end
+	for _, n in ipairs(names) do
+		n = tostring(n):gsub("_", " "):gsub("%s*%b()", "")
+		add(n)
+		local bare = n:gsub("^[Tt]he%s+", "")
+		add(bare)
+		add(bare:match("^(.-)%s*:") or "")
+		add(bare:match("^(.-)%s+%-%s") or "")
+	end
+	return out
+end
+
+local function match_score(child, vars, exe)
+	if GENERIC[child] and not (exe and child == exe) then
+		return 0
+	end
+	local best = 0
+	for _, v in ipairs(vars) do
+		local sc = 0
+		if child == v then
+			sc = 100
+		elseif #v >= 5 and child:sub(1, #v) == v then
+			sc = 80
+		elseif #child >= 6 and v:sub(1, #child) == child then
+			sc = 60
+		elseif #v >= 6 and child:find(v, 1, true) then
+			sc = 50
+		end
+		if sc > best then
+			best = sc
+		end
+	end
+	if exe and #exe >= 4 and child == exe then
+		best = math.max(best, 90)
+	end
+	return best
+end
+
+local function list_dirs(path)
+	local ok, entries = pcall(fs.list, path)
+	local out = {}
+	if ok and entries then
+		for _, e in ipairs(entries) do
+			if e.is_directory then
+				table.insert(out, tostring(e.name))
+			end
+		end
+	end
+	return out
+end
+
+local function scan_guesses(ctx, wiki_page, makers)
+	local profile = env("USERPROFILE")
+	local roots = {}
+	local function root(label, path, deep)
+		if path and exists(path) then
+			table.insert(roots, { label = label, path = path, deep = deep })
+		end
+	end
+	if profile then
+		root("Documents/My Games", profile .. "/Documents/My Games")
+		root("Documents", profile .. "/Documents")
+		root("Saved Games", profile .. "/Saved Games")
+		root("AppData/LocalLow", profile .. "/AppData/LocalLow", true) -- Unity: <Company>/<Product>
+	end
+	root("AppData/Roaming", env("APPDATA"))
+	root("AppData/Local", env("LOCALAPPDATA"))
+	root("ProgramData", env("PROGRAMDATA"))
+
+	local names = {}
+	for _, n in ipairs(ctx.names or {}) do
+		table.insert(names, n)
+	end
+	if wiki_page then
+		table.insert(names, wiki_page)
+	end
+	local vars = name_variants(names)
+	if #vars == 0 then
+		return {}
+	end
+	local exe = ctx.exe and norm((ctx.exe:gsub("%.[%w]+$", ""))) or nil
+	if exe == "" then
+		exe = nil
+	end
+	local makers_norm = {}
+	for _, m in ipairs(makers or {}) do
+		local v = norm(m)
+		if #v >= 3 then
+			table.insert(makers_norm, v)
+		end
+	end
+
+	local found = {}
+	local function add(path, score, source)
+		table.insert(found, { path = path, kind = "folder", source = source, score = score })
+	end
+	for _, r in ipairs(roots) do
+		for _, name in ipairs(list_dirs(r.path)) do
+			local child = norm(name)
+			local sc = match_score(child, vars, exe)
+			local full = r.path .. "/" .. name
+			if sc > 0 then
+				add(full, sc, "Guess: name match (" .. r.label .. ")")
+			end
+			local is_maker = false
+			for _, m in ipairs(makers_norm) do
+				if child == m or (#m >= 5 and child:sub(1, #m) == m) then
+					is_maker = true
+				end
+			end
+			if is_maker or r.deep then
+				for _, sub in ipairs(list_dirs(full)) do
+					local ssc = match_score(norm(sub), vars, exe)
+					if ssc >= 50 then
+						add(full .. "/" .. sub, ssc - 5, "Guess: " .. name .. " folder (" .. r.label .. ")")
+					end
+				end
+			end
+		end
+	end
+
+	-- inside the game's own folder: save-looking sub-folders (two levels)
+	if ctx.game_dir and exists(ctx.game_dir) then
+		local function walk(dir, depth)
+			for _, name in ipairs(list_dirs(dir)) do
+				local full = dir .. "/" .. name
+				if SAVE_DIR_NAMES[norm(name)] then
+					add(full, 40, "Game folder")
+				elseif depth < 2 then
+					walk(full, depth + 1)
+				end
+			end
+		end
+		walk(ctx.game_dir, 1)
+	end
+
+	table.sort(found, function(a, b)
+		if a.score ~= b.score then
+			return a.score > b.score
+		end
+		return a.path:lower() < b.path:lower()
+	end)
+	return found
+end
+
+-- --------------------------------------------------------------------------
+
 --- Existing save locations for a (real) Steam AppID.
---- ctx = { game_dir = string|nil, steam_dir = string }
---- Returns { { path, kind = "folder"|"file", source }, ... }
+--- ctx = { game_dir = string|nil, steam_dir = string, names = string[]|nil, exe = string|nil }
+--- Returns { { path, kind = "folder"|"file", source }, ... } best first: PCGamingWiki, Steam Cloud, guesses.
 function M.find(appid, ctx)
 	local out, seen = {}, {}
 	if not ok_fs or not appid or appid <= 0 then
@@ -308,22 +505,57 @@ function M.find(appid, ctx)
 	if ctx.game_dir then
 		ctx.game_dir = (ctx.game_dir:gsub("\\", "/"):gsub("/+$", ""))
 	end
-	local templates, page = wiki_templates(appid)
+	local templates, page, makers = wiki_templates(appid)
+	local function push(path, kind, source)
+		local key = path:lower()
+		if not seen[key] then
+			seen[key] = true
+			table.insert(out, { path = path, kind = kind, source = source })
+		end
+	end
 	for _, raw in ipairs(templates) do
 		local p = expand(raw, ctx)
 		if p then
 			for _, found in ipairs(match_paths(p, 4)) do
-				local key = found:lower()
-				if not seen[key] then
-					seen[key] = true
-					local ok, dir = pcall(fs.is_directory, found)
-					table.insert(out, { path = found, kind = (ok and dir) and "folder" or "file", source = "PCGamingWiki" })
-				end
+				local ok, dir = pcall(fs.is_directory, found)
+				push(found, (ok and dir) and "folder" or "file", "PCGamingWiki")
 			end
 		end
 		if #out >= 6 then
 			break
 		end
+	end
+	-- Steam Cloud copy of the saves (Steam games that use cloud sync)
+	if ctx.steam_dir then
+		local base = ctx.steam_dir:gsub("\\", "/") .. "/userdata/*/" .. string.format("%d", appid)
+		local cloud = match_paths(base .. "/remote", 2)
+		if #cloud == 0 then
+			cloud = match_paths(base, 2)
+		end
+		for _, found in ipairs(cloud) do
+			push(found, "folder", "Steam Cloud")
+		end
+	end
+	local ok, guesses = pcall(scan_guesses, ctx, page, makers)
+	if ok then
+		local count = 0
+		for _, g in ipairs(guesses) do
+			-- skip a guess that is (inside) a location we already have
+			local gl, dup = g.path:lower(), false
+			for _, o in ipairs(out) do
+				local ol = o.path:lower()
+				if gl == ol or gl:sub(1, #ol + 1) == ol .. "/" or ol:sub(1, #gl + 1) == gl .. "/" then
+					dup = true
+					break
+				end
+			end
+			if not dup and count < 6 then
+				push(g.path, g.kind, g.source)
+				count = count + 1
+			end
+		end
+	else
+		logger:warn("save-location scan failed: " .. tostring(guesses))
 	end
 	return out, page
 end

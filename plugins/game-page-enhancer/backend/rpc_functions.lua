@@ -709,11 +709,14 @@ end
 ---@param shortcut_appid number|nil
 ---@param steamid3 string|nil
 ---@param game_dir string|nil the game's install folder (for paths relative to it)
+---@param hints string|nil json { names?: string[], exe?: string }: what the game is called here (folder-name guesses)
 ---@return string json { ok: boolean, items: { path: string, kind: string, source: string }[], page?: string }
-function find_save_locations(appid, shortcut_appid, steamid3, game_dir)
+function find_save_locations(appid, shortcut_appid, steamid3, game_dir, hints)
 	local items, page = {}, nil
 	appid = tonumber(appid) or 0
-	local ok, found, wiki_page = pcall(savedata.find, appid, { game_dir = game_dir ~= "" and game_dir or nil, steam_dir = millennium.steam_path() })
+	local okh, h = pcall(json.decode, hints and hints ~= "" and hints or "{}")
+	h = okh and type(h) == "table" and h or {}
+	local ok, found, wiki_page = pcall(savedata.find, appid, { game_dir = game_dir ~= "" and game_dir or nil, steam_dir = millennium.steam_path(), names = h.names, exe = h.exe })
 	if ok then
 		items, page = found or {}, wiki_page
 	else
