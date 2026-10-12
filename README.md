@@ -7,7 +7,7 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 ## What it does
 
 **Non-Steam game pages** (matched to a Steam AppID automatically by name, or by hand)
-- Native-style row: Store Page / DLC / Community Hub / Points Shop / Discussions / Guides / Workshop / Market / Support, plus About panel, News & Updates (with a NEW chip that tracks what you've seen), Steam tags/features for Steam's filters, taller artwork header, "uninstalled" look when the exe is gone, remembered list icons.
+- Native-style row: Store Page / DLC / Community Hub / Points Shop / Discussions / Guides / Workshop / Market / Support, plus About panel, News & Updates (native Activity look, opens Steam's article popover, comments / likes, load more, NEW chip), foldable widgets on every game page (per-game memory), Steam's Community Content widget on matched non-Steam pages, Steam tags/features for Steam's filters, taller artwork header, "uninstalled" look when the exe is gone, remembered list icons.
 - Achievements read from emulator save files (Goldberg/GSE, CODEX, RUNE, OnlineFix, ...) + Steam's public schema: page section, hover card, "View My Achievements" page (Mine / Global / friend comparison), Steam-style "Achievement Unlocked" toasts while a matched game runs, notification sound list (Steam / none / files in `custom_sounds/`).
 
 **Every game page**
@@ -34,7 +34,7 @@ Docs/
   archive/                         finished feedback rounds (Todo*.md), old plans, old README, their screenshots
 ```
 
-Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `main.lua` (Notes chunk patch).
+Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` + `activityFeed.tsx` (Activity-style cards, popover, load more) / `widgetCollapse.ts` (fold widgets) / `communityHub.tsx` (native Community Content) / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `main.lua` (Notes chunk patch).
 
 ## Build / run
 
