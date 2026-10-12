@@ -1,7 +1,7 @@
 import { asJson } from './bridge';
 import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
-import { rowAppId } from './libraryList';
+import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { getSaveMenuEnabled } from './prefs';
@@ -73,7 +73,6 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
 	const promise = (async () => {
-		if (!real) return [];
 		const [info, id3] = await Promise.all([gameInfoOf(appid), resolveSteamId3()]);
 		const folderName = info.dir.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '');
 		const names = [appName(real), appName(appid), folderName].filter((n, i, a) => n && a.indexOf(n) === i);
@@ -125,11 +124,16 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
 	showCursorMenu({ clientX: e.clientX, clientY: e.clientY, currentTarget: doc.body }, entries);
 }
 
-/** Adds the item to a Manage menu (the one that contains "Browse local files"); safe to call repeatedly. */
+/** Adds the item to a Manage menu (next to "Browse local files", or "Add desktop shortcut" for uninstalled games); safe to call repeatedly. */
 function decorate(menu: Element, appid: number, doc: Document) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
-	const browse = localized('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK);
-	const anchor = Array.from(menu.querySelectorAll('.contextMenuItem')).find((i) => i.textContent?.trim() === browse);
+	const labels = [localized('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK), localized('#GameAction_CreateDesktopShortcut', 'Add desktop shortcut')];
+	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
+	let anchor: Element | undefined;
+	for (const label of labels) {
+		anchor = items.find((i) => i.textContent?.trim() === label);
+		if (anchor) break;
+	}
 	if (!anchor) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
 	item.setAttribute(ITEM_ATTR, '1');
@@ -189,7 +193,8 @@ function install(doc: Document) {
 		if (!getSaveMenuEnabled()) return;
 		const el = e.target as Element | null;
 		const row = el?.closest?.('.GameListEntryContainer');
-		const id = row ? rowAppId(row) : getCurrentAppid();
+		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
+		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
 			target = { appid: id, at: Date.now() };
 			void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer

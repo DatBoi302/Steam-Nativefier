@@ -61,6 +61,18 @@ export function rowAppId(row: Element): number | null {
 	return null;
 }
 
+/** The app a capsule shows (recent-games box, shelves, grids): React passes it as `app` (a number) or `appid`. */
+export function capsuleAppId(el: Element): number | null {
+	let f = fiberOf(el);
+	for (let i = 0; f && i < 14; i++, f = f.return) {
+		const p = f.memoizedProps;
+		if (typeof p?.appid === 'number') return p.appid;
+		if (typeof p?.app === 'number') return p.app;
+		if (typeof p?.app?.appid === 'number') return p.app.appid;
+	}
+	return null;
+}
+
 /** The list icon (the 32px game icon) of an app's row, if that row is currently rendered. */
 export function getListIconSrc(appid: number): string | undefined {
 	const doc = getLibraryDocument();

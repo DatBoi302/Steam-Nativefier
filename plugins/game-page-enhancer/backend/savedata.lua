@@ -286,52 +286,6 @@ local function match_paths(path, limit)
 	return out
 end
 
--- --------------------------------------------------------------------------
--- PCGamingWiki
--- --------------------------------------------------------------------------
-
-local function wiki_templates(appid)
-	local key = string.format("%d", appid)
-	local hit = cache:get(key, nil)
-	local now = os.time()
-	if hit and hit.v == 2 and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
-		return hit.templates or {}, hit.page, hit.makers or {}
-	end
-	if not ok_http then
-		return {}, nil
-	end
-	local redirect, err = http.request("https://www.pcgamingwiki.com/api/appid.php?appid=" .. key, { method = "GET", timeout = 10, follow_redirects = false, headers = { ["User-Agent"] = UA } })
-	local loc = redirect and redirect.headers and (redirect.headers["Location"] or redirect.headers["location"])
-	local page = loc and loc:match("/wiki/([^?#]+)")
-	if not page then
-		if redirect then -- the wiki answered: no page for this game; remember that
-			cache:set(key, { v = 2, at = now, templates = {} })
-		else
-			logger:warn("PCGamingWiki lookup failed: " .. tostring(err))
-		end
-		return {}, nil
-	end
-	local r, err2 = http.request("https://www.pcgamingwiki.com/w/api.php?action=parse&prop=wikitext&format=json&page=" .. page, { method = "GET", timeout = 15, headers = { ["User-Agent"] = UA } })
-	if not r or r.status ~= 200 then
-		logger:warn("PCGamingWiki page fetch failed: " .. tostring(err2 or (r and r.status)))
-		return {}, nil
-	end
-	local ok, data = pcall(json.decode, r.body)
-	local text = ok and data and data.parse and data.parse.wikitext and data.parse.wikitext["*"]
-	local templates = type(text) == "string" and extract_templates(text) or {}
-	local makers = type(text) == "string" and extract_makers(text) or {}
-	cache:set(key, { v = 2, at = now, page = page, templates = templates, makers = makers })
-	return templates, page, makers
-end
-
--- --------------------------------------------------------------------------
--- heuristic scan: folders named like the game / its developer in the usual save roots
--- --------------------------------------------------------------------------
-
-local SAVE_DIR_NAMES = { save = true, saves = true, savegame = true, savegames = true, savedata = true, saved = true, profile = true, profiles = true, userdata = true, slots = true }
--- folders that fuzzy-match too easily and are never a game's saves
-local GENERIC = { microsoft = true, packages = true, temp = true, unity = true, google = true, mozilla = true, nvidia = true, steam = true, discord = true, adobe = true, intel = true, amd = true, programs = true, cache = true, crashdumps = true, d3dscache = true, windows = true, apps = true, data = true, config = true, games = true, mygames = true, savedgames = true }
-
 local function norm(s)
 	return (tostring(s or ""):lower():gsub("[^%w]", ""))
 end
@@ -357,6 +311,99 @@ local function name_variants(names)
 	return out
 end
 
+-- --------------------------------------------------------------------------
+-- PCGamingWiki
+-- --------------------------------------------------------------------------
+
+--- Fetches one wiki page and returns its save-path templates + developer / publisher names (nil on a failed request).
+local function fetch_page(page)
+	local r, err = http.request("https://www.pcgamingwiki.com/w/api.php?action=parse&prop=wikitext&format=json&page=" .. page, { method = "GET", timeout = 15, headers = { ["User-Agent"] = UA } })
+	if not r or r.status ~= 200 then
+		logger:warn("PCGamingWiki page fetch failed: " .. tostring(err or (r and r.status)))
+		return nil
+	end
+	local ok, data = pcall(json.decode, r.body)
+	local text = ok and data and data.parse and data.parse.wikitext and data.parse.wikitext["*"]
+	if type(text) ~= "string" then
+		return {}, {}
+	end
+	return extract_templates(text), extract_makers(text)
+end
+
+--- A wiki page whose title IS this game's name (for games without a Steam AppID: itch.io, Epic, GOG ...). nil when unsure.
+local function page_by_name(names)
+	local want = {}
+	for _, v in ipairs(name_variants(names)) do
+		want[v] = true
+	end
+	for i, n in ipairs(names) do
+		if i > 2 then
+			break
+		end
+		local r = http.request("https://www.pcgamingwiki.com/w/api.php?action=opensearch&limit=6&namespace=0&format=json&search=" .. urlencode(n), { method = "GET", timeout = 10, headers = { ["User-Agent"] = UA } })
+		local ok, data = pcall(json.decode, r and r.body or "")
+		local titles = ok and type(data) == "table" and data[2]
+		if type(titles) == "table" then
+			for _, t in ipairs(titles) do
+				if want[norm((tostring(t):gsub("%s*%b()", "")))] then
+					return (tostring(t):gsub(" ", "_"))
+				end
+			end
+		end
+	end
+	return nil
+end
+
+--- Save-path templates for a game: by Steam AppID (the wiki redirects `appid.php` to the page), else by exact title.
+--- Returns templates, page, makers.
+local function wiki_templates(appid, names)
+	local key = appid > 0 and string.format("%d", appid) or ("n:" .. norm(names and names[1] or ""))
+	if key == "n:" then
+		return {}, nil, {}
+	end
+	local hit = cache:get(key, nil)
+	local now = os.time()
+	if hit and hit.v == 2 and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
+		return hit.templates or {}, hit.page, hit.makers or {}
+	end
+	if not ok_http then
+		return {}, nil, {}
+	end
+	local page
+	if appid > 0 then
+		local redirect, err = http.request("https://www.pcgamingwiki.com/api/appid.php?appid=" .. key, { method = "GET", timeout = 10, follow_redirects = false, headers = { ["User-Agent"] = UA } })
+		local loc = redirect and redirect.headers and (redirect.headers["Location"] or redirect.headers["location"])
+		page = loc and loc:match("/wiki/([^?#]+)")
+		if not page and not redirect then
+			logger:warn("PCGamingWiki lookup failed: " .. tostring(err))
+			return {}, nil, {}
+		end
+	end
+	if not page and names and #names > 0 then
+		page = page_by_name(names)
+	end
+	if not page then
+		cache:set(key, { v = 2, at = now, templates = {} }) -- the wiki answered: no page for this game; remember that
+		return {}, nil, {}
+	end
+	local templates, makers = fetch_page(page)
+	if not templates then
+		return {}, nil, {}
+	end
+	cache:set(key, { v = 2, at = now, page = page, templates = templates, makers = makers })
+	return templates, page, makers
+end
+
+-- --------------------------------------------------------------------------
+-- heuristic scan: folders named like the game / its developer in the usual save roots
+-- --------------------------------------------------------------------------
+
+local SAVE_DIR_NAMES = { save = true, saves = true, savegame = true, savegames = true, savedata = true, saved = true, profile = true, profiles = true, userdata = true, slots = true }
+-- engine / asset folders inside a game directory: their "Saved" folders are logs and caches, not the player's saves
+local SKIP_IN_GAME = { engine = true, content = true, binaries = true, plugins = true, redist = true, _redist = true, mono = true, monobleedingedge = true, managed = true, resources = true, shaders = true }
+-- folders that fuzzy-match too easily and are never a game's saves
+local GENERIC = { microsoft = true, packages = true, temp = true, unity = true, google = true, mozilla = true, nvidia = true, steam = true, discord = true, adobe = true, intel = true, amd = true, programs = true, cache = true, crashdumps = true, d3dscache = true, windows = true, apps = true, data = true, config = true, games = true, mygames = true, savedgames = true }
+
 local function match_score(child, vars, exe)
 	if GENERIC[child] and not (exe and child == exe) then
 		return 0
@@ -366,11 +413,11 @@ local function match_score(child, vars, exe)
 		local sc = 0
 		if child == v then
 			sc = 100
-		elseif #v >= 5 and child:sub(1, #v) == v then
+		elseif #v >= 5 and child:sub(1, #v) == v and not child:sub(#v + 1, #v + 1):match("%d") then -- "breathedge" must not pick "breathedge2game"
 			sc = 80
 		elseif #child >= 6 and v:sub(1, #child) == child then
 			sc = 60
-		elseif #v >= 6 and child:find(v, 1, true) then
+		elseif #v >= 6 and select(2, child:find(v, 1, true)) and not child:sub(select(2, child:find(v, 1, true)) + 1, select(2, child:find(v, 1, true)) + 1):match("%d") then
 			sc = 50
 		end
 		if sc > best then
@@ -473,7 +520,7 @@ local function scan_guesses(ctx, wiki_page, makers)
 				local full = dir .. "/" .. name
 				if SAVE_DIR_NAMES[norm(name)] then
 					add(full, 40, "Game folder")
-				elseif depth < 2 then
+				elseif depth < 2 and not SKIP_IN_GAME[norm(name)] then
 					walk(full, depth + 1)
 				end
 			end
@@ -497,15 +544,16 @@ end
 --- Returns { { path, kind = "folder"|"file", source }, ... } best first: PCGamingWiki, Steam Cloud, guesses.
 function M.find(appid, ctx)
 	local out, seen = {}, {}
-	if not ok_fs or not appid or appid <= 0 then
+	if not ok_fs then
 		return out
 	end
+	appid = tonumber(appid) or 0
 	ctx = ctx or {}
 	ctx.steam_dir = ctx.steam_dir or env("PROGRAMFILES(X86)") and (env("PROGRAMFILES(X86)") .. "/Steam") or nil
 	if ctx.game_dir then
 		ctx.game_dir = (ctx.game_dir:gsub("\\", "/"):gsub("/+$", ""))
 	end
-	local templates, page, makers = wiki_templates(appid)
+	local templates, page, makers = wiki_templates(appid, ctx.names)
 	local function push(path, kind, source)
 		local key = path:lower()
 		if not seen[key] then
@@ -526,7 +574,7 @@ function M.find(appid, ctx)
 		end
 	end
 	-- Steam Cloud copy of the saves (Steam games that use cloud sync)
-	if ctx.steam_dir then
+	if ctx.steam_dir and appid > 0 then
 		local base = ctx.steam_dir:gsub("\\", "/") .. "/userdata/*/" .. string.format("%d", appid)
 		local cloud = match_paths(base .. "/remote", 2)
 		if #cloud == 0 then
