@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { getSectionClasses } from './dom';
+import { nat } from './nativeClasses';
 import { Section } from './ui';
 import { makeLinkHandlers } from './openLink';
 import { getNewsBadge, getNewsSeen, setNewsSeen, type NewsMode } from './prefs';
@@ -26,6 +27,7 @@ type NewsItem = {
 	date: number;
 	feed?: string;
 	patchnotes?: boolean;
+	etype?: number; // Steam's partner-event type (12-14 updates, 28 news ...); absent for plain news-feed items
 	text: string;
 	thumb?: string;
 };
@@ -35,69 +37,99 @@ type State =
 	| { kind: 'ok'; items: NewsItem[]; fallback: boolean }
 	| { kind: 'error'; message: string };
 
-function formatDate(epochSeconds: number): string {
+const muted = { opacity: 0.6 } as const;
+
+const RECENT_DAYS = 14;
+const INITIAL_VISIBLE = 5; // each post is a tall card; the rest sit behind "Show more"
+
+const ACTIVITY = 'AppActivityDay'; // any key of the CSS module that holds Steam's Activity feed classes
+
+function localized(token: string, fallback: string): string {
 	try {
-		return new Date(epochSeconds * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+		const t = (globalThis as any).LocalizationManager?.LocalizeString?.(token);
+		return typeof t === 'string' && t && !t.startsWith('#') ? t : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+function kindLabel(item: NewsItem): string {
+	if (item.etype) return localized(`#PartnerEvent_${item.etype}`, item.patchnotes ? 'Update' : 'News');
+	return item.patchnotes ? 'Patch Notes' : item.feed || 'News';
+}
+
+/** One post, in the markup of a native Activity entry (`PartnerEventMediumImage`), so the skin styles it like Steam's own. */
+function NewsRow({ item }: { item: NewsItem }) {
+	const [imageOk, setImageOk] = useState(true);
+	const n = (name: string) => nat(name, ACTIVITY);
+	// Plain httpUrl only (no steam:// form): the community announcement page loads fine in a Steam
+	// browser tab, whereas the store's /news/.../view/ URL sat on "Loading..." forever there.
+	const handlers = makeLinkHandlers({ label: item.title, httpUrl: item.url }, 'news');
+	const card = [n('PartnerEventMediumImage'), n('PartnerEvent'), item.patchnotes && n('PartnerEventUpdate'), n('Event')].filter(Boolean).join(' ');
+	return (
+		<div className="Panel">
+			<div className={`${n('Event')} Panel`}>
+				<div className="Panel">
+					<div className={card}>
+						<div className={`${n('PartnerEventMediumImage_Container')} Panel`} tabIndex={0} role="button" {...handlers}>
+							<div className={n('PartnerEventMediumImage_Contents')}>
+								{item.thumb && imageOk && (
+									<div className={n('MediumImageContainer')}>
+										<img className={n('PartnerEventMediumImage_Image')} alt="" loading="lazy" src={item.thumb} onError={() => setImageOk(false)} />
+									</div>
+								)}
+								<div className={n('PartnerEventMediumImage_TextColumn')}>
+									<div className={n('PartnerEventType')}>
+										<div>{kindLabel(item)}</div>
+									</div>
+									<div className={n('PartnerEventMediumImage_Title')}>{item.title}</div>
+									{item.text && <div className={n('PartnerEventMediumImage_Summary')}>{item.text}</div>}
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function dayLabel(epochSeconds: number): string {
+	try {
+		const d = new Date(epochSeconds * 1000);
+		const sameYear = d.getFullYear() === new Date().getFullYear();
+		return d.toLocaleDateString(undefined, sameYear ? { month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' });
 	} catch {
 		return '';
 	}
 }
 
-const muted = { opacity: 0.6 } as const;
-
-const RECENT_DAYS = 14;
-
-function NewsRow({ item, first }: { item: NewsItem; first: boolean }) {
+/** Posts grouped by the day they were published, each day under Steam's own date heading with its rule line. */
+function ActivityList({ items }: { items: NewsItem[] }) {
 	const c = getSectionClasses();
-	// Plain httpUrl only (no steam:// form): the community announcement page loads fine in a Steam
-	// browser tab, whereas the store's /news/.../view/ URL sat on "Loading..." forever there.
-	const handlers = makeLinkHandlers({ label: item.title, httpUrl: item.url }, 'news');
-	// Anchor/Link/Text are the native links-row classes, so hover/press/border come from the active skin.
-	// The title keeps its weight on hover via `.gpe-news-title` (!important) -- the skin's hover rule reset it.
+	const n = (name: string) => nat(name, ACTIVITY);
+	const days: Array<{ label: string; items: NewsItem[] }> = [];
+	for (const item of items) {
+		const label = dayLabel(item.date);
+		const last = days[days.length - 1];
+		if (last && last.label === label) last.items.push(item);
+		else days.push({ label, items: [item] });
+	}
 	return (
-		<div className={`${c.Anchor} Panel gpe-news-item`} role="link" tabIndex={0} {...handlers} style={{ display: 'block', marginTop: first ? 0 : 8 }}>
-			<div className={c.Link} style={{ textAlign: 'left', padding: 10, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-				{item.thumb && (
-					<img
-						className="gpe-news-thumb"
-						alt=""
-						loading="lazy"
-						src={item.thumb}
-						onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
-					/>
-				)}
-				<div style={{ minWidth: 0, flex: 1 }}>
-					<span
-						className={c.Text}
-						// inline !important: the skin's `.Anchor .Link:hover .Text { font-weight: 400 !important }` beats any stylesheet rule of ours, but not an inline !important
-						ref={(el) => el?.style.setProperty('font-weight', '600', 'important')}
-						style={{ display: 'block', whiteSpace: 'normal', fontSize: 15, lineHeight: 1.3, textAlign: 'left' }}
-					>
-						{item.title}
-					</span>
-					<div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '5px 0 6px', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>
-						<span style={muted}>{formatDate(item.date)}</span>
-						{item.patchnotes && (
-							<span style={{ padding: '0 6px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.25)', fontSize: 10 }}>Patch notes</span>
-						)}
+		<div className="Panel">
+			{days.map((day) => (
+				<div key={day.label + day.items[0].gid} className={n('AppActivityDay')} role="region">
+					<h4 className={`${c.Reset} ${n('AppActivityDate')}`}>
+						{day.label}
+						<div className={n('Rule')} />
+					</h4>
+					<div>
+						{day.items.map((item) => (
+							<NewsRow key={item.gid} item={item} />
+						))}
 					</div>
-					{item.text && (
-						<div
-							style={{
-								fontSize: 13,
-								lineHeight: 1.45,
-								display: '-webkit-box',
-								WebkitLineClamp: 3,
-								WebkitBoxOrient: 'vertical',
-								overflow: 'hidden',
-								...muted,
-							}}
-						>
-							{item.text}
-						</div>
-					)}
 				</div>
-			</div>
+			))}
 		</div>
 	);
 }
@@ -152,6 +184,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
 	const badge = getNewsBadge();
 	// what was already seen when this page opened: the chip stays for the whole visit and is gone on the next one
+	const [expanded, setExpanded] = useState(false);
 	const [seen, setSeen] = useState(() => getNewsSeen(appid));
 	const items = state.kind === 'ok' ? state.items : [];
 	const newest = Math.max(0, ...items.map((i) => i.date));
@@ -216,7 +249,12 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 					No tagged patch notes for this game -- showing the latest announcements instead.
 				</div>
 			)}
-			{state.kind === 'ok' && state.items.map((item, i) => <NewsRow key={item.gid} item={item} first={i === 0} />)}
+			{state.kind === 'ok' && state.items.length > 0 && <ActivityList items={expanded ? state.items : state.items.slice(0, INITIAL_VISIBLE)} />}
+			{state.kind === 'ok' && state.items.length > INITIAL_VISIBLE && (
+				<div role="button" tabIndex={0} onClick={() => setExpanded((v) => !v)} onKeyDown={(e) => e.key === 'Enter' && setExpanded((v) => !v)} style={{ padding: '10px 4px 0', cursor: 'pointer', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.4, ...muted }}>
+					{expanded ? 'Show less' : `Show ${state.items.length - INITIAL_VISIBLE} more`}
+				</div>
+			)}
 			{state.kind === 'ok' && state.items.length > 0 && (
 				<div
 					role="link"

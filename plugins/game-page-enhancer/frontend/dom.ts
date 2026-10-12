@@ -313,18 +313,12 @@ const STYLE_CSS = `
 		.gpe-suggest-row:hover .gpe-suggest-action, .gpe-suggest-row:focus .gpe-suggest-action { opacity: 1; transform: none; }
 		.gpe-suggest-row:hover .gpe-suggest-action:hover { filter: brightness(1.15); }
 		.gpe-suggest-row:active .gpe-suggest-action { transform: scale(.95); }
-		.gpe-news-item { background: rgba(0,0,0,0.18); }
-		.gpe-news-item > div { border: 1px solid rgba(255,255,255,0.06) !important; }
-		.gpe-news-item:hover > div { border-color: var(--gpe-accent) !important; }
 		.gpe-collapse-pad { padding: 12px 6px 8px; }
 		.gpe-btn.gpe-fade { opacity: 0; pointer-events: none; }
 		.gpe-btn.gpe-fade.on { opacity: .8; pointer-events: auto; }
 		.gpe-btn.gpe-fade.on:hover { opacity: 1; }
 		[data-gpe-info] svg { opacity: .9; }
 		[data-gpe-info].gpe-on { background: rgba(255,255,255,0.12); }
-		.gpe-news-item { transition: transform .12s; }
-		.gpe-news-item:hover { transform: translateX(2px); }
-		.gpe-news-thumb { flex: none; width: 112px; height: 63px; object-fit: cover; border-radius: 3px; background: rgba(0,0,0,0.3); }
 			.gpe-clear { position: absolute; top: 50%; right: 6px; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; cursor: pointer; opacity: .55; transition: opacity .12s, background-color .12s; }
 		.gpe-clear::before, .gpe-clear::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 1.6px; margin: -0.8px 0 0 -5px; background: currentColor; border-radius: 1px; transform: rotate(45deg); }
 		.gpe-clear::after { transform: rotate(-45deg); }

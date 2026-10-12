@@ -1,29 +1,39 @@
 [Achievements]
-- Achievement Images suffer from the same caveat as the original notification toast, ie: the do not display instantaneously the first time. During my play session, I managed to get 3 achievements. The first ones image appeared after some time, while the other 2 appeared instantly with the toast appearing. I assume this is completely related to the original toast delay. If there is a way to prevent this delay entirely, great, if not that is fine. However, I do worry - is the delay per play session? Or only ever on THAT games very first achievement. It being only once per title is much more bearable than per play session.
-- When getting an Achievement, BOTH the default Steam chime plays and the custom sound, both overtop of each other. Very unfortunate.
-- FYI: The longer this issue persists, the harder it will become for me to test it in a 'live' environment, as achievements are finite.
+- Verified. Xbox 360 Custom sound played during last live toast. It's working!
+- Images/Toasts Changes noted. Unable to confirm with a completely fresh/new game, but the previously tested games have their toast pop-up and images load immediately.
+- Still need to discuss the Achievement Road-map Module. We will circle back to this later.
 
-[Save Location]
-- There seems to be a slight misconception with locations. While your current locations are correct, they are only partially correct.
- - The location it opens seems to be the location for achievement data, and one or two other files (unsure what these are).
- - While the real TRUE game save location is not there. The TRUE save locations are almost always in one these locations: AppData/(Roaming/Local), Documents/(./My Games/Game Saves/~etc). There is a small chance the game save is located within the games folder itself.
- - As it stands, the location you are linking too ARE useful and should be kept, but if we want this to be an effective part of the plugin, we will have to put more effort in parsing save locations.
- - If I can provide you with anymore information on this to make it easier for you then just ask. If I can help, I will.
+[Other Changes]
+- Drag re-order works well, dragging could look prettier though, but importantly does not look BAD.
+
+[Save Locations]
+- I love your solution! Having access to more, never less, is always my favorite outcome (both Achievements, and true save location).
+- I ran through a number of game entries, and almost all seemed to correctly guess the TRUE save location.
+- Area(s) of the UI that did not get this ability, to see the option in the context menu, was the recent game box.
+ - This is the most recently played game container/display. It's DOM entry, I believe, is `<div class="_1esfEVxhqNfh8fzr_kEGKa RecentGame" role="listitem">`, that should help point you towards the container. However, I will also attach the full copy element at the bottom of this doc.
+ - Uninstalled games, both Native & Non-Native. These games, in their context menu, show a manage > Hide, Mark as private (Native) & Add Shortcut, Hide, Remove (Non-Steam). This menu should obviously still show the save location option(s) due to saves being persistent regardless of a game being installed.
+- (Do not put too much effort into this) Consider adding anymore possible ways of detecting Save Locations. Nearly all games that I have tried have had great results, I'm extremely impressed with how easy and well-working this QoL feature is. I have only found one Non-Steam game so far that showed as no results (S.A.N.D.Y. - Beach Cleaner). Therefore, if there is anyway to discover more information, such as another website, consider using that aswell. However, as mentioned previously, only bother with this if the improvements are easy; the feature already works so well that there is no point in wasting THAT much time fine tuning it.
+
+[News - Improvements & Styling]
+- Interested in improving the visual appearance of this widget, considering it takes up so much of the Game Page space.
+- Every entry in the list is uniformly rectangular, with an occasional image embedded within.
+- Consider looking into Native Steam Games, and their `Activity` section (equivalent to our News, but with additional feature we probably couldn't replicate).
+
+[General Widget Porting & Additions & Friends Who Play]
+- If any other Native Steam widgets are observed that you would like to port over and think would be useful for a Non-Steam game, consider doing so.
+- If you have any ideas for entirely new widgets not featured within Steam at all, I'd be willing to hear them out or see some rough implementations/first drafts.
+- I thought more on 'Friends Who Play', and I realized while this is cool and does fit our goal of making the Non-Steam games feel native, the issue is that it sort of doesn't matter what Steam friends you have that play the game. If you don't own the game on Steam (IE: other  platform, hence NON-STEAM), then seeing what friends also play that game is somewhat irrelevant.
+ - This isn't a complete rejection of the idea, rather me saying for the time being its better to shift our focus to areas that would actually yield useful, fun, or interesting features.
  
-[Size On Disk]
-- You mentioned either having to modify our plugin, or their plugin, to get this to work properly again?
- - I am curious which you had to do, as if an update to their plugin occurs, or whatever possibility may occur, I want our change to be lasting.
+[Settings & Equalization] <- (Notes & Comments)
+- Similarly to the above mentioned note on the Achievements Module, this section can also be taken as more of a note rather than an explicit task.
+- I think given the amazing results we have had, and useful widgets/features that you have implemented, it would be foolish of us not to attempt to have some of these features working on Native Steam games as-well (such as custom achievement sounds).
+- Nothing yet needs to be directly ported over, just a note.
+- This would also involve re-designing some areas of the settings to allow for choices such as [ Native | Non-Steam | Both ].
+- In the same area of discussion, I do plan for us to also do an organizational/polish pass to the settings menu once we are on the last few sessions.
 
-[Properties-Window]
-- I am unsure if we will bother adding this as apparently the windows are different for Non-Steam games.
-- I am first more concerned with getting the save location opening logic working properly/accurately, before any additional methods of opening said folder.
+[Full Copy of the Most Recent Game Container]
 
-[Icons - (Non-issues, Comments)]
-- You mentioned being unaware if it would work to remove a game entry, then re-add it, but a that point I kind of assume it wouldn't matter since the only reason you would be re-adding the entry was to relink the game again, thus meaning you have the .exe and if you have the .exe, you do not need the icon. So it's a moot point.
-- My only concern, and I feel this is already covered and fine, is adding a game with a currently blank icon. I'm afraid the blank icon will persist instead. However, I also do not think this is a concern due to the fact that the "saved icons" says roughly the number of non-steam games I have installed. Meaning if it were saving all the icons, for even the uninstalled blank games, that number would be much higher.
-
-[Links]
-- While in settings, make the buttons re-orderable by drag.
-
-[Friends Who Play]
-- Glance over this to whatever degree you feel comfortable. Building it if so, 
+```html
+<div class="_1esfEVxhqNfh8fzr_kEGKa RecentGame" role="listitem"><div class="_1ANYFgwMyPpwJjIndAdGSr AddedDate"> Today </div><div class="_2XftMcBO9aY7VXCivzuW7- RecentGameMediaContainer" style="width: 324.632px; height: 231px;"><div class="_1pwP4eeP1zQD7PEgmsep0W Draggable _54PuCatl_tYG836TOs4Mv HoversEnabled _2wgFGloLUdbOVEeIYkuqTp Draggable" draggable="true"><div aria-labelledby="«rn2» «rn3» «rn4» «rn5»" role="link" class="WYgDg9NyCcMIVuMyZ_NBC LibraryItemBox _3VOR2AeYATx3qSE0I-Pm-5 Landscape biTV-8rS2M65imVHU15Nv InRecentGames xp7A-08Y404Of3FBHqX32 FeaturedCapsule Panel" tabindex="0"><div class="_1R9r2OBCxAmtuUVrgBEUBw Container _2E7G8grj_-tgxXbTXs1t2E GreyBackground ZsU8nIIpj8MJn0vzMzSp1 LandscapeImage _26pwi20g808PP4RVYpqyZD CustomImage _2IYf7aM4eYQ2Oh-ntmzHbm PortraitImage _3VOR2AeYATx3qSE0I-Pm-5 Landscape eKPNTp1TdmT1mo0NbPTa1 NoCapsuleImage"><input accept=".jpg,.jpeg,.png" type="file" name="fileupload" style="display: none;"><img class="_24_AuLm54JVe1Zc0AApCDR Image _3d_bT685lnWotXxgzKW6am Visibility yDr03475kalWBTwAE-Rnw Visible" src="/customimages/2903620582.jpg?v=1791673224"></div><div class="MyNb5dG3FsBnKdp8j_ntk LibraryItemBoxShine _3VOR2AeYATx3qSE0I-Pm-5 Landscape"></div><div class="_3AjoLnMNKxYmNTGTJCLfgs LibraryItemActionButton _3VOR2AeYATx3qSE0I-Pm-5 Landscape _1_Bo2Ied5s2Od4YKYTOsau Play"><svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" class="SVGIcon_Button SVGIcon_Play" x="0px" y="0px" width="256px" height="256px" viewBox="0 0 256 256"><path class="playTriangle" d="M65.321,33.521c-11.274-6.615-20.342-1.471-20.342,11.52V210.96c0,12.989,9.068,18.135,20.342,11.521l137.244-82.348 c11.274-6.618,11.274-17.646,0-24.509L65.321,33.521z"></path></svg></div><div class="_2d1hSvdpY5L2-GN1EnUb9Z RecentGameFooter"><div class="_3bkuozxKIatrWG3aeisthc PlaytimeDetails"><div class="_3bkuozxKIatrWG3aeisthc PlaytimeDetails _2zIRlEsAfHhI-_3bZ3X60z Header">Time played</div><div class="_3bkuozxKIatrWG3aeisthc PlaytimeDetails _3JWBBEulYkYmDLJr485oex PlayedRecent">Last two weeks: 3.7 hrs</div><div class="_3bkuozxKIatrWG3aeisthc PlaytimeDetails ma8y_VgPze1mscYhW6-oS PlayedTotal">Total: 3.8 hrs</div></div><div class="RhmvOTLHkomDhCTDX9hLA FooterBlurImageContainer"><img class="_2nq-zpLz_Efnz7D3Qzi4mA FooterBlurImage" src="https://steamloopback.host/customimages/2903620582.jpg?v=1791673224"></div></div><div class="_2BOmkMg4r689AAjdLObYs2 LibraryItemOverlayOuterArea"><div class="_2GRcKrPZsMSF6glMPRMZei LibraryItemOverlayInnerArea"><div class="tvCvyQrDNndbXWp_b5__b LibraryBottomItems"><div class="_3BPFqWN5T-x8njyrRYM1CX LibraryItemIcons"></div></div></div></div></div><div id="«rn2»" style="display: none;">Breathedge 2</div></div></div></div>
+```

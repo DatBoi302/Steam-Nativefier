@@ -65,6 +65,7 @@ local function to_plain(s, limit)
 	s = s:gsub("%[img[^%]]*%].-%[/img%]", "")
 	s = s:gsub("{STEAM_CLAN_IMAGE}[^%s%]]*", "")
 	s = s:gsub("%[%*%]", " \226\128\162 ") -- list bullets -> "•"
+	s = s:gsub("%[/%*%]", " ")
 	s = s:gsub("%[/?[%a][^%]]*%]", " ")
 	s = s:gsub("<[^>]*>", " ")
 	s = s:gsub("&#(%d+);", function(n)
@@ -191,6 +192,75 @@ local function fetch_items(appid, count, tags, official_only, skip_foreign)
 	return items
 end
 
+--- Steam's own Activity feed (what a native game page lists): partner events with their type (News / Regular Update /
+--- Major Update ...), capsule art and a summary. Same data the Steam client uses; no key needed.
+local UA = "GamePageEnhancer/0.2 (Steam plugin; news)"
+local UPDATE_TYPES = { [12] = true, [13] = true, [14] = true } -- small update / regular update / major update
+
+local function first_string(list)
+	if type(list) ~= "table" then
+		return nil
+	end
+	for i = 1, 40 do
+		local v = list[i]
+		if type(v) == "string" and v ~= "" then
+			return v
+		end
+	end
+	return nil
+end
+
+local function fetch_events(appid, count, lang, skip_foreign)
+	local url = "https://store.steampowered.com/events/ajaxgetpartnereventspageable/?clan_accountid=0&appid=" .. tostring(appid)
+		.. "&offset=0&count=" .. tostring(count) .. "&l=" .. lang .. "&origin=https://store.steampowered.com"
+	local call_ok, res = pcall(http.request, url, { method = "GET", timeout = 12, headers = { ["User-Agent"] = UA } })
+	if not call_ok or not res or res.status ~= 200 then
+		logger:warn("news: events request failed for appid " .. tostring(appid))
+		return nil
+	end
+	local decode_ok, data = pcall(json.decode, res.body)
+	if not decode_ok or type(data) ~= "table" or type(data.events) ~= "table" then
+		return nil
+	end
+	local items = {}
+	for _, e in ipairs(data.events) do
+		local ab = type(e.announcement_body) == "table" and e.announcement_body or {}
+		local jd = {}
+		if type(e.jsondata) == "string" then
+			local ok, v = pcall(json.decode, e.jsondata)
+			if ok and type(v) == "table" then
+				jd = v
+			end
+		end
+		local title = to_plain(e.event_name or ab.headline, 140)
+		if title ~= "" and not (skip_foreign and is_foreign(title)) then
+			local clan = tostring(ab.clanid or "")
+			local img = first_string(jd.localized_capsule_image) or first_string(jd.localized_title_image)
+			local thumb
+			if img and clan ~= "" then
+				thumb = "https://clan.akamai.steamstatic.com/images/" .. clan .. "/" .. img
+			else
+				local body_img = tostring(ab.body or ""):match("{STEAM_CLAN_IMAGE}(/[^%s%[%]\"']+)")
+				thumb = body_img and ("https://clan.akamai.steamstatic.com/images" .. body_img) or nil
+			end
+			local summary = first_string(jd.localized_summary)
+			local etype = tonumber(e.event_type) or 0
+			local gid = tostring(ab.gid or e.gid)
+			table.insert(items, {
+				gid = tostring(e.gid),
+				title = title,
+				url = "https://steamcommunity.com/games/" .. tostring(appid) .. "/announcements/detail/" .. gid,
+				date = tonumber(e.rtime32_start_time) or tonumber(ab.posttime) or 0,
+				etype = etype,
+				patchnotes = UPDATE_TYPES[etype] or false,
+				thumb = thumb,
+				text = to_plain(summary or ab.body, 320),
+			})
+		end
+	end
+	return items
+end
+
 --- @param appid number resolved Steam AppID
 --- @param mode string "updates" | "news" | "all"
 --- @param count number
@@ -210,9 +280,9 @@ function M.get(appid, mode, count, lang)
 		return hit.payload
 	end
 
-	local payload = M.build(appid, mode, count, skip_foreign)
+	local payload = M.build(appid, mode, count, skip_foreign, lang)
 	if payload.ok and skip_foreign and #payload.items == 0 then
-		payload = M.build(appid, mode, count, false) -- everything is foreign-script: better than an empty panel
+		payload = M.build(appid, mode, count, false, lang) -- everything is foreign-script: better than an empty panel
 	end
 	if payload.ok then
 		cache[key] = { at = os.time(), payload = payload }
@@ -220,7 +290,51 @@ function M.get(appid, mode, count, lang)
 	return payload
 end
 
-function M.build(appid, mode, count, skip_foreign)
+local function build_from_events(appid, mode, count, skip_foreign, lang)
+	local events = fetch_events(appid, 40, lang, skip_foreign)
+	if not events or #events == 0 then
+		return nil
+	end
+	local items, fallback = {}, false
+	if mode == "updates" then
+		for _, it in ipairs(events) do
+			if UPDATE_TYPES[it.etype] or looks_like_update(it) then
+				table.insert(items, it)
+			end
+		end
+		if #items == 0 then
+			items, fallback = events, true
+		end
+	elseif mode == "all" then
+		-- press and other third-party feeds, merged in by date
+		local seen = {}
+		for _, it in ipairs(events) do
+			seen[it.title] = true
+			table.insert(items, it)
+		end
+		for _, it in ipairs(fetch_items(appid, count * 3, nil, false, skip_foreign) or {}) do
+			if it.feed ~= "Community Announcements" and not seen[it.title] then
+				table.insert(items, it)
+			end
+		end
+		table.sort(items, function(a, b)
+			return (a.date or 0) > (b.date or 0)
+		end)
+	else
+		items = events
+	end
+	local out = {}
+	for i = 1, math.min(count, #items) do
+		out[i] = items[i]
+	end
+	return { ok = true, items = out, fallback = fallback }
+end
+
+function M.build(appid, mode, count, skip_foreign, lang)
+	local from_events = build_from_events(appid, mode, count, skip_foreign, lang or "english")
+	if from_events then
+		return from_events
+	end
 	local items, fallback
 	if mode == "updates" then
 		-- tagged patch notes + official posts that merely LOOK like updates,
