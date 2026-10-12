@@ -11,6 +11,10 @@ import { refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getAboutOpenDefault,
+	getCollapsePersist,
+	getCommunityHubEnabled,
+	setCommunityHubEnabled,
+	setCollapsePersist,
 	getAchievementColumn,
 	getAchievementsEnabled,
 	getAchNotifyEnabled,
@@ -806,13 +810,14 @@ const NewsTab = () => {
 					/>
 				</div>
 			</SettingRow>
-			<SettingRow label="Posts to Show" description="How many posts the News & Updates section lists on a game page.">
+			<SettingRow label="Maximum Posts" description="How many posts the News & Updates section can list on a game page (the first 5 show; “Load more” reveals the rest).">
 				<Slider
 					value={count}
-					min={3}
-					max={10}
+					min={5}
+					max={50}
+					step={5}
 					disabled={!enabled}
-					label="Posts to show"
+					label="Maximum posts"
 					onChange={(v) => {
 						changed.current = true;
 						setNewsCount(v);
@@ -918,6 +923,8 @@ const GeneralTab = () => {
 	const [logoScale, setLogoScaleState] = useState(getLogoScale());
 	const [cols, setCols] = useState(getLinkColumns());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
+	const [foldPersist, setFoldPersist] = useState(getCollapsePersist());
+	const [communityHub, setCommunityHub] = useState(getCommunityHubEnabled());
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
@@ -1140,6 +1147,27 @@ const GeneralTab = () => {
 						setLogoScale(v);
 						setLogoScaleState(v);
 						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Community Content Widget" description="Non-Steam games matched to a Steam game: Steam’s own Community Content section (screenshots, videos, artwork, guides) at the bottom of the page, like a real game’s.">
+				<Switch
+					label="Community Content Widget"
+					checked={communityHub}
+					onChange={(v) => {
+						setCommunityHubEnabled(v);
+						setCommunityHub(v);
+						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Default Widget State Persistence" description="Fold any widget on a game page by clicking its title (or all of them with the button next to the heart). On: games remember which widgets are folded. Off: every visit starts unfolded. A game’s gear menu can override this per game.">
+				<Switch
+					label="Default Widget State Persistence"
+					checked={foldPersist}
+					onChange={(v) => {
+						setCollapsePersist(v);
+						setFoldPersist(v);
 					}}
 				/>
 			</SettingRow>

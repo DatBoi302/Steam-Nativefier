@@ -7,6 +7,7 @@ import { startSaveLocationMenu } from './saveLocation';
 import { startStatsHarmony } from './statsHarmony';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
+import { startWidgetCollapse } from './widgetCollapse';
 import { startLinkButtonsFeature } from './linkButtons';
 import { refreshOverrideCache } from './matchStore';
 import { refreshPresetCache } from './presetStore';
@@ -51,6 +52,7 @@ async function initializePlugin() {
 		startAchievementNotifications();
 		startSaveLocationMenu();
 		startStatsHarmony();
+		startWidgetCollapse();
 		startPageWatcher();
 		startStoreMeta();
 	});

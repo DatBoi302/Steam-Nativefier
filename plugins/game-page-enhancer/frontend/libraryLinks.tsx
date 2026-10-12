@@ -18,10 +18,11 @@ import {
 	type GuessCandidate,
 } from './matchStore';
 import { UnmatchedPanel } from './matchPanel';
+import { CommunityHub, getNativeCommunityContent } from './communityHub';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
@@ -41,6 +42,7 @@ const NEWS_MARKER = 'data-gpe-news';
 const MATCH_MARKER = 'data-gpe-match';
 const ABOUT_MARKER = 'data-gpe-about';
 const ACH_MARKER = 'data-gpe-ach';
+const HUB_MARKER = 'data-gpe-hub';
 
 /**
  * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
@@ -158,6 +160,11 @@ function injectMatched(appid: number, resolved: number) {
 			render: () => <NewsPanel appid={resolved} mode={mode} count={count} />,
 		});
 	}
+
+	// Steam's own Community Content widget for the matched game, last in the left column like on a real game's page
+	if (getCommunityHubEnabled() && getNativeCommunityContent()) {
+		mountInLeftColumn({ doc, marker: HUB_MARKER, appid, order: 30, render: () => <CommunityHub appid={resolved} /> });
+	}
 }
 
 function injectUnmatched(appid: number, displayName: string) {
@@ -209,6 +216,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, MATCH_MARKER);
 		removeHosts(doc, ABOUT_MARKER);
 		removeHosts(doc, ACH_MARKER);
+		removeHosts(doc, HUB_MARKER);
 		removeHosts(doc, INFO_MARKER);
 		closeAchievementsOverlay();
 

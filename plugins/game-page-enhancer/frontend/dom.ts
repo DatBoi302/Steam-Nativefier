@@ -424,6 +424,14 @@ const STYLE_CSS = `
 		.gpe-ach img.gpe-greyed, .gpe-hovercard img.gpe-greyed { filter: grayscale(1) brightness(.62) contrast(.95); }
 		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+
+.gpe-rise { animation: gpeRise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--gpe-i, 0) * 70ms); }
+@keyframes gpeRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.gpe-loadmore { display: flex; gap: 8px; justify-content: center; padding: 14px 0 4px; }
+.gpe-loadmore-btn { min-width: 150px; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+.gpe-loadmore-btn:active { transform: scale(.97); }
+.gpe-loadmore-left { opacity: .6; margin-inline-start: 4px; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .gpe-rise { animation: none; } }
 `;
 
 // cheap content hash so an unchanged stylesheet is never rewritten

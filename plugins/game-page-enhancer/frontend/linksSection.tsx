@@ -4,7 +4,7 @@ import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
-import { getAchievementColumn, getAchievementsEnabled, setAchievementColumn, type AchievementColumn } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getPagePersist, setAchievementColumn, setPagePersist, type AchievementColumn, type PagePersist } from './prefs';
 import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { Btn, Collapse, GearIcon, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
@@ -54,6 +54,7 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 	const presets = getPresetCache();
 	const shortcut = isShortcutApp(appid);
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
+	const [persist, setPersist] = useState<PagePersist>(getPagePersist(appid));
 
 	// presets are read fresh on every render, so a plain re-render is enough (re-injecting the page would close this panel)
 	const apply = (p: Promise<unknown>) => p.then(onChange);
@@ -82,6 +83,25 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 						</button>
 					);
 				})}
+			</div>
+
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
+			<SubTitle>Widgets on this page</SubTitle>
+			<div className="gpe-row" style={{ margin: 0, justifyContent: 'space-between' }}>
+				<span title="Whether the widgets you fold on this page stay folded the next time you open it">Widget State Persistence</span>
+				<Segmented<PagePersist>
+					label="Widget state persistence"
+					options={[
+						{ data: 'default', label: `Default (${getCollapsePersist() ? 'On' : 'Off'})` },
+						{ data: 'on', label: 'On' },
+						{ data: 'off', label: 'Off' },
+					]}
+					value={persist}
+					onChange={(v) => {
+						setPagePersist(appid, v);
+						setPersist(v);
+					}}
+				/>
 			</div>
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />

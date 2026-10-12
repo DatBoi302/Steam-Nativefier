@@ -248,6 +248,9 @@ local function fetch_events(appid, count, lang, skip_foreign)
 			local gid = tostring(ab.gid or e.gid)
 			table.insert(items, {
 				gid = tostring(e.gid),
+				eid = tostring(e.gid), -- the partner-event id Steam's own event popup opens by
+				comments = tonumber(ab.commentcount) or tonumber(ab.comment_count) or tonumber(e.comment_count),
+				likes = tonumber(ab.voteupcount) or tonumber(ab.votes_up),
 				title = title,
 				url = "https://steamcommunity.com/games/" .. tostring(appid) .. "/announcements/detail/" .. gid,
 				date = tonumber(e.rtime32_start_time) or tonumber(ab.posttime) or 0,
@@ -269,7 +272,7 @@ function M.get(appid, mode, count, lang)
 	if not ok_http or not http then
 		return { ok = false, error = "http module unavailable" }
 	end
-	count = math.max(1, math.min(tonumber(count) or 5, 20))
+	count = math.max(1, math.min(tonumber(count) or 5, 50))
 	mode = (mode == "news" or mode == "all") and mode or "updates"
 	lang = type(lang) == "string" and lang ~= "" and lang or "english"
 	local skip_foreign = not NON_LATIN_LANGS[lang]
@@ -291,7 +294,7 @@ function M.get(appid, mode, count, lang)
 end
 
 local function build_from_events(appid, mode, count, skip_foreign, lang)
-	local events = fetch_events(appid, 40, lang, skip_foreign)
+	local events = fetch_events(appid, 100, lang, skip_foreign)
 	if not events or #events == 0 then
 		return nil
 	end

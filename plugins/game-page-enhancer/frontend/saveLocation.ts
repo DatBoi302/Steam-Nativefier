@@ -124,22 +124,27 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
 	showCursorMenu({ clientX: e.clientX, clientY: e.clientY, currentTarget: doc.body }, entries);
 }
 
-/** Adds the item to a Manage menu (next to "Browse local files", or "Add desktop shortcut" for uninstalled games); safe to call repeatedly. */
+/**
+ * Adds the item to a Manage menu: after "Browse local files", else after "Add desktop shortcut" (uninstalled non-Steam games),
+ * else before "Hide this game" (uninstalled Steam games have neither). Safe to call repeatedly.
+ */
 function decorate(menu: Element, appid: number, doc: Document) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
-	const labels = [localized('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK), localized('#GameAction_CreateDesktopShortcut', 'Add desktop shortcut')];
 	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
-	let anchor: Element | undefined;
-	for (const label of labels) {
-		anchor = items.find((i) => i.textContent?.trim() === label);
-		if (anchor) break;
-	}
+	const find = (token: string, fallback: string) => {
+		const label = localized(token, fallback);
+		return items.find((i) => i.textContent?.trim() === label);
+	};
+	const after = find('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK) ?? find('#GameAction_CreateDesktopShortcut', 'Add desktop shortcut');
+	const before = after ? undefined : find('#GameAction_AddToHidden', 'Hide this game');
+	const anchor = after ?? before;
 	if (!anchor) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
 	item.setAttribute(ITEM_ATTR, '1');
 	item.textContent = 'Open save location';
 	item.addEventListener('click', (ev) => void choose(ev, appid, doc));
-	anchor.after(item);
+	if (after) after.after(item);
+	else anchor.before(item);
 	void getSaveLocations(appid).then((locs) => {
 		if (!locs.length) {
 			item.textContent = 'Save location (none known)';

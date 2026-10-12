@@ -45,7 +45,7 @@ export function setNewsMode(mode: NewsMode) {
 
 export function getNewsCount(): number {
 	const n = Number(read(KEY_NEWS_COUNT));
-	return Number.isFinite(n) && n >= 1 && n <= 20 ? Math.round(n) : 5;
+	return Number.isFinite(n) && n >= 1 && n <= 50 ? Math.round(n) : 15;
 }
 
 export function setNewsCount(count: number) {
@@ -241,6 +241,73 @@ export function getDimMissing(): boolean {
 
 export function setDimMissing(on: boolean) {
 	write(KEY_DIM_MISSING, String(on));
+}
+
+const KEY_COMMUNITY_HUB = 'gpe-community-hub';
+
+/** The Community Content widget (Steam's own, from the matched game's community hub) on matched non-Steam pages (default on). */
+export function getCommunityHubEnabled(): boolean {
+	return read(KEY_COMMUNITY_HUB) !== 'false';
+}
+
+export function setCommunityHubEnabled(on: boolean) {
+	write(KEY_COMMUNITY_HUB, String(on));
+}
+
+// ---- collapsible widgets ----------------------------------------------------------------------------------------------
+
+export type PagePersist = 'default' | 'on' | 'off';
+const KEY_COLLAPSE_PERSIST = 'gpe-collapse-persist';
+const KEY_COLLAPSE_PAGE = 'gpe-collapse-page';
+const KEY_COLLAPSE_STATE = 'gpe-collapse-state';
+
+function readJson<T>(key: string, fallback: T): T {
+	try {
+		const raw = read(key);
+		return raw ? (JSON.parse(raw) as T) : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+/** The global default: do collapsed widgets stay collapsed the next time a game page opens? (default on) */
+export function getCollapsePersist(): boolean {
+	return read(KEY_COLLAPSE_PERSIST) !== 'false';
+}
+
+export function setCollapsePersist(on: boolean) {
+	write(KEY_COLLAPSE_PERSIST, String(on));
+}
+
+/** Per-game override of that default. */
+export function getPagePersist(appid: number): PagePersist {
+	const v = readJson<Record<string, PagePersist>>(KEY_COLLAPSE_PAGE, {})[String(appid)];
+	return v === 'on' || v === 'off' ? v : 'default';
+}
+
+export function setPagePersist(appid: number, v: PagePersist) {
+	const all = readJson<Record<string, PagePersist>>(KEY_COLLAPSE_PAGE, {});
+	if (v === 'default') delete all[String(appid)];
+	else all[String(appid)] = v;
+	write(KEY_COLLAPSE_PAGE, JSON.stringify(all));
+}
+
+/** Whether this game page remembers which widgets are collapsed. */
+export function pagePersists(appid: number): boolean {
+	const v = getPagePersist(appid);
+	return v === 'default' ? getCollapsePersist() : v === 'on';
+}
+
+/** Saved collapsed widgets of one game page (section key -> true). */
+export function getCollapsedSections(appid: number): Record<string, true> {
+	return readJson<Record<string, Record<string, true>>>(KEY_COLLAPSE_STATE, {})[String(appid)] ?? {};
+}
+
+export function setCollapsedSections(appid: number, sections: Record<string, true>) {
+	const all = readJson<Record<string, Record<string, true>>>(KEY_COLLAPSE_STATE, {});
+	if (Object.keys(sections).length) all[String(appid)] = sections;
+	else delete all[String(appid)];
+	write(KEY_COLLAPSE_STATE, JSON.stringify(all));
 }
 
 export const PLUGIN_VERSION = '0.2.0';
