@@ -5,6 +5,7 @@ import { ensureStyles, getLibraryDocument } from './dom';
 import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
+import { BUILTIN_SOUNDS } from './builtinSounds';
 import { getSoundPlan, loadSound, openSoundsFolder, playFile, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
@@ -1232,7 +1233,7 @@ const GeneralTab = () => {
 				/>
 			</SettingRow>
 			{soundMode === 'list' ? (
-				<SettingRow label="Notification Sound" description={soundMsg || 'Steam’s own sound, silence, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
+				<SettingRow label="Notification Sound" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
 					<div style={{ width: 220 }}>
 						<Select<string>
 							label="Notification sound"
@@ -1240,8 +1241,9 @@ const GeneralTab = () => {
 							options={[
 								{ data: 'native', label: 'Steam (Default)' },
 								{ data: 'none', label: 'None' },
+								...BUILTIN_SOUNDS.map((b) => ({ data: `builtin:${b.id}`, label: `${b.label} (built-in)` })),
 								...soundList.map((f) => ({ data: f.name, label: f.name.replace(/\.[^.]+$/, '') })),
-								...(soundChoice !== 'native' && soundChoice !== 'none' && !soundList.some((f) => f.name === soundChoice) ? [{ data: soundChoice, label: soundChoice + ' (missing)' }] : []),
+								...(soundChoice !== 'native' && soundChoice !== 'none' && !soundChoice.startsWith('builtin:') && !soundList.some((f) => f.name === soundChoice) ? [{ data: soundChoice, label: soundChoice + ' (missing)' }] : []),
 							]}
 							value={soundChoice}
 							onChange={(v) => {

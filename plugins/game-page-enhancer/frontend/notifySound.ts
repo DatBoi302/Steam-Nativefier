@@ -1,9 +1,10 @@
 import { asJson } from './bridge';
+import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
 import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNotifScope } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
- * else (a file from the plugin's `custom_sounds` folder, or a typed path) the toast is made silent and the file is
+ * else (a built-in sound, a file from the plugin's `custom_sounds` folder, or a typed path) the toast is made silent and it is
  * played from a data URL instead: exactly one of the two plays. The file is decoded once and kept; nothing is loaded
  * while Steam's sound is selected.
  */
@@ -56,6 +57,12 @@ export async function loadSound(path: string): Promise<{ ok: boolean; error?: st
 	const hit = cache.get(path);
 	if (hit) return hit.url ? { ok: true, url: hit.url } : { ok: false, error: hit.error };
 	let l: Loaded;
+	if (isBuiltinSound(path)) {
+		const url = await builtinSoundUrl(path);
+		l = url ? { path, url } : { path, error: 'Could not create this sound.' };
+		cache.set(path, l);
+		return l.url ? { ok: true, url: l.url } : { ok: false, error: l.error };
+	}
 	try {
 		const r = asJson<{ ok: boolean; mime?: string; b64?: string; error?: string }>(await backend.read_sound_file(path));
 		l = r.ok && r.b64 ? { path, url: `data:${r.mime};base64,${r.b64}` } : { path, error: r.error ?? 'Could not read the file.' };
@@ -118,3 +125,6 @@ export function patchSteamNotificationSounds(): () => void {
 		if (store.ChooseSound !== original) store.ChooseSound = original;
 	};
 }
+
+// debugging aid (CDP): `await __gpeSound.loadSound('builtin:chime')`, `__gpeSound.playFile('builtin:coin')`
+(globalThis as any).__gpeSound = { loadSound, playFile, getSoundPlan };
