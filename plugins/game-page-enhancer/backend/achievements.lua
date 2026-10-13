@@ -464,6 +464,59 @@ local function aw_schema(id)
 	return #list > 0 and list or nil
 end
 
+local function english(v)
+	if type(v) == "table" then
+		return v.english or v.English -- (other keys are languages or the string `token`: never a fallback)
+	end
+	return v
+end
+
+--- The game's OWN emulator schema (`steam_settings/achievements.json`, gbe_fork / Goldberg format: an array of
+--- { name, displayName, description, hidden, icon, icon_gray }). Steam's public schema describes the CURRENT game build, so
+--- a game installed at an older build keeps ids Steam no longer lists (TerraScape: 16 unlocked achievements showed as raw
+--- ids); the emulator's file describes the build that is actually installed. Icons are `<hash>.jpg` files that Steam's CDN
+--- still serves. Returns the ordered list, or nil.
+local function game_schema(id, opts)
+	local dirs, seen = {}, {}
+	local function add(d)
+		d = norm(d):gsub("/+$", "")
+		if d ~= "" and not seen[d:lower()] then
+			seen[d:lower()] = true
+			table.insert(dirs, d)
+		end
+	end
+	for _, dir in ipairs(opts.game_dirs or {}) do
+		add(dir)
+		add(dir:gsub("/[^/]*$", "")) -- the exe may sit one level below the emulator's steam_settings folder
+	end
+	for _, dir in ipairs(dirs) do
+		local text = read_file(dir .. "/steam_settings/achievements.json")
+		local ok, data = false, nil
+		if text then
+			ok, data = pcall(json.decode, text)
+		end
+		if ok and type(data) == "table" and #data > 0 then
+			local list = {}
+			for _, a in ipairs(data) do
+				if type(a) == "table" and a.name then
+					table.insert(list, {
+						id = a.name,
+						name = english(a.displayName),
+						desc = english(a.description),
+						hidden = a.hidden == 1 or a.hidden == "1" or a.hidden == true,
+						icon = icon_url(id, a.icon),
+						icongray = icon_url(id, a.icon_gray),
+					})
+				end
+			end
+			if #list > 0 then
+				return list
+			end
+		end
+	end
+	return nil
+end
+
 --- Cached Steam schema, refreshed when stale; a failed refresh falls back to the stale copy, then to Achievement Watcher's.
 local function load_schema(id)
 	local cached = load_cached_schema(id)
@@ -509,6 +562,28 @@ function M.get(appid, opts)
 	end
 
 	local schema, schema_source = load_schema(id)
+	-- The game's own emulator schema becomes THE list when it is the only one, or when it names achievements Steam's
+	-- current schema no longer has (an older build installed: Steam's list would add content the player can't have and
+	-- hide the old achievements behind raw ids). If it merely lists fewer entries than Steam it may be a stub: Steam wins.
+	local own_list = game_schema(id, opts)
+	if own_list then
+		local steam_by = {}
+		for _, s in ipairs(schema or {}) do
+			steam_by[tostring(s.id):lower()] = s
+		end
+		local diverges = schema == nil
+		for _, e in ipairs(own_list) do
+			local s = steam_by[tostring(e.id):lower()]
+			if s then
+				e.percent, e.max_progress = s.percent, s.max_progress -- rarity still comes from Steam
+			else
+				diverges = true
+			end
+		end
+		if diverges then
+			schema, schema_source = own_list, "game-folder"
+		end
+	end
 	local by_lower = {}
 	for k, v in pairs(progress.state) do
 		by_lower[k:lower()] = v
