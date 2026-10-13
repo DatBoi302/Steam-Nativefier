@@ -978,7 +978,14 @@ end
 ---@return string json { ok: boolean, slots: { capsule?: string, wide?: string, hero?: string, logo?: string, icon?: string } }
 function art_state(steamid3, appid)
 	local ok, slots = pcall(artwork.state, steamid3, appid)
-	return json.encode({ ok = ok, slots = ok and slots or {} })
+	slots = ok and slots or {}
+	-- a shortcut whose `icon` field is filled has had an icon chosen (Steam's Properties dialog, SetShortcutIcon, another tool)
+	local sc = find_shortcut(steamid3, appid)
+	local icon = sc and tostring(sc.icon or sc.Icon or "")
+	if icon and icon ~= "" and not slots.icon then
+		slots.icon = (icon:gsub('^"', ""):gsub('"$', ""))
+	end
+	return json.encode({ ok = ok, slots = slots })
 end
 
 --- The official icon of a Steam game: where to fetch it and where Steam's browser can show it.

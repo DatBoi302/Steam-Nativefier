@@ -40,8 +40,8 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 	const [saved, setSaved] = useState(hasSavedIcon(appid));
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-	// the icon has no "custom" state: every shortcut owns a `_icon.jpg` (Steam extracts it from the exe), so it is simply applied
-	const isCustom = (info: SlotInfo) => info.slot !== 'icon' && !!art?.[info.slot];
+	// an icon counts as custom when the shortcut's `icon` field is set or an .ico / .png icon sits in the grid folder (a bare `_icon.jpg` is Steam's own cache of the exe icon)
+	const isCustom = (info: SlotInfo) => !!art?.[info.slot];
 
 	const refresh = useCallback(async (): Promise<void> => {
 		setArt(await getArtState(appid));
@@ -122,7 +122,8 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 
 	const customCount = SLOTS.filter(isCustom).length;
 	if (native && (art === null || customCount === 0)) return null;
-	const allDisabled = busy || art === null || (native && customCount === 0);
+	const emptyCount = SLOTS.length - customCount;
+	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	return (
 		<div className="gpe-art">
@@ -140,7 +141,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
-								{info.slot !== 'icon' && <span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : native ? 'Official' : 'Empty'}</span>}
+								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : native ? 'Official' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
 							</div>
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}

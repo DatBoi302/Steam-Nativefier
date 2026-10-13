@@ -36,13 +36,19 @@ function restore(appid: number, y: number) {
 		touched = true;
 	};
 	// the user took over: wheel / drag / keys on the page cancel the restore
-	doc.addEventListener('wheel', stop, { once: true, capture: true, passive: true });
-	doc.addEventListener('mousedown', stop, { once: true, capture: true });
-	doc.addEventListener('keydown', stop, { once: true, capture: true });
+	const opts = { capture: true, passive: true } as const;
+	doc.addEventListener('wheel', stop, opts);
+	doc.addEventListener('mousedown', stop, opts);
+	doc.addEventListener('keydown', stop, opts);
+	const finish = () => {
+		doc.removeEventListener('wheel', stop, opts);
+		doc.removeEventListener('mousedown', stop, opts);
+		doc.removeEventListener('keydown', stop, opts);
+	};
 	const started = Date.now();
 	let settledAt = 0;
 	const step = () => {
-		if (token !== restoreToken || touched || leaving !== appid || Date.now() - started > 4000) return;
+		if (token !== restoreToken || touched || leaving !== appid || Date.now() - started > 4000) return finish();
 		const sc = scrollerOf(doc);
 		if (sc && sc.scrollHeight - sc.clientHeight >= y - 2) {
 			if (Math.abs(sc.scrollTop - y) > 2) {
@@ -51,7 +57,7 @@ function restore(appid: number, y: number) {
 			} else if (!settledAt) {
 				settledAt = Date.now();
 			} else if (Date.now() - settledAt > 700) {
-				return; // stayed put for a while: done
+				return finish(); // stayed put for a while: done
 			}
 		}
 		setTimeout(step, 100);

@@ -52,7 +52,9 @@ function M.state(steamid3, appid)
 		local stem, ext = name:match("^(.+)%.(%w+)$")
 		if stem and IMAGE_EXTS[ext:lower()] then
 			local slot = by_stem[stem:lower()]
-			if slot then
+			-- `<id>_icon.jpg` is also what Steam itself caches from the exe (186 of 589 shortcuts have one without ever being given an
+			-- icon), so only an .ico / .png counts as a chosen icon here; the shortcut's own `icon` field is checked by the caller
+			if slot and not (slot == "icon" and ext:lower() ~= "ico" and ext:lower() ~= "png") then
 				out[slot] = name
 			end
 		end
