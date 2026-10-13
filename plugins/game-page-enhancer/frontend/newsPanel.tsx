@@ -133,7 +133,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 					No tagged patch notes for this game -- showing the latest announcements instead.
 				</div>
 			)}
-			{state.kind === 'ok' && state.items.length > 0 && <ActivityList items={state.items.slice(0, more.visible)} appid={appid} riseFrom={more.riseFrom} />}
+			{state.kind === 'ok' && state.items.length > 0 && <ActivityList items={state.items.slice(0, more.visible)} appid={appid} riseFrom={more.riseFrom} leaveFrom={more.leaveFrom} />}
 			{state.kind === 'ok' && <LoadMoreBar remaining={more.remaining} step={LOAD_STEP} expanded={more.visible > INITIAL_VISIBLE} onMore={more.more} onLess={more.less} />}
 			{state.kind === 'ok' && state.items.length > 0 && (
 				<div

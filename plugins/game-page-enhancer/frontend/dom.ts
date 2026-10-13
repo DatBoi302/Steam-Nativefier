@@ -338,6 +338,12 @@ const STYLE_CSS = `
 		.gpe-cm { position: fixed !important; display: block !important; min-width: 190px; width: max-content; max-width: 360px; opacity: 1 !important; transform: none !important; margin: 0 !important; box-sizing: border-box; animation: gpe-drop .08s ease-out; }
 		.gpe-cm-tag { font-size: 10px; letter-spacing: .6px; text-transform: uppercase; color: var(--gpe-accent); opacity: .85; }
 		.gpe-select-item.sel { font-weight: 600; }
+		@keyframes gpe-drop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-3px) scaleY(.96); } }
+		.gpe-select-list.leaving { animation: gpe-drop-out .1s ease-in both; pointer-events: none; }
+		.gpe-select-list.up.leaving { animation-name: gpe-drop-out-up; }
+		@keyframes gpe-drop-out-up { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(3px) scaleY(.96); } }
+		.gpe-cm { transition: opacity .11s ease-in, transform .11s ease-in; }
+		.gpe-cm-host.leaving .gpe-cm { opacity: 0 !important; transform: translateY(-3px) scaleY(.96) !important; pointer-events: none; }
 		@keyframes gpe-drop { from { opacity: 0; transform: translateY(-3px) scaleY(.96); } to { opacity: 1; transform: none; } }
 		@keyframes gpe-drop-up { from { opacity: 0; transform: translateY(3px) scaleY(.96); } to { opacity: 1; transform: none; } }
 		.gpe-seg { position: relative; display: inline-flex; padding: 3px; border-radius: 7px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.10); }
@@ -426,12 +432,14 @@ const STYLE_CSS = `
 		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 
 .gpe-rise { animation: gpeRise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--gpe-i, 0) * 70ms); }
+@keyframes gpeFall { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px); } }
+.gpe-fall { animation: gpeFall .26s cubic-bezier(.5,0,.8,.4) both; animation-delay: calc(var(--gpe-i, 0) * 40ms); }
 @keyframes gpeRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .gpe-loadmore { display: flex; gap: 8px; justify-content: center; padding: 14px 0 4px; }
 .gpe-loadmore-btn { min-width: 150px; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
 .gpe-loadmore-btn:active { transform: scale(.97); }
 .gpe-loadmore-left { opacity: .6; margin-inline-start: 4px; font-weight: 400; }
-@media (prefers-reduced-motion: reduce) { .gpe-rise { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gpe-rise, .gpe-fall { animation: none; } }
 `;
 
 // cheap content hash so an unchanged stylesheet is never rewritten

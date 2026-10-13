@@ -3,6 +3,20 @@ import { getNativeHeaderClass, getSectionClasses } from './dom';
 import { applyMenuLook, nc } from './nativeClasses';
 import { previewTemplate, TOKEN_PATTERN } from './presetStore';
 
+/** Keeps something mounted for `ms` after `open` turns false so it can play an exit animation (`mounted` = render it, `leaving` = style it out). */
+export function usePresence(open: boolean, ms = 110) {
+	const [mounted, setMounted] = useState(open);
+	useEffect(() => {
+		if (open) {
+			setMounted(true);
+			return undefined;
+		}
+		const t = setTimeout(() => setMounted(false), ms);
+		return () => clearTimeout(t);
+	}, [open, ms]);
+	return { mounted: open || mounted, leaving: !open && mounted };
+}
+
 /**
  * Small building blocks for what this plugin injects into the library page and
  * its settings. Titled sections copy the native markup (`h2.SectionHeader >
@@ -115,10 +129,11 @@ export function Select<T extends string | number>({
 	const root = useRef<HTMLDivElement | null>(null);
 	const menuRef = useRef<HTMLDivElement | null>(null);
 	const current = options.find((o) => o.data === value);
+	const { mounted, leaving } = usePresence(open);
 
 	useLayoutEffect(() => {
-		if (open && menuRef.current) applyMenuLook(menuRef.current);
-	}, [open]);
+		if (mounted && menuRef.current) applyMenuLook(menuRef.current);
+	}, [mounted]);
 
 	useEffect(() => {
 		if (!open) return undefined;
@@ -188,8 +203,8 @@ export function Select<T extends string | number>({
 					</svg>
 				</button>
 			)}
-			{open && (
-				<div className={`gpe-select-list ${up ? 'up' : ''} ${align === 'right' ? 'right' : ''}`} role="listbox">
+			{mounted && (
+				<div className={`gpe-select-list ${up ? 'up' : ''} ${align === 'right' ? 'right' : ''} ${leaving ? 'leaving' : ''}`} role="listbox">
 					<div ref={menuRef} className={`${nc('menu', 'contextMenuContents')} gpe-select-menu`}>
 						{options.map((o, i) => (
 							<div

@@ -21,7 +21,7 @@ const COLL = 'data-gpe-coll'; // decorated section
 const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '4';
+const STYLE_VERSION = '5';
 const SECTION = '.AppDetailsSection';
 const SKIP = '.Rollup'; // carousels with their own close button
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
@@ -43,7 +43,7 @@ const CSS = `${CHEVRON_CSS}
 [${COLL}] > h2 .LabelText { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 .LabelText { opacity: .68; letter-spacing: .04em; }
 [${FOLDED}] > h2:hover .LabelText { opacity: 1; }
-[${COLL}] > h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 1px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left center;
+[${COLL}] > h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left center;
 	background: linear-gradient(90deg, var(--gpe-accent, currentColor), transparent 75%); }
 [${COLL}][${MOVING}] > h2::after { animation: gpeSweep .8s cubic-bezier(.3,.7,.2,1) both; }
 @keyframes gpeSweep { 0% { transform: scaleX(0); opacity: .95; } 55% { transform: scaleX(1); opacity: .95; } 100% { transform: scaleX(1); opacity: 0; } }

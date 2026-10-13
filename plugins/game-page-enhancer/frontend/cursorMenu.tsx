@@ -17,15 +17,24 @@ export type MenuEntry = { label: string; onSelect: () => void; /** small accent 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 
-export function closeCursorMenu() {
-	try {
-		root?.unmount();
-	} catch {
-		/* already gone */
-	}
-	host?.remove();
+/** Closes the menu with a short fade-out (`instant === true`: at once, used when another menu replaces it). Also usable as an event listener. */
+export function closeCursorMenu(instant?: unknown) {
+	const h = host;
+	const r = root;
 	root = undefined;
 	host = undefined;
+	if (!h) return;
+	const finish = () => {
+		try {
+			r?.unmount();
+		} catch {
+			/* already gone */
+		}
+		h.remove();
+	};
+	if (instant === true || h.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return finish();
+	h.classList.add('leaving');
+	setTimeout(finish, 120);
 }
 
 function Menu({ x, y, entries }: { x: number; y: number; entries: MenuEntry[] }) {
@@ -103,7 +112,7 @@ function Menu({ x, y, entries }: { x: number; y: number; entries: MenuEntry[] })
 export function showCursorMenu(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }, entries: MenuEntry[]) {
 	const el = e.currentTarget as (Node & { ownerDocument?: Document }) | null;
 	const doc = el?.ownerDocument ?? document;
-	closeCursorMenu();
+	closeCursorMenu(true);
 	ensureStyles(doc);
 	host = doc.createElement('div');
 	host.className = 'gpe-cm-host';

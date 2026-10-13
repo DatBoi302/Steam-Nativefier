@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { getSectionClasses } from './dom';
 import { nat } from './nativeClasses';
@@ -108,7 +108,7 @@ function RatingBar({ item, visible, onOpen }: { item: NewsItem; visible: boolean
 }
 
 /** One post, in the markup of a native Activity entry (`PartnerEventMediumImage`), so the skin styles it like Steam's own. */
-export function NewsRow({ item, appid, index }: { item: NewsItem; appid: number; index?: number }) {
+export function NewsRow({ item, appid, index, leaving }: { item: NewsItem; appid: number; index?: number; leaving?: number }) {
 	const [imageOk, setImageOk] = useState(true);
 	const [hover, setHover] = useState(false);
 	const n = (name: string) => nat(name, ACTIVITY);
@@ -123,8 +123,8 @@ export function NewsRow({ item, appid, index }: { item: NewsItem; appid: number;
 	const hasRating = item.comments !== undefined || item.likes !== undefined;
 	return (
 		<div
-			className={`Panel ${index !== undefined ? 'gpe-rise' : ''}`}
-			style={index !== undefined ? ({ ['--gpe-i' as string]: index } as React.CSSProperties) : undefined}
+			className={`Panel ${leaving !== undefined ? 'gpe-fall' : index !== undefined ? 'gpe-rise' : ''}`}
+			style={leaving !== undefined || index !== undefined ? ({ ['--gpe-i' as string]: leaving ?? index } as React.CSSProperties) : undefined}
 			onMouseEnter={() => setHover(true)}
 			onMouseLeave={() => setHover(false)}
 		>
@@ -181,9 +181,27 @@ function dayLabel(epochSeconds: number): string {
  * Posts grouped by the day they were published, each day under Steam's own date heading with its rule line.
  * Rows from index `riseFrom` on fade / slide in one after another (a freshly loaded batch).
  */
-export function ActivityList({ items, appid, riseFrom }: { items: NewsItem[]; appid: number; riseFrom?: number }) {
+export function ActivityList({ items, appid, riseFrom, leaveFrom }: { items: NewsItem[]; appid: number; riseFrom?: number; leaveFrom?: number }) {
 	const c = getSectionClasses();
 	const n = (name: string) => nat(name, ACTIVITY);
+	const root = useRef<HTMLDivElement | null>(null);
+	const lastHeight = useRef<number | null>(null);
+	// the list grows / shrinks smoothly instead of jumping when posts are added or removed
+	useLayoutEffect(() => {
+		const el = root.current;
+		if (!el) return;
+		const next = el.offsetHeight;
+		const prev = lastHeight.current;
+		lastHeight.current = next;
+		if (prev === null || Math.abs(prev - next) < 4 || typeof el.animate !== 'function' || el.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+		el.style.overflow = 'hidden';
+		const anim = el.animate([{ height: `${prev}px` }, { height: `${next}px` }], { duration: 380, easing: 'cubic-bezier(.45,.05,.2,1)' });
+		const done = () => {
+			el.style.overflow = '';
+		};
+		anim.onfinish = done;
+		anim.oncancel = done;
+	}, [items.length]);
 	const days: Array<{ label: string; items: Array<{ item: NewsItem; at: number }> }> = [];
 	items.forEach((item, at) => {
 		const label = dayLabel(item.date);
@@ -192,7 +210,7 @@ export function ActivityList({ items, appid, riseFrom }: { items: NewsItem[]; ap
 		else days.push({ label, items: [{ item, at }] });
 	});
 	return (
-		<div className="Panel">
+		<div className="Panel" ref={root}>
 			{days.map((day) => (
 				<div key={day.label + day.items[0].item.gid} className={n('AppActivityDay')} role="region">
 					<h4 className={`${c.Reset} ${n('AppActivityDate')}`}>
@@ -201,7 +219,13 @@ export function ActivityList({ items, appid, riseFrom }: { items: NewsItem[]; ap
 					</h4>
 					<div>
 						{day.items.map(({ item, at }) => (
-							<NewsRow key={item.gid} item={item} appid={appid} index={riseFrom !== undefined && at >= riseFrom ? at - riseFrom : undefined} />
+							<NewsRow
+								key={item.gid}
+								item={item}
+								appid={appid}
+								index={riseFrom !== undefined && at >= riseFrom ? at - riseFrom : undefined}
+								leaving={leaveFrom !== undefined && at >= leaveFrom ? items.length - 1 - at : undefined}
+							/>
 						))}
 					</div>
 				</div>
@@ -214,21 +238,31 @@ export function ActivityList({ items, appid, riseFrom }: { items: NewsItem[]; ap
 export function useLoadMore(total: number, initial = INITIAL_VISIBLE, step = LOAD_STEP) {
 	const [shown, setShown] = useState(initial);
 	const [riseFrom, setRiseFrom] = useState<number | undefined>(undefined);
+	const [leaveFrom, setLeaveFrom] = useState<number | undefined>(undefined);
 	const visible = Math.min(shown, total);
 	return {
 		visible,
 		riseFrom,
+		leaveFrom,
 		remaining: Math.max(0, total - visible),
 		more: () => {
 			setRiseFrom(visible);
+			setLeaveFrom(undefined);
 			setShown(visible + step);
 		},
+		/** Rows past the first `initial` slide away (last one first), then drop out and the list shrinks. */
 		less: () => {
 			setRiseFrom(undefined);
-			setShown(initial);
+			if (visible <= initial) return;
+			setLeaveFrom(initial);
+			setTimeout(() => {
+				setShown(initial);
+				setLeaveFrom(undefined);
+			}, 260 + Math.min(visible - initial, 8) * 40);
 		},
 		reset: () => {
 			setRiseFrom(undefined);
+			setLeaveFrom(undefined);
 			setShown(initial);
 		},
 	};
