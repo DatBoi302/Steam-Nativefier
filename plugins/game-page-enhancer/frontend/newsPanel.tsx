@@ -67,8 +67,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
 	const badge = getNewsBadge();
 	// what was already seen when this page opened: the chip stays for the whole visit and is gone on the next one
-	const more = useLoadMore(state.kind === 'ok' ? state.items.length : 0);
-	useEffect(() => more.reset(), [appid, mode, count]); // eslint-disable-line react-hooks/exhaustive-deps
+	const more = useLoadMore(state.kind === 'ok' ? state.items.length : 0, INITIAL_VISIBLE, LOAD_STEP, `news|${appid}|${mode}`);
 	const [seen, setSeen] = useState(() => getNewsSeen(appid));
 	const items = state.kind === 'ok' ? state.items : [];
 	const newest = Math.max(0, ...items.map((i) => i.date));

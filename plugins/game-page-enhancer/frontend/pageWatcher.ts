@@ -13,7 +13,8 @@
 import { getLibraryDocument } from './dom';
 
 type AppPageHandler = (appid: number) => void;
-type NavigateHandler = (appid: number | null) => void;
+/** `from` = the path the user came from, `action` = the router's own word for how (POP = back / forward, PUSH / REPLACE otherwise; unknown when only the poll noticed). */
+type NavigateHandler = (appid: number | null, info: { from: string; action?: string }) => void;
 
 const handlers: AppPageHandler[] = [];
 const navHandlers: NavigateHandler[] = [];
@@ -45,8 +46,9 @@ function appidFromPath(pathname: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-function handlePath(pathname: string | undefined) {
+function handlePath(pathname: string | undefined, action?: string) {
 	if (!pathname || pathname === lastPathname) return;
+	const from = lastPathname;
 	lastPathname = pathname;
 
 	const appid = appidFromPath(pathname);
@@ -54,7 +56,7 @@ function handlePath(pathname: string | undefined) {
 	console.log('[GamePageEnhancer] pathname changed -> ' + pathname + ' (appid=' + appid + ')');
 	for (const handler of navHandlers) {
 		try {
-			handler(appid);
+			handler(appid, { from, action });
 		} catch (e) {
 			console.error('[GamePageEnhancer] navigate handler threw: ' + String(e));
 		}
@@ -116,7 +118,7 @@ export function startPageWatcher() {
 		if (history && history !== listened && typeof history.listen === 'function') {
 			listened = history;
 			try {
-				history.listen((location: { pathname?: string }) => handlePath(location?.pathname));
+				history.listen((location: { pathname?: string }, action?: string) => handlePath(location?.pathname, action));
 			} catch (e) {
 				console.warn('[GamePageEnhancer] could not listen to the router history, polling only: ' + String(e));
 			}

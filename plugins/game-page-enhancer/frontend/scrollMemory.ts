@@ -1,0 +1,80 @@
+import { getLibraryDocument } from './dom';
+import { onNavigate } from './pageWatcher';
+
+/**
+ * Remembers how far a game page was scrolled when the user left it, and puts the page back there when they return to it:
+ * through the back / forward arrows, or from an article / community page / the store via the "Library" tab. A game opened from
+ * the library list (or from another game's page) starts at the top, like a new page. Remembered for 45 minutes.
+ *
+ * The page is rebuilt on every visit, so the position can only be restored once its content is tall enough again; the news
+ * list that was opened further (activityFeed.tsx) and the widgets the user folded (widgetCollapse.ts) come back as they were
+ * left, which is what makes the remembered offset line up with the same content.
+ */
+
+const MEMORY_MS = 45 * 60 * 1000;
+const saved = new Map<number, { y: number; at: number }>();
+
+function scrollerOf(doc: Document): HTMLElement | null {
+	const view = doc.defaultView;
+	let el: Element | null = doc.querySelector('.ColumnContainer');
+	while (el && el !== doc.body && view) {
+		const overflow = view.getComputedStyle(el).overflowY;
+		if (/(auto|scroll)/.test(overflow) && el.scrollHeight > el.clientHeight + 5) return el as HTMLElement;
+		el = el.parentElement;
+	}
+	return null;
+}
+
+let leaving: number | null = null; // the game page showing right now (null: some other page)
+let restoreToken = 0;
+
+function restore(appid: number, y: number) {
+	const token = ++restoreToken;
+	const doc = getLibraryDocument();
+	let touched = false;
+	const stop = () => {
+		touched = true;
+	};
+	// the user took over: wheel / drag / keys on the page cancel the restore
+	doc.addEventListener('wheel', stop, { once: true, capture: true, passive: true });
+	doc.addEventListener('mousedown', stop, { once: true, capture: true });
+	doc.addEventListener('keydown', stop, { once: true, capture: true });
+	const started = Date.now();
+	let settledAt = 0;
+	const step = () => {
+		if (token !== restoreToken || touched || leaving !== appid || Date.now() - started > 4000) return;
+		const sc = scrollerOf(doc);
+		if (sc && sc.scrollHeight - sc.clientHeight >= y - 2) {
+			if (Math.abs(sc.scrollTop - y) > 2) {
+				sc.scrollTop = y;
+				settledAt = 0;
+			} else if (!settledAt) {
+				settledAt = Date.now();
+			} else if (Date.now() - settledAt > 700) {
+				return; // stayed put for a while: done
+			}
+		}
+		setTimeout(step, 100);
+	};
+	setTimeout(step, 150);
+}
+
+export function startScrollMemory() {
+	onNavigate((appid, info) => {
+		const doc = getLibraryDocument();
+		// leaving a game page: its scroll offset is still readable here (the router reports before React swaps the page)
+		if (leaving !== null) {
+			const sc = scrollerOf(doc);
+			if (sc && sc.scrollTop > 120) saved.set(leaving, { y: sc.scrollTop, at: Date.now() });
+			else saved.delete(leaving);
+		}
+		leaving = appid;
+		if (appid === null) return;
+		const hit = saved.get(appid);
+		if (!hit || Date.now() - hit.at > MEMORY_MS) return;
+		// back / forward, or arriving from outside the library (an article, the community hub, the store): a return.
+		// Coming from the list or from another game's page: a fresh visit that starts at the top.
+		const fromLibrary = info.from === '' || info.from.startsWith('/library');
+		if (info.action === 'POP' || !fromLibrary) restore(appid, hit.y);
+	});
+}

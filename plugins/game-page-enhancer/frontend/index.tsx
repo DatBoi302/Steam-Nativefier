@@ -5,6 +5,7 @@ import { startAchievementNotifications } from './achievementNotify';
 import { startPageButtons } from './pageButtons';
 import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
+import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
@@ -55,6 +56,7 @@ async function initializePlugin() {
 		startStatsHarmony();
 		startWidgetCollapse();
 		startPageButtons();
+		startScrollMemory();
 		startPageWatcher();
 		startStoreMeta();
 	});

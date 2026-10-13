@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { getSectionClasses } from './dom';
 import { nat } from './nativeClasses';
@@ -235,11 +235,34 @@ export function ActivityList({ items, appid, riseFrom, leaveFrom }: { items: New
 }
 
 /** "Load more" for a list that is revealed in steps; `riseFrom` marks the rows of the batch that just appeared. */
-export function useLoadMore(total: number, initial = INITIAL_VISIBLE, step = LOAD_STEP) {
-	const [shown, setShown] = useState(initial);
+/**
+ * How far a list was opened, per list key: leaving a page (an article, the community hub) and coming back finds the list as it
+ * was left, so the scroll position Steam restores still lines up. Forgotten after a while or when the list is closed again.
+ */
+const openMemory = new Map<string, { shown: number; at: number }>();
+const MEMORY_MS = 45 * 60 * 1000;
+
+function remembered(key: string | undefined, initial: number): number {
+	const hit = key ? openMemory.get(key) : undefined;
+	return hit && Date.now() - hit.at < MEMORY_MS ? Math.max(initial, hit.shown) : initial;
+}
+
+export function useLoadMore(total: number, initial = INITIAL_VISIBLE, step = LOAD_STEP, memoryKey?: string) {
+	const [shown, setShown] = useState(() => remembered(memoryKey, initial));
 	const [riseFrom, setRiseFrom] = useState<number | undefined>(undefined);
 	const [leaveFrom, setLeaveFrom] = useState<number | undefined>(undefined);
 	const visible = Math.min(shown, total);
+	const remember = (n: number) => {
+		if (!memoryKey) return;
+		if (n <= initial) openMemory.delete(memoryKey);
+		else openMemory.set(memoryKey, { shown: n, at: Date.now() });
+	};
+	// another game's list: start from what that list had (nothing, usually)
+	useEffect(() => {
+		setShown(remembered(memoryKey, initial));
+		setRiseFrom(undefined);
+		setLeaveFrom(undefined);
+	}, [memoryKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	return {
 		visible,
 		riseFrom,
@@ -249,12 +272,14 @@ export function useLoadMore(total: number, initial = INITIAL_VISIBLE, step = LOA
 			setRiseFrom(visible);
 			setLeaveFrom(undefined);
 			setShown(visible + step);
+			remember(visible + step);
 		},
 		/** Rows past the first `initial` slide away (last one first), then drop out and the list shrinks. */
 		less: () => {
 			setRiseFrom(undefined);
 			if (visible <= initial) return;
 			setLeaveFrom(initial);
+			remember(initial);
 			setTimeout(() => {
 				setShown(initial);
 				setLeaveFrom(undefined);
@@ -264,6 +289,7 @@ export function useLoadMore(total: number, initial = INITIAL_VISIBLE, step = LOA
 			setRiseFrom(undefined);
 			setLeaveFrom(undefined);
 			setShown(initial);
+			remember(initial);
 		},
 	};
 }
