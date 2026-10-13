@@ -8,10 +8,12 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 
 **Non-Steam game pages** (matched to a Steam AppID automatically by name, or by hand)
 - Native-style row: Store Page / DLC / Community Hub / Points Shop / Discussions / Guides / Workshop / Market / Support, plus About panel, News & Updates (native Activity look, opens Steam's article popover, comments / likes, load more, NEW chip), foldable widgets on every game page (per-game memory), Steam's Community Content widget on matched non-Steam pages, Steam tags/features for Steam's filters, taller artwork header, "uninstalled" look when the exe is gone, remembered list icons.
-- Achievements read from emulator save files (Goldberg/GSE, CODEX, RUNE, OnlineFix, ...) + Steam's public schema: page section, hover card, "View My Achievements" page (Mine / Global / friend comparison), Steam-style "Achievement Unlocked" toasts while a matched game runs, notification sound list (Steam / none / files in `custom_sounds/`).
+- Achievements read from emulator save files (Goldberg/GSE, CODEX, RUNE, OnlineFix, ...) + Steam's public schema: page section, hover card, "View My Achievements" page (Mine / Global / friend comparison), Steam-style "Achievement Unlocked" toasts while a matched game runs, notification sound list (Steam / none / eight built-in synthesised sounds / files in `custom_sounds/`). When the game folder has its own emulator schema (`steam_settings/achievements.json`) that names achievements Steam's current list lacks (an older build is installed), it becomes the list.
 
 **Every game page**
 - Links box (SteamDB, PCGamingWiki, Nexus Mods, CS.RIN.RU, ... plus user links), clickable hyperlinks in Notes previews.
+- Foldable widgets (morphing chevron, animated both ways, remembered per game), a fold-all button, and a tidy button row (fold all, About, favourite, Manage; the SteamGridDB and Collections+ buttons move into the Manage menu).
+- Game Artwork in the gear panel: Steam's official capsule / wide capsule / hero / logo / icon for a matched non-Steam game (never replaces custom art without a second click), icon lock + forget saved icon; native games can restore their official art.
 - "Open save location" in Steam's game menu (right-click / gear -> Manage).
 - Tooltips, cursor menus, settings controls in Steam's own look.
 
@@ -34,7 +36,7 @@ Docs/
   archive/                         finished feedback rounds (Todo*.md), old plans, old README, their screenshots
 ```
 
-Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` + `activityFeed.tsx` (Activity-style cards, popover, load more) / `widgetCollapse.ts` (fold widgets) / `communityHub.tsx` (native Community Content) / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `main.lua` (Notes chunk patch).
+Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` + `activityFeed.tsx` (Activity-style cards, popover, load more) / `widgetCollapse.ts` (fold widgets) / `chevronMorph.ts` (the two-bar morphing chevron) / `pageButtons.ts` (button row order, SG / C+ tucked into Manage) / `artwork.ts` + `artworkPanel.tsx` (default artwork) / `scrollMemory.ts` (page position on return) / `builtinSounds.ts` / `communityHub.tsx` (native Community Content) / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `artwork.lua` + `base64.lua` (artwork downloads, custom-art detection), `main.lua` (Notes chunk patch).
 
 ## Build / run
 

@@ -216,7 +216,8 @@ function install(doc: Document) {
 	doc.addEventListener(
 		'mousedown',
 		(e) => {
-			if (e.button === 0 && (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer')) note(e, true);
+			const hit = (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer');
+				if (e.button === 0 && hit && !hit.hasAttribute('data-gpe-collapse-all') && !hit.hasAttribute('data-gpe-info')) note(e, true); // not our own buttons
 		},
 		true,
 	);
