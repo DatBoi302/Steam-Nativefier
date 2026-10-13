@@ -2,6 +2,7 @@ import { Field } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
+import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
 import { getSoundPlan, loadSound, openSoundsFolder, playFile, resetSounds, scanSounds, type SoundFile } from './notifySound';
@@ -13,7 +14,9 @@ import {
 	getAboutOpenDefault,
 	getCollapsePersist,
 	getCommunityHubEnabled,
+	getTidyButtons,
 	setCommunityHubEnabled,
+	setTidyButtons,
 	setCollapsePersist,
 	getAchievementColumn,
 	getAchievementsEnabled,
@@ -925,6 +928,7 @@ const GeneralTab = () => {
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
 	const [foldPersist, setFoldPersist] = useState(getCollapsePersist());
 	const [communityHub, setCommunityHub] = useState(getCommunityHubEnabled());
+	const [tidy, setTidy] = useState(getTidyButtons());
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
@@ -1147,6 +1151,17 @@ const GeneralTab = () => {
 						setLogoScale(v);
 						setLogoScaleState(v);
 						updatePageFlags();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Tidy Page Buttons" description="Puts the button row on a game page in a fixed order (fold all, About, favourite, Manage) and moves the SteamGridDB (SG) and Collections+ (C+) buttons into the Manage menu, as entries that open the same thing. Off: the row stays as Steam and the other plugins make it.">
+				<Switch
+					label="Tidy Page Buttons"
+					checked={tidy}
+					onChange={(v) => {
+						setTidyButtons(v);
+						setTidy(v);
+						applyTidyButtons();
 					}}
 				/>
 			</SettingRow>

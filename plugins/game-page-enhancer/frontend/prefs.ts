@@ -254,6 +254,17 @@ export function setCommunityHubEnabled(on: boolean) {
 	write(KEY_COMMUNITY_HUB, String(on));
 }
 
+const KEY_TIDY_BUTTONS = 'gpe-tidy-buttons';
+
+/** Game page button row in a fixed order, other plugins' buttons (SG, C+) moved into the Manage menu (default on). */
+export function getTidyButtons(): boolean {
+	return read(KEY_TIDY_BUTTONS) !== 'false';
+}
+
+export function setTidyButtons(on: boolean) {
+	write(KEY_TIDY_BUTTONS, String(on));
+}
+
 // ---- collapsible widgets ----------------------------------------------------------------------------------------------
 
 export type PagePersist = 'default' | 'on' | 'off';

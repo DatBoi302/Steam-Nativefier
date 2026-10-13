@@ -3,8 +3,9 @@ import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
 import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
+import { decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
-import { getSaveMenuEnabled } from './prefs';
+import { getSaveMenuEnabled, getTidyButtons } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -153,16 +154,20 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	});
 }
 
-let target: { appid: number; at: number } | undefined;
+let target: { appid: number; at: number; fromGear: boolean } | undefined;
 let menuObserver: MutationObserver | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scan(doc: Document) {
 	const menus = Array.from(doc.querySelectorAll('.LibraryContextMenu'));
 	if (!menus.length) return;
-	const appid = target && Date.now() - target.at < 30_000 ? target.appid : getCurrentAppid();
+	const fresh = target && Date.now() - target.at < 30_000 ? target : undefined;
+	const appid = fresh ? fresh.appid : getCurrentAppid();
 	if (appid === null || appid === undefined) return;
-	menus.forEach((m) => decorate(m, appid, doc));
+	menus.forEach((m) => {
+		if (getSaveMenuEnabled()) decorate(m, appid, doc);
+		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
+	});
 }
 
 /** Watches for menus for a few seconds after the user opened one (menus appear / sub-menus open on hover). */
@@ -194,15 +199,15 @@ let installedDoc: Document | undefined;
 
 function install(doc: Document) {
 	installedDoc = doc;
-	const note = (e: MouseEvent) => {
-		if (!getSaveMenuEnabled()) return;
+	const note = (e: MouseEvent, fromGear = false) => {
+		if (!getSaveMenuEnabled() && !getTidyButtons()) return;
 		const el = e.target as Element | null;
 		const row = el?.closest?.('.GameListEntryContainer');
 		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
-			target = { appid: id, at: Date.now() };
-			void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
+			target = { appid: id, at: Date.now(), fromGear };
+			if (getSaveMenuEnabled()) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}
 		watchMenus(doc);
 	};
@@ -211,7 +216,7 @@ function install(doc: Document) {
 	doc.addEventListener(
 		'mousedown',
 		(e) => {
-			if (e.button === 0 && (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer')) note(e);
+			if (e.button === 0 && (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer')) note(e, true);
 		},
 		true,
 	);

@@ -2,6 +2,7 @@ import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
+import { startPageButtons } from './pageButtons';
 import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
 import { startStatsHarmony } from './statsHarmony';
@@ -53,6 +54,7 @@ async function initializePlugin() {
 		startSaveLocationMenu();
 		startStatsHarmony();
 		startWidgetCollapse();
+		startPageButtons();
 		startPageWatcher();
 		startStoreMeta();
 	});
