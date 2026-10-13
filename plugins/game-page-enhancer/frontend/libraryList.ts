@@ -2,7 +2,7 @@ import { asJson } from './bridge';
 import { Millennium } from 'millennium';
 import { getGameListStateClasses, getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
-import { getDimMissing, getKeepIcons } from './prefs';
+import { getDimMissing, getIconLocks, getKeepIcons } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -140,6 +140,30 @@ function saveIcons() {
 /** Number of remembered icons (for the settings page). */
 export const getCachedIconCount = () => Object.keys(icons()).length;
 
+export const hasSavedIcon = (appid: number) => !!icons()[String(appid)];
+
+/** Throws away the remembered icon of one game (it is remembered again from what Steam draws, unless the game is missing). */
+export function forgetIcon(appid: number) {
+	delete icons()[String(appid)];
+	saveIcons();
+	listeners.forEach((cb) => cb());
+}
+
+/**
+ * Saves the icon Steam currently has for a shortcut as THE remembered icon (used when a game's icon is locked). Resolves false when
+ * Steam has not drawn an icon for it yet.
+ */
+export async function pinCurrentIcon(appid: number): Promise<boolean> {
+	const ov = (window as any).appStore?.GetAppOverviewByAppID?.(appid);
+	if (!ov?.icon_data) return false;
+	const png = await toPng(getLibraryDocument(), `data:image/${ov.icon_data_format || 'png'};base64,${ov.icon_data}`);
+	if (!png) return false;
+	icons()[String(appid)] = png;
+	saveIcons();
+	listeners.forEach((cb) => cb());
+	return true;
+}
+
 /** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG: ~1 KB instead of ~6 KB. */
 function toPng(doc: Document, src: string): Promise<string | undefined> {
 	return new Promise((resolve) => {
@@ -167,13 +191,22 @@ const converting = new Set<number>();
  * icon of installed ones. Steam fills `overview.icon_data` only for rows it has drawn (`RequestIconDataForApp` for apps that
  * were never on screen does nothing), so the cache grows as games scroll past; "Capture Now" scrolls the list once to do all.
  */
-function syncIcons(doc: Document, rows: Element[]) {
+function syncIcons(doc: Document, rows: Element[], keep = true) {
 	const cache = icons();
+	const locks = getIconLocks();
 	const store = (window as any).appStore;
 	for (const row of rows) {
 		const id = rowAppId(row);
 		if (id === null || id < SHORTCUT_MIN) continue;
 		const key = String(id);
+		if (locks[key]) {
+			// locked: the saved icon is what the list shows, whatever Steam draws now (a re-linked exe, another plugin ...)
+			const img = row.querySelector('img');
+			if (cache[key] && img && img.getAttribute('src') !== cache[key]) img.setAttribute('src', cache[key]);
+			if (!cache[key] && !converting.has(id)) void pinCurrentIcon(id);
+			continue;
+		}
+		if (!keep) continue; // only locked icons are handled while "Remember Game Icons" is off
 		if (missing.has(id)) {
 			const img = row.querySelector('img');
 			if (cache[key] && img && img.getAttribute('src') !== cache[key]) img.setAttribute('src', cache[key]);
@@ -234,7 +267,8 @@ function sync() {
 	const doc = getLibraryDocument();
 	const rows = doc.querySelectorAll('.GameListEntryContainer');
 	if (rows.length === 0) return;
-	if (getKeepIcons()) syncIcons(doc, Array.from(rows));
+	const keep = getKeepIcons();
+	if (keep || Object.keys(getIconLocks()).length) syncIcons(doc, Array.from(rows), keep);
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely
 	if (missing.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
 	const enabled = getDimMissing();

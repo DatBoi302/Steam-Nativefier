@@ -25,6 +25,8 @@ local news        = require("news")
 local nexus       = require("nexus")
 local achievements = require("achievements")
 local savedata = require("savedata")
+local artwork = require("artwork")
+local base64 = require("base64")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -962,32 +964,65 @@ function read_sound_file(path)
 	f:seek("set", 0)
 	local data = f:read("*a")
 	f:close()
-	local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-	local chars = {}
-	for i = 1, 64 do
-		chars[i - 1] = alphabet:sub(i, i)
+	return json.encode({ ok = true, mime = mime, b64 = base64.encode(data), size = size })
+end
+
+-- --------------------------------------------------------------------------
+-- Game artwork (see artwork.lua)
+-- --------------------------------------------------------------------------
+
+--- Which artwork slots of a game hold custom art right now (never changes anything).
+---@ffi
+---@param steamid3 string
+---@param appid number the game's AppID (a shortcut's own id for non-Steam games)
+---@return string json { ok: boolean, slots: { capsule?: string, wide?: string, hero?: string, logo?: string, icon?: string } }
+function art_state(steamid3, appid)
+	local ok, slots = pcall(artwork.state, steamid3, appid)
+	return json.encode({ ok = ok, slots = ok and slots or {} })
+end
+
+--- The official icon of a Steam game: where to fetch it and where Steam's browser can show it.
+---@ffi
+---@param appid number the real Steam AppID
+---@return string json { ok: boolean, fetch?: string, show?: string }
+function art_icon_url(appid)
+	local ok, r = pcall(artwork.icon_url, appid)
+	if not ok or not r then
+		return json.encode({ ok = false })
 	end
-	local out, n = {}, 0
-	local len = #data
-	for i = 1, len - 2, 3 do
-		local a, b, c = data:byte(i, i + 2)
-		local v = a * 65536 + b * 256 + c
-		n = n + 1
-		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. chars[math.floor(v / 64) % 64] .. chars[v % 64]
+	return json.encode({ ok = true, fetch = r.fetch, show = r.show })
+end
+
+--- A picture from Steam's own image servers, base64 (used for the icon, which the library window cannot fetch itself).
+---@ffi
+---@param url string
+---@return string json { ok: boolean, b64?: string, ext?: string, error?: string }
+function art_fetch(url)
+	local ok, r, err = pcall(artwork.fetch, url)
+	if not ok then
+		logger:error("art_fetch failed: " .. tostring(r))
+		return json.encode({ ok = false, error = "Download failed." })
 	end
-	local rest = len % 3
-	if rest == 1 then
-		local a = data:byte(len)
-		local v = a * 65536
-		n = n + 1
-		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. "=="
-	elseif rest == 2 then
-		local a, b = data:byte(len - 1, len)
-		local v = a * 65536 + b * 256
-		n = n + 1
-		out[n] = chars[math.floor(v / 262144) % 64] .. chars[math.floor(v / 4096) % 64] .. chars[math.floor(v / 64) % 64] .. "="
+	if not r then
+		return json.encode({ ok = false, error = err })
 	end
-	return json.encode({ ok = true, mime = mime, b64 = table.concat(out), size = size })
+	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
+end
+
+--- Downloads the official icon of a Steam game to a file in the plugin folder (for SteamClient.Apps.SetShortcutIcon).
+---@ffi
+---@param appid number the real Steam AppID
+---@return string json { ok: boolean, path?: string, error?: string }
+function art_icon_file(appid)
+	local ok, path, err = pcall(artwork.icon_file, appid)
+	if not ok then
+		logger:error("art_icon_file failed: " .. tostring(path))
+		return json.encode({ ok = false, error = "Download failed." })
+	end
+	if not path then
+		return json.encode({ ok = false, error = err })
+	end
+	return json.encode({ ok = true, path = path })
 end
 
 logger:info("Registered RPC Functions")

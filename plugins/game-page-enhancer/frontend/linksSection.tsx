@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AchievementLocator } from './achievementLocator';
+import { ArtworkEditor } from './artworkPanel';
 import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
@@ -103,6 +104,14 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 					}}
 				/>
 			</div>
+
+			{(shortcut ? !!getOverride(appid) : true) && (
+				<>
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+					<SubTitle>Game Artwork</SubTitle>
+					<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} />
+				</>
+			)}
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Add a Link</SubTitle>

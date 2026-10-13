@@ -265,6 +265,27 @@ export function setTidyButtons(on: boolean) {
 	write(KEY_TIDY_BUTTONS, String(on));
 }
 
+const KEY_ICON_LOCKS = 'gpe-icon-locks';
+
+/** Games whose list icon is locked ("do not replace"): the saved icon is always what the list shows (libraryList.ts). */
+export function getIconLocks(): Record<string, true> {
+	try {
+		const raw = JSON.parse(read(KEY_ICON_LOCKS) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+}
+
+export const isIconLocked = (appid: number) => !!getIconLocks()[String(appid)];
+
+export function setIconLocked(appid: number, on: boolean) {
+	const locks = getIconLocks();
+	if (on) locks[String(appid)] = true;
+	else delete locks[String(appid)];
+	write(KEY_ICON_LOCKS, JSON.stringify(locks));
+}
+
 // ---- collapsible widgets ----------------------------------------------------------------------------------------------
 
 export type PagePersist = 'default' | 'on' | 'off';

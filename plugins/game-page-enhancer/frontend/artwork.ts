@@ -1,0 +1,156 @@
+import { asJson } from './bridge';
+import { forgetIcon } from './libraryList';
+import { isIconLocked } from './prefs';
+import { resolveSteamId3 } from './steamUser';
+
+/**
+ * Default artwork for a game: the OFFICIAL pictures Steam's own store serves for a Steam game, applied to a non-Steam
+ * shortcut through the same call Steam's own "Set custom artwork" dialog uses (`SteamClient.Apps.SetCustomArtworkForApp`).
+ * Nothing is applied unless the user asks, and a slot that already holds custom art is never replaced without an explicit
+ * "replace" (see artworkPanel.tsx).
+ *
+ * Asset types of that call: 0 vertical capsule, 1 hero, 2 logo, 3 wide capsule. There is NO icon type: any other number
+ * silently writes the wide-capsule file (checked live: types 4 and 5 both produced `<id>.jpg`, which would have replaced the
+ * wide capsule with the icon). A shortcut's icon is set the way Steam's own Properties dialog does it:
+ * `SteamClient.Apps.SetShortcutIcon(appid, <file on disk>)`. The store CDN (`shared.fastly.steamstatic.com`) sends CORS
+ * headers, so the four pictures are fetched right here; the icon lives on the community CDN, which does not, so the backend
+ * downloads that one to a file.
+ */
+
+export type ArtSlot = 'capsule' | 'wide' | 'hero' | 'logo' | 'icon';
+
+export type SlotInfo = {
+	slot: ArtSlot;
+	/** SetCustomArtworkForApp asset type (-1: the icon, which has its own call) */
+	type: number;
+	label: string;
+	hint: string;
+	/** Candidate official URLs, best first (the icon has none: the backend looks it up). */
+	urls: (appid: number) => string[];
+	/** preview box (px) used in the list */
+	preview: { w: number; h: number };
+};
+
+const STORE = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/';
+
+export const SLOTS: SlotInfo[] = [
+	{ slot: 'capsule', type: 0, label: 'Library Capsule', hint: 'Vertical cover shown in the library grid', urls: (id) => [`${STORE}${id}/library_600x900_2x.jpg`, `${STORE}${id}/library_600x900.jpg`], preview: { w: 30, h: 45 } },
+	{ slot: 'wide', type: 3, label: 'Wide Capsule', hint: 'Horizontal capsule (Recent Games)', urls: (id) => [`${STORE}${id}/header.jpg`], preview: { w: 68, h: 32 } },
+	{ slot: 'hero', type: 1, label: 'Page Header (Hero)', hint: 'Background of the game page', urls: (id) => [`${STORE}${id}/library_hero.jpg`], preview: { w: 76, h: 25 } },
+	{ slot: 'logo', type: 2, label: 'Game Logo', hint: 'Transparent title logo over the hero', urls: (id) => [`${STORE}${id}/logo.png`], preview: { w: 68, h: 32 } },
+	{ slot: 'icon', type: -1, label: 'Icon', hint: 'Small icon in the game list (replaces the one from the exe)', urls: () => [], preview: { w: 32, h: 32 } },
+];
+
+export type ArtState = Partial<Record<ArtSlot, string>>;
+
+/** Which slots of `appid` hold custom artwork right now (file names), read from Steam's grid folder. */
+export async function getArtState(appid: number): Promise<ArtState> {
+	const id3 = await resolveSteamId3();
+	if (!id3) return {};
+	const r = asJson<{ ok: boolean; slots?: ArtState }>(await backend.art_state(id3, appid));
+	return r.ok ? r.slots ?? {} : {};
+}
+
+const sc = () => (globalThis as any).SteamClient;
+
+/** Where the icon of a Steam game can be fetched from / shown from (null when Steam has none on record). */
+export async function getIconUrls(real: number): Promise<{ fetch: string; show: string } | null> {
+	try {
+		const r = asJson<{ ok: boolean; fetch?: string; show?: string }>(await backend.art_icon_url(real));
+		return r.ok && r.fetch && r.show ? { fetch: r.fetch, show: r.show } : null;
+	} catch {
+		return null;
+	}
+}
+
+type Picture = { b64: string; ext: string };
+
+async function viaWindow(url: string): Promise<Picture | null> {
+	try {
+		const res = await fetch(url);
+		if (!res.ok) return null;
+		const blob = await res.blob();
+		if (!/^image\/(jpeg|png)$/.test(blob.type)) return null;
+		const dataUrl: string = await new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.onerror = () => reject(reader.error);
+			reader.readAsDataURL(blob);
+		});
+		return { b64: dataUrl.slice(dataUrl.indexOf('base64,') + 7), ext: blob.type === 'image/png' ? 'png' : 'jpg' };
+	} catch {
+		return null;
+	}
+}
+
+async function viaBackend(url: string): Promise<Picture | null> {
+	try {
+		const r = asJson<{ ok: boolean; b64?: string; ext?: string }>(await backend.art_fetch(url));
+		return r.ok && r.b64 && r.ext ? { b64: r.b64, ext: r.ext } : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The official picture for a slot of Steam game `real`, or null when Steam has none for it. */
+export async function fetchOfficial(slot: SlotInfo, real: number): Promise<Picture | null> {
+	if (slot.slot === 'icon') {
+		const icon = await getIconUrls(real);
+		return icon ? viaBackend(icon.fetch) : null;
+	}
+	for (const url of slot.urls(real)) {
+		const pic = (await viaWindow(url)) ?? (await viaBackend(url));
+		if (pic) return pic;
+	}
+	return null;
+}
+
+export type ApplyResult = 'applied' | 'missing' | 'failed' | 'locked';
+
+/**
+ * Sets the official artwork of Steam game `real` as the custom artwork of `target`. The old custom file is cleared first
+ * only when the caller says the slot is being replaced, so a failed download never costs the user their art.
+ */
+export async function applyOfficial(slot: SlotInfo, target: number, real: number, replacing: boolean): Promise<ApplyResult> {
+	if (slot.slot === 'icon') return applyIcon(target, real);
+	const pic = await fetchOfficial(slot, real);
+	if (!pic) return 'missing';
+	try {
+		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
+		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext, slot.type);
+		return 'applied';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not set ' + slot.slot + ' artwork: ' + String(e));
+		return 'failed';
+	}
+}
+
+/** Sets the official icon of Steam game `real` as the list icon of shortcut `target` (Steam converts and keeps it as `<id>_icon.jpg`). */
+async function applyIcon(target: number, real: number): Promise<ApplyResult> {
+	if (isIconLocked(target)) return 'locked'; // "do not replace this icon"
+	try {
+		const r = asJson<{ ok: boolean; path?: string }>(await backend.art_icon_file(real));
+		if (!r.ok || !r.path) return 'missing';
+		await sc().Apps.SetShortcutIcon(target, r.path);
+		forgetIcon(target); // the copy kept for the list is of the old icon: it is remembered again from the new one
+		return 'applied';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));
+		return 'failed';
+	}
+}
+
+/** Removes the custom artwork of one slot (Steam then shows its own default again, or the plain title for a non-Steam game). */
+export async function clearArtwork(slot: SlotInfo, target: number): Promise<boolean> {
+	if (slot.type < 0) return false; // an icon has nothing to clear: apply another one
+	try {
+		await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
+		return true;
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not clear ' + slot.slot + ' artwork: ' + String(e));
+		return false;
+	}
+}
+
+// debugging aid (CDP): `await __gpeArt.getArtState(appid)`, `__gpeArt.applyOfficial(__gpeArt.SLOTS[1], target, real, false)` ...
+(globalThis as any).__gpeArt = { SLOTS, getArtState, fetchOfficial, applyOfficial, clearArtwork, getIconUrls };

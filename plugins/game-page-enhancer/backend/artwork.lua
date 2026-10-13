@@ -1,0 +1,174 @@
+--[[
+	Default game artwork for non-Steam games: what the frontend cannot do alone.
+	  * which artwork slots of a game already hold CUSTOM art (the files Steam keeps in userdata/<id>/config/grid),
+	    so the UI never overwrites art the user set without saying so;
+	  * the official icon of a Steam game (its hash comes from the key-less ICommunityService/GetApps; the
+	    steamcommunity CDN sends no CORS headers, so the picture itself is fetched here, not in the library window).
+	The other four pictures (library capsule, wide capsule, hero, logo) are plain CORS-enabled files on Steam's store CDN
+	and are fetched by the frontend.
+]]
+
+local json       = require("json")
+local logger     = require("logger")
+local millennium = require("millennium")
+local base64     = require("base64")
+
+local ok_http, http = pcall(require, "http")
+local ok_fs, fs = pcall(require, "fs")
+
+local M = {}
+
+local IMAGE_EXTS = { png = true, jpg = true, jpeg = true, webp = true, ico = true }
+local MAX_BYTES = 6 * 1024 * 1024
+
+--- Slot -> file name stem for an app id (how Steam names custom art in the grid folder).
+local function stems(appid)
+	return {
+		capsule = appid .. "p", -- vertical library capsule
+		wide = appid, -- wide capsule (Recent Games)
+		hero = appid .. "_hero",
+		logo = appid .. "_logo",
+		icon = appid .. "_icon",
+	}
+end
+
+--- Which slots of `appid` hold custom artwork: { slot = "<file name>" }.
+function M.state(steamid3, appid)
+	local out = {}
+	if not ok_fs or not steamid3 or steamid3 == "" then
+		return out
+	end
+	local dir = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid"
+	local ok, entries = pcall(fs.list, dir)
+	if not ok or type(entries) ~= "table" then
+		return out
+	end
+	local by_stem = {}
+	for slot, stem in pairs(stems(string.format("%d", appid))) do
+		by_stem[stem:lower()] = slot
+	end
+	for _, e in ipairs(entries) do
+		local name = tostring(e.name)
+		local stem, ext = name:match("^(.+)%.(%w+)$")
+		if stem and IMAGE_EXTS[ext:lower()] then
+			local slot = by_stem[stem:lower()]
+			if slot then
+				out[slot] = name
+			end
+		end
+	end
+	return out
+end
+
+--- The official icon URL of a Steam game, or nil. Both CDN forms are returned: the first one fetches from here, the second
+--- is what Steam's embedded browser can show in an <img>.
+function M.icon_url(appid)
+	if not ok_http or not http then
+		return nil
+	end
+	local id = string.format("%d", appid)
+	local call_ok, res = pcall(http.request, "https://api.steampowered.com/ICommunityService/GetApps/v1/?appids[0]=" .. id, { method = "GET", timeout = 10 })
+	if not call_ok or not res or res.status ~= 200 then
+		logger:warn("artwork: GetApps failed for " .. id)
+		return nil
+	end
+	local ok, data = pcall(json.decode, res.body)
+	local app = ok and type(data) == "table" and data.response and data.response.apps and data.response.apps[1]
+	local hash = type(app) == "table" and app.icon
+	if type(hash) ~= "string" or not hash:match("^%x+$") then
+		return nil
+	end
+	return {
+		fetch = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/" .. id .. "/" .. hash .. ".jpg",
+		show = "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/" .. id .. "/" .. hash .. ".jpg",
+	}
+end
+
+local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local CACHE_DIR = PLUGIN_DIR .. "/art_cache"
+
+local function host_allowed(url)
+	local host = url:match("^https://([%w%.%-]+)/")
+	return host ~= nil and (host:match("steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net")
+end
+
+--- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png"), or nil + a reason.
+--- `http.request` cannot be used for binary files: its body is cut at the first NUL byte, `http.download` writes the file itself.
+local function download(url, path)
+	if type(url) ~= "string" or not host_allowed(url) then
+		return nil, "Only Steam's own image servers are allowed."
+	end
+	if not ok_http or not http or not http.download then
+		return nil, "No network access."
+	end
+	if ok_fs then
+		pcall(fs.create_directories, CACHE_DIR)
+	end
+	local call_ok, res = pcall(http.download, url, path)
+	if not call_ok or not res then
+		return nil, "Download failed."
+	end
+	if res.status ~= 200 then
+		os.remove(path)
+		return nil, "Not available (HTTP " .. tostring(res.status) .. ")."
+	end
+	local f = io.open(path, "rb")
+	if not f then
+		return nil, "Download failed."
+	end
+	local size = f:seek("end")
+	f:seek("set", 0)
+	local head = f:read(2) or ""
+	f:close()
+	local b1, b2 = head:byte(1, 2)
+	if not size or size == 0 or size > MAX_BYTES then
+		os.remove(path)
+		return nil, "Not available."
+	end
+	if b1 == 0xFF and b2 == 0xD8 then
+		return "jpg"
+	elseif b1 == 0x89 and b2 == 0x50 then
+		return "png"
+	end
+	os.remove(path)
+	return nil, "Not a picture."
+end
+
+local scratch = 0
+
+--- A picture from Steam's CDN, base64-encoded with its type, or nil + a reason.
+function M.fetch(url)
+	scratch = scratch + 1
+	local path = CACHE_DIR .. "/tmp_" .. scratch .. ".bin"
+	local ext, err = download(url, path)
+	if not ext then
+		return nil, err
+	end
+	local f = io.open(path, "rb")
+	local data = f and f:read("*a")
+	if f then
+		f:close()
+	end
+	os.remove(path)
+	if not data or #data == 0 then
+		return nil, "Download failed."
+	end
+	return { b64 = base64.encode(data), ext = ext, size = #data }
+end
+
+--- Downloads the official icon of a Steam game into the plugin folder and returns the file's path (Steam's own
+--- "change icon" call, SetShortcutIcon, takes a path on disk), or nil + a reason.
+function M.icon_file(appid)
+	local urls = M.icon_url(appid)
+	if not urls then
+		return nil, "Steam has no icon on record for this game."
+	end
+	local path = CACHE_DIR .. "/" .. string.format("%d", appid) .. "_icon.jpg"
+	local ext, err = download(urls.fetch, path)
+	if not ext then
+		return nil, err
+	end
+	return path
+end
+
+return M

@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { applyOfficial, clearArtwork, getArtState, getIconUrls, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
+import { isIconLocked, setIconLocked } from './prefs';
+import { Btn, Muted, Switch } from './ui';
+
+/**
+ * "Game Artwork" in a game page's gear panel: the five pictures of a game (library capsule, wide capsule, hero, logo, icon).
+ *
+ *  - Non-Steam game matched to a Steam game: each row shows the OFFICIAL picture and an Apply button; a slot that already
+ *    holds custom art says so and needs a second click ("Replace?") before it is touched. "Apply all" fills only the empty
+ *    slots unless "also replace" is switched on.
+ *  - Native Steam game: nothing to apply (Steam already shows its own art), but a slot with custom art can be restored to
+ *    the official picture (two clicks again).
+ */
+
+type Status = { text: string; tone?: 'ok' | 'bad' };
+
+function Preview({ info, url }: { info: SlotInfo; url: string | null }) {
+	const [ok, setOk] = useState(true);
+	useEffect(() => setOk(true), [url]);
+	return (
+		<div className="gpe-art-cell">
+			<div className="gpe-art-thumb" style={{ width: info.preview.w, height: info.preview.h }}>
+				{url && ok ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setOk(false)} /> : <span>{url === null ? '' : 'n/a'}</span>}
+			</div>
+		</div>
+	);
+}
+
+export function ArtworkEditor({ appid, real, native }: { appid: number; real: number; native: boolean }) {
+	const [art, setArt] = useState<ArtState | null>(null);
+	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
+	const [busy, setBusy] = useState(false);
+	const [armed, setArmed] = useState<ArtSlot | 'all' | null>(null);
+	const [replaceAll, setReplaceAll] = useState(false);
+	const [summary, setSummary] = useState('');
+	const [iconShow, setIconShow] = useState<string | null | undefined>(undefined);
+	const [locked, setLocked] = useState(isIconLocked(appid));
+	const [saved, setSaved] = useState(hasSavedIcon(appid));
+	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+	// the icon has no "custom" state: every shortcut owns a `_icon.jpg` (Steam extracts it from the exe), so it is simply applied
+	const isCustom = (info: SlotInfo) => info.slot !== 'icon' && !!art?.[info.slot];
+
+	const refresh = useCallback(async (): Promise<void> => {
+		setArt(await getArtState(appid));
+	}, [appid]);
+	useEffect(() => {
+		void refresh();
+		getIconUrls(real).then((u) => setIconShow(u ? u.show : null));
+		setLocked(isIconLocked(appid));
+		setSaved(hasSavedIcon(appid));
+		const off = onInstallStatus(() => setSaved(hasSavedIcon(appid)));
+		return () => {
+			off();
+			clearTimeout(armTimer.current);
+		};
+	}, [appid, real, refresh]);
+
+	const arm = (what: ArtSlot | 'all') => {
+		setArmed(what);
+		clearTimeout(armTimer.current);
+		armTimer.current = setTimeout(() => setArmed(null), 3500);
+	};
+	const mark = (slot: ArtSlot, s: Status) => setStatus((m) => ({ ...m, [slot]: s }));
+
+	/** Applies (or, for a native game, restores) one slot. */
+	const run = async (info: SlotInfo, replacing: boolean): Promise<ApplyResult> => {
+		mark(info.slot, { text: native ? 'Restoring…' : 'Applying…' });
+		if (native) {
+			const ok = await clearArtwork(info, appid);
+			mark(info.slot, ok ? { text: 'Restored', tone: 'ok' } : { text: 'Could not restore', tone: 'bad' });
+			return ok ? 'applied' : 'failed';
+		}
+		const r = await applyOfficial(info, appid, real, replacing);
+		mark(
+			info.slot,
+			r === 'applied'
+				? { text: 'Applied', tone: 'ok' }
+				: r === 'locked'
+					? { text: 'Locked: switch “Keep this icon” off to replace it', tone: 'bad' }
+					: r === 'missing'
+						? { text: 'Steam has none for this game', tone: 'bad' }
+						: { text: 'Could not apply', tone: 'bad' },
+		);
+		return r;
+	};
+
+	const afterChange = (): void => {
+		setTimeout((): void => void refresh(), 700); // Steam writes the file asynchronously
+	};
+
+	const one = async (info: SlotInfo) => {
+		const custom = isCustom(info);
+		if (custom && armed !== info.slot) return arm(info.slot);
+		setArmed(null);
+		setBusy(true);
+		setSummary('');
+		await run(info, custom);
+		setBusy(false);
+		afterChange();
+	};
+
+	const all = async () => {
+		const todo = SLOTS.filter((s) => (native ? isCustom(s) : replaceAll || !isCustom(s)));
+		const replacing = todo.some(isCustom);
+		if (replacing && armed !== 'all') return arm('all');
+		setArmed(null);
+		setBusy(true);
+		const counts = { applied: 0, missing: 0, failed: 0, locked: 0 };
+		for (const info of todo) counts[await run(info, isCustom(info))]++;
+		const kept = SLOTS.length - todo.length;
+		setSummary(
+			native
+				? `Restored ${counts.applied} slot${counts.applied === 1 ? '' : 's'}.`
+				: `Applied ${counts.applied}${kept ? ` · kept ${kept} custom` : ''}${counts.locked ? ' · icon locked' : ''}${counts.missing ? ` · ${counts.missing} not available` : ''}${counts.failed ? ` · ${counts.failed} failed` : ''}.`,
+		);
+		setBusy(false);
+		afterChange();
+	};
+
+	const customCount = SLOTS.filter(isCustom).length;
+	if (native && (art === null || customCount === 0)) return null;
+	const allDisabled = busy || art === null || (native && customCount === 0);
+
+	return (
+		<div className="gpe-art">
+			{!native && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
+			{native && <Muted style={{ margin: '0 0 8px' }}>This game has custom artwork in these slots. Restore puts Steam’s own picture back.</Muted>}
+			{SLOTS.map((info) => {
+				const custom = isCustom(info);
+				if (native && !custom) return null;
+				const url = info.slot === 'icon' ? (iconShow ?? null) : info.urls(real).slice(-1)[0];
+				const st = status[info.slot];
+				const confirming = armed === info.slot;
+				return (
+					<div key={info.slot} className="gpe-art-row">
+						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} />
+						<div className="gpe-art-text">
+							<div className="gpe-art-name">
+								{info.label}
+								{info.slot !== 'icon' && <span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : native ? 'Official' : 'Empty'}</span>}
+							</div>
+							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
+								{st?.text ?? info.hint}
+							</div>
+							{info.slot === 'icon' && !native && (
+								<div className="gpe-art-extra">
+									<button
+										type="button"
+										className={`gpe-toggle ${locked ? 'on' : ''}`}
+										title="Keeps this icon in the game list even if Steam or another plugin changes it later (a re-linked exe, for example). Applying another icon is blocked while this is on."
+										onClick={() => {
+											const next = !locked;
+											setIconLocked(appid, next);
+											setLocked(next);
+											if (next) void pinCurrentIcon(appid);
+										}}
+									>
+										Keep this icon
+									</button>
+									{saved && (
+										<button
+											type="button"
+											className="gpe-toggle"
+											title="Throws away the copy of this game’s icon that the plugin keeps for the list"
+											onClick={() => {
+												forgetIcon(appid);
+												setSaved(false);
+											}}
+										>
+											Forget saved icon
+										</button>
+									)}
+								</div>
+							)}
+						</div>
+						<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null} onClick={() => void one(info)}>
+							{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : 'Apply'}
+						</Btn>
+					</div>
+				);
+			})}
+			<div className="gpe-art-footer">
+				{!native && (
+					<label className="gpe-art-replace" title="Also overwrite slots that already have custom artwork">
+						<Switch label="Also replace existing custom art" checked={replaceAll} onChange={setReplaceAll} />
+						<span>Also replace existing art</span>
+					</label>
+				)}
+				<Btn variant="primary" tone={armed === 'all' ? 'amber' : undefined} disabled={allDisabled} onClick={() => void all()}>
+					{native ? (armed === 'all' ? 'Restore all?' : 'Restore all') : armed === 'all' ? 'Replace existing art too?' : 'Apply all'}
+				</Btn>
+			</div>
+			{summary && <Muted style={{ marginTop: 6 }}>{summary}</Muted>}
+		</div>
+	);
+}
