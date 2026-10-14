@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { getNativeHeaderClass, getSectionClasses } from './dom';
 import { applyMenuLook, nc } from './nativeClasses';
-import { previewTemplate, TOKEN_PATTERN } from './presetStore';
+import { applyTemplate, previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /** Keeps something mounted for `ms` after `open` turns false so it can play an exit animation (`mounted` = render it, `leaving` = style it out). */
 export function usePresence(open: boolean, ms = 110) {
@@ -437,28 +437,52 @@ export function GearIcon() {
 
 /** Animated expand/collapse (grid-template-rows 0fr <-> 1fr; see `.gpe-collapse` CSS). Children stay mounted, so state survives closing. */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+	// Mounted already open (the gear panel is built the first time it is opened): there is nothing to transition from, so the
+	// first paint is closed and the open class lands two frames later -- that is what makes the very first opening animate too.
+	const [armed, setArmed] = useState(!open);
+	const ref = useRef<HTMLDivElement | null>(null);
+	useEffect(() => {
+		if (armed) return undefined;
+		const raf = ref.current?.ownerDocument.defaultView?.requestAnimationFrame;
+		const win = ref.current?.ownerDocument.defaultView;
+		if (!raf || !win) return setArmed(true) as undefined;
+		let b = 0;
+		const a = raf.call(win, () => (b = raf.call(win, () => setArmed(true))));
+		return () => {
+			win.cancelAnimationFrame(a);
+			win.cancelAnimationFrame(b);
+		};
+	}, [armed]);
+	const shown = open && armed;
 	return (
-		<div className={`gpe-collapse ${open ? 'open' : ''}`} aria-hidden={!open}>
+		<div ref={ref} className={`gpe-collapse ${shown ? 'open' : ''}`} aria-hidden={!shown}>
 			<div>{children}</div>
 		</div>
 	);
 }
 
 export const URL_TOKENS: Array<[string, string]> = [
-	['{query}', 'game name for search URLs (spaces as %20)'],
-	['{plus}', 'game name with + for spaces (?s=Drop+Command)'],
-	['{slug}', 'hyphenated name (wiki pages)'],
-	['{underscore}', 'name with _ for spaces, case kept (Wikipedia: Half-Life_2)'],
-	['{nexus}', 'its Nexus Mods address, looked up automatically'],
-	['{compact}', 'name with no spaces or symbols'],
-	['{appid}', 'its Steam AppID'],
+	['{query}', 'The game name, safe for a web address (spaces become %20). For search boxes: https://site.com/search?q={query}'],
+	['{plus}', 'The game name with + for spaces. For sites that search with a + (WordPress style): https://site.com/?s={plus}'],
+	['{slug}', 'Lowercase words joined by hyphens, symbols dropped. For wiki and store pages: https://site.com/wiki/{slug}'],
+	['{underscore}', 'Words joined by _ with the capitals kept. For Wikipedia / Fandom pages: https://en.wikipedia.org/wiki/{underscore}'],
+	['{compact}', 'Lowercase letters and digits only, no spaces or symbols. For sites that build the address from the bare name.'],
+	['{nexus}', "This game's address on Nexus Mods, looked up for you (falls back to {compact}). The built-in Nexus Mods button uses it; use it for your own Nexus links: https://www.nexusmods.com/games/{nexus}/mods?sort=downloads"],
+	['{appid}', "The game's Steam AppID (the matched Steam game for a non-Steam game). For ID-based sites: https://www.protondb.com/app/{appid}"],
 ];
+
+/** Tooltip of a token chip: what it means, plus what it turns into for this game. */
+function tokenTip(token: string, text: string, gameName: string, appid: number): string {
+	const example = applyTemplate(token, appid, gameName);
+	return example ? `${text}
+For ${gameName}: ${example}` : text;
+}
 
 /**
  * A URL input with clickable token chips under it: clicking a chip inserts that
  * token at the cursor (hover a chip for what it means).
  */
-export function UrlTemplateField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function UrlTemplateField({ value, onChange, placeholder, gameName = 'Half-Life 2', appid = 220 }: { value: string; onChange: (v: string) => void; placeholder?: string; gameName?: string; appid?: number }) {
 	const ref = useRef<HTMLInputElement | null>(null);
 	const insert = (token: string) => {
 		const el = ref.current;
@@ -479,7 +503,7 @@ export function UrlTemplateField({ value, onChange, placeholder }: { value: stri
 				</div>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
 				{URL_TOKENS.map(([token, text]) => (
-					<span key={token} className="gpe-chip" title={text} onClick={() => insert(token)}>
+					<span key={token} className="gpe-chip" title={tokenTip(token, text, gameName, appid)} onClick={() => insert(token)}>
 						{token}
 					</span>
 				))}

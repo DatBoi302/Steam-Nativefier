@@ -21,6 +21,8 @@ const SCOPES = [
 	'.gpe-ach-overlay',
 	'[data-gpe-match]',
 	'[data-gpe-info]',
+	'[data-gpe-collapse-all]',
+	'.gpe-chev',
 	'[data-clb-links]',
 	'.PlayButtonContainer[data-gpe-missing="1"]',
 ].join(',');
@@ -50,7 +52,8 @@ function show(el: Element, text: string) {
 			['transition', 'none'],
 			['margin', '0'],
 			['transform', 'none'],
-			['white-space', 'normal'],
+			['white-space', 'pre-line'],
+			['max-width', '340px'],
 			['width', 'max-content'],
 		]) tip.style.setProperty(k, v, 'important');
 		doc.body.appendChild(tip);

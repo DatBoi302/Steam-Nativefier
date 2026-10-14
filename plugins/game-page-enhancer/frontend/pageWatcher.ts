@@ -16,7 +16,11 @@ type AppPageHandler = (appid: number) => void;
 /** `from` = the path the user came from, `action` = the router's own word for how (POP = back / forward, PUSH / REPLACE otherwise; unknown when only the poll noticed). */
 type NavigateHandler = (appid: number | null, info: { from: string; action?: string }) => void;
 
+export type RouterLocation = { pathname?: string; state?: any };
+type LocationHandler = (location: RouterLocation, action?: string) => void;
+
 const handlers: AppPageHandler[] = [];
+const locationHandlers: LocationHandler[] = [];
 const navHandlers: NavigateHandler[] = [];
 let lastPathname = '';
 let currentAppid: number | null = null;
@@ -29,6 +33,11 @@ export function onAppPage(handler: AppPageHandler) {
 /** Runs for EVERY route change (appid = the game page opened, or null), synchronously, before the app-page handlers. */
 export function onNavigate(handler: NavigateHandler) {
 	navHandlers.push(handler);
+}
+
+/** Runs for EVERY router location, also when only the state changed on the same path (Steam's article popover opens that way). Only fires for history events, not the poll. */
+export function onLocation(handler: LocationHandler) {
+	locationHandlers.push(handler);
 }
 
 /** The app whose library page is currently showing (null when elsewhere). */
@@ -118,7 +127,16 @@ export function startPageWatcher() {
 		if (history && history !== listened && typeof history.listen === 'function') {
 			listened = history;
 			try {
-				history.listen((location: { pathname?: string }, action?: string) => handlePath(location?.pathname, action));
+				history.listen((location: RouterLocation, action?: string) => {
+					for (const handler of locationHandlers) {
+						try {
+							handler(location, action);
+						} catch (e) {
+							console.error('[GamePageEnhancer] location handler threw: ' + String(e));
+						}
+					}
+					handlePath(location?.pathname, action);
+				});
 			} catch (e) {
 				console.warn('[GamePageEnhancer] could not listen to the router history, polling only: ' + String(e));
 			}

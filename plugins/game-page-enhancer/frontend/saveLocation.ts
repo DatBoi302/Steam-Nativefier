@@ -5,7 +5,7 @@ import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
-import { getSaveMenuEnabled, getTidyButtons } from './prefs';
+import { getSaveMenuEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -98,13 +98,15 @@ function openFolder(path: string, kind: string) {
 	}
 }
 
+/**
+ * Dismisses Steam's open context menu. The overlay behind it ignores synthetic mouse events and its class is a hash fused to
+ * the name (`<hash>ContextMenuMouseOverlay`), so a full Escape key press (with the legacy key codes the menu reads) goes to the
+ * document, the body and the menu itself; checked live, that closes it and its sub-menus.
+ */
 function closeSteamMenus(doc: Document) {
-	const overlay = doc.querySelector('.ContextMenuMouseOverlay');
-	if (overlay) {
-		for (const type of ['mousedown', 'mouseup', 'click']) overlay.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-	} else {
-		doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-	}
+	const View = (doc.defaultView as any).KeyboardEvent as typeof KeyboardEvent;
+	const init = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true } as KeyboardEventInit;
+	for (const target of [doc, doc.body, doc.querySelector('.LibraryContextMenu')]) target?.dispatchEvent(new View('keydown', init));
 }
 
 async function choose(e: MouseEvent, appid: number, doc: Document) {
@@ -181,6 +183,8 @@ function watchMenus(doc: Document) {
 	});
 	menuObserver.observe(doc.body, { childList: true, subtree: true });
 	scan(doc);
+	// other plugins' page buttons (SteamGridDB, Collections+) can mount a moment after the page: look again while the menu is up
+	for (const ms of [200, 600, 1400]) setTimeout(() => scan(doc), ms);
 	clearTimeout(stopTimer);
 	// stop once no menu has been on screen for a while
 	const tick = () => {
@@ -200,7 +204,6 @@ let installedDoc: Document | undefined;
 function install(doc: Document) {
 	installedDoc = doc;
 	const note = (e: MouseEvent, fromGear = false) => {
-		if (!getSaveMenuEnabled() && !getTidyButtons()) return;
 		const el = e.target as Element | null;
 		const row = el?.closest?.('.GameListEntryContainer');
 		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
@@ -213,6 +216,16 @@ function install(doc: Document) {
 	};
 	// right click on a list row / anything; left click only on the page's own menu buttons (the gear)
 	doc.addEventListener('contextmenu', note, true);
+	// the gear opened with the keyboard (Enter / Space on the focused button)
+	doc.addEventListener(
+		'keydown',
+		(e) => {
+			if (e.key !== 'Enter' && e.key !== ' ') return;
+			const hit = (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer');
+			if (hit && !hit.hasAttribute('data-gpe-collapse-all') && !hit.hasAttribute('data-gpe-info')) note(e as unknown as MouseEvent, true);
+		},
+		true,
+	);
 	doc.addEventListener(
 		'mousedown',
 		(e) => {

@@ -6,7 +6,7 @@ import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { getSoundPlan, loadSound, openSoundsFolder, playFile, resetSounds, scanSounds, type SoundFile } from './notifySound';
+import { getSoundPlan, loadSound, openSoundsFolder, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -957,11 +957,7 @@ const GeneralTab = () => {
 		const r = await loadSound(path.trim());
 		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
 	};
-	const playCurrent = async () => {
-		const plan = getSoundPlan();
-		if (plan.path) await playFile(plan.path);
-		else if (plan.steam) showTestAchievementToast();
-	};
+	const playCurrent = () => playPlan(); // the sound only (Steam's own included); the toast has its own Test button
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
 	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
 	const [capturing, setCapturing] = useState(false);
@@ -1210,7 +1206,7 @@ const GeneralTab = () => {
 				/>
 			</SettingRow>
 			<SettingRow label="Achievement Notifications" description="A Steam-style “Achievement Unlocked” toast when a matched non-Steam game unlocks something while it’s running. Checked every few seconds, only while such a game is open.">
-				<Btn onClick={showTestAchievementToast}>Test</Btn>
+				<Btn onClick={showTestAchievementToast} title="Shows a sample notification, with the sound chosen below">Test Toast</Btn>
 				<Switch
 					label="Achievement Notifications"
 					checked={achNotify}

@@ -2,7 +2,9 @@ import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
+import { startNativeAbout } from './nativeAbout';
 import { startPageButtons } from './pageButtons';
+import { startPostTransition } from './postTransition';
 import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
 import { startScrollMemory } from './scrollMemory';
@@ -56,6 +58,8 @@ async function initializePlugin() {
 		startStatsHarmony();
 		startWidgetCollapse();
 		startPageButtons();
+		startNativeAbout();
+		startPostTransition();
 		startScrollMemory();
 		startPageWatcher();
 		startStoreMeta();

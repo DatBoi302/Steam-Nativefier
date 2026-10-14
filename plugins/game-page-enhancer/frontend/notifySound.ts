@@ -89,10 +89,25 @@ export async function playFile(path: string) {
 	}
 }
 
-/** Plays a file-based plan (Steam's own sound can only be heard through a real toast). */
+/**
+ * Steam's own notification sound, played directly (no toast): on the desktop client an achievement toast (nav sound
+ * `ToastAchievement`) resolves to the same file as the generic toast, `desktop_toast_default.wav` in steamui/sounds.
+ * Steam has no volume setting for it, so it plays at full level.
+ */
+export async function playSteamDefault() {
+	try {
+		const a = new Audio('https://steamloopback.host/sounds/desktop_toast_default.wav');
+		await a.play();
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not play the Steam notification sound: ' + String(e));
+	}
+}
+
+/** Plays whatever the plan is, the chosen file or Steam's own sound -- never a toast. */
 export async function playPlan() {
 	const plan = getSoundPlan();
 	if (plan.path) await playFile(plan.path);
+	else if (plan.steam) await playSteamDefault();
 }
 
 /**
@@ -127,4 +142,4 @@ export function patchSteamNotificationSounds(): () => void {
 }
 
 // debugging aid (CDP): `await __gpeSound.loadSound('builtin:chime')`, `__gpeSound.playFile('builtin:coin')`
-(globalThis as any).__gpeSound = { loadSound, playFile, getSoundPlan };
+(globalThis as any).__gpeSound = { loadSound, playFile, getSoundPlan, playSteamDefault };

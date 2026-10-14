@@ -1,5 +1,6 @@
 import { AchievementsPanel } from './achievementsPanel';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
+import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
 import { getAboutClasses, getLibraryDocument, getSectionClasses, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
@@ -98,6 +99,7 @@ function injectAchievements(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	getAchievements(resolved, appid).then((data) => {
 		if (!data.ok || !data.found || getCurrentAppid() !== appid) return;
+		mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
 		const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 		const right = getAchievementColumn() === 'right';
 		const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} />;
@@ -113,6 +115,7 @@ export function refreshAchievementsSection() {
 	const resolved = getOverride(appid);
 	if (!resolved) return;
 	removeHosts(getLibraryDocument(), ACH_MARKER);
+	removePlaybarAchievements(getLibraryDocument());
 	injectAchievements(appid, resolved);
 }
 
@@ -218,6 +221,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, ACH_MARKER);
 		removeHosts(doc, HUB_MARKER);
 		removeHosts(doc, INFO_MARKER);
+		removePlaybarAchievements(doc);
 		closeAchievementsOverlay();
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively

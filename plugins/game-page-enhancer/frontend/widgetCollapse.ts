@@ -21,9 +21,9 @@ const COLL = 'data-gpe-coll'; // decorated section
 const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '5';
+const STYLE_VERSION = '7';
 const SECTION = '.AppDetailsSection';
-const SKIP = '.Rollup'; // carousels with their own close button
+const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
 const ALL_FOLDED = 'data-gpe-all-folded';
 
@@ -43,12 +43,14 @@ const CSS = `${CHEVRON_CSS}
 [${COLL}] > h2 .LabelText { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 .LabelText { opacity: .68; letter-spacing: .04em; }
 [${FOLDED}] > h2:hover .LabelText { opacity: 1; }
-[${COLL}] > h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left center;
-	background: linear-gradient(90deg, var(--gpe-accent, currentColor), transparent 75%); }
+[${COLL}] > h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left center;
+	background: linear-gradient(90deg, var(--gpe-accent, currentColor), transparent 80%); transition: transform .5s cubic-bezier(.3,.8,.3,1), opacity .3s ease; }
+[${COLL}] > h2:hover::after { opacity: .75; transform: scaleX(1); }
 [${COLL}][${MOVING}] > h2::after { animation: gpeSweep .8s cubic-bezier(.3,.7,.2,1) both; }
 @keyframes gpeSweep { 0% { transform: scaleX(0); opacity: .95; } 55% { transform: scaleX(1); opacity: .95; } 100% { transform: scaleX(1); opacity: 0; } }
-[${FOLDED}] { margin-bottom: 4px; }
-[${COLL}] { transition: margin-bottom .3s ease; }
+@property --gpe-g { syntax: '<length>'; inherits: false; initial-value: 0px; }
+[${FOLDED}] { margin-bottom: var(--gpe-gap, 10px) !important; }
+[${COLL}][${MOVING}] { margin-bottom: var(--gpe-g) !important; }
 [${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: rgba(255,255,255,.55); transition: color .15s ease, transform .2s ease; }
 [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 14px; height: 7px; --l: 4.4px; --t: 1.7px; --vy: 1.5px; }
 [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b { --a: -42deg; --vy: -1.5px; }
@@ -56,7 +58,7 @@ const CSS = `${CHEVRON_CSS}
 [${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.b { --a: 42deg; --vy: 1.5px; }
 [${COLLAPSE_ALL_MARKER}]:hover .gpe-fa, [${COLLAPSE_ALL_MARKER}]:focus-visible .gpe-fa { color: var(--gpe-accent, #fff); }
 [${COLLAPSE_ALL_MARKER}]:active .gpe-fa { transform: scale(.86); }
-@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 .LabelText { transition: none; } [${COLL}][${MOVING}] > h2::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 .LabelText { transition: none; } [${COLL}][${MOVING}] > h2::after { animation: none; } [${COLL}] > h2::after { transition: none; } }
 `;
 
 function ensureStyle(doc: Document) {
@@ -130,17 +132,28 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	sec.setAttribute(MOVING, '1');
 	const style = doc.defaultView!.getComputedStyle(body);
 	const edge = { paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginTop: style.marginTop, marginBottom: style.marginBottom };
-	const open: Keyframe = { height: `${full}px`, ...edge, opacity: 1, transform: 'translateY(0)' };
-	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0, transform: 'translateY(-8px)' };
+	// no transform (a composited layer coming and going under Steam's backdrop blur is what made the panel flicker); height, spacing and fade only
+	const open: Keyframe = { height: `${full}px`, ...edge, opacity: 1 };
+	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0 };
 	const prevOverflow = body.style.overflow;
 	const prevBox = body.style.boxSizing;
+	const prevWill = body.style.willChange;
 	body.style.overflow = 'hidden';
 	body.style.boxSizing = 'border-box';
-	const anim = body.animate(folded ? [open, closed] : [closed, open], { duration: DURATION, delay, easing: EASE, fill: 'both' });
+	body.style.willChange = 'height, opacity';
+	// the space the open body leaves below itself is kept between folded sections: it moves from the body to the section as one folds, so the gap never jumps (a registered custom property carries it: themes pin margins with !important, which an animation cannot beat)
+	const gap = (parseFloat(edge.paddingBottom) || 0) + (parseFloat(edge.marginBottom) || 0);
+	const gapPx = `${gap || 10}px`;
+	sec.style.setProperty('--gpe-gap', gapPx);
+	const timing = { duration: DURATION, delay, easing: EASE, fill: 'both' as FillMode };
+	const gapAnim = sec.animate(folded ? [{ '--gpe-g': '0px' }, { '--gpe-g': gapPx }] : [{ '--gpe-g': gapPx }, { '--gpe-g': '0px' }], timing);
+	const anim = body.animate(folded ? [open, closed] : [closed, open], timing);
 	running.set(body, anim);
 	const restore = () => {
 		body.style.overflow = prevOverflow;
 		body.style.boxSizing = prevBox;
+		body.style.willChange = prevWill;
+		gapAnim.cancel();
 	};
 	anim.onfinish = () => {
 		if (running.get(body) !== anim) return;
@@ -174,6 +187,7 @@ function decorate(sec: Element, appid: number) {
 	chev.setAttribute('role', 'button');
 	chev.tabIndex = 0;
 	chev.setAttribute('aria-label', 'Fold or unfold this section');
+	chev.title = 'Fold or unfold this section';
 	chev.innerHTML = chevronHTML();
 	(p.head.querySelector('.Label') ?? p.head).appendChild(chev);
 	p.head.addEventListener('click', (e) => {

@@ -28,3 +28,10 @@ export function subscribeAbout(cb: () => void): () => void {
 	listeners.add(cb);
 	return () => listeners.delete(cb);
 }
+
+/** Records a state that was changed elsewhere (Steam's own info button on a real game's page). */
+export function setAboutOpen(appid: number, value: boolean) {
+	if (open.get(appid) === value) return;
+	open.set(appid, value);
+	listeners.forEach((l) => l());
+}

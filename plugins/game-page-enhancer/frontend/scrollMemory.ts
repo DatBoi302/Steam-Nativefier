@@ -77,10 +77,12 @@ export function startScrollMemory() {
 		leaving = appid;
 		if (appid === null) return;
 		const hit = saved.get(appid);
-		if (!hit || Date.now() - hit.at > MEMORY_MS) return;
 		// back / forward, or arriving from outside the library (an article, the community hub, the store): a return.
 		// Coming from the list or from another game's page: a fresh visit that starts at the top.
 		const fromLibrary = info.from === '' || info.from.startsWith('/library');
-		if (info.action === 'POP' || !fromLibrary) restore(appid, hit.y);
+		const returning = info.action === 'POP' || !fromLibrary;
+		if (hit && Date.now() - hit.at <= MEMORY_MS && returning) return restore(appid, hit.y);
+		// Steam re-uses the page's scroller from one game to the next and can leave it wherever the previous game was scrolled to
+		if (!returning) restore(appid, 0);
 	});
 }

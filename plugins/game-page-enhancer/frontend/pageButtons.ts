@@ -1,5 +1,6 @@
 import { getLibraryDocument } from './dom';
 import { onAppPage } from './pageWatcher';
+import { requestPageSettings } from './pageSettingsStore';
 import { getTidyButtons } from './prefs';
 
 /**
@@ -33,10 +34,35 @@ ${TUCKED.map((t) => `${ROW} > ${t.selector}`).join(',\n')} { flex: 0 0 0 !import
 ${TUCKED.map((t) => `${ROW} > ${t.selector} { order: ${t.order}; }`).join('\n')}
 `;
 
+/**
+ * Hover life for the page's round buttons (any page, independent of the tidy layout): the Manage gear turns and swells, the
+ * favourite heart beats, the About "i" does a vertical flip. Selectors use the literal class names / our own markers, not
+ * the hashed ones, so they survive Steam updates.
+ */
+const HOVER_ID = 'gpe-button-hover';
+const HOVER_CSS = `
+.AppButtonsContainer .MenuButtonContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: transform .3s ease-in-out; }
+.AppButtonsContainer .MenuButtonContainer .MenuButton:hover > svg { transform: scale(1.15) rotate(50deg); }
+@keyframes gpeHeartbeat { 0% { transform: scale(1); } 25% { transform: scale(1.2); } 45% { transform: scale(1.3); } 65% { transform: scale(1.2); } 85% { transform: scale(1.1); } 100% { transform: scale(1); } }
+.AppButtonsContainer .FavoriteButton:hover > svg { animation: gpeHeartbeat 1s infinite; }
+.AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+.AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information):hover svg { transform: rotateX(360deg); }
+@media (prefers-reduced-motion: reduce) { .AppButtonsContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: none; transform: none !important; animation: none !important; } }
+`;
+
+function ensureHoverStyle(doc: Document) {
+	if (doc.getElementById(HOVER_ID)) return;
+	const style = doc.createElement('style');
+	style.id = HOVER_ID;
+	style.textContent = HOVER_CSS;
+	doc.head.appendChild(style);
+}
+
 /** Applies (or removes) the tidy layout on the library window; called at start-up, on every page and when the setting changes. */
 export function applyTidyButtons() {
 	const doc = getLibraryDocument();
 	if (!doc?.documentElement) return;
+	ensureHoverStyle(doc);
 	if (getTidyButtons()) {
 		let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null;
 		if (!style) {
@@ -62,15 +88,26 @@ export function startPageButtons() {
 const ITEM_ATTR = 'data-gpe-tucked';
 
 /**
- * Adds the tucked buttons to a Manage menu opened from the page's gear: after our "Open save location" item, else after
+ * Adds "Page Settings…" (opens this plugin's panel under the Links widget) and the tucked buttons to a Manage menu opened from the page's gear: after our "Open save location" item, else after
  * "Browse local files", else at the end. `closeMenu` dismisses the menu before the hidden button is clicked.
  */
 export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () => void) {
-	if (!getTidyButtons() || menu.querySelector(`[${ITEM_ATTR}]`)) return;
+	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
 	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
 	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items[items.length - 1];
 	if (!anchor) return;
-	for (const t of TUCKED) {
+	if (doc.querySelector('.gpe-gear')) {
+		const own = anchor.cloneNode(false) as HTMLElement;
+		own.setAttribute(ITEM_ATTR, 'page-settings');
+		own.textContent = 'Page Settings…';
+		own.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(requestPageSettings, 60);
+		});
+		anchor.after(own);
+		anchor = own;
+	}
+	for (const t of getTidyButtons() ? TUCKED : []) {
 		if (!doc.querySelector(`.AppButtonsContainer > ${t.selector}`)) continue;
 		const item = anchor.cloneNode(false) as HTMLElement;
 		item.setAttribute(ITEM_ATTR, t.selector);

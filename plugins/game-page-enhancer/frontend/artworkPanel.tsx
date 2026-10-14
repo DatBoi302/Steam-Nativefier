@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyOfficial, clearArtwork, getArtState, getIconUrls, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { hidePeek, showPeek } from './artPeek';
 import { forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
 import { Btn, Muted, Switch } from './ui';
@@ -16,12 +17,32 @@ import { Btn, Muted, Switch } from './ui';
 
 type Status = { text: string; tone?: 'ok' | 'bad' };
 
-function Preview({ info, url }: { info: SlotInfo; url: string | null }) {
+/** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
+const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
+
+function Preview({ info, url, current, native }: { info: SlotInfo; url: string | null; current: string | null; native: boolean }) {
 	const [ok, setOk] = useState(true);
+	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setOk(true), [url]);
 	return (
 		<div className="gpe-art-cell">
-			<div className="gpe-art-thumb" style={{ width: info.preview.w, height: info.preview.h }}>
+			<div
+				ref={ref}
+				className="gpe-art-thumb"
+				style={{ width: info.preview.w, height: info.preview.h }}
+				onMouseEnter={() =>
+					ref.current &&
+					showPeek(ref.current, {
+						title: info.label,
+						fit: info.peek,
+						cards: [
+							{ label: 'Current', kind: 'current', url: current, empty: native ? 'Nothing set' : info.slot === 'icon' ? 'Icon from the exe' : 'Nothing set: Steam shows its own fallback' },
+							{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official', url, empty: 'Steam has none for this game' },
+						],
+					})
+				}
+				onMouseLeave={() => hidePeek(ref.current ?? undefined)}
+			>
 				{url && ok ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setOk(false)} /> : <span>{url === null ? '' : 'n/a'}</span>}
 			</div>
 		</div>
@@ -39,12 +60,14 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 	const [locked, setLocked] = useState(isIconLocked(appid));
 	const [saved, setSaved] = useState(hasSavedIcon(appid));
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const [stamp, setStamp] = useState(() => Date.now());
 
 	// an icon counts as custom when the shortcut's `icon` field is set or an .ico / .png icon sits in the grid folder (a bare `_icon.jpg` is Steam's own cache of the exe icon)
 	const isCustom = (info: SlotInfo) => !!art?.[info.slot];
 
 	const refresh = useCallback(async (): Promise<void> => {
 		setArt(await getArtState(appid));
+		setStamp(Date.now());
 	}, [appid]);
 	useEffect(() => {
 		void refresh();
@@ -137,7 +160,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} />
+						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={custom ? customUrl(art?.[info.slot], stamp) : null} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
