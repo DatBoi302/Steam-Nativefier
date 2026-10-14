@@ -15,9 +15,12 @@ import {
 	getAboutOpenDefault,
 	getCollapsePersist,
 	getCommunityHubEnabled,
+	getFoldStyle,
 	getTidyButtons,
 	setCommunityHubEnabled,
+	setFoldStyle,
 	setTidyButtons,
+	type FoldStyle,
 	setCollapsePersist,
 	getAchievementColumn,
 	getAchievementsEnabled,
@@ -958,6 +961,7 @@ const GeneralTab = () => {
 		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
 	};
 	const playCurrent = () => playPlan(); // the sound only (Steam's own included); the toast has its own Test button
+	const [foldStyle, setFoldStyleState] = useState<FoldStyle>(getFoldStyle());
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
 	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
 	const [capturing, setCapturing] = useState(false);
@@ -1159,6 +1163,21 @@ const GeneralTab = () => {
 						setTidyButtons(v);
 						setTidy(v);
 						applyTidyButtons();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Widget Fold Animation" description="How a widget folds on a game page. Slide: only the height moves (safest). Fade: the content fades as well, can flash black on some GPUs or page colours. Instant: no animation.">
+				<Segmented<FoldStyle>
+					label="Widget fold animation"
+					options={[
+						{ data: 'slide', label: 'Slide' },
+						{ data: 'fade', label: 'Fade' },
+						{ data: 'instant', label: 'Instant' },
+					]}
+					value={foldStyle}
+					onChange={(v) => {
+						setFoldStyle(v);
+						setFoldStyleState(v);
 					}}
 				/>
 			</SettingRow>

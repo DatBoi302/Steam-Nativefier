@@ -2,7 +2,7 @@ import { Millennium } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
-import { getCollapsedSections, pagePersists, setCollapsedSections } from './prefs';
+import { getCollapsedSections, getFoldStyle, pagePersists, setCollapsedSections } from './prefs';
 
 /**
  * Collapsible widgets: every titled section on a game page (native ones and ours) folds down to its header.
@@ -128,19 +128,20 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	// unfolding: the body is `display:none` while folded, so show it first and only then measure what it should grow to
 	if (!folded) sec.removeAttribute(FOLDED);
 	const full = body.offsetHeight;
-	if (!animate || reduceMotion(doc) || !full) return jump();
+	const fx = getFoldStyle();
+	if (!animate || fx === 'instant' || reduceMotion(doc) || !full) return jump();
 	sec.setAttribute(MOVING, '1');
 	const style = doc.defaultView!.getComputedStyle(body);
 	const edge = { paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginTop: style.marginTop, marginBottom: style.marginBottom };
-	// no transform (a composited layer coming and going under Steam's backdrop blur is what made the panel flicker); height, spacing and fade only
-	const open: Keyframe = { height: `${full}px`, ...edge, opacity: 1 };
-	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0 };
+	// Height and spacing only by default: opacity / transform / will-change turn the body into its own GPU layer, and a layer under Steam's
+	// backdrop blur (or a 10 000 px tall Community Content body) can paint black. The fade is opt-in (settings: Widget Fold Animation).
+	const fade = fx === 'fade' && full < 1500;
+	const open: Keyframe = { height: `${full}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
+	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
 	const prevOverflow = body.style.overflow;
 	const prevBox = body.style.boxSizing;
-	const prevWill = body.style.willChange;
 	body.style.overflow = 'hidden';
 	body.style.boxSizing = 'border-box';
-	body.style.willChange = 'height, opacity';
 	// the space the open body leaves below itself is kept between folded sections: it moves from the body to the section as one folds, so the gap never jumps (a registered custom property carries it: themes pin margins with !important, which an animation cannot beat)
 	const gap = (parseFloat(edge.paddingBottom) || 0) + (parseFloat(edge.marginBottom) || 0);
 	const gapPx = `${gap || 10}px`;
@@ -152,7 +153,6 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const restore = () => {
 		body.style.overflow = prevOverflow;
 		body.style.boxSizing = prevBox;
-		body.style.willChange = prevWill;
 		gapAnim.cancel();
 	};
 	anim.onfinish = () => {

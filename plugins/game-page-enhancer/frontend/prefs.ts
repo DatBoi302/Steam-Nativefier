@@ -265,6 +265,22 @@ export function setTidyButtons(on: boolean) {
 	write(KEY_TIDY_BUTTONS, String(on));
 }
 
+const KEY_FOLD_STYLE = 'gpe-fold-style';
+export type FoldStyle = 'slide' | 'fade' | 'instant';
+
+/**
+ * How a widget folds: `slide` (default) only moves the height, `fade` also fades the content, `instant` has no animation.
+ * Fading a widget layer under Steam's backdrop blur can paint black on some GPUs / page colours, so the safe one is the default.
+ */
+export function getFoldStyle(): FoldStyle {
+	const v = read(KEY_FOLD_STYLE);
+	return v === 'fade' || v === 'instant' ? v : 'slide';
+}
+
+export function setFoldStyle(v: FoldStyle) {
+	write(KEY_FOLD_STYLE, v);
+}
+
 const KEY_ICON_LOCKS = 'gpe-icon-locks';
 
 /** Games whose list icon is locked ("do not replace"): the saved icon is always what the list shows (libraryList.ts). */
