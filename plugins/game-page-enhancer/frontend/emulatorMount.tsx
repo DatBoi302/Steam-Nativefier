@@ -18,12 +18,14 @@ async function autoApply(appid: number) {
 	const row = await scanGame(appid);
 	if (!row || !row.installs.some((i) => differences(i).length)) return;
 	const last = autoDone.get(appid) ?? 0;
-	if (Date.now() - last < 60_000) return; // once a minute at most per game: a file the game rewrites must not make this loop
+	if (Date.now() < last + 60_000) return; // once a minute at most per game: a file the game rewrites must not make this loop
 	autoDone.set(appid, Date.now());
 	const items = (await planFor(row.dir)).filter((p) => p.changes.length);
 	const res = await applyChanges(items.flatMap((p) => p.changes));
 	console.log('[GamePageEnhancer] emulator profile applied automatically to ' + row.name + ': ' + res.written.length + ' file(s)');
-	await scanGame(appid);
+	const after = await scanGame(appid);
+	// a game that cannot be satisfied (a write failed, the file keeps its own value) is left alone for an hour instead of retried on every visit
+	if (res.failed.length || after?.installs.some((i) => differences(i).length)) autoDone.set(appid, Date.now() + 60 * 60_000);
 }
 
 /** Scrolls the page to the Emulator widget (Manage menu entry). */

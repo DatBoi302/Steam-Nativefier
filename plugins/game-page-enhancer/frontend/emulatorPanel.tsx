@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { applyChanges, differences, FAMILY_NAMES, getRow, LANGUAGES, listBackups, mySteamIds, onEmulatorData, planFor, readFile, restoreFile, scanGame, setAvatar, tidyFile, type Change, type FileView, type Install, type PlanItem } from './emulators';
-import { boolString, fieldMeta, groupOf, isCountSection, isHiddenSection, isOn, POSITIONS, familyNote } from './emulatorMeta';
+import { useCallback, useEffect, useState } from 'react';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
+import { familyNote } from './emulatorMeta';
+import { openEmulatorEditor } from './emulatorOverlay';
 import { getEmuProfile } from './prefs';
-import { Btn, Collapse, Muted, Section, Select, Switch, TabStrip, TextInput } from './ui';
+import { Btn, Collapse, Muted, Section, TextInput } from './ui';
 
 /**
  * The "Emulator" widget of a game page (non-Steam games that ship an achievement emulator): what the emulator is set to, whether it
@@ -31,130 +32,12 @@ function Value({ label, children }: { label: string; children: React.ReactNode }
 	);
 }
 
-// ---- editor ------------------------------------------------------------------------------------------------------------
-
-type Loaded = { path: string; name: string; view: FileView; loose: boolean };
-
-function Editor({ inst, onSaved }: { inst: Install; onSaved: () => void }) {
-	const [files, setFiles] = useState<Loaded[] | null>(null);
-	const [group, setGroup] = useState('');
-	const [pending, setPending] = useState<Record<string, string>>({});
-	const [msg, setMsg] = useState('');
-	const [busy, setBusy] = useState(false);
-
-	const load = useCallback(async () => {
-		const all = [...inst.files.map((f) => ({ ...f, loose: false })), ...inst.loose.map((f) => ({ ...f, loose: true }))];
-		const out: Loaded[] = [];
-		for (const f of all) out.push({ path: f.path, name: f.name, loose: f.loose, view: await readFile(f.path) });
-		setFiles(out);
-		setPending({});
-	}, [inst]);
-	useEffect(() => void load(), [load]);
-
-	const groups = useMemo(() => {
-		const map = new Map<string, Array<{ id: string; path: string; sec: string; key: string; val: string; file: string; loose?: boolean }>>();
-		const counts = new Map<string, number>();
-		for (const f of files ?? []) {
-			if (f.view.kind === 'txt') {
-				const arr = map.get('Loose files') ?? [];
-				arr.push({ id: `${f.path}||`, path: f.path, sec: '', key: f.name, val: f.view.text ?? '', file: f.name, loose: true });
-				map.set('Loose files', arr);
-				continue;
-			}
-			for (const r of f.view.rows ?? []) {
-				if (isHiddenSection(r.sec)) continue;
-				if (isCountSection(r.sec)) {
-					counts.set(r.sec, (counts.get(r.sec) ?? 0) + 1);
-					continue;
-				}
-				const g = groupOf(r.sec);
-				const arr = map.get(g) ?? [];
-				arr.push({ id: `${f.path}|${r.sec}|${r.key}`, path: f.path, sec: r.sec, key: r.key, val: r.val, file: f.name });
-				map.set(g, arr);
-			}
-		}
-		return { map, counts };
-	}, [files]);
-
-	const ORDER = ['Profile', 'Saves', 'General', 'Settings', 'Network', 'Stats & achievements', 'Overlay', 'Overlay look', 'Misc', 'App', 'Cloud saves', 'Loose files'];
-	const names = Array.from(groups.map.keys()).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
-	const active = names.includes(group) ? group : names[0] ?? '';
-	const dirty = Object.keys(pending);
-
-	const save = async () => {
-		setBusy(true);
-		const changes: Change[] = [];
-		for (const [name, rows] of groups.map) {
-			void name;
-			for (const r of rows) {
-				if (!(r.id in pending)) continue;
-				changes.push(r.loose ? { path: r.path, name: r.file, label: r.key, setting: 'edit', old: r.val, new: pending[r.id], kind: 'file' } : { path: r.path, name: r.file, label: r.key, setting: 'edit', old: r.val, new: pending[r.id], kind: 'ini', sec: r.sec, key: r.key });
-			}
-		}
-		const res = await applyChanges(changes);
-		setMsg(res.ok ? `Saved ${changes.length} change${changes.length === 1 ? '' : 's'} (originals kept as .gpe-bak).` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
-		setBusy(false);
-		onSaved();
-		if (res.ok) void load();
-	};
-
-	if (!files) return <Muted>Reading the files…</Muted>;
-	if (!names.length) return <Muted>Nothing to edit in this install.</Muted>;
-	const rows = groups.map.get(active) ?? [];
-	return (
-		<div className="gpe-emu-editor">
-			<TabStrip tabs={names.map((n) => ({ id: n, title: n }))} value={active} onChange={setGroup} />
-			<div className="gpe-emu-fields">
-				{rows.map((r) => {
-					const val = r.id in pending ? pending[r.id] : r.val;
-					const meta = r.loose ? { label: r.key, type: 'text' as const, desc: 'A one-line override file next to the emulator.' } : fieldMeta(r.key, r.sec, r.val);
-					const set = (v: string) => setPending((p) => (v === r.val ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== r.id)) : { ...p, [r.id]: v }));
-					return (
-						<div key={r.id} className={`gpe-emu-field ${r.id in pending ? 'dirty' : ''}`} title={meta.desc}>
-							<div className="gpe-emu-flabel">
-								<span>{meta.label}</span>
-								<span className="gpe-emu-ffile">{r.file}</span>
-							</div>
-							<div className="gpe-emu-fctl">
-								{meta.type === 'bool' ? (
-									<Switch label={meta.label} checked={isOn(val)} onChange={(on) => set(boolString(r.val, on))} />
-								) : meta.type === 'language' ? (
-									<Select<string> label={meta.label} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
-								) : meta.type === 'position' ? (
-									<Select<string> label={meta.label} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
-								) : meta.type === 'readonly' ? (
-									<span className="gpe-emu-ro">{val || '—'}</span>
-								) : (
-									<TextInput value={val} onChange={(e) => set(e.target.value)} />
-								)}
-							</div>
-						</div>
-					);
-				})}
-			</div>
-			{groups.counts.size > 0 && (
-				<Muted style={{ marginTop: 6 }}>{Array.from(groups.counts).map(([s, n]) => `${n} ${s} entr${n === 1 ? 'y' : 'ies'}`).join(' · ')}: part of the emulator pack, not edited here.</Muted>
-			)}
-			<div className="gpe-emu-bar">
-				<Muted style={{ flex: 1 }}>{msg || (dirty.length ? `${dirty.length} unsaved change${dirty.length === 1 ? '' : 's'}` : 'Edits are written when you press Save; the original of every file is kept as .gpe-bak.')}</Muted>
-				<Btn disabled={!dirty.length || busy} onClick={() => setPending({})}>
-					Discard
-				</Btn>
-				<Btn variant="primary" disabled={!dirty.length || busy} onClick={() => void save()}>
-					Save changes
-				</Btn>
-			</div>
-		</div>
-	);
-}
-
 // ---- one install -------------------------------------------------------------------------------------------------------
 
 function InstallCard({ appid, inst, index }: { appid: number; inst: Install; index: number }) {
 	const profile = getEmuProfile();
 	const diffs = differences(inst, profile);
 	const [preview, setPreview] = useState<PlanItem | null>(null);
-	const [editing, setEditing] = useState(false);
 	const [msg, setMsg] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [backups, setBackups] = useState<Array<{ path: string; name: string }>>([]);
@@ -269,8 +152,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Btn variant="primary" tone="accent" disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile{diffs.length ? ` (${diffs.length})` : ''}
 				</Btn>
-				<Btn disabled={busy || inst.family === 'cream'} onClick={() => setEditing((e) => !e)}>
-					{editing ? 'Close editor' : 'Edit all settings'}
+				<Btn disabled={busy || inst.family === 'cream'} onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)} title="Opens every setting of this emulator on its own page">
+					Edit all settings
 				</Btn>
 				{inst.family === 'gbe' && (
 					<Btn disabled={busy} onClick={() => setAvatarOpen((o) => !o)}>
@@ -301,7 +184,6 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				</div>
 			</Collapse>
 			{msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}
-			<Collapse open={editing}>{editing && <Editor inst={inst} onSaved={() => void after()} />}</Collapse>
 			<Muted style={{ marginTop: 4, opacity: 0.55 }} key={index}>
 				{familyNote(inst.family)}
 			</Muted>
