@@ -455,7 +455,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
 	}, [armed]);
 	const shown = open && armed;
 	return (
-		<div ref={ref} className={`gpe-collapse ${shown ? 'open' : ''}`} aria-hidden={!shown}>
+		<div ref={ref} className={`gpe-collapse ${shown ? 'open' : ''}`} aria-hidden={!shown} {...(shown ? {} : { inert: true })}>
 			<div>{children}</div>
 		</div>
 	);

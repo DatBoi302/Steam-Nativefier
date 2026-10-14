@@ -113,6 +113,17 @@ const reduceMotion = (doc: Document) => !!doc.defaultView?.matchMedia?.('(prefer
 
 const running = new WeakMap<Element, Animation>();
 
+/** The page's scrolling container around an element. */
+function scrollerOf(el: Element): HTMLElement | null {
+	const view = el.ownerDocument.defaultView;
+	let e: Element | null = el.parentElement;
+	while (e && view) {
+		if (/(auto|scroll)/.test(view.getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 5) return e as HTMLElement;
+		e = e.parentElement;
+	}
+	return null;
+}
+
 /** Folds or unfolds one section. `animate` false = jump (page load / persisted state). */
 function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const { sec, body } = p;
@@ -136,7 +147,18 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	// Height and spacing only by default: opacity / transform / will-change turn the body into its own GPU layer, and a layer under Steam's
 	// backdrop blur (or a 10 000 px tall Community Content body) can paint black. The fade is opt-in (settings: Widget Fold Animation).
 	const fade = fx === 'fade' && full < 1500;
-	const open: Keyframe = { height: `${full}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
+	// A very tall body (Community Content loads more as it is shown and reaches 13 000 - 33 000 px) is the black-flash case: every frame of a
+	// height animation re-lays-out and re-rasters a layer far taller than the GPU can keep as tiles, and stale / black tiles show. Only the
+	// first screenful is ever visible, so the animation runs between 0 and a capped height and the body snaps to its real size afterwards.
+	const view = doc.defaultView!;
+	const cap = Math.round(Math.min(1400, view.innerHeight * 1.3));
+	const shown = full > cap * 1.5 ? cap : full;
+	if (shown !== full && folded) {
+		// folding from deep inside a tall widget: bring its header into view first, or the page would jump under the user
+		const scroller = scrollerOf(sec);
+		if (scroller && p.head.getBoundingClientRect().top < scroller.getBoundingClientRect().top) scroller.scrollTop += p.head.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+	}
+	const open: Keyframe = { height: `${shown}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
 	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
 	const prevOverflow = body.style.overflow;
 	const prevBox = body.style.boxSizing;

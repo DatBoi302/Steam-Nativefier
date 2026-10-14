@@ -80,6 +80,7 @@ import { applyInstallDimming, captureIconsNow, getCachedIconCount, getInstallChe
 import { resolveSteamId3 } from './steamUser';
 import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
+import { EmulatorsTab } from './emulatorsTab';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
 
 /**
@@ -114,7 +115,7 @@ function Badge({ kind, children }: { kind: 'ok' | 'warn' | 'info'; children: Rea
 	return <span style={{ ...badgeBase, background: colors[kind] }}>{children}</span>;
 }
 
-function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
+export function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
 	return (
 		<div className="gpe-sect" style={{ margin: '22px 4px 6px' }}>
 			<div style={{ fontSize: 15, fontWeight: 600 }}>{children}</div>
@@ -124,7 +125,7 @@ function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: Re
 }
 
 /** A label + description on the left, a control on the right. */
-function SettingRow({ label, description, children }: { label: string; description?: React.ReactNode; children: React.ReactNode }) {
+export function SettingRow({ label, description, children }: { label: string; description?: React.ReactNode; children: React.ReactNode }) {
 	return (
 		<div className="gpe-setrow" style={rowStyle}>
 			<div style={{ flex: 1, minWidth: 0 }}>
@@ -1440,11 +1441,12 @@ const GeneralTab = () => {
 
 // -------------------------------------------------------------------------
 
-type TabId = 'games' | 'links' | 'news' | 'general';
+type TabId = 'games' | 'links' | 'news' | 'emulators' | 'general';
 const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'games', title: 'Non-Steam Games' },
 	{ id: 'links', title: 'Link Buttons' },
 	{ id: 'news', title: 'News & Updates' },
+	{ id: 'emulators', title: 'Emulators' },
 	{ id: 'general', title: 'General & Backup' },
 ];
 
@@ -1460,6 +1462,7 @@ export const SettingsContent = () => {
 			{tab === 'games' && <GamesTab />}
 			{tab === 'links' && <LinkButtonsTab />}
 			{tab === 'news' && <NewsTab />}
+{tab === 'emulators' && <EmulatorsTab />}
 			{tab === 'general' && <GeneralTab />}
 		</div>
 	);

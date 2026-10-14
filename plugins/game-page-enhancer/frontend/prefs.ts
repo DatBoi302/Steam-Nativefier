@@ -265,6 +265,47 @@ export function setTidyButtons(on: boolean) {
 	write(KEY_TIDY_BUTTONS, String(on));
 }
 
+const KEY_EMU_PROFILE = 'gpe-emu-profile';
+const KEY_EMU_AUTO = 'gpe-emu-auto';
+
+/**
+ * The user's emulator profile: what name, SteamID, language, overlay, ... every emulator should end up with. `keep` / empty leaves a
+ * setting alone. Defaults change nothing.
+ */
+export type EmuProfile = {
+	username: string;
+	steamidMode: 'keep' | 'mine' | 'custom';
+	steamidCustom: string;
+	language: string; // 'keep' | 'steam' (Steam's own) | a Steam language name
+	overlay: 'keep' | 'on' | 'off';
+	offline: 'keep' | 'on' | 'off';
+	popups: 'keep' | 'on' | 'off'; // the emulator's own achievement popups
+	saves: string; // gbe save folder name ('' = keep)
+};
+
+export const EMU_PROFILE_DEFAULT: EmuProfile = { username: '', steamidMode: 'keep', steamidCustom: '', language: 'keep', overlay: 'keep', offline: 'keep', popups: 'keep', saves: '' };
+
+export function getEmuProfile(): EmuProfile {
+	try {
+		return { ...EMU_PROFILE_DEFAULT, ...(JSON.parse(read(KEY_EMU_PROFILE) ?? '{}') as Partial<EmuProfile>) };
+	} catch {
+		return { ...EMU_PROFILE_DEFAULT };
+	}
+}
+
+export function setEmuProfile(p: EmuProfile) {
+	write(KEY_EMU_PROFILE, JSON.stringify(p));
+}
+
+/** Apply the profile to a game automatically when its page is opened / it gets linked (default off). */
+export function getEmuAuto(): boolean {
+	return read(KEY_EMU_AUTO) === 'true';
+}
+
+export function setEmuAuto(on: boolean) {
+	write(KEY_EMU_AUTO, String(on));
+}
+
 const KEY_FOLD_STYLE = 'gpe-fold-style';
 export type FoldStyle = 'slide' | 'fade' | 'instant';
 

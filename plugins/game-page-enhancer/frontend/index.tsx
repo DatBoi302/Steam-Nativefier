@@ -2,6 +2,7 @@ import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
+import { startEmulatorSection } from './emulatorMount';
 import { startNativeAbout } from './nativeAbout';
 import { startPageButtons } from './pageButtons';
 import { startPostTransition } from './postTransition';
@@ -59,6 +60,7 @@ async function initializePlugin() {
 		startWidgetCollapse();
 		startPageButtons();
 		startNativeAbout();
+		startEmulatorSection();
 		startPostTransition();
 		startScrollMemory();
 		startPageWatcher();

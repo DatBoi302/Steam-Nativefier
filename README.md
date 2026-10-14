@@ -14,6 +14,7 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 - Links box (SteamDB, PCGamingWiki, Nexus Mods, CS.RIN.RU, ... plus user links), clickable hyperlinks in Notes previews.
 - Foldable widgets (morphing chevron, animated both ways, remembered per game), a fold-all button, and a tidy button row (fold all, About, favourite, Manage; the SteamGridDB and Collections+ buttons move into the Manage menu).
 - Page Settings (gear on the Links widget, or Manage > Page Settings...): game match, links, widget memory, artwork and more for this game; Achievements stat in the play bar for non-Steam games; the About panel remembers its state per game; posts open and close with an animation.
+- Emulators (Settings -> Emulators and an Emulator widget on the game page): finds the emulator files of every non-Steam game (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix, CreamAPI), one profile (name, SteamID, language, overlay, offline, popups, save folder) with a preview of every changed line, per-file backups and Undo, an editor for every setting, tidy, avatar, library overview with Fix All.
 - Game Artwork in the gear panel: Steam's official capsule / wide capsule / hero / logo / icon for a matched non-Steam game (never replaces custom art without a second click), icon lock + forget saved icon; native games can restore their official art.
 - "Open save location" in Steam's game menu (right-click / gear -> Manage).
 - Tooltips, cursor menus, settings controls in Steam's own look.

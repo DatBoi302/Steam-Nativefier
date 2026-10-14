@@ -158,6 +158,26 @@ function M.fetch(url)
 	return { b64 = base64.encode(data), ext = ext, size = #data }
 end
 
+--- The public profile picture (184 px) of a SteamID64, from the key-less `?xml=1` profile page: base64 data, or nil + a reason.
+function M.profile_avatar(steamid64)
+	local id = tostring(steamid64 or "")
+	if not id:match("^%d+$") then
+		return nil, "No SteamID."
+	end
+	if not ok_http or not http then
+		return nil, "No network access."
+	end
+	local ok, res = pcall(http.request, "https://steamcommunity.com/profiles/" .. id .. "/?xml=1", { timeout = 10 })
+	if not ok or not res or res.status ~= 200 or type(res.body) ~= "string" then
+		return nil, "Could not reach your Steam profile."
+	end
+	local url = res.body:match("<avatarFull><!%[CDATA%[(.-)%]%]></avatarFull>")
+	if not url then
+		return nil, "Your profile has no public picture."
+	end
+	return M.fetch(url)
+end
+
 --- Downloads the official icon of a Steam game into the plugin folder and returns the file's path (Steam's own
 --- "change icon" call, SetShortcutIcon, takes a path on disk), or nil + a reason.
 function M.icon_file(appid)

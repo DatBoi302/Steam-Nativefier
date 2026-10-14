@@ -27,6 +27,7 @@ local achievements = require("achievements")
 local savedata = require("savedata")
 local artwork = require("artwork")
 local base64 = require("base64")
+local emulators = require("emulators")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1030,6 +1031,192 @@ function art_icon_file(appid)
 		return json.encode({ ok = false, error = err })
 	end
 	return json.encode({ ok = true, path = path })
+end
+
+
+-- --------------------------------------------------------------------------
+-- Achievement emulators (see emulators.lua)
+-- --------------------------------------------------------------------------
+
+local function unquote(s)
+	return (tostring(s or ""):gsub('^"', ""):gsub('"$', ""))
+end
+
+--- Every non-Steam shortcut with the folder to look in for emulator files.
+---@ffi
+---@param steamid3 string
+---@return string json { ok: boolean, games?: { appid: number, name: string, dir: string, exe: string }[] }
+function emu_game_dirs(steamid3)
+	local path = millennium.steam_path() .. "/userdata/" .. tostring(steamid3) .. "/config/shortcuts.vdf"
+	local f = io.open(path, "rb")
+	if not f then
+		return json.encode({ ok = false, error = "could not open shortcuts.vdf" })
+	end
+	local bytes = f:read("*a")
+	f:close()
+	local entries = vdf.parse_shortcuts(bytes) or {}
+	local games = {}
+	for _, e in ipairs(entries) do
+		local exe = unquote(e.Exe or e.exe)
+		local start = unquote(e.StartDir or e.startdir)
+		local dir = start
+		if dir == "" then
+			dir = (exe:gsub("\\", "/"):match("^(.*)/[^/]*$")) or ""
+		end
+		games[#games + 1] = { appid = e.appid, name = e.AppName or e.appname or "", dir = dir, exe = exe }
+	end
+	return json.encode({ ok = true, games = games })
+end
+
+--- Detects the emulator files in a batch of game folders. entries = [{ key, dir, appid?, exe }].
+---@ffi
+---@param entries_json string
+---@return string json { ok: boolean, rows?: table[] }
+function emu_scan(entries_json)
+	local ok, entries = pcall(json.decode, entries_json)
+	if not ok or type(entries) ~= "table" then
+		return json.encode({ ok = false, error = "bad request" })
+	end
+	for _, e in ipairs(entries) do
+		if e.exe and e.exe ~= "" then
+			e.exe_bits = emulators.pe_bits(e.exe)
+		end
+	end
+	local ok2, rows = pcall(emulators.scan, entries)
+	if not ok2 then
+		logger:error("emu_scan: " .. tostring(rows))
+		return json.encode({ ok = false, error = tostring(rows) })
+	end
+	return json.encode({ ok = true, rows = rows })
+end
+
+--- What a profile would change in one game folder (writes nothing).
+---@ffi
+---@param dir string
+---@param profile_json string { username?, steamid?, accountid?, language?, overlay?, offline?, popups?, saves? }
+---@param rel string|nil only the install at this relative folder
+---@return string json { ok: boolean, plan?: table[] }
+function emu_plan(dir, profile_json, rel)
+	local ok, profile = pcall(json.decode, profile_json)
+	if not ok or type(profile) ~= "table" then
+		return json.encode({ ok = false, error = "bad profile" })
+	end
+	local ok2, plan = pcall(emulators.plan, dir, profile, (rel and rel ~= "") and rel or nil)
+	if not ok2 then
+		logger:error("emu_plan: " .. tostring(plan))
+		return json.encode({ ok = false, error = tostring(plan) })
+	end
+	return json.encode({ ok = true, plan = plan })
+end
+
+--- Writes changes returned by emu_plan (each file is backed up first).
+---@ffi
+---@param changes_json string
+---@return string json { ok: boolean, written?: string[], failed?: table[] }
+function emu_apply(changes_json)
+	local ok, changes = pcall(json.decode, changes_json)
+	if not ok or type(changes) ~= "table" then
+		return json.encode({ ok = false, error = "bad request" })
+	end
+	local ok2, res = pcall(emulators.apply, changes)
+	if not ok2 then
+		logger:error("emu_apply: " .. tostring(res))
+		return json.encode({ ok = false, error = tostring(res) })
+	end
+	res.ok = #res.failed == 0
+	return json.encode(res)
+end
+
+---@ffi
+---@param path string
+---@return string json
+function emu_read_file(path)
+	local ok, res = pcall(emulators.read_file, path)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param path string
+---@param dry boolean|nil
+---@return string json
+function emu_tidy(path, dry)
+	local ok, res = pcall(emulators.tidy, path, dry and true or false)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param path string
+---@return string json
+function emu_restore(path)
+	local ok, res = pcall(emulators.restore, path)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param dir string
+---@return string json { ok: boolean, backups?: { path: string, name: string }[] }
+function emu_backups(dir)
+	local ok, res = pcall(emulators.backups, dir)
+	return json.encode({ ok = ok, backups = ok and res or {}, error = (not ok) and tostring(res) or nil })
+end
+
+--- Sets the in-game avatar of a gbe install (steam_settings/account_avatar.jpg|png). `mode` "b64": data is base64 image data; "path": a file on disk; "steam": data is a SteamID64 whose public profile picture is used.
+---@ffi
+---@param settings_dir string the install's steam_settings folder
+---@param mode string "b64" | "path" | "steam"
+---@param data string
+---@return string json
+function emu_set_avatar(settings_dir, mode, data)
+	local bytes
+	if mode == "steam" then
+		local pic, why = artwork.profile_avatar(data)
+		if not pic then
+			return json.encode({ ok = false, error = tostring(why) })
+		end
+		bytes = base64.decode(pic.b64)
+	elseif mode == "path" then
+		local f = io.open(tostring(data), "rb")
+		if not f then
+			return json.encode({ ok = false, error = "could not open that file" })
+		end
+		bytes = f:read("*a")
+		f:close()
+	else
+		bytes = base64.decode(data)
+	end
+	if not bytes or #bytes < 100 or #bytes > 2 * 1024 * 1024 then
+		return json.encode({ ok = false, error = "the image is empty or larger than 2 MB" })
+	end
+	local is_png = bytes:sub(1, 4) == "\137PNG"
+	local is_jpg = bytes:sub(1, 2) == "\255\216"
+	if not (is_png or is_jpg) then
+		return json.encode({ ok = false, error = "not a PNG or JPEG image" })
+	end
+	local target = tostring(settings_dir):gsub("\\", "/") .. "/account_avatar." .. (is_png and "png" or "jpg")
+	local ok, good, err = pcall(emulators.put_file, target, bytes)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err) or nil })
+end
+
+--- Debug aid: how a game folder looks to the emulator scan (entries seen at the top level, installs found).
+---@ffi
+---@param dir string
+---@return string json
+function emu_debug_dir(dir)
+	local ok_fs2, fs2 = pcall(require, "fs")
+	local ok, entries = pcall(fs2.list, tostring(dir))
+	local names = {}
+	if ok and type(entries) == "table" then
+		for i, e in ipairs(entries) do
+			if i <= 60 then
+				names[#names + 1] = tostring(e.name)
+			end
+		end
+	end
+	local okd, found = pcall(emulators.detect, tostring(dir))
+	return json.encode({ list_ok = ok, list_err = (not ok) and tostring(entries) or nil, count = (ok and type(entries) == "table") and #entries or 0, names = names, detect_ok = okd, detect = okd and #found or tostring(found) })
 end
 
 logger:info("Registered RPC Functions")

@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState } from 'react';
+import { applyChanges, FAMILY_NAMES, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, setEmuAuto, setEmuProfile, type EmuProfile } from './prefs';
+import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
+import { SectionTitle, SettingRow } from './settings';
+
+/**
+ * Settings -> Emulators: one profile (name, SteamID, language, overlay, offline, achievement popups, save folder) and an overview of
+ * every non-Steam game that carries an emulator, with a preview of everything "Fix all" would change before it writes a line.
+ */
+
+const KEEP_ON_OFF = [
+	{ data: 'keep' as const, label: 'Keep' },
+	{ data: 'on' as const, label: 'On' },
+	{ data: 'off' as const, label: 'Off' },
+];
+
+function Profile() {
+	const [p, setP] = useState<EmuProfile>(getEmuProfile());
+	const [auto, setAuto] = useState(getEmuAuto());
+	const set = (patch: Partial<EmuProfile>) => {
+		const next = { ...p, ...patch };
+		setP(next);
+		setEmuProfile(next);
+	};
+	return (
+		<>
+			<SectionTitle hint="What every emulator should be set to. “Keep” leaves a setting exactly as the game has it. Nothing is written until you apply it.">Profile</SectionTitle>
+			<SettingRow label="Player Name" description="The name games show for you. Empty keeps each game’s own.">
+				<div style={{ width: 220 }}>
+					<TextInput value={p.username} onChange={(e) => set({ username: e.target.value })} onClear={() => set({ username: '' })} placeholder="Name" />
+				</div>
+				<Btn onClick={() => set({ username: myAccountName() || p.username })} title="Your Steam account name">
+					Use My Steam Name
+				</Btn>
+			</SettingRow>
+			<SettingRow label="Steam ID" description="Keep each game’s ID (the stock 7656119796… one for most), use your own, or type one. Your own ID makes friends and avatars work, and it is your real ID inside the game.">
+				<Segmented<EmuProfile['steamidMode']>
+					label="Steam ID"
+					options={[
+						{ data: 'keep', label: 'Keep' },
+						{ data: 'mine', label: 'Mine' },
+						{ data: 'custom', label: 'Custom' },
+					]}
+					value={p.steamidMode}
+					onChange={(v) => set({ steamidMode: v })}
+				/>
+				{p.steamidMode === 'custom' && (
+					<div style={{ width: 190 }}>
+						<TextInput value={p.steamidCustom} onChange={(e) => set({ steamidCustom: e.target.value })} placeholder="17-digit SteamID64" />
+					</div>
+				)}
+			</SettingRow>
+			<SettingRow label="Language" description={`Keep each game’s, follow Steam’s own (${steamLanguage()}), or pick one.`}>
+				<div style={{ width: 220 }}>
+					<Select<string>
+						label="Language"
+						options={[{ data: 'keep', label: 'Keep each game’s' }, { data: 'steam', label: `Steam’s language (${steamLanguage()})` }, ...LANGUAGES]}
+						value={p.language}
+						onChange={(v) => set({ language: v })}
+					/>
+				</div>
+			</SettingRow>
+			<SettingRow label="In-game Overlay" description="The emulator’s Shift+Tab overlay.">
+				<Segmented label="Overlay" options={KEEP_ON_OFF} value={p.overlay} onChange={(v) => set({ overlay: v })} />
+			</SettingRow>
+			<SettingRow label="Offline Mode" description="Turns the emulator’s online functions off.">
+				<Segmented label="Offline" options={KEEP_ON_OFF} value={p.offline} onChange={(v) => set({ offline: v })} />
+			</SettingRow>
+			<SettingRow label="Emulator Achievement Popups" description="The popup some emulators draw inside the game. Turn it Off when this plugin’s Steam-style toast should be the only one; otherwise a game with both shows two popups for one unlock. Native Steam games are never affected.">
+				<Segmented label="Achievement popups" options={KEEP_ON_OFF} value={p.popups} onChange={(v) => set({ popups: v })} />
+			</SettingRow>
+			<SettingRow label="Save Folder Name" description="gbe_fork games: the folder under %AppData% that holds saves and achievements. One name for every game keeps them in a single place (and in front of Achievement Watcher). Empty keeps each game’s.">
+				<div style={{ width: 220 }}>
+					<TextInput value={p.saves} onChange={(e) => set({ saves: e.target.value })} onClear={() => set({ saves: '' })} placeholder="e.g. GSE Saves" />
+				</div>
+			</SettingRow>
+			<SettingRow label="Apply Automatically" description="When a game’s page opens or a game gets linked, bring its emulator files in line with this profile (backups are made first). Off by default: use Apply on the game’s page or Fix All below.">
+				<Switch
+					label="Apply automatically"
+					checked={auto}
+					onChange={(v) => {
+						setEmuAuto(v);
+						setAuto(v);
+					}}
+				/>
+			</SettingRow>
+			<div style={{ margin: '4px 4px 0' }}>
+				<Btn variant="ghost" onClick={() => set({ ...EMU_PROFILE_DEFAULT })}>
+					Reset profile
+				</Btn>
+			</div>
+		</>
+	);
+}
+
+type Filter = 'all' | 'diff' | 'issues';
+
+function Overview() {
+	const [, bump] = useState(0);
+	const [progress, setProgress] = useState('');
+	const [query, setQuery] = useState('');
+	const [family, setFamily] = useState<'all' | Family>('all');
+	const [filter, setFilter] = useState<Filter>('all');
+	const [plans, setPlans] = useState<Array<{ row: Row; items: PlanItem[] }> | null>(null);
+	const [busy, setBusy] = useState('');
+	const [done, setDone] = useState('');
+	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
+	useEffect(() => {
+		if (!getRows().length && !isScanning()) void scan();
+	}, []);
+
+	const scan = async () => {
+		setProgress('Scanning…');
+		await scanLibrary((d, t) => setProgress(`Scanned ${d} of ${t} games…`));
+		setProgress('');
+	};
+
+	const rows = getRows().filter((r) => r.installs.length);
+	const profile = getEmuProfile();
+	const view = rows
+		.filter((r) => (query ? r.name.toLowerCase().includes(query.toLowerCase()) : true))
+		.filter((r) => (family === 'all' ? true : r.installs.some((i) => i.family === family)))
+		.filter((r) => (filter === 'diff' ? rowDifferences(r, profile) > 0 : filter === 'issues' ? r.installs.some((i) => i.issues.some((x) => x.sev !== 'info')) : true))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	const needFix = rows.filter((r) => rowDifferences(r, profile) > 0);
+	const withIssues = rows.filter((r) => r.installs.some((i) => i.issues.some((x) => x.sev !== 'info')));
+
+	const preview = async () => {
+		const out: Array<{ row: Row; items: PlanItem[] }> = [];
+		for (let i = 0; i < needFix.length; i++) {
+			setBusy(`Checking ${i + 1} of ${needFix.length}…`);
+			const items = (await planFor(needFix[i].dir, undefined, profile)).filter((p) => p.changes.length);
+			if (items.length) out.push({ row: needFix[i], items });
+		}
+		setBusy('');
+		setDone(out.length ? '' : 'Everything already matches your profile.');
+		setPlans(out);
+	};
+	const applyAll = async () => {
+		if (!plans) return;
+		let files = 0;
+		let failed = 0;
+		for (let i = 0; i < plans.length; i++) {
+			setBusy(`Writing ${i + 1} of ${plans.length}…`);
+			const res = await applyChanges(plans[i].items.flatMap((p) => p.changes));
+			files += res.written.length;
+			failed += res.failed.length;
+			await scanGame(plans[i].row.appid);
+		}
+		setBusy('');
+		setPlans(null);
+		setDone(`Updated ${files} file${files === 1 ? '' : 's'} in ${plans.length} game${plans.length === 1 ? '' : 's'}${failed ? `, ${failed} could not be written` : ''}. Every original is kept as a .gpe-bak.`);
+	};
+	const fixOne = async (row: Row) => {
+		setBusy(`Updating ${row.name}…`);
+		const items = (await planFor(row.dir, undefined, profile)).filter((p) => p.changes.length);
+		const res = await applyChanges(items.flatMap((p) => p.changes));
+		await scanGame(row.appid);
+		setBusy('');
+		setDone(res.ok ? `${row.name}: ${res.written.length} file${res.written.length === 1 ? '' : 's'} updated.` : `${row.name}: ${res.failed[0]?.error ?? 'could not write'}`);
+	};
+
+	const families = useMemo(() => Array.from(new Set(rows.flatMap((r) => r.installs.map((i) => i.family)))), [rows.length]);
+	const scanning = isScanning();
+
+	return (
+		<>
+			<SectionTitle hint="Every non-Steam game whose folder holds an achievement emulator. Scanning only reads; nothing is written until you apply.">Library Overview</SectionTitle>
+			<div className="gpe-emu-summary">
+				<span>
+					<b>{rows.length}</b> games with an emulator
+				</span>
+				<span className={needFix.length ? 'diff' : 'ok'}>
+					<b>{needFix.length}</b> differ from your profile
+				</span>
+				<span className={withIssues.length ? 'warn' : 'ok'}>
+					<b>{withIssues.length}</b> with warnings
+				</span>
+				<span style={{ flex: 1 }} />
+				<Btn onClick={() => void scan()} disabled={scanning}>
+					{scanning ? progress || 'Scanning…' : lastScan() ? 'Rescan' : 'Scan Library'}
+				</Btn>
+				<Btn variant="primary" tone="accent" disabled={!needFix.length || !!busy || scanning} onClick={() => void preview()}>
+					Fix All ({needFix.length})
+				</Btn>
+			</div>
+			{(busy || done) && <Muted style={{ margin: '6px 4px' }}>{busy || done}</Muted>}
+			{plans && (
+				<div className="gpe-emu-card" style={{ margin: '8px 4px' }}>
+					<div style={{ fontWeight: 600, marginBottom: 6 }}>
+						Preview: {plans.reduce((n, p) => n + p.items.reduce((m, i) => m + i.changes.length, 0), 0)} changes in {plans.length} games
+					</div>
+					<div className="gpe-emu-previewlist">
+						{plans.map((p) => (
+							<details key={p.row.appid}>
+								<summary>
+									{p.row.name} <span style={{ opacity: 0.6 }}>· {p.items.reduce((m, i) => m + i.changes.length, 0)}</span>
+								</summary>
+								{p.items.flatMap((i) => i.changes).map((c, k) => (
+									<div key={k} className="gpe-emu-change">
+										<span className="gpe-emu-cfile">{c.name}</span>
+										<span className="gpe-emu-ckey">{c.label}</span>
+										<span className="gpe-emu-cold">{c.old ?? '(not set)'}</span>
+										<span className="gpe-emu-arrow">→</span>
+										<span className="gpe-emu-cnew">{c.new}</span>
+									</div>
+								))}
+							</details>
+						))}
+					</div>
+					<div className="gpe-emu-bar">
+						<Muted style={{ flex: 1 }}>Each file is copied to .gpe-bak before it is changed; Undo is on every game’s page.</Muted>
+						<Btn onClick={() => setPlans(null)}>Cancel</Btn>
+						<Btn variant="primary" disabled={!!busy} onClick={() => void applyAll()}>
+							Apply to {plans.length} game{plans.length === 1 ? '' : 's'}
+						</Btn>
+					</div>
+				</div>
+			)}
+			<div className="gpe-emu-filters">
+				<div style={{ flex: 1, minWidth: 160 }}>
+					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search games" />
+				</div>
+				<div style={{ width: 170 }}>
+					<Select<string> label="Emulator" options={[{ data: 'all', label: 'All emulators' }, ...families.map((f) => ({ data: f, label: FAMILY_NAMES[f] }))]} value={family} onChange={(v) => setFamily(v as 'all' | Family)} />
+				</div>
+				<Segmented<Filter>
+					label="Filter"
+					options={[
+						{ data: 'all', label: 'All' },
+						{ data: 'diff', label: 'Differ' },
+						{ data: 'issues', label: 'Warnings' },
+					]}
+					value={filter}
+					onChange={setFilter}
+				/>
+			</div>
+			<div className="gpe-emu-table">
+				<div className="gpe-emu-tr head">
+					<span>Game</span>
+					<span>Emulator</span>
+					<span>Name</span>
+					<span>Language</span>
+					<span>Overlay</span>
+					<span />
+				</div>
+				{view.slice(0, 300).map((r) => {
+					const first = r.installs[0];
+					const d = rowDifferences(r, profile);
+					const warn = r.installs.flatMap((i) => i.issues).filter((x) => x.sev !== 'info');
+					return (
+						<div key={r.appid} className="gpe-emu-tr">
+							<span className="gpe-emu-game" title={r.dir}>
+								{r.name}
+								{warn.length > 0 && (
+									<span className="gpe-emu-warn" title={warn.map((w) => w.text).join('\n')}>
+										!
+									</span>
+								)}
+							</span>
+							<span title={r.installs.map((i) => `${FAMILY_NAMES[i.family]} (${i.rel})`).join('\n')}>
+								{FAMILY_NAMES[first.family]}
+								{r.installs.length > 1 ? ` +${r.installs.length - 1}` : ''}
+							</span>
+							<span>{first.values.username ?? '—'}</span>
+							<span>{first.values.language ?? '—'}</span>
+							<span>{first.values.overlay === undefined ? '—' : first.values.overlay ? 'On' : 'Off'}</span>
+							<span className="gpe-emu-act">
+								{d > 0 ? (
+									<Btn disabled={!!busy} onClick={() => void fixOne(r)}>
+										Fix ({d})
+									</Btn>
+								) : (
+									<span className="gpe-emu-ok">✓</span>
+								)}
+							</span>
+						</div>
+					);
+				})}
+				{view.length === 0 && <Muted style={{ padding: 10 }}>{scanning ? 'Scanning…' : rows.length ? 'No game matches this filter.' : 'No emulator files found yet. Press Scan Library.'}</Muted>}
+				{view.length > 300 && <Muted style={{ padding: 8 }}>Showing the first 300 of {view.length}: narrow the search.</Muted>}
+			</div>
+		</>
+	);
+}
+
+export function EmulatorsTab() {
+	return (
+		<div>
+			<Profile />
+			<Overview />
+		</div>
+	);
+}

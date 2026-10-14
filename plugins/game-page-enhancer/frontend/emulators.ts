@@ -1,0 +1,245 @@
+import { asJson } from './bridge';
+import { getEmuProfile, type EmuProfile } from './prefs';
+import { resolveSteamId3 } from './steamUser';
+
+/**
+ * Achievement-emulator data layer: finds the emulator files of every non-Steam game (backend/emulators.lua), keeps the results,
+ * and turns the user's profile into a plan / applies it. Nothing here writes to a game unless `applyChanges` is called.
+ */
+
+export type Family = 'gbe' | 'codex' | 'ali213' | 'skidrow' | 'onlinefix' | 'cream';
+
+export type EmuFile = { role: string; path: string; name: string; backup: boolean };
+export type EmuIssue = { sev: 'info' | 'warn' | 'bad'; text: string };
+export type Values = { username?: string; steamid?: string; language?: string; overlay?: boolean; offline?: boolean; popups?: boolean; saves?: string; appid?: string };
+
+export type Install = {
+	family: Family;
+	label: string;
+	dir: string;
+	rel: string;
+	settings?: string;
+	files: EmuFile[];
+	loose: EmuFile[];
+	values: Values;
+	has_achievements?: boolean;
+	dll?: { path: string; bits?: number };
+	issues: EmuIssue[];
+};
+
+export type Game = { appid: number; name: string; dir: string; exe: string };
+export type Row = { appid: number; name: string; dir: string; installs: Install[] };
+
+export type Change = { path: string; name: string; label: string; setting: string; old?: string | null; new: string; kind: 'ini' | 'file' | 'delete'; sec?: string; key?: string };
+export type PlanItem = { family: Family; label: string; rel: string; changes: Change[] };
+
+export const FAMILY_NAMES: Record<Family, string> = {
+	gbe: 'gbe_fork / Goldberg',
+	codex: 'CODEX / RUNE',
+	ali213: 'ALI213 / 3DM',
+	skidrow: 'SKIDROW',
+	onlinefix: 'OnlineFix',
+	cream: 'CreamAPI',
+};
+
+/** Steam's own language names (what every emulator expects) with the label shown in the picker. */
+export const LANGUAGES: Array<{ data: string; label: string }> = [
+	['english', 'English'], ['german', 'Deutsch'], ['french', 'Français'], ['italian', 'Italiano'], ['spanish', 'Español (España)'], ['latam', 'Español (Latinoamérica)'],
+	['brazilian', 'Português (Brasil)'], ['portuguese', 'Português'], ['russian', 'Русский'], ['polish', 'Polski'], ['turkish', 'Türkçe'], ['ukrainian', 'Українська'],
+	['schinese', '简体中文'], ['tchinese', '繁體中文'], ['japanese', '日本語'], ['koreana', '한국어'], ['dutch', 'Nederlands'], ['swedish', 'Svenska'], ['czech', 'Čeština'],
+	['hungarian', 'Magyar'], ['finnish', 'Suomi'], ['danish', 'Dansk'], ['norwegian', 'Norsk'], ['romanian', 'Română'], ['greek', 'Ελληνικά'], ['thai', 'ไทย'],
+	['vietnamese', 'Tiếng Việt'], ['arabic', 'العربية'], ['bulgarian', 'Български'],
+].map(([data, label]) => ({ data, label }));
+
+// ---- Steam facts -------------------------------------------------------------------------------------------------------
+
+let id3Cached: string | null = null;
+void resolveSteamId3().then((v) => (id3Cached = v));
+
+/** The logged-in account's SteamID64 (string) and its 32-bit account id, or null. */
+export function mySteamIds(): { id64: string; accountid: string } | null {
+	try {
+		let id = String((globalThis as any).App?.m_CurrentUser?.strSteamID ?? (window as any).App?.m_CurrentUser?.strSteamID ?? '');
+		if (!/^\d{16,}$/.test(id) && id3Cached) id = (BigInt(id3Cached) + 76561197960265728n).toString();
+		if (!/^\d{16,}$/.test(id)) return null;
+		return { id64: id, accountid: (BigInt(id) - 76561197960265728n).toString() };
+	} catch {
+		return null;
+	}
+}
+
+export function steamLanguage(): string {
+	try {
+		return new URLSearchParams(window.location.search).get('LANGUAGE') || 'english';
+	} catch {
+		return 'english';
+	}
+}
+
+export function myAccountName(): string {
+	try {
+		return String((globalThis as any).App?.m_CurrentUser?.strAccountName ?? '');
+	} catch {
+		return '';
+	}
+}
+
+// ---- profile -> backend request ----------------------------------------------------------------------------------------
+
+type Request = { username?: string; steamid?: string; accountid?: string; language?: string; overlay?: string; offline?: string; popups?: string; saves?: string };
+
+export function profileRequest(p: EmuProfile = getEmuProfile()): Request {
+	const r: Request = {};
+	if (p.username.trim()) r.username = p.username.trim();
+	if (p.steamidMode === 'mine') {
+		const me = mySteamIds();
+		if (me) {
+			r.steamid = me.id64;
+			r.accountid = me.accountid;
+		}
+	} else if (p.steamidMode === 'custom' && /^\d{16,}$/.test(p.steamidCustom.trim())) {
+		const id = p.steamidCustom.trim();
+		r.steamid = id;
+		r.accountid = (BigInt(id) - 76561197960265728n).toString();
+	}
+	if (p.language === 'steam') r.language = steamLanguage();
+	else if (p.language !== 'keep') r.language = p.language;
+	if (p.overlay !== 'keep') r.overlay = p.overlay;
+	if (p.offline !== 'keep') r.offline = p.offline;
+	if (p.popups !== 'keep') r.popups = p.popups;
+	if (p.saves.trim()) r.saves = p.saves.trim();
+	return r;
+}
+
+// ---- scanning ----------------------------------------------------------------------------------------------------------
+
+const rows = new Map<number, Row>();
+let games: Game[] = [];
+let scanning = false;
+let scannedAt = 0;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function onEmulatorData(cb: () => void): () => void {
+	listeners.add(cb);
+	return () => void listeners.delete(cb);
+}
+export const getRows = (): Row[] => Array.from(rows.values());
+export const getRow = (appid: number): Row | undefined => rows.get(appid);
+export const isScanning = () => scanning;
+export const lastScan = () => scannedAt;
+
+async function loadGames(): Promise<Game[]> {
+	const id3 = await resolveSteamId3();
+	if (!id3) return [];
+	const r = asJson<{ ok: boolean; games?: Game[] }>(await backend.emu_game_dirs(id3));
+	games = r.ok ? r.games ?? [] : [];
+	return games;
+}
+
+type ScanRow = { key: number; dir: string; installs: Install[] };
+
+async function scanBatch(batch: Game[]): Promise<void> {
+	const entries = batch.map((g) => ({ key: g.appid, dir: g.dir, exe: g.exe, appid: undefined }));
+	const r = asJson<{ ok: boolean; rows?: ScanRow[] }>(await backend.emu_scan(JSON.stringify(entries)));
+	for (const row of r.rows ?? []) {
+		const g = batch.find((b) => b.appid === row.key);
+		if (g) rows.set(g.appid, { appid: g.appid, name: g.name, dir: g.dir, installs: row.installs ?? [] });
+	}
+}
+
+/** Scans every non-Steam game's folder in small batches (the backend is single threaded), reporting progress. */
+export async function scanLibrary(onProgress?: (done: number, total: number) => void): Promise<void> {
+	if (scanning) return;
+	scanning = true;
+	emit();
+	try {
+		const list = (await loadGames()).filter((g) => g.dir);
+		rows.clear();
+		const step = 10;
+		for (let i = 0; i < list.length; i += step) {
+			await scanBatch(list.slice(i, i + step));
+			onProgress?.(Math.min(list.length, i + step), list.length);
+			emit();
+			await new Promise((r) => setTimeout(r, 15));
+		}
+		scannedAt = Date.now();
+	} catch (e) {
+		console.warn('[GamePageEnhancer] emulator scan failed: ' + String(e));
+	} finally {
+		scanning = false;
+		emit();
+	}
+}
+
+/** Re-scans one game (opened page, after a change). */
+export async function scanGame(appid: number): Promise<Row | undefined> {
+	if (!games.length) await loadGames();
+	const g = games.find((x) => x.appid === appid);
+	if (!g || !g.dir) return undefined;
+	await scanBatch([g]);
+	emit();
+	return rows.get(appid);
+}
+
+// ---- plan / apply ------------------------------------------------------------------------------------------------------
+
+export async function planFor(dir: string, rel?: string, profile?: EmuProfile): Promise<PlanItem[]> {
+	const r = asJson<{ ok: boolean; plan?: PlanItem[] }>(await backend.emu_plan(dir, JSON.stringify(profileRequest(profile)), rel ?? null));
+	return r.ok ? r.plan ?? [] : [];
+}
+
+export async function applyChanges(changes: Change[]): Promise<{ ok: boolean; written: string[]; failed: Array<{ path: string; error: string }> }> {
+	if (!changes.length) return { ok: true, written: [], failed: [] };
+	const r = asJson<{ ok: boolean; written?: string[]; failed?: Array<{ path: string; error: string }>; error?: string }>(await backend.emu_apply(JSON.stringify(changes)));
+	return { ok: !!r.ok, written: r.written ?? [], failed: r.failed ?? (r.error ? [{ path: '', error: r.error }] : []) };
+}
+
+export type FileView = { ok: boolean; kind?: 'ini' | 'txt'; rows?: Array<{ sec: string; key: string; val: string }>; text?: string; backup?: boolean; error?: string };
+
+export async function readFile(path: string): Promise<FileView> {
+	return asJson<FileView>(await backend.emu_read_file(path));
+}
+
+export async function tidyFile(path: string, dry: boolean): Promise<{ ok: boolean; removed?: number; error?: string }> {
+	return asJson(await backend.emu_tidy(path, dry));
+}
+
+export async function restoreFile(path: string): Promise<{ ok: boolean; error?: string; removed?: boolean }> {
+	return asJson(await backend.emu_restore(path));
+}
+
+export async function listBackups(dir: string): Promise<Array<{ path: string; name: string }>> {
+	const r = asJson<{ ok: boolean; backups?: Array<{ path: string; name: string }> }>(await backend.emu_backups(dir));
+	return r.backups ?? [];
+}
+
+export async function setAvatar(settingsDir: string, mode: 'steam' | 'path' | 'b64', data: string): Promise<{ ok: boolean; error?: string }> {
+	return asJson(await backend.emu_set_avatar(settingsDir, mode, data));
+}
+
+// ---- comparing a game with the profile --------------------------------------------------------------------------------
+
+const same = (a?: string, b?: string) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+
+/** The profile settings this install does not match yet (only settings the profile sets and the emulator has). */
+export function differences(inst: Install, profile: EmuProfile = getEmuProfile()): string[] {
+	const want = profileRequest(profile);
+	const v = inst.values;
+	const out: string[] = [];
+	if (want.username && v.username !== undefined && !same(v.username, want.username)) out.push('name');
+	if (want.steamid && v.steamid !== undefined && inst.family === 'gbe' && v.steamid !== want.steamid) out.push('SteamID');
+	if (want.language && v.language !== undefined && !same(v.language, want.language)) out.push('language');
+	if (want.overlay && v.overlay !== undefined && v.overlay !== (want.overlay === 'on')) out.push('overlay');
+	if (want.offline && v.offline !== undefined && v.offline !== (want.offline === 'on')) out.push('offline');
+	if (want.popups && v.popups !== undefined && v.popups !== (want.popups === 'on')) out.push('popups');
+	if (want.saves && v.saves !== undefined && v.saves !== want.saves) out.push('save folder');
+	return out;
+}
+
+export function rowDifferences(row: Row, profile?: EmuProfile): number {
+	return row.installs.reduce((n, i) => n + differences(i, profile).length, 0);
+}
+
+// debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, profileRequest, differences };

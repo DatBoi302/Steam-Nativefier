@@ -1,0 +1,45 @@
+import { EmulatorSection } from './emulatorPanel';
+import { applyChanges, differences, planFor, scanGame } from './emulators';
+import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
+import { isShortcutApp } from './matchStore';
+import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { getEmuAuto } from './prefs';
+
+/**
+ * Puts the Emulator widget into the left column of a non-Steam game page that has an emulator, and -- only when the user switched
+ * "Apply automatically" on -- brings its files in line with the profile once per visit (backups first).
+ */
+
+export const EMU_MARKER = 'data-gpe-emu';
+
+const autoDone = new Map<number, number>();
+
+async function autoApply(appid: number) {
+	const row = await scanGame(appid);
+	if (!row || !row.installs.some((i) => differences(i).length)) return;
+	const last = autoDone.get(appid) ?? 0;
+	if (Date.now() - last < 60_000) return; // once a minute at most per game: a file the game rewrites must not make this loop
+	autoDone.set(appid, Date.now());
+	const items = (await planFor(row.dir)).filter((p) => p.changes.length);
+	const res = await applyChanges(items.flatMap((p) => p.changes));
+	console.log('[GamePageEnhancer] emulator profile applied automatically to ' + row.name + ': ' + res.written.length + ' file(s)');
+	await scanGame(appid);
+}
+
+/** Scrolls the page to the Emulator widget (Manage menu entry). */
+export function showEmulatorSection() {
+	const el = getLibraryDocument().querySelector(`[${EMU_MARKER}]`) as HTMLElement | null;
+	el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function startEmulatorSection() {
+	onAppPage(async (appid) => {
+		const doc = getLibraryDocument();
+		removeHosts(doc, EMU_MARKER);
+		if (!isShortcutApp(appid)) return;
+		const row = await scanGame(appid);
+		if (getCurrentAppid() !== appid || !row?.installs.length) return;
+		mountInLeftColumn({ doc, marker: EMU_MARKER, appid, order: 12, render: () => <EmulatorSection appid={appid} /> });
+		if (getEmuAuto()) void autoApply(appid);
+	});
+}

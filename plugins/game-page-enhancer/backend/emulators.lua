@@ -1,0 +1,989 @@
+--[[
+	Achievement-emulator configuration for non-Steam games.
+
+	What this module does: finds the emulator files a game ships with (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix,
+	cream_api), reads them, plans and applies a user profile (name, SteamID, language, overlay, offline, achievement popups, save
+	folder) line by line, keeps a backup of every file it ever changes, and can undo, tidy (strip comments) and diagnose.
+
+	Rules that keep it safe:
+	  * only files with a known emulator name are ever read or written (see ALLOWED), never anything else in a game folder;
+	  * the first change to a file copies it to `<file>.gpe-bak` (never overwritten afterwards, so it is always the true original);
+	    a file this module creates is recorded as "created" so Undo removes it again; every backup is listed in a manifest too;
+	  * INI files are edited in place (comments, order, spacing, line endings and the BOM are kept);
+	  * it never touches DLC lists / unlock switches, hashes, or the [Crack] section, and it does not replace or install DLLs.
+
+	Lua notes (this build): no bit operators, no `utf8`; every disk call is pcall'd; nothing here may raise out of an RPC.
+]]
+
+local json       = require("json")
+local logger     = require("logger")
+local millennium = require("millennium")
+local Store      = require("store")
+
+local ok_fs, fs = pcall(require, "fs")
+
+local M = {}
+
+local BAK = ".gpe-bak"
+local manifest = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/emulator_backups.json")
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- small helpers
+-- --------------------------------------------------------------------------------------------------------------------------
+
+local function norm(p)
+	return (tostring(p or ""):gsub("\\", "/"):gsub("/+", "/"))
+end
+
+local function trim(s)
+	return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function basename(p)
+	return (norm(p):match("([^/]+)$")) or ""
+end
+
+local function dirname(p)
+	return (norm(p):match("^(.*)/[^/]*$")) or ""
+end
+
+local function exists(p)
+	local ok, r = pcall(fs.exists, p)
+	return ok and r and true or false
+end
+
+local function list(dir)
+	if not ok_fs then
+		return {}, false
+	end
+	local ok, entries = pcall(fs.list, dir)
+	return (ok and type(entries) == "table") and entries or {}, ok and true or false
+end
+
+local function read_bytes(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local b = f:read("*a")
+	f:close()
+	return b
+end
+
+local function write_bytes(path, bytes)
+	local f, err = io.open(path, "wb")
+	if not f then
+		return false, tostring(err)
+	end
+	local ok, werr = f:write(bytes)
+	f:close()
+	if not ok then
+		return false, tostring(werr)
+	end
+	return read_bytes(path) == bytes, "verify failed"
+end
+
+--- Names (lower case) of the only files this module reads or writes.
+local ALLOWED = {}
+for _, n in ipairs({
+	"configs.user.ini", "configs.main.ini", "configs.app.ini", "configs.overlay.ini",
+	"steam_emu.ini", "steamconfig.ini", "ali213.ini", "steam_api.ini", "onlinefix.ini", "cream_api.ini",
+	"force_account_name.txt", "force_language.txt", "force_steamid.txt", "force_listen_port.txt",
+	"offline.txt", "disable_networking.txt", "disable_overlay.txt",
+	"account_name.txt", "language.txt", "user_steam_id.txt", "steam_appid.txt",
+	"account_avatar.jpg", "account_avatar.png",
+}) do
+	ALLOWED[n] = true
+end
+
+local function allowed(path)
+	local p = norm(path)
+	if p:find("..", 1, true) or p == "" then
+		return false
+	end
+	return ALLOWED[basename(p):lower()] == true
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- INI documents (line preserving)
+-- --------------------------------------------------------------------------------------------------------------------------
+
+local function split_lines(text)
+	local lines, pos, n = {}, 1, #text
+	while pos <= n do
+		local s, e = text:find("\r?\n", pos)
+		if not s then
+			lines[#lines + 1] = text:sub(pos)
+			break
+		end
+		lines[#lines + 1] = text:sub(pos, s - 1)
+		pos = e + 1
+	end
+	return lines
+end
+
+--- UTF-16LE text that is plain ASCII -> bytes of that text (nil when it holds anything else).
+local function utf16_to_ascii(b)
+	local out = {}
+	for i = 3, #b - 1, 2 do
+		if b:byte(i + 1) ~= 0 then
+			return nil
+		end
+		out[#out + 1] = string.char(b:byte(i))
+	end
+	return table.concat(out)
+end
+
+local function ascii_to_utf16(s)
+	return "\255\254" .. (s:gsub(".", function(c)
+		return c .. "\0"
+	end))
+end
+
+--- @return table|nil doc, string|nil err
+local function parse_ini(bytes)
+	local doc = { bom = "", utf16 = false, nl = "\r\n", trail = true, lines = {} }
+	local text = bytes
+	if bytes:sub(1, 2) == "\255\254" then
+		text = utf16_to_ascii(bytes)
+		if not text then
+			return nil, "UTF-16 file with non-ASCII text"
+		end
+		doc.utf16 = true
+	elseif bytes:sub(1, 3) == "\239\187\191" then
+		doc.bom = "\239\187\191"
+		text = bytes:sub(4)
+	elseif bytes:find("\0", 1, true) then
+		return nil, "not a text file"
+	end
+	if text:find("\r\n", 1, true) then
+		doc.nl = "\r\n"
+	elseif text:find("\n", 1, true) then
+		doc.nl = "\n"
+	end
+	doc.trail = text == "" or text:sub(-1) == "\n"
+	local sec = ""
+	for _, raw in ipairs(split_lines(text)) do
+		local line = { raw = raw }
+		local head = raw:match("^%s*%[(.-)%]%s*$")
+		if raw:match("^%s*$") then
+			line.t = "blank"
+		elseif raw:match("^%s*[;#]") then
+			line.t = "comment"
+		elseif head then
+			line.t = "sec"
+			sec = head
+			line.sec = head
+		else
+			local pre, key, mid, post_eq, val, tail = raw:match("^(%s*)([^=]-)(%s*)=(%s*)(.-)(%s*)$")
+			if key and key ~= "" then
+				line.t = "kv"
+				line.sec, line.key, line.val = sec, key, val
+				line.pre, line.mid, line.sp, line.tail = pre, mid, post_eq, tail
+			else
+				line.t = "raw"
+			end
+		end
+		line.sec = line.sec or sec
+		doc.lines[#doc.lines + 1] = line
+	end
+	return doc
+end
+
+local function render_line(l)
+	if l.t == "kv" and l.dirty then
+		return l.pre .. l.key .. l.mid .. "=" .. l.sp .. l.val .. l.tail
+	end
+	return l.raw
+end
+
+local function serialize_ini(doc)
+	local out = {}
+	for _, l in ipairs(doc.lines) do
+		out[#out + 1] = render_line(l)
+	end
+	local text = table.concat(out, doc.nl) .. ((doc.trail and #out > 0) and doc.nl or "")
+	if doc.utf16 then
+		return ascii_to_utf16(text)
+	end
+	return doc.bom .. text
+end
+
+local function ieq(a, b)
+	return tostring(a):lower() == tostring(b):lower()
+end
+
+local function ini_find(doc, sec, key)
+	for _, l in ipairs(doc.lines) do
+		if l.t == "kv" and ieq(l.sec, sec) and ieq(l.key, key) then
+			return l
+		end
+	end
+end
+
+local function ini_get(doc, sec, key)
+	local l = ini_find(doc, sec, key)
+	return l and l.val or nil
+end
+
+local function ini_set(doc, sec, key, value)
+	local l = ini_find(doc, sec, key)
+	if l then
+		l.val = value
+		l.dirty = true
+		return
+	end
+	local new = { t = "kv", sec = sec, key = key, val = value, pre = "", mid = " ", sp = " ", tail = "", dirty = true, raw = "" }
+	local last_in_sec, sec_header
+	for i, ln in ipairs(doc.lines) do
+		if ln.t == "sec" and ieq(ln.sec, sec) then
+			sec_header = i
+			last_in_sec = i
+		elseif sec_header and ln.t == "sec" then
+			break
+		elseif sec_header and ln.t == "kv" then
+			last_in_sec = i
+		end
+	end
+	if last_in_sec then
+		table.insert(doc.lines, last_in_sec + 1, new)
+	else
+		local n = #doc.lines
+		if n > 0 and doc.lines[n].t ~= "blank" then
+			doc.lines[#doc.lines + 1] = { t = "blank", raw = "", sec = "" }
+		end
+		doc.lines[#doc.lines + 1] = { t = "sec", sec = sec, raw = "[" .. sec .. "]" }
+		doc.lines[#doc.lines + 1] = new
+	end
+	doc.trail = true
+end
+
+local function load_ini(path)
+	local bytes = read_bytes(path)
+	if not bytes then
+		return nil, "could not read " .. basename(path)
+	end
+	return parse_ini(bytes)
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- backups
+-- --------------------------------------------------------------------------------------------------------------------------
+
+--- Copies `path` to `<path>.gpe-bak` the first time only. Returns true when a backup exists afterwards.
+local function ensure_backup(path)
+	local bak = path .. BAK
+	if exists(bak) then
+		return true
+	end
+	local bytes = read_bytes(path)
+	if not bytes then
+		return false
+	end
+	local ok = write_bytes(bak, bytes)
+	if ok then
+		manifest:set(norm(path), { at = os.time(), size = #bytes, created = false })
+	end
+	return ok
+end
+
+local function note_created(path)
+	manifest:set(norm(path), { at = os.time(), size = 0, created = true })
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- finding emulator files
+-- --------------------------------------------------------------------------------------------------------------------------
+
+local SKIP_DIRS = {
+	data = true, content = true, paks = true, assets = true, streamingassets = true, managed = true, locale = true, movies = true,
+	videos = true, shadercache = true, gamedata = true, workshop = true, mods = true, saves = true, logs = true, screenshots = true, music = true, sounds = true, audio = true, textures = true,
+	localization = true, languages = true, achievement_images = true, images = true, fonts = true, controller = true, ["il2cpp_data"] = true,
+}
+local MAX_DEPTH, MAX_NODES = 5, 9000
+
+-- fs.list raises a C++ exception on some folders (a file name it cannot convert, e.g. in MudRunner's): for those the files that matter
+-- are looked up by name instead
+local PROBE = { "steam_settings", "steam_api.dll", "steam_api64.dll", "steam_appid.txt", "steam_interfaces.txt" }
+for name in pairs(ALLOWED) do
+	PROBE[#PROBE + 1] = name
+end
+
+local function probe(dir)
+	local names = {}
+	for _, n in ipairs(PROBE) do
+		if exists(dir .. "/" .. n) then
+			names[n:lower()] = n
+		end
+	end
+	return names
+end
+
+--- Walks a game folder breadth first (the shallow folders where emulators live are always reached before a huge mod / content tree
+--- can use up the budget); returns { [abs dir] = { lower name -> real name } } for every folder visited.
+local function walk(root)
+	local found, nodes = {}, 0
+	root = norm(root):gsub("/$", "")
+	local queue, head = { { root, 0 } }, 1
+	while head <= #queue do
+		local dir, depth = queue[head][1], queue[head][2]
+		head = head + 1
+		local names = {}
+		local entries, listed = list(dir)
+		if not listed then
+			names = probe(dir)
+			entries = {}
+		end
+		for _, e in ipairs(entries) do
+			nodes = nodes + 1
+			local name = tostring(e.name)
+			local lower = name:lower()
+			names[lower] = name
+			if e.is_directory and depth < MAX_DEPTH and (not SKIP_DIRS[lower] or lower == "steam_settings") then
+				queue[#queue + 1] = { dir .. "/" .. name, depth + 1 }
+			end
+		end
+		found[dir] = names
+		if nodes > MAX_NODES then
+			break
+		end
+	end
+	return found
+end
+
+local FAMILY_LABEL = {
+	gbe = "gbe_fork / Goldberg", codex = "CODEX / RUNE", ali213 = "ALI213 / 3DM", skidrow = "SKIDROW", onlinefix = "OnlineFix", cream = "CreamAPI",
+}
+
+local LOOSE = {
+	"force_account_name.txt", "force_language.txt", "force_steamid.txt", "force_listen_port.txt", "offline.txt", "disable_networking.txt",
+	"disable_overlay.txt",
+}
+
+local function file_entry(role, path)
+	return { role = role, path = path, name = basename(path), backup = exists(path .. BAK) }
+end
+
+--- Finds the emulator installs under a game folder.
+local function detect(root)
+	root = norm(root):gsub("/$", "")
+	local tree = walk(root)
+	local installs = {}
+	local function rel(dir)
+		local r = dir:sub(#root + 2)
+		return r == "" and "." or r
+	end
+	for dir, names in pairs(tree) do
+		-- gbe_fork / Goldberg: a steam_settings folder, the game's emulated DLL sits in its parent
+		if names["steam_settings"] then
+			local ss = dir .. "/" .. names["steam_settings"]
+			local inner = {}
+			for _, e in ipairs(list(ss)) do
+				inner[tostring(e.name):lower()] = tostring(e.name)
+			end
+			local inst = { family = "gbe", dir = dir, rel = rel(dir), settings = ss, files = {}, loose = {} }
+			for _, pair in ipairs({ { "user", "configs.user.ini" }, { "main", "configs.main.ini" }, { "overlay", "configs.overlay.ini" }, { "app", "configs.app.ini" } }) do
+				local role, fname = pair[1], pair[2]
+				if inner[fname] then
+					inst.files[#inst.files + 1] = file_entry(role, ss .. "/" .. inner[fname])
+				end
+			end
+			for _, fname in ipairs(LOOSE) do
+				if inner[fname] then
+					inst.loose[#inst.loose + 1] = file_entry(fname, ss .. "/" .. inner[fname])
+				end
+			end
+			-- the original Goldberg keeps its one-line files in steam_settings/settings
+			local sd = inner["settings"]
+			if sd then
+				local sdir = ss .. "/" .. sd
+				for _, e in ipairs(list(sdir)) do
+					local ln = tostring(e.name):lower()
+					if ln == "account_name.txt" or ln == "language.txt" or ln == "user_steam_id.txt" then
+						inst.loose[#inst.loose + 1] = file_entry(ln, sdir .. "/" .. tostring(e.name))
+					end
+				end
+			end
+			if inner["steam_appid.txt"] then
+				inst.appid_file = ss .. "/" .. inner["steam_appid.txt"]
+			elseif names["steam_appid.txt"] then
+				inst.appid_file = dir .. "/" .. names["steam_appid.txt"]
+			end
+			inst.has_achievements = inner["achievements.json"] ~= nil
+			inst.has_interfaces = inner["steam_interfaces.txt"] ~= nil or names["steam_interfaces.txt"] ~= nil
+			local dll64, dll32 = names["steam_api64.dll"], names["steam_api.dll"]
+			inst.dll = dll64 and (dir .. "/" .. dll64) or (dll32 and (dir .. "/" .. dll32)) or nil
+			installs[#installs + 1] = inst
+		end
+		-- the single-file emulators
+		for lname, spec in pairs({
+			["steam_emu.ini"] = { "codex", "ini" }, ["steamconfig.ini"] = { "ali213", "ini" }, ["ali213.ini"] = { "ali213", "ini" },
+			["steam_api.ini"] = { "skidrow", "ini" }, ["onlinefix.ini"] = { "onlinefix", "ini" }, ["cream_api.ini"] = { "cream", "ini" },
+		}) do
+			if names[lname] and not (spec[1] == "ali213" and names["steamconfig.ini"] and lname == "ali213.ini") then
+				local inst = { family = spec[1], dir = dir, rel = rel(dir), files = { file_entry("main", dir .. "/" .. names[lname]) }, loose = {} }
+				local dll64, dll32 = names["steam_api64.dll"], names["steam_api.dll"]
+				inst.dll = dll64 and (dir .. "/" .. dll64) or (dll32 and (dir .. "/" .. dll32)) or nil
+				installs[#installs + 1] = inst
+			end
+		end
+	end
+	table.sort(installs, function(a, b)
+		return a.dir < b.dir
+	end)
+	return installs
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- what each emulator calls things: profile setting -> where it lives
+-- --------------------------------------------------------------------------------------------------------------------------
+
+-- ini targets: { role, section, key, kind }. kind: "text" copies the value, "bool10" writes 1 / 0, "booltf" writes true / false,
+-- "invert10" is bool10 reversed (a "disable_*" switch), "accountid" the 32-bit part of the SteamID.
+local MAP = {
+	gbe = {
+		username = { { "user", "user::general", "account_name", "text" }, { "main", "main::general", "account_name", "text", "only_if_present" } },
+		steamid = { { "user", "user::general", "account_steamid", "text" }, { "main", "main::general", "account_steamid", "text", "only_if_present" } },
+		language = { { "user", "user::general", "language", "text" }, { "main", "main::general", "language", "text", "only_if_present" } },
+		overlay = { { "overlay", "overlay::general", "enable_experimental_overlay", "bool10", "only_if_present" } },
+		offline = { { "main", "main::connectivity", "offline", "bool10" } },
+		popups = { { "overlay", "overlay::general", "disable_achievement_notification", "invert10" } },
+		saves = { { "user", "user::saves", "saves_folder_name", "text" } },
+	},
+	codex = {
+		username = { { "main", "Settings", "UserName", "text" } },
+		language = { { "main", "Settings", "Language", "text" } },
+		overlay = { { "main", "Settings", "Overlays", "bool10" } },
+		offline = { { "main", "Settings", "Offline", "bool10" } },
+	},
+	ali213 = {
+		username = { { "main", "Settings", "PlayerName", "text" } },
+		language = { { "main", "Settings", "Language", "text" } },
+	},
+	skidrow = {
+		username = { { "main", "GameSettings", "UserName", "text" } },
+		steamid = { { "main", "GameSettings", "AccountId", "accountid" } },
+		language = { { "main", "GameSettings", "Language", "text" } },
+		offline = { { "main", "GameSettings", "Offline", "bool10" } },
+	},
+	onlinefix = {
+		language = { { "main", "Main", "Language", "text" } },
+	},
+	cream = {},
+}
+
+-- one-line files next to a gbe install (old Goldberg and `force_*` overrides): setting -> file names that, when present, carry it
+local MAP_LOOSE = {
+	username = { "force_account_name.txt", "account_name.txt" },
+	steamid = { "force_steamid.txt", "user_steam_id.txt" },
+	language = { "force_language.txt", "language.txt" },
+}
+
+local function find_file(inst, role)
+	for _, f in ipairs(inst.files) do
+		if f.role == role then
+			return f
+		end
+	end
+end
+
+local function find_loose(inst, name)
+	for _, f in ipairs(inst.loose) do
+		if f.role == name then
+			return f
+		end
+	end
+end
+
+local function to_flag(v)
+	local s = tostring(v):lower()
+	return s == "1" or s == "true" or s == "yes" or s == "on"
+end
+
+local function read_values(inst)
+	local vals = {}
+	local docs = {}
+	local function doc(role)
+		if docs[role] == nil then
+			local f = find_file(inst, role)
+			local d = f and load_ini(f.path)
+			docs[role] = d or false
+		end
+		return docs[role] or nil
+	end
+	local map = MAP[inst.family] or {}
+	for setting, targets in pairs(map) do
+		for _, t in ipairs(targets) do
+			local d = doc(t[1])
+			local v = d and ini_get(d, t[2], t[3])
+			if v ~= nil and vals[setting] == nil then
+				if t[4] == "bool10" then
+					vals[setting] = to_flag(v)
+				elseif t[4] == "invert10" then
+					vals[setting] = not to_flag(v)
+				else
+					vals[setting] = v
+				end
+			end
+		end
+	end
+	if inst.family == "gbe" then
+		for setting, names in pairs(MAP_LOOSE) do
+			if vals[setting] == nil then
+				for _, n in ipairs(names) do
+					local f = find_loose(inst, n)
+					local b = f and read_bytes(f.path)
+					if b then
+						vals[setting] = trim(b)
+						break
+					end
+				end
+			end
+		end
+		if vals.offline == nil and find_loose(inst, "offline.txt") then
+			vals.offline = true
+		end
+		if vals.overlay == nil and find_loose(inst, "disable_overlay.txt") then
+			vals.overlay = false
+		end
+	end
+	if inst.family == "gbe" and inst.appid_file then
+		local b = read_bytes(inst.appid_file)
+		vals.appid = b and trim(b) or nil
+	end
+	return vals, docs
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- DLL bitness (PE header), used by the doctor
+-- --------------------------------------------------------------------------------------------------------------------------
+
+local function le(b, i, n)
+	local v = 0
+	for k = n, 1, -1 do
+		v = v * 256 + (b:byte(i + k - 1) or 0)
+	end
+	return v
+end
+
+local function pe_bits(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local head = f:read(64)
+	if not head or head:sub(1, 2) ~= "MZ" then
+		f:close()
+		return nil
+	end
+	local off = le(head, 61, 4)
+	f:seek("set", off)
+	local pe = f:read(6)
+	f:close()
+	if not pe or pe:sub(1, 4) ~= "PE\0\0" then
+		return nil
+	end
+	local machine = le(pe, 5, 2)
+	if machine == 0x8664 then
+		return 64
+	elseif machine == 0x14c then
+		return 32
+	end
+	return nil
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- public API (called from rpc_functions.lua)
+-- --------------------------------------------------------------------------------------------------------------------------
+
+local function summarize(game_dir, inst, opts)
+	local vals = read_values(inst)
+	local out = {
+		family = inst.family,
+		label = FAMILY_LABEL[inst.family],
+		dir = inst.dir,
+		rel = inst.rel,
+		settings = inst.settings,
+		files = inst.files,
+		loose = inst.loose,
+		values = vals,
+		has_achievements = inst.has_achievements,
+		dll = inst.dll and { path = inst.dll, bits = pe_bits(inst.dll) } or nil,
+		issues = {},
+	}
+	local function issue(sev, text)
+		out.issues[#out.issues + 1] = { sev = sev, text = text }
+	end
+	if inst.family == "gbe" then
+		if not inst.dll then
+			issue("warn", "steam_settings has no steam_api DLL beside it (it is read from the folder of the DLL the game loads)")
+		end
+		if #inst.files == 0 and #inst.loose == 0 then
+			issue("info", "steam_settings holds no config files yet")
+		end
+		if opts and opts.appid and vals.appid and tostring(vals.appid) ~= tostring(opts.appid) then
+			issue("warn", "steam_appid.txt says " .. tostring(vals.appid) .. " but the game is matched to " .. tostring(opts.appid))
+		end
+		if inst.dll and opts and opts.exe_bits then
+			local bits = pe_bits(inst.dll)
+			if bits and bits ~= opts.exe_bits then
+				issue("warn", "the DLL is " .. bits .. "-bit but the game is " .. opts.exe_bits .. "-bit")
+			end
+		end
+		if not inst.has_achievements then
+			issue("info", "no achievements.json: the game's achievements can't be read in-game")
+		end
+		-- the same key spelled differently in two files of one install
+		if vals.username and find_loose(inst, "force_account_name.txt") then
+			local b = read_bytes(find_loose(inst, "force_account_name.txt").path)
+			if b and trim(b) ~= vals.username then
+				issue("warn", "force_account_name.txt and configs.user.ini name different players")
+			end
+		end
+	end
+	for _, f in ipairs(inst.files) do
+		local d, err = load_ini(f.path)
+		if not d then
+			issue("bad", basename(f.path) .. ": " .. tostring(err))
+		end
+	end
+	return out
+end
+
+--- Scans game folders. `dirs` = array of { key = <anything the caller wants back>, dir = <game folder>, appid?, exe_bits? }.
+function M.scan(entries)
+	local out = {}
+	for _, e in ipairs(entries or {}) do
+		local row = { key = e.key, dir = e.dir, installs = {} }
+		if e.dir and e.dir ~= "" and exists(e.dir) then
+			local ok, found = pcall(detect, e.dir)
+			if ok then
+				for _, inst in ipairs(found) do
+					local ok2, s = pcall(summarize, e.dir, inst, e)
+					if ok2 then
+						row.installs[#row.installs + 1] = s
+					else
+						logger:warn("emulators.scan: " .. tostring(s))
+					end
+				end
+			else
+				logger:warn("emulators.scan: " .. tostring(found))
+			end
+		end
+		out[#out + 1] = row
+	end
+	return out
+end
+
+local function change(inst, file, label, setting, old, new, extra)
+	local c = { path = file.path, name = basename(file.path), label = label, setting = setting, old = old, new = new, kind = "ini" }
+	for k, v in pairs(extra or {}) do
+		c[k] = v
+	end
+	return c
+end
+
+local function wanted(profile, setting)
+	local v = profile[setting]
+	if v == nil or v == "" or v == "keep" then
+		return nil
+	end
+	return v
+end
+
+local function fmt(kind, v, profile)
+	if kind == "text" then
+		return tostring(v)
+	elseif kind == "bool10" then
+		return (v == true or v == "on") and "1" or "0"
+	elseif kind == "invert10" then
+		-- popups: "on" = the emulator draws its popups (disable_ = 0)
+		return (v == true or v == "on") and "0" or "1"
+	elseif kind == "booltf" then
+		return (v == true or v == "on") and "true" or "false"
+	elseif kind == "accountid" then
+		return tostring(profile.accountid or "")
+	end
+	return tostring(v)
+end
+
+--- The changes `profile` would make to the installs under `dir` (nothing is written).
+function M.plan(dir, profile, only_rel)
+	local plan = {}
+	local ok, found = pcall(detect, dir)
+	if not ok then
+		return plan
+	end
+	for _, inst in ipairs(found) do
+		if not only_rel or inst.rel == only_rel then
+			local item = { family = inst.family, label = FAMILY_LABEL[inst.family], rel = inst.rel, changes = {} }
+			local vals, docs = read_values(inst)
+			local map = MAP[inst.family] or {}
+			for setting, targets in pairs(map) do
+				local want = wanted(profile, setting)
+				if want ~= nil then
+					for _, t in ipairs(targets) do
+						local f = find_file(inst, t[1])
+						local d = docs[t[1]]
+						if f and d then
+							local cur = ini_get(d, t[2], t[3])
+							if not (t[5] == "only_if_present" and cur == nil) then
+								local new = fmt(t[4], want, profile)
+								if new ~= "" and tostring(cur) ~= new then
+									item.changes[#item.changes + 1] = change(inst, f, t[3], setting, cur, new, { sec = t[2], key = t[3] })
+								end
+							end
+						end
+					end
+				end
+			end
+			-- the one-line files next to a gbe install stay in step with the ini files
+			if inst.family == "gbe" then
+				for setting, names in pairs(MAP_LOOSE) do
+					local want = wanted(profile, setting)
+					if want ~= nil then
+						for _, n in ipairs(names) do
+							local f = find_loose(inst, n)
+							if f then
+								local cur = read_bytes(f.path)
+								cur = cur and trim(cur) or nil
+								local new = tostring(want)
+								if cur ~= new then
+									item.changes[#item.changes + 1] = change(inst, f, n, setting, cur, new, { kind = "file" })
+								end
+							end
+						end
+					end
+				end
+				local ov = wanted(profile, "overlay")
+				local f = find_loose(inst, "disable_overlay.txt")
+				if ov ~= nil and f and (ov == true or ov == "on") then
+					item.changes[#item.changes + 1] = change(inst, f, "disable_overlay.txt", "overlay", "present", "removed", { kind = "delete" })
+				end
+				local off = wanted(profile, "offline")
+				local f2 = find_loose(inst, "offline.txt")
+				if off ~= nil and f2 and not (off == true or off == "on") then
+					item.changes[#item.changes + 1] = change(inst, f2, "offline.txt", "offline", "present", "removed", { kind = "delete" })
+				end
+			end
+			plan[#plan + 1] = item
+		end
+	end
+	return plan
+end
+
+--- Writes changes (as returned by plan). Every file is backed up first (once). Returns { written, failed, backups }.
+function M.apply(changes)
+	local by_path, order = {}, {}
+	for _, c in ipairs(changes or {}) do
+		if c.path and allowed(c.path) then
+			if not by_path[c.path] then
+				by_path[c.path] = {}
+				order[#order + 1] = c.path
+			end
+			table.insert(by_path[c.path], c)
+		end
+	end
+	local res = { written = {}, failed = {} }
+	for _, path in ipairs(order) do
+		local cs = by_path[path]
+		local ok, err = pcall(function()
+			if cs[1].kind == "delete" then
+				assert(ensure_backup(path), "could not back up " .. basename(path))
+				assert(os.remove(path))
+				return
+			end
+			if cs[1].kind == "file" then
+				if exists(path) then
+					assert(ensure_backup(path), "could not back up " .. basename(path))
+				else
+					note_created(path)
+				end
+				local keep_nl = (read_bytes(path) or ""):find("\n", 1, true) and "\n" or ""
+				local good, werr = write_bytes(path, tostring(cs[#cs].new) .. keep_nl)
+				assert(good, werr)
+				return
+			end
+			local doc, perr = load_ini(path)
+			assert(doc, perr)
+			assert(ensure_backup(path), "could not back up " .. basename(path))
+			for _, c in ipairs(cs) do
+				ini_set(doc, c.sec, c.key, tostring(c.new))
+			end
+			local good, werr = write_bytes(path, serialize_ini(doc))
+			assert(good, werr)
+		end)
+		if ok then
+			res.written[#res.written + 1] = path
+		else
+			res.failed[#res.failed + 1] = { path = path, error = tostring(err) }
+		end
+	end
+	return res
+end
+
+--- Parsed content of one emulator file for the editor: sections with their keys (comments are listed too, so the user sees what is there).
+function M.read_file(path)
+	if not allowed(path) then
+		return { ok = false, error = "not an emulator file" }
+	end
+	local name = basename(path):lower()
+	if name:match("%.txt$") then
+		local b = read_bytes(path)
+		return { ok = b ~= nil, kind = "txt", text = b and trim(b) or nil, backup = exists(path .. BAK) }
+	end
+	local doc, err = load_ini(path)
+	if not doc then
+		return { ok = false, error = err }
+	end
+	local rows = {}
+	for _, l in ipairs(doc.lines) do
+		if l.t == "kv" then
+			rows[#rows + 1] = { sec = l.sec, key = l.key, val = l.val }
+		end
+	end
+	return { ok = true, kind = "ini", rows = rows, backup = exists(path .. BAK), size = #(read_bytes(path) or "") }
+end
+
+--- Strips comments and repeated blank lines from an INI file (backed up first). dry = report only.
+function M.tidy(path, dry)
+	if not allowed(path) or not basename(path):lower():match("%.ini$") then
+		return { ok = false, error = "not an emulator ini file" }
+	end
+	local doc, err = load_ini(path)
+	if not doc then
+		return { ok = false, error = err }
+	end
+	local keep, removed, prev_blank = {}, 0, true
+	for _, l in ipairs(doc.lines) do
+		if l.t == "comment" then
+			removed = removed + 1
+		elseif l.t == "blank" then
+			if prev_blank then
+				removed = removed + 1
+			else
+				keep[#keep + 1] = l
+			end
+			prev_blank = true
+		else
+			if l.t == "sec" and #keep > 0 and not prev_blank then
+				keep[#keep + 1] = { t = "blank", raw = "", sec = "" }
+			end
+			keep[#keep + 1] = l
+			prev_blank = false
+		end
+	end
+	if #keep > 0 and keep[#keep].t == "blank" then
+		keep[#keep] = nil
+	end
+	if dry or removed == 0 then
+		return { ok = true, removed = removed, dry = dry and true or false }
+	end
+	doc.lines = keep
+	if not ensure_backup(path) then
+		return { ok = false, error = "could not back up the file" }
+	end
+	local good, werr = write_bytes(path, serialize_ini(doc))
+	return { ok = good, removed = removed, error = (not good) and werr or nil }
+end
+
+--- Puts a backed-up file back (a file this module created is removed instead).
+function M.restore(path)
+	if not allowed(path) then
+		return { ok = false, error = "not an emulator file" }
+	end
+	local bak = path .. BAK
+	local rec = manifest:get(norm(path), nil)
+	if exists(bak) then
+		local bytes = read_bytes(bak)
+		if not bytes then
+			return { ok = false, error = "could not read the backup" }
+		end
+		local good, werr = write_bytes(path, bytes)
+		return { ok = good, error = (not good) and werr or nil }
+	end
+	if type(rec) == "table" and rec.created and exists(path) then
+		local good = os.remove(path)
+		manifest:delete(norm(path))
+		return { ok = good and true or false, removed = true }
+	end
+	return { ok = false, error = "no backup of this file" }
+end
+
+--- Every backup this module made under a game folder (scanned, so a backup is found even if the manifest was lost).
+function M.backups(dir)
+	local out = {}
+	local ok, tree = pcall(walk, dir)
+	if not ok then
+		return out
+	end
+	local function consider(d, real)
+		local lower = real:lower()
+		if lower:sub(-#BAK) == BAK and ALLOWED[lower:sub(1, #lower - #BAK)] then
+			local name = real:sub(1, #real - #BAK)
+			out[#out + 1] = { path = d .. "/" .. name, name = name }
+		end
+	end
+	for d, names in pairs(tree) do
+		for _, real in pairs(names) do
+			consider(d, real)
+		end
+		local ss = names["steam_settings"]
+		if ss then
+			for _, sub in ipairs({ "", "/settings" }) do
+				local p = d .. "/" .. ss .. sub
+				for _, e in ipairs(list(p)) do
+					consider(p, tostring(e.name))
+				end
+			end
+		end
+	end
+	return out
+end
+
+--- Writes a whole (allowed) file, backing up the old one first or recording that this module created it.
+function M.put_file(path, bytes)
+	if not allowed(path) then
+		return false, "not an emulator file"
+	end
+	if exists(path) then
+		if not ensure_backup(path) then
+			return false, "could not back up " .. basename(path)
+		end
+	else
+		note_created(path)
+	end
+	return write_bytes(path, bytes)
+end
+
+--- Where this game's gbe_fork install keeps its saves when the folder name was changed: `<AppData>/<saves_folder_name>` (and a local
+--- save path, relative to the DLL). Used by the achievement reader, so a unified save folder is still found.
+function M.saves_roots(game_dir, appdata)
+	local out = {}
+	local ok, found = pcall(detect, game_dir)
+	if not ok then
+		return out
+	end
+	for _, inst in ipairs(found) do
+		if inst.family == "gbe" then
+			local f = find_file(inst, "user")
+			local doc = f and load_ini(f.path)
+			if doc then
+				local name = ini_get(doc, "user::saves", "saves_folder_name")
+				if name and name ~= "" and appdata then
+					out[#out + 1] = norm(appdata) .. "/" .. name
+				end
+				local lp = ini_get(doc, "user::saves", "local_save_path")
+				if lp and lp ~= "" and not lp:find("path/relative", 1, true) then
+					out[#out + 1] = (lp:match("^%a:") and norm(lp)) or (inst.dir .. "/" .. norm(lp):gsub("^%./", ""))
+				end
+			end
+		end
+	end
+	return out
+end
+
+M.pe_bits = pe_bits
+M.detect = detect
+
+return M

@@ -28,6 +28,7 @@
 ]]
 
 local json       = require("json")
+local emulators  = require("emulators")
 local logger     = require("logger")
 local millennium = require("millennium")
 
@@ -278,6 +279,13 @@ local function candidates(id, opts)
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
 		add_root(c, dir, id, "Game folder")
+		-- a gbe_fork install whose save folder was renamed (Settings -> Emulators -> Save Folder Name)
+		local ok, roots = pcall(emulators.saves_roots, dir, a)
+		if ok then
+			for _, root in ipairs(roots) do
+				add_root(c, root, id, "Emulator save folder")
+			end
+		end
 	end
 	return c
 end

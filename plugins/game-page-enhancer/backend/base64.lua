@@ -30,4 +30,32 @@ function M.encode(data)
 	return table.concat(out)
 end
 
+local index = {}
+for i = 1, 64 do
+	index[alphabet:byte(i)] = i - 1
+end
+
+--- Decodes base64 (padding and whitespace tolerated; nil on anything else).
+function M.decode(text)
+	text = tostring(text):gsub("%s+", ""):gsub("=+$", "")
+	local out, n = {}, 0
+	local acc, bits = 0, 0
+	for i = 1, #text do
+		local v = index[text:byte(i)]
+		if not v then
+			return nil
+		end
+		acc = acc * 64 + v
+		bits = bits + 6
+		if bits >= 8 then
+			bits = bits - 8
+			local byte = math.floor(acc / 2 ^ bits) % 256
+			acc = acc % 2 ^ bits
+			n = n + 1
+			out[n] = string.char(byte)
+		end
+	end
+	return table.concat(out)
+end
+
 return M

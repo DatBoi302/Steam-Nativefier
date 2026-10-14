@@ -1,5 +1,8 @@
 import { getLibraryDocument } from './dom';
 import { onAppPage } from './pageWatcher';
+import { getRow } from './emulators';
+import { showEmulatorSection } from './emulatorMount';
+import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { getTidyButtons } from './prefs';
 
@@ -106,6 +109,18 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		});
 		anchor.after(own);
 		anchor = own;
+	}
+	const appid = getCurrentAppid();
+	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
+		const emu = anchor.cloneNode(false) as HTMLElement;
+		emu.setAttribute(ITEM_ATTR, 'emulator');
+		emu.textContent = 'Emulator Settings…';
+		emu.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(showEmulatorSection, 60);
+		});
+		anchor.after(emu);
+		anchor = emu;
 	}
 	for (const t of getTidyButtons() ? TUCKED : []) {
 		if (!doc.querySelector(`.AppButtonsContainer > ${t.selector}`)) continue;

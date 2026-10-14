@@ -21,6 +21,7 @@ const SCOPES = [
 	'.gpe-ach-overlay',
 	'[data-gpe-match]',
 	'[data-gpe-info]',
+	'[data-gpe-emu]',
 	'[data-gpe-collapse-all]',
 	'.gpe-chev',
 	'[data-clb-links]',
