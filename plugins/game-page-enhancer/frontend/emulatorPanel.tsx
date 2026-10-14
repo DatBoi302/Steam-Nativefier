@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
+import { addAchievements, applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
+import { getOverride } from './matchStore';
 import { getEmuProfile } from './prefs';
 import { Btn, Collapse, Muted, Section, TextInput } from './ui';
 
@@ -103,6 +104,16 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		await after();
 	};
 
+	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
+	const addAch = async () => {
+		if (!inst.settings || !realId) return;
+		setBusy(true);
+		const r = await addAchievements(realId, inst.settings);
+		setBusy(false);
+		setMsg(r.ok ? `Added ${r.count} achievements to steam_settings (names and descriptions; Undo removes the file).` : r.error ?? 'Could not add achievements.');
+		await after();
+	};
+
 	const v = inst.values;
 	return (
 		<div className="gpe-emu-card">
@@ -158,6 +169,11 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				{inst.family === 'gbe' && (
 					<Btn disabled={busy} onClick={() => setAvatarOpen((o) => !o)}>
 						Avatar
+					</Btn>
+				)}
+				{inst.family === 'gbe' && inst.settings && !inst.has_achievements && (
+					<Btn disabled={busy || !realId} onClick={() => void addAch()} title={realId ? "Creates steam_settings/achievements.json from the game's Steam achievement list so the emulator can unlock them" : 'Match this game to its Steam page first (Find this game)'}>
+						Add achievements
 					</Btn>
 				)}
 				<Btn disabled={busy || inst.family === 'cream' || inst.files.length === 0} onClick={() => void tidy()} title="Removes comment lines and extra blank lines from the .ini files (originals kept)">

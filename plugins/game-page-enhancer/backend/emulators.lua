@@ -104,6 +104,16 @@ local function allowed(path)
 	return ALLOWED[basename(p):lower()] == true
 end
 
+--- `<game>/steam_settings/achievements.json` that this module itself wrote (recorded in the manifest): only Undo may touch it.
+local function created_json(path)
+	local p = norm(path)
+	if p:find("..", 1, true) or basename(p):lower() ~= "achievements.json" or basename(p:gsub("/[^/]*$", "")):lower() ~= "steam_settings" then
+		return false
+	end
+	local rec = manifest:get(p, nil)
+	return type(rec) == "table" and rec.created == true
+end
+
 -- --------------------------------------------------------------------------------------------------------------------------
 -- INI documents (line preserving)
 -- --------------------------------------------------------------------------------------------------------------------------
@@ -889,7 +899,7 @@ end
 
 --- Puts a backed-up file back (a file this module created is removed instead).
 function M.restore(path)
-	if not allowed(path) then
+	if not allowed(path) and not created_json(path) then
 		return { ok = false, error = "not an emulator file" }
 	end
 	local bak = path .. BAK
@@ -936,6 +946,10 @@ function M.backups(dir)
 					consider(p, tostring(e.name))
 				end
 			end
+			local made = d .. "/" .. ss .. "/achievements.json"
+			if exists(made) and created_json(made) then
+				out[#out + 1] = { path = made, name = "achievements.json" }
+			end
 		end
 	end
 	return out
@@ -954,6 +968,43 @@ function M.put_file(path, bytes)
 		note_created(path)
 	end
 	return write_bytes(path, bytes)
+end
+
+--- Writes `steam_settings/achievements.json` (the list gbe_fork unlocks against) for an install that has none. Never overwrites an
+--- existing one. Recorded as created, so Undo removes it again.
+---@param settings_dir string the install's steam_settings folder
+---@param entries table[] { id, name, desc, hidden, icon, icongray }
+function M.put_achievements(settings_dir, entries)
+	local dir = norm(settings_dir):gsub("/+$", "")
+	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" or not exists(dir) then
+		return false, "not a steam_settings folder"
+	end
+	local path = dir .. "/achievements.json"
+	if exists(path) then
+		return false, "this install already has an achievements.json"
+	end
+	local out = {}
+	for _, e in ipairs(entries or {}) do
+		local icon = e.icon and e.icon:match("([^/]+)$")
+		local gray = e.icongray and e.icongray:match("([^/]+)$")
+		out[#out + 1] = {
+			description = e.desc or "",
+			displayName = e.name or e.id,
+			hidden = e.hidden and "1" or "0",
+			icon = icon and ("images/" .. icon) or "",
+			icon_gray = gray and ("images/" .. gray) or "",
+			name = e.id,
+		}
+	end
+	if #out == 0 then
+		return false, "no achievements to write"
+	end
+	note_created(path)
+	local good, werr = write_bytes(path, json.encode(out))
+	if not good then
+		manifest:delete(norm(path))
+	end
+	return good, werr, #out
 end
 
 --- Where this game's gbe_fork install keeps its saves when the folder name was changed: `<AppData>/<saves_folder_name>` (and a local

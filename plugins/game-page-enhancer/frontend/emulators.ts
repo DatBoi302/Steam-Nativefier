@@ -218,6 +218,11 @@ export async function setAvatar(settingsDir: string, mode: 'steam' | 'path' | 'b
 	return asJson(await backend.emu_set_avatar(settingsDir, mode, data));
 }
 
+/** Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game. */
+export async function addAchievements(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));
+}
+
 // ---- comparing a game with the profile --------------------------------------------------------------------------------
 
 const same = (a?: string, b?: string) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
@@ -242,4 +247,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, profileRequest, differences };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, profileRequest, differences };

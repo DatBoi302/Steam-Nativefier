@@ -1200,6 +1200,26 @@ function emu_set_avatar(settings_dir, mode, data)
 	return json.encode({ ok = good and true or false, error = (not good) and tostring(err) or nil })
 end
 
+--- Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game.
+---@ffi
+---@param appid number the game's real Steam AppID
+---@param settings_dir string the install's steam_settings folder
+---@return string json { ok: boolean, count?: number, source?: string, error?: string }
+function emu_add_achievements(appid, settings_dir)
+	local ok, list, source = pcall(achievements.schema_entries, appid)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(list) })
+	end
+	if not list or #list == 0 then
+		return json.encode({ ok = false, error = "Steam lists no achievements for this AppID (or they could not be fetched while offline)" })
+	end
+	local ok2, good, err, count = pcall(emulators.put_achievements, settings_dir, list)
+	if not ok2 then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, count = count, source = source, error = (not good) and tostring(err) or nil })
+end
+
 --- Debug aid: how a game folder looks to the emulator scan (entries seen at the top level, installs found).
 ---@ffi
 ---@param dir string

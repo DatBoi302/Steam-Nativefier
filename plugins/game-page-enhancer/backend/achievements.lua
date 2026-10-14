@@ -556,6 +556,12 @@ local function load_schema(id)
 	return nil, nil
 end
 
+--- The game's achievement list as Steam publishes it (cached copy, stale copy when offline): { id, name, desc, hidden, icon, icongray }[].
+function M.schema_entries(appid)
+	local list, source = load_schema(tostring(appid))
+	return list, source
+end
+
 -- --------------------------------------------------------------------------
 
 --- @param appid number real Steam AppID
