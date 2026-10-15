@@ -67,6 +67,7 @@ function restore(appid: number, y: number) {
 
 export function startScrollMemory() {
 	onNavigate((appid, info) => {
+		if (info.refresh) return; // a setting changed: the page stays where it is
 		const doc = getLibraryDocument();
 		// leaving a game page: its scroll offset is still readable here (the router reports before React swaps the page)
 		if (leaving !== null) {

@@ -1010,6 +1010,11 @@ function M.put_file(path, bytes)
 		end
 	else
 		note_created(path)
+		local good, werr = write_bytes(path, bytes)
+		if not good then
+			manifest:delete(norm(path)) -- nothing was created: a stale "created" mark would make Undo delete the user's own file later
+		end
+		return good, werr
 	end
 	return write_bytes(path, bytes)
 end

@@ -769,7 +769,7 @@ const NewsTab = () => {
 
 	useEffect(() => {
 		if (changed.current) refreshCurrentPage();
-	}, [enabled, mode, count]);
+	}, [enabled, mode, count, badge]);
 
 	return (
 		<div>

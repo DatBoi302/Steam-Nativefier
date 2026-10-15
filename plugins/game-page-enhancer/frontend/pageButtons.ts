@@ -107,7 +107,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
 	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items[items.length - 1];
 	if (!anchor) return;
-	if (doc.querySelector('.gpe-gear')) {
+	if (doc.querySelector('[data-gpe-burger]')) {
 		const own = anchor.cloneNode(false) as HTMLElement;
 		own.setAttribute(ITEM_ATTR, 'page-settings');
 		own.textContent = 'Page Settings…';

@@ -213,7 +213,11 @@ export async function scanLibrary(onProgress?: (done: number, total: number) => 
 /** Re-scans one game (opened page, after a change). */
 export async function scanGame(appid: number): Promise<Row | undefined> {
 	if (!games.length) await loadGames();
-	const g = games.find((x) => x.appid === appid);
+	let g = games.find((x) => x.appid === appid);
+	if (!g) {
+		await loadGames(); // a shortcut added (or moved) since the list was read
+		g = games.find((x) => x.appid === appid);
+	}
 	if (!g || !g.dir) return undefined;
 	await scanBatch([g]);
 	emit();

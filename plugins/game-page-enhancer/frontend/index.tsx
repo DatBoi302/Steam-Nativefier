@@ -15,10 +15,10 @@ import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
 import { startWidgetCollapse } from './widgetCollapse';
 import { startLinkButtonsFeature } from './linkButtons';
-import { refreshOverrideCache } from './matchStore';
-import { refreshPresetCache } from './presetStore';
+import { loadOverridesWithRetry } from './matchStore';
+import { loadPresetsWithRetry } from './presetStore';
 import { renderNotePreview } from './notePreview';
-import { startPageWatcher } from './pageWatcher';
+import { refreshCurrentPage, startPageWatcher } from './pageWatcher';
 import { SettingsContent } from './settings';
 
 /**
@@ -53,7 +53,7 @@ async function initializePlugin() {
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).
-	Promise.all([refreshOverrideCache(), refreshPresetCache()]).then(() => {
+	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
 		startSaveLocationMenu();

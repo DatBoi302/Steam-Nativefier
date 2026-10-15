@@ -52,7 +52,7 @@ local function normalize_name(name)
 	local n = name
 	n = n:gsub("^%*+%s*", "") -- leading "*" seen on many shortcut names in this user's list
 	n = n:gsub("%.exe$", "")
-	n = n:gsub("[™®©]", "")
+	n = n:gsub("Zr", ""):gsub("94|", ""):gsub("949", "") -- (tm) (R) (c) as UTF-8 sequences: a byte class would also cut bytes out of letters like e-acute
 	n = n:gsub("%s+", " ")
 	n = n:match("^%s*(.-)%s*$") or n
 	return n
@@ -63,7 +63,8 @@ end
 --- arabic, so scoring compares the actual title rather than release cruft.
 local function simplify(s)
 	s = s:lower()
-	s = s:gsub("[™®©:,'\"!?.]", "")
+	s = s:gsub("Zr", ""):gsub("94|", ""):gsub("949", "")
+	s = s:gsub("[:,'\"!?.]", "")
 	s = s:gsub("[%-_]", " ")
 	s = s:gsub("%s+", " ")
 	s = s:match("^%s*(.-)%s*$") or s

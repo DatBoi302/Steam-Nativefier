@@ -91,7 +91,7 @@ local CACHE_DIR = PLUGIN_DIR .. "/art_cache"
 
 local function host_allowed(url)
 	local host = url:match("^https://([%w%.%-]+)/")
-	return host ~= nil and (host:match("steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net")
+	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net")
 end
 
 --- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png"), or nil + a reason.

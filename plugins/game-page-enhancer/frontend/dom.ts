@@ -139,6 +139,15 @@ export function sectionClass(name: string): string {
 }
 
 const roots = new WeakMap<Element, Root>();
+/** Every host with a live React root. Steam re-creates the page's columns when a game opens: our hosts go away with them WITHOUT being unmounted, and a root that stays alive keeps its subscriptions and re-renders for nothing on every later change. */
+const liveHosts = new Set<Element>();
+
+/** Unmounts the roots whose host left the document with a replaced column. Run before every mount. */
+function sweepDetached() {
+	liveHosts.forEach((h) => {
+		if (!h.isConnected) unmountHost(h);
+	});
+}
 
 function unmountHost(host: Element) {
 	try {
@@ -147,6 +156,7 @@ function unmountHost(host: Element) {
 		console.warn('[GamePageEnhancer] unmount failed: ' + String(e));
 	}
 	roots.delete(host);
+	liveHosts.delete(host);
 	host.remove();
 }
 
@@ -172,6 +182,7 @@ type MountOptions = {
 
 /** Mounts a full-width row right before `.ColumnContainer`, i.e. directly under the play bar -- same spot as the native links row. */
 export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostClass, onHost }: MountOptions) {
+	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, '.ColumnContainer', 5000)
 		.then((nodes) => {
@@ -196,6 +207,7 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 				onHost?.(host);
 				const root = createRoot(host);
 				roots.set(host, root);
+					liveHosts.add(host);
 				root.render(render());
 			});
 		})
@@ -204,6 +216,7 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 
 /** Appends a section to the end of the left column (where the native "news/updates" content lives on a real game's page). */
 export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
+	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, '.LeftColumn', 5000)
 		.then((nodes) => {
@@ -224,6 +237,7 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omi
 				col.insertBefore(host, later ?? null);
 				const root = createRoot(host);
 				roots.set(host, root);
+					liveHosts.add(host);
 				root.render(render());
 			});
 		})
@@ -376,8 +390,8 @@ const STYLE_CSS = `
 		.gpe-check:hover { border-color: var(--gpe-accent); }
 		.gpe-check:active { transform: scale(.9); }
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
-		@keyframes gpe-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
-		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-pop .22s ease-out; }
+		@keyframes gpe-check-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
+		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-check-pop .22s ease-out; }
 		html[data-gpe-hdr] .TopCapsule { --gpe-hdr-h: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)); height: var(--gpe-hdr-h) !important; }
 		/* the logo's box is the header minus 16px top and bottom and the logo is sized in % of it: left alone it would grow with the taller header. Keep it the size it had (24vw header), still 16px above the bottom, unless the user wants it to scale */
 		html[data-gpe-hdr]:not([data-gpe-logo-scale]) .TopCapsule .BoxSizerContainer { top: auto !important; bottom: 16px !important; height: min(calc(24vw - 32px), calc(var(--gpe-hdr-h) - 32px)) !important; }
@@ -568,6 +582,7 @@ const STYLE_VERSION = (() => {
  * higher up): the Links box is 0, Achievements 1.
  */
 export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
+	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, '.RightColumn', 5000)
 		.then((nodes) => {
@@ -591,6 +606,7 @@ export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Om
 				else col.insertBefore(host, col.firstChild);
 				const root = createRoot(host);
 				roots.set(host, root);
+					liveHosts.add(host);
 				root.render(render());
 			});
 		})

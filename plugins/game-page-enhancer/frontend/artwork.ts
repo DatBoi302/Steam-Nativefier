@@ -46,11 +46,17 @@ export const SLOTS: SlotInfo[] = [
 export type ArtState = Partial<Record<ArtSlot, string>>;
 
 /** Which slots of `appid` hold custom artwork right now (file names), read from Steam's grid folder. */
-export async function getArtState(appid: number): Promise<ArtState> {
-	const id3 = await resolveSteamId3();
-	if (!id3) return {};
-	const r = asJson<{ ok: boolean; slots?: ArtState }>(await backend.art_state(id3, appid));
-	return r.ok ? r.slots ?? {} : {};
+export async function getArtState(appid: number): Promise<ArtState | null> {
+	// null = unknown (no account folder, backend not answering): NEVER the same as {} ("no custom art"), or a failed read would let "Apply all" overwrite custom artwork without asking
+	try {
+		const id3 = await resolveSteamId3();
+		if (!id3) return null;
+		const r = asJson<{ ok: boolean; slots?: ArtState }>(await backend.art_state(id3, appid));
+		return r.ok ? r.slots ?? {} : null;
+	} catch (e) {
+		console.warn('[GamePageEnhancer] art_state failed: ' + String(e));
+		return null;
+	}
 }
 
 const sc = () => (globalThis as any).SteamClient;

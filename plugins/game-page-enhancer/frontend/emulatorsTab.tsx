@@ -166,7 +166,7 @@ function Overview() {
 	const [done, setDone] = useState('');
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	useEffect(() => {
-		if (!getRows().length && !isScanning()) void scan();
+		if (!lastScan() && !isScanning()) void scan(); // a single visited game page also leaves a row behind: only a full scan counts
 	}, []);
 
 	const scan = async () => {

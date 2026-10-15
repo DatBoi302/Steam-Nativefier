@@ -39,7 +39,18 @@ export function onMatchesChanged(cb: () => void) {
 	matchListeners.add(cb);
 }
 
-export function refreshOverrideCache(): Promise<void> {
+/** Backoff for reloading a cache after the backend was not answering (it restarts for ~10 s after every build and can still be starting when Steam opens). */
+const RETRY_MS = [3000, 6000, 12000, 24000, 48000];
+export function retryLoad(attempt: () => Promise<boolean>, onRecovered?: () => void, i = 0) {
+	if (i >= RETRY_MS.length) return;
+	setTimeout(() => {
+		attempt()
+			.then((ok) => (ok ? onRecovered?.() : retryLoad(attempt, onRecovered, i + 1)))
+			.catch(() => retryLoad(attempt, onRecovered, i + 1));
+	}, RETRY_MS[i]);
+}
+
+function loadOverrides(): Promise<boolean> {
 	return Promise.all([
 		backend
 			.get_override_info()
@@ -55,8 +66,25 @@ export function refreshOverrideCache(): Promise<void> {
 				excluded = new Set(r.excluded ?? []);
 			}),
 	])
-		.then(() => matchListeners.forEach((cb) => cb()))
-		.catch((e: unknown) => console.error('[GamePageEnhancer] loading matches FAILED: ' + String(e)));
+		.then(() => {
+			matchListeners.forEach((cb) => cb());
+			return true;
+		})
+		.catch((e: unknown) => {
+			console.error('[GamePageEnhancer] loading matches FAILED: ' + String(e));
+			return false;
+		});
+}
+
+export function refreshOverrideCache(): Promise<void> {
+	return loadOverrides().then(() => undefined);
+}
+
+/** Start-up load: if the backend does not answer, tries again in the background and calls `onRecovered` once it worked. Always resolves. */
+export function loadOverridesWithRetry(onRecovered?: () => void): Promise<void> {
+	return loadOverrides().then((ok) => {
+		if (!ok) retryLoad(loadOverrides, onRecovered);
+	});
 }
 
 /** `overview.BIsShortcut()` (confirmed via the installed `steam-librarian` plugin) = "this page is a non-Steam entry". */
@@ -98,6 +126,10 @@ export function getAppInfo(appid: number): Promise<AppInfo> {
 			.catch((e: unknown) => {
 				console.warn('[GamePageEnhancer] get_app_info failed: ' + String(e));
 				return { ok: false } as AppInfo;
+			})
+			.then((r) => {
+				if (!r.ok) infoCache.delete(appid); // a failure (backend restarting) must not stick for the session
+				return r;
 			});
 		infoCache.set(appid, p);
 	}
@@ -186,6 +218,10 @@ export function getAchievements(appid: number, shortcutAppid?: number): Promise<
 			.catch((e: unknown) => {
 				console.warn('[GamePageEnhancer] get_achievements failed: ' + String(e));
 				return { ok: false, found: false } as AchievementData;
+			})
+			.then((r) => {
+				if (!r.ok) achievementCache.delete(key); // a failure must not stick for the session
+				return r;
 			});
 		achievementCache.set(key, p);
 	}

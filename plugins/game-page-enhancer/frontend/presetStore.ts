@@ -1,5 +1,5 @@
 import { asJson } from './bridge';
-import { getOverride, isShortcutApp } from './matchStore';
+import { getOverride, isShortcutApp, retryLoad } from './matchStore';
 import type { LinkDescriptor } from './openLink';
 
 /**
@@ -17,15 +17,30 @@ export function getPresetCache(): Preset[] {
 	return presetCache;
 }
 
-export function refreshPresetCache(): Promise<void> {
+function loadPresets(): Promise<boolean> {
 	return backend
 		.get_all_preset_data()
 		.then(asJson<{ presets: Preset[]; game_state: Record<string, GameState> }>)
 		.then((data) => {
 			presetCache = Array.isArray(data.presets) ? data.presets : [];
 			gameStateCache = data.game_state && !Array.isArray(data.game_state) ? data.game_state : {};
+			return true;
 		})
-		.catch((e: unknown) => console.error('[GamePageEnhancer] get_all_preset_data FAILED: ' + String(e)));
+		.catch((e: unknown) => {
+			console.error('[GamePageEnhancer] get_all_preset_data FAILED: ' + String(e));
+			return false;
+		});
+}
+
+export function refreshPresetCache(): Promise<void> {
+	return loadPresets().then(() => undefined);
+}
+
+/** Start-up load: if the backend does not answer, tries again in the background and calls `onRecovered` once it worked. Always resolves. */
+export function loadPresetsWithRetry(onRecovered?: () => void): Promise<void> {
+	return loadPresets().then((ok) => {
+		if (!ok) retryLoad(loadPresets, onRecovered);
+	});
 }
 
 function slugify(name: string): string {

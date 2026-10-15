@@ -69,7 +69,7 @@ function Store:load()
 		return
 	end
 	logger:info("store: parsed OK, type=" .. type(decoded))
-	self.data = decoded
+	self.data = type(decoded) == "table" and decoded or {} -- a stray `null` / number must not make every later get() raise
 end
 
 function Store:save()
@@ -112,6 +112,9 @@ function Store:import_json(json_str)
 	local ok, decoded = pcall(json.decode, json_str)
 	if not ok then
 		return false, tostring(decoded)
+	end
+	if type(decoded) ~= "table" then
+		return false, "not a JSON object"
 	end
 	self.data = decoded
 	return self:save(), nil

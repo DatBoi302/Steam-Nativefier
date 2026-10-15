@@ -176,6 +176,9 @@ local function parse_file(path)
 	if first == "{" then
 		return parse_json_progress(text)
 	end
+	if text:match("^%s*%[%s*[{%]\"]") then
+		return nil -- a JSON array is a schema list (steam_settings/achievements.json written by "Add achievements"), never an INI save
+	end
 	return parse_ini_progress(text)
 end
 
@@ -495,7 +498,7 @@ local function game_schema(id, opts)
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
 		add(dir)
-		add(dir:gsub("/[^/]*$", "")) -- the exe may sit one level below the emulator's steam_settings folder
+		add((norm(dir):gsub("/[^/]*$", ""))) -- the exe may sit one level below the emulator's steam_settings folder
 	end
 	for _, dir in ipairs(dirs) do
 		local text = read_file(dir .. "/steam_settings/achievements.json")

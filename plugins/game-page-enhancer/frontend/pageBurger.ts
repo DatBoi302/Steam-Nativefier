@@ -108,7 +108,9 @@ let timers: Array<ReturnType<typeof setTimeout>> = [];
 export function startPageBurger() {
 	subscribePageSettings(() => sync(getLibraryDocument()));
 	// every page starts with the panel closed
-	onNavigate(() => setPageSettingsOpen(false));
+	onNavigate((_appid, info) => {
+		if (!info.refresh) setPageSettingsOpen(false);
+	});
 	onAppPage((appid) => {
 		const doc = getLibraryDocument();
 		ensureStyle(doc);

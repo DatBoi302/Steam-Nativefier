@@ -38,7 +38,7 @@ function watch() {
 	if (!root) return;
 	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
 	observer = new View((records) => {
-		if (records.some((r) => r.addedNodes.length) && doc.querySelector(SELECTOR)) mark();
+		if (records.some((r) => r.addedNodes.length) && root.querySelector(SELECTOR)) mark();
 	});
 	observer.observe(root, { childList: true, subtree: true });
 }

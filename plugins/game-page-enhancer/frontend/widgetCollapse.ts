@@ -130,6 +130,8 @@ function keyOf(head: HTMLElement): string {
 const reduceMotion = (doc: Document) => !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const running = new WeakMap<Element, Animation>();
+/** The body's own inline overflow / box-sizing before the first fold animation touched it (an animation cancelled by a second click restores late, so its values must not be re-read). */
+const original = new WeakMap<Element, { overflow: string; box: string }>();
 
 /** Folds or unfolds one section. `animate` false = jump (page load / persisted state). */
 function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
@@ -162,8 +164,8 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const fade = fx === 'fade' && full < 1500;
 	const open: Keyframe = { height: `${full}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
 	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
-	const prevOverflow = body.style.overflow;
-	const prevBox = body.style.boxSizing;
+	if (!original.has(body)) original.set(body, { overflow: body.style.overflow, box: body.style.boxSizing });
+	const prev = original.get(body)!;
 	body.style.overflow = 'hidden';
 	body.style.boxSizing = 'border-box';
 	// the space the open body leaves below itself is kept between folded sections: it moves from the body to the section as one folds, so the gap never jumps (a registered custom property carries it: themes pin margins with !important, which an animation cannot beat)
@@ -175,8 +177,8 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const anim = body.animate(folded ? [open, closed] : [closed, open], timing);
 	running.set(body, anim);
 	const restore = () => {
-		body.style.overflow = prevOverflow;
-		body.style.boxSizing = prevBox;
+		body.style.overflow = prev.overflow;
+		body.style.boxSizing = prev.box;
 		gapAnim.cancel();
 	};
 	anim.onfinish = () => {
@@ -218,6 +220,7 @@ function decorate(sec: Element, appid: number) {
 		const t = e.target as Element;
 		// clicks on the header's own controls (gear, "All plugin settings", the ? tooltip, our NEW chip) are theirs
 		if (t.closest('button, a, input, .gpe-gear, .gpe-btn, .MoreInfoIcon, .gpe-news-chip')) return;
+		if (!inScope('fold', isShortcutApp(appid))) return; // the scope was changed after this page was decorated
 		toggleSection(p, appid);
 	});
 	chev.addEventListener('keydown', (e) => {
@@ -229,6 +232,22 @@ function decorate(sec: Element, appid: number) {
 	});
 	if (state[keyOf(p.head)]) setFolded(p, true, false);
 	syncAllButton(doc);
+}
+
+/** Takes everything this module put on the page away again (the page is outside the Foldable Widgets scope, or the scope was just changed). */
+function teardownFold(doc: Document) {
+	doc.querySelectorAll(`[${COLLAPSE_ALL_MARKER}]`).forEach((b) => b.remove());
+	doc.querySelectorAll(`[${COLL}]`).forEach((sec) => {
+		const p = partsOf(sec);
+		if (p) {
+			running.get(p.body)?.cancel();
+			running.delete(p.body);
+			p.body.style.overflow = '';
+			p.body.style.boxSizing = '';
+		}
+		sec.querySelectorAll('.gpe-chev').forEach((c) => c.remove());
+		[COLL, FOLDED, MOVING, TARGET].forEach((a) => sec.removeAttribute(a));
+	});
 }
 
 function allParts(doc: Document): Parts[] {
@@ -351,8 +370,15 @@ export function startWidgetCollapse() {
 		}
 	});
 	onAppPage((appid) => {
-		if (!inScope('fold', isShortcutApp(appid))) return; // Settings -> Game Page: Foldable Widgets On = Steam games / Non-Steam games / Both
 		const doc = getLibraryDocument();
+		if (!inScope('fold', isShortcutApp(appid))) {
+			// Settings -> Game Page: Foldable Widgets = Steam games / Non-Steam games / Both. Steam re-uses page nodes between games: remove what an earlier page left
+			observer?.disconnect();
+			observer = undefined;
+			observedRoot = undefined;
+			teardownFold(doc);
+			return;
+		}
 		ensureStyle(doc);
 		loadState(appid);
 		watchColumns(doc, appid);

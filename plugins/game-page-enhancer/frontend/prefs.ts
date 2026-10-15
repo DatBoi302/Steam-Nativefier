@@ -464,11 +464,14 @@ export function setCollapsedSections(appid: number, sections: Record<string, tru
 
 export const PLUGIN_VERSION = '0.2.0';
 
+/** Things that are the user's data or remembered work, not display preferences: saved icons / locks, the missing-exe cache, which news were seen, per-game fold memory and the emulator profile survive "Reset Preferences". */
+const KEEP_ON_RESET = ['gpe-icon-', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile'];
+
 /** Forgets every UI preference this plugin stores in localStorage (`gpe-*`). Presets, AppID matches and backups live in the backend and are untouched. */
 export function resetPrefs() {
 	try {
 		Object.keys(localStorage)
-			.filter((k) => k.startsWith('gpe-'))
+			.filter((k) => k.startsWith('gpe-') && !KEEP_ON_RESET.some((p) => k === p || k.startsWith(p)))
 			.forEach((k) => localStorage.removeItem(k));
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not reset preferences: ' + String(e));

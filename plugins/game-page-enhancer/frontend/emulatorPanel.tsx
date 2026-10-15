@@ -81,14 +81,24 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 	const [editorEver, setEditorEver] = useState(false);
 
 	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
-	useEffect(refreshBackups, [refreshBackups, inst]);
+	useEffect(refreshBackups, [refreshBackups, inst]); // also after a Fix All elsewhere (a fresh scan hands over a new `inst`)
 
 	const after = async () => {
 		await scanGame(appid);
 		refreshBackups();
 	};
 
-	const showPlan = async () => {
+	/** Every action here talks to the backend (restarting for ~10 s after a build, or the call can fail): never leave the buttons disabled or the widget stuck. */
+	const guarded = <A extends unknown[]>(fn: (...a: A) => Promise<void>) => async (...a: A) => {
+		try {
+			await fn(...a);
+		} catch (e) {
+			setBusy(false);
+			setMsg('That did not work (is the plugin backend restarting?): ' + String(e));
+		}
+	};
+
+	const showPlan = guarded(async () => {
 		setBusy(true);
 		const plan = (await planFor(inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel);
 		setBusy(false);
@@ -99,8 +109,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		}
 		setMsg('');
 		setPreview(plan);
-	};
-	const apply = async () => {
+	});
+	const apply = guarded(async () => {
 		if (!preview) return;
 		setBusy(true);
 		const res = await applyChanges(preview.changes);
@@ -108,16 +118,16 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		setPreview(null);
 		setMsg(res.ok ? `Applied ${preview.changes.length} change${preview.changes.length === 1 ? '' : 's'}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		await after();
-	};
-	const undo = async () => {
+	});
+	const undo = guarded(async () => {
 		setBusy(true);
 		let n = 0;
 		for (const b of backups) if ((await restoreFile(b.path)).ok) n++;
 		setBusy(false);
 		setMsg(n ? `Restored ${n} file${n === 1 ? '' : 's'} from the backups.` : 'Nothing could be restored.');
 		await after();
-	};
-	const tidy = async () => {
+	});
+	const tidy = guarded(async () => {
 		setBusy(true);
 		let removed = 0;
 		for (const f of inst.files) {
@@ -127,8 +137,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		setBusy(false);
 		setMsg(removed ? `Removed ${removed} comment / blank lines (originals kept as .gpe-bak).` : 'Nothing to tidy.');
 		await after();
-	};
-	const avatar = async (mode: 'steam' | 'path') => {
+	});
+	const avatar = guarded(async (mode: 'steam' | 'path') => {
 		if (!inst.settings) return;
 		const me = mySteamIds();
 		if (mode === 'steam' && !me) return setMsg('Could not read your Steam ID.');
@@ -137,7 +147,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		setBusy(false);
 		setMsg(r.ok ? 'Avatar saved to steam_settings (enable “Show account avatar” under All settings if it is off).' : r.error ?? 'Could not set the avatar.');
 		await after();
-	};
+	});
 
 	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
 	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements;

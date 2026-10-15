@@ -911,7 +911,7 @@ function check_shortcut_install(steamid3, shortcut_appid)
 	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
 end
 
-local fs = require("fs")
+local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down
 local SOUNDS_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/custom_sounds"
 local SOUND_EXTS = { mp3 = true, wav = true, ogg = true, oga = true, m4a = true, flac = true, aac = true }
 
@@ -1257,7 +1257,7 @@ function emu_add_icons(settings_dir, urls_json)
 	for _, url in ipairs(urls) do
 		local u = tostring(url)
 		local name = u:match("([^/]+)$") or ""
-		if u:match("^https://[%w%.%-]*steamstatic%.com/") and name ~= "" then
+		if (u:match("^https://steamstatic%.com/") or u:match("^https://[%w%.%-]+%.steamstatic%.com/")) and name ~= "" then
 			local okf, pic = pcall(artwork.fetch, u)
 			if okf and pic and pic.b64 then
 				local bytes = base64.decode(pic.b64)

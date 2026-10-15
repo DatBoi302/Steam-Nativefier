@@ -66,7 +66,13 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 	const isCustom = (info: SlotInfo) => !!art?.[info.slot];
 
 	const refresh = useCallback(async (): Promise<void> => {
-		setArt(await getArtState(appid));
+		let state = await getArtState(appid);
+		for (let i = 0; state === null && i < 4; i++) {
+			// unknown (the backend is restarting?): the buttons stay disabled while we ask again
+			await new Promise((r) => setTimeout(r, 2500));
+			state = await getArtState(appid);
+		}
+		setArt(state);
 		setStamp(Date.now());
 	}, [appid]);
 	useEffect(() => {
