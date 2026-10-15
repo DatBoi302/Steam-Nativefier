@@ -127,6 +127,21 @@ export const getNotifScope = (): NotifScope => {
 };
 export const setNotifScope = (v: NotifScope) => write(KEY_NOTIF_SCOPE, v);
 
+const KEY_NATIVE_ACH_SOUND = 'gpe-ach-sound-native';
+
+/**
+ * Sound of the achievement toasts of games from Steam's store (Steam draws those itself; non-Steam games use the sound above):
+ * `native` (Steam's own), `none`, `same` (the sound chosen for non-Steam games) or a built-in / custom_sounds file like `getAchSoundChoice`.
+ * Until it is chosen it follows "Other Steam Notifications", which used to cover these toasts, so nothing changes on update.
+ */
+export const getNativeAchSound = (): string => {
+	const v = read(KEY_NATIVE_ACH_SOUND);
+	if (v) return v;
+	const scope = getNotifScope();
+	return scope === 'none' ? 'none' : scope === 'same' ? 'same' : 'native';
+};
+export const setNativeAchSound = (v: string) => write(KEY_NATIVE_ACH_SOUND, v);
+
 const KEY_SAVE_MENU = 'gpe-save-menu';
 
 /** "Open save location" in Steam's game menu (right-click / gear -> Manage). On by default. */
@@ -207,6 +222,29 @@ export function getAboutOpenDefault(): boolean {
 
 export function setAboutOpenDefault(open: boolean) {
 	write(KEY_ABOUT_OPEN, String(open));
+}
+
+/**
+ * Which kind of game page a feature runs on: `all` (default, how every feature behaved before the switch existed), `steam` (games from Steam's
+ * store only) or `nonsteam` (shortcuts only). Same vocabulary as the Links box (`LinksScope`).
+ */
+export type Scope = LinksScope;
+export type ScopeFeature = 'fold' | 'tidy' | 'savemenu';
+const KEY_SCOPE = 'gpe-scope-';
+
+export function getScope(feature: ScopeFeature): Scope {
+	const v = read(KEY_SCOPE + feature);
+	return v === 'nonsteam' || v === 'steam' ? v : 'all';
+}
+
+export function setScope(feature: ScopeFeature, scope: Scope) {
+	write(KEY_SCOPE + feature, scope);
+}
+
+/** Does `feature` apply to this kind of page? (`shortcut` = the page is a non-Steam game.) */
+export function inScope(feature: ScopeFeature, shortcut: boolean): boolean {
+	const s = getScope(feature);
+	return s === 'all' || (s === 'nonsteam') === shortcut;
 }
 
 const KEY_ACHIEVEMENTS = 'gpe-achievements';

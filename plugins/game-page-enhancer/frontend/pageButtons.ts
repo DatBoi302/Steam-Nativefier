@@ -4,7 +4,8 @@ import { getRow } from './emulators';
 import { showEmulatorSection } from './emulatorMount';
 import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
-import { getTidyButtons } from './prefs';
+import { isShortcutApp } from './matchStore';
+import { getTidyButtons, inScope } from './prefs';
 
 /**
  * The button row on a game page (right of the play bar): our fold-all and About buttons, the heart, Steam's Manage gear and
@@ -61,12 +62,19 @@ function ensureHoverStyle(doc: Document) {
 	doc.head.appendChild(style);
 }
 
+/** The tidy layout is on and applies to the kind of page that is open (Steam game / non-Steam game). */
+function tidyActive(): boolean {
+	if (!getTidyButtons()) return false;
+	const appid = getCurrentAppid();
+	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid));
+}
+
 /** Applies (or removes) the tidy layout on the library window; called at start-up, on every page and when the setting changes. */
 export function applyTidyButtons() {
 	const doc = getLibraryDocument();
 	if (!doc?.documentElement) return;
 	ensureHoverStyle(doc);
-	if (getTidyButtons()) {
+	if (tidyActive()) {
 		let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null;
 		if (!style) {
 			style = doc.createElement('style');
@@ -122,7 +130,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(emu);
 		anchor = emu;
 	}
-	for (const t of getTidyButtons() ? TUCKED : []) {
+	for (const t of tidyActive() ? TUCKED : []) {
 		if (!doc.querySelector(`.AppButtonsContainer > ${t.selector}`)) continue;
 		const item = anchor.cloneNode(false) as HTMLElement;
 		item.setAttribute(ITEM_ATTR, t.selector);

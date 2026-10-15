@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { applyChanges, FAMILY_NAMES, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
+import { applyChanges, cachedRelease, checkRelease, dateOf, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
 import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, getEmuShowDefault, setEmuAuto, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
+import { openInBrowser } from './openLink';
 
 /**
  * Settings -> Emulators: one profile (name, SteamID, language, overlay, offline, achievement popups, save folder) and an overview of
@@ -107,6 +108,52 @@ function Profile() {
 }
 
 type Filter = 'all' | 'diff' | 'issues';
+
+/** Read-only: which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. Nothing is downloaded or changed. */
+function Releases() {
+	const [rel, setRel] = useState(cachedRelease());
+	const [busy, setBusy] = useState(false);
+	const [err, setErr] = useState('');
+	const [, tick] = useState(0);
+	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
+	const check = async () => {
+		setBusy(true);
+		setErr('');
+		const r = await checkRelease();
+		if (r.ok) setRel(cachedRelease());
+		else setErr(r.error ?? 'Could not reach GitHub.');
+		setBusy(false);
+	};
+	useEffect(() => {
+		// once every 12 hours at most, when the tab opens
+		if (!rel || Date.now() / 1000 - (rel.checked ?? 0) > 12 * 3600) void check();
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
+	const installs = getRows().flatMap((r) => r.installs.filter((i) => i.family === 'gbe' && i.dll?.built));
+	const older = installs.filter((i) => isOlderBuild(i, rel)).length;
+	const scanned = lastScan() > 0;
+	const summary = !rel
+		? err || 'Not checked yet.'
+		: `Newest: ${rel.name && rel.name !== rel.tag ? `${rel.name} (${rel.tag})` : rel.tag}${rel.published ? `, published ${dateOf(rel.published)}` : ''}. ${
+				installs.length && scanned
+					? older
+						? `${older} of ${installs.length} gbe_fork installs in your library carry a DLL built more than two weeks before it.`
+						: `All ${installs.length} gbe_fork installs in your library are as new as that release.`
+					: 'Scan your library (below) to compare your installs.'
+			}${err ? ` (${err})` : ''}`;
+	return (
+		<>
+			<SectionTitle hint="Compares the build date of each game’s emulator DLL with the newest gbe_fork release. This only looks: nothing is downloaded, replaced or installed.">Emulator Updates</SectionTitle>
+			<SettingRow label="gbe_fork Releases" description={summary}>
+				<Btn disabled={busy} onClick={() => void check()}>
+					{busy ? 'Checking…' : 'Check Now'}
+				</Btn>
+				<Btn disabled={!rel} onClick={(e: React.MouseEvent) => rel?.url && openInBrowser(e, rel.url)}>
+					Open Release Page
+				</Btn>
+			</SettingRow>
+		</>
+	);
+}
 
 function Overview() {
 	const [, bump] = useState(0);
@@ -301,6 +348,7 @@ export function EmulatorsTab() {
 	return (
 		<div>
 			<Profile />
+			<Releases />
 			<Overview />
 		</div>
 	);

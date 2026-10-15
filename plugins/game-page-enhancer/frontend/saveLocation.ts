@@ -5,7 +5,10 @@ import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
-import { getSaveMenuEnabled } from './prefs';
+import { getSaveMenuEnabled, inScope } from './prefs';
+
+/** The "Open save location" menu item is on for this game (switch + Steam / Non-Steam scope). */
+const saveMenuOn = (appid: number) => getSaveMenuEnabled() && inScope('savemenu', isShortcutApp(appid));
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -167,7 +170,7 @@ function scan(doc: Document) {
 	const appid = fresh ? fresh.appid : getCurrentAppid();
 	if (appid === null || appid === undefined) return;
 	menus.forEach((m) => {
-		if (getSaveMenuEnabled()) decorate(m, appid, doc);
+		if (saveMenuOn(appid)) decorate(m, appid, doc);
 		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
 	});
 }
@@ -210,7 +213,7 @@ function install(doc: Document) {
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
 			target = { appid: id, at: Date.now(), fromGear };
-			if (getSaveMenuEnabled()) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
+			if (saveMenuOn(id)) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}
 		watchMenus(doc);
 	};

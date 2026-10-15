@@ -23,7 +23,7 @@ export type Install = {
 	loose: EmuFile[];
 	values: Values;
 	has_achievements?: boolean;
-	dll?: { path: string; bits?: number };
+	dll?: { path: string; bits?: number; built?: number };
 	issues: EmuIssue[];
 };
 
@@ -124,6 +124,44 @@ export function onEmulatorData(cb: () => void): () => void {
 	listeners.add(cb);
 	return () => void listeners.delete(cb);
 }
+// ---- gbe_fork release check (read-only: nothing is downloaded or installed) ----------------------------------------------------
+
+export type Release = { ok: boolean; tag?: string; name?: string; published?: number; url?: string; error?: string; checked?: number };
+const KEY_RELEASE = 'gpe-gbe-release';
+/** An install counts as older when its DLL was linked more than this long before the newest release was published (a release is built a few days before it is published). */
+const BUILD_GRACE = 14 * 86400;
+
+export function cachedRelease(): Release | null {
+	try {
+		const r = JSON.parse(localStorage.getItem(KEY_RELEASE) ?? 'null') as Release | null;
+		return r?.ok ? r : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Asks GitHub for the newest gbe_fork release (the backend caches for an hour); the last good answer is kept for offline use. */
+export async function checkRelease(): Promise<Release> {
+	try {
+		const r = asJson<Release>(await backend.emu_latest_release());
+		if (r.ok) {
+			r.checked = Math.floor(Date.now() / 1000);
+			localStorage.setItem(KEY_RELEASE, JSON.stringify(r));
+			emit();
+		}
+		return r;
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+
+/** True when this gbe_fork install's DLL was built clearly before the newest release (false when either date is unknown). */
+export function isOlderBuild(inst: Install, rel: Release | null = cachedRelease()): boolean {
+	return inst.family === 'gbe' && !!inst.dll?.built && !!rel?.published && inst.dll.built < rel.published - BUILD_GRACE;
+}
+
+export const dateOf = (epoch: number) => new Date(epoch * 1000).toISOString().slice(0, 10);
+
 export const getRows = (): Row[] => Array.from(rows.values());
 export const getRow = (appid: number): Row | undefined => rows.get(appid);
 export const isScanning = () => scanning;

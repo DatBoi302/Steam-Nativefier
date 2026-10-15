@@ -6,7 +6,7 @@ import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { getSoundPlan, loadSound, openSoundsFolder, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
+import { getSoundPlan, loadSound, openSoundsFolder, playNativePlan, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -29,6 +29,12 @@ import {
 	getAchSoundFile,
 	getAchSoundMode,
 	getNotifScope,
+	getNativeAchSound,
+	setNativeAchSound,
+	getScope,
+	setScope,
+	type Scope,
+	type ScopeFeature,
 	setAchSoundChoice,
 	setAchSoundMode,
 	setNotifScope,
@@ -920,192 +926,46 @@ const ACH_COLUMNS: Array<{ data: AchievementColumn; label: string }> = [
 
 const COLUMN_OPTIONS = [2, 3, 4].map((n) => ({ data: n, label: `${n} Columns` }));
 
-const GeneralTab = () => {
-	const [openMethod, setOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('custom'));
-	const [nativeOpenMethod, setNativeOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('native'));
-	const [newsOpenMethod, setNewsOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('news'));
+const SCOPE_OPTIONS: Array<{ data: Scope; label: string }> = [
+	{ data: 'all', label: 'Steam & Non-Steam' },
+	{ data: 'steam', label: 'Steam Games Only' },
+	{ data: 'nonsteam', label: 'Non-Steam Only' },
+];
+
+/** Which kind of game page a feature runs on (Steam games / non-Steam games / both). Applies to the open page at once. */
+function ScopeSelect({ feature, disabled, onChange }: { feature: ScopeFeature; disabled?: boolean; onChange?: () => void }) {
+	const [scope, setScopeState] = useState<Scope>(getScope(feature));
+	return (
+		<div style={{ width: 200 }}>
+			<Select<Scope>
+				label={`${feature} applies to`}
+				options={SCOPE_OPTIONS}
+				value={scope}
+				disabled={disabled}
+				onChange={(v) => {
+					setScope(feature, v);
+					setScopeState(v);
+					onChange?.();
+					refreshCurrentPage();
+				}}
+			/>
+		</div>
+	);
+}
+
+const GamePageTab = () => {
 	const [hideNotice, setHideNotice] = useState(getHideNativeNotice());
-	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
 	const [hdrOn, setHdrOn] = useState(getHeaderBoostEnabled());
 	const [hdrK, setHdrK] = useState(getHeaderBoost());
 	const [logoScale, setLogoScaleState] = useState(getLogoScale());
-	const [cols, setCols] = useState(getLinkColumns());
 	const [aboutOpen, setAboutOpen] = useState(getAboutOpenDefault());
 	const [foldPersist, setFoldPersist] = useState(getCollapsePersist());
 	const [communityHub, setCommunityHub] = useState(getCommunityHubEnabled());
 	const [tidy, setTidy] = useState(getTidyButtons());
-	const [achievements, setAchievements] = useState(getAchievementsEnabled());
-	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
-	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
-	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
-	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
-	const [soundList, setSoundList] = useState<SoundFile[]>([]);
-	const [soundFile, setSoundFile] = useState(getAchSoundFile());
-	const [soundVol, setSoundVol] = useState(getAchSoundVolume());
-	const [notifScope, setNotifScopeState] = useState<NotifScope>(getNotifScope());
-	const [soundMsg, setSoundMsg] = useState('');
-	const scanSoundFolder = async () => {
-		resetSounds();
-		const r = await scanSounds();
-		setSoundList(r.files);
-		setSoundMsg(r.files.length ? `${r.files.length} sound${r.files.length === 1 ? '' : 's'} found` : 'No sounds in the folder yet');
-		return r.files;
-	};
-	useEffect(() => {
-		void scanSoundFolder();
-	}, []);
-	const applySoundFile = async (path: string) => {
-		setAchSoundFile(path);
-		if (!path.trim()) return setSoundMsg('');
-		setSoundMsg('Loading…');
-		const r = await loadSound(path.trim());
-		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
-	};
-	const playCurrent = () => playPlan(); // the sound only (Steam's own included); the toast has its own Test button
 	const [foldStyle, setFoldStyleState] = useState<FoldStyle>(getFoldStyle());
-	const [dimMissing, setDimMissingState] = useState(getDimMissing());
-	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
-	const [capturing, setCapturing] = useState(false);
-	const [saveMenu, setSaveMenu] = useState(getSaveMenuEnabled());
-	const [, tickInstall] = useState(0);
-	const [checking, setChecking] = useState(false);
-	const [achFolders, setAchFolders] = useState('');
-	const [achFoldersNote, setAchFoldersNote] = useState('');
-	useEffect(() => onInstallStatus(() => tickInstall((n) => n + 1)), []);
-	useEffect(() => {
-		backend
-			.get_achievement_config()
-			.then(asJson<{ folders?: string[] }>)
-			.then((c) => setAchFolders((c.folders ?? []).join('\n')))
-			.catch(() => undefined);
-	}, []);
-	const [confirmReset, setConfirmReset] = useState(false);
-	const [resetNote, setResetNote] = useState('');
-
 	return (
 		<div>
-			<SectionTitle hint="Right-click any button for a menu with every option (open in Steam, open in browser, copy link).">Clicking a Button</SectionTitle>
-			<SettingRow label="Steam Page Buttons" description="Left-click on the Store Page / DLC / Community Hub / Guides … row. Steam’s own pages normally belong inside Steam.">
-				<div style={{ width: 200 }}>
-					<Select
-						options={OPEN_METHODS}
-						value={nativeOpenMethod}
-						onChange={(v) => {
-							setPreferredOpenMethod(v, 'native');
-							setNativeOpenMethod(v);
-						}}
-					/>
-				</div>
-			</SettingRow>
-			<SettingRow label="Link Buttons" description="Left-click on your Links box (SteamDB, PCGamingWiki, Nexus, anything you added).">
-				<div style={{ width: 200 }}>
-					<Select
-						options={OPEN_METHODS}
-						value={openMethod}
-						onChange={(v) => {
-							setPreferredOpenMethod(v, 'custom');
-							setOpenMethod(v);
-						}}
-					/>
-				</div>
-			</SettingRow>
-			<SettingRow label="News Posts" description="Left-click on a post in News & Updates (and its “All news” link).">
-				<div style={{ width: 200 }}>
-					<Select
-						options={OPEN_METHODS}
-						value={newsOpenMethod}
-						onChange={(v) => {
-							setPreferredOpenMethod(v, 'news');
-							setNewsOpenMethod(v);
-						}}
-					/>
-				</div>
-			</SettingRow>
-
-			<SectionTitle>Library List</SectionTitle>
-			<SettingRow
-				label="Treat Missing Non-Steam Games as Uninstalled"
-				description={`Dims a non-Steam game whose exe is gone, leaves it out of the “Installed” filter, and shows “Not Installed” on its page. Checked shortly after Steam starts, when you open a game, and with Check Now.${
-					getInstallCheckTime()
-						? ` Last check: ${getMissingShortcuts().size} not installed${getOfflineDrives().length ? `; games on ${getOfflineDrives().join(', ')} skipped (drive not connected)` : ''}.`
-						: ''
-				}`}
-			>
-				<Btn
-					disabled={checking}
-					onClick={() => {
-						setChecking(true);
-						refreshInstallStatus().finally(() => setChecking(false));
-					}}
-				>
-					{checking ? (getScanProgress() ? `Checking… ${getScanProgress()?.done}/${getScanProgress()?.total}` : 'Checking…') : 'Check Now'}
-				</Btn>
-				<Switch
-					label="Treat missing non-Steam games as uninstalled"
-					checked={dimMissing}
-					onChange={(v) => {
-						setDimMissing(v);
-						setDimMissingState(v);
-						applyInstallDimming();
-						updatePageFlags();
-					}}
-				/>
-			</SettingRow>
-
-			<SettingRow
-				label="Open Save Location in the Game Menu"
-				description="Adds “Open save location” next to “Browse local files” in Steam’s game menu (right-click a game, or the gear on its page → Manage), for Steam and non-Steam games. Paths come from PCGamingWiki and only ones that exist on this PC are offered; for matched non-Steam games the achievement save folders are listed too."
-			>
-				<Switch
-					label="Open save location in the game menu"
-					checked={saveMenu}
-					onChange={(v) => {
-						setSaveMenuEnabled(v);
-						setSaveMenu(v);
-					}}
-				/>
-			</SettingRow>
-
-			<SettingRow
-				label="Remember Game Icons"
-				description={`Steam draws a non-Steam game’s list icon from its exe, so it turns into a grey square once the exe is gone. This keeps a copy of each icon while the game exists and keeps showing it afterwards. ${getCachedIconCount()} remembered so far (a game whose exe is already gone can’t be remembered). “Capture Now” scrolls the game list once so every game’s icon is saved.`}
-			>
-				<Btn
-					disabled={!keepIcons || capturing}
-					onClick={() => {
-						setCapturing(true);
-						captureIconsNow().finally(() => setCapturing(false));
-					}}
-				>
-					{capturing ? 'Scrolling…' : 'Capture Now'}
-				</Btn>
-				<Switch
-					label="Remember game icons"
-					checked={keepIcons}
-					onChange={(v) => {
-						setKeepIcons(v);
-						setKeepIconsState(v);
-						applyInstallDimming();
-					}}
-				/>
-			</SettingRow>
-
-			<SettingRow
-				label="Steam Tags & Features for Matched Games"
-				description="Gives a matched game its Steam match’s tags and features (Single-player, Co-op, Indie …) so Steam’s own filters and collections include it. Looked up a few at a time, remembered for 30 days."
-			>
-				<Switch
-					label="Steam Tags and Features for Matched Games"
-					checked={storeMeta}
-					onChange={(v) => {
-						setStoreMetaEnabled(v);
-						setStoreMeta(v);
-						void syncStoreMeta();
-					}}
-				/>
-			</SettingRow>
-
-			<SectionTitle>Game Page</SectionTitle>
+			<SectionTitle hint="How the page looks: header, artwork and the button row.">Layout</SectionTitle>
 			<SettingRow label="Hide Steam’s “Non-Steam Game” Notice" description="Replaces the box saying detailed information is unavailable with this plugin’s sections.">
 				<Switch
 					label="Hide Steam’s Non-Steam Notice"
@@ -1157,6 +1017,7 @@ const GeneralTab = () => {
 				/>
 			</SettingRow>
 			<SettingRow label="Tidy Page Buttons" description="Puts the button row on a game page in a fixed order (fold all, About, favourite, Manage) and moves the SteamGridDB (SG) and Collections+ (C+) buttons into the Manage menu, as entries that open the same thing. Off: the row stays as Steam and the other plugins make it.">
+				<ScopeSelect feature="tidy" disabled={!tidy} onChange={applyTidyButtons} />
 				<Switch
 					label="Tidy Page Buttons"
 					checked={tidy}
@@ -1166,6 +1027,10 @@ const GeneralTab = () => {
 						applyTidyButtons();
 					}}
 				/>
+			</SettingRow>
+			<SectionTitle hint="Folding, remembering and the panels under the play bar.">Widgets</SectionTitle>
+			<SettingRow label="Foldable Widgets" description="Click a widget’s title on a game page (or the button next to the heart) to fold it down to its header. Choose which pages get this: games from Steam’s store, non-Steam games, or both.">
+				<ScopeSelect feature="fold" />
 			</SettingRow>
 			<SettingRow label="Widget Fold Animation" description="How a widget folds on a game page. Slide: only the height moves (safest). Fade: the content fades as well, can flash black on some GPUs or page colours. Instant: no animation.">
 				<Segmented<FoldStyle>
@@ -1214,6 +1079,53 @@ const GeneralTab = () => {
 					}}
 				/>
 			</SettingRow>
+		</div>
+	);
+};
+
+const AchievementsTab = () => {
+	const [achievements, setAchievements] = useState(getAchievementsEnabled());
+	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
+	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
+	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
+	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
+	const [soundList, setSoundList] = useState<SoundFile[]>([]);
+	const [soundFile, setSoundFile] = useState(getAchSoundFile());
+	const [soundVol, setSoundVol] = useState(getAchSoundVolume());
+	const [notifScope, setNotifScopeState] = useState<NotifScope>(getNotifScope());
+	const [nativeSound, setNativeSound] = useState(getNativeAchSound());
+	const [nativeMsg, setNativeMsg] = useState('');
+	const [soundMsg, setSoundMsg] = useState('');
+	const scanSoundFolder = async () => {
+		resetSounds();
+		const r = await scanSounds();
+		setSoundList(r.files);
+		setSoundMsg(r.files.length ? `${r.files.length} sound${r.files.length === 1 ? '' : 's'} found` : 'No sounds in the folder yet');
+		return r.files;
+	};
+	useEffect(() => {
+		void scanSoundFolder();
+	}, []);
+	const applySoundFile = async (path: string) => {
+		setAchSoundFile(path);
+		if (!path.trim()) return setSoundMsg('');
+		setSoundMsg('Loading…');
+		const r = await loadSound(path.trim());
+		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
+	};
+	const playCurrent = () => playPlan(); // the sound only (Steam's own included); the toast has its own Test button
+	const [achFolders, setAchFolders] = useState('');
+	const [achFoldersNote, setAchFoldersNote] = useState('');
+	useEffect(() => {
+		backend
+			.get_achievement_config()
+			.then(asJson<{ folders?: string[] }>)
+			.then((c) => setAchFolders((c.folders ?? []).join('\n')))
+			.catch(() => undefined);
+	}, []);
+	return (
+		<div>
+			<SectionTitle hint="Unlocks are read from the save files of Steam emulators, so they appear for non-Steam games matched to a Steam game.">Achievements</SectionTitle>
 			<SettingRow label="Show Achievements" description="For non-Steam games matched to a Steam game: unlocked achievements read from the save files Steam emulators (Goldberg / GSE, CODEX / RUNE, OnlineFix, EMPRESS, …) already keep on this PC, with names, icons and rarity from Steam. Appears only when a save is found. Read-only.">
 				<Switch
 					label="Show Achievements"
@@ -1225,6 +1137,49 @@ const GeneralTab = () => {
 					}}
 				/>
 			</SettingRow>
+			<SettingRow label="Achievements Column" description="Where the Achievements section goes on a game’s page: the right column like Steam’s own, or the left. (Also in the gear on a game’s page.)">
+				<Segmented
+					label="Achievements column"
+					options={ACH_COLUMNS}
+					value={achColumn}
+					onChange={(v) => {
+						setAchievementColumn(v);
+						setAchColumn(v);
+						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Extra Achievement Folders" description="Other places to look for achievement saves, one folder per line — searched for every game, on top of the usual emulator locations and the folders Achievement Watcher watches. A single game’s save can be set from the gear on its page.">
+				<div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 6 }}>
+					<textarea
+						className="gpe-input"
+						spellCheck={false}
+						rows={3}
+						style={{ height: 'auto', padding: '6px 9px', resize: 'vertical' }}
+						placeholder={'D:/Games/Saves\nE:/Emulator/Achievements'}
+						value={achFolders}
+						onChange={(e) => {
+							setAchFolders(e.target.value);
+							setAchFoldersNote('');
+						}}
+					/>
+					<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+						<Btn
+							onClick={() =>
+								backend.set_achievement_folders(achFolders).then(() => {
+									clearAchievementCache();
+									refreshCurrentPage();
+									setAchFoldersNote('Saved.');
+								})
+							}
+						>
+							Save Folders
+						</Btn>
+						<span style={smallMuted}>{achFoldersNote}</span>
+					</div>
+				</div>
+			</SettingRow>
+			<SectionTitle hint="The Steam-style toast and its sound. Non-Steam games use the sound below; Steam draws the toast of games from its store, and its sound can be set separately.">Notifications</SectionTitle>
 			<SettingRow label="Achievement Notifications" description="A Steam-style “Achievement Unlocked” toast when a matched non-Steam game unlocks something while it’s running. Checked every few seconds, only while such a game is open.">
 				<Btn onClick={showTestAchievementToast} title="Shows a sample notification, with the sound chosen below">Test Toast</Btn>
 				<Switch
@@ -1249,7 +1204,7 @@ const GeneralTab = () => {
 				/>
 			</SettingRow>
 			{soundMode === 'list' ? (
-				<SettingRow label="Notification Sound" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
+				<SettingRow label="Notification Sound (Non-Steam Games)" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
 					<div style={{ width: 220 }}>
 						<Select<string>
 							label="Notification sound"
@@ -1298,6 +1253,30 @@ const GeneralTab = () => {
 					</Btn>
 				</SettingRow>
 			)}
+			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'Steam draws the achievement toast of a game from its store itself; this is the sound that plays with it. “Same as Non-Steam” follows the sound above.'}>
+				<div style={{ width: 220 }}>
+					<Select<string>
+						label="Notification sound for Steam games"
+						options={[
+							{ data: 'native', label: 'Steam (Default)' },
+							{ data: 'same', label: 'Same as Non-Steam Games' },
+							{ data: 'none', label: 'None' },
+							...BUILTIN_SOUNDS.map((b) => ({ data: `builtin:${b.id}`, label: `${b.label} (built-in)` })),
+							...soundList.map((f) => ({ data: f.name, label: f.name.replace(/\.[^.]+$/, '') })),
+							...(nativeSound !== 'native' && nativeSound !== 'same' && nativeSound !== 'none' && !nativeSound.startsWith('builtin:') && !soundList.some((f) => f.name === nativeSound) ? [{ data: nativeSound, label: nativeSound + ' (missing)' }] : []),
+						]}
+						value={nativeSound}
+						onChange={(v) => {
+							setNativeAchSound(v);
+							setNativeSound(v);
+							setNativeMsg('');
+						}}
+					/>
+				</div>
+				<Btn disabled={nativeSound === 'none'} onClick={() => void playNativePlan()}>
+					Play
+				</Btn>
+			</SettingRow>
 			<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}
@@ -1330,60 +1309,105 @@ const GeneralTab = () => {
 					/>
 				</div>
 			</SettingRow>
-			<SettingRow label="Achievements Column" description="Where the Achievements section goes on a game’s page: the right column like Steam’s own, or the left. (Also in the gear on a game’s page.)">
-				<Segmented
-					label="Achievements column"
-					options={ACH_COLUMNS}
-					value={achColumn}
+		</div>
+	);
+};
+
+const LibraryTab = () => {
+	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
+	const [dimMissing, setDimMissingState] = useState(getDimMissing());
+	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
+	const [capturing, setCapturing] = useState(false);
+	const [saveMenu, setSaveMenu] = useState(getSaveMenuEnabled());
+	const [, tickInstall] = useState(0);
+	const [checking, setChecking] = useState(false);
+	useEffect(() => onInstallStatus(() => tickInstall((n) => n + 1)), []);
+	const [confirmReset, setConfirmReset] = useState(false);
+	const [resetNote, setResetNote] = useState('');
+	return (
+		<div>
+			<SectionTitle>Library List</SectionTitle>
+			<SettingRow
+				label="Treat Missing Non-Steam Games as Uninstalled"
+				description={`Dims a non-Steam game whose exe is gone, leaves it out of the “Installed” filter, and shows “Not Installed” on its page. Checked shortly after Steam starts, when you open a game, and with Check Now.${
+					getInstallCheckTime()
+						? ` Last check: ${getMissingShortcuts().size} not installed${getOfflineDrives().length ? `; games on ${getOfflineDrives().join(', ')} skipped (drive not connected)` : ''}.`
+						: ''
+				}`}
+			>
+				<Btn
+					disabled={checking}
+					onClick={() => {
+						setChecking(true);
+						refreshInstallStatus().finally(() => setChecking(false));
+					}}
+				>
+					{checking ? (getScanProgress() ? `Checking… ${getScanProgress()?.done}/${getScanProgress()?.total}` : 'Checking…') : 'Check Now'}
+				</Btn>
+				<Switch
+					label="Treat missing non-Steam games as uninstalled"
+					checked={dimMissing}
 					onChange={(v) => {
-						setAchievementColumn(v);
-						setAchColumn(v);
-						refreshCurrentPage();
+						setDimMissing(v);
+						setDimMissingState(v);
+						applyInstallDimming();
+						updatePageFlags();
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Extra Achievement Folders" description="Other places to look for achievement saves, one folder per line — searched for every game, on top of the usual emulator locations and the folders Achievement Watcher watches. A single game’s save can be set from the gear on its page.">
-				<div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 6 }}>
-					<textarea
-						className="gpe-input"
-						spellCheck={false}
-						rows={3}
-						style={{ height: 'auto', padding: '6px 9px', resize: 'vertical' }}
-						placeholder={'D:/Games/Saves\nE:/Emulator/Achievements'}
-						value={achFolders}
-						onChange={(e) => {
-							setAchFolders(e.target.value);
-							setAchFoldersNote('');
-						}}
-					/>
-					<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-						<Btn
-							onClick={() =>
-								backend.set_achievement_folders(achFolders).then(() => {
-									clearAchievementCache();
-									refreshCurrentPage();
-									setAchFoldersNote('Saved.');
-								})
-							}
-						>
-							Save Folders
-						</Btn>
-						<span style={smallMuted}>{achFoldersNote}</span>
-					</div>
-				</div>
+
+			<SettingRow
+				label="Open Save Location in the Game Menu"
+				description="Adds “Open save location” next to “Browse local files” in Steam’s game menu (right-click a game, or the gear on its page → Manage), for Steam and non-Steam games. Paths come from PCGamingWiki and only ones that exist on this PC are offered; for matched non-Steam games the achievement save folders are listed too."
+			>
+				<ScopeSelect feature="savemenu" disabled={!saveMenu} />
+				<Switch
+					label="Open save location in the game menu"
+					checked={saveMenu}
+					onChange={(v) => {
+						setSaveMenuEnabled(v);
+						setSaveMenu(v);
+					}}
+				/>
 			</SettingRow>
-			<SettingRow label="Links Box Columns" description="How many columns the Links box in the right column uses.">
-				<div style={{ width: 160 }}>
-					<Select
-						options={COLUMN_OPTIONS}
-						value={cols}
-						onChange={(v) => {
-							setLinkColumns(v);
-							setCols(v);
-							refreshCurrentPage();
-						}}
-					/>
-				</div>
+
+			<SettingRow
+				label="Remember Game Icons"
+				description={`Steam draws a non-Steam game’s list icon from its exe, so it turns into a grey square once the exe is gone. This keeps a copy of each icon while the game exists and keeps showing it afterwards. ${getCachedIconCount()} remembered so far (a game whose exe is already gone can’t be remembered). “Capture Now” scrolls the game list once so every game’s icon is saved.`}
+			>
+				<Btn
+					disabled={!keepIcons || capturing}
+					onClick={() => {
+						setCapturing(true);
+						captureIconsNow().finally(() => setCapturing(false));
+					}}
+				>
+					{capturing ? 'Scrolling…' : 'Capture Now'}
+				</Btn>
+				<Switch
+					label="Remember game icons"
+					checked={keepIcons}
+					onChange={(v) => {
+						setKeepIcons(v);
+						setKeepIconsState(v);
+						applyInstallDimming();
+					}}
+				/>
+			</SettingRow>
+
+			<SettingRow
+				label="Steam Tags & Features for Matched Games"
+				description="Gives a matched game its Steam match’s tags and features (Single-player, Co-op, Indie …) so Steam’s own filters and collections include it. Looked up a few at a time, remembered for 30 days."
+			>
+				<Switch
+					label="Steam Tags and Features for Matched Games"
+					checked={storeMeta}
+					onChange={(v) => {
+						setStoreMetaEnabled(v);
+						setStoreMeta(v);
+						void syncStoreMeta();
+					}}
+				/>
 			</SettingRow>
 
 			<SectionTitle>Backup</SectionTitle>
@@ -1439,15 +1463,81 @@ const GeneralTab = () => {
 	);
 };
 
+const LinksExtras = () => {
+	const [openMethod, setOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('custom'));
+	const [nativeOpenMethod, setNativeOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('native'));
+	const [newsOpenMethod, setNewsOpenMethod] = useState<OpenMethod>(getPreferredOpenMethod('news'));
+	const [cols, setCols] = useState(getLinkColumns());
+	return (
+		<div>
+			<SectionTitle hint="How the Links box on a game page is laid out.">Links Box</SectionTitle>
+			<SettingRow label="Links Box Columns" description="How many columns the Links box in the right column uses.">
+				<div style={{ width: 160 }}>
+					<Select
+						options={COLUMN_OPTIONS}
+						value={cols}
+						onChange={(v) => {
+							setLinkColumns(v);
+							setCols(v);
+							refreshCurrentPage();
+						}}
+					/>
+				</div>
+			</SettingRow>
+
+			<SectionTitle hint="Right-click any button for a menu with every option (open in Steam, open in browser, copy link).">Clicking a Button</SectionTitle>
+			<SettingRow label="Steam Page Buttons" description="Left-click on the Store Page / DLC / Community Hub / Guides … row. Steam’s own pages normally belong inside Steam.">
+				<div style={{ width: 200 }}>
+					<Select
+						options={OPEN_METHODS}
+						value={nativeOpenMethod}
+						onChange={(v) => {
+							setPreferredOpenMethod(v, 'native');
+							setNativeOpenMethod(v);
+						}}
+					/>
+				</div>
+			</SettingRow>
+			<SettingRow label="Link Buttons" description="Left-click on your Links box (SteamDB, PCGamingWiki, Nexus, anything you added).">
+				<div style={{ width: 200 }}>
+					<Select
+						options={OPEN_METHODS}
+						value={openMethod}
+						onChange={(v) => {
+							setPreferredOpenMethod(v, 'custom');
+							setOpenMethod(v);
+						}}
+					/>
+				</div>
+			</SettingRow>
+			<SettingRow label="News Posts" description="Left-click on a post in News & Updates (and its “All news” link).">
+				<div style={{ width: 200 }}>
+					<Select
+						options={OPEN_METHODS}
+						value={newsOpenMethod}
+						onChange={(v) => {
+							setPreferredOpenMethod(v, 'news');
+							setNewsOpenMethod(v);
+						}}
+					/>
+				</div>
+			</SettingRow>
+
+		</div>
+	);
+};
+
 // -------------------------------------------------------------------------
 
-type TabId = 'games' | 'links' | 'news' | 'emulators' | 'general';
+type TabId = 'games' | 'page' | 'links' | 'news' | 'achievements' | 'emulators' | 'library';
 const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'games', title: 'Non-Steam Games' },
-	{ id: 'links', title: 'Link Buttons' },
+	{ id: 'page', title: 'Game Page' },
+	{ id: 'links', title: 'Links' },
 	{ id: 'news', title: 'News & Updates' },
+	{ id: 'achievements', title: 'Achievements' },
 	{ id: 'emulators', title: 'Emulators' },
-	{ id: 'general', title: 'General & Backup' },
+	{ id: 'library', title: 'Library & Backup' },
 ];
 
 export const SettingsContent = () => {
@@ -1460,10 +1550,17 @@ export const SettingsContent = () => {
 				<TabStrip<TabId> tabs={TABS} value={tab} onChange={setTab} />
 			</div>
 			{tab === 'games' && <GamesTab />}
-			{tab === 'links' && <LinkButtonsTab />}
+			{tab === 'page' && <GamePageTab />}
+			{tab === 'links' && (
+				<>
+					<LinksExtras />
+					<LinkButtonsTab />
+				</>
+			)}
 			{tab === 'news' && <NewsTab />}
-{tab === 'emulators' && <EmulatorsTab />}
-			{tab === 'general' && <GeneralTab />}
+			{tab === 'achievements' && <AchievementsTab />}
+			{tab === 'emulators' && <EmulatorsTab />}
+			{tab === 'library' && <LibraryTab />}
 		</div>
 	);
 };

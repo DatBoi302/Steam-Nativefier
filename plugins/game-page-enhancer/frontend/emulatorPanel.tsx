@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { InjectControls } from './achievementInject';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
@@ -157,6 +157,14 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Value label="Offline">{yesNo(v.offline)}</Value>
 				{inst.family === 'gbe' && <Value label="Popups">{yesNo(v.popups)}</Value>}
 				{inst.family === 'gbe' && <Value label="Saves">{v.saves ?? '—'}</Value>}
+				{inst.family === 'gbe' && !!inst.dll?.built && (
+					<Value label="Build">
+						<span title={isOlderBuild(inst) ? `The newest gbe_fork release (${cachedRelease()?.tag}) was published ${dateOf(cachedRelease()?.published ?? 0)}` : 'Date this emulator DLL was built'}>
+							{dateOf(inst.dll.built)}
+							{isOlderBuild(inst) ? ' · older than the newest release' : ''}
+						</span>
+					</Value>
+				)}
 			</div>
 			{inst.issues.length > 0 && (
 				<div className="gpe-emu-issues">

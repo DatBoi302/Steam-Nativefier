@@ -1220,6 +1220,20 @@ function emu_add_achievements(appid, settings_dir)
 	return json.encode({ ok = good and true or false, count = count, source = source, icons = icons, error = (not good) and tostring(err) or nil })
 end
 
+--- The newest gbe_fork release on GitHub (read-only: nothing is downloaded or installed), to tell the user which installs carry an older build.
+---@ffi
+---@return string json { ok: boolean, tag?: string, name?: string, published?: number, url?: string, error?: string }
+function emu_latest_release()
+	local ok, rel, err = pcall(emulators.latest_release)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(rel) })
+	end
+	if not rel then
+		return json.encode({ ok = false, error = err or "unknown error" })
+	end
+	return json.encode({ ok = true, tag = rel.tag, name = rel.name, published = rel.published, url = rel.url })
+end
+
 --- How many achievements Steam lists for a game (0: none, or they could not be fetched): decides whether the Achievements widget offers to add them.
 ---@ffi
 ---@param appid number the game's real Steam AppID

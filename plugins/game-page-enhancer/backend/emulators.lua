@@ -584,7 +584,8 @@ local function le(b, i, n)
 	return v
 end
 
-local function pe_bits(path)
+--- Bitness (64 / 32) and link time (epoch seconds) of a PE file, read from its header only.
+local function pe_info(path)
 	local f = io.open(path, "rb")
 	if not f then
 		return nil
@@ -596,18 +597,20 @@ local function pe_bits(path)
 	end
 	local off = le(head, 61, 4)
 	f:seek("set", off)
-	local pe = f:read(6)
+	local pe = f:read(12)
 	f:close()
-	if not pe or pe:sub(1, 4) ~= "PE\0\0" then
+	if not pe or #pe < 12 or pe:sub(1, 4) ~= "PE\0\0" then
 		return nil
 	end
 	local machine = le(pe, 5, 2)
-	if machine == 0x8664 then
-		return 64
-	elseif machine == 0x14c then
-		return 32
-	end
-	return nil
+	local bits = (machine == 0x8664 and 64) or (machine == 0x14c and 32) or nil
+	local built = le(pe, 9, 4)
+	return bits, (built > 0 and built or nil)
+end
+
+local function pe_bits(path)
+	local bits = pe_info(path)
+	return bits
 end
 
 -- --------------------------------------------------------------------------------------------------------------------------
@@ -626,7 +629,10 @@ local function summarize(game_dir, inst, opts)
 		loose = inst.loose,
 		values = vals,
 		has_achievements = inst.has_achievements,
-		dll = inst.dll and { path = inst.dll, bits = pe_bits(inst.dll) } or nil,
+		dll = inst.dll and (function()
+			local bits, built = pe_info(inst.dll)
+			return { path = inst.dll, bits = bits, built = built }
+		end)() or nil,
 		issues = {},
 	}
 	local function issue(sev, text)
@@ -1112,6 +1118,53 @@ function M.saves_roots(game_dir, appdata)
 		end
 	end
 	return out
+end
+
+--- The newest published gbe_fork release (read-only: tag, name, date, page address; nothing is downloaded). GitHub's API wants a User-Agent.
+local release_cache, release_at = nil, 0
+function M.latest_release()
+	local now = os.time()
+	if release_cache and now - release_at < 3600 then
+		return release_cache
+	end
+	local ok_http, http = pcall(require, "http")
+	if not ok_http or not http then
+		return nil, "No network access."
+	end
+	local ok, res = pcall(http.request, "https://api.github.com/repos/Detanup01/gbe_fork/releases/latest", {
+		method = "GET",
+		timeout = 10,
+		headers = { ["User-Agent"] = "GamePageEnhancer", ["Accept"] = "application/vnd.github+json" },
+	})
+	if not ok or not res or res.status ~= 200 then
+		return nil, "GitHub did not answer (" .. tostring(ok and res and res.status or "no connection") .. ")."
+	end
+	local okj, data = pcall(json.decode, res.body)
+	if not okj or type(data) ~= "table" or type(data.tag_name) ~= "string" then
+		return nil, "Unexpected answer from GitHub."
+	end
+	local y, mo, d, h, mi, s = tostring(data.published_at or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)Z$")
+	local published
+	if y then
+		-- days from civil (UTC), so no os.time/timezone surprises
+		local yy, mm = tonumber(y), tonumber(mo)
+		if mm <= 2 then
+			yy = yy - 1
+		end
+		local era = math.floor(yy / 400)
+		local yoe = yy - era * 400
+		local doy = math.floor((153 * (mm + (mm > 2 and -3 or 9)) + 2) / 5) + tonumber(d) - 1
+		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+		published = (era * 146097 + doe - 719468) * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s)
+	end
+	release_cache = {
+		tag = data.tag_name,
+		name = type(data.name) == "string" and data.name or data.tag_name,
+		published = published,
+		url = type(data.html_url) == "string" and data.html_url or "https://github.com/Detanup01/gbe_fork/releases",
+	}
+	release_at = now
+	return release_cache
 end
 
 M.pe_bits = pe_bits

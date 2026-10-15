@@ -2,7 +2,8 @@ import { Millennium } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
-import { getCollapsedSections, getFoldStyle, pagePersists, setCollapsedSections } from './prefs';
+import { isShortcutApp } from './matchStore';
+import { getCollapsedSections, getFoldStyle, inScope, pagePersists, setCollapsedSections } from './prefs';
 
 /**
  * Collapsible widgets: every titled section on a game page (native ones and ours) folds down to its header.
@@ -350,6 +351,7 @@ export function startWidgetCollapse() {
 		}
 	});
 	onAppPage((appid) => {
+		if (!inScope('fold', isShortcutApp(appid))) return; // Settings -> Game Page: Foldable Widgets On = Steam games / Non-Steam games / Both
 		const doc = getLibraryDocument();
 		ensureStyle(doc);
 		loadState(appid);

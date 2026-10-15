@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
-import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNotifScope } from './prefs';
+import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
@@ -114,6 +114,24 @@ export async function playSteamDefault() {
 	}
 }
 
+/** Steam asks for a toast's sound twice (when it queues it and when the toast window shows it): the same file within 1.5 s is played once. */
+let lastOnce = { path: '', at: 0 };
+function playOnce(path: string) {
+	const now = Date.now();
+	if (lastOnce.path === path && now - lastOnce.at < 1500) return;
+	lastOnce = { path, at: now };
+	void playFile(path);
+}
+
+/** Plays the sound set for Steam games' own achievement toasts (the Play button of that setting). */
+export async function playNativePlan() {
+	const c = getNativeAchSound();
+	if (c === 'native') return playSteamDefault();
+	if (c === 'none') return;
+	if (c === 'same') return playPlan();
+	await playFile(c);
+}
+
 /** Plays whatever the plan is, the chosen file or Steam's own sound -- never a toast. */
 export async function playPlan() {
 	const plan = getSoundPlan();
@@ -139,12 +157,22 @@ export function patchSteamNotificationSounds(): () => void {
 		// the toast window's PlayNotificationSound with the notification TYPE's config (always sound 6). Honour the
 		// toast's `sound: 0` in both, or Steam's chime plays on top of our file.
 		if (t?.millennium) return t.data?.sound === 0 ? null : id;
+		// Steam's own achievement toasts (nav sound ToastAchievement = 5): their own sound setting, separate from the other notifications
+		if (id === 5) {
+			const c = getNativeAchSound();
+			if (c === 'native') return id;
+			if (c === 'none') return null;
+			const plan = c === 'same' ? getSoundPlan() : { steam: false, path: c };
+			if (plan.steam) return id;
+			if (plan.path) playOnce(plan.path);
+			return null;
+		}
 		const scope = getNotifScope();
 		if (scope === 'steam') return id;
 		if (scope === 'same') {
 			const plan = getSoundPlan();
 			if (plan.steam) return id;
-			if (plan.path) void playFile(plan.path);
+			if (plan.path) playOnce(plan.path);
 		}
 		return null;
 	};
