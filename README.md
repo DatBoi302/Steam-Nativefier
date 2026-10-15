@@ -13,15 +13,15 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 **Every game page**
 - Links box (SteamDB, PCGamingWiki, Nexus Mods, CS.RIN.RU, ... plus user links), clickable hyperlinks in Notes previews.
 - Foldable widgets (morphing chevron, animated both ways, remembered per game), a fold-all button, and a tidy button row (fold all, About, favourite, Manage; the SteamGridDB and Collections+ buttons move into the Manage menu).
-- Page Settings (gear on the Links widget, or Manage > Page Settings...): game match, links, widget memory, artwork and more for this game; Achievements stat in the play bar for non-Steam games; the About panel remembers its state per game; posts open and close with an animation.
-- Page settings: an animated hamburger button at the end of the tab row opens the page settings (links, game match, widgets, artwork, emulator); the Emulator widget unfolds with it.
+- Page Settings (the hamburger button at the end of the tab row, or Manage > Page Settings...): game match, the Links buttons, links on this game, widget memory, artwork and more for this game; Achievements stat in the play bar for non-Steam games; the About panel remembers its state per game; posts open and close with an animation.
+- The Emulator widget unfolds together with the page settings (or stays out all the time with "Display Emulator Widget"); its "All settings" editor lists every setting of the emulator, including the ones its files do not hold yet.
 - Add achievements: for emulated games with no achievement list, writes the emulator's achievements.json (and pictures) from Steam's list; undoable.
 - Emulators (Settings -> Emulators and an Emulator widget on the game page): finds the emulator files of every non-Steam game (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix, CreamAPI), one profile (name, SteamID, language, overlay, offline, popups, save folder) with a preview of every changed line, per-file backups and Undo, an editor for every setting, tidy, avatar, library overview with Fix All.
 - Game Artwork in the gear panel: Steam's official capsule / wide capsule / hero / logo / icon for a matched non-Steam game (never replaces custom art without a second click), icon lock + forget saved icon; native games can restore their official art.
 - "Open save location" in Steam's game menu (right-click / gear -> Manage).
 - Tooltips, cursor menus, settings controls in Steam's own look.
 
-Settings live in Millennium's plugin page (4 tabs: Non-Steam Games, Link Buttons, News & Updates, General & Backup) and the gear on each game page.
+Settings live in Millennium's plugin page (5 tabs: Non-Steam Games, Link Buttons, News & Updates, Emulators, General & Backup) and the gear on each game page.
 
 ## Layout
 
@@ -35,12 +35,16 @@ Docs/
   Handoff.md                       start here
   Millennium-Plugin-Dev-Notes.md   long-form record of confirmed facts and failed attempts (historical; the skill holds the distilled playbook)
   Achievements-Roadmap.md          notification system, ideas, injection options + licences
-  SteamPlugin.txt                  the user's CURRENT feedback list (re-read every round)
+  ToDo.md                          the user's CURRENT plan + feedback (phases 1-4; re-read every round); ToDo-Review.md = their Phase 1 review
+  SteamPlugin.txt                  older feedback list
+  Phase2-Emulator-Plan.md          the emulator module plan
+  tools/emulator-catalog/          regenerates frontend/emulatorCatalog.ts from the real emulator files
+  snippets/                        the user's CodePen references (hamburger / chevron animations; neon.js parked)
   dom-dumps/                       dated snapshots of native / non-Steam library page DOM (2026-10)
   archive/                         finished feedback rounds (Todo*.md), old plans, old README, their screenshots
 ```
 
-Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` + `activityFeed.tsx` (Activity-style cards, popover, load more) / `widgetCollapse.ts` (fold widgets) / `chevronMorph.ts` (the two-bar morphing chevron) / `pageButtons.ts` (button row order, SG / C+ tucked into Manage) / `artwork.ts` + `artworkPanel.tsx` + `artPeek.ts` (default artwork + hover preview) / `playbarAchievements.ts` / `nativeAbout.ts` / `postTransition.ts` / `pageSettingsStore.ts` / `scrollMemory.ts` (page position on return) / `builtinSounds.ts` / `communityHub.tsx` (native Community Content) / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `artwork.lua` + `base64.lua` (artwork downloads, custom-art detection), `main.lua` (Notes chunk patch).
+Module map: `index.tsx` boot -> `pageWatcher.ts` (router) / `pageFlags.ts` (html attributes) / `libraryLinks.tsx` (non-Steam page) / `linkButtons.tsx`+`linksSection.tsx` (Links box) / `achievements*.tsx` + `achievementNotify.tsx` + `notifySound.ts` / `libraryList.ts` (left list: dimming, remembered icons) / `saveLocation.ts` / `storeMeta.ts` / `newsPanel.tsx` + `activityFeed.tsx` (Activity-style cards, popover, load more) / `widgetCollapse.ts` (fold widgets) / `chevronMorph.ts` (the two-bar morphing chevron) / `pageButtons.ts` (button row order, SG / C+ tucked into Manage) / `artwork.ts` + `artworkPanel.tsx` + `artPeek.ts` (default artwork + hover preview) / `playbarAchievements.ts` / `nativeAbout.ts` / `postTransition.ts` / `pageSettingsStore.ts` + `pageBurger.ts` (page-settings open state and the hamburger button) / `emulators.ts` + `emulatorMeta.ts` + `emulatorCatalog.ts` + `emulatorPanel.tsx` + `emulatorEditor.tsx` + `emulatorOverlay.tsx` (pop-out) + `emulatorsTab.tsx` + `emulatorMount.tsx` (Emulators module) / `achievementInject.tsx` (Add achievements) / `scrollMemory.ts` (page position on return) / `builtinSounds.ts` / `communityHub.tsx` (native Community Content) / `settings.tsx` / `ui.tsx` / `openLink.tsx` (every "open a URL" decision) / `nativeClasses.ts` (Steam CSS-module class lookup). Backend: `achievements.lua`, `savedata.lua` (PCGamingWiki), `news.lua`, `appid_guess.lua`, `nexus.lua`, `store.lua` (JSON store), `vdf.lua`, `json.lua`, `artwork.lua` + `base64.lua` (artwork downloads, custom-art detection), `emulators.lua` (emulator detection, INI editor, backups / Undo, doctor, avatar, saves roots), `main.lua` (Notes chunk patch).
 
 ## Build / run
 
@@ -58,6 +62,6 @@ Steam must run with Millennium's `-dev` flag (CDP on `127.0.0.1:8080`) for live 
 | Version | When | What |
 |---|---|---|
 | 0.1.0 | 2026-10-08 | ship pass: links row, About, News, achievements, type-ahead search |
-| 0.2.0 | 2026-10-09..10 | rounds 2-10: native-fidelity achievements page, library list dimming + icons, native tooltips / cursor menus, toasts + sounds, store tags, save-location menu, news NEW chip |
+| 0.2.0 | 2026-10-09..15 | rounds 2-17 (Phase 1 polish, Phase 2 Emulators module, hamburger page settings, Add achievements); rounds 2-10: native-fidelity achievements page, library list dimming + icons, native tooltips / cursor menus, toasts + sounds, store tags, save-location menu, news NEW chip |
 
 The earlier separate `dev.hudock.notesenhancer` plugin was merged in on 2026-09-24 and its source deleted on 2026-10-11 (recoverable from git history). Do not re-enable it in Steam.

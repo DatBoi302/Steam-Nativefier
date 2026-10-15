@@ -10,3 +10,7 @@
 - steam://url routes = Steam's own (GameHub, GameHubDiscussions, GameHubGuides...); CommunityFilePage is a screenshot page.
 - Steam game menus are in-window (.LibraryContextMenu); library pages have two play bars (sticky copy first) and plugins shift the gear: read coordinates right before a trusted click.
 2026-10-11: new session? read Docs/Handoff.md; ~/.claude/skills/skill-creator is a symlink to ~/.agents/skills, so sync the millennium-plugin-dev copy in BOTH before packaging (quick_validate reads the .agents copy).
+2026-10-15: after `bun run build` page features only re-run on the NEXT route change: push another game and back before judging a build.
+2026-10-15: cdp.py prints <=8000 chars of a result; stash big results on window and read slices. screencast.py runs its action in the Steam PAGE target (use `document`).
+2026-10-15: MetaMCP servers died with "Connection closed" because user env NO_PROXY has `fd00::/8` (httpx 0.28 InvalidURL); fix = per-server env NO_PROXY=localhost,127.0.0.1 + the Bridge venv exe (docs: Config/Agent-Docs/Docs/MetaMCP-Claude-Code-Connection-Fix.md).
+2026-10-15: emulator tests only on COPIES; artwork/icon tests only on a throwaway shortcut; a file the plugin created has no .gpe-bak (Undo removes it, manifest created=true).
