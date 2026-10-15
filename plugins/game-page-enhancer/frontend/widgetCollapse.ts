@@ -30,7 +30,7 @@ const ALL_FOLDED = 'data-gpe-all-folded';
 
 const DURATION = 440;
 /** Taller than this (px) and a section is not animated, see setFolded. */
-const TALL_BODY = 2200;
+const TALL_BODY = 4000;
 const EASE = 'cubic-bezier(.45,.05,.2,1)';
 
 const CSS = `${CHEVRON_CSS}
@@ -130,31 +130,6 @@ const reduceMotion = (doc: Document) => !!doc.defaultView?.matchMedia?.('(prefer
 
 const running = new WeakMap<Element, Animation>();
 
-/** The page's scrolling container around an element. */
-function scrollerOf(el: Element): HTMLElement | null {
-	const view = el.ownerDocument.defaultView;
-	let e: Element | null = el.parentElement;
-	while (e && view) {
-		if (/(auto|scroll)/.test(view.getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 5) return e as HTMLElement;
-		e = e.parentElement;
-	}
-	return null;
-}
-
-
-/** Makes the compositor redraw the page after a very tall section jumped open or shut: a one-frame layer hint on the scroller, repeated a moment later. */
-function nudgePaint(sec: Element) {
-	const scroller = scrollerOf(sec);
-	if (!scroller) return;
-	const poke = () => {
-		scroller.style.willChange = 'transform';
-		scroller.ownerDocument.defaultView?.requestAnimationFrame(() => scroller.ownerDocument.defaultView?.requestAnimationFrame(() => (scroller.style.willChange = '')));
-	};
-	poke();
-	setTimeout(poke, 450);
-	setTimeout(poke, 1500);
-}
-
 /** Folds or unfolds one section. `animate` false = jump (page load / persisted state). */
 function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const { sec, body } = p;
@@ -176,12 +151,8 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const fx = getFoldStyle();
 	// A very tall body (the native Community Content widget) is never animated: stretching a layer that tall is what painted black / left
 	// holes in the page, and the capped-height workaround still had to snap to the real size at the end. It jumps, like before the animation existed,
-	// and the compositor is nudged afterwards so no stale tiles stay behind.
-	if (!animate || fx === 'instant' || reduceMotion(doc) || !full || full > TALL_BODY) {
-		jump();
-		if (full > TALL_BODY) nudgePaint(sec);
-		return;
-	}
+	// (no layer hints either: promoting anything over Steam's backdrop blur is what painted black in the first place).
+	if (!animate || fx === 'instant' || reduceMotion(doc) || !full || full > TALL_BODY) return jump();
 	sec.setAttribute(MOVING, '1');
 	const style = doc.defaultView!.getComputedStyle(body);
 	const edge = { paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginTop: style.marginTop, marginBottom: style.marginBottom };
