@@ -20,45 +20,62 @@ import { getCollapsedSections, getFoldStyle, pagePersists, setCollapsedSections 
 const COLL = 'data-gpe-coll'; // decorated section
 const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
+const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '7';
+const STYLE_VERSION = '8';
 const SECTION = '.AppDetailsSection';
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
 const ALL_FOLDED = 'data-gpe-all-folded';
 
 const DURATION = 440;
+/** Taller than this (px) and a section is not animated, see setFolded. */
+const TALL_BODY = 2200;
 const EASE = 'cubic-bezier(.45,.05,.2,1)';
 
 const CSS = `${CHEVRON_CSS}
 [${COLL}] > h2 { cursor: pointer; user-select: none; -webkit-user-select: none; position: relative; }
 [${COLL}] > h2 .gpe-chev { display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; margin-inline-start: 8px; vertical-align: 0; position: relative; top: -1px;
 	opacity: 0; transform: translateX(-4px); transition: opacity .2s ease, transform .4s cubic-bezier(.3,.9,.3,1); color: inherit; flex: none; pointer-events: auto; }
-[${COLL}] > h2 .gpe-chev .gpe-cv { width: 12px; height: 12px; --l: 3.7px; --t: 1.5px; --vy: 1.2px; }
+[${COLL}] > h2 .gpe-chev .gpe-cv { width: 12px; height: 12px; --l: 3.7px; --t: 1.5px; --a: -42deg; --vy: -1.2px; }
 [${COLL}] > h2:hover .gpe-chev, [${COLL}] > h2:focus-within .gpe-chev, [${COLL}][${MOVING}] > h2 .gpe-chev { opacity: .8; transform: none; }
 [${COLL}] > h2 .gpe-chev:hover { opacity: 1; }
-[${FOLDED}] > h2 .gpe-chev .gpe-cv { --a: -42deg; --vy: -1.2px; }
+/* the chevron points where the section will go: up while it is open (it closes upward), down while it is closed (it opens downward); it flips at the click, not when the motion ends */
+[${COLL}][${TARGET}] > h2 .gpe-chev .gpe-cv { --a: 42deg; --vy: 1.2px; }
+[${COLL}][${MOVING}] > h2 .gpe-chev { color: var(--gpe-accent, inherit); animation: gpeChevPop .7s cubic-bezier(.3,.9,.3,1) both; }
+@keyframes gpeChevPop { 0% { transform: scale(1); } 30% { transform: scale(1.45); } 100% { transform: scale(1); } }
 [${COLL}] > h2 .gpe-chev:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 3px; }
 [${FOLDED}] > .AppDetailsSectionContainer { display: none !important; }
 [${COLL}] > h2 .LabelText { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 .LabelText { opacity: .68; letter-spacing: .04em; }
 [${FOLDED}] > h2:hover .LabelText { opacity: 1; }
+/* title line: a small accent nub grows on hover; the full line draws under the title once the section has fully closed, and is gone the moment it opens again */
+[${COLL}] > h2::before { content: ''; position: absolute; left: 0; bottom: 0; width: 0; height: 2px; border-radius: 1px; pointer-events: none; opacity: 0; background: var(--gpe-accent, currentColor);
+	transition: width .32s cubic-bezier(.3,.9,.3,1), opacity .2s ease; }
+[${COLL}]:not([${FOLDED}]) > h2:hover::before { width: 16px; opacity: .9; }
 [${COLL}] > h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left center;
-	background: linear-gradient(90deg, var(--gpe-accent, currentColor), transparent 80%); transition: transform .5s cubic-bezier(.3,.8,.3,1), opacity .3s ease; }
-[${COLL}] > h2:hover::after { opacity: .75; transform: scaleX(1); }
-[${COLL}][${MOVING}] > h2::after { animation: gpeSweep .8s cubic-bezier(.3,.7,.2,1) both; }
-@keyframes gpeSweep { 0% { transform: scaleX(0); opacity: .95; } 55% { transform: scaleX(1); opacity: .95; } 100% { transform: scaleX(1); opacity: 0; } }
+	background: linear-gradient(90deg, var(--gpe-accent, currentColor), transparent 85%); transition: transform .26s cubic-bezier(.5,0,.8,.4), opacity .2s ease; }
+[${FOLDED}] > h2::after { opacity: .8; transform: scaleX(1); transition: transform .55s cubic-bezier(.3,.8,.3,1), opacity .3s ease; }
+[${FOLDED}] > h2:hover::after { opacity: 1; }
 @property --gpe-g { syntax: '<length>'; inherits: false; initial-value: 0px; }
 [${FOLDED}] { margin-bottom: var(--gpe-gap, 10px) !important; }
 [${COLL}][${MOVING}] { margin-bottom: var(--gpe-g) !important; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: rgba(255,255,255,.55); transition: color .15s ease, transform .2s ease; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 14px; height: 7px; --l: 4.4px; --t: 1.7px; --vy: 1.5px; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b { --a: -42deg; --vy: -1.5px; }
-[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.a { --a: -42deg; --vy: -1.5px; }
-[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.b { --a: 42deg; --vy: 1.5px; }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: rgba(255,255,255,.55); transition: color .15s ease, transform .2s ease; }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 20px; height: 9px; --l: 6.2px; --t: 2.1px; --vy: 2px; }
+/* open: the two chevrons point at each other (everything folds in); all folded: they point apart (everything opens out) */
+[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b { --a: -42deg; --vy: -2px; }
+[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.a { --a: -42deg; --vy: -2px; }
+[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.b { --a: 42deg; --vy: 2px; }
 [${COLLAPSE_ALL_MARKER}]:hover .gpe-fa, [${COLLAPSE_ALL_MARKER}]:focus-visible .gpe-fa { color: var(--gpe-accent, #fff); }
+/* hover: the chevrons squeeze together and spring apart, over and over (open) / drift apart and settle back (all folded) */
+[${COLLAPSE_ALL_MARKER}]:hover .gpe-fa .gpe-cv.a { animation: gpeFaA 1.1s cubic-bezier(.45,0,.3,1) infinite; }
+[${COLLAPSE_ALL_MARKER}]:hover .gpe-fa .gpe-cv.b { animation: gpeFaB 1.1s cubic-bezier(.45,0,.3,1) infinite; }
+[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}]:hover .gpe-fa .gpe-cv.a { animation-name: gpeFaB; }
+[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}]:hover .gpe-fa .gpe-cv.b { animation-name: gpeFaA; }
+@keyframes gpeFaA { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(3.4px) scaleX(.82); } 70% { transform: translateY(-.6px) scaleX(1.06); } }
+@keyframes gpeFaB { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(-3.4px) scaleX(.82); } 70% { transform: translateY(.6px) scaleX(1.06); } }
 [${COLLAPSE_ALL_MARKER}]:active .gpe-fa { transform: scale(.86); }
-@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 .LabelText { transition: none; } [${COLL}][${MOVING}] > h2::after { animation: none; } [${COLL}] > h2::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 .LabelText { transition: none; animation: none !important; } [${COLL}] > h2::after, [${COLL}] > h2::before { transition: none; } [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { animation: none !important; } }
 `;
 
 function ensureStyle(doc: Document) {
@@ -124,9 +141,26 @@ function scrollerOf(el: Element): HTMLElement | null {
 	return null;
 }
 
+
+/** Makes the compositor redraw the page after a very tall section jumped open or shut: a one-frame layer hint on the scroller, repeated a moment later. */
+function nudgePaint(sec: Element) {
+	const scroller = scrollerOf(sec);
+	if (!scroller) return;
+	const poke = () => {
+		scroller.style.willChange = 'transform';
+		scroller.ownerDocument.defaultView?.requestAnimationFrame(() => scroller.ownerDocument.defaultView?.requestAnimationFrame(() => (scroller.style.willChange = '')));
+	};
+	poke();
+	setTimeout(poke, 450);
+	setTimeout(poke, 1500);
+}
+
 /** Folds or unfolds one section. `animate` false = jump (page load / persisted state). */
 function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const { sec, body } = p;
+	// the chevron (and anything else that shows where the section is heading) follows the click at once, in both directions
+	if (folded) sec.setAttribute(TARGET, '1');
+	else sec.removeAttribute(TARGET);
 	if (sec.hasAttribute(FOLDED) === folded && !running.has(body)) return;
 	running.get(body)?.cancel();
 	running.delete(body);
@@ -140,25 +174,21 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	if (!folded) sec.removeAttribute(FOLDED);
 	const full = body.offsetHeight;
 	const fx = getFoldStyle();
-	if (!animate || fx === 'instant' || reduceMotion(doc) || !full) return jump();
+	// A very tall body (the native Community Content widget) is never animated: stretching a layer that tall is what painted black / left
+	// holes in the page, and the capped-height workaround still had to snap to the real size at the end. It jumps, like before the animation existed,
+	// and the compositor is nudged afterwards so no stale tiles stay behind.
+	if (!animate || fx === 'instant' || reduceMotion(doc) || !full || full > TALL_BODY) {
+		jump();
+		if (full > TALL_BODY) nudgePaint(sec);
+		return;
+	}
 	sec.setAttribute(MOVING, '1');
 	const style = doc.defaultView!.getComputedStyle(body);
 	const edge = { paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginTop: style.marginTop, marginBottom: style.marginBottom };
 	// Height and spacing only by default: opacity / transform / will-change turn the body into its own GPU layer, and a layer under Steam's
 	// backdrop blur (or a 10 000 px tall Community Content body) can paint black. The fade is opt-in (settings: Widget Fold Animation).
 	const fade = fx === 'fade' && full < 1500;
-	// A very tall body (Community Content loads more as it is shown and reaches 13 000 - 33 000 px) is the black-flash case: every frame of a
-	// height animation re-lays-out and re-rasters a layer far taller than the GPU can keep as tiles, and stale / black tiles show. Only the
-	// first screenful is ever visible, so the animation runs between 0 and a capped height and the body snaps to its real size afterwards.
-	const view = doc.defaultView!;
-	const cap = Math.round(Math.min(1400, view.innerHeight * 1.3));
-	const shown = full > cap * 1.5 ? cap : full;
-	if (shown !== full && folded) {
-		// folding from deep inside a tall widget: bring its header into view first, or the page would jump under the user
-		const scroller = scrollerOf(sec);
-		if (scroller && p.head.getBoundingClientRect().top < scroller.getBoundingClientRect().top) scroller.scrollTop += p.head.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-	}
-	const open: Keyframe = { height: `${shown}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
+	const open: Keyframe = { height: `${full}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
 	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
 	const prevOverflow = body.style.overflow;
 	const prevBox = body.style.boxSizing;

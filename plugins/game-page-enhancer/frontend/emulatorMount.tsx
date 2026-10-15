@@ -3,6 +3,7 @@ import { applyChanges, differences, planFor, scanGame } from './emulators';
 import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { setPageSettingsOpen } from './pageSettingsStore';
 import { getEmuAuto } from './prefs';
 
 /**
@@ -28,10 +29,13 @@ async function autoApply(appid: number) {
 	if (res.failed.length || after?.installs.some((i) => differences(i).length)) autoDone.set(appid, Date.now() + 60 * 60_000);
 }
 
-/** Scrolls the page to the Emulator widget (Manage menu entry). */
+/** "Emulator Settings…" in the Manage menu: opens the page settings (the Emulator widget unfolds with them) and scrolls to the widget. */
 export function showEmulatorSection() {
-	const el = getLibraryDocument().querySelector(`[${EMU_MARKER}]`) as HTMLElement | null;
-	el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	setPageSettingsOpen(true);
+	setTimeout(() => {
+		const el = getLibraryDocument().querySelector(`[${EMU_MARKER}]`) as HTMLElement | null;
+		el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}, 320);
 }
 
 export function startEmulatorSection() {

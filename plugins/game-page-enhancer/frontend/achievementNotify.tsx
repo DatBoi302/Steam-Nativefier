@@ -102,9 +102,17 @@ async function prefetchIcons(shortcut: number, resolved: number) {
 
 const running = new Map<number, { stopped: boolean }>();
 
+/** Unlock times in a save are seconds since 1970 (some emulators write milliseconds). */
+const unlockSeconds = (t?: number) => (t ? (t > 1e12 ? Math.floor(t / 1000) : t) : 0);
+
 async function watch(shortcut: number, resolved: number, token: { stopped: boolean }) {
 	const id3 = (await resolveSteamId3()) ?? '';
+	const startedAt = Math.floor(Date.now() / 1000);
 	let known: Set<string> | null = null; // lower-cased ids already unlocked (baseline = the state when the game started)
+	let noSaveAtStart = false;
+	// An unlock dated BEFORE this session is not news, whatever shows it now: a save that first appears (or is rewritten, or is read half-written)
+	// while the game runs can list everything earned in earlier sessions at once, and that must not play the sound or raise toasts.
+	const isOld = (t?: number) => !!t && unlockSeconds(t) < startedAt - 90;
 	while (!token.stopped) {
 		let delay = POLL_MS;
 		try {
@@ -116,15 +124,28 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 					known = new Set(ids.map((i) => i.id.toLowerCase()));
 					void prefetchIcons(shortcut, resolved);
 				} else {
-					const fresh = ids.filter((i) => !known!.has(i.id.toLowerCase()));
+					let fresh = ids.filter((i) => !known!.has(i.id.toLowerCase()));
+					const stale = fresh.filter((i) => isOld(i.time));
+					// the save only appeared while the game ran and holds several entries without dates: they are the old ones, not a burst of new unlocks
+					const burst = noSaveAtStart && fresh.length > 1 && fresh.every((i) => !i.time);
+					if (stale.length || burst) {
+						console.log('[GamePageEnhancer] achievement watch: ' + (burst ? fresh.length + ' undated entries appeared at once' : stale.length + ' entries older than this session') + ' taken as already unlocked (no sound, no toast)');
+						fresh.forEach((i) => (burst || isOld(i.time)) && known!.add(i.id.toLowerCase()));
+						fresh = burst ? [] : fresh.filter((i) => !isOld(i.time));
+					}
+					noSaveAtStart = false;
 					if (fresh.length) {
 						fresh.forEach((i) => known!.add(i.id.toLowerCase()));
+						console.log('[GamePageEnhancer] achievement watch: announcing ' + fresh.map((i) => i.id).join(', '));
 						await announce(shortcut, resolved, fresh);
 					}
 				}
 			} else if (d.ok) {
-				if (known === null) void prefetchIcons(shortcut, resolved);
-				known ??= new Set(); // no save yet: the first unlock creates it, and then everything in it is new
+				if (known === null) {
+					void prefetchIcons(shortcut, resolved);
+					noSaveAtStart = true;
+				}
+				known ??= new Set(); // no save yet: the first unlock creates it (the entries that show up with it are checked against the session start above)
 				delay = SEARCH_MS;
 			}
 		} catch (e) {

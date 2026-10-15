@@ -938,7 +938,7 @@ function M.restore(path)
 					pcall(os.remove, images .. "/" .. n)
 				end
 			end
-			pcall(os.remove, images) -- only succeeds when it is empty
+			pcall(os.execute, 'rmdir "' .. images:gsub("/", "\\") .. '" 2>nul') -- rmdir only removes an empty folder
 		end
 		manifest:delete(norm(path))
 		return { ok = good and true or false, removed = true }

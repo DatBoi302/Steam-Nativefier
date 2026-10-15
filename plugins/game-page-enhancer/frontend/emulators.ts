@@ -227,7 +227,7 @@ export async function addAchievements(realAppid: number, settingsDir: string): P
 export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number }> {
 	let done = 0;
 	let failed = 0;
-	const BATCH = 6;
+	const BATCH = 2; // ~0.8 s a picture: keep each backend call short so Steam never stalls
 	for (let i = 0; i < urls.length; i += BATCH) {
 		const r = asJson<{ ok: boolean; done?: number; failed?: number }>(await backend.emu_add_icons(settingsDir, JSON.stringify(urls.slice(i, i + BATCH))));
 		done += r.done ?? 0;

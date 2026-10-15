@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { applyChanges, FAMILY_NAMES, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
-import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, setEmuAuto, setEmuProfile, type EmuProfile } from './prefs';
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, getEmuShowDefault, setEmuAuto, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
 
@@ -18,6 +18,7 @@ const KEEP_ON_OFF = [
 function Profile() {
 	const [p, setP] = useState<EmuProfile>(getEmuProfile());
 	const [auto, setAuto] = useState(getEmuAuto());
+	const [showWidget, setShowWidget] = useState(getEmuShowDefault());
 	const set = (patch: Partial<EmuProfile>) => {
 		const next = { ...p, ...patch };
 		setP(next);
@@ -82,6 +83,17 @@ function Profile() {
 					onChange={(v) => {
 						setEmuAuto(v);
 						setAuto(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Display Emulator Widget" description="Show the Emulator widget on every game page that has an emulator. Off by default: the widget then only unfolds together with the page settings (the button at the right end of the tab row). Each game can override this in its page settings.">
+				<Switch
+					label="Display emulator widget"
+					checked={showWidget}
+					onChange={(v) => {
+						setEmuShowDefault(v);
+						setShowWidget(v);
+						window.dispatchEvent(new Event('gpe-emu-show'));
 					}}
 				/>
 			</SettingRow>

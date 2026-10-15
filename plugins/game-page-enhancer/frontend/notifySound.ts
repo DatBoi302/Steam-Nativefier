@@ -76,8 +76,18 @@ export async function loadSound(path: string): Promise<{ ok: boolean; error?: st
 /** Forget decoded files (a file on disk changed). */
 export const resetSounds = () => cache.clear();
 
+type SoundEvent = { at: string; what: string; detail?: string };
+/** The last sound decisions (CDP: `__gpeSoundLog`): which Steam toast asked for a sound, what was played for it. Handy when a sound seems to come from nowhere. */
+const soundLog: SoundEvent[] = [];
+(globalThis as any).__gpeSoundLog = soundLog;
+export function logSound(what: string, detail?: string) {
+	soundLog.push({ at: new Date().toLocaleTimeString(), what, detail });
+	if (soundLog.length > 60) soundLog.shift();
+}
+
 /** Plays a sound file at the chosen volume. */
 export async function playFile(path: string) {
+	logSound('play file', path.replace(/^.*[\\/]/, ''));
 	const r = await loadSound(path);
 	if (!r.url) return;
 	try {
@@ -95,6 +105,7 @@ export async function playFile(path: string) {
  * Steam has no volume setting for it, so it plays at full level.
  */
 export async function playSteamDefault() {
+	logSound('play Steam default sound');
 	try {
 		const a = new Audio('https://steamloopback.host/sounds/desktop_toast_default.wav');
 		await a.play();
@@ -122,6 +133,7 @@ export function patchSteamNotificationSounds(): () => void {
 	const original = store.ChooseSound;
 	store.ChooseSound = function (this: unknown, e: any, t: any) {
 		const id = original.call(this, e, t);
+		logSound('steam toast asked for a sound', `id ${String(id)} · ${t?.millennium ? 'plugin toast' : 'Steam notification'} · ${String(t?.data?.title ?? t?.title ?? t?.eNotificationType ?? t?.type ?? '').slice(0, 60)}`);
 		if (!id) return id;
 		// Millennium toasts: Steam asks twice, once with the toast's own data (silenced by `sound: 0`) and once from
 		// the toast window's PlayNotificationSound with the notification TYPE's config (always sound 6). Honour the

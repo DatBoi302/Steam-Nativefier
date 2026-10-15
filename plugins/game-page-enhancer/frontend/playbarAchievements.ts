@@ -76,6 +76,8 @@ export function removePlaybarAchievements(doc: Document) {
 
 /** Shows (or updates) the stat for this page; keeps it in place if the play bar re-renders. */
 export function mountPlaybarAchievements(doc: Document, appid: number, progress: Progress) {
+	// the same numbers for the same page: nothing to rebuild (tearing the stat down and putting it back is a visible blink in the play bar)
+	if (current && current.appid === appid && current.progress.earned === progress.earned && current.progress.total === progress.total && observer && doc.querySelector(`[${PLAYBAR_ACH_MARKER}]`)) return;
 	removePlaybarAchievements(doc);
 	if (!progress.total) return;
 	current = { appid, progress };
