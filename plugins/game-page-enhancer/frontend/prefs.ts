@@ -381,6 +381,31 @@ export function setPagePersist(appid: number, v: PagePersist) {
 	write(KEY_COLLAPSE_PAGE, JSON.stringify(all));
 }
 
+const KEY_EMU_SHOW = 'gpe-emu-show';
+const KEY_EMU_SHOW_DEFAULT = 'gpe-emu-show-default';
+
+/** Show the Emulator widget on the game page all the time (else it only unfolds together with the page settings). Off unless chosen. */
+export const getEmuShowDefault = (): boolean => read(KEY_EMU_SHOW_DEFAULT) === 'true';
+export const setEmuShowDefault = (v: boolean) => write(KEY_EMU_SHOW_DEFAULT, String(v));
+
+/** Per-game override of that default. */
+export function getEmuShow(appid: number): PagePersist {
+	const v = readJson<Record<string, PagePersist>>(KEY_EMU_SHOW, {})[String(appid)];
+	return v === 'on' || v === 'off' ? v : 'default';
+}
+
+export function setEmuShow(appid: number, v: PagePersist) {
+	const all = readJson<Record<string, PagePersist>>(KEY_EMU_SHOW, {});
+	if (v === 'default') delete all[String(appid)];
+	else all[String(appid)] = v;
+	write(KEY_EMU_SHOW, JSON.stringify(all));
+}
+
+export function emuAlwaysShown(appid: number): boolean {
+	const v = getEmuShow(appid);
+	return v === 'default' ? getEmuShowDefault() : v === 'on';
+}
+
 /** Whether this game page remembers which widgets are collapsed. */
 export function pagePersists(appid: number): boolean {
 	const v = getPagePersist(appid);

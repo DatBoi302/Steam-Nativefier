@@ -1,5 +1,5 @@
 import { asJson } from './bridge';
-import { forgetIcon } from './libraryList';
+import { forgetIcon, getMissingShortcuts, rememberAppliedIcon } from './libraryList';
 import { isIconLocked } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
@@ -135,6 +135,11 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 		if (!r.ok || !r.path) return 'missing';
 		await sc().Apps.SetShortcutIcon(target, r.path);
 		forgetIcon(target); // the copy kept for the list is of the old icon: it is remembered again from the new one
+		if (getMissingShortcuts().has(target)) {
+			// Steam draws a placeholder for a game whose exe is gone, whatever its `icon` field says: show the new picture from our own copy
+			const pic = await viaBackend((await getIconUrls(real))?.fetch ?? '');
+			if (pic) await rememberAppliedIcon(target, `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`);
+		}
 		return 'applied';
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));

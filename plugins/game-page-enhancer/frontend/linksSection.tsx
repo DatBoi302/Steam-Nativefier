@@ -5,11 +5,12 @@ import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
-import { onPageSettingsRequest } from './pageSettingsStore';
-import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getPagePersist, setAchievementColumn, setPagePersist, type AchievementColumn, type PagePersist } from './prefs';
+import { isPageSettingsOpen, onPageSettingsRequest, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
+import { getRow } from './emulators';
+import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getEmuShow, getEmuShowDefault, getPagePersist, setAchievementColumn, setEmuShow, setPagePersist, type AchievementColumn, type PagePersist } from './prefs';
 import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
-import { Btn, Collapse, GearIcon, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
+import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
 
 export const ACH_COLUMN_OPTIONS: Array<{ data: AchievementColumn; label: string }> = [
 	{ data: 'left', label: 'Left' },
@@ -49,7 +50,26 @@ function SubTitle({ children }: { children: string }) {
 	return <div style={{ fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', opacity: 0.7, margin: '0 0 6px' }}>{children}</div>;
 }
 
-function ManagePanel({ appid, displayName, onChange }: { appid: number; displayName: string; onChange: () => void }) {
+function LinksGrid({ appid, displayName, columns }: { appid: number; displayName: string; columns: number }) {
+	const c = getSectionClasses();
+	const links = getLinksForApp(appid, displayName);
+	if (links.length === 0) return <Muted>No links enabled for this game.</Muted>;
+	return (
+		<div className="gpe-grid" style={{ ['--gpe-cols' as string]: String(columns) }}>
+			{links.map((l) => (
+				<div key={l.label} className="gpe-cell">
+					<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} style={{ display: 'block' }} {...makeLinkHandlers(l)}>
+						<div className={c.Link}>
+							<span className={c.Text}>{l.label}</span>
+						</div>
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+function ManagePanel({ appid, displayName, columns, onChange }: { appid: number; displayName: string; columns: number; onChange: () => void }) {
 	const [name, setName] = useState('');
 	const [template, setTemplate] = useState('');
 	const [message, setMessage] = useState('');
@@ -73,8 +93,15 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 		});
 	};
 
+	const hasEmulator = shortcut && !!getRow(appid)?.installs.length;
+	const [emuShow, setEmuShowState] = useState<PagePersist>(getEmuShow(appid));
+
 	return (
 		<div className="gpe-collapse-pad">
+			<SubTitle>Links</SubTitle>
+			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
+
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links on this game</SubTitle>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
 				{presets.map((p) => {
@@ -86,6 +113,20 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 					);
 				})}
 			</div>
+
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
+			<SubTitle>Add a Link</SubTitle>
+			<div className="gpe-row" style={{ margin: 0 }}>
+				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name" />
+				<Btn variant="primary" onClick={add}>
+					Add
+				</Btn>
+			</div>
+			<div style={{ marginTop: 8 }}>
+				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link" gameName={displayName} appid={getOverride(appid) ?? appid} />
+			</div>
+			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
+			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Widgets on this page</SubTitle>
@@ -105,6 +146,25 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 					}}
 				/>
 			</div>
+			{hasEmulator && (
+				<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
+					<span title="Show the Emulator widget on this page all the time. Off: it only unfolds together with these settings.">Display Emulator Widget</span>
+					<Segmented<PagePersist>
+						label="Display emulator widget"
+						options={[
+							{ data: 'default', label: `Default (${getEmuShowDefault() ? 'On' : 'Off'})` },
+							{ data: 'on', label: 'On' },
+							{ data: 'off', label: 'Off' },
+						]}
+						value={emuShow}
+						onChange={(v) => {
+							setEmuShow(appid, v);
+							setEmuShowState(v);
+							window.dispatchEvent(new Event('gpe-emu-show'));
+						}}
+					/>
+				</div>
+			)}
 
 			{(shortcut ? !!getOverride(appid) : true) && (
 				<>
@@ -113,20 +173,6 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 					<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} />
 				</>
 			)}
-
-			<div className="gpe-divider" style={{ margin: '14px 0' }} />
-			<SubTitle>Add a Link</SubTitle>
-			<div className="gpe-row" style={{ margin: 0 }}>
-				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name" />
-				<Btn variant="primary" onClick={add}>
-					Add
-				</Btn>
-			</div>
-			<div style={{ marginTop: 8 }}>
-				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link" gameName={displayName} appid={getOverride(appid) ?? appid} />
-			</div>
-			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
-			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 
 			{shortcut && getOverride(appid) && getAchievementsEnabled() && (
 				<>
@@ -153,18 +199,27 @@ function ManagePanel({ appid, displayName, onChange }: { appid: number; displayN
 }
 
 export function LinksSection({ appid, displayName, columns }: { appid: number; displayName: string; columns: number }) {
-	const c = getSectionClasses();
-	const [managing, setManaging] = useState(false);
-	const [everOpened, setEverOpened] = useState(false);
+	const [managing, setManaging] = useState(isPageSettingsOpen());
+	const [everOpened, setEverOpened] = useState(isPageSettingsOpen());
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const [, bump] = useState(0);
-	const links = getLinksForApp(appid, displayName);
+
+	// the hamburger button, the Manage menu and Esc all go through pageSettingsStore
+	useEffect(
+		() =>
+			subscribePageSettings(() => {
+				const open = isPageSettingsOpen();
+				if (open) setEverOpened(true);
+				setManaging(open);
+			}),
+		[],
+	);
 
 	// Esc closes the settings (listener goes on the library window's document, not this module's)
 	useEffect(() => {
 		if (!managing) return undefined;
 		const doc = getLibraryDocument();
-		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setManaging(false);
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPageSettingsOpen(false);
 		doc.addEventListener('keydown', onKey);
 		return () => doc.removeEventListener('keydown', onKey);
 	}, [managing]);
@@ -173,8 +228,6 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 	useEffect(
 		() =>
 			onPageSettingsRequest(() => {
-				setEverOpened(true);
-				setManaging(true);
 				setTimeout(() => hostRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }), 120);
 			}),
 		[],
@@ -182,41 +235,12 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 
 	return (
 		<div ref={hostRef}>
-			<Section
-				title="Links"
-				rightColumn
-				headerRight={
-					<button
-						type="button"
-						className={`gpe-gear ${managing ? 'open' : ''}`}
-						title="Page settings: links, widgets, artwork and more for this game"
-						aria-label="Page settings"
-						aria-expanded={managing}
-						onClick={() => {
-							setEverOpened(true);
-							setManaging((m) => !m);
-						}}
-					>
-						<GearIcon />
-					</button>
-				}
-			>
-				{links.length === 0 ? (
-					<Muted>No links enabled for this game.</Muted>
-				) : (
-					<div className="gpe-grid" style={{ ['--gpe-cols' as string]: String(columns) }}>
-						{links.map((l) => (
-							<div key={l.label} className="gpe-cell">
-								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} style={{ display: 'block' }} {...makeLinkHandlers(l)}>
-									<div className={c.Link}>
-										<span className={c.Text}>{l.label}</span>
-									</div>
-								</div>
-							</div>
-						))}
-					</div>
-				)}
-			</Section>
+			{/* the Links widget makes room while the settings are open: its buttons are shown inside the panel, between the game match and the link list */}
+			<Collapse open={!managing}>
+				<Section title="Links" rightColumn>
+					<LinksGrid appid={appid} displayName={displayName} columns={columns} />
+				</Section>
+			</Collapse>
 			{everOpened && (
 				<Collapse open={managing}>
 					<div className="gpe-settings-section">
@@ -236,7 +260,7 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 									<div className="gpe-divider" style={{ margin: '14px 0 0' }} />
 								</div>
 							)}
-							<ManagePanel appid={appid} displayName={displayName} onChange={() => bump((n) => n + 1)} />
+							<ManagePanel appid={appid} displayName={displayName} columns={columns} onChange={() => bump((n) => n + 1)} />
 						</Section>
 					</div>
 				</Collapse>

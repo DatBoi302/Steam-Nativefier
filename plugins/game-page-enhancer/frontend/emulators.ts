@@ -219,8 +219,50 @@ export async function setAvatar(settingsDir: string, mode: 'steam' | 'path' | 'b
 }
 
 /** Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game. */
-export async function addAchievements(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+export async function addAchievements(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; icons?: string[]; error?: string }> {
 	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));
+}
+
+/** Downloads achievement pictures into steam_settings/images (batches, so one call never holds Steam up for long). */
+export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number }> {
+	let done = 0;
+	let failed = 0;
+	const BATCH = 6;
+	for (let i = 0; i < urls.length; i += BATCH) {
+		const r = asJson<{ ok: boolean; done?: number; failed?: number }>(await backend.emu_add_icons(settingsDir, JSON.stringify(urls.slice(i, i + BATCH))));
+		done += r.done ?? 0;
+		failed += r.failed ?? 0;
+		onProgress?.(Math.min(urls.length, i + BATCH), urls.length);
+	}
+	return { done, failed };
+}
+
+/** How many achievements Steam lists for a game (0: none / not reachable). Cached per game for the session. */
+const schemaCounts = new Map<number, number>();
+export async function getSchemaCount(realAppid: number): Promise<number> {
+	const hit = schemaCounts.get(realAppid);
+	if (hit !== undefined) return hit;
+	try {
+		const r = asJson<{ ok: boolean; count?: number }>(await backend.get_achievement_schema_count(realAppid));
+		if (r.ok) schemaCounts.set(realAppid, r.count ?? 0);
+		return r.count ?? 0;
+	} catch {
+		return 0;
+	}
+}
+
+/**
+ * Can this game's achievements be added to its emulator, and if not why not? `target` is the install that gets the file.
+ */
+export type InjectState = { can: boolean; reason: string; target?: Install; has: boolean };
+export function injectState(row: Row | undefined): InjectState {
+	const installs = row?.installs ?? [];
+	if (!installs.length) return { can: false, has: false, reason: 'No achievement emulator was found in this game’s folder.' };
+	const gbe = installs.filter((i) => i.family === 'gbe' && i.settings);
+	if (!gbe.length) return { can: false, has: false, reason: `${installs[0].label} keeps its own achievement file and unlocks them by itself: nothing to add.` };
+	const target = gbe.find((i) => !i.has_achievements);
+	if (!target) return { can: false, has: true, reason: 'This game’s emulator already has its achievement list.' };
+	return { can: true, has: false, reason: '', target };
 }
 
 // ---- comparing a game with the profile --------------------------------------------------------------------------------
@@ -247,4 +289,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, profileRequest, differences };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences };

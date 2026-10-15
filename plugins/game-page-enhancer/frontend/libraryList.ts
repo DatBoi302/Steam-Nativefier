@@ -142,9 +142,53 @@ export const getCachedIconCount = () => Object.keys(icons()).length;
 
 export const hasSavedIcon = (appid: number) => !!icons()[String(appid)];
 
+// Icons applied from the artwork panel to a game whose exe is gone: Steam never draws a missing game's `icon`, so the list shows the
+// applied picture from the remembered copy (whatever the "Remember Game Icons" switch says).
+const APPLIED_KEY = 'gpe-icon-applied-v1';
+function appliedIcons(): Record<string, true> {
+	try {
+		const raw = JSON.parse(localStorage.getItem(APPLIED_KEY) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+}
+function setApplied(appid: number, on: boolean) {
+	const all = appliedIcons();
+	if (on) all[String(appid)] = true;
+	else delete all[String(appid)];
+	try {
+		localStorage.setItem(APPLIED_KEY, JSON.stringify(all));
+	} catch {
+		/* a convenience */
+	}
+}
+
+/** What the game's list icon looks like right now (a data URL / image URL), for previews: the remembered copy for a missing game, else what Steam drew. */
+export function currentIconSrc(appid: number): string | undefined {
+	const cached = icons()[String(appid)];
+	if (missing.has(appid) && cached) return cached;
+	const ov = (window as any).appStore?.GetAppOverviewByAppID?.(appid);
+	if (ov?.icon_data) return `data:image/${ov.icon_data_format || 'png'};base64,${ov.icon_data}`;
+	return cached ?? getListIconSrc(appid);
+}
+
+/** Keeps `dataUrl` as the list icon of a game whose exe is missing (the artwork panel just applied it). */
+export async function rememberAppliedIcon(appid: number, dataUrl: string): Promise<boolean> {
+	const png = await toPng(getLibraryDocument(), dataUrl);
+	if (!png) return false;
+	icons()[String(appid)] = png;
+	setApplied(appid, true);
+	saveIcons();
+	listeners.forEach((cb) => cb());
+	schedule();
+	return true;
+}
+
 /** Throws away the remembered icon of one game (it is remembered again from what Steam draws, unless the game is missing). */
 export function forgetIcon(appid: number) {
 	delete icons()[String(appid)];
+	setApplied(appid, false);
 	saveIcons();
 	listeners.forEach((cb) => cb());
 }
@@ -194,6 +238,7 @@ const converting = new Set<number>();
 function syncIcons(doc: Document, rows: Element[], keep = true) {
 	const cache = icons();
 	const locks = getIconLocks();
+	const applied = appliedIcons();
 	const store = (window as any).appStore;
 	for (const row of rows) {
 		const id = rowAppId(row);
@@ -206,7 +251,7 @@ function syncIcons(doc: Document, rows: Element[], keep = true) {
 			if (!cache[key] && !converting.has(id)) void pinCurrentIcon(id);
 			continue;
 		}
-		if (!keep) continue; // only locked icons are handled while "Remember Game Icons" is off
+		if (!keep && !(missing.has(id) && applied[key])) continue; // only locked (and just-applied, missing) icons are handled while "Remember Game Icons" is off
 		if (missing.has(id)) {
 			const img = row.querySelector('img');
 			if (cache[key] && img && img.getAttribute('src') !== cache[key]) img.setAttribute('src', cache[key]);
@@ -268,7 +313,7 @@ function sync() {
 	const rows = doc.querySelectorAll('.GameListEntryContainer');
 	if (rows.length === 0) return;
 	const keep = getKeepIcons();
-	if (keep || Object.keys(getIconLocks()).length) syncIcons(doc, Array.from(rows), keep);
+	if (keep || Object.keys(getIconLocks()).length || Object.keys(appliedIcons()).length) syncIcons(doc, Array.from(rows), keep);
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely
 	if (missing.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
 	const enabled = getDimMissing();

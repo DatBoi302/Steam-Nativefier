@@ -286,6 +286,11 @@ local function ensure_backup(path)
 	if exists(bak) then
 		return true
 	end
+	-- a file this module created has no original to keep: Undo removes it (a backup of our own file would "restore" it instead)
+	local made = manifest:get(norm(path), nil)
+	if type(made) == "table" and made.created == true then
+		return true
+	end
 	local bytes = read_bytes(path)
 	if not bytes then
 		return false
@@ -310,7 +315,7 @@ local SKIP_DIRS = {
 	videos = true, shadercache = true, gamedata = true, workshop = true, mods = true, saves = true, logs = true, screenshots = true, music = true, sounds = true, audio = true, textures = true,
 	localization = true, languages = true, achievement_images = true, images = true, fonts = true, controller = true, ["il2cpp_data"] = true,
 }
-local MAX_DEPTH, MAX_NODES = 5, 9000
+local MAX_DEPTH, MAX_NODES, MAX_HINT_DEPTH = 5, 9000, 9
 
 -- fs.list raises a C++ exception on some folders (a file name it cannot convert, e.g. in MudRunner's): for those the files that matter
 -- are looked up by name instead
@@ -334,9 +339,9 @@ end
 local function walk(root)
 	local found, nodes = {}, 0
 	root = norm(root):gsub("/$", "")
-	local queue, head = { { root, 0 } }, 1
+	local queue, head = { { root, 0, false } }, 1
 	while head <= #queue do
-		local dir, depth = queue[head][1], queue[head][2]
+		local dir, depth, hint = queue[head][1], queue[head][2], queue[head][3]
 		head = head + 1
 		local names = {}
 		local entries, listed = list(dir)
@@ -349,8 +354,11 @@ local function walk(root)
 			local name = tostring(e.name)
 			local lower = name:lower()
 			names[lower] = name
-			if e.is_directory and depth < MAX_DEPTH and (not SKIP_DIRS[lower] or lower == "steam_settings") then
-				queue[#queue + 1] = { dir .. "/" .. name, depth + 1 }
+			if e.is_directory and (depth < MAX_DEPTH or (hint and depth < MAX_HINT_DEPTH)) and (not SKIP_DIRS[lower] or lower == "steam_settings") then
+				-- Unreal Engine games keep the Steam API far down (Engine/Binaries/ThirdParty/Steamworks/Steamv161/Win64, ...redistributable_bin/win64):
+				-- below a folder that looks Steam related the walk may go deeper
+				local hinted = hint or lower:find("steam", 1, true) ~= nil or lower == "thirdparty" or lower == "redistributable_bin"
+				queue[#queue + 1] = { dir .. "/" .. name, depth + 1, hinted }
 			end
 		end
 		found[dir] = names
@@ -641,7 +649,7 @@ local function summarize(game_dir, inst, opts)
 			end
 		end
 		if not inst.has_achievements then
-			issue("info", "no achievements.json: the game's achievements can't be read in-game")
+			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Use Add achievements below.")
 		end
 		-- the same key spelled differently in two files of one install
 		if vals.username and find_loose(inst, "force_account_name.txt") then
@@ -814,9 +822,18 @@ function M.apply(changes)
 				assert(good, werr)
 				return
 			end
+			-- an install can lack a whole file (gbe_fork reads steam_settings/configs.overlay.ini only when it exists): the editor may create it
+			local created_now = false
+			if not exists(path) then
+				note_created(path)
+				assert(write_bytes(path, ""))
+				created_now = true
+			end
 			local doc, perr = load_ini(path)
 			assert(doc, perr)
-			assert(ensure_backup(path), "could not back up " .. basename(path))
+			if not created_now then
+				assert(ensure_backup(path), "could not back up " .. basename(path))
+			end
 			for _, c in ipairs(cs) do
 				ini_set(doc, c.sec, c.key, tostring(c.new))
 			end
@@ -914,6 +931,15 @@ function M.restore(path)
 	end
 	if type(rec) == "table" and rec.created and exists(path) then
 		local good = os.remove(path)
+		if type(rec.images) == "table" and #rec.images > 0 then
+			local images = dirname(path) .. "/images"
+			for _, n in ipairs(rec.images) do
+				if tostring(n):match("^[%w_%-]+%.%a+$") then
+					pcall(os.remove, images .. "/" .. n)
+				end
+			end
+			pcall(os.remove, images) -- only succeeds when it is empty
+		end
 		manifest:delete(norm(path))
 		return { ok = good and true or false, removed = true }
 	end
@@ -922,16 +948,28 @@ end
 
 --- Every backup this module made under a game folder (scanned, so a backup is found even if the manifest was lost).
 function M.backups(dir)
-	local out = {}
+	local out, seen = {}, {}
 	local ok, tree = pcall(walk, dir)
 	if not ok then
 		return out
+	end
+	local function add(path, name)
+		local key = norm(path):lower()
+		if not seen[key] then
+			seen[key] = true
+			out[#out + 1] = { path = path, name = name }
+		end
 	end
 	local function consider(d, real)
 		local lower = real:lower()
 		if lower:sub(-#BAK) == BAK and ALLOWED[lower:sub(1, #lower - #BAK)] then
 			local name = real:sub(1, #real - #BAK)
-			out[#out + 1] = { path = d .. "/" .. name, name = name }
+			add(d .. "/" .. name, name)
+		elseif ALLOWED[lower] and not exists(d .. "/" .. real .. BAK) then
+			local rec = manifest:get(norm(d .. "/" .. real), nil)
+			if type(rec) == "table" and rec.created == true then
+				add(d .. "/" .. real, real)
+			end
 		end
 	end
 	for d, names in pairs(tree) do
@@ -948,7 +986,7 @@ function M.backups(dir)
 			end
 			local made = d .. "/" .. ss .. "/achievements.json"
 			if exists(made) and created_json(made) then
-				out[#out + 1] = { path = made, name = "achievements.json" }
+				add(made, "achievements.json")
 			end
 		end
 	end
@@ -1004,7 +1042,49 @@ function M.put_achievements(settings_dir, entries)
 	if not good then
 		manifest:delete(norm(path))
 	end
-	return good, werr, #out
+	local icons, seen = {}, {}
+	for _, e in ipairs(entries or {}) do
+		for _, u in ipairs({ e.icon or "", e.icongray or "" }) do
+			if u ~= "" and not seen[u] then
+				seen[u] = true
+				icons[#icons + 1] = u
+			end
+		end
+	end
+	return good, werr, #out, icons
+end
+
+--- Adds one achievement picture to `steam_settings/images/` of an install whose achievements.json this module wrote (the folder
+--- gbe_fork reads the pictures of its achievement pop-ups from). Only `<name>.jpg|png|jpeg` of a sane size, recorded in the manifest
+--- next to the json so Undo removes the pictures with it.
+function M.put_image(settings_dir, name, bytes)
+	local dir = norm(settings_dir):gsub("/+$", "")
+	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" then
+		return false, "not a steam_settings folder"
+	end
+	local json_path = dir .. "/achievements.json"
+	if not created_json(json_path) then
+		return false, "the achievements.json of this install was not created by the plugin"
+	end
+	local lname = tostring(name):lower()
+	if not tostring(name):match("^[%w_%-]+%.%a+$") or not (lname:match("%.jpg$") or lname:match("%.png$") or lname:match("%.jpeg$")) or #bytes < 64 or #bytes > 700 * 1024 then
+		return false, "not an achievement picture"
+	end
+	local images = dir .. "/images"
+	if not exists(images) and ok_fs then
+		pcall(fs.create_directories, images)
+	end
+	local path = images .. "/" .. name
+	if exists(path) then
+		return true
+	end
+	local rec = manifest:get(norm(json_path), nil)
+	if type(rec) == "table" then
+		rec.images = type(rec.images) == "table" and rec.images or {}
+		rec.images[#rec.images + 1] = name
+		manifest:set(norm(json_path), rec)
+	end
+	return write_bytes(path, bytes)
 end
 
 --- Where this game's gbe_fork install keeps its saves when the folder name was changed: `<AppData>/<saves_folder_name>` (and a local

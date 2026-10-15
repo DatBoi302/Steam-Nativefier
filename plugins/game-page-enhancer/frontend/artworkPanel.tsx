@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyOfficial, clearArtwork, getArtState, getIconUrls, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
-import { forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
+import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
 import { Btn, Muted, Switch } from './ui';
 
@@ -20,7 +20,7 @@ type Status = { text: string; tone?: 'ok' | 'bad' };
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
-function Preview({ info, url, current, native }: { info: SlotInfo; url: string | null; current: string | null; native: boolean }) {
+function Preview({ info, url, getCurrent, native }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean }) {
 	const [ok, setOk] = useState(true);
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setOk(true), [url]);
@@ -36,7 +36,7 @@ function Preview({ info, url, current, native }: { info: SlotInfo; url: string |
 						title: info.label,
 						fit: info.peek,
 						cards: [
-							{ label: 'Current', kind: 'current', url: current, empty: native ? 'Nothing set' : info.slot === 'icon' ? 'Icon from the exe' : 'Nothing set: Steam shows its own fallback' },
+							{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
 							{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official', url, empty: 'Steam has none for this game' },
 						],
 					})
@@ -102,7 +102,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 			r === 'applied'
 				? { text: 'Applied', tone: 'ok' }
 				: r === 'locked'
-					? { text: 'Locked: switch “Keep this icon” off to replace it', tone: 'bad' }
+					? { text: 'Icon is locked: unlock it to replace it', tone: 'bad' }
 					: r === 'missing'
 						? { text: 'Steam has none for this game', tone: 'bad' }
 						: { text: 'Could not apply', tone: 'bad' },
@@ -160,7 +160,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={custom ? customUrl(art?.[info.slot], stamp) : null} native={native} />
+						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
@@ -174,7 +174,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 									<button
 										type="button"
 										className={`gpe-toggle ${locked ? 'on' : ''}`}
-										title="Keeps this icon in the game list even if Steam or another plugin changes it later (a re-linked exe, for example). Applying another icon is blocked while this is on."
+										title="Locks the icon this game has right now (not the official one): the game list keeps showing it even if Steam or another plugin changes it later, and applying another icon is blocked until you unlock it."
 										onClick={() => {
 											const next = !locked;
 											setIconLocked(appid, next);
@@ -182,7 +182,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 											if (next) void pinCurrentIcon(appid);
 										}}
 									>
-										Keep this icon
+										{locked ? 'Icon locked' : 'Lock icon'}
 									</button>
 									{saved && (
 										<button

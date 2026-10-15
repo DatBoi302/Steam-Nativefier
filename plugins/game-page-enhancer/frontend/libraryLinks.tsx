@@ -1,4 +1,6 @@
+import { AchievementsStub } from './achievementInject';
 import { AchievementsPanel } from './achievementsPanel';
+import { getSchemaCount, scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
@@ -93,12 +95,32 @@ function bindAboutHost(host: HTMLElement, appid: number) {
 	});
 }
 
+/**
+ * A matched game with an achievement emulator but no unlocks found yet: the Achievements widget says so and offers "Add achievements"
+ * (faded, with the reason, when the game's emulator cannot take a list). Only when Steam lists achievements for the game at all.
+ */
+async function injectAchievementsStub(appid: number, resolved: number) {
+	const doc = getLibraryDocument();
+	const row = await scanGame(appid);
+	if (getCurrentAppid() !== appid || !row?.installs.length) return;
+	const count = await getSchemaCount(resolved);
+	if (count <= 0 || getCurrentAppid() !== appid) return;
+	const right = getAchievementColumn() === 'right';
+	const render = () => <AchievementsStub appid={appid} resolved={resolved} count={count} rightColumn={right} onDone={refreshAchievementsSection} />;
+	if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
+	else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
+}
+
 /** Mounts the Achievements section (right or left column, per the user's setting) when a save exists for this game. */
 function injectAchievements(appid: number, resolved: number) {
 	if (!getAchievementsEnabled()) return;
 	const doc = getLibraryDocument();
 	getAchievements(resolved, appid).then((data) => {
-		if (!data.ok || !data.found || getCurrentAppid() !== appid) return;
+		if (!data.ok || getCurrentAppid() !== appid) return;
+		if (!data.found) {
+			void injectAchievementsStub(appid, resolved);
+			return;
+		}
 		mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
 		const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 		const right = getAchievementColumn() === 'right';

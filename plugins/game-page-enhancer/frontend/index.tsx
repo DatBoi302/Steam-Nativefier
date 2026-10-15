@@ -4,6 +4,7 @@ import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
 import { startEmulatorSection } from './emulatorMount';
 import { startNativeAbout } from './nativeAbout';
+import { startPageBurger } from './pageBurger';
 import { startPageButtons } from './pageButtons';
 import { startPostTransition } from './postTransition';
 import { startPageFlags } from './pageFlags';
@@ -59,6 +60,7 @@ async function initializePlugin() {
 		startStatsHarmony();
 		startWidgetCollapse();
 		startPageButtons();
+		startPageBurger();
 		startNativeAbout();
 		startEmulatorSection();
 		startPostTransition();

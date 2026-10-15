@@ -1213,11 +1213,54 @@ function emu_add_achievements(appid, settings_dir)
 	if not list or #list == 0 then
 		return json.encode({ ok = false, error = "Steam lists no achievements for this AppID (or they could not be fetched while offline)" })
 	end
-	local ok2, good, err, count = pcall(emulators.put_achievements, settings_dir, list)
+	local ok2, good, err, count, icons = pcall(emulators.put_achievements, settings_dir, list)
 	if not ok2 then
 		return json.encode({ ok = false, error = tostring(good) })
 	end
-	return json.encode({ ok = good and true or false, count = count, source = source, error = (not good) and tostring(err) or nil })
+	return json.encode({ ok = good and true or false, count = count, source = source, icons = icons, error = (not good) and tostring(err) or nil })
+end
+
+--- How many achievements Steam lists for a game (0: none, or they could not be fetched): decides whether the Achievements widget offers to add them.
+---@ffi
+---@param appid number the game's real Steam AppID
+---@return string json { ok: boolean, count: number }
+function get_achievement_schema_count(appid)
+	local ok, list = pcall(achievements.schema_entries, appid)
+	return json.encode({ ok = ok and true or false, count = (ok and type(list) == "table") and #list or 0 })
+end
+
+--- Downloads achievement pictures (urls = JSON array, Steam's CDN only) into steam_settings/images of an install whose achievements.json the plugin created.
+---@ffi
+---@param settings_dir string the install's steam_settings folder
+---@param urls_json string JSON array of picture URLs
+---@return string json { ok: boolean, done: number, failed: number }
+function emu_add_icons(settings_dir, urls_json)
+	local ok, urls = pcall(json.decode, urls_json)
+	if not ok or type(urls) ~= "table" then
+		return json.encode({ ok = false, done = 0, failed = 0, error = "bad list" })
+	end
+	local done, failed = 0, 0
+	for _, url in ipairs(urls) do
+		local u = tostring(url)
+		local name = u:match("([^/]+)$") or ""
+		if u:match("^https://[%w%.%-]*steamstatic%.com/") and name ~= "" then
+			local okf, pic = pcall(artwork.fetch, u)
+			if okf and pic and pic.b64 then
+				local bytes = base64.decode(pic.b64)
+				local okp, good = pcall(emulators.put_image, settings_dir, name, bytes)
+				if okp and good then
+					done = done + 1
+				else
+					failed = failed + 1
+				end
+			else
+				failed = failed + 1
+			end
+		else
+			failed = failed + 1
+		end
+	end
+	return json.encode({ ok = true, done = done, failed = failed })
 end
 
 --- Debug aid: how a game folder looks to the emulator scan (entries seen at the top level, installs found).

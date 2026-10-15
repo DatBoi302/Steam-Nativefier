@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { addAchievements, applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
+import { InjectControls } from './achievementInject';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, type Install, type PlanItem } from './emulators';
+import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
-import { getEmuProfile } from './prefs';
+import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
+import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Muted, Section, TextInput } from './ui';
 
 /**
  * The "Emulator" widget of a game page (non-Steam games that ship an achievement emulator): what the emulator is set to, whether it
  * matches the profile from the plugin settings, one-click apply with a preview of every line that would change, undo from the backups,
- * tidy (strip comments), avatar, and an editor for every setting of every file. Nothing is written without a click on Apply / Save.
+ * tidy (strip comments), avatar, adding the achievement list, and the editor for every setting of the install, right in the widget.
+ * The widget unfolds together with the page settings (hamburger button), or stays out all the time when "Display Emulator Widget" is on
+ * for the game. Nothing is written without a click on Apply / Save.
  */
 
 const sc = () => (globalThis as any).SteamClient;
@@ -33,6 +38,34 @@ function Value({ label, children }: { label: string; children: React.ReactNode }
 	);
 }
 
+/** Small drawn glyphs instead of a bare letter: info (circle with an i), warning (triangle), problem (circle with a cross). */
+function IssueIcon({ sev }: { sev: 'info' | 'warn' | 'bad' }) {
+	return (
+		<svg className="gpe-emu-issue-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+			{sev === 'info' && (
+				<>
+					<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+					<rect x="7.25" y="7" width="1.5" height="4.6" rx=".6" fill="currentColor" />
+					<circle cx="8" cy="4.8" r=".95" fill="currentColor" />
+				</>
+			)}
+			{sev === 'warn' && (
+				<>
+					<path d="M8 1.9 14.6 13.4H1.4Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+					<rect x="7.3" y="6.2" width="1.4" height="3.6" rx=".6" fill="currentColor" />
+					<circle cx="8" cy="11.5" r=".85" fill="currentColor" />
+				</>
+			)}
+			{sev === 'bad' && (
+				<>
+					<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+					<path d="M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+				</>
+			)}
+		</svg>
+	);
+}
+
 // ---- one install -------------------------------------------------------------------------------------------------------
 
 function InstallCard({ appid, inst, index }: { appid: number; inst: Install; index: number }) {
@@ -44,6 +77,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 	const [backups, setBackups] = useState<Array<{ path: string; name: string }>>([]);
 	const [avatarOpen, setAvatarOpen] = useState(false);
 	const [avatarPath, setAvatarPath] = useState('');
+	const [editing, setEditing] = useState(false);
+	const [editorEver, setEditorEver] = useState(false);
 
 	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
 	useEffect(refreshBackups, [refreshBackups, inst]);
@@ -100,19 +135,12 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		setBusy(true);
 		const r = await setAvatar(inst.settings, mode, mode === 'steam' ? me!.id64 : avatarPath.trim());
 		setBusy(false);
-		setMsg(r.ok ? 'Avatar saved to steam_settings (enable “Show account avatar” in the editor if it is off).' : r.error ?? 'Could not set the avatar.');
+		setMsg(r.ok ? 'Avatar saved to steam_settings (enable “Show account avatar” under All settings if it is off).' : r.error ?? 'Could not set the avatar.');
 		await after();
 	};
 
 	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
-	const addAch = async () => {
-		if (!inst.settings || !realId) return;
-		setBusy(true);
-		const r = await addAchievements(realId, inst.settings);
-		setBusy(false);
-		setMsg(r.ok ? `Added ${r.count} achievements to steam_settings (names and descriptions; Undo removes the file).` : r.error ?? 'Could not add achievements.');
-		await after();
-	};
+	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements;
 
 	const v = inst.values;
 	return (
@@ -134,7 +162,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<div className="gpe-emu-issues">
 					{inst.issues.map((i, k) => (
 						<div key={k} className={`gpe-emu-issue ${i.sev}`}>
-							{i.sev === 'bad' ? '✕' : i.sev === 'warn' ? '!' : 'i'} {i.text}
+							<IssueIcon sev={i.sev} />
+							<span>{i.text}</span>
 						</div>
 					))}
 				</div>
@@ -163,17 +192,19 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Btn variant="primary" tone="accent" disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile{diffs.length ? ` (${diffs.length})` : ''}
 				</Btn>
-				<Btn disabled={busy || inst.family === 'cream'} onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)} title="Opens every setting of this emulator on its own page">
-					Edit all settings
+				<Btn
+					disabled={inst.family === 'cream'}
+					onClick={() => {
+						setEditorEver(true);
+						setEditing((e) => !e);
+					}}
+					title="Every setting of this emulator, set or not, with one Save"
+				>
+					{editing ? 'Hide all settings' : 'All settings'}
 				</Btn>
 				{inst.family === 'gbe' && (
 					<Btn disabled={busy} onClick={() => setAvatarOpen((o) => !o)}>
 						Avatar
-					</Btn>
-				)}
-				{inst.family === 'gbe' && inst.settings && !inst.has_achievements && (
-					<Btn disabled={busy || !realId} onClick={() => void addAch()} title={realId ? "Creates steam_settings/achievements.json from the game's Steam achievement list so the emulator can unlock them" : 'Match this game to its Steam page first (Find this game)'}>
-						Add achievements
 					</Btn>
 				)}
 				<Btn disabled={busy || inst.family === 'cream' || inst.files.length === 0} onClick={() => void tidy()} title="Removes comment lines and extra blank lines from the .ini files (originals kept)">
@@ -199,6 +230,25 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 					</Btn>
 				</div>
 			</Collapse>
+			{canInject && realId && (
+				<div className="gpe-emu-inject">
+					<InjectControls appid={appid} resolved={realId} onDone={() => void after()} />
+				</div>
+			)}
+			{canInject && !realId && <Muted style={{ marginTop: 8 }}>Match this game to its Steam page (Page Settings → Game match) to add its achievements.</Muted>}
+			{editorEver && (
+				<Collapse open={editing}>
+					<div className="gpe-emu-editor">
+						<div className="gpe-emu-editor-bar">
+							<Muted style={{ flex: 1 }}>All settings of this install</Muted>
+							<Btn variant="ghost" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)} title="Opens the same editor in a window over the page">
+								Pop out
+							</Btn>
+						</div>
+						<EmulatorEditor appid={appid} dir={inst.dir} family={inst.family} layout="inline" onSaved={refreshBackups} />
+					</div>
+				</Collapse>
+			)}
 			{msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}
 			<Muted style={{ marginTop: 4, opacity: 0.55 }} key={index}>
 				{familyNote(inst.family)}
@@ -215,19 +265,26 @@ export function EmulatorSection({ appid }: { appid: number }) {
 	useEffect(() => {
 		void scanGame(appid);
 	}, [appid]);
+	const [open, setOpen] = useState(isPageSettingsOpen());
+	useEffect(() => subscribePageSettings(() => setOpen(isPageSettingsOpen())), []);
+	// "Display Emulator Widget" changed in the page settings
+	useEffect(() => {
+		const on = () => bump((n) => n + 1);
+		window.addEventListener('gpe-emu-show', on);
+		return () => window.removeEventListener('gpe-emu-show', on);
+	}, []);
 	const row = getRow(appid);
 	if (!row || !row.installs.length) return null;
-	const total = row.installs.reduce((n, i) => n + differences(i).length, 0);
+	const shown = open || emuAlwaysShown(appid);
 	return (
-		<Section
-			title="Emulator"
-			headerRight={<span className={`gpe-emu-status ${total ? 'diff' : 'ok'}`}>{total ? `${total} to fix` : 'matches profile'}</span>}
-		>
-			<div className="gpe-emu-wrap">
-				{row.installs.map((inst, i) => (
-					<InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} index={i} />
-				))}
-			</div>
-		</Section>
+		<Collapse open={shown}>
+			<Section title="Emulator">
+				<div className="gpe-emu-wrap">
+					{row.installs.map((inst, i) => (
+						<InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} index={i} />
+					))}
+				</div>
+			</Section>
+		</Collapse>
 	);
 }
