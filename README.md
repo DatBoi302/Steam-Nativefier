@@ -16,12 +16,12 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 - Page Settings (the hamburger button at the end of the tab row, or Manage > Page Settings...): game match, the Links buttons, links on this game, widget memory, artwork and more for this game; Achievements stat in the play bar for non-Steam games; the About panel remembers its state per game; posts open and close with an animation.
 - The Emulator widget unfolds together with the page settings (or stays out all the time with "Display Emulator Widget"); its "All settings" editor lists every setting of the emulator, including the ones its files do not hold yet.
 - Add achievements: for emulated games with no achievement list, writes the emulator's achievements.json (and pictures) from Steam's list; undoable.
-- Emulators (Settings -> Emulators and an Emulator widget on the game page): finds the emulator files of every non-Steam game (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix, CreamAPI), one profile (name, SteamID, language, overlay, offline, popups, save folder) with a preview of every changed line, per-file backups and Undo, an editor for every setting, tidy, avatar, library overview with Fix All.
+- Emulators (Settings -> Emulators and an Emulator widget on the game page): finds the emulator files of every non-Steam game (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix, CreamAPI), one profile (name, SteamID, language, overlay, offline, popups, save folder) with a preview of every changed line, per-file backups and Undo, an editor for every setting, tidy, avatar, library overview with Fix All, and a read-only check of the newest gbe_fork release against the build date of each installed DLL (nothing is downloaded or installed).
 - Game Artwork in the gear panel: Steam's official capsule / wide capsule / hero / logo / icon for a matched non-Steam game (never replaces custom art without a second click), icon lock + forget saved icon; native games can restore their official art.
 - "Open save location" in Steam's game menu (right-click / gear -> Manage).
 - Tooltips, cursor menus, settings controls in Steam's own look.
 
-Settings live in Millennium's plugin page (5 tabs: Non-Steam Games, Link Buttons, News & Updates, Emulators, General & Backup) and the gear on each game page.
+Settings live in Millennium's plugin page (7 tabs: Non-Steam Games, Game Page, Links, News & Updates, Achievements, Emulators, Library & Backup) and in the Page Settings panel of each game page (the hamburger). Foldable widgets, the tidy button row and the save-location menu each have a Steam / Non-Steam / Both switch; Steam's own achievement toasts get their own sound setting.
 
 ## Layout
 

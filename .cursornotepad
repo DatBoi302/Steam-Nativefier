@@ -14,3 +14,7 @@
 2026-10-15: cdp.py prints <=8000 chars of a result; stash big results on window and read slices. screencast.py runs its action in the Steam PAGE target (use `document`).
 2026-10-15: MetaMCP servers died with "Connection closed" because user env NO_PROXY has `fd00::/8` (httpx 0.28 InvalidURL); fix = per-server env NO_PROXY=localhost,127.0.0.1 + the Bridge venv exe (docs: Config/Agent-Docs/Docs/MetaMCP-Claude-Code-Connection-Fix.md).
 2026-10-15: emulator tests only on COPIES; artwork/icon tests only on a throwaway shortcut; a file the plugin created has no .gpe-bak (Undo removes it, manifest created=true).
+2026-10-15: Steam achievement toast sound = nav sound 5 (ToastAchievement) in NotificationStore.ChooseSound, asked twice per toast: dedupe (notifySound.ts playOnce). 
+2026-10-15: another plugin rewriting a row every few seconds -> re-add your node SYNCHRONOUSLY in the MutationObserver callback (before paint); a 150 ms debounce = visible blink. Size on Disk's new box needs data-nsp every time (statsHarmony observer).
+2026-10-15: cdp_input.py screenshots can be downscaled (CSS 2022 px -> image 1449): scale coordinates by innerWidth/imageWidth or click by DOM; a wrong click opened a news popover (Escape closes).
+2026-10-15: gbe_fork DLLs have no version string: PE TimeDateStamp (e_lfanew+8) vs the GitHub release published_at (emulators.lua pe_info / latest_release).

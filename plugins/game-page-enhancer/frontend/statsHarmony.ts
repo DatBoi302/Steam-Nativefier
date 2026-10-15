@@ -15,17 +15,38 @@ import { onAppPage } from './pageWatcher';
  */
 
 const MARK = 'data-nsp';
+const SELECTOR = `[data-size-on-disk]:not([${MARK}])`;
 const DELAYS = [700, 2000, 4500, 9000];
 let timers: Array<ReturnType<typeof setTimeout>> = [];
+let observer: MutationObserver | undefined;
 
 function mark() {
 	const doc = getLibraryDocument();
-	doc.querySelectorAll(`[data-size-on-disk]:not([${MARK}])`).forEach((el) => el.setAttribute(MARK, '1'));
+	doc.querySelectorAll(SELECTOR).forEach((el) => el.setAttribute(MARK, '1'));
+}
+
+/**
+ * Size on Disk draws a NEW box every time it refreshes (while a game runs: every few seconds) and the fresh box has no mark, so the other
+ * plugin's rule hides it again: the stat row blinked and the size never stayed. A cheap observer on the play bar's parent marks each new box in the
+ * same frame it appears (the callback runs before paint).
+ */
+function watch() {
+	const doc = getLibraryDocument();
+	observer?.disconnect();
+	observer = undefined;
+	const root = doc.querySelector('.PlayBar')?.parentElement;
+	if (!root) return;
+	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
+	observer = new View((records) => {
+		if (records.some((r) => r.addedNodes.length) && doc.querySelector(SELECTOR)) mark();
+	});
+	observer.observe(root, { childList: true, subtree: true });
 }
 
 export function startStatsHarmony() {
 	onAppPage(() => {
 		timers.forEach(clearTimeout);
-		timers = DELAYS.map((ms) => setTimeout(mark, ms));
+		timers = [...DELAYS.map((ms) => setTimeout(mark, ms)), ...[300, 1500, 5000].map((ms) => setTimeout(watch, ms))];
+		watch();
 	});
 }

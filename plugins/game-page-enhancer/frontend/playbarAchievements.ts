@@ -85,14 +85,14 @@ export function mountPlaybarAchievements(doc: Document, appid: number, progress:
 	timers = [400, 1200, 3000].map((ms) => setTimeout(() => ensure(doc), ms));
 	const root = doc.querySelector('.PlayBar')?.parentElement ?? doc.body;
 	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
-	let queued = false;
-	observer = new View(() => {
-		if (queued) return;
-		queued = true;
-		setTimeout(() => {
-			queued = false;
-			ensure(doc);
-		}, 150);
+	// While a game runs, other plugins (Non-Steam Playtimes, Size on Disk) rewrite this row every few seconds and drop our box. An
+	// observer callback runs before the next paint, so putting the box back right here leaves no frame without it (a delayed re-add blinked).
+	observer = new View((records) => {
+		const touched = records.some((r) => {
+			const t = r.target as Element;
+			return !!t.closest?.('[class*="GameStatsSection"]') || Array.from(r.addedNodes).some((n) => n.nodeType === 1 && String((n as Element).className).includes('GameStat'));
+		});
+		if (touched) ensure(doc);
 	});
 	observer.observe(root, { childList: true, subtree: true });
 }
