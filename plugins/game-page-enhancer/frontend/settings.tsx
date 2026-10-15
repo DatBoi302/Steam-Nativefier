@@ -1440,7 +1440,7 @@ const LibraryTab = () => {
 			<SectionTitle>About</SectionTitle>
 			<SettingRow
 				label={`Game Page Enhancer ${PLUGIN_VERSION}`}
-				description={resetNote || 'Native-style game pages for non-Steam games, News & Updates, About panel and quick links. Reset forgets the display preferences on this page (not your matches, links or backups).'}
+				description={resetNote || 'Native-style game pages for non-Steam games, News & Updates, About panel and quick links. Reset forgets the display preferences on this page (not your matches, links, backups, saved icons, fold memory or emulator profile).'}
 			>
 				<Btn
 					onClick={() => {
