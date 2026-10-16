@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { applyChanges, cachedRelease, checkRelease, dateOf, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
+import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
 import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, getEmuShowDefault, setEmuAuto, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
@@ -109,11 +109,12 @@ function Profile() {
 
 type Filter = 'all' | 'diff' | 'issues';
 
-/** Read-only: which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. Nothing is downloaded or changed. */
+/** Which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. */
 function Releases() {
 	const [rel, setRel] = useState(cachedRelease());
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState('');
+	const [note, setNote] = useState('');
 	const [, tick] = useState(0);
 	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
 	const check = async () => {
@@ -140,12 +141,62 @@ function Releases() {
 						: `All ${installs.length} gbe_fork installs in your library are as new as that release.`
 					: 'Scan your library (below) to compare your installs.'
 			}${err ? ` (${err})` : ''}`;
+	const download = async () => {
+		setBusy(true);
+		setErr('');
+		setNote('');
+		const r = await downloadRelease();
+		setBusy(false);
+		if (r.ok) {
+			setRel(cachedRelease());
+			setNote(`Saved in the plugin folder (gbe_fork/${cachedRelease()?.tag ?? ''}).`);
+		} else setErr(r.error ?? 'Download failed.');
+	};
+	const outdated = getRows().flatMap((r) => r.installs.filter((i) => !!i.dll && isOlderBuild(i, rel)));
+	const updateAll = async () => {
+		const tag = rel?.tag;
+		if (!tag || !rel?.downloaded) return;
+		setBusy(true);
+		setErr('');
+		setNote('');
+		let done = 0;
+		let problem = '';
+		for (const row of getRows()) {
+			let touched = false;
+			for (const inst of row.installs) {
+				if (!inst.dll || !isOlderBuild(inst, rel)) continue;
+				const r = await replaceDll(inst.dll.path, tag);
+				if (r.ok) {
+					done++;
+					touched = true;
+				} else problem = `${row.name}: ${r.error ?? 'could not replace the DLL'}`;
+			}
+			if (touched) await scanGame(row.appid);
+		}
+		setBusy(false);
+		if (done) setNote(`Replaced ${done} DLL${done === 1 ? '' : 's'}. Each original is kept as .gpe-bak; Undo on the game restores it.`);
+		if (problem) setErr(problem);
+	};
 	return (
 		<>
-			<SectionTitle hint="Compares the build date of each game’s emulator DLL with the newest gbe_fork release. This only looks: nothing is downloaded, replaced or installed.">Emulator Updates</SectionTitle>
-			<SettingRow label="gbe_fork Releases" description={summary}>
+			<SectionTitle hint="Compares the build date of each game’s emulator DLL with the newest gbe_fork release, and can put that release’s DLL into place.">Emulator Updates</SectionTitle>
+			<SettingRow label="gbe_fork Releases" description={note ? `${summary} ${note}` : summary}>
 				<Btn disabled={busy} onClick={() => void check()}>
 					{busy ? 'Checking…' : 'Check Now'}
+				</Btn>
+				<Btn
+					disabled={busy || !rel}
+					onClick={() => void download()}
+					title="Downloads the release archive and keeps its regular x64 / x86 DLLs in this plugin’s folder (gbe_fork/<tag>)"
+				>
+					{rel?.downloaded ? 'Download Again' : 'Download Latest'}
+				</Btn>
+				<Btn
+					disabled={busy || !rel?.downloaded || outdated.length === 0}
+					onClick={() => void updateAll()}
+					title="Backs up each outdated game DLL to .gpe-bak, then copies the downloaded gbe_fork DLL over it"
+				>
+					{`Update Outdated (${outdated.length})`}
 				</Btn>
 				<Btn disabled={!rel} onClick={(e: React.MouseEvent) => rel?.url && openInBrowser(e, rel.url)}>
 					Open Release Page

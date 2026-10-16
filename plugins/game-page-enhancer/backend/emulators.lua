@@ -25,6 +25,8 @@ local ok_fs, fs = pcall(require, "fs")
 local M = {}
 
 local BAK = ".gpe-bak"
+local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local GBE_DIR = PLUGIN_DIR .. "/gbe_fork"
 local manifest = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/emulator_backups.json")
 
 -- --------------------------------------------------------------------------------------------------------------------------
@@ -102,6 +104,16 @@ local function allowed(path)
 		return false
 	end
 	return ALLOWED[basename(p):lower()] == true
+end
+
+--- The two steam_api DLLs of a gbe install: replaced by M.replace_dll, put back by Undo (the only DLLs this module touches).
+local function dll_name(path)
+	local p = norm(path)
+	if p:find("..", 1, true) then
+		return false
+	end
+	local n = basename(p):lower()
+	return n == "steam_api.dll" or n == "steam_api64.dll"
 end
 
 --- `<game>/steam_settings/achievements.json` that this module itself wrote (recorded in the manifest): only Undo may touch it.
@@ -355,6 +367,7 @@ local function walk(root)
 			local lower = name:lower()
 			names[lower] = name
 			if e.is_directory and (depth < MAX_DEPTH or (hint and depth < MAX_HINT_DEPTH)) and (not SKIP_DIRS[lower] or lower == "steam_settings") then
+
 				-- Unreal Engine games keep the Steam API far down (Engine/Binaries/ThirdParty/Steamworks/Steamv161/Win64, ...redistributable_bin/win64):
 				-- below a folder that looks Steam related the walk may go deeper
 				local hinted = hint or lower:find("steam", 1, true) ~= nil or lower == "thirdparty" or lower == "redistributable_bin"
@@ -922,7 +935,7 @@ end
 
 --- Puts a backed-up file back (a file this module created is removed instead).
 function M.restore(path)
-	if not allowed(path) and not created_json(path) then
+	if not allowed(path) and not dll_name(path) and not created_json(path) then
 		return { ok = false, error = "not an emulator file" }
 	end
 	local bak = path .. BAK
@@ -968,7 +981,7 @@ function M.backups(dir)
 	end
 	local function consider(d, real)
 		local lower = real:lower()
-		if lower:sub(-#BAK) == BAK and ALLOWED[lower:sub(1, #lower - #BAK)] then
+		if lower:sub(-#BAK) == BAK and (ALLOWED[lower:sub(1, #lower - #BAK)] or dll_name(lower:sub(1, #lower - #BAK))) then
 			local name = real:sub(1, #real - #BAK)
 			add(d .. "/" .. name, name)
 		elseif ALLOWED[lower] and not exists(d .. "/" .. real .. BAK) then
@@ -1125,7 +1138,7 @@ function M.saves_roots(game_dir, appdata)
 	return out
 end
 
---- The newest published gbe_fork release (read-only: tag, name, date, page address; nothing is downloaded). GitHub's API wants a User-Agent.
+--- The newest published gbe_fork release. GitHub's API wants a User-Agent.
 local release_cache, release_at = nil, 0
 function M.latest_release()
 	local now = os.time()
@@ -1162,14 +1175,217 @@ function M.latest_release()
 		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
 		published = (era * 146097 + doe - 719468) * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s)
 	end
+	local asset
+	if type(data.assets) == "table" then
+		for _, a in ipairs(data.assets) do
+			-- the release ships one archive per Visual Studio build (emu-win-release-vs22.7z, -vs26.7z ...): the oldest toolset runs on the most PCs
+			if type(a) == "table" and type(a.name) == "string" and a.name:match("^emu%-win%-release.-%.7z$") and type(a.browser_download_url) == "string" then
+				local digest = type(a.digest) == "string" and a.digest:match("^sha256:(%x+)$") or nil
+				local cand = { name = a.name, url = a.browser_download_url, size = tonumber(a.size) or 0, sha256 = digest and digest:lower() or nil }
+				if not asset or cand.name < asset.name then
+					asset = cand
+				end
+			end
+		end
+	end
 	release_cache = {
 		tag = data.tag_name,
 		name = type(data.name) == "string" and data.name or data.tag_name,
 		published = published,
 		url = type(data.html_url) == "string" and data.html_url or "https://github.com/Detanup01/gbe_fork/releases",
+		asset = asset,
 	}
 	release_at = now
 	return release_cache
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- gbe_fork release download and DLL replacement
+-- --------------------------------------------------------------------------------------------------------------------------
+
+--- A release tag that is safe as a folder name.
+local function safe_tag(tag)
+	return type(tag) == "string" and tag:match("^[%w%._%-%(%)]+$") ~= nil and not tag:find("..", 1, true)
+end
+
+--- Windows form of a path, for cmd.exe and tar.exe.
+local function win(p)
+	return (norm(p):gsub("/", "\\"))
+end
+
+--- Runs a command; true when it exited with 0 (Lua 5.1 returns the code, 5.2+ returns true / nil).
+local function run(cmd)
+	local r = os.execute(cmd)
+	if type(r) == "number" then
+		return r == 0
+	end
+	return r == true
+end
+
+local function file_size(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return 0
+	end
+	local size = f:seek("end") or 0
+	f:close()
+	return size
+end
+
+--- The file `name` inside a folder whose path ends with `sub` (e.g. "/regular/x64"), from a walk() result.
+local function find_in_tree(tree, sub, name)
+	local key = name:lower()
+	for dir, names in pairs(tree) do
+		if dir:lower():sub(-#sub) == sub and names[key] then
+			return dir .. "/" .. names[key]
+		end
+	end
+end
+
+--- SHA-256 of a file (hex, lower case) through Windows' own certutil, or nil.
+local function sha256_of(path, scratch)
+	pcall(run, 'certutil -hashfile "' .. win(path) .. '" SHA256 > "' .. win(scratch) .. '"')
+	local out = read_bytes(scratch) or ""
+	pcall(os.remove, scratch)
+	for line in out:gmatch("[^%c]+") do
+		local h = line:gsub("%s", "")
+		if #h == 64 and h:match("^%x+$") then
+			return h:lower()
+		end
+	end
+end
+
+-- Windows' tar.exe cannot read the LZMA-compressed .7z of the release, so a 7-Zip is needed: an installed one, else the official
+-- stand-alone 7zr.exe from 7-zip.org (pinned by SHA-256, kept in the plugin folder).
+local SEVENZR_URL = "https://www.7-zip.org/a/7zr.exe"
+local SEVENZR_SHA = "256feca8e274e5da655e2a284fabafd9f554365eb164862089dacd4e8276d282"
+
+local function find_7z(http)
+	for _, p in ipairs({
+		"C:/Program Files/7-Zip/7z.exe",
+		"C:/Program Files (x86)/7-Zip/7z.exe",
+		PLUGIN_DIR .. "/tools/7zr.exe",
+	}) do
+		if file_size(p) > 0 then
+			if not p:find("/tools/7zr.exe", 1, true) or sha256_of(p, PLUGIN_DIR .. "/tools/sha.txt") == SEVENZR_SHA then
+				return p
+			end
+			pcall(os.remove, p) -- a changed / damaged copy is never run
+		end
+	end
+	pcall(fs.create_directories, PLUGIN_DIR .. "/tools")
+	local target = PLUGIN_DIR .. "/tools/7zr.exe"
+	local ok, res = pcall(http.download, SEVENZR_URL, target)
+	if ok and res and res.status == 200 and sha256_of(target, PLUGIN_DIR .. "/tools/sha.txt") == SEVENZR_SHA then
+		return target
+	end
+	pcall(os.remove, target)
+	return nil
+end
+
+--- True once <plugin>/gbe_fork/<tag>/ holds both regular DLLs of that release.
+function M.release_ready(tag)
+	if not safe_tag(tag) then
+		return false
+	end
+	local dir = GBE_DIR .. "/" .. tag
+	return file_size(dir .. "/steam_api64.dll") > 0 and file_size(dir .. "/steam_api.dll") > 0
+end
+
+--- Downloads the newest gbe_fork release (emu-win-release.7z) and keeps its regular x64 / x86 DLLs in <plugin>/gbe_fork/<tag>/.
+--- @return table|nil { tag, dir }, string|nil err
+function M.download_release()
+	local ok_http, http = pcall(require, "http")
+	if not ok_fs or not ok_http or not http or not http.download then
+		return nil, "No network or file access."
+	end
+	local rel, err = M.latest_release()
+	if not rel then
+		return nil, err or "GitHub did not answer."
+	end
+	if not safe_tag(rel.tag) then
+		return nil, "Unexpected release tag."
+	end
+	if not rel.asset then
+		return nil, "The newest release has no Windows release download (emu-win-release*.7z)."
+	end
+	local dir = GBE_DIR .. "/" .. rel.tag
+	local work = dir .. "/_work"
+	local function fail(msg)
+		pcall(run, 'rmdir /s /q "' .. win(work) .. '" 2>nul')
+		return nil, msg
+	end
+	pcall(fs.create_directories, work)
+	local archive = work .. "/release.7z"
+	local dl_ok, res = pcall(http.download, rel.asset.url, archive)
+	if not dl_ok or not res or res.status ~= 200 then
+		local code = dl_ok and res and res.status
+		return fail("Download failed (" .. (code and ("HTTP " .. tostring(code)) or "no connection") .. ").")
+	end
+	if file_size(archive) < 1024 * 1024 or (rel.asset.size > 0 and file_size(archive) ~= rel.asset.size) then
+		return fail("The downloaded archive is incomplete.")
+	end
+	-- GitHub publishes a SHA-256 for every release file: compare it before anything is unpacked
+	if rel.asset.sha256 and sha256_of(archive, work .. "/sha.txt") ~= rel.asset.sha256 then
+		return fail("The download does not match GitHub's checksum, so it was discarded.")
+	end
+	local sevenz = find_7z(http)
+	if not sevenz then
+		return fail("Could not unpack the release: no 7-Zip found and 7zr.exe could not be fetched (install 7-Zip, then try again).")
+	end
+	if not run('""' .. win(sevenz) .. '" x -y -bso0 -bsp0 "-o' .. win(work) .. '" "' .. win(archive) .. '""') then -- the extra outer quotes keep cmd.exe from eating the first pair
+		return fail("Could not unpack the release.")
+	end
+	local tree = walk(work)
+	local src64 = find_in_tree(tree, "/regular/x64", "steam_api64.dll")
+	local src32 = find_in_tree(tree, "/regular/x86", "steam_api.dll")
+	if not src64 or not src32 then
+		return fail("The archive has no regular x64 and x86 steam_api DLLs.")
+	end
+	local b64, b32 = read_bytes(src64), read_bytes(src32)
+	if not b64 or not b32 or #b64 < 1024 * 1024 or #b32 < 1024 * 1024 then
+		return fail("The extracted DLLs look incomplete.")
+	end
+	local good64, e64 = write_bytes(dir .. "/steam_api64.dll", b64)
+	local good32, e32 = write_bytes(dir .. "/steam_api.dll", b32)
+	pcall(run, 'rmdir /s /q "' .. win(work) .. '" 2>nul')
+	if not good64 or not good32 then
+		return nil, "Could not save the DLLs: " .. tostring(e64 or e32)
+	end
+	return { tag = rel.tag, dir = dir }
+end
+
+--- Replaces a gbe install's steam_api DLL with the downloaded build of the same bitness. The current DLL is backed up to
+--- <dll>.gpe-bak first (an existing backup is kept, so Undo always returns to the original).
+--- @return boolean ok, string|nil err
+function M.replace_dll(dll_path, tag)
+	if not safe_tag(tag) or not dll_name(dll_path) or not exists(dll_path) then
+		return false, "Not an existing steam_api DLL."
+	end
+	local bits = pe_bits(dll_path)
+	if not bits then
+		return false, "Could not read the bitness of " .. basename(dll_path) .. "."
+	end
+	local new = read_bytes(GBE_DIR .. "/" .. tag .. (bits == 64 and "/steam_api64.dll" or "/steam_api.dll"))
+	if not new or #new < 1024 * 1024 then
+		return false, "Download this release first."
+	end
+	local old = read_bytes(dll_path)
+	if not old then
+		return false, "Could not read " .. basename(dll_path) .. "."
+	end
+	if not ensure_backup(dll_path) then
+		return false, "Could not back up " .. basename(dll_path) .. "."
+	end
+	local good, werr = write_bytes(dll_path, new)
+	if good and file_size(dll_path) ~= #new then
+		good, werr = false, "the copy has the wrong size"
+	end
+	if not good then
+		write_bytes(dll_path, old) -- the copy may have stopped halfway: put the original back
+		return false, "Could not write " .. basename(dll_path) .. " (is the game running?): " .. tostring(werr)
+	end
+	return true
 end
 
 M.pe_bits = pe_bits

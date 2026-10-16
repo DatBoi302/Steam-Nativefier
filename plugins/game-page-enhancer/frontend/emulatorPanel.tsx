@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { InjectControls } from './achievementInject';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type Install, type PlanItem } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
@@ -127,6 +127,15 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		setMsg(n ? `Restored ${n} file${n === 1 ? '' : 's'} from the backups.` : 'Nothing could be restored.');
 		await after();
 	});
+	const updateDll = guarded(async () => {
+		const rel = cachedRelease();
+		if (!inst.dll || !rel?.tag || !rel.downloaded) return;
+		setBusy(true);
+		const r = await replaceDll(inst.dll.path, rel.tag);
+		setBusy(false);
+		setMsg(r.ok ? `Replaced ${inst.dll.path.split(/[\\/]/).pop()} with gbe_fork ${rel.tag}. The original is kept as .gpe-bak; Undo restores it.` : r.error ?? 'Could not replace the DLL.');
+		await after();
+	});
 	const tidy = guarded(async () => {
 		setBusy(true);
 		let removed = 0;
@@ -220,6 +229,11 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				>
 					{editing ? 'Hide all settings' : 'All settings'}
 				</Btn>
+				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
+					<Btn disabled={busy} onClick={() => void updateDll()} title={`Backs up the current DLL to .gpe-bak, then copies gbe_fork ${cachedRelease()?.tag} over it`}>
+						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
+					</Btn>
+				)}
 				{inst.family === 'gbe' && (
 					<Btn disabled={busy} onClick={() => setAvatarOpen((o) => !o)}>
 						Avatar

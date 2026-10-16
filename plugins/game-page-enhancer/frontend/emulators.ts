@@ -124,9 +124,7 @@ export function onEmulatorData(cb: () => void): () => void {
 	listeners.add(cb);
 	return () => void listeners.delete(cb);
 }
-// ---- gbe_fork release check (read-only: nothing is downloaded or installed) ----------------------------------------------------
-
-export type Release = { ok: boolean; tag?: string; name?: string; published?: number; url?: string; error?: string; checked?: number };
+export type Release = { ok: boolean; tag?: string; name?: string; published?: number; url?: string; error?: string; checked?: number; downloaded?: boolean };
 const KEY_RELEASE = 'gpe-gbe-release';
 /** An install counts as older when its DLL was linked more than this long before the newest release was published (a release is built a few days before it is published). */
 const BUILD_GRACE = 14 * 86400;
@@ -150,6 +148,24 @@ export async function checkRelease(): Promise<Release> {
 			emit();
 		}
 		return r;
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+/** Saves the newest gbe_fork release in the plugin folder (backend). Re-reads the release afterwards so `downloaded` is current. */
+export async function downloadRelease(): Promise<{ ok: boolean; error?: string }> {
+	try {
+		const r = asJson<{ ok: boolean; tag?: string; error?: string }>(await backend.emu_download_release());
+		await checkRelease();
+		return r.ok ? { ok: true } : { ok: false, error: r.error ?? 'Download failed.' };
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+/** Replaces an install's steam_api DLL with the downloaded release of the same bitness (the original is kept as .gpe-bak). */
+export async function replaceDll(dllPath: string, tag: string): Promise<{ ok: boolean; error?: string }> {
+	try {
+		return asJson<{ ok: boolean; error?: string }>(await backend.emu_replace_dll(dllPath, tag));
 	} catch (e) {
 		return { ok: false, error: String(e) };
 	}
@@ -215,7 +231,7 @@ export async function scanGame(appid: number): Promise<Row | undefined> {
 	if (!games.length) await loadGames();
 	let g = games.find((x) => x.appid === appid);
 	if (!g) {
-		await loadGames(); // a shortcut added (or moved) since the list was read
+		await loadGames();
 		g = games.find((x) => x.appid === appid);
 	}
 	if (!g || !g.dir) return undefined;
@@ -331,4 +347,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll };
