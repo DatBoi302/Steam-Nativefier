@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
-import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope } from './prefs';
+import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, type SoundTier } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
@@ -19,6 +19,16 @@ export function getSoundPlan(): SoundPlan {
 		return p ? { steam: false, path: p } : { steam: true };
 	}
 	const c = getAchSoundChoice();
+	if (c === 'native') return { steam: true };
+	if (c === 'none') return { steam: false };
+	return { steam: false, path: c };
+}
+
+/** What plays for a rare / ultra rare unlock: the tier's own choice, or the normal plan when it is left on "same". */
+export function getTierPlan(tier: SoundTier | 'normal'): SoundPlan {
+	if (tier === 'normal') return getSoundPlan();
+	const c = getTierSound(tier);
+	if (c === 'same') return getSoundPlan();
 	if (c === 'native') return { steam: true };
 	if (c === 'none') return { steam: false };
 	return { steam: false, path: c };

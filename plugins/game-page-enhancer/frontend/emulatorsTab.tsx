@@ -395,6 +395,16 @@ function Overview() {
 	);
 }
 
+/** The settings part of the tab (profile + updates), without the library overview: what the settings search lists. */
+export function EmulatorSettings() {
+	return (
+		<div>
+			<Profile />
+			<Releases />
+		</div>
+	);
+}
+
 export function EmulatorsTab() {
 	return (
 		<div>

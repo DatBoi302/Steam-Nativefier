@@ -222,7 +222,7 @@ function decorate(sec: Element, appid: number) {
 		const t = e.target as Element;
 		// clicks on the header's own controls (gear, "All plugin settings", the ? tooltip, our NEW chip) are theirs
 		if (t.closest('button, a, input, .gpe-gear, .gpe-btn, .MoreInfoIcon, .gpe-news-chip')) return;
-		if (!inScope('fold', isShortcutApp(appid))) return; // the scope was changed after this page was decorated
+		if (!inScope('fold', isShortcutApp(appid), appid)) return; // the scope was changed after this page was decorated
 		toggleSection(p, appid);
 	});
 	chev.addEventListener('keydown', (e) => {
@@ -386,7 +386,7 @@ export function startWidgetCollapse() {
 	});
 	onAppPage((appid) => {
 		const doc = getLibraryDocument();
-		if (!inScope('fold', isShortcutApp(appid))) {
+		if (!inScope('fold', isShortcutApp(appid), appid)) {
 			// Settings -> Game Page: Foldable Widgets = Steam games / Non-Steam games / Both. Steam re-uses page nodes between games: remove what an earlier page left
 			observer?.disconnect();
 			observer = undefined;

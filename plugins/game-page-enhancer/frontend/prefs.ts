@@ -119,6 +119,14 @@ export const setAchSoundMode = (m: SoundMode) => write(KEY_ACH_SOUND_MODE, m);
 export const getAchSoundChoice = (): string => read(KEY_ACH_SOUND_CHOICE) ?? (read(KEY_ACH_SOUND) === 'false' ? 'none' : 'native');
 export const setAchSoundChoice = (v: string) => write(KEY_ACH_SOUND_CHOICE, v);
 
+export type SoundTier = 'rare' | 'ultra';
+/**
+ * The sound of a rare / ultra rare unlock: 'same' (the sound above, default), 'native' (Steam's), 'none', or a built-in / custom_sounds file
+ * like `getAchSoundChoice`.
+ */
+export const getTierSound = (tier: SoundTier): string => read('gpe-ach-sound-' + tier) ?? 'same';
+export const setTierSound = (tier: SoundTier, v: string) => write('gpe-ach-sound-' + tier, v);
+
 export type NotifScope = 'steam' | 'same' | 'none';
 /** What Steam's OTHER notification toasts (friends, downloads...) sound like: Steam's own, the sound chosen above, or silent. */
 export const getNotifScope = (): NotifScope => {
@@ -241,10 +249,45 @@ export function setScope(feature: ScopeFeature, scope: Scope) {
 	write(KEY_SCOPE + feature, scope);
 }
 
-/** Does `feature` apply to this kind of page? (`shortcut` = the page is a non-Steam game.) */
-export function inScope(feature: ScopeFeature, shortcut: boolean): boolean {
+const KEY_FEATURE_GAME = 'gpe-feature-game';
+
+/** One game's own choice for a feature, over the Steam / Non-Steam / Both default: `on`, `off`, or `default`. */
+export function getFeatureOverride(appid: number, feature: ScopeFeature): 'default' | 'on' | 'off' {
+	try {
+		const v = (JSON.parse(read(KEY_FEATURE_GAME) ?? '{}') as Record<string, Record<string, string>>)[String(appid)]?.[feature];
+		return v === 'on' || v === 'off' ? v : 'default';
+	} catch {
+		return 'default';
+	}
+}
+
+export function setFeatureOverride(appid: number, feature: ScopeFeature, v: 'default' | 'on' | 'off') {
+	let all: Record<string, Record<string, string>> = {};
+	try {
+		all = JSON.parse(read(KEY_FEATURE_GAME) ?? '{}') ?? {};
+	} catch {
+		all = {};
+	}
+	const g = (all[String(appid)] ??= {});
+	if (v === 'default') delete g[feature];
+	else g[feature] = v;
+	if (!Object.keys(g).length) delete all[String(appid)];
+	write(KEY_FEATURE_GAME, JSON.stringify(all));
+}
+
+/** The global Steam / Non-Steam / Both choice alone (what a game's `default` means). */
+export const scopeApplies = (feature: ScopeFeature, shortcut: boolean): boolean => {
 	const s = getScope(feature);
 	return s === 'all' || (s === 'nonsteam') === shortcut;
+};
+
+/** Does `feature` apply to this page? A game's own On / Off wins; otherwise the Steam / Non-Steam / Both choice. (`shortcut` = a non-Steam game.) */
+export function inScope(feature: ScopeFeature, shortcut: boolean, appid?: number | null): boolean {
+	if (appid) {
+		const o = getFeatureOverride(appid, feature);
+		if (o !== 'default') return o === 'on';
+	}
+	return scopeApplies(feature, shortcut);
 }
 
 const KEY_ACHIEVEMENTS = 'gpe-achievements';

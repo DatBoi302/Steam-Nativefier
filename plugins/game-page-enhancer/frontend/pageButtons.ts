@@ -66,7 +66,7 @@ function ensureHoverStyle(doc: Document) {
 function tidyActive(): boolean {
 	if (!getTidyButtons()) return false;
 	const appid = getCurrentAppid();
-	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid));
+	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid), appid);
 }
 
 /** Applies (or removes) the tidy layout on the library window; called at start-up, on every page and when the setting changes. */

@@ -7,7 +7,8 @@ import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
 import { isPageSettingsOpen, onPageSettingsRequest, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { getRow } from './emulators';
-import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getEmuShow, getEmuShowDefault, getPagePersist, setAchievementColumn, setEmuShow, setPagePersist, type AchievementColumn, type PagePersist } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getPagePersist, scopeApplies, setAchievementColumn, setEmuShow, setFeatureOverride, setPagePersist, type AchievementColumn, type PagePersist, type ScopeFeature } from './prefs';
+import { refreshCurrentPage } from './pageWatcher';
 import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
@@ -65,6 +66,30 @@ function LinksGrid({ appid, displayName, columns }: { appid: number; displayName
 					</div>
 				</div>
 			))}
+		</div>
+	);
+}
+
+function FeatureRow({ appid, feature, label }: { appid: number; feature: ScopeFeature; label: string }) {
+	const [v, setV] = useState(getFeatureOverride(appid, feature));
+	const dflt = scopeApplies(feature, isShortcutApp(appid));
+	return (
+		<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
+			<span>{label}</span>
+			<Segmented<'default' | 'on' | 'off'>
+				label={label}
+				options={[
+					{ data: 'default', label: `Default (${dflt ? 'On' : 'Off'})` },
+					{ data: 'on', label: 'On' },
+					{ data: 'off', label: 'Off' },
+				]}
+				value={v}
+				onChange={(x) => {
+					setFeatureOverride(appid, feature, x);
+					setV(x);
+					refreshCurrentPage();
+				}}
+			/>
 		</div>
 	);
 }
@@ -175,7 +200,10 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 					}}
 				/>
 			</div>
-			{hasEmulator && (
+			<FeatureRow appid={appid} feature="fold" label="Foldable Widgets" />
+				<FeatureRow appid={appid} feature="tidy" label="Tidy Button Row" />
+				<FeatureRow appid={appid} feature="savemenu" label="Save-Location Menu" />
+				{hasEmulator && (
 				<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
 					<span title="Always show the Emulator widget">Display Emulator Widget</span>
 					<Segmented<PagePersist>

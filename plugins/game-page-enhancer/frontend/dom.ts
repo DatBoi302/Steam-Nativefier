@@ -527,7 +527,17 @@ const STYLE_CSS = `
 .gpe-emu-ffile { opacity: .4; font-family: monospace; font-size: 10px; }
 .gpe-emu-ro { opacity: .65; font-size: 12px; }
 .gpe-emu-fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.gpe-emu-info { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); font-size: 9px; font-weight: 700; font-style: normal; opacity: .6; cursor: help; transition: opacity .15s, border-color .15s, color .15s; }
+.gpe-sr-title { margin: 20px 4px 2px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .5; }
+		.gpe-health { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.22); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
+		.gpe-health:hover { background: rgba(255,255,255,.05); transform: translateY(-1px); }
+		.gpe-health.on { border-color: var(--gpe-accent); }
+		.gpe-health .n { font-size: 22px; font-weight: 600; line-height: 1.1; opacity: .7; } .gpe-health.warn .n { color: #f0b45a; opacity: 1; }
+		.gpe-health .t { font-size: 12px; opacity: .75; }
+		.gpe-health-list { margin-top: 10px; max-height: 280px; overflow: auto; border: 1px solid rgba(255,255,255,.07); border-radius: 6px; }
+		.gpe-health-row { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border: none; border-top: 1px solid rgba(255,255,255,.04); background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+		.gpe-health-row:first-child { border-top: none; } .gpe-health-row:hover { background: rgba(255,255,255,.05); }
+		.gpe-health-row .note { opacity: .5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+		.gpe-emu-info { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); font-size: 9px; font-weight: 700; font-style: normal; opacity: .6; cursor: help; transition: opacity .15s, border-color .15s, color .15s; }
 .gpe-emu-info:hover { opacity: 1; color: var(--gpe-accent); border-color: var(--gpe-accent); }
 .gpe-emu-fctl { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; height: 34px; }
 .gpe-emu-fin { min-width: 0; display: flex; align-items: center; transition: opacity .2s; }

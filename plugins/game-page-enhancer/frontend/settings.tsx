@@ -6,7 +6,7 @@ import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { getSoundPlan, loadSound, openSoundsFolder, playNativePlan, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
+import { getSoundPlan, loadSound, openSoundsFolder, playFile, playNativePlan, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -32,6 +32,9 @@ import {
 	getNativeAchSound,
 	getArtAutoUpdate,
 	getSizeFeed,
+	getTierSound,
+	setTierSound,
+	type SoundTier,
 	setSizeFeed,
 	setArtAutoUpdate,
 	setNativeAchSound,
@@ -90,7 +93,9 @@ import { applyInstallDimming, captureIconsNow, getCachedIconCount, getInstallChe
 import { resolveSteamId3 } from './steamUser';
 import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
-import { EmulatorsTab } from './emulatorsTab';
+import { EmulatorSettings, EmulatorsTab } from './emulatorsTab';
+import { LibraryHealth } from './libraryHealth';
+import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
 
 /**
@@ -145,7 +150,7 @@ function splitHelp(d: React.ReactNode): { short: React.ReactNode; full?: string 
 export function SettingRow({ label, description, children }: { label: string; description?: React.ReactNode; children: React.ReactNode }) {
 	const help = splitHelp(description);
 	return (
-		<div className="gpe-setrow" style={rowStyle}>
+		<div className="gpe-setrow" style={rowStyle} data-help={help.full ?? (typeof description === 'string' ? description : '')}>
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
 					{label}
@@ -876,63 +881,6 @@ function downloadJson(filename: string, data: unknown) {
 	URL.revokeObjectURL(url);
 }
 
-function BackupBlock({
-	title,
-	hint,
-	filename,
-	exportFn,
-	importFn,
-	onRestored,
-}: {
-	title: string;
-	hint: string;
-	filename: string;
-	exportFn: () => Promise<unknown>;
-	importFn: (text: string) => Promise<string>;
-	onRestored: () => void;
-}) {
-	const [status, setStatus] = useState('');
-	const fileRef = useRef<HTMLInputElement | null>(null);
-
-	return (
-		<SettingRow label={title} description={status || hint}>
-			<Btn
-				onClick={() =>
-					exportFn()
-						.then((result) => {
-							const json = typeof result === 'string' ? result : JSON.stringify(result);
-							downloadJson(filename, JSON.parse(json));
-							setStatus('Backup downloaded.');
-						})
-						.catch((e: unknown) => setStatus(`Export failed: ${String(e)}`))
-				}
-			>
-				Back Up
-			</Btn>
-			<Btn onClick={() => fileRef.current?.click()}>Restore</Btn>
-			<input
-				ref={fileRef}
-				type="file"
-				accept="application/json"
-				style={{ display: 'none' }}
-				onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-					const file = e.target.files?.[0];
-					e.target.value = '';
-					if (!file) return;
-					file
-						.text()
-						.then(importFn)
-						.then((err) => {
-							setStatus(err ? `Restore failed: ${err}` : 'Restored.');
-							if (!err) onRestored();
-						})
-						.catch((er: unknown) => setStatus(`Restore failed: ${String(er)}`));
-				}}
-			/>
-		</SettingRow>
-	);
-}
-
 const OPEN_METHODS: Array<{ data: OpenMethod; label: string }> = [
 	{ data: 'steam', label: 'Open in Steam' },
 	{ data: 'browser', label: 'Open in Browser' },
@@ -1137,6 +1085,43 @@ const GamePageTab = () => {
 	);
 };
 
+function TierSoundRow({ tier, label, description, disabled, soundList }: { tier: SoundTier; label: string; description: string; disabled: boolean; soundList: SoundFile[] }) {
+	const [v, setV] = useState(getTierSound(tier));
+	const [, bump] = useState(0);
+	const play = async () => {
+		setTierSound(tier, v);
+		const c = v === 'same' ? getSoundPlan() : v === 'native' ? { steam: true } : v === 'none' ? { steam: false } : { steam: false, path: v };
+		if (c.path) await playFile(c.path);
+		else if (c.steam) await playPlan();
+		bump((n) => n + 1);
+	};
+	return (
+		<SettingRow label={label} description={description}>
+			<div style={{ width: 220 }}>
+				<Select<string>
+					label={label}
+					disabled={disabled}
+					options={[
+						{ data: 'same', label: 'Same as Above' },
+						{ data: 'native', label: 'Steam (Default)' },
+						{ data: 'none', label: 'None' },
+						...BUILTIN_SOUNDS.map((b) => ({ data: `builtin:${b.id}`, label: `${b.label} (built-in)` })),
+						...soundList.map((f) => ({ data: f.name, label: f.name.replace(/\.[^.]+$/, '') })),
+					]}
+					value={v}
+					onChange={(x) => {
+						setTierSound(tier, x);
+						setV(x);
+					}}
+				/>
+			</div>
+			<Btn disabled={disabled || v === 'none'} onClick={() => void play()}>
+				Play
+			</Btn>
+		</SettingRow>
+	);
+}
+
 const AchievementsTab = () => {
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
@@ -1331,7 +1316,9 @@ const AchievementsTab = () => {
 					Play
 				</Btn>
 			</SettingRow>
-			<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
+			<TierSoundRow tier="rare" label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={!achNotify} soundList={soundList} />
+				<TierSoundRow tier="ultra" label="Ultra Rare Achievements" description="…and one for the rarest (under 2%)." disabled={!achNotify} soundList={soundList} />
+				<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}
 					min={0}
@@ -1367,6 +1354,96 @@ const AchievementsTab = () => {
 	);
 };
 
+function BackupPanel() {
+	const [sel, setSel] = useState<Set<PartId>>(new Set(['matches', 'links', 'prefs', 'memory']));
+	const [status, setStatus] = useState('');
+	const [loaded, setLoaded] = useState<{ file: any; has: PartId[]; pick: Set<PartId>; name: string } | null>(null);
+	const fileRef = useRef<HTMLInputElement | null>(null);
+	const toggle = (set: Set<PartId>, id: PartId) => {
+		const n = new Set(set);
+		if (n.has(id)) n.delete(id);
+		else n.add(id);
+		return n;
+	};
+	const exportNow = async () => {
+		if (!sel.size) return setStatus('Tick at least one part.');
+		try {
+			const data = await exportParts(PARTS.map((p) => p.id).filter((id) => sel.has(id)));
+			downloadJson(`game-page-enhancer-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
+			setStatus(`Backup of ${sel.size} part${sel.size === 1 ? '' : 's'} downloaded.`);
+		} catch (e) {
+			setStatus('Backup failed: ' + String(e));
+		}
+	};
+	const restoreNow = async () => {
+		if (!loaded) return;
+		const ids = loaded.has.filter((id) => loaded.pick.has(id));
+		if (!ids.length) return setStatus('Tick at least one part to restore.');
+		try {
+			const err = await importParts(loaded.file, ids);
+			setStatus(err ? `Restored with problems: ${err}` : `Restored ${ids.length} part${ids.length === 1 ? '' : 's'}. Reopen this page to see the new values.`);
+			setLoaded(null);
+		} catch (e) {
+			setStatus('Restore failed: ' + String(e));
+		}
+	};
+	return (
+		<div style={{ padding: '4px 4px 10px' }}>
+			<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8, margin: '6px 0 10px' }}>
+				{PARTS.map((p) => (
+					<label key={p.id} className="gpe-art-replace" title={p.hint} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+						<Switch label={p.label} checked={sel.has(p.id)} onChange={() => setSel((s) => toggle(s, p.id))} />
+						<span>{p.label}</span>
+					</label>
+				))}
+			</div>
+			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+				<Btn variant="primary" onClick={() => void exportNow()}>
+					Back Up Selected
+				</Btn>
+				<Btn onClick={() => fileRef.current?.click()}>Restore From File…</Btn>
+				<input
+					ref={fileRef}
+					type="file"
+					accept="application/json"
+					style={{ display: 'none' }}
+					onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+						const f = e.target.files?.[0];
+						e.target.value = '';
+						if (!f) return;
+						f.text()
+							.then((t) => {
+								const file = JSON.parse(t);
+								const has = partsIn(file);
+								if (!has.length) return setStatus('That file is not a Game Page Enhancer backup.');
+								setLoaded({ file, has, pick: new Set(has), name: f.name });
+								setStatus('');
+							})
+							.catch((er: unknown) => setStatus('Could not read that file: ' + String(er)));
+					}}
+				/>
+				<span style={smallMuted}>{status}</span>
+			</div>
+			{loaded && (
+				<div className="gpe-bulkbar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+					<span className="gpe-bulk-count">{loaded.name} holds:</span>
+					{PARTS.filter((p) => loaded.has.includes(p.id)).map((p) => (
+						<label key={p.id} className="gpe-art-replace" title={p.hint} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+							<Switch label={p.label} checked={loaded.pick.has(p.id)} onChange={() => setLoaded((l) => (l ? { ...l, pick: toggle(l.pick, p.id) } : l))} />
+							<span>{p.label}</span>
+						</label>
+					))}
+					<span style={{ flex: 1 }} />
+					<Btn onClick={() => setLoaded(null)}>Cancel</Btn>
+					<Btn variant="primary" tone="green" onClick={() => void restoreNow()}>
+						Restore Ticked
+					</Btn>
+				</div>
+			)}
+		</div>
+	);
+}
+
 const LibraryTab = () => {
 	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
@@ -1380,6 +1457,8 @@ const LibraryTab = () => {
 	const [resetNote, setResetNote] = useState('');
 	return (
 		<div>
+			<SectionTitle hint="What in your non-Steam library needs attention. Click a number for the list, click a game to open it.">Library Health</SectionTitle>
+			<LibraryHealth />
 			<SectionTitle>Library List</SectionTitle>
 			<SettingRow
 				label="Treat Missing Non-Steam Games as Uninstalled"
@@ -1464,33 +1543,8 @@ const LibraryTab = () => {
 				/>
 			</SettingRow>
 
-			<SectionTitle>Backup</SectionTitle>
-			<BackupBlock
-				title="Game Matches"
-				hint="Your non-Steam AppID matches."
-				filename="game-page-enhancer-matches-backup.json"
-				exportFn={() => backend.export_overrides()}
-				importFn={(text) =>
-					backend
-						.import_overrides(text)
-						.then(asJson<{ ok: boolean; error?: string }>)
-						.then((r) => (r.ok ? '' : (r.error ?? 'unknown error')))
-				}
-				onRestored={() => refreshOverrideCache().then(refreshCurrentPage)}
-			/>
-			<BackupBlock
-				title="Link Buttons"
-				hint="Your link button presets and per-game settings."
-				filename="custom-link-buttons-backup.json"
-				exportFn={() => backend.export_all()}
-				importFn={(text) =>
-					backend
-						.import_all(text)
-						.then(asJson<{ ok: boolean; error?: string }>)
-						.then((r) => (r.ok ? '' : (r.error ?? 'unknown error')))
-				}
-				onRestored={() => refreshPresetCache().then(refreshCurrentPage)}
-			/>
+			<SectionTitle hint="One file, as many parts as you tick. Restoring a file only offers the parts it holds.">Backup</SectionTitle>
+			<BackupPanel />
 			<SectionTitle>About</SectionTitle>
 			<SettingRow
 				label={`Game Page Enhancer ${PLUGIN_VERSION}`}
@@ -1594,27 +1648,101 @@ const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'library', title: 'Library & Backup' },
 ];
 
+/**
+ * Settings search: with text in the box, the settings of every tab (except the games list) are shown together and only the rows whose name or
+ * help mentions it stay; section titles and tabs without a hit disappear. It filters the live rows, so every control still works.
+ */
+function SearchResults({ query }: { query: string }) {
+	const host = useRef<HTMLDivElement | null>(null);
+	const [hits, setHits] = useState(0);
+	useEffect(() => {
+		const el = host.current;
+		if (!el) return undefined;
+		const apply = () => {
+			const q = query.trim().toLowerCase();
+			let total = 0;
+			el.querySelectorAll<HTMLElement>('.gpe-sr-group').forEach((group) => {
+				let any = false;
+				let currentTitle: HTMLElement | null = null;
+				let titleHasRow = false;
+				const settle = () => {
+					if (currentTitle) currentTitle.style.display = titleHasRow ? '' : 'none';
+				};
+				Array.from(group.querySelectorAll<HTMLElement>('.gpe-sect, .gpe-setrow')).forEach((n) => {
+					if (n.classList.contains('gpe-sect')) {
+						settle();
+						currentTitle = n;
+						titleHasRow = false;
+						return;
+					}
+					const text = (n.textContent + ' ' + (n.getAttribute('data-help') ?? '')).toLowerCase();
+					const show = text.includes(q);
+					n.style.display = show ? '' : 'none';
+					if (show) {
+						any = true;
+						titleHasRow = true;
+						total++;
+					}
+				});
+				settle();
+				group.style.display = any ? '' : 'none';
+			});
+			setHits(total);
+		};
+		apply();
+		// the tabs fill in after they mount (sound list, backend values): filter again when something is added
+		const View = (el.ownerDocument.defaultView as any).MutationObserver as typeof MutationObserver;
+		const obs = new View(() => apply());
+		obs.observe(el, { childList: true, subtree: true });
+		return () => obs.disconnect();
+	}, [query]);
+	const group = (title: string, body: React.ReactNode) => (
+		<div className="gpe-sr-group">
+			<div className="gpe-sr-title">{title}</div>
+			{body}
+		</div>
+	);
+	return (
+		<div ref={host}>
+			{group('Game Page', <GamePageTab />)}
+			{group('Links', <LinksExtras />)}
+			{group('News & Updates', <NewsTab />)}
+			{group('Achievements', <AchievementsTab />)}
+			{group('Emulators', <EmulatorSettings />)}
+			{group('Library & Backup', <LibraryTab />)}
+			{hits === 0 && <div style={{ ...smallMuted, padding: '14px 6px' }}>No setting mentions “{query}”.</div>}
+		</div>
+	);
+}
+
 export const SettingsContent = () => {
 	const [tab, setTab] = useState<TabId>('games');
+	const [query, setQuery] = useState('');
 	// the settings page is a route inside the same window as the library, so the shared `.gpe-*` CSS has to be present even if no game page was opened yet
 	useEffect(() => ensureStyles(getLibraryDocument()), []);
 	return (
 		<div className="gpe-settings-root">
-			<div style={{ padding: '4px 4px 8px' }}>
-				<TabStrip<TabId> tabs={TABS} value={tab} onChange={setTab} />
+			<div style={{ padding: '4px 4px 8px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+				<div style={{ flex: 1, minWidth: 420, opacity: query ? 0.45 : 1, transition: 'opacity .2s' }}>
+					<TabStrip<TabId> tabs={TABS} value={tab} onChange={(t) => (setQuery(''), setTab(t))} />
+				</div>
+				<div style={{ width: 220 }}>
+					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search settings" />
+				</div>
 			</div>
-			{tab === 'games' && <GamesTab />}
-			{tab === 'page' && <GamePageTab />}
-			{tab === 'links' && (
+			{query.trim() && <SearchResults query={query} />}
+			{!query.trim() && tab === 'games' && <GamesTab />}
+			{!query.trim() && tab === 'page' && <GamePageTab />}
+			{!query.trim() && tab === 'links' && (
 				<>
 					<LinksExtras />
 					<LinkButtonsTab />
 				</>
 			)}
-			{tab === 'news' && <NewsTab />}
-			{tab === 'achievements' && <AchievementsTab />}
-			{tab === 'emulators' && <EmulatorsTab />}
-			{tab === 'library' && <LibraryTab />}
+			{!query.trim() && tab === 'news' && <NewsTab />}
+			{!query.trim() && tab === 'achievements' && <AchievementsTab />}
+			{!query.trim() && tab === 'emulators' && <EmulatorsTab />}
+			{!query.trim() && tab === 'library' && <LibraryTab />}
 		</div>
 	);
 };

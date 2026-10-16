@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { asJson } from './bridge';
-import { fmtPercent, isRare } from './achievementParts';
+import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, type Achievement } from './matchStore';
-import { getSoundPlan, patchSteamNotificationSounds, playPlan } from './notifySound';
+import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
@@ -38,13 +38,12 @@ const TEST_ICON =
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#c47f17"/></linearGradient></defs><rect width="64" height="64" fill="#2b2f38"/><rect x="3" y="3" width="58" height="58" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M20 14h24v12a12 12 0 0 1-24 0z" fill="url(#g)"/><path d="M20 18h-6v4a8 8 0 0 0 8 8M44 18h6v4a8 8 0 0 1-8 8" fill="none" stroke="url(#g)" stroke-width="3"/><rect x="29" y="38" width="6" height="8" fill="url(#g)"/><rect x="22" y="46" width="20" height="5" rx="1" fill="url(#g)"/></svg>',
 	);
 
-function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined) {
+function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan()) {
 	const toaster = getToaster();
 	if (!toaster) {
 		console.warn('[GamePageEnhancer] no toaster available for the achievement notification');
 		return;
 	}
-	const plan = getSoundPlan();
 	toaster.toast({
 		title,
 		body,
@@ -54,13 +53,13 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 		sound: plan.steam ? undefined : 0, // Steam plays `sound` whenever it is non-zero (its playSound flag is never forwarded)
 		showNewIndicator: false,
 	});
-	if (plan.path) void playPlan();
+	if (plan.path) void playFile(plan.path);
 }
 
 function toastFor(a: Achievement) {
 	const rare = isRare(a);
 	const sub = rare && a.percent !== undefined ? `Rare · ${fmtPercent(a.percent)} of players` : a.desc || (a.percent !== undefined ? `${fmtPercent(a.percent)} of players have this` : undefined);
-	show('Achievement Unlocked', a.name, sub, a.icon);
+	show('Achievement Unlocked', a.name, sub, a.icon, getTierPlan(rarityTier(a)));
 }
 
 /** A sample toast for the settings page's "Test" button. */

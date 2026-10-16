@@ -20,6 +20,8 @@ export const fmtPercent = (p: number) => `${p.toFixed(1)}%`;
 
 /** Steam's rule (read from its bundle): unlocked by under 10% of players = rare (gold glow, gold percentage). */
 export const isRare = (a: Achievement) => a.percent !== undefined && a.percent < 10;
+/** Sound tiers by how few players have it: `ultra` (under 2 %), `rare` (the Rare badge's threshold), else `normal`. */
+export const rarityTier = (a: Achievement): 'ultra' | 'rare' | 'normal' => (a.percent !== undefined && a.percent < 2 ? 'ultra' : isRare(a) ? 'rare' : 'normal');
 
 /** A hidden achievement that hasn't been unlocked keeps its name, art and description secret, like on Steam. */
 export const isSecret = (a: Achievement) => !!a.hidden && !a.earned;

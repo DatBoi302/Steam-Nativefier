@@ -8,7 +8,7 @@ import { getCurrentAppid } from './pageWatcher';
 import { getSaveMenuEnabled, inScope } from './prefs';
 
 /** The "Open save location" menu item is on for this game (switch + Steam / Non-Steam scope). */
-const saveMenuOn = (appid: number) => getSaveMenuEnabled() && inScope('savemenu', isShortcutApp(appid));
+const saveMenuOn = (appid: number) => getSaveMenuEnabled() && inScope('savemenu', isShortcutApp(appid), appid);
 import { resolveSteamId3 } from './steamUser';
 
 /**
