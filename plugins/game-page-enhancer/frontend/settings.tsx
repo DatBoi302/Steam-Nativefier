@@ -1355,7 +1355,7 @@ const AchievementsTab = () => {
 				</Btn>
 			</SettingRow>
 			<TierSoundRow tier="rare" label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={!achNotify} soundList={soundList} />
-				<TierSoundRow tier="ultra" label="Ultra Rare Achievements" description="…and one for the rarest (under 2%)." disabled={!achNotify} soundList={soundList} />
+				<TierSoundRow tier="ultra" label="Ultra Rare Achievements" description="A sound for the very rarest unlocks (under 2%)." disabled={!achNotify} soundList={soundList} />
 				<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}
@@ -1706,73 +1706,73 @@ const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'library', title: 'Library & Backup' },
 ];
 
-/**
- * Settings search: with text in the box, the settings of every tab (except the games list) are shown together and only the rows whose name or
- * help mentions it stay; section titles and tabs without a hit disappear. It filters the live rows, so every control still works.
- */
-function SearchResults({ query }: { query: string }) {
-	const host = useRef<HTMLDivElement | null>(null);
-	const [hits, setHits] = useState(0);
-	useEffect(() => {
-		const el = host.current;
-		if (!el) return undefined;
-		const apply = () => {
-			const q = query.trim().toLowerCase();
-			let total = 0;
-			el.querySelectorAll<HTMLElement>('.gpe-sr-group').forEach((group) => {
-				let any = false;
-				let currentTitle: HTMLElement | null = null;
-				let titleHasRow = false;
-				const settle = () => {
-					if (currentTitle) currentTitle.style.display = titleHasRow ? '' : 'none';
-				};
-				Array.from(group.querySelectorAll<HTMLElement>('.gpe-sect, .gpe-setrow')).forEach((n) => {
-					if (n.classList.contains('gpe-sect')) {
-						settle();
-						currentTitle = n;
-						titleHasRow = false;
-						return;
-					}
-					const text = (n.textContent + ' ' + (n.getAttribute('data-help') ?? '')).toLowerCase();
-					const show = text.includes(q);
-					n.style.display = show ? '' : 'none';
-					if (show) {
-						any = true;
-						titleHasRow = true;
-						total++;
-					}
-				});
-				settle();
-				group.style.display = any ? '' : 'none';
-			});
-			setHits(total);
-		};
-		apply();
-		// the tabs fill in after they mount (sound list, backend values): filter again when something is added
-		const View = (el.ownerDocument.defaultView as any).MutationObserver as typeof MutationObserver;
-		const obs = new View(() => apply());
-		obs.observe(el, { childList: true, subtree: true });
-		return () => obs.disconnect();
-	}, [query]);
-	const group = (title: string, body: React.ReactNode) => (
-		<div className="gpe-sr-group">
-			<div className="gpe-sr-title">{title}</div>
-			{body}
-		</div>
-	);
-	return (
-		<div ref={host}>
-			{group('Game Page', <GamePageTab />)}
-			{group('Links', <LinksExtras />)}
-			{group('News & Updates', <NewsTab />)}
-			{group('Achievements', <AchievementsTab />)}
-			{group('Emulators', <EmulatorSettings />)}
-			{group('Library & Backup', <LibraryTab />)}
-			{hits === 0 && <div style={{ ...smallMuted, padding: '14px 6px' }}>No setting mentions “{query}”.</div>}
-		</div>
-	);
-}
-
+/**
+ * Settings search: with text in the box, the settings of every tab (except the games list) are shown together and only the rows whose name or
+ * help mentions it stay; section titles and tabs without a hit disappear. It filters the live rows, so every control still works.
+ */
+function SearchResults({ query }: { query: string }) {
+	const host = useRef<HTMLDivElement | null>(null);
+	const [hits, setHits] = useState(0);
+	useEffect(() => {
+		const el = host.current;
+		if (!el) return undefined;
+		const apply = () => {
+			const q = query.trim().toLowerCase();
+			let total = 0;
+			el.querySelectorAll<HTMLElement>('.gpe-sr-group').forEach((group) => {
+				let any = false;
+				let currentTitle: HTMLElement | null = null;
+				let titleHasRow = false;
+				const settle = () => {
+					if (currentTitle) currentTitle.classList.toggle('gpe-sr-hide', !titleHasRow);
+				};
+				Array.from(group.querySelectorAll<HTMLElement>('.gpe-sect, .gpe-setrow')).forEach((n) => {
+					if (n.classList.contains('gpe-sect')) {
+						settle();
+						currentTitle = n;
+						titleHasRow = false;
+						return;
+					}
+					const text = (n.textContent + ' ' + (n.getAttribute('data-help') ?? '')).toLowerCase();
+					const show = text.includes(q);
+					n.classList.toggle('gpe-sr-hide', !show);
+					if (show) {
+						any = true;
+						titleHasRow = true;
+						total++;
+					}
+				});
+				settle();
+				group.classList.toggle('gpe-sr-hide', !any);
+			});
+			setHits(total);
+		};
+		apply();
+		// the tabs fill in after they mount (sound list, backend values): filter again when something is added
+		const View = (el.ownerDocument.defaultView as any).MutationObserver as typeof MutationObserver;
+		const obs = new View(() => apply());
+		obs.observe(el, { childList: true, subtree: true });
+		return () => obs.disconnect();
+	}, [query]);
+	const group = (title: string, body: React.ReactNode) => (
+		<div className="gpe-sr-group">
+			<div className="gpe-sr-title">{title}</div>
+			{body}
+		</div>
+	);
+	return (
+		<div ref={host}>
+			{group('Game Page', <GamePageTab />)}
+			{group('Links', <LinksExtras />)}
+			{group('News & Updates', <NewsTab />)}
+			{group('Achievements', <AchievementsTab />)}
+			{group('Emulators', <EmulatorSettings />)}
+			{group('Library & Backup', <LibraryTab />)}
+			{hits === 0 && <div style={{ ...smallMuted, padding: '14px 6px' }}>No setting mentions “{query}”.</div>}
+		</div>
+	);
+}
+
 export const SettingsContent = () => {
 	const [tab, setTab] = useState<TabId>('games');
 	const [query, setQuery] = useState('');
@@ -1780,12 +1780,12 @@ export const SettingsContent = () => {
 	useEffect(() => ensureStyles(getLibraryDocument()), []);
 	return (
 		<div className="gpe-settings-root">
-			<div style={{ padding: '4px 4px 8px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-				<div style={{ flex: 1, minWidth: 420, opacity: query ? 0.45 : 1, transition: 'opacity .2s' }}>
-					<TabStrip<TabId> tabs={TABS} value={tab} onChange={(t) => (setQuery(''), setTab(t))} />
+			<div style={{ padding: '4px 4px 8px' }}>
+				<div style={{ marginBottom: 8, maxWidth: 360 }}>
+					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search all settings" />
 				</div>
-				<div style={{ width: 220 }}>
-					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search settings" />
+				<div style={{ opacity: query ? 0.45 : 1, transition: 'opacity .2s' }}>
+					<TabStrip<TabId> tabs={TABS} value={tab} onChange={(t) => (setQuery(''), setTab(t))} />
 				</div>
 			</div>
 			{query.trim() && <SearchResults query={query} />}

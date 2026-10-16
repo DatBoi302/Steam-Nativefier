@@ -18,3 +18,7 @@
 2026-10-15: another plugin rewriting a row every few seconds -> re-add your node SYNCHRONOUSLY in the MutationObserver callback (before paint); a 150 ms debounce = visible blink. Size on Disk's new box needs data-nsp every time (statsHarmony observer).
 2026-10-15: cdp_input.py screenshots can be downscaled (CSS 2022 px -> image 1449): scale coordinates by innerWidth/imageWidth or click by DOM; a wrong click opened a news popover (Escape closes).
 2026-10-15: gbe_fork DLLs have no version string: PE TimeDateStamp (e_lfanew+8) vs the GitHub release published_at (emulators.lua pe_info / latest_release).
+2026-10-16: our React roots have none of Steam's contexts: native components needing a provider crash (Community Content video). contextBridge.tsx re-provides them from Steam's fiber tree.
+2026-10-16: Windows tar.exe cannot unpack LZMA .7z; use 7-Zip / pinned 7zr.exe. GitHub release assets have `digest: sha256:`. Asset NAMES change per release: match by pattern.
+2026-10-16: python text-mode rewrites flip CRLF<->LF: always open(..., newline='').
+2026-10-16: Size on Disk fills its box once per route change; keep the node and re-append; pre-fill localStorage size-on-disk:app-folders for shortcuts.

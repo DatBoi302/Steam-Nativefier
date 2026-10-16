@@ -527,7 +527,8 @@ const STYLE_CSS = `
 .gpe-emu-ffile { opacity: .4; font-family: monospace; font-size: 10px; }
 .gpe-emu-ro { opacity: .65; font-size: 12px; }
 .gpe-emu-fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.gpe-sr-title { margin: 20px 4px 2px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .5; }
+.gpe-sr-hide { display: none !important; }
+		.gpe-sr-title { margin: 20px 4px 2px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .5; }
 		.gpe-health { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.22); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
 		.gpe-health:hover { background: rgba(255,255,255,.05); transform: translateY(-1px); }
 		.gpe-health.on { border-color: var(--gpe-accent); }
@@ -553,7 +554,7 @@ const STYLE_CSS = `
 .gpe-emu-chip { flex: 1 1 0; max-width: 120px; height: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: inherit; font: inherit; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
 .gpe-emu-chip:hover:not(:disabled) { border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); transform: translateY(-1px); }
 .gpe-emu-chip:disabled { opacity: .35; cursor: default; }
-.gpe-emu-actions { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; align-items: stretch; }
+.gpe-emu-actions { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 8px; align-items: stretch; }
 .gpe-emu-actions > * { min-width: 0; justify-content: center; white-space: nowrap; }
 .gpe-emu-badge { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 6px; padding: 0 4px; border-radius: 9px; background: color-mix(in srgb, var(--gpe-accent) 35%, transparent); font-size: 10.5px; font-weight: 700; }
 .gpe-emu-badge.zero { opacity: .35; }
