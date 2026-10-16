@@ -30,7 +30,7 @@ export type Install = {
 export type Game = { appid: number; name: string; dir: string; exe: string };
 export type Row = { appid: number; name: string; dir: string; installs: Install[] };
 
-export type Change = { path: string; name: string; label: string; setting: string; old?: string | null; new: string; kind: 'ini' | 'file' | 'delete'; sec?: string; key?: string };
+export type Change = { path: string; name: string; label: string; setting: string; old?: string | null; new: string; kind: 'ini' | 'file' | 'delete' | 'unset'; sec?: string; key?: string };
 export type PlanItem = { family: Family; label: string; rel: string; changes: Change[] };
 
 export const FAMILY_NAMES: Record<Family, string> = {

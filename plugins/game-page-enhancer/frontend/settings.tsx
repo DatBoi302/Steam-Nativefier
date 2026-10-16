@@ -30,6 +30,8 @@ import {
 	getAchSoundMode,
 	getNotifScope,
 	getNativeAchSound,
+	getArtAutoUpdate,
+	setArtAutoUpdate,
 	setNativeAchSound,
 	getScope,
 	setScope,
@@ -953,6 +955,22 @@ function ScopeSelect({ feature, disabled, onChange }: { feature: ScopeFeature; d
 	);
 }
 
+function ArtAutoRow() {
+	const [on, setOn] = useState(getArtAutoUpdate());
+	return (
+		<SettingRow label="Keep Official Artwork Current" description="When a game page opens, replaces the official pictures this plugin applied if Steam’s own changed. Your own custom art is never touched.">
+			<Switch
+				label="Keep official artwork current"
+				checked={on}
+				onChange={(v) => {
+					setArtAutoUpdate(v);
+					setOn(v);
+				}}
+			/>
+		</SettingRow>
+	);
+}
+
 const GamePageTab = () => {
 	const [hideNotice, setHideNotice] = useState(getHideNativeNotice());
 	const [hdrOn, setHdrOn] = useState(getHeaderBoostEnabled());
@@ -1079,6 +1097,8 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
+			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>
+			<ArtAutoRow />
 		</div>
 	);
 };

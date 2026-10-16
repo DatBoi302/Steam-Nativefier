@@ -100,7 +100,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 
 	const showPlan = guarded(async () => {
 		setBusy(true);
-		const plan = (await planFor(inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel);
+		const plan = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel);
 		setBusy(false);
 		if (!plan || !plan.changes.length) {
 			setPreview(null);
@@ -217,7 +217,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 			</Collapse>
 			<div className="gpe-emu-actions">
 				<Btn variant="primary" tone="accent" disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
-					Apply profile{diffs.length ? ` (${diffs.length})` : ''}
+					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
 				<Btn
 					disabled={inst.family === 'cream'}
@@ -225,10 +225,20 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 						setEditorEver(true);
 						setEditing((e) => !e);
 					}}
-					title="Every setting of this emulator, set or not, with one Save"
-				>
-					{editing ? 'Hide all settings' : 'All settings'}
-				</Btn>
+					className={`gpe-emu-toggle ${editing ? 'open' : ''}`}
+					aria-expanded={editing}
+					title="Every setting of this emulator, with one Save"
+					>
+						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+							<g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+								<path d="M2 3.5h12M2 8h12M2 12.5h12" opacity=".55" />
+								<circle className="k k1" cx="8" cy="3.5" r="2" fill="currentColor" />
+								<circle className="k k2" cx="8" cy="8" r="2" fill="currentColor" />
+								<circle className="k k3" cx="8" cy="12.5" r="2" fill="currentColor" />
+							</g>
+						</svg>
+						{editing ? 'Hide settings' : 'All settings'}
+					</Btn>
 				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
 					<Btn disabled={busy} onClick={() => void updateDll()} title={`Backs up the current DLL to .gpe-bak, then copies gbe_fork ${cachedRelease()?.tag} over it`}>
 						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
@@ -248,7 +258,8 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Btn variant="ghost" onClick={() => openFolder(inst.dir)}>
 					Open folder
 				</Btn>
-			</div>
+				{canInject && realId && <InjectControls appid={appid} resolved={realId} compact onMsg={setMsg} onDone={() => void after()} />}
+				</div>
 			<Collapse open={avatarOpen && inst.family === 'gbe'}>
 				<div className="gpe-emu-avatar">
 					<Btn disabled={busy} onClick={() => void avatar('steam')}>
@@ -262,11 +273,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 					</Btn>
 				</div>
 			</Collapse>
-			{canInject && realId && (
-				<div className="gpe-emu-inject">
-					<InjectControls appid={appid} resolved={realId} onDone={() => void after()} />
-				</div>
-			)}
+			
 			{canInject && !realId && <Muted style={{ marginTop: 8 }}>Match this game to its Steam page (Page Settings → Game match) to add its achievements.</Muted>}
 			{editorEver && (
 				<Collapse open={editing}>

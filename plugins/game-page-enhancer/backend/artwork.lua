@@ -64,26 +64,38 @@ end
 
 --- The official icon URL of a Steam game, or nil. Both CDN forms are returned: the first one fetches from here, the second
 --- is what Steam's embedded browser can show in an <img>.
+local icon_cache = {} -- appid -> { urls, at }; the answer of Steam's GetApps does not change, and one failed call must not decide the outcome
+
 function M.icon_url(appid)
 	if not ok_http or not http then
-		return nil
+		return nil, "No network access."
 	end
 	local id = string.format("%d", appid)
-	local call_ok, res = pcall(http.request, "https://api.steampowered.com/ICommunityService/GetApps/v1/?appids[0]=" .. id, { method = "GET", timeout = 10 })
-	if not call_ok or not res or res.status ~= 200 then
-		logger:warn("artwork: GetApps failed for " .. id)
-		return nil
+	local hit = icon_cache[id]
+	if hit and os.time() - hit.at < 6 * 3600 then
+		return hit.urls
 	end
-	local ok, data = pcall(json.decode, res.body)
-	local app = ok and type(data) == "table" and data.response and data.response.apps and data.response.apps[1]
-	local hash = type(app) == "table" and app.icon
-	if type(hash) ~= "string" or not hash:match("^%x+$") then
-		return nil
+	local last
+	for attempt = 1, 3 do
+		local call_ok, res = pcall(http.request, "https://api.steampowered.com/ICommunityService/GetApps/v1/?appids[0]=" .. id, { method = "GET", timeout = 10 })
+		if call_ok and res and res.status == 200 then
+			local ok, data = pcall(json.decode, res.body)
+			local app = ok and type(data) == "table" and data.response and data.response.apps and data.response.apps[1]
+			local hash = type(app) == "table" and app.icon
+			if type(hash) ~= "string" or not hash:match("^%x+$") then
+				return nil, "Steam has no icon on record for this game."
+			end
+			local urls = {
+				fetch = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/" .. id .. "/" .. hash .. ".jpg",
+				show = "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/" .. id .. "/" .. hash .. ".jpg",
+			}
+			icon_cache[id] = { urls = urls, at = os.time() }
+			return urls
+		end
+		last = call_ok and res and res.status or "no answer"
+		logger:warn("artwork: GetApps attempt " .. attempt .. " failed for " .. id .. " (" .. tostring(last) .. ")")
 	end
-	return {
-		fetch = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/" .. id .. "/" .. hash .. ".jpg",
-		show = "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/" .. id .. "/" .. hash .. ".jpg",
-	}
+	return nil, "Steam did not answer (" .. tostring(last) .. "). Try again in a moment."
 end
 
 local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
@@ -181,14 +193,18 @@ end
 --- Downloads the official icon of a Steam game into the plugin folder and returns the file's path (Steam's own
 --- "change icon" call, SetShortcutIcon, takes a path on disk), or nil + a reason.
 function M.icon_file(appid)
-	local urls = M.icon_url(appid)
+	local urls, why = M.icon_url(appid)
 	if not urls then
-		return nil, "Steam has no icon on record for this game."
+		return nil, why or "Steam has no icon on record for this game."
 	end
 	local path = CACHE_DIR .. "/" .. string.format("%d", appid) .. "_icon.jpg"
 	local ext, err = download(urls.fetch, path)
 	if not ext then
-		return nil, err
+		-- the other CDN host serves the same file
+		ext, err = download(urls.show, path)
+	end
+	if not ext then
+		return nil, "Could not download the icon (" .. tostring(err) .. "). Try again in a moment."
 	end
 	return path
 end

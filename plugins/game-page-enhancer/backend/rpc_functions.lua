@@ -680,9 +680,11 @@ end
 ---@param appid number the REAL Steam AppID the shortcut was matched to
 ---@param shortcut_appid number|nil the shortcut's own appid (lets the search include the game's install folder)
 ---@param steamid3 string|nil
----@return string json { ok: boolean, found: boolean, source?: string, path?: string, total?: number, earned?: number, partial?: boolean, list?: table[] }
-function get_achievements(appid, shortcut_appid, steamid3)
+---@param pending boolean|nil true: a game with no save yet gets its full list as locked (when Steam lists achievements for it)
+---@return string json { ok: boolean, found: boolean, source?: string, path?: string, total?: number, earned?: number, partial?: boolean, pending?: boolean, list?: table[] }
+function get_achievements(appid, shortcut_appid, steamid3, pending)
 	local opts = ach_options(appid, shortcut_appid, steamid3)
+	opts.pending = pending == true
 	local ok, result = pcall(achievements.get, appid, opts)
 	if not ok then
 		logger:error("get_achievements failed: " .. tostring(result))

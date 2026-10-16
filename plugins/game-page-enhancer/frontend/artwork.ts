@@ -59,6 +59,63 @@ export async function getArtState(appid: number): Promise<ArtState | null> {
 	}
 }
 
+
+// ---- which slots hold the official picture THIS plugin applied (so they are not treated as the user's own custom art) ------------
+
+const KEY_APPLIED = 'gpe-art-applied-v1';
+type AppliedRec = { sig: string; ext: string; real: number; at: number };
+
+function appliedAll(): Record<string, Record<string, AppliedRec>> {
+	try {
+		const raw = JSON.parse(localStorage.getItem(KEY_APPLIED) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+}
+
+/** A cheap fingerprint of a picture (length + a 32-bit hash of the base64 text). */
+export function sigOf(b64: string): string {
+	let h = 5381;
+	for (let i = 0; i < b64.length; i++) h = ((h << 5) + h + b64.charCodeAt(i)) | 0;
+	return `${b64.length}:${(h >>> 0).toString(36)}`;
+}
+
+function markApplied(target: number, slot: string, rec: AppliedRec) {
+	const all = appliedAll();
+	(all[String(target)] ??= {})[slot] = rec;
+	try {
+		localStorage.setItem(KEY_APPLIED, JSON.stringify(all));
+	} catch {
+		/* storage full: the slot simply counts as custom */
+	}
+}
+
+function unmarkApplied(target: number, slot: string) {
+	const all = appliedAll();
+	if (!all[String(target)]?.[slot]) return;
+	delete all[String(target)][slot];
+	if (!Object.keys(all[String(target)]).length) delete all[String(target)];
+	try {
+		localStorage.setItem(KEY_APPLIED, JSON.stringify(all));
+	} catch {
+		/* ignore */
+	}
+}
+
+export const getApplied = (target: number): Record<string, AppliedRec> => appliedAll()[String(target)] ?? {};
+
+/**
+ * True when the file now in `slot` is the official picture this plugin applied (same file type as then): it is "Official", not the
+ * user's own art, so it can be replaced or refreshed without the second click. A slot someone else changed since (another file type) counts as custom.
+ */
+export function isOurOfficial(target: number, slot: string, file?: string): boolean {
+	const rec = getApplied(target)[slot];
+	if (!rec || !file) return false;
+	if (slot === 'icon') return true;
+	return file.toLowerCase().endsWith('.' + rec.ext);
+}
+
 const sc = () => (globalThis as any).SteamClient;
 
 /** Where the icon of a Steam game can be fetched from / shown from (null when Steam has none on record). */
@@ -126,6 +183,7 @@ export async function applyOfficial(slot: SlotInfo, target: number, real: number
 	try {
 		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
 		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext, slot.type);
+		markApplied(target, slot.slot, { sig: sigOf(pic.b64), ext: pic.ext === 'png' ? 'png' : 'jpg', real, at: Date.now() });
 		return 'applied';
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not set ' + slot.slot + ' artwork: ' + String(e));
@@ -137,9 +195,11 @@ export async function applyOfficial(slot: SlotInfo, target: number, real: number
 async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 	if (isIconLocked(target)) return 'locked'; // "do not replace this icon"
 	try {
-		const r = asJson<{ ok: boolean; path?: string }>(await backend.art_icon_file(real));
-		if (!r.ok || !r.path) return 'missing';
+		const r = asJson<{ ok: boolean; path?: string; error?: string }>(await backend.art_icon_file(real));
+		// "missing" only when Steam really has no icon for the game; a download that did not work is a failure to try again
+		if (!r.ok || !r.path) return /has no icon on record/i.test(r.error ?? '') ? 'missing' : 'failed';
 		await sc().Apps.SetShortcutIcon(target, r.path);
+		markApplied(target, 'icon', { sig: '', ext: 'ico', real, at: Date.now() });
 		forgetIcon(target); // the copy kept for the list is of the old icon: it is remembered again from the new one
 		if (getMissingShortcuts().has(target)) {
 			// Steam draws a placeholder for a game whose exe is gone, whatever its `icon` field says: show the new picture from our own copy
@@ -156,6 +216,7 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 /** Removes the custom artwork of one slot (Steam then shows its own default again, or the plain title for a non-Steam game). */
 export async function clearArtwork(slot: SlotInfo, target: number): Promise<boolean> {
 	if (slot.type < 0) return false; // an icon has nothing to clear: apply another one
+	unmarkApplied(target, slot.slot);
 	try {
 		await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
 		return true;
@@ -167,3 +228,19 @@ export async function clearArtwork(slot: SlotInfo, target: number): Promise<bool
 
 // debugging aid (CDP): `await __gpeArt.getArtState(appid)`, `__gpeArt.applyOfficial(__gpeArt.SLOTS[1], target, real, false)` ...
 (globalThis as any).__gpeArt = { SLOTS, getArtState, fetchOfficial, applyOfficial, clearArtwork, getIconUrls };
+
+/** Refreshes the slots holding official art this plugin applied when Steam's picture changed; at most once per game per 12 hours. */
+const autoChecked = new Map<number, number>();
+export async function autoUpdateOfficial(target: number, real: number) {
+	const now = Date.now();
+	if (now - (autoChecked.get(target) ?? 0) < 12 * 3600_000) return;
+	autoChecked.set(target, now);
+	const applied = getApplied(target);
+	const state = await getArtState(target);
+	if (!state) return;
+	for (const info of SLOTS) {
+		if (info.slot === 'icon' || !isOurOfficial(target, info.slot, state[info.slot])) continue;
+		const pic = await fetchOfficial(info, real);
+		if (pic && sigOf(pic.b64) !== applied[info.slot]?.sig) await applyOfficial(info, target, real, true);
+	}
+}

@@ -10,12 +10,16 @@ import { Btn, Muted, Section, Switch } from './ui';
  * the file and the pictures again. Nothing is written without a click.
  */
 
-export function InjectControls({ appid, resolved, onDone }: { appid: number; resolved: number; onDone?: () => void }) {
+export function InjectControls({ appid, resolved, onDone, compact, onMsg }: { appid: number; resolved: number; onDone?: () => void; compact?: boolean; onMsg?: (m: string) => void }) {
 	const [, bump] = useState(0);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	const [icons, setIcons] = useState(true);
 	const [busy, setBusy] = useState(false);
-	const [msg, setMsg] = useState('');
+	const [msg, setMsgState] = useState('');
+	const setMsg = (m: string) => {
+		setMsgState(m);
+		onMsg?.(m);
+	};
 	const st = injectState(getRow(appid));
 
 	const run = async () => {
@@ -38,6 +42,20 @@ export function InjectControls({ appid, resolved, onDone }: { appid: number; res
 		await scanGame(appid);
 		onDone?.();
 	};
+
+	if (compact) {
+		// one slot in the Emulator widget's button row: the button, and the pictures choice as a small toggle in the same slot's tooltip text
+		return (
+			<>
+				<Btn variant="primary" tone="accent" disabled={!st.can || busy} onClick={() => void run()} title={st.can ? `Creates steam_settings/achievements.json from the game’s Steam achievement list${icons ? ', with the pictures' : ''}` : st.reason}>
+					{busy ? 'Adding…' : 'Add achievements'}
+				</Btn>
+				<Btn disabled={!st.can || busy} className={icons ? 'gpe-pic-on' : ''} onClick={() => setIcons(!icons)} title="Also download the achievement pictures (for the emulator’s in-game pop-ups)">
+					{icons ? '✓ Pictures' : 'Pictures'}
+				</Btn>
+			</>
+		);
+	}
 
 	return (
 		<div className="gpe-inject">

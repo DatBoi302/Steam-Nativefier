@@ -280,6 +280,22 @@ local function ini_set(doc, sec, key, value)
 	doc.trail = true
 end
 
+--- Removes a key line (the setting goes back to the emulator's built-in default). True when something was removed.
+local function ini_unset(doc, sec, key)
+	local target = ini_find(doc, sec, key)
+	if not target then
+		return false
+	end
+	for i, ln in ipairs(doc.lines) do
+		if ln == target then
+			table.remove(doc.lines, i)
+			doc.trail = true
+			return true
+		end
+	end
+	return false
+end
+
 local function load_ini(path)
 	local bytes = read_bytes(path)
 	if not bytes then
@@ -854,7 +870,11 @@ function M.apply(changes)
 				assert(ensure_backup(path), "could not back up " .. basename(path))
 			end
 			for _, c in ipairs(cs) do
-				ini_set(doc, c.sec, c.key, tostring(c.new))
+				if c.kind == "unset" then
+					ini_unset(doc, c.sec, c.key)
+				else
+					ini_set(doc, c.sec, c.key, tostring(c.new))
+				end
 			end
 			local good, werr = write_bytes(path, serialize_ini(doc))
 			assert(good, werr)

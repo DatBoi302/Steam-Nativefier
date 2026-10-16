@@ -1,6 +1,6 @@
-import { AchievementsStub } from './achievementInject';
+import { autoUpdateOfficial } from './artwork';
 import { AchievementsPanel } from './achievementsPanel';
-import { getSchemaCount, scanGame } from './emulators';
+import { scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
@@ -25,7 +25,7 @@ import { CommunityHub, getNativeCommunityContent } from './communityHub';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 
@@ -99,14 +99,16 @@ function bindAboutHost(host: HTMLElement, appid: number) {
  * A matched game with an achievement emulator but no unlocks found yet: the Achievements widget says so and offers "Add achievements"
  * (faded, with the reason, when the game's emulator cannot take a list). Only when Steam lists achievements for the game at all.
  */
-async function injectAchievementsStub(appid: number, resolved: number) {
+async function injectAchievementsPending(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	const row = await scanGame(appid);
 	if (getCurrentAppid() !== appid || !row?.installs.length) return;
-	const count = await getSchemaCount(resolved);
-	if (count <= 0 || getCurrentAppid() !== appid) return;
+	const data = await getAchievements(resolved, appid, true);
+	if (!data.ok || !data.found || getCurrentAppid() !== appid) return;
+	mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
+	const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 	const right = getAchievementColumn() === 'right';
-	const render = () => <AchievementsStub appid={appid} resolved={resolved} count={count} rightColumn={right} onDone={refreshAchievementsSection} />;
+	const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} onDone={refreshAchievementsSection} />;
 	if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
 	else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
 }
@@ -118,13 +120,13 @@ function injectAchievements(appid: number, resolved: number) {
 	getAchievements(resolved, appid).then((data) => {
 		if (!data.ok || getCurrentAppid() !== appid) return;
 		if (!data.found) {
-			void injectAchievementsStub(appid, resolved);
+			void injectAchievementsPending(appid, resolved);
 			return;
 		}
 		mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
 		const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 		const right = getAchievementColumn() === 'right';
-		const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} />;
+		const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} onDone={refreshAchievementsSection} />;
 		if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
 		else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
 	});
@@ -143,6 +145,7 @@ export function refreshAchievementsSection() {
 
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
 function injectMatched(appid: number, resolved: number) {
+	if (getArtAutoUpdate()) void autoUpdateOfficial(appid, resolved);
 	const doc = getLibraryDocument();
 	console.log('[GamePageEnhancer] injectMatched: page appid=' + appid + ' resolved=' + resolved);
 

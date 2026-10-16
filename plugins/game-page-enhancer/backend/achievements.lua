@@ -33,6 +33,7 @@ local logger     = require("logger")
 local millennium = require("millennium")
 
 local ok_http, http = pcall(require, "http")
+local ok_fs, fs = pcall(require, "fs")
 
 local M = {}
 
@@ -394,8 +395,73 @@ end
 -- schema
 -- --------------------------------------------------------------------------
 
+-- Everything about a game's achievements that this plugin keeps lives in <plugin>/achievement_data/: the list as Steam publishes it
+-- (schema_<id>.json) and a copy of the unlocks last read from the emulator's save (progress_<id>.json), so an uninstalled game
+-- (or one whose save moved) still shows its achievements.
+local DATA_DIR = PLUGIN_DIR .. "/achievement_data"
+
+local function ensure_data_dir()
+	if ok_fs and fs then
+		pcall(function()
+			if not fs.exists(DATA_DIR) then
+				fs.create_directories(DATA_DIR)
+			end
+		end)
+	end
+end
+
 local function schema_cache_path(id)
+	return DATA_DIR .. "/schema_" .. id .. ".json"
+end
+
+local function old_schema_cache_path(id)
 	return PLUGIN_DIR .. "/ach_schema_" .. id .. ".json"
+end
+
+local function progress_path(id)
+	return DATA_DIR .. "/progress_" .. id .. ".json"
+end
+
+local saved_sig = {}
+
+--- Keeps a copy of the unlocks just read (only rewritten when the set of unlocked ids changed).
+local function save_progress(id, p)
+	local ids = {}
+	for k, v in pairs(p.state) do
+		if v ~= false then
+			ids[#ids + 1] = k .. "=" .. tostring(type(v) == "number" and v or 1)
+		end
+	end
+	table.sort(ids)
+	local sig = table.concat(ids, ";")
+	if saved_sig[id] == sig then
+		return
+	end
+	saved_sig[id] = sig
+	ensure_data_dir()
+	local f = io.open(progress_path(id), "w")
+	if f then
+		f:write(json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = p.state, progress = p.progress }))
+		f:close()
+	end
+end
+
+local function load_saved_progress(id)
+	local text = read_file(progress_path(id))
+	if not text then
+		return nil
+	end
+	local ok, data = pcall(json.decode, text)
+	if not ok or type(data) ~= "table" or type(data.state) ~= "table" then
+		return nil
+	end
+	local earned = 0
+	for _, v in pairs(data.state) do
+		if v ~= false then
+			earned = earned + 1
+		end
+	end
+	return { state = data.state, progress = data.progress or {}, earned = earned, source = "saved copy", path = progress_path(id) }
 end
 
 --- Normalised schema list: { { id, name, desc, hidden, icon, icongray, percent } } or nil
@@ -435,7 +501,7 @@ local function fetch_schema(id)
 end
 
 local function load_cached_schema(id)
-	local text = read_file(schema_cache_path(id))
+	local text = read_file(schema_cache_path(id)) or read_file(old_schema_cache_path(id))
 	if not text then
 		return nil
 	end
@@ -540,6 +606,7 @@ local function load_schema(id)
 	else
 		local fresh = fetch_schema(id)
 		if fresh then
+			ensure_data_dir()
 			local f = io.open(schema_cache_path(id), "w")
 			if f then
 				f:write(json.encode({ v = 2, fetched_at = os.time(), list = fresh }))
@@ -574,8 +641,22 @@ function M.get(appid, opts)
 	opts = opts or {}
 	local id = string.format("%d", appid)
 	local progress = load_progress(id, opts)
-	if not progress then
-		return { ok = true, found = false }
+	local pending = false
+	if progress then
+		pcall(save_progress, id, progress)
+	else
+		-- no save on this PC (uninstalled, or the first unlock is still to come): the copy kept from an earlier read, else -- when asked
+		-- and Steam lists achievements -- every achievement as locked, like a Steam game with nothing unlocked
+		progress = load_saved_progress(id)
+		if not progress and opts.pending then
+			if load_schema(id) then
+				progress = { state = {}, progress = {}, earned = 0, source = "no unlocks yet", path = "" }
+				pending = true
+			end
+		end
+		if not progress then
+			return { ok = true, found = false }
+		end
 	end
 
 	local schema, schema_source = load_schema(id)
@@ -683,6 +764,7 @@ function M.get(appid, opts)
 		earned = earned,
 		-- no schema and a save that only lists unlocked ids (CODEX/RUNE) => the total is NOT the game's real total
 		partial = schema == nil and not has_locked,
+		pending = pending,
 		schema = schema_source,
 		list = list,
 	}

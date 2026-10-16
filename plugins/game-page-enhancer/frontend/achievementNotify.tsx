@@ -22,7 +22,7 @@ import { resolveSteamId3 } from './steamUser';
  */
 
 const POLL_MS = 2500;
-const SEARCH_MS = 20_000;
+const SEARCH_MS = 5000; // no save yet: look again soon, the first unlock creates it and its toast should not wait half a minute
 const MAX_TOASTS = 3; // more unlocks than this at once get one summary toast
 
 type Digest = { ok: boolean; found: boolean; ids?: Array<{ id: string; time?: number }> };
@@ -112,7 +112,8 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 	let noSaveAtStart = false;
 	// An unlock dated BEFORE this session is not news, whatever shows it now: a save that first appears (or is rewritten, or is read half-written)
 	// while the game runs can list everything earned in earlier sessions at once, and that must not play the sound or raise toasts.
-	const isOld = (t?: number) => !!t && unlockSeconds(t) < startedAt - 90;
+	// (Some emulators stamp LOCAL time as if it were UTC: up to 14 h early, so anything younger than that counts as this session.)
+	const isOld = (t?: number) => !!t && unlockSeconds(t) < startedAt - 90 - 15 * 3600;
 	while (!token.stopped) {
 		let delay = POLL_MS;
 		try {
@@ -128,6 +129,8 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 					const stale = fresh.filter((i) => isOld(i.time));
 					// the save only appeared while the game ran and holds several entries without dates: they are the old ones, not a burst of new unlocks
 					const burst = noSaveAtStart && fresh.length > 1 && fresh.every((i) => !i.time);
+					// a save that did not exist when the game started and shows up with exactly ONE entry is the first unlock being written: always news
+					if (noSaveAtStart && fresh.length === 1) fresh.forEach((i) => (i.time = undefined));
 					if (stale.length || burst) {
 						console.log('[GamePageEnhancer] achievement watch: ' + (burst ? fresh.length + ' undated entries appeared at once' : stale.length + ' entries older than this session') + ' taken as already unlocked (no sound, no toast)');
 						fresh.forEach((i) => (burst || isOld(i.time)) && known!.add(i.id.toLowerCase()));

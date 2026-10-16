@@ -195,6 +195,8 @@ export type AchievementData = {
 	earned?: number;
 	/** no schema and a save that only lists unlocked ids: `total` is not the game's real total */
 	partial?: boolean;
+	/** the game has no save yet: every achievement is listed as locked */
+	pending?: boolean;
 	schema?: string;
 	list?: Achievement[];
 	/** when nothing was found: the folders that were searched, and the custom location (if any) that was tried */
@@ -208,12 +210,12 @@ const achievementCache = new Map<string, Promise<AchievementData>>();
  * Achievement progress for a real Steam AppID (read-only, from emulator saves on disk). Cached per session;
  * `shortcutAppid` lets the backend also look in the game's own install folder.
  */
-export function getAchievements(appid: number, shortcutAppid?: number): Promise<AchievementData> {
-	const key = `${appid}:${shortcutAppid ?? 0}`;
+export function getAchievements(appid: number, shortcutAppid?: number, pending = false): Promise<AchievementData> {
+	const key = `${appid}:${shortcutAppid ?? 0}:${pending ? 'p' : ''}`;
 	let p = achievementCache.get(key);
 	if (!p) {
 		p = resolveSteamId3()
-			.then((id3) => backend.get_achievements(appid, shortcutAppid ?? 0, id3 ?? ''))
+			.then((id3) => backend.get_achievements(appid, shortcutAppid ?? 0, id3 ?? '', pending))
 			.then(asJson<AchievementData>)
 			.catch((e: unknown) => {
 				console.warn('[GamePageEnhancer] get_achievements failed: ' + String(e));

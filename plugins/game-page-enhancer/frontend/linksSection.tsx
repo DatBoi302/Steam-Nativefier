@@ -98,6 +98,14 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 
 	return (
 		<div className="gpe-collapse-pad">
+			{(shortcut ? !!getOverride(appid) : true) && (
+				<>
+					<SubTitle>Game Artwork</SubTitle>
+					<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} />
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+				</>
+			)}
+
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
 
@@ -114,6 +122,40 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				})}
 			</div>
 
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
+			<SubTitle>Add a Link</SubTitle>
+			<div className="gpe-row" style={{ margin: 0 }}>
+				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name" />
+				<Btn variant="primary" onClick={add}>
+					Add
+				</Btn>
+			</div>
+			<div style={{ marginTop: 8 }}>
+				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link" gameName={displayName} appid={getOverride(appid) ?? appid} />
+			</div>
+			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
+			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
+
+			{shortcut && getOverride(appid) && getAchievementsEnabled() && (
+				<>
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+					<SubTitle>Achievements</SubTitle>
+					<div className="gpe-row" style={{ margin: '0 0 10px', justifyContent: 'space-between' }}>
+						<span>Display Column</span>
+						<Segmented
+							label="Achievements column"
+							options={ACH_COLUMN_OPTIONS}
+							value={achColumn}
+							onChange={(v) => {
+								setAchievementColumn(v);
+								setAchColumn(v);
+								refreshAchievementsSection();
+							}}
+						/>
+					</div>
+					<AchievementLocator resolved={getOverride(appid) as number} shortcutAppid={appid} />
+				</>
+			)}
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Widgets on this page</SubTitle>
@@ -152,48 +194,6 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 					/>
 				</div>
 			)}
-
-			{(shortcut ? !!getOverride(appid) : true) && (
-				<>
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-					<SubTitle>Game Artwork</SubTitle>
-					<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} />
-				</>
-			)}
-
-			{shortcut && getOverride(appid) && getAchievementsEnabled() && (
-				<>
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-					<SubTitle>Achievements</SubTitle>
-					<div className="gpe-row" style={{ margin: '0 0 10px', justifyContent: 'space-between' }}>
-						<span>Display Column</span>
-						<Segmented
-							label="Achievements column"
-							options={ACH_COLUMN_OPTIONS}
-							value={achColumn}
-							onChange={(v) => {
-								setAchievementColumn(v);
-								setAchColumn(v);
-								refreshAchievementsSection();
-							}}
-						/>
-					</div>
-					<AchievementLocator resolved={getOverride(appid) as number} shortcutAppid={appid} />
-				</>
-			)}
-			<div className="gpe-divider" style={{ margin: '14px 0' }} />
-			<SubTitle>Add a Link</SubTitle>
-			<div className="gpe-row" style={{ margin: 0 }}>
-				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Name" />
-				<Btn variant="primary" onClick={add}>
-					Add
-				</Btn>
-			</div>
-			<div style={{ marginTop: 8 }}>
-				<UrlTemplateField value={template} onChange={setTemplate} placeholder="Link" gameName={displayName} appid={getOverride(appid) ?? appid} />
-			</div>
-			<LinkPreview template={template} gameName={displayName} appid={getOverride(appid) ?? appid} />
-			{message && <Muted style={{ marginTop: 4 }}>{message}</Muted>}
 		</div>
 	);
 }

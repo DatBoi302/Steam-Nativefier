@@ -4,6 +4,7 @@ import { AchIcon, isSecret } from './achievementParts';
 import { getNativeHeaderClass, getSectionClasses, sectionClass } from './dom';
 import type { Achievement, AchievementData } from './matchStore';
 import { nat } from './nativeClasses';
+import { InjectControls } from './achievementInject';
 import { Muted } from './ui';
 
 /**
@@ -51,7 +52,7 @@ function Strip({ items, achieved, onMore, hidden = 0 }: { items: Achievement[]; 
 	);
 }
 
-export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rightColumn }: { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string; rightColumn: boolean }) {
+export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rightColumn, onDone }: { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string; rightColumn: boolean; onDone?: () => void }) {
 	const c = getSectionClasses();
 	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	const list = data.list ?? [];
@@ -106,9 +107,20 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						</div>
 					)}
 					<Muted style={{ marginTop: 8 }}>
-						<span title={data.path}>From {data.source} save files on this PC.</span>
+						{data.pending ? (
+							<span>No unlocks yet: your first one shows up here (and as a toast) while you play.</span>
+						) : data.source === 'saved copy' ? (
+							<span title={data.path}>No save found on this PC: showing the copy kept from your last read.</span>
+						) : (
+							<span title={data.path}>From {data.source} save files on this PC.</span>
+						)}
 						{partial && ' Steam’s full list couldn’t be loaded, so only unlocked achievements are shown.'}
 					</Muted>
+					{data.pending && (
+						<div style={{ margin: '8px 0 10px' }}>
+							<InjectControls appid={shortcutAppid} resolved={resolved} onDone={onDone} />
+						</div>
+					)}
 					<button type="button" className={`${c.Button} ${nat('BottomRight')}`} role="button" style={{ padding: '0 22px', minWidth: 170 }} onClick={open}>
 						View My Achievements
 					</button>

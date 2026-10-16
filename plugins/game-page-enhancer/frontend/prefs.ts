@@ -360,6 +360,12 @@ export function setFoldStyle(v: FoldStyle) {
 	write(KEY_FOLD_STYLE, v);
 }
 
+const KEY_ART_AUTO = 'gpe-art-auto-update';
+
+/** When a game page opens, refresh the official artwork this plugin applied if Steam's picture changed since (never touches custom art). Off by default. */
+export const getArtAutoUpdate = (): boolean => read(KEY_ART_AUTO) === 'true';
+export const setArtAutoUpdate = (v: boolean) => write(KEY_ART_AUTO, String(v));
+
 const KEY_ICON_LOCKS = 'gpe-icon-locks';
 
 /** Games whose list icon is locked ("do not replace"): the saved icon is always what the list shows (libraryList.ts). */

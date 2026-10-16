@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applyOfficial, clearArtwork, getArtState, getIconUrls, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { applyOfficial, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
@@ -63,7 +63,28 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 	const [stamp, setStamp] = useState(() => Date.now());
 
 	// an icon counts as custom when the shortcut's `icon` field is set or an .ico / .png icon sits in the grid folder (a bare `_icon.jpg` is Steam's own cache of the exe icon)
-	const isCustom = (info: SlotInfo) => !!art?.[info.slot];
+	const hasFile = (info: SlotInfo) => !!art?.[info.slot];
+	// Official art this plugin applied is not "custom": no confirmation to replace it, and it can be refreshed when Steam's picture changes
+	const isOfficial = (info: SlotInfo) => !native && hasFile(info) && isOurOfficial(appid, info.slot, art?.[info.slot]);
+	const isCustom = (info: SlotInfo) => hasFile(info) && !isOfficial(info);
+	const [upd, setUpd] = useState<Partial<Record<ArtSlot, boolean>>>({});
+	useEffect(() => {
+		if (native || !art) return undefined;
+		let dead = false;
+		void (async () => {
+			const out: Partial<Record<ArtSlot, boolean>> = {};
+			for (const info of SLOTS) {
+				if (info.slot === 'icon' || !isOfficial(info)) continue;
+				const pic = await fetchOfficial(info, real);
+				if (pic && sigOf(pic.b64) !== getApplied(appid)[info.slot]?.sig) out[info.slot] = true;
+			}
+			if (!dead) setUpd(out);
+		})();
+		return () => {
+			dead = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [art, real, appid, native]);
 
 	const refresh = useCallback(async (): Promise<void> => {
 		let state = await getArtState(appid);
@@ -126,7 +147,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 		setArmed(null);
 		setBusy(true);
 		setSummary('');
-		await run(info, custom);
+		await run(info, hasFile(info));
 		setBusy(false);
 		afterChange();
 	};
@@ -138,7 +159,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 		setArmed(null);
 		setBusy(true);
 		const counts = { applied: 0, missing: 0, failed: 0, locked: 0 };
-		for (const info of todo) counts[await run(info, isCustom(info))]++;
+		for (const info of todo) counts[await run(info, hasFile(info))]++;
 		const kept = SLOTS.length - todo.length;
 		setSummary(
 			native
@@ -151,7 +172,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 
 	const customCount = SLOTS.filter(isCustom).length;
 	if (native && (art === null || customCount === 0)) return null;
-	const emptyCount = SLOTS.length - customCount;
+	const emptyCount = SLOTS.length - customCount; // slots Apply all may fill: empty ones and the official art we applied
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	return (
@@ -170,7 +191,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
-								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : native ? 'Official' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
+								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Official · update ready' : 'Official') : native ? 'Official' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
 							</div>
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}
@@ -207,7 +228,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 							)}
 						</div>
 						<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null} onClick={() => void one(info)}>
-							{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : 'Apply'}
+							{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
 						</Btn>
 					</div>
 				);
