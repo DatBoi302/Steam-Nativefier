@@ -426,6 +426,7 @@ const STYLE_CSS = `
 		.gpe-bulk-note { font-size: 12px; opacity: .75; animation: gpe-fade .25s ease-out; }
 		.gpe-bulkbar { position: sticky; top: 0; z-index: 7; backdrop-filter: blur(10px); background: rgba(14,14,14,0.86) !important; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
 		.gpe-bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 4px 8px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.28); animation: gpe-drop .12s ease-out; }
+		:where(.gpe-tip) { background: #23262e; color: #d6d7d8; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; padding: 6px 10px; font-size: 12px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
 		.gpe-tip { position: fixed !important; z-index: 100000; display: none; max-width: 300px; width: max-content; margin: 0 !important; white-space: normal; pointer-events: none; animation: gpe-tip-in .1s ease-out; }
 		@keyframes gpe-tip-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 		.gpe-loc-list { display: flex; flex-direction: column; gap: 6px; }

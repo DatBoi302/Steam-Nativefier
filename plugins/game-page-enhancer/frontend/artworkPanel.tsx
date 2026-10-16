@@ -201,7 +201,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 									<button
 										type="button"
 										className={`gpe-toggle ${locked ? 'on' : ''}`}
-										title="Locks the icon this game has right now (not the official one): the game list keeps showing it even if Steam or another plugin changes it later, and applying another icon is blocked until you unlock it."
+										title="Keeps this icon: apply is blocked until you unlock"
 										onClick={() => {
 											const next = !locked;
 											setIconLocked(appid, next);
@@ -215,7 +215,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 										<button
 											type="button"
 											className="gpe-toggle"
-											title="Throws away the copy of this game’s icon that the plugin keeps for the list"
+											title="Drop the saved copy of this icon"
 											onClick={() => {
 												forgetIcon(appid);
 												setSaved(false);

@@ -16,7 +16,7 @@ import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, toggleP
 const MARK = 'data-gpe-burger';
 const HOST = 'data-gpe-burger-host';
 const STYLE_ID = 'gpe-burger-styles';
-const STYLE_VERSION = '1';
+const STYLE_VERSION = '2';
 
 const EASE = 'cubic-bezier(.645,.045,.355,1)';
 
@@ -26,7 +26,7 @@ const CSS = `
 	cursor: pointer; color: rgba(255,255,255,.58); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
 .gpe-burger:hover, .gpe-burger:focus-visible, .gpe-burger[data-open] { color: var(--gpe-accent, #fff); }
 .gpe-burger svg { width: 46px; height: 46px; overflow: visible; flex: none; transition: transform .8s ${EASE}; pointer-events: none; }
-.gpe-burger circle { fill: currentColor; fill-opacity: .13; opacity: 0; transform: scale(.35); transform-origin: 50px 50px; transition: opacity .3s ease, transform .5s cubic-bezier(.3,1.5,.5,1); }
+.gpe-burger circle { display: none; fill: currentColor; fill-opacity: .13; opacity: 0; transform: scale(.35); transform-origin: 50px 50px; transition: opacity .3s ease, transform .5s cubic-bezier(.3,1.5,.5,1); }
 .gpe-burger:hover circle, .gpe-burger:focus-visible circle { opacity: 1; transform: scale(1); }
 .gpe-burger:active circle { transform: scale(.82); }
 .gpe-burger path { fill: none; stroke: currentColor; stroke-width: 5.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: var(--len) var(--total); stroke-dashoffset: var(--off);
@@ -67,7 +67,7 @@ function sync(doc: Document) {
 		if (open) b.setAttribute('data-open', '1');
 		else b.removeAttribute('data-open');
 		b.setAttribute('aria-expanded', String(open));
-		(b as HTMLElement).title = open ? 'Close page settings' : 'Page settings: links, widgets, artwork, emulator and more for this game';
+		(b as HTMLElement).title = open ? 'Close' : 'Page settings';
 	});
 }
 

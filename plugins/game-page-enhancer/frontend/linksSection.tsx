@@ -160,7 +160,7 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Widgets on this page</SubTitle>
 			<div className="gpe-row" style={{ margin: 0, justifyContent: 'space-between' }}>
-				<span title="Whether the widgets you fold on this page stay folded the next time you open it">Widget State Persistence</span>
+				<span title="Keep folded widgets folded">Widget State Persistence</span>
 				<Segmented<PagePersist>
 					label="Widget state persistence"
 					options={[
@@ -177,7 +177,7 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 			</div>
 			{hasEmulator && (
 				<div className="gpe-row" style={{ margin: '8px 0 0', justifyContent: 'space-between' }}>
-					<span title="Show the Emulator widget on this page all the time. Off: it only unfolds together with these settings.">Display Emulator Widget</span>
+					<span title="Always show the Emulator widget">Display Emulator Widget</span>
 					<Segmented<PagePersist>
 						label="Display emulator widget"
 						options={[

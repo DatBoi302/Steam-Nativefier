@@ -59,6 +59,7 @@ function show(el: Element, text: string) {
 		]) tip.style.setProperty(k, v, 'important');
 		doc.body.appendChild(tip);
 	}
+	tip.className = `${nc('tip', 'TextToolTip')} gpe-tip`; // resolved again on every show: the first call can come before Steam's class module is readable
 	tip.textContent = text;
 	tip.style.display = 'block';
 	tip.style.left = '0px';

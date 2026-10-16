@@ -1,5 +1,8 @@
 import { getLibraryDocument } from './dom';
-import { onAppPage } from './pageWatcher';
+import { asJson } from './bridge';
+import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { getSizeFeed } from './prefs';
+import { resolveSteamId3 } from './steamUser';
 
 /**
  * Plays nicely with two other plugins on non-Steam game pages.
@@ -19,6 +22,23 @@ const SELECTOR = `[data-size-on-disk]:not([${MARK}])`;
 const DELAYS = [700, 2000, 4500, 9000];
 let timers: Array<ReturnType<typeof setTimeout>> = [];
 let observer: MutationObserver | undefined;
+// The last Size on Disk box seen on this page. That plugin patches the play bar ONCE per route change (it appends its box, with its own React
+// root, to every stats section); when Steam re-renders the section (play time ticking while the game runs...) the box is gone until the next
+// navigation. The same node, put back, keeps its click handler and tooltip.
+let lastSize: { appid: number; node: HTMLElement } | undefined;
+
+function keepSizeBox(root: Element) {
+	const appid = getCurrentAppid();
+	if (!appid) return;
+	const present = root.querySelector('[data-size-on-disk]') as HTMLElement | null;
+	if (present) {
+		if (!lastSize || lastSize.node !== present) lastSize = { appid, node: present };
+		return;
+	}
+	if (lastSize?.appid !== appid) return;
+	const section = root.querySelector('[class*="GameStatsSection"]');
+	if (section && !lastSize.node.isConnected) section.appendChild(lastSize.node);
+}
 
 function mark() {
 	const doc = getLibraryDocument();
@@ -38,12 +58,44 @@ function watch() {
 	if (!root) return;
 	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
 	observer = new View((records) => {
-		if (records.some((r) => r.addedNodes.length) && root.querySelector(SELECTOR)) mark();
+		if (records.some((r) => r.addedNodes.length || r.removedNodes.length)) {
+				if (root.querySelector(SELECTOR)) mark();
+				keepSizeBox(root);
+			}
 	});
 	observer.observe(root, { childList: true, subtree: true });
 }
 
+/**
+ * Size on Disk finds a non-Steam game's folder by asking Steam for the shortcut's details and waiting up to 5 s for the answer; when that is
+ * slow the page gets no size at all (it only remembers a folder once it found one). We know every shortcut's folder from shortcuts.vdf, so the
+ * ones it has not stored yet are filled in (its own choices, including "no folder", are never overwritten).
+ */
+async function feedSizeFolders() {
+	if (!getSizeFeed()) return;
+	try {
+		const id3 = await resolveSteamId3();
+		if (!id3) return;
+		const r = asJson<{ ok: boolean; games?: Array<{ appid: number; dir: string }> }>(await backend.emu_game_dirs(id3));
+		const KEY = 'size-on-disk:app-folders';
+		const map = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, string | null>;
+		let added = 0;
+		for (const g of r.games ?? []) {
+			if (!g.dir || String(g.appid) in map) continue;
+			map[String(g.appid)] = g.dir.replace(/\//g, '\\');
+			added++;
+		}
+		if (added) {
+			localStorage.setItem(KEY, JSON.stringify(map));
+			console.log('[GamePageEnhancer] gave Size on Disk the folder of ' + added + ' non-Steam game(s)');
+		}
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not prepare Size on Disk folders: ' + String(e));
+	}
+}
+
 export function startStatsHarmony() {
+	void feedSizeFolders();
 	onAppPage(() => {
 		timers.forEach(clearTimeout);
 		timers = [...DELAYS.map((ms) => setTimeout(mark, ms)), ...[300, 1500, 5000].map((ms) => setTimeout(watch, ms))];

@@ -1,4 +1,5 @@
 import { Component, createElement, type ComponentType, type ReactNode } from 'react';
+import { ContextBridge } from './contextBridge';
 
 /**
  * The "Community Content" widget (screenshots, videos, artwork and guides from the Steam community hub) that real
@@ -45,6 +46,7 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 	}
 	componentDidCatch(e: unknown) {
 		console.warn('[GamePageEnhancer] community content failed to render: ' + String(e));
+		(globalThis as any).__gpeCommunityError = String((e as any)?.stack ?? e).slice(0, 1500);
 	}
 	render() {
 		return this.state.failed ? null : this.props.children;
@@ -54,5 +56,6 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 export function CommunityHub({ appid }: { appid: number }) {
 	const Native = getNativeCommunityContent();
 	if (!Native) return null;
-	return <Guard>{createElement(Native, { appid })}</Guard>;
+	// Steam's own contexts are handed over (opening a video needs the service transport one, which only exists in Steam's tree)
+	return (<Guard><ContextBridge>{createElement(Native, { appid })}</ContextBridge></Guard>);
 }

@@ -187,14 +187,14 @@ function Releases() {
 				<Btn
 					disabled={busy || !rel}
 					onClick={() => void download()}
-					title="Downloads the release archive and keeps its regular x64 / x86 DLLs in this plugin’s folder (gbe_fork/<tag>)"
+					title="Download the newest release"
 				>
 					{rel?.downloaded ? 'Download Again' : 'Download Latest'}
 				</Btn>
 				<Btn
 					disabled={busy || !rel?.downloaded || outdated.length === 0}
 					onClick={() => void updateAll()}
-					title="Backs up each outdated game DLL to .gpe-bak, then copies the downloaded gbe_fork DLL over it"
+					title="Update every outdated DLL (backups kept)"
 				>
 					{`Update Outdated (${outdated.length})`}
 				</Btn>

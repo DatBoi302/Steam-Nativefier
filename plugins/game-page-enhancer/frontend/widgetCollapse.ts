@@ -23,7 +23,7 @@ const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '8';
+const STYLE_VERSION = '9';
 const SECTION = '.AppDetailsSection';
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
@@ -50,6 +50,8 @@ const CSS = `${CHEVRON_CSS}
 [${COLL}] > h2 .LabelText { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 .LabelText { opacity: .68; letter-spacing: .04em; }
 [${FOLDED}] > h2:hover .LabelText { opacity: 1; }
+/* the native Community Content header paints its own accent line along its TOP edge (a 2px gradient): it showed as a stray bar between News and Community Content, so only our title line (under the title) remains */
+[${COLL}] > h2.HeaderStyles { background-image: none !important; }
 /* title line: a small accent nub grows on hover; the full line draws under the title once the section has fully closed, and is gone the moment it opens again */
 [${COLL}] > h2::before { content: ''; position: absolute; left: 0; bottom: 0; width: 0; height: 2px; border-radius: 1px; pointer-events: none; opacity: 0; background: var(--gpe-accent, currentColor);
 	transition: width .32s cubic-bezier(.3,.9,.3,1), opacity .2s ease; }
@@ -332,6 +334,19 @@ let observedRoot: Element | undefined;
 function scan(root: Element, appid: number) {
 	if (getCurrentAppid() !== appid) return;
 	root.querySelectorAll(SECTION).forEach((s) => decorate(s, appid));
+	// The native Community Content header sits 10px inside its section (side margins), so its title line came out shorter than every other widget's:
+	// move the margins into padding, the header then spans the section and the line reaches its edges.
+	root.querySelectorAll(`[${COLL}] > h2`).forEach((node) => {
+		const h = node as HTMLElement;
+		const cs = h.ownerDocument.defaultView!.getComputedStyle(h);
+		const ml = parseFloat(cs.marginLeft) || 0;
+		const mr = parseFloat(cs.marginRight) || 0;
+		if (!(ml || mr)) return;
+		h.style.setProperty('padding-left', `${(parseFloat(cs.paddingLeft) || 0) + ml}px`, 'important');
+		h.style.setProperty('padding-right', `${(parseFloat(cs.paddingRight) || 0) + mr}px`, 'important');
+		h.style.setProperty('margin-left', '0', 'important');
+		h.style.setProperty('margin-right', '0', 'important');
+	});
 }
 
 function watchColumns(doc: Document, appid: number) {

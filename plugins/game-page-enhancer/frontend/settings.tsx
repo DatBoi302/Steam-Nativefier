@@ -31,6 +31,8 @@ import {
 	getNotifScope,
 	getNativeAchSound,
 	getArtAutoUpdate,
+	getSizeFeed,
+	setSizeFeed,
 	setArtAutoUpdate,
 	setNativeAchSound,
 	getScope,
@@ -133,12 +135,27 @@ export function SectionTitle({ children, hint }: { children: React.ReactNode; hi
 }
 
 /** A label + description on the left, a control on the right. */
+/** A long help text shows its first sentence in the row; the whole text sits behind a small (i) that explains on hover. */
+function splitHelp(d: React.ReactNode): { short: React.ReactNode; full?: string } {
+	if (typeof d !== 'string' || d.length <= 110) return { short: d };
+	const m = d.match(/^(.{20,110}?[.!?])\s/);
+	return { short: m ? m[1] : d.slice(0, 100).replace(/\s+\S*$/, '…'), full: d };
+}
+
 export function SettingRow({ label, description, children }: { label: string; description?: React.ReactNode; children: React.ReactNode }) {
+	const help = splitHelp(description);
 	return (
 		<div className="gpe-setrow" style={rowStyle}>
 			<div style={{ flex: 1, minWidth: 0 }}>
-				<div style={{ fontWeight: 600 }}>{label}</div>
-				{description && <div style={smallMuted}>{description}</div>}
+				<div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+					{label}
+					{help.full && (
+						<span className="gpe-emu-info" title={help.full} role="img" aria-label={help.full}>
+							i
+						</span>
+					)}
+				</div>
+				{help.short && <div style={smallMuted}>{help.short}</div>}
 			</div>
 			{children}
 		</div>
@@ -955,6 +972,22 @@ function ScopeSelect({ feature, disabled, onChange }: { feature: ScopeFeature; d
 	);
 }
 
+function SizeFeedRow() {
+	const [on, setOn] = useState(getSizeFeed());
+	return (
+		<SettingRow label="Help Size on Disk With Non-Steam Games" description="Tells the Size on Disk plugin where each non-Steam game lives (it otherwise waits for Steam to answer and sometimes gives up). Folders it already knows, or you cleared there, are left alone. Applies at the next Steam start.">
+			<Switch
+				label="Help Size on Disk with non-Steam games"
+				checked={on}
+				onChange={(v) => {
+					setSizeFeed(v);
+					setOn(v);
+				}}
+			/>
+		</SettingRow>
+	);
+}
+
 function ArtAutoRow() {
 	const [on, setOn] = useState(getArtAutoUpdate());
 	return (
@@ -1099,6 +1132,7 @@ const GamePageTab = () => {
 			</SettingRow>
 			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>
 			<ArtAutoRow />
+			<SizeFeedRow />
 		</div>
 	);
 };

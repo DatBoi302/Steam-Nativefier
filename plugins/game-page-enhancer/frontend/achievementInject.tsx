@@ -50,7 +50,7 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg }: { ap
 				<Btn variant="primary" tone="accent" disabled={!st.can || busy} onClick={() => void run()} title={st.can ? `Creates steam_settings/achievements.json from the game’s Steam achievement list${icons ? ', with the pictures' : ''}` : st.reason}>
 					{busy ? 'Adding…' : 'Add achievements'}
 				</Btn>
-				<Btn disabled={!st.can || busy} className={icons ? 'gpe-pic-on' : ''} onClick={() => setIcons(!icons)} title="Also download the achievement pictures (for the emulator’s in-game pop-ups)">
+				<Btn disabled={!st.can || busy} className={icons ? 'gpe-pic-on' : ''} onClick={() => setIcons(!icons)} title="Also download the pictures">
 					{icons ? '✓ Pictures' : 'Pictures'}
 				</Btn>
 			</>
@@ -63,7 +63,7 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg }: { ap
 				<Btn variant="primary" tone="accent" disabled={!st.can || busy} onClick={() => void run()} title={st.can ? 'Creates steam_settings/achievements.json from the game’s Steam achievement list so the emulator can unlock them' : st.reason}>
 					Add achievements
 				</Btn>
-				<label className="gpe-art-replace" title="Also downloads the achievement pictures into steam_settings/images, so the emulator's in-game pop-ups show them">
+				<label className="gpe-art-replace" title="Also download the pictures (used by the in-game pop-ups)">
 					<Switch label="Download achievement pictures" checked={icons} onChange={setIcons} disabled={!st.can || busy} />
 					<span>Download pictures</span>
 				</label>

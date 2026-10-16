@@ -240,7 +240,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 						{editing ? 'Hide settings' : 'All settings'}
 					</Btn>
 				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
-					<Btn disabled={busy} onClick={() => void updateDll()} title={`Backs up the current DLL to .gpe-bak, then copies gbe_fork ${cachedRelease()?.tag} over it`}>
+					<Btn disabled={busy} onClick={() => void updateDll()} title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL (backup kept)`}>
 						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
 					</Btn>
 				)}
@@ -249,7 +249,7 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 						Avatar
 					</Btn>
 				)}
-				<Btn disabled={busy || inst.family === 'cream' || inst.files.length === 0} onClick={() => void tidy()} title="Removes comment lines and extra blank lines from the .ini files (originals kept)">
+				<Btn disabled={busy || inst.family === 'cream' || inst.files.length === 0} onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">
 					Tidy files
 				</Btn>
 				<Btn disabled={busy || backups.length === 0} onClick={() => void undo()} title={backups.length ? backups.map((b) => b.name).join(', ') : 'No backups yet'}>

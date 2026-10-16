@@ -360,6 +360,12 @@ export function setFoldStyle(v: FoldStyle) {
 	write(KEY_FOLD_STYLE, v);
 }
 
+const KEY_SIZE_FEED = 'gpe-size-feed';
+
+/** Hand the Size on Disk plugin the folder of every non-Steam game it does not know yet (so its size shows up reliably). On by default. */
+export const getSizeFeed = (): boolean => read(KEY_SIZE_FEED) !== 'false';
+export const setSizeFeed = (v: boolean) => write(KEY_SIZE_FEED, String(v));
+
 const KEY_ART_AUTO = 'gpe-art-auto-update';
 
 /** When a game page opens, refresh the official artwork this plugin applied if Steam's picture changed since (never touches custom art). Off by default. */
