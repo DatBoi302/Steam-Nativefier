@@ -94,7 +94,9 @@ export function isShortcutApp(appid: number): boolean {
 }
 
 export function getDisplayName(appid: number): string | undefined {
-	return window.appStore?.GetAppOverviewByAppID?.(appid)?.display_name;
+	const ov = window.appStore?.GetAppOverviewByAppID?.(appid) as any;
+	// the game's real name, also while it is shown under a name of the user's choice (searches and link tokens use the real one)
+	return ov?.__gpeOrig ?? ov?.display_name;
 }
 
 export type AppInfo = {

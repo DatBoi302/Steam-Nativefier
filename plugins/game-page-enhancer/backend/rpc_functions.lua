@@ -1272,6 +1272,50 @@ function get_achievement_schema_count(appid)
 	return json.encode({ ok = ok and true or false, count = (ok and type(list) == "table") and #list or 0 })
 end
 
+--- The version a Windows exe carries in its file properties (a.b.c.d), for the play-bar Version stat of non-Steam games.
+---@ffi
+---@param path string
+---@return string json { ok: boolean, version?: string }
+function get_exe_version(path)
+	local p = tostring(path or ""):gsub('^"', ""):gsub('"$', ""):gsub("\\", "/")
+	if not p:lower():match("%.exe$") and not p:lower():match("%.dll$") then
+		return json.encode({ ok = false })
+	end
+	local ok, v = pcall(emulators.file_version, p)
+	return json.encode({ ok = ok and v ~= nil, version = ok and v or nil })
+end
+
+local latest_cache = {}
+
+--- The newest PUBLIC build of a Steam game and when it was published (key-less, from api.steamcmd.net which mirrors Steam's own app info; only the AppID is sent).
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, buildid?: string, updated?: number, error?: string }
+function get_latest_build(appid)
+	local id = string.format("%d", appid)
+	local hit = latest_cache[id]
+	if hit and os.time() - hit.at < 6 * 3600 then
+		return hit.json
+	end
+	local ok_http, http = pcall(require, "http")
+	if not ok_http or not http then
+		return json.encode({ ok = false, error = "No network access." })
+	end
+	local ok, res = pcall(http.request, "https://api.steamcmd.net/v1/info/" .. id, { method = "GET", timeout = 12, headers = { ["User-Agent"] = "GamePageEnhancer" } })
+	if not ok or not res or res.status ~= 200 then
+		return json.encode({ ok = false, error = "The version service did not answer." })
+	end
+	local okj, data = pcall(json.decode, res.body)
+	local app = okj and type(data) == "table" and data.data and data.data[id]
+	local branch = type(app) == "table" and app.depots and app.depots.branches and app.depots.branches.public
+	if type(branch) ~= "table" or not branch.buildid then
+		return json.encode({ ok = false, error = "No public build listed." })
+	end
+	local out = json.encode({ ok = true, buildid = tostring(branch.buildid), updated = tonumber(branch.timeupdated) })
+	latest_cache[id] = { at = os.time(), json = out }
+	return out
+end
+
 --- Downloads achievement pictures (urls = JSON array, Steam's CDN only) into steam_settings/images of an install whose achievements.json the plugin created.
 ---@ffi
 ---@param settings_dir string the install's steam_settings folder

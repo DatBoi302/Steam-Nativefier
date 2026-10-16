@@ -32,6 +32,10 @@ import {
 	getNativeAchSound,
 	getArtAutoUpdate,
 	getSizeFeed,
+	getVersionOnline,
+	getVersionStat,
+	setVersionOnline,
+	setVersionStat,
 	getTierSound,
 	setTierSound,
 	type SoundTier,
@@ -95,6 +99,7 @@ import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
 import { EmulatorSettings, EmulatorsTab } from './emulatorsTab';
 import { LibraryHealth } from './libraryHealth';
+import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
 
@@ -936,6 +941,38 @@ function SizeFeedRow() {
 	);
 }
 
+function VersionRows() {
+	const [stat, setStat] = useState(getVersionStat());
+	const [online, setOnline] = useState(getVersionOnline());
+	return (
+		<>
+			<SettingRow label="Show the Game Version" description="A Version stat in the play bar: a Steam game’s installed build (and whether it is the newest), a non-Steam game’s exe version.">
+				<Switch
+					label="Show the game version"
+					checked={stat}
+					onChange={(v) => {
+						setVersionStat(v);
+						setStat(v);
+						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Check Steam for the Newest Version" description="Asks api.steamcmd.net (a public mirror of Steam’s app info) which build is the newest public one. Only the game’s AppID is sent. Off: the installed version only.">
+				<Switch
+					label="Check Steam for the newest version"
+					checked={online}
+					disabled={!stat}
+					onChange={(v) => {
+						setVersionOnline(v);
+						setOnline(v);
+						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+		</>
+	);
+}
+
 function ArtAutoRow() {
 	const [on, setOn] = useState(getArtAutoUpdate());
 	return (
@@ -1081,6 +1118,7 @@ const GamePageTab = () => {
 			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>
 			<ArtAutoRow />
 			<SizeFeedRow />
+			<VersionRows />
 		</div>
 	);
 };
@@ -1444,6 +1482,24 @@ function BackupPanel() {
 	);
 }
 
+function RenameSettings() {
+	const [sort, setSort] = useState(getSortFollows());
+	const [n, setN] = useState(renamedCount());
+	return (
+		<SettingRow label="Renamed Games Sort by Their New Name" description={`${n} game${n === 1 ? '' : 's'} renamed so far (a game’s Page Settings → Library Name). With this on, the library list is ordered by the new names; your own sort names are put back when you reset a game.`}>
+			<Switch
+				label="Renamed games sort by their new name"
+				checked={sort}
+				onChange={(v) => {
+					setSortFollows(v);
+					setSort(v);
+					setN(renamedCount());
+				}}
+			/>
+		</SettingRow>
+	);
+}
+
 const LibraryTab = () => {
 	const [storeMeta, setStoreMeta] = useState(getStoreMetaEnabled());
 	const [dimMissing, setDimMissingState] = useState(getDimMissing());
@@ -1459,6 +1515,8 @@ const LibraryTab = () => {
 		<div>
 			<SectionTitle hint="What in your non-Steam library needs attention. Click a number for the list, click a game to open it.">Library Health</SectionTitle>
 			<LibraryHealth />
+			<SectionTitle>Library Names</SectionTitle>
+			<RenameSettings />
 			<SectionTitle>Library List</SectionTitle>
 			<SettingRow
 				label="Treat Missing Non-Steam Games as Uninstalled"

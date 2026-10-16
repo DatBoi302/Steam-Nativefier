@@ -9,6 +9,7 @@ import { isPageSettingsOpen, onPageSettingsRequest, setPageSettingsOpen, subscri
 import { getRow } from './emulators';
 import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getPagePersist, scopeApplies, setAchievementColumn, setEmuShow, setFeatureOverride, setPagePersist, type AchievementColumn, type PagePersist, type ScopeFeature } from './prefs';
 import { refreshCurrentPage } from './pageWatcher';
+import { originalName, renamedTo, setRename } from './renamer';
 import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
@@ -66,6 +67,38 @@ function LinksGrid({ appid, displayName, columns }: { appid: number; displayName
 					</div>
 				</div>
 			))}
+		</div>
+	);
+}
+
+function RenameRow({ appid }: { appid: number }) {
+	const [name, setName] = useState(renamedTo(appid) ?? originalName(appid) ?? '');
+	const [, bump] = useState(0);
+	const real = originalName(appid) ?? '';
+	const changed = renamedTo(appid) !== undefined;
+	const apply = () => {
+		setRename(appid, name);
+		bump((n) => n + 1);
+	};
+	return (
+		<div>
+			<div className="gpe-row" style={{ margin: 0 }} onKeyDown={(e) => e.key === 'Enter' && apply()}>
+				<TextInput value={name} onChange={(e) => setName(e.target.value)} onClear={() => setName('')} placeholder="Name in your library" />
+				<Btn variant="primary" disabled={!name.trim() || name.trim() === (renamedTo(appid) ?? real)} onClick={apply}>
+					Rename
+				</Btn>
+				<Btn
+					disabled={!changed}
+					onClick={() => {
+						setRename(appid, null);
+						setName(real);
+						bump((n) => n + 1);
+					}}
+				>
+					Reset
+				</Btn>
+			</div>
+			<Muted style={{ marginTop: 4 }}>{changed ? `Steam calls it “${real}”.` : 'Only changes how it is shown in your library.'}</Muted>
 		</div>
 	);
 }
@@ -131,6 +164,9 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				</>
 			)}
 
+			<SubTitle>Library Name</SubTitle>
+			<RenameRow appid={appid} />
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
 

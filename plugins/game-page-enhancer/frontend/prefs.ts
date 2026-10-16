@@ -403,6 +403,16 @@ export function setFoldStyle(v: FoldStyle) {
 	write(KEY_FOLD_STYLE, v);
 }
 
+const KEY_VER_STAT = 'gpe-version-stat';
+const KEY_VER_ONLINE = 'gpe-version-online';
+
+/** The Version stat in the play bar of every game page (on by default). */
+export const getVersionStat = (): boolean => read(KEY_VER_STAT) !== 'false';
+export const setVersionStat = (v: boolean) => write(KEY_VER_STAT, String(v));
+/** Ask api.steamcmd.net for the newest public build of a Steam game (only the AppID is sent). On by default. */
+export const getVersionOnline = (): boolean => read(KEY_VER_ONLINE) !== 'false';
+export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v));
+
 const KEY_SIZE_FEED = 'gpe-size-feed';
 
 /** Hand the Size on Disk plugin the folder of every non-Steam game it does not know yet (so its size shows up reliably). On by default. */
@@ -520,7 +530,7 @@ export function setCollapsedSections(appid: number, sections: Record<string, tru
 export const PLUGIN_VERSION = '0.2.0';
 
 /** Things that are the user's data or remembered work, not display preferences: saved icons / locks, the missing-exe cache, which news were seen, per-game fold memory and the emulator profile survive "Reset Preferences". */
-const KEEP_ON_RESET = ['gpe-icon-', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile'];
+const KEEP_ON_RESET = ['gpe-icon-', 'gpe-art-applied', 'gpe-renames', 'gpe-feature-game', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile'];
 
 /** Forgets every UI preference this plugin stores in localStorage (`gpe-*`). Presets, AppID matches and backups live in the backend and are untouched. */
 export function resetPrefs() {

@@ -1408,6 +1408,63 @@ function M.replace_dll(dll_path, tag)
 	return true
 end
 
+--- The file version (a.b.c.d) a Windows exe / dll carries in its version resource, or nil. Reads only the section table and the .rsrc section.
+function M.file_version(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local ok, res = pcall(function()
+		local head = f:read(64)
+		if not head or head:sub(1, 2) ~= "MZ" then
+			return nil
+		end
+		local off = le(head, 61, 4)
+		f:seek("set", off)
+		local pe = f:read(24)
+		if not pe or pe:sub(1, 4) ~= "PE\0\0" then
+			return nil
+		end
+		local nsec, optsize = le(pe, 7, 2), le(pe, 21, 2)
+		f:seek("set", off + 24 + optsize)
+		local sections = f:read(nsec * 40)
+		if not sections or #sections < nsec * 40 then
+			return nil
+		end
+		for i = 0, nsec - 1 do
+			local s0 = i * 40
+			if sections:sub(s0 + 1, s0 + 5) == ".rsrc" then
+				local rawsize, rawptr = le(sections, s0 + 17, 4), le(sections, s0 + 21, 4)
+				f:seek("set", rawptr)
+				local data = f:read(math.min(rawsize, 4 * 1024 * 1024))
+				if not data then
+					return nil
+				end
+				local at = data:find("V\0S\0_\0V\0E\0R\0S\0I\0O\0N\0_\0I\0N\0F\0O\0", 1, true)
+				if not at then
+					return nil
+				end
+				local sig = data:find("\189\4\239\254", at, true)
+				if not sig or sig - at > 120 then
+					return nil
+				end
+				local ms, ls = sig + 8, sig + 12
+				local major = le(data, ms + 2, 2)
+				local minor = le(data, ms, 2)
+				local build = le(data, ls + 2, 2)
+				local rev = le(data, ls, 2)
+				if major == 0 and minor == 0 and build == 0 and rev == 0 then
+					return nil
+				end
+				return string.format("%d.%d.%d.%d", major, minor, build, rev)
+			end
+		end
+		return nil
+	end)
+	f:close()
+	return ok and res or nil
+end
+
 M.pe_bits = pe_bits
 M.detect = detect
 

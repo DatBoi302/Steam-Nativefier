@@ -11,6 +11,8 @@ import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
 import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
+import { startPlaybarVersion } from './playbarVersion';
+import { startRenamer } from './renamer';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
 import { startWidgetCollapse } from './widgetCollapse';
@@ -67,6 +69,8 @@ async function initializePlugin() {
 		startScrollMemory();
 		startPageWatcher();
 		startStoreMeta();
+		startRenamer();
+		startPlaybarVersion();
 	});
 }
 

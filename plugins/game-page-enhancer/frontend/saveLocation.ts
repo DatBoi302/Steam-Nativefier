@@ -64,7 +64,7 @@ function gameInfoOf(appid: number): Promise<GameInfo> {
 
 function appName(appid: number): string {
 	try {
-		return (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.display_name ?? '';
+		return (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.__gpeOrig ?? (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.display_name ?? '';
 	} catch {
 		return '';
 	}

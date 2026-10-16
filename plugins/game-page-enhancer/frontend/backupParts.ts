@@ -19,11 +19,11 @@ export const PARTS: Array<{ id: PartId; label: string; hint: string }> = [
 	{ id: 'matches', label: 'Game Matches', hint: 'Which Steam game each non-Steam game is matched to.' },
 	{ id: 'links', label: 'Link Buttons', hint: 'Your link presets and the per-game link choices.' },
 	{ id: 'prefs', label: 'Settings', hint: 'Every option of this plugin, including your emulator profile and sound choices.' },
-	{ id: 'memory', label: 'Per-Game Memory', hint: 'Folded widgets, per-game overrides and news you have already seen.' },
+	{ id: 'memory', label: 'Per-Game Memory', hint: 'Folded widgets, per-game overrides, game names you changed and news you have already seen.' },
 	{ id: 'icons', label: 'Saved Icons & Artwork Records', hint: 'The icons remembered for the game list, icon locks and what artwork was applied. Can be large.' },
 ];
 
-const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-news-seen', 'gpe-feature-game'];
+const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-news-seen', 'gpe-feature-game', 'gpe-renames'];
 const ICON_PREFIXES = ['gpe-icon-', 'gpe-art-applied'];
 const NEVER = ['gpe-missing-cache', 'gpe-gbe-release']; // caches that rebuild themselves
 
