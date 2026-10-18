@@ -27,3 +27,9 @@
 2026-10-17: plugin HTTP binding (http.download) is serial ~0.5 s/file and the CDN blocks frontend fetch (no CORS, even Image crossOrigin): bulk downloads go through the system curl.exe -Z in one os.execute (artwork.fetch_many). api.steampowered.com (GetItems) DOES answer frontend fetch.
 2026-10-17: new Steam games keep art in hash folders (apps/<id>/<hash>/library_capsule_2x.jpg); IStoreBrowseService/GetItems assets + asset_url_format names them (no logo asset).
 2026-10-18: Millennium plugin enable list = millennium/config/config.json -> plugins.enabledPlugins (edit while Steam is closed or restart after; backup config.json.gpe-bak). SteamClient.Apps.RunGame on a throwaway notepad shortcut did not launch via CDP: test session tracking with __gpePlaytime.simulate.
+2026-10-18: bash heredoc python halves backslashes: write edit scripts with the Write tool; cdp.py output through a file + .encode('ascii','replace') (cp1252 console), never pipe through tr/sed.
+2026-10-18: cog menu = several .LibraryContextMenu nodes: decorate only the one that has Browse local files / Add desktop shortcut (Manage sub-menu), never 'the last item'.
+2026-10-18: logo pictures have transparent margins: logo editor works on the alpha bbox (canvas readable from steamloopback.host/customimages); native logo position has only 5 anchors.
+2026-10-18: play bar speed = ask at onNavigate + per-game cache (gpe-pb-cache-v1) + per-frame ensure for 150 frames; ignore 'at' timestamps when comparing so a refresh does not rebuild a box.
+2026-10-18: package the skill with `cd ~/.agents/skills/skill-creator && PYTHONIOENCODING=utf-8 python -m scripts.package_skill <skill dir> ~/.agents/.skill` (plain run fails on imports / the emoji).
+2026-10-18: Non-Steam Playtimes hides .GameStat.LastPlayed:not([data-nsp]): our Version box uses ClickablePlayBarItem instead of LastPlayed.
