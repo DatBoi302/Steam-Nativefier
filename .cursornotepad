@@ -26,3 +26,4 @@
 2026-10-17: Add-achievements/emulator status line sits under the button row in InstallCard (was below the editor, unseen); python reads of plugin sources need encoding='utf-8' (cp1252 default fails).
 2026-10-17: plugin HTTP binding (http.download) is serial ~0.5 s/file and the CDN blocks frontend fetch (no CORS, even Image crossOrigin): bulk downloads go through the system curl.exe -Z in one os.execute (artwork.fetch_many). api.steampowered.com (GetItems) DOES answer frontend fetch.
 2026-10-17: new Steam games keep art in hash folders (apps/<id>/<hash>/library_capsule_2x.jpg); IStoreBrowseService/GetItems assets + asset_url_format names them (no logo asset).
+2026-10-18: Millennium plugin enable list = millennium/config/config.json -> plugins.enabledPlugins (edit while Steam is closed or restart after; backup config.json.gpe-bak). SteamClient.Apps.RunGame on a throwaway notepad shortcut did not launch via CDP: test session tracking with __gpePlaytime.simulate.

@@ -1,3 +1,4 @@
+import { COMPAT_OTHER_PLUGINS } from './compat';
 import { getLibraryDocument } from './dom';
 import { asJson } from './bridge';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
@@ -96,6 +97,7 @@ async function feedSizeFolders() {
 }
 
 export function startStatsHarmony() {
+	if (!COMPAT_OTHER_PLUGINS) return; // the other plugins are replaced by our own stats (compat.ts)
 	void feedSizeFolders();
 	onAppPage(() => {
 		timers.forEach(clearTimeout);

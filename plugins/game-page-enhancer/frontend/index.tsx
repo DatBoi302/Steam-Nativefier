@@ -12,6 +12,7 @@ import { startSaveLocationMenu } from './saveLocation';
 import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
 import { startPlaybarHost } from './playbarHost';
+import { startPlaytime } from './playtime';
 import './playbarVersion';
 import './playbarPlayers';
 import './playbarSize';
@@ -74,6 +75,7 @@ async function initializePlugin() {
 		startStoreMeta();
 		startRenamer();
 		startPlaybarHost();
+		startPlaytime();
 	});
 }
 

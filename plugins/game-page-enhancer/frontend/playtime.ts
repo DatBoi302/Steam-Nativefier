@@ -1,0 +1,220 @@
+import { asJson } from './bridge';
+import { isShortcutApp } from './matchStore';
+import { originalName } from './renamer';
+
+/**
+ * Play time of non-Steam games, the way Steam shows it for its own: the numbers are written into the games' overviews
+ * (`minutes_playtime_forever`, `minutes_playtime_last_two_weeks`, `rt_last_time_played`), so Steam's own Play time / Last played boxes, sorting
+ * by play time and the hover cards all use them.
+ *
+ *  - Sessions come from Steam's own app lifetime events (launch / quit) with a heartbeat every minute while a game runs (a crash then costs at
+ *    most a minute); the backend (`playtime.lua`) keeps them per shortcut appid, so renaming a game never breaks the link.
+ *  - The overviews are filled by wrapping `collectionStore.OnAppOverviewChange` (Steam calls it whenever it rebuilds them) and once at start.
+ *  - The hours the "Non-Steam Playtimes" plugin recorded are imported once (by game name; its file is only read, never changed); names that
+ *    match no game are listed in the settings.
+ */
+
+type Sum = { f: number; w: number; l: number };
+const G = globalThis as any;
+const store = () => G.appStore;
+const coll = () => G.collectionStore;
+
+let sums: Record<string, Sum> = {};
+const KEY_TRACK = 'gpe-pt-track';
+const KEY_IMPORT = 'gpe-pt-import';
+
+export const getPlaytimeTracking = (): boolean => localStorage.getItem(KEY_TRACK) !== 'false';
+export const setPlaytimeTracking = (v: boolean) => localStorage.setItem(KEY_TRACK, String(v));
+
+export type ImportResult = { at: number; imported: number; unmatched: string[]; error?: string };
+export function lastImport(): ImportResult | null {
+	try {
+		return JSON.parse(localStorage.getItem(KEY_IMPORT) ?? 'null');
+	} catch {
+		return null;
+	}
+}
+
+// ---- the overviews -------------------------------------------------------------------------------------------------------
+
+function overviews(): any[] {
+	const m = store()?.m_mapApps as Map<number, any> | undefined;
+	return m ? [...m.values()].filter((ov) => ov && isShortcutApp(ov.appid)) : [];
+}
+
+function fill(ov: any) {
+	const s = sums[String(ov.appid)];
+	if (!s) return;
+	ov.minutes_playtime_forever = s.f;
+	ov.minutes_playtime_last_two_weeks = s.w;
+	ov.rt_last_time_played = s.l;
+}
+
+/** Writes the numbers into the overviews and tells Steam (list sort order, hover cards) they changed. */
+function push(appid?: number) {
+	const list = appid ? overviews().filter((o) => o.appid === appid) : overviews();
+	for (const ov of list) fill(ov);
+	if (list.length) {
+		try {
+			coll()?.OnAppOverviewChange?.(list);
+		} catch (e) {
+			console.warn('[GamePageEnhancer] could not refresh the play times: ' + String(e));
+		}
+	}
+}
+
+export async function refreshPlaytime(appid?: number) {
+	try {
+		const r = asJson<{ ok: boolean; apps?: Record<string, Sum> }>(await backend.pt_all());
+		if (r.ok && r.apps && !Array.isArray(r.apps)) sums = r.apps;
+	} catch {
+		return;
+	}
+	push(appid);
+}
+
+/** Minutes of a game, for the Page Settings field. */
+export const minutesOf = (appid: number): number => sums[String(appid)]?.f ?? 0;
+
+/** Sets the total play time of a game (Page Settings). */
+export async function setPlaytimeMinutes(appid: number, minutes: number): Promise<boolean> {
+	try {
+		const r = asJson<{ ok: boolean }>(await backend.pt_set(String(appid), minutes));
+		if (r.ok) await refreshPlaytime(appid);
+		return r.ok;
+	} catch {
+		return false;
+	}
+}
+
+/** "2h 30m", "90m", "1.5h", "2:30" or a bare number of hours: minutes, or null when it is not a time. */
+export function parseDuration(text: string): number | null {
+	const t = text.trim().toLowerCase();
+	if (!t) return null;
+	let m = t.match(/^(\d+):(\d{1,2})$/);
+	if (m) return Number(m[1]) * 60 + Number(m[2]);
+	m = t.match(/^(?:(\d+(?:[.,]\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:ute)?s?)?)?$/);
+	if (m && (m[1] || m[2])) return Math.round(Number((m[1] ?? '0').replace(',', '.')) * 60 + Number(m[2] ?? 0));
+	m = t.match(/^(\d+(?:[.,]\d+)?)$/);
+	return m ? Math.round(Number(m[1].replace(',', '.')) * 60) : null;
+}
+
+export const formatDuration = (minutes: number): string => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`);
+
+// ---- sessions --------------------------------------------------------------------------------------------------------------
+
+const running = new Map<number, { iid: string; timer: ReturnType<typeof setInterval> }>();
+
+async function launch(appid: number) {
+	if (!getPlaytimeTracking() || running.has(appid)) return;
+	const iid = Math.random().toString(36).slice(2, 12);
+	const timer = setInterval((): void => void beat(appid), 60_000);
+	running.set(appid, { iid, timer });
+	try {
+		await backend.pt_event(String(appid), 'launch', iid);
+	} catch {
+		/* backend restarting: the next heartbeat opens the session */
+	}
+	await refreshPlaytime(appid);
+}
+
+async function beat(appid: number) {
+	const run = running.get(appid);
+	if (!run) return;
+	try {
+		await backend.pt_event(String(appid), 'heartbeat', run.iid);
+	} catch {
+		return;
+	}
+	await refreshPlaytime(appid);
+}
+
+async function quit(appid: number) {
+	const run = running.get(appid);
+	if (!run) return;
+	clearInterval(run.timer);
+	running.delete(appid);
+	try {
+		await backend.pt_event(String(appid), 'quit', run.iid);
+	} catch {
+		/* the heartbeat already holds nearly all of it */
+	}
+	await refreshPlaytime(appid);
+}
+
+// ---- import --------------------------------------------------------------------------------------------------------------
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Reads the other plugin's hours (by game name) into ours. Safe to run again: it replaces what an earlier run added. */
+export async function importOtherPlaytimes(): Promise<ImportResult> {
+	const res: ImportResult = { at: Date.now(), imported: 0, unmatched: [] };
+	try {
+		const r = asJson<{ ok: boolean; names?: Record<string, number> }>(await backend.pt_other_names());
+		if (!r.ok || !r.names) {
+			res.error = 'The Non-Steam Playtimes file was not found.';
+			return res;
+		}
+		const byName = new Map<string, number>();
+		for (const ov of overviews()) {
+			for (const n of [ov.display_name, originalName(ov.appid)]) if (typeof n === 'string' && n.trim()) byName.set(norm(n), ov.appid);
+		}
+		for (const [name, sessions] of Object.entries(r.names)) {
+			const appid = byName.get(norm(name));
+			if (!appid) {
+				if (sessions > 0) res.unmatched.push(name);
+				continue;
+			}
+			const done = asJson<{ ok: boolean }>(await backend.pt_import(String(appid), name));
+			if (done.ok) res.imported++;
+			else res.unmatched.push(name);
+		}
+		await refreshPlaytime();
+	} catch (e) {
+		res.error = 'The import did not work (is the plugin backend restarting?): ' + String(e);
+	}
+	try {
+		localStorage.setItem(KEY_IMPORT, JSON.stringify(res));
+	} catch {
+		/* not kept */
+	}
+	return res;
+}
+
+// ---- start ---------------------------------------------------------------------------------------------------------------------
+
+export function startPlaytime() {
+	// the newest module instance answers the wrapper: a hot reload must not stack another layer on Steam's method
+	G.__gpePtApply = (list: any[]) => {
+		for (const ov of list ?? []) if (ov && isShortcutApp(ov.appid)) fill(ov);
+	};
+	const c = coll();
+	if (c && !G.__gpePtOrig && typeof c.OnAppOverviewChange === 'function') {
+		G.__gpePtOrig = c.OnAppOverviewChange;
+		c.OnAppOverviewChange = function (this: unknown, list: any[], ...rest: unknown[]) {
+			try {
+				G.__gpePtApply?.(list);
+			} catch {
+				/* never in the way of Steam's own update */
+			}
+			return G.__gpePtOrig.call(this, list, ...rest);
+		};
+	}
+	try {
+		G.__gpePtReg?.unregister?.();
+		G.__gpePtReg = G.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((e: { unAppID: number; bRunning: boolean }) => {
+			if (!isShortcutApp(e.unAppID)) return;
+			void (e.bRunning ? launch(e.unAppID) : quit(e.unAppID));
+		});
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not follow game launches: ' + String(e));
+	}
+	void (async () => {
+		await refreshPlaytime();
+		// games already running (the plugin was reloaded mid-game)
+		for (const a of (G.uiStore?.RunningApps ?? []) as Array<{ appid: number }>) if (isShortcutApp(a.appid)) void launch(a.appid);
+		if (!lastImport()) await importOtherPlaytimes();
+	})();
+}
+
+G.__gpePlaytime = { sums: () => sums, refreshPlaytime, importOtherPlaytimes, parseDuration, running: () => [...running.keys()], setMinutes: setPlaytimeMinutes, simulate: (appid: number, kind: 'launch' | 'quit') => (kind === 'launch' ? launch(appid) : quit(appid)) };

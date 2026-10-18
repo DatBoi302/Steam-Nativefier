@@ -27,7 +27,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
 function build(doc: Document, info: Info): HTMLElement {
 	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
 	const el = doc.createElement('div');
-	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'LastPlayed')}`;
+	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'ClickablePlayBarItem')}`; // not `LastPlayed`: Non-Steam Playtimes hides unmarked boxes that carry it
 	el.title = info.tip;
 	el.innerHTML =
 		`<div class="${pair(stat, 'GameStatIcon')}">${ICON}</div>` +

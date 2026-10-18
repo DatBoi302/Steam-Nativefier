@@ -1,0 +1,86 @@
+import { useState } from 'react';
+import { formatDuration, getPlaytimeTracking, importOtherPlaytimes, lastImport, minutesOf, parseDuration, setPlaytimeMinutes, setPlaytimeTracking, type ImportResult } from './playtime';
+import { Btn, Muted, Switch, TextInput } from './ui';
+
+/** Page Settings -> "Play Time" (non-Steam games): the game's total, editable ("2h 30m", "90m", "1.5h", "2:30"). */
+export function PlaytimeRow({ appid }: { appid: number }) {
+	const [minutes, setMinutes] = useState(minutesOf(appid));
+	const [text, setText] = useState('');
+	const [msg, setMsg] = useState('');
+	const parsed = parseDuration(text);
+	const save = async () => {
+		if (parsed === null) return setMsg('Try “2h 30m”, “90m”, “1.5h” or “2:30”.');
+		const ok = await setPlaytimeMinutes(appid, parsed);
+		setMsg(ok ? 'Saved.' : 'Could not save (is the plugin backend restarting?).');
+		if (ok) {
+			setMinutes(parsed);
+			setText('');
+		}
+	};
+	return (
+		<div>
+			<div className="gpe-row" style={{ margin: 0 }}>
+				<span style={{ minWidth: 90, opacity: 0.8 }}>Total: {minutes ? formatDuration(minutes) : 'none yet'}</span>
+				<TextInput value={text} onChange={(e) => (setText(e.target.value), setMsg(''))} onClear={() => setText('')} onKeyDown={(e) => e.key === 'Enter' && void save()} placeholder="Set it to… e.g. 2h 30m" />
+				<Btn disabled={!text.trim()} onClick={() => void save()}>
+					Save
+				</Btn>
+			</div>
+			{msg && <Muted style={{ marginTop: 4 }}>{msg}</Muted>}
+		</div>
+	);
+}
+
+const muted = { fontSize: 12, opacity: 0.6, lineHeight: 1.4 } as const;
+const row = { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 4px', borderBottom: '1px solid rgba(255,255,255,0.07)' } as const;
+
+/** Settings -> Game Page -> "Play Time": tracking switch and the import of the Non-Steam Playtimes plugin's hours. */
+export function PlaytimeSettings() {
+	const [on, setOn] = useState(getPlaytimeTracking());
+	const [res, setRes] = useState<ImportResult | null>(lastImport());
+	const [busy, setBusy] = useState(false);
+	return (
+		<div>
+			<div style={row}>
+				<div style={{ flex: 1, minWidth: 0 }}>
+					<div style={{ fontWeight: 600 }}>Track Play Time of Non-Steam Games</div>
+					<div style={muted}>Counts the time from the moment Steam starts a game until it quits and shows it in Steam’s own Play time and Last played boxes.</div>
+				</div>
+				<Switch
+					label="Track play time of non-Steam games"
+					checked={on}
+					onChange={(v) => {
+						setPlaytimeTracking(v);
+						setOn(v);
+					}}
+				/>
+			</div>
+			<div style={row}>
+				<div style={{ flex: 1, minWidth: 0 }}>
+					<div style={{ fontWeight: 600 }}>Import From Non-Steam Playtimes</div>
+					<div style={muted}>
+						{res
+							? res.error ?? `Last import: ${res.imported} game${res.imported === 1 ? '' : 's'}${res.unmatched.length ? `, ${res.unmatched.length} name${res.unmatched.length === 1 ? '' : 's'} matched no game` : ''}.`
+							: 'Reads the hours that plugin recorded (its file is never changed). Safe to run again.'}
+					</div>
+				</div>
+				<Btn
+					disabled={busy}
+					onClick={async () => {
+						setBusy(true);
+						setRes(await importOtherPlaytimes());
+						setBusy(false);
+					}}
+				>
+					{busy ? 'Importing…' : 'Import'}
+				</Btn>
+			</div>
+			{res && res.unmatched.length > 0 && (
+				<details style={{ padding: '6px 4px', ...muted }}>
+					<summary style={{ cursor: 'pointer' }}>Names with no matching game</summary>
+					<div style={{ marginTop: 4 }}>{res.unmatched.join(' · ')}</div>
+				</details>
+			)}
+		</div>
+	);
+}

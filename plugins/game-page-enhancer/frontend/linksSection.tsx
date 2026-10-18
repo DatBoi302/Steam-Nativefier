@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
+import { PlaytimeRow } from './playtimeUi';
 import { AchievementLocator } from './achievementLocator';
 import { ArtworkEditor } from './artworkPanel';
 import { getLibraryDocument, getSectionClasses } from './dom';
@@ -202,6 +203,13 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				</>
 			)}
 
+			{shortcut && (
+				<>
+					<SubTitle>Play Time</SubTitle>
+					<PlaytimeRow appid={appid} />
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+				</>
+			)}
 			<SubTitle>Logo</SubTitle>
 			<LogoRow appid={appid} />
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />

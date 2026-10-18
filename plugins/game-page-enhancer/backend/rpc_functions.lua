@@ -30,6 +30,7 @@ local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
 local sgdb = require("sgdb")
+local playtime = require("playtime")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1062,6 +1063,67 @@ function sgdb_icon_file(url)
 		return json.encode({ ok = false, error = (ok and err) or "Download failed." })
 	end
 	return json.encode({ ok = true, path = path })
+end
+
+-- --------------------------------------------------------------------------
+-- Play time of non-Steam games (see playtime.lua)
+-- --------------------------------------------------------------------------
+
+--- Minutes forever / in the last two weeks and the last play time of every non-Steam game that has any.
+---@ffi
+---@return string json { ok: boolean, apps: table<string, { f: number, w: number, l: number }> }
+function pt_all()
+	local ok, apps = pcall(playtime.summary)
+	if not ok then
+		logger:error("pt_all failed: " .. tostring(apps))
+		return json.encode({ ok = false, apps = {} })
+	end
+	return json.encode({ ok = true, apps = apps })
+end
+
+--- A game started / is still running / quit (`kind` = launch | heartbeat | quit; `iid` = this run).
+---@ffi
+---@param appid string shortcut appid (digits)
+---@param kind string
+---@param iid string
+---@return string json { ok: boolean }
+function pt_event(appid, kind, iid)
+	local ok, r = pcall(playtime.event, tostring(appid), tostring(kind), tostring(iid))
+	return json.encode({ ok = ok and r == true })
+end
+
+--- Sets the total play time of a game.
+---@ffi
+---@param appid string
+---@param minutes number
+---@return string json { ok: boolean }
+function pt_set(appid, minutes)
+	local ok, r = pcall(playtime.set, tostring(appid), minutes)
+	return json.encode({ ok = ok and r == true })
+end
+
+--- The names (and session counts) in the "Non-Steam Playtimes" plugin's file, for the import.
+---@ffi
+---@return string json { ok: boolean, names?: table<string, number> }
+function pt_other_names()
+	local ok, names = pcall(playtime.other_names)
+	if not ok or not names then
+		return json.encode({ ok = false })
+	end
+	return json.encode({ ok = true, names = names })
+end
+
+--- Imports what the other plugin recorded under `name` into `appid` (idempotent).
+---@ffi
+---@param appid string
+---@param name string
+---@return string json { ok: boolean, minutes?: number }
+function pt_import(appid, name)
+	local ok, minutes = pcall(playtime.import, tostring(appid), tostring(name))
+	if not ok or not minutes then
+		return json.encode({ ok = false })
+	end
+	return json.encode({ ok = true, minutes = minutes })
 end
 
 -- --------------------------------------------------------------------------

@@ -99,6 +99,7 @@ import { EmulatorSettings, EmulatorsTab } from './emulatorsTab';
 import { LibraryHealth } from './libraryHealth';
 import { PlaybarCard } from './playbarSettings';
 import { ApiKeysCard } from './apiKeys';
+import { PlaytimeSettings } from './playtimeUi';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
@@ -1102,6 +1103,8 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
+			<SectionTitle hint="Steam keeps no play time for non-Steam games: the plugin counts it and feeds Steam’s own boxes.">Play Time</SectionTitle>
+			<PlaytimeSettings />
 			<SectionTitle hint="Keys for the services the plugin can use when you have an account there. Steam’s own Web API key is not needed for anything.">API Keys</SectionTitle>
 			<ApiKeysCard />
 			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>

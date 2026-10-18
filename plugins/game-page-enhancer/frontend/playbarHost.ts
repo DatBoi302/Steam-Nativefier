@@ -1,3 +1,4 @@
+import { COMPAT_OTHER_PLUGINS } from './compat';
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
@@ -180,7 +181,7 @@ function ensure(doc: Document) {
 			// a stat that shows up a moment after the page fades in; one put back after a re-render does not (that would be a blink)
 			if (!page.shown.has(id)) box.classList.add('gpe-pb-in');
 			page.shown.add(id);
-			box.setAttribute('data-nsp', '1'); // Non-Steam Playtimes hides every stat box that reuses its classes unless it carries this
+			if (COMPAT_OTHER_PLUGINS) box.setAttribute('data-nsp', '1'); // Non-Steam Playtimes hides every stat box that reuses its classes unless it carries this
 			const items = itemsOf(section);
 			const last = items[items.length - 1];
 			if (last) last.after(box);
@@ -193,7 +194,7 @@ function ensure(doc: Document) {
 			const el = item as HTMLElement;
 			if (el.style.order !== want) el.style.order = want;
 			// another plugin's box for the same thing (Size on Disk, Player Count Badge) is dropped while ours shows it (two boxes for one number)
-			const duplicate = (id === 'size' || id === 'players') && !item.hasAttribute(MARK) && !!section.querySelector(`[${MARK}="${id}"]`);
+			const duplicate = COMPAT_OTHER_PLUGINS && (id === 'size' || id === 'players') && !item.hasAttribute(MARK) && !!section.querySelector(`[${MARK}="${id}"]`);
 			const hide = duplicate || (!!id && hidden.has(id));
 			if (hide !== el.hasAttribute(HIDE)) el.toggleAttribute(HIDE, hide);
 		}
