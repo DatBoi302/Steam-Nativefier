@@ -19,7 +19,7 @@ local ok_fs, fs = pcall(require, "fs")
 local M = {}
 
 local IMAGE_EXTS = { png = true, jpg = true, jpeg = true, webp = true, ico = true }
-local MAX_BYTES = 6 * 1024 * 1024
+local MAX_BYTES = 10 * 1024 * 1024
 
 --- Slot -> file name stem for an app id (how Steam names custom art in the grid folder).
 local function stems(appid)
@@ -103,7 +103,7 @@ local CACHE_DIR = PLUGIN_DIR .. "/art_cache"
 
 local function host_allowed(url)
 	local host = url:match("^https://([%w%.%-]+)/")
-	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net")
+	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com")
 end
 
 --- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png"), or nil + a reason.
@@ -167,7 +167,10 @@ function M.fetch(url)
 	if not data or #data == 0 then
 		return nil, "Download failed."
 	end
-	return { b64 = base64.encode(data), ext = ext, size = #data }
+	-- Millennium's native encoder when it is there (the pure-Lua one takes seconds for a 5 MB hero picture)
+	local ok_u, utils = pcall(require, "utils")
+	local b64 = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode(data) or nil
+	return { b64 = (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data), ext = ext, size = #data }
 end
 
 --- Same download, raw bytes (no base64 round trip: the pure-Lua encode + decode was a big part of the per-picture time).
@@ -324,6 +327,25 @@ function M.icon_file(appid)
 	end
 	if not ext then
 		return nil, "Could not download the icon (" .. tostring(err) .. "). Try again in a moment."
+	end
+	return path
+end
+
+--- A picture from SteamGridDB's CDN saved as a file in the plugin folder (for SteamClient.Apps.SetShortcutIcon), or nil + a reason.
+function M.sgdb_file(url)
+	local ext0 = tostring(url):match("%.(%w+)$")
+	if ext0 ~= "png" and ext0 ~= "jpg" and ext0 ~= "jpeg" then
+		return nil, "Only png / jpg pictures can be used."
+	end
+	if ok_fs then
+		pcall(fs.create_directories, CACHE_DIR)
+	end
+	-- named after the picture itself: Steam keeps this path in the shortcut, so it must never be reused for another picture
+	local stem = tostring(url):match("([%w_%-]+)%." .. ext0 .. "$") or "icon"
+	local path = CACHE_DIR .. "/sgdb_" .. stem:sub(1, 60) .. "." .. ext0
+	local ext, err = download(url, path)
+	if not ext then
+		return nil, err
 	end
 	return path
 end

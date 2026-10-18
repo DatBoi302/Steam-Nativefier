@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getDisplayName } from './matchStore';
+import { openSgdbBrowser } from './sgdbBrowser';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
@@ -104,6 +106,12 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [art, real, appid, native]);
 
+	useEffect(() => {
+		const on = (): void => void refreshRef.current();
+		window.addEventListener('gpe-art-changed', on);
+		return () => window.removeEventListener('gpe-art-changed', on);
+	}, []);
+	const refreshRef = useRef<() => Promise<void>>(async () => undefined);
 	const refresh = useCallback(async (): Promise<void> => {
 		let state = await getArtState(appid);
 		for (let i = 0; state === null && i < 4; i++) {
@@ -114,6 +122,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 		setArt(state);
 		setStamp(Date.now());
 	}, [appid]);
+	refreshRef.current = refresh;
 	useEffect(() => {
 		void refresh();
 		getIconUrls(real).then((u) => setIconShow(u ? u.show : null));
@@ -260,6 +269,11 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 				)}
 				<Btn variant="primary" tone={armed === 'all' ? 'amber' : undefined} disabled={allDisabled} onClick={() => void all()}>
 					{native ? (armed === 'all' ? 'Restore all?' : 'Restore all') : armed === 'all' ? 'Replace existing art too?' : 'Apply all'}
+				</Btn>
+			</div>
+			<div style={{ marginTop: 10 }}>
+				<Btn onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })} title="Community artwork from SteamGridDB: capsules, wide capsules, heroes, logos and icons">
+					Browse SteamGridDB…
 				</Btn>
 			</div>
 			{summary && <Muted style={{ marginTop: 6 }}>{summary}</Muted>}

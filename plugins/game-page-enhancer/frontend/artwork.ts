@@ -91,7 +91,7 @@ function markApplied(target: number, slot: string, rec: AppliedRec) {
 	}
 }
 
-function unmarkApplied(target: number, slot: string) {
+export function unmarkApplied(target: number, slot: string) {
 	const all = appliedAll();
 	if (!all[String(target)]?.[slot]) return;
 	delete all[String(target)][slot];
@@ -148,7 +148,7 @@ async function viaWindow(url: string): Promise<Picture | null> {
 	}
 }
 
-async function viaBackend(url: string): Promise<Picture | null> {
+export async function viaBackend(url: string): Promise<Picture | null> {
 	try {
 		const r = asJson<{ ok: boolean; b64?: string; ext?: string }>(await backend.art_fetch(url));
 		return r.ok && r.b64 && r.ext ? { b64: r.b64, ext: r.ext } : null;
@@ -255,6 +255,46 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 			const pic = await viaBackend((await getIconUrls(real))?.fetch ?? '');
 			if (pic) await rememberAppliedIcon(target, `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`);
 		}
+		return 'applied';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));
+		return 'failed';
+	}
+}
+
+/** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
+export const customArtUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
+
+/** Sets a picture from SteamGridDB (downloaded through the backend) as the custom artwork of `target`: the user's own art, so it is not tracked as "official". */
+export async function applySgdbPicture(slot: SlotInfo, target: number, url: string, replacing: boolean): Promise<ApplyResult> {
+	const pic = await viaBackend(url);
+	if (!pic) return 'failed';
+	try {
+		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
+		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext, slot.type);
+		unmarkApplied(target, slot.slot);
+		window.dispatchEvent(new Event('gpe-art-changed'));
+		return 'applied';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not set ' + slot.slot + ' artwork: ' + String(e));
+		return 'failed';
+	}
+}
+
+/** Sets a SteamGridDB picture as the list icon of shortcut `target`. */
+export async function applySgdbIcon(target: number, url: string, download: () => Promise<{ ok: boolean; path?: string; error?: string }>): Promise<ApplyResult> {
+	if (isIconLocked(target)) return 'locked';
+	try {
+		const r = await download();
+		if (!r.ok || !r.path) return 'failed';
+		await sc().Apps.SetShortcutIcon(target, r.path);
+		unmarkApplied(target, 'icon');
+		forgetIcon(target);
+		if (getMissingShortcuts().has(target)) {
+			const pic = await viaBackend(url);
+			if (pic) await rememberAppliedIcon(target, `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`);
+		}
+		window.dispatchEvent(new Event('gpe-art-changed'));
 		return 'applied';
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));

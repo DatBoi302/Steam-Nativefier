@@ -29,6 +29,7 @@ local artwork = require("artwork")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
+local sgdb = require("sgdb")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1036,6 +1037,32 @@ function art_icon_file(appid)
 	return json.encode({ ok = true, path = path })
 end
 
+
+--- SteamGridDB API call (read endpoints only; the key is the user's own, kept in the frontend).
+---@ffi
+---@param endpoint string e.g. "grids/steam/1782120?dimensions=600x900"
+---@param key string
+---@return string json { ok: boolean, status?: number, body?: string, error?: string }
+function sgdb_call(endpoint, key)
+	local ok, r = pcall(sgdb.call, tostring(endpoint), tostring(key))
+	if not ok then
+		logger:error("sgdb_call failed: " .. tostring(r))
+		return json.encode({ ok = false, error = "SteamGridDB call failed." })
+	end
+	return json.encode(r)
+end
+
+--- A SteamGridDB picture downloaded to a file in the plugin folder (for SteamClient.Apps.SetShortcutIcon).
+---@ffi
+---@param url string
+---@return string json { ok: boolean, path?: string, error?: string }
+function sgdb_icon_file(url)
+	local ok, path, err = pcall(artwork.sgdb_file, tostring(url))
+	if not ok or not path then
+		return json.encode({ ok = false, error = (ok and err) or "Download failed." })
+	end
+	return json.encode({ ok = true, path = path })
+end
 
 -- --------------------------------------------------------------------------
 -- Achievement emulators (see emulators.lua)
