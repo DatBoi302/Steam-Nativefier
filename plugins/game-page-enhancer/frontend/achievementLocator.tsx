@@ -3,6 +3,7 @@ import { asJson } from './bridge';
 import { clearAchievementCache, getAchievements, type AchievementData } from './matchStore';
 import { refreshCurrentPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
+import { SaveStatusLine } from './saveStatus';
 import { Btn, Muted, TextInput } from './ui';
 
 /**
@@ -63,6 +64,7 @@ export function AchievementLocator({ resolved, shortcutAppid, data }: { resolved
 	return (
 		<div className="gpe-card">
 			<div style={{ fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', opacity: 0.7, marginBottom: 6 }}>Save Location</div>
+			{shortcutAppid ? <SaveStatusLine real={resolved} shortcut={shortcutAppid} /> : null}
 			{locations.length > 1 ? (
 				<>
 					<Muted style={{ marginBottom: 6 }}>{locations.length} saves found for this game. Pick the one to use:</Muted>

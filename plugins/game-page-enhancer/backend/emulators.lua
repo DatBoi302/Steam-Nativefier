@@ -652,7 +652,8 @@ end
 -- of one library: 123 gbe, 114 Valve-signed (92 of them under 700 KB = the original), 17 others without the signer.
 local dll_cache = {}
 
---- "gbe" | "steam" (Valve's original) | "other" | nil (could not be read). Cached per file (path, size, write time).
+--- "gbe" | "steam" (Valve's original) | "other" | nil (could not be read), and for "gbe" its `variant`: "gse" (gbe_fork: saves to `GSE Saves`) or
+--- "goldberg" (the older Goldberg builds, no "gbe_fork" inside: saves to `Goldberg SteamEmu Saves`). Cached per file (path, size, write time).
 local function dll_kind(path)
 	if not path or not ok_fs then
 		return nil
@@ -664,17 +665,20 @@ local function dll_kind(path)
 	end
 	local size = f:seek("end") or 0
 	local key = norm(path) .. "|" .. size .. "|" .. tostring(okt and t or 0)
-	if dll_cache[key] then
+	local hit = dll_cache[key]
+	if hit then
 		f:close()
-		return dll_cache[key] ~= "?" and dll_cache[key] or nil
+		return hit[1], hit[2]
 	end
-	local kind
+	local kind, variant
 	if size > 0 and size <= 60 * 1024 * 1024 then
 		f:seek("set", 0)
 		local data = f:read("*a")
 		if data then
-			if data:find("steam_settings", 1, true) or data:find("gbe_fork", 1, true) then
-				kind = "gbe"
+			if data:find("gbe_fork", 1, true) then
+				kind, variant = "gbe", "gse"
+			elseif data:find("steam_settings", 1, true) then
+				kind, variant = "gbe", (data:find("GSE Saves", 1, true) and "gse" or "goldberg")
 			elseif size < 700 * 1024 and (data:find("Valve", 1, true) or data:find("V\0a\0l\0v\0e\0", 1, true)) then
 				kind = "steam"
 			else
@@ -683,8 +687,8 @@ local function dll_kind(path)
 		end
 	end
 	f:close()
-	dll_cache[key] = kind or "?"
-	return kind
+	dll_cache[key] = { kind, variant }
+	return kind, variant
 end
 
 local KIND_LABEL = { gbe = "gbe_fork", steam = "Steam's original", other = "another emulator's" }
@@ -715,8 +719,8 @@ local function summarize(game_dir, inst, opts)
 		has_achievements = inst.has_achievements,
 		dll = inst.dll and (function()
 			local bits, built = pe_info(inst.dll)
-			local kind = dll_kind(inst.dll)
-			return { path = inst.dll, bits = bits, built = built, kind = kind, kind_label = KIND_LABEL[kind or ""] }
+			local kind, variant = dll_kind(inst.dll)
+			return { path = inst.dll, bits = bits, built = built, kind = kind, variant = variant, kind_label = KIND_LABEL[kind or ""] }
 		end)() or nil,
 		issues = {},
 	}
@@ -1706,6 +1710,60 @@ function M.remove_avatar(settings_dir)
 	end
 	manifest:delete("avatar-source:" .. dir)
 	return { ok = true, removed = removed, kept = kept }
+end
+
+-- ---- where an install saves its unlocks -------------------------------------------------------------------------------------------
+
+local function expand_env(p)
+	local out = tostring(p or ""):gsub("%%(%w+)%%", function(n)
+		return os.getenv(n) or ("%" .. n .. "%")
+	end)
+	return norm(out)
+end
+
+--- Where the emulator behind `sum` (a scan summary) writes the achievements of `appid`, worked out from ITS OWN config:
+--- { dir, file, how, bogus?, note? } or nil when this family has no known save location.
+function M.save_target(sum, appid)
+	local id = tostring(appid)
+	local appdata = os.getenv("APPDATA")
+	local pub = (os.getenv("PUBLIC") or "C:/Users/Public") .. "/Documents"
+	local function target(dir, file, how, extra)
+		local t = { dir = norm(dir), file = norm(dir .. "/" .. file), how = how }
+		for k, v in pairs(extra or {}) do
+			t[k] = v
+		end
+		return t
+	end
+	if sum.family == "gbe" then
+		local f = find_file(sum, "user")
+		local doc = f and load_ini(f.path)
+		local lp = doc and ini_get(doc, "user::saves", "local_save_path")
+		local name = doc and ini_get(doc, "user::saves", "saves_folder_name")
+		if lp and trim(lp) ~= "" then
+			lp = trim(lp)
+			local base = (lp:match("^%a:") or lp:match("^//")) and norm(lp) or (norm(sum.dir) .. "/" .. norm(lp):gsub("^%./", ""))
+			return target(base .. "/" .. id, "achievements.json", "local_save_path", { bogus = has_placeholder(lp) })
+		end
+		if not appdata then
+			return nil
+		end
+		local fallback = (sum.dll and sum.dll.variant == "goldberg") and "Goldberg SteamEmu Saves" or "GSE Saves"
+		return target(norm(appdata) .. "/" .. ((name and trim(name) ~= "") and trim(name) or fallback) .. "/" .. id, "achievements.json", "default")
+	elseif sum.family == "codex" then
+		-- CODEX / RUNE name the folder in the header of their own ini ("Game data is stored at %SystemDrive%\Users\Public\Documents\Steam\RUNE\<id>")
+		local f = find_file(sum, "main")
+		local head = f and read_bytes(f.path)
+		local where = head and head:sub(1, 3000):match("Game data is stored at%s+([^\r\n]+)")
+		if where then
+			return target(expand_env(trim(where)), "achievements.ini", "ini header")
+		end
+		return target(pub .. "/Steam/CODEX/" .. id, "achievements.ini", "default")
+	elseif sum.family == "skidrow" and appdata then
+		return target(norm(appdata) .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats", "achiev.ini", "default")
+	elseif sum.family == "onlinefix" then
+		return target(pub .. "/OnlineFix/" .. id .. "/Stats", "Achievements.ini", "default")
+	end
+	return nil
 end
 
 return M

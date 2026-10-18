@@ -391,6 +391,126 @@ function M.locations(appid, opts)
 	return out
 end
 
+
+-- --------------------------------------------------------------------------
+-- save status: is the live emulator set up so that unlocks end up where this plugin reads them?
+-- --------------------------------------------------------------------------
+
+local function file_exists(path)
+	local f = io.open(path, "rb")
+	if f then
+		f:close()
+		return true
+	end
+	return false
+end
+
+--- The live emulator install of a game folder and its checklist: DLL, achievement list, save path, save file.
+--- @return table { ok, found, family?, rel?, state?, target?, earned?, elsewhere?, checks? }
+function M.save_status(game_dir, appid, opts)
+	local ok, rows = pcall(emulators.scan, { { key = 1, dir = game_dir, appid = appid } })
+	local installs = ok and rows and rows[1] and rows[1].installs or {}
+	local pick
+	for _, s in ipairs(installs) do
+		if s.live == true then
+			pick = s
+			break
+		end
+	end
+	if not pick then
+		for _, s in ipairs(installs) do
+			if not s.shadowed then
+				pick = s
+				break
+			end
+		end
+	end
+	if not pick then
+		return { ok = true, found = false }
+	end
+	local real = tostring((pick.family == "gbe" and pick.values and pick.values.appid) or appid)
+	local target = emulators.save_target(pick, real)
+	local out = { ok = true, found = true, family = pick.family, rel = pick.rel, target = target, checks = {} }
+	local function check(state, text)
+		out.checks[#out.checks + 1] = { state = state, text = text }
+	end
+	local kind = pick.dll and pick.dll.kind
+	if pick.family == "gbe" then
+		if kind == "gbe" then
+			check("ok", pick.dll.variant == "goldberg" and "An older Goldberg DLL is in place (it saves to \"Goldberg SteamEmu Saves\")" or "gbe_fork's DLL is in place")
+		elseif kind then
+			check("warn", "The DLL beside steam_settings is not gbe_fork's, so the emulator is not active")
+		end
+		if pick.has_achievements then
+			check("ok", "The achievement list (steam_settings/achievements.json) is there")
+		else
+			local oks, list = pcall(M.schema_entries, tonumber(real) or appid)
+			if oks and type(list) == "table" and #list > 0 then
+				check("warn", "No achievement list yet (steam_settings/achievements.json): nothing can unlock")
+			else
+				check("info", "No achievement list in steam_settings, and Steam lists none for this game (or they could not be fetched)")
+			end
+		end
+	else
+		if kind == "steam" then
+			check("warn", "The DLL beside it is Steam's original, so this emulator is probably not active")
+		elseif kind then
+			check("ok", (pick.label or pick.family) .. "'s DLL is in place")
+		end
+	end
+	if not target then
+		out.state = "unknown"
+		return out
+	end
+	if ok_fs and fs then
+		local oke, there = pcall(fs.exists, target.dir)
+		out.dir_exists = oke and there and true or false
+	end
+	if target.bogus then
+		check("warn", "The config sends unlocks to a made-up folder (template value): " .. target.dir)
+	else
+		check("ok", "Unlocks are saved to " .. target.dir)
+	end
+	local p = file_exists(target.file) and parse_file(target.file) or nil
+	if p then
+		local earned = 0
+		for _, v in pairs(p.state) do
+			if v ~= false then
+				earned = earned + 1
+			end
+		end
+		out.earned = earned
+		check("ok", earned .. " unlocked in the save file")
+	else
+		-- progress that exists somewhere else (the emulator was set up differently when it was made)
+		local okl, locs = pcall(M.locations, appid, opts or {})
+		if okl and type(locs) == "table" then
+			local want = norm(target.file):lower()
+			for _, l in ipairs(locs) do
+				if l.earned > 0 and norm(l.path):lower() ~= want then
+					out.elsewhere = l
+					break
+				end
+			end
+		end
+		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. out.elsewhere.path) or "No save file yet: it appears with the first unlock in game")
+	end
+	local warn = false
+	for _, c in ipairs(out.checks) do
+		warn = warn or c.state == "warn"
+	end
+	if warn then
+		out.state = "attention"
+	elseif p then
+		out.state = "saving"
+	elseif out.elsewhere then
+		out.state = "elsewhere"
+	else
+		out.state = "waiting"
+	end
+	return out
+end
+
 -- --------------------------------------------------------------------------
 -- schema
 -- --------------------------------------------------------------------------

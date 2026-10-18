@@ -738,6 +738,24 @@ function list_achievement_locations(appid, shortcut_appid, steamid3)
 	return json.encode({ ok = true, items = items })
 end
 
+--- Whether the live emulator of a non-Steam game is set up so unlocks land where this plugin reads them (DLL, achievement list, save path, save file).
+---@ffi
+---@param appid number the REAL Steam AppID the shortcut was matched to
+---@param shortcut_appid number|nil
+---@param game_dir string the game's folder
+---@param steamid3 string|nil
+---@return string json { ok: boolean, found: boolean, family?: string, rel?: string, state?: string, target?: table, earned?: number, elsewhere?: table, checks?: table[] }
+function get_save_status(appid, shortcut_appid, game_dir, steamid3)
+	local opts = ach_options(appid, shortcut_appid, steamid3)
+	opts.custom = nil
+	local ok, r = pcall(achievements.save_status, tostring(game_dir or ""), appid, opts)
+	if not ok then
+		logger:error("get_save_status failed: " .. tostring(r))
+		return json.encode({ ok = false, found = false })
+	end
+	return json.encode(r)
+end
+
 --- Folders worth opening for a game: where its save files live (PCGamingWiki, only paths that exist on this PC) plus the
 --- achievement emulator save folders found for it. Native Steam games pass their own AppID, matched non-Steam games the
 --- AppID they are matched to.

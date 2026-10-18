@@ -5,6 +5,7 @@ import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
+import { SaveStatusLine } from './saveStatus';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
@@ -256,6 +257,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					))}
 				</div>
 			)}
+			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
 			<Collapse open={!!preview}>
 				<div className="gpe-emu-preview">
 					{(preview?.changes ?? []).map((c, k) => (

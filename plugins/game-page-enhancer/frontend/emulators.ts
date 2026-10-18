@@ -291,6 +291,26 @@ export async function removeAvatar(settingsDir: string): Promise<{ ok: boolean; 
 	return asJson(await backend.emu_remove_avatar(settingsDir));
 }
 
+export type SaveCheck = { state: 'ok' | 'warn' | 'todo' | 'info'; text: string };
+export type SaveStatus = {
+	ok: boolean;
+	found: boolean;
+	family?: Family;
+	rel?: string;
+	state?: 'saving' | 'waiting' | 'elsewhere' | 'attention' | 'unknown';
+	target?: { dir: string; file: string; how: string; bogus?: boolean };
+	dir_exists?: boolean;
+	earned?: number;
+	elsewhere?: { path: string; source: string; earned: number };
+	checks?: SaveCheck[];
+};
+
+/** Is the live emulator of a game set up so unlocks land where this plugin reads them? (DLL, achievement list, save path, save file) */
+export async function saveStatus(realAppid: number, shortcutAppid: number, gameDir: string): Promise<SaveStatus> {
+	const id3 = await resolveSteamId3();
+	return asJson(await backend.get_save_status(realAppid, shortcutAppid, gameDir, id3 ?? ''));
+}
+
 /** Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game. */
 export async function addAchievements(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; icons?: string[]; error?: string }> {
 	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));
@@ -372,4 +392,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus };

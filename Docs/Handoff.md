@@ -11,7 +11,8 @@ Read this, then `README.md` (features + module map), then `Docs/ToDo_Review.md` 
 
 ## Phase 2 status
 - Started with Emulator + Achievements (the user's order; Page Settings re-organisation waits until the other sections are settled). Built: live-install detection, folded leftovers + Clean up, placeholder fixes, rescan button (see `Docs/Emulators.md`). The user's rules: no manual achievement tracking (only real unlocks), automatic fixing only as an optional switch AFTER the framework is proven, every change backed up with Undo.
-- Next (agreed): the Achievements widget should say where the live emulator will save unlocks (computed from its config: `local_save_path`, `saves_folder_name`, the DLL's family) and whether anything is there; a framework for adding what a gbe install needs beyond `achievements.json` (`steam_interfaces.txt`, `stats.json` for counter achievements); one-click setup for games that ship a steam_api DLL but no emulator config (about 50 here). Limit measured on this library: 205 of 375 present game folders ship a Steamworks DLL; 5 only Galaxy, 2 only EOS, 162 none (emulators, tools, non-Steam games).
+- Built: the save-location line (where the live emulator writes unlocks, whether anything is there, the checklist behind it; `Docs/Emulators.md`).
+- Next (agreed): a framework for adding what a gbe install needs beyond `achievements.json` (`steam_interfaces.txt`, `stats.json` for counter achievements); one-click setup for games that ship a steam_api DLL but no emulator config (about 50 here). Limit measured on this library: 205 of 375 present game folders ship a Steamworks DLL; 5 only Galaxy, 2 only EOS, 162 none (emulators, tools, non-Steam games).
 
 ## Open / unverified
 - A real game launch through Steam's lifetime events (play time): RunGame of a throwaway shortcut did not start over CDP; only a simulated launch / quit ran. The play bar with a game running (blink, re-render) is still unproven.

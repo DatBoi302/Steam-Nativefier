@@ -500,6 +500,15 @@ const STYLE_CSS = `
 .gpe-emu-cnew { color: var(--gpe-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.gpe-emu-save { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 12px; line-height: 1.3; min-width: 0; }
+.gpe-emu-savedot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: rgba(255,255,255,0.35); }
+.gpe-emu-save.saving .gpe-emu-savedot { background: #3fa66a; }
+.gpe-emu-save.elsewhere .gpe-emu-savedot, .gpe-emu-save.attention .gpe-emu-savedot { background: #e0a030; }
+.gpe-emu-savetext { min-width: 0; flex: 0 1 auto; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-emu-savetext code { font-size: 11px; opacity: .85; }
+.gpe-emu-savebtn { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; opacity: .65; flex: none; }
+.gpe-emu-savebtn:hover { opacity: 1; background: rgba(255,255,255,0.08); }
+.gpe-emu-savebtn:focus-visible { outline: 2px solid var(--gpe-accent); }
 .gpe-emu-fix { margin-left: auto; padding: 2px 10px !important; min-height: 24px !important; font-size: 12px !important; flex: none; }
 .gpe-emu-issue { align-items: center; }
 .gpe-emu-shadow-body { padding: 8px 10px 10px 30px; font-size: 12px; opacity: .85; line-height: 1.45; display: grid; gap: 8px; }
