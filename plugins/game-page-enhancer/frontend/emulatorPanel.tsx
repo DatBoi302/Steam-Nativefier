@@ -7,7 +7,7 @@ import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { emuAlwaysShown, getEmuProfile } from './prefs';
-import { Btn, Collapse, Muted, Section, TextInput } from './ui';
+import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
 
 /**
  * The "Emulator" widget of a game page (non-Steam games that ship an achievement emulator): what the emulator is set to, whether it
@@ -68,7 +68,7 @@ function IssueIcon({ sev }: { sev: 'info' | 'warn' | 'bad' }) {
 
 // ---- one install -------------------------------------------------------------------------------------------------------
 
-function InstallCard({ appid, inst, index }: { appid: number; inst: Install; index: number }) {
+function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const profile = getEmuProfile();
 	const diffs = differences(inst, profile);
 	const [preview, setPreview] = useState<PlanItem | null>(null);
@@ -166,8 +166,32 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
 				<span className="gpe-emu-family">{FAMILY_NAMES[inst.family]}</span>
+				<InfoDot text={familyNote(inst.family)} />
 				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'game folder' : inst.rel}</span>
 				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`}>{diffs.length ? `${diffs.length} differ: ${diffs.join(', ')}` : 'matches your profile'}</span>
+				<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open every setting in a window over the page" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+					<Icon name="external" />
+				</Btn>
+				<Btn
+					className={`gpe-emu-ib sm gpe-emu-toggle ${editing ? 'open' : ''}`}
+					disabled={inst.family === 'cream'}
+					aria-expanded={editing}
+					aria-label={editing ? 'Hide all settings' : 'Show all settings'}
+					title={editing ? 'Hide all settings' : 'Every setting of this emulator, with one Save'}
+					onClick={() => {
+						setEditorEver(true);
+						setEditing((e) => !e);
+					}}
+				>
+					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+						<g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+							<path d="M2 3.5h12M2 8h12M2 12.5h12" opacity=".55" />
+							<circle className="k k1" cx="8" cy="3.5" r="2" fill="currentColor" />
+							<circle className="k k2" cx="8" cy="8" r="2" fill="currentColor" />
+							<circle className="k k3" cx="8" cy="12.5" r="2" fill="currentColor" />
+						</g>
+					</svg>
+				</Btn>
 			</div>
 			<div className="gpe-emu-vals">
 				<Value label="Name">{v.username ?? '—'}</Value>
@@ -219,47 +243,29 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Btn variant="primary" tone="accent" disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
-				<Btn
-					disabled={inst.family === 'cream'}
-					onClick={() => {
-						setEditorEver(true);
-						setEditing((e) => !e);
-					}}
-					className={`gpe-emu-toggle ${editing ? 'open' : ''}`}
-					aria-expanded={editing}
-					title="Every setting of this emulator, with one Save"
-					>
-						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-							<g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-								<path d="M2 3.5h12M2 8h12M2 12.5h12" opacity=".55" />
-								<circle className="k k1" cx="8" cy="3.5" r="2" fill="currentColor" />
-								<circle className="k k2" cx="8" cy="8" r="2" fill="currentColor" />
-								<circle className="k k3" cx="8" cy="12.5" r="2" fill="currentColor" />
-							</g>
-						</svg>
-						{editing ? 'Hide settings' : 'All settings'}
-					</Btn>
 				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
 					<Btn disabled={busy} onClick={() => void updateDll()} title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL (backup kept)`}>
 						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
 					</Btn>
 				)}
+				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
+				<span className="gpe-emu-spacer" />
 				{inst.family === 'gbe' && (
-					<Btn disabled={busy} onClick={() => setAvatarOpen((o) => !o)}>
-						Avatar
+					<Btn className="gpe-emu-ib" disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title="The picture the emulator shows as your avatar" onClick={() => setAvatarOpen((o) => !o)}>
+						<Icon name="user" />
 					</Btn>
 				)}
-				<Btn disabled={busy || inst.family === 'cream' || inst.files.length === 0} onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">
-					Tidy files
+				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">
+					<Icon name="eraser" />
 				</Btn>
-				<Btn disabled={busy || backups.length === 0} onClick={() => void undo()} title={backups.length ? backups.map((b) => b.name).join(', ') : 'No backups yet'}>
-					Undo{backups.length ? ` (${backups.length})` : ''}
+				<Btn className="gpe-emu-ib" disabled={busy || backups.length === 0} aria-label="Undo" onClick={() => void undo()} title={backups.length ? `Undo: restore ${backups.map((b) => b.name).join(', ')}` : 'Undo: no backups yet'}>
+					<Icon name="undo" />
+					{backups.length > 0 && <span className="gpe-emu-ibadge">{backups.length}</span>}
 				</Btn>
-				<Btn variant="ghost" onClick={() => openFolder(inst.dir)}>
-					Open folder
+				<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open this install's folder" onClick={() => openFolder(inst.dir)}>
+					<Icon name="folder" />
 				</Btn>
-				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
-				</div>
+			</div>
 			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 			<Collapse open={avatarOpen && inst.family === 'gbe'}>
 				<div className="gpe-emu-avatar">
@@ -279,20 +285,61 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 			{editorEver && (
 				<Collapse open={editing}>
 					<div className="gpe-emu-editor">
-						<div className="gpe-emu-editor-bar">
-							<Muted style={{ flex: 1 }}>All settings of this install</Muted>
-							<Btn variant="ghost" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)} title="Opens the same editor in a window over the page">
-								Pop out
-							</Btn>
-						</div>
 						<EmulatorEditor appid={appid} dir={inst.dir} family={inst.family} layout="inline" onSaved={refreshBackups} />
 					</div>
 				</Collapse>
 			)}
-			<Muted style={{ marginTop: 4, opacity: 0.55 }} key={index}>
-				{familyNote(inst.family)}
-			</Muted>
 		</div>
+	);
+}
+
+// ---- which install does the game really use -------------------------------------------------------------------------------
+
+/** The folder of the exe the shortcut starts (null: unknown). Steam answers asynchronously, with a timeout. */
+function shortcutExeDir(appid: number): Promise<string | null> {
+	return new Promise((resolve) => {
+		let done = false;
+		const t = setTimeout(() => !done && ((done = true), resolve(null)), 4000);
+		const h = sc()?.Apps?.RegisterForAppDetails?.(appid, (d: { strShortcutExe?: string }) => {
+			if (done) return;
+			done = true;
+			clearTimeout(t);
+			h?.unregister?.();
+			const exe = (d?.strShortcutExe ?? '').replace(/^"|"$/g, '').replace(/\\/g, '/');
+			resolve(exe.includes('/') ? exe.slice(0, exe.lastIndexOf('/')) : null);
+		});
+	});
+}
+
+/** The install whose DLL the exe Steam starts loads: the folder of the exe itself, else the closest folder above it. -1 when it cannot be told. */
+function primaryInstall(installs: Install[], exeDir: string | null): number {
+	if (!exeDir || installs.length < 2) return -1;
+	const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+	const exe = norm(exeDir);
+	let best = -1;
+	let bestLen = -1;
+	installs.forEach((inst, i) => {
+		const d = norm(inst.dir);
+		if ((exe === d || exe.startsWith(d + '/')) && d.length > bestLen) {
+			best = i;
+			bestLen = d.length;
+		}
+	});
+	return best;
+}
+
+/** An install the exe does not use: one slim line that opens the full card. */
+function OtherInstall({ appid, inst }: { appid: number; inst: Install }) {
+	const [open, setOpen] = useState(false);
+	if (open) return <InstallCard appid={appid} inst={inst} />;
+	return (
+		<button type="button" className="gpe-emu-also" onClick={() => setOpen(true)} title="This copy of the emulator sits in another folder than the exe Steam starts, so the game does not read it. Usually left over from the release; Apply profile still writes to it to keep both in sync.">
+			<Icon name="chevron" size={14} />
+			<span>
+				Also found in <code>{inst.rel === '.' ? 'game folder' : inst.rel}</code>
+			</span>
+			<span className="gpe-emu-also-note">not used by the exe Steam starts</span>
+		</button>
 	);
 }
 
@@ -312,16 +359,25 @@ export function EmulatorSection({ appid }: { appid: number }) {
 		window.addEventListener('gpe-emu-show', on);
 		return () => window.removeEventListener('gpe-emu-show', on);
 	}, []);
+	const [exeDir, setExeDir] = useState<string | null>(null);
+	useEffect(() => {
+		let dead = false;
+		setExeDir(null);
+		void shortcutExeDir(appid).then((d) => !dead && setExeDir(d));
+		return () => {
+			dead = true;
+		};
+	}, [appid]);
 	const row = getRow(appid);
 	if (!row || !row.installs.length) return null;
+	const primary = primaryInstall(row.installs, exeDir);
+	const installs = primary > 0 ? [row.installs[primary], ...row.installs.filter((_, i) => i !== primary)] : row.installs;
 	const shown = open || emuAlwaysShown(appid);
 	return (
 		<Collapse open={shown}>
 			<Section title="Emulator">
 				<div className="gpe-emu-wrap">
-					{row.installs.map((inst, i) => (
-						<InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} index={i} />
-					))}
+					{installs.map((inst, i) => (primary >= 0 && i > 0 ? <OtherInstall key={inst.dir + inst.family} appid={appid} inst={inst} /> : <InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} />))}
 				</div>
 			</Section>
 		</Collapse>

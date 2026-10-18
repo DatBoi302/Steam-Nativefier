@@ -535,3 +535,33 @@ export function LinkPreview({ template, gameName, appid }: { template: string; g
 		</div>
 	);
 }
+
+
+/** A small (i): the long explanation behind a setting or a name sits in its tooltip, the row stays one line tall. */
+export function InfoDot({ text }: { text: string }) {
+	return (
+		<span className="gpe-emu-info" title={text} aria-label={text} role="img">
+			i
+		</span>
+	);
+}
+
+/** Outline icons on a 24 px grid (used by the icon buttons of the emulator widget). */
+const ICON_PATHS = {
+	folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+	undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+	eraser: 'M19 20h-10.5l-4.21-4.3a1 1 0 0 1 0-1.41l10-10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3M18 13.3l-6.3-6.3',
+	user: 'M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM6.2 18.3a6 6 0 0 1 11.6 0',
+	external: 'M12 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5M12 12l8-8M15 4h5v5',
+	search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-6-6',
+	x: 'M6 6l12 12M18 6 6 18',
+	chevron: 'M9 6l6 6-6 6',
+};
+
+export function Icon({ name, size = 16 }: { name: keyof typeof ICON_PATHS; size?: number }) {
+	return (
+		<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+			<path d={ICON_PATHS[name]} />
+		</svg>
+	);
+}

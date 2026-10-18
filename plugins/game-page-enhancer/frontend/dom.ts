@@ -493,7 +493,6 @@ const STYLE_CSS = `
 .gpe-emu-issue.info { color: color-mix(in srgb, currentColor 78%, var(--gpe-accent, #8ab4f8)); }
 .gpe-emu-issue.warn { color: #f0b45a; opacity: 1; }
 .gpe-emu-issue.bad { color: #e87d6d; opacity: 1; }
-.gpe-emu-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gpe-emu-preview { margin: 0 0 10px; padding: 8px 10px; border-radius: 4px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.06); max-height: 280px; overflow: auto; }
 .gpe-emu-change { display: grid; grid-template-columns: minmax(90px, 1.1fr) minmax(110px, 1.4fr) minmax(60px, 1fr) 18px minmax(60px, 1fr); gap: 8px; font-size: 12px; padding: 3px 0; align-items: baseline; }
 .gpe-emu-cfile { opacity: .55; font-family: monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -506,22 +505,26 @@ const STYLE_CSS = `
 .gpe-emu-inject { margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px dashed rgba(255,255,255,.14); }
 .gpe-inject-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; transition: opacity .2s; }
 .gpe-emu-editor-inline { display: flex; flex-direction: column; gap: 10px; }
-.gpe-emu-editor-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .gpe-emu-editor-top { display: flex; align-items: flex-end; gap: 12px; }
-.gpe-emu-cats { display: flex; flex-wrap: nowrap; gap: 0; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid rgba(255,255,255,.1); }
+.gpe-emu-catswrap { position: relative; flex: 1; min-width: 0; }
+.gpe-emu-cats { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid rgba(255,255,255,.1); transition: -webkit-mask-size .2s; }
+.gpe-emu-cats.fade-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); }
+.gpe-emu-cats.fade-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 34px); mask-image: linear-gradient(90deg, transparent, #000 34px); }
+.gpe-emu-cats.fade-l.fade-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+.gpe-emu-searchover { position: absolute; inset: 0 0 1px 0; display: flex; align-items: center; background: color-mix(in srgb, #10151b 92%, transparent); animation: gpe-emu-in .15s ease-out both; }
+.gpe-emu-searchover > * { flex: 1; }
 .gpe-emu-cat { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 7px 11px 8px; border: none; border-radius: 4px 4px 0 0; background: transparent; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; opacity: .65; transition: background-color .15s, opacity .15s; }
 .gpe-emu-cat:hover { opacity: 1; background: rgba(255,255,255,.05); }
 .gpe-emu-cat.on { opacity: 1; background: color-mix(in srgb, var(--gpe-accent) 12%, transparent); }
 .gpe-emu-cat::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 1px; background: var(--gpe-accent); transform: scaleX(0); transition: transform .22s cubic-bezier(.2,.8,.25,1); }
 .gpe-emu-cat.on::after { transform: scaleX(1); }
 .gpe-emu-cat span { font-size: 10px; opacity: .6; }
-.gpe-emu-editor-search { width: 220px; flex: none; }
-.gpe-emu-fields.inlinegrid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 0; }
+.gpe-emu-fields.inlinegrid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-top: 0; }
 .gpe-emu-field.off .gpe-emu-fin { opacity: .45; }
 .gpe-emu-field.off:hover .gpe-emu-fin { opacity: .7; }
 .gpe-emu-editor-foot { display: flex; align-items: center; gap: 10px; }
 
-.gpe-emu-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-top: 12px; align-items: start; }
+.gpe-emu-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 10px; margin-top: 10px; align-items: start; }
 .gpe-emu-field { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.2); transition: background-color .15s, border-color .15s; }
 .gpe-emu-field:hover { background: rgba(255,255,255,.03); }
 .gpe-emu-field.dirty { border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 10%, transparent); }
@@ -556,11 +559,29 @@ const STYLE_CSS = `
 .gpe-emu-chip { flex: 1 1 0; max-width: 120px; height: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: inherit; font: inherit; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
 .gpe-emu-chip:hover:not(:disabled) { border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); transform: translateY(-1px); }
 .gpe-emu-chip:disabled { opacity: .35; cursor: default; }
-.gpe-emu-actions { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 8px; align-items: stretch; }
-.gpe-emu-actions > * { min-width: 0; justify-content: center; white-space: nowrap; }
+.gpe-emu-ib { position: relative; width: 30px; height: 30px; min-width: 30px !important; padding: 0 !important; display: inline-grid !important; place-items: center; flex: none; }
+.gpe-emu-ib.sm { width: 26px; height: 26px; min-width: 26px !important; }
+.gpe-emu-ib svg { display: block; }
+.gpe-emu-head .gpe-emu-status { margin-left: auto; }
+.gpe-emu-ibadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--gpe-accent); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+.gpe-emu-ib:focus-visible, .gpe-emu-cat:focus-visible, .gpe-emu-chip:focus-visible, .gpe-emu-chk:focus-visible, .gpe-emu-also:focus-visible { outline: 2px solid var(--gpe-accent); outline-offset: 1px; }
+.gpe-emu-ib:active:not(:disabled), .gpe-emu-chip:active:not(:disabled), .gpe-emu-cat:active { transform: translateY(1px) scale(.97); }
+.gpe-emu-field.row { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 46%); gap: 8px; align-items: center; padding: 4px 8px; min-height: 38px; }
+.gpe-emu-fields.wide .gpe-emu-field.row { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 46%) auto; }
+.gpe-emu-field.row .gpe-emu-chk { width: 24px; height: 24px; }
+.gpe-emu-field.row .gpe-emu-fname { font-size: 13px; font-weight: 600; }
+.gpe-emu-field.row .gpe-emu-fin[data-type="bool"], .gpe-emu-field.row .gpe-emu-fin[data-type="readonly"] { justify-self: end; }
+.gpe-emu-field.row .gpe-emu-fin[data-type="bool"] > * { flex: none; }
+.gpe-emu-also { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; border: 1px dashed rgba(255,255,255,.14); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; opacity: .8; transition: background-color .15s, opacity .15s; }
+.gpe-emu-also:hover { background: rgba(255,255,255,.05); opacity: 1; }
+.gpe-emu-also code { font-size: 11px; opacity: .8; }
+.gpe-emu-also-note { margin-left: auto; opacity: .55; }
+.gpe-emu-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gpe-emu-actions > * { min-width: 0; white-space: nowrap; }
+.gpe-emu-spacer { flex: 1 1 0; }
 .gpe-emu-badge { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 6px; padding: 0 4px; border-radius: 9px; background: color-mix(in srgb, var(--gpe-accent) 35%, transparent); font-size: 10.5px; font-weight: 700; }
 .gpe-emu-badge.zero { opacity: .35; }
-.gpe-emu-toggle svg { margin-right: 7px; flex: none; overflow: visible; }
+.gpe-emu-toggle svg { flex: none; overflow: visible; }
 .gpe-emu-toggle .k { transition: transform .32s cubic-bezier(.3,1.4,.4,1); }
 .gpe-emu-toggle .k1 { transform: translateX(-3px); } .gpe-emu-toggle .k2 { transform: translateX(3px); } .gpe-emu-toggle .k3 { transform: translateX(-2px); }
 .gpe-emu-toggle.open .k1 { transform: translateX(3px); } .gpe-emu-toggle.open .k2 { transform: translateX(-3px); } .gpe-emu-toggle.open .k3 { transform: translateX(3px); }

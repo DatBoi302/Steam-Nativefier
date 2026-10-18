@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG } from './emulatorCatalog';
 import { boolString, fieldMeta, groupOf, isCountSection, isHiddenSection, isOn, POSITIONS } from './emulatorMeta';
 import { applyChanges, getRow, LANGUAGES, mySteamIds, myAccountName, onEmulatorData, readFile, scanGame, type Change, type Family, type FileView, type Install } from './emulators';
 import { getEmuProfile } from './prefs';
-import { Btn, Muted, Select, Switch, TextInput } from './ui';
+import { Btn, Icon, InfoDot, Muted, Select, Switch, TextInput } from './ui';
 
 /**
  * Every setting of one emulator install: the settings its files hold AND the ones they do not hold yet ("not set", from the catalog of
@@ -53,15 +53,6 @@ function suggestionsFor(key: string): Array<{ label: string; value: string; tip?
 	return out.slice(0, 3);
 }
 
-/** Every description hides behind the info dot (hover for the text): the cards stay one label line tall. */
-function InfoDot({ text }: { text: string }) {
-	return (
-		<span className="gpe-emu-info" title={text} aria-label={text} role="img">
-			i
-		</span>
-	);
-}
-
 function Check({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
 	return (
 		<button type="button" role="checkbox" aria-checked={on} aria-label={label} title={on ? 'Written in the file. Untick to remove the line (the emulator then uses its own default).' : 'Not in the file yet. Tick to write it.'} className={`gpe-emu-chk ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
@@ -83,6 +74,26 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 	const [msg, setMsg] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState('');
+	const [searchOpen, setSearchOpen] = useState(false);
+	const strip = useRef<HTMLDivElement | null>(null);
+	const [edges, setEdges] = useState({ left: false, right: false });
+	const measureEdges = useCallback(() => {
+		const el = strip.current;
+		if (el) setEdges({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+	}, []);
+	// the wheel scrolls the tab strip sideways (a non-passive listener: React's own wheel handler may not stop the page from scrolling)
+	useEffect(() => {
+		const el = strip.current;
+		if (!el) return undefined;
+		const onWheel = (e: WheelEvent) => {
+			if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+			e.preventDefault();
+			el.scrollLeft += e.deltaY;
+		};
+		el.addEventListener('wheel', onWheel, { passive: false });
+		measureEdges();
+		return () => el.removeEventListener('wheel', onWheel);
+	});
 
 	const load = useCallback(async () => {
 		if (!inst) return;
@@ -181,18 +192,45 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 				};
 				const long = !!meta.desc;
 				const chips = r.loose || meta.type !== 'text' ? [] : suggestionsFor(r.key);
+				const check = r.loose ? <span className="gpe-emu-chk-gap" /> : <Check on={enabled} onChange={toggle} label={`Write ${meta.label} in the file`} />;
+				const label = (
+					<span className="gpe-emu-fname">
+						<span className="gpe-emu-ftext" title={`${meta.label} (${r.file})`}>{meta.label}</span>
+						{long && <InfoDot text={meta.desc!} />}
+					</span>
+				);
+				// a setting without quick-fill chips is one dense row (several per line); only the ones with chips keep a card
+				if (!r.loose && chips.length === 0) {
+					return (
+						<div key={r.id} className={`gpe-emu-field row ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
+							{check}
+							{label}
+							<div className="gpe-emu-fin" aria-disabled={!enabled} data-type={meta.type}>
+								{meta.type === 'bool' ? (
+									<Switch label={meta.label} checked={isOn(val)} disabled={!enabled} onChange={(on) => set(boolString(r.val, on))} />
+								) : meta.type === 'language' ? (
+									<Select<string> label={meta.label} disabled={!enabled} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
+								) : meta.type === 'position' ? (
+									<Select<string> label={meta.label} disabled={!enabled} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
+								) : meta.type === 'readonly' ? (
+									<span className="gpe-emu-ro">{val || '—'}</span>
+								) : (
+									<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />
+								)}
+							</div>
+							{layout === 'sidebar' && <span className="gpe-emu-ffile">{r.file}</span>}
+						</div>
+					);
+				}
 				return (
 					<div key={r.id} className={`gpe-emu-field ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
 						<div className="gpe-emu-flabel">
-							<span className="gpe-emu-fname">
-								<span className="gpe-emu-ftext" title={meta.label.length > 24 ? meta.label : undefined}>{meta.label}</span>
-								{long && <InfoDot text={meta.desc!} />}
-							</span>
+							{label}
 							<span className="gpe-emu-ffile">{r.file}</span>
 						</div>
 						<div className="gpe-emu-fctl">
-							{r.loose ? <span className="gpe-emu-chk-gap" /> : <Check on={enabled} onChange={toggle} label={`Write ${meta.label} in the file`} />}
-							<div className="gpe-emu-fin" aria-disabled={!enabled}>
+							{check}
+							<div className="gpe-emu-fin" aria-disabled={!enabled} data-type={meta.type}>
 								{meta.type === 'bool' ? (
 									<Switch label={meta.label} checked={isOn(val)} disabled={!enabled} onChange={(on) => set(boolString(r.val, on))} />
 								) : meta.type === 'language' ? (
@@ -222,7 +260,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 
 	const footer = (
 		<div className="gpe-emu-editor-foot">
-			<Muted style={{ flex: 1 }}>{msg || (dirty.length ? `${dirty.length} unsaved change${dirty.length === 1 ? '' : 's'}` : 'A ticked box means the line is in the file; unticking removes it. The original of every file is kept as .gpe-bak.')}</Muted>
+			<Muted style={{ flex: 1 }}>{msg || (dirty.length ? `${dirty.length} unsaved change${dirty.length === 1 ? '' : 's'}` : '')}</Muted>
 			<Btn disabled={!dirty.length || busy} onClick={() => setPending({})}>
 				Discard
 			</Btn>
@@ -267,17 +305,24 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 	return (
 		<div className="gpe-emu-editor-inline">
 			<div className="gpe-emu-editor-top">
-				<div className="gpe-emu-cats" role="tablist">
-					{names.map((n) => (
-						<button key={n} type="button" role="tab" aria-selected={!q && n === active} className={`gpe-emu-cat ${!q && n === active ? 'on' : ''}`} onClick={() => (setQuery(''), setGroup(n))}>
-							{n}
-							<span>{setCount(n)}/{groups.map.get(n)?.length}</span>
-						</button>
-					))}
+				<div className="gpe-emu-catswrap">
+					<div ref={strip} className={`gpe-emu-cats ${edges.left ? 'fade-l' : ''} ${edges.right ? 'fade-r' : ''}`} role="tablist" onScroll={measureEdges}>
+						{names.map((n) => (
+							<button key={n} type="button" role="tab" aria-selected={!q && n === active} className={`gpe-emu-cat ${!q && n === active ? 'on' : ''}`} onClick={(e) => (setQuery(''), setSearchOpen(false), setGroup(n), e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }))}>
+								{n}
+								<span>{setCount(n)}/{groups.map.get(n)?.length}</span>
+							</button>
+						))}
+					</div>
+					{(searchOpen || !!q) && (
+						<div className="gpe-emu-searchover">
+							<TextInput autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), setSearchOpen(false))} placeholder="Search settings" />
+						</div>
+					)}
 				</div>
-				<div className="gpe-emu-editor-search">
-					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search settings" />
-				</div>
+				<button type="button" className="gpe-emu-ib sm" title={searchOpen || q ? 'Close the search' : 'Search settings'} aria-label="Search settings" onClick={() => (searchOpen || q ? (setQuery(''), setSearchOpen(false)) : setSearchOpen(true))}>
+					<Icon name={searchOpen || q ? 'x' : 'search'} />
+				</button>
 			</div>
 			{!files && <Muted>Reading the files…</Muted>}
 			{files && names.length === 0 && <Muted>Nothing to edit in this install.</Muted>}
