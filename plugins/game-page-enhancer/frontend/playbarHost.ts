@@ -25,6 +25,8 @@ export type StatDef<T = unknown> = {
 	build(doc: Document, data: T): HTMLElement;
 	/** pull-type: asked once per game page (not asked while the stat is hidden) */
 	compute?(appid: number): Promise<T | null>;
+	/** asked again this often (ms) while the page stays open (the box is only rebuilt when a number changed) */
+	refreshMs?: number;
 };
 
 /** Every item the user can order / hide, in the default order (ours and the native ones). */
@@ -203,6 +205,8 @@ function ensure(doc: Document) {
 	}
 }
 
+const lastRun = new Map<string, number>();
+
 function ask(appid: number) {
 	const scope = scopeOf(appid);
 	const { hidden } = getPlaybarLayout(scope);
@@ -210,6 +214,7 @@ function ask(appid: number) {
 	for (const [id, def] of defs) {
 		if (!def.compute || !def.scopes.includes(scope) || hidden.has(id) || p.asked.has(id)) continue;
 		p.asked.add(id);
+		lastRun.set(`${appid}:${id}`, Date.now());
 		void def.compute(appid).then(
 			(data) => {
 				if (getCurrentAppid() !== appid || page.appid !== appid) return;
@@ -279,6 +284,13 @@ function rushEnsure(appid: number) {
 }
 
 export function startPlaybarHost() {
+	// stats that go stale while a page stays open (players online) are asked again every few minutes
+	setInterval(() => {
+		const appid = getCurrentAppid();
+		if (!appid || page.appid !== appid) return;
+		for (const [id, def] of defs) if (def.refreshMs && Date.now() - (lastRun.get(`${appid}:${id}`) ?? 0) >= def.refreshMs) page.asked.delete(id);
+		ask(appid);
+	}, 60_000);
 	// the router reports the page BEFORE it renders: start asking for the stats (and paint what was cached) right away
 	onNavigate((appid) => {
 		if (!appid) {

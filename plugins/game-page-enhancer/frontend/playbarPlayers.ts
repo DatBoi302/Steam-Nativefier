@@ -53,4 +53,4 @@ async function compute(appid: number): Promise<Data | null> {
 	return r ? { count: r.count, at: r.at, real } : null;
 }
 
-registerStat<Data>({ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'], build, compute });
+registerStat<Data>({ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'], build, compute, refreshMs: 5 * 60_000 });
