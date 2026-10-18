@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applyOfficial, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
@@ -68,6 +68,24 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 	const isOfficial = (info: SlotInfo) => !native && hasFile(info) && isOurOfficial(appid, info.slot, art?.[info.slot]);
 	const isCustom = (info: SlotInfo) => hasFile(info) && !isOfficial(info);
 	const [upd, setUpd] = useState<Partial<Record<ArtSlot, boolean>>>({});
+	// the preview shows the picture Steam really lists (newer games keep theirs in a hash folder, the fixed path 404s)
+	const [previews, setPreviews] = useState<Partial<Record<ArtSlot, string>>>({});
+	useEffect(() => {
+		let dead = false;
+		setPreviews({});
+		void (async () => {
+			const out: Partial<Record<ArtSlot, string>> = {};
+			for (const info of SLOTS) {
+				if (info.slot === 'icon') continue;
+				const list = await candidateUrls(info, real);
+				if (list[0]) out[info.slot] = list[0];
+			}
+			if (!dead) setPreviews(out);
+		})();
+		return () => {
+			dead = true;
+		};
+	}, [real]);
 	useEffect(() => {
 		if (native || !art) return undefined;
 		let dead = false;
@@ -182,7 +200,7 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 			{SLOTS.map((info) => {
 				const custom = isCustom(info);
 				if (native && !custom) return null;
-				const url = info.slot === 'icon' ? (iconShow ?? null) : info.urls(real).slice(-1)[0];
+				const url = info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? info.urls(real).slice(-1)[0]);
 				const st = status[info.slot];
 				const confirming = armed === info.slot;
 				return (

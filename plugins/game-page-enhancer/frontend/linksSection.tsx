@@ -156,6 +156,9 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 
 	return (
 		<div className="gpe-collapse-pad">
+			<SubTitle>Library Name</SubTitle>
+			<RenameRow appid={appid} />
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			{(shortcut ? !!getOverride(appid) : true) && (
 				<>
 					<SubTitle>Game Artwork</SubTitle>
@@ -164,9 +167,6 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				</>
 			)}
 
-			<SubTitle>Library Name</SubTitle>
-			<RenameRow appid={appid} />
-			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
 

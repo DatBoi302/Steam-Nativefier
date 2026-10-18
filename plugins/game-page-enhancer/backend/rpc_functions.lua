@@ -28,6 +28,7 @@ local savedata = require("savedata")
 local artwork = require("artwork")
 local base64 = require("base64")
 local emulators = require("emulators")
+local disksize = require("disksize")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1317,37 +1318,65 @@ function get_latest_build(appid)
 end
 
 --- Downloads achievement pictures (urls = JSON array, Steam's CDN only) into steam_settings/images of an install whose achievements.json the plugin created.
+--- Many at once through the system's curl when it is there (`fast` = true in the answer); `sequential` forces the slow one-by-one path (the caller then sends 2 at a time).
 ---@ffi
 ---@param settings_dir string the install's steam_settings folder
 ---@param urls_json string JSON array of picture URLs
----@return string json { ok: boolean, done: number, failed: number }
-function emu_add_icons(settings_dir, urls_json)
+---@param sequential boolean true: one picture at a time through the plugin's own HTTP binding
+---@return string json { ok: boolean, done: number, failed: number, fast: boolean, handled: number }
+function emu_add_icons(settings_dir, urls_json, sequential)
 	local ok, urls = pcall(json.decode, urls_json)
 	if not ok or type(urls) ~= "table" then
 		return json.encode({ ok = false, done = 0, failed = 0, error = "bad list" })
 	end
-	local done, failed = 0, 0
-	for _, url in ipairs(urls) do
-		local u = tostring(url)
+	local function picture_name(u)
 		local name = u:match("([^/]+)$") or ""
 		if (u:match("^https://steamstatic%.com/") or u:match("^https://[%w%.%-]+%.steamstatic%.com/")) and name ~= "" then
-			local okf, pic = pcall(artwork.fetch, u)
-			if okf and pic and pic.b64 then
-				local bytes = base64.decode(pic.b64)
-				local okp, good = pcall(emulators.put_image, settings_dir, name, bytes)
-				if okp and good then
-					done = done + 1
-				else
-					failed = failed + 1
-				end
-			else
-				failed = failed + 1
-			end
-		else
-			failed = failed + 1
+			return name
 		end
 	end
-	return json.encode({ ok = true, done = done, failed = failed })
+	local done, failed = 0, 0
+	local function store(u, bytes)
+		local name = picture_name(u)
+		if name and bytes then
+			local okp, good = pcall(emulators.put_image, settings_dir, name, bytes)
+			if okp and good then
+				done = done + 1
+				return
+			end
+		end
+		failed = failed + 1
+	end
+	local list = {}
+	for _, url in ipairs(urls) do
+		list[#list + 1] = tostring(url)
+	end
+	local fast = false
+	if not sequential and #list > 2 then
+		local okm, bytes_list = pcall(artwork.fetch_many, list)
+		if okm and type(bytes_list) == "table" then
+			fast = true
+			for i, u in ipairs(list) do
+				store(u, bytes_list[i])
+			end
+		end
+	end
+	local handled = #list
+	if not fast then
+		-- no curl: one at a time, and only a couple per call so Steam is never held up (the caller continues with the rest)
+		while #list > 2 do
+			list[#list] = nil
+		end
+		handled = #list
+		for _, u in ipairs(list) do
+			local okf, bytes = false, nil
+			if picture_name(u) then
+				okf, bytes = pcall(artwork.fetch_bytes, u)
+			end
+			store(u, okf and bytes or nil)
+		end
+	end
+	return json.encode({ ok = true, done = done, failed = failed, fast = fast, handled = handled })
 end
 
 --- Debug aid: how a game folder looks to the emulator scan (entries seen at the top level, installs found).
@@ -1367,6 +1396,100 @@ function emu_debug_dir(dir)
 	end
 	local okd, found = pcall(emulators.detect, tostring(dir))
 	return json.encode({ list_ok = ok, list_err = (not ok) and tostring(entries) or nil, count = (ok and type(entries) == "table") and #entries or 0, names = names, detect_ok = okd, detect = okd and #found or tostring(found) })
+end
+
+-- --------------------------------------------------------------------------
+-- Players online (play bar stat): key-less Steam Web API, cached 5 minutes per game, a failure is not retried for a minute
+-- --------------------------------------------------------------------------
+
+local players_cache = {}
+
+--- Players in-game on Steam right now (ISteamUserStats/GetNumberOfCurrentPlayers; only the AppID is sent).
+---@ffi
+---@param appid string
+---@return string json { ok: boolean, count?: number, at?: number }
+function get_player_count(appid)
+	local id = tostring(appid)
+	if not id:match("^%d+$") then
+		return json.encode({ ok = false })
+	end
+	local hit = players_cache[id]
+	if hit and os.time() - hit.at < (hit.count and 300 or 60) then
+		return hit.count and json.encode({ ok = true, count = hit.count, at = hit.at }) or json.encode({ ok = false })
+	end
+	local count
+	local ok_http, http = pcall(require, "http")
+	if ok_http and http then
+		local ok, res = pcall(http.request, "https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=" .. id, { method = "GET", timeout = 8, headers = { ["User-Agent"] = "GamePageEnhancer" } })
+		if ok and res and res.status == 200 and type(res.body) == "string" then
+			local okj, data = pcall(json.decode, res.body)
+			local n = okj and type(data) == "table" and type(data.response) == "table" and tonumber(data.response.player_count)
+			if n and n >= 0 then
+				count = n
+			end
+		end
+	end
+	players_cache[id] = { at = os.time(), count = count }
+	return count and json.encode({ ok = true, count = count, at = os.time() }) or json.encode({ ok = false })
+end
+
+-- --------------------------------------------------------------------------
+-- Size on Disk (play bar stat): measured sizes are kept per game so uninstalled games still show their last size
+-- --------------------------------------------------------------------------
+
+local sizes_store = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/sizes.json")
+
+--- Every saved size record: { [appid] = { bytes, files, folder, lwt, at } }.
+---@ffi
+---@return string json { ok: boolean, sizes: table }
+function size_all()
+	return json.encode({ ok = true, sizes = sizes_store.data })
+end
+
+--- Saves the size record of one game (appid = digits only).
+---@ffi
+---@param appid string
+---@param record_json string
+---@return string json { ok: boolean }
+function size_save(appid, record_json)
+	local id = tostring(appid)
+	local ok, rec = pcall(json.decode, record_json)
+	if not id:match("^%d+$") or not ok or type(rec) ~= "table" then
+		return json.encode({ ok = false })
+	end
+	sizes_store.data[id] = {
+		bytes = tonumber(rec.bytes) or 0,
+		files = tonumber(rec.files) or 0,
+		folder = type(rec.folder) == "string" and rec.folder or nil,
+		lwt = tonumber(rec.lwt) or 0,
+		at = tonumber(rec.at) or os.time(),
+	}
+	return json.encode({ ok = sizes_store:save() })
+end
+
+--- A folder's own write time (cheap): has it changed since the last measurement?
+---@ffi
+---@param path string
+---@return string json { ok: boolean, lwt?: number }
+function size_stat(path)
+	local ok, t = pcall(disksize.stat, tostring(path))
+	if not ok or t == nil then
+		return json.encode({ ok = false })
+	end
+	return json.encode({ ok = true, lwt = t })
+end
+
+--- One slice of measuring a folder; the caller repeats until done = true. `restart` starts over.
+---@ffi
+---@param path string
+---@param restart boolean
+---@return string json { ok: boolean, done?: boolean, bytes?: number, files?: number, error?: string }
+function size_measure(path, restart)
+	local ok, r, err = pcall(disksize.measure, tostring(path), restart and true or false)
+	if not ok or not r then
+		return json.encode({ ok = false, error = tostring(ok and err or r) })
+	end
+	return json.encode({ ok = true, done = r.done, bytes = r.bytes, files = r.files })
 end
 
 logger:info("Registered RPC Functions")

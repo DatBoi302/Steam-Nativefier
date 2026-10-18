@@ -157,13 +157,62 @@ async function viaBackend(url: string): Promise<Picture | null> {
 	}
 }
 
+// ---- the real asset paths -------------------------------------------------------------------------------------------------
+// Games published or re-uploaded since ~2024 keep their pictures in a hash folder (`apps/<id>/<hash>/library_capsule_2x.jpg`), so the
+// fixed `apps/<id>/library_600x900_2x.jpg` 404s for them. Steam's key-less store API names the real files.
+
+const STORE_ROOT = 'https://shared.fastly.steamstatic.com/store_item_assets/';
+const ASSET_KEYS: Partial<Record<ArtSlot, string[]>> = {
+	capsule: ['library_capsule_2x', 'library_capsule'],
+	wide: ['header'],
+	hero: ['library_hero'],
+	logo: ['library_logo'],
+};
+const storeUrlCache = new Map<number, { at: number; ok: boolean; urls: Promise<Partial<Record<ArtSlot, string[]>>> }>();
+
+/** Candidate URLs per slot as Steam lists them for game `real` (best first). Empty when the store API does not answer (retried after a minute). The promise is cached, so slots asking at the same moment share one request. */
+export function resolveStoreUrls(real: number): Promise<Partial<Record<ArtSlot, string[]>>> {
+	const hit = storeUrlCache.get(real);
+	if (hit && Date.now() - hit.at < (hit.ok ? 6 * 3600_000 : 60_000)) return hit.urls;
+	const entry = { at: Date.now(), ok: false, urls: Promise.resolve<Partial<Record<ArtSlot, string[]>>>({}) };
+	entry.urls = (async () => {
+		const urls: Partial<Record<ArtSlot, string[]>> = {};
+		try {
+			const input = JSON.stringify({ ids: [{ appid: real }], context: { language: 'english', country_code: 'US' }, data_request: { include_assets: true } });
+			const res = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(input));
+			if (res.ok) {
+				const assets = (await res.json())?.response?.store_items?.[0]?.assets;
+				const fmt: unknown = assets?.asset_url_format;
+				if (assets && typeof fmt === 'string' && fmt.includes('${FILENAME}')) {
+					entry.ok = true;
+					for (const [slot, keys] of Object.entries(ASSET_KEYS)) {
+						const list = (keys ?? []).map((k) => assets[k]).filter((f): f is string => typeof f === 'string' && /^[\w\/.\-]+$/.test(f)).map((f) => STORE_ROOT + fmt.replace('${FILENAME}', f));
+						if (list.length) urls[slot as ArtSlot] = list;
+					}
+				}
+			}
+		} catch {
+			/* offline / blocked: the fixed paths are still tried */
+		}
+		return urls;
+	})();
+	storeUrlCache.set(real, entry);
+	return entry.urls;
+}
+
+/** Every URL worth trying for a slot: Steam's own listing first, the fixed paths as the fallback. */
+export async function candidateUrls(slot: SlotInfo, real: number): Promise<string[]> {
+	const found = (await resolveStoreUrls(real))[slot.slot] ?? [];
+	return [...new Set([...found, ...slot.urls(real)])];
+}
+
 /** The official picture for a slot of Steam game `real`, or null when Steam has none for it. */
 export async function fetchOfficial(slot: SlotInfo, real: number): Promise<Picture | null> {
 	if (slot.slot === 'icon') {
 		const icon = await getIconUrls(real);
 		return icon ? viaBackend(icon.fetch) : null;
 	}
-	for (const url of slot.urls(real)) {
+	for (const url of await candidateUrls(slot, real)) {
 		const pic = (await viaWindow(url)) ?? (await viaBackend(url));
 		if (pic) return pic;
 	}
@@ -227,7 +276,7 @@ export async function clearArtwork(slot: SlotInfo, target: number): Promise<bool
 }
 
 // debugging aid (CDP): `await __gpeArt.getArtState(appid)`, `__gpeArt.applyOfficial(__gpeArt.SLOTS[1], target, real, false)` ...
-(globalThis as any).__gpeArt = { SLOTS, getArtState, fetchOfficial, applyOfficial, clearArtwork, getIconUrls };
+(globalThis as any).__gpeArt = { SLOTS, resolveStoreUrls, candidateUrls, getArtState, fetchOfficial, applyOfficial, clearArtwork, getIconUrls };
 
 /** Refreshes the slots holding official art this plugin applied when Steam's picture changed; at most once per game per 12 hours. */
 const autoChecked = new Map<number, number>();

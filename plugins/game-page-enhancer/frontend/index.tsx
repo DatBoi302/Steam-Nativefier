@@ -11,7 +11,10 @@ import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
 import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
-import { startPlaybarVersion } from './playbarVersion';
+import { startPlaybarHost } from './playbarHost';
+import './playbarVersion';
+import './playbarPlayers';
+import './playbarSize';
 import { startRenamer } from './renamer';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
@@ -70,7 +73,7 @@ async function initializePlugin() {
 		startPageWatcher();
 		startStoreMeta();
 		startRenamer();
-		startPlaybarVersion();
+		startPlaybarHost();
 	});
 }
 

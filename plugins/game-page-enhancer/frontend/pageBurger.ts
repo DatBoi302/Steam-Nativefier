@@ -24,7 +24,7 @@ const CSS = `
 [${HOST}] { position: relative; }
 .gpe-burger { position: absolute; right: 2px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
 	cursor: pointer; color: rgba(255,255,255,.58); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
-.gpe-burger:hover, .gpe-burger:focus-visible, .gpe-burger[data-open] { color: var(--gpe-accent, #fff); }
+.gpe-burger:hover, .gpe-burger:focus-visible { color: var(--gpe-accent, #fff); }
 .gpe-burger svg { width: 46px; height: 46px; overflow: visible; flex: none; transition: transform .8s ${EASE}; pointer-events: none; }
 .gpe-burger circle { display: none; fill: currentColor; fill-opacity: .13; opacity: 0; transform: scale(.35); transform-origin: 50px 50px; transition: opacity .3s ease, transform .5s cubic-bezier(.3,1.5,.5,1); }
 .gpe-burger:hover circle, .gpe-burger:focus-visible circle { opacity: 1; transform: scale(1); }

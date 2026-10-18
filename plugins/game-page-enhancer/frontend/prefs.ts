@@ -406,9 +406,40 @@ export function setFoldStyle(v: FoldStyle) {
 const KEY_VER_STAT = 'gpe-version-stat';
 const KEY_VER_ONLINE = 'gpe-version-online';
 
-/** The Version stat in the play bar of every game page (on by default). */
-export const getVersionStat = (): boolean => read(KEY_VER_STAT) !== 'false';
-export const setVersionStat = (v: boolean) => write(KEY_VER_STAT, String(v));
+// ---- play bar: order + hidden items per scope (Steam games / non-Steam games), never per game ----------------------------------------
+export type StatScope = 'steam' | 'nonsteam';
+const KEY_PB_ORDER = (scope: StatScope) => `gpe-pb-order-${scope}`;
+const KEY_PB_HIDDEN = (scope: StatScope) => `gpe-pb-hidden-${scope}`;
+const KEY_PB_MIGRATED = 'gpe-pb-migrated';
+const stringList = (key: string): string[] | null => {
+	const v = readJson<unknown>(key, null);
+	return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+};
+
+/** Saved order of the play bar items (null: the default order). */
+export const getPlaybarOrder = (scope: StatScope): string[] | null => stringList(KEY_PB_ORDER(scope));
+export const setPlaybarOrder = (scope: StatScope, ids: string[]) => write(KEY_PB_ORDER(scope), JSON.stringify(ids));
+
+/** Ids of the play bar items the user switched off. The old "Version stat" switch (off) counts as `version` hidden, once, then lives in these lists. */
+export function getPlaybarHidden(scope: StatScope): string[] {
+	if (read(KEY_PB_MIGRATED) !== '1') {
+		write(KEY_PB_MIGRATED, '1');
+		if (read(KEY_VER_STAT) === 'false') {
+			for (const s of ['steam', 'nonsteam'] as StatScope[]) write(KEY_PB_HIDDEN(s), JSON.stringify([...new Set([...(stringList(KEY_PB_HIDDEN(s)) ?? []), 'version'])]));
+		}
+	}
+	return stringList(KEY_PB_HIDDEN(scope)) ?? [];
+}
+export const setPlaybarHidden = (scope: StatScope, ids: string[]) => write(KEY_PB_HIDDEN(scope), JSON.stringify(ids));
+
+/** The Version stat in the play bar (on only when shown in both scopes; this switch sets both). */
+export const getVersionStat = (): boolean => (['steam', 'nonsteam'] as StatScope[]).every((s) => !getPlaybarHidden(s).includes('version'));
+export const setVersionStat = (v: boolean) => {
+	for (const s of ['steam', 'nonsteam'] as StatScope[]) {
+		const rest = getPlaybarHidden(s).filter((id) => id !== 'version');
+		setPlaybarHidden(s, v ? rest : [...rest, 'version']);
+	}
+};
 /** Ask api.steamcmd.net for the newest public build of a Steam game (only the AppID is sent). On by default. */
 export const getVersionOnline = (): boolean => read(KEY_VER_ONLINE) !== 'false';
 export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v));

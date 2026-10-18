@@ -1,5 +1,6 @@
 import { findClassModule } from 'millennium';
 import { getCurrentAppid } from './pageWatcher';
+import { registerStat, setStat } from './playbarHost';
 
 /**
  * The "Achievements 14/32 ▬▬▬" stat in the play bar, next to Last played / Play time, for non-Steam games whose
@@ -12,8 +13,6 @@ import { getCurrentAppid } from './pageWatcher';
  *     div.GameStatRight > div.PlayBarLabel + div.AchievementProgressRow > (div.PlayBarDetailLabel.AchievementCountLabel + div.DetailsProgressContainer > div.DetailsProgressBar)
  */
 
-export const PLAYBAR_ACH_MARKER = 'data-gpe-pb-ach';
-
 type Bag = Record<string, string>;
 
 const ICON =
@@ -22,16 +21,11 @@ const ICON =
 const pair = (bag: Bag | undefined, name: string) => (bag?.[name] ? `${bag[name]} ${name}` : name);
 
 type Progress = { earned: number; total: number };
-let current: { appid: number; progress: Progress } | undefined;
-let observer: MutationObserver | undefined;
-let timers: Array<ReturnType<typeof setTimeout>> = [];
-
 function build(doc: Document, { earned, total }: Progress): HTMLElement {
 	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
 	const bar = findClassModule((m: Bag) => !!m?.DetailsProgressContainer) as Bag | undefined;
 	const pct = total > 0 ? Math.round((100 * earned) / total) : 0;
 	const el = doc.createElement('div');
-	el.setAttribute(PLAYBAR_ACH_MARKER, '1');
 	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'MiniAchievements')}`;
 	el.style.cursor = 'pointer';
 	el.innerHTML =
@@ -49,50 +43,14 @@ function build(doc: Document, { earned, total }: Progress): HTMLElement {
 	return el;
 }
 
-function ensure(doc: Document) {
-	if (!current || getCurrentAppid() !== current.appid) return;
-	doc.querySelectorAll('[class*="GameStatsSection"]').forEach((section) => {
-		if (section.querySelector(`[${PLAYBAR_ACH_MARKER}]`)) return;
-		// the boxes are direct children of the section on a real game, one level down while a plugin (Size on Disk) is the only one drawing
-		const stats = Array.from(section.querySelectorAll('.tool-tip-source, .GameStat')).filter((c) => c.parentElement === section || c.parentElement?.parentElement === section);
-		const last = stats[stats.length - 1];
-		const box = build(doc, current!.progress);
-		if (last) last.after(box);
-		else (section.firstElementChild ?? section).appendChild(box);
-		// the wrapper another plugin draws its box in is a plain block: lay the boxes out in a row like the section itself does
-		const row = box.parentElement;
-		if (row && row !== section && doc.defaultView?.getComputedStyle(row).display === 'block') row.style.display = 'flex';
-	});
+registerStat<Progress>({ id: 'achievements', label: 'Achievements', scopes: ['steam', 'nonsteam'], build });
+
+export function removePlaybarAchievements(_doc: Document) {
+	const appid = getCurrentAppid();
+	if (appid) setStat('achievements', appid, null);
 }
 
-export function removePlaybarAchievements(doc: Document) {
-	timers.forEach(clearTimeout);
-	timers = [];
-	observer?.disconnect();
-	observer = undefined;
-	current = undefined;
-	doc.querySelectorAll(`[${PLAYBAR_ACH_MARKER}]`).forEach((n) => n.remove());
-}
-
-/** Shows (or updates) the stat for this page; keeps it in place if the play bar re-renders. */
-export function mountPlaybarAchievements(doc: Document, appid: number, progress: Progress) {
-	// the same numbers for the same page: nothing to rebuild (tearing the stat down and putting it back is a visible blink in the play bar)
-	if (current && current.appid === appid && current.progress.earned === progress.earned && current.progress.total === progress.total && observer && doc.querySelector(`[${PLAYBAR_ACH_MARKER}]`)) return;
-	removePlaybarAchievements(doc);
-	if (!progress.total) return;
-	current = { appid, progress };
-	ensure(doc);
-	timers = [400, 1200, 3000].map((ms) => setTimeout(() => ensure(doc), ms));
-	const root = doc.querySelector('.PlayBar')?.parentElement ?? doc.body;
-	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
-	// While a game runs, other plugins (Non-Steam Playtimes, Size on Disk) rewrite this row every few seconds and drop our box. An
-	// observer callback runs before the next paint, so putting the box back right here leaves no frame without it (a delayed re-add blinked).
-	observer = new View((records) => {
-		const touched = records.some((r) => {
-			const t = r.target as Element;
-			return !!t.closest?.('[class*="GameStatsSection"]') || Array.from(r.addedNodes).some((n) => n.nodeType === 1 && String((n as Element).className).includes('GameStat'));
-		});
-		if (touched) ensure(doc);
-	});
-	observer.observe(root, { childList: true, subtree: true });
+/** Shows (or updates) the stat for this page; the host keeps it in place if the play bar re-renders. Steam draws its own on Steam games, this is for non-Steam ones. */
+export function mountPlaybarAchievements(_doc: Document, appid: number, progress: Progress) {
+	setStat('achievements', appid, progress.total ? progress : null);
 }

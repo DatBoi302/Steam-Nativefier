@@ -22,3 +22,7 @@
 2026-10-16: Windows tar.exe cannot unpack LZMA .7z; use 7-Zip / pinned 7zr.exe. GitHub release assets have `digest: sha256:`. Asset NAMES change per release: match by pattern.
 2026-10-16: python text-mode rewrites flip CRLF<->LF: always open(..., newline='').
 2026-10-16: Size on Disk fills its box once per route change; keep the node and re-append; pre-fill localStorage size-on-disk:app-folders for shortcuts.
+2026-10-17: Edit tool multi-line old_string fails on CRLF files (emulatorEditor.tsx, linksSection.tsx are CRLF in the work tree, LF in git): edit single lines or script with newline=''.
+2026-10-17: Add-achievements/emulator status line sits under the button row in InstallCard (was below the editor, unseen); python reads of plugin sources need encoding='utf-8' (cp1252 default fails).
+2026-10-17: plugin HTTP binding (http.download) is serial ~0.5 s/file and the CDN blocks frontend fetch (no CORS, even Image crossOrigin): bulk downloads go through the system curl.exe -Z in one os.execute (artwork.fetch_many). api.steampowered.com (GetItems) DOES answer frontend fetch.
+2026-10-17: new Steam games keep art in hash folders (apps/<id>/<hash>/library_capsule_2x.jpg); IStoreBrowseService/GetItems assets + asset_url_format names them (no logo asset).

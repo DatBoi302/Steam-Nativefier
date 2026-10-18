@@ -472,7 +472,9 @@ const STYLE_CSS = `
 .gpe-emu-sidecount { font-size: 10px; opacity: .55; }
 .gpe-emu-main { flex: 1; min-width: 0; padding: 14px 22px; overflow: auto; }
 .gpe-emu-fields.wide { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-top: 0; }
-.gpe-emu-fdesc { font-size: 11px; opacity: .55; line-height: 1.35; min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-emu-ftext { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-emu-fname .gpe-emu-info, .gpe-emu-ffile { flex: none; }
+.gpe-emu-chips:empty { display: none; }
 .gpe-emu-page-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid rgba(255,255,255,.07); }
 .gpe-emu-wrap { display: flex; flex-direction: column; gap: 12px; }
 .gpe-emu-card { border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; background: rgba(0,0,0,0.22); padding: 12px 14px; }

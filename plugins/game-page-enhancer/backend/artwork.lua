@@ -170,6 +170,71 @@ function M.fetch(url)
 	return { b64 = base64.encode(data), ext = ext, size = #data }
 end
 
+--- Same download, raw bytes (no base64 round trip: the pure-Lua encode + decode was a big part of the per-picture time).
+function M.fetch_bytes(url)
+	scratch = scratch + 1
+	local path = CACHE_DIR .. "/tmp_" .. scratch .. ".bin"
+	local ext, err = download(url, path)
+	if not ext then
+		return nil, err
+	end
+	local f = io.open(path, "rb")
+	local data = f and f:read("*a")
+	if f then
+		f:close()
+	end
+	os.remove(path)
+	if not data or #data == 0 then
+		return nil, "Download failed."
+	end
+	return data
+end
+
+--- Downloads many of Steam's pictures at once with the system's curl.exe (parallel, one process): the plugin's HTTP binding handles one
+--- picture at a time (~0.5 s each), 100+ achievement pictures take a minute that way. Returns a list parallel to `urls` (raw bytes or false),
+--- or nil + a reason when curl is not there (the caller falls back to `fetch_bytes`).
+function M.fetch_many(urls)
+	if type(urls) ~= "table" or #urls == 0 or #urls > 40 then
+		return nil, "bad list"
+	end
+	if not ok_fs then
+		return nil, "no fs"
+	end
+	pcall(fs.create_directories, CACHE_DIR)
+	-- relative file names after a `cd`: 40 pictures with absolute paths would pass cmd.exe's 8191 character limit
+	scratch = scratch + 1
+	local parts, paths = { 'cd /d "' .. CACHE_DIR:gsub("/", "\\") .. '" && curl.exe -s -L --fail -Z --parallel-max 16 --max-time 40 --connect-timeout 10' }, {}
+	for i, u in ipairs(urls) do
+		if not host_allowed(u) or u:find('[%s"%%&|<>^]') then
+			return nil, "url not allowed"
+		end
+		local name = "many_" .. scratch .. "_" .. i .. ".bin"
+		paths[i] = CACHE_DIR .. "/" .. name
+		os.remove(paths[i])
+		parts[#parts + 1] = "-o " .. name .. ' "' .. u .. '"'
+	end
+	pcall(os.execute, table.concat(parts, " ") .. " >nul 2>&1")
+	local out, any = {}, false
+	for i, p in ipairs(paths) do
+		local f = io.open(p, "rb")
+		local data = f and f:read("*a")
+		if f then
+			f:close()
+		end
+		os.remove(p)
+		if data and #data > 0 and #data <= MAX_BYTES then
+			out[i] = data
+			any = true
+		else
+			out[i] = false
+		end
+	end
+	if not any then
+		return nil, "curl not available or nothing downloaded"
+	end
+	return out
+end
+
 --- The public profile picture (184 px) of a SteamID64, from the key-less `?xml=1` profile page: base64 data, or nil + a reason.
 function M.profile_avatar(steamid64)
 	local id = tostring(steamid64 or "")

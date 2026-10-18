@@ -16,7 +16,7 @@ type Loaded = { path: string; name: string; view: FileView; loose: boolean };
 const UNSET = '\u0000unset'; // pending value meaning "remove this line from the file"
 export type FieldRow = { id: string; path: string; sec: string; key: string; val: string; file: string; loose?: boolean; ghost?: boolean };
 
-const ORDER = ['Profile', 'Saves', 'General', 'Settings', 'Network', 'Stats & achievements', 'Overlay', 'Overlay look', 'Misc', 'App', 'Cloud saves', 'Loose files'];
+const ORDER = ['Profile', 'Saves', 'General', 'Settings', 'Network', 'Achievements','Overlay', 'Overlay look', 'Misc', 'App', 'Cloud saves', 'Loose files'];
 
 
 /** Quick-fill chips for a setting: "smart" ones (your name, your ID...) and a few common values. */
@@ -53,9 +53,7 @@ function suggestionsFor(key: string): Array<{ label: string; value: string; tip?
 	return out.slice(0, 3);
 }
 
-/** A description is shown in place when it is short; a longer one hides behind the info dot (hover for the text). */
-const SHORT_DESC = 54;
-
+/** Every description hides behind the info dot (hover for the text): the cards stay one label line tall. */
 function InfoDot({ text }: { text: string }) {
 	return (
 		<span className="gpe-emu-info" title={text} aria-label={text} role="img">
@@ -181,18 +179,17 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 					if (r.ghost) return on ? setPending((p) => ({ ...p, [r.id]: r.val })) : drop(r.id);
 					return on ? drop(r.id) : setPending((p) => ({ ...p, [r.id]: UNSET }));
 				};
-				const long = (meta.desc?.length ?? 0) > SHORT_DESC;
+				const long = !!meta.desc;
 				const chips = r.loose || meta.type !== 'text' ? [] : suggestionsFor(r.key);
 				return (
 					<div key={r.id} className={`gpe-emu-field ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
 						<div className="gpe-emu-flabel">
 							<span className="gpe-emu-fname">
-								{meta.label}
+								<span className="gpe-emu-ftext" title={meta.label.length > 24 ? meta.label : undefined}>{meta.label}</span>
 								{long && <InfoDot text={meta.desc!} />}
 							</span>
 							<span className="gpe-emu-ffile">{r.file}</span>
 						</div>
-						<div className="gpe-emu-fdesc">{!long && meta.desc ? meta.desc : ''}</div>
 						<div className="gpe-emu-fctl">
 							{r.loose ? <span className="gpe-emu-chk-gap" /> : <Check on={enabled} onChange={toggle} label={`Write ${meta.label} in the file`} />}
 							<div className="gpe-emu-fin" aria-disabled={!enabled}>

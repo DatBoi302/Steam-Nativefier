@@ -281,16 +281,26 @@ export async function addAchievements(realAppid: number, settingsDir: string): P
 	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));
 }
 
-/** Downloads achievement pictures into steam_settings/images (batches, so one call never holds Steam up for long). */
+/** Downloads achievement pictures into steam_settings/images: big batches while the backend can fetch in parallel (system curl), else 2 at a time (~0.5 s a picture) so one call never holds Steam up for long. */
 export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number }> {
 	let done = 0;
 	let failed = 0;
-	const BATCH = 2; // ~0.8 s a picture: keep each backend call short so Steam never stalls
-	for (let i = 0; i < urls.length; i += BATCH) {
-		const r = asJson<{ ok: boolean; done?: number; failed?: number }>(await backend.emu_add_icons(settingsDir, JSON.stringify(urls.slice(i, i + BATCH))));
+	let batch = 40; // one curl run (it opens a console window for a moment: few, big runs)
+	let sequential = false;
+	for (let i = 0; i < urls.length; ) {
+		const r = asJson<{ ok: boolean; done?: number; failed?: number; fast?: boolean; handled?: number }>(await backend.emu_add_icons(settingsDir, JSON.stringify(urls.slice(i, i + batch)), sequential));
+		if (!r.ok) {
+			failed += urls.length - i;
+			break;
+		}
 		done += r.done ?? 0;
 		failed += r.failed ?? 0;
-		onProgress?.(Math.min(urls.length, i + BATCH), urls.length);
+		i += Math.max(1, r.handled ?? batch);
+		onProgress?.(Math.min(urls.length, i), urls.length);
+		if (!sequential && !r.fast) {
+			sequential = true; // curl is not available: slow path, short calls
+			batch = 2;
+		}
 	}
 	return { done, failed };
 }

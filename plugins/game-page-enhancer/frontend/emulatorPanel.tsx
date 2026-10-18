@@ -258,8 +258,9 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 				<Btn variant="ghost" onClick={() => openFolder(inst.dir)}>
 					Open folder
 				</Btn>
-				{canInject && realId && <InjectControls appid={appid} resolved={realId} compact onMsg={setMsg} onDone={() => void after()} />}
+				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
 				</div>
+			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 			<Collapse open={avatarOpen && inst.family === 'gbe'}>
 				<div className="gpe-emu-avatar">
 					<Btn disabled={busy} onClick={() => void avatar('steam')}>
@@ -288,7 +289,6 @@ function InstallCard({ appid, inst, index }: { appid: number; inst: Install; ind
 					</div>
 				</Collapse>
 			)}
-			{msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}
 			<Muted style={{ marginTop: 4, opacity: 0.55 }} key={index}>
 				{familyNote(inst.family)}
 			</Muted>

@@ -36,6 +36,7 @@ function keepSizeBox(root: Element) {
 		return;
 	}
 	if (lastSize?.appid !== appid) return;
+	if (root.querySelector('[data-gpe-pb="size"]')) return; // our own Size on disk stat is showing: playbarHost.ts hides the other plugin's box, no reason to keep it alive
 	const section = root.querySelector('[class*="GameStatsSection"]');
 	if (section && !lastSize.node.isConnected) section.appendChild(lastSize.node);
 }
