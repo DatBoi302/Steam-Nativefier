@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { InjectControls } from './achievementInject';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type Install, type PlanItem } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
@@ -77,15 +77,23 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const [backups, setBackups] = useState<Array<{ path: string; name: string }>>([]);
 	const [avatarOpen, setAvatarOpen] = useState(false);
 	const [avatarPath, setAvatarPath] = useState('');
+	const [pic, setPic] = useState<AvatarInfo | null>(null);
+	const [picDims, setPicDims] = useState('');
 	const [editing, setEditing] = useState(false);
 	const [editorEver, setEditorEver] = useState(false);
 
 	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
 	useEffect(refreshBackups, [refreshBackups, inst]); // also after a Fix All elsewhere (a fresh scan hands over a new `inst`)
 
+	const loadPic = useCallback(() => {
+		if (inst.family === 'gbe' && inst.settings) void avatarInfo(inst.settings).then(setPic);
+	}, [inst.family, inst.settings]);
+	useEffect(loadPic, [loadPic, inst]);
+
 	const after = async () => {
 		await scanGame(appid);
 		refreshBackups();
+		loadPic();
 	};
 
 	/** Every action here talks to the backend (restarting for ~10 s after a build, or the call can fail): never leave the buttons disabled or the widget stuck. */
@@ -155,6 +163,14 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		const r = await setAvatar(inst.settings, mode, mode === 'steam' ? me!.id64 : avatarPath.trim());
 		setBusy(false);
 		setMsg(r.ok ? 'Avatar saved to steam_settings (enable “Show account avatar” under All settings if it is off).' : r.error ?? 'Could not set the avatar.');
+		await after();
+	});
+	const dropAvatar = guarded(async () => {
+		if (!inst.settings) return;
+		setBusy(true);
+		const r = await removeAvatar(inst.settings);
+		setBusy(false);
+		setMsg(r.ok ? (r.kept ? 'Avatar removed. Undo brings it back.' : 'Avatar removed.') : r.error ?? 'Could not remove the avatar.');
 		await after();
 	});
 
@@ -251,8 +267,9 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
 				{inst.family === 'gbe' && (
-					<Btn className="gpe-emu-ib" disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title="The picture the emulator shows as your avatar" onClick={() => setAvatarOpen((o) => !o)}>
-						<Icon name="user" />
+					<Btn className="gpe-emu-ib" disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title={pic?.exists ? (pic.source === 'steam' ? 'Avatar: your Steam picture' : 'Avatar: your own picture') : 'No avatar yet: click to set one'} onClick={() => setAvatarOpen((o) => !o)}>
+						{pic?.exists && pic.b64 ? <img className="gpe-emu-thumb" src={`data:${pic.mime};base64,${pic.b64}`} alt="" /> : <Icon name="user" />}
+						{pic?.exists && pic.source === 'steam' && <span className="gpe-emu-ok" aria-hidden="true" />}
 					</Btn>
 				)}
 				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">
@@ -269,14 +286,24 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 			<Collapse open={avatarOpen && inst.family === 'gbe'}>
 				<div className="gpe-emu-avatar">
+					<span className="gpe-emu-bigthumb">
+						{pic?.exists && pic.b64 ? <img src={`data:${pic.mime};base64,${pic.b64}`} alt="" onLoad={(e) => setPicDims(`${e.currentTarget.naturalWidth} x ${e.currentTarget.naturalHeight}`)} /> : <Icon name="user" size={22} />}
+					</span>
+					<div className="gpe-emu-avinfo">
+						<div style={{ fontWeight: 600 }}>{pic?.exists ? (pic.source === 'steam' ? 'Your Steam picture' : 'Your own picture') : 'No avatar yet'}</div>
+						<div className="gpe-emu-avsub">{pic?.exists ? `${pic.name}${picDims ? ' · ' + picDims : ''}${pic.size ? ' · ' + Math.max(1, Math.round(pic.size / 1024)) + ' KB' : ''}` : 'The emulator shows its default picture.'}</div>
+					</div>
 					<Btn disabled={busy} onClick={() => void avatar('steam')}>
-						Use my Steam picture
+						{pic?.exists && pic.source === 'steam' ? 'Refresh from Steam' : 'Use my Steam picture'}
 					</Btn>
 					<div style={{ flex: 1, minWidth: 160 }}>
 						<TextInput value={avatarPath} onChange={(e) => setAvatarPath(e.target.value)} onClear={() => setAvatarPath('')} placeholder="…or a .jpg / .png file on this PC" />
 					</div>
 					<Btn disabled={busy || !avatarPath.trim()} onClick={() => void avatar('path')}>
 						Use this file
+					</Btn>
+					<Btn disabled={busy || !pic?.exists} onClick={() => void dropAvatar()} title="Takes the picture away (a picture that was there before can be brought back with Undo)">
+						Remove
 					</Btn>
 				</div>
 			</Collapse>

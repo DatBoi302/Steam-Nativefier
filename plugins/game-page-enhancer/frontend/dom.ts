@@ -501,6 +501,13 @@ const STYLE_CSS = `
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .gpe-emu-avatar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.gpe-emu-bigthumb { width: 44px; height: 44px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,0.08); box-shadow: 0 0 0 1px rgba(255,255,255,0.14); }
+.gpe-emu-bigthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gpe-emu-avinfo { min-width: 150px; flex: 1 1 150px; }
+.gpe-emu-avsub { font-size: 12px; opacity: .65; }
+.gpe-emu-thumb { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
+.gpe-emu-ok { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; background: #3fa66a; box-shadow: 0 0 0 2px var(--gpe-card-bg, #1b2838); }
+.gpe-emu-ok::after { content: ''; position: absolute; left: 3.5px; top: 2px; width: 3px; height: 5px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .gpe-emu-editor { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.07); }
 .gpe-emu-inject { margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px dashed rgba(255,255,255,.14); }
 .gpe-inject-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; transition: opacity .2s; }

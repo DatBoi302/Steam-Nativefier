@@ -276,6 +276,17 @@ export async function setAvatar(settingsDir: string, mode: 'steam' | 'path' | 'b
 	return asJson(await backend.emu_set_avatar(settingsDir, mode, data));
 }
 
+export type AvatarInfo = { ok: boolean; exists: boolean; name?: string; size?: number; source?: 'steam' | 'file'; mime?: string; b64?: string };
+
+/** The avatar picture a gbe install has now (a thumbnail comes along when the file is small). */
+export async function avatarInfo(settingsDir: string): Promise<AvatarInfo> {
+	return asJson(await backend.emu_avatar_info(settingsDir));
+}
+
+export async function removeAvatar(settingsDir: string): Promise<{ ok: boolean; kept?: number; error?: string }> {
+	return asJson(await backend.emu_remove_avatar(settingsDir));
+}
+
 /** Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game. */
 export async function addAchievements(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; icons?: string[]; error?: string }> {
 	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));

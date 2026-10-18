@@ -36,3 +36,5 @@
 2026-10-19: Steam's right-click menu on the game header (logo + hero) is a plain `.contextMenuContents` (not `.LibraryContextMenu`); closeSteamMenus must send Escape to it too; `cloneNode(false)` copies the inline style, so hide the original item LAST.
 2026-10-19: SteamGridDB logos / icons endpoints take png only: `mimes=image/jpeg` there is the `Error(400)`.
 2026-10-19: Lua `fs.last_write_time` is unix seconds: file mtime is a usable 'build date' (Unity globalgamemanagers).
+2026-10-19: emulator widget measures 0x0 in a test = closed Collapse (Page Settings closed / section folded): `__gpePageSettings.open(true)`; a bash heredoc `.js` for cdp.py halves backslashes too (use forward slashes in paths).
+2026-10-19: gbe avatar: account_avatar.png AND .jpg may both exist: write one, set the other aside (backup + remove) or the thumbnail shows the stale one.

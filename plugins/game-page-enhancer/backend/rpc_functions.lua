@@ -1303,7 +1303,37 @@ function emu_set_avatar(settings_dir, mode, data)
 	if not ok then
 		return json.encode({ ok = false, error = tostring(good) })
 	end
+	if good then
+		pcall(emulators.note_avatar, settings_dir, mode == "steam" and "steam" or "file", #bytes)
+		pcall(emulators.drop_other_avatar, settings_dir, "account_avatar." .. (is_png and "png" or "jpg"))
+	end
 	return json.encode({ ok = good and true or false, error = (not good) and tostring(err) or nil })
+end
+
+--- The avatar a gbe install currently has (for the thumbnail on the card): { ok, exists, name?, size?, source?, mime?, b64? }.
+---@ffi
+---@param settings_dir string the install's steam_settings folder
+---@return string json
+function emu_avatar_info(settings_dir)
+	local ok, r = pcall(emulators.avatar_info, tostring(settings_dir))
+	if not ok or type(r) ~= "table" then
+		return json.encode({ ok = false, exists = false })
+	end
+	local out = { ok = true, exists = r.exists, name = r.name, size = r.size, source = r.source }
+	if r.bytes then
+		out.mime = (r.name or ""):match("%.png$") and "image/png" or "image/jpeg"
+		out.b64 = base64.encode(r.bytes)
+	end
+	return json.encode(out)
+end
+
+--- Removes the avatar of a gbe install (kept as .gpe-bak so Undo brings it back).
+---@ffi
+---@param settings_dir string the install's steam_settings folder
+---@return string json { ok: boolean, removed?: number, kept?: number, error?: string }
+function emu_remove_avatar(settings_dir)
+	local ok, r = pcall(emulators.remove_avatar, tostring(settings_dir))
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
 --- Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game.

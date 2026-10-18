@@ -1490,4 +1490,100 @@ end
 M.pe_bits = pe_bits
 M.detect = detect
 
+-- ---- the avatar of a gbe install ---------------------------------------------------------------------------------------------
+
+local AVATAR_NAMES = { "account_avatar.png", "account_avatar.jpg" }
+
+local function avatar_dir(settings_dir)
+	local dir = norm(settings_dir):gsub("/+$", "")
+	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" or not (dir:match("^%a:/") or dir:match("^//")) then
+		return nil
+	end
+	return dir
+end
+
+--- Remembers where the avatar came from ("steam" | "file"); the size tells later whether somebody replaced the file since.
+function M.note_avatar(settings_dir, source, size)
+	local dir = avatar_dir(settings_dir)
+	if dir then
+		manifest:set("avatar-source:" .. dir, { source = source, size = size, at = os.time() })
+	end
+end
+
+--- The current avatar of an install: { exists, name?, size?, source? ("steam" | "file"), bytes? (the picture, for a thumbnail, up to 400 KB) }.
+function M.avatar_info(settings_dir)
+	local dir = avatar_dir(settings_dir)
+	if not dir then
+		return { exists = false }
+	end
+	local newest, newest_t = nil, -1
+	for _, name in ipairs(AVATAR_NAMES) do
+		local path = dir .. "/" .. name
+		if exists(path) then
+			local okt, t = pcall(fs.last_write_time, path)
+			t = okt and tonumber(t) or 0
+			if t > newest_t then
+				newest, newest_t = name, t
+			end
+		end
+	end
+	for _, name in ipairs(newest and { newest } or {}) do
+		local path = dir .. "/" .. name
+		do
+			local bytes = read_bytes(path)
+			if bytes then
+				local rec = manifest:get("avatar-source:" .. dir, nil)
+				local source = (type(rec) == "table" and rec.size == #bytes) and rec.source or "file"
+				return { exists = true, name = name, size = #bytes, source = source, bytes = #bytes <= 400 * 1024 and bytes or nil }
+			end
+		end
+	end
+	return { exists = false }
+end
+
+--- After a new avatar was written as `keep` (account_avatar.png | .jpg): the copy with the other extension would be ambiguous, so it is set aside
+--- (backed up, then removed; Undo brings it back).
+function M.drop_other_avatar(settings_dir, keep)
+	local dir = avatar_dir(settings_dir)
+	if not dir then
+		return
+	end
+	for _, name in ipairs(AVATAR_NAMES) do
+		local path = dir .. "/" .. name
+		if name ~= keep and exists(path) and ensure_backup(path) then
+			os.remove(path)
+		end
+	end
+end
+
+--- Takes the avatar away (a copy is kept as .gpe-bak, Undo puts it back; a file this module created is simply deleted).
+function M.remove_avatar(settings_dir)
+	local dir = avatar_dir(settings_dir)
+	if not dir then
+		return { ok = false, error = "not a steam_settings folder" }
+	end
+	local removed, kept = 0, 0
+	for _, name in ipairs(AVATAR_NAMES) do
+		local path = dir .. "/" .. name
+		if exists(path) then
+			if not ensure_backup(path) then
+				return { ok = false, error = "could not back up " .. name }
+			end
+			if exists(path .. BAK) then
+				kept = kept + 1
+			end
+			if not os.remove(path) then
+				return { ok = false, error = "could not delete " .. name }
+			end
+			local rec = manifest:get(norm(path), nil)
+			if type(rec) == "table" and rec.created == true then
+				manifest:delete(norm(path))
+			end
+			removed = removed + 1
+		end
+	end
+	manifest:delete("avatar-source:" .. dir)
+	return { ok = true, removed = removed, kept = kept }
+end
+
 return M
