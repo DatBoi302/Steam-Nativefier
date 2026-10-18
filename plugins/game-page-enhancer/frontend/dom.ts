@@ -500,6 +500,10 @@ const STYLE_CSS = `
 .gpe-emu-cnew { color: var(--gpe-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.gpe-emu-fix { margin-left: auto; padding: 2px 10px !important; min-height: 24px !important; font-size: 12px !important; flex: none; }
+.gpe-emu-issue { align-items: center; }
+.gpe-emu-shadow-body { padding: 8px 10px 10px 30px; font-size: 12px; opacity: .85; line-height: 1.45; display: grid; gap: 8px; }
+.gpe-emu-shadow-actions { display: flex; gap: 8px; align-items: center; }
 .gpe-emu-avatar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .gpe-emu-bigthumb { width: 44px; height: 44px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,0.08); box-shadow: 0 0 0 1px rgba(255,255,255,0.14); }
 .gpe-emu-bigthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

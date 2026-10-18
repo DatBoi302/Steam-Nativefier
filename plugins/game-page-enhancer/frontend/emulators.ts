@@ -10,7 +10,7 @@ import { resolveSteamId3 } from './steamUser';
 export type Family = 'gbe' | 'codex' | 'ali213' | 'skidrow' | 'onlinefix' | 'cream';
 
 export type EmuFile = { role: string; path: string; name: string; backup: boolean };
-export type EmuIssue = { sev: 'info' | 'warn' | 'bad'; text: string };
+export type EmuIssue = { sev: 'info' | 'warn' | 'bad'; text: string; fix?: { label: string; changes: Change[] } };
 export type Values = { username?: string; steamid?: string; language?: string; overlay?: boolean; offline?: boolean; popups?: boolean; saves?: string; appid?: string };
 
 export type Install = {
@@ -23,7 +23,11 @@ export type Install = {
 	loose: EmuFile[];
 	values: Values;
 	has_achievements?: boolean;
-	dll?: { path: string; bits?: number; built?: number };
+	/** `kind`: whose DLL this is (gbe_fork's, Steam's original, another emulator's). */
+	dll?: { path: string; bits?: number; built?: number; kind?: 'gbe' | 'steam' | 'other'; kind_label?: string };
+	/** false: the DLL beside it does not read this install; `shadowed` (with the reason) only when ANOTHER install of the same DLL is the live one. */
+	live?: boolean;
+	shadowed?: string;
 	issues: EmuIssue[];
 };
 

@@ -646,6 +646,61 @@ end
 -- public API (called from rpc_functions.lua)
 -- --------------------------------------------------------------------------------------------------------------------------
 
+-- ---- which emulator is the DLL? ------------------------------------------------------------------------------------------------
+-- gbe_fork's DLL carries its own folder / project names ("steam_settings", "gbe_fork"); Valve's original is a small Valve-signed DLL;
+-- anything else is some other emulator's (CODEX / RUNE / ALI213 ... DLLs hold no readable name of their config file). Measured on 254 DLLs
+-- of one library: 123 gbe, 114 Valve-signed (92 of them under 700 KB = the original), 17 others without the signer.
+local dll_cache = {}
+
+--- "gbe" | "steam" (Valve's original) | "other" | nil (could not be read). Cached per file (path, size, write time).
+local function dll_kind(path)
+	if not path or not ok_fs then
+		return nil
+	end
+	local okt, t = pcall(fs.last_write_time, path)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local size = f:seek("end") or 0
+	local key = norm(path) .. "|" .. size .. "|" .. tostring(okt and t or 0)
+	if dll_cache[key] then
+		f:close()
+		return dll_cache[key] ~= "?" and dll_cache[key] or nil
+	end
+	local kind
+	if size > 0 and size <= 60 * 1024 * 1024 then
+		f:seek("set", 0)
+		local data = f:read("*a")
+		if data then
+			if data:find("steam_settings", 1, true) or data:find("gbe_fork", 1, true) then
+				kind = "gbe"
+			elseif size < 700 * 1024 and (data:find("Valve", 1, true) or data:find("V\0a\0l\0v\0e\0", 1, true)) then
+				kind = "steam"
+			else
+				kind = "other"
+			end
+		end
+	end
+	f:close()
+	dll_cache[key] = kind or "?"
+	return kind
+end
+
+local KIND_LABEL = { gbe = "gbe_fork", steam = "Steam's original", other = "another emulator's" }
+
+local PLACEHOLDER = { "path/relative/to/dll", "folder_where_steam_api_is" }
+
+local function has_placeholder(v)
+	local s = tostring(v or ""):lower()
+	for _, p in ipairs(PLACEHOLDER) do
+		if s:find(p, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
 local function summarize(game_dir, inst, opts)
 	local vals = read_values(inst)
 	local out = {
@@ -660,12 +715,13 @@ local function summarize(game_dir, inst, opts)
 		has_achievements = inst.has_achievements,
 		dll = inst.dll and (function()
 			local bits, built = pe_info(inst.dll)
-			return { path = inst.dll, bits = bits, built = built }
+			local kind = dll_kind(inst.dll)
+			return { path = inst.dll, bits = bits, built = built, kind = kind, kind_label = KIND_LABEL[kind or ""] }
 		end)() or nil,
 		issues = {},
 	}
-	local function issue(sev, text)
-		out.issues[#out.issues + 1] = { sev = sev, text = text }
+	local function issue(sev, text, fix)
+		out.issues[#out.issues + 1] = { sev = sev, text = text, fix = fix }
 	end
 	if inst.family == "gbe" then
 		if not inst.dll then
@@ -686,6 +742,24 @@ local function summarize(game_dir, inst, opts)
 		if not inst.has_achievements then
 			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Use Add achievements below.")
 		end
+		-- template placeholders that were never replaced (`local_save_path=./path/relative/to/dll` sends every unlock to a made-up folder)
+		for _, role in ipairs({ "user", "main" }) do
+			local f = find_file(inst, role)
+			local d = f and load_ini(f.path)
+			if d then
+				local changes, names = {}, {}
+				for _, l in ipairs(d.lines) do
+					if l.t == "kv" and has_placeholder(l.val) then
+						changes[#changes + 1] = { path = f.path, name = basename(f.path), label = l.key, setting = "placeholder", old = l.val, new = "(removed)", kind = "unset", sec = l.sec, key = l.key }
+						names[#names + 1] = l.key
+					end
+				end
+				if #changes > 0 then
+					local why = names[1] == "local_save_path" and "the emulator saves unlocks to a made-up folder next to the DLL instead of the normal save folder" or "they point at folders that do not exist"
+					issue("warn", basename(f.path) .. " still has template values (" .. table.concat(names, ", ") .. "): " .. why .. ".", { label = "Remove them", changes = changes })
+				end
+			end
+		end
 		-- the same key spelled differently in two files of one install
 		if vals.username and find_loose(inst, "force_account_name.txt") then
 			local b = read_bytes(find_loose(inst, "force_account_name.txt").path)
@@ -701,6 +775,53 @@ local function summarize(game_dir, inst, opts)
 		end
 	end
 	return out
+end
+
+--- Which of the installs that share one DLL is the one that DLL reads? Sets `live` (true / false / nil = cannot tell) and, only when another
+--- install of the same DLL IS live, `shadowed` (the reason): the widget folds those away. Without a live partner a mismatch is only an issue.
+local function classify(list)
+	local groups = {}
+	for _, s in ipairs(list) do
+		if s.dll and s.dll.kind then
+			local key = norm(s.dll.path):lower()
+			groups[key] = groups[key] or {}
+			table.insert(groups[key], s)
+		end
+	end
+	for _, g in pairs(groups) do
+		local kind = g[1].dll.kind
+		local has_gbe, has_other = false, false
+		for _, s in ipairs(g) do
+			if s.family == "gbe" then
+				has_gbe = true
+			else
+				has_other = true
+			end
+		end
+		for _, s in ipairs(g) do
+			local file = s.files[1] and basename(s.files[1].path) or "its config"
+			if kind == "gbe" then
+				s.live = s.family == "gbe"
+				if not s.live then
+					if has_gbe then
+						s.shadowed = "the DLL beside it is gbe_fork's: it reads steam_settings, never " .. file
+					else
+						s.issues[#s.issues + 1] = { sev = "warn", text = "The DLL beside " .. file .. " is gbe_fork's, which does not read it." }
+					end
+				end
+			elseif kind == "steam" then
+				s.live = false
+				s.issues[#s.issues + 1] = { sev = s.family == "gbe" and "warn" or "info", text = "The DLL beside it is Steam's original, so this emulator is probably not active" .. (s.family == "gbe" and " (Update DLL puts gbe_fork in its place)." or ".") }
+			elseif s.family == "gbe" then
+				s.live = false
+				if has_other then
+					s.shadowed = "the DLL beside it is another emulator's, which does not read steam_settings"
+				else
+					s.issues[#s.issues + 1] = { sev = "warn", text = "steam_settings is here, but the DLL beside it is not gbe_fork's (Update DLL puts it in place)." }
+				end
+			end
+		end
+	end
 end
 
 --- Scans game folders. `dirs` = array of { key = <anything the caller wants back>, dir = <game folder>, appid?, exe_bits? }.
@@ -723,6 +844,7 @@ function M.scan(entries)
 				logger:warn("emulators.scan: " .. tostring(found))
 			end
 		end
+		pcall(classify, row.installs)
 		out[#out + 1] = row
 	end
 	return out

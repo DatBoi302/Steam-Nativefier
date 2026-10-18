@@ -556,6 +556,7 @@ const ICON_PATHS = {
 	search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-6-6',
 	x: 'M6 6l12 12M18 6 6 18',
 	chevron: 'M9 6l6 6-6 6',
+	refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICON_PATHS; size?: number }) {

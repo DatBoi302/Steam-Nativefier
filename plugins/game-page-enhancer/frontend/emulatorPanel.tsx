@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { InjectControls } from './achievementInject';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Install, type PlanItem } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Change, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
@@ -106,9 +106,22 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		}
 	};
 
+	const rescan = guarded(async () => {
+		setBusy(true);
+		await after();
+		setBusy(false);
+		setMsg('Scanned again.');
+	});
+	const fix = guarded(async (changes: Change[]) => {
+		setBusy(true);
+		const res = await applyChanges(changes);
+		setBusy(false);
+		setMsg(res.ok ? 'Fixed. Undo restores the original.' : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
+		await after();
+	});
 	const showPlan = guarded(async () => {
 		setBusy(true);
-		const plan = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel);
+		const plan = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel && p.family === inst.family);
 		setBusy(false);
 		if (!plan || !plan.changes.length) {
 			setPreview(null);
@@ -185,7 +198,10 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<InfoDot text={familyNote(inst.family)} />
 				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'game folder' : inst.rel}</span>
 				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`}>{diffs.length ? `${diffs.length} differ: ${diffs.join(', ')}` : 'matches your profile'}</span>
-				<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open every setting in a window over the page" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+				<Btn className="gpe-emu-ib sm" disabled={busy} title="Look at the game folder again" aria-label="Rescan" onClick={() => void rescan()}>
+						<Icon name="refresh" />
+					</Btn>
+					<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open every setting in a window over the page" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
 					<Icon name="external" />
 				</Btn>
 				<Btn
@@ -231,6 +247,11 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 						<div key={k} className={`gpe-emu-issue ${i.sev}`}>
 							<IssueIcon sev={i.sev} />
 							<span>{i.text}</span>
+							{i.fix && (
+								<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void fix(i.fix!.changes)} title="The lines are backed up first; Undo puts them back">
+									{i.fix.label}
+								</Btn>
+							)}
 						</div>
 					))}
 				</div>
@@ -371,6 +392,55 @@ function OtherInstall({ appid, inst }: { appid: number; inst: Install }) {
 	);
 }
 
+/** An install that the DLL beside it never reads (another install of the same DLL is the live one): one slim line; opened, it offers Clean up. */
+function ShadowedInstall({ appid, inst }: { appid: number; inst: Install }) {
+	const [open, setOpen] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [msg, setMsg] = useState('');
+	const files = inst.files.map((f) => f.name).join(', ');
+	const cleanUp = async () => {
+		setBusy(true);
+		try {
+			const changes: Change[] = inst.files.map((f) => ({ path: f.path, name: f.name, label: f.name, setting: 'cleanup', old: 'present', new: 'removed', kind: 'delete' }));
+			const res = await applyChanges(changes);
+			setMsg(res.ok ? 'Cleaned up. Undo on the card above brings the file back.' : `Could not remove: ${res.failed[0]?.error ?? 'unknown error'}`);
+			await scanGame(appid);
+		} catch (e) {
+			setMsg('That did not work (is the plugin backend restarting?): ' + String(e));
+		}
+		setBusy(false);
+	};
+	return (
+		<div className="gpe-emu-shadow">
+			<button type="button" className="gpe-emu-also" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="Why is this here?">
+				<Icon name="chevron" size={14} />
+				<span>
+					{FAMILY_NAMES[inst.family]}: <code>{files}</code>
+				</span>
+				<span className="gpe-emu-also-note">not used</span>
+			</button>
+			<Collapse open={open}>
+				<div className="gpe-emu-shadow-body">
+					<div>
+						Not used: {inst.shadowed}. {inst.family === 'gbe' ? 'The steam_settings folder is left as it is (it may hold an achievement list or settings worth keeping).' : 'It is usually left over from the release and does nothing, so nothing is lost by removing it.'}
+					</div>
+					<div className="gpe-emu-shadow-actions">
+						{inst.family !== 'gbe' && (
+							<Btn disabled={busy} onClick={() => void cleanUp()} title="The file is copied to .gpe-bak first; Undo on the live card brings it back">
+								Clean up
+							</Btn>
+						)}
+						<Btn disabled={busy} onClick={() => openFolder(inst.dir)} aria-label="Open folder" title="Open the folder">
+							<Icon name="folder" />
+						</Btn>
+					</div>
+					{msg && <Muted>{msg}</Muted>}
+				</div>
+			</Collapse>
+		</div>
+	);
+}
+
 // ---- the widget --------------------------------------------------------------------------------------------------------
 
 export function EmulatorSection({ appid }: { appid: number }) {
@@ -398,14 +468,20 @@ export function EmulatorSection({ appid }: { appid: number }) {
 	}, [appid]);
 	const row = getRow(appid);
 	if (!row || !row.installs.length) return null;
-	const primary = primaryInstall(row.installs, exeDir);
-	const installs = primary > 0 ? [row.installs[primary], ...row.installs.filter((_, i) => i !== primary)] : row.installs;
+	// installs the live DLL never reads fold away; the exe-folder rule picks the primary one among the rest
+	const shadowed = row.installs.filter((i) => i.shadowed);
+	const active = row.installs.filter((i) => !i.shadowed);
+	const primary = primaryInstall(active, exeDir);
+	const installs = primary > 0 ? [active[primary], ...active.filter((_, i) => i !== primary)] : active;
 	const shown = open || emuAlwaysShown(appid);
 	return (
 		<Collapse open={shown}>
 			<Section title="Emulator">
 				<div className="gpe-emu-wrap">
 					{installs.map((inst, i) => (primary >= 0 && i > 0 ? <OtherInstall key={inst.dir + inst.family} appid={appid} inst={inst} /> : <InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} />))}
+					{shadowed.map((inst) => (
+						<ShadowedInstall key={inst.dir + inst.family} appid={appid} inst={inst} />
+					))}
 				</div>
 			</Section>
 		</Collapse>
