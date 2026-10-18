@@ -825,19 +825,41 @@ function M.plan(dir, profile, only_rel)
 	return plan
 end
 
---- Writes changes (as returned by plan). Every file is backed up first (once). Returns { written, failed, backups }.
-function M.apply(changes)
-	local by_path, order = {}, {}
-	for _, c in ipairs(changes or {}) do
-		if c.path and allowed(c.path) then
-			if not by_path[c.path] then
-				by_path[c.path] = {}
-				order[#order + 1] = c.path
+--- A change that cannot corrupt an ini file: no line breaks anywhere, and a section / key without the characters that structure the file.
+local function sane_change(c)
+	if type(c) ~= "table" then
+		return false
+	end
+	if c.kind == "unset" or c.kind == "ini" then
+		for _, part in ipairs({ tostring(c.sec or ""), tostring(c.key or "") }) do
+			if part:find("[\r\n%[%]=]") then
+				return false
 			end
-			table.insert(by_path[c.path], c)
+		end
+		if c.sec == nil or c.key == nil then
+			return false
 		end
 	end
-	local res = { written = {}, failed = {} }
+	return not tostring(c.new or ""):find("[\r\n]")
+end
+
+--- Writes changes (as returned by plan). Every file is backed up first (once). Returns { written, failed, backups }.
+function M.apply(changes)
+	local by_path, order, rejected = {}, {}, {}
+	for _, c in ipairs(changes or {}) do
+		if c.path and allowed(c.path) then
+			if c.kind == "file" or sane_change(c) then
+				if not by_path[c.path] then
+					by_path[c.path] = {}
+					order[#order + 1] = c.path
+				end
+				table.insert(by_path[c.path], c)
+			else
+				rejected[#rejected + 1] = { path = c.path, error = "refused: a value with a line break, or a section / key with [ ] = in it" }
+			end
+		end
+	end
+	local res = { written = {}, failed = rejected }
 	for _, path in ipairs(order) do
 		local cs = by_path[path]
 		local ok, err = pcall(function()
