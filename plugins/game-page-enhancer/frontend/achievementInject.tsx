@@ -58,6 +58,9 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 		);
 	}
 
+	// the emulator already has the list: nothing to do, so no faded button to wonder about (it only appears while a list can still be added)
+	if (!can && st.has) return <Muted style={{ marginTop: 6 }}>{msg || `✓ ${st.reason}`}</Muted>;
+
 	return (
 		<div className="gpe-inject">
 			<div className="gpe-inject-row" style={{ opacity: can ? 1 : 0.45 }} title={can ? '' : st.reason}>

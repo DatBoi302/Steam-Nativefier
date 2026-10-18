@@ -190,6 +190,58 @@ function M.fetch_bytes(url)
 	return data
 end
 
+--- Runs a command line (no shell) with NO console window and waits for it: CreateProcessW + CREATE_NO_WINDOW through Millennium's `ffi`
+--- (os.execute starts cmd.exe, which flashes a console window on every call). Returns true when it ran, false when ffi / the call is not available.
+local hidden_ffi
+local function run_hidden(cmdline, timeout_ms)
+	if hidden_ffi == nil then
+		hidden_ffi = false
+		local ok, ffi = pcall(require, "ffi")
+		if ok and ffi then
+			local okd = pcall(
+				ffi.cdef,
+				[[
+				typedef unsigned long DWORD; typedef void* HANDLE; typedef int BOOL;
+				typedef struct { DWORD cb; wchar_t* lpReserved; wchar_t* lpDesktop; wchar_t* lpTitle; DWORD dwX; DWORD dwY; DWORD dwXSize; DWORD dwYSize;
+					DWORD dwXCountChars; DWORD dwYCountChars; DWORD dwFillAttribute; DWORD dwFlags; unsigned short wShowWindow; unsigned short cbReserved2;
+					unsigned char* lpReserved2; HANDLE hStdInput; HANDLE hStdOutput; HANDLE hStdError; } GPE_STARTUPINFOW;
+				typedef struct { HANDLE hProcess; HANDLE hThread; DWORD dwProcessId; DWORD dwThreadId; } GPE_PROCESS_INFORMATION;
+				BOOL CreateProcessW(const wchar_t* app, wchar_t* cmd, void* pa, void* ta, BOOL inherit, DWORD flags, void* env, const wchar_t* cwd, GPE_STARTUPINFOW* si, GPE_PROCESS_INFORMATION* pi);
+				DWORD WaitForSingleObject(HANDLE h, DWORD ms);
+				BOOL CloseHandle(HANDLE h);
+				int MultiByteToWideChar(unsigned int cp, DWORD flags, const char* s, int n, wchar_t* out, int outn);
+			]]
+			)
+			local okk, k32 = pcall(ffi.load, "kernel32")
+			if okd or okk then
+				hidden_ffi = okk and { ffi = ffi, k32 = k32 } or false
+			end
+		end
+	end
+	if not hidden_ffi then
+		return false
+	end
+	local ffi, k32 = hidden_ffi.ffi, hidden_ffi.k32
+	local ran = pcall(function()
+		local n = k32.MultiByteToWideChar(65001, 0, cmdline, -1, nil, 0)
+		if n <= 0 then
+			error("wide")
+		end
+		local wcmd = ffi.new("wchar_t[?]", n)
+		k32.MultiByteToWideChar(65001, 0, cmdline, -1, wcmd, n)
+		local si = ffi.new("GPE_STARTUPINFOW")
+		si.cb = ffi.sizeof("GPE_STARTUPINFOW")
+		local pi = ffi.new("GPE_PROCESS_INFORMATION")
+		if k32.CreateProcessW(nil, wcmd, nil, nil, 0, 0x08000000, nil, nil, si, pi) == 0 then
+			error("create")
+		end
+		k32.WaitForSingleObject(pi.hProcess, timeout_ms)
+		k32.CloseHandle(pi.hProcess)
+		k32.CloseHandle(pi.hThread)
+	end)
+	return ran
+end
+
 --- Downloads many of Steam's pictures at once with the system's curl.exe (parallel, one process): the plugin's HTTP binding handles one
 --- picture at a time (~0.5 s each), 100+ achievement pictures take a minute that way. Returns a list parallel to `urls` (raw bytes or false),
 --- or nil + a reason when curl is not there (the caller falls back to `fetch_bytes`).
@@ -201,19 +253,21 @@ function M.fetch_many(urls)
 		return nil, "no fs"
 	end
 	pcall(fs.create_directories, CACHE_DIR)
-	-- relative file names after a `cd`: 40 pictures with absolute paths would pass cmd.exe's 8191 character limit
 	scratch = scratch + 1
-	local parts, paths = { 'cd /d "' .. CACHE_DIR:gsub("/", "\\") .. '" && curl.exe -s -L --fail -Z --parallel-max 16 --max-time 40 --connect-timeout 10' }, {}
+	local args, paths = { 'curl.exe -s -L --fail -Z --parallel-max 16 --max-time 40 --connect-timeout 10' }, {}
 	for i, u in ipairs(urls) do
 		if not host_allowed(u) or u:find('[%s"%%&|<>^]') then
 			return nil, "url not allowed"
 		end
-		local name = "many_" .. scratch .. "_" .. i .. ".bin"
-		paths[i] = CACHE_DIR .. "/" .. name
+		paths[i] = CACHE_DIR .. "/many_" .. scratch .. "_" .. i .. ".bin"
 		os.remove(paths[i])
-		parts[#parts + 1] = "-o " .. name .. ' "' .. u .. '"'
+		args[#args + 1] = '-o "' .. paths[i]:gsub("/", "\\") .. '" "' .. u .. '"'
 	end
-	pcall(os.execute, table.concat(parts, " ") .. " >nul 2>&1")
+	local cmd = table.concat(args, " ")
+	if not run_hidden(cmd, 60000) then
+		-- no ffi: through the shell (cmd.exe shows a console window for a moment)
+		pcall(os.execute, cmd .. " >nul 2>&1")
+	end
 	local out, any = {}, false
 	for i, p in ipairs(paths) do
 		local f = io.open(p, "rb")
