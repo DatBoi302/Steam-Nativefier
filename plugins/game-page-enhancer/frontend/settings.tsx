@@ -112,7 +112,7 @@ import { PlaytimeSettings } from './playtimeUi';
 import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
-import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
+import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
 
 /**
  * Settings panel (rebuilt 2026-10-06, refined 2026-10-07): four tabs, one
@@ -170,11 +170,7 @@ export function SettingRow({ label, description, children }: { label: string; de
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
 					{label}
-					{help.full && (
-						<span className="gpe-emu-info" title={help.full} role="img" aria-label={help.full}>
-							i
-						</span>
-					)}
+					{help.full && <InfoDot text={help.full} />}
 				</div>
 				{help.short && <div style={smallMuted}>{help.short}</div>}
 			</div>

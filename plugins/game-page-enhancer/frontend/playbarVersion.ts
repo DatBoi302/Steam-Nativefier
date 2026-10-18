@@ -23,7 +23,11 @@ const ICON =
 
 /** `text` = the version itself; `prefix` ("Build") and `note` ("latest" / "update") are optional extras the settings can switch off. */
 type Info = { text: string; prefix?: string; note?: string; tip: string; tone?: 'ok' | 'update' };
-const fmtDate = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
+/** MM/DD/YY, the way the tooltips show every date. */
+const fmtDate = (s: number) => {
+	const d = new Date(s * 1000);
+	return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${String(d.getFullYear()).slice(2)}`;
+};
 
 function build(doc: Document, info: Info): HTMLElement {
 	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
@@ -75,30 +79,26 @@ async function compute(appid: number): Promise<Info | null> {
 		if (manual) return { text: manual, tip: 'Set by you in Page Settings.' };
 		const exe = (d.strShortcutExe ?? '').replace(/^"|"$/g, '');
 		if (!exe) return null;
-		let found: { version?: string; source?: string; detail?: string } = {};
+		let found: { version?: string; source?: string; detail?: string; date?: number } = {};
 		try {
-			const r = asJson<{ ok: boolean; version?: string; source?: string; detail?: string }>(await backend.get_game_version(exe, (d.strShortcutStartDir ?? '').replace(/^"|"$/g, '')));
+			const r = asJson<{ ok: boolean; version?: string; source?: string; detail?: string; date?: number }>(await backend.get_game_version(exe, (d.strShortcutStartDir ?? '').replace(/^"|"$/g, '')));
 			if (r.ok) found = r;
 		} catch {
 			found = {};
 		}
 		const real = getOverride(appid);
 		const lat = real ? await latestBuild(real) : null;
-		const steamNote = lat?.updated ? ` Steam’s newest build of the matched game was published ${fmtDate(lat.updated)}.` : '';
-		if (!found.version) return steamNote ? { text: 'Unknown', tip: `No version found in the exe, the game folder or its name.${steamNote}` } : null;
-		const where: Record<string, string> = {
-			exe: `File version of ${exe.split(/[\\/]/).pop()}.`,
-			unity: 'The game’s own version from Unity (Application.version).',
-			file: `Read from ${found.detail ?? 'a version file'} in the game folder.`,
-			folder: 'Taken from the name of the game folder.',
-			engine: 'The version of the game engine: the exe holds no version of the game itself.',
-		};
-		return { text: found.version, note: found.source === 'engine' ? 'engine' : undefined, tip: `${where[found.source ?? 'exe'] ?? ''}${steamNote}` };
+		const steam = lat?.updated ? `Latest on Steam · published ${fmtDate(lat.updated)}` : '';
+		if (!found.version) return steam ? { text: 'Unknown', tip: `No version found in the exe, the game folder or its name.\n${steam}` } : null;
+		const label: Record<string, string> = { exe: 'File version', unity: 'Unity app version', file: found.detail ? `Version file (${found.detail})` : 'Version file', folder: 'Folder name', engine: 'Engine version (not the game’s)' };
+		const mine = `${label[found.source ?? 'exe'] ?? 'Version'}${found.date ? ` · ${fmtDate(found.date)}` : ''}`;
+		return { text: found.version, note: found.source === 'engine' ? 'engine' : undefined, tip: steam ? `${mine}\n${steam}` : mine };
 	}
 	if (!d.bInstalled && !d.nBuildID) return null;
 	const have = d.nBuildID ? String(d.nBuildID) : '';
 	const lat = await latestBuild(appid);
-	const dated = d.rtLastUpdated ? ` Installed build updated ${fmtDate(d.rtLastUpdated)}.` : '';
+	const mine = d.rtLastUpdated ? `Installed build · ${fmtDate(d.rtLastUpdated)}` : '';
+	const newest = (lat?.updated ? `Latest on Steam · published ${fmtDate(lat.updated)}` : '');
 	if (!have && !lat) return null;
 	if (lat?.buildid && have) {
 		const same = lat.buildid === have;
@@ -107,10 +107,10 @@ async function compute(appid: number): Promise<Info | null> {
 			prefix: 'Build',
 			note: same ? 'latest' : 'update',
 			tone: same ? 'ok' : 'update',
-			tip: same ? `You have Steam’s newest public build.${dated}` : `Steam’s newest public build is ${lat.buildid}${lat.updated ? ` (${fmtDate(lat.updated)})` : ''}.${dated}`,
+			tip: [mine, same ? 'Latest on Steam · this build' : `${newest || 'Latest on Steam'} (${lat.buildid})`].filter(Boolean).join('\n'),
 		};
 	}
-	return { text: have || String(lat?.buildid), prefix: 'Build', tip: dated.trim() || 'Steam build number' };
+	return { text: have || String(lat?.buildid), prefix: 'Build', tip: mine || 'Steam build number' };
 }
 
 registerStat<Info>({ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'], build, compute });

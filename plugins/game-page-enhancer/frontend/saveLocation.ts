@@ -3,7 +3,7 @@ import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
 import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
-import { decorateManageMenu } from './pageButtons';
+import { decorateArtMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
 import { getSaveMenuEnabled, inScope } from './prefs';
 
@@ -106,10 +106,10 @@ function openFolder(path: string, kind: string) {
  * the name (`<hash>ContextMenuMouseOverlay`), so a full Escape key press (with the legacy key codes the menu reads) goes to the
  * document, the body and the menu itself; checked live, that closes it and its sub-menus.
  */
-function closeSteamMenus(doc: Document) {
+export function closeSteamMenus(doc: Document) {
 	const View = (doc.defaultView as any).KeyboardEvent as typeof KeyboardEvent;
 	const init = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true } as KeyboardEventInit;
-	for (const target of [doc, doc.body, doc.querySelector('.LibraryContextMenu')]) target?.dispatchEvent(new View('keydown', init));
+	for (const target of [doc, doc.body, doc.querySelector('.LibraryContextMenu'), doc.querySelector('.contextMenuContents')]) target?.dispatchEvent(new View('keydown', init));
 }
 
 async function choose(e: MouseEvent, appid: number, doc: Document) {
@@ -159,16 +159,19 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	});
 }
 
-let target: { appid: number; at: number; fromGear: boolean } | undefined;
+let target: { appid: number; at: number; fromGear: boolean; x?: number; y?: number } | undefined;
 let menuObserver: MutationObserver | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scan(doc: Document) {
 	const menus = Array.from(doc.querySelectorAll('.LibraryContextMenu'));
-	if (!menus.length) return;
+	// Steam's right-click menu on the page header (logo / hero) is a plain context menu, not a LibraryContextMenu
+	const art = Array.from(doc.querySelectorAll('.contextMenuContents')).filter((m) => /clear custom (background|logo)|adjust logo position/i.test(m.textContent ?? ''));
+	if (!menus.length && !art.length) return;
 	const fresh = target && Date.now() - target.at < 30_000 ? target : undefined;
 	const appid = fresh ? fresh.appid : getCurrentAppid();
 	if (appid === null || appid === undefined) return;
+	art.forEach((m) => decorateArtMenu(m, doc, { x: fresh?.x, y: fresh?.y }, () => closeSteamMenus(doc)));
 	menus.forEach((m) => {
 		if (saveMenuOn(appid)) decorate(m, appid, doc);
 		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
@@ -212,7 +215,7 @@ function install(doc: Document) {
 		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
-			target = { appid: id, at: Date.now(), fromGear };
+			target = { appid: id, at: Date.now(), fromGear, x: e.clientX, y: e.clientY };
 			if (saveMenuOn(id)) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}
 		watchMenus(doc);

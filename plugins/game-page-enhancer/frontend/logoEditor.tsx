@@ -8,7 +8,7 @@ import { Btn } from './ui';
  * The per-game logo editor: opens right on the game page's header. A dashed box marks the logo's visible art (the transparent margin that
  * most logo pictures carry is ignored, so "bottom left" really puts the ink in the corner); drag it anywhere, drag a side to stretch that
  * side only, drag a corner to scale it proportionally. Nine dots (corners, edge middles, centre) sit just inside the header: the box snaps to
- * them while dragging (hold Shift, Ctrl or Alt to move freely) and a click on a dot sends the logo there. Arrow keys nudge (Shift: ten
+ * them while dragging (hold Ctrl to move freely) and a click on a dot sends the logo there. Arrow keys nudge (Shift: ten
  * times as far), Enter keeps, Esc cancels. The page shows the result live (`logoPosition.ts`); Reset goes back to Steam's own position.
  */
 
@@ -220,7 +220,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 			if (mode === 'move') {
 				b.l = clamp(s0.l + dx, 0, 100 - s0.w);
 				b.t = clamp(s0.t + dy, 0, 100 - s0.h);
-				if (!(ev.shiftKey || ev.ctrlKey || ev.altKey)) {
+				if (!ev.ctrlKey) {
 					// snap each axis to the nearest dot line within a few pixels (both axes at a dot = a snapped corner / middle)
 					const tx = (SNAP_PX / r.w) * 100;
 					const ty = (SNAP_PX / r.h) * 100;
@@ -355,7 +355,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 				const tg = targetOf(i);
 				return <button key={i} type="button" className={`gpe-logoed-dot ${dot === i ? 'on' : ''}`} style={{ left: px(tg.x, rect.w), top: px(tg.y, rect.h) }} title={`Snap to ${NAMES[i]}`} aria-label={`Snap to ${NAMES[i]}`} onClick={() => snapTo(i)} />;
 			})}
-			<div className={`gpe-logoed-box ${dragging ? 'drag' : ''} ${anim ? 'anim' : ''}`} style={{ left: px(box.l, rect.w), top: px(box.t, rect.h), width: px(box.w, rect.w), height: px(box.h, rect.h) }} onPointerDown={begin('move')} title="Drag to move. Hold Shift, Ctrl or Alt to move without snapping.">
+			<div className={`gpe-logoed-box ${dragging ? 'drag' : ''} ${anim ? 'anim' : ''}`} style={{ left: px(box.l, rect.w), top: px(box.t, rect.h), width: px(box.w, rect.w), height: px(box.h, rect.h) }} onPointerDown={begin('move')} title="Drag to move. Hold Ctrl to move without snapping.">
 				{handles.map((x) => (
 					<span key={x.h} className={`gpe-logoed-h ${x.h.length === 2 ? 'corner' : 'side ' + (x.h === 'n' || x.h === 's' ? 'horiz' : 'vert')}`} style={x.style} onPointerDown={begin(x.h)} />
 				))}
@@ -378,7 +378,9 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 					Done
 				</Btn>
 			</div>
-			<div className="gpe-logoed-hint">Drag the logo · sides stretch, corners scale · click a dot to snap · Shift moves freely · arrow keys nudge</div>
+			<div className="gpe-logoed-hint">Drag the logo · sides stretch, corners scale · click a dot to snap · Ctrl: no snapping · arrows nudge, Shift + arrows go 10× further</div>
 		</div>
 	);
 }
+
+(globalThis as any).__gpeLogo = { open: (appid: number) => openLogoEditor(appid), close: (keep = false) => closeLogoEditor(keep) };

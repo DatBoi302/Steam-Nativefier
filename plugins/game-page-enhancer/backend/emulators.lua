@@ -100,7 +100,7 @@ end
 
 local function allowed(path)
 	local p = norm(path)
-	if p:find("..", 1, true) or p == "" then
+	if p:find("..", 1, true) or p == "" or not (p:match("^%a:/") or p:match("^//")) then
 		return false
 	end
 	return ALLOWED[basename(p):lower()] == true
@@ -109,7 +109,7 @@ end
 --- The two steam_api DLLs of a gbe install: replaced by M.replace_dll, put back by Undo (the only DLLs this module touches).
 local function dll_name(path)
 	local p = norm(path)
-	if p:find("..", 1, true) then
+	if p:find("..", 1, true) or not (p:match("^%a:/") or p:match("^//")) then
 		return false
 	end
 	local n = basename(p):lower()

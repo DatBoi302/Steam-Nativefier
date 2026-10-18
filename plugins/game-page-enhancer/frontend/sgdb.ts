@@ -124,7 +124,8 @@ export async function loadPictures(slot: ArtSlot, target: SgdbTarget, f: SgdbFil
 	if (styles.length && styles.length < spec.styles.length) q.push('styles=' + styles.join(','));
 	const dims = f.dims[slot] ?? spec.dims;
 	if (spec.dims.length) q.push('dimensions=' + (dims.length ? dims : spec.dims).join(','));
-	q.push('types=static', 'mimes=image/png,image/jpeg', `nsfw=${f.nsfw ? 'any' : 'false'}`, `humor=${f.humor ? 'any' : 'false'}`, `epilepsy=${f.epilepsy ? 'any' : 'false'}`);
+	// logos and icons are png only on SteamGridDB: asking for jpeg there is a 400
+	q.push('types=static', `mimes=${spec.kind === 'logos' || spec.kind === 'icons' ? 'image/png' : 'image/png,image/jpeg'}`, `nsfw=${f.nsfw ? 'any' : 'false'}`, `humor=${f.humor ? 'any' : 'false'}`, `epilepsy=${f.epilepsy ? 'any' : 'false'}`);
 	if (page > 0) q.push('page=' + page);
 	return api<SgdbItem[]>(`${spec.kind}/${target.by}/${target.id}?${q.join('&')}`);
 }

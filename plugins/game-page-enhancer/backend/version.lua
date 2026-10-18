@@ -13,6 +13,18 @@
 
 local M = {}
 
+local ok_fs, fs = pcall(require, "fs")
+
+--- Last write time of a file (unix seconds) or nil. Used as the date of the build the version came from.
+local function mtime(path)
+	if not ok_fs then
+		return nil
+	end
+	local ok, t = pcall(fs.last_write_time, path)
+	t = ok and tonumber(t) or nil
+	return t and t > 0 and t or nil
+end
+
 local function le(s, i, n)
 	local v = 0
 	for k = n - 1, 0, -1 do
@@ -162,7 +174,8 @@ local function unity_version(exe)
 	if not dir or not stem then
 		return nil
 	end
-	local data = read_head(dir .. "/" .. stem .. "_Data/globalgamemanagers", 12000)
+	local gm = dir .. "/" .. stem .. "_Data/globalgamemanagers"
+	local data = read_head(gm, 12000)
 	if not data then
 		return nil
 	end
@@ -183,7 +196,7 @@ local function unity_version(exe)
 			last_end = e
 		end
 	end
-	return best
+	return best, gm
 end
 
 -- ---- 3. files and folder names -------------------------------------------------------------------------------------------------
@@ -214,7 +227,7 @@ local function folder_version(folder)
 	return nil
 end
 
---- { version, source = "exe" | "unity" | "file" | "folder" | "engine", detail? } or nil.
+--- { version, source = "exe" | "unity" | "file" | "folder" | "engine", detail?, date? (unix seconds: when the file the version came from was last written) } or nil.
 function M.detect(exe, folder)
 	exe = norm(exe)
 	folder = norm(folder ~= "" and folder or (exe:match("^(.*)/[^/]+$") or "")):gsub("/+$", "")
@@ -223,23 +236,23 @@ function M.detect(exe, folder)
 	if info and not engine then
 		local v = plain_version(info.product_version) or info.fixed
 		if v then
-			return { version = v, source = "exe" }
+			return { version = v, source = "exe", date = mtime(exe) }
 		end
 	end
-	local u = unity_version(exe)
+	local u, gm = unity_version(exe)
 	if u then
-		return { version = u, source = "unity" }
+		return { version = u, source = "unity", date = mtime(gm) }
 	end
 	local f, fname = version_file(folder)
 	if f then
-		return { version = f, source = "file", detail = fname }
+		return { version = f, source = "file", detail = fname, date = mtime(folder .. "/" .. fname) }
 	end
 	local fv = folder_version(folder)
 	if fv then
-		return { version = fv, source = "folder" }
+		return { version = fv, source = "folder", date = mtime(exe) }
 	end
 	if info and engine and info.fixed then
-		return { version = info.fixed, source = "engine" }
+		return { version = info.fixed, source = "engine", date = mtime(exe) }
 	end
 	return nil
 end

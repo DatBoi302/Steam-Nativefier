@@ -7,6 +7,8 @@ import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { isShortcutApp } from './matchStore';
 import { getTidyButtons, inScope } from './prefs';
+import { openSgdbBrowser } from './sgdbBrowser';
+import { getDisplayName, getOverride } from './matchStore';
 
 /**
  * The button row on a game page (right of the play bar): our fold-all and About buttons, the heart, Steam's Manage gear and
@@ -124,7 +126,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (appid && doc.querySelector('.BoxSizerValidRegion')) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
-		logo.textContent = 'Move and Resize Logo…';
+		logo.textContent = 'Adjust Logo…';
 		logo.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(() => openLogoEditor(appid), 60);
@@ -156,4 +158,45 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(item);
 		anchor = item;
 	}
+}
+
+/**
+ * Steam's right-click menu on the page header (the logo and the hero share it): "Clear Custom Background / Clear Custom Logo / Adjust
+ * Logo Position". Adds "Adjust Logo…" (our editor; Steam's own item only has five anchor positions, so it is tucked away while ours
+ * can run) and "Browse SteamGridDB…", opened on the Logo tab when the click was on the logo, else on Hero.
+ */
+export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; y?: number }, closeMenu: () => void) {
+	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
+	const list = Array.from(menu.querySelectorAll('.contextMenuItem')) as HTMLElement[];
+	// a click on the logo also offers Steam's "Adjust Logo Position"; one on the hero only the two "Clear Custom ..." items
+	const native = list.find((i) => /adjust logo position/i.test(i.textContent ?? ''));
+	const base = native ?? list[list.length - 1];
+	const appid = getCurrentAppid();
+	if (!base || !appid || !list.some((i) => /clear custom/i.test(i.textContent ?? ''))) return;
+	const shortcut = isShortcutApp(appid);
+	const real = shortcut ? getOverride(appid) : appid;
+	const logoImg = doc.querySelector('.BoxSizerValidRegion img.TitleLogo, .BoxSizerValidRegion .BoxSizer img') as HTMLElement | null;
+	let anchor: HTMLElement = base;
+	const add = (key: string, label: string, run: () => void) => {
+		const item = base.cloneNode(false) as HTMLElement;
+		item.setAttribute(ITEM_ATTR, key);
+		item.textContent = label;
+		item.addEventListener('click', () => {
+			(globalThis as any).__gpeMenuClick = key;
+			closeMenu();
+			setTimeout(run, 60);
+		});
+		anchor.after(item);
+		anchor = item;
+	};
+	if (logoImg) {
+		add('art-logo', 'Adjust Logo…', () => void openLogoEditor(appid));
+	}
+	if (real) {
+		const r = logoImg?.getBoundingClientRect();
+		const onLogo = !!r && at.x !== undefined && at.y !== undefined && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
+		add('art-sgdb', 'Browse SteamGridDB…', () => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
+	}
+	// hidden last: the clones above would inherit the inline style
+	if (logoImg && native) native.style.display = 'none';
 }

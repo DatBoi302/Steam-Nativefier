@@ -33,3 +33,6 @@
 2026-10-18: play bar speed = ask at onNavigate + per-game cache (gpe-pb-cache-v1) + per-frame ensure for 150 frames; ignore 'at' timestamps when comparing so a refresh does not rebuild a box.
 2026-10-18: package the skill with `cd ~/.agents/skills/skill-creator && PYTHONIOENCODING=utf-8 python -m scripts.package_skill <skill dir> ~/.agents/.skill` (plain run fails on imports / the emoji).
 2026-10-18: Non-Steam Playtimes hides .GameStat.LastPlayed:not([data-nsp]): our Version box uses ClickablePlayBarItem instead of LastPlayed.
+2026-10-19: Steam's right-click menu on the game header (logo + hero) is a plain `.contextMenuContents` (not `.LibraryContextMenu`); closeSteamMenus must send Escape to it too; `cloneNode(false)` copies the inline style, so hide the original item LAST.
+2026-10-19: SteamGridDB logos / icons endpoints take png only: `mimes=image/jpeg` there is the `Error(400)`.
+2026-10-19: Lua `fs.last_write_time` is unix seconds: file mtime is a usable 'build date' (Unity globalgamemanagers).

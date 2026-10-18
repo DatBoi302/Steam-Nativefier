@@ -1131,13 +1131,13 @@ end
 ---@ffi
 ---@param exe string path of the shortcut's exe
 ---@param folder string the shortcut's start folder ("" = the exe's folder)
----@return string json { ok: boolean, version?: string, source?: string, detail?: string }
+---@return string json { ok: boolean, version?: string, source?: string, detail?: string, date?: number }
 function get_game_version(exe, folder)
 	local ok, r = pcall(gameversion.detect, tostring(exe), tostring(folder or ""))
 	if not ok or not r then
 		return json.encode({ ok = false })
 	end
-	return json.encode({ ok = true, version = r.version, source = r.source, detail = r.detail })
+	return json.encode({ ok = true, version = r.version, source = r.source, detail = r.detail, date = r.date })
 end
 
 -- --------------------------------------------------------------------------

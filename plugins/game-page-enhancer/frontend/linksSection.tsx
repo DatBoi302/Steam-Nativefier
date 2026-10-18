@@ -143,9 +143,9 @@ function LogoRow({ appid }: { appid: number }) {
 							if (ok) setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
 						});
 					}}
-					title="Drag the logo on the page header: nine snap points, side handles to stretch"
+					title="Drag and resize the logo on the page header"
 				>
-					Move and Resize the Logo
+					Adjust Logo
 				</Btn>
 				<Btn
 					disabled={!custom}
@@ -153,11 +153,10 @@ function LogoRow({ appid }: { appid: number }) {
 						setLogoBox(appid, null);
 						setCustom(false);
 					}}
-					title="Back to Steam's own logo position"
+					title={custom ? 'Back to Steam’s own logo position' : 'The logo is in Steam’s own position'}
 				>
-					Reset
+					Reset Logo
 				</Btn>
-				<span style={{ fontSize: 12, opacity: 0.6 }}>{custom ? 'Custom position' : 'Steam’s own position'}</span>
 			</div>
 			{msg && <Muted style={{ marginTop: 4 }}>{msg}</Muted>}
 		</div>
