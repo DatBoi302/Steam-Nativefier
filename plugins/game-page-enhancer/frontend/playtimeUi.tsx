@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { recomputeStat } from './playbarHost';
+import { getManualVersion, setManualVersion } from './prefs';
 import { formatDuration, getPlaytimeTracking, importOtherPlaytimes, lastImport, minutesOf, parseDuration, setPlaytimeMinutes, setPlaytimeTracking, type ImportResult } from './playtime';
 import { Btn, Muted, Switch, TextInput } from './ui';
 
@@ -81,6 +83,26 @@ export function PlaytimeSettings() {
 					<div style={{ marginTop: 4 }}>{res.unmatched.join(' · ')}</div>
 				</details>
 			)}
+		</div>
+	);
+}
+
+/** Page Settings -> "Game Version" (non-Steam games): a version typed here beats every detection; empty = detect again. */
+export function VersionRow({ appid }: { appid: number }) {
+	const [text, setText] = useState(getManualVersion(appid));
+	const [msg, setMsg] = useState('');
+	const save = (v: string) => {
+		setManualVersion(appid, v);
+		recomputeStat('version');
+		setMsg(v.trim() ? 'Saved.' : 'Back to automatic detection.');
+	};
+	return (
+		<div>
+			<div className="gpe-row" style={{ margin: 0 }}>
+				<TextInput value={text} onChange={(e) => (setText(e.target.value), setMsg(''))} onClear={() => (setText(''), save(''))} onKeyDown={(e) => e.key === 'Enter' && save(text)} placeholder="Set it yourself, e.g. 1.4.2 (empty: detect)" />
+				<Btn onClick={() => save(text)}>Save</Btn>
+			</div>
+			{msg && <Muted style={{ marginTop: 4 }}>{msg}</Muted>}
 		</div>
 	);
 }

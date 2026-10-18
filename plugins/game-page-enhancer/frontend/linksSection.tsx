@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
-import { PlaytimeRow } from './playtimeUi';
+import { PlaytimeRow, VersionRow } from './playtimeUi';
 import { AchievementLocator } from './achievementLocator';
 import { ArtworkEditor } from './artworkPanel';
 import { getLibraryDocument, getSectionClasses } from './dom';
@@ -138,9 +138,10 @@ function LogoRow({ appid }: { appid: number }) {
 			<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
 				<Btn
 					onClick={() => {
-						if (!openLogoEditor(appid)) return setMsg('This page has no logo to move.');
-						setMsg('');
-						setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
+						void openLogoEditor(appid).then((ok) => {
+							setMsg(ok ? '' : 'This page has no logo to move.');
+							if (ok) setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
+						});
 					}}
 					title="Drag the logo on the page header: nine snap points, side handles to stretch"
 				>
@@ -207,6 +208,9 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				<>
 					<SubTitle>Play Time</SubTitle>
 					<PlaytimeRow appid={appid} />
+					<div className="gpe-divider" style={{ margin: '14px 0' }} />
+					<SubTitle>Game Version</SubTitle>
+					<VersionRow appid={appid} />
 					<div className="gpe-divider" style={{ margin: '14px 0' }} />
 				</>
 			)}

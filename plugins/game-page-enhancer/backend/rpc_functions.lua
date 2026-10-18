@@ -31,6 +31,7 @@ local emulators = require("emulators")
 local disksize = require("disksize")
 local sgdb = require("sgdb")
 local playtime = require("playtime")
+local gameversion = require("version")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1124,6 +1125,19 @@ function pt_import(appid, name)
 		return json.encode({ ok = false })
 	end
 	return json.encode({ ok = true, minutes = minutes })
+end
+
+--- The version of a non-Steam game (exe version info unless it is the engine's, Unity's Application.version, a version file, the folder name).
+---@ffi
+---@param exe string path of the shortcut's exe
+---@param folder string the shortcut's start folder ("" = the exe's folder)
+---@return string json { ok: boolean, version?: string, source?: string, detail?: string }
+function get_game_version(exe, folder)
+	local ok, r = pcall(gameversion.detect, tostring(exe), tostring(folder or ""))
+	if not ok or not r then
+		return json.encode({ ok = false })
+	end
+	return json.encode({ ok = true, version = r.version, source = r.source, detail = r.detail })
 end
 
 -- --------------------------------------------------------------------------

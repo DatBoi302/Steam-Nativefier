@@ -32,7 +32,13 @@ import {
 	getNativeAchSound,
 	getArtAutoUpdate,
 	getSizeFeed,
+	getVersionLong,
+	getVersionNote,
 	getVersionOnline,
+	getVersionPrefix,
+	setVersionLong,
+	setVersionNote,
+	setVersionPrefix,
 	setVersionOnline,
 	getTierSound,
 	setTierSound,
@@ -64,7 +70,10 @@ import {
 	setAchievementsEnabled,
 	getHeaderBoost,
 	getHeaderBoostEnabled,
+	getLogoDefault,
 	getLogoScale,
+	LOGO_FACTORS,
+	setLogoDefault,
 	setLogoScale,
 	getStoreMetaEnabled,
 	setStoreMetaEnabled,
@@ -100,6 +109,7 @@ import { LibraryHealth } from './libraryHealth';
 import { PlaybarCard } from './playbarSettings';
 import { ApiKeysCard } from './apiKeys';
 import { PlaytimeSettings } from './playtimeUi';
+import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
@@ -942,7 +952,28 @@ function SizeFeedRow() {
 	);
 }
 
+function LogoDefaultRow({ scope, label }: { scope: 'steam' | 'nonsteam'; label: string }) {
+	const [v, setV] = useState(getLogoDefault(scope));
+	return (
+		<SettingRow label={label} description="Off keeps the logo as Steam draws it. 1.25× to 2× makes custom logos that much bigger.">
+			<Segmented
+				label={label}
+				options={LOGO_FACTORS.map((f) => ({ data: f, label: f === 0 ? 'Off' : `${f}×` }))}
+				value={v}
+				onChange={(x) => {
+					setLogoDefault(scope, Number(x));
+					setV(Number(x));
+					updatePageFlags();
+				}}
+			/>
+		</SettingRow>
+	);
+}
+
 function VersionRows() {
+	const [prefix, setPrefix] = useState(getVersionPrefix());
+	const [note, setNote] = useState(getVersionNote());
+	const [long, setLong] = useState(getVersionLong());
 	const [online, setOnline] = useState(getVersionOnline());
 	return (
 		<>
@@ -954,6 +985,43 @@ function VersionRows() {
 						setVersionOnline(v);
 						setOnline(v);
 						refreshCurrentPage();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Show “Build” Before the Number" description="Steam games: “Build 4710954” or just “4710954”.">
+				<Switch
+					label="Show Build before the number"
+					checked={prefix}
+					onChange={(v) => {
+						setVersionPrefix(v);
+						setPrefix(v);
+						recomputeStat('version');
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Show the “latest” / “update” Note" description="The short note after a Steam game’s build number. Off: the number only (it still turns green or amber).">
+				<Switch
+					label="Show the latest or update note"
+					checked={note}
+					onChange={(v) => {
+						setVersionNote(v);
+						setNote(v);
+						recomputeStat('version');
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Long Version Text" description="Wrap: a long value goes onto a second line. Shorten: it is cut with … (the full text stays in the tooltip).">
+				<Segmented
+					label="Long version text"
+					options={[
+						{ data: 'wrap', label: 'Wrap' },
+						{ data: 'cut', label: 'Shorten' },
+					]}
+					value={long}
+					onChange={(v) => {
+						setVersionLong(v === 'cut' ? 'cut' : 'wrap');
+						setLong(v === 'cut' ? 'cut' : 'wrap');
+						recomputeStat('version');
 					}}
 				/>
 			</SettingRow>
@@ -1040,6 +1108,9 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
+			<SectionTitle hint="A default size for custom logos (from SteamGridDB or your own file) on game pages that have no logo position of their own. The logo grows from its corner.">Page Logos</SectionTitle>
+			<LogoDefaultRow scope="steam" label="Steam Games: Custom Logo Size" />
+			<LogoDefaultRow scope="nonsteam" label="Non-Steam Games: Custom Logo Size" />
 			<SettingRow label="Tidy Page Buttons" description="Puts the button row on a game page in a fixed order (fold all, About, favourite, Manage) and moves the SteamGridDB (SG) and Collections+ (C+) buttons into the Manage menu, as entries that open the same thing. Off: the row stays as Steam and the other plugins make it.">
 				<ScopeSelect feature="tidy" disabled={!tidy} onChange={applyTidyButtons} />
 				<Switch

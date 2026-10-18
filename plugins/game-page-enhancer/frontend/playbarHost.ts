@@ -245,6 +245,18 @@ function watch(doc: Document) {
 	timers = [400, 1200, 3000, 6000].map((ms) => setTimeout(() => ensure(doc), ms));
 }
 
+/** A stat's data changed under it (a setting, a value typed by the user): ask for it again and rebuild its box. */
+export function recomputeStat(id: string) {
+	const appid = getCurrentAppid();
+	if (!appid) return;
+	const doc = getLibraryDocument();
+	const p = pageFor(appid);
+	p.asked.delete(id);
+	doc.querySelectorAll(`[${MARK}="${id}"]`).forEach((n) => n.remove());
+	ask(appid);
+	ensure(doc);
+}
+
 /** After the order / hidden settings changed: re-applies them to the open page (asks for stats that just became visible). */
 export function applyPlaybarLayout() {
 	const appid = getCurrentAppid();

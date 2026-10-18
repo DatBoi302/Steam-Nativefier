@@ -106,7 +106,8 @@ const ITEM_ATTR = 'data-gpe-tucked';
 export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
 	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
-	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items[items.length - 1];
+	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
+	// only the Manage sub-menu has those: the top-level menu and the Add to / Remove from sub-menus are left alone
 	if (!anchor) return;
 	if (doc.querySelector('[data-gpe-burger]')) {
 		const own = anchor.cloneNode(false) as HTMLElement;

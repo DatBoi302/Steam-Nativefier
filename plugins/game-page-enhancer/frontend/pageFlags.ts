@@ -1,9 +1,9 @@
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
-import { applyLogoBox } from './logoPosition';
+import { applyLogoBox, getLogoBox } from './logoPosition';
 import { getCurrentAppid, onNavigate } from './pageWatcher';
-import { getDimMissing, getHeaderBoost, getHeaderBoostEnabled, getHideNativeNotice, getLogoScale } from './prefs';
+import { getDimMissing, getHeaderBoost, getHeaderBoostEnabled, getHideNativeNotice, getLogoDefault, getLogoScale } from './prefs';
 
 /**
  * Page-level switches as attributes on `<html>` of the library window:
@@ -37,10 +37,17 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	flag(root, 'data-gpe-logo-scale', getLogoScale());
 	flag(root, 'data-gpe-missing-page', shortcut && getDimMissing() && getMissingShortcuts().has(appid as number));
 	applyLogoBox(appid);
+	// the default size of custom logos: only on a page that has no logo position of its own (that one already is the size the user wants)
+	const k = appid ? getLogoDefault(shortcut ? 'nonsteam' : 'steam') : 0;
+	if (k > 0 && !(appid && getLogoBox(appid))) {
+		root.style.setProperty('--gpe-logo-k', String(k));
+		root.setAttribute('data-gpe-logo-k', '1');
+	} else root.removeAttribute('data-gpe-logo-k');
 	root.style.setProperty('--gpe-hdr-k', String(Math.max(-1, Math.min(1, getHeaderBoost() / 100))));
 }
 
 export function startPageFlags() {
+	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
 	onNavigate((appid) => updatePageFlags(appid));
 	onInstallStatus(() => updatePageFlags());
 }

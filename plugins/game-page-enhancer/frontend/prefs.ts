@@ -174,6 +174,14 @@ const KEY_LOGO_SCALE = 'gpe-logo-scale';
 export const getLogoScale = () => read(KEY_LOGO_SCALE) === 'true';
 export const setLogoScale = (on: boolean) => write(KEY_LOGO_SCALE, String(on));
 
+/** A default size for custom logos (the ones from SteamGridDB or your own file) on pages without their own logo position: 0 = off, else the factor. Steam games and non-Steam games separately. */
+export const LOGO_FACTORS = [0, 1.25, 1.5, 1.75, 2] as const;
+export const getLogoDefault = (scope: 'steam' | 'nonsteam'): number => {
+	const v = Number(read(`gpe-logo-default-${scope}`));
+	return (LOGO_FACTORS as readonly number[]).includes(v) ? v : 0;
+};
+export const setLogoDefault = (scope: 'steam' | 'nonsteam', v: number) => write(`gpe-logo-default-${scope}`, String(v));
+
 const KEY_HEADER_ON = 'gpe-header-boost-on';
 const KEY_HEADER_K = 'gpe-header-boost';
 
@@ -443,6 +451,26 @@ export const setVersionStat = (v: boolean) => {
 /** Ask api.steamcmd.net for the newest public build of a Steam game (only the AppID is sent). On by default. */
 export const getVersionOnline = (): boolean => read(KEY_VER_ONLINE) !== 'false';
 export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v));
+
+// ---- the Version stat's looks ----------------------------------------------------------------------------------------------
+/** "Build 4710954" (on) or just "4710954". */
+export const getVersionPrefix = (): boolean => read('gpe-ver-prefix') !== 'false';
+export const setVersionPrefix = (v: boolean) => write('gpe-ver-prefix', String(v));
+/** The "latest" / "update" note after a Steam game's build number (on by default; its colour stays either way). */
+export const getVersionNote = (): boolean => read('gpe-ver-note') !== 'false';
+export const setVersionNote = (v: boolean) => write('gpe-ver-note', String(v));
+/** A long value wraps onto a second line (default) or is cut with an ellipsis (the full text stays in the tooltip). */
+export const getVersionLong = (): 'wrap' | 'cut' => (read('gpe-ver-long') === 'cut' ? 'cut' : 'wrap');
+export const setVersionLong = (v: 'wrap' | 'cut') => write('gpe-ver-long', v);
+
+/** A version the user typed for one non-Steam game (beats every detection). */
+export const getManualVersion = (appid: number): string => readJson<Record<string, string>>('gpe-ver-manual', {})[String(appid)] ?? '';
+export function setManualVersion(appid: number, text: string) {
+	const m = readJson<Record<string, string>>('gpe-ver-manual', {});
+	if (text.trim()) m[String(appid)] = text.trim().slice(0, 40);
+	else delete m[String(appid)];
+	write('gpe-ver-manual', JSON.stringify(m));
+}
 
 const KEY_SIZE_FEED = 'gpe-size-feed';
 

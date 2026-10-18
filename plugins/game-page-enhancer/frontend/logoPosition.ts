@@ -9,7 +9,9 @@ import { getLibraryDocument } from './dom';
  * saved position is never touched. The logo is centred inside its box (object-position 50% 50%), so the box IS the logo's area.
  */
 
-export type LogoBox = { l: number; t: number; w: number; h: number };
+export type Rect = { l: number; t: number; w: number; h: number };
+/** `l t w h`: where Steam's logo box goes (percent of the header); `v`: the visible art inside it, which is what the editor shows and moves. */
+export type LogoBox = Rect & { v?: Rect };
 
 const KEY = 'gpe-logo-pos-v1';
 
@@ -22,10 +24,8 @@ function all(): Record<string, LogoBox> {
 	}
 }
 
-const valid = (b: unknown): b is LogoBox => {
-	const x = b as LogoBox;
-	return !!x && [x.l, x.t, x.w, x.h].every((n) => typeof n === 'number' && isFinite(n)) && x.w > 2 && x.h > 2 && x.w <= 100 && x.h <= 100;
-};
+const rectOk = (x: Rect) => !!x && [x.l, x.t, x.w, x.h].every((n) => typeof n === 'number' && isFinite(n)) && x.w > 1 && x.h > 1 && x.w <= 400 && x.h <= 400;
+const valid = (b: unknown): b is LogoBox => rectOk(b as Rect) && (!(b as LogoBox).v || rectOk((b as LogoBox).v as Rect));
 
 export function getLogoBox(appid: number): LogoBox | null {
 	const b = all()[String(appid)];
@@ -36,6 +36,7 @@ export function setLogoBox(appid: number, box: LogoBox | null) {
 	const m = all();
 	if (box) m[String(appid)] = box;
 	else delete m[String(appid)];
+	setTimeout(() => window.dispatchEvent(new Event('gpe-logo-changed')), 0); // the default size may apply (again)
 	try {
 		localStorage.setItem(KEY, JSON.stringify(m));
 	} catch (e) {
@@ -53,6 +54,7 @@ export function showLogoBox(box: LogoBox | null) {
 		root.removeAttribute('data-gpe-logo-pos');
 		return;
 	}
+	root.removeAttribute('data-gpe-logo-k');
 	const f = (n: number) => `${Math.round(n * 1000) / 1000}%`;
 	root.style.setProperty('--gpe-logo-l', f(box.l));
 	root.style.setProperty('--gpe-logo-t', f(box.t));

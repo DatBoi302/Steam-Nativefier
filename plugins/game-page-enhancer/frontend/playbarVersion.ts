@@ -1,7 +1,7 @@
 import { findClassModule } from 'millennium';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
-import { getVersionOnline } from './prefs';
+import { getManualVersion, getVersionLong, getVersionNote, getVersionOnline, getVersionPrefix } from './prefs';
 import { registerStat } from './playbarHost';
 
 /**
@@ -21,7 +21,8 @@ const pair = (bag: Bag | undefined, name: string) => (bag?.[name] ? `${bag[name]
 const ICON =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>';
 
-type Info = { text: string; tip: string; tone?: 'ok' | 'update' };
+/** `text` = the version itself; `prefix` ("Build") and `note` ("latest" / "update") are optional extras the settings can switch off. */
+type Info = { text: string; prefix?: string; note?: string; tip: string; tone?: 'ok' | 'update' };
 const fmtDate = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
 
 function build(doc: Document, info: Info): HTMLElement {
@@ -29,14 +30,17 @@ function build(doc: Document, info: Info): HTMLElement {
 	const el = doc.createElement('div');
 	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'ClickablePlayBarItem')}`; // not `LastPlayed`: Non-Steam Playtimes hides unmarked boxes that carry it
 	el.title = info.tip;
+	const shown = `${info.prefix && getVersionPrefix() ? info.prefix + ' ' : ''}${info.text}${info.note && getVersionNote() ? ' · ' + info.note : ''}`;
+	// a long value used to push the boxes after it to the right: it wraps (or is cut) inside a box of its own width
+	const long = getVersionLong() === 'cut' ? 'max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' : 'max-width:170px;white-space:normal;line-height:1.2;overflow-wrap:anywhere;';
 	el.innerHTML =
 		`<div class="${pair(stat, 'GameStatIcon')}">${ICON}</div>` +
 		`<div class="${pair(stat, 'GameStatRight')}"><div class="${pair(stat, 'PlayBarLabel')}">Version</div>` +
-		`<div class="${pair(stat, 'PlayBarDetailLabel')}" style="${info.tone === 'update' ? 'color:#f0b45a' : info.tone === 'ok' ? 'color:#8fd48f' : ''}">${info.text.replace(/</g, '&lt;')}</div></div>`;
+		`<div class="${pair(stat, 'PlayBarDetailLabel')}" style="${long}${info.tone === 'update' ? 'color:#f0b45a' : info.tone === 'ok' ? 'color:#8fd48f' : ''}">${shown.replace(/</g, '&lt;')}</div></div>`;
 	return el;
 }
 
-type Details = { nBuildID?: number; rtLastUpdated?: number; strShortcutExe?: string; bInstalled?: boolean };
+type Details = { nBuildID?: number; rtLastUpdated?: number; strShortcutExe?: string; strShortcutStartDir?: string; bInstalled?: boolean };
 function appDetails(appid: number): Promise<Details | null> {
 	return new Promise((resolve) => {
 		const sc = (globalThis as any).SteamClient;
@@ -67,20 +71,29 @@ async function compute(appid: number): Promise<Info | null> {
 	const d = await appDetails(appid);
 	if (!d) return null;
 	if (isShortcutApp(appid)) {
+		const manual = getManualVersion(appid);
+		if (manual) return { text: manual, tip: 'Set by you in Page Settings.' };
 		const exe = (d.strShortcutExe ?? '').replace(/^"|"$/g, '');
 		if (!exe) return null;
-		let v: string | undefined;
+		let found: { version?: string; source?: string; detail?: string } = {};
 		try {
-			const r = asJson<{ ok: boolean; version?: string }>(await backend.get_exe_version(exe));
-			v = r.ok ? r.version : undefined;
+			const r = asJson<{ ok: boolean; version?: string; source?: string; detail?: string }>(await backend.get_game_version(exe, (d.strShortcutStartDir ?? '').replace(/^"|"$/g, '')));
+			if (r.ok) found = r;
 		} catch {
-			v = undefined;
+			found = {};
 		}
 		const real = getOverride(appid);
 		const lat = real ? await latestBuild(real) : null;
 		const steamNote = lat?.updated ? ` Steam’s newest build of the matched game was published ${fmtDate(lat.updated)}.` : '';
-		if (!v) return steamNote ? { text: 'Unknown', tip: `The exe carries no version.${steamNote}` } : null;
-		return { text: v, tip: `File version of ${exe.split(/[\\/]/).pop()}.${steamNote}` };
+		if (!found.version) return steamNote ? { text: 'Unknown', tip: `No version found in the exe, the game folder or its name.${steamNote}` } : null;
+		const where: Record<string, string> = {
+			exe: `File version of ${exe.split(/[\\/]/).pop()}.`,
+			unity: 'The game’s own version from Unity (Application.version).',
+			file: `Read from ${found.detail ?? 'a version file'} in the game folder.`,
+			folder: 'Taken from the name of the game folder.',
+			engine: 'The version of the game engine: the exe holds no version of the game itself.',
+		};
+		return { text: found.version, note: found.source === 'engine' ? 'engine' : undefined, tip: `${where[found.source ?? 'exe'] ?? ''}${steamNote}` };
 	}
 	if (!d.bInstalled && !d.nBuildID) return null;
 	const have = d.nBuildID ? String(d.nBuildID) : '';
@@ -90,12 +103,14 @@ async function compute(appid: number): Promise<Info | null> {
 	if (lat?.buildid && have) {
 		const same = lat.buildid === have;
 		return {
-			text: same ? `Build ${have} · latest` : `Build ${have} · update`,
+			text: have,
+			prefix: 'Build',
+			note: same ? 'latest' : 'update',
 			tone: same ? 'ok' : 'update',
 			tip: same ? `You have Steam’s newest public build.${dated}` : `Steam’s newest public build is ${lat.buildid}${lat.updated ? ` (${fmtDate(lat.updated)})` : ''}.${dated}`,
 		};
 	}
-	return { text: have ? `Build ${have}` : `Build ${lat?.buildid}`, tip: dated.trim() || 'Steam build number' };
+	return { text: have || String(lat?.buildid), prefix: 'Build', tip: dated.trim() || 'Steam build number' };
 }
 
 registerStat<Info>({ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'], build, compute });
