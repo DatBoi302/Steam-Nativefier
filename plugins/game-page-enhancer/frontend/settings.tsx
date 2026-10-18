@@ -33,9 +33,7 @@ import {
 	getArtAutoUpdate,
 	getSizeFeed,
 	getVersionOnline,
-	getVersionStat,
 	setVersionOnline,
-	setVersionStat,
 	getTierSound,
 	setTierSound,
 	type SoundTier,
@@ -99,6 +97,7 @@ import { syncStoreMeta } from './storeMeta';
 import { SuggestionList, useLiveSearch } from './liveSearch';
 import { EmulatorSettings, EmulatorsTab } from './emulatorsTab';
 import { LibraryHealth } from './libraryHealth';
+import { PlaybarCard } from './playbarSettings';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField } from './ui';
@@ -942,26 +941,13 @@ function SizeFeedRow() {
 }
 
 function VersionRows() {
-	const [stat, setStat] = useState(getVersionStat());
 	const [online, setOnline] = useState(getVersionOnline());
 	return (
 		<>
-			<SettingRow label="Show the Game Version" description="A Version stat in the play bar: a Steam game’s installed build (and whether it is the newest), a non-Steam game’s exe version.">
-				<Switch
-					label="Show the game version"
-					checked={stat}
-					onChange={(v) => {
-						setVersionStat(v);
-						setStat(v);
-						refreshCurrentPage();
-					}}
-				/>
-			</SettingRow>
 			<SettingRow label="Check Steam for the Newest Version" description="Asks api.steamcmd.net (a public mirror of Steam’s app info) which build is the newest public one. Only the game’s AppID is sent. Off: the installed version only.">
 				<Switch
 					label="Check Steam for the newest version"
 					checked={online}
-					disabled={!stat}
 					onChange={(v) => {
 						setVersionOnline(v);
 						setOnline(v);
@@ -1118,6 +1104,8 @@ const GamePageTab = () => {
 			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>
 			<ArtAutoRow />
 			<SizeFeedRow />
+			<SectionTitle hint="The stats next to the Play button: switch them off or drag them into the order you like, for Steam games and non-Steam games separately. Steam’s own boxes can be moved and hidden too.">Play Bar</SectionTitle>
+			<PlaybarCard />
 			<VersionRows />
 		</div>
 	);
