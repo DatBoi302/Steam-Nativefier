@@ -1,6 +1,7 @@
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
+import { applyLogoBox } from './logoPosition';
 import { getCurrentAppid, onNavigate } from './pageWatcher';
 import { getDimMissing, getHeaderBoost, getHeaderBoostEnabled, getHideNativeNotice, getLogoScale } from './prefs';
 
@@ -35,6 +36,7 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	flag(root, 'data-gpe-hdr', shortcut && getHeaderBoostEnabled());
 	flag(root, 'data-gpe-logo-scale', getLogoScale());
 	flag(root, 'data-gpe-missing-page', shortcut && getDimMissing() && getMissingShortcuts().has(appid as number));
+	applyLogoBox(appid);
 	root.style.setProperty('--gpe-hdr-k', String(Math.max(-1, Math.min(1, getHeaderBoost() / 100))));
 }
 

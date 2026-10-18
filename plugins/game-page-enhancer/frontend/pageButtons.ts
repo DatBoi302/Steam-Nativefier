@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { openLogoEditor } from './logoEditor';
 import { onAppPage } from './pageWatcher';
 import { getRow } from './emulators';
 import { showEmulatorSection } from './emulatorMount';
@@ -119,6 +120,17 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor = own;
 	}
 	const appid = getCurrentAppid();
+	if (appid && doc.querySelector('.BoxSizerValidRegion')) {
+		const logo = anchor.cloneNode(false) as HTMLElement;
+		logo.setAttribute(ITEM_ATTR, 'logo');
+		logo.textContent = 'Move and Resize Logo…';
+		logo.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(() => openLogoEditor(appid), 60);
+		});
+		anchor.after(logo);
+		anchor = logo;
+	}
 	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
 		const emu = anchor.cloneNode(false) as HTMLElement;
 		emu.setAttribute(ITEM_ATTR, 'emulator');

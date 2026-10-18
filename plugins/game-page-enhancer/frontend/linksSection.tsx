@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { getLogoBox, setLogoBox } from './logoPosition';
+import { openLogoEditor } from './logoEditor';
 import { AchievementLocator } from './achievementLocator';
 import { ArtworkEditor } from './artworkPanel';
 import { getLibraryDocument, getSectionClasses } from './dom';
@@ -127,6 +129,39 @@ function FeatureRow({ appid, feature, label }: { appid: number; feature: ScopeFe
 	);
 }
 
+function LogoRow({ appid }: { appid: number }) {
+	const [custom, setCustom] = useState(!!getLogoBox(appid));
+	const [msg, setMsg] = useState('');
+	return (
+		<div>
+			<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+				<Btn
+					onClick={() => {
+						if (!openLogoEditor(appid)) return setMsg('This page has no logo to move.');
+						setMsg('');
+						setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
+					}}
+					title="Drag the logo on the page header: nine snap points, side handles to stretch"
+				>
+					Move and Resize the Logo
+				</Btn>
+				<Btn
+					disabled={!custom}
+					onClick={() => {
+						setLogoBox(appid, null);
+						setCustom(false);
+					}}
+					title="Back to Steam's own logo position"
+				>
+					Reset
+				</Btn>
+				<span style={{ fontSize: 12, opacity: 0.6 }}>{custom ? 'Custom position' : 'Steam’s own position'}</span>
+			</div>
+			{msg && <Muted style={{ marginTop: 4 }}>{msg}</Muted>}
+		</div>
+	);
+}
+
 function ManagePanel({ appid, displayName, columns, onChange }: { appid: number; displayName: string; columns: number; onChange: () => void }) {
 	const [name, setName] = useState('');
 	const [template, setTemplate] = useState('');
@@ -167,6 +202,9 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 				</>
 			)}
 
+			<SubTitle>Logo</SubTitle>
+			<LogoRow appid={appid} />
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
 

@@ -532,6 +532,19 @@ const STYLE_CSS = `
 .gpe-emu-ffile { opacity: .4; font-family: monospace; font-size: 10px; }
 .gpe-emu-ro { opacity: .65; font-size: 12px; }
 .gpe-emu-fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+html[data-gpe-logo-pos] .BoxSizerContainer .BoxSizer { left: var(--gpe-logo-l) !important; top: var(--gpe-logo-t) !important; width: var(--gpe-logo-w) !important; height: var(--gpe-logo-h) !important; }
+html[data-gpe-logo-pos] .BoxSizerContainer .TitleLogo { object-position: 50% 50% !important; }
+.gpe-logoed { position: fixed; z-index: 70; pointer-events: none; }
+.gpe-logoed-box { position: absolute; border: 1.5px dashed #fff; background: rgba(0,0,0,.14); box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: auto; cursor: move; touch-action: none; }
+.gpe-logoed-box.drag { background: rgba(0,0,0,.22); }
+.gpe-logoed-box.anim { transition: left .22s cubic-bezier(.2,.8,.25,1), top .22s cubic-bezier(.2,.8,.25,1); }
+.gpe-logoed-h { position: absolute; pointer-events: auto; touch-action: none; }
+.gpe-logoed-h.corner { width: 12px; height: 12px; background: #fff; border: 1px solid var(--gpe-accent, #4c9be8); border-radius: 2px; }
+.gpe-logoed-dot { position: absolute; width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.95); background: rgba(255,255,255,.55); box-shadow: 0 0 0 2px rgba(0,0,0,.45); transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; transition: transform .12s, background-color .12s, box-shadow .12s; }
+.gpe-logoed-dot:hover { transform: translate(-50%, -50%) scale(1.35); background: #fff; }
+.gpe-logoed-dot.on { background: var(--gpe-accent, #4c9be8); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gpe-accent, #4c9be8) 35%, transparent); }
+.gpe-logoed-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
+.gpe-logoed-status { font-size: 12px; opacity: .85; margin-right: 6px; }
 .gpe-sr-hide { display: none !important; }
 		.gpe-sr-title { margin: 20px 4px 2px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .5; }
 		.gpe-health { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.22); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
