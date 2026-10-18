@@ -1,6 +1,6 @@
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
-import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { getPlaybarHidden, getPlaybarOrder, type StatScope } from './prefs';
 
 /**
@@ -54,16 +54,63 @@ const STYLE_ID = 'gpe-pb-style';
 const SECTION = '[class*="GameStatsSection"]';
 
 const defs = new Map<string, StatDef<any>>();
-let page: { appid: number; data: Map<string, unknown>; asked: Set<string> } = { appid: 0, data: new Map(), asked: new Set() };
+type PageState = { appid: number; data: Map<string, unknown>; asked: Set<string>; shown: Set<string> };
+let page: PageState = { appid: 0, data: new Map(), asked: new Set(), shown: new Set() };
+let rush = 0;
+
+// ---- what each game showed last time -----------------------------------------------------------------------------------------
+// The stats need Steam's app details, the backend or the network: a second or two. The last answer per game is kept, painted in the first
+// frame the play bar exists, and refreshed behind it (the box is only rebuilt when a number really changed).
+
+const CACHE_KEY = 'gpe-pb-cache-v1';
+const CACHE_MAX = 300;
+type Cache = Record<string, { at: number; data: Record<string, unknown> }>;
+
+function readCache(): Cache {
+	try {
+		const raw = JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+}
+
+let cacheTimer: ReturnType<typeof setTimeout> | undefined;
+function remember(appid: number, id: string, data: unknown) {
+	clearTimeout(cacheTimer);
+	cacheTimer = setTimeout(() => {
+		const c = readCache();
+		const entry = c[String(appid)] ?? { at: 0, data: {} };
+		if (data === null || data === undefined) delete entry.data[id];
+		else entry.data[id] = data;
+		entry.at = Date.now();
+		c[String(appid)] = entry;
+		const keys = Object.keys(c);
+		if (keys.length > CACHE_MAX) for (const k of keys.sort((a, b) => c[a].at - c[b].at).slice(0, keys.length - CACHE_MAX)) delete c[k];
+		try {
+			localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+		} catch {
+			/* storage full: the stats just come up a little later */
+		}
+	}, 400);
+}
 let observer: MutationObserver | undefined;
 let timers: Array<ReturnType<typeof setTimeout>> = [];
+
+/** Equal apart from the time it was fetched (`at`): a fresh timestamp alone must not rebuild a box. */
+const sameData = (a: unknown, b: unknown) => JSON.stringify(a, (k, v) => (k === 'at' ? undefined : v)) === JSON.stringify(b, (k, v) => (k === 'at' ? undefined : v));
 
 export function registerStat<T>(def: StatDef<T>) {
 	defs.set(def.id, def);
 }
 
 function pageFor(appid: number) {
-	if (page.appid !== appid) page = { appid, data: new Map(), asked: new Set() };
+	if (page.appid !== appid) {
+		const entry = readCache()[String(appid)];
+		const data = new Map<string, unknown>();
+		for (const [id, v] of Object.entries(entry?.data ?? {})) if (defs.has(id)) data.set(id, v);
+		page = { appid, data, asked: new Set(), shown: new Set() };
+	}
 	return page;
 }
 
@@ -73,9 +120,10 @@ export function setStat<T>(id: string, appid: number, data: T | null) {
 	const p = pageFor(appid);
 	const doc = getLibraryDocument();
 	// the same numbers for the same page: nothing to rebuild (tearing a stat down and putting it back is a visible blink)
-	const same = data !== null && p.data.has(id) && JSON.stringify(p.data.get(id)) === JSON.stringify(data);
+	const same = data !== null && p.data.has(id) && sameData(p.data.get(id), data);
 	if (data === null) p.data.delete(id);
 	else p.data.set(id, data);
+	remember(appid, id, data);
 	if (!same) doc.querySelectorAll(`[${MARK}="${id}"]`).forEach((n) => n.remove()); // rebuilt by ensure() with the new numbers
 	ensure(doc);
 }
@@ -102,7 +150,7 @@ function ensureStyle(doc: Document) {
 	if (doc.getElementById(STYLE_ID)) return;
 	const st = doc.createElement('style');
 	st.id = STYLE_ID;
-	st.textContent = `[${HIDE}] { display: none !important; }`;
+	st.textContent = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; }`;
 	doc.head.appendChild(st);
 }
 
@@ -129,6 +177,9 @@ function ensure(doc: Document) {
 			const box = def.build(doc, page.data.get(id));
 			box.setAttribute(MARK, id);
 			box.setAttribute(APP, String(appid));
+			// a stat that shows up a moment after the page fades in; one put back after a re-render does not (that would be a blink)
+			if (!page.shown.has(id)) box.classList.add('gpe-pb-in');
+			page.shown.add(id);
 			box.setAttribute('data-nsp', '1'); // Non-Steam Playtimes hides every stat box that reuses its classes unless it carries this
 			const items = itemsOf(section);
 			const last = items[items.length - 1];
@@ -161,8 +212,18 @@ function ask(appid: number) {
 		void def.compute(appid).then(
 			(data) => {
 				if (getCurrentAppid() !== appid || page.appid !== appid) return;
-				if (data !== null && data !== undefined) p.data.set(id, data);
-				ensure(getLibraryDocument());
+				const doc = getLibraryDocument();
+				if (data !== null && data !== undefined) {
+					const same = p.data.has(id) && sameData(p.data.get(id), data);
+					p.data.set(id, data);
+					remember(appid, id, data);
+					if (!same) doc.querySelectorAll(`[${MARK}="${id}"]`).forEach((n) => n.remove()); // a number changed since last time: rebuilt below
+				} else if (p.data.has(id)) {
+					p.data.delete(id); // nothing to show any more (uninstalled, no match...)
+					remember(appid, id, null);
+					doc.querySelectorAll(`[${MARK}="${id}"]`).forEach((n) => n.remove());
+				}
+				ensure(doc);
 			},
 			() => undefined,
 		);
@@ -191,7 +252,30 @@ export function applyPlaybarLayout() {
 	ensure(getLibraryDocument());
 }
 
+/** For the first moments of a page: look every frame (cheap) so the stats are in the very frame Steam draws the bar, then stop. */
+function rushEnsure(appid: number) {
+	const mine = ++rush;
+	let frames = 0;
+	const win = getLibraryDocument().defaultView;
+	const tick = () => {
+		if (mine !== rush || getCurrentAppid() !== appid || !win) return;
+		ensure(getLibraryDocument());
+		if (++frames < 150) win.requestAnimationFrame(tick);
+	};
+	win?.requestAnimationFrame(tick);
+}
+
 export function startPlaybarHost() {
+	// the router reports the page BEFORE it renders: start asking for the stats (and paint what was cached) right away
+	onNavigate((appid) => {
+		if (!appid) {
+			rush++;
+			return;
+		}
+		pageFor(appid);
+		ask(appid);
+		rushEnsure(appid);
+	});
 	onAppPage((appid) => {
 		const doc = getLibraryDocument();
 		const fresh = page.appid !== appid;

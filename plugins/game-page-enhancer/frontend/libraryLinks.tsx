@@ -102,9 +102,12 @@ function bindAboutHost(host: HTMLElement, appid: number) {
 async function injectAchievementsPending(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	const row = await scanGame(appid);
-	if (getCurrentAppid() !== appid || !row?.installs.length) return;
+	if (getCurrentAppid() !== appid) return;
+	if (!row?.installs.length) return removePlaybarAchievements(doc);
 	const data = await getAchievements(resolved, appid, true);
-	if (!data.ok || !data.found || getCurrentAppid() !== appid) return;
+	if (getCurrentAppid() !== appid) return;
+	if (data.ok && !data.found) return removePlaybarAchievements(doc); // nothing to show: drop the one remembered from last time
+	if (!data.ok || !data.found) return;
 	mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
 	const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 	const right = getAchievementColumn() === 'right';
@@ -115,8 +118,8 @@ async function injectAchievementsPending(appid: number, resolved: number) {
 
 /** Mounts the Achievements section (right or left column, per the user's setting) when a save exists for this game. */
 function injectAchievements(appid: number, resolved: number) {
-	if (!getAchievementsEnabled()) return;
 	const doc = getLibraryDocument();
+	if (!getAchievementsEnabled()) return removePlaybarAchievements(doc);
 	getAchievements(resolved, appid).then((data) => {
 		if (!data.ok || getCurrentAppid() !== appid) return;
 		if (!data.found) {
@@ -246,7 +249,8 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, ACH_MARKER);
 		removeHosts(doc, HUB_MARKER);
 		removeHosts(doc, INFO_MARKER);
-		removePlaybarAchievements(doc);
+		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
+		if (!isShortcutApp(appid) || !getOverride(appid)) removePlaybarAchievements(doc);
 		closeAchievementsOverlay();
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively

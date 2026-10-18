@@ -320,9 +320,9 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 						</div>
 					)}
 				</div>
-				<button type="button" className="gpe-emu-ib sm" title={searchOpen || q ? 'Close the search' : 'Search settings'} aria-label="Search settings" onClick={() => (searchOpen || q ? (setQuery(''), setSearchOpen(false)) : setSearchOpen(true))}>
+				<Btn className="gpe-emu-ib sm" title={searchOpen || q ? 'Close the search' : 'Search settings'} aria-label="Search settings" onClick={() => (searchOpen || q ? (setQuery(''), setSearchOpen(false)) : setSearchOpen(true))}>
 					<Icon name={searchOpen || q ? 'x' : 'search'} />
-				</button>
+				</Btn>
 			</div>
 			{!files && <Muted>Reading the files…</Muted>}
 			{files && names.length === 0 && <Muted>Nothing to edit in this install.</Muted>}
