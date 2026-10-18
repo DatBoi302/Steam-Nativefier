@@ -22,6 +22,7 @@ const SCOPES = [
 	'[data-gpe-match]',
 	'[data-gpe-info]',
 	'[data-gpe-emu]',
+	'[data-gpe-pb]',
 	'[data-gpe-collapse-all]',
 	'.gpe-chev',
 	'[data-clb-links]',

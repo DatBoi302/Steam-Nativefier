@@ -333,11 +333,12 @@ function OtherInstall({ appid, inst }: { appid: number; inst: Install }) {
 	const [open, setOpen] = useState(false);
 	if (open) return <InstallCard appid={appid} inst={inst} />;
 	return (
-		<button type="button" className="gpe-emu-also" onClick={() => setOpen(true)} title="This copy of the emulator sits in another folder than the exe Steam starts, so the game does not read it. Usually left over from the release; Apply profile still writes to it to keep both in sync.">
+		<button type="button" className="gpe-emu-also" onClick={() => setOpen(true)} title="Open this copy">
 			<Icon name="chevron" size={14} />
 			<span>
 				Also found in <code>{inst.rel === '.' ? 'game folder' : inst.rel}</code>
 			</span>
+			<InfoDot text="This copy of the emulator sits in another folder than the exe Steam starts, so the game does not read it. Usually left over from the release. Apply profile still writes to it to keep both in sync." />
 			<span className="gpe-emu-also-note">not used by the exe Steam starts</span>
 		</button>
 	);
