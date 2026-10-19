@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
-import { PlaytimeRow, VersionRow } from './playtimeUi';
 import { AchievementLocator } from './achievementLocator';
 import { ArtworkEditor } from './artworkPanel';
 import { getLibraryDocument, getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
-import { MatchEditor } from './matchPanel';
 import { makeLinkHandlers } from './openLink';
 import { isPageSettingsOpen, onPageSettingsRequest, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { getRow } from './emulators';
@@ -51,7 +49,7 @@ function openPluginSettings() {
 	}
 }
 
-function SubTitle({ children }: { children: string }) {
+export function SubTitle({ children }: { children: string }) {
 	return <div style={{ fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', opacity: 0.7, margin: '0 0 6px' }}>{children}</div>;
 }
 
@@ -74,7 +72,7 @@ function LinksGrid({ appid, displayName, columns }: { appid: number; displayName
 	);
 }
 
-function RenameRow({ appid }: { appid: number }) {
+export function RenameRow({ appid }: { appid: number }) {
 	const [name, setName] = useState(renamedTo(appid) ?? originalName(appid) ?? '');
 	const [, bump] = useState(0);
 	const real = originalName(appid) ?? '';
@@ -130,35 +128,43 @@ function FeatureRow({ appid, feature, label }: { appid: number; feature: ScopeFe
 	);
 }
 
-function LogoRow({ appid }: { appid: number }) {
+/** "Adjust Logo" / "Reset Logo" (and a note when the page has no logo): the buttons only, to sit in a row of other buttons. */
+function LogoButtons({ appid }: { appid: number }) {
 	const [custom, setCustom] = useState(!!getLogoBox(appid));
 	const [msg, setMsg] = useState('');
 	return (
-		<div>
-			<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn
-					onClick={() => {
-						void openLogoEditor(appid).then((ok) => {
-							setMsg(ok ? '' : 'This page has no logo to move.');
-							if (ok) setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
-						});
-					}}
-					title="Drag and resize the logo on the page header"
-				>
-					Adjust Logo
-				</Btn>
-				<Btn
-					disabled={!custom}
-					onClick={() => {
-						setLogoBox(appid, null);
-						setCustom(false);
-					}}
-					title={custom ? 'Back to Steam’s own logo position' : 'The logo is in Steam’s own position'}
-				>
-					Reset Logo
-				</Btn>
-			</div>
-			{msg && <Muted style={{ marginTop: 4 }}>{msg}</Muted>}
+		<>
+			<Btn
+				onClick={() => {
+					void openLogoEditor(appid).then((ok) => {
+						setMsg(ok ? '' : 'This page has no logo to move.');
+						if (ok) setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
+					});
+				}}
+				title="Drag and resize the logo on the page header"
+			>
+				Adjust Logo
+			</Btn>
+			<Btn
+				disabled={!custom}
+				onClick={() => {
+					setLogoBox(appid, null);
+					setCustom(false);
+				}}
+				title={custom ? 'Back to Steam’s own logo position' : 'The logo is in Steam’s own position'}
+			>
+				Reset Logo
+			</Btn>
+			{msg && <Muted style={{ flexBasis: '100%' }}>{msg}</Muted>}
+		</>
+	);
+}
+
+/** The logo buttons on their own row (used when the page has no artwork editor to sit next to). */
+function LogoRow({ appid }: { appid: number }) {
+	return (
+		<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+			<LogoButtons appid={appid} />
 		</div>
 	);
 }
@@ -187,35 +193,24 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 		});
 	};
 
-	const hasEmulator = shortcut && !!getRow(appid)?.installs.length;
+		const hasArtwork = shortcut ? !!getOverride(appid) : true;
+		const hasEmulator = shortcut && !!getRow(appid)?.installs.length;
 	const [emuShow, setEmuShowState] = useState<PagePersist>(getEmuShow(appid));
 
 	return (
 		<div className="gpe-collapse-pad">
-			<SubTitle>Library Name</SubTitle>
-			<RenameRow appid={appid} />
-			<div className="gpe-divider" style={{ margin: '14px 0' }} />
-			{(shortcut ? !!getOverride(appid) : true) && (
-				<>
-					<SubTitle>Game Artwork</SubTitle>
-					<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} />
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-				</>
-			)}
-
-			{shortcut && (
-				<>
-					<SubTitle>Play Time</SubTitle>
-					<PlaytimeRow appid={appid} />
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-					<SubTitle>Game Version</SubTitle>
-					<VersionRow appid={appid} />
-					<div className="gpe-divider" style={{ margin: '14px 0' }} />
-				</>
-			)}
-			<SubTitle>Logo</SubTitle>
-			<LogoRow appid={appid} />
-			<div className="gpe-divider" style={{ margin: '14px 0' }} />
+				{hasArtwork ? (
+					<>
+						<SubTitle>Game Artwork</SubTitle>
+						<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} trailing={<LogoButtons appid={appid} />} />
+					</>
+				) : (
+					<>
+						<SubTitle>Logo</SubTitle>
+						<LogoRow appid={appid} />
+					</>
+				)}
+				<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />
 
@@ -366,13 +361,6 @@ export function LinksSection({ appid, displayName, columns }: { appid: number; d
 								</button>
 							}
 						>
-							{isShortcutApp(appid) && (
-								<div className="gpe-collapse-pad" style={{ paddingBottom: 4 }}>
-									<SubTitle>Game match</SubTitle>
-									<MatchEditor appid={appid} displayName={displayName} />
-									<div className="gpe-divider" style={{ margin: '14px 0 0' }} />
-								</div>
-							)}
 							<ManagePanel appid={appid} displayName={displayName} columns={columns} onChange={() => bump((n) => n + 1)} />
 						</Section>
 					</div>

@@ -3,6 +3,7 @@ import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
 import { startEmulatorSection } from './emulatorMount';
+import { startGameInfoSection } from './gameInfoMount';
 import { startNativeAbout } from './nativeAbout';
 import { startPageBurger } from './pageBurger';
 import { startPageButtons } from './pageButtons';
@@ -70,6 +71,7 @@ async function initializePlugin() {
 		startPageBurger();
 		startNativeAbout();
 		startEmulatorSection();
+		startGameInfoSection();
 		startPostTransition();
 		startScrollMemory();
 		startPageWatcher();

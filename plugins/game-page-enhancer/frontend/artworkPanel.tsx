@@ -51,7 +51,7 @@ function Preview({ info, url, getCurrent, native }: { info: SlotInfo; url: strin
 	);
 }
 
-export function ArtworkEditor({ appid, real, native }: { appid: number; real: number; native: boolean }) {
+export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** buttons for the row of Browse SteamGridDB, after a | */ trailing?: React.ReactNode }) {
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
 	const [busy, setBusy] = useState(false);
@@ -271,10 +271,18 @@ export function ArtworkEditor({ appid, real, native }: { appid: number; real: nu
 					{native ? (armed === 'all' ? 'Restore all?' : 'Restore all') : armed === 'all' ? 'Replace existing art too?' : 'Apply all'}
 				</Btn>
 			</div>
-			<div style={{ marginTop: 10 }}>
+			<div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
 				<Btn onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })} title="Community artwork from SteamGridDB: capsules, wide capsules, heroes, logos and icons">
 					Browse SteamGridDB…
 				</Btn>
+				{trailing && (
+					<>
+						<span className="gpe-bar-sep" aria-hidden="true">
+							|
+						</span>
+						{trailing}
+					</>
+				)}
 			</div>
 			{summary && <Muted style={{ marginTop: 6 }}>{summary}</Muted>}
 		</div>

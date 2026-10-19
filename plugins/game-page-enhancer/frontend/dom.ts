@@ -592,6 +592,10 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-logoed-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
 .gpe-logoed-status { font-size: 12px; opacity: .85; margin-right: 6px; }
 .gpe-sgdb { display: flex; flex-direction: column; }
+.gpe-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 26px; align-items: start; }
+.gpe-info-stack { display: grid; gap: 0; }
+.gpe-info-stack > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07); }
+.gpe-bar-sep { opacity: .3; user-select: none; padding: 0 1px; }
 .gpe-emu-page-host:has(.gpe-sgdb-stage) { padding: 14px; }
 .gpe-sgdb-stage { --prev-w: 300px; display: flex; gap: 12px; width: min(1760px, 100%); height: min(960px, 100%); min-height: 0; }
 .gpe-sgdb-stage[data-slot="wide"] { --prev-w: 380px; }
