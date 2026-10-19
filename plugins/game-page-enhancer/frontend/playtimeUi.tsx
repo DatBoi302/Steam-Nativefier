@@ -5,7 +5,8 @@ import { formatDuration, getPlaytimeTracking, importOtherPlaytimes, lastImport, 
 import { Btn, Muted, Switch, TextInput } from './ui';
 
 /** Page Settings -> "Play Time" (non-Steam games): the game's total, editable ("2h 30m", "90m", "1.5h", "2:30"). */
-export function PlaytimeRow({ appid }: { appid: number }) {
+/** `heading`: draws its own heading line with the total on the right (the Game Info card); without it the total sits in front of the input. */
+export function PlaytimeRow({ appid, heading }: { appid: number; heading?: string }) {
 	const [minutes, setMinutes] = useState(minutesOf(appid));
 	const [text, setText] = useState('');
 	const [msg, setMsg] = useState('');
@@ -21,8 +22,14 @@ export function PlaytimeRow({ appid }: { appid: number }) {
 	};
 	return (
 		<div>
+			{heading && (
+				<div className="gpe-info-head">
+					<span>{heading}</span>
+					<span className="gpe-info-total">Total: {minutes ? formatDuration(minutes) : 'none yet'}</span>
+				</div>
+			)}
 			<div className="gpe-row" style={{ margin: 0 }}>
-				<span style={{ minWidth: 90, opacity: 0.8 }}>Total: {minutes ? formatDuration(minutes) : 'none yet'}</span>
+				{!heading && <span style={{ minWidth: 90, opacity: 0.8 }}>Total: {minutes ? formatDuration(minutes) : 'none yet'}</span>}
 				<TextInput value={text} onChange={(e) => (setText(e.target.value), setMsg(''))} onClear={() => setText('')} onKeyDown={(e) => e.key === 'Enter' && void save()} placeholder="Set it to… e.g. 2h 30m" />
 				<Btn disabled={!text.trim()} onClick={() => void save()}>
 					Save

@@ -33,22 +33,28 @@ export function GameInfoSection({ appid }: { appid: number }) {
 				<div className="gpe-collapse-pad">
 					{shortcut ? (
 						<div className="gpe-info-grid">
-							<div>
+							<div className="gpe-info-col">
 								<SubTitle>Game match</SubTitle>
 								<MatchEditor appid={appid} displayName={name} />
 							</div>
-							<div className="gpe-info-stack">
-								<div>
-									<SubTitle>Library Name</SubTitle>
-									<RenameRow appid={appid} />
-								</div>
-								<div>
-									<SubTitle>Game Version</SubTitle>
-									<VersionRow appid={appid} />
-								</div>
-								<div>
-									<SubTitle>Play Time</SubTitle>
-									<PlaytimeRow appid={appid} />
+							<div className="gpe-info-col">
+								<SubTitle>Name, version and play time</SubTitle>
+								<div className="gpe-card gpe-info-stack">
+									<div className="gpe-info-field">
+										<div className="gpe-info-head">
+											<span>Library Name</span>
+										</div>
+										<RenameRow appid={appid} />
+									</div>
+									<div className="gpe-info-field">
+										<div className="gpe-info-head">
+											<span>Game Version</span>
+										</div>
+										<VersionRow appid={appid} />
+									</div>
+									<div className="gpe-info-field">
+										<PlaytimeRow appid={appid} heading="Play Time" />
+									</div>
 								</div>
 							</div>
 						</div>
