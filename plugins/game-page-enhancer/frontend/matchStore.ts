@@ -93,6 +93,26 @@ export function isShortcutApp(appid: number): boolean {
 	return typeof overview?.BIsShortcut === 'function' ? !!overview.BIsShortcut() : false;
 }
 
+/**
+ * The non-Steam entry a launch / quit notification is about. Steam normally reports a shortcut under its own id, but its process tracker has
+ * been seen to report one (Over the Hill, after its emulator was swapped) under only the LOW 24 BITS of that id (3452878809 -> 13549529: the
+ * game ran, the library entry never saw it). An id that no overview knows is therefore matched against the shortcuts' low 24 bits; only a
+ * single match counts, and Steam's own games (which always have an overview) are never touched. Returns 0 when it is not a non-Steam game.
+ */
+export function shortcutOfLaunch(id: number): number {
+	if (isShortcutApp(id)) return id;
+	const store: any = window.appStore;
+	if (!id || id > 0xffffff || store?.GetAppOverviewByAppID?.(id)) return 0;
+	let hit = 0;
+	for (const [k, ov] of (store?.m_mapApps as Map<number, any> | undefined) ?? []) {
+		if (typeof ov?.BIsShortcut === 'function' && ov.BIsShortcut() && (k & 0xffffff) === id) {
+			if (hit) return 0; // two shortcuts share these bits: cannot tell which one it is
+			hit = k;
+		}
+	}
+	return hit;
+}
+
 export function getDisplayName(appid: number): string | undefined {
 	const ov = window.appStore?.GetAppOverviewByAppID?.(appid) as any;
 	// the game's real name, also while it is shown under a name of the user's choice (searches and link tokens use the real one)

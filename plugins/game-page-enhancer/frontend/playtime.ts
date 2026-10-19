@@ -1,5 +1,5 @@
 import { asJson } from './bridge';
-import { isShortcutApp } from './matchStore';
+import { isShortcutApp, shortcutOfLaunch } from './matchStore';
 import { originalName } from './renamer';
 
 /**
@@ -203,8 +203,12 @@ export function startPlaytime() {
 	try {
 		G.__gpePtReg?.unregister?.();
 		G.__gpePtReg = G.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((e: { unAppID: number; bRunning: boolean }) => {
-			if (!isShortcutApp(e.unAppID)) return;
-			void (e.bRunning ? launch(e.unAppID) : quit(e.unAppID));
+			// the last events Steam sent (debug: __gpeLifetime), to see under which id a game is reported
+			(G.__gpeLifetime ??= []).push({ id: e.unAppID, running: e.bRunning, at: Date.now() });
+			if (G.__gpeLifetime.length > 20) G.__gpeLifetime.shift();
+			const id = shortcutOfLaunch(e.unAppID);
+			if (!id) return;
+			void (e.bRunning ? launch(id) : quit(id));
 		});
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not follow game launches: ' + String(e));
@@ -212,9 +216,12 @@ export function startPlaytime() {
 	void (async () => {
 		await refreshPlaytime();
 		// games already running (the plugin was reloaded mid-game)
-		for (const a of (G.uiStore?.RunningApps ?? []) as Array<{ appid: number }>) if (isShortcutApp(a.appid)) void launch(a.appid);
+		for (const a of (G.uiStore?.RunningApps ?? []) as Array<{ appid: number }>) {
+			const id = shortcutOfLaunch(a.appid);
+			if (id) void launch(id);
+		}
 		if (!lastImport()) await importOtherPlaytimes();
 	})();
 }
 
-G.__gpePlaytime = { sums: () => sums, refreshPlaytime, importOtherPlaytimes, parseDuration, running: () => [...running.keys()], setMinutes: setPlaytimeMinutes, simulate: (appid: number, kind: 'launch' | 'quit') => (kind === 'launch' ? launch(appid) : quit(appid)) };
+G.__gpePlaytime = { shortcutOfLaunch, sums: () => sums, refreshPlaytime, importOtherPlaytimes, parseDuration, running: () => [...running.keys()], setMinutes: setPlaytimeMinutes, simulate: (appid: number, kind: 'launch' | 'quit') => (kind === 'launch' ? launch(appid) : quit(appid)) };

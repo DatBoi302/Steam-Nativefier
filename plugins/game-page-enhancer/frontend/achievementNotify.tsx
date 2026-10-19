@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
-import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, type Achievement } from './matchStore';
+import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
@@ -159,7 +159,7 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 }
 
 function onLifetime(n: { unAppID: number; bRunning: boolean }) {
-	const shortcut = n.unAppID;
+	const shortcut = shortcutOfLaunch(n.unAppID) || n.unAppID;
 	const prev = running.get(shortcut);
 	if (!n.bRunning) {
 		if (prev) prev.stopped = true;
