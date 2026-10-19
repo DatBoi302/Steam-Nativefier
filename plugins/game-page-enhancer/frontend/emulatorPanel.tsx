@@ -6,6 +6,7 @@ import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { SaveStatusLine } from './saveStatus';
+import { StatsControl } from './statsControl';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
@@ -288,6 +289,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					</Btn>
 				)}
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
+				{inst.family === 'gbe' && !!realId && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
 				{inst.family === 'gbe' && (
 					<Btn className="gpe-emu-ib" disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title={pic?.exists ? (pic.source === 'steam' ? 'Avatar: your Steam picture' : 'Avatar: your own picture') : 'No avatar yet: click to set one'} onClick={() => setAvatarOpen((o) => !o)}>

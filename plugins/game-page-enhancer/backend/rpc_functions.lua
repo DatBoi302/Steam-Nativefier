@@ -32,6 +32,7 @@ local disksize = require("disksize")
 local sgdb = require("sgdb")
 local playtime = require("playtime")
 local gameversion = require("version")
+local steamapi = require("steamapi")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1372,6 +1373,55 @@ function emu_add_achievements(appid, settings_dir)
 		return json.encode({ ok = false, error = tostring(good) })
 	end
 	return json.encode({ ok = good and true or false, count = count, source = source, icons = icons, error = (not good) and tostring(err) or nil })
+end
+
+--- Is the Steam Web API key (typed in the settings, or read from the key file) accepted by Steam? The key is never returned.
+---@ffi
+---@param key string
+---@param key_file string
+---@return string json { ok: boolean, message: string }
+function test_steam_key(key, key_file)
+	local ok, r = pcall(steamapi.test, tostring(key or ""), tostring(key_file or ""))
+	if not ok then
+		return json.encode({ ok = false, message = "The check failed." })
+	end
+	return json.encode(r)
+end
+
+--- How many stats a game defines on Steam (for the "Add stats" button): needs the user's Web API key.
+---@ffi
+---@param appid number the game's real Steam AppID
+---@param key string
+---@param key_file string
+---@return string json { ok: boolean, count?: number, achievements?: number, error?: string, no_key?: boolean }
+function get_steam_stats(appid, key, key_file)
+	local ok, r = pcall(steamapi.schema, appid, tostring(key or ""), tostring(key_file or ""))
+	if not ok then
+		return json.encode({ ok = false, error = "The stats could not be read." })
+	end
+	return json.encode({ ok = r.ok, count = r.count, achievements = r.achievements, error = r.error, no_key = r.no_key })
+end
+
+--- Writes steam_settings/stats.json for a gbe install that has none, from the stats Steam lists for the game (needs the user's Web API key).
+---@ffi
+---@param appid number the game's real Steam AppID
+---@param settings_dir string the install's steam_settings folder
+---@param key string
+---@param key_file string
+---@return string json { ok: boolean, count?: number, error?: string }
+function emu_add_stats(appid, settings_dir, key, key_file)
+	local ok, r = pcall(steamapi.schema, appid, tostring(key or ""), tostring(key_file or ""))
+	if not ok or not r.ok then
+		return json.encode({ ok = false, error = (ok and r.error) or "The stats could not be read.", no_key = ok and r.no_key or nil })
+	end
+	if r.count == 0 then
+		return json.encode({ ok = false, error = "Steam lists no stats for this game." })
+	end
+	local ok2, good, err, count = pcall(emulators.put_stats, tostring(settings_dir), r.stats)
+	if not ok2 then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, count = count, error = (not good) and tostring(err) or nil })
 end
 
 --- The newest gbe_fork release on GitHub, to tell the user which installs carry an older build.

@@ -93,7 +93,7 @@ for _, n in ipairs({
 	"force_account_name.txt", "force_language.txt", "force_steamid.txt", "force_listen_port.txt",
 	"offline.txt", "disable_networking.txt", "disable_overlay.txt",
 	"account_name.txt", "language.txt", "user_steam_id.txt", "steam_appid.txt",
-	"account_avatar.jpg", "account_avatar.png",
+	"account_avatar.jpg", "account_avatar.png", "steam_interfaces.txt", "stats.json",
 }) do
 	ALLOWED[n] = true
 end
@@ -457,6 +457,7 @@ local function detect(root)
 				inst.appid_file = dir .. "/" .. names["steam_appid.txt"]
 			end
 			inst.has_achievements = inner["achievements.json"] ~= nil
+			inst.has_stats = inner["stats.json"] ~= nil
 			inst.has_interfaces = inner["steam_interfaces.txt"] ~= nil or names["steam_interfaces.txt"] ~= nil
 			local dll64, dll32 = names["steam_api64.dll"], names["steam_api.dll"]
 			inst.dll = dll64 and (dir .. "/" .. dll64) or (dll32 and (dir .. "/" .. dll32)) or nil
@@ -705,6 +706,83 @@ local function has_placeholder(v)
 	return false
 end
 
+-- ---- steam_interfaces.txt ---------------------------------------------------------------------------------------------------------
+-- gbe_fork's own generator (tools/generate_interfaces) ported: it scans the ORIGINAL steam_api DLL for the interface version strings the game's
+-- Steamworks SDK knows, in this order; of several SteamClient versions only 017 stays when it is among them.
+local IFACE_PATTERNS = {
+	"STEAMAPPS_INTERFACE_VERSION", "SteamApps", "STEAMAPPLIST_INTERFACE_VERSION", "STEAMAPPTICKET_INTERFACE_VERSION", "SteamClient",
+	"=STEAMCONTROLLER_INTERFACE_VERSION", "SteamController", "SteamFriends", "SteamGameServerStats", "SteamGameCoordinator", "SteamGameServer",
+	"STEAMHTMLSURFACE_INTERFACE_VERSION_", "STEAMHTTP_INTERFACE_VERSION", "SteamInput", "STEAMINVENTORY_INTERFACE_V", "SteamMatchMakingServers",
+	"SteamMatchMaking", "SteamMatchGameSearch", "SteamParties", "STEAMMUSIC_INTERFACE_VERSION", "STEAMMUSICREMOTE_INTERFACE_VERSION",
+	"SteamNetworkingMessages", "SteamNetworkingSockets", "SteamNetworkingUtils", "SteamNetworking", "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
+	"STEAMREMOTEPLAY_INTERFACE_VERSION", "STEAMREMOTESTORAGE_INTERFACE_VERSION", "STEAMSCREENSHOTS_INTERFACE_VERSION", "STEAMTIMELINE_INTERFACE_V",
+	"STEAMUGC_INTERFACE_VERSION", "SteamUser", "STEAMUSERSTATS_INTERFACE_VERSION", "SteamUtils", "STEAMVIDEO_INTERFACE_V",
+	"STEAMUNIFIEDMESSAGES_INTERFACE_VERSION", "SteamMasterServerUpdater",
+}
+
+--- The interface list of an original steam_api DLL as the text of steam_interfaces.txt, and how many lines it has (nil when nothing is found).
+local function interfaces_text(dll_path)
+	local data = read_bytes(dll_path)
+	if not data or #data > 4 * 1024 * 1024 then
+		return nil
+	end
+	local lines, seen = {}, {}
+	local function add(s)
+		if not seen[s] then
+			seen[s] = true
+			lines[#lines + 1] = s
+		end
+	end
+	for _, p in ipairs(IFACE_PATTERNS) do
+		if p:sub(1, 1) == "=" then
+			local lit = p:sub(2)
+			if data:find(lit, 1, true) then
+				add(lit)
+			end
+		else
+			local found, has17 = {}, false
+			for m in data:gmatch(p .. "%d+") do
+				found[#found + 1] = m
+				if m == "SteamClient017" then
+					has17 = true
+				end
+			end
+			for _, m in ipairs(found) do
+				if p ~= "SteamClient" or not has17 or #found == 1 or m == "SteamClient017" then
+					add(m)
+				end
+			end
+		end
+	end
+	if #lines == 0 then
+		return nil
+	end
+	return table.concat(lines, "\r\n") .. "\r\n", #lines
+end
+
+local ORIGINAL_SUFFIX = { ".gpe-bak", ".bak", ".orig", ".original", ".rne", ".zei", ".goldberg" }
+
+--- A Valve-signed original of the steam_api DLL `dll` (the live one): the DLL itself when it still is the original, else a backup beside it.
+local function original_dll(dll)
+	local dir, base = dirname(dll), basename(dll)
+	local stem = base:gsub("%.dll$", "")
+	local function valve(p)
+		return exists(p) and dll_kind(p) == "steam"
+	end
+	if valve(dll) then
+		return dll
+	end
+	for _, suf in ipairs(ORIGINAL_SUFFIX) do
+		for _, name in ipairs({ base .. suf, stem .. suf }) do
+			local p = dir .. "/" .. name
+			if valve(p) then
+				return p
+			end
+		end
+	end
+	return nil
+end
+
 local function summarize(game_dir, inst, opts)
 	local vals = read_values(inst)
 	local out = {
@@ -717,6 +795,8 @@ local function summarize(game_dir, inst, opts)
 		loose = inst.loose,
 		values = vals,
 		has_achievements = inst.has_achievements,
+		has_stats = inst.has_stats,
+		has_interfaces = inst.has_interfaces,
 		dll = inst.dll and (function()
 			local bits, built = pe_info(inst.dll)
 			local kind, variant = dll_kind(inst.dll)
@@ -745,6 +825,26 @@ local function summarize(game_dir, inst, opts)
 		end
 		if not inst.has_achievements then
 			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Use Add achievements below.")
+		end
+		-- steam_interfaces.txt: gbe_fork is told which interface versions the game's SDK uses; without it some games fail to start
+		if not inst.has_interfaces and inst.settings then
+			local src = inst.dll and original_dll(inst.dll)
+			local text, n = nil, nil
+			if src then
+				text, n = interfaces_text(src)
+			end
+			if text then
+				issue("info", "No steam_interfaces.txt: the emulator has to guess which interface versions the game uses, which breaks some games. It can be made from " .. basename(src) .. " (" .. n .. " interfaces).",
+					{ label = "Create it", changes = { { path = inst.settings .. "/steam_interfaces.txt", name = "steam_interfaces.txt", label = "steam_interfaces.txt", setting = "interfaces", old = nil, new = text, kind = "file" } } })
+			else
+				issue("info", "No steam_interfaces.txt, and no original steam_api DLL beside the emulator's to make it from.")
+			end
+		end
+		-- does the emulator accept stats the game defines itself? (counter achievements need their stats)
+		do
+			local mf = find_file(inst, "main")
+			local md = mf and load_ini(mf.path)
+			out.allow_unknown_stats = md and to_flag(ini_get(md, "main::stats", "allow_unknown_stats") or "0") or false
 		end
 		-- template placeholders that were never replaced (`local_save_path=./path/relative/to/dll` sends every unlock to a made-up folder)
 		for _, role in ipairs({ "user", "main" }) do
@@ -1615,6 +1715,38 @@ end
 
 M.pe_bits = pe_bits
 M.detect = detect
+
+-- ---- stats.json -------------------------------------------------------------------------------------------------------------------
+
+--- Writes steam_settings/stats.json from a game's stats (`{ { name, default } }`, as Steam's schema lists them). The schema does not say whether a stat
+--- is a whole number or a decimal, so every stat is written as a whole number (what counter achievements use); the file is recorded as created (Undo
+--- removes it) and an existing one is never touched.
+function M.put_stats(settings_dir, stats)
+	local dir = norm(settings_dir):gsub("/+$", "")
+	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" or not exists(dir) or not (dir:match("^%a:/") or dir:match("^//")) then
+		return false, "not a steam_settings folder"
+	end
+	local path = dir .. "/stats.json"
+	if exists(path) then
+		return false, "this install already has a stats.json"
+	end
+	local out = {}
+	for _, s in ipairs(stats or {}) do
+		local name = tostring(s.name or "")
+		if name ~= "" and #name <= 120 and not name:find("[%c\"]") then
+			out[#out + 1] = { default = tostring(math.floor(tonumber(s.default) or 0)), global = "0", name = name, type = "int" }
+		end
+	end
+	if #out == 0 then
+		return false, "no stats to write"
+	end
+	note_created(path)
+	local good, werr = write_bytes(path, json.encode(out))
+	if not good then
+		manifest:delete(norm(path))
+	end
+	return good, werr, #out
+end
 
 -- ---- the avatar of a gbe install ---------------------------------------------------------------------------------------------
 

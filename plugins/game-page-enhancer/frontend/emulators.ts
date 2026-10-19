@@ -1,5 +1,6 @@
 import { asJson } from './bridge';
 import { getEmuProfile, type EmuProfile } from './prefs';
+import { getSteamKey, getSteamKeyFile } from './steamKey';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -23,6 +24,9 @@ export type Install = {
 	loose: EmuFile[];
 	values: Values;
 	has_achievements?: boolean;
+	has_stats?: boolean;
+	has_interfaces?: boolean;
+	allow_unknown_stats?: boolean;
 	/** `kind`: whose DLL this is (gbe_fork's, Steam's original, another emulator's). */
 	dll?: { path: string; bits?: number; built?: number; kind?: 'gbe' | 'steam' | 'other'; kind_label?: string };
 	/** false: the DLL beside it does not read this install; `shadowed` (with the reason) only when ANOTHER install of the same DLL is the live one. */
@@ -316,6 +320,25 @@ export async function addAchievements(realAppid: number, settingsDir: string): P
 	return asJson(await backend.emu_add_achievements(realAppid, settingsDir));
 }
 
+/** How many stats Steam lists for the game (needs the user's Web API key, typed in the settings or in a key file). */
+export async function getSteamStats(realAppid: number): Promise<{ ok: boolean; count?: number; achievements?: number; error?: string; no_key?: boolean }> {
+	return asJson(await backend.get_steam_stats(realAppid, getSteamKey(), getSteamKeyFile()));
+}
+
+/** Writes steam_settings/stats.json for a gbe install that has none (Steam's stats list of the game). */
+export async function addStats(realAppid: number, settingsDir: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+	return asJson(await backend.emu_add_stats(realAppid, settingsDir, getSteamKey(), getSteamKeyFile()));
+}
+
+/** Is the key accepted by Steam? (the Settings "Test" button) */
+export async function testSteamKey(key: string, file: string): Promise<{ ok: boolean; message: string }> {
+	try {
+		return asJson(await backend.test_steam_key(key, file));
+	} catch {
+		return { ok: false, message: 'Could not test (is the plugin backend restarting?).' };
+	}
+}
+
 /** Downloads achievement pictures into steam_settings/images: big batches while the backend can fetch in parallel (system curl), else 2 at a time (~0.5 s a picture) so one call never holds Steam up for long. */
 export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number }> {
 	let done = 0;
@@ -392,4 +415,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus, getSteamStats, addStats };
