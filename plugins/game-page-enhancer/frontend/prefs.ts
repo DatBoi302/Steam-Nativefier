@@ -474,8 +474,11 @@ export function setManualVersion(appid: number, text: string) {
 
 const KEY_SIZE_FEED = 'gpe-size-feed';
 
-/** Hand the Size on Disk plugin the folder of every non-Steam game it does not know yet (so its size shows up reliably). On by default. */
-export const getSizeFeed = (): boolean => read(KEY_SIZE_FEED) !== 'false';
+/** Switched off for good: our own Size on Disk stat replaced the other plugin. The code and its settings row stay (commented out in settings.tsx) in case it is ever wanted again. */
+const SIZE_FEED_AVAILABLE = false;
+
+/** Hand the Size on Disk plugin the folder of every non-Steam game it does not know yet (so its size shows up reliably). Needs SIZE_FEED_AVAILABLE. */
+export const getSizeFeed = (): boolean => SIZE_FEED_AVAILABLE && read(KEY_SIZE_FEED) !== 'false';
 export const setSizeFeed = (v: boolean) => write(KEY_SIZE_FEED, String(v));
 
 const KEY_ART_AUTO = 'gpe-art-auto-update';

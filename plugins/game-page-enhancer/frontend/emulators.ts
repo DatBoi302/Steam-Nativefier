@@ -305,6 +305,7 @@ export type SaveStatus = {
 	target?: { dir: string; file: string; how: string; bogus?: boolean };
 	dir_exists?: boolean;
 	earned?: number;
+	inside_game?: boolean;
 	elsewhere?: { path: string; source: string; earned: number };
 	checks?: SaveCheck[];
 };
@@ -313,6 +314,12 @@ export type SaveStatus = {
 export async function saveStatus(realAppid: number, shortcutAppid: number, gameDir: string): Promise<SaveStatus> {
 	const id3 = await resolveSteamId3();
 	return asJson(await backend.get_save_status(realAppid, shortcutAppid, gameDir, id3 ?? ''));
+}
+
+/** Copies the unlocks an old emulator left in another folder into the save file the live gbe emulator reads (never overwrites one). */
+export async function carryUnlocks(realAppid: number, shortcutAppid: number, gameDir: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+	const id3 = await resolveSteamId3();
+	return asJson(await backend.emu_carry_unlocks(realAppid, shortcutAppid, gameDir, id3 ?? ''));
 }
 
 /** Writes steam_settings/achievements.json for a gbe install that has none, from Steam's public achievement list of the game. */
@@ -415,4 +422,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus, getSteamStats, addStats };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus, carryUnlocks, getSteamStats, addStats };

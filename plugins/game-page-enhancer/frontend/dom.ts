@@ -672,6 +672,9 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-emu-field.row .gpe-emu-fin[data-type="bool"] > * { flex: none; }
 .gpe-emu-also { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; border: 1px dashed rgba(255,255,255,.14); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; opacity: .8; transition: background-color .15s, opacity .15s; }
 .gpe-emu-also:hover { background: rgba(255,255,255,.05); opacity: 1; }
+.gpe-emu-also > svg:first-child { flex: none; transition: transform .2s cubic-bezier(.3,.9,.3,1); }
+.gpe-emu-also[aria-expanded="true"] > svg:first-child { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .gpe-emu-also > svg:first-child { transition: none; } }
 .gpe-emu-also code { font-size: 11px; opacity: .8; }
 .gpe-emu-also-note { margin-left: auto; opacity: .55; }
 .gpe-emu-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

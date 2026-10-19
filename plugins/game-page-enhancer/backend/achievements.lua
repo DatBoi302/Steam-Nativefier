@@ -17,6 +17,8 @@
 	  + every folder Achievement Watcher watches (%APPDATA%/Achievement Watcher/cfg/userdir.db),
 	    + folders the user added in the plugin's settings, + the game's own folder,
 	    + a per-game location the user set (a file or a folder).
+	The one thing written is `carry_over` (a button): it COPIES the unlocks an old emulator left in another folder into the save file the
+	live gbe emulator reads, only when that file does not exist yet. The old file is never touched.
 
 	SCHEMA (names, descriptions, icons, the REAL total, rarity) matters because
 	CODEX/RUNE-style files only list what was unlocked: without a schema "2 of 2" is
@@ -466,10 +468,15 @@ function M.save_status(game_dir, appid, opts)
 		local oke, there = pcall(fs.exists, target.dir)
 		out.dir_exists = oke and there and true or false
 	end
+	local gd = (norm(game_dir):gsub("/+$", "")):lower()
+	local td = norm(target.dir):lower()
+	out.inside_game = gd ~= "" and (td == gd or td:sub(1, #gd + 1) == gd .. "/")
 	if target.bogus then
-		check("warn", "The config sends unlocks to a made-up folder (template value): " .. target.dir)
+		check("warn", "The config still has the template's example save path, so unlocks would be saved INSIDE the game folder: " .. target.dir)
+	elseif out.inside_game then
+		check("info", "Unlocks are saved inside the game folder (" .. target.dir .. "): removing or reinstalling the game would remove them too")
 	else
-		check("ok", "Unlocks are saved to " .. target.dir)
+		check("ok", "Unlocks are saved to " .. target.dir .. ", outside the game folder")
 	end
 	local p = file_exists(target.file) and parse_file(target.file) or nil
 	if p then
@@ -509,6 +516,64 @@ function M.save_status(game_dir, appid, opts)
 		out.state = "waiting"
 	end
 	return out
+end
+
+--- Copies the unlocks an old emulator wrote elsewhere (a CODEX / RUNE ini, another folder) into the save file the live gbe_fork emulator reads,
+--- so the game and this plugin agree. Only when that file does not exist yet and the save path is sane; the old file is not touched.
+--- gbe_fork's format: { "ACH": { "earned": true, "earned_time": 123, "progress": 1, "max_progress": 5 } }.
+--- @return table { ok, count?, target?, error? }
+function M.carry_over(game_dir, appid, opts)
+	local st = M.save_status(game_dir, appid, opts)
+	if not (st.ok and st.found and st.family == "gbe" and st.target) then
+		return { ok = false, error = "No gbe_fork emulator found for this game." }
+	end
+	if st.target.bogus then
+		return { ok = false, error = "Fix the save path first (the template's example path is still in configs.user.ini)." }
+	end
+	if not st.elsewhere then
+		return { ok = false, error = "No unlocks found in another place." }
+	end
+	if file_exists(st.target.file) then
+		return { ok = false, error = "The emulator already has a save file; nothing was changed." }
+	end
+	if not ok_fs or not fs or not norm(st.target.file):match("^%a:/.+/achievements%.json$") then
+		return { ok = false, error = "Cannot write there." }
+	end
+	local p = parse_file(st.elsewhere.path)
+	if not p then
+		return { ok = false, error = "Could not read the old save file." }
+	end
+	local out, n, now = {}, 0, os.time()
+	for id, v in pairs(p.state) do
+		if v ~= false then
+			local e = { earned = true, earned_time = (type(v) == "number" and v > 0) and v or now }
+			local pr = p.progress and p.progress[id]
+			if pr and pr.max and pr.max > 0 then
+				e.progress = pr.cur or 0
+				e.max_progress = pr.max
+			end
+			out[id] = e
+			n = n + 1
+		end
+	end
+	if n == 0 then
+		return { ok = false, error = "The old save file has no unlocked achievements." }
+	end
+	local made, merr = pcall(function()
+		if not fs.exists(st.target.dir) then
+			fs.create_directories(st.target.dir)
+		end
+	end)
+	if not made then
+		return { ok = false, error = "Could not create the folder: " .. tostring(merr) }
+	end
+	local f = io.open(st.target.file, "wb")
+	if not f then
+		return { ok = false, error = "Could not write " .. st.target.file }
+	end
+	f:write(json.encode(out))
+	f:close()
+	return { ok = true, count = n, target = st.target.file, source = st.elsewhere.path }
 end
 
 -- --------------------------------------------------------------------------

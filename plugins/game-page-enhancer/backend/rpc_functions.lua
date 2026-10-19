@@ -757,6 +757,24 @@ function get_save_status(appid, shortcut_appid, game_dir, steamid3)
 	return json.encode(r)
 end
 
+--- Copies the unlocks an old emulator left in another folder into the save file the live gbe_fork emulator reads (never overwrites a save file).
+---@ffi
+---@param appid number the REAL Steam AppID the shortcut was matched to
+---@param shortcut_appid number|nil
+---@param game_dir string the game's folder
+---@param steamid3 string|nil
+---@return string json { ok: boolean, count?: number, error?: string }
+function emu_carry_unlocks(appid, shortcut_appid, game_dir, steamid3)
+	local opts = ach_options(appid, shortcut_appid, steamid3)
+	opts.custom = nil
+	local ok, r = pcall(achievements.carry_over, tostring(game_dir or ""), appid, opts)
+	if not ok then
+		logger:error("emu_carry_unlocks failed: " .. tostring(r))
+		return json.encode({ ok = false, error = "That did not work: " .. tostring(r) })
+	end
+	return json.encode(r)
+end
+
 --- Folders worth opening for a game: where its save files live (PCGamingWiki, only paths that exist on this PC) plus the
 --- achievement emulator save folders found for it. Native Steam games pass their own AppID, matched non-Steam games the
 --- AppID they are matched to.

@@ -1,8 +1,7 @@
 /**
  * The user's own Steam Web API key (free at https://steamcommunity.com/dev/apikey), used for ONE thing: the stats list of a game, which
- * gbe_fork needs as steam_settings/stats.json so counter achievements can unlock. The key is typed into Settings -> API Keys, or left in a
- * file whose path is given there (then the backend reads it for every call and this app never holds it). It stays on this PC and is only ever
- * sent to api.steampowered.com by the backend.
+ * gbe_fork needs as steam_settings/stats.json so counter achievements can unlock. The key is pasted into Settings -> API Keys. It stays on this PC and is only ever sent to
+ * api.steampowered.com by the backend. (The backend can still read a key from a file; the setting for it was removed, so an old path is cleared.)
  */
 
 const KEY = 'gpe-key-steam';
@@ -26,6 +25,7 @@ const write = (k: string, v: string) => {
 
 export const getSteamKey = () => read(KEY);
 export const setSteamKey = (v: string) => write(KEY, v);
-export const getSteamKeyFile = () => read(FILE);
-export const setSteamKeyFile = (v: string) => write(FILE, v.replace(/^"|"$/g, ''));
-export const hasSteamKey = () => !!(getSteamKey() || getSteamKeyFile());
+// the key-file setting was removed: forget a path saved by an earlier build
+write(FILE, '');
+export const getSteamKeyFile = () => '';
+export const hasSteamKey = () => !!getSteamKey();

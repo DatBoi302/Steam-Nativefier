@@ -932,7 +932,8 @@ function ScopeSelect({ feature, disabled, onChange }: { feature: ScopeFeature; d
 	);
 }
 
-function SizeFeedRow() {
+/** Not shown (see the commented-out mount in the Artwork section); exported so the unused code stays valid. */
+export function SizeFeedRow() {
 	const [on, setOn] = useState(getSizeFeed());
 	return (
 		<SettingRow label="Help Size on Disk With Non-Steam Games" description="Tells the Size on Disk plugin where each non-Steam game lives (it otherwise waits for Steam to answer and sometimes gives up). Folders it already knows, or you cleared there, are left alone. Applies at the next Steam start.">
@@ -1172,11 +1173,12 @@ const GamePageTab = () => {
 			</SettingRow>
 			<SectionTitle hint="Steam keeps no play time for non-Steam games: the plugin counts it and feeds Steam’s own boxes.">Play Time</SectionTitle>
 			<PlaytimeSettings />
-			<SectionTitle hint="Keys for the services the plugin can use when you have an account there. Steam’s own Web API key is not needed for anything.">API Keys</SectionTitle>
+			<SectionTitle hint="Keys for the services the plugin can use when you have an account there. The Steam Web API key is only used to fetch a game’s stats list for the emulator.">API Keys</SectionTitle>
 			<ApiKeysCard />
 			<SectionTitle hint="Official pictures applied from a game’s Page Settings → Game Artwork.">Artwork</SectionTitle>
 			<ArtAutoRow />
-			<SizeFeedRow />
+			{/* "Help Size on Disk with non-Steam games": hidden, our own Size on Disk stat replaced that plugin (see getSizeFeed in prefs.ts)
+			<SizeFeedRow /> */}
 			<SectionTitle hint="The stats next to the Play button: switch them off or drag them into the order you like, for Steam games and non-Steam games separately. Steam’s own boxes can be moved and hidden too.">Play Bar</SectionTitle>
 			<PlaybarCard />
 			<VersionRows />

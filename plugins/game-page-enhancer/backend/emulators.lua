@@ -866,8 +866,12 @@ local function summarize(game_dir, inst, opts)
 					end
 				end
 				if #changes > 0 then
-					local why = names[1] == "local_save_path" and "the emulator saves unlocks to a made-up folder next to the DLL instead of the normal save folder" or "they point at folders that do not exist"
-					issue("warn", basename(f.path) .. " still has template values (" .. table.concat(names, ", ") .. "): " .. why .. ".", { label = "Remove them", changes = changes })
+					if names[1] == "local_save_path" then
+						issue("warn", basename(f.path) .. " still has the template's example save path (local_save_path). Unlocks would be saved INSIDE the game folder, where removing or reinstalling the game removes them too.",
+							{ label = "Use normal save folder", changes = changes })
+					else
+						issue("warn", basename(f.path) .. " still has template values (" .. table.concat(names, ", ") .. "): they point at folders that do not exist.", { label = "Remove them", changes = changes })
+					end
 				end
 			end
 		end

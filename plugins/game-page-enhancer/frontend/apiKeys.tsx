@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { testSteamKey } from './emulators';
-import { getSteamKey, getSteamKeyFile, setSteamKey, setSteamKeyFile } from './steamKey';
+import { getSteamKey, getSteamKeyFile, setSteamKey } from './steamKey';
 import { Btn, TextInput } from './ui';
 
 /**
@@ -68,10 +68,9 @@ export function ApiKeysCard() {
 	);
 }
 
-/** The Steam Web API key (stats lists for counter achievements): typed here, or left in a file whose path is given. */
+/** The Steam Web API key (stats lists for counter achievements). */
 function SteamKeyRows() {
 	const [key, setKey] = useState(getSteamKey());
-	const [file, setFile] = useState(getSteamKeyFile());
 	const [show, setShow] = useState(false);
 	const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -104,11 +103,11 @@ function SteamKeyRows() {
 					{show ? 'Hide' : 'Show'}
 				</Btn>
 				<Btn
-					disabled={(!key.trim() && !file.trim()) || busy}
+					disabled={!key.trim() || busy}
 					onClick={async () => {
 						setBusy(true);
 						setMsg(null);
-						const r = await testSteamKey(key, file);
+						const r = await testSteamKey(key, getSteamKeyFile());
 						setBusy(false);
 						setMsg({ ok: r.ok, text: r.message });
 					}}
@@ -116,30 +115,8 @@ function SteamKeyRows() {
 					{busy ? 'Testing…' : 'Test'}
 				</Btn>
 			</div>
-			<div style={row}>
-				<div style={{ width: 150, flex: 'none' }}>
-					<div style={{ fontWeight: 600 }}>Key file</div>
-					<div style={muted}>Instead of pasting</div>
-				</div>
-				<div style={{ flex: 1, minWidth: 0 }}>
-					<TextInput
-						value={file}
-						placeholder="Path of a text file that holds only the key (optional)"
-						onChange={(e) => {
-							setFile(e.target.value);
-							setSteamKeyFile(e.target.value);
-							setMsg(null);
-						}}
-						onClear={() => {
-							setFile('');
-							setSteamKeyFile('');
-							setMsg(null);
-						}}
-					/>
-				</div>
-			</div>
 			<div style={{ ...muted, padding: '6px 4px' }}>
-				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : 'Free at steamcommunity.com/dev/apikey (any domain name). Used only to read a game’s stats list from Steam; with a key file this app never holds the key.'}
+				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : 'Free at steamcommunity.com/dev/apikey (any domain name). Used only to read a game’s stats list from Steam. It stays on this PC.'}
 			</div>
 		</div>
 	);
