@@ -38,12 +38,45 @@ const TEST_ICON =
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#c47f17"/></linearGradient></defs><rect width="64" height="64" fill="#2b2f38"/><rect x="3" y="3" width="58" height="58" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M20 14h24v12a12 12 0 0 1-24 0z" fill="url(#g)"/><path d="M20 18h-6v4a8 8 0 0 0 8 8M44 18h6v4a8 8 0 0 1-8 8" fill="none" stroke="url(#g)" stroke-width="3"/><rect x="29" y="38" width="6" height="8" fill="url(#g)"/><rect x="22" y="46" width="20" height="5" rx="1" fill="url(#g)"/></svg>',
 	);
 
+/**
+ * Steam drops toasts while a fullscreen window sits on the main monitor: its toast manager asks `Window.DefaultMonitorHasFullscreenWindow()`
+ * and, when true, calls `NotificationStore.ClearAllToastNotifications()` (the queue is emptied before anything is drawn; the unlock SOUND is
+ * ours, so it still played). The "Fullscreen Notifications Fix" plugin removes that call for good and re-measures the screen on every focus
+ * change; the user reports that it can pull a game out of fullscreen. Here the same two things happen only around OUR toast: the clear is
+ * ignored for the few seconds the toast lives, and the usable area is set to the full monitor once so the toast is not placed in the
+ * taskbar gap. Only borderless fullscreen can show a toast over a game (exclusive fullscreen owns the screen); that cannot be fixed here.
+ */
+function allowToastOverFullscreen(ms: number) {
+	const g = globalThis as any;
+	try {
+		const store = g.NotificationStore;
+		if (store?.ClearAllToastNotifications && !store.__gpeClearPatched) {
+			const orig = store.ClearAllToastNotifications;
+			store.ClearAllToastNotifications = function (this: unknown, ...a: unknown[]) {
+				if (Date.now() < (store.__gpeHoldUntil ?? 0)) return; // an instance of this plugin that was reloaded keeps working: the deadline lives on the store
+				return orig.apply(this, a);
+			};
+			store.__gpeClearPatched = true;
+		}
+		if (store) store.__gpeHoldUntil = Date.now() + ms;
+		void (async () => {
+			if (!(await g.SteamClient?.Window?.DefaultMonitorHasFullscreenWindow?.())) return;
+			await g.FocusedAppWindowStore?.QueryDefaultMonitorDimensions?.();
+			const m = g.FocusedAppWindowStore?.m_defaultMonitor;
+			if (m?.m_full) m.m_usable = m.m_full;
+		})().catch(() => undefined);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not prepare the toast for a fullscreen game: ' + String(e));
+	}
+}
+
 function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan()) {
 	const toaster = getToaster();
 	if (!toaster) {
 		console.warn('[GamePageEnhancer] no toaster available for the achievement notification');
 		return;
 	}
+	allowToastOverFullscreen(7000 + 1500);
 	toaster.toast({
 		title,
 		body,
@@ -176,6 +209,7 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 
 export function startAchievementNotifications() {
 	const g = globalThis as any;
+	g.__gpeToastTest = showTestAchievementToast; // debug: a sample toast
 	try {
 		g.__gpeAchStop?.(); // a hot reload of this plugin: stop the previous instance's watchers first
 		g.__gpeSoundUnpatch?.();
