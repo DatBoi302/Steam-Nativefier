@@ -728,7 +728,7 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-emu-toggle .k { transition: transform .32s cubic-bezier(.3,1.4,.4,1); }
 .gpe-emu-toggle .k1 { transform: translateX(-3px); } .gpe-emu-toggle .k2 { transform: translateX(3px); } .gpe-emu-toggle .k3 { transform: translateX(-2px); }
 .gpe-emu-toggle.open .k1 { transform: translateX(3px); } .gpe-emu-toggle.open .k2 { transform: translateX(-3px); } .gpe-emu-toggle.open .k3 { transform: translateX(3px); }
-.gpe-emu-toggle.open { border-color: var(--gpe-accent) !important; }
+.gpe-emu-toggle.open, .gpe-emu-ib.open { border-color: var(--gpe-accent) !important; }
 .gpe-emu-summary { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 8px 4px; font-size: 13px; }
 .gpe-emu-summary .ok b { color: #8fd48f; } .gpe-emu-summary .diff b { color: #f0b45a; } .gpe-emu-summary .warn b { color: #f0b45a; }
 .gpe-emu-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 4px; }

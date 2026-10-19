@@ -1,3 +1,4 @@
+import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { Field } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
@@ -25,6 +26,7 @@ import {
 	getAchievementColumn,
 	getAchievementsEnabled,
 	getAchNotifyEnabled,
+	getFullscreenToastsAll,
 	getAchSoundChoice,
 	getAchSoundFile,
 	getAchSoundMode,
@@ -59,6 +61,7 @@ import {
 	setAchSoundFile,
 	setAchSoundVolume,
 	setAchNotifyEnabled,
+	setFullscreenToastsAll,
 	getDimMissing,
 	getKeepIcons,
 	getSaveMenuEnabled,
@@ -1227,6 +1230,7 @@ const AchievementsTab = () => {
 	const [achievements, setAchievements] = useState(getAchievementsEnabled());
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
+	const [fsToasts, setFsToasts] = useState(getFullscreenToastsAll());
 	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
 	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
 	const [soundList, setSoundList] = useState<SoundFile[]>([]);
@@ -1328,6 +1332,17 @@ const AchievementsTab = () => {
 					onChange={(v) => {
 						setAchNotifyEnabled(v);
 						setAchNotify(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Steam’s Own Notifications Over Fullscreen Games" description="Steam hides its own toasts (friends, downloads, achievements of games from its store) while a fullscreen game is on the main monitor. On: they are shown anyway, like the separate “Fullscreen Notifications Fix” plugin (turn that one off). Works only in borderless fullscreen, and the toast window can take the focus from the game: some games then minimize. Our own unlock toasts for non-Steam games are always shown over fullscreen games.">
+				<Switch
+					label="Steam’s own notifications over fullscreen games"
+					checked={fsToasts}
+					onChange={(v) => {
+						setFullscreenToastsAll(v);
+						setFsToasts(v);
+						applyFullscreenToastsSetting();
 					}}
 				/>
 			</SettingRow>

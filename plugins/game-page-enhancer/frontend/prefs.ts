@@ -89,6 +89,12 @@ export const setAchNotifyEnabled = (on: boolean) => write(KEY_ACH_NOTIFY, String
 export const getAchNotifySound = () => read(KEY_ACH_SOUND) !== 'false';
 export const setAchNotifySound = (on: boolean) => write(KEY_ACH_SOUND, String(on));
 
+const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
+
+/** Steam's OWN toasts (friends, downloads, native game achievements) are shown over a borderless fullscreen game too, like the Fullscreen Notifications Fix plugin. Off by default. */
+export const getFullscreenToastsAll = () => read(KEY_FS_TOASTS_ALL) === 'true';
+export const setFullscreenToastsAll = (on: boolean) => write(KEY_FS_TOASTS_ALL, String(on));
+
 const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
 const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';
