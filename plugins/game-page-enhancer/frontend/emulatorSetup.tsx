@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useState } from 'react';
+import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
+import { getEmuProfile, type EmuProfile } from './prefs';
+import { hasSteamKey } from './steamKey';
+import { Btn } from './ui';
+
+/**
+ * "Set up": every step a gbe_fork install needs, in one click. The steps are worked out from the scan (nothing is shown for a step that is
+ * already done), each one is the same backed-up, undoable write the single buttons used to make, and the order matters (the save path before
+ * unlocks are copied, the achievement list before its stats, the DLL last). "Choose steps" lets the user untick any of them. The DLL update
+ * is the only step that replaces a program file (not a text setting), so it is the only one marked optional.
+ */
+
+const sc = () => (globalThis as any).SteamClient;
+
+/** The name gbe_fork ships with: replaced by the Steam name; any name the user typed in the install is left alone. */
+const DEFAULT_NAMES = new Set(['', 'goldberg', 'gse orca', 'gse', 'gbe_fork', 'player', 'steamuser', 'codex', 'rune', 'username']);
+
+/** The Steam persona name of the signed-in user (the name friends see), '' when unknown. */
+export async function personaName(): Promise<string> {
+	try {
+		const me = mySteamIds();
+		const users = (await sc()?.User?.GetLoginUsers?.()) as Array<{ personaName?: string; avatarUrl?: string; rtLastLogin?: number }> | undefined;
+		if (!users?.length) return '';
+		const mine = (me && users.find((u) => u.avatarUrl?.includes(me.id64))) || [...users].sort((a, b) => (b.rtLastLogin ?? 0) - (a.rtLastLogin ?? 0))[0];
+		return (mine?.personaName ?? '').trim();
+	} catch {
+		return '';
+	}
+}
+
+/** The profile from the settings; a blank name becomes the Steam name, but only where the install still has the emulator's own default name. */
+async function setupProfile(inst: Install): Promise<EmuProfile> {
+	const p = getEmuProfile();
+	if (p.username.trim()) return p;
+	if (!DEFAULT_NAMES.has((inst.values.username ?? '').trim().toLowerCase())) return p;
+	const n = await personaName();
+	return n ? { ...p, username: n } : p;
+}
+
+type Step = { id: string; title: string; detail: string; optional?: boolean; run: () => Promise<string | void> };
+
+const FIXES = new Set(['Use normal save folder', 'Remove them']);
+
+function fixChanges(inst: Install, labels: (l: string) => boolean): Change[] {
+	return inst.issues.filter((i) => i.fix && labels(i.fix.label)).flatMap((i) => i.fix!.changes);
+}
+
+export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }: { appid: number; inst: Install; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
+	const [plan, setPlan] = useState<{ changes: Change[]; name?: string } | null>(null);
+	const [status, setStatus] = useState<SaveStatus | null>(null);
+	const [statCount, setStatCount] = useState<number | null>(null);
+	const [choose, setChoose] = useState(false);
+	const [off, setOff] = useState<Record<string, boolean>>({});
+	const keyed = hasSteamKey();
+	const eligible = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
+
+	useEffect(() => {
+		if (!eligible) return undefined;
+		let dead = false;
+		void (async () => {
+			try {
+				const profile = await setupProfile(inst);
+				const p = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((x) => x.rel === inst.rel && x.family === inst.family);
+				if (!dead) setPlan({ changes: p?.changes ?? [], name: profile.username.trim() || undefined });
+			} catch {
+				if (!dead) setPlan({ changes: [] });
+			}
+			const dir = getRow(appid)?.dir;
+			if (realId && dir) {
+				try {
+					const s = await saveStatus(realId, appid, dir);
+					if (!dead) setStatus(s);
+				} catch {
+					/* no status: the unlock step just does not show */
+				}
+			}
+		})();
+		return () => {
+			dead = true;
+		};
+	}, [eligible, appid, inst, realId]);
+
+	const needsList = !inst.has_achievements && !!realId && !!inst.settings;
+	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);
+	useEffect(() => {
+		if (!eligible || !needsStats || !keyed || !realId) return undefined;
+		let dead = false;
+		void getSteamStats(realId)
+			.then((r) => !dead && setStatCount(r.ok ? (r.count ?? 0) : null))
+			.catch(() => undefined);
+		return () => {
+			dead = true;
+		};
+	}, [eligible, needsStats, keyed, realId]);
+
+	const steps = useMemo<Step[]>(() => {
+		if (!eligible || !inst.settings) return [];
+		const settings = inst.settings;
+		const out: Step[] = [];
+		const paths = fixChanges(inst, (l) => FIXES.has(l));
+		if (paths.length) {
+			const savePath = paths.some((c) => c.label === 'local_save_path');
+			out.push({
+				id: 'paths',
+				title: savePath ? 'Save unlocks outside the game folder' : 'Remove template values',
+				detail: savePath ? 'the template’s example save path goes, so the normal save folder is used' : paths.map((c) => c.label).join(', '),
+				run: async () => {
+					const r = await applyChanges(paths);
+					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+				},
+			});
+		}
+		const ifaces = fixChanges(inst, (l) => l === 'Create it');
+		if (ifaces.length) {
+			out.push({
+				id: 'interfaces',
+				title: 'Interfaces file',
+				detail: 'made from the original DLL, so the game gets the interface versions it expects',
+				run: async () => {
+					const r = await applyChanges(ifaces);
+					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+				},
+			});
+		}
+		if (needsList && realId) {
+			out.push({
+				id: 'achievements',
+				title: 'Achievement list',
+				detail: 'from Steam’s list of the game, with the pictures',
+				run: async () => {
+					const r = await addAchievements(realId, settings);
+					if (!r.ok) throw new Error(r.error ?? 'Steam lists no achievements for this game');
+					let note = `${r.count} achievements`;
+					if (r.icons?.length) {
+						const d = await addIcons(settings, r.icons, () => undefined);
+						note += d.failed ? `, ${d.failed} pictures missing` : '';
+					}
+					return note;
+				},
+			});
+		}
+		if (needsStats && realId && !(keyed && statCount === 0)) {
+			if (keyed) {
+				out.push({
+					id: 'stats',
+					title: 'Stats',
+					detail: statCount ? `${statCount} stats from Steam, so counter achievements can reach their goal` : 'from Steam, so counter achievements can reach their goal',
+					run: async () => {
+						const r = await addStats(realId, settings);
+						if (!r.ok) return `no stats added (${r.error ?? 'Steam answered nothing'})`;
+						return `${r.count} stats`;
+					},
+				});
+			} else if (!inst.allow_unknown_stats) {
+				const main = inst.files.find((f) => f.role === 'main');
+				if (main) {
+					out.push({
+						id: 'stats',
+						title: 'Accept any stat',
+						detail: 'no Steam key in Settings, so the emulator accepts whatever stats the game defines',
+						run: async () => {
+							const r = await applyChanges([{ path: main.path, name: main.name, label: 'allow_unknown_stats', setting: 'unknown_stats', old: '0', new: '1', kind: 'ini', sec: 'main::stats', key: 'allow_unknown_stats' }]);
+							if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+						},
+					});
+				}
+			}
+		}
+		if (plan && plan.changes.length) {
+			const names = plan.changes.map((c) => c.label.toLowerCase());
+			out.push({
+				id: 'profile',
+				title: 'Your profile',
+				detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}${plan.name ? ` (name: ${plan.name})` : ''}`,
+				run: async () => {
+					const r = await applyChanges(plan.changes);
+					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+				},
+			});
+		}
+		if (status?.elsewhere && status.family === 'gbe' && status.earned === undefined && realId) {
+			const from = status.elsewhere.path.replace(/\\/g, '/').split('/').slice(-3).join('/');
+			out.push({
+				id: 'unlocks',
+				title: `Copy ${status.elsewhere.earned} unlocks over`,
+				detail: `from ${from}; the old file stays where it is`,
+				run: async () => {
+					const dir = getRow(appid)?.dir;
+					const r = await carryUnlocks(realId, appid, dir ?? inst.dir);
+					if (!r.ok) throw new Error(r.error ?? 'could not copy');
+					return `${r.count} unlocks copied`;
+				},
+			});
+		}
+		const rel = cachedRelease();
+		if (inst.dll && rel?.tag && rel.downloaded && isOlderBuild(inst, rel)) {
+			const dll = inst.dll;
+			out.push({
+				id: 'dll',
+				title: 'Newer emulator DLL',
+				detail: `gbe_fork ${rel.tag}; replaces the DLL file (the old one is kept, Undo puts it back)`,
+				optional: true,
+				run: async () => {
+					const r = await replaceDll(dll.path, rel.tag!);
+					if (!r.ok) throw new Error(r.error ?? 'could not replace the DLL');
+				},
+			});
+		}
+		return out;
+	}, [eligible, inst, realId, needsList, needsStats, keyed, statCount, plan, status, appid]);
+
+	if (!eligible || steps.length === 0) return null;
+
+	const chosen = steps.filter((s) => !off[s.id]);
+	const run = async () => {
+		if (!chosen.length) return;
+		setBusy(true);
+		const notes: string[] = [];
+		const failed: string[] = [];
+		for (const s of chosen) {
+			onMsg(`${s.title}…`);
+			try {
+				const n = await s.run();
+				notes.push(n ? `${s.title}: ${n}` : s.title);
+			} catch (e) {
+				failed.push(`${s.title} (${String((e as Error)?.message ?? e)})`);
+			}
+		}
+		try {
+			await scanGame(appid);
+			await onDone();
+		} catch {
+			/* the backend is restarting: the next scan shows the state */
+		}
+		setBusy(false);
+		setChoose(false);
+		onMsg(failed.length ? `Not done: ${failed.join('; ')}. The rest is set up; Undo restores the changed files.` : `Set up: ${notes.join(' · ')}. Undo restores the changed files.`);
+	};
+
+	return (
+		<div className="gpe-emu-setup">
+			<div className="gpe-emu-setup-head">
+				<span className="gpe-emu-setup-title">{steps.length === 1 ? '1 step waiting' : `${steps.length} steps waiting`}</span>
+				<span className="gpe-emu-setup-sub">one click does them all; Undo takes the file changes back</span>
+			</div>
+			<div className="gpe-emu-setup-list">
+				{steps.map((s) => (
+					<label key={s.id} className={`gpe-emu-step ${choose ? 'pick' : ''}`}>
+						{choose ? <input type="checkbox" checked={!off[s.id]} disabled={busy} onChange={(e) => setOff((o) => ({ ...o, [s.id]: !e.target.checked }))} /> : <span className="gpe-emu-step-dot" aria-hidden="true" />}
+						<span className="gpe-emu-step-name">
+							{s.title}
+							{s.optional && <span className="gpe-emu-step-opt">optional</span>}
+						</span>
+						<span className="gpe-emu-step-detail">{s.detail}</span>
+					</label>
+				))}
+			</div>
+			<div className="gpe-emu-setup-bar">
+				<Btn variant="primary" tone="accent" disabled={busy || !chosen.length} onClick={() => void run()} title="Does every step above, each one backed up first">
+					{busy ? 'Setting up…' : `Set up (${chosen.length})`}
+				</Btn>
+				<Btn disabled={busy} aria-expanded={choose} onClick={() => setChoose((c) => !c)}>
+					{choose ? 'All steps' : 'Choose steps'}
+				</Btn>
+			</div>
+		</div>
+	);
+}

@@ -88,6 +88,17 @@ mk('fx7', GBE_DLL, cfg_user=USER_LOCAL, cfg_main=MAIN_PLAIN, interfaces=True, st
 # 8. elsewhere: unlocks sit in <game>/1782120 while the config says ./saves
 d8 = mk('fx8', GBE_DLL, cfg_user=USER_LOCAL, cfg_main=MAIN_PLAIN, interfaces=True, stats=True)
 save(d8, '1782120/achievements.json', 5)
+# 9. everything still to do (the one-click "Set up" panel): old Goldberg DLL (newer one available), template save path, default name,
+#    no achievement list / stats / interfaces, an original DLL to make the interfaces from, unlocks of an old CODEX-style ini in the game folder
+USER_DEFAULT = "[user::general]\naccount_name=gse orca\naccount_steamid=76561197960287777\nlanguage=english\n\n[user::saves]\nlocal_save_path=./path/relative/to/dll\n"
+
+
+def old_unlocks(d):
+    ach = json.load(open(ZERO + '/steam_settings/achievements.json', encoding='utf-8-sig'))
+    open(os.path.join(d, 'achievements.ini'), 'w').write(''.join('[%s]\nAchieved=1\nUnlockTime=%d\n\n' % (a['name'], 1790000000 + k) for k, a in enumerate(ach[:4])))
+
+
+mk('fx9', gold, achievements=False, orig_bak=ORIG_DLL, cfg_user=USER_DEFAULT, cfg_main=MAIN_PLAIN, extra=old_unlocks)
 for n in sorted(os.listdir(FX)):
     print(n, sorted(os.listdir(os.path.join(FX, n))))
 print(FX.replace(chr(92), '/'))

@@ -831,7 +831,7 @@ local function summarize(game_dir, inst, opts)
 			end
 		end
 		if not inst.has_achievements then
-			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Use Add achievements below.")
+			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Set up (below) adds it.")
 		end
 		-- steam_interfaces.txt: gbe_fork is told which interface versions the game's SDK uses; without it some games fail to start
 		if not inst.has_interfaces and inst.settings then

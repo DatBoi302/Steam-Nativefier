@@ -5,6 +5,7 @@ import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
+import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
@@ -190,7 +191,9 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	});
 
 	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
-	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements;
+	// a live gbe install gets the "Set up" panel: it does every step in one click, so the single buttons for them are not repeated
+	const setup = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
+	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements && !setup;
 
 	const v = inst.values;
 	return (
@@ -249,7 +252,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 						<div key={k} className={`gpe-emu-issue ${i.sev}`}>
 							<IssueIcon sev={i.sev} />
 							<span>{i.text}</span>
-							{i.fix && (
+							{i.fix && !setup && (
 								<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void fix(i.fix!.changes)} title="The lines are backed up first; Undo puts them back">
 									{i.fix.label}
 								</Btn>
@@ -259,6 +262,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				</div>
 			)}
 			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
+				{setup && <SetupPanel appid={appid} inst={inst} realId={realId} onMsg={setMsg} onDone={after} busy={busy} setBusy={setBusy} />}
 			<Collapse open={!!preview}>
 				<div className="gpe-emu-preview">
 					{(preview?.changes ?? []).map((c, k) => (
@@ -280,7 +284,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				</div>
 			</Collapse>
 			<div className="gpe-emu-actions">
-				<Btn variant="primary" tone="accent" disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
+				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
 				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
@@ -289,7 +293,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					</Btn>
 				)}
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
-				{inst.family === 'gbe' && !!realId && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
+				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
 				{inst.family === 'gbe' && (
 					<Btn className="gpe-emu-ib" disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title={pic?.exists ? (pic.source === 'steam' ? 'Avatar: your Steam picture' : 'Avatar: your own picture') : 'No avatar yet: click to set one'} onClick={() => setAvatarOpen((o) => !o)}>

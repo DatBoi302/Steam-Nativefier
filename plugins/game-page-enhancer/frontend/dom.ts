@@ -509,6 +509,19 @@ const STYLE_CSS = `
 .gpe-emu-savebtn { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; opacity: .65; flex: none; }
 .gpe-emu-savebtn:hover { opacity: 1; background: rgba(255,255,255,0.08); }
 .gpe-emu-savebtn:focus-visible { outline: 2px solid var(--gpe-accent); }
+.gpe-emu-setup { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--gpe-accent, #d9822b) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--gpe-accent, #d9822b) 7%, transparent); display: grid; gap: 8px; }
+.gpe-emu-setup-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.gpe-emu-setup-title { font-size: 13px; font-weight: 600; }
+.gpe-emu-setup-sub { font-size: 12px; opacity: .65; }
+.gpe-emu-setup-list { display: grid; gap: 2px; }
+.gpe-emu-step { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12.5px; line-height: 1.35; min-width: 0; }
+.gpe-emu-step.pick { cursor: pointer; }
+.gpe-emu-step input { margin: 0; flex: none; accent-color: var(--gpe-accent, #d9822b); align-self: center; }
+.gpe-emu-step-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--gpe-accent, #d9822b); opacity: .85; align-self: center; margin: 0 1px; }
+.gpe-emu-step-name { font-weight: 600; flex: none; }
+.gpe-emu-step-opt { margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 500; border: 1px solid rgba(255,255,255,.22); opacity: .75; }
+.gpe-emu-step-detail { opacity: .68; min-width: 0; }
+.gpe-emu-setup-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .gpe-emu-fix { margin-left: auto; padding: 2px 10px !important; min-height: 24px !important; font-size: 12px !important; flex: none; }
 .gpe-emu-issue { align-items: center; }
 .gpe-emu-shadow-body { padding: 8px 10px 10px 30px; font-size: 12px; opacity: .85; line-height: 1.45; display: grid; gap: 8px; }
