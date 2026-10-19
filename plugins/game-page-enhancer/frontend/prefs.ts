@@ -95,6 +95,12 @@ const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
 export const getFullscreenToastsAll = () => read(KEY_FS_TOASTS_ALL) === 'true';
 export const setFullscreenToastsAll = (on: boolean) => write(KEY_FS_TOASTS_ALL, String(on));
 
+const KEY_TOAST_TRACKED = 'gpe-toast-over-tracked';
+
+/** Our unlock toast is forced onto the screen while a game that Steam tracks has the focus (a game on the same monitor as Steam's toasts may minimize). On by default. */
+export const getToastOverTracked = () => read(KEY_TOAST_TRACKED) !== 'false';
+export const setToastOverTracked = (on: boolean) => write(KEY_TOAST_TRACKED, String(on));
+
 const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
 const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';

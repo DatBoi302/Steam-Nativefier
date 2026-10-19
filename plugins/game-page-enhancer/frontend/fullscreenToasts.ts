@@ -1,4 +1,4 @@
-import { getFullscreenToastsAll } from './prefs';
+import { getFullscreenToastsAll, getToastOverTracked } from './prefs';
 
 /**
  * Steam drops toasts while a fullscreen window sits on the main monitor: its toast manager asks `Window.DefaultMonitorHasFullscreenWindow()`
@@ -20,13 +20,23 @@ import { getFullscreenToastsAll } from './prefs';
 
 type StoreEx = { ClearAllToastNotifications?: (...a: unknown[]) => unknown; __gpeClearPatched?: boolean; __gpeHoldUntil?: number; __gpeHoldAll?: boolean };
 
+/** Marks the toasts of this plugin (`data.gpe`): Steam's clear of the queue leaves them alone, so they are shown once the game lets go of the focus. */
+export const OWN_TOAST_KEY = 'gpe';
+
 function patchClear(store: StoreEx) {
 	if (!store.ClearAllToastNotifications || store.__gpeClearPatched) return;
 	const orig = store.ClearAllToastNotifications;
-	store.ClearAllToastNotifications = function (this: unknown, ...a: unknown[]) {
-		// the deadline and the switch live on the store, so an instance of this plugin that was reloaded keeps working
+	store.ClearAllToastNotifications = function (this: any, ...a: unknown[]) {
+		// the switch and the deadline live on the store, so an instance of this plugin that was reloaded keeps working
 		if (store.__gpeHoldAll || Date.now() < (store.__gpeHoldUntil ?? 0)) return;
-		return orig.apply(this, a);
+		const queue: any[] | undefined = this?.m_rgNotificationToasts;
+		const own = Array.isArray(queue) ? queue.filter((n) => n?.data?.[OWN_TOAST_KEY]) : [];
+		const r = orig.apply(this, a);
+		if (own.length) {
+			this.m_rgNotificationToasts = own; // an unlock of ours is not dropped, it waits for its turn
+			this.DispatchNextToast?.();
+		}
+		return r;
 	};
 	store.__gpeClearPatched = true;
 }
@@ -74,4 +84,24 @@ export function applyFullscreenToastsSetting() {
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not apply the fullscreen toast setting: ' + String(e));
 	}
+}
+
+/**
+ * While a game that Steam tracks has the focus (the Steam overlay is hooked into it) Steam hands toasts to that game's overlay location and the
+ * desktop location draws nothing: our toast would wait in the queue until the game ends. Setting the overlay focus to 0 for the life of the toast
+ * makes the desktop toast window draw it (setting "Show Over Games Steam Tracks", on by default). Measured (The Last Flight, Over the Hill): ANY
+ * window that appears on the monitor of such a game minimizes it a few seconds later (a plain topmost WinForms window does the same), a toast on
+ * the OTHER monitor leaves it alone. Steam gives no way to ask where the game's window is (`DefaultMonitorHasFullscreenWindow()` is true for a
+ * game on any screen), so the description of the setting says so.
+ */
+export function showOverTrackedGame(ms: number) {
+	if (!getToastOverTracked()) return;
+	const g = globalThis as any;
+	const f = g.FocusedAppWindowStore;
+	const was = f?.m_unFocusedOverlayAppID;
+	if (!was) return;
+	f.m_unFocusedOverlayAppID = 0;
+	setTimeout(() => {
+		if (f.m_unFocusedOverlayAppID === 0) f.m_unFocusedOverlayAppID = was;
+	}, ms);
 }

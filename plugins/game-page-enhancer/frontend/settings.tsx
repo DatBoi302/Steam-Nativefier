@@ -27,6 +27,7 @@ import {
 	getAchievementsEnabled,
 	getAchNotifyEnabled,
 	getFullscreenToastsAll,
+	getToastOverTracked,
 	getAchSoundChoice,
 	getAchSoundFile,
 	getAchSoundMode,
@@ -62,6 +63,7 @@ import {
 	setAchSoundVolume,
 	setAchNotifyEnabled,
 	setFullscreenToastsAll,
+	setToastOverTracked,
 	getDimMissing,
 	getKeepIcons,
 	getSaveMenuEnabled,
@@ -1231,6 +1233,7 @@ const AchievementsTab = () => {
 	const [achColumn, setAchColumn] = useState<AchievementColumn>(getAchievementColumn());
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
 	const [fsToasts, setFsToasts] = useState(getFullscreenToastsAll());
+	const [overTracked, setOverTracked] = useState(getToastOverTracked());
 	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
 	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
 	const [soundList, setSoundList] = useState<SoundFile[]>([]);
@@ -1332,6 +1335,17 @@ const AchievementsTab = () => {
 					onChange={(v) => {
 						setAchNotifyEnabled(v);
 						setAchNotify(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Show Over Games Steam Tracks" description="While a non-Steam game with the Steam overlay running has the focus, Steam draws no desktop toast, so the unlock toast would wait until the game ends. On: it is forced onto the screen right away, on Steam’s toast monitor (your main monitor). A game running on that same monitor can minimize when the toast appears (The Last Flight and Over the Hill do): play on another monitor, or turn this off. The sound plays at once either way.">
+				<Switch
+					label="Show over games Steam tracks"
+					checked={overTracked}
+					disabled={!achNotify}
+					onChange={(v) => {
+						setToastOverTracked(v);
+						setOverTracked(v);
 					}}
 				/>
 			</SettingRow>

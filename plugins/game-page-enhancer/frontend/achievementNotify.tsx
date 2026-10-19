@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
-import { allowToastOverFullscreen } from './fullscreenToasts';
+import { allowToastOverFullscreen, OWN_TOAST_KEY, showOverTrackedGame } from './fullscreenToasts';
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
@@ -46,6 +46,7 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 		return;
 	}
 	allowToastOverFullscreen(7000 + 1500);
+	showOverTrackedGame(7000 + 1500);
 	toaster.toast({
 		title,
 		body,
@@ -54,6 +55,7 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 		duration: 7000,
 		sound: plan.steam ? undefined : 0, // Steam plays `sound` whenever it is non-zero (its playSound flag is never forwarded)
 		showNewIndicator: false,
+		[OWN_TOAST_KEY]: true,
 	});
 	if (plan.path) void playFile(plan.path);
 }
