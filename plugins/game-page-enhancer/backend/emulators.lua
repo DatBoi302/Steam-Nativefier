@@ -595,6 +595,13 @@ local function read_values(inst)
 			vals.overlay = false
 		end
 	end
+	if inst.family == "codex" then
+		local d = doc("main")
+		local v = d and ini_get(d, "Settings", "AppId")
+		if v and trim(v) ~= "" then
+			vals.appid = trim(v)
+		end
+	end
 	if inst.family == "gbe" and inst.appid_file then
 		local b = read_bytes(inst.appid_file)
 		vals.appid = b and trim(b) or nil
