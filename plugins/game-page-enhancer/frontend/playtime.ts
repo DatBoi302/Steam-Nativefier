@@ -224,4 +224,7 @@ export function startPlaytime() {
 	})();
 }
 
+/** The play time record of a non-Steam game (minutes in total / in the last two weeks, epoch of the last session), undefined when there is none. */
+export const playtimeSummary = (appid: number): Sum | undefined => sums[String(appid)];
+
 G.__gpePlaytime = { shortcutOfLaunch, sums: () => sums, refreshPlaytime, importOtherPlaytimes, parseDuration, running: () => [...running.keys()], setMinutes: setPlaytimeMinutes, simulate: (appid: number, kind: 'launch' | 'quit') => (kind === 'launch' ? launch(appid) : quit(appid)) };
