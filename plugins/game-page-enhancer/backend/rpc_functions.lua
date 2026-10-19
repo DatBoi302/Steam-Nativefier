@@ -1060,6 +1060,23 @@ function art_fetch(url)
 	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
 end
 
+--- One 3 MiB part of a big picture (animated SteamGridDB art), base64; the frontend asks part 0, 1, ... until `parts` are in and joins them.
+---@ffi
+---@param url string
+---@param part number
+---@return string json { ok: boolean, b64?: string, ext?: string, parts?: number, size?: number, error?: string }
+function art_fetch_part(url, part)
+	local ok, r, err = pcall(artwork.fetch_part, tostring(url), part)
+	if not ok then
+		logger:error("art_fetch_part failed: " .. tostring(r))
+		return json.encode({ ok = false, error = "Download failed." })
+	end
+	if not r then
+		return json.encode({ ok = false, error = err })
+	end
+	return json.encode({ ok = true, b64 = r.b64, ext = r.ext, parts = r.parts, size = r.size })
+end
+
 --- Downloads the official icon of a Steam game to a file in the plugin folder (for SteamClient.Apps.SetShortcutIcon).
 ---@ffi
 ---@param appid number the real Steam AppID

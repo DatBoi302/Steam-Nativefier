@@ -40,6 +40,8 @@ export type SgdbItem = {
 	upvotes: number;
 	downvotes: number;
 	author?: { name?: string };
+	/** set by `loadPictures`: it asks for the static and the animated pictures separately, so the two can be told apart (a png can be an animated png) */
+	animated?: boolean;
 };
 export type SgdbGame = { id: number; name: string; verified?: boolean };
 export type SgdbTarget = { by: 'steam' | 'game'; id: number };
@@ -96,9 +98,12 @@ export const SGDB_SPEC: Record<ArtSlot, SlotSpec> = {
 };
 
 /** `styles` / `dims` per slot: a list of the ones to ask for (absent = all of them). */
-export type SgdbFilters = { styles: Record<string, string[]>; dims: Record<string, string[]>; nsfw: boolean; humor: boolean; epilepsy: boolean };
+export type SgdbFilters = { styles: Record<string, string[]>; dims: Record<string, string[]>; nsfw: boolean; humor: boolean; epilepsy: boolean; staticArt: boolean; animatedArt: boolean };
 const FILTERS_KEY = 'gpe-sgdb-filters-v1';
-export const DEFAULT_FILTERS: SgdbFilters = { styles: {}, dims: {}, nsfw: false, humor: true, epilepsy: false };
+export const DEFAULT_FILTERS: SgdbFilters = { styles: {}, dims: {}, nsfw: false, humor: true, epilepsy: false, staticArt: true, animatedArt: true };
+
+/** Capsules, wide capsules and heroes can be animated; logos and icons are png only on SteamGridDB (no animated ones). */
+export const canAnimate = (slot: ArtSlot) => slot === 'capsule' || slot === 'wide' || slot === 'hero';
 
 export function loadFilters(): SgdbFilters {
 	try {
@@ -116,21 +121,42 @@ export function saveFilters(f: SgdbFilters) {
 	}
 }
 
-/** One page (up to 50 pictures) of a slot for a game. Static png / jpg only (Steam takes no animated or webp artwork this way). */
+/**
+ * One page (up to 50 pictures per kind) of a slot for a game. Static and animated pictures are asked for separately (so each one is known to
+ * be animated or not) and merged by score; animated ones come as webp (or an animated png) and are only asked for where SteamGridDB has them.
+ */
 export async function loadPictures(slot: ArtSlot, target: SgdbTarget, f: SgdbFilters, page: number): Promise<Api<SgdbItem[]>> {
 	const spec = SGDB_SPEC[slot];
-	const q: string[] = [];
+	const base: string[] = [];
 	const styles = f.styles[slot] ?? spec.styles;
-	if (styles.length && styles.length < spec.styles.length) q.push('styles=' + styles.join(','));
+	if (styles.length && styles.length < spec.styles.length) base.push('styles=' + styles.join(','));
 	const dims = f.dims[slot] ?? spec.dims;
-	if (spec.dims.length) q.push('dimensions=' + (dims.length ? dims : spec.dims).join(','));
-	// logos and icons are png only on SteamGridDB: asking for jpeg there is a 400
-	q.push('types=static', `mimes=${spec.kind === 'logos' || spec.kind === 'icons' ? 'image/png' : 'image/png,image/jpeg'}`, `nsfw=${f.nsfw ? 'any' : 'false'}`, `humor=${f.humor ? 'any' : 'false'}`, `epilepsy=${f.epilepsy ? 'any' : 'false'}`);
-	if (page > 0) q.push('page=' + page);
-	return api<SgdbItem[]>(`${spec.kind}/${target.by}/${target.id}?${q.join('&')}`);
+	if (spec.dims.length) base.push('dimensions=' + (dims.length ? dims : spec.dims).join(','));
+	base.push(`nsfw=${f.nsfw ? 'any' : 'false'}`, `humor=${f.humor ? 'any' : 'false'}`, `epilepsy=${f.epilepsy ? 'any' : 'false'}`);
+	if (page > 0) base.push('page=' + page);
+	const ask = (kind: 'static' | 'animated') => {
+		// logos and icons are png only on SteamGridDB: asking for jpeg there is a 400
+		const mimes = spec.kind === 'logos' || spec.kind === 'icons' ? 'image/png' : kind === 'animated' ? 'image/webp,image/png' : 'image/png,image/jpeg';
+		return api<SgdbItem[]>(`${spec.kind}/${target.by}/${target.id}?${[...base, `types=${kind}`, `mimes=${mimes}`].join('&')}`);
+	};
+	const wantAnimated = canAnimate(slot) && f.animatedArt;
+	const wantStatic = f.staticArt || !wantAnimated;
+	// one after the other, never together: the backend crashed once (0xC0000005) while two of these calls were in flight during a rebuild; the cause was not pinned down, one at a time costs little
+	const a = wantStatic ? await ask('static') : null;
+	const b = wantAnimated ? await ask('animated') : null;
+	(globalThis as any).__gpeSgdb.lastRaw = [a, b]; // debug aid (CDP)
+	if (a && !a.ok) return a;
+	if (b && !b.ok && !a) return b;
+	const out: SgdbItem[] = [...(a && a.ok ? a.data : []), ...(b && b.ok ? b.data.map((i) => ({ ...i, animated: true })) : [])];
+	const sorted = out.sort((x, y) => y.score - x.score);
+	(globalThis as any).__gpeSgdb.last = sorted; // debug aid (CDP): the items of the last page
+	return { ok: true, data: sorted, page };
 }
 
 export const sgdbPageUrl = (slot: ArtSlot, item: SgdbItem) => `https://www.steamgriddb.com/${SGDB_SPEC[slot].page}/${item.id}`;
+
+/** The game's own page on steamgriddb.com (a Steam AppID redirects to it). */
+export const sgdbGameUrl = (t: SgdbTarget) => `https://www.steamgriddb.com/${t.by === 'game' ? 'game' : 'steam'}/${t.id}`;
 
 // ---- applying -----------------------------------------------------------------------------------------------------------------
 

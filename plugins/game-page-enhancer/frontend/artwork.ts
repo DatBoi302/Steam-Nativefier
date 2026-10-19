@@ -148,11 +148,37 @@ async function viaWindow(url: string): Promise<Picture | null> {
 	}
 }
 
+/** Like `viaBackend`, for pictures too big for one answer (animated art: Millennium caps an RPC answer at 8 MiB): fetched in 3 MiB parts and joined. */
+export async function viaBackendParts(url: string): Promise<Picture | null> {
+	try {
+		const bits: string[] = [];
+		let ext = '';
+		let parts = 1;
+		for (let i = 0; i < parts; i++) {
+			const r = asJson<{ ok: boolean; b64?: string; ext?: string; parts?: number; error?: string }>(await backend.art_fetch_part(url, i));
+			if (!r.ok || !r.b64) {
+				(globalThis as any).__gpeArtErr = r.error ?? 'no answer'; // debug aid (CDP): why the last download failed
+				return null;
+			}
+			parts = r.parts ?? 1;
+			ext = r.ext ?? ext;
+			bits.push(r.b64);
+		}
+		(globalThis as any).__gpeArtErr = '';
+		return ext ? { b64: bits.join(''), ext } : null;
+	} catch (e) {
+		(globalThis as any).__gpeArtErr = 'threw: ' + String(e);
+		return null;
+	}
+}
+
 export async function viaBackend(url: string): Promise<Picture | null> {
 	try {
-		const r = asJson<{ ok: boolean; b64?: string; ext?: string }>(await backend.art_fetch(url));
+		const r = asJson<{ ok: boolean; b64?: string; ext?: string; error?: string }>(await backend.art_fetch(url));
+		(globalThis as any).__gpeArtErr = r.ok ? '' : (r.error ?? 'no answer'); // debug aid (CDP): why the last download failed
 		return r.ok && r.b64 && r.ext ? { b64: r.b64, ext: r.ext } : null;
-	} catch {
+	} catch (e) {
+		(globalThis as any).__gpeArtErr = 'threw: ' + String(e);
 		return null;
 	}
 }
@@ -267,15 +293,19 @@ export const customArtUrl = (file: string | undefined, stamp: number) => (file ?
 
 /** Sets a picture from SteamGridDB (downloaded through the backend) as the custom artwork of `target`: the user's own art, so it is not tracked as "official". */
 export async function applySgdbPicture(slot: SlotInfo, target: number, url: string, replacing: boolean): Promise<ApplyResult> {
-	const pic = await viaBackend(url);
+	const pic = await viaBackendParts(url);
+	const dbg = ((globalThis as any).__gpeArtLast = { url, got: !!pic, ext: pic?.ext, size: pic?.b64.length, error: '' }); // debug aid (CDP)
 	if (!pic) return 'failed';
 	try {
 		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
-		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext, slot.type);
+		// Steam's own server (`steamloopback.host/customimages`) only serves .png / .jpg names as pictures: a .webp file is kept but answered as a
+		// 40-byte placeholder. An animated webp is therefore stored under the name `.png` (the browser decodes by content, so it still plays).
+		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext === 'webp' || pic.ext === 'gif' ? 'png' : pic.ext, slot.type);
 		unmarkApplied(target, slot.slot);
 		window.dispatchEvent(new Event('gpe-art-changed'));
 		return 'applied';
 	} catch (e) {
+		dbg.error = String(e);
 		console.warn('[GamePageEnhancer] could not set ' + slot.slot + ' artwork: ' + String(e));
 		return 'failed';
 	}

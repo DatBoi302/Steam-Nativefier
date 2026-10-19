@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { hidePeek, showPeek } from './artPeek';
+import { hidePeek } from './artPeek';
 import { candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { currentIconSrc } from './libraryList';
 import { openInBrowser } from './openLink';
-import { applySgdb, getSgdbKey, loadFilters, loadPictures, openPluginSettings, saveFilters, searchGames, SGDB_SPEC, sgdbPageUrl, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
-import { Btn, Collapse, Icon, TextInput } from './ui';
+import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, openPluginSettings, saveFilters, searchGames, SGDB_SPEC, sgdbGameUrl, sgdbPageUrl, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
+import { Btn, Collapse, TextInput } from './ui';
 
 /**
  * The SteamGridDB browser: community artwork for a game, one slot at a time (capsule, wide, hero, logo, icon), applied as the game's own custom
- * artwork. Opens over the game page like the emulator settings page. Top bar: name, slot tabs, search, filters. The grid shows each picture
- * with its style / size / votes along the bottom; holding the mouse on a picture flips it to what the slot holds now (or Steam's own picture)
- * so the two can be compared in place. The right column keeps "applied now", "selected" and "Steam's own" side by side; the bottom bar has the
- * action. Esc or Cancel closes; nothing is applied without a click on Apply.
+ * artwork. Opens over the game page like the emulator settings page as TWO windows side by side: the browser (top bar: name, slot tabs, search,
+ * filters; the grid with each picture's style / size / votes; the bottom bar with the action) and, to its left, a companion PREVIEW window that
+ * shows the picture the mouse is on (else the selected one) at the slot's real shape, with "applied now" and "Steam's own" under it. Holding the
+ * mouse on a picture still flips it to what the slot holds now. Animated pictures (webp) are marked and play in both windows. Esc or the X
+ * closes; nothing is applied without a click on Apply.
  */
 
 const MARKER = 'data-gpe-sgdb';
@@ -75,10 +76,29 @@ const CELL: Record<ArtSlot, number> = { capsule: 124, wide: 200, hero: 280, logo
 const pretty = (s: string) => s.replace(/_/g, ' ');
 const STYLE_NAMES: Record<string, string> = { alternate: 'Alternate', blurred: 'Blurred', white_logo: 'White logo', material: 'Material', no_logo: 'No logo', official: 'Official', white: 'White', black: 'Black', custom: 'Custom' };
 
-function Thumb({ item, slot, selected, flipped, flipUrl, onSelect, onHold }: { item: SgdbItem; slot: ArtSlot; selected: boolean; flipped: boolean; flipUrl: string | null; onSelect: (i: SgdbItem) => void; onHold: (id: number | null) => void }) {
+/** Animated thumbnails on SteamGridDB are `.webm` videos: shown paused on their first frame, playing while the mouse is on them or they are selected. */
+const isVideo = (u?: string | null) => !!u && /\.webm(\?|$)/i.test(u);
+
+function Media({ url, playing, onError, loading }: { url: string; playing?: boolean; onError?: () => void; loading?: 'lazy' }) {
+	const ref = useRef<HTMLVideoElement>(null);
+	useEffect(() => {
+		const v = ref.current;
+		if (!v) return;
+		if (playing) void v.play().catch(() => undefined);
+		else {
+			v.pause();
+			v.currentTime = 0;
+		}
+	}, [playing, url]);
+	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="auto" onError={onError} />;
+	return <img src={url} alt="" loading={loading} draggable={false} onError={onError} />;
+}
+
+function Thumb({ item, slot, selected, flipped, flipUrl, onSelect, onHold, onPoint }: { item: SgdbItem; slot: ArtSlot; selected: boolean; flipped: boolean; flipUrl: string | null; onSelect: (i: SgdbItem) => void; onHold: (id: number | null) => void; onPoint: (i: SgdbItem | null) => void }) {
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const held = useRef(false);
 	const [ok, setOk] = useState(true);
+	const [over, setOver] = useState(false);
 	useEffect(() => () => clearTimeout(timer.current), []);
 	const end = (select: boolean) => {
 		clearTimeout(timer.current);
@@ -103,13 +123,22 @@ function Thumb({ item, slot, selected, flipped, flipUrl, onSelect, onHold }: { i
 					onHold(item.id);
 				}, 260);
 			}}
-			onPointerUp={() => end(true)}
-			onPointerLeave={() => end(false)}
+				onPointerUp={() => end(true)}
+				onPointerEnter={() => {
+					setOver(true);
+					onPoint(item);
+				}}
+				onPointerLeave={() => {
+					setOver(false);
+					onPoint(null);
+					end(false);
+				}}
 			onPointerCancel={() => end(false)}
 			onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(item))}
 		>
-			{flipped ? flipUrl ? <img src={flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <img src={item.thumb} alt="" loading="lazy" draggable={false} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
-			<span className="gpe-sgdb-info">{flipped ? (flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}`}</span>
+			{flipped ? flipUrl ? <img src={flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over || selected} loading="lazy" onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
+				{item.animated && !flipped && <span className="gpe-sgdb-anim">animated</span>}
+				<span className="gpe-sgdb-info">{flipped ? (flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}`}</span>
 		</div>
 	);
 }
@@ -127,6 +156,17 @@ function Frame({ label, url, slot, empty }: { label: string; url: string | null;
 	);
 }
 
+/** The big picture of the preview window: the full picture when it can be had, else the thumbnail; the shape is the slot's own. */
+function PreviewImg({ url, fallback, slot, empty }: { url: string | null; fallback?: string | null; slot: ArtSlot; empty: string }) {
+	const [src, setSrc] = useState(url);
+	useEffect(() => setSrc(url), [url]);
+	return (
+		<div className={`gpe-sgdb-bigimg ${slot === 'logo' || slot === 'icon' ? 'checker' : ''}`} style={{ aspectRatio: RATIO[slot] }}>
+			{src ? <Media url={src} playing onError={() => (fallback && src !== fallback ? setSrc(fallback) : setSrc(null))} /> : <span>{empty}</span>}
+		</div>
+	);
+}
+
 function Chip({ on, children, onClick, title }: { on: boolean; children: React.ReactNode; onClick: () => void; title?: string }) {
 	return (
 		<button type="button" className={`gpe-sgdb-chip ${on ? 'on' : ''}`} aria-pressed={on} title={title} onClick={onClick}>
@@ -137,7 +177,7 @@ function Chip({ on, children, onClick, title }: { on: boolean; children: React.R
 
 // ---- the window ---------------------------------------------------------------------------------------------------------------
 
-function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
+function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 	const [slot, setSlot] = useState<ArtSlot>(slot0 ?? 'capsule');
 	const [game, setGame] = useState<SgdbGame | null>(null);
 	const [filters, setFilters] = useState<SgdbFilters>(loadFilters);
@@ -149,6 +189,7 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 	const [error, setError] = useState<{ text: string; noKey?: boolean } | null>(null);
 	const [sel, setSel] = useState<SgdbItem | null>(null);
 	const [hold, setHold] = useState<number | null>(null);
+	const [point, setPoint] = useState<SgdbItem | null>(null);
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [stamp, setStamp] = useState(() => Date.now());
 	const [own, setOwn] = useState<string | null>(null);
@@ -210,6 +251,7 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 	useEffect(() => {
 		setItems([]);
 		setSel(null);
+		setPoint(null);
 		setMore(false);
 		setStatus(null);
 		void fetchPage(0);
@@ -242,7 +284,7 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 	const f = filters;
 	const styleList = f.styles[slot] ?? spec.styles;
 	const dimList = f.dims[slot] ?? spec.dims;
-	const changed = (f.styles[slot] && f.styles[slot].length < spec.styles.length) || (spec.dims.length > 0 && f.dims[slot] && f.dims[slot].length < spec.dims.length) || f.nsfw || !f.humor || f.epilepsy;
+	const changed = (f.styles[slot] && f.styles[slot].length < spec.styles.length) || (spec.dims.length > 0 && f.dims[slot] && f.dims[slot].length < spec.dims.length) || f.nsfw || !f.humor || f.epilepsy || (canAnimate(slot) && (!f.staticArt || !f.animatedArt));
 	const setF = (next: SgdbFilters) => {
 		setFilters(next);
 		saveFilters(next);
@@ -265,23 +307,35 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 		setStatus({ text: 'Downloading and applying…' });
 		const r = await applySgdb(info, appid, sel, hasFile);
 		setBusy(false);
-		setStatus(r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture. Try another or try again', tone: 'bad' });
+		setStatus(r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again', tone: 'bad' });
 		await refreshArt();
 	};
 
-	const peek = (el: HTMLElement | null) => {
-		if (!el || !sel) return;
-		showPeek(el, {
-			title: info.label,
-			fit: info.peek,
-			cards: [
-				{ label: 'Current', kind: 'current', url: current, empty: native ? 'Nothing set' : 'Nothing set: Steam shows its own' },
-				{ label: 'Selected', kind: 'official', url: sel.url, empty: 'Nothing selected' },
-			],
-		});
-	};
+	// the preview window: what the mouse is on, else what is selected, else what the slot shows now
+	const big = point ? { url: point.thumb, fallback: null, caption: 'Under the mouse', item: point } : sel ? { url: sel.url, fallback: sel.thumb, caption: 'Selected', item: sel } : flipUrl ? { url: flipUrl, fallback: null, caption: current ? 'Applied now' : 'Steam’s own', item: null } : null;
 
 	return (
+		<div className="gpe-sgdb-stage" data-slot={slot}>
+			<aside className="gpe-emu-page gpe-sgdb-prev" aria-label="Preview">
+				<div className="gpe-sgdb-prevhead">
+					<span>Preview</span>
+					<span className="gpe-sgdb-prevcap">{big ? big.caption : ''}</span>
+				</div>
+				<div className="gpe-sgdb-prevbody">
+					<PreviewImg url={big?.url ?? null} fallback={big?.fallback} slot={slot} empty="Point at a picture to see it here" />
+					{big?.item && (
+						<div className="gpe-sgdb-prevmeta">
+							<div>{`${pretty(big.item.style)} · ${big.item.width}×${big.item.height}${big.item.animated ? ' · animated' : ''}`}</div>
+							<div className="gpe-sgdb-selvotes">{`▲ ${big.item.upvotes} · ▼ ${big.item.downvotes}${big.item.author?.name ? ` · by ${big.item.author.name}` : ''}`}</div>
+						</div>
+					)}
+					<div className="gpe-sgdb-prevsmall">
+						<Frame label="Applied now" url={current} slot={slot} empty={slot === 'icon' ? 'From the exe' : 'Nothing set'} />
+						<Frame label="Steam’s own" url={own} slot={slot} empty={real ? 'Steam has none' : 'No Steam match'} />
+					</div>
+					<div className="gpe-sgdb-hint">Click a picture to select it. Hold the mouse on one to flip it to what is applied now.</div>
+				</div>
+			</aside>
 		<div className="gpe-emu-page gpe-sgdb" role="dialog" aria-label="SteamGridDB">
 			<div className="gpe-sgdb-top">
 				<span className="gpe-sgdb-brand">SteamGridDB</span>
@@ -326,9 +380,9 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 				</button>
 			</div>
 			<Collapse open={filtersOpen}>
-				<div className="gpe-sgdb-filters">
-					<div className="gpe-sgdb-frow">
-						<span>Style</span>
+					<div className="gpe-sgdb-filters">
+						<div className="gpe-sgdb-frow">
+							<span>Style</span>
 						{spec.styles.map((s) => (
 							<Chip key={s} on={styleList.includes(s)} onClick={() => setF({ ...f, styles: { ...f.styles, [slot]: toggleIn(styleList, spec.styles, s) } })}>
 								{STYLE_NAMES[s] ?? pretty(s)}
@@ -345,15 +399,25 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 							))}
 						</div>
 					)}
-					<div className="gpe-sgdb-frow">
-						<span>Show</span>
+						{canAnimate(slot) && (
+							<div className="gpe-sgdb-frow">
+								<span>Type</span>
+								<Chip on={f.staticArt} onClick={() => setF(f.staticArt && !f.animatedArt ? f : { ...f, staticArt: !f.staticArt })}>
+									Static
+								</Chip>
+								<Chip on={f.animatedArt} onClick={() => setF(f.animatedArt && !f.staticArt ? f : { ...f, animatedArt: !f.animatedArt })} title="Animated pictures (webp). They play in your library; ones over 10 MB cannot be applied.">
+									Animated
+								</Chip>
+							</div>
+						)}
+						<div className="gpe-sgdb-frow">
+							<span>Show</span>
 						<Chip on={f.nsfw} onClick={() => setF({ ...f, nsfw: !f.nsfw })}>Adult content</Chip>
 						<Chip on={f.humor} onClick={() => setF({ ...f, humor: !f.humor })}>Humor</Chip>
 						<Chip on={f.epilepsy} onClick={() => setF({ ...f, epilepsy: !f.epilepsy })} title="Pictures flagged as flashing">
 							Flashing
 						</Chip>
-						<span className="gpe-sgdb-fnote">Static png / jpg only: Steam does not take animated pictures here.</span>
-					</div>
+</div>
 				</div>
 			</Collapse>
 			<div className="gpe-sgdb-body">
@@ -374,7 +438,7 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 						<>
 							<div className="gpe-sgdb-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${CELL[slot]}px, 1fr))` }}>
 								{items.map((it) => (
-									<Thumb key={it.id} item={it} slot={slot} selected={sel?.id === it.id} flipped={hold === it.id} flipUrl={flipUrl} onSelect={(i) => (setSel(i), setStatus(null), setArmed(false))} onHold={setHold} />
+									<Thumb key={it.id} item={it} slot={slot} selected={sel?.id === it.id} flipped={hold === it.id} flipUrl={flipUrl} onSelect={(i) => (setSel(i), setStatus(null), setArmed(false))} onHold={setHold} onPoint={setPoint} />
 								))}
 							</div>
 							{loading && <div className="gpe-sgdb-note">Loading…</div>}
@@ -387,42 +451,34 @@ function Browser({ appid, real, name, native, slot: slot0 }: SgdbOpen) {
 						</>
 					)}
 				</div>
-				<div className="gpe-sgdb-side">
-					<div className="gpe-sgdb-sidehead">Compare</div>
-					<Frame label="Applied now" url={current} slot={slot} empty={slot === 'icon' ? 'From the exe' : 'Nothing set'} />
-					<Frame label="Selected" url={sel ? sel.thumb : null} slot={slot} empty="Click a picture" />
-					<Frame label="Steam’s own" url={own} slot={slot} empty={real ? 'Steam has none' : 'No Steam match'} />
-					<div className="gpe-sgdb-hint">Hold the mouse on a picture to flip it to what is applied now.</div>
-				</div>
 			</div>
-			<div className="gpe-sgdb-bottom">
-				<span className="gpe-sgdb-mini" onMouseEnter={(e) => peek(e.currentTarget)} onMouseLeave={(e) => hidePeek(e.currentTarget)} style={{ aspectRatio: RATIO[slot] }}>
-					{current ? <img src={current} alt="" draggable={false} /> : <i>none</i>}
-				</span>
-				<Icon name="chevron" size={16} />
-				<span className="gpe-sgdb-mini" onMouseEnter={(e) => peek(e.currentTarget)} onMouseLeave={(e) => hidePeek(e.currentTarget)} style={{ aspectRatio: RATIO[slot] }}>
-					{sel ? <img src={sel.thumb} alt="" draggable={false} /> : <i>none</i>}
-				</span>
-				<div className="gpe-sgdb-selinfo">
-					{sel ? (
-						<>
-							<div>{`${pretty(sel.style)} · ${sel.width}×${sel.height}${sel.author?.name ? ` · by ${sel.author.name}` : ''}`}</div>
-							<div className="gpe-sgdb-selvotes">▲ {sel.upvotes} · ▼ {sel.downvotes}</div>
-						</>
-					) : (
-						<div className="gpe-sgdb-selvotes">Select a picture</div>
-					)}
+				<div className="gpe-sgdb-bottom">
+					<div className="gpe-sgdb-selinfo">
+						{sel ? (
+							<>
+								<div>{`${pretty(sel.style)} · ${sel.width}×${sel.height}${sel.animated ? ' · animated' : ''}${sel.author?.name ? ` · by ${sel.author.name}` : ''}`}</div>
+								<div className="gpe-sgdb-selvotes">▲ {sel.upvotes} · ▼ {sel.downvotes}</div>
+							</>
+						) : (
+							<div className="gpe-sgdb-selvotes">Select a picture</div>
+						)}
+					</div>
+					<span style={{ flex: 1 }} />
+					{status && <span className={`gpe-sgdb-status ${status.tone ?? ''}`}>{status.text}</span>}
+					<span className="gpe-sgdb-open">
+						<span>Open on SteamGridDB</span>
+						<Btn disabled={!target} onClick={(e: React.MouseEvent) => target && openInBrowser(e, sgdbGameUrl(target))} title="This game's page on steamgriddb.com">
+							Game
+						</Btn>
+						<Btn disabled={!sel} onClick={(e: React.MouseEvent) => sel && openInBrowser(e, sgdbPageUrl(slot, sel))} title={sel ? 'The selected picture on steamgriddb.com' : 'Select a picture first'}>
+							Artwork
+						</Btn>
+					</span>
+					<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()}>
+						{armed ? `Replace the ${info.label.toLowerCase()}?` : busy ? 'Applying…' : `Apply ${info.slot === 'capsule' ? 'capsule' : info.slot === 'wide' ? 'wide capsule' : info.slot}`}
+					</Btn>
 				</div>
-				<span style={{ flex: 1 }} />
-				{status && <span className={`gpe-sgdb-status ${status.tone ?? ''}`}>{status.text}</span>}
-				<Btn disabled={!sel} onClick={(e: React.MouseEvent) => sel && openInBrowser(e, sgdbPageUrl(slot, sel))} title="Open this picture on steamgriddb.com">
-					Open on SteamGridDB
-				</Btn>
-				<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()}>
-					{armed ? `Replace the ${info.label.toLowerCase()}?` : busy ? 'Applying…' : `Apply ${info.slot === 'capsule' ? 'capsule' : info.slot === 'wide' ? 'wide capsule' : info.slot}`}
-				</Btn>
-				<Btn onClick={closeSgdbBrowser}>Cancel</Btn>
-			</div>
+		</div>
 		</div>
 	);
 }

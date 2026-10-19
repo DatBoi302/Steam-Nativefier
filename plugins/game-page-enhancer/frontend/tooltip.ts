@@ -19,6 +19,7 @@ const SCOPES = [
 	'[data-gpe-about]',
 	'[data-gpe-ach]',
 	'.gpe-ach-overlay',
+	'.gpe-emu-page-host',
 	'[data-gpe-match]',
 	'[data-gpe-info]',
 	'[data-gpe-emu]',

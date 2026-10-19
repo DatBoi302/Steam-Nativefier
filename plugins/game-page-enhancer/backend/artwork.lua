@@ -106,9 +106,10 @@ local function host_allowed(url)
 	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com")
 end
 
---- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png"), or nil + a reason.
+--- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png" / "webp" / "gif": the
+--- last two are animated SteamGridDB pictures, found by their file signature, never by the name), or nil + a reason.
 --- `http.request` cannot be used for binary files: its body is cut at the first NUL byte, `http.download` writes the file itself.
-local function download(url, path)
+local function download(url, path, max_bytes)
 	if type(url) ~= "string" or not host_allowed(url) then
 		return nil, "Only Steam's own image servers are allowed."
 	end
@@ -132,17 +133,21 @@ local function download(url, path)
 	end
 	local size = f:seek("end")
 	f:seek("set", 0)
-	local head = f:read(2) or ""
+	local head = f:read(12) or ""
 	f:close()
 	local b1, b2 = head:byte(1, 2)
-	if not size or size == 0 or size > MAX_BYTES then
+	if not size or size == 0 or size > (max_bytes or MAX_BYTES) then
 		os.remove(path)
-		return nil, "Not available."
+		return nil, size and size > (max_bytes or MAX_BYTES) and "Too large." or "Not available."
 	end
 	if b1 == 0xFF and b2 == 0xD8 then
 		return "jpg"
 	elseif b1 == 0x89 and b2 == 0x50 then
 		return "png"
+	elseif head:sub(1, 4) == "RIFF" and head:sub(9, 12) == "WEBP" then
+		return "webp"
+	elseif head:sub(1, 3) == "GIF" then
+		return "gif"
 	end
 	os.remove(path)
 	return nil, "Not a picture."
@@ -171,6 +176,61 @@ function M.fetch(url)
 	local ok_u, utils = pcall(require, "utils")
 	local b64 = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode(data) or nil
 	return { b64 = (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data), ext = ext, size = #data }
+end
+
+--- Big pictures (animated art is 5 to 30 MB; an RPC answer is capped at 8 MiB by Millennium): the file is downloaded once (part 0) and handed
+--- over in 3 MiB parts. 3 MiB is a multiple of 3, so the base64 pieces join into one valid base64 string. The cache file goes after the last part.
+local PART_BYTES = 3 * 1024 * 1024
+local PART_MAX = 40 * 1024 * 1024
+
+local function part_path(url)
+	local h = 5381
+	for i = 1, #url do
+		h = (h * 33 + url:byte(i)) % 4294967296
+	end
+	return CACHE_DIR .. "/part_" .. h .. ".bin"
+end
+
+--- @return table|nil { b64, ext, parts, size }, string|nil reason
+function M.fetch_part(url, part)
+	part = math.floor(tonumber(part) or 0)
+	if part < 0 then
+		return nil, "Bad part."
+	end
+	local path = part_path(url)
+	if part == 0 then
+		os.remove(path)
+		local ext, err = download(url, path, PART_MAX)
+		if not ext then
+			return nil, err
+		end
+	end
+	local f = io.open(path, "rb")
+	if not f then
+		return nil, "The download is gone."
+	end
+	local size = f:seek("end")
+	local head
+	f:seek("set", 0)
+	head = f:read(12) or ""
+	local parts = math.max(1, math.ceil(size / PART_BYTES))
+	f:seek("set", part * PART_BYTES)
+	local data = f:read(PART_BYTES)
+	f:close()
+	if not data or #data == 0 then
+		os.remove(path)
+		return nil, "Nothing left to read."
+	end
+	if part + 1 >= parts then
+		os.remove(path)
+	end
+	local ext = head:sub(1, 2) == "\255\216" and "jpg" or head:sub(1, 2) == "\137P" and "png" or (head:sub(1, 4) == "RIFF" and head:sub(9, 12) == "WEBP") and "webp" or head:sub(1, 3) == "GIF" and "gif" or nil
+	if not ext then
+		return nil, "Not a picture."
+	end
+	local ok_u, utils = pcall(require, "utils")
+	local b64 = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode(data) or nil
+	return { b64 = (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data), ext = ext, parts = parts, size = size }
 end
 
 --- Same download, raw bytes (no base64 round trip: the pure-Lua encode + decode was a big part of the per-picture time).
