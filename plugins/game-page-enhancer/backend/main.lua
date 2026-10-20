@@ -4,12 +4,12 @@ local millennium = require("millennium")
 require("rpc_functions")
 
 local function on_load()
-	logger:info("Game Page Enhancer loaded (Millennium " .. millennium.version() .. ")")
+	logger:info("Steam Nativefier loaded (Millennium " .. millennium.version() .. ")")
 	millennium.ready()
 end
 
 local function on_unload()
-	logger:info("Game Page Enhancer unloaded")
+	logger:info("Steam Nativefier unloaded")
 end
 
 local function on_frontend_loaded()

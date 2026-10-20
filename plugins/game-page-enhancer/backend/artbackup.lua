@@ -54,16 +54,17 @@ local function sane_name(n)
 	return n ~= "" and not n:find("[/\\:]") and not n:find("..", 1, true) and ext ~= nil and EXTS[ext:lower()] == true
 end
 
---- The backup folder: inside the plugin folder, or (a folder the user chose) `<folder>/Game Page Enhancer - Artwork Backup`.
+--- The backup folder: the default one inside the plugin folder, or the folder the user chose (used as it is).
 local function root_of(extra)
 	extra = norm(extra):gsub("/+$", "")
 	if extra == "" then
 		return PLUGIN_DIR .. "/artwork_backup"
 	end
-	if not extra:match("^%a:/") or extra:find("..", 1, true) or extra:lower():find("/userdata/", 1, true) then
+	local steam = norm(millennium.steam_path()):gsub("/+$", ""):lower()
+	if not extra:match("^%a:/") or extra:find("..", 1, true) or extra:lower():find("/userdata", 1, true) or extra:lower() == steam then
 		return nil
 	end
-	return extra .. "/Game Page Enhancer - Artwork Backup"
+	return extra
 end
 
 local function read_all(path)
@@ -149,7 +150,10 @@ end
 ---@return table { ok, root?, files, bytes, todo = { { name, size } }, new, changed, last, error? }
 function M.scan(id3, extra)
 	local gd, root = grid_dir(id3), root_of(extra)
-	if not ok_fs or not gd or not root then
+	if not root then
+		return { ok = false, error = "That backup location is not allowed: it has to be a full path such as F:/Backups, and not Steam's own folder" }
+	end
+	if not ok_fs or not gd then
 		return { ok = false, error = "no folder to copy" }
 	end
 	local ok, entries = pcall(fs.list, gd)

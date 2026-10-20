@@ -14,17 +14,19 @@ const ITEMS: Array<{ label: string; url: string }> = [
 ];
 
 function decorate(doc: Document) {
-	const first = doc.querySelector('div.contextMenuItem');
+	const first = doc.querySelector('div.contextMenuItem:not([' + MARK + '])') as HTMLElement | null;
 	const list = first?.parentElement;
 	if (!first || !list) return;
-	const have = Array.from(list.querySelectorAll('.contextMenuItem')).map((i) => (i.textContent ?? '').trim());
-	for (const it of ITEMS) {
-		const existing = list.querySelector(`[${MARK}="${it.label}"]`);
-		if (!getStoreMenuLinks()) {
-			existing?.remove();
-			continue;
-		}
-		if (existing || have.includes(it.label)) continue;
+	const ours = (label: string) => list.querySelector(`[${MARK}="${label}"]`);
+	if (!getStoreMenuLinks()) {
+		for (const it of ITEMS) ours(it.label)?.remove();
+		return;
+	}
+	const have = Array.from(list.querySelectorAll('.contextMenuItem:not([' + MARK + '])')).map((i) => (i.textContent ?? '').trim());
+	const want = ITEMS.filter((it) => !have.includes(it.label));
+	if (want.every((it) => ours(it.label))) return;
+	for (const it of ITEMS) ours(it.label)?.remove(); // put them back together, in order
+	for (const it of want) {
 		const el = first.cloneNode(true) as HTMLElement;
 		el.setAttribute(MARK, it.label);
 		el.textContent = it.label;
@@ -43,22 +45,35 @@ function popupDoc(p: any): Document | undefined {
 	return p?.m_popup?.document ?? p?.window?.document;
 }
 
+const WATCHED = '__gpeStoreMenuObs';
+
+/** Decorates every Store menu popup that exists now; a popup is watched so the entries come back if Steam rebuilds the list. */
 export function applyStoreMenu() {
 	const pm = (globalThis as any).g_PopupManager;
 	pm?.m_mapPopups?.forEach((p: any, k: string) => {
-		if (String(p?.m_strTitle ?? k).startsWith('Store Supernav')) {
-			const d = popupDoc(p);
-			if (d) decorate(d);
-		}
+		if (!String(p?.m_strTitle ?? k).startsWith('Store Supernav')) return;
+		const d = popupDoc(p);
+		if (!d?.body) return;
+		decorate(d);
+		const old = (d as any)[WATCHED] as MutationObserver | undefined;
+		old?.disconnect(); // an observer of an earlier load of this plugin
+		const view = d.defaultView as any;
+		const obs = new (view?.MutationObserver ?? MutationObserver)(() => decorate(d));
+		obs.observe(d.body, { childList: true, subtree: true });
+		(d as any)[WATCHED] = obs;
 	});
 }
 
+/** The menu popups are created by Steam, before or after this plugin loads, so look for them for a while (and when one is created). */
 export function startStoreMenu() {
-	const pm = (globalThis as any).g_PopupManager;
-	if (!pm) return;
+	let tries = 0;
+	const timer = setInterval(() => {
+		applyStoreMenu();
+		if (++tries > 40) clearInterval(timer);
+	}, 3000);
 	applyStoreMenu();
 	try {
-		pm.AddPopupCreatedCallback?.((p: any) => {
+		(globalThis as any).g_PopupManager?.AddPopupCreatedCallback?.((p: any) => {
 			if (String(p?.m_strTitle ?? '').startsWith('Store Supernav')) setTimeout(() => applyStoreMenu(), 400);
 		});
 	} catch (e) {

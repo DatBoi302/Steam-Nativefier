@@ -411,13 +411,23 @@ export function setEmuAuto(on: boolean) {
 export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
 export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));
 
-/** Artwork backup: a second folder to mirror the pictures into ('' = only the plugin folder), the daily automatic run (default on), when it last ran. */
+/** Artwork backup: where it goes ('' = the default folder in the plugin folder), the daily automatic run (default off), when it last ran. */
 export const getArtBackupFolder = (): string => read('gpe-artbackup-folder') ?? '';
 export const setArtBackupFolder = (v: string) => write('gpe-artbackup-folder', v.trim());
-export const getArtBackupAuto = (): boolean => read('gpe-artbackup-auto') !== 'false';
+export const getArtBackupAuto = (): boolean => read('gpe-artbackup-auto') === 'true';
 export const setArtBackupAuto = (on: boolean) => write('gpe-artbackup-auto', String(on));
 export const getArtBackupLastRun = (): number => Number(read('gpe-artbackup-last')) || 0;
 export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', String(t));
+
+/** Settings backup (the JSON of the Backup section): where the automatic copies go ('' = the default folder), the daily run (default off), when it last ran, and a hash of what was written last. */
+export const getSetBackupFolder = (): string => read('gpe-setbackup-folder') ?? '';
+export const setSetBackupFolder = (v: string) => write('gpe-setbackup-folder', v.trim());
+export const getSetBackupAuto = (): boolean => read('gpe-setbackup-auto') === 'true';
+export const setSetBackupAuto = (on: boolean) => write('gpe-setbackup-auto', String(on));
+export const getSetBackupLastRun = (): number => Number(read('gpe-setbackup-last')) || 0;
+export const setSetBackupLastRun = (t: number) => write('gpe-setbackup-last', String(t));
+export const getSetBackupHash = (): string => read('gpe-setbackup-hash') ?? '';
+export const setSetBackupHash = (h: string) => write('gpe-setbackup-hash', h);
 
 /** Keep a copy of every gbe install's steam_settings in the plugin folder and offer to put missing / changed files back (default on). */
 export function getEmuSnapshots(): boolean {

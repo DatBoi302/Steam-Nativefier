@@ -6,7 +6,7 @@ import { resolveSteamId3 } from './steamUser';
  * Backup of the custom artwork PICTURES (Steam's `userdata/<id>/config/grid` folder: capsules, heroes, logos, icons and the logo positions). The
  * settings export of this plugin only holds records about the art; this keeps the files themselves in a mirror (backend `artbackup.lua`): new and
  * changed files are copied, a file that gets replaced moves to a history folder first, nothing is ever deleted. It runs in small slices because the
- * backend is single threaded. The mirror is in the plugin folder, and optionally in a second folder of the user's choice.
+ * backend is single threaded. The mirror is in the default folder (inside the plugin folder), or in the one folder the user chose instead.
  */
 
 export type BackupInfo = { exists: boolean; root?: string; files?: number; bytes?: number; last?: number };
@@ -26,7 +26,7 @@ export async function backupInfo(extra: string): Promise<BackupInfo> {
 	}
 }
 
-/** One mirror (`extra` '' = the plugin folder): copies what is new or changed. */
+/** One mirror (`extra` '' = the default folder): copies what is new or changed. */
 async function mirror(id3: string, extra: string, onProgress?: (p: Progress) => void): Promise<{ copied: number; bytes: number; failed: string[]; error?: string; scanned: number }> {
 	const scan = asJson<Scan>(await backend.art_backup_scan(id3, extra));
 	if (!scan.ok) return { copied: 0, bytes: 0, failed: [], error: scan.error ?? 'could not look at the artwork folder', scanned: 0 };
@@ -36,7 +36,7 @@ async function mirror(id3: string, extra: string, onProgress?: (p: Progress) => 
 	let bytes = 0;
 	const failed: string[] = [];
 	while (at < names.length) {
-		onProgress?.({ phase: extra ? 'Copying to your folder' : 'Copying', done: at, total: names.length });
+		onProgress?.({ phase: 'Copying', done: at, total: names.length });
 		const r = asJson<Slice>(await backend.art_backup_copy(id3, extra, JSON.stringify(names.slice(at, at + 60))));
 		if (r.error && !r.done) return { copied, bytes, failed, error: r.error, scanned: scan.files };
 		at += Math.max(1, r.done ?? 0);
@@ -49,22 +49,16 @@ async function mirror(id3: string, extra: string, onProgress?: (p: Progress) => 
 	return { copied, bytes, failed, scanned: scan.files };
 }
 
-/** Backs up now: the plugin folder, and the folder the user chose (when set). */
+/** Backs up now, into the folder of the user's choice (or the default one). */
 export async function runBackup(onProgress?: (p: Progress) => void): Promise<{ ok: boolean; text: string }> {
 	if (running) return { ok: false, text: 'A backup is already running.' };
 	running = true;
 	try {
 		const id3 = await resolveSteamId3();
 		if (!id3) return { ok: false, text: 'Could not tell which Steam account this is.' };
-		const a = await mirror(id3, '', onProgress);
+		const a = await mirror(id3, getArtBackupFolder(), onProgress);
 		if (a.error) return { ok: false, text: a.error };
-		let text = a.copied ? `Copied ${a.copied} new or changed file(s) (${mb(a.bytes)}). ${a.scanned} files are kept.` : `Nothing new: all ${a.scanned} files are already kept.`;
-		const extra = getArtBackupFolder();
-		if (extra) {
-			const b = await mirror(id3, extra, onProgress);
-			text += b.error ? ` Your folder: ${b.error}.` : ` Your folder: ${b.copied ? b.copied + ' file(s) copied' : 'up to date'}.`;
-			a.failed.push(...b.failed);
-		}
+		const text = a.copied ? `Copied ${a.copied} new or changed file(s) (${mb(a.bytes)}). ${a.scanned} files are kept.` : `Nothing new: all ${a.scanned} files are already kept.`;
 		setArtBackupLastRun(Date.now());
 		if (a.failed.length) return { ok: false, text: `${text} Not copied: ${a.failed.slice(0, 3).join(', ')}${a.failed.length > 3 ? ` and ${a.failed.length - 3} more` : ''}.` };
 		return { ok: true, text };

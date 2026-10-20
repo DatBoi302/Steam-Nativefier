@@ -25,25 +25,30 @@ export const PARTS: Array<{ id: PartId; label: string; hint: string }> = [
 
 const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-news-seen', 'gpe-feature-game', 'gpe-renames'];
 const ICON_PREFIXES = ['gpe-icon-', 'gpe-art-applied'];
-const NEVER = ['gpe-missing-cache', 'gpe-gbe-release', 'gpe-artbackup-last']; // caches that rebuild themselves
+const NEVER = ['gpe-missing-cache', 'gpe-gbe-release', 'gpe-artbackup-last', 'gpe-setbackup-last', 'gpe-setbackup-hash']; // caches that rebuild themselves
+const SECRETS = 'gpe-key-'; // API keys: never in a copy that is written without being asked for
 
 const isMemory = (k: string) => MEMORY_KEYS.includes(k);
 const isIcon = (k: string) => ICON_PREFIXES.some((p) => k.startsWith(p));
 
-function localPart(want: (k: string) => boolean): Record<string, string> {
+function localPart(want: (k: string) => boolean, withKeys: boolean): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const k of Object.keys(localStorage)) if (k.startsWith('gpe-') && !NEVER.includes(k) && want(k)) out[k] = localStorage.getItem(k) ?? '';
+	for (const k of Object.keys(localStorage)) if (k.startsWith('gpe-') && !NEVER.includes(k) && (withKeys || !k.startsWith(SECRETS)) && want(k)) out[k] = localStorage.getItem(k) ?? '';
 	return out;
 }
 
-export async function exportParts(ids: PartId[]): Promise<Record<string, unknown>> {
+/** `withKeys` false leaves the API keys out (the automatic copies); the file the user asks for keeps them, as before. */
+/** The bridge hands back a JSON string already parsed (an object), or the text itself when it was not valid JSON for it. */
+const parsed = (raw: unknown): unknown => (typeof raw === 'string' ? JSON.parse(raw) : raw);
+
+export async function exportParts(ids: PartId[], withKeys = true): Promise<Record<string, unknown>> {
 	const parts: Record<string, unknown> = {};
 	for (const id of ids) {
-		if (id === 'matches') parts.matches = JSON.parse(String(await backend.export_overrides()));
-		else if (id === 'links') parts.links = JSON.parse(String(await backend.export_all()));
-		else if (id === 'prefs') parts.prefs = localPart((k) => !isMemory(k) && !isIcon(k));
-		else if (id === 'memory') parts.memory = localPart(isMemory);
-		else if (id === 'icons') parts.icons = localPart(isIcon);
+		if (id === 'matches') parts.matches = parsed(await backend.export_overrides());
+		else if (id === 'links') parts.links = parsed(await backend.export_all());
+		else if (id === 'prefs') parts.prefs = localPart((k) => !isMemory(k) && !isIcon(k), withKeys);
+		else if (id === 'memory') parts.memory = localPart(isMemory, withKeys);
+		else if (id === 'icons') parts.icons = localPart(isIcon, withKeys);
 	}
 	return { app: 'game-page-enhancer', format: 2, exported: new Date().toISOString(), parts };
 }

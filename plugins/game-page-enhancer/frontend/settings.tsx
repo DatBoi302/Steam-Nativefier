@@ -119,6 +119,9 @@ import { PlaytimeSettings } from './playtimeUi';
 import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { ArtBackupPanel } from './artBackupPanel';
+import { FolderField } from './backupFolder';
+import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
+import { getSetBackupAuto, getSetBackupFolder, setSetBackupAuto, setSetBackupFolder } from './prefs';
 import { applyStoreMenu } from './storeMenu';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
@@ -1496,21 +1499,39 @@ function BackupPanel() {
 	const [status, setStatus] = useState('');
 	const [loaded, setLoaded] = useState<{ file: any; has: PartId[]; pick: Set<PartId>; name: string } | null>(null);
 	const fileRef = useRef<HTMLInputElement | null>(null);
+	const [auto, setAuto] = useState(getSetBackupAuto());
+	const [folder, setFolder] = useState(getSetBackupFolder());
+	const [saved, setSaved] = useState<{ dir: string; files: SavedBackup[]; error?: string } | null>(null);
+	const refreshSaved = (): void => void listSettingsBackups().then(setSaved);
+	useEffect(refreshSaved, []);
 	const toggle = (set: Set<PartId>, id: PartId) => {
 		const n = new Set(set);
 		if (n.has(id)) n.delete(id);
 		else n.add(id);
 		return n;
 	};
+	const saveNow = async () => {
+		if (!sel.size) return setStatus('Tick at least one part.');
+		const r = await backupSettingsNow(false, PARTS.map((p) => p.id).filter((id) => sel.has(id)));
+		setStatus(r.text);
+		refreshSaved();
+	};
 	const exportNow = async () => {
 		if (!sel.size) return setStatus('Tick at least one part.');
 		try {
 			const data = await exportParts(PARTS.map((p) => p.id).filter((id) => sel.has(id)));
-			downloadJson(`game-page-enhancer-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
+			downloadJson(`steam-nativefier-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
 			setStatus(`Backup of ${sel.size} part${sel.size === 1 ? '' : 's'} downloaded.`);
 		} catch (e) {
 			setStatus('Backup failed: ' + String(e));
 		}
+	};
+	const openSaved = async (name: string) => {
+		const file = await readSettingsBackup(name);
+		const has = file ? partsIn(file) : [];
+		if (!file || !has.length) return setStatus('Could not read ' + name + '.');
+		setLoaded({ file, has, pick: new Set(has), name });
+		setStatus('');
 	};
 	const restoreNow = async () => {
 		if (!loaded) return;
@@ -1535,9 +1556,10 @@ function BackupPanel() {
 				))}
 			</div>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn variant="primary" onClick={() => void exportNow()}>
-					Back Up Selected
+				<Btn variant="primary" onClick={() => void saveNow()}>
+					Back Up Selected Now
 				</Btn>
+				<Btn onClick={() => void exportNow()}>Download a Copy</Btn>
 				<Btn onClick={() => fileRef.current?.click()}>Restore From File…</Btn>
 				<input
 					ref={fileRef}
@@ -1552,7 +1574,7 @@ function BackupPanel() {
 							.then((t) => {
 								const file = JSON.parse(t);
 								const has = partsIn(file);
-								if (!has.length) return setStatus('That file is not a Game Page Enhancer backup.');
+								if (!has.length) return setStatus('That file is not a Steam Nativefier backup.');
 								setLoaded({ file, has, pick: new Set(has), name: f.name });
 								setStatus('');
 							})
@@ -1577,6 +1599,45 @@ function BackupPanel() {
 					</Btn>
 				</div>
 			)}
+			{!!saved?.files.length && !loaded && (
+				<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+					<span style={smallMuted}>Saved copies (newest first), click one to restore from it:</span>
+					{saved.files.slice(0, 6).map((f) => (
+						<Btn key={f.name} onClick={() => void openSaved(f.name)}>
+							{f.name.replace('steam-nativefier-settings-', '').replace('.json', '')}
+						</Btn>
+					))}
+				</div>
+			)}
+			<SettingRow
+				label="Back Up Automatically"
+				description="Once a day, shortly after Steam starts, when something changed. The newest 20 copies are kept. API keys are never written into these copies. That is all it takes; the location below is optional."
+			>
+				<Switch
+					label="Back up settings automatically"
+					checked={auto}
+					onChange={(v) => {
+						setSetBackupAuto(v);
+						setAuto(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow
+				label="Backup Location"
+				description={`Empty: the default folder${saved?.dir && !folder ? ` (${saved.dir})` : ' in the plugin folder'}. Type or browse for your own folder and the copies go there instead (only there).`}
+			>
+				<FolderField
+					value={folder}
+					title="Folder for the settings backups"
+					placeholder="Default folder"
+					openPath={saved?.dir}
+					onCommit={(v) => {
+						setSetBackupFolder(v);
+						setFolder(v);
+						void listSettingsBackups().then(setSaved);
+					}}
+				/>
+			</SettingRow>
 		</div>
 	);
 }
@@ -1719,7 +1780,7 @@ const LibraryTab = () => {
 			<ArtBackupPanel />
 			<SectionTitle>About</SectionTitle>
 			<SettingRow
-				label={`Game Page Enhancer ${PLUGIN_VERSION}`}
+				label={`Steam Nativefier ${PLUGIN_VERSION}`}
 				description={resetNote || 'Native-style game pages for non-Steam games, News & Updates, About panel and quick links. Reset forgets the display preferences on this page (not your matches, links, backups, saved icons, fold memory or emulator profile).'}
 			>
 				<Btn

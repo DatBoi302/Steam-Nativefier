@@ -3,6 +3,7 @@ import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
 import { startArtBackupAuto } from './artBackup';
+import { startSettingsBackupAuto } from './settingsBackup';
 import { startStoreMenu } from './storeMenu';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
@@ -68,6 +69,7 @@ async function initializePlugin() {
 		startPageFlags();
 		startAchievementNotifications();
 startArtBackupAuto();
+startSettingsBackupAuto();
 startStoreMenu();
 applyFullscreenToastsSetting();
 		startSaveLocationMenu();
@@ -92,7 +94,7 @@ export default definePlugin(() => {
 	initializePlugin();
 
 	return {
-		title: 'Game Page Enhancer',
+		title: 'Steam Nativefier',
 		icon: <PluginIcon />,
 		content: <SettingsContent />,
 	};

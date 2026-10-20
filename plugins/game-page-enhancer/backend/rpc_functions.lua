@@ -27,6 +27,7 @@ local achievements = require("achievements")
 local savedata = require("savedata")
 local artwork = require("artwork")
 local artbackup = require("artbackup")
+local settingsbackup = require("settingsbackup")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
@@ -1884,5 +1885,35 @@ end
 ---@return string json { ok, done, restored, bytes, failed }
 function art_restore(steamid3, extra, names_json)
 	local ok, res = pcall(artbackup.restore, steamid3, extra, names_arg(names_json))
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+-- ---- settings backup (the JSON copies of this plugin's settings, written into a folder) ----------------------------------------------
+
+--- Writes one settings backup file into `folder` ("" = the plugin's own folder) and keeps the newest ones.
+---@ffi
+---@param folder string
+---@param name string steam-nativefier-settings-<stamp>.json
+---@param content string the JSON text
+---@return string json { ok, dir?, name?, kept?, error? }
+function settings_backup_write(folder, name, content)
+	local ok, res = pcall(settingsbackup.write, folder, name, content)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param folder string
+---@return string json { ok, dir?, files: { name, size }[] }
+function settings_backup_list(folder)
+	local ok, res = pcall(settingsbackup.list, folder)
+	return json.encode(ok and res or { ok = false, error = tostring(res), files = {} })
+end
+
+---@ffi
+---@param folder string
+---@param name string
+---@return string json { ok, content?, error? }
+function settings_backup_read(folder, name)
+	local ok, res = pcall(settingsbackup.read, folder, name)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end
