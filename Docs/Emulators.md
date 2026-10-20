@@ -46,3 +46,6 @@ CODEX / RUNE installs now report their `AppId` (from the ini) so their save line
 
 ## Format facts
 See the skill's `references/gotchas.md` ("Data sources", emulator formats). Catalog regeneration: `Docs/tools/emulator-catalog/README.md`.
+
+## Games without an emulator (2026-10-20)
+The Emulator widget (Page Settings open) is now on every non-Steam page. With no emulator found it runs `emu_probe` (backend `M.probe`: every steam_api DLL with its kind, plus marker files of GOG Galaxy, Epic, Ubisoft, Xbox) and says why nothing is tracked: **gbe DLL without steam_settings** -> `Create settings` (`M.create_settings`: only beside a DLL that really is gbe_fork's, writes `steam_settings/steam_appid.txt`; the install is then found and the Set up panel takes over); **Steam's own DLL** -> `Replace with gbe_fork` (two clicks, downloads the release when needed, `replace_dll` keeps `.gpe-bak`, then the same Create settings; `steam_interfaces.txt` is made from that backup); another emulator's DLL, a store build (GOG / Epic / Ubisoft / Xbox: no Steam API to hook) or nothing: an explanation only. Needs the Steam match for the two buttons. 'Set Up Automatically' (Emulators tab) runs the waiting Set up steps by itself, never the optional DLL update.
