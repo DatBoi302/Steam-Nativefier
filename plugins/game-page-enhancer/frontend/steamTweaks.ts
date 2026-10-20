@@ -1,4 +1,4 @@
-import { getValveInternal } from './prefs';
+import { getAutoAcceptArgs, getValveInternal } from './prefs';
 
 /**
  * Small switches for Steam's own client that need no UI of their own.
@@ -6,6 +6,10 @@ import { getValveInternal } from './prefs';
  *   Valve Internal : Steam hides a "Valve Internal" menu (and developer entries) behind two flags of its own settings: `m_Settings.bIsValveEmail`
  *   and `DEV_MODE`. Setting them makes Steam treat the account as a developer's; Steam re-reads them when its windows are created, so
  *   turning it off takes effect after "Reload UI".
+ *
+ *   Auto accept : when a game is started with arguments from outside (a steam://run/<id>//<args> link, a shortcut) Steam asks "Launch Game with
+ *   custom arguments"; with this on, the "Continue" button is pressed at once. The dialog is a window of its own, so every new window is watched
+ *   for a short while.
  */
 
 function valveFlags(on: boolean) {
@@ -28,11 +32,46 @@ export function setValveFlags(on: boolean) {
 	valveFlags(on);
 }
 
+const ARGS_DIALOG = '.ModalPosition .DialogContent form';
+
+function acceptArgsDialog(doc: Document): boolean {
+	const form = doc.querySelector(ARGS_DIALOG);
+	if (!form) return false;
+	const title = (globalThis as any).LocalizationManager?.LocalizeString?.('#LaunchApp_ShowGameArgs_Title');
+	const header = form.querySelector('.DialogHeader')?.textContent ?? '';
+	if (!title || !header.includes(title)) return false;
+	const button = form.querySelector("button[type='submit']") as HTMLButtonElement | null;
+	if (!button || form.hasAttribute('data-gpe-accepted')) return false;
+	form.setAttribute('data-gpe-accepted', '1'); // once per dialog: a second press on a closing dialog is how two helpers ended up looping
+	button.click();
+	return true;
+}
+
+/** Watches a new window for the custom-arguments question for a little while. */
+function watchForArgsDialog(win: any) {
+	try {
+		const doc: Document | undefined = win?.m_popup?.document ?? win?.document;
+		if (!doc?.body || !getAutoAcceptArgs()) return;
+		if (acceptArgsDialog(doc)) return;
+		const View = ((doc as any).defaultView?.MutationObserver ?? MutationObserver) as typeof MutationObserver;
+		const obs = new View(() => {
+			if (!getAutoAcceptArgs() || acceptArgsDialog(doc)) obs.disconnect();
+		});
+		obs.observe(doc.body, { childList: true, subtree: true });
+		setTimeout(() => obs.disconnect(), 20000);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] auto accept: ' + String(e));
+	}
+}
+
 export function startSteamTweaks() {
 	applyValveInternal();
 	// Steam creates its windows later too; the flags are read then
 	try {
-		(window as any).Millennium?.AddWindowCreateHook?.(() => applyValveInternal());
+		(window as any).Millennium?.AddWindowCreateHook?.((win: any) => {
+			applyValveInternal();
+			watchForArgsDialog(win);
+		});
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not watch for new windows: ' + String(e));
 	}

@@ -1,0 +1,101 @@
+import { createElement } from 'react';
+import { asJson } from './bridge';
+import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
+import { getFreeDlc, getFreeGames, getFreeSeen, setFreeSeen } from './prefs';
+
+/**
+ * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
+ * result, leaves out what is already in the library and tells the user once about each new one with a Steam-style toast. A click on the toast
+ * (or "Open Store Page" in Settings > Steam) opens the store page, where "Add to Account" is one click. Nothing is claimed by itself.
+ */
+
+export type FreeItem = { appid: number; name: string; type?: string; owned: boolean };
+export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string };
+
+const EVENT = 'gpe-free-changed';
+const EVERY_MS = 6 * 3600_000;
+let last: FreeScan | null = null;
+let busy = false;
+
+export const getLastFreeScan = () => last;
+export const onFreeChanged = (cb: () => void) => {
+	window.addEventListener(EVENT, cb);
+	return () => window.removeEventListener(EVENT, cb);
+};
+
+const storeUrl = (appid: number) => `https://store.steampowered.com/app/${appid}/`;
+export const capsuleUrl = (appid: number) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_231x87.jpg`;
+
+export function openStorePage(appid: number) {
+	try {
+		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(storeUrl(appid), 'store');
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not open the store page: ' + String(e));
+	}
+}
+
+const isOwned = (appid: number) => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
+
+/** Games are always wanted; DLC and software only when the user asked for them (the library does not tell whether a DLC is owned). */
+const wanted = (type?: string) => type === 'game' || (getFreeDlc() && (type === 'dlc' || type === 'software' || type === undefined || type === ''));
+
+type Toaster = { toast: (data: Record<string, unknown>) => unknown };
+
+function toastFor(item: FreeItem) {
+	const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
+	if (!toaster) return;
+	allowToastOverFullscreen(10000 + 1500);
+	toaster.toast({
+		title: 'Free on Steam',
+		body: item.name,
+		subtext: item.type === 'dlc' ? 'Free DLC · click to open the store page' : 'Free to keep · click to open the store page',
+		logo: createElement('img', { src: capsuleUrl(item.appid), alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }),
+		duration: 10000,
+		showNewIndicator: false,
+		onClick: () => openStorePage(item.appid),
+		[OWN_TOAST_KEY]: true,
+	});
+}
+
+/** Reads the store's free promotions. `notify`: tell the user about the ones not seen before (the scheduled run; "Check Now" does not). */
+export async function scanFreeGames(force: boolean, notify: boolean): Promise<FreeScan> {
+	if (busy && last) return last;
+	busy = true;
+	try {
+		const r = asJson<{ ok: boolean; items: Array<{ appid: number; name: string; type?: string }>; at?: number; error?: string }>(await backend.free_games_scan(force));
+		const items = (r.items ?? []).filter((i) => wanted(i.type)).map((i) => ({ appid: i.appid, name: i.name, type: i.type, owned: isOwned(i.appid) }));
+		last = { ok: !!r.ok, items, at: Date.now(), error: r.error };
+		if (r.ok && notify) {
+			const seen = getFreeSeen();
+			const month = Date.now() - 30 * 24 * 3600_000;
+			for (const k of Object.keys(seen)) if (seen[k] < month) delete seen[k];
+			const fresh = items.filter((i) => !i.owned && !seen[i.appid]);
+			fresh.slice(0, 3).forEach(toastFor);
+			if (fresh.length > 3) {
+				const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
+				toaster?.toast({ title: 'Free on Steam', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
+			}
+			for (const i of items) seen[i.appid] = seen[i.appid] ?? Date.now();
+			setFreeSeen(seen);
+		}
+		window.dispatchEvent(new Event(EVENT));
+		return last;
+	} catch (e) {
+		last = { ok: false, items: [], at: Date.now(), error: String(e) };
+		return last;
+	} finally {
+		busy = false;
+	}
+}
+
+/** Two minutes after start and then every six hours, when "Look for Free Games" is on. */
+export function startFreeGames() {
+	const run = () => {
+		if (getFreeGames()) void scanFreeGames(false, true);
+	};
+	setTimeout(run, 120_000);
+	setInterval(run, EVERY_MS);
+}
+
+// debugging aid (CDP): `await __gpeFree.scan(true, false)`
+(globalThis as any).__gpeFree = { scan: scanFreeGames, last: () => last };

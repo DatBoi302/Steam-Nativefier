@@ -1,11 +1,14 @@
-import { getSteamMenuItems, getStoreMenuLinks } from './prefs';
+import { getDownloadMenu, getRandomMenu, getSteamMenuItems, getStoreMenuLinks } from './prefs';
+import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
 
 /**
  * Entries this plugin adds to Steam's own menus. Each menu is a popup window of Steam ("Store Supernav", "Steam Root Menu", ...) created when
  * Steam starts (and re-created at times), and every entry is a clone of one of the menu's own items, so it looks and sounds like the rest.
  *
- *   Store drop-down : "Plugins" / "Themes" open Millennium's plugin / theme directory (steambrew.app) in Steam's store view.
+ *   Store drop-down : "Plugins" / "Themes" open Millennium's plugin / theme directory (steambrew.app) in Steam's store view; "Free Games" opens the
+ *                     store's list of games that are free to keep right now.
  *   Steam menu      : "Restart Steam", "Reload UI", "Restart Steam in Developer Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
+ *   Library menu    : "Random Game" (opens a random installed game's page), "Pause Downloads" / "Resume Downloads" (off unless switched on).
  *
  * An entry another plugin already added (same text) is not added twice. Steam may rebuild a menu's list, so a watcher puts missing entries back.
  */
@@ -13,7 +16,7 @@ import { getSteamMenuItems, getStoreMenuLinks } from './prefs';
 const MARK = 'data-gpe-menuitem';
 const sc = () => (globalThis as any).SteamClient;
 
-type Entry = { label: string; run: () => void };
+type Entry = { label: string; run: () => void; enabled?: () => boolean };
 type Menu = { title: string; enabled: () => boolean; entries: Entry[]; place: (list: HTMLElement, first: HTMLElement, els: HTMLElement[]) => void };
 
 function openStore(url: string) {
@@ -52,6 +55,7 @@ const MENUS: Menu[] = [
 		entries: [
 			{ label: 'Plugins', run: () => openStore('https://steambrew.app/plugins') },
 			{ label: 'Themes', run: () => openStore('https://steambrew.app/themes') },
+			{ label: 'Free Games', run: () => openStore('https://store.steampowered.com/search/?maxprice=free&specials=1') },
 		],
 		place: append,
 	},
@@ -65,6 +69,16 @@ const MENUS: Menu[] = [
 		],
 		place: aboveExit,
 	},
+	{
+		title: 'Library Supernav',
+		enabled: () => true,
+		entries: [
+			{ label: 'Random Game', run: pickRandomGame, enabled: getRandomMenu },
+			{ label: 'Pause Downloads', run: pauseAllDownloads, enabled: getDownloadMenu },
+			{ label: 'Resume Downloads', run: resumeAllDownloads, enabled: getDownloadMenu },
+		],
+		place: append,
+	},
 ];
 
 function decorate(doc: Document, menu: Menu) {
@@ -72,14 +86,19 @@ function decorate(doc: Document, menu: Menu) {
 	const list = first?.parentElement;
 	if (!first || !list) return;
 	const ours = (label: string) => list.querySelector(`[${MARK}="${label}"]`);
-	if (!menu.enabled()) {
-		for (const e of menu.entries) ours(e.label)?.remove();
-		return;
-	}
 	const have = Array.from(list.querySelectorAll('.contextMenuItem:not([' + MARK + '])')).map((i) => (i.textContent ?? '').trim());
-	const want = menu.entries.filter((e) => !have.includes(e.label));
-	for (const e of menu.entries) if (have.includes(e.label)) ours(e.label)?.remove(); // another plugin added it (later): leave it to that one
-	if (want.every((e) => ours(e.label))) return;
+	// what should be there: the entries that are switched on and that another plugin has not added already
+	const want = menu.enabled() ? menu.entries.filter((e) => (e.enabled?.() ?? true) && !have.includes(e.label)) : [];
+	let drop = false;
+	for (const e of menu.entries) {
+		const el = ours(e.label);
+		if (el && !want.includes(e)) {
+			el.remove(); // switched off, or another plugin added it (later): leave it to that one
+		} else if (!el && want.includes(e)) {
+			drop = true;
+		}
+	}
+	if (!drop) return;
 	for (const e of menu.entries) ours(e.label)?.remove(); // put them back together, in order
 	const els = want.map((e) => {
 		const el = first.cloneNode(true) as HTMLElement;

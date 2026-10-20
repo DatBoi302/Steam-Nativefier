@@ -1,5 +1,7 @@
 # Ideas and plugin review (2026-10-20)
 
+**User verdicts (same evening):** take / rewrite: Free Games (as a store item with notifications, not a widget), Global Launch Options (+ engine chips), Easy Restart / Reload, Browser History, Steam Librarian, Collections+, Valve Internal Enabler, Auto Accept Custom Launch Arguments. Skip: Steam Share, DWMX, Office 2007 theme plugin, Change Window Params, Extendium, HizSearch, CS.RIN Plus (the user has their own Store plugin), Library Notes Enhancer (already part of this plugin). Built so far: see Docs/Handoff.md ("Round 2026-10-20 evening").
+
 Source: the 24 plugins installed in the user's Steam (read from `Steam/millennium/plugins`, descriptions, READMEs and the small sources), Millennium's plugin directory (`steambrew.app/plugins`, 36 plugins listed that day), and web searches about other Steam / library tools (Augmented Steam, Playnite, Decky Loader, Depressurizer / SteamLibraryManager, Ludusavi, IsThereAnyDeal). The web search results were thin; only what is written here was actually read.
 
 **Licences:** only some installed plugins ship one. MIT (copy with the notice, or just rewrite): Auto Claim, Extendium, Millennium Pages, Steam Librarian, Custom Logo Position. NO licence file (all rights reserved: take the IDEA, write our own code, never copy): Collections+, Global Launch Options, Browser History, Easy Restart, Steam Share, Change Window Params, DWMX, Valve Internal Enabler, Auto Accept Launch Args, Non-Steam Linker, Non-Steam Playtimes, Size on Disk, Player Count, Easy SteamGrid.

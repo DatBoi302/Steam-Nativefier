@@ -30,6 +30,7 @@ local artbackup = require("artbackup")
 local settingsbackup = require("settingsbackup")
 local proc = require("proc")
 local engines = require("engines")
+local freegames = require("freegames")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
@@ -1939,4 +1940,15 @@ end
 function detect_engine(dir)
 	local ok, res = pcall(engines.detect, dir)
 	return json.encode({ engines = ok and res or {} })
+end
+
+-- ---- free promotions of the Steam store --------------------------------------------------------------------------------------------
+
+--- Games / DLC / software that cost nothing right now (100 % off). `force` skips the 20-minute cache.
+---@ffi
+---@param force boolean
+---@return string json { ok, items: { appid, name, type }[], at, error? }
+function free_games_scan(force)
+	local ok, res = pcall(freegames.scan, force and true or false)
+	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
 end

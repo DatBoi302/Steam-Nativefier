@@ -1,0 +1,93 @@
+import { showCursorMenu, type MenuEntry } from './cursorMenu';
+import { findClassModule } from 'millennium';
+import { getLibraryDocument } from './dom';
+import { getBrowserHistory, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
+
+/**
+ * History of the pages opened in Steam's own browser (the store, community, anything opened with "Open in Steam"). Steam's browser does not
+ * remember them; clicking the address text at the top of a store / community page shows the last ones to go back to. With "Remember After
+ * Steam Restarts" on they are kept in a pref, otherwise only until Steam closes.
+ */
+
+const MAX = 40;
+let memory: HistoryItem[] = [];
+const GEN = '__gpeBrowserHistoryGen';
+
+function list(): HistoryItem[] {
+	return getBrowserHistoryKeep() ? getBrowserHistoryList() : memory;
+}
+
+function save(items: HistoryItem[]) {
+	memory = items;
+	if (getBrowserHistoryKeep()) setBrowserHistoryList(items);
+}
+
+function record(url: string) {
+	if (!getBrowserHistory() || !/^https?:\/\//i.test(url)) return;
+	const items = list();
+	if (items[0]?.url === url) return;
+	save([{ url, at: Date.now() }, ...items.filter((i) => i.url !== url)].slice(0, MAX));
+}
+
+export function clearBrowserHistory() {
+	save([]);
+}
+
+/** The address as a short line: no scheme, no `www.`, cut after 70 characters. */
+export const shortUrl = (url: string) => {
+	const s = url.replace(/^https?:\/\/(www\.)?/i, '');
+	return s.length > 70 ? s.slice(0, 69) + '…' : s;
+};
+
+function open(url: string) {
+	try {
+		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(url);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not open ' + url + ': ' + String(e));
+	}
+}
+
+function onClick(ev: MouseEvent) {
+	if (!getBrowserHistory()) return;
+	const hash = (findClassModule((m: any) => !!m?.FocusBar && !!m?.URLBarText) as any)?.URLBarText as string | undefined;
+	const target = ev.target as Element | null;
+	if (!hash || !target?.closest?.('.' + hash)) return;
+	const items = list();
+	const entries: MenuEntry[] = items.slice(0, 25).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
+	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
+	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });
+	showCursorMenu({ clientX: ev.clientX, clientY: ev.clientY, currentTarget: target }, entries);
+}
+
+export function startBrowserHistory() {
+	const g = globalThis as any;
+	const gen = ((g[GEN] as number) ?? 0) + 1;
+	g[GEN] = gen; // handlers of an earlier load of this plugin see the number change and do nothing
+	let tries = 0;
+	const hook = () => {
+		const browser = g.MainWindowBrowserManager?.m_browser;
+		if (!browser?.on) {
+			if (++tries < 60) setTimeout(hook, 2000);
+			return;
+		}
+		browser.on('start-request', (url: unknown) => {
+			if (g[GEN] === gen && typeof url === 'string') record(url);
+		});
+		try {
+			const doc = getLibraryDocument();
+			const key = '__gpeBrowserHistoryClick';
+			(doc as any)[key]?.();
+			const handler = (e: MouseEvent) => {
+				if (g[GEN] === gen) onClick(e);
+			};
+			doc.addEventListener('click', handler, true);
+			(doc as any)[key] = () => doc.removeEventListener('click', handler, true);
+		} catch (e) {
+			console.warn('[GamePageEnhancer] browser history click: ' + String(e));
+		}
+	};
+	hook();
+}
+
+// debugging aid (CDP): `__gpeBrowserHistory.list()`
+(globalThis as any).__gpeBrowserHistory = { list, clear: clearBrowserHistory, record };

@@ -1,4 +1,6 @@
-# Game Page Enhancer
+# Steam Nativefier
+
+(Formerly "Game Page Enhancer"; the plugin id, folder and `gpe-` keys keep the old name.)
 
 A [Millennium](https://steambrew.app) (Steam Client Homebrew) plugin, id `dev.hudock.gamepageenhancer`, v0.2.0. It makes non-Steam games' library pages look and behave like native Steam games' pages, and adds a few widgets to every game page, always inheriting the user's Millennium theme (currently the *Minimal Dark* skin).
 
@@ -25,9 +27,16 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 - Emulators (Settings -> Emulators and an Emulator widget on the game page): finds the emulator files of every non-Steam game (gbe_fork / Goldberg, CODEX / RUNE, ALI213, SKIDROW, OnlineFix, CreamAPI), one profile (name, SteamID, language, overlay, offline, popups, save folder) with a preview of every changed line, per-file backups and Undo, an editor for every setting, tidy, avatar, library overview with Fix All, and a read-only check of the newest gbe_fork release against the build date of each installed DLL (nothing is downloaded or installed).
 - Game Artwork in the gear panel: Steam's official capsule / wide capsule / hero / logo / icon for a matched non-Steam game (never replaces custom art without a second click), icon lock + forget saved icon; native games can restore their official art.
 - "Open save location" in Steam's game menu (right-click / gear -> Manage).
+- Launch Options in Page Settings: the game's launch text with one-click chips for the flags its engine understands (Unity, Unreal, Source, Godot, Electron; found from the files in its folder).
+
+**Steam itself** (Settings -> Steam; these replace small plugins, which can then stay off)
+- Menu entries: Store drop-down "Plugins" / "Themes" / "Free Games" (Millennium Pages Integration), Steam menu "Restart Steam" / "Reload UI" / "Restart Steam in Developer Mode" (Easy Restart / Reload), Library drop-down "Random Game" and optional "Pause / Resume Downloads".
+- Launch options for every game (merged while a game launches, restored after; per-game opt-out), "Accept custom arguments by itself" (Auto Accept Custom Launch Arguments), Valve Internal menu (Valve Internal Enabler), Browser History (the Browser History plugin, kept between sessions).
+- Free Games: reads the store's 100 %-off list, toasts each new one once, "Open Store Page" (nothing is added by itself).
+- Backups (Settings -> Library & Backup): settings backup (also automatic, to a folder) and Artwork Backup (a mirror of Steam's grid folder, with history of replaced pictures); each has ONE location: a default folder in the plugin folder, or a folder of your own (path box + Browse).
 - Tooltips, cursor menus, settings controls in Steam's own look.
 
-Settings live in Millennium's plugin page (search box + 7 tabs: Non-Steam Games, Game Page, Links, News & Updates, Achievements, Emulators, Library & Backup; Library Health summary, selective backup / restore) and in the Page Settings panel of each game page (the hamburger). Foldable widgets, the tidy button row and the save-location menu each have a Steam / Non-Steam / Both switch; Steam's own achievement toasts get their own sound setting.
+Settings live in Millennium's plugin page (search box + 8 tabs: Non-Steam Games, Game Page, Links, News & Updates, Achievements, Emulators, Steam, Library & Backup; Library Health summary, selective backup / restore) and in the Page Settings panel of each game page (the hamburger). Foldable widgets, the tidy button row and the save-location menu each have a Steam / Non-Steam / Both switch; Steam's own achievement toasts get their own sound setting.
 
 ## Layout
 

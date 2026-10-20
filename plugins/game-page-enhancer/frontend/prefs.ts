@@ -419,6 +419,49 @@ export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String
 export const getValveInternal = (): boolean => read('gpe-valve-internal') === 'true';
 export const setValveInternal = (on: boolean) => write('gpe-valve-internal', String(on));
 
+/** Press "Continue" by itself on Steam's "Launch Game with custom arguments" question (default off). */
+export const getAutoAcceptArgs = (): boolean => read('gpe-autoaccept-args') === 'true';
+export const setAutoAcceptArgs = (on: boolean) => write('gpe-autoaccept-args', String(on));
+
+/** History of the pages opened in Steam's own browser: on or off (default off), whether it survives a restart of Steam (default on), the pages. */
+export type HistoryItem = { url: string; at: number };
+export const getBrowserHistory = (): boolean => read('gpe-bhistory') === 'true';
+export const setBrowserHistory = (on: boolean) => write('gpe-bhistory', String(on));
+export const getBrowserHistoryKeep = (): boolean => read('gpe-bhistory-keep') !== 'false';
+export const setBrowserHistoryKeep = (on: boolean) => write('gpe-bhistory-keep', String(on));
+export const getBrowserHistoryList = (): HistoryItem[] => {
+	try {
+		const v = JSON.parse(read('gpe-bhistory-list') ?? '[]');
+		return Array.isArray(v) ? v.filter((i) => i && typeof i.url === 'string') : [];
+	} catch {
+		return [];
+	}
+};
+export const setBrowserHistoryList = (items: HistoryItem[]) => write('gpe-bhistory-list', JSON.stringify(items));
+
+/** Library menu extras: "Random Game" (default on) with an optional collection to draw from ('' = every installed game), "Pause / Resume Downloads" (default off). */
+export const getRandomMenu = (): boolean => read('gpe-random-menu') !== 'false';
+export const setRandomMenu = (on: boolean) => write('gpe-random-menu', String(on));
+export const getRandomFrom = (): string => read('gpe-random-from') ?? '';
+export const setRandomFrom = (id: string) => write('gpe-random-from', id);
+export const getDownloadMenu = (): boolean => read('gpe-dl-menu') === 'true';
+export const setDownloadMenu = (on: boolean) => write('gpe-dl-menu', String(on));
+
+/** Free games of the store: look for them (default off), include DLC and software (default off), the games already announced (appid -> time). */
+export const getFreeGames = (): boolean => read('gpe-free-on') === 'true';
+export const setFreeGames = (on: boolean) => write('gpe-free-on', String(on));
+export const getFreeDlc = (): boolean => read('gpe-free-dlc') === 'true';
+export const setFreeDlc = (on: boolean) => write('gpe-free-dlc', String(on));
+export const getFreeSeen = (): Record<string, number> => {
+	try {
+		const v = JSON.parse(read('gpe-free-seen') ?? '{}');
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+};
+export const setFreeSeen = (v: Record<string, number>) => write('gpe-free-seen', JSON.stringify(v));
+
 /** Launch options added to every game while it launches: the text, which games ('all' | 'nonsteam' | 'steam'), the games left out, and the original text of a game whose launch is under way (put back at start-up if Steam quit meanwhile). */
 export type LaunchScope = 'all' | 'nonsteam' | 'steam';
 export const getLaunchGlobal = (): string => read('gpe-launch-global') ?? '';
