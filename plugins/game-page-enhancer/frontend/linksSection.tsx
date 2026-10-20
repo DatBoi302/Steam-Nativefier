@@ -13,6 +13,7 @@ import { refreshCurrentPage } from './pageWatcher';
 import { originalName, renamedTo, setRename } from './renamer';
 import { refreshAchievementsSection } from './libraryLinks';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
+import { LaunchOptions } from './launchOptionsPanel';
 import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
 
 export const ACH_COLUMN_OPTIONS: Array<{ data: AchievementColumn; label: string }> = [
@@ -261,6 +262,10 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 					<AchievementLocator resolved={getOverride(appid) as number} shortcutAppid={appid} />
 				</>
 			)}
+
+			<div className="gpe-divider" style={{ margin: '14px 0' }} />
+			<SubTitle>Launch Options</SubTitle>
+			<LaunchOptions appid={appid} />
 
 			<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Widgets on this page</SubTitle>

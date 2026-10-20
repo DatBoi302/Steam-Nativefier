@@ -28,6 +28,8 @@ local savedata = require("savedata")
 local artwork = require("artwork")
 local artbackup = require("artbackup")
 local settingsbackup = require("settingsbackup")
+local proc = require("proc")
+local engines = require("engines")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
@@ -1916,4 +1918,25 @@ end
 function settings_backup_read(folder, name)
 	local ok, res = pcall(settingsbackup.read, folder, name)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+-- ---- restarting Steam in developer mode --------------------------------------------------------------------------------------------
+
+--- Closes Steam and starts it again with `-dev` (a helper process does the second half after Steam is gone).
+---@ffi
+---@return string json { ok, error? }
+function restart_steam_dev()
+	local ok, started, err = pcall(proc.restart_steam_dev)
+	return json.encode({ ok = ok and started == true, error = (not ok) and tostring(started) or err })
+end
+
+-- ---- game engine of a folder (launch-option chips) ---------------------------------------------------------------------------------
+
+--- Which engine(s) the files in a game folder point to.
+---@ffi
+---@param dir string
+---@return string json { engines: string[] }
+function detect_engine(dir)
+	local ok, res = pcall(engines.detect, dir)
+	return json.encode({ engines = ok and res or {} })
 end

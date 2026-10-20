@@ -67,8 +67,6 @@ import {
 	getDimMissing,
 	getKeepIcons,
 	getSaveMenuEnabled,
-	getStoreMenuLinks,
-	setStoreMenuLinks,
 	setSaveMenuEnabled,
 	setKeepIcons,
 	setAchievementColumn,
@@ -122,7 +120,7 @@ import { ArtBackupPanel } from './artBackupPanel';
 import { FolderField } from './backupFolder';
 import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
 import { getSetBackupAuto, getSetBackupFolder, setSetBackupAuto, setSetBackupFolder } from './prefs';
-import { applyStoreMenu } from './storeMenu';
+import { SteamToolsTab } from './steamToolsTab';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
 
@@ -1666,7 +1664,6 @@ const LibraryTab = () => {
 	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
 	const [capturing, setCapturing] = useState(false);
 	const [saveMenu, setSaveMenu] = useState(getSaveMenuEnabled());
-	const [storeMenu, setStoreMenu] = useState(getStoreMenuLinks());
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
 	useEffect(() => onInstallStatus(() => tickInstall((n) => n + 1)), []);
@@ -1719,18 +1716,6 @@ const LibraryTab = () => {
 					onChange={(v) => {
 						setSaveMenuEnabled(v);
 						setSaveMenu(v);
-					}}
-				/>
-			</SettingRow>
-
-			<SettingRow label="Plugins and Themes in the Store Menu" description="Adds “Plugins” and “Themes” to the Store tab’s drop-down: they open Millennium’s plugin and theme directory (steambrew.app) in Steam’s store view. The same two entries the “Millennium Pages Integration” plugin adds, so that one can stay off.">
-				<Switch
-					label="Plugins and themes in the store menu"
-					checked={storeMenu}
-					onChange={(v) => {
-						setStoreMenuLinks(v);
-						setStoreMenu(v);
-						applyStoreMenu();
 					}}
 				/>
 			</SettingRow>
@@ -1870,7 +1855,7 @@ const LinksExtras = () => {
 
 // -------------------------------------------------------------------------
 
-type TabId = 'games' | 'page' | 'links' | 'news' | 'achievements' | 'emulators' | 'library';
+type TabId = 'games' | 'page' | 'links' | 'news' | 'achievements' | 'emulators' | 'steam' | 'library';
 const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'games', title: 'Non-Steam Games' },
 	{ id: 'page', title: 'Game Page' },
@@ -1878,6 +1863,7 @@ const TABS: Array<{ id: TabId; title: string }> = [
 	{ id: 'news', title: 'News & Updates' },
 	{ id: 'achievements', title: 'Achievements' },
 	{ id: 'emulators', title: 'Emulators' },
+	{ id: 'steam', title: 'Steam' },
 	{ id: 'library', title: 'Library & Backup' },
 ];
 
@@ -1942,6 +1928,7 @@ function SearchResults({ query }: { query: string }) {
 			{group('News & Updates', <NewsTab />)}
 			{group('Achievements', <AchievementsTab />)}
 			{group('Emulators', <EmulatorSettings />)}
+			{group('Steam', <SteamToolsTab />)}
 			{group('Library & Backup', <LibraryTab />)}
 			{hits === 0 && <div style={{ ...smallMuted, padding: '14px 6px' }}>No setting mentions “{query}”.</div>}
 		</div>
@@ -1975,6 +1962,7 @@ export const SettingsContent = () => {
 			{!query.trim() && tab === 'news' && <NewsTab />}
 			{!query.trim() && tab === 'achievements' && <AchievementsTab />}
 			{!query.trim() && tab === 'emulators' && <EmulatorsTab />}
+			{!query.trim() && tab === 'steam' && <SteamToolsTab />}
 			{!query.trim() && tab === 'library' && <LibraryTab />}
 		</div>
 	);

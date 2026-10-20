@@ -411,6 +411,42 @@ export function setEmuAuto(on: boolean) {
 export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
 export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));
 
+/** "Restart Steam", "Reload UI" and "Restart Steam in Developer Mode" in the Steam menu (default on). */
+export const getSteamMenuItems = (): boolean => read('gpe-steam-menu') !== 'false';
+export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String(on));
+
+/** Steam's hidden Valve Internal menu (default off). */
+export const getValveInternal = (): boolean => read('gpe-valve-internal') === 'true';
+export const setValveInternal = (on: boolean) => write('gpe-valve-internal', String(on));
+
+/** Launch options added to every game while it launches: the text, which games ('all' | 'nonsteam' | 'steam'), the games left out, and the original text of a game whose launch is under way (put back at start-up if Steam quit meanwhile). */
+export type LaunchScope = 'all' | 'nonsteam' | 'steam';
+export const getLaunchGlobal = (): string => read('gpe-launch-global') ?? '';
+export const setLaunchGlobal = (v: string) => write('gpe-launch-global', v.trim());
+export const getLaunchGlobalScope = (): LaunchScope => {
+	const v = read('gpe-launch-global-scope');
+	return v === 'nonsteam' || v === 'steam' ? v : 'all';
+};
+export const setLaunchGlobalScope = (v: LaunchScope) => write('gpe-launch-global-scope', v);
+export const getLaunchGlobalOff = (): number[] => {
+	try {
+		const v = JSON.parse(read('gpe-launch-global-off') ?? '[]');
+		return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : [];
+	} catch {
+		return [];
+	}
+};
+export const setLaunchGlobalOff = (list: number[]) => write('gpe-launch-global-off', JSON.stringify(list));
+export const getLaunchPending = (): Record<string, string> => {
+	try {
+		const v = JSON.parse(read('gpe-launch-pending') ?? '{}');
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+};
+export const setLaunchPending = (v: Record<string, string>) => write('gpe-launch-pending', JSON.stringify(v));
+
 /** Artwork backup: where it goes ('' = the default folder in the plugin folder), the daily automatic run (default off), when it last ran. */
 export const getArtBackupFolder = (): string => read('gpe-artbackup-folder') ?? '';
 export const setArtBackupFolder = (v: string) => write('gpe-artbackup-folder', v.trim());
