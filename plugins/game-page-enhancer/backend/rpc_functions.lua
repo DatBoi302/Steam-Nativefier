@@ -26,6 +26,7 @@ local nexus       = require("nexus")
 local achievements = require("achievements")
 local savedata = require("savedata")
 local artwork = require("artwork")
+local artbackup = require("artbackup")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
@@ -1820,4 +1821,68 @@ for name, fn in pairs(_G) do
 			return collect_after(fn(...))
 		end
 	end
+end
+
+-- ---- artwork backup (the pictures themselves: Steam's grid folder) ---------------------------------------------------------------
+
+local function names_arg(json_text)
+	local ok, names = pcall(json.decode, json_text or "[]")
+	return ok and type(names) == "table" and names or {}
+end
+
+--- What a backup of the custom artwork would copy (files new or changed since the last one).
+---@ffi
+---@param steamid3 string
+---@param extra string a folder of the user's choice ("" = the plugin folder)
+---@return string json { ok, root?, files, bytes, todo: { name, size }[], new, changed, last }
+function art_backup_scan(steamid3, extra)
+	local ok, res = pcall(artbackup.scan, steamid3, extra)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+--- Copies the next slice of the files named in `names_json` (a JSON array); answers how many names it handled.
+---@ffi
+---@param steamid3 string
+---@param extra string
+---@param names_json string
+---@return string json { ok, done, copied, bytes, failed }
+function art_backup_copy(steamid3, extra, names_json)
+	local ok, res = pcall(artbackup.copy, steamid3, extra, names_arg(names_json))
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param steamid3 string
+---@param extra string
+---@return string json { ok, files, bytes, last, root }
+function art_backup_finish(steamid3, extra)
+	local ok, res = pcall(artbackup.finish, steamid3, extra)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param extra string
+---@return string json { exists, root, files, bytes, last }
+function art_backup_status(extra)
+	local ok, res = pcall(artbackup.status, extra)
+	return json.encode(ok and res or { exists = false, error = tostring(res) })
+end
+
+---@ffi
+---@param steamid3 string
+---@param extra string
+---@return string json { ok, missing: string[], differ: string[], total }
+function art_restore_scan(steamid3, extra)
+	local ok, res = pcall(artbackup.restore_scan, steamid3, extra)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param steamid3 string
+---@param extra string
+---@param names_json string
+---@return string json { ok, done, restored, bytes, failed }
+function art_restore(steamid3, extra, names_json)
+	local ok, res = pcall(artbackup.restore, steamid3, extra, names_arg(names_json))
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end

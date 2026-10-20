@@ -116,6 +116,7 @@ import { ApiKeysCard } from './apiKeys';
 import { PlaytimeSettings } from './playtimeUi';
 import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
+import { ArtBackupPanel } from './artBackupPanel';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
 
@@ -1698,6 +1699,8 @@ const LibraryTab = () => {
 
 			<SectionTitle hint="One file, as many parts as you tick. Restoring a file only offers the parts it holds.">Backup</SectionTitle>
 			<BackupPanel />
+			<SectionTitle hint="The pictures themselves. The settings backup above only holds records about them.">Artwork Backup</SectionTitle>
+			<ArtBackupPanel />
 			<SectionTitle>About</SectionTitle>
 			<SettingRow
 				label={`Game Page Enhancer ${PLUGIN_VERSION}`}

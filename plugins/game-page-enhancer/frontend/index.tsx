@@ -2,6 +2,7 @@ import { definePlugin } from 'millennium';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
+import { startArtBackupAuto } from './artBackup';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
 import { startGameInfoSection } from './gameInfoMount';
@@ -65,6 +66,7 @@ async function initializePlugin() {
 	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
+startArtBackupAuto();
 applyFullscreenToastsSetting();
 		startSaveLocationMenu();
 		startStatsHarmony();

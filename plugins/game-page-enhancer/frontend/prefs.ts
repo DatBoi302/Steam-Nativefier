@@ -407,6 +407,14 @@ export function setEmuAuto(on: boolean) {
 	write(KEY_EMU_AUTO, String(on));
 }
 
+/** Artwork backup: a second folder to mirror the pictures into ('' = only the plugin folder), the daily automatic run (default on), when it last ran. */
+export const getArtBackupFolder = (): string => read('gpe-artbackup-folder') ?? '';
+export const setArtBackupFolder = (v: string) => write('gpe-artbackup-folder', v.trim());
+export const getArtBackupAuto = (): boolean => read('gpe-artbackup-auto') !== 'false';
+export const setArtBackupAuto = (on: boolean) => write('gpe-artbackup-auto', String(on));
+export const getArtBackupLastRun = (): number => Number(read('gpe-artbackup-last')) || 0;
+export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', String(t));
+
 /** Keep a copy of every gbe install's steam_settings in the plugin folder and offer to put missing / changed files back (default on). */
 export function getEmuSnapshots(): boolean {
 	return read('gpe-emu-snapshots') !== 'false';
