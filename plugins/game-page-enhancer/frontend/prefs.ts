@@ -407,6 +407,15 @@ export function setEmuAuto(on: boolean) {
 	write(KEY_EMU_AUTO, String(on));
 }
 
+/** Keep a copy of every gbe install's steam_settings in the plugin folder and offer to put missing / changed files back (default on). */
+export function getEmuSnapshots(): boolean {
+	return read('gpe-emu-snapshots') !== 'false';
+}
+
+export function setEmuSnapshots(on: boolean) {
+	write('gpe-emu-snapshots', String(on));
+}
+
 /** Run the "Set up" steps of a game's emulator widget by themselves when the widget is shown (default off): the optional DLL update never runs on its own. */
 export function getEmuAutoSetup(): boolean {
 	return read('gpe-emu-autosetup') === 'true';

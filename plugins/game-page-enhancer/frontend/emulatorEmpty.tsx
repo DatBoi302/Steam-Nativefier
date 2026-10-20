@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { cachedRelease, checkRelease, downloadRelease, replaceDll, scanGame } from './emulators';
 import { getOverride } from './matchStore';
+import { snapshotRestore, snapshotStatus, type SnapStatus } from './emulatorSnapshot';
 import { Btn, Muted } from './ui';
 
 /**
@@ -53,15 +54,17 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	const [busy, setBusy] = useState(false);
 	const [msg, setMsg] = useState('');
 	const [armed, setArmed] = useState(false);
+	const [snap, setSnap] = useState<SnapStatus | null>(null);
 	const realId = getOverride(appid) ?? undefined;
 	useEffect(() => {
 		let dead = false;
 		setProbe(undefined);
 		void probeFolder(dir).then((p) => !dead && setProbe(p));
+		void snapshotStatus(appid, dir).then((s) => !dead && setSnap(s));
 		return () => {
 			dead = true;
 		};
-	}, [dir]);
+	}, [dir, appid]);
 	if (probe === undefined) return <Muted>Looking at the game folder…</Muted>;
 	if (!probe) return <Muted>Could not read the game folder.</Muted>;
 	const c = classify(probe);
@@ -73,9 +76,14 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 		setArmed(false);
 		await scanGame(appid); // the widget now finds the install and shows its full card
 	};
-	const create = async () => {
+	const create = async (): Promise<void> => {
 		if (!realId || !bare.length) return;
 		setBusy(true);
+		// a snapshot holds the whole folder (steam_appid.txt included): it is put back instead of a fresh, empty steam_settings
+		if (snap?.exists) {
+			const back = await snapshotRestore(appid, dir, 'missing');
+			return void (await done(back.ok ? `Brought ${back.restored ?? 0} file(s) back from the snapshot.` : back.error ?? 'Could not restore the snapshot.'));
+		}
 		const r = await createSettings(bare[0].path, realId);
 		await done(r.ok ? 'Created steam_settings. The Set up card that appears finishes the job.' : r.error ?? 'Could not create the folder.');
 	};
@@ -100,8 +108,9 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 			const r = await replaceDll(d.path, rel.tag);
 			if (!r.ok) return void (await done(r.error ?? 'Could not replace the DLL.'));
 		}
-		const r = await createSettings(valve[0].path, realId);
-		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak). The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
+		const back = snap?.exists ? await snapshotRestore(appid, dir, 'missing') : null;
+		const r = back?.ok ? { ok: true as boolean, error: undefined as string | undefined } : await createSettings(valve[0].path, realId);
+		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored ?? 0} file(s) back from the snapshot` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
 	};
 	return (
 		<div className="gpe-card" style={{ padding: '12px 14px' }}>
@@ -116,16 +125,17 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 				<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
 					{c.kind === 'gbe' ? (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void create()} title={realId ? 'Creates steam_settings next to the DLL' : 'Match this game to its Steam page first'}>
-							Create settings
+							{snap?.exists ? 'Restore from snapshot' : 'Create settings'}
 						</Btn>
 					) : (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Backs the original up as .gpe-bak, Undo restores it' : 'Match this game to its Steam page first'}>
-							{armed ? 'Replace? Click again' : 'Replace with gbe_fork'}
+							{armed ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
 						</Btn>
 					)}
 					{!realId && <Muted>Match the game to its Steam page first (Game Info, above).</Muted>}
 				</div>
 			)}
+			{snap?.exists && (c.kind === 'gbe' || c.kind === 'valve') && <Muted style={{ marginTop: 8 }}>A snapshot of this game’s steam_settings from {snap.at ? new Date(snap.at * 1000).toLocaleDateString() : 'earlier'} is kept ({snap.count} files): it is put back with the button above.</Muted>}
 			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 		</div>
 	);

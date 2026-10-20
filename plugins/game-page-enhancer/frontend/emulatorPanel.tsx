@@ -6,6 +6,7 @@ import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { EmptyEmulator } from './emulatorEmpty';
+import { SnapshotLine } from './emulatorSnapshot';
 import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
@@ -262,6 +263,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					))}
 				</div>
 			)}
+			{setup && !!inst.settings && <SnapshotLine appid={appid} settings={inst.settings} healthy={inst.has_achievements && !inst.issues.some((i) => i.sev === 'bad')} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
 				{setup && <SetupPanel appid={appid} inst={inst} realId={realId} onMsg={setMsg} onDone={after} busy={busy} setBusy={setBusy} />}
 			<Collapse open={!!preview}>

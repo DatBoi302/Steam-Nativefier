@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
 import { EMU_PROFILE_DEFAULT, getEmuAuto,
-	getEmuAutoSetup, getEmuProfile, getEmuShowDefault, setEmuAuto,
-	setEmuAutoSetup, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
+	getEmuAutoSetup,
+	getEmuSnapshots, getEmuProfile, getEmuShowDefault, setEmuAuto,
+	setEmuAutoSetup,
+	setEmuSnapshots, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
 import { openInBrowser } from './openLink';
@@ -22,6 +24,7 @@ function Profile() {
 	const [p, setP] = useState<EmuProfile>(getEmuProfile());
 	const [auto, setAuto] = useState(getEmuAuto());
 	const [autoSetup, setAutoSetup] = useState(getEmuAutoSetup());
+	const [snaps, setSnaps] = useState(getEmuSnapshots());
 	const [showWidget, setShowWidget] = useState(getEmuShowDefault());
 	const set = (patch: Partial<EmuProfile>) => {
 		const next = { ...p, ...patch };
@@ -87,6 +90,16 @@ function Profile() {
 					onChange={(v) => {
 						setEmuAuto(v);
 						setAuto(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Keep a Snapshot of steam_settings" description="A copy of each gbe game’s steam_settings (configs, achievement list and pictures, stats, avatar) is kept in this plugin’s folder, away from the game. When a game update removes or changes those files the widget says so and puts them back (with Set Up Automatically on, files that are only missing come back by themselves). Changed files are never overwritten without a click.">
+				<Switch
+					label="Keep a snapshot of steam_settings"
+					checked={snaps}
+					onChange={(v) => {
+						setEmuSnapshots(v);
+						setSnaps(v);
 					}}
 				/>
 			</SettingRow>

@@ -1773,6 +1773,231 @@ function M.probe(dir)
 	return out
 end
 
+-- ---- snapshots of a steam_settings folder ----------------------------------------------------------------------------------------
+-- A copy of everything an install's `steam_settings` holds (configs, achievements.json, stats.json, steam_interfaces.txt, avatar, the pictures
+-- in images/) kept in the plugin folder, away from the game: when a game update or a re-install removes or changes those files, the copy
+-- brings them back. The DLL is not part of it (it is big and the downloaded release is already kept). One snapshot per non-Steam game.
+
+local SNAP_DIR = PLUGIN_DIR .. "/emulator_snapshots"
+local SNAP_MAX_FILE, SNAP_MAX_TOTAL, SNAP_MAX_COUNT, SNAP_CMP = 2 * 1024 * 1024, 40 * 1024 * 1024, 800, 256 * 1024
+
+local function snap_dir(key)
+	local k = tostring(key or ""):match("^%d+$")
+	return k and (SNAP_DIR .. "/" .. k) or nil
+end
+
+local function sane_rel(rel)
+	rel = norm(rel)
+	return rel ~= "" and not rel:find("..", 1, true) and not rel:match("^/") and not rel:match("^%a:") and not rel:lower():find("%.gpe%-bak$")
+end
+
+--- Every file under a steam_settings folder (two levels deep: images/ and settings/), { rel, path, size }.
+local function settings_files(ss)
+	local out = {}
+	local function walk_dir(dir, rel, depth)
+		for _, e in ipairs(list(dir)) do
+			local name = tostring(e.name)
+			if e.is_directory then
+				if depth < 2 and sane_rel(rel .. name) then
+					walk_dir(dir .. "/" .. name, rel .. name .. "/", depth + 1)
+				end
+			elseif sane_rel(rel .. name) then
+				local f = io.open(dir .. "/" .. name, "rb")
+				local size = 0
+				if f then
+					size = f:seek("end") or 0
+					f:close()
+				end
+				out[#out + 1] = { rel = rel .. name, path = dir .. "/" .. name, size = size }
+			end
+		end
+	end
+	walk_dir(ss, "", 0)
+	table.sort(out, function(a, b)
+		return a.rel < b.rel
+	end)
+	return out
+end
+
+local function mkdirs(path)
+	if ok_fs then
+		pcall(fs.create_directories, path)
+	end
+	return exists(path)
+end
+
+local function under(dir, path)
+	local d, p = norm(dir):gsub("/$", ""):lower(), norm(path):lower()
+	return p:sub(1, #d + 1) == d .. "/"
+end
+
+--- Saves a snapshot of the install's steam_settings folder (replacing the previous one of this game).
+---@param key number|string the non-Steam game's appid
+---@param game_dir string the game folder (the snapshot remembers where steam_settings is inside it)
+---@param settings_dir string
+---@return table { ok, count?, bytes?, error? }
+function M.snapshot_save(key, game_dir, settings_dir)
+	local sd = snap_dir(key)
+	local ss = norm(settings_dir):gsub("/+$", "")
+	if not sd or basename(ss):lower() ~= "steam_settings" or not exists(ss) or not under(game_dir, ss) then
+		return { ok = false, error = "not a steam_settings folder of this game" }
+	end
+	local files = settings_files(ss)
+	local keep, total = {}, 0
+	for _, f in ipairs(files) do
+		if f.size <= SNAP_MAX_FILE and total + f.size <= SNAP_MAX_TOTAL and #keep < SNAP_MAX_COUNT then
+			keep[#keep + 1] = f
+			total = total + f.size
+		end
+	end
+	if #keep == 0 then
+		return { ok = false, error = "steam_settings holds no files" }
+	end
+	local dest = sd .. "/steam_settings"
+	if not mkdirs(dest) then
+		return { ok = false, error = "could not create the snapshot folder" }
+	end
+	-- files of the previous snapshot that are gone now
+	local old = read_bytes(sd .. "/manifest.json")
+	local okj, prev = pcall(json.decode, old or "null")
+	local now = {}
+	for _, f in ipairs(keep) do
+		now[f.rel] = true
+	end
+	if okj and type(prev) == "table" and type(prev.files) == "table" then
+		for _, f in ipairs(prev.files) do
+			if type(f) == "table" and sane_rel(f.rel or "") and not now[f.rel] then
+				pcall(os.remove, dest .. "/" .. f.rel)
+			end
+		end
+	end
+	local written = 0
+	for _, f in ipairs(keep) do
+		local bytes = read_bytes(f.path)
+		if bytes then
+			local sub = dirname(f.rel)
+			if sub ~= "" then
+				mkdirs(dest .. "/" .. sub)
+			end
+			if write_bytes(dest .. "/" .. f.rel, bytes) then
+				written = written + 1
+			end
+		end
+	end
+	local rel = norm(ss):sub(#norm(game_dir):gsub("/$", "") + 2)
+	local entries = {}
+	for _, f in ipairs(keep) do
+		entries[#entries + 1] = { rel = f.rel, size = f.size }
+	end
+	local ok = write_bytes(sd .. "/manifest.json", json.encode({ key = tostring(key), at = os.time(), settings_rel = rel, files = entries }))
+	if not ok then
+		return { ok = false, error = "could not write the snapshot list" }
+	end
+	return { ok = true, count = written, bytes = total, skipped = #files - #keep }
+end
+
+--- What differs between the snapshot of a game and its steam_settings now.
+---@return table { exists, at?, count?, settings_exists?, missing?, changed? }
+function M.snapshot_status(key, game_dir)
+	local sd = snap_dir(key)
+	if not sd then
+		return { exists = false }
+	end
+	local okj, man = pcall(json.decode, read_bytes(sd .. "/manifest.json") or "null")
+	if not okj or type(man) ~= "table" or type(man.files) ~= "table" or not sane_rel(man.settings_rel or "") then
+		return { exists = false }
+	end
+	local ss = norm(game_dir):gsub("/$", "") .. "/" .. man.settings_rel
+	local out = { exists = true, at = man.at, count = #man.files, settings_exists = exists(ss), settings_rel = man.settings_rel, missing = {}, changed = {} }
+	for _, f in ipairs(man.files) do
+		if type(f) == "table" and sane_rel(f.rel or "") then
+			local live = ss .. "/" .. f.rel
+			if not exists(live) then
+				out.missing[#out.missing + 1] = f.rel
+			elseif (f.size or 0) <= SNAP_CMP then
+				if read_bytes(live) ~= read_bytes(sd .. "/steam_settings/" .. f.rel) then
+					out.changed[#out.changed + 1] = f.rel
+				end
+			end
+		end
+	end
+	return out
+end
+
+--- Puts files of the snapshot back: `mode` "missing" only the ones that are gone, "all" also the ones that were changed (a changed config is
+--- copied to `<file>.gpe-bak` first, once). Creates steam_settings when it is gone. Never writes outside it.
+---@return table { ok, restored?, error? }
+function M.snapshot_restore(key, game_dir, mode)
+	local sd = snap_dir(key)
+	if not sd then
+		return { ok = false, error = "no snapshot" }
+	end
+	local okj, man = pcall(json.decode, read_bytes(sd .. "/manifest.json") or "null")
+	if not okj or type(man) ~= "table" or type(man.files) ~= "table" or not sane_rel(man.settings_rel or "") then
+		return { ok = false, error = "no snapshot of this game" }
+	end
+	local ss = norm(game_dir):gsub("/$", "") .. "/" .. man.settings_rel
+	if not under(game_dir, ss) or basename(ss):lower() ~= "steam_settings" then
+		return { ok = false, error = "the snapshot does not belong to this folder" }
+	end
+	if not exists(dirname(ss)) then
+		return { ok = false, error = "the folder of the DLL is gone" }
+	end
+	if not mkdirs(ss) then
+		return { ok = false, error = "could not create steam_settings" }
+	end
+	local restored, failed = 0, 0
+	for _, f in ipairs(man.files) do
+		if type(f) == "table" and sane_rel(f.rel or "") then
+			local live, src = ss .. "/" .. f.rel, sd .. "/steam_settings/" .. f.rel
+			local gone = not exists(live)
+			local diff = false
+			if not gone and mode == "all" and (f.size or 0) <= SNAP_CMP then
+				diff = read_bytes(live) ~= read_bytes(src)
+			end
+			if gone or diff then
+				local bytes = read_bytes(src)
+				if bytes then
+					local sub = dirname(f.rel)
+					if sub ~= "" then
+						mkdirs(ss .. "/" .. sub)
+					end
+					if diff then
+						ensure_backup(live)
+					end
+					if write_bytes(live, bytes) then
+						restored = restored + 1
+					else
+						failed = failed + 1
+					end
+				else
+					failed = failed + 1
+				end
+			end
+		end
+	end
+	return { ok = failed == 0, restored = restored, failed = failed, error = failed > 0 and (failed .. " file(s) could not be written") or nil }
+end
+
+--- Removes the snapshot of a game.
+function M.snapshot_drop(key)
+	local sd = snap_dir(key)
+	if not sd or not exists(sd) then
+		return { ok = true }
+	end
+	local okj, man = pcall(json.decode, read_bytes(sd .. "/manifest.json") or "null")
+	if okj and type(man) == "table" and type(man.files) == "table" then
+		for _, f in ipairs(man.files) do
+			if type(f) == "table" and sane_rel(f.rel or "") then
+				pcall(os.remove, sd .. "/steam_settings/" .. f.rel)
+			end
+		end
+	end
+	pcall(os.remove, sd .. "/manifest.json")
+	pcall(os.execute, 'rmdir /s /q "' .. sd:gsub("/", "\\") .. '" 2>nul')
+	return { ok = not exists(sd .. "/manifest.json") }
+end
+
 --- Gives a gbe_fork DLL that has no settings yet its `steam_settings` folder (with `steam_appid.txt`), so the install is found and the Set up
 --- panel can finish the job. Only next to a DLL that really is gbe_fork's, never over an existing folder.
 ---@param dll_path string

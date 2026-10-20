@@ -1513,6 +1513,44 @@ function emu_probe(dir)
 	return json.encode({ ok = true, probe = res })
 end
 
+--- Snapshot of a game's steam_settings (kept in the plugin folder): save / status / restore / drop.
+---@ffi
+---@param key number the non-Steam game's appid
+---@param game_dir string
+---@param settings_dir string
+---@return string json { ok: boolean, count?: number, error?: string }
+function emu_snapshot_save(key, game_dir, settings_dir)
+	local ok, res = pcall(emulators.snapshot_save, key, game_dir, settings_dir)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param key number
+---@param game_dir string
+---@return string json { exists: boolean, at?: number, missing?: string[], changed?: string[] }
+function emu_snapshot_status(key, game_dir)
+	local ok, res = pcall(emulators.snapshot_status, key, game_dir)
+	return json.encode(ok and res or { exists = false, error = tostring(res) })
+end
+
+---@ffi
+---@param key number
+---@param game_dir string
+---@param mode string "missing" | "all"
+---@return string json { ok: boolean, restored?: number, error?: string }
+function emu_snapshot_restore(key, game_dir, mode)
+	local ok, res = pcall(emulators.snapshot_restore, key, game_dir, mode)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param key number
+---@return string json { ok: boolean }
+function emu_snapshot_drop(key)
+	local ok, res = pcall(emulators.snapshot_drop, key)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
 --- Creates `steam_settings` (+ `steam_appid.txt`) beside a gbe_fork DLL that has none.
 ---@ffi
 ---@param dll_path string

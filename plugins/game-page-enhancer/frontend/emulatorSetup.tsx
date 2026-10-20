@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
-import { getEmuAutoSetup, getEmuProfile, type EmuProfile } from './prefs';
+import { snapshotSave } from './emulatorSnapshot';
+import { getEmuAutoSetup, getEmuProfile, getEmuSnapshots, type EmuProfile } from './prefs';
 import { hasSteamKey } from './steamKey';
 import { Btn } from './ui';
 
@@ -64,6 +65,11 @@ async function runSteps(list: Step[], appid: number, onMsg: (m: string) => void,
 		await onDone();
 	} catch {
 		/* the backend is restarting: the next scan shows the state */
+	}
+	if (getEmuSnapshots() && !failed.length) {
+		const row = getRow(appid);
+		const inst = row?.installs.find((i) => i.family === 'gbe' && i.settings && i.live !== false);
+		if (row?.dir && inst?.settings) await snapshotSave(appid, row.dir, inst.settings);
 	}
 	onMsg(failed.length ? `Not done: ${failed.join('; ')}. The rest is set up; Undo restores the changed files.` : `Set up: ${notes.join(' · ')}. Undo restores the changed files.`);
 }
