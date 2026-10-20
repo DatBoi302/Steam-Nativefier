@@ -200,3 +200,27 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	// hidden last: the clones above would inherit the inline style
 	if (logoImg && native) native.style.display = 'none';
 }
+
+/**
+ * Right-click on a capsule of the library (grid / Recent Games) or on a list row: adds "Browse SteamGridDB…" to the Manage sub-menu of Steam's game
+ * menu, opened on the tab of the picture that was clicked (`wide` for a Recent Games capsule, `capsule` for the vertical ones and the list). A
+ * non-Steam game needs its Steam match for that (SteamGridDB is looked up by the real AppID).
+ */
+export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' | 'wide', closeMenu: () => void) {
+	if (menu.querySelector(`[${ITEM_ATTR}="grid-sgdb"]`)) return;
+	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
+	// only the Manage sub-menu has these: the top-level menu is left alone
+	const anchor = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
+	if (!anchor) return;
+	const shortcut = isShortcutApp(appid);
+	const real = shortcut ? getOverride(appid) : appid;
+	if (!real) return;
+	const item = anchor.cloneNode(false) as HTMLElement;
+	item.setAttribute(ITEM_ATTR, 'grid-sgdb');
+	item.textContent = 'Browse SteamGridDB…';
+	item.addEventListener('click', () => {
+		closeMenu();
+		setTimeout(() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut, slot }), 60);
+	});
+	anchor.after(item);
+}

@@ -3,7 +3,7 @@ import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
 import { capsuleAppId, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
-import { decorateArtMenu, decorateManageMenu } from './pageButtons';
+import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
 import { getSaveMenuEnabled, inScope } from './prefs';
 
@@ -159,7 +159,7 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	});
 }
 
-let target: { appid: number; at: number; fromGear: boolean; x?: number; y?: number } | undefined;
+let target: { appid: number; at: number; fromGear: boolean; x?: number; y?: number; grid?: 'capsule' | 'wide' } | undefined;
 let menuObserver: MutationObserver | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -175,6 +175,7 @@ function scan(doc: Document) {
 	menus.forEach((m) => {
 		if (saveMenuOn(appid)) decorate(m, appid, doc);
 		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
+		else if (fresh?.grid) decorateGridMenu(m, appid, fresh.grid, () => closeSteamMenus(doc));
 	});
 }
 
@@ -215,7 +216,8 @@ function install(doc: Document) {
 		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
-			target = { appid: id, at: Date.now(), fromGear, x: e.clientX, y: e.clientY };
+			const grid = row || (capsule && !fromGear) ? (capsule?.closest?.('.RecentGame') ? 'wide' : 'capsule') : undefined;
+			target = { appid: id, at: Date.now(), fromGear, x: e.clientX, y: e.clientY, grid };
 			if (saveMenuOn(id)) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}
 		watchMenus(doc);

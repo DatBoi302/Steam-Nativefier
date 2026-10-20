@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
-import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, type SoundTier } from './prefs';
+import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, scopeApplies, type SoundTier } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
@@ -26,7 +26,7 @@ export function getSoundPlan(): SoundPlan {
 
 /** What plays for a rare / ultra rare unlock: the tier's own choice, or the normal plan when it is left on "same". */
 export function getTierPlan(tier: SoundTier | 'normal'): SoundPlan {
-	if (tier === 'normal') return getSoundPlan();
+	if (tier === 'normal' || !scopeApplies('tiersound', true)) return getSoundPlan(); // the rarity sounds can be limited to Steam games (settings: "Rarity Sounds Apply To")
 	const c = getTierSound(tier);
 	if (c === 'same') return getSoundPlan();
 	if (c === 'native') return { steam: true };
@@ -168,8 +168,19 @@ export function patchSteamNotificationSounds(): () => void {
 		// toast's `sound: 0` in both, or Steam's chime plays on top of our file.
 		if (t?.millennium) return t.data?.sound === 0 ? null : id;
 		// Steam's own achievement toasts (nav sound ToastAchievement = 5): their own sound setting, separate from the other notifications
-		if (id === 5) {
-			const c = getNativeAchSound();
+			if (id === 5) {
+				// a Steam game's unlock carries the share of players who have it: the rare / ultra rare sounds apply to it too (when the setting allows)
+				const pct = Number(t?.data?.global_achieved_pct?.());
+				const tier = Number.isFinite(pct) && pct > 0 ? (pct < 2 ? 'ultra' : pct < 10 ? 'rare' : 'normal') : 'normal';
+				const own = tier !== 'normal' && scopeApplies('tiersound', false) ? getTierSound(tier) : 'same';
+				if (own !== 'same') {
+					logSound('rarity sound for a Steam game', `${tier} (${pct.toFixed(1)}%)`);
+					if (own === 'native') return id;
+					if (own === 'none') return null;
+					playOnce(own);
+					return null;
+				}
+				const c = getNativeAchSound();
 			if (c === 'native') return id;
 			if (c === 'none') return null;
 			const plan = c === 'same' ? getSoundPlan() : { steam: false, path: c };

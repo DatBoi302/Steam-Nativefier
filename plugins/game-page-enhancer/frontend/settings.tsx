@@ -1448,6 +1448,9 @@ const AchievementsTab = () => {
 			</SettingRow>
 			<TierSoundRow tier="rare" label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={!achNotify} soundList={soundList} />
 				<TierSoundRow tier="ultra" label="Ultra Rare Achievements" description="A sound for the very rarest unlocks (under 2%)." disabled={!achNotify} soundList={soundList} />
+				<SettingRow label="Rarity Sounds Apply To" description="Which games use the Rare and Ultra Rare sounds above: Steam’s own games (Steam tells us how rare an unlock is), non-Steam games, or both.">
+					<ScopeSelect feature="tiersound" disabled={!achNotify} />
+				</SettingRow>
 				<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}

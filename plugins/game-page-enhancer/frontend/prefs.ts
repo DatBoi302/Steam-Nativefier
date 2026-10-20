@@ -257,7 +257,7 @@ export function setAboutOpenDefault(open: boolean) {
  * store only) or `nonsteam` (shortcuts only). Same vocabulary as the Links box (`LinksScope`).
  */
 export type Scope = LinksScope;
-export type ScopeFeature = 'fold' | 'tidy' | 'savemenu';
+export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound';
 const KEY_SCOPE = 'gpe-scope-';
 
 export function getScope(feature: ScopeFeature): Scope {
