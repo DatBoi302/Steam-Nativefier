@@ -1727,6 +1727,88 @@ end
 M.pe_bits = pe_bits
 M.detect = detect
 
+-- ---- what a game folder holds, with or without an emulator -----------------------------------------------------------------------
+
+--- Every steam_api DLL under a game folder (whose it is: gbe_fork's, Steam's original, another emulator's; is there a steam_settings beside it) and
+--- which store / launcher SDKs the folder ships (GOG Galaxy, Epic Online Services, Ubisoft, Xbox). Read-only; the widget uses it to say WHY a game
+--- has no achievements tracking and what the next step is.
+---@param dir string the game folder
+---@return table { dlls = { { path, rel, kind, variant, bits, settings, backup } }, marks = { gog?, galaxy?, epic?, ubisoft?, xbox? } }
+function M.probe(dir)
+	local out = { dlls = {}, marks = {} }
+	if not dir or dir == "" or not exists(dir) then
+		return out
+	end
+	local okw, tree = pcall(walk, dir)
+	if not okw then
+		return out
+	end
+	local root = norm(dir):gsub("/$", "")
+	for d, names in pairs(tree) do
+		for lname, real in pairs(names) do
+			if lname == "steam_api64.dll" or lname == "steam_api.dll" then
+				local p = d .. "/" .. real
+				local okk, kind, variant = pcall(dll_kind, p)
+				local okb, bits = pcall(pe_bits, p)
+				out.dlls[#out.dlls + 1] = {
+					path = p, rel = d:sub(#root + 2) == "" and "." or d:sub(#root + 2), kind = okk and kind or nil, variant = okk and variant or nil,
+					bits = okb and bits or nil, settings = names["steam_settings"] ~= nil, backup = exists(p .. BAK),
+				}
+			elseif lname:match("^goggame%-%d+%.info$") then
+				out.marks.gog = true
+			elseif lname == "galaxy64.dll" or lname == "galaxy.dll" or lname:find("^galaxycsharp") then
+				out.marks.galaxy = true
+			elseif lname:find("^eossdk") or lname == ".egstore" then
+				out.marks.epic = true
+			elseif lname:find("^uplay_r%d_loader") or lname:find("^upc_r%d_loader") then
+				out.marks.ubisoft = true
+			elseif lname == "gamelaunchhelper.exe" or lname:find("^xgamingruntime") then
+				out.marks.xbox = true
+			end
+		end
+	end
+	table.sort(out.dlls, function(a, b)
+		return a.path < b.path
+	end)
+	return out
+end
+
+--- Gives a gbe_fork DLL that has no settings yet its `steam_settings` folder (with `steam_appid.txt`), so the install is found and the Set up
+--- panel can finish the job. Only next to a DLL that really is gbe_fork's, never over an existing folder.
+---@param dll_path string
+---@param appid number|string the game's real Steam AppID
+---@return boolean ok, string|nil err
+function M.create_settings(dll_path, appid)
+	local p = norm(dll_path or "")
+	if not dll_name(p) or not exists(p) then
+		return false, "Not an existing steam_api DLL."
+	end
+	local okk, kind = pcall(dll_kind, p)
+	if not okk or kind ~= "gbe" then
+		return false, "That DLL is not gbe_fork's."
+	end
+	local id = tostring(appid or ""):match("^%d+$")
+	if not id or id == "0" then
+		return false, "The game needs its Steam AppID first (match it to its Steam page)."
+	end
+	local ss = dirname(p) .. "/steam_settings"
+	if exists(ss) then
+		return false, "steam_settings is already there."
+	end
+	if not ok_fs then
+		return false, "No file access."
+	end
+	pcall(fs.create_directories, ss)
+	if not exists(ss) then
+		return false, "Could not create the steam_settings folder."
+	end
+	local good, err = M.put_file(ss .. "/steam_appid.txt", id)
+	if not good then
+		return false, tostring(err or "could not write steam_appid.txt")
+	end
+	return true
+end
+
 -- ---- stats.json -------------------------------------------------------------------------------------------------------------------
 
 --- Writes steam_settings/stats.json from a game's stats (`{ { name, default } }`, as Steam's schema lists them). The schema does not say whether a stat

@@ -256,3 +256,15 @@ export function getAchievements(appid: number, shortcutAppid?: number, pending =
 export function clearAchievementCache() {
 	achievementCache.clear();
 }
+
+// debugging aid (CDP): `await __gpeMatch.set(shortcutAppid, steamAppid, name)` matches a shortcut, `await __gpeMatch.clear(shortcutAppid)` removes the match
+(globalThis as any).__gpeMatch = {
+	set: async (shortcut: number, appid: number, name: string) => {
+		await backend.set_override(shortcut, appid, name);
+		await refreshOverrideCache();
+	},
+	clear: async (shortcut: number) => {
+		await backend.set_override(shortcut, null as unknown as number, "");
+		await refreshOverrideCache();
+	},
+};

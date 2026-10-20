@@ -1500,6 +1500,32 @@ function emu_replace_dll(dll_path, tag)
 	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "unknown error") or nil })
 end
 
+--- What a game folder holds (steam_api DLLs and their kind, store SDKs), with or without an emulator: the Emulator widget's "why no achievements" card.
+---@ffi
+---@param dir string
+---@return string json { ok: boolean, probe?: table }
+function emu_probe(dir)
+	local ok, res = pcall(emulators.probe, dir)
+	if not ok then
+		logger:error("emu_probe: " .. tostring(res))
+		return json.encode({ ok = false, error = tostring(res) })
+	end
+	return json.encode({ ok = true, probe = res })
+end
+
+--- Creates `steam_settings` (+ `steam_appid.txt`) beside a gbe_fork DLL that has none.
+---@ffi
+---@param dll_path string
+---@param appid number
+---@return string json { ok: boolean, error?: string }
+function emu_create_settings(dll_path, appid)
+	local ok, good, err = pcall(emulators.create_settings, dll_path, appid)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "unknown error") or nil })
+end
+
 --- How many achievements Steam lists for a game (0: none, or they could not be fetched): decides whether the Achievements widget offers to add them.
 ---@ffi
 ---@param appid number the game's real Steam AppID

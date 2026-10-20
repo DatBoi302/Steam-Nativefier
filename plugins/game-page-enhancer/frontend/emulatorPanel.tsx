@@ -5,6 +5,7 @@ import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
+import { EmptyEmulator } from './emulatorEmpty';
 import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
@@ -475,7 +476,20 @@ export function EmulatorSection({ appid }: { appid: number }) {
 		};
 	}, [appid]);
 	const row = getRow(appid);
-	if (!row || !row.installs.length) return null;
+	if (!row) return null;
+	// no emulator in the folder: the card that says why (only while the page settings are open; nothing is looked up before)
+	if (!row.installs.length) {
+		if (!open || !row.dir) return null;
+		return (
+			<Collapse open={open}>
+				<Section title="Emulator">
+					<div className="gpe-emu-wrap">
+						<EmptyEmulator appid={appid} dir={row.dir} />
+					</div>
+				</Section>
+			</Collapse>
+		);
+	}
 	// installs the live DLL never reads fold away; the exe-folder rule picks the primary one among the rest
 	const shadowed = row.installs.filter((i) => i.shadowed);
 	const active = row.installs.filter((i) => !i.shadowed);

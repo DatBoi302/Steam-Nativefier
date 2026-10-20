@@ -44,7 +44,7 @@ export function startEmulatorSection() {
 		removeHosts(doc, EMU_MARKER);
 		if (!isShortcutApp(appid)) return;
 		const row = await scanGame(appid);
-		if (getCurrentAppid() !== appid || !row?.installs.length) return;
+		if (getCurrentAppid() !== appid || !row) return;
 		mountInLeftColumn({ doc, marker: EMU_MARKER, appid, order: 12, render: () => <EmulatorSection appid={appid} /> });
 		if (getEmuAuto()) void autoApply(appid);
 	});
