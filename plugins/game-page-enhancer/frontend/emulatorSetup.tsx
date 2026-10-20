@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
-import { getEmuProfile, type EmuProfile } from './prefs';
+import { getEmuAutoSetup, getEmuProfile, type EmuProfile } from './prefs';
 import { hasSteamKey } from './steamKey';
 import { Btn } from './ui';
 
@@ -45,6 +45,31 @@ const FIXES = new Set(['Use normal save folder', 'Remove them']);
 function fixChanges(inst: Install, labels: (l: string) => boolean): Change[] {
 	return inst.issues.filter((i) => i.fix && labels(i.fix.label)).flatMap((i) => i.fix!.changes);
 }
+
+/** Does the steps in order, one failing never stops the rest; returns the message for the widget. */
+async function runSteps(list: Step[], appid: number, onMsg: (m: string) => void, onDone: () => Promise<void> | void): Promise<void> {
+	const notes: string[] = [];
+	const failed: string[] = [];
+	for (const s of list) {
+		onMsg(`${s.title}…`);
+		try {
+			const n = await s.run();
+			notes.push(n ? `${s.title}: ${n}` : s.title);
+		} catch (e) {
+			failed.push(`${s.title} (${String((e as Error)?.message ?? e)})`);
+		}
+	}
+	try {
+		await scanGame(appid);
+		await onDone();
+	} catch {
+		/* the backend is restarting: the next scan shows the state */
+	}
+	onMsg(failed.length ? `Not done: ${failed.join('; ')}. The rest is set up; Undo restores the changed files.` : `Set up: ${notes.join(' · ')}. Undo restores the changed files.`);
+}
+
+/** Games already set up automatically this session (and when): a step that keeps failing must not be retried on every visit. */
+const autoSetupDone = new Map<number, number>();
 
 export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }: { appid: number; inst: Install; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
 	const [plan, setPlan] = useState<{ changes: Change[]; name?: string } | null>(null);
@@ -210,32 +235,25 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 		return out;
 	}, [eligible, inst, realId, needsList, needsStats, keyed, statCount, plan, status, appid]);
 
+	// "Set Up Automatically" (Emulators settings): once per game per ten minutes, when the plan and the save status are known; never the optional DLL step
+	useEffect(() => {
+		if (!getEmuAutoSetup() || !eligible || busy || plan === null || (realId && status === null)) return;
+		const list = steps.filter((s) => !s.optional);
+		if (!list.length || Date.now() - (autoSetupDone.get(appid) ?? 0) < 10 * 60_000) return;
+		autoSetupDone.set(appid, Date.now());
+		setBusy(true);
+		void runSteps(list, appid, onMsg, onDone).finally(() => setBusy(false));
+	}, [steps, eligible, plan, status, realId, appid, busy]);
+
 	if (!eligible || steps.length === 0) return null;
 
 	const chosen = steps.filter((s) => !off[s.id]);
 	const run = async () => {
 		if (!chosen.length) return;
 		setBusy(true);
-		const notes: string[] = [];
-		const failed: string[] = [];
-		for (const s of chosen) {
-			onMsg(`${s.title}…`);
-			try {
-				const n = await s.run();
-				notes.push(n ? `${s.title}: ${n}` : s.title);
-			} catch (e) {
-				failed.push(`${s.title} (${String((e as Error)?.message ?? e)})`);
-			}
-		}
-		try {
-			await scanGame(appid);
-			await onDone();
-		} catch {
-			/* the backend is restarting: the next scan shows the state */
-		}
+		await runSteps(chosen, appid, onMsg, onDone);
 		setBusy(false);
 		setChoose(false);
-		onMsg(failed.length ? `Not done: ${failed.join('; ')}. The rest is set up; Undo restores the changed files.` : `Set up: ${notes.join(' · ')}. Undo restores the changed files.`);
 	};
 
 	return (

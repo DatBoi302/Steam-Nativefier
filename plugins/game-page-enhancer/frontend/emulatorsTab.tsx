@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
-import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuProfile, getEmuShowDefault, setEmuAuto, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
+import { EMU_PROFILE_DEFAULT, getEmuAuto,
+	getEmuAutoSetup, getEmuProfile, getEmuShowDefault, setEmuAuto,
+	setEmuAutoSetup, setEmuShowDefault, setEmuProfile, type EmuProfile } from './prefs';
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
 import { openInBrowser } from './openLink';
@@ -19,6 +21,7 @@ const KEEP_ON_OFF = [
 function Profile() {
 	const [p, setP] = useState<EmuProfile>(getEmuProfile());
 	const [auto, setAuto] = useState(getEmuAuto());
+	const [autoSetup, setAutoSetup] = useState(getEmuAutoSetup());
 	const [showWidget, setShowWidget] = useState(getEmuShowDefault());
 	const set = (patch: Partial<EmuProfile>) => {
 		const next = { ...p, ...patch };
@@ -84,6 +87,16 @@ function Profile() {
 					onChange={(v) => {
 						setEmuAuto(v);
 						setAuto(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Set Up Automatically" description="When a game’s Emulator widget is shown, do its waiting Set up steps by itself (save path, interfaces file, achievement list with pictures, stats, your profile, unlocks from an old save). Each step is backed up and Undo takes it back. The optional DLL update is never done on its own. Off by default.">
+				<Switch
+					label="Set up automatically"
+					checked={autoSetup}
+					onChange={(v) => {
+						setEmuAutoSetup(v);
+						setAutoSetup(v);
 					}}
 				/>
 			</SettingRow>

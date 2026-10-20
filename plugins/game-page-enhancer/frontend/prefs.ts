@@ -407,6 +407,15 @@ export function setEmuAuto(on: boolean) {
 	write(KEY_EMU_AUTO, String(on));
 }
 
+/** Run the "Set up" steps of a game's emulator widget by themselves when the widget is shown (default off): the optional DLL update never runs on its own. */
+export function getEmuAutoSetup(): boolean {
+	return read('gpe-emu-autosetup') === 'true';
+}
+
+export function setEmuAutoSetup(on: boolean) {
+	write('gpe-emu-autosetup', String(on));
+}
+
 const KEY_FOLD_STYLE = 'gpe-fold-style';
 export type FoldStyle = 'slide' | 'fade' | 'instant';
 
