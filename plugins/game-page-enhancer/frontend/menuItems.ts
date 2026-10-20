@@ -81,6 +81,68 @@ const MENUS: Menu[] = [
 	},
 ];
 
+/**
+ * Icons. A skin may draw an icon in front of every item of a menu (Minimal Dark does, by the item's POSITION in the list, so an added item gets none
+ * and its text sits further left than the rest). When the menu's own first item has such an icon, ours get one of the same size, colour and hover
+ * colour, as a mask over a flat colour (a line drawing, 16 px). Without a skin icon nothing is added and the menu looks as it always did.
+ */
+const svg = (inner: string) =>
+	'url("data:image/svg+xml;utf8,' +
+	encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`) +
+	'")';
+
+const ICONS: Record<string, string> = {
+	Plugins: svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
+	Themes: svg('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2 0-2.5 1.5-2.5H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7.5" r="1"/>'),
+	'Free Games': svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
+	'Restart Steam': svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+	'Reload UI': svg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'),
+	'Restart Steam in Developer Mode': svg('<path d="M4 17l6-6-6-6M12 19h8"/>'),
+	'Random Game': svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>'),
+	'Pause Downloads': svg('<path d="M8 5v14M16 5v14"/>'),
+	'Resume Downloads': svg('<path d="M7 4l13 8-13 8z"/>'),
+};
+
+const STYLE_ID = 'gpe-menu-icons';
+
+function iconStyle(doc: Document) {
+	if (doc.getElementById(STYLE_ID)) return;
+	const st = doc.createElement('style');
+	st.id = STYLE_ID;
+	const per = Object.entries(ICONS)
+		.map(([label, url]) => `.contextMenuItem[${MARK}="${label.replace(/"/g, '')}"][data-gpe-icon]::before{-webkit-mask-image:${url} !important;mask-image:${url} !important;}`)
+		.join('\n');
+	st.textContent = `.contextMenuItem[data-gpe-icon]::before{content:"" !important;display:inline-flex !important;width:16px !important;height:16px !important;margin-right:8px !important;vertical-align:middle;background-color:var(--gpe-ic,#dcdedf) !important;-webkit-mask-size:16px 16px !important;mask-size:16px 16px !important;-webkit-mask-repeat:no-repeat !important;mask-repeat:no-repeat !important;-webkit-mask-position:center !important;mask-position:center !important;transition:.2s ease !important;}
+.contextMenuItem[data-gpe-icon]:hover::before{background-color:var(--minimal_dark_color,var(--gpe-ic,#dcdedf)) !important;}
+${per}`;
+	(doc.head ?? doc.documentElement).appendChild(st);
+}
+
+/** Does the menu's own first item carry a skin icon? Returns its colour when it does. */
+function skinIconColor(doc: Document, first: HTMLElement): string | null {
+	const view = doc.defaultView;
+	if (!view) return null;
+	const b = view.getComputedStyle(first, '::before');
+	const mask = (b as any).webkitMaskImage || b.maskImage || 'none';
+	if (!mask || mask === 'none') return null;
+	return b.backgroundColor || null;
+}
+
+/** Makes the popup window as tall / wide as its list (Steam sized it for the list as it was). */
+function fit(doc: Document) {
+	try {
+		const w = doc.defaultView as any;
+		const c = doc.querySelector('.contextMenuContents') as HTMLElement | null;
+		if (!w || !c || w.outerHeight < 20) return; // a hidden popup reports 0
+		const dh = c.offsetHeight - w.innerHeight;
+		const dw = c.offsetWidth - w.innerWidth;
+		// `window.resizeTo` is ignored on these popups; Steam's own call (the one its context menus use) works
+		if (dh > 0 || dw > 0) w.SteamClient?.Window?.ResizeTo?.(Math.max(c.offsetWidth, w.innerWidth), Math.max(c.offsetHeight, w.innerHeight), true);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not resize a menu: ' + String(e));
+	}
+}
+
 function decorate(doc: Document, menu: Menu) {
 	const first = doc.querySelector('div.contextMenuItem:not([' + MARK + '])') as HTMLElement | null;
 	const list = first?.parentElement;
@@ -98,7 +160,10 @@ function decorate(doc: Document, menu: Menu) {
 			drop = true;
 		}
 	}
-	if (!drop) return;
+	if (!drop) {
+		decorateIcons(doc, list, first);
+		return;
+	}
 	for (const e of menu.entries) ours(e.label)?.remove(); // put them back together, in order
 	const els = want.map((e) => {
 		const el = first.cloneNode(true) as HTMLElement;
@@ -114,6 +179,36 @@ function decorate(doc: Document, menu: Menu) {
 		return el;
 	});
 	menu.place(list, first, els);
+	decorateIcons(doc, list, first);
+	fitSoon(doc);
+}
+
+function decorateIcons(doc: Document, list: HTMLElement, first: HTMLElement) {
+	hookFit(doc);
+	const color = skinIconColor(doc, first);
+	list.querySelectorAll<HTMLElement>(`[${MARK}]`).forEach((el) => {
+		const label = el.getAttribute(MARK) ?? '';
+		if (color && ICONS[label]) {
+			iconStyle(doc);
+			el.style.setProperty('--gpe-ic', color);
+			el.setAttribute('data-gpe-icon', '1');
+		} else {
+			el.removeAttribute('data-gpe-icon');
+		}
+	});
+}
+
+/** The popup is sized by Steam when it opens, which can be after the entries were added: look again a few times. */
+function fitSoon(doc: Document) {
+	for (const ms of [0, 150, 500, 1500]) setTimeout(() => fit(doc), ms);
+}
+
+function hookFit(doc: Document) {
+	const w = doc.defaultView as any;
+	if (!w || w.__gpeFitHook) return;
+	w.__gpeFitHook = true;
+	w.addEventListener('focus', () => fitSoon(doc));
+	w.addEventListener('resize', () => fit(doc));
 }
 
 function popupDoc(p: any): Document | undefined {

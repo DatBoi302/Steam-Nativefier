@@ -54,7 +54,7 @@ export function pickRandomGame() {
 
 export function pauseAllDownloads() {
 	try {
-		g().SteamClient?.Downloads?.EnableAllDownloads?.(false);
+		g().SteamClient?.Downloads?.EnableAllDownloads?.(false, 0); // 0 = this PC (without it nothing happens)
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not pause downloads: ' + String(e));
 	}
@@ -62,7 +62,7 @@ export function pauseAllDownloads() {
 
 export function resumeAllDownloads() {
 	try {
-		g().SteamClient?.Downloads?.EnableAllDownloads?.(true);
+		g().SteamClient?.Downloads?.EnableAllDownloads?.(true, 0);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not resume downloads: ' + String(e));
 	}
