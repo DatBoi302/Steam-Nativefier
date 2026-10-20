@@ -14,7 +14,11 @@ import { openInBrowser } from './openLink';
 
 type Segment = { text: string; href?: string };
 
-const URL_TAG = /\[url="([^"]*)"\]([\s\S]*?)\[\/url\]/gi;
+// [url="https://x"]text[/url] (what the editor writes), [url=https://x]text[/url] and [url]https://x[/url] (typed by hand)
+const URL_TAG = /\[url(?:=(?:"([^"]*)"|([^\]\s]+)))?\]([\s\S]*?)\[\/url\]/gi;
+// formatting tags are dropped from the text of a note preview (the text between them stays)
+const FORMAT_TAG = /\[\/?(?:b|i|u|s|strike|spoiler|code|quote|h[1-6]|list|olist|\*)\]/gi;
+const SAFE_HREF = /^https?:\/\//i;
 
 function stripKnownWrapperTags(bbcode: string): string {
 	// [p]...[/p] paragraph wrapper -- this is a single-line preview, not a
@@ -30,13 +34,16 @@ export function parseNoteContent(bbcode: string): Segment[] {
 	URL_TAG.lastIndex = 0;
 	while ((match = URL_TAG.exec(stripped))) {
 		if (match.index > lastIndex) {
-			segments.push({ text: stripped.slice(lastIndex, match.index) });
+			segments.push({ text: stripped.slice(lastIndex, match.index).replace(FORMAT_TAG, '') });
 		}
-		segments.push({ text: match[2], href: match[1] });
+		const href = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+		const text = (match[3] ?? '').replace(FORMAT_TAG, '');
+		// only web addresses become links: anything else (javascript:, file:, steam://...) stays plain text
+		segments.push(SAFE_HREF.test(href) ? { text: text || href, href } : { text: match[0].replace(FORMAT_TAG, '') });
 		lastIndex = URL_TAG.lastIndex;
 	}
 	if (lastIndex < stripped.length) {
-		segments.push({ text: stripped.slice(lastIndex) });
+		segments.push({ text: stripped.slice(lastIndex).replace(FORMAT_TAG, '') });
 	}
 	return segments;
 }

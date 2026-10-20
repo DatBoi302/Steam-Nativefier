@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { applyMenuItems } from './menuItems';
 import { clearBrowserHistory } from './browserHistory';
 import { FreeGamesRows } from './freeGamesPanel';
-import { getDownloadMenu, getRandomFrom, getRandomMenu, setDownloadMenu, setRandomFrom, setRandomMenu } from './prefs';
+import { getDevRestartMenu, getDownloadMenu, getRandomFrom, getRandomMenu, setDevRestartMenu, setDownloadMenu, setRandomFrom, setRandomMenu } from './prefs';
 import { pauseAllDownloads, resumeAllDownloads } from './libraryTools';
 import { applyMenuItems as refreshMenus } from './menuItems';
 import { getBrowserHistory, getBrowserHistoryKeep, setBrowserHistory, setBrowserHistoryKeep, getAutoAcceptArgs, setAutoAcceptArgs, getLaunchGlobal, getLaunchGlobalScope, getSteamMenuItems, getStoreMenuLinks, getValveInternal, setLaunchGlobal, setLaunchGlobalScope, setSteamMenuItems, setStoreMenuLinks, setValveInternal, type LaunchScope } from './prefs';
@@ -19,6 +19,7 @@ import { Btn, Segmented, Select, Switch, TextInput } from './ui';
 export function SteamToolsTab() {
 	const [storeMenu, setStoreMenu] = useState(getStoreMenuLinks());
 	const [steamMenu, setSteamMenu] = useState(getSteamMenuItems());
+	const [devRestart, setDevRestart] = useState(getDevRestartMenu());
 	const [valve, setValve] = useState(getValveInternal());
 	const [launch, setLaunch] = useState(getLaunchGlobal());
 	const [scope, setScope] = useState<LaunchScope>(getLaunchGlobalScope());
@@ -47,7 +48,7 @@ export function SteamToolsTab() {
 			</SettingRow>
 			<SettingRow
 				label="Restart and Reload in the Steam Menu"
-				description="Adds “Restart Steam”, “Reload UI” and “Restart Steam in Developer Mode” above “Exit” in the Steam menu (top left). The same entries the “Easy Restart / Reload” plugin adds, so that one can stay off. The developer-mode restart closes Steam and starts it again with -dev, which Millennium needs for debugging."
+				description="Adds “Restart Steam” and “Reload UI” above “Exit” in the Steam menu (top left). The same entries the “Easy Restart / Reload” plugin adds, so that one can stay off."
 			>
 				<Switch
 					label="Restart and reload in the Steam menu"
@@ -55,6 +56,20 @@ export function SteamToolsTab() {
 					onChange={(v) => {
 						setSteamMenuItems(v);
 						setSteamMenu(v);
+						applyMenuItems();
+					}}
+				/>
+			</SettingRow>
+			<SettingRow
+				label="Restart in Developer Mode in the Steam Menu"
+				description="Adds “Restart Steam in Developer Mode” to the Steam menu: closes Steam and starts it again with -dev, which Millennium needs for debugging. Off until you have tried it: if the helper that starts Steam again is stopped when Steam closes, Steam stays closed and you start it yourself."
+			>
+				<Switch
+					label="Restart in developer mode in the steam menu"
+					checked={devRestart}
+					onChange={(v) => {
+						setDevRestartMenu(v);
+						setDevRestart(v);
 						applyMenuItems();
 					}}
 				/>

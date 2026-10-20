@@ -1,4 +1,4 @@
-import { getDownloadMenu, getRandomMenu, getSteamMenuItems, getStoreMenuLinks } from './prefs';
+import { getDevRestartMenu, getDownloadMenu, getRandomMenu, getSteamMenuItems, getStoreMenuLinks } from './prefs';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
 
 /**
@@ -65,7 +65,7 @@ const MENUS: Menu[] = [
 		entries: [
 			{ label: 'Restart Steam', run: () => sc()?.User?.StartRestart?.(true) },
 			{ label: 'Reload UI', run: () => window.location.reload() },
-			{ label: 'Restart Steam in Developer Mode', run: () => void restartDev() },
+			{ label: 'Restart Steam in Developer Mode', run: () => void restartDev(), enabled: getDevRestartMenu },
 		],
 		place: aboveExit,
 	},

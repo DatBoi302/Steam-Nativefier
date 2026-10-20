@@ -415,6 +415,10 @@ export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String
 export const getSteamMenuItems = (): boolean => read('gpe-steam-menu') !== 'false';
 export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String(on));
 
+/** "Restart Steam in Developer Mode" in the Steam menu (default off until it has been tried once: it closes Steam and a helper starts it again with -dev). */
+export const getDevRestartMenu = (): boolean => read('gpe-devrestart-menu') === 'true';
+export const setDevRestartMenu = (on: boolean) => write('gpe-devrestart-menu', String(on));
+
 /** Steam's hidden Valve Internal menu (default off). */
 export const getValveInternal = (): boolean => read('gpe-valve-internal') === 'true';
 export const setValveInternal = (on: boolean) => write('gpe-valve-internal', String(on));
