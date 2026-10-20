@@ -3,6 +3,7 @@ import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
 import { startArtBackupAuto } from './artBackup';
+import { startStoreMenu } from './storeMenu';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
 import { startGameInfoSection } from './gameInfoMount';
@@ -67,6 +68,7 @@ async function initializePlugin() {
 		startPageFlags();
 		startAchievementNotifications();
 startArtBackupAuto();
+startStoreMenu();
 applyFullscreenToastsSetting();
 		startSaveLocationMenu();
 		startStatsHarmony();

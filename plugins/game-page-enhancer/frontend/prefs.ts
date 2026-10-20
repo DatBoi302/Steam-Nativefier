@@ -407,6 +407,10 @@ export function setEmuAuto(on: boolean) {
 	write(KEY_EMU_AUTO, String(on));
 }
 
+/** "Plugins" and "Themes" entries in Steam's Store menu (default on). */
+export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
+export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));
+
 /** Artwork backup: a second folder to mirror the pictures into ('' = only the plugin folder), the daily automatic run (default on), when it last ran. */
 export const getArtBackupFolder = (): string => read('gpe-artbackup-folder') ?? '';
 export const setArtBackupFolder = (v: string) => write('gpe-artbackup-folder', v.trim());

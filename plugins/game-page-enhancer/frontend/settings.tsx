@@ -67,6 +67,8 @@ import {
 	getDimMissing,
 	getKeepIcons,
 	getSaveMenuEnabled,
+	getStoreMenuLinks,
+	setStoreMenuLinks,
 	setSaveMenuEnabled,
 	setKeepIcons,
 	setAchievementColumn,
@@ -117,6 +119,7 @@ import { PlaytimeSettings } from './playtimeUi';
 import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { ArtBackupPanel } from './artBackupPanel';
+import { applyStoreMenu } from './storeMenu';
 import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
 
@@ -1602,6 +1605,7 @@ const LibraryTab = () => {
 	const [keepIcons, setKeepIconsState] = useState(getKeepIcons());
 	const [capturing, setCapturing] = useState(false);
 	const [saveMenu, setSaveMenu] = useState(getSaveMenuEnabled());
+	const [storeMenu, setStoreMenu] = useState(getStoreMenuLinks());
 	const [, tickInstall] = useState(0);
 	const [checking, setChecking] = useState(false);
 	useEffect(() => onInstallStatus(() => tickInstall((n) => n + 1)), []);
@@ -1654,6 +1658,18 @@ const LibraryTab = () => {
 					onChange={(v) => {
 						setSaveMenuEnabled(v);
 						setSaveMenu(v);
+					}}
+				/>
+			</SettingRow>
+
+			<SettingRow label="Plugins and Themes in the Store Menu" description="Adds “Plugins” and “Themes” to the Store tab’s drop-down: they open Millennium’s plugin and theme directory (steambrew.app) in Steam’s store view. The same two entries the “Millennium Pages Integration” plugin adds, so that one can stay off.">
+				<Switch
+					label="Plugins and themes in the store menu"
+					checked={storeMenu}
+					onChange={(v) => {
+						setStoreMenuLinks(v);
+						setStoreMenu(v);
+						applyStoreMenu();
 					}}
 				/>
 			</SettingRow>
