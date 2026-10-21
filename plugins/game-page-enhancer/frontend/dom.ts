@@ -761,6 +761,8 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-peek { position: fixed; z-index: 9999; pointer-events: none; padding: 12px 14px 14px; border-radius: 8px; background: rgba(16,16,16,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4); color: #e2e2e2; font-size: 12px; }
 .gpe-peek-title { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity: .7; margin: 0 0 8px; }
 .gpe-peek-row { display: flex; gap: 14px; align-items: flex-start; }
+.gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }
+.gpe-sgdb-hoverable { cursor: zoom-in; }
 .gpe-peek-label { display: inline-block; font-size: 10px; letter-spacing: .8px; text-transform: uppercase; padding: 1px 8px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
 .gpe-peek-card.official .gpe-peek-label { color: var(--gpe-accent); border-color: var(--gpe-accent); opacity: 1; }
 .gpe-peek-frame { display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.08); }

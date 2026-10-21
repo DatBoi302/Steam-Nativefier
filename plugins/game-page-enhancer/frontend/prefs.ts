@@ -95,11 +95,20 @@ const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
 export const getFullscreenToastsAll = () => read(KEY_FS_TOASTS_ALL) === 'true';
 export const setFullscreenToastsAll = (on: boolean) => write(KEY_FS_TOASTS_ALL, String(on));
 
-const KEY_TOAST_TRACKED = 'gpe-toast-over-tracked';
+const KEY_TOAST_FS = 'gpe-toast-fs-mode';
 
-/** Our unlock toast is forced onto the screen while a game that Steam tracks has the focus (a game on the same monitor as Steam's toasts may minimize). On by default. */
-export const getToastOverTracked = () => read(KEY_TOAST_TRACKED) !== 'false';
-export const setToastOverTracked = (on: boolean) => write(KEY_TOAST_TRACKED, String(on));
+/**
+ * What our notifications do while a game fills the main monitor: 'wait' (default): the sound plays at once and the notification appears when
+ * the game is left; 'now': it is shown over the game right away (a window on top of a game can push it out of fullscreen).
+ */
+export type ToastFsMode = 'wait' | 'now';
+export const getToastFsMode = (): ToastFsMode => (read(KEY_TOAST_FS) === 'now' ? 'now' : 'wait');
+export const setToastFsMode = (m: ToastFsMode) => write(KEY_TOAST_FS, m);
+export const getToastOverTracked = () => getToastFsMode() === 'now';
+
+/** The monitor a game opens on ('' = where Windows puts it): the monitor's rectangle "l,t,r,b". */
+export const getGameMonitor = (appid: number): string => read('gpe-gamemon-' + appid) ?? '';
+export const setGameMonitor = (appid: number, key: string) => (key ? write('gpe-gamemon-' + appid, key) : localStorage.removeItem('gpe-gamemon-' + appid));
 
 const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';

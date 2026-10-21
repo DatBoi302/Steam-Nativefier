@@ -77,7 +77,7 @@ async function onLaunch(appid: number) {
 }
 
 /** The request names the game by its 64-bit game id (a string): a non-Steam game's app id sits in the upper 32 bits. */
-function appidOf(game: string | number): number {
+export function appidOf(game: string | number): number {
 	try {
 		const big = BigInt(String(game));
 		return Number(big > 0xffffffffn ? big >> 32n : big);

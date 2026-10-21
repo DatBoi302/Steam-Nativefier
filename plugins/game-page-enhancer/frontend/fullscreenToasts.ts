@@ -1,4 +1,6 @@
-import { getFullscreenToastsAll, getToastOverTracked } from './prefs';
+import { createElement } from 'react';
+import { probeWindow } from './gameWindow';
+import { getFullscreenToastsAll, getToastFsMode, getToastOverTracked } from './prefs';
 
 /**
  * Steam drops toasts while a fullscreen window sits on the main monitor: its toast manager asks `Window.DefaultMonitorHasFullscreenWindow()`
@@ -105,3 +107,71 @@ export function showOverTrackedGame(ms: number) {
 		if (f.m_unFocusedOverlayAppID === 0) f.m_unFocusedOverlayAppID = was;
 	}, ms);
 }
+
+// ---- holding notifications back while a game fills the screen -----------------------------------------------------------------------
+
+/**
+ * A window on top of a fullscreen game can knock it out of fullscreen (a borderless Unity game minimizes a few seconds after ANY window appears on
+ * its monitor). So, while a window fills the MAIN monitor (where Steam puts its toasts) and the setting says "wait", an unlock does not raise a toast:
+ * its sound plays at once and the toast waits. When the screen is free again (the game is left or closed) one toast tells what happened meanwhile.
+ */
+export type HeldToast = {
+	/** shown in the summary */
+	name: string;
+	icon?: string;
+	/** a toast that is simply shown later (the free games) instead of being part of the summary */
+	later?: () => void;
+};
+
+const held: HeldToast[] = [];
+let heldTimer: ReturnType<typeof setInterval> | undefined;
+
+async function mainMonitorFull(): Promise<boolean> {
+	const p = await probeWindow();
+	return !!p && !!p.fullscreen && !p.iconic && !!p.monitor?.primary;
+}
+
+function release() {
+	const items = held.splice(0, held.length);
+	if (!items.length) return;
+	const toaster = (globalThis as any).__TOASTER_INSTANCE as { toast: (d: Record<string, unknown>) => unknown } | undefined;
+	const sums = items.filter((i) => !i.later);
+	items.filter((i) => i.later).forEach((i) => i.later?.());
+	if (!sums.length || !toaster) return;
+	const names = sums.slice(0, 3).map((i) => i.name).join(', ') + (sums.length > 3 ? ` and ${sums.length - 3} more` : '');
+	const icon = sums[0].icon;
+	toaster.toast({
+		title: sums.length === 1 ? 'Achievement Unlocked' : `${sums.length} Achievements Unlocked`,
+		body: names,
+		subtext: 'While you were playing',
+		logo: icon ? createElement('img', { src: icon, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
+		duration: 9000,
+		sound: 0, // the sound played when the unlock happened; Steam's chime must not play again now
+		showNewIndicator: false,
+		[OWN_TOAST_KEY]: true,
+	});
+}
+
+/** True when the toast is held back (the caller then plays its sound and shows nothing). */
+export async function holdWhileFullscreen(entry: HeldToast): Promise<boolean> {
+	if (getToastFsMode() !== 'wait') return false;
+	if (!(await mainMonitorFull())) return false;
+	held.push(entry);
+	if (!heldTimer) {
+		let freeFor = 0;
+		heldTimer = setInterval(() => {
+			void mainMonitorFull().then((full) => {
+				freeFor = full ? 0 : freeFor + 1;
+				if (freeFor >= 2) {
+					clearInterval(heldTimer);
+					heldTimer = undefined;
+					release();
+				}
+			});
+		}, 3000);
+	}
+	return true;
+}
+
+// debugging aid (CDP): `__gpeHeld.list()`
+(globalThis as any).__gpeHeld = { list: () => held.slice(), release };

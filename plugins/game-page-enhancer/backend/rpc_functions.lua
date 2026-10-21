@@ -31,6 +31,7 @@ local settingsbackup = require("settingsbackup")
 local proc = require("proc")
 local engines = require("engines")
 local freegames = require("freegames")
+local winprobe = require("winprobe")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
@@ -1951,4 +1952,36 @@ end
 function free_games_scan(force)
 	local ok, res = pcall(freegames.scan, force and true or false)
 	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
+end
+
+-- ---- windows and monitors (open a game on a monitor, hold notifications back while a game fills the screen) ----------------------------
+
+--- The window that has the focus: program path, rectangle, monitor, whether it covers the whole monitor.
+---@ffi
+---@return string json
+function win_probe()
+	local ok, res = pcall(winprobe.probe)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+--- Every monitor: { l, t, r, b, primary }.
+---@ffi
+---@return string json
+function win_monitors()
+	local ok, res = pcall(winprobe.monitors)
+	return json.encode(ok and res or { ok = false, error = tostring(res), monitors = {} })
+end
+
+--- Moves the window `hwnd` (only when its program is under the folder `under`) onto the monitor rectangle l, t, r, b.
+---@ffi
+---@param hwnd number
+---@param under string
+---@param l number
+---@param t number
+---@param r number
+---@param b number
+---@return string json
+function win_move(hwnd, under, l, t, r, b)
+	local ok, res = pcall(winprobe.move, hwnd, under, { l = l, t = t, r = r, b = b })
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end

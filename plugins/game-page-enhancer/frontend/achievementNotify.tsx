@@ -3,8 +3,8 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
-import { allowToastOverFullscreen, OWN_TOAST_KEY, showOverTrackedGame } from './fullscreenToasts';
-import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile } from './notifySound';
+import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, showOverTrackedGame } from './fullscreenToasts';
+import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile, playSteamDefault } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
@@ -39,10 +39,16 @@ const TEST_ICON =
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#c47f17"/></linearGradient></defs><rect width="64" height="64" fill="#2b2f38"/><rect x="3" y="3" width="58" height="58" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M20 14h24v12a12 12 0 0 1-24 0z" fill="url(#g)"/><path d="M20 18h-6v4a8 8 0 0 0 8 8M44 18h6v4a8 8 0 0 1-8 8" fill="none" stroke="url(#g)" stroke-width="3"/><rect x="29" y="38" width="6" height="8" fill="url(#g)"/><rect x="22" y="46" width="20" height="5" rx="1" fill="url(#g)"/></svg>',
 	);
 
-function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan()) {
+async function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan(), hold = true) {
 	const toaster = getToaster();
 	if (!toaster) {
 		console.warn('[GamePageEnhancer] no toaster available for the achievement notification');
+		return;
+	}
+	// a game fills the main monitor: the sound now, the toast when the screen is free again (setting "When a Game Is Fullscreen")
+	if (hold && (await holdWhileFullscreen({ name: body, icon: iconUrl }))) {
+		if (plan.path) void playFile(plan.path);
+		else if (plan.steam) void playSteamDefault();
 		return;
 	}
 	allowToastOverFullscreen(7000 + 1500);
@@ -63,12 +69,12 @@ function show(title: string, body: string, subtext: string | undefined, iconUrl:
 function toastFor(a: Achievement) {
 	const rare = isRare(a);
 	const sub = rare && a.percent !== undefined ? `Rare · ${fmtPercent(a.percent)} of players` : a.desc || (a.percent !== undefined ? `${fmtPercent(a.percent)} of players have this` : undefined);
-	show('Achievement Unlocked', a.name, sub, a.icon, getTierPlan(rarityTier(a)));
+	void show('Achievement Unlocked', a.name, sub, a.icon, getTierPlan(rarityTier(a)));
 }
 
 /** A sample toast for the settings page's "Test" button. */
 export function showTestAchievementToast() {
-	show('Achievement Unlocked', 'Scrap Lord', 'Rare · 3.2% of players', TEST_ICON);
+	void show('Achievement Unlocked', 'Scrap Lord', 'Rare · 3.2% of players', TEST_ICON, getSoundPlan(), false);
 }
 
 async function announce(shortcut: number, resolved: number, fresh: Array<{ id: string; time?: number }>) {
@@ -80,7 +86,7 @@ async function announce(shortcut: number, resolved: number, fresh: Array<{ id: s
 		.sort((x, y) => (x.time ?? 0) - (y.time ?? 0))
 		.map((f) => byId.get(f.id.toLowerCase()) ?? ({ id: f.id, name: f.id, earned: true } as Achievement));
 	items.slice(0, MAX_TOASTS).forEach(toastFor);
-	if (items.length > MAX_TOASTS) show('Achievements Unlocked', `${items.length - MAX_TOASTS} more`, undefined, undefined);
+	if (items.length > MAX_TOASTS) void show('Achievements Unlocked', `${items.length - MAX_TOASTS} more`, undefined, undefined);
 	refreshAchievementsSection();
 }
 
@@ -181,6 +187,7 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 export function startAchievementNotifications() {
 	const g = globalThis as any;
 	g.__gpeToastTest = showTestAchievementToast; // debug: a sample toast
+	g.__gpeToastHeldTest = () => show('Achievement Unlocked', 'Hold Test', 'Rare · 1% of players', TEST_ICON, getSoundPlan(), true); // debug: goes through the fullscreen hold-back
 	try {
 		g.__gpeAchStop?.(); // a hot reload of this plugin: stop the previous instance's watchers first
 		g.__gpeSoundUnpatch?.();

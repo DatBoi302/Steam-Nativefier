@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { asJson } from './bridge';
-import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
+import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getFreeDlc, getFreeGames, getFreeSeen, setFreeSeen } from './prefs';
 
 /**
@@ -75,7 +75,7 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 			const month = Date.now() - 30 * 24 * 3600_000;
 			for (const k of Object.keys(seen)) if (seen[k] < month) delete seen[k];
 			const fresh = items.filter((i) => !i.owned && !seen[i.appid]);
-			fresh.slice(0, 3).forEach(toastFor);
+			fresh.slice(0, 3).forEach((i) => void holdWhileFullscreen({ name: i.name, later: () => toastFor(i) }).then((held) => !held && toastFor(i)));
 			if (fresh.length > 3) {
 				const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
 				toaster?.toast({ title: 'Free on Steam', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });

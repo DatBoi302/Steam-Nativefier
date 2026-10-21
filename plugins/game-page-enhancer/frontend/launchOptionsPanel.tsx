@@ -3,7 +3,9 @@ import { detectEngines, hasChip, readLaunch, setsFor, toggleChip, writeLaunch, t
 import { isGlobalOff, setGlobalOff } from './launchGlobal';
 import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
-import { Muted, TextInput } from './ui';
+import { getGameMonitor, setGameMonitor } from './prefs';
+import { listMonitors, monitorKey, monitorLabel, type Monitor } from './gameWindow';
+import { Muted, Select, TextInput } from './ui';
 
 /**
  * "Launch Options" in a game's Page Settings: the text Steam adds after the game's exe, with one-click chips for the flags the game's engine
@@ -16,6 +18,12 @@ export function LaunchOptions({ appid }: { appid: number }) {
 	const [sets, setSets] = useState<ChipSet[]>([]);
 	const [loaded, setLoaded] = useState(false);
 	const [off, setOff] = useState(isGlobalOff(appid));
+	const [monitors, setMonitors] = useState<Monitor[]>([]);
+	const [mon, setMon] = useState(getGameMonitor(appid));
+	useEffect(() => {
+		setMon(getGameMonitor(appid));
+		void listMonitors().then(setMonitors);
+	}, [appid]);
 	useEffect(() => {
 		let alive = true;
 		setLoaded(false);
@@ -49,6 +57,21 @@ export function LaunchOptions({ appid }: { appid: number }) {
 				}}
 				onClear={() => commit('')}
 			/>
+			{monitors.length > 1 && (
+				<div style={{ marginTop: 10 }}>
+					<Muted style={{ marginBottom: 4 }}>Which monitor should this launch on?</Muted>
+					<Select<string>
+						label="Open on monitor"
+						options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
+						value={mon}
+						onChange={(v) => {
+							setGameMonitor(appid, v);
+							setMon(v);
+						}}
+					/>
+					{mon && <Muted style={{ marginTop: 4 }}>A few seconds after the game starts, its window is moved there. Works for windowed and borderless games.</Muted>}
+				</div>
+			)}
 			{getLaunchGlobal().trim() !== '' && (
 				<div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
 					<button

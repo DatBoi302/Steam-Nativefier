@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { hidePeek } from './artPeek';
+import { hidePeek, showPeek } from './artPeek';
 import { candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { currentIconSrc } from './libraryList';
@@ -143,13 +143,18 @@ function Thumb({ item, slot, selected, flipped, flipUrl, onSelect, onHold, onPoi
 	);
 }
 
-function Frame({ label, url, slot, empty }: { label: string; url: string | null; slot: ArtSlot; empty: string }) {
+function Frame({ label, url, slot, empty, onHover }: { label: string; url: string | null; slot: ArtSlot; empty: string; onHover?: (el: HTMLElement | null) => void }) {
 	const [ok, setOk] = useState(true);
 	useEffect(() => setOk(true), [url]);
 	return (
 		<div className="gpe-sgdb-frame">
 			<div className="gpe-sgdb-flabel">{label}</div>
-			<div className={`gpe-sgdb-fimg ${slot === 'logo' || slot === 'icon' ? 'checker' : ''}`} style={{ aspectRatio: RATIO[slot] }}>
+			<div
+				className={`gpe-sgdb-fimg ${onHover ? 'gpe-sgdb-hoverable' : ''} ${slot === 'logo' || slot === 'icon' ? 'checker' : ''}`}
+				style={{ aspectRatio: RATIO[slot] }}
+				onPointerEnter={(e) => onHover?.(e.currentTarget)}
+				onPointerLeave={() => onHover?.(null)}
+			>
 				{url && ok ? <img src={url} alt="" draggable={false} onError={() => setOk(false)} /> : <span>{empty}</span>}
 			</div>
 		</div>
@@ -157,11 +162,16 @@ function Frame({ label, url, slot, empty }: { label: string; url: string | null;
 }
 
 /** The big picture of the preview window: the full picture when it can be had, else the thumbnail; the shape is the slot's own. */
-function PreviewImg({ url, fallback, slot, empty }: { url: string | null; fallback?: string | null; slot: ArtSlot; empty: string }) {
+function PreviewImg({ url, fallback, slot, empty, onHover }: { url: string | null; fallback?: string | null; slot: ArtSlot; empty: string; onHover?: (el: HTMLElement | null) => void }) {
 	const [src, setSrc] = useState(url);
 	useEffect(() => setSrc(url), [url]);
 	return (
-		<div className={`gpe-sgdb-bigimg ${slot === 'logo' || slot === 'icon' ? 'checker' : ''}`} style={{ aspectRatio: RATIO[slot] }}>
+		<div
+			className={`gpe-sgdb-bigimg ${onHover ? 'gpe-sgdb-hoverable' : ''} ${slot === 'logo' || slot === 'icon' ? 'checker' : ''}`}
+			style={{ aspectRatio: RATIO[slot] }}
+			onPointerEnter={(e) => onHover?.(e.currentTarget)}
+			onPointerLeave={() => onHover?.(null)}
+		>
 			{src ? <Media url={src} playing onError={() => (fallback && src !== fallback ? setSrc(fallback) : setSrc(null))} /> : <span>{empty}</span>}
 		</div>
 	);
@@ -314,6 +324,31 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 	// the preview window: what the mouse is on, else what is selected, else what the slot shows now
 	const big = point ? { url: point.thumb, fallback: null, caption: 'Under the mouse', item: point } : sel ? { url: sel.url, fallback: sel.thumb, caption: 'Selected', item: sel } : flipUrl ? { url: flipUrl, fallback: null, caption: current ? 'Applied now' : 'Steam’s own', item: null } : null;
 
+	// the comparison card: hovering the big picture, "Applied now" or "Steam's own" in the left window shows all three large over the grid window
+	const peekAnchor = useRef<HTMLElement | null>(null);
+	const hoverCompare = (el: HTMLElement | null) => {
+		if (!el) {
+			hidePeek(peekAnchor.current ?? undefined);
+			peekAnchor.current = null;
+			return;
+		}
+		peekAnchor.current = el;
+		const [rw, rh] = RATIO[slot].split('/').map((n) => Number(n.trim()));
+		const ratio = rw / rh;
+		showPeek(el, {
+			title: `Compare · ${info.label}`,
+			fit: { ratio, maxW: 1400 },
+			stack: ratio >= 2 ? 'column' : 'row',
+			area: () => el.closest('.gpe-sgdb-stage')?.querySelector('.gpe-sgdb')?.getBoundingClientRect(),
+			cards: [
+				{ label: sel ? 'Selected' : 'Selected (none yet)', url: sel ? sel.url : null, empty: 'Click a picture to select it' },
+				{ label: 'Applied now', url: current, kind: 'current', empty: slot === 'icon' ? 'From the exe' : 'Nothing set' },
+				{ label: 'Steam’s own', url: own, kind: 'official', empty: real ? 'Steam has none' : 'No Steam match' },
+			],
+		});
+	};
+	useEffect(() => () => hidePeek(), []);
+
 	return (
 		<div className="gpe-sgdb-stage" data-slot={slot}>
 			<aside className="gpe-emu-page gpe-sgdb-prev" aria-label="Preview">
@@ -322,7 +357,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 					<span className="gpe-sgdb-prevcap">{big ? big.caption : ''}</span>
 				</div>
 				<div className="gpe-sgdb-prevbody">
-					<PreviewImg url={big?.url ?? null} fallback={big?.fallback} slot={slot} empty="Point at a picture to see it here" />
+					<PreviewImg url={big?.url ?? null} fallback={big?.fallback} slot={slot} empty="Point at a picture to see it here" onHover={big ? hoverCompare : undefined} />
 					{big?.item && (
 						<div className="gpe-sgdb-prevmeta">
 							<div>{`${pretty(big.item.style)} · ${big.item.width}×${big.item.height}${big.item.animated ? ' · animated' : ''}`}</div>
@@ -330,10 +365,10 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 						</div>
 					)}
 					<div className="gpe-sgdb-prevsmall">
-						<Frame label="Applied now" url={current} slot={slot} empty={slot === 'icon' ? 'From the exe' : 'Nothing set'} />
-						<Frame label="Steam’s own" url={own} slot={slot} empty={real ? 'Steam has none' : 'No Steam match'} />
+						<Frame label="Applied now" url={current} slot={slot} empty={slot === 'icon' ? 'From the exe' : 'Nothing set'} onHover={hoverCompare} />
+						<Frame label="Steam’s own" url={own} slot={slot} empty={real ? 'Steam has none' : 'No Steam match'} onHover={hoverCompare} />
 					</div>
-					<div className="gpe-sgdb-hint">Click a picture to select it. Hold the mouse on one to flip it to what is applied now.</div>
+					<div className="gpe-sgdb-hint">Click a picture to select it. Hold the mouse on one to flip it to what is applied now. Point at the big picture, “Applied now” or “Steam’s own” to compare all three large.</div>
 				</div>
 			</aside>
 		<div className="gpe-emu-page gpe-sgdb" role="dialog" aria-label="SteamGridDB">
@@ -474,9 +509,9 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 							Artwork
 						</Btn>
 					</span>
-					<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()}>
-						{armed ? `Replace the ${info.label.toLowerCase()}?` : busy ? 'Applying…' : `Apply ${info.slot === 'capsule' ? 'capsule' : info.slot === 'wide' ? 'wide capsule' : info.slot}`}
-					</Btn>
+					<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()} style={{ minWidth: 120 }} title={armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${info.label.toLowerCase()}`}>
+							{armed ? 'Replace?' : busy ? 'Applying…' : 'Apply'}
+						</Btn>
 				</div>
 		</div>
 		</div>
