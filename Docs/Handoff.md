@@ -1,6 +1,6 @@
 # Handoff
 
-Read this, then `README.md` (features + module map), then `Docs/ToDo_Review.md` (the user's review list with the status of every item) and load the `millennium-plugin-dev` skill (workflow, CDP toolkit, recipes 1-23, gotchas). History is in `git log`; older rounds are in `Docs/archive/`.
+Read this, then `README.md` (features + module map), then `Docs/ToDo_Review.md` (the user's review list with the status of every item) and load the `millennium-plugin-dev` skill (workflow, CDP toolkit, recipes 1-26, gotchas). History is in `git log`; older rounds are in `Docs/archive/`.
 
 ## Where things stand (2026-10-19)
 - Plugin `dev.hudock.gamepageenhancer`, source in `plugins/game-page-enhancer/` (`frontend/` TypeScript/React, `backend/` Lua). Everything below is built, committed and live-deployed in the user's Steam.
