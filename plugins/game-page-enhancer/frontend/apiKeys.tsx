@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePrefTick } from './prefBus';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { testSteamKey } from './emulators';
 import { getSteamKey, getSteamKeyFile, setSteamKey } from './steamKey';
@@ -15,6 +16,8 @@ const row = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 4px
 
 export function ApiKeysCard() {
 	const [key, setKey] = useState(getSgdbKey());
+	const tick = usePrefTick();
+	useEffect(() => setKey(getSgdbKey()), [tick]);
 	const [show, setShow] = useState(false);
 	const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -71,6 +74,8 @@ export function ApiKeysCard() {
 /** The Steam Web API key (stats lists for counter achievements). */
 function SteamKeyRows() {
 	const [key, setKey] = useState(getSteamKey());
+	const tick = usePrefTick();
+	useEffect(() => setKey(getSteamKey()), [tick]);
 	const [show, setShow] = useState(false);
 	const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);

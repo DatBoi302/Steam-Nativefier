@@ -1,3 +1,4 @@
+import { notifyPrefChanged } from './prefBus';
 /**
  * The user's own Steam Web API key (free at https://steamcommunity.com/dev/apikey), used for ONE thing: the stats list of a game, which
  * gbe_fork needs as steam_settings/stats.json so counter achievements can unlock. The key is pasted into Settings -> API Keys. It stays on this PC and is only ever sent to
@@ -18,6 +19,7 @@ const write = (k: string, v: string) => {
 	try {
 		if (v.trim()) localStorage.setItem(k, v.trim());
 		else localStorage.removeItem(k);
+		notifyPrefChanged();
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not save a setting: ' + String(e));
 	}

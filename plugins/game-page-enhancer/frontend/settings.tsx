@@ -119,6 +119,8 @@ import { recomputeStat } from './playbarHost';
 import { getSortFollows, renamedCount, setSortFollows } from './renamer';
 import { ArtBackupPanel } from './artBackupPanel';
 import { FolderField } from './backupFolder';
+import { usePrefTick } from './prefBus';
+import { openSetupWindow } from './setupWindow';
 import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
 import { getSetBackupAuto, getSetBackupFolder, setSetBackupAuto, setSetBackupFolder } from './prefs';
 import { SteamToolsTab } from './steamToolsTab';
@@ -1506,6 +1508,11 @@ function BackupPanel() {
 	const fileRef = useRef<HTMLInputElement | null>(null);
 	const [auto, setAuto] = useState(getSetBackupAuto());
 	const [folder, setFolder] = useState(getSetBackupFolder());
+	const tick = usePrefTick();
+	useEffect((): void => {
+		setAuto(getSetBackupAuto());
+		setFolder(getSetBackupFolder());
+	}, [tick]);
 	const [saved, setSaved] = useState<{ dir: string; files: SavedBackup[]; error?: string } | null>(null);
 	const refreshSaved = (): void => void listSettingsBackups().then(setSaved);
 	useEffect(refreshSaved, []);
@@ -1678,6 +1685,12 @@ const LibraryTab = () => {
 	const [resetNote, setResetNote] = useState('');
 	return (
 		<div>
+			<SectionTitle hint="Where copies go, what heals and backs up by itself, keys.">Setup</SectionTitle>
+			<SettingRow label="Setup Window" description="Where safe copies go, what runs by itself, API keys.">
+				<Btn variant="primary" onClick={openSetupWindow}>
+					Open Setup
+				</Btn>
+			</SettingRow>
 			<SectionTitle hint="What in your non-Steam library needs attention. Click a number for the list, click a game to open it.">Library Health</SectionTitle>
 			<LibraryHealth />
 			<SectionTitle>Library Names</SectionTitle>

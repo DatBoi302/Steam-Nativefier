@@ -53,6 +53,21 @@ function onClick(ev: MouseEvent) {
 	const target = ev.target as Element | null;
 	if (!hash || !target?.closest?.('.' + hash)) return;
 	const items = list();
+	// Steam's own popup menu (a window of its own): the store page is a native view that covers anything drawn in the library window
+	const api = (globalThis as any).MILLENNIUM_API;
+	const react = (globalThis as any).SP_REACT;
+	if (api?.showContextMenu && api.Menu && api.MenuItem && react?.createElement) {
+		try {
+			const h = react.createElement;
+			const kids = items.length
+				? [...items.slice(0, 25).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
+				: [h(api.MenuItem, { key: '__none', disabled: true }, 'No pages yet')];
+			api.showContextMenu(h(api.Menu, { label: 'History' }, ...kids), target, { bForcePopup: true, bOverlapHorizontal: true });
+			return;
+		} catch (e) {
+			console.warn('[GamePageEnhancer] history popup menu failed, using the in-window one: ' + String(e));
+		}
+	}
 	const entries: MenuEntry[] = items.slice(0, 25).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
 	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
 	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });

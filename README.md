@@ -33,6 +33,7 @@ New here? Read [Docs/Handoff.md](Docs/Handoff.md) first (current state, open wor
 - Menu entries: Store drop-down "Plugins" / "Themes" / "Free Games" (Millennium Pages Integration), Steam menu "Restart Steam" / "Reload UI" / "Restart Steam in Developer Mode" (Easy Restart / Reload), Library drop-down "Random Game" and optional "Pause / Resume Downloads".
 - Launch options for every game (merged while a game launches, restored after; per-game opt-out), "Accept custom arguments by itself" (Auto Accept Custom Launch Arguments), Valve Internal menu (Valve Internal Enabler), Browser History (the Browser History plugin, kept between sessions).
 - Free Games: reads the store's 100 %-off list, toasts each new one once, "Open Store Page" (nothing is added by itself).
+- Setup window (opens once on a fresh start, then from Settings): presets (Hands-off / Ask me / Manual), where safe copies go, what heals and backs up by itself, notification behaviour, keys. Same prefs as Settings, always in sync.
 - Backups (Settings -> Library & Backup): settings backup (also automatic, to a folder) and Artwork Backup (a mirror of Steam's grid folder, with history of replaced pictures); each has ONE location: a default folder in the plugin folder, or a folder of your own (path box + Browse).
 - Tooltips, cursor menus, settings controls in Steam's own look.
 

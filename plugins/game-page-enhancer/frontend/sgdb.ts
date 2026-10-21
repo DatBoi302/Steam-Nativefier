@@ -1,3 +1,4 @@
+import { notifyPrefChanged } from './prefBus';
 import { asJson } from './bridge';
 import { applySgdbIcon, applySgdbPicture, type ApplyResult, type ArtSlot, type SlotInfo } from './artwork';
 
@@ -20,6 +21,7 @@ export const setSgdbKey = (k: string) => {
 	try {
 		if (k.trim()) localStorage.setItem(KEY_STORAGE, k.trim());
 		else localStorage.removeItem(KEY_STORAGE);
+		notifyPrefChanged();
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not save the SteamGridDB key: ' + String(e));
 	}

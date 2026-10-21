@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FolderField } from './backupFolder';
+import { usePrefTick } from './prefBus';
 import { backupInfo, mb, runBackup, runRestore, scanRestore, type BackupInfo, type Progress, type RestoreScan } from './artBackup';
 import { getArtBackupAuto, getArtBackupFolder, setArtBackupAuto, setArtBackupFolder } from './prefs';
 import { SettingRow } from './settings';
@@ -16,6 +17,11 @@ const when = (t?: number) => (t ? new Date(t * 1000).toLocaleString() : 'never')
 export function ArtBackupPanel() {
 	const [folder, setFolder] = useState(getArtBackupFolder());
 	const [auto, setAuto] = useState(getArtBackupAuto());
+	const tick = usePrefTick();
+	useEffect((): void => {
+		setFolder(getArtBackupFolder());
+		setAuto(getArtBackupAuto());
+	}, [tick]);
 	const [info, setInfo] = useState<BackupInfo | null>(null);
 	const [defaultRoot, setDefaultRoot] = useState('');
 	const [busy, setBusy] = useState(false);

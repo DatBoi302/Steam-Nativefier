@@ -1,3 +1,4 @@
+import { notifyPrefChanged } from './prefBus';
 /**
  * Small client-side UI preferences (localStorage, not the Lua backend -- these
  * are pure presentation settings, not data worth backing up or syncing).
@@ -21,6 +22,7 @@ function read(key: string): string | null {
 function write(key: string, value: string) {
 	try {
 		localStorage.setItem(key, value);
+		notifyPrefChanged();
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not persist ' + key + ': ' + String(e));
 	}
@@ -748,3 +750,7 @@ export function resetPrefs() {
 		console.warn('[GamePageEnhancer] could not reset preferences: ' + String(e));
 	}
 }
+
+/** The Setup window has been shown (it opens by itself once). */
+export const getSetupSeen = (): boolean => read('gpe-setup-seen') === 'true';
+export const setSetupSeen = () => write('gpe-setup-seen', 'true');
