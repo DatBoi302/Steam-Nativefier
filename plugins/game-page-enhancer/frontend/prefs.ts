@@ -427,9 +427,9 @@ export const setValveInternal = (on: boolean) => write('gpe-valve-internal', Str
 export const getAutoAcceptArgs = (): boolean => read('gpe-autoaccept-args') === 'true';
 export const setAutoAcceptArgs = (on: boolean) => write('gpe-autoaccept-args', String(on));
 
-/** History of the pages opened in Steam's own browser: on or off (default off), whether it survives a restart of Steam (default on), the pages. */
+/** History of the pages opened in Steam's own browser: on or off (default on), whether it survives a restart of Steam (default on), the pages. */
 export type HistoryItem = { url: string; at: number };
-export const getBrowserHistory = (): boolean => read('gpe-bhistory') === 'true';
+export const getBrowserHistory = (): boolean => read('gpe-bhistory') !== 'false';
 export const setBrowserHistory = (on: boolean) => write('gpe-bhistory', String(on));
 export const getBrowserHistoryKeep = (): boolean => read('gpe-bhistory-keep') !== 'false';
 export const setBrowserHistoryKeep = (on: boolean) => write('gpe-bhistory-keep', String(on));

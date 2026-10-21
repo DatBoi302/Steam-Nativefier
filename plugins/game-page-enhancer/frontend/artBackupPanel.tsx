@@ -72,7 +72,7 @@ export function ArtBackupPanel() {
 			</SettingRow>
 			<SettingRow
 				label="Backup Location"
-				description={`Empty: the default folder (${defaultRoot || 'in the plugin folder'}). Type or browse for your own folder, for example on another drive, and the backup goes there instead (only there).`}
+				description={`Empty: the default folder (${defaultRoot || 'in the plugin folder'}). Or pick your own, for example on another drive.`}
 			>
 				<FolderField
 					value={folder}

@@ -26,6 +26,11 @@ export const onFreeChanged = (cb: () => void) => {
 const storeUrl = (appid: number) => `https://store.steampowered.com/app/${appid}/`;
 export const capsuleUrl = (appid: number) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_231x87.jpg`;
 
+/** A sample of the toast a new free game raises, for the Settings button. */
+export function showSampleFreeToast() {
+	toastFor({ appid: 440, name: 'Sample Game (this is a test)', type: 'game', owned: false });
+}
+
 export function openStorePage(appid: number) {
 	try {
 		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(storeUrl(appid), 'store');
