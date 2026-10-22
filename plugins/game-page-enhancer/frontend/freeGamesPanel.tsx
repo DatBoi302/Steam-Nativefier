@@ -57,7 +57,7 @@ export function FreeGamesRows() {
 					{scan.items.map((i) => (
 						<div key={i.appid} className="gpe-row" style={{ margin: '6px 0', gap: 12, justifyContent: 'space-between' }}>
 							<div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-								<img src={capsuleUrl(i.appid)} alt="" style={{ width: 92, height: 35, borderRadius: 3, objectFit: 'cover' }} />
+								<img src={capsuleUrl(i.appid, i.img)} alt="" style={{ width: 92, height: 35, borderRadius: 3, objectFit: 'cover' }} />
 								<div style={{ minWidth: 0 }}>
 									<div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}</div>
 									<Muted>{`${i.type === 'dlc' ? 'DLC' : i.type === 'software' ? 'Software' : 'Game'} · ${i.owned ? 'already in your library' : 'not in your library yet'}`}</Muted>

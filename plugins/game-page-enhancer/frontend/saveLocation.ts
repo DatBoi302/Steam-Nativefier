@@ -1,7 +1,7 @@
 import { asJson } from './bridge';
 import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
-import { capsuleAppId, rowAppId } from './libraryList';
+import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
@@ -159,6 +159,29 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	});
 }
 
+/** A non-Steam game whose exe is gone cannot be installed: Steam still offers "Install" in its menu, shown here as blocked (the way the game page shows it). */
+function blockInstall(menu: Element, appid: number) {
+	if (!isShortcutApp(appid) || !getMissingShortcuts().has(appid)) return;
+	for (const el of Array.from(menu.querySelectorAll('.contextMenuItem'))) {
+		const item = el as HTMLElement;
+		if (item.hasAttribute('data-gpe-blocked') || !/^install$/i.test((item.textContent ?? '').trim())) continue;
+		item.setAttribute('data-gpe-blocked', '1');
+		item.style.setProperty('color', '#e87d6d', 'important');
+		item.style.setProperty('-webkit-text-fill-color', '#e87d6d', 'important');
+		item.style.setProperty('opacity', '0.8', 'important');
+		item.style.setProperty('cursor', 'not-allowed', 'important');
+		item.title = 'This game’s files are missing, so Steam cannot install it';
+		item.addEventListener(
+			'click',
+			(e) => {
+				e.stopPropagation();
+				e.preventDefault();
+			},
+			true,
+		);
+	}
+}
+
 let target: { appid: number; at: number; fromGear: boolean; x?: number; y?: number; grid?: 'capsule' | 'wide' } | undefined;
 let menuObserver: MutationObserver | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,6 +196,7 @@ function scan(doc: Document) {
 	if (appid === null || appid === undefined) return;
 	art.forEach((m) => decorateArtMenu(m, doc, { x: fresh?.x, y: fresh?.y }, () => closeSteamMenus(doc)));
 	menus.forEach((m) => {
+		blockInstall(m, appid);
 		if (saveMenuOn(appid)) decorate(m, appid, doc);
 		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
 		else if (fresh?.grid) decorateGridMenu(m, appid, fresh.grid, () => closeSteamMenus(doc));

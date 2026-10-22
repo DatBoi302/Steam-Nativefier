@@ -7,7 +7,7 @@ import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { showTestAchievementToast } from './achievementNotify';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { getSoundPlan, loadSound, openSoundsFolder, playFile, playNativePlan, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
+import { getSoundPlan, openSoundsFolder, playFile, playNativePlan, playPlan, resetSounds, scanSounds, type SoundFile } from './notifySound';
 import { clearAchievementCache, getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -29,8 +29,6 @@ import {
 	getFullscreenToastsAll,
 	getToastFsMode,
 	getAchSoundChoice,
-	getAchSoundFile,
-	getAchSoundMode,
 	getNotifScope,
 	getNativeAchSound,
 	getArtAutoUpdate,
@@ -54,12 +52,9 @@ import {
 	type Scope,
 	type ScopeFeature,
 	setAchSoundChoice,
-	setAchSoundMode,
 	setNotifScope,
 	type NotifScope,
-	type SoundMode,
 	getAchSoundVolume,
-	setAchSoundFile,
 	setAchSoundVolume,
 	setAchNotifyEnabled,
 	setFullscreenToastsAll,
@@ -1242,10 +1237,8 @@ const AchievementsTab = () => {
 	const [achNotify, setAchNotify] = useState(getAchNotifyEnabled());
 	const [fsToasts, setFsToasts] = useState(getFullscreenToastsAll());
 	const [fsMode, setFsMode] = useState<ToastFsMode>(getToastFsMode());
-	const [soundMode, setSoundModeState] = useState<SoundMode>(getAchSoundMode());
 	const [soundChoice, setSoundChoice] = useState(getAchSoundChoice());
 	const [soundList, setSoundList] = useState<SoundFile[]>([]);
-	const [soundFile, setSoundFile] = useState(getAchSoundFile());
 	const [soundVol, setSoundVol] = useState(getAchSoundVolume());
 	const [notifScope, setNotifScopeState] = useState<NotifScope>(getNotifScope());
 	const [nativeSound, setNativeSound] = useState(getNativeAchSound());
@@ -1261,13 +1254,6 @@ const AchievementsTab = () => {
 	useEffect(() => {
 		void scanSoundFolder();
 	}, []);
-	const applySoundFile = async (path: string) => {
-		setAchSoundFile(path);
-		if (!path.trim()) return setSoundMsg('');
-		setSoundMsg('Loading…');
-		const r = await loadSound(path.trim());
-		setSoundMsg(r.ok ? 'Loaded' : r.error ?? 'Could not load the file.');
-	};
 	const playCurrent = () => playPlan(); // the sound only (Steam's own included); the toast has its own Test button
 	const [achFolders, setAchFolders] = useState('');
 	const [achFoldersNote, setAchFoldersNote] = useState('');
@@ -1374,20 +1360,7 @@ const AchievementsTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Use a File Path" description={soundMode === 'path' ? 'The sound comes from the file path below.' : 'Off: pick from Steam’s sound and the custom_sounds folder. On: type the path of any sound file instead.'}>
-				<Switch
-					label="Use a file path"
-					checked={soundMode === 'path'}
-					disabled={!achNotify}
-					onChange={(v) => {
-						setAchSoundMode(v ? 'path' : 'list');
-						setSoundModeState(v ? 'path' : 'list');
-						setSoundMsg('');
-					}}
-				/>
-			</SettingRow>
-			{soundMode === 'list' ? (
-				<SettingRow label="Notification Sound (Non-Steam Games)" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
+							<SettingRow label="Notification Sound (Non-Steam Games)" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
 					<div style={{ width: 220 }}>
 						<Select<string>
 							label="Notification sound"
@@ -1415,27 +1388,6 @@ const AchievementsTab = () => {
 					</Btn>
 					<Btn onClick={() => void openSoundsFolder()}>Open Folder</Btn>
 				</SettingRow>
-			) : (
-				<SettingRow label="Sound File" description={soundMsg || 'A sound file anywhere on this PC (mp3, wav, ogg, flac; up to 1.5 MB). Empty means Steam’s sound.'}>
-					<div style={{ width: 260 }}>
-						<TextInput
-							value={soundFile}
-							placeholder="Sound File Path"
-							disabled={!achNotify}
-							onChange={(e) => setSoundFile(e.target.value)}
-							onBlur={() => void applySoundFile(soundFile)}
-							onKeyDown={(e) => e.key === 'Enter' && void applySoundFile(soundFile)}
-							onClear={() => {
-								setSoundFile('');
-								void applySoundFile('');
-							}}
-						/>
-					</div>
-					<Btn disabled={!achNotify} onClick={() => void playCurrent()}>
-						Play
-					</Btn>
-				</SettingRow>
-			)}
 			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'Steam draws the achievement toast of a game from its store itself; this is the sound that plays with it. “Same as Non-Steam” follows the sound above.'}>
 				<div style={{ width: 220 }}>
 					<Select<string>

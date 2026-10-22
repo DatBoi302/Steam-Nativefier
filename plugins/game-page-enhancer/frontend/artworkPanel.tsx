@@ -22,10 +22,12 @@ type Status = { text: string; tone?: 'ok' | 'bad' };
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
-function Preview({ info, url, getCurrent, native }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean }) {
+function Preview({ info, url, getCurrent, native, onMissing }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; onMissing: (missing: boolean) => void }) {
 	const [ok, setOk] = useState(true);
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setOk(true), [url]);
+	// Steam has no picture for this slot (none listed, or the one listed does not load): the Apply button is faded
+	useEffect(() => onMissing(url === null || (!!url && !ok)), [url, ok]);
 	return (
 		<div className="gpe-art-cell">
 			<div
@@ -63,6 +65,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const [saved, setSaved] = useState(hasSavedIcon(appid));
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const [stamp, setStamp] = useState(() => Date.now());
+	const [missing, setMissing] = useState<Partial<Record<ArtSlot, boolean>>>({});
 
 	// an icon counts as custom when the shortcut's `icon` field is set or an .ico / .png icon sits in the grid folder (a bare `_icon.jpg` is Steam's own cache of the exe icon)
 	const hasFile = (info: SlotInfo) => !!art?.[info.slot];
@@ -214,7 +217,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
+						<Preview onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
@@ -254,7 +257,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								</div>
 							)}
 						</div>
-						<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null} onClick={() => void one(info)}>
+						<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? 'Steam has no picture for this to apply' : undefined} onClick={() => void one(info)}>
 							{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
 						</Btn>
 					</div>

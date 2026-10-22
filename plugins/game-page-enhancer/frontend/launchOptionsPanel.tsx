@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { detectEngines, hasChip, readLaunch, setsFor, toggleChip, writeLaunch, type ChipSet } from './launchOptions';
 import { isGlobalOff, setGlobalOff } from './launchGlobal';
 import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
 import { getGameMonitor, setGameMonitor } from './prefs';
-import { listMonitors, monitorKey, monitorLabel, type Monitor } from './gameWindow';
+import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, type Monitor } from './gameWindow';
 import { Muted, Select, TextInput } from './ui';
 
 /**
@@ -22,7 +22,7 @@ export function LaunchOptions({ appid }: { appid: number }) {
 	const [mon, setMon] = useState(getGameMonitor(appid));
 	useEffect(() => {
 		setMon(getGameMonitor(appid));
-		void listMonitors().then(setMonitors);
+		void loadMonitorNames().then(() => listMonitors().then(setMonitors));
 	}, [appid]);
 	useEffect(() => {
 		let alive = true;
@@ -36,6 +36,31 @@ export function LaunchOptions({ appid }: { appid: number }) {
 		});
 		return () => {
 			alive = false;
+		};
+	}, [appid]);
+	// Steam's own Properties window can change the text too: follow it while the box is not being edited
+	const live = useRef({ opts: '', saved: '' });
+	live.current = { opts, saved };
+	useEffect(() => {
+		let handle: { unregister?: () => void } | undefined;
+		try {
+			handle = (globalThis as any).SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: { strLaunchOptions?: string; strShortcutLaunchOptions?: string }) => {
+				const next = (isShortcutApp(appid) ? d?.strShortcutLaunchOptions ?? d?.strLaunchOptions : d?.strLaunchOptions) ?? '';
+				const cur = live.current;
+				if (next !== cur.saved && cur.opts === cur.saved) {
+					setOpts(next);
+					setSaved(next);
+				}
+			});
+		} catch {
+			/* no live updates */
+		}
+		return () => {
+			try {
+				handle?.unregister?.();
+			} catch {
+				/* gone */
+			}
 		};
 	}, [appid]);
 	const commit = (next: string) => {
@@ -57,21 +82,6 @@ export function LaunchOptions({ appid }: { appid: number }) {
 				}}
 				onClear={() => commit('')}
 			/>
-			{monitors.length > 1 && (
-				<div style={{ marginTop: 10 }}>
-					<Muted style={{ marginBottom: 4 }}>Which monitor should this launch on?</Muted>
-					<Select<string>
-						label="Open on monitor"
-						options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
-						value={mon}
-						onChange={(v) => {
-							setGameMonitor(appid, v);
-							setMon(v);
-						}}
-					/>
-					{mon && <Muted style={{ marginTop: 4 }}>A few seconds after the game starts, its window is moved there. Works for windowed and borderless games.</Muted>}
-				</div>
-			)}
 			{getLaunchGlobal().trim() !== '' && (
 				<div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
 					<button
@@ -97,6 +107,21 @@ export function LaunchOptions({ appid }: { appid: number }) {
 								{chip.label}
 							</button>
 						))}
+			{monitors.length > 1 && (
+				<div style={{ marginTop: 10 }}>
+					<Muted style={{ marginBottom: 4 }}>Which monitor should this launch on?</Muted>
+					<Select<string>
+						label="Open on monitor"
+						options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
+						value={mon}
+						onChange={(v) => {
+							setGameMonitor(appid, v);
+							setMon(v);
+						}}
+					/>
+					{mon && <Muted style={{ marginTop: 4 }}>A few seconds after the game starts, its window is moved there. Works for windowed and borderless games.</Muted>}
+				</div>
+			)}
 					</div>
 				</div>
 			))}

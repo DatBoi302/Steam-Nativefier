@@ -44,7 +44,7 @@ local function load_ffi()
 	return state
 end
 
-local function create(cmdline, flags)
+local function create(cmdline, flags, wait_ms)
 	local s = load_ffi()
 	if not s then
 		return false
@@ -63,6 +63,9 @@ local function create(cmdline, flags)
 		if k32.CreateProcessW(nil, wcmd, nil, nil, 0, flags, nil, nil, si, pi) == 0 then
 			error("create")
 		end
+		if wait_ms then
+			k32.WaitForSingleObject(pi.hProcess, wait_ms)
+		end
 		k32.CloseHandle(pi.hProcess)
 		k32.CloseHandle(pi.hThread)
 	end)
@@ -72,6 +75,82 @@ end
 --- Starts `cmdline` and returns at once. NO_WINDOW | DETACHED | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB, then without the breakaway flag when the job refuses it.
 function M.spawn_detached(cmdline)
 	return create(cmdline, 0x08000000 + 0x00000008 + 0x00000200 + 0x01000000) or create(cmdline, 0x08000000 + 0x00000008 + 0x00000200)
+end
+
+--- Runs a program without a window and waits for it (at most `wait_ms`). Returns true when it ran.
+function M.run_wait(cmdline, wait_ms)
+	return create(cmdline, 0x08000000, wait_ms or 10000)
+end
+
+--- The names of the monitors (brand and model), in the order of their left edge: { { name, primary } }. A hidden PowerShell asks Windows
+--- (WMI WmiMonitorID matched by the monitor's PnP id); it runs once and the result is cached.
+local names_cache
+function M.monitor_names()
+	if names_cache then
+		return names_cache
+	end
+	local script = PLUGIN_DIR .. "/monitor_names.ps1"
+	local out = PLUGIN_DIR .. "/monitor_names.json"
+	local f = io.open(script, "wb")
+	if not f then
+		return {}
+	end
+	f:write([==[
+param([string]$Out)
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class GpeDD {
+ [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct DD { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string DeviceName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceString; public int StateFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceID; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceKey; }
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool EnumDisplayDevices(string dev, int i, ref DD d, int flags);
+}
+'@
+function Txt($a) { if ($a) { (($a | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) -join '').Trim() } else { '' } }
+$wmi = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue)
+$brands = @{ DEL='Dell'; DLL='Dell'; GSM='LG'; SAM='Samsung'; ACR='Acer'; AUS='ASUS'; ACI='ASUS'; AOC='AOC'; BNQ='BenQ'; GBT='Gigabyte'; MSI='MSI'; HWP='HP'; LEN='Lenovo'; PHL='Philips'; VSC='ViewSonic'; SNY='Sony'; NEC='NEC'; EIZ='Eizo'; IVM='Iiyama'; HKC='HKC'; KOG='Koorui'; TCL='TCL' }
+$res = @()
+foreach ($s in [System.Windows.Forms.Screen]::AllScreens) {
+  $d = New-Object GpeDD+DD; $d.cb = [Runtime.InteropServices.Marshal]::SizeOf($d)
+  $pnp = ''
+  if ([GpeDD]::EnumDisplayDevices($s.DeviceName, 0, [ref]$d, 0)) { $parts = $d.DeviceID.Split([char]92); if ($parts.Count -gt 1) { $pnp = $parts[1] } }
+  $name = ''
+  $m = $wmi | Where-Object { $_.InstanceName -like "*\$pnp\*" } | Select-Object -First 1
+  if ($m) {
+    $model = Txt $m.UserFriendlyName
+    $maker = Txt $m.ManufacturerName
+    if ($brands.ContainsKey($maker)) { $maker = $brands[$maker] }
+    $name = if ($model) { if ($maker -and $model -notlike "$maker*") { "$maker $model" } else { $model } } else { $maker }
+  }
+  if (-not $name -and $pnp.Length -ge 3) { $mk = $pnp.Substring(0,3); $name = if ($brands.ContainsKey($mk)) { $brands[$mk] } else { '' } }
+  $res += [pscustomobject]@{ left = $s.Bounds.Left; primary = $s.Primary; name = $name }
+}
+(ConvertTo-Json -Compress -InputObject @($res | Sort-Object left)) | Set-Content -Path $Out -Encoding UTF8
+]==])
+	f:close()
+	os.remove(out)
+	local ps = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+	local cmd = '"' .. ps .. '" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' .. script:gsub("/", "\\") .. '" -Out "' .. out:gsub("/", "\\") .. '"'
+	M.run_wait(cmd, 15000)
+	local rf = io.open(out, "rb")
+	local list = {}
+	if rf then
+		local body = rf:read("*a")
+		rf:close()
+		body = body or ""
+		if body:sub(1, 3) == string.char(239, 187, 191) then
+			body = body:sub(4)
+		end
+		local ok, data = pcall(require("json").decode, body)
+		if ok and type(data) == "table" then
+			for _, e in ipairs(data) do
+				list[#list + 1] = { name = tostring(e.name or ""), primary = e.primary == true }
+			end
+		end
+	end
+	if #list > 0 then
+		names_cache = list
+	end
+	return list
 end
 
 --- Restarts Steam with the `-dev` argument (what Millennium needs for debugging): a hidden PowerShell asks Steam to shut down, waits until it is

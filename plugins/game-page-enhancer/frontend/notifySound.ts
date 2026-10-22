@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
-import { getAchSoundChoice, getAchSoundFile, getAchSoundMode, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, scopeApplies, type SoundTier } from './prefs';
+import { getAchSoundChoice, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, scopeApplies, type SoundTier } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
@@ -14,10 +14,6 @@ export type SoundFile = { name: string; size: number };
 
 /** What should play right now: Steam's sound, nothing, or a file (name inside custom_sounds, or a full path). */
 export function getSoundPlan(): SoundPlan {
-	if (getAchSoundMode() === 'path') {
-		const p = getAchSoundFile();
-		return p ? { steam: false, path: p } : { steam: true };
-	}
 	const c = getAchSoundChoice();
 	if (c === 'native') return { steam: true };
 	if (c === 'none') return { steam: false };

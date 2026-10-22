@@ -9,7 +9,7 @@ import { getFreeDlc, getFreeGames, getFreeSeen, setFreeSeen } from './prefs';
  * (or "Open Store Page" in Settings > Steam) opens the store page, where "Add to Account" is one click. Nothing is claimed by itself.
  */
 
-export type FreeItem = { appid: number; name: string; type?: string; owned: boolean };
+export type FreeItem = { appid: number; name: string; type?: string; owned: boolean; img?: string };
 export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string };
 
 const EVENT = 'gpe-free-changed';
@@ -24,7 +24,7 @@ export const onFreeChanged = (cb: () => void) => {
 };
 
 const storeUrl = (appid: number) => `https://store.steampowered.com/app/${appid}/`;
-export const capsuleUrl = (appid: number) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_231x87.jpg`;
+export const capsuleUrl = (appid: number, img?: string) => img || `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_231x87.jpg`;
 
 /** A sample of the toast a new free game raises, for the Settings button. */
 export function showSampleFreeToast() {
@@ -39,7 +39,38 @@ export function openStorePage(appid: number) {
 	}
 }
 
-const isOwned = (appid: number) => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
+const isOwnedApp = (appid: number) => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
+
+/** A DLC is listed in the details of its game with a purchase date when it is in the library. */
+async function ownsDlc(parent: number, dlc: number): Promise<boolean> {
+	if (!isOwnedApp(parent)) return false;
+	const sc = (globalThis as any).SteamClient;
+	return new Promise((resolve) => {
+		let done = false;
+		let h: { unregister?: () => void } | undefined;
+		const end = (v: boolean) => {
+			if (done) return;
+			done = true;
+			try {
+				h?.unregister?.();
+			} catch {
+				/* gone */
+			}
+			resolve(v);
+		};
+		try {
+			h = sc?.Apps?.RegisterForAppDetails?.(parent, (d: { vecDLC?: Array<{ unAppID: number; rtPurchaseDate?: number }> }) => end(!!d?.vecDLC?.some((x) => x.unAppID === dlc && (x.rtPurchaseDate ?? 0) > 0)));
+		} catch {
+			end(false);
+		}
+		setTimeout(() => end(false), 3000);
+	});
+}
+
+async function isOwned(it: { appid: number; type?: string; parent?: number }): Promise<boolean> {
+	if (isOwnedApp(it.appid)) return true;
+	return it.parent ? ownsDlc(it.parent, it.appid) : false;
+}
 
 /** Games are always wanted; DLC and software only when the user asked for them (the library does not tell whether a DLC is owned). */
 const wanted = (type?: string) => type === 'game' || (getFreeDlc() && (type === 'dlc' || type === 'software' || type === undefined || type === ''));
@@ -54,7 +85,7 @@ function toastFor(item: FreeItem) {
 		title: 'Free on Steam',
 		body: item.name,
 		subtext: item.type === 'dlc' ? 'Free DLC · click to open the store page' : 'Free to keep · click to open the store page',
-		logo: createElement('img', { src: capsuleUrl(item.appid), alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }),
+		logo: createElement('img', { src: capsuleUrl(item.appid, item.img), alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }),
 		duration: 10000,
 		showNewIndicator: false,
 		onClick: () => openStorePage(item.appid),
@@ -67,8 +98,10 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 	if (busy && last) return last;
 	busy = true;
 	try {
-		const r = asJson<{ ok: boolean; items: Array<{ appid: number; name: string; type?: string }>; at?: number; error?: string }>(await backend.free_games_scan(force));
-		const items = (r.items ?? []).filter((i) => wanted(i.type)).map((i) => ({ appid: i.appid, name: i.name, type: i.type, owned: isOwned(i.appid) }));
+		const r = asJson<{ ok: boolean; items: Array<{ appid: number; name: string; type?: string; parent?: number; img?: string }>; at?: number; error?: string }>(await backend.free_games_scan(force));
+		const wantedItems = (r.items ?? []).filter((i) => wanted(i.type));
+		const items: FreeItem[] = [];
+		for (const i of wantedItems) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
 		last = { ok: !!r.ok, items, at: Date.now(), error: r.error };
 		if (r.ok && notify) {
 			const seen = getFreeSeen();

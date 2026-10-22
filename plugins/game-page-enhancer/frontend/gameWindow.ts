@@ -35,21 +35,37 @@ export async function probeWindow(): Promise<Probe | null> {
 	}
 }
 
-/** "Main monitor", "Left monitor" ...: where a monitor is, seen from the main one, and its size. */
-export function monitorLabel(m: Monitor, all: Monitor[]): string {
-	const size = `${m.r - m.l}×${m.b - m.t}`;
-	if (m.primary) return `Main monitor · ${size}`;
-	const main = all.find((x) => x.primary);
-	let where = 'Other monitor';
-	if (main) {
-		if (m.r <= main.l + 2) where = 'Left monitor';
-		else if (m.l >= main.r - 2) where = 'Right monitor';
-		else if (m.b <= main.t + 2) where = 'Monitor above';
-		else if (m.t >= main.b - 2) where = 'Monitor below';
+let names: Array<{ name: string; primary: boolean }> | null = null;
+
+/** Brand and model of every monitor in the order of the monitors' left edges (Windows' own names, asked once). */
+export async function loadMonitorNames(): Promise<void> {
+	if (names) return;
+	try {
+		const r = asJson<{ names: Array<{ name: string; primary: boolean }> }>(await backend.win_monitor_names());
+		names = r.names ?? [];
+	} catch {
+		names = [];
 	}
-	const same = all.filter((x) => !x.primary && x !== m);
-	const n = same.length ? ` ${all.filter((x) => !x.primary).indexOf(m) + 1}` : '';
-	return `${where}${n} · ${size}`;
+}
+
+/** "Main monitor · Dell S2721DGF", "Left monitor · LG": where it is, then what it is (the name when Windows tells it). */
+export function monitorLabel(m: Monitor, all: Monitor[]): string {
+	const sorted = [...all].sort((a, b) => a.l - b.l);
+	const nm = names && names.length === all.length ? names[sorted.indexOf(m)]?.name : '';
+	let where = 'Other monitor';
+	if (m.primary) where = 'Main monitor';
+	else {
+		const main = all.find((x) => x.primary);
+		if (main) {
+			if (m.r <= main.l + 2) where = 'Left monitor';
+			else if (m.l >= main.r - 2) where = 'Right monitor';
+			else if (m.b <= main.t + 2) where = 'Monitor above';
+			else if (m.t >= main.b - 2) where = 'Monitor below';
+		}
+	}
+	const sameSide = all.filter((x) => !x.primary && x !== m && (x.r <= (all.find((y) => y.primary)?.l ?? 0) + 2) === (m.r <= (all.find((y) => y.primary)?.l ?? 0) + 2));
+	const n = !m.primary && sameSide.length ? ` ${sorted.filter((x) => !x.primary).indexOf(m) + 1}` : '';
+	return `${where}${n}${nm ? ' · ' + nm : ''}`;
 }
 
 const watching = new Set<number>();

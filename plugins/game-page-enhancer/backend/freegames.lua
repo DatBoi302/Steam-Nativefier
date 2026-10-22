@@ -93,6 +93,12 @@ function M.scan(force)
 			if info.data.name then
 				it.name = unescape(info.data.name)
 			end
+			if type(info.data.fullgame) == "table" then
+				it.parent = tonumber(info.data.fullgame.appid)
+			end
+			if type(info.data.header_image) == "string" and info.data.header_image:find("^https://[%w%.%-]*steamstatic%.com/") then
+				it.img = info.data.header_image
+			end
 		end
 	end
 	cache = { ok = true, items = items, at = os.time() }

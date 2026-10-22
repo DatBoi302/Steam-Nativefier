@@ -1985,3 +1985,11 @@ function win_move(hwnd, under, l, t, r, b)
 	local ok, res = pcall(winprobe.move, hwnd, under, { l = l, t = t, r = r, b = b })
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end
+
+--- Brand and model of each monitor, in the order of their left edge ({ name, primary }[]); empty when Windows does not say.
+---@ffi
+---@return string json
+function win_monitor_names()
+	local ok, res = pcall(proc.monitor_names)
+	return json.encode({ names = ok and res or {} })
+end

@@ -76,18 +76,18 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 		setArmed(false);
 		await scanGame(appid); // the widget now finds the install and shows its full card
 	};
-	const create = async (): Promise<void> => {
+	const create = async (fresh = false): Promise<void> => {
 		if (!realId || !bare.length) return;
 		setBusy(true);
-		// a snapshot holds the whole folder (steam_appid.txt included): it is put back instead of a fresh, empty steam_settings
-		if (snap?.exists) {
+		// a snapshot holds the whole folder (steam_appid.txt included): it is put back instead of a fresh, empty steam_settings (unless a fresh one is asked for)
+		if (snap?.exists && !fresh) {
 			const back = await snapshotRestore(appid, dir, 'missing');
 			return void (await done(back.ok ? `Brought ${back.restored ?? 0} file(s) back from the snapshot.` : back.error ?? 'Could not restore the snapshot.'));
 		}
 		const r = await createSettings(bare[0].path, realId);
 		await done(r.ok ? 'Created steam_settings. The Set up card that appears finishes the job.' : r.error ?? 'Could not create the folder.');
 	};
-	const swap = async (): Promise<void> => {
+	const swap = async (fresh = false): Promise<void> => {
 		if (!realId || !valve.length) return;
 		if (!armed) {
 			setArmed(true);
@@ -108,7 +108,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 			const r = await replaceDll(d.path, rel.tag);
 			if (!r.ok) return void (await done(r.error ?? 'Could not replace the DLL.'));
 		}
-		const back = snap?.exists ? await snapshotRestore(appid, dir, 'missing') : null;
+		const back = snap?.exists && !fresh ? await snapshotRestore(appid, dir, 'missing') : null;
 		const r = back?.ok ? { ok: true as boolean, error: undefined as string | undefined } : await createSettings(valve[0].path, realId);
 		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored ?? 0} file(s) back from the snapshot` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
 	};
@@ -132,10 +132,15 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 							{armed ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
 						</Btn>
 					)}
+					{snap?.exists && (
+						<Btn disabled={busy || !realId} onClick={() => void (c.kind === 'gbe' ? create(true) : swap(true))} title="Ignores the snapshot and starts with a fresh, empty steam_settings (the snapshot stays)">
+							{c.kind === 'gbe' ? 'Create Fresh Settings' : armed ? 'Replace? Click again' : 'Replace, Start Fresh'}
+						</Btn>
+					)}
 					{!realId && <Muted>Match the game to its Steam page first (Game Info, above).</Muted>}
 				</div>
 			)}
-			{snap?.exists && (c.kind === 'gbe' || c.kind === 'valve') && <Muted style={{ marginTop: 8 }}>A snapshot of this game’s steam_settings from {snap.at ? new Date(snap.at * 1000).toLocaleDateString() : 'earlier'} is kept ({snap.count} files): it is put back with the button above.</Muted>}
+			{snap?.exists && (c.kind === 'gbe' || c.kind === 'valve') && <Muted style={{ marginTop: 8 }}>A snapshot of this game’s steam_settings from {snap.at ? new Date(snap.at * 1000).toLocaleDateString() : 'earlier'} is kept ({snap.count} files). “Restore” puts it back; the other button starts fresh and leaves it alone.</Muted>}
 			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 		</div>
 	);
