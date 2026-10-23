@@ -29,6 +29,24 @@ local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.ga
 local GBE_DIR = PLUGIN_DIR .. "/gbe_fork"
 local manifest = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/emulator_backups.json")
 
+-- os.execute starts cmd.exe with a console window that flashes (or stays, with its "press any key"): commands go through CreateProcessW with
+-- CREATE_NO_WINDOW instead (proc.lua). True when the command exited with 0.
+local ok_proc, proc_mod = pcall(require, "proc")
+local function hidden_cmd(cmd, wait_ms)
+	if ok_proc and type(proc_mod) == "table" and proc_mod.run_wait then
+		local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
+		local ran, code = proc_mod.run_wait('"' .. comspec .. '" /c ' .. cmd, wait_ms or 120000)
+		if ran then
+			return code == 0
+		end
+	end
+	local r = os.execute(cmd)
+	if type(r) == "number" then
+		return r == 0
+	end
+	return r == true
+end
+
 -- --------------------------------------------------------------------------------------------------------------------------
 -- small helpers
 -- --------------------------------------------------------------------------------------------------------------------------
@@ -1349,7 +1367,7 @@ function M.restore(path)
 					pcall(os.remove, images .. "/" .. n)
 				end
 			end
-			pcall(os.execute, 'rmdir "' .. images:gsub("/", "\\") .. '" 2>nul') -- rmdir only removes an empty folder
+			pcall(hidden_cmd, 'rmdir "' .. images:gsub("/", "\\") .. '" 2>nul') -- rmdir only removes an empty folder
 		end
 		manifest:delete(norm(path))
 		return { ok = good and true or false, removed = true }
@@ -1610,11 +1628,7 @@ end
 
 --- Runs a command; true when it exited with 0 (Lua 5.1 returns the code, 5.2+ returns true / nil).
 local function run(cmd)
-	local r = os.execute(cmd)
-	if type(r) == "number" then
-		return r == 0
-	end
-	return r == true
+	return hidden_cmd(cmd)
 end
 
 local function file_size(path)
@@ -2110,7 +2124,7 @@ function M.snapshot_drop(key)
 		end
 	end
 	pcall(os.remove, sd .. "/manifest.json")
-	pcall(os.execute, 'rmdir /s /q "' .. sd:gsub("/", "\\") .. '" 2>nul')
+	pcall(hidden_cmd, 'rmdir /s /q "' .. sd:gsub("/", "\\") .. '" 2>nul')
 	return { ok = not exists(sd .. "/manifest.json") }
 end
 

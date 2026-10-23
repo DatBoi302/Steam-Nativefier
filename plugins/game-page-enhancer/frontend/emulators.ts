@@ -133,6 +133,8 @@ let scanning = false;
 let scannedAt = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
+/** Something about a game's emulator changed outside a scan (unlocks copied over ...): every widget showing it reads again. */
+export const notifyEmulatorData = emit;
 
 export function onEmulatorData(cb: () => void): () => void {
 	listeners.add(cb);

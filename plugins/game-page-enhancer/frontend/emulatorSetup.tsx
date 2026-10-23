@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
+import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
 import { snapshotSave } from './emulatorSnapshot';
 import { getEmuAutoSetup, getEmuProfile, getEmuSnapshots, type EmuProfile } from './prefs';
 import { hasSteamKey } from './steamKey';
@@ -83,6 +83,8 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 	const [statCount, setStatCount] = useState<number | null>(null);
 	const [choose, setChoose] = useState(false);
 	const [off, setOff] = useState<Record<string, boolean>>({});
+	const [dataTick, setDataTick] = useState(0);
+	useEffect(() => onEmulatorData(() => setDataTick((n) => n + 1)), []);
 	const keyed = hasSteamKey();
 	const eligible = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
 
@@ -110,7 +112,7 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 		return () => {
 			dead = true;
 		};
-	}, [eligible, appid, inst, realId]);
+	}, [eligible, appid, inst, realId, dataTick]);
 
 	const needsList = !inst.has_achievements && !!realId && !!inst.settings;
 	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);

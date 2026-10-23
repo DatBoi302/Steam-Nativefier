@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { carryUnlocks, getRow, onEmulatorData, saveStatus, type Family, type SaveStatus } from './emulators';
+import { carryUnlocks, getRow, notifyEmulatorData, onEmulatorData, saveStatus, type Family, type SaveStatus } from './emulators';
 import { Btn, Icon, InfoDot } from './ui';
 
 /**
@@ -80,6 +80,7 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 			const r = await carryUnlocks(real, shortcut, dir);
 			setMsg(r.ok ? '' : r.error ?? 'Could not copy the unlocks.'); // on success the line itself now says how many are saved
 			setTick((n) => n + 1);
+			if (r.ok) notifyEmulatorData(); // the Set up box offers the same copy: it has to drop it at once
 		} catch (e) {
 			setMsg('That did not work: ' + String(e));
 		}

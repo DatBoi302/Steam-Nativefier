@@ -33,6 +33,7 @@ local function load_ffi()
 		typedef struct { HANDLE hProcess; HANDLE hThread; DWORD dwProcessId; DWORD dwThreadId; } GPE_PROCESS_INFORMATION;
 		BOOL CreateProcessW(const wchar_t* app, wchar_t* cmd, void* pa, void* ta, BOOL inherit, DWORD flags, void* env, const wchar_t* cwd, GPE_STARTUPINFOW* si, GPE_PROCESS_INFORMATION* pi);
 		DWORD WaitForSingleObject(HANDLE h, DWORD ms);
+		BOOL GetExitCodeProcess(HANDLE h, DWORD* code);
 		BOOL CloseHandle(HANDLE h);
 		int MultiByteToWideChar(unsigned int cp, DWORD flags, const char* s, int n, wchar_t* out, int outn);
 	]]
@@ -45,6 +46,7 @@ local function load_ffi()
 end
 
 local function create(cmdline, flags, wait_ms, cwd)
+	local exit_code
 	local s = load_ffi()
 	if not s then
 		return false
@@ -73,11 +75,15 @@ local function create(cmdline, flags, wait_ms, cwd)
 		end
 		if wait_ms then
 			k32.WaitForSingleObject(pi.hProcess, wait_ms)
+			local code = ffi.new("DWORD[1]")
+			if k32.GetExitCodeProcess(pi.hProcess, code) ~= 0 then
+				exit_code = tonumber(code[0])
+			end
 		end
 		k32.CloseHandle(pi.hProcess)
 		k32.CloseHandle(pi.hThread)
 	end)
-	return ok
+	return ok, exit_code
 end
 
 --- Starts `cmdline` and returns at once. NO_WINDOW | DETACHED | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB, then without the breakaway flag when the job refuses it.
