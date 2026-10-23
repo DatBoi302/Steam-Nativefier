@@ -461,6 +461,27 @@ local function detect(root)
 			inst.has_interfaces = inner["steam_interfaces.txt"] ~= nil or names["steam_interfaces.txt"] ~= nil
 			local dll64, dll32 = names["steam_api64.dll"], names["steam_api.dll"]
 			inst.dll = dll64 and (dir .. "/" .. dll64) or (dll32 and (dir .. "/" .. dll32)) or nil
+			-- loader layout: no steam_api DLL here, but gbe's steamclient DLL + its ini, and a loader exe that starts the real game (often one
+			-- folder down, which may carry a steam_api DLL and a steam_settings of its own)
+			local sc = names["steamclient64.dll"] or names["steamclient.dll"]
+			if not inst.dll and sc then
+				inst.dll = dir .. "/" .. sc
+				local ini = names["steamclient64.ini"] or names["steamclient.ini"]
+				local target, start_in
+				for _, l in ipairs(ini and split_lines(read_bytes(dir .. "/" .. ini) or "") or {}) do
+					local k, v = tostring(l):match("^%s*([%w_]+)%s*=%s*(.-)%s*$")
+					if k and k:lower() == "target" then
+						target = v
+					elseif k and k:lower() == "startin" then
+						start_in = v
+					end
+				end
+				inst.loader = { dll = inst.dll, ini = ini and (dir .. "/" .. ini) or nil, target = target, start_in = start_in }
+				if target and target ~= "" then
+					local sub = (start_in and start_in ~= "") and (norm(start_in):gsub("^%./", "") .. "/") or ""
+					inst.loader.game_exe = dir .. "/" .. sub .. norm(target)
+				end
+			end
 			installs[#installs + 1] = inst
 		end
 		-- the single-file emulators
@@ -645,6 +666,41 @@ local function pe_info(path)
 	return bits, (built > 0 and built or nil)
 end
 
+--- Does the exe carry a SteamStub wrapper (Steam's copy protection, a `.bind` section)? Such a game refuses to start without Steam itself unless the
+--- exe is unpacked first; no steam_api replacement helps. Reads the section table only.
+local function has_steam_stub(path)
+	local f = path and path ~= "" and io.open(path, "rb")
+	if not f then
+		return false
+	end
+	local head = f:read(64)
+	if not head or head:sub(1, 2) ~= "MZ" then
+		f:close()
+		return false
+	end
+	f:seek("set", le(head, 61, 4))
+	local pe = f:read(24)
+	if not pe or #pe < 24 or pe:sub(1, 4) ~= "PE\0\0" then
+		f:close()
+		return false
+	end
+	local n, opt = le(pe, 7, 2), le(pe, 21, 2)
+	f:seek("cur", opt)
+	local found = false
+	for _ = 1, math.min(n, 40) do
+		local sec = f:read(40)
+		if not sec or #sec < 40 then
+			break
+		end
+		if sec:sub(1, 5) == ".bind" then
+			found = true
+			break
+		end
+	end
+	f:close()
+	return found
+end
+
 local function pe_bits(path)
 	local bits = pe_info(path)
 	return bits
@@ -807,8 +863,9 @@ local function summarize(game_dir, inst, opts)
 		dll = inst.dll and (function()
 			local bits, built = pe_info(inst.dll)
 			local kind, variant = dll_kind(inst.dll)
-			return { path = inst.dll, bits = bits, built = built, kind = kind, variant = variant, kind_label = KIND_LABEL[kind or ""] }
+			return { path = inst.dll, bits = bits, built = built, kind = kind, variant = variant, kind_label = KIND_LABEL[kind or ""], loader = inst.loader ~= nil or nil }
 		end)() or nil,
+		loader = inst.loader and { game_exe = inst.loader.game_exe, target = inst.loader.target } or nil,
 		issues = {},
 	}
 	local function issue(sev, text, fix)
@@ -830,11 +887,14 @@ local function summarize(game_dir, inst, opts)
 				issue("warn", "the DLL is " .. bits .. "-bit but the game is " .. opts.exe_bits .. "-bit")
 			end
 		end
+		if opts and opts.exe and has_steam_stub(opts.exe) then
+			issue("warn", basename(opts.exe) .. " is wrapped in Steam's copy protection (SteamStub): it will not start without Steam itself, so replacing steam_api64.dll alone does not work. The exe has to be unpacked first (a tool such as Steamless does that; keep the original exe).")
+		end
 		if not inst.has_achievements then
 			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Set up (below) adds it.")
 		end
 		-- steam_interfaces.txt: gbe_fork is told which interface versions the game's SDK uses; without it some games fail to start
-		if not inst.has_interfaces and inst.settings then
+		if not inst.has_interfaces and inst.settings and not inst.loader then
 			local src = inst.dll and original_dll(inst.dll)
 			local text, n = nil, nil
 			if src then
@@ -939,6 +999,48 @@ local function classify(list)
 	end
 end
 
+--- Loader layout (a steamclient loader folder with the real game one level down): which of the installs does the shortcut really use?
+--- The loader exe in the top folder -> its steamclient DLL + steam_settings count and the steam_api DLL further down is not used; the game's own exe
+--- started directly -> the other way round. `shortcut_exe` unknown: nothing is hidden.
+local function loader_roles(list, shortcut_exe)
+	local ex = shortcut_exe and shortcut_exe ~= "" and norm(shortcut_exe):lower() or nil
+	for _, L in ipairs(list) do
+		if L.loader then
+			local ldir = norm(L.dir):lower()
+			local inner = {}
+			for _, N in ipairs(list) do
+				if N ~= L and not N.loader and norm(N.dir):lower():sub(1, #ldir + 1) == ldir .. "/" then
+					inner[#inner + 1] = N
+				end
+			end
+			local game = L.loader.game_exe and basename(L.loader.game_exe)
+			if ex then
+				local in_top = dirname(ex) == ldir
+				local in_below = ex:sub(1, #ldir + 1) == ldir .. "/" and not in_top
+				if in_top then
+					L.starts = "loader" .. (game and (" > " .. game) or "")
+					for _, N in ipairs(inner) do
+						N.live = false
+						N.shadowed = "the shortcut starts the loader in the folder above (" .. basename(shortcut_exe) .. "): its steamclient DLL and steam_settings are what the game uses"
+					end
+				elseif in_below then
+					L.starts = basename(shortcut_exe) .. " (not the loader)"
+					local live_inner = false
+					for _, N in ipairs(inner) do
+						live_inner = live_inner or N.live ~= false
+					end
+					if live_inner then
+						L.live = false
+						L.shadowed = "the shortcut starts the game's own exe (" .. basename(shortcut_exe) .. ") and not the loader, so this loader's steamclient DLL is not used"
+					else
+						L.issues[#L.issues + 1] = { sev = "warn", text = "The shortcut starts " .. basename(shortcut_exe) .. " directly, not the loader here, so this steamclient DLL and steam_settings are not used." }
+					end
+				end
+			end
+		end
+	end
+end
+
 --- Scans game folders. `dirs` = array of { key = <anything the caller wants back>, dir = <game folder>, appid?, exe_bits? }.
 function M.scan(entries)
 	local out = {}
@@ -960,6 +1062,7 @@ function M.scan(entries)
 			end
 		end
 		pcall(classify, row.installs)
+		pcall(loader_roles, row.installs, e.exe)
 		out[#out + 1] = row
 	end
 	return out

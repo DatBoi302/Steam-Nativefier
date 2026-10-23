@@ -111,9 +111,6 @@ export function SnapshotLine({ appid, settings, healthy, refreshKey, onMsg, onDo
 				<Muted>
 					Snapshot kept ({st.count} files, {when(st.at)}): nothing has changed since.
 				</Muted>
-				<Btn className="gpe-emu-fix" disabled={busy} title="Take the snapshot again from the files as they are now" onClick={() => void act(async () => ((await snapshotSave(appid, dir, settings)).ok ? 'Snapshot updated.' : 'Could not update the snapshot.'))}>
-					Update
-				</Btn>
 			</div>
 		);
 	}
@@ -138,5 +135,37 @@ export function SnapshotLine({ appid, settings, healthy, refreshKey, onMsg, onDo
 				Keep current
 			</Btn>
 		</div>
+	);
+}
+
+/** "Update snapshot" for the button row of the widget (beside Apply profile / Update DLL): shown while a snapshot exists and nothing differs from it. */
+export function SnapshotUpdateButton({ appid, settings, refreshKey, onMsg, onDone }: { appid: number; settings: string; refreshKey: unknown; onMsg: (m: string) => void; onDone: () => Promise<void> | void }) {
+	const [st, setSt] = useState<SnapStatus | null>(null);
+	const [busy, setBusy] = useState(false);
+	const dir = getRow(appid)?.dir ?? '';
+	useEffect(() => {
+		let dead = false;
+		if (dir) void snapshotStatus(appid, dir).then((s) => !dead && setSt(s));
+		return () => {
+			dead = true;
+		};
+	}, [appid, dir, refreshKey]);
+	if (!st?.exists || !getEmuSnapshots() || st.missing?.length || st.changed?.length) return null;
+	return (
+		<Btn
+			disabled={busy}
+			title={`Take the snapshot again from the files as they are now (${st.count} files, last taken ${when(st.at)})`}
+			onClick={() =>
+				void (async () => {
+					setBusy(true);
+					onMsg((await snapshotSave(appid, dir, settings)).ok ? 'Snapshot updated.' : 'Could not update the snapshot.');
+					setSt(await snapshotStatus(appid, dir));
+					await onDone();
+					setBusy(false);
+				})()
+			}
+		>
+			Update snapshot
+		</Btn>
 	);
 }

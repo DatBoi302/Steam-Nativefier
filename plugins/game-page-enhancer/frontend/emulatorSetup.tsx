@@ -225,7 +225,7 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 			});
 		}
 		const rel = cachedRelease();
-		if (inst.dll && rel?.tag && rel.downloaded && isOlderBuild(inst, rel)) {
+		if (inst.dll && !inst.dll.loader && rel?.tag && rel.downloaded && isOlderBuild(inst, rel)) {
 			const dll = inst.dll;
 			out.push({
 				id: 'dll',

@@ -442,6 +442,9 @@ export const setAutoAcceptArgs = (on: boolean) => write('gpe-autoaccept-args', S
 export type HistoryItem = { url: string; at: number };
 export const getBrowserHistory = (): boolean => read('gpe-bhistory') !== 'false';
 export const setBrowserHistory = (on: boolean) => write('gpe-bhistory', String(on));
+/** What a left click on the address does: copy the page's link (default; the right click then opens the history) or open the history. */
+export const getBrowserHistoryClick = (): 'copy' | 'menu' => (read('gpe-bhistory-click') === 'menu' ? 'menu' : 'copy');
+export const setBrowserHistoryClick = (v: 'copy' | 'menu') => write('gpe-bhistory-click', v);
 export const getBrowserHistoryKeep = (): boolean => read('gpe-bhistory-keep') !== 'false';
 export const setBrowserHistoryKeep = (on: boolean) => write('gpe-bhistory-keep', String(on));
 export const getBrowserHistoryList = (): HistoryItem[] => {

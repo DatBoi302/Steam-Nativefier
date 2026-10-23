@@ -1,15 +1,16 @@
 import { showCursorMenu, type MenuEntry } from './cursorMenu';
 import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
-import { getBrowserHistory, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
+import { getBrowserHistory, getBrowserHistoryClick, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
 
 /**
  * History of the pages opened in Steam's own browser (the store, community, anything opened with "Open in Steam"). Steam's browser does not
- * remember them; clicking the address text at the top of a store / community page shows the last ones to go back to. With "Remember After
- * Steam Restarts" on they are kept in a pref, otherwise only until Steam closes.
+ * remember them. The address text at the top of a store / community page: a left click copies the page's link, a right click shows the last 20
+ * pages to go back to (the two can be swapped in Settings). With "Remember After Steam Restarts" on they are kept in a pref, otherwise only
+ * until Steam closes.
  */
 
-const MAX = 40;
+const MAX = 20;
 let memory: HistoryItem[] = [];
 const GEN = '__gpeBrowserHistoryGen';
 
@@ -47,11 +48,51 @@ function open(url: string) {
 	}
 }
 
+/** A small "Link copied" label over the address text for a moment. */
+function copyLink(target: Element) {
+	const g = globalThis as any;
+	const url: string = g.MainWindowBrowserManager?.m_URL ?? '';
+	if (!/^https?:\/\//i.test(url)) return;
+	const doc = target.ownerDocument;
+	const write = () => {
+		const ta = doc.createElement('textarea');
+		ta.value = url;
+		ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+		doc.body.appendChild(ta);
+		ta.select();
+		try {
+			doc.execCommand('copy');
+		} finally {
+			ta.remove();
+		}
+	};
+	try {
+		write();
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not copy the link: ' + String(e));
+		return;
+	}
+	const r = target.getBoundingClientRect();
+	const tip = doc.createElement('div');
+	tip.textContent = 'Link copied';
+	tip.style.cssText = `position:fixed;left:${r.left}px;top:${r.bottom + 4}px;z-index:99999;padding:3px 10px;border-radius:3px;background:#1b2838;color:#dcdedf;font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.5);transition:opacity .3s`;
+	doc.body.appendChild(tip);
+	setTimeout(() => (tip.style.opacity = '0'), 1100);
+	setTimeout(() => tip.remove(), 1500);
+}
+
 function onClick(ev: MouseEvent) {
 	if (!getBrowserHistory()) return;
 	const hash = (findClassModule((m: any) => !!m?.FocusBar && !!m?.URLBarText) as any)?.URLBarText as string | undefined;
 	const target = ev.target as Element | null;
 	if (!hash || !target?.closest?.('.' + hash)) return;
+	const copyOnLeft = getBrowserHistoryClick() === 'copy';
+	const wantsMenu = ev.type === 'contextmenu' ? copyOnLeft : !copyOnLeft;
+	ev.preventDefault();
+	if (!wantsMenu) {
+		copyLink(target);
+		return;
+	}
 	const items = list();
 	// Steam's own popup menu (a window of its own): the store page is a native view that covers anything drawn in the library window
 	const api = (globalThis as any).MILLENNIUM_API;
@@ -60,7 +101,7 @@ function onClick(ev: MouseEvent) {
 		try {
 			const h = react.createElement;
 			const kids = items.length
-				? [...items.slice(0, 25).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
+				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
 				: [h(api.MenuItem, { key: '__none', disabled: true }, 'No pages yet')];
 			api.showContextMenu(h(api.Menu, { label: 'History' }, ...kids), target, { bForcePopup: true, bOverlapHorizontal: true });
 			return;
@@ -68,7 +109,7 @@ function onClick(ev: MouseEvent) {
 			console.warn('[GamePageEnhancer] history popup menu failed, using the in-window one: ' + String(e));
 		}
 	}
-	const entries: MenuEntry[] = items.slice(0, 25).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
+	const entries: MenuEntry[] = items.slice(0, MAX).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
 	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
 	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });
 	showCursorMenu({ clientX: ev.clientX, clientY: ev.clientY, currentTarget: target }, entries);
@@ -96,7 +137,11 @@ export function startBrowserHistory() {
 				if (g[GEN] === gen) onClick(e);
 			};
 			doc.addEventListener('click', handler, true);
-			(doc as any)[key] = () => doc.removeEventListener('click', handler, true);
+			doc.addEventListener('contextmenu', handler, true);
+			(doc as any)[key] = () => {
+				doc.removeEventListener('click', handler, true);
+				doc.removeEventListener('contextmenu', handler, true);
+			};
 		} catch (e) {
 			console.warn('[GamePageEnhancer] browser history click: ' + String(e));
 		}

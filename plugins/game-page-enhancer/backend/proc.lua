@@ -159,26 +159,62 @@ function M.restart_steam_dev()
 	if not ok_fs then
 		return false, "no fs"
 	end
-	local steam = millennium.steam_path():gsub("/", "\\")
-	local exe = steam .. "\\steam.exe"
-	local script = PLUGIN_DIR .. "/restart_dev.ps1"
-	local f = io.open(script, "wb")
-	if not f then
+	local steam = (millennium.steam_path():gsub("/", "\\"))
+	local dir = (PLUGIN_DIR:gsub("/", "\\"))
+	local ps = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+	local worker = dir .. "\\restart_dev_worker.ps1"
+	local boot = dir .. "\\restart_dev.ps1"
+	-- the worker must not be a child of Steam: a child of Steam's process tree is gone when Steam closes (that is why the first version never got
+	-- as far as starting Steam again), so a small bootstrap hands it to WMI, which starts it independently (what Easy Restart does)
+	local function put(path, lines)
+		local f = io.open(path, "wb")
+		if not f then
+			return false
+		end
+		f:write(table.concat(lines, "\r\n") .. "\r\n")
+		f:close()
+		return true
+	end
+	local q = function(s)
+		return "'" .. s:gsub("'", "''") .. "'"
+	end
+	local log = dir .. "\\restart_dev.log"
+	local ok_w = put(worker, {
+		"$exe = " .. q(steam .. "\\steam.exe"),
+		"$log = " .. q(log),
+		"function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'HH:mm:ss') + ' ' + $m) }",
+		"try {",
+		"  Set-Content -LiteralPath $log -Value ''",
+		"  Log 'worker started'",
+		"  Start-Sleep -Milliseconds 600",
+		"  Start-Process -FilePath $exe -ArgumentList '-shutdown' -WindowStyle Hidden | Out-Null",
+		"  Log 'shutdown asked'",
+		"  $deadline = (Get-Date).AddSeconds(90)",
+		"  do { Start-Sleep -Milliseconds 300; $p = Get-Process -Name 'steam' -ErrorAction SilentlyContinue } while ($p -and (Get-Date) -lt $deadline)",
+		"  if ($p) { Log 'Steam did not close'; exit 2 }",
+		"  Log 'Steam closed'",
+		"  Start-Sleep -Seconds 1",
+		"  Start-Process -FilePath $exe -ArgumentList '-dev' | Out-Null",
+		"  Log 'started with -dev'",
+		"} catch { Log ('error: ' + $_) }",
+	})
+	local ok_b = put(boot, {
+		"$ErrorActionPreference = 'Stop'",
+		"try {",
+		"  $cmd = '\"' + " .. q(ps) .. " + '\" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"' + " .. q(worker) .. " + '\"'",
+		"  $class = [WMIClass]'\\\\.\\root\\cimv2:Win32_Process'",
+		"  $startup = ([WMIClass]'\\\\.\\root\\cimv2:Win32_ProcessStartup').CreateInstance()",
+		"  $startup.ShowWindow = 0",
+		"  $r = $class.Create($cmd, " .. q(dir) .. ", $startup)",
+		"  if ([int]$r.ReturnValue -ne 0) { exit 4 }",
+		"  exit 0",
+		"} catch { exit 10 }",
+	})
+	if not ok_w or not ok_b then
 		return false, "could not write the helper"
 	end
-	f:write(table.concat({
-		"$exe = '" .. exe:gsub("'", "''") .. "'",
-		"Start-Sleep -Milliseconds 600",
-		"Start-Process -FilePath $exe -ArgumentList '-shutdown' -WindowStyle Hidden",
-		"$deadline = (Get-Date).AddSeconds(90)",
-		"do { Start-Sleep -Milliseconds 300; $p = Get-Process -Name 'steam' -ErrorAction SilentlyContinue } while ($p -and (Get-Date) -lt $deadline)",
-		"if (-not $p) { Start-Sleep -Seconds 1; Start-Process -FilePath $exe -ArgumentList '-dev' }",
-		"",
-	}, "\r\n"))
-	f:close()
-	local ps = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
-	local cmd = '"' .. ps .. '" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' .. script:gsub("/", "\\") .. '"'
-	if not M.spawn_detached(cmd) then
+	local cmd = '"' .. ps .. '" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' .. boot .. '"'
+	if not M.run_wait(cmd, 8000) then
 		return false, "could not start the helper"
 	end
 	logger:info("restart in developer mode: helper started")

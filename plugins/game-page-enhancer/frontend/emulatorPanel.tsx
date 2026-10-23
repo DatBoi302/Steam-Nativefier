@@ -6,7 +6,7 @@ import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { EmptyEmulator } from './emulatorEmpty';
-import { SnapshotLine } from './emulatorSnapshot';
+import { SnapshotLine, SnapshotUpdateButton } from './emulatorSnapshot';
 import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
@@ -239,6 +239,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<Value label="Offline">{yesNo(v.offline)}</Value>
 				{inst.family === 'gbe' && <Value label="Popups">{yesNo(v.popups)}</Value>}
 				{inst.family === 'gbe' && <Value label="Saves">{v.saves ?? '—'}</Value>}
+					{!!inst.starts && <Value label="Starts">{inst.starts}</Value>}
 				{inst.family === 'gbe' && !!inst.dll?.built && (
 					<Value label="Build">
 						<span title={isOlderBuild(inst) ? `The newest gbe_fork release (${cachedRelease()?.tag}) was published ${dateOf(cachedRelease()?.published ?? 0)}` : 'Date this emulator DLL was built'}>
@@ -290,11 +291,12 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
-				{inst.family === 'gbe' && !!inst.dll && !!cachedRelease()?.downloaded && (
+				{inst.family === 'gbe' && !!inst.dll && !inst.dll.loader && !!cachedRelease()?.downloaded && (
 					<Btn disabled={busy} onClick={() => void updateDll()} title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL (backup kept)`}>
 						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
 					</Btn>
 				)}
+				{setup && !!inst.settings && <SnapshotUpdateButton appid={appid} settings={inst.settings} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
 				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />

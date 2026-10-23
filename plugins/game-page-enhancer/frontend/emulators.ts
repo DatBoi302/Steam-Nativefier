@@ -28,7 +28,11 @@ export type Install = {
 	has_interfaces?: boolean;
 	allow_unknown_stats?: boolean;
 	/** `kind`: whose DLL this is (gbe_fork's, Steam's original, another emulator's). */
-	dll?: { path: string; bits?: number; built?: number; kind?: 'gbe' | 'steam' | 'other'; kind_label?: string };
+	dll?: { path: string; bits?: number; built?: number; kind?: 'gbe' | 'steam' | 'other'; kind_label?: string; loader?: boolean };
+	/** Loader layout: this folder holds gbe's steamclient DLL + a loader exe that starts the real game (`game_exe`). */
+	loader?: { game_exe?: string; target?: string };
+	/** What the shortcut starts (only set for a loader layout). */
+	starts?: string;
 	/** false: the DLL beside it does not read this install; `shadowed` (with the reason) only when ANOTHER install of the same DLL is the live one. */
 	live?: boolean;
 	shadowed?: string;
@@ -179,9 +183,9 @@ export async function replaceDll(dllPath: string, tag: string): Promise<{ ok: bo
 	}
 }
 
-/** True when this gbe_fork install's DLL was built clearly before the newest release (false when either date is unknown). */
+/** True when this gbe_fork install's DLL was built clearly before the newest release (false when either date is unknown, and for a loader's steamclient DLL, which "Update DLL" does not replace). */
 export function isOlderBuild(inst: Install, rel: Release | null = cachedRelease()): boolean {
-	return inst.family === 'gbe' && !!inst.dll?.built && !!rel?.published && inst.dll.built < rel.published - BUILD_GRACE;
+	return inst.family === 'gbe' && !inst.dll?.loader && !!inst.dll?.built && !!rel?.published && inst.dll.built < rel.published - BUILD_GRACE;
 }
 
 export const dateOf = (epoch: number) => new Date(epoch * 1000).toISOString().slice(0, 10);

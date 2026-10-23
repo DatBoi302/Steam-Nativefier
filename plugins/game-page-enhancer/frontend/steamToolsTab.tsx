@@ -6,6 +6,7 @@ import { applyMenuItems } from './menuItems';
 import {
 	getAutoAcceptArgs,
 	getBrowserHistory,
+	getBrowserHistoryClick,
 	getBrowserHistoryKeep,
 	getDevRestartMenu,
 	getDownloadMenu,
@@ -18,6 +19,7 @@ import {
 	getValveInternal,
 	setAutoAcceptArgs,
 	setBrowserHistory,
+	setBrowserHistoryClick,
 	setBrowserHistoryKeep,
 	setDevRestartMenu,
 	setDownloadMenu,
@@ -49,6 +51,7 @@ export function SteamToolsTab() {
 	const [accept, setAccept] = useState(getAutoAcceptArgs());
 	const [history, setHistory] = useState(getBrowserHistory());
 	const [keep, setKeep] = useState(getBrowserHistoryKeep());
+	const [histClick, setHistClick] = useState(getBrowserHistoryClick());
 	const [random, setRandom] = useState(getRandomMenu());
 	const [randomFrom, setRandomFromState] = useState(getRandomFrom());
 	const [dlMenu, setDlMenu] = useState(getDownloadMenu());
@@ -177,7 +180,7 @@ export function SteamToolsTab() {
 			<FreeGamesRows />
 
 			<SectionTitle hint="Steam’s own browser: the store and the community.">Browser</SectionTitle>
-			<SettingRow label="Browser History" description="Click the address at the top of a store page to see the last pages.">
+			<SettingRow label="Browser History" description="Left-click the address at the top of a store page to copy its link, right-click to see the last 20 pages.">
 				<Btn onClick={() => clearBrowserHistory()}>Clear</Btn>
 				<Switch
 					label="Browser history"
@@ -188,7 +191,21 @@ export function SteamToolsTab() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Keep History After Steam Restarts" description="The 40 newest pages. Off: the list starts empty each time.">
+			<SettingRow label="Left Click On The Address" description="What a left click does; the right click does the other one.">
+				<Segmented<'copy' | 'menu'>
+					label="Left click on the address"
+					options={[
+						{ data: 'copy', label: 'Copy link' },
+						{ data: 'menu', label: 'Show history' },
+					]}
+					value={histClick}
+					onChange={(v) => {
+						setBrowserHistoryClick(v);
+						setHistClick(v);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Keep History After Steam Restarts" description="The 20 newest pages. Off: the list starts empty each time.">
 				<Switch
 					label="Keep history after Steam restarts"
 					checked={keep}
