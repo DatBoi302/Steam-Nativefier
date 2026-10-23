@@ -220,6 +220,24 @@ export function resolveStoreUrls(real: number): Promise<Partial<Record<ArtSlot, 
 		} catch {
 			/* offline / blocked: the fixed paths are still tried */
 		}
+		// Steam's own app details name every library picture, the logo included (the store API above lists no logo at all, which is why newer games
+		// showed none): `libraryAssets.strLogoImage` = "<hash>/logo.png". Works for games the user does not own too (RequestAppDetails).
+		try {
+			const store = (globalThis as any).appDetailsStore;
+			if (store?.RequestAppDetails) {
+				await Promise.race([store.RequestAppDetails(real), new Promise((r) => setTimeout(r, 5000))]);
+				const la = store.GetAppDetails?.(real)?.libraryAssets;
+				const files: Partial<Record<ArtSlot, unknown>> = { capsule: la?.strCapsuleImage, wide: la?.strHeaderImage, hero: la?.strHeroImage, logo: la?.strLogoImage };
+				for (const [slot, f] of Object.entries(files)) {
+					if (typeof f !== 'string' || !/^[\w\/.\-]+$/.test(f)) continue;
+					const url = `${STORE_ROOT}steam/apps/${real}/${f}`;
+					urls[slot as ArtSlot] = [...new Set([...(urls[slot as ArtSlot] ?? []), url])];
+					entry.ok = true;
+				}
+			}
+		} catch {
+			/* no app details: what the store API gave stays */
+		}
 		return urls;
 	})();
 	storeUrlCache.set(real, entry);

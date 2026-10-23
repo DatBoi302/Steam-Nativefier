@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { clearBrowserHistory } from './browserHistory';
 import { FreeGamesRows } from './freeGamesPanel';
+import { EngineChips } from './launchChips';
 import { collectionChoices, pauseAllDownloads, resumeAllDownloads } from './libraryTools';
 import { applyMenuItems } from './menuItems';
 import {
@@ -111,6 +112,16 @@ export function SteamToolsTab() {
 					/>
 				</div>
 			</SettingRow>
+			<div style={{ padding: '0 0 8px' }}>
+				<EngineChips
+					value={launch}
+					onChange={(next) => {
+						setLaunch(next);
+						setLaunchGlobal(next);
+					}}
+					label="Add flags of"
+				/>
+			</div>
 			<SettingRow label="Which Games" description="Non-Steam games, Steam games, or both.">
 				<Segmented<LaunchScope>
 					label="Which games get the options"

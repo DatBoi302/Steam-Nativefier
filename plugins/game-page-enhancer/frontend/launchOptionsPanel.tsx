@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { detectEngines, hasChip, readLaunch, setsFor, toggleChip, writeLaunch, type ChipSet } from './launchOptions';
+import { EngineChips } from './launchChips';
 import { isGlobalOff, setGlobalOff } from './launchGlobal';
 import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
@@ -98,6 +99,7 @@ export function LaunchOptions({ appid }: { appid: number }) {
 					<Muted>{getLaunchGlobalScope() === (isShortcutApp(appid) ? 'steam' : 'nonsteam') ? 'Set to apply to the other kind of game only.' : getLaunchGlobal()}</Muted>
 				</div>
 			)}
+			{loaded && sets.length === 1 && sets[0].id === 'generic' && <EngineChips value={opts} onChange={commit} label="Engine not recognised; flags of" />}
 			{sets.map((set) => (
 				<div key={set.id} style={{ marginTop: 8 }}>
 					<Muted style={{ marginBottom: 4 }}>{set.id === 'generic' ? 'Common flags (the game’s engine was not recognised; not every game accepts these)' : `${set.name} flags`}</Muted>
