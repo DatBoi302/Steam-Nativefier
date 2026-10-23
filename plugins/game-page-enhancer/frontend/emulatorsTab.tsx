@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePrefTick } from './prefBus';
-import { openSetupWindow } from './setupWindow';
 import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
 import { EMU_PROFILE_DEFAULT, getEmuAuto,
 	getEmuAutoSetup,
@@ -42,11 +41,6 @@ function Profile() {
 	};
 	return (
 		<>
-			<SettingRow label="Setup Window" description="Safe copies, healing and backups, in one place.">
-				<Btn variant="primary" onClick={openSetupWindow}>
-					Open Setup
-				</Btn>
-			</SettingRow>
 			<SectionTitle hint="What every emulator should be set to. “Keep” leaves a setting exactly as the game has it. Nothing is written until you apply it.">Profile</SectionTitle>
 			<SettingRow label="Player Name" description="The name games show for you. Empty keeps each game’s own.">
 				<div style={{ width: 220 }}>

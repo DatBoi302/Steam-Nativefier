@@ -123,6 +123,18 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor = own;
 	}
 	const appid = getCurrentAppid();
+	const realId = appid ? (isShortcutApp(appid) ? getOverride(appid) : appid) : undefined;
+	if (appid && realId) {
+		const sg = anchor.cloneNode(false) as HTMLElement;
+		sg.setAttribute(ITEM_ATTR, 'sgdb');
+		sg.textContent = 'Browse SteamGridDB…';
+		sg.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(() => openSgdbBrowser({ appid, real: realId, name: getDisplayName(appid) ?? `AppID ${realId}`, native: !isShortcutApp(appid) }), 60);
+		});
+		anchor.after(sg);
+		anchor = sg;
+	}
 	if (appid && doc.querySelector('.BoxSizerValidRegion')) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
@@ -172,7 +184,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	const native = list.find((i) => /adjust logo position/i.test(i.textContent ?? ''));
 	const base = native ?? list[list.length - 1];
 	const appid = getCurrentAppid();
-	if (!base || !appid || !list.some((i) => /clear custom/i.test(i.textContent ?? ''))) return;
+	if (!base || !appid || !list.some((i) => /(clear|set) custom/i.test(i.textContent ?? ''))) return; // a game without custom art offers "Set Custom ..." instead of "Clear Custom ..."
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) : appid;
 	const logoImg = doc.querySelector('.BoxSizerValidRegion img.TitleLogo, .BoxSizerValidRegion .BoxSizer img') as HTMLElement | null;

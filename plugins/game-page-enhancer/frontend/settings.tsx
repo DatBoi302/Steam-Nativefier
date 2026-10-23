@@ -1682,12 +1682,6 @@ const LibraryTab = () => {
 	const [resetNote, setResetNote] = useState('');
 	return (
 		<div>
-			<SectionTitle hint="Where copies go, what heals and backs up by itself, keys.">Setup</SectionTitle>
-			<SettingRow label="Setup Window" description="Where safe copies go, what runs by itself, API keys.">
-				<Btn variant="primary" onClick={openSetupWindow}>
-					Open Setup
-				</Btn>
-			</SettingRow>
 			<SectionTitle hint="What in your non-Steam library needs attention. Click a number for the list, click a game to open it.">Library Health</SectionTitle>
 			<LibraryHealth />
 			<SectionTitle>Library Names</SectionTitle>
@@ -1962,6 +1956,15 @@ export const SettingsContent = () => {
 			<div style={{ padding: '4px 4px 8px' }}>
 				<div style={{ marginBottom: 8, maxWidth: 360 }}>
 					<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search all settings" />
+				</div>
+				<div className="gpe-row" style={{ margin: '0 0 10px', padding: '9px 12px', border: '1px solid rgba(255,255,255,.1)', borderRadius: 6, background: 'rgba(255,255,255,.03)', justifyContent: 'space-between', gap: 12 }}>
+					<div>
+						<div style={{ fontWeight: 600 }}>User Config Panel</div>
+						<div style={smallMuted}>The roomy version of the main choices: how much runs by itself, where safe copies go, your name, API keys. The same switches as below.</div>
+					</div>
+					<Btn variant="primary" onClick={openSetupWindow}>
+						Open
+					</Btn>
 				</div>
 				<div style={{ opacity: query ? 0.45 : 1, transition: 'opacity .2s' }}>
 					<TabStrip<TabId> tabs={TABS} value={tab} onChange={(t) => (setQuery(''), setTab(t))} />

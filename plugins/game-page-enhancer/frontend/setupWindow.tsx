@@ -190,11 +190,11 @@ function Setup() {
 	};
 
 	return (
-		<div className="gpe-emu-page gpe-setup" role="dialog" aria-label="Steam Nativefier setup">
+		<div className="gpe-emu-page gpe-setup" role="dialog" aria-label="User Config Panel">
 			<div className="gpe-setup-top">
-				<span className="gpe-setup-brand">Steam Nativefier setup</span>
+				<span className="gpe-setup-brand">User Config Panel</span>
 				<span style={{ flex: 1 }} />
-				<span className="gpe-setup-hint" style={{ margin: 0 }}>Reopen any time: Settings, Emulators or Library & Backup</span>
+				<span className="gpe-setup-hint" style={{ margin: 0 }}>Reopen any time: the card at the top of Settings, or the sliders button of the emulator widget</span>
 				<button type="button" className="gpe-emu-page-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={closeSetupWindow}>
 					<span />
 					<span />

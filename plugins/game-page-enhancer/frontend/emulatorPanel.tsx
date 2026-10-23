@@ -7,6 +7,7 @@ import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { EmptyEmulator } from './emulatorEmpty';
 import { SnapshotLine, SnapshotUpdateButton } from './emulatorSnapshot';
+import { openSetupWindow } from './setupWindow';
 import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
@@ -313,7 +314,10 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					<Icon name="undo" />
 					{backups.length > 0 && <span className="gpe-emu-ibadge">{backups.length}</span>}
 				</Btn>
-				<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open this install's folder" onClick={() => openFolder(inst.dir)}>
+				<Btn className="gpe-emu-ib" aria-label="User Config Panel" title="User Config Panel: where safe copies go, what runs by itself, your name, API keys" onClick={openSetupWindow}>
+						<Icon name="sliders" />
+					</Btn>
+					<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open this install's folder" onClick={() => openFolder(inst.dir)}>
 					<Icon name="folder" />
 				</Btn>
 			</div>
