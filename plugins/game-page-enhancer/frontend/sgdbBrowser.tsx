@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { hidePeek, showPeek } from './artPeek';
-import { candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
+import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { currentIconSrc } from './libraryList';
 import { openInBrowser } from './openLink';
@@ -209,6 +209,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 	const [status, setStatus] = useState<{ text: string; tone?: 'ok' | 'bad' } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [armed, setArmed] = useState(false);
+	const [armedOwn, setArmedOwn] = useState(false);
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const token = useRef(0);
 	const info = SLOTS.find((s) => s.slot === slot)!;
@@ -318,6 +319,23 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 		const r = await applySgdb(info, appid, sel, hasFile);
 		setBusy(false);
 		setStatus(r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again', tone: 'bad' });
+		await refreshArt();
+	};
+
+	/** Steam's own picture of the slot as the artwork (counts as official, not custom, so it can be refreshed later without a question). */
+	const useOwn = async () => {
+		if (!real) return;
+		if (custom && !armedOwn) {
+			setArmedOwn(true);
+			setTimeout(() => setArmedOwn(false), 3500);
+			return;
+		}
+		setArmedOwn(false);
+		setBusy(true);
+		setStatus({ text: 'Applying Steam’s own…' });
+		const r = await applyOfficial(info, appid, real, hasFile);
+		setBusy(false);
+		setStatus(r === 'applied' ? { text: `Steam’s own is now the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : r === 'missing' ? { text: 'Steam has no picture for this slot', tone: 'bad' } : { text: 'Could not apply Steam’s own picture', tone: 'bad' });
 		await refreshArt();
 	};
 
@@ -509,6 +527,9 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 							Artwork
 						</Btn>
 					</span>
+					<Btn disabled={!real || (!own && slot !== 'icon') || busy} onClick={() => void useOwn()} title={!real ? 'No Steam match' : !own && slot !== 'icon' ? 'Steam has no picture for this slot' : armedOwn ? 'Click again to replace what is applied now' : `Use Steam’s own ${info.label.toLowerCase()} (counts as the official one)`}>
+						{armedOwn ? 'Replace?' : 'Use Steam’s own'}
+					</Btn>
 					<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()} style={{ minWidth: 120 }} title={armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${info.label.toLowerCase()}`}>
 							{armed ? 'Replace?' : busy ? 'Applying…' : 'Apply'}
 						</Btn>
