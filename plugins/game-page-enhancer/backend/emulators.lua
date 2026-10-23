@@ -887,8 +887,15 @@ local function summarize(game_dir, inst, opts)
 				issue("warn", "the DLL is " .. bits .. "-bit but the game is " .. opts.exe_bits .. "-bit")
 			end
 		end
-		if opts and opts.exe and has_steam_stub(opts.exe) then
-			issue("warn", basename(opts.exe) .. " is wrapped in Steam's copy protection (SteamStub): it will not start without Steam itself, so replacing steam_api64.dll alone does not work. The exe has to be unpacked first (a tool such as Steamless does that; keep the original exe).")
+		if opts and opts.exe and opts.exe ~= "" then
+			local packed = has_steam_stub(opts.exe)
+			local rec = manifest:get(norm(opts.exe), nil)
+			if packed then
+				out.stub = { exe = norm(opts.exe), state = "packed" }
+				issue("warn", basename(opts.exe) .. " is wrapped in Steam's copy protection (SteamStub), which the emulator DLL alone cannot get around.")
+			elseif type(rec) == "table" and rec.exe == true and exists(opts.exe .. BAK) then
+				out.stub = { exe = norm(opts.exe), state = "unpacked" }
+			end
 		end
 		if not inst.has_achievements then
 			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Set up (below) adds it.")
@@ -1317,6 +1324,9 @@ end
 
 --- Puts a backed-up file back (a file this module created is removed instead).
 function M.restore(path)
+	if M.unpacked_exe(path) then
+		return M.restore_exe(path)
+	end
 	if not allowed(path) and not dll_name(path) and not created_json(path) then
 		return { ok = false, error = "not an emulator file" }
 	end
@@ -1363,7 +1373,10 @@ function M.backups(dir)
 	end
 	local function consider(d, real)
 		local lower = real:lower()
-		if lower:sub(-#BAK) == BAK and (ALLOWED[lower:sub(1, #lower - #BAK)] or dll_name(lower:sub(1, #lower - #BAK))) then
+		if lower:sub(-#BAK) == BAK and lower:sub(-#BAK - 4, -#BAK - 1) == ".exe" and M.unpacked_exe(d .. "/" .. real:sub(1, #real - #BAK)) then
+			local name = real:sub(1, #real - #BAK)
+			add(d .. "/" .. name, name)
+		elseif lower:sub(-#BAK) == BAK and (ALLOWED[lower:sub(1, #lower - #BAK)] or dll_name(lower:sub(1, #lower - #BAK))) then
 			local name = real:sub(1, #real - #BAK)
 			add(d .. "/" .. name, name)
 		elseif ALLOWED[lower] and not exists(d .. "/" .. real .. BAK) then
@@ -2317,6 +2330,198 @@ function M.save_target(sum, appid)
 		return target(pub .. "/OnlineFix/" .. id .. "/Stats", "Achievements.ini", "default")
 	end
 	return nil
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------
+-- SteamStub: unpack the game's exe with Steamless (an optional download, never bundled)
+-- --------------------------------------------------------------------------------------------------------------------------
+-- Steamless (atom0s) is the tool every "auto cracker" wraps. v3.1.0.5 is the last release (2024); its zip and its CLI are pinned by SHA-256.
+-- Nothing runs from the game folder: the exe is copied into <plugin>/steamless/_work, unpacked there, checked, and only then written over the
+-- game's exe, after the original was copied to <exe>.gpe-bak (Undo puts it back).
+
+local SL_URL = "https://github.com/atom0s/Steamless/releases/download/v3.1.0.5/Steamless.v3.1.0.5.-.by.atom0s.zip"
+local SL_ZIP_SHA = "e3e2d22e098ff3fb359b2876aa2bed9596f0501e6ff588cbffae90a76d2dc4f5"
+local SL_ZIP_SIZE = 610646
+local SL_CLI_SHA = "70cd54354865ede605ec0fbfadf15f5302aa85a777394f28b0de6acfd243e795"
+local SL_DIR = PLUGIN_DIR .. "/steamless"
+
+--- Copies a file in 1 MiB pieces (game exes can be big); true when the copy has the size of the original.
+local function copy_file(src, dst)
+	local a = io.open(src, "rb")
+	if not a then
+		return false, "could not read " .. basename(src)
+	end
+	local b, err = io.open(dst, "wb")
+	if not b then
+		a:close()
+		return false, tostring(err)
+	end
+	local ok = true
+	while true do
+		local chunk = a:read(1048576)
+		if not chunk then
+			break
+		end
+		if not b:write(chunk) then
+			ok = false
+			break
+		end
+	end
+	a:close()
+	b:close()
+	if not ok or file_size(dst) ~= file_size(src) then
+		return false, "the copy is incomplete (disk full?)"
+	end
+	return true
+end
+
+local function sl_cli()
+	return SL_DIR .. "/Steamless.CLI.exe"
+end
+
+--- True once the pinned Steamless is in <plugin>/steamless/.
+function M.steamless_ready()
+	return file_size(sl_cli()) > 100000 and file_size(SL_DIR .. "/Plugins/Steamless.Unpacker.Variant31.x64.dll") > 0
+end
+
+--- Downloads Steamless v3.1.0.5 from its GitHub release (size and SHA-256 checked before it is unpacked).
+function M.steamless_download()
+	local ok_http, http = pcall(require, "http")
+	if not ok_fs or not ok_http or not http or not http.download then
+		return false, "No network or file access."
+	end
+	local work = SL_DIR .. "/_dl"
+	local function fail(msg)
+		pcall(run, 'rmdir /s /q "' .. win(work) .. '" 2>nul')
+		return false, msg
+	end
+	pcall(run, 'rmdir /s /q "' .. win(work) .. '" 2>nul')
+	pcall(fs.create_directories, work)
+	local archive = work .. "/steamless.zip"
+	local dl_ok, res = pcall(http.download, SL_URL, archive)
+	if not dl_ok or not res or res.status ~= 200 then
+		local code = dl_ok and res and res.status
+		return fail("Download failed (" .. (code and ("HTTP " .. tostring(code)) or "no connection") .. ").")
+	end
+	if file_size(archive) ~= SL_ZIP_SIZE then
+		return fail("The downloaded archive is not the expected size.")
+	end
+	if sha256_of(archive, work .. "/sha.txt") ~= SL_ZIP_SHA then
+		return fail("The download does not match the known checksum of Steamless v3.1.0.5, so it was discarded.")
+	end
+	local tar = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\tar.exe"
+	local ex = work .. "/x"
+	pcall(fs.create_directories, ex)
+	if not run('""' .. tar .. '" -xf "' .. win(archive) .. '" -C "' .. win(ex) .. '""') then
+		return fail("Could not unpack the download.")
+	end
+	-- only the command-line unpacker and its plugins are kept (no GUI, no example plugin)
+	pcall(os.remove, ex .. "/Steamless.exe")
+	pcall(os.remove, ex .. "/Steamless.exe.config")
+	pcall(os.remove, ex .. "/ExamplePlugin.zip")
+	pcall(os.remove, ex .. "/Plugins/ExamplePlugin.dll")
+	if file_size(ex .. "/Steamless.CLI.exe") < 100000 then
+		return fail("Steamless.CLI.exe is missing after unpacking: Windows Security may have removed it (it flags unpackers). Allow it there, then try again.")
+	end
+	pcall(run, 'rmdir /s /q "' .. win(SL_DIR .. "/Plugins") .. '" 2>nul')
+	if not run('xcopy "' .. win(ex) .. '\\*" "' .. win(SL_DIR) .. '\\" /e /i /y /q >nul') then
+		return fail("Could not put Steamless in the plugin folder.")
+	end
+	pcall(run, 'rmdir /s /q "' .. win(work) .. '" 2>nul')
+	if not M.steamless_ready() then
+		return false, "Steamless is not usable after unpacking: Windows Security may have removed a file. Allow it there, then try again."
+	end
+	return true
+end
+
+--- The exe at `path` is one this module unpacked (recorded) and its backup is still there.
+function M.unpacked_exe(path)
+	local p = norm(path)
+	if p:find("..", 1, true) or not (p:match("^%a:/") or p:match("^//")) or basename(p):lower():sub(-4) ~= ".exe" then
+		return false
+	end
+	local rec = manifest:get(p, nil)
+	return type(rec) == "table" and rec.exe == true and exists(p .. BAK)
+end
+
+--- Unpacks the SteamStub of a game's exe. Returns { ok, error?, before?, after? }.
+function M.steamless_unpack(exe)
+	local ok_proc, proc = pcall(require, "proc")
+	local p = norm(exe)
+	if not ok_fs or not ok_proc or type(proc.run_wait) ~= "function" then
+		return { ok = false, error = "No file or process access." }
+	end
+	if p:find("..", 1, true) or not (p:match("^%a:/") or p:match("^//")) or basename(p):lower():sub(-4) ~= ".exe" or not exists(p) then
+		return { ok = false, error = "Not an existing exe." }
+	end
+	if not M.steamless_ready() then
+		return { ok = false, error = "Download Steamless first." }
+	end
+	if exists(p .. BAK) then
+		return { ok = false, error = "There is a backup of this exe already (" .. basename(p) .. BAK .. "): put the original back first." }
+	end
+	if not has_steam_stub(p) then
+		return { ok = false, error = "No SteamStub found in this exe." }
+	end
+	if sha256_of(sl_cli(), SL_DIR .. "/sha.txt") ~= SL_CLI_SHA then
+		return { ok = false, error = "Steamless.CLI.exe is not the pinned file (changed or damaged): download it again." }
+	end
+	local before = file_size(p)
+	local bits = pe_bits(p)
+	local job = SL_DIR .. "/_work"
+	pcall(run, 'rmdir /s /q "' .. win(job) .. '" 2>nul')
+	pcall(fs.create_directories, job)
+	local function cleanup()
+		pcall(run, 'rmdir /s /q "' .. win(job) .. '" 2>nul')
+	end
+	local copy = job .. "/game.exe"
+	local good, err = copy_file(p, copy)
+	if not good then
+		cleanup()
+		return { ok = false, error = err }
+	end
+	proc.run_wait('"' .. win(sl_cli()) .. '" "' .. win(copy) .. '"', 120000, win(SL_DIR))
+	local out = copy .. ".unpacked.exe"
+	local head = exists(out) and read_bytes(out) or nil
+	local after = file_size(out)
+	if not head or after < 4096 or head:sub(1, 2) ~= "MZ" or pe_bits(out) ~= bits or has_steam_stub(out) then
+		cleanup()
+		return { ok = false, error = "Steamless could not unpack this exe (a SteamStub version it does not know, or another protection on top)." }
+	end
+	head = nil
+	-- the original first, then the unpacked file over it
+	good, err = copy_file(p, p .. BAK)
+	if not good then
+		pcall(os.remove, p .. BAK)
+		cleanup()
+		return { ok = false, error = "Could not back up the exe: " .. tostring(err) }
+	end
+	manifest:set(p, { at = os.time(), size = before, created = false, exe = true })
+	good, err = copy_file(out, p)
+	if not good then
+		copy_file(p .. BAK, p) -- a half-written exe: the original goes back
+		pcall(os.remove, p .. BAK)
+		manifest:delete(p)
+		cleanup()
+		return { ok = false, error = "Could not write the unpacked exe (is the game running?): " .. tostring(err) }
+	end
+	cleanup()
+	return { ok = true, before = before, after = after }
+end
+
+--- Puts the original exe back (the unpacked one is overwritten) and removes the backup, so the exe can be unpacked again.
+function M.restore_exe(path)
+	local p = norm(path)
+	if not M.unpacked_exe(p) then
+		return { ok = false, error = "No backup of this exe." }
+	end
+	local good, err = copy_file(p .. BAK, p)
+	if not good then
+		return { ok = false, error = "Could not put the original back (is the game running?): " .. tostring(err) }
+	end
+	pcall(os.remove, p .. BAK)
+	manifest:delete(p)
+	return { ok = true }
 end
 
 return M

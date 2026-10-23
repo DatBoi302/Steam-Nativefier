@@ -44,7 +44,7 @@ local function load_ffi()
 	return state
 end
 
-local function create(cmdline, flags, wait_ms)
+local function create(cmdline, flags, wait_ms, cwd)
 	local s = load_ffi()
 	if not s then
 		return false
@@ -60,7 +60,15 @@ local function create(cmdline, flags, wait_ms)
 		local si = ffi.new("GPE_STARTUPINFOW")
 		si.cb = ffi.sizeof("GPE_STARTUPINFOW")
 		local pi = ffi.new("GPE_PROCESS_INFORMATION")
-		if k32.CreateProcessW(nil, wcmd, nil, nil, 0, flags, nil, nil, si, pi) == 0 then
+		local wcwd
+		if cwd and cwd ~= "" then
+			local m = k32.MultiByteToWideChar(65001, 0, cwd, -1, nil, 0)
+			if m > 0 then
+				wcwd = ffi.new("wchar_t[?]", m)
+				k32.MultiByteToWideChar(65001, 0, cwd, -1, wcwd, m)
+			end
+		end
+		if k32.CreateProcessW(nil, wcmd, nil, nil, 0, flags, nil, wcwd, si, pi) == 0 then
 			error("create")
 		end
 		if wait_ms then
@@ -78,8 +86,8 @@ function M.spawn_detached(cmdline)
 end
 
 --- Runs a program without a window and waits for it (at most `wait_ms`). Returns true when it ran.
-function M.run_wait(cmdline, wait_ms)
-	return create(cmdline, 0x08000000, wait_ms or 10000)
+function M.run_wait(cmdline, wait_ms, cwd)
+	return create(cmdline, 0x08000000, wait_ms or 10000, cwd)
 end
 
 --- The names of the monitors (brand and model), in the order of their left edge: { { name, primary } }. A hidden PowerShell asks Windows

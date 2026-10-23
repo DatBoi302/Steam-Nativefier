@@ -1506,6 +1506,34 @@ function emu_replace_dll(dll_path, tag)
 	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "unknown error") or nil })
 end
 
+--- Steamless (the SteamStub unpacker): is the pinned copy in the plugin folder?
+---@ffi
+---@return string json { ok: boolean, ready: boolean }
+function steamless_status()
+	local ok, ready = pcall(emulators.steamless_ready)
+	return json.encode({ ok = ok, ready = ok and ready and true or false })
+end
+
+--- Downloads Steamless v3.1.0.5 (size + SHA-256 checked) into the plugin folder; nothing in a game folder is touched.
+---@ffi
+---@return string json { ok: boolean, error?: string }
+function steamless_download()
+	local ok, good, err = pcall(emulators.steamless_download)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "unknown error") or nil })
+end
+
+--- Unpacks the SteamStub of one game exe (original kept as <exe>.gpe-bak; Undo = emu_restore on the exe).
+---@ffi
+---@param exe string
+---@return string json { ok: boolean, error?: string, before?: number, after?: number }
+function steamless_unpack(exe)
+	local ok, res = pcall(emulators.steamless_unpack, exe)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
 --- What a game folder holds (steam_api DLLs and their kind, store SDKs), with or without an emulator: the Emulator widget's "why no achievements" card.
 ---@ffi
 ---@param dir string

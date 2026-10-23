@@ -36,6 +36,8 @@ export type Install = {
 	/** false: the DLL beside it does not read this install; `shadowed` (with the reason) only when ANOTHER install of the same DLL is the live one. */
 	live?: boolean;
 	shadowed?: string;
+	/** The shortcut's exe: `packed` = wrapped in Steam's copy protection (SteamStub), `unpacked` = this plugin unpacked it (the original is kept as .gpe-bak). */
+	stub?: { exe: string; state: 'packed' | 'unpacked' };
 	issues: EmuIssue[];
 };
 
@@ -279,6 +281,29 @@ export async function restoreFile(path: string): Promise<{ ok: boolean; error?: 
 	return asJson(await backend.emu_restore(path));
 }
 
+/** Steamless (the SteamStub unpacker) is an optional download: is the pinned copy in the plugin folder? */
+export async function steamlessReady(): Promise<boolean> {
+	try {
+		return !!asJson<{ ready?: boolean }>(await backend.steamless_status()).ready;
+	} catch {
+		return false;
+	}
+}
+export async function steamlessDownload(): Promise<{ ok: boolean; error?: string }> {
+	try {
+		return asJson<{ ok: boolean; error?: string }>(await backend.steamless_download());
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+export async function steamlessUnpack(exe: string): Promise<{ ok: boolean; error?: string; before?: number; after?: number }> {
+	try {
+		return asJson<{ ok: boolean; error?: string; before?: number; after?: number }>(await backend.steamless_unpack(exe));
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+
 export async function listBackups(dir: string): Promise<Array<{ path: string; name: string }>> {
 	const r = asJson<{ ok: boolean; backups?: Array<{ path: string; name: string }> }>(await backend.emu_backups(dir));
 	return r.backups ?? [];
@@ -426,4 +451,4 @@ export function rowDifferences(row: Row, profile?: EmuProfile): number {
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, saveStatus, carryUnlocks, getSteamStats, addStats };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, steamlessReady, steamlessDownload, steamlessUnpack, saveStatus, carryUnlocks, getSteamStats, addStats };
