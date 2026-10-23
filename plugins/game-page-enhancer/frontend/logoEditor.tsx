@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getLogoBox, setLogoBox, showLogoBox, type LogoBox, type Rect } from './logoPosition';
-import { Btn } from './ui';
+import { Btn, Icon } from './ui';
 
 /**
  * The per-game logo editor: opens right on the game page's header. A dashed box marks the logo's visible art (the transparent margin that
@@ -89,9 +89,10 @@ async function inkOf(img: HTMLImageElement): Promise<Ink> {
 
 /** The picture's area (Steam's box minus the contain-fit margin) on the page, in percent of the header. */
 function drawnRect(doc: Document, region: HTMLElement, img: HTMLImageElement): Rect {
-	const sizer = img.closest('.BoxSizer') as HTMLElement;
 	const rr = region.getBoundingClientRect();
-	const sr = sizer.getBoundingClientRect();
+	// the <img> element itself (not Steam's box around it): on some games it is smaller than the box and sits in its corner, so measuring the
+	// box put the editor's frame beside the logo and the logo jumped there
+	const sr = img.getBoundingClientRect();
 	const s = Math.min(sr.width / img.naturalWidth, sr.height / img.naturalHeight);
 	const lw = img.naturalWidth * s;
 	const lh = img.naturalHeight * s;
@@ -163,6 +164,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 	rectRef.current = rect;
 	const [dragging, setDragging] = useState(false);
 	const [anim, setAnim] = useState(false);
+	const [alt, setAlt] = useState(false); // Alt held: the editor lets clicks through to the page (its own buttons under the dots)
 
 	// follow the header while the page scrolls / the window resizes
 	useEffect(() => {
@@ -181,8 +183,9 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 
 	// the page shows the result live
 	useEffect(() => {
-		if (rect) showLogoBox(boxFor(box, ink, { w: rect.w, h: rect.h }));
-	}, [box, ink, rect]);
+		// Steam's own placement stays untouched until the box is moved (re-placing it from the measured art made it jump on some games)
+		if (rect && (box !== initial || !!getLogoBox(appid)?.v)) showLogoBox(boxFor(box, ink, { w: rect.w, h: rect.h }));
+	}, [box, ink, rect, initial, appid]);
 
 	const lines = useCallback(
 		(b: Rect) => {
@@ -325,8 +328,18 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 			const b = boxRef.current;
 			setBox({ ...b, l: clamp(b.l + ((dir[0] * step) / r.w) * 100, 0, 100 - b.w), t: clamp(b.t + ((dir[1] * step) / r.h) * 100, 0, 100 - b.h) });
 		};
+		const altOn = (e: KeyboardEvent) => e.key === 'Alt' && setAlt(e.type === 'keydown');
+		const altOff = () => setAlt(false);
 		doc.addEventListener('keydown', on, true);
-		return () => doc.removeEventListener('keydown', on, true);
+		doc.addEventListener('keydown', altOn, true);
+		doc.addEventListener('keyup', altOn, true);
+		doc.defaultView?.addEventListener('blur', altOff);
+		return () => {
+			doc.removeEventListener('keydown', on, true);
+			doc.removeEventListener('keydown', altOn, true);
+			doc.removeEventListener('keyup', altOn, true);
+			doc.defaultView?.removeEventListener('blur', altOff);
+		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
@@ -346,7 +359,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 	];
 
 	return (
-		<div className="gpe-logoed" style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }} role="dialog" aria-label="Logo position">
+		<div className={`gpe-logoed ${alt ? 'through' : ''}`} style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }} role="dialog" aria-label="Logo position">
 			{dragging &&
 				ln.cols.map((c) => <i key={'c' + c} className="gpe-logoed-guide v" style={{ left: px(targetOf(c).x, rect.w) }} />)}
 			{dragging &&
@@ -363,22 +376,24 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 			<div className="gpe-logoed-bar" onPointerDown={(e) => e.stopPropagation()}>
 				<span className="gpe-logoed-status">{dot >= 0 ? `Snapped: ${NAMES[dot]}` : 'Free position'} · {Math.round(box.w)}% wide</span>
 				<Btn
+					className="gpe-emu-ib sm"
+					aria-label="Reset"
 					onClick={() => {
 						setLogoBox(appid, null);
 						closeLogoEditor(true);
 					}}
-					title="Back to Steam's own position"
+					title="Reset: back to Steam's own position"
 				>
-					Reset
+					<Icon name="undo" />
 				</Btn>
-				<Btn onClick={() => closeLogoEditor()} title="Esc">
-					Cancel
+				<Btn className="gpe-emu-ib sm" aria-label="Cancel" onClick={() => closeLogoEditor()} title="Cancel (Esc)">
+					<Icon name="x" />
 				</Btn>
-				<Btn variant="primary" onClick={done} title="Enter">
-					Done
+				<Btn className="gpe-emu-ib sm" variant="primary" aria-label="Done" onClick={done} title="Keep (Enter)">
+					<Icon name="check" />
 				</Btn>
 			</div>
-			<div className="gpe-logoed-hint">Drag the logo · sides stretch, corners scale · click a dot to snap · Ctrl: no snapping · arrows nudge, Shift + arrows go 10× further</div>
+			<div className="gpe-logoed-hint">Drag to move · sides stretch, corners scale · dot = snap · Ctrl no snap · Alt click through · arrows nudge (Shift ×10)</div>
 		</div>
 	);
 }

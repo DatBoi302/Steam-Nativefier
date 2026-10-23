@@ -20,7 +20,7 @@ export const PARTS: Array<{ id: PartId; label: string; hint: string }> = [
 	{ id: 'links', label: 'Link Buttons', hint: 'Your link presets and the per-game link choices.' },
 	{ id: 'prefs', label: 'Settings', hint: 'Every option of this plugin, including your emulator profile and sound choices.' },
 	{ id: 'memory', label: 'Per-Game Memory', hint: 'Folded widgets, per-game overrides, game names you changed and news you have already seen.' },
-	{ id: 'icons', label: 'Saved Icons & Artwork Records', hint: 'The icons remembered for the game list, icon locks and what artwork was applied. Can be large.' },
+	{ id: 'icons', label: 'Icon & Artwork Records', hint: 'Only the records: the list icons the plugin remembers, icon locks, and which pictures it applied. The picture files themselves are in the Artwork Backup (below).' },
 ];
 
 const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-news-seen', 'gpe-feature-game', 'gpe-renames'];

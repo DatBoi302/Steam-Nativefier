@@ -81,6 +81,27 @@ function copyLink(target: Element) {
 	setTimeout(() => tip.remove(), 1500);
 }
 
+/** Steam sizes the menu's popup window before the list is laid out and it comes out a little short (the last entries are cut off): grow it to its content. */
+function fitHistoryPopup() {
+	try {
+		const g = globalThis as any;
+		const first = list()[0];
+		const mark = first ? shortUrl(first.url) : 'No pages yet';
+		for (const p of g.g_PopupManager?.GetPopups?.() ?? []) {
+			const w = p?.window ?? p?.m_popup;
+			const d: Document | undefined = w?.document;
+			if (!d || p?.m_strTitle !== 'Menu' || !Array.from(d.querySelectorAll('.contextMenuItem')).some((i) => (i.textContent ?? '').trim() === mark)) continue;
+			const c = d.querySelector('.contextMenuContents') as HTMLElement | null;
+			if (!c) continue;
+			const maxH = (w.screen?.availHeight ?? 1000) - 40;
+			const h = Math.min(c.scrollHeight + 4, maxH);
+			if (h > w.innerHeight) w.SteamClient?.Window?.ResizeTo?.(Math.max(c.offsetWidth, w.innerWidth), h, true);
+		}
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not resize the history menu: ' + String(e));
+	}
+}
+
 function onClick(ev: MouseEvent) {
 	if (!getBrowserHistory()) return;
 	const hash = (findClassModule((m: any) => !!m?.FocusBar && !!m?.URLBarText) as any)?.URLBarText as string | undefined;
@@ -104,6 +125,7 @@ function onClick(ev: MouseEvent) {
 				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
 				: [h(api.MenuItem, { key: '__none', disabled: true }, 'No pages yet')];
 			api.showContextMenu(h(api.Menu, { label: 'History' }, ...kids), target, { bForcePopup: true, bOverlapHorizontal: true });
+			for (let ms = 100; ms <= 3000; ms += 150) setTimeout(fitHistoryPopup, ms);
 			return;
 		} catch (e) {
 			console.warn('[GamePageEnhancer] history popup menu failed, using the in-window one: ' + String(e));

@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
-import { getAchSoundChoice, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, scopeApplies, type SoundTier } from './prefs';
+import { getAchSoundChoice, getAchSoundVolume, getNativeAchSound, getNotifScope, getTierSound, type SoundTier } from './prefs';
 
 /**
  * Notification sounds. Steam's toast plays its own sound id (`sound`, 0 = silent). When the user picks something
@@ -22,7 +22,7 @@ export function getSoundPlan(): SoundPlan {
 
 /** What plays for a rare / ultra rare unlock: the tier's own choice, or the normal plan when it is left on "same". */
 export function getTierPlan(tier: SoundTier | 'normal'): SoundPlan {
-	if (tier === 'normal' || !scopeApplies('tiersound', true)) return getSoundPlan(); // the rarity sounds can be limited to Steam games (settings: "Rarity Sounds Apply To")
+	if (tier === 'normal') return getSoundPlan();
 	const c = getTierSound(tier);
 	if (c === 'same') return getSoundPlan();
 	if (c === 'native') return { steam: true };
@@ -168,7 +168,7 @@ export function patchSteamNotificationSounds(): () => void {
 				// a Steam game's unlock carries the share of players who have it: the rare / ultra rare sounds apply to it too (when the setting allows)
 				const pct = Number(t?.data?.global_achieved_pct?.());
 				const tier = Number.isFinite(pct) && pct > 0 ? (pct < 2 ? 'ultra' : pct < 10 ? 'rare' : 'normal') : 'normal';
-				const own = tier !== 'normal' && scopeApplies('tiersound', false) ? getTierSound(tier) : 'same';
+				const own = tier !== 'normal' ? getTierSound(tier, 'steam') : 'same';
 				if (own !== 'same') {
 					logSound('rarity sound for a Steam game', `${tier} (${pct.toFixed(1)}%)`);
 					if (own === 'native') return id;

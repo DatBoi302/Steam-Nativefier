@@ -1922,6 +1922,17 @@ function settings_backup_read(folder, name)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end
 
+--- Copies or moves the backups of one folder into another.
+---@ffi
+---@param from_folder string
+---@param to_folder string
+---@param mode string "copy" | "move"
+---@return string json { ok, count?, error? }
+function settings_backup_transfer(from_folder, to_folder, mode)
+	local ok, res = pcall(settingsbackup.transfer, from_folder, to_folder, mode)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
 -- ---- restarting Steam in developer mode --------------------------------------------------------------------------------------------
 
 --- Closes Steam and starts it again with `-dev` (a helper process does the second half after Steam is gone).

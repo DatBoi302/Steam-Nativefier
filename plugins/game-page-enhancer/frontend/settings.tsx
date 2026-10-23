@@ -43,6 +43,7 @@ import {
 	setVersionOnline,
 	getTierSound,
 	setTierSound,
+	type SoundKind,
 	type SoundTier,
 	setSizeFeed,
 	setArtAutoUpdate,
@@ -119,7 +120,7 @@ import { openSetupWindow } from './setupWindow';
 import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
 import { getSetBackupAuto, getSetBackupFolder, setSetBackupAuto, setSetBackupFolder } from './prefs';
 import { SteamToolsTab } from './steamToolsTab';
-import { exportParts, importParts, PARTS, partsIn, type PartId } from './backupParts';
+import { importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { Btn, LinkPreview, Segmented, Select, Slider, Switch, TabStrip, TextInput, UrlTemplateField, InfoDot } from './ui';
 
 /**
@@ -891,16 +892,6 @@ const NewsTab = () => {
 // Tab 4: behavior & backup
 // -------------------------------------------------------------------------
 
-function downloadJson(filename: string, data: unknown) {
-	const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-	const url = URL.createObjectURL(blob);
-	const a = document.createElement('a');
-	a.href = url;
-	a.download = filename;
-	a.click();
-	URL.revokeObjectURL(url);
-}
-
 const OPEN_METHODS: Array<{ data: OpenMethod; label: string }> = [
 	{ data: 'steam', label: 'Open in Steam' },
 	{ data: 'browser', label: 'Open in Browser' },
@@ -1194,11 +1185,17 @@ const GamePageTab = () => {
 	);
 };
 
-function TierSoundRow({ tier, label, description, disabled, soundList }: { tier: SoundTier; label: string; description: string; disabled: boolean; soundList: SoundFile[] }) {
-	const [v, setV] = useState(getTierSound(tier));
+function TierSoundRow({ tier, kind, label, description, disabled, soundList }: { tier: SoundTier; kind: SoundKind; label: string; description: string; disabled: boolean; soundList: SoundFile[] }) {
+	const [v, setV] = useState(getTierSound(tier, kind));
+		useEffect(() => setV(getTierSound(tier, kind)), [tier, kind]);
 	const [, bump] = useState(0);
 	const play = async () => {
-		setTierSound(tier, v);
+		setTierSound(tier, v, kind);
+		if (v === 'same' && kind === 'steam') {
+			await playNativePlan();
+			bump((n) => n + 1);
+			return;
+		}
 		const c = v === 'same' ? getSoundPlan() : v === 'native' ? { steam: true } : v === 'none' ? { steam: false } : { steam: false, path: v };
 		if (c.path) await playFile(c.path);
 		else if (c.steam) await playPlan();
@@ -1211,7 +1208,7 @@ function TierSoundRow({ tier, label, description, disabled, soundList }: { tier:
 					label={label}
 					disabled={disabled}
 					options={[
-						{ data: 'same', label: 'Same as Above' },
+						{ data: 'same', label: kind === 'steam' ? 'Same as the Steam Sound' : 'Same as Above' },
 						{ data: 'native', label: 'Steam (Default)' },
 						{ data: 'none', label: 'None' },
 						...BUILTIN_SOUNDS.map((b) => ({ data: `builtin:${b.id}`, label: `${b.label} (built-in)` })),
@@ -1219,7 +1216,7 @@ function TierSoundRow({ tier, label, description, disabled, soundList }: { tier:
 					]}
 					value={v}
 					onChange={(x) => {
-						setTierSound(tier, x);
+						setTierSound(tier, x, kind);
 						setV(x);
 					}}
 				/>
@@ -1244,6 +1241,7 @@ const AchievementsTab = () => {
 	const [nativeSound, setNativeSound] = useState(getNativeAchSound());
 	const [nativeMsg, setNativeMsg] = useState('');
 	const [soundMsg, setSoundMsg] = useState('');
+	const [soundKind, setSoundKind] = useState<SoundKind>('nonsteam');
 	const scanSoundFolder = async () => {
 		resetSounds();
 		const r = await scanSounds();
@@ -1360,6 +1358,19 @@ const AchievementsTab = () => {
 					}}
 				/>
 			</SettingRow>
+				<SettingRow label="Sounds For" description="The sound settings below are kept separately for games from Steam’s store and for non-Steam games.">
+					<Segmented<SoundKind>
+						label="Sounds for"
+						options={[
+							{ data: 'nonsteam', label: 'Non-Steam Games' },
+							{ data: 'steam', label: 'Steam Games' },
+						]}
+						value={soundKind}
+						onChange={setSoundKind}
+					/>
+				</SettingRow>
+				{soundKind === 'nonsteam' ? (
+					<>
 							<SettingRow label="Notification Sound (Non-Steam Games)" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
 					<div style={{ width: 220 }}>
 						<Select<string>
@@ -1388,6 +1399,9 @@ const AchievementsTab = () => {
 					</Btn>
 					<Btn onClick={() => void openSoundsFolder()}>Open Folder</Btn>
 				</SettingRow>
+					</>
+				) : (
+					<>
 			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'Steam draws the achievement toast of a game from its store itself; this is the sound that plays with it. “Same as Non-Steam” follows the sound above.'}>
 				<div style={{ width: 220 }}>
 					<Select<string>
@@ -1412,11 +1426,10 @@ const AchievementsTab = () => {
 					Play
 				</Btn>
 			</SettingRow>
-			<TierSoundRow tier="rare" label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={!achNotify} soundList={soundList} />
-				<TierSoundRow tier="ultra" label="Ultra Rare Achievements" description="A sound for the very rarest unlocks (under 2%)." disabled={!achNotify} soundList={soundList} />
-				<SettingRow label="Rarity Sounds Apply To" description="Which games use the Rare and Ultra Rare sounds above: Steam’s own games (Steam tells us how rare an unlock is), non-Steam games, or both.">
-					<ScopeSelect feature="tiersound" disabled={!achNotify} />
-				</SettingRow>
+					</>
+				)}
+				<TierSoundRow tier="rare" kind={soundKind} label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
+				<TierSoundRow tier="ultra" kind={soundKind} label="Ultra Rare Achievements" description="A sound for the very rarest unlocks (under 2%)." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
 				<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
 				<Slider
 					value={soundVol}
@@ -1457,9 +1470,11 @@ function BackupPanel() {
 	const [sel, setSel] = useState<Set<PartId>>(new Set(['matches', 'links', 'prefs', 'memory']));
 	const [status, setStatus] = useState('');
 	const [loaded, setLoaded] = useState<{ file: any; has: PartId[]; pick: Set<PartId>; name: string } | null>(null);
+	const [restoring, setRestoring] = useState(false); // the restore dialog
 	const fileRef = useRef<HTMLInputElement | null>(null);
 	const [auto, setAuto] = useState(getSetBackupAuto());
 	const [folder, setFolder] = useState(getSetBackupFolder());
+	const [moveAsk, setMoveAsk] = useState<{ from: string; to: string; n: number } | null>(null);
 	const tick = usePrefTick();
 	useEffect((): void => {
 		setAuto(getSetBackupAuto());
@@ -1475,20 +1490,27 @@ function BackupPanel() {
 		return n;
 	};
 	const saveNow = async () => {
-		if (!sel.size) return setStatus('Tick at least one part.');
+		if (!sel.size) return setStatus('Tick at least one item.');
 		const r = await backupSettingsNow(false, PARTS.map((p) => p.id).filter((id) => sel.has(id)));
 		setStatus(r.text);
 		refreshSaved();
 	};
-	const exportNow = async () => {
-		if (!sel.size) return setStatus('Tick at least one part.');
-		try {
-			const data = await exportParts(PARTS.map((p) => p.id).filter((id) => sel.has(id)));
-			downloadJson(`steam-nativefier-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
-			setStatus(`Backup of ${sel.size} part${sel.size === 1 ? '' : 's'} downloaded.`);
-		} catch (e) {
-			setStatus('Backup failed: ' + String(e));
-		}
+	// a new folder: when the old one holds copies, offer to bring them along
+	const changeFolder = async (next: string) => {
+		const old = folder;
+		const oldList = await listSettingsBackups();
+		setSetBackupFolder(next);
+		setFolder(next);
+		setMoveAsk(oldList.files.length ? { from: old, to: next, n: oldList.files.length } : null);
+		refreshSaved();
+	};
+	const transfer = async (mode: 'copy' | 'move' | 'leave') => {
+		const ask = moveAsk;
+		setMoveAsk(null);
+		if (!ask || mode === 'leave') return;
+		const r = asJson<{ ok: boolean; count?: number; error?: string }>(await backend.settings_backup_transfer(ask.from, ask.to, mode));
+		setStatus(r.ok ? `${mode === 'move' ? 'Moved' : 'Copied'} ${r.count} backup${r.count === 1 ? '' : 's'} to the new folder.` : 'Could not do that: ' + (r.error ?? 'unknown error'));
+		refreshSaved();
 	};
 	const openSaved = async (name: string) => {
 		const file = await readSettingsBackup(name);
@@ -1500,17 +1522,40 @@ function BackupPanel() {
 	const restoreNow = async () => {
 		if (!loaded) return;
 		const ids = loaded.has.filter((id) => loaded.pick.has(id));
-		if (!ids.length) return setStatus('Tick at least one part to restore.');
+		if (!ids.length) return setStatus('Tick at least one item to restore.');
 		try {
 			const err = await importParts(loaded.file, ids);
-			setStatus(err ? `Restored with problems: ${err}` : `Restored ${ids.length} part${ids.length === 1 ? '' : 's'}. Reopen this page to see the new values.`);
+			setStatus(err ? `Restored with problems: ${err}` : `Restored ${ids.length} item${ids.length === 1 ? '' : 's'}. Reopen this page to see the new values.`);
 			setLoaded(null);
+			setRestoring(false);
 		} catch (e) {
 			setStatus('Restore failed: ' + String(e));
 		}
 	};
 	return (
 		<div style={{ padding: '4px 4px 10px' }}>
+			<SettingRow label="Backup Folder" description={`Where the copies are written${saved?.dir && !folder ? ` (now: ${saved.dir})` : ''}. Empty: the default folder inside the plugin folder. Reset goes back to that one.`}>
+				<FolderField
+					value={folder}
+					title="Folder for the settings backups"
+					placeholder="Default folder"
+					openPath={saved?.dir}
+					onCommit={(v) => void changeFolder(v)}
+				/>
+				<Btn disabled={!folder} onClick={() => void changeFolder('')} title="Back to the default folder">
+					Reset
+				</Btn>
+			</SettingRow>
+			{moveAsk && (
+				<div className="gpe-bulkbar" style={{ margin: '4px 0 8px', flexWrap: 'wrap' }}>
+					<span className="gpe-bulk-count">The old folder holds {moveAsk.n} backup{moveAsk.n === 1 ? '' : 's'}.</span>
+					<span style={{ flex: 1 }} />
+					<Btn onClick={() => void transfer('copy')}>Copy Them</Btn>
+					<Btn onClick={() => void transfer('move')}>Move Them</Btn>
+					<Btn onClick={() => void transfer('leave')}>Leave Them</Btn>
+				</div>
+			)}
+			<div style={{ margin: '10px 0 4px', fontWeight: 600, fontSize: 13 }}>What To Back Up</div>
 			<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8, margin: '6px 0 10px' }}>
 				{PARTS.map((p) => (
 					<label key={p.id} className="gpe-art-replace" title={p.hint} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1519,63 +1564,21 @@ function BackupPanel() {
 					</label>
 				))}
 			</div>
+			<div style={{ ...smallMuted, marginBottom: 8 }}>
+				Backed up here: your settings and the records the plugin keeps. The pictures themselves (custom artwork) have their own backup further down. Your Steam Web API key is never written into a copy.
+			</div>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn variant="primary" onClick={() => void saveNow()}>
-					Back Up Selected Now
+				<Btn variant="primary" onClick={() => void saveNow()} title="Writes a copy of the ticked items into the backup folder">
+					Back Up Now
 				</Btn>
-				<Btn onClick={() => void exportNow()}>Download a Copy</Btn>
-				<Btn onClick={() => fileRef.current?.click()}>Restore From File…</Btn>
-				<input
-					ref={fileRef}
-					type="file"
-					accept="application/json"
-					style={{ display: 'none' }}
-					onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-						const f = e.target.files?.[0];
-						e.target.value = '';
-						if (!f) return;
-						f.text()
-							.then((t) => {
-								const file = JSON.parse(t);
-								const has = partsIn(file);
-								if (!has.length) return setStatus('That file is not a Steam Nativefier backup.');
-								setLoaded({ file, has, pick: new Set(has), name: f.name });
-								setStatus('');
-							})
-							.catch((er: unknown) => setStatus('Could not read that file: ' + String(er)));
-					}}
-				/>
+				<Btn onClick={() => (setRestoring((r) => !r), setLoaded(null), setStatus(''))} aria-expanded={restoring}>
+					Restore…
+				</Btn>
 				<span style={smallMuted}>{status}</span>
 			</div>
-			{loaded && (
-				<div className="gpe-bulkbar" style={{ marginTop: 10, flexWrap: 'wrap' }}>
-					<span className="gpe-bulk-count">{loaded.name} holds:</span>
-					{PARTS.filter((p) => loaded.has.includes(p.id)).map((p) => (
-						<label key={p.id} className="gpe-art-replace" title={p.hint} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-							<Switch label={p.label} checked={loaded.pick.has(p.id)} onChange={() => setLoaded((l) => (l ? { ...l, pick: toggle(l.pick, p.id) } : l))} />
-							<span>{p.label}</span>
-						</label>
-					))}
-					<span style={{ flex: 1 }} />
-					<Btn onClick={() => setLoaded(null)}>Cancel</Btn>
-					<Btn variant="primary" tone="green" onClick={() => void restoreNow()}>
-						Restore Ticked
-					</Btn>
-				</div>
-			)}
-			{!!saved?.files.length && !loaded && (
-				<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
-					<span style={smallMuted}>Saved copies (newest first), click one to restore from it:</span>
-					{saved.files.slice(0, 6).map((f) => (
-						<Btn key={f.name} onClick={() => void openSaved(f.name)}>
-							{f.name.replace('steam-nativefier-settings-', '').replace('.json', '')}
-						</Btn>
-					))}
-				</div>
-			)}
 			<SettingRow
 				label="Back Up Automatically"
-				description="Once a day, shortly after Steam starts, when something changed. The newest 20 copies are kept. API keys are never written into these copies. That is all it takes; the location below is optional."
+				description="Once a day, shortly after Steam starts, when something changed. The newest 20 copies are kept in the folder above."
 			>
 				<Switch
 					label="Back up settings automatically"
@@ -1586,22 +1589,64 @@ function BackupPanel() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow
-				label="Backup Location"
-				description={`Empty: the default folder${saved?.dir && !folder ? ` (${saved.dir})` : ' in the plugin folder'}. Type or browse for your own folder and the copies go there instead (only there).`}
-			>
-				<FolderField
-					value={folder}
-					title="Folder for the settings backups"
-					placeholder="Default folder"
-					openPath={saved?.dir}
-					onCommit={(v) => {
-						setSetBackupFolder(v);
-						setFolder(v);
-						void listSettingsBackups().then(setSaved);
-					}}
-				/>
-			</SettingRow>
+			{restoring && (
+				<div className="gpe-art-replace" role="dialog" aria-label="Restore settings" style={{ margin: '10px 0', padding: '12px 14px', display: 'block' }}>
+					<div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+						<span style={{ fontWeight: 600 }}>Restore From A Copy</span>
+						<span style={{ flex: 1 }} />
+						<Btn onClick={() => (setRestoring(false), setLoaded(null))}>Close</Btn>
+					</div>
+					{!loaded ? (
+						<>
+							<div style={{ ...smallMuted, marginBottom: 6 }}>Pick a copy from the backup folder (newest first), or choose a file from anywhere.</div>
+							<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+								{(saved?.files ?? []).slice(0, 10).map((f) => (
+									<Btn key={f.name} onClick={() => void openSaved(f.name)}>
+										{f.name.replace('steam-nativefier-settings-', '').replace('.json', '')}
+									</Btn>
+								))}
+								{!saved?.files.length && <span style={smallMuted}>No copies in the folder yet.</span>}
+								<Btn onClick={() => fileRef.current?.click()}>From A File…</Btn>
+							</div>
+							<input
+								ref={fileRef}
+								type="file"
+								accept="application/json"
+								style={{ display: 'none' }}
+								onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+									const f = e.target.files?.[0];
+									e.target.value = '';
+									if (!f) return;
+									f.text()
+										.then((t) => {
+											const file = JSON.parse(t);
+											const has = partsIn(file);
+											if (!has.length) return setStatus('That file is not a Steam Nativefier backup.');
+											setLoaded({ file, has, pick: new Set(has), name: f.name });
+											setStatus('');
+										})
+										.catch((er: unknown) => setStatus('Could not read that file: ' + String(er)));
+								}}
+							/>
+						</>
+					) : (
+						<div className="gpe-bulkbar" style={{ flexWrap: 'wrap' }}>
+							<span className="gpe-bulk-count">{loaded.name} holds:</span>
+							{PARTS.filter((p) => loaded.has.includes(p.id)).map((p) => (
+								<label key={p.id} className="gpe-art-replace" title={p.hint} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+									<Switch label={p.label} checked={loaded.pick.has(p.id)} onChange={() => setLoaded((l) => (l ? { ...l, pick: toggle(l.pick, p.id) } : l))} />
+									<span>{p.label}</span>
+								</label>
+							))}
+							<span style={{ flex: 1 }} />
+							<Btn onClick={() => setLoaded(null)}>Back</Btn>
+							<Btn variant="primary" tone="green" onClick={() => void restoreNow()}>
+								Restore Ticked
+							</Btn>
+						</div>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }
@@ -1731,7 +1776,7 @@ const LibraryTab = () => {
 				/>
 			</SettingRow>
 
-			<SectionTitle hint="One file, as many parts as you tick. Restoring a file only offers the parts it holds.">Backup</SectionTitle>
+			<SectionTitle hint="Your settings and the plugin’s records, saved as one file per backup into the folder below. Restore reads them back.">Backup</SectionTitle>
 			<BackupPanel />
 			<SectionTitle hint="The pictures themselves. The settings backup above only holds records about them.">Artwork Backup</SectionTitle>
 			<ArtBackupPanel />

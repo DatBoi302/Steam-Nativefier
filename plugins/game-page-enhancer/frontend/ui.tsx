@@ -555,6 +555,7 @@ const ICON_PATHS = {
 	external: 'M12 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5M12 12l8-8M15 4h5v5',
 	search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-6-6',
 	x: 'M6 6l12 12M18 6 6 18',
+	check: 'M5 12.5l4.5 4.5L19 7.5',
 	chevron: 'M9 6l6 6-6 6',
 	refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };

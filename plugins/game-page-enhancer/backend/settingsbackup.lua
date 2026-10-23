@@ -107,4 +107,40 @@ function M.read(folder, name)
 	return { ok = true, content = body }
 end
 
+--- Copies (or moves) every backup of one folder into another, then keeps only the newest ones there.
+function M.transfer(from_folder, to_folder, mode)
+	local a, b = dir_of(from_folder), dir_of(to_folder)
+	if not ok_fs or not a or not b or a == b then
+		return { ok = false, error = "no valid folders" }
+	end
+	pcall(fs.create_directories, b)
+	if not exists(b) then
+		return { ok = false, error = "could not create the folder" }
+	end
+	local n = 0
+	for _, e in ipairs(list_names(a)) do
+		local src = io.open(a .. "/" .. e.name, "rb")
+		if src then
+			local body = src:read("*a")
+			src:close()
+			local dst = io.open(b .. "/" .. e.name, "wb")
+			if dst then
+				local ok = dst:write(body)
+				dst:close()
+				if ok then
+					n = n + 1
+					if mode == "move" then
+						os.remove(a .. "/" .. e.name)
+					end
+				end
+			end
+		end
+	end
+	local names = list_names(b)
+	for i = KEEP + 1, #names do
+		os.remove(b .. "/" .. names[i].name)
+	end
+	return { ok = true, count = n }
+end
+
 return M

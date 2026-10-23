@@ -232,6 +232,13 @@ function watchMenus(doc: Document) {
 
 let installedDoc: Document | undefined;
 
+/** Only the newest game of "Recent Games" is drawn landscape (the wide capsule); every other capsule of that row is a vertical one, so look at the shape. */
+function capsuleIsWide(capsule: Element | null | undefined): boolean {
+	const box = (capsule?.matches?.('.LibraryItemBox') ? capsule : capsule?.querySelector?.('.LibraryItemBox')) ?? capsule;
+	const r = box?.getBoundingClientRect();
+	return !!r && r.width > r.height * 1.1;
+}
+
 function install(doc: Document) {
 	installedDoc = doc;
 	const note = (e: MouseEvent, fromGear = false) => {
@@ -240,7 +247,7 @@ function install(doc: Document) {
 		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
-			const grid = row || (capsule && !fromGear) ? (capsule?.closest?.('.RecentGame') ? 'wide' : 'capsule') : undefined;
+			const grid = row || (capsule && !fromGear) ? (capsuleIsWide(capsule) ? 'wide' : 'capsule') : undefined;
 			target = { appid: id, at: Date.now(), fromGear, x: e.clientX, y: e.clientY, grid };
 			if (saveMenuOn(id)) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}

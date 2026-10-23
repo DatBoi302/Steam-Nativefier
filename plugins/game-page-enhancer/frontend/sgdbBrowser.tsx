@@ -209,7 +209,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 	const [status, setStatus] = useState<{ text: string; tone?: 'ok' | 'bad' } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [armed, setArmed] = useState(false);
-	const [armedOwn, setArmedOwn] = useState(false);
+	const [ownSel, setOwnSel] = useState(false); // Steam's own picture is the selection (applied with Apply, like any other)
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const token = useRef(0);
 	const info = SLOTS.find((s) => s.slot === slot)!;
@@ -306,7 +306,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 	};
 
 	const apply = async () => {
-		if (!sel) return;
+		if (!sel && !ownSel) return;
 		if (custom && !armed) {
 			setArmed(true);
 			clearTimeout(armTimer.current);
@@ -316,31 +316,15 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 		setArmed(false);
 		setBusy(true);
 		setStatus({ text: 'Downloading and applying…' });
-		const r = await applySgdb(info, appid, sel, hasFile);
+		const r = ownSel ? await applyOfficial(info, appid, real!, hasFile) : await applySgdb(info, appid, sel!, hasFile);
 		setBusy(false);
-		setStatus(r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again', tone: 'bad' });
-		await refreshArt();
-	};
-
-	/** Steam's own picture of the slot as the artwork (counts as official, not custom, so it can be refreshed later without a question). */
-	const useOwn = async () => {
-		if (!real) return;
-		if (custom && !armedOwn) {
-			setArmedOwn(true);
-			setTimeout(() => setArmedOwn(false), 3500);
-			return;
-		}
-		setArmedOwn(false);
-		setBusy(true);
-		setStatus({ text: 'Applying Steam’s own…' });
-		const r = await applyOfficial(info, appid, real, hasFile);
-		setBusy(false);
-		setStatus(r === 'applied' ? { text: `Steam’s own is now the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : r === 'missing' ? { text: 'Steam has no picture for this slot', tone: 'bad' } : { text: 'Could not apply Steam’s own picture', tone: 'bad' });
+		if (r === 'applied') setOwnSel(false);
+		setStatus(r === 'missing' ? { text: 'Steam has no picture for this slot', tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again', tone: 'bad' });
 		await refreshArt();
 	};
 
 	// the preview window: what the mouse is on, else what is selected, else what the slot shows now
-	const big = point ? { url: point.thumb, fallback: null, caption: 'Under the mouse', item: point } : sel ? { url: sel.url, fallback: sel.thumb, caption: 'Selected', item: sel } : flipUrl ? { url: flipUrl, fallback: null, caption: current ? 'Applied now' : 'Steam’s own', item: null } : null;
+	const big = point ? { url: point.thumb, fallback: null, caption: 'Under the mouse', item: point } : ownSel && own ? { url: own, fallback: null, caption: 'Selected: Steam’s own', item: null } : sel ? { url: sel.url, fallback: sel.thumb, caption: 'Selected', item: sel } : flipUrl ? { url: flipUrl, fallback: null, caption: current ? 'Applied now' : 'Steam’s own', item: null } : null;
 
 	// the comparison card: hovering the big picture, "Applied now" or "Steam's own" in the left window shows all three large over the grid window
 	const peekAnchor = useRef<HTMLElement | null>(null);
@@ -359,7 +343,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 			stack: ratio >= 2 ? 'column' : 'row',
 			area: () => el.closest('.gpe-sgdb-stage')?.querySelector('.gpe-sgdb')?.getBoundingClientRect(),
 			cards: [
-				{ label: sel ? 'Selected' : 'Selected (none yet)', url: sel ? sel.url : null, empty: 'Click a picture to select it' },
+				{ label: ownSel ? 'Selected: Steam’s own' : sel ? 'Selected' : 'Selected (none yet)', url: ownSel ? own : sel ? sel.url : null, empty: 'Click a picture to select it' },
 				{ label: 'Applied now', url: current, kind: 'current', empty: slot === 'icon' ? 'From the exe' : 'Nothing set' },
 				{ label: 'Steam’s own', url: own, kind: 'official', empty: real ? 'Steam has none' : 'No Steam match' },
 			],
@@ -491,7 +475,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 						<>
 							<div className="gpe-sgdb-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${CELL[slot]}px, 1fr))` }}>
 								{items.map((it) => (
-									<Thumb key={it.id} item={it} slot={slot} selected={sel?.id === it.id} flipped={hold === it.id} flipUrl={flipUrl} onSelect={(i) => (setSel(i), setStatus(null), setArmed(false))} onHold={setHold} onPoint={setPoint} />
+									<Thumb key={it.id} item={it} slot={slot} selected={sel?.id === it.id} flipped={hold === it.id} flipUrl={flipUrl} onSelect={(i) => (setSel(i), setOwnSel(false), setStatus(null), setArmed(false))} onHold={setHold} onPoint={setPoint} />
 								))}
 							</div>
 							{loading && <div className="gpe-sgdb-note">Loading…</div>}
@@ -513,7 +497,7 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 								<div className="gpe-sgdb-selvotes">▲ {sel.upvotes} · ▼ {sel.downvotes}</div>
 							</>
 						) : (
-							<div className="gpe-sgdb-selvotes">Select a picture</div>
+							<div className="gpe-sgdb-selvotes">{ownSel ? 'Steam’s own picture (official art)' : 'Select a picture'}</div>
 						)}
 					</div>
 					<span style={{ flex: 1 }} />
@@ -527,10 +511,10 @@ function Browser({ appid, real, name, slot: slot0 }: SgdbOpen) {
 							Artwork
 						</Btn>
 					</span>
-					<Btn disabled={!real || (!own && slot !== 'icon') || busy} onClick={() => void useOwn()} title={!real ? 'No Steam match' : !own && slot !== 'icon' ? 'Steam has no picture for this slot' : armedOwn ? 'Click again to replace what is applied now' : `Use Steam’s own ${info.label.toLowerCase()} (counts as the official one)`}>
-						{armedOwn ? 'Replace?' : 'Use Steam’s own'}
+					<Btn disabled={!real || (!own && slot !== 'icon') || busy} onClick={() => (setOwnSel(true), setSel(null), setStatus(null), setArmed(false))} title={!real ? 'No Steam match' : !own && slot !== 'icon' ? 'Steam has no picture for this slot' : `Select Steam’s own ${info.label.toLowerCase()}; Apply saves it (counts as the official one)`}>
+						{ownSel ? 'Steam’s own ✓' : 'Select Steam’s own'}
 					</Btn>
-					<Btn variant="primary" tone="accent" disabled={!sel || busy} onClick={() => void apply()} style={{ minWidth: 120 }} title={armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${info.label.toLowerCase()}`}>
+					<Btn variant="primary" tone="accent" disabled={(!sel && !ownSel) || busy} onClick={() => void apply()} style={{ minWidth: 120 }} title={armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${info.label.toLowerCase()}`}>
 							{armed ? 'Replace?' : busy ? 'Applying…' : 'Apply'}
 						</Btn>
 				</div>

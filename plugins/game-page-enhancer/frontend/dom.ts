@@ -585,11 +585,12 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-logoed-h.side.horiz::after { left: 50%; top: 3px; width: 26px; height: 4px; transform: translateX(-50%); }
 .gpe-logoed-h.side.vert::after { top: 50%; left: 3px; height: 26px; width: 4px; transform: translateY(-50%); }
 .gpe-logoed-box:hover .gpe-logoed-h.side::after, .gpe-logoed-box.drag .gpe-logoed-h.side::after { opacity: .9; }
-.gpe-logoed-hint { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); padding: 3px 10px; border-radius: 6px; background: rgba(12,16,22,.7); font-size: 11px; opacity: .85; pointer-events: none; white-space: nowrap; }
+.gpe-logoed.through .gpe-logoed-box, .gpe-logoed.through .gpe-logoed-dot, .gpe-logoed.through .gpe-logoed-h { pointer-events: none; }
+.gpe-logoed-hint { position: absolute; left: 50%; top: calc(22% + 48px); transform: translateX(-50%); padding: 3px 10px; border-radius: 6px; background: rgba(12,16,22,.7); font-size: 11px; opacity: .85; pointer-events: none; white-space: nowrap; }
 .gpe-logoed-dot { position: absolute; width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.95); background: rgba(255,255,255,.55); box-shadow: 0 0 0 2px rgba(0,0,0,.45); transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; transition: transform .12s, background-color .12s, box-shadow .12s; }
 .gpe-logoed-dot:hover { transform: translate(-50%, -50%) scale(1.35); background: #fff; }
 .gpe-logoed-dot.on { background: var(--gpe-accent, #4c9be8); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gpe-accent, #4c9be8) 35%, transparent); }
-.gpe-logoed-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
+.gpe-logoed-bar { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
 .gpe-logoed-status { font-size: 12px; opacity: .85; margin-right: 6px; }
 .gpe-sgdb { display: flex; flex-direction: column; }
 .gpe-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 26px; align-items: start; }

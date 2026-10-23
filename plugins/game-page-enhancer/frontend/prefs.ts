@@ -147,8 +147,11 @@ export type SoundTier = 'rare' | 'ultra';
  * The sound of a rare / ultra rare unlock: 'same' (the sound above, default), 'native' (Steam's), 'none', or a built-in / custom_sounds file
  * like `getAchSoundChoice`.
  */
-export const getTierSound = (tier: SoundTier): string => read('gpe-ach-sound-' + tier) ?? 'same';
-export const setTierSound = (tier: SoundTier, v: string) => write('gpe-ach-sound-' + tier, v);
+export type SoundKind = 'steam' | 'nonsteam';
+/** Per kind of game: non-Steam games keep the original keys; Steam games have their own (until set they follow the old shared value). */
+export const getTierSound = (tier: SoundTier, kind: SoundKind = 'nonsteam'): string =>
+	kind === 'steam' ? read(`gpe-ach-sound-${tier}-steam`) ?? read('gpe-ach-sound-' + tier) ?? 'same' : read('gpe-ach-sound-' + tier) ?? 'same';
+export const setTierSound = (tier: SoundTier, v: string, kind: SoundKind = 'nonsteam') => write(kind === 'steam' ? `gpe-ach-sound-${tier}-steam` : 'gpe-ach-sound-' + tier, v);
 
 export type NotifScope = 'steam' | 'same' | 'none';
 /** What Steam's OTHER notification toasts (friends, downloads...) sound like: Steam's own, the sound chosen above, or silent. */
