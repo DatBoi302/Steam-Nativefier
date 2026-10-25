@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
 import { canAnimate, getSgdbKey, sgdbGameUrl, sgdbPageUrl, type SgdbItem } from './sgdb';
 import { Btn, TextInput } from './ui';
-import { Chip, Ico, Seg } from './studioParts';
+import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
 import { pretty, sizeCell, useStudio, type SizeKey } from './studioState';
 import { SLOTS, type ArtSlot } from './artwork';
 
@@ -58,17 +58,17 @@ function Tile({ item }: { item: SgdbItem }) {
 			style={{ ['--ar' as any]: s.ar }}
 			role="button"
 			tabIndex={0}
-			data-zoom={isVideo(item.url) ? item.thumb : item.url}
-			data-zoom-fb={item.thumb}
+
 			aria-label={`${pretty(item.style)} ${item.width} by ${item.height}`}
 			onPointerDown={(e) => {
 				if (e.button !== 0) return;
 				pressed.current = true;
 				held.current = false;
-				timer.current = setTimeout(() => {
-					held.current = true;
-					s.setHold(item.id);
-				}, 260);
+				// Held-press compare (flip the tile to what the slot shows now): retired, the magnetic card and the 3-way compare card replace it. Kept for later.
+				// timer.current = setTimeout(() => {
+				// 	held.current = true;
+				// 	s.setHold(item.id);
+				// }, 260);
 			}}
 			onPointerUp={(e) => end(true, e)}
 			onPointerEnter={() => {
@@ -96,7 +96,8 @@ function Tile({ item }: { item: SgdbItem }) {
 			>
 				{at >= 0 ? at + 1 : ''}
 			</button>
-			<span className="gpe-sgdb-info">{flipped ? (s.flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}${item.author?.name ? ` · ${item.author.name}` : ''}`}</span>
+			{!flipped && <ZoomBtn src={isVideo(item.url) ? item.thumb : item.url} fb={item.thumb} info={[`${pretty(item.style)} · ${item.width}×${item.height}`, item.author?.name ? `by ${item.author.name}` : '', `▲ ${item.upvotes} · ▼ ${item.downvotes}`].filter(Boolean)} />}
+<span className="gpe-sgdb-info">{flipped ? (s.flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}${item.author?.name ? ` · ${item.author.name}` : ''}`}</span>
 		</div>
 	);
 }

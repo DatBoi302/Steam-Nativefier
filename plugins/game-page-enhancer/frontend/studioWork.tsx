@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SLOTS } from './artwork';
-import { famName, type CoverRec } from './stylizer';
+import { famName, valueName, type CoverRec } from './stylizer';
 import { FAN_COVERS } from './presetArt';
 import { Btn } from './ui';
-import { Ico, Seg } from './studioParts';
+import { Ico, Seg, ZoomBtn } from './studioParts';
 import { useStudio } from './studioState';
 
 /** The middle of the studio in Stylize mode: header, tools, the generated covers (they "develop" as they arrive), and the download card when the add-on is not there yet. */
@@ -34,13 +34,14 @@ function Cover({ rec, i, badge, onPick }: { rec: CoverRec; i: number; badge?: st
 	if (rec.state !== 'ready' || !rec.url) return <div className="gst-cv sk" />;
 	const img = () => ref.current?.querySelector('img') ?? null;
 	return (
-		<div ref={ref} data-zoom={rec.url} className={`gst-cv ${sel ? 'sel' : ''} ${s.cms ? 'ms' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, img())}>
+		<div ref={ref} className={`gst-cv ${sel ? 'sel' : ''} ${s.cms ? 'ms' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, img())}>
 			<img src={rec.url} alt="" draggable={false} />
 			<span className="gst-scan" />
 			<button type="button" className={`gst-ckc ${at >= 0 ? 'on' : ''}`} aria-label={at >= 0 ? 'Remove from the selection' : 'Select several'} onClick={(e) => (e.stopPropagation(), onPick(rec, { ctrlKey: true }, img()))}>
 				{at >= 0 ? at + 1 : ''}
 			</button>
 			{badge && <span className="gst-bt" style={{ backgroundImage: `url("${badge}")` }} />}
+			<ZoomBtn src={rec.url} info={[famName(rec.style?.family ?? 'Cover'), `seed ${rec.seed}`, rec.style?.profile ? `wear: ${valueName('profile', rec.style.profile)}` : ''].filter(Boolean)} />
 			<span className="gst-tg">{famName(rec.style?.family ?? '')}</span>
 		</div>
 	);

@@ -4,7 +4,7 @@ import { PreviewCol } from './studioPreview';
 import { SettingsLayer } from './studioSettings';
 import { StudioContext, useStudioState, type SgdbOpen } from './studioState';
 import { WorkLayer } from './studioWork';
-import { attachZoom } from './studioZoom';
+import { closeMagnet, magnetOpen } from './studioMagnet';
 
 /**
  * The art studio window: two panes that trade places. In BROWSE the narrow pane is the preview of the picture (or the stack of the selected ones) and the big
@@ -46,15 +46,16 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 		};
 	}, [root]);
 
-	// hold the right mouse button on a picture: a large copy follows the pointer
-	useEffect(() => (root.current ? attachZoom(root.current) : undefined), [root]);
+	// the magnetic card belongs to the window: it goes with it, and when the window changes pane
+	useEffect(() => () => closeMagnet(true), []);
+	useEffect(() => closeMagnet(true), [mode]);
 
 	// Esc: close a popover, else leave Stylize, else close
 	useEffect(() => {
 		const doc = root.current?.ownerDocument;
 		if (!doc) return undefined;
 		const on = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list')) return;
+			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list') || magnetOpen()) return; // the card closes itself on Esc
 			e.stopPropagation();
 			if (api.filtersOpen || api.searchOpen) {
 				api.setFiltersOpen(false);

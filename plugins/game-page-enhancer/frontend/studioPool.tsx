@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { BaseRef } from './stylizer';
-import { Ico } from './studioParts';
+import { Ico, ZoomBtn } from './studioParts';
 import { useStudio } from './studioState';
 
 /**
@@ -116,8 +116,7 @@ export function PictureLists() {
 				key={b.id}
 				type="button"
 				data-pid={b.id}
-				data-zoom={b.url ?? b.thumb ?? undefined}
-				data-zoom-fb={b.thumb ?? undefined}
+
 				className={`gst-pt ${zone === 'pool' ? 'in' : ''} ${dragging ? 'dragging' : ''} ${mark && mark.zone === zone && mark.before === b.id ? 'ins-b' : ''} ${mark && mark.zone === zone && mark.before === null && k === last ? 'ins-a' : ''}`}
 				aria-label={`${b.label}: ${zone === 'pool' ? 'in the generation pool' : 'a base picture'}`}
 				onPointerDown={(e) => down(b, zone, e)}
@@ -129,6 +128,7 @@ export function PictureLists() {
 				{b.thumb ? <img src={b.thumb} alt="" draggable={false} /> : <span className="gst-pt-none" />}
 				<span className="lb">{b.label}</span>
 				{zone === 'pool' && s.pool.length > 1 && <span className="no">{k + 1}</span>}
+				{(b.url ?? b.thumb) && <ZoomBtn className="sm" src={(b.url ?? b.thumb)!} fb={b.thumb} info={[b.label]} />}
 				{b.kind === 'sgdb' && (
 					<span
 						className="rm"

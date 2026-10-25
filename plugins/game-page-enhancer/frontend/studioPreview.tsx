@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Btn } from './ui';
 import { famName, valueName } from './stylizer';
-import { Ico, Stack, type StackItem } from './studioParts';
+import { Ico, Stack, ZoomBtn, type StackItem } from './studioParts';
 import { PictureLists } from './studioPool';
 import { pretty, RATIO, useStudio } from './studioState';
 
@@ -131,9 +131,9 @@ export function PreviewCol() {
 			</div>
 			<div className="gst-pbody">
 				<div
-					className={`gst-big ${checker ? 'checker' : ''} ${multi ? 'multi' : ''} ${empty ? 'empty' : ''} ${busy ? 'busy' : ''} ${s.applied && style ? 'done' : ''} ${style && cover?.url && !multi ? 'canhold' : ''}`}
+					className={`gst-big ${checker ? 'checker' : ''} ${multi ? 'multi' : ''} ${empty ? 'empty' : ''} ${busy ? 'busy' : ''} ${s.applied && style ? 'done' : ''}`}
 					style={{ aspectRatio: RATIO[s.slot] }}
-					onPointerDown={() => style && !multi && setCompare(true)}
+					// onPointerDown={() => style && !multi && setCompare(true)}, // hold to compare with the original: retired (the magnetic card replaces it)
 					onPointerUp={() => setCompare(false)}
 					onPointerEnter={(e) => canCompare && s.hoverCompare(e.currentTarget)}
 					onPointerLeave={() => {
@@ -158,7 +158,8 @@ export function PreviewCol() {
 					<div className="gst-stamp">
 						<Ico n="check" />
 					</div>
-					<div className="gst-hold">Hold to compare with the original</div>
+					{/* <div className="gst-hold">Hold to compare with the original</div> */}
+					{!multi && (style ? cover?.url : s.big?.url) && <ZoomBtn src={(style ? cover?.url : s.big?.item?.url ?? s.big?.url)!} fb={style ? undefined : s.big?.url} info={style ? (cover?.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined) : s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
 				</div>
 				<div className="gst-blab">
 					<span key={multi && hotCard ? hotCard.id : label} className="gst-blab-t">
@@ -203,7 +204,7 @@ export function PreviewCol() {
 							<Frame label="Applied now" url={s.current} slotRatio={RATIO[s.slot]} checker={checker} empty={s.slot === 'icon' ? 'From the exe' : 'Nothing set'} onHover={s.hoverCompare} />
 							<Frame label="Steam’s own" url={s.own} slotRatio={RATIO[s.slot]} checker={checker} empty={s.real ? 'Steam has none' : 'No Steam match'} onHover={s.hoverCompare} />
 						</div>
-						<div className="gpe-sgdb-hint">Click a picture to select it. Hold the mouse on one to flip it to what is applied now. Point at the big picture, “Applied now” or “Steam’s own” to compare them large.</div>
+						<div className="gpe-sgdb-hint">Click a picture to select it. Point at the big picture, “Applied now” or “Steam’s own” to compare them large. The corner icon on a picture opens it big.</div>
 					</div>
 					<div className="gst-low s">
 						<div className="gst-acts">

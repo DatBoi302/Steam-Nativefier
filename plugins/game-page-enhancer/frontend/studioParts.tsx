@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ArtSlot } from './artwork';
+import { closeMagnet, magnetSrc, openMagnet, pinMagnet, releaseMagnet } from './studioMagnet';
 
 /** Small shared pieces of the art studio window (icons, chips, the fanned stack of selected pictures, the "fly to the stack" effect). */
 
@@ -20,6 +21,7 @@ const P: Record<string, string> = {
 	filter: 'M4 6h16M7 12h10M10 18h4',
 	link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 	grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+	expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
 };
 
 export function Ico({ n, fill }: { n: keyof typeof P | 'verified' | 'dice' | 'select'; fill?: boolean }) {
@@ -183,8 +185,9 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 			))}
 			{shown.map((it, k) => (
 				<div key={it.id} className={`gst-slot ${hot === it.id ? 'hot' : ''} ${entered.has(it.id) ? '' : 'enter'}`} data-sid={it.id} style={slotStyle(k)}>
-					<div className="gst-card" style={cardStyle(k)} data-zoom={it.src}>
+					<div className="gst-card" style={cardStyle(k)}>
 						<img src={it.src} style={it.css} alt="" draggable={false} />
+						{hot === it.id && <ZoomBtn className="tl" src={it.src} info={it.label ? [it.label] : undefined} />}
 						{onRemove && (
 							<button type="button" className="gst-cx" aria-label="Remove from the selection" onClick={(e) => (e.stopPropagation(), onRemove(it.id))}>
 								<Ico n="x" />
@@ -231,4 +234,64 @@ export function flyTo(from: Element | null, to: Element | null, src: string, css
 	anim.onfinish = done;
 	anim.oncancel = done;
 	setTimeout(done, 900);
+}
+
+/**
+ * The small icon that opens the magnetic card (studioMagnet.ts) for the picture it sits on: a quick click keeps the card open, holding the button keeps
+ * it open only while it is down. It is a span, not a button: it lives inside tiles that are buttons themselves.
+ */
+export function ZoomBtn({ src, fb, info, className }: { src: string; fb?: string | null; info?: string[]; className?: string }) {
+	const t0 = useRef(0);
+	const opened = useRef(false);
+	const open = (el: HTMLElement) => {
+		const root = el.closest<HTMLElement>('.gpe-st');
+		const host = el.parentElement;
+		if (!root || !host) return false;
+		if (magnetSrc() === src) {
+			closeMagnet();
+			return false;
+		}
+		openMagnet({ src, fb: fb ?? undefined, info, from: host.getBoundingClientRect(), root });
+		return true;
+	};
+	return (
+		<span
+			className={`gst-zb ${className ?? ''}`}
+			role="button"
+			tabIndex={0}
+			aria-label="Large preview"
+			onPointerDown={(e) => {
+				e.stopPropagation();
+				if (e.button !== 0) return;
+				e.preventDefault();
+				t0.current = Date.now();
+				opened.current = open(e.currentTarget);
+				if (opened.current) e.currentTarget.setPointerCapture(e.pointerId);
+			}}
+			onPointerUp={(e) => {
+				e.stopPropagation();
+				if (!opened.current) return;
+				opened.current = false;
+				try {
+					e.currentTarget.releasePointerCapture(e.pointerId);
+				} catch {
+					/* already released */
+				}
+				releaseMagnet(Date.now() - t0.current);
+			}}
+			onPointerCancel={() => {
+				if (opened.current) closeMagnet();
+				opened.current = false;
+			}}
+			onClick={(e) => e.stopPropagation()}
+			onKeyDown={(e) => {
+				if (e.key !== 'Enter' && e.key !== ' ') return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (open(e.currentTarget)) pinMagnet();
+			}}
+		>
+			<Ico n="expand" />
+		</span>
+	);
 }
