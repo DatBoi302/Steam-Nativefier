@@ -91,6 +91,11 @@ function M.spawn_detached(cmdline)
 	return create(cmdline, 0x08000000 + 0x00000008 + 0x00000200 + 0x01000000) or create(cmdline, 0x08000000 + 0x00000008 + 0x00000200)
 end
 
+--- Starts a program without a window and returns at once (a child of Steam: it ends with Steam; for work that is done in a minute or two).
+function M.spawn_hidden(cmdline, cwd)
+	return (create(cmdline, 0x08000000, nil, cwd))
+end
+
 --- Runs a program without a window and waits for it (at most `wait_ms`). Returns true when it ran.
 function M.run_wait(cmdline, wait_ms, cwd)
 	return create(cmdline, 0x08000000, wait_ms or 10000, cwd)

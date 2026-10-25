@@ -7,7 +7,7 @@ import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { isShortcutApp } from './matchStore';
 import { getTidyButtons, inScope } from './prefs';
-import { openSgdbBrowser } from './sgdbBrowser';
+import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { getDisplayName, getOverride } from './matchStore';
 
 /**
@@ -134,6 +134,15 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		});
 		anchor.after(sg);
 		anchor = sg;
+		const sty = anchor.cloneNode(false) as HTMLElement;
+		sty.setAttribute(ITEM_ATTR, 'stylize');
+		sty.textContent = 'Stylize capsule…';
+		sty.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(() => openStylizer({ appid, real: realId, name: getDisplayName(appid) ?? `AppID ${realId}`, native: !isShortcutApp(appid) }), 60);
+		});
+		anchor.after(sty);
+		anchor = sty;
 	}
 	if (appid && doc.querySelector('.BoxSizerValidRegion')) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
@@ -235,4 +244,12 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 		setTimeout(() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut, slot }), 60);
 	});
 	anchor.after(item);
+	const sty = anchor.cloneNode(false) as HTMLElement;
+	sty.setAttribute(ITEM_ATTR, 'grid-stylize');
+	sty.textContent = 'Stylize capsule…';
+	sty.addEventListener('click', () => {
+		closeMenu();
+		setTimeout(() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut }), 60);
+	});
+	item.after(sty);
 }

@@ -1,0 +1,87 @@
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
+import { BrowseLayer } from './studioBrowse';
+import { PreviewCol } from './studioPreview';
+import { SettingsLayer } from './studioSettings';
+import { StudioContext, useStudioState, type SgdbOpen } from './studioState';
+import { WorkLayer } from './studioWork';
+
+/**
+ * The art studio window: two panes that trade places. In BROWSE the narrow pane is the preview of the picture (or the stack of the selected ones) and the big
+ * pane is SteamGridDB; in STYLIZE the preview pane grows into the workspace (the big picture stays where it is, the covers appear beside it) and the
+ * browser shrinks into the narrow settings column. See Docs/mockups/art-studio.html for the approved design.
+ */
+
+const GAP = 12;
+const NARROW = 354;
+
+export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void }) {
+	const api = useStudioState(open, onClose);
+	const { root, mode, slot, pw } = api;
+	const [w, setW] = useState(0);
+	const [anim, setAnim] = useState(false);
+	useLayoutEffect(() => {
+		const el = root.current;
+		if (!el) return undefined;
+		setW(el.clientWidth);
+		const ro = new ResizeObserver(() => {
+			setAnim(false);
+			setW(el.clientWidth);
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [root]);
+	// the move is animated, a resize of the window is not
+	useEffect(() => {
+		const r = requestAnimationFrame(() => setAnim(true));
+		return () => cancelAnimationFrame(r);
+	}, [w > 0]);
+
+	// Esc: close a popover, else leave Stylize, else close
+	useEffect(() => {
+		const doc = root.current?.ownerDocument;
+		if (!doc) return undefined;
+		const on = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list')) return;
+			e.stopPropagation();
+			if (api.filtersOpen || api.searchOpen) {
+				api.setFiltersOpen(false);
+				api.setSearchOpen(false);
+			} else if (mode === 'style') api.goBrowse();
+			else api.close();
+		};
+		doc.addEventListener('keydown', on, true);
+		return () => doc.removeEventListener('keydown', on, true);
+	}, [api.filtersOpen, api.searchOpen, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+	const style = mode === 'style';
+	const browseW = Math.max(300, w - GAP - pw);
+	const styleLeft = Math.max(pw + 300, w - GAP - NARROW);
+	const vars = {
+		['--pw' as any]: `${pw}px`,
+		['--lw' as any]: `${style ? styleLeft : pw}px`,
+		['--rw' as any]: `${style ? NARROW : browseW}px`,
+		['--bw' as any]: `${browseW}px`,
+		['--ow' as any]: `${Math.max(200, styleLeft - pw)}px`,
+	} as CSSProperties;
+	return (
+		<StudioContext.Provider value={api}>
+			<div ref={root} className={`gpe-st ${anim ? '' : 'noanim'} ${api.stylizer && !api.installed ? 'noeng' : ''}`} data-mode={mode} data-slot={slot} style={vars}>
+				<aside className="gpe-emu-page gst-pane" aria-label="Preview">
+					<PreviewCol />
+					<div className="gst-layer gst-lo">
+						<WorkLayer />
+					</div>
+				</aside>
+				<div className="gpe-emu-page gst-pane" role="dialog" aria-label="SteamGridDB and Stylizer">
+					<div className="gst-layer gst-lb">
+						<BrowseLayer />
+					</div>
+					<div className="gst-layer gst-ls">
+						<SettingsLayer />
+					</div>
+				</div>
+				<div className={`gst-toast ${api.toast ? 'on' : ''}`}>{api.toast}</div>
+			</div>
+		</StudioContext.Provider>
+	);
+}

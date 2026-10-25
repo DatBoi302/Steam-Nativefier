@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDisplayName } from './matchStore';
-import { openSgdbBrowser } from './sgdbBrowser';
+import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
+import { Ico } from './studioParts';
+import { getLook } from './stylizer';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
@@ -201,17 +203,17 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	};
 
 	const customCount = SLOTS.filter(isCustom).length;
-	if (native && (art === null || customCount === 0)) return null;
+	if (native && art === null) return null; // unknown: nothing is shown rather than a guess about the user's own art
 	const emptyCount = SLOTS.length - customCount; // slots Apply all may fill: empty ones and the official art we applied
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	return (
 		<div className="gpe-art">
 			{!native && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
-			{native && <Muted style={{ margin: '0 0 8px' }}>This game has custom artwork in these slots. Restore puts Steam’s own picture back.</Muted>}
+			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
 			{SLOTS.map((info) => {
 				const custom = isCustom(info);
-				if (native && !custom) return null;
+				const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
 				const url = info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? info.urls(real).slice(-1)[0]);
 				const st = status[info.slot];
 				const confirming = armed === info.slot;
@@ -221,7 +223,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
-								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Official · update ready' : 'Official') : native ? 'Official' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
+								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Official · update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
 							</div>
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}
@@ -257,13 +259,25 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								</div>
 							)}
 						</div>
-						<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? 'Steam has no picture for this to apply' : undefined} onClick={() => void one(info)}>
-							{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
-						</Btn>
+						<div className="gpe-art-ico">
+							<Btn className="sm ico" title={`Browse SteamGridDB for the ${info.label.toLowerCase()}`} onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native, slot: info.slot })}>
+								<Ico n="folder" />
+							</Btn>
+							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit the look of this cover' : 'Make a VHS tape box cover from this picture') : 'Capsule only for now'} onClick={() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
+								<Ico n="wand" />
+							</Btn>
+						</div>
+						{native && !custom ? (
+							<span style={{ width: 74, flex: 'none' }} />
+						) : (
+							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? 'Steam has no picture for this to apply' : undefined} onClick={() => void one(info)}>
+								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
+							</Btn>
+						)}
 					</div>
 				);
 			})}
-			<div className="gpe-art-footer">
+			<div className="gpe-art-footer" style={native && customCount === 0 ? { display: "none" } : undefined}>
 				{!native && (
 					<label className="gpe-art-replace" title="Also overwrite slots that already have custom artwork">
 						<Switch label="Also replace existing custom art" checked={replaceAll} onChange={setReplaceAll} />

@@ -410,4 +410,7 @@ function M.sgdb_file(url)
 	return path
 end
 
+--- Downloads `url` (Steam's own image servers only) to `path`; returns the picture type, or nil + a reason (vhs.lua uses it for the pictures a cover is made from).
+M.download_file = download
+
 return M

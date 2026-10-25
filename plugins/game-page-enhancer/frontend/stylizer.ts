@@ -1,0 +1,611 @@
+import { asJson } from './bridge';
+import { candidateUrls, clearArtwork, getApplied, getIconUrls, SLOTS, unmarkApplied, type ArtState } from './artwork';
+import { DEFAULT_FILTERS, loadPictures, type SgdbItem } from './sgdb';
+import { resolveSteamId3 } from './steamUser';
+import { fetchCoverMeta, studioSlug, type CoverMeta } from './stylizerMeta';
+
+/**
+ * The Stylizer add-on, seen from the window: install state, the settings the add-on offers (read from the program itself, so new options show up
+ * without new code here), turning a picture into worn VHS tape box covers (batches of three, polled), and putting one on a game.
+ * The program lives in the plugin folder (backend/vhs.lua). Nothing here touches a game's artwork unless `applyCover` / `resetCover` are called.
+ */
+
+const sc = () => (globalThis as any).SteamClient;
+const rpc = async <T>(p: Promise<unknown>): Promise<T> => asJson<T>(p as unknown as string);
+
+// ---- install ------------------------------------------------------------------------------------------------------------------
+
+export type Status = { installed: boolean; version?: string; bytes?: number; can_download: boolean; release?: { version: string; size: number } };
+export type InstallState = { phase: 'idle' | 'download' | 'verify' | 'unpack' | 'install' | 'done' | 'error'; msg?: string; error?: string; bytes?: number; total?: number };
+
+let optsCache: Promise<Opts | null> | null = null;
+
+export async function getStatus(): Promise<Status> {
+	try {
+		return await rpc<Status>(backend.vhs_status());
+	} catch {
+		return { installed: false, can_download: false };
+	}
+}
+export async function installStart(source: 'url' | 'zip', path = ''): Promise<{ ok: boolean; error?: string }> {
+	optsCache = null;
+	try {
+		return await rpc<{ ok: boolean; error?: string }>(backend.vhs_install_start(source, path));
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+export async function installState(): Promise<InstallState> {
+	try {
+		return await rpc<InstallState>(backend.vhs_install_state());
+	} catch {
+		return { phase: 'idle' };
+	}
+}
+export async function removeStylizer(): Promise<boolean> {
+	optsCache = null;
+	try {
+		return (await rpc<{ ok: boolean }>(backend.vhs_remove())).ok;
+	} catch {
+		return false;
+	}
+}
+export async function draftsBytes(): Promise<number> {
+	try {
+		return (await rpc<{ bytes: number }>(backend.vhs_drafts())).bytes ?? 0;
+	} catch {
+		return 0;
+	}
+}
+export async function cleanDrafts(prefix = 'c_'): Promise<void> {
+	try {
+		await backend.vhs_clean(prefix);
+	} catch {
+		/* a leftover draft is harmless */
+	}
+}
+
+// ---- what the add-on offers ---------------------------------------------------------------------------------------------------
+
+export type Ctl = { group: string; field: string; kind: 'bool' | 'choice' | 'multi' | 'range' | 'color' | 'count'; values: string[] | number[]; families: string[] | null; label: string };
+export type Preset = { pool?: Record<string, any>; style?: 'auto' | Record<string, any> };
+export type Opts = { version: string; families: string[]; profiles: string[]; labels: string[]; metaFields: string[]; wearRange: [number, number]; controls: Ctl[]; presets: Record<string, Preset>; taglines: Record<string, string>; raw: Record<string, any> };
+
+export function loadOptions(): Promise<Opts | null> {
+	optsCache ??= (async () => {
+		try {
+			const r = await rpc<{ ok: boolean; options?: any; presets?: Record<string, Preset>; taglines?: Record<string, string> }>(backend.vhs_options());
+			if (!r.ok || !r.options) return null;
+			const o = r.options;
+			const schema: any[] = Array.isArray(o.schema) ? o.schema : [];
+			const list = (v: unknown): string[] | number[] => (typeof v === 'string' ? (Array.isArray(o[v]) ? o[v] : []) : Array.isArray(v) ? v : []);
+			const controls: Ctl[] = schema
+				.filter((s) => s.field !== 'family' && s.field !== 'meta_use')
+				.map((s) => {
+					let kind = s.kind as Ctl['kind'];
+					const values = list(s.values);
+					if (kind === 'range' && s.field !== 'wear') kind = 'count';
+					const fam = typeof s.families === 'string' && s.families !== '*' ? s.families.split(/\s+/).filter(Boolean) : null;
+					return { group: String(s.group), field: String(s.field), kind, values: kind === 'count' ? Array.from({ length: Number(values[1]) - Number(values[0]) + 1 }, (_, i) => Number(values[0]) + i) : values, families: fam, label: String(s.label) };
+				});
+			const metaField = schema.find((s) => s.field === 'meta_use');
+			const wear = schema.find((s) => s.field === 'wear')?.values ?? [0.3, 2.5];
+			const presets = { ...(r.presets ?? {}) };
+			delete (presets as any)._readme;
+			return {
+				version: String(o.version ?? ''),
+				families: o.families ?? [],
+				profiles: o.profiles ?? [],
+				labels: o.labels ?? [],
+				metaFields: list(metaField?.values) as string[],
+				wearRange: [Number(wear[0]), Number(wear[1])],
+				controls,
+				presets,
+				taglines: r.taglines ?? {},
+				raw: o,
+			};
+		} catch (e) {
+			console.warn('[GamePageEnhancer] could not read the Stylizer options: ' + String(e));
+			return null;
+		}
+	})();
+	return optsCache;
+}
+
+// ---- friendly names (a value without an entry here is shown Title-cased, so a new option still reads fine) ---------------------------
+
+const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const FAM_NAMES: Record<string, string> = { grid80: '80s grid', colorspine: 'Color spine', paperprint: 'Paper print', tsrposter: 'TSR poster', brandblock: 'Brand block', obi: 'Obi strip' };
+export const famName = (f: string) => FAM_NAMES[f] ?? cap(f);
+const VALUE_NAMES: Record<string, Record<string, string>> = {
+	spine_style: { black: 'Dark', art: 'Matches artwork', glass: 'Frosted' },
+	layout: { frame: 'Framed', full: 'Full bleed' },
+	band: { tape: 'Normal', bleed: 'Full height' },
+	motif: { numeral: 'Numeral', fan: 'Fan', ring: 'Ring' },
+	emblem_src: { auto: 'Auto', icon: 'Game icon', subject: 'Art crop', monogram: 'Monogram' },
+	spine: { classic: 'Classic', mono: 'Mono', tint: 'Tint', bone: 'Bone', stripe: 'Stripe' },
+	logo_mode: { auto: 'Auto', orig: 'Original', mono: 'One colour', accent: 'Accent', duo: 'Duo' },
+	lockup: { plain: 'Plain', tagline: 'Real tagline', studio: 'Studio', plate: 'Plate' },
+	grade: { natural: 'Natural', film: 'Film', dusk: 'Dusk', matte: 'Matte', vivid: 'Vivid' },
+	art_source: { hero: 'Hero art', capsule: 'Capsule' },
+	ground: { cream: 'Cream', black: 'Black', charcoal: 'Charcoal', paper: 'Paper' },
+	stripes: { rainbow: 'Rainbow', muted: 'Muted', sunset: 'Sunset', cool: 'Cool' },
+	profile: { mint: 'Mint', rental: 'Rental', sunned: 'Sun-faded', basement: 'Basement' },
+	labels: { rental: 'Rental', burst: '4-player burst', new: 'NEW', rating: 'Rating', emblem: 'Studio emblem', score: 'Score', tape: 'Tape' },
+};
+export const valueName = (field: string, v: unknown) => VALUE_NAMES[field]?.[String(v)] ?? cap(String(v).replace(/_/g, ' '));
+export const META_NAMES: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', developer: 'Developer', publisher: 'Publisher', year: 'Year', tags: 'Tags', rating: 'Age rating', score: 'Review score', badge: 'Player count', tagline: 'Tagline', runtime: 'Runtime' };
+export const GROUP_ORDER = ['Layout', 'Spine', 'Title', 'Artwork', 'Colour', 'Wear', 'Print'];
+export const ACCENTS = ['#e0a020', '#d8402c', '#2a9d8f', '#3a7bd5', '#b04ad0', '#e8e0cc'];
+
+// ---- the look being made ------------------------------------------------------------------------------------------------------
+
+export type Pieces = { logo: 'Steam' | 'SteamGridDB' | 'My logo' | 'Typeset'; hero: 'Steam' | 'SteamGridDB' | 'Capsule'; icon: 'Steam' | 'SteamGridDB' | 'Monogram'; studio: 'My file' | 'Typeset' };
+export type Cfg = {
+	fams: string[];
+	pins: Record<string, string | number | boolean>;
+	profiles: string[];
+	labels: string[];
+	wear: [number, number];
+	metaOn: boolean;
+	meta: string[];
+	pieces: Pieces;
+	title: string;
+	tagline: string;
+};
+
+export const defaultCfg = (o: Opts): Cfg => ({
+	fams: [...o.families],
+	pins: {},
+	profiles: [...o.profiles],
+	labels: [...o.labels],
+	wear: [...o.wearRange],
+	metaOn: true,
+	meta: [...o.metaFields],
+	pieces: { logo: 'Steam', hero: 'Steam', icon: 'Steam', studio: 'My file' },
+	title: '',
+	tagline: '',
+});
+
+export const steered = (c: Cfg, o: Opts): number =>
+	Object.keys(c.pins).length + (c.fams.length < o.families.length ? 1 : 0) + (c.profiles.length < o.profiles.length ? 1 : 0) + (c.labels.length < o.labels.length ? 1 : 0) + (c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1] ? 1 : 0);
+
+/** A built-in or saved preset (`pool` + `style`) applied to a fresh configuration. */
+export function cfgFromPreset(o: Opts, p: Preset, keep?: Cfg): Cfg {
+	const c = defaultCfg(o);
+	if (keep) Object.assign(c, { metaOn: keep.metaOn, meta: keep.meta, pieces: keep.pieces, title: keep.title, tagline: keep.tagline });
+	const pool = p.pool ?? {};
+	if (pool.families) c.fams = pool.families;
+	if (pool.profiles) c.profiles = pool.profiles;
+	if (pool.labels) c.labels = pool.labels;
+	if (pool.wear) c.wear = [pool.wear[0], pool.wear[1]];
+	if (pool.labels_max != null) c.pins.labels_max = pool.labels_max;
+	if (p.style && typeof p.style === 'object') for (const [k, v] of Object.entries(p.style)) c.pins[k] = v as any;
+	return c;
+}
+
+/** What a preset of your own keeps: only what differs from "everything random". */
+export function presetFromCfg(c: Cfg, o: Opts): Preset {
+	const pool: Record<string, any> = {};
+	if (c.fams.length < o.families.length) pool.families = c.fams;
+	if (c.profiles.length < o.profiles.length) pool.profiles = c.profiles;
+	if (c.labels.length < o.labels.length) pool.labels = c.labels;
+	if (c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1]) pool.wear = c.wear;
+	const style: Record<string, any> = {};
+	for (const [k, v] of Object.entries(c.pins)) {
+		if (k === 'labels_max') pool.labels_max = v;
+		else style[k] = v;
+	}
+	return { pool, style: Object.keys(style).length ? style : 'auto' };
+}
+
+const hexToRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+function poolAndStyle(c: Cfg, o: Opts): { pool: Record<string, any>; style: 'auto' | Record<string, any> } {
+	const p = presetFromCfg(c, o);
+	const style = p.style;
+	if (style && typeof style === 'object' && typeof style.accent === 'string') style.accent = hexToRgb(style.accent);
+	return { pool: p.pool ?? {}, style: style ?? 'auto' };
+}
+
+// ---- user presets and the looks of games ---------------------------------------------------------------------------------------
+
+const KEY_PRESETS = 'gpe-stylizer-presets-v1';
+export type UserPreset = Preset & { name: string };
+export function getUserPresets(): UserPreset[] {
+	try {
+		const raw = JSON.parse(localStorage.getItem(KEY_PRESETS) ?? '[]');
+		return Array.isArray(raw) ? raw : [];
+	} catch {
+		return [];
+	}
+}
+export function saveUserPreset(p: UserPreset) {
+	const all = getUserPresets().filter((x) => x.name !== p.name);
+	all.push(p);
+	try {
+		localStorage.setItem(KEY_PRESETS, JSON.stringify(all));
+	} catch {
+		/* not kept */
+	}
+}
+export function deleteUserPreset(name: string) {
+	try {
+		localStorage.setItem(KEY_PRESETS, JSON.stringify(getUserPresets().filter((x) => x.name !== name)));
+	} catch {
+		/* ignore */
+	}
+}
+
+const KEY_LOOKS = 'gpe-stylized-v1';
+export type BaseRef = { id: string; label: string; kind: 'own' | 'cur' | 'sgdb'; thumb: string | null; url?: string; item?: SgdbItem };
+export type Look = { seed: number; i: number; n: number; cfg: Cfg; base: { id: string; label: string; kind: BaseRef['kind']; url?: string; thumb?: string | null }; at: number };
+const looksAll = (): Record<string, Record<string, Look>> => {
+	try {
+		const raw = JSON.parse(localStorage.getItem(KEY_LOOKS) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+};
+export const getLook = (appid: number, slot = 'capsule'): Look | undefined => looksAll()[String(appid)]?.[slot];
+function putLook(appid: number, slot: string, look: Look | null) {
+	const all = looksAll();
+	if (look) (all[String(appid)] ??= {})[slot] = look;
+	else if (all[String(appid)]) {
+		delete all[String(appid)][slot];
+		if (!Object.keys(all[String(appid)]).length) delete all[String(appid)];
+	}
+	try {
+		localStorage.setItem(KEY_LOOKS, JSON.stringify(all));
+	} catch {
+		/* not kept */
+	}
+}
+export const looksCount = () => Object.keys(looksAll()).length;
+export function forgetAllLooks() {
+	try {
+		localStorage.removeItem(KEY_LOOKS);
+	} catch {
+		/* ignore */
+	}
+}
+
+// ---- pictures and pieces ------------------------------------------------------------------------------------------------------
+
+export type GameCtx = { appid: number; real: number; name: string; native: boolean };
+const hash = (s: string) => {
+	let h = 5381;
+	for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+	return (h >>> 0).toString(36);
+};
+
+async function toWork(url: string, name: string): Promise<string | null> {
+	try {
+		const r = await rpc<{ ok: boolean; name?: string }>(backend.vhs_asset(url, name));
+		return r.ok && r.name ? r.name : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The file of a base picture inside the work folder (downloaded or copied once, then reused). */
+const baseFiles = new Map<string, Promise<string | null>>();
+export function baseFile(g: GameCtx, b: BaseRef): Promise<string | null> {
+	const key = `${g.appid}|${b.id}|${b.url ?? ''}`;
+	let p = baseFiles.get(key);
+	if (!p) {
+		p = (async () => {
+			if (b.kind === 'cur') {
+				const id3 = await resolveSteamId3();
+				if (!id3) return null;
+				const r = await rpc<{ ok: boolean; name?: string }>(backend.vhs_grid_copy(id3, g.appid, 'capsule', `base_${g.appid}_cur.img`));
+				return r.ok && r.name ? r.name : null;
+			}
+			let url = b.url ?? '';
+			if (b.kind === 'own' && g.real) {
+				for (const u of await candidateUrls(SLOTS.find((s) => s.slot === 'capsule')!, g.real)) {
+					const got = await toWork(u, `base_${g.real}_own_${hash(u)}.img`);
+					if (got) return got;
+				}
+				return null;
+			}
+			if (!url) return null;
+			return toWork(url, `base_${hash(url)}.img`);
+		})();
+		baseFiles.set(key, p);
+		p.then((v) => v || baseFiles.delete(key));
+	}
+	return p;
+}
+
+export type AssetSet = { names: { logo?: string; hero?: string; icon?: string; studio_logo?: string }; found: { logo: boolean; hero: boolean; icon: boolean; studio: boolean } };
+const assetCache = new Map<string, Promise<AssetSet>>();
+
+async function topSgdb(slot: 'logo' | 'hero' | 'icon', real: number): Promise<string | null> {
+	const r = await loadPictures(slot, { by: 'steam', id: real }, { ...DEFAULT_FILTERS, animatedArt: false, humor: false }, 0);
+	if (!r.ok) return null;
+	const rank = (i: SgdbItem) => (slot === 'logo' ? ['official', 'white', 'black', 'custom'] : ['official', 'custom', 'alternate']).indexOf(i.style);
+	const list = r.data
+		.filter((i) => !i.nsfw && !i.epilepsy && !i.animated && (slot === 'hero' ? i.width >= 1200 && i.width / i.height > 1.7 && i.width / i.height < 3.4 : i.width >= 200))
+		.sort((a, b) => (rank(a) < 0 ? 9 : rank(a)) - (rank(b) < 0 ? 9 : rank(b)) || b.score - a.score);
+	return list[0]?.url ?? null;
+}
+
+/** The logo, hero and icon (and the user's own studio mark) the chosen sources give for a game, downloaded once into the work folder. */
+export function resolveAssets(g: GameCtx, pieces: Pieces, studioName: string): Promise<AssetSet> {
+	const key = `${g.appid}|${g.real}|${JSON.stringify(pieces)}|${studioName}`;
+	let p = assetCache.get(key);
+	if (!p) {
+		p = (async () => {
+			const out: AssetSet = { names: {}, found: { logo: false, hero: false, icon: false, studio: false } };
+			const real = g.real;
+			const slot = (s: string) => SLOTS.find((x) => x.slot === s)!;
+			if (pieces.logo === 'My logo') {
+				const id3 = await resolveSteamId3();
+				const r = id3 ? await rpc<{ ok: boolean; name?: string }>(backend.vhs_grid_copy(id3, g.appid, 'logo', `a_${g.appid}_mylogo.png`)) : null;
+				if (r?.ok && r.name) out.names.logo = r.name;
+			} else if (pieces.logo !== 'Typeset' && real) {
+				const urls = pieces.logo === 'SteamGridDB' ? [await topSgdb('logo', real)] : await candidateUrls(slot('logo'), real);
+				for (const u of urls) if (u && !out.names.logo) out.names.logo = (await toWork(u, `a_${real}_logo_${hash(u)}.png`)) ?? undefined;
+			}
+			if (pieces.hero !== 'Capsule' && real) {
+				const urls = pieces.hero === 'SteamGridDB' ? [await topSgdb('hero', real)] : await candidateUrls(slot('hero'), real);
+				for (const u of urls) if (u && !out.names.hero) out.names.hero = (await toWork(u, `a_${real}_hero_${hash(u)}.img`)) ?? undefined;
+			}
+			if (pieces.icon !== 'Monogram' && real) {
+				const u = pieces.icon === 'SteamGridDB' ? await topSgdb('icon', real) : (await getIconUrls(real))?.fetch;
+				if (u) out.names.icon = (await toWork(u, `a_${real}_icon_${hash(u)}.img`)) ?? undefined;
+			}
+			if (pieces.studio === 'My file' && studioName) {
+				const slug = studioSlug(studioName);
+				const have = (await rpc<{ names: string[] }>(backend.vhs_studios())).names ?? [];
+				const f = have.find((n) => n.toLowerCase().replace(/\.(png|jpg)$/, '') === slug);
+				if (f) out.names.studio_logo = f;
+			}
+			out.found = { logo: !!out.names.logo, hero: !!out.names.hero, icon: !!out.names.icon, studio: !!out.names.studio_logo };
+			return out;
+		})();
+		assetCache.set(key, p);
+	}
+	return p;
+}
+
+// ---- making covers -------------------------------------------------------------------------------------------------------------
+
+export type CoverRec = { key: string; base: string; i: number; seed: number; state: 'wait' | 'render' | 'ready' | 'failed'; file?: string; url?: string; style?: any; error?: string; sig: string };
+export type GenSpec = { game: GameCtx; bases: BaseRef[]; count: number; seed: number; cfg: Cfg; opts: Opts };
+
+const CHUNK = 3;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function blobUrl(file: string): Promise<string | null> {
+	try {
+		const r = await rpc<{ ok: boolean; b64?: string }>(backend.vhs_cover(file));
+		if (!r.ok || !r.b64) return null;
+		const bin = atob(r.b64);
+		const bytes = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+		return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * One window's worth of covers. `generate` lists the covers wanted (a few for each base picture), reuses the ones already made with the same settings,
+ * and makes the rest three at a time: a cover shows up as soon as its file exists, its settings (style) a moment later when its batch is done.
+ */
+export class Session {
+	recs: CoverRec[] = [];
+	busy = false;
+	done = 0;
+	total = 0;
+	problem = '';
+	private gen = 0;
+	private rendering = false;
+	private cache = new Map<string, CoverRec>();
+	private subs = new Set<() => void>();
+	private counter = 0;
+
+	subscribe(fn: () => void): () => void {
+		this.subs.add(fn);
+		return () => {
+			this.subs.delete(fn);
+		};
+	}
+	private emit() {
+		this.subs.forEach((f) => f());
+	}
+	get(key: string) {
+		return this.recs.find((r) => r.key === key);
+	}
+
+	async cancel() {
+		this.gen++;
+		if (this.rendering) {
+			this.rendering = false;
+			try {
+				await backend.vhs_render_cancel();
+			} catch {
+				/* already gone */
+			}
+		}
+	}
+
+	dispose() {
+		void this.cancel();
+		this.subs.clear();
+		for (const r of this.cache.values()) if (r.url) URL.revokeObjectURL(r.url);
+		this.cache.clear();
+		this.recs = [];
+		void cleanDrafts('c_');
+	}
+
+	async generate(spec: GenSpec) {
+		await this.cancel();
+		const my = ++this.gen;
+		const { game, opts, cfg } = spec;
+		this.problem = '';
+		this.busy = true;
+		this.done = 0;
+		const first = spec.bases[0];
+		const meta = await this.meta(game, cfg, opts);
+		if (my !== this.gen) return;
+		const assets = await resolveAssets(game, cfg.pieces, meta.dev);
+		if (my !== this.gen) return;
+		const sigBase = JSON.stringify({ g: game.appid, c: cfg, a: assets.names, t: meta.title, s: meta.slogan });
+		const list: CoverRec[] = [];
+		for (const b of spec.bases) {
+			for (let i = 0; i < spec.count; i++) {
+				const seed = spec.seed + i;
+				const sig = hash(`${sigBase}|${b.id}|${b.url ?? ''}|${seed}`);
+				const hit = this.cache.get(sig);
+				if (hit && hit.state === 'ready') list.push(hit);
+				else list.push({ key: `${b.id}|${i}`, base: b.id, i, seed, state: 'wait', sig });
+			}
+		}
+		this.recs = list;
+		this.total = list.filter((r) => r.state === 'wait').length;
+		this.emit();
+		if (!first) return this.finish(my);
+		const needed = spec.bases.filter((b) => list.some((r) => r.base === b.id && r.state === 'wait'));
+		const files = new Map<string, string>();
+		for (const b of needed) {
+			const f = await baseFile(game, b);
+			if (my !== this.gen) return;
+			if (f) files.set(b.id, f);
+			else for (const r of list) if (r.base === b.id && r.state === 'wait') Object.assign(r, { state: 'failed', error: 'Could not get that picture.' });
+		}
+		this.emit();
+		const todo = list.filter((r) => r.state === 'wait');
+		const { pool, style } = poolAndStyle(cfg, opts);
+		const metaUse = !cfg.metaOn ? [] : cfg.meta.length < opts.metaFields.length ? cfg.meta : undefined;
+		for (let at = 0; at < todo.length; at += CHUNK) {
+			const part = todo.slice(at, at + CHUNK);
+			const gid = ++this.counter;
+			const jobs = part.map((r, k) => {
+				r.file = `c_${gid}_${k}.png`;
+				r.state = 'render';
+				return { id: r.key, capsule: files.get(r.base), out: r.file, seed: r.seed, meta, meta_use: metaUse, assets: assets.names, pool, style };
+			});
+			this.emit();
+			const start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)));
+			if (my !== this.gen) return;
+			if (!start.ok || !start.batch) {
+				this.problem = start.error ?? 'The Stylizer did not start.';
+				for (const r of part) Object.assign(r, { state: 'failed', error: this.problem });
+				this.emit();
+				continue;
+			}
+			this.rendering = true;
+			const loaded = new Set<number>();
+			const t0 = Date.now();
+			for (;;) {
+				await sleep(350);
+				if (my !== this.gen) return;
+				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
+				for (let k = 0; k < Math.min(p.done ?? 0, part.length); k++) {
+					if (loaded.has(k)) continue;
+					loaded.add(k);
+					const r = part[k];
+					const u = await blobUrl(r.file!);
+					if (my !== this.gen) return;
+					if (u) {
+						r.url = u;
+						r.state = 'ready';
+						this.done++;
+						this.cache.set(r.sig, r);
+					}
+					this.emit();
+				}
+				if (p.finished) {
+					for (const res of p.results ?? []) {
+						const r = part.find((x) => x.key === res.id);
+						if (!r) continue;
+						if (res.ok) r.style = res.style;
+						else Object.assign(r, { state: 'failed', error: res.error ?? 'It could not be made.' });
+					}
+					this.emit();
+					break;
+				}
+				if (Date.now() - t0 > 120_000) {
+					for (const r of part) if (r.state !== 'ready') Object.assign(r, { state: 'failed', error: 'Took too long.' });
+					this.problem = 'The Stylizer took too long.';
+					break;
+				}
+			}
+			this.rendering = false;
+		}
+		this.finish(my);
+	}
+
+	private finish(my: number) {
+		if (my !== this.gen) return;
+		this.busy = false;
+		this.emit();
+	}
+
+	private async meta(game: GameCtx, cfg: Cfg, opts: Opts): Promise<CoverMeta> {
+		const m = await fetchCoverMeta(game.real || game.appid, game.name, opts.taglines, cfg.tagline);
+		return { ...m, title: cfg.title.trim() ? cfg.title.trim().toUpperCase() : m.title, slogan: cfg.tagline.trim() ? cfg.tagline.trim().toUpperCase() : m.slogan };
+	}
+}
+
+// ---- putting a cover on a game ------------------------------------------------------------------------------------------------
+
+export type ApplyOutcome = 'applied' | 'failed';
+const CAPSULE = () => SLOTS.find((s) => s.slot === 'capsule')!;
+
+/** Sets the cover as the capsule of `game`. The picture it replaces is kept first (once), so "Reset" can put it back. */
+export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: ArtState | null): Promise<ApplyOutcome> {
+	if (!rec.file) return 'failed';
+	try {
+		const id3 = await resolveSteamId3();
+		const had = !!art?.capsule;
+		if (id3 && had && !getLook(game.appid)) await backend.vhs_stash(id3, game.appid, 'capsule');
+		const r = await rpc<{ ok: boolean; b64?: string }>(backend.vhs_cover(rec.file));
+		if (!r.ok || !r.b64) return 'failed';
+		if (had) await sc().Apps.ClearCustomArtworkForApp(game.appid, CAPSULE().type);
+		await sc().Apps.SetCustomArtworkForApp(game.appid, r.b64, 'png', CAPSULE().type);
+		unmarkApplied(game.appid, 'capsule');
+		putLook(game.appid, 'capsule', look);
+		window.dispatchEvent(new Event('gpe-art-changed'));
+		return 'applied';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not apply the cover: ' + String(e));
+		return 'failed';
+	}
+}
+
+/** Puts back what the capsule held before a cover was applied (or Steam's own when it held nothing). */
+export async function resetCover(game: GameCtx): Promise<boolean> {
+	try {
+		const kept = await rpc<{ ok: boolean; b64?: string; ext?: string }>(backend.vhs_unstash(game.appid, 'capsule', true));
+		await sc().Apps.ClearCustomArtworkForApp(game.appid, CAPSULE().type);
+		if (kept.ok && kept.b64) await sc().Apps.SetCustomArtworkForApp(game.appid, kept.b64, kept.ext === 'webp' || kept.ext === 'gif' ? 'png' : (kept.ext ?? 'png'), CAPSULE().type);
+		else await clearArtwork(CAPSULE(), game.appid);
+		putLook(game.appid, 'capsule', null);
+		window.dispatchEvent(new Event('gpe-art-changed'));
+		return true;
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not reset the capsule: ' + String(e));
+		return false;
+	}
+}
+
+/** Saves work files (covers or downloaded pictures) as one file or one zip. `dest` empty = the add-on's exports folder. */
+export async function saveFiles(entries: Array<{ file: string; as: string }>, dest: string, zipName: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+	try {
+		return await rpc<{ ok: boolean; path?: string; error?: string }>(backend.vhs_save(JSON.stringify(entries), dest, zipName));
+	} catch (e) {
+		return { ok: false, error: String(e) };
+	}
+}
+
+export const hasAppliedLook = (appid: number) => !!getLook(appid);
+export const isCapsuleOurs = (appid: number) => !!getLook(appid) || !!getApplied(appid).capsule;
+export { toWork as fetchToWork, hash as hashOf };
+
+// debugging aid (CDP): `__gpeStylizer.getStatus()`, `.loadOptions()` ...
+(globalThis as any).__gpeStylizer = { getStatus, loadOptions, installState, getLook, looksCount };

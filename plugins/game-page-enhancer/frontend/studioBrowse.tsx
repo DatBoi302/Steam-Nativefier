@@ -1,0 +1,393 @@
+import { useEffect, useRef, useState } from 'react';
+import { openInBrowser } from './openLink';
+import { canAnimate, getSgdbKey, sgdbGameUrl, sgdbPageUrl, type SgdbItem } from './sgdb';
+import { Btn, TextInput } from './ui';
+import { Chip, Ico, Seg } from './studioParts';
+import { pretty, sizeCell, useStudio, type SizeKey } from './studioState';
+import { SLOTS, type ArtSlot } from './artwork';
+
+/** The SteamGridDB half of the studio: header (brand, game, search, filters, close), tabs row, the pictures, the footer with the actions. */
+
+const STYLE_NAMES: Record<string, string> = { alternate: 'Alternate', blurred: 'Blurred', white_logo: 'White logo', material: 'Material', no_logo: 'No logo', official: 'Official', white: 'White', black: 'Black', custom: 'Custom' };
+const isVideo = (u?: string | null) => !!u && /\.webm(\?|$)/i.test(u);
+const SLOT_NAMES: Record<ArtSlot, string> = { capsule: 'Capsule', wide: 'Wide', hero: 'Hero', logo: 'Logo', icon: 'Icon' };
+
+function Media({ url, playing, onError }: { url: string; playing?: boolean; onError?: () => void }) {
+	const ref = useRef<HTMLVideoElement>(null);
+	useEffect(() => {
+		const v = ref.current;
+		if (!v) return;
+		if (playing) void v.play().catch(() => undefined);
+		else {
+			v.pause();
+			v.currentTime = 0;
+		}
+	}, [playing, url]);
+	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="auto" onError={onError} />;
+	return <img src={url} alt="" loading="lazy" draggable={false} onError={onError} />;
+}
+
+function Tile({ item }: { item: SgdbItem }) {
+	const s = useStudio();
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const held = useRef(false);
+	const box = useRef<HTMLDivElement>(null);
+	const [ok, setOk] = useState(true);
+	const [over, setOver] = useState(false);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	const at = s.picks.findIndex((p) => p.id === item.id);
+	const selected = s.ms ? at >= 0 : s.sel?.id === item.id && !s.ownSel;
+	const flipped = s.hold === item.id;
+	const end = (select: boolean, e?: React.PointerEvent) => {
+		clearTimeout(timer.current);
+		if (held.current) {
+			held.current = false;
+			s.setHold(null);
+		} else if (select) {
+			if (s.ms || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) s.togglePick(item, box.current?.querySelector('img,video'));
+			else s.selectItem(item);
+		}
+	};
+	return (
+		<div
+			ref={box}
+			className={`gst-item ${selected ? 'sel' : ''} ${s.ms ? 'ms' : ''} ${flipped ? 'flip' : ''} ${s.slot === 'logo' || s.slot === 'icon' ? 'checker' : ''}`}
+			style={{ ['--ar' as any]: s.ar }}
+			role="button"
+			tabIndex={0}
+			aria-label={`${pretty(item.style)} ${item.width} by ${item.height}`}
+			title="Click to select. Hold to compare with what the slot shows now. Ctrl-click selects several."
+			onPointerDown={(e) => {
+				if (e.button !== 0) return;
+				held.current = false;
+				timer.current = setTimeout(() => {
+					held.current = true;
+					s.setHold(item.id);
+				}, 260);
+			}}
+			onPointerUp={(e) => end(true, e)}
+			onPointerEnter={() => {
+				setOver(true);
+				s.setPoint(item);
+			}}
+			onPointerLeave={() => {
+				setOver(false);
+				s.setPoint(null);
+				end(false);
+			}}
+			onPointerCancel={() => end(false)}
+			onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.selectItem(item))}
+		>
+			{flipped ? s.flipUrl ? <img src={s.flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over || selected} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
+			{item.animated && !flipped && <span className="gpe-sgdb-anim" style={{ left: 'auto', right: 5 }}>animated</span>}
+			<button
+				type="button"
+				className={`gst-ckc ${at >= 0 ? 'on' : ''}`}
+				aria-label={at >= 0 ? 'Remove from the selection' : 'Select several'}
+				title={at >= 0 ? 'Remove from the selection' : 'Select several'}
+				onPointerDown={(e) => e.stopPropagation()}
+				onPointerUp={(e) => e.stopPropagation()}
+				onClick={(e) => (e.stopPropagation(), s.togglePick(item, box.current?.querySelector('img,video')))}
+			>
+				{at >= 0 ? at + 1 : ''}
+			</button>
+			<span className="gpe-sgdb-info">{flipped ? (s.flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}${item.author?.name ? ` · ${item.author.name}` : ''}`}</span>
+		</div>
+	);
+}
+
+function SearchPop() {
+	const s = useStudio();
+	const th = (n: string) => <span className="th" style={{ background: `hsl(${(n.charCodeAt(0) * 53 + n.length * 17) % 360} 35% 28%)` }}>{n[0]}</span>;
+	const q = s.query.trim().toLowerCase();
+	const on = s.searchOpen && (!!s.results || !!s.searchMsg);
+	return (
+		<div className={`gst-pop gst-popS ${on ? 'on' : ''}`} style={{ left: 'auto', right: 'calc(14px + 32px + 12px + 86px + 12px)' }}>
+			{s.searchMsg && (
+				<div className="gst-sh" style={{ textTransform: 'none', letterSpacing: 0, padding: 10 }}>
+					{s.searchMsg}
+				</div>
+			)}
+			{s.results && <div className="gst-sh">{s.results.length} games</div>}
+			{s.results?.map((g, i) => {
+				const at = q ? g.name.toLowerCase().indexOf(q) : -1;
+				const year = (g as any).release_date ? new Date((g as any).release_date * 1000).getFullYear() : null;
+				return (
+					<button key={g.id} type="button" className={`gst-sr ${i === 0 ? 'hi' : ''}`} onClick={() => s.pickGame(g)}>
+						{th(g.name)}
+						<span className="nm">
+							{at >= 0 ? (
+								<>
+									{g.name.slice(0, at)}
+									<b>{g.name.slice(at, at + q.length)}</b>
+									{g.name.slice(at + q.length)}
+								</>
+							) : (
+								g.name
+							)}
+							{year ? <span className="gst-mut gst-tiny" style={{ display: 'block' }}>{year}</span> : null}
+						</span>
+						{g.verified ? (
+							<span className="vf" title="Verified on SteamGridDB">
+								<Ico n="verified" />
+							</span>
+						) : null}
+					</button>
+				);
+			})}
+			{on && (
+				<div className="gst-shint">
+					<span>
+						<kbd>Esc</kbd> closes
+					</span>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function FiltersPop() {
+	const s = useStudio();
+	const { filters: f, spec, slot } = s;
+	return (
+		<div className={`gst-pop gst-popF ${s.filtersOpen ? 'on' : ''}`}>
+			<div className="gst-frow">
+				<span className="fl">Style</span>
+				{spec.styles.map((st) => (
+					<Chip key={st} on={s.styleList.includes(st)} onClick={() => s.setF({ ...f, styles: { ...f.styles, [slot]: s.toggleIn(s.styleList, spec.styles, st) } })}>
+						{STYLE_NAMES[st] ?? pretty(st)}
+					</Chip>
+				))}
+			</div>
+			{spec.dims.length > 0 && (
+				<div className="gst-frow">
+					<span className="fl">Size</span>
+					{spec.dims.map((d) => (
+						<Chip key={d} on={s.dimList.includes(d)} onClick={() => s.setF({ ...f, dims: { ...f.dims, [slot]: s.toggleIn(s.dimList, spec.dims, d) } })}>
+							{d}
+						</Chip>
+					))}
+				</div>
+			)}
+			{canAnimate(slot) && (
+				<div className="gst-frow">
+					<span className="fl">Type</span>
+					<Chip on={f.staticArt} onClick={() => s.setF(f.staticArt && !f.animatedArt ? f : { ...f, staticArt: !f.staticArt })}>
+						Static
+					</Chip>
+					<Chip on={f.animatedArt} onClick={() => s.setF(f.animatedArt && !f.staticArt ? f : { ...f, animatedArt: !f.animatedArt })} title="Animated pictures (webp). They play in your library; ones over 10 MB cannot be applied.">
+						Animated
+					</Chip>
+				</div>
+			)}
+			<div className="gst-frow">
+				<span className="fl">Show</span>
+				<Chip on={f.nsfw} onClick={() => s.setF({ ...f, nsfw: !f.nsfw })}>
+					Adult content
+				</Chip>
+				<Chip on={f.humor} onClick={() => s.setF({ ...f, humor: !f.humor })}>
+					Humor
+				</Chip>
+				<Chip on={f.epilepsy} onClick={() => s.setF({ ...f, epilepsy: !f.epilepsy })} title="Pictures flagged as flashing">
+					Flashing
+				</Chip>
+			</div>
+			<div style={{ paddingTop: 8, borderTop: '1px solid var(--st-line)' }} className="gst-mut gst-tiny">
+				Opens over the pictures: nothing below it moves.
+			</div>
+		</div>
+	);
+}
+
+export function BrowseLayer() {
+	const s = useStudio();
+	const { slot, ms } = s;
+	const n = s.picks.length;
+	const one = s.oneSel;
+	const capsule = slot === 'capsule';
+	const searchBox = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!s.searchOpen && !s.filtersOpen) return undefined;
+		const doc = searchBox.current?.ownerDocument;
+		const on = (e: MouseEvent) => {
+			const t = e.target as Element | null;
+			if (!t?.closest('.gst-popF, .gst-popS, .gst-search, .gst-fbtn')) {
+				s.setFiltersOpen(false);
+				s.setSearchOpen(false);
+			}
+		};
+		doc?.addEventListener('mousedown', on, true);
+		return () => doc?.removeEventListener('mousedown', on, true);
+	}, [s.searchOpen, s.filtersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+	const cell = sizeCell(slot, s.size);
+	const dis = (c: boolean) => (c ? ' dis' : '');
+	return (
+		<>
+			<div className="gst-hd">
+				<span className="gst-brand">
+					<Ico n="grid" />
+					SteamGridDB
+				</span>
+				{s.game && (
+					<button type="button" className="gst-back" onClick={s.unGame} title="Back to the matched game">
+						<Ico n="back" />
+						{s.real ? 'back to ' + s.name : 'clear'}
+					</button>
+				)}
+				<span className="gst-gap" />
+				<div className="gst-search" ref={searchBox}>
+					<TextInput
+						value={s.query}
+						onChange={(e) => (s.setQuery(e.target.value), s.setSearchOpen(true), s.setFiltersOpen(false))}
+						onFocus={() => (s.setSearchOpen(true), s.setFiltersOpen(false))}
+						onClear={() => (s.setQuery(''), s.setResults(null))}
+						placeholder="Search another game"
+					/>
+				</div>
+				<button type="button" className={`gpe-btn gst-fbtn ${s.filtersOpen ? 'tone-accent' : ''}`} aria-expanded={s.filtersOpen} onClick={() => (s.setFiltersOpen(!s.filtersOpen), s.setSearchOpen(false))}>
+					<span className="gst-btni">
+						<Ico n="filter" />
+						Filters
+					</span>
+					{s.changed ? <i className="gst-dot" title="Filters are on" /> : null}
+				</button>
+				<button type="button" className="gst-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
+					<Ico n="x" />
+				</button>
+			</div>
+			<div className="gst-hd2">
+				<span className="l">
+					{ms ? (
+						<>
+							<b style={{ color: 'inherit' }}>{n}</b> selected
+							{n > 0 && (
+								<>
+									{' · '}
+									<button type="button" className="gst-back" onClick={s.clearPicks}>
+										Clear
+									</button>
+								</>
+							)}
+						</>
+					) : (
+						`${s.items.length ? s.items.length + (s.more ? '+' : '') + ' ' : ''}${slot === 'capsule' ? 'capsules' : slot + 's'}`
+					)}
+				</span>
+				<div className="gst-tabs" role="tablist">
+					{SLOTS.map((x) => (
+						<button key={x.slot} type="button" role="tab" aria-selected={x.slot === slot} className={`gst-tab ${x.slot === slot ? 'on' : ''}`} onClick={() => s.setSlot(x.slot)}>
+							{SLOT_NAMES[x.slot]}
+						</button>
+					))}
+				</div>
+				<span className="r">
+					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs} title="Tick several pictures at once (Ctrl-click does the same)">
+						<span className="gst-btni">
+							<Ico n="check" />
+							Select several
+						</span>
+					</Btn>
+					<span style={{ marginLeft: 6 }}>Size</span>
+					<Seg<SizeKey> value={s.size} items={[{ v: 'S', label: 'S' }, { v: 'M', label: 'M' }, { v: 'L', label: 'L' }]} onChange={s.setSize} />
+				</span>
+			</div>
+			<div className="gst-gwrap">
+				{s.error ? (
+					<div className="gpe-sgdb-msg">
+						<div>{s.error.text}</div>
+						{(s.error.noKey || !getSgdbKey()) && (
+							<Btn variant="primary" onClick={() => (s.close(), void import('./sgdb').then((m) => m.openPluginSettings()))}>
+								Open the plugin settings
+							</Btn>
+						)}
+						{!s.error.noKey && <Btn onClick={() => void s.fetchPage(0)}>Try again</Btn>}
+					</div>
+				) : !s.target ? (
+					<div className="gpe-sgdb-msg">This game is not matched to a Steam game yet. Search for it by name above.</div>
+				) : (
+					<>
+						<div className="gst-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${cell}px, 1fr))` }}>
+							{s.items.map((it) => (
+								<Tile key={it.id} item={it} />
+							))}
+						</div>
+						{s.loading && <div className="gpe-sgdb-note">Loading…</div>}
+						{!s.loading && s.items.length === 0 && <div className="gpe-sgdb-note">SteamGridDB has nothing for this slot with these filters.{s.changed ? ' Try the Filters.' : ''}</div>}
+						{s.more && !s.loading && (
+							<div style={{ textAlign: 'center', padding: 10 }}>
+								<Btn onClick={() => void s.fetchPage(s.page + 1)}>Load more</Btn>
+							</div>
+						)}
+					</>
+				)}
+			</div>
+			<div className="gst-foot">
+				{ms ? (
+					<>
+						<div className="gst-sel1">
+							<b>{n ? `${n} picture${n > 1 ? 's' : ''} selected` : 'Nothing selected'}</b>
+							<br />
+							<span className="gst-mut gst-tiny">Apply needs exactly one</span>
+						</div>
+						{n > 0 && (
+							<div className="gst-picks">
+								<span className="gst-stk">
+									{s.picks.slice(-5).map((p) => (
+										<img key={p.id} src={p.thumb} alt="" />
+									))}
+								</span>
+								<Btn className="sm ico" onClick={s.clearPicks} title="Clear the selection">
+									<Ico n="x" />
+								</Btn>
+							</div>
+						)}
+					</>
+				) : (
+					<div className="gst-sel1">
+						{one ? (
+							<>
+								<b>{`${pretty(one.style)} · ${one.width}×${one.height}${one.animated ? ' · animated' : ''}${one.author?.name ? ` · by ${one.author.name}` : ''}`}</b>
+								<br />
+								<span className="gst-mut gst-tiny">▲ {one.upvotes} · ▼ {one.downvotes}</span>
+							</>
+						) : (
+							<span className="gst-mut gst-tiny">{s.ownSel ? 'Steam’s own picture (official art)' : 'Select a picture'}</span>
+						)}
+					</div>
+				)}
+				<span className="gst-gap" />
+				{s.status && <span className={`gst-status ${s.status.tone ?? ''}`}>{s.status.text}</span>}
+				<span className="gst-openon" style={ms ? { opacity: 0.38 } : undefined}>
+					Open on SteamGridDB
+					<Btn className={`sm${dis(ms || !s.target)}`} onClick={(e: React.MouseEvent) => s.target && openInBrowser(e, sgdbGameUrl(s.target))} title="This game's page on steamgriddb.com">
+						Game
+					</Btn>
+					<Btn className={`sm${dis(ms || !one)}`} onClick={(e: React.MouseEvent) => one && openInBrowser(e, sgdbPageUrl(slot, one))} title={one ? 'The selected picture on steamgriddb.com' : 'Select a picture first'}>
+						Artwork
+					</Btn>
+				</span>
+				<Btn className={dis(ms || !s.real || (!s.own && slot !== 'icon') || s.busy)} onClick={s.selectOwn} title={!s.real ? 'No Steam match' : !s.own && slot !== 'icon' ? 'Steam has no picture for this slot' : `Steam’s Official ${s.info.label} Artwork`}>
+					{s.ownSel ? 'Default ✓' : 'Select Default'}
+				</Btn>
+				<Btn className={dis(ms ? n === 0 : !one)} onClick={() => void s.savePictures()} title={ms && n > 1 ? `Save the ${n} picture files in one zip` : 'Save the picture file anywhere you like'}>
+					<span className="gst-btni">
+						<Ico n="down" />
+						{ms && n > 1 ? `Save ${n}…` : 'Save…'}
+					</span>
+				</Btn>
+				<Btn tone="accent" className={dis(!capsule || (ms ? n === 0 : !one && !s.ownSel && !s.real))} onClick={s.goStyle} title={capsule ? 'Make worn VHS tape boxes from ' + (ms ? `the ${n} selected pictures` : 'the selected picture') : 'Capsule only for now'}>
+					<span className="gst-btni">
+						<Ico n="wand" />
+						Stylize
+						{ms && n > 0 && <span className="gst-cnt">{n}</span>}
+					</span>
+				</Btn>
+				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Apply needs exactly one picture' : s.armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
+					{s.armed ? 'Replace?' : s.busy ? 'Applying…' : 'Apply'}
+				</Btn>
+			</div>
+			<SearchPop />
+			<FiltersPop />
+		</>
+	);
+}

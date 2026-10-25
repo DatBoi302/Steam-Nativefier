@@ -39,6 +39,7 @@ local sgdb = require("sgdb")
 local playtime = require("playtime")
 local gameversion = require("version")
 local steamapi = require("steamapi")
+local vhs = require("vhs")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -1532,6 +1533,200 @@ end
 function steamless_unpack(exe)
 	local ok, res = pcall(emulators.steamless_unpack, exe)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+-- --------------------------------------------------------------------------
+-- The Stylizer add-on (see vhs.lua): an optional download that makes worn VHS tape box covers
+-- --------------------------------------------------------------------------
+
+--- Is the add-on installed? { installed, version?, bytes?, can_download, release = { version, size } }
+---@ffi
+---@return string json
+function vhs_status()
+	local ok, r = pcall(vhs.status)
+	return json.encode(ok and r or { installed = false, can_download = false, error = tostring(r) })
+end
+
+--- Starts installing the add-on in a hidden worker: source "url" (the release) or "zip" (a file the user picked, path = that file).
+---@ffi
+---@param source string
+---@param path string
+---@return string json { ok: boolean, error?: string }
+function vhs_install_start(source, path)
+	local ok, good, err = pcall(vhs.install_start, tostring(source), tostring(path or ""))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "unknown error") or nil })
+end
+
+--- Progress of the install worker: { phase = idle | download | verify | unpack | install | done | error, msg?, error?, bytes?, total? }
+---@ffi
+---@return string json
+function vhs_install_state()
+	local ok, r = pcall(vhs.install_state)
+	return json.encode(ok and r or { phase = "error", error = tostring(r) })
+end
+
+--- Deletes the add-on and its temporary files (covers already applied stay).
+---@ffi
+---@return string json { ok: boolean }
+function vhs_remove()
+	local ok, good = pcall(vhs.remove)
+	return json.encode({ ok = ok and good and true or false })
+end
+
+--- What the add-on can do (its settings schema), its built-in presets and the curated taglines.
+---@ffi
+---@return string json { ok: boolean, options?: table, presets?: table, taglines?: table, error?: string }
+function vhs_options()
+	local ok, r, err = pcall(vhs.options)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	if not r then
+		return json.encode({ ok = false, error = tostring(err or "unknown error") })
+	end
+	return json.encode({ ok = true, options = r.options, presets = r.presets, taglines = r.taglines })
+end
+
+--- The user's own studio logo files (vhs/resources/studios).
+---@ffi
+---@return string json { ok: boolean, names: string[] }
+function vhs_studios()
+	local ok, r = pcall(vhs.studios)
+	return json.encode({ ok = ok, names = ok and r or {} })
+end
+
+--- Downloads one picture (Steam's / SteamGridDB's servers only) into the add-on's work folder under `name`.
+---@ffi
+---@param url string
+---@param name string
+---@return string json { ok: boolean, name?: string, error?: string }
+function vhs_asset(url, name)
+	local ok, r, err = pcall(vhs.asset, tostring(url), tostring(name))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	return json.encode(r and { ok = true, name = r } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+--- Copies the custom picture a game already has in a slot into the work folder.
+---@ffi
+---@param steamid3 string
+---@param appid number
+---@param slot string
+---@param name string
+---@return string json { ok: boolean, name?: string, file?: string, error?: string }
+function vhs_grid_copy(steamid3, appid, slot, name)
+	local ok, r, file = pcall(vhs.grid_copy, tostring(steamid3), appid, tostring(slot), tostring(name))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	return json.encode(r and { ok = true, name = r, file = file } or { ok = false, error = tostring(file or "unknown error") })
+end
+
+--- Removes work files whose names start with `prefix`.
+---@ffi
+---@param prefix string
+---@return string json { ok: boolean, n: number }
+function vhs_clean(prefix)
+	local ok, n = pcall(vhs.clean, tostring(prefix))
+	return json.encode({ ok = ok, n = ok and n or 0 })
+end
+
+--- Starts one batch of covers (jobs = JSON list, see vhs.lua); returns its name for `vhs_render_poll`.
+---@ffi
+---@param jobs string
+---@return string json { ok: boolean, batch?: string, error?: string }
+function vhs_render_start(jobs)
+	local okd, list = pcall(json.decode, tostring(jobs))
+	if not okd or type(list) ~= "table" then
+		return json.encode({ ok = false, error = "Bad job list." })
+	end
+	local ok, b, err = pcall(vhs.render_start, list)
+	if not ok then
+		logger:error("vhs_render_start failed: " .. tostring(b))
+		return json.encode({ ok = false, error = tostring(b) })
+	end
+	return json.encode(b and { ok = true, batch = b } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+---@ffi
+---@param batch string
+---@return string json { ok: boolean, done: number, total: number, finished: boolean, results?: table }
+function vhs_render_poll(batch)
+	local ok, r = pcall(vhs.render_poll, tostring(batch))
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+---@ffi
+---@return string json { ok: boolean }
+function vhs_render_cancel()
+	local ok = pcall(vhs.render_cancel)
+	return json.encode({ ok = ok })
+end
+
+--- A cover (work file) as base64.
+---@ffi
+---@param name string
+---@return string json { ok: boolean, b64?: string, error?: string }
+function vhs_cover(name)
+	local ok, b64, err = pcall(vhs.cover, tostring(name))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(b64) })
+	end
+	return json.encode(b64 and { ok = true, b64 = b64 } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+--- Saves covers as PNG file(s) (one file) or one zip, into `dest` (empty = the add-on's exports folder). entries = JSON list of { file, as }.
+---@ffi
+---@param entries string
+---@param dest string
+---@param zip_name string
+---@return string json { ok: boolean, path?: string, error?: string }
+function vhs_save(entries, dest, zip_name)
+	local okd, list = pcall(json.decode, tostring(entries))
+	if not okd or type(list) ~= "table" then
+		return json.encode({ ok = false, error = "Bad list." })
+	end
+	local ok, path, err = pcall(vhs.save, list, tostring(dest or ""), tostring(zip_name or ""))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(path) })
+	end
+	return json.encode(path and { ok = true, path = path } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+--- Keeps a copy of the custom picture now in a slot (before a stylized cover replaces it).
+---@ffi
+---@param steamid3 string
+---@param appid number
+---@param slot string
+---@return string json { ok: boolean, kept: boolean }
+function vhs_stash(steamid3, appid, slot)
+	local ok, kept = pcall(vhs.stash, tostring(steamid3), appid, tostring(slot))
+	return json.encode({ ok = ok, kept = ok and kept and true or false })
+end
+
+--- The kept picture of a slot (base64 + type), optionally deleting it.
+---@ffi
+---@param appid number
+---@param slot string
+---@param drop boolean
+---@return string json { ok: boolean, b64?: string, ext?: string }
+function vhs_unstash(appid, slot, drop)
+	local ok, r = pcall(vhs.unstash, appid, tostring(slot), drop and true or false)
+	if not ok or not r then
+		return json.encode({ ok = false })
+	end
+	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
+end
+
+---@ffi
+---@return string json { ok: boolean, bytes: number }
+function vhs_drafts()
+	local ok, n = pcall(vhs.drafts_size)
+	return json.encode({ ok = ok, bytes = ok and n or 0 })
 end
 
 --- What a game folder holds (steam_api DLLs and their kind, store SDKs), with or without an emulator: the Emulator widget's "why no achievements" card.

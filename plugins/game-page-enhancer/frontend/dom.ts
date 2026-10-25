@@ -2,6 +2,7 @@ import { Millennium, findClassModule } from 'millennium';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { getCurrentAppid } from './pageWatcher';
+import { STUDIO_CSS } from './studioCss';
 
 /**
  * Shared DOM helpers for everything this plugin injects into a game's
@@ -263,7 +264,7 @@ export function ensureStyles(doc: Document) {
 	style.textContent = STYLE_CSS;
 }
 
-const STYLE_CSS = `
+const BASE_CSS = `
 		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #df600c)); }
 		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
@@ -797,6 +798,7 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-loadmore-left { opacity: .6; margin-inline-start: 4px; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .gpe-rise, .gpe-fall { animation: none; } }
 `;
+const STYLE_CSS = BASE_CSS + STUDIO_CSS;
 
 // cheap content hash so an unchanged stylesheet is never rewritten
 const STYLE_VERSION = (() => {

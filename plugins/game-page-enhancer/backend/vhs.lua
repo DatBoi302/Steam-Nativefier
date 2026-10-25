@@ -1,0 +1,596 @@
+--[[
+	The Stylizer add-on: worn VHS tape box covers made from any picture. The program that makes them (`vhs_sidecar.exe`, about 129 MB with its
+	libraries) is NEVER bundled: it is an optional download kept in <plugin>/vhs/, like the emulator and Steamless downloads.
+
+	  * install  : a hidden PowerShell worker downloads (curl.exe) or takes a zip the user chose, checks it, unpacks it with tar.exe, swaps it into
+	               <plugin>/vhs/ (the user's own studio logos are kept) and writes its progress to vhs_dl/state.json, which the UI polls.
+	  * render   : one hidden `vhs_sidecar.exe --batch` per small batch of covers; its progress file is polled. Everything it reads or writes lives in
+	               <plugin>/vhs_work/ (names only come from the UI: nothing outside that folder is ever touched).
+	  * covers   : PNG files in vhs_work, handed to the UI as base64 (a Steam webview cannot read plugin files directly).
+]]
+
+local json       = require("json")
+local logger     = require("logger")
+local millennium = require("millennium")
+local proc       = require("proc")
+local artwork    = require("artwork")
+local base64     = require("base64")
+
+local ok_fs, fs = pcall(require, "fs")
+
+local M = {}
+
+local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local VHS_DIR = PLUGIN_DIR .. "/vhs"
+local EXE = VHS_DIR .. "/vhs_sidecar.exe"
+local WORK = PLUGIN_DIR .. "/vhs_work"
+local DL = PLUGIN_DIR .. "/vhs_dl"
+local ORIG = PLUGIN_DIR .. "/vhs_orig"
+local EXPORTS = PLUGIN_DIR .. "/vhs_exports"
+
+-- The published package (a zip holding only the `vhs/` folder). Filled in when it is released: until then "Download" is not offered and the
+-- install comes from a zip the user already has. The zip is checked against this size and SHA-256 before it is unpacked.
+local RELEASE = { version = "1.0.0", url = "", size = 52925275, sha = "4319bd7485158685d44ffdbd9f43186bac5b1037af823bd69849a9e898122f06" }
+
+local function win(p)
+	return (tostring(p):gsub("/", "\\"))
+end
+
+local function read_file(p)
+	local f = io.open(p, "rb")
+	if not f then
+		return nil
+	end
+	local d = f:read("*a")
+	f:close()
+	return d
+end
+
+local function write_file(p, data)
+	local f = io.open(p, "wb")
+	if not f then
+		return false
+	end
+	f:write(data)
+	f:close()
+	return true
+end
+
+local function file_size(p)
+	local f = io.open(p, "rb")
+	if not f then
+		return 0
+	end
+	local n = f:seek("end") or 0
+	f:close()
+	return n
+end
+
+local function read_json(p)
+	local raw = read_file(p)
+	if not raw or raw == "" then
+		return nil
+	end
+	if raw:sub(1, 3) == string.char(239, 187, 191) then
+		raw = raw:sub(4)
+	end
+	local ok, data = pcall(json.decode, raw)
+	return ok and type(data) == "table" and data or nil
+end
+
+local function mkdir(p)
+	if ok_fs then
+		pcall(fs.create_directories, p)
+	end
+end
+
+local function hidden_cmd(cmd, wait_ms)
+	local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
+	local ran, code = proc.run_wait('"' .. comspec .. '" /c ' .. cmd, wait_ms or 60000)
+	return ran and code == 0
+end
+
+--- A name that is safe to join to the work folder: letters, digits, _ - . only, no path parts.
+local function safe_name(n)
+	return type(n) == "string" and #n > 0 and #n <= 120 and n:match("^[%w_%-%.]+$") ~= nil and not n:find("..", 1, true)
+end
+
+local function absolute_path(p)
+	return type(p) == "string" and (p:match("^%a:[/\\]") ~= nil or p:match("^\\\\") ~= nil) and not p:find("..", 1, true) and not p:find('"', 1, true) and not p:find("%c")
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- state
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+function M.status()
+	local installed = file_size(EXE) > 100000
+	local info = installed and read_json(VHS_DIR .. "/stylizer.json") or nil
+	return {
+		installed = installed,
+		version = installed and ((info and info.version) or "1.0.0") or nil,
+		bytes = info and tonumber(info.bytes) or nil,
+		can_download = RELEASE.url ~= "",
+		release = { version = RELEASE.version, size = RELEASE.size },
+	}
+end
+
+--- The install worker's progress ({ phase = idle | download | verify | unpack | install | done | error, msg?, error? }) plus the bytes downloaded so far.
+function M.install_state()
+	local st = read_json(DL .. "/state.json")
+	if not st then
+		return { phase = "idle" }
+	end
+	if st.phase == "download" then
+		st.bytes = file_size(DL .. "/vhs.zip")
+		st.total = RELEASE.size
+	end
+	-- a worker that died (Steam closed, antivirus) must not leave the UI waiting forever
+	if (st.phase == "download" or st.phase == "verify" or st.phase == "unpack" or st.phase == "install") and os.time() - (tonumber(st.at) or 0) > 900 then
+		st.phase = "error"
+		st.error = "The installation stopped. Try again."
+	end
+	return st
+end
+
+local function ps_quote(s)
+	return "'" .. tostring(s):gsub("'", "''") .. "'"
+end
+
+--- Starts the install in a hidden worker. source = "url" (the release) or "zip" (a file the user picked). Returns true, or false + a reason.
+function M.install_start(source, zip_path)
+	local cur = read_json(DL .. "/state.json")
+	if cur and (cur.phase == "download" or cur.phase == "verify" or cur.phase == "unpack" or cur.phase == "install") and os.time() - (tonumber(cur.at) or 0) < 900 then
+		return false, "An installation is already running."
+	end
+	if source == "url" then
+		if RELEASE.url == "" then
+			return false, "This add-on has no download address yet. Use \"I have the zip\" instead."
+		end
+	elseif source == "zip" then
+		if not absolute_path(zip_path) or not tostring(zip_path):lower():match("%.zip$") then
+			return false, "Pick a .zip file."
+		end
+		if file_size(zip_path) < 1000000 then
+			return false, "That file is missing or too small to be the Stylizer."
+		end
+	else
+		return false, "Unknown source."
+	end
+	mkdir(DL)
+	local script = DL .. "/install.ps1"
+	local lines = {
+		"$ErrorActionPreference = 'Stop'",
+		"$ProgressPreference = 'SilentlyContinue'",
+		"$dl = " .. ps_quote(win(DL)),
+		"$vhs = " .. ps_quote(win(VHS_DIR)),
+		"$stateFile = Join-Path $dl 'state.json'",
+		"$zip = Join-Path $dl 'vhs.zip'",
+		"function St($ph, $msg, $err) { $o = @{ phase = $ph; msg = $msg; error = $err; at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }; [IO.File]::WriteAllText($stateFile, ($o | ConvertTo-Json -Compress)) }",
+		"$sha = ''",
+		"try {",
+	}
+	if source == "url" then
+		lines[#lines + 1] = "  St 'download' 'Downloading'"
+		lines[#lines + 1] = "  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue"
+		lines[#lines + 1] = "  & (Join-Path $env:SystemRoot 'System32\\curl.exe') -L --fail --silent --show-error --connect-timeout 20 --max-time 1800 -o $zip " .. ps_quote(RELEASE.url)
+		lines[#lines + 1] = "  if ($LASTEXITCODE -ne 0) { throw ('The download failed (curl ' + $LASTEXITCODE + '). Check your connection and try again.') }"
+		lines[#lines + 1] = "  St 'verify' 'Checking the download'"
+		lines[#lines + 1] = "  if ((Get-Item -LiteralPath $zip).Length -ne " .. string.format("%d", RELEASE.size) .. ") { throw 'The download is not the expected size, so it was discarded.' }"
+		lines[#lines + 1] = "  $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()"
+		lines[#lines + 1] = "  if ($sha -ne " .. ps_quote(RELEASE.sha) .. ") { Remove-Item -LiteralPath $zip -Force; throw 'The download does not match the known checksum of this add-on, so it was discarded.' }"
+	else
+		lines[#lines + 1] = "  St 'verify' 'Checking the file'"
+		lines[#lines + 1] = "  $zip = " .. ps_quote(win(zip_path))
+		lines[#lines + 1] = "  $head = New-Object byte[] 2; $fs = [IO.File]::OpenRead($zip); [void]$fs.Read($head, 0, 2); $fs.Close()"
+		lines[#lines + 1] = "  if ($head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw 'That file is not a zip.' }"
+		lines[#lines + 1] = "  $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()"
+	end
+	local more = {
+		"  St 'unpack' 'Unpacking'",
+		"  $tmp = Join-Path $dl 'x'",
+		"  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue",
+		"  New-Item -ItemType Directory -Path $tmp -Force | Out-Null",
+		"  & (Join-Path $env:SystemRoot 'System32\\tar.exe') -xf $zip -C $tmp",
+		"  if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the archive.' }",
+		"  $exe = Get-ChildItem -LiteralPath $tmp -Recurse -Filter 'vhs_sidecar.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1",
+		"  if (-not $exe) { throw 'The archive has no vhs_sidecar.exe. Windows Security may have removed it: allow it there and try again.' }",
+		"  $root = $exe.Directory.FullName",
+		"  St 'install' 'Installing'",
+		"  $keep = Join-Path $vhs 'resources\\studios'; $stash = Join-Path $dl 'studios'",
+		"  Remove-Item -LiteralPath $stash -Recurse -Force -ErrorAction SilentlyContinue",
+		"  if (Test-Path -LiteralPath $keep) { Move-Item -LiteralPath $keep -Destination $stash }",
+		"  if (Test-Path -LiteralPath $vhs) { Remove-Item -LiteralPath $vhs -Recurse -Force }",
+		"  Move-Item -LiteralPath $root -Destination $vhs",
+		"  if (Test-Path -LiteralPath $stash) { $dst = Join-Path $vhs 'resources\\studios'; New-Item -ItemType Directory -Path $dst -Force | Out-Null; Copy-Item -Path (Join-Path $stash '*') -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue }",
+		"  $exePath = Join-Path $vhs 'vhs_sidecar.exe'",
+		"  if (-not (Test-Path -LiteralPath $exePath)) { throw 'Windows Security removed the program after unpacking: allow it there and try again.' }",
+		"  $ver = (& $exePath --version | Select-Object -First 1)",
+		"  $bytes = (Get-ChildItem -LiteralPath $vhs -Recurse -File | Measure-Object -Property Length -Sum).Sum",
+		"  [IO.File]::WriteAllText((Join-Path $vhs 'stylizer.json'), (@{ version = [string]$ver; bytes = $bytes; sha = $sha; at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } | ConvertTo-Json -Compress))",
+		"  Remove-Item -LiteralPath $tmp, $stash -Recurse -Force -ErrorAction SilentlyContinue",
+	}
+	for _, l in ipairs(more) do
+		lines[#lines + 1] = l
+	end
+	if source == "url" then
+		lines[#lines + 1] = "  Remove-Item -LiteralPath (Join-Path $dl 'vhs.zip') -Force -ErrorAction SilentlyContinue"
+	end
+	lines[#lines + 1] = "  St 'done' 'Installed'"
+	lines[#lines + 1] = "} catch { St 'error' '' ($_.Exception.Message) }"
+	if not write_file(script, table.concat(lines, "\r\n") .. "\r\n") then
+		return false, "Could not write the installer."
+	end
+	write_file(DL .. "/state.json", json.encode({ phase = "verify", msg = "Starting", at = os.time() }))
+	local ps = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+	local cmd = '"' .. ps .. '" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' .. win(script) .. '"'
+	if not proc.spawn_hidden(cmd) then
+		return false, "Could not start the installer."
+	end
+	logger:info("stylizer install started (" .. source .. ")")
+	return true
+end
+
+--- Deletes the add-on (its folder and the temporary work). Covers already applied stay: they are ordinary pictures in Steam's grid folder.
+function M.remove()
+	pcall(proc.run_wait, "taskkill.exe /f /im vhs_sidecar.exe", 5000)
+	for _, d in ipairs({ VHS_DIR, WORK, DL }) do
+		hidden_cmd('rmdir /s /q "' .. win(d) .. '" 2>nul', 60000)
+	end
+	return file_size(EXE) == 0
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- options (the settings panel is generated from what the program says it can do)
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+function M.options()
+	if file_size(EXE) <= 100000 then
+		return nil, "The Stylizer is not installed."
+	end
+	mkdir(WORK)
+	local out = WORK .. "/options.json"
+	os.remove(out)
+	hidden_cmd('""' .. win(EXE) .. '" --options > "' .. win(out) .. '""', 30000)
+	local opts = read_json(out)
+	if not opts then
+		return nil, "The Stylizer did not answer."
+	end
+	return {
+		options = opts,
+		presets = read_json(VHS_DIR .. "/resources/presets.json") or {},
+		taglines = read_json(VHS_DIR .. "/resources/taglines.json") or {},
+	}
+end
+
+--- Names of the user's own studio logos (vhs/resources/studios/<name>.png), lower case, without the extension.
+function M.studios()
+	local out = {}
+	if ok_fs then
+		local ok, list = pcall(fs.list, VHS_DIR .. "/resources/studios")
+		if ok and type(list) == "table" then
+			for _, e in ipairs(list) do
+				local stem, ext = tostring(e.name):match("^(.+)%.(%w+)$")
+				if stem and (ext:lower() == "png" or ext:lower() == "jpg") then
+					out[#out + 1] = e.name
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- work files
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+--- Downloads one of Steam's / SteamGridDB's pictures into the work folder under `name` (kept: asking again for the same name reuses the file).
+function M.asset(url, name)
+	if not safe_name(name) then
+		return nil, "Bad name."
+	end
+	mkdir(WORK)
+	local path = WORK .. "/" .. name
+	if file_size(path) > 0 then
+		return name
+	end
+	local ext, err = artwork.download_file(url, path, 25 * 1024 * 1024)
+	if not ext then
+		return nil, err or "Download failed."
+	end
+	return name
+end
+
+--- Copies a custom picture the user already has for a game (Steam's grid folder) into the work folder.
+function M.grid_copy(steamid3, appid, slot, name)
+	if not safe_name(name) then
+		return nil, "Bad name."
+	end
+	local st = artwork.state(steamid3, appid)
+	local file = st[slot]
+	if not file or not file:match("^[%w_%-%.]+$") then
+		return nil, "No custom picture there."
+	end
+	local src = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid/" .. file
+	local data = read_file(src)
+	if not data or #data == 0 or #data > 40 * 1024 * 1024 then
+		return nil, "Could not read it."
+	end
+	mkdir(WORK)
+	if not write_file(WORK .. "/" .. name, data) then
+		return nil, "Could not write it."
+	end
+	return name, file
+end
+
+--- Removes work files whose names start with `prefix` (drafts of covers the user did not keep). Returns how many.
+function M.clean(prefix)
+	if type(prefix) ~= "string" or not prefix:match("^[%w_%-]*$") or not ok_fs then
+		return 0
+	end
+	local ok, list = pcall(fs.list, WORK)
+	local n = 0
+	if ok and type(list) == "table" then
+		for _, e in ipairs(list) do
+			local name = tostring(e.name)
+			if safe_name(name) and name:sub(1, #prefix) == prefix and not name:find("^options") then
+				if os.remove(WORK .. "/" .. name) then
+					n = n + 1
+				end
+			end
+		end
+	end
+	return n
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- render
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+local batch_seq = 0
+
+--- jobs: array of { id, capsule, out, seed, meta, meta_use, assets = { logo, hero, icon, studio_logo }, pool, style } where capsule / out / assets are
+--- NAMES in the work folder. Starts one hidden process and returns its batch name at once; the UI polls `render_poll`.
+function M.render_start(jobs)
+	if file_size(EXE) <= 100000 then
+		return nil, "The Stylizer is not installed."
+	end
+	if type(jobs) ~= "table" or #jobs == 0 or #jobs > 24 then
+		return nil, "Bad job list."
+	end
+	mkdir(WORK)
+	local list = {}
+	for _, j in ipairs(jobs) do
+		if type(j) ~= "table" or not safe_name(j.capsule) or not safe_name(j.out) or not tostring(j.out):lower():match("%.png$") then
+			return nil, "Bad job."
+		end
+		local job = {
+			id = tostring(j.id or ""),
+			capsule = WORK .. "/" .. j.capsule,
+			out = WORK .. "/" .. j.out,
+			seed = tonumber(j.seed),
+			meta = type(j.meta) == "table" and j.meta or {},
+			meta_use = type(j.meta_use) == "table" and j.meta_use or nil,
+			pool = type(j.pool) == "table" and j.pool or nil,
+			style = (type(j.style) == "table" or j.style == "auto") and j.style or "auto",
+		}
+		if file_size(job.capsule) == 0 then
+			return nil, "The picture to start from is missing."
+		end
+		if type(j.assets) == "table" then
+			job.assets = {}
+			for k, v in pairs(j.assets) do
+				if (k == "logo" or k == "hero" or k == "icon" or k == "studio_avatar") and safe_name(v) and file_size(WORK .. "/" .. v) > 0 then
+					job.assets[k] = WORK .. "/" .. v
+				elseif k == "studio_logo" and safe_name(v) then
+					local p = VHS_DIR .. "/resources/studios/" .. v
+					if file_size(p) > 0 then
+						job.assets[k] = p
+					end
+				end
+			end
+		end
+		list[#list + 1] = job
+	end
+	batch_seq = batch_seq + 1
+	local b = "b" .. os.time() .. "_" .. batch_seq
+	local jf, rf, pf = WORK .. "/" .. b .. "_jobs.json", WORK .. "/" .. b .. "_results.json", WORK .. "/" .. b .. "_progress.json"
+	if not write_file(jf, json.encode(list)) then
+		return nil, "Could not write the job list."
+	end
+	local cmd = '"' .. win(EXE) .. '" --batch "' .. win(jf) .. '" --result "' .. win(rf) .. '" --progress "' .. win(pf) .. '"'
+	if not proc.spawn_hidden(cmd) then
+		return nil, "Could not start the Stylizer."
+	end
+	return b
+end
+
+function M.render_poll(b)
+	if not safe_name(b) then
+		return { ok = false, error = "Bad batch." }
+	end
+	local prog = read_json(WORK .. "/" .. b .. "_progress.json") or {}
+	local res = read_json(WORK .. "/" .. b .. "_results.json")
+	local out = { ok = true, done = tonumber(prog.done) or 0, total = tonumber(prog.total) or 0, finished = res ~= nil }
+	if res then
+		local list = {}
+		for i, r in ipairs(res) do
+			list[i] = { id = r.id, ok = r.ok, ms = r.ms, error = r.error, style = r.style }
+		end
+		out.results = list
+		os.remove(WORK .. "/" .. b .. "_jobs.json")
+		os.remove(WORK .. "/" .. b .. "_results.json")
+		os.remove(WORK .. "/" .. b .. "_progress.json")
+	end
+	return out
+end
+
+function M.render_cancel()
+	pcall(proc.run_wait, "taskkill.exe /f /im vhs_sidecar.exe", 5000)
+	return true
+end
+
+--- A work file as base64 (a cover, 0.5 to 1.5 MB).
+function M.cover(name)
+	if not safe_name(name) then
+		return nil, "Bad name."
+	end
+	local data = read_file(WORK .. "/" .. name)
+	if not data or #data == 0 or #data > 6 * 1024 * 1024 then
+		return nil, "Not there."
+	end
+	local ok_u, utils = pcall(require, "utils")
+	local b64 = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode(data) or nil
+	return (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data)
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- saving covers
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+local function clean_filename(s)
+	s = tostring(s or ""):gsub("[^\32-\126]", ""):gsub('[<>:"/\\|%?%*]', " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+	return s ~= "" and s:sub(1, 80) or "cover"
+end
+
+--- Copies work files into `dest` (an existing folder, or the default exports folder when empty) as single PNGs, or packs them into one zip.
+--- entries: array of { file = <work name>, as = <nice name without extension> }. Returns the path written, or nil + a reason.
+function M.save(entries, dest, zip_name)
+	if type(entries) ~= "table" or #entries == 0 or #entries > 60 then
+		return nil, "Nothing to save."
+	end
+	if dest == nil or dest == "" then
+		dest = EXPORTS
+	elseif not absolute_path(dest) then
+		return nil, "That is not a folder."
+	end
+	mkdir(dest)
+	local used, items = {}, {}
+	for _, e in ipairs(entries) do
+		if type(e) ~= "table" or not safe_name(e.file) then
+			return nil, "Bad entry."
+		end
+		local data = read_file(WORK .. "/" .. e.file)
+		if not data or #data == 0 then
+			return nil, "A cover is no longer there. Make it again."
+		end
+		local base = clean_filename(e.as)
+		local ext = tostring(e.file):match("(%.%w+)$") or ".png"
+		if ext:lower() == ".img" then
+			-- downloaded pictures are named by what they are, not by their name
+			ext = data:sub(1, 2) == "\255\216" and ".jpg" or data:sub(1, 2) == "\137P" and ".png" or data:sub(1, 4) == "RIFF" and ".webp" or ".png"
+		end
+		local nm, k = base, 2
+		while used[(nm .. ext):lower()] do
+			nm = base .. " (" .. k .. ")"
+			k = k + 1
+		end
+		used[(nm .. ext):lower()] = true
+		items[#items + 1] = { name = nm .. ext, data = data }
+	end
+	if #items == 1 then
+		local path = dest .. "/" .. items[1].name
+		if not write_file(path, items[1].data) then
+			return nil, "Could not write the file there."
+		end
+		return path
+	end
+	local stage = WORK .. "/zip_" .. os.time()
+	mkdir(stage)
+	for _, it in ipairs(items) do
+		write_file(stage .. "/" .. it.name, it.data)
+	end
+	local zname = clean_filename(zip_name or "Stylized covers") .. ".zip"
+	local zpath = dest .. "/" .. zname
+	os.remove(zpath)
+	local tar = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\tar.exe"
+	local ok = hidden_cmd('""' .. tar .. '" -a -c -f "' .. win(zpath) .. '" -C "' .. win(stage) .. '" ."', 120000)
+	hidden_cmd('rmdir /s /q "' .. win(stage) .. '" 2>nul', 30000)
+	if not ok or file_size(zpath) == 0 then
+		return nil, "Could not make the zip."
+	end
+	return zpath
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- the picture a slot held before a stylized cover replaced it (so Reset can put it back)
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+local function orig_stem(appid, slot)
+	return ORIG .. "/" .. string.format("%d", appid) .. "_" .. tostring(slot):gsub("[^%w]", "")
+end
+
+--- Keeps a copy of the custom picture now in `slot` (only when none is kept yet). Returns true when a picture is kept now.
+function M.stash(steamid3, appid, slot)
+	local st = artwork.state(steamid3, appid)
+	local file = st[slot]
+	local stem = orig_stem(appid, slot)
+	if ok_fs then
+		local ok, list = pcall(fs.list, ORIG)
+		if ok and type(list) == "table" then
+			for _, e in ipairs(list) do
+				if tostring(e.name):find(stem:match("([^/]+)$") .. ".", 1, true) == 1 then
+					return true
+				end
+			end
+		end
+	end
+	if not file or not file:match("^[%w_%-%.]+$") then
+		return false
+	end
+	local ext = file:match("%.(%w+)$") or "png"
+	local data = read_file(millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid/" .. file)
+	if not data or #data == 0 then
+		return false
+	end
+	mkdir(ORIG)
+	return write_file(stem .. "." .. ext, data)
+end
+
+--- The kept picture as base64 + type, or nil when none. `drop` deletes it afterwards.
+function M.unstash(appid, slot, drop)
+	local stem = orig_stem(appid, slot)
+	if not ok_fs then
+		return nil
+	end
+	local ok, list = pcall(fs.list, ORIG)
+	if not ok or type(list) ~= "table" then
+		return nil
+	end
+	local prefix = stem:match("([^/]+)$") .. "."
+	for _, e in ipairs(list) do
+		local name = tostring(e.name)
+		if name:sub(1, #prefix) == prefix then
+			local path = ORIG .. "/" .. name
+			local data = read_file(path)
+			if drop then
+				os.remove(path)
+			end
+			if data and #data > 0 then
+				local ok_u, utils = pcall(require, "utils")
+				local b64 = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode(data) or nil
+				return { b64 = (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data), ext = name:match("%.(%w+)$") or "png" }
+			end
+		end
+	end
+	return nil
+end
+
+--- Size in bytes of the draft covers and downloaded pictures in the work folder.
+function M.drafts_size()
+	local total = 0
+	if ok_fs then
+		local ok, list = pcall(fs.list, WORK)
+		if ok and type(list) == "table" then
+			for _, e in ipairs(list) do
+				total = total + file_size(WORK .. "/" .. tostring(e.name))
+			end
+		end
+	end
+	return total
+end
+
+M.EXPORTS = EXPORTS
+M.WORK = WORK
+
+return M

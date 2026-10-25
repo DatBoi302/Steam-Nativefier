@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Art Studio — SteamGridDB ⇄ Stylizer · UI mock-up v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#06080a;--panel:#151b23;--panel2:#1a212b;--panel3:#10151b;--ink:#dcdedf;--mut:#8b929a;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--acc:#df600c;--ok:#5ba32b;--bad:#d9534f;--k:1;--ease:cubic-bezier(.22,1,.36,1);--morph:calc(960ms*var(--k))}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:13px/1.35 "Motiva Sans",Arial,Helvetica,sans-serif;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+img{display:block}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.f{fill:currentColor;stroke:none}
+.mut{color:var(--mut)}.tiny{font-size:11px}.acc{color:var(--acc)}.ok{color:var(--ok)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+
+/* ===== mock navigator (not part of the plugin) ===== */
+#nav{display:flex;gap:6px;align-items:center;padding:8px 14px;background:#000;border-bottom:1px solid #222;flex:none;flex-wrap:wrap}
+#nav b.t{color:#f0a060;margin-right:8px;font-size:12px;letter-spacing:.5px}
+#nav button{background:#111;border:1px solid #2a2a2a;border-radius:3px;padding:5px 11px;font-size:12px;color:#aaa}
+#nav button.on{border-color:var(--acc);color:#fff;background:#2a1608}
+#nav .grp{display:flex;align-items:center;gap:4px;margin-left:12px;padding-left:12px;border-left:1px solid #222;font-size:11px;color:#778}
+#nav .grp button{padding:3px 8px;font-size:11px}
+.screen{display:none;flex:1;min-height:0}
+.screen.on{display:flex}
+#s1{position:relative}
+#fit{position:absolute;inset:0;overflow:hidden}
+#canvas{position:absolute;top:0;left:0;width:1720px;height:940px;transform-origin:0 0;background:#0a0d11;overflow:hidden}
+.scroll{overflow:auto;padding:18px;width:100%}
+
+/* ===== buttons / chips (modelled on .gpe-btn / .gpe-chip) ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 13px;background:rgba(255,255,255,.07);border:1px solid var(--line2);border-radius:4px;font-size:12px;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s,transform .12s,opacity .15s}
+.btn:hover{background:rgba(255,255,255,.13);border-color:var(--acc)}
+.btn:active{transform:scale(.96)}
+.btn:focus-visible,.xbtn:focus-visible,.chip:focus-visible,.tab:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.acc{color:var(--acc);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.btn.acc:hover{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+.btn.pri{background:var(--acc);border-color:transparent;color:#fff}
+.btn.pri:hover{background:color-mix(in srgb,var(--acc) 86%,#fff)}
+.btn.sm{height:26px;padding:0 10px;font-size:11.5px}
+.btn.ico{width:30px;padding:0}.btn.sm.ico{width:26px}
+.btn[disabled],.btn.dis{opacity:.38;pointer-events:none}
+.btn .cnt{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--acc);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.btn .cnt.bump{animation:bump calc(380ms*var(--k)) var(--ease)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
+.chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:11.5px;white-space:nowrap;transition:background-color .15s,border-color .15s,opacity .15s}
+.chip:hover{border-color:var(--acc)}
+.chip.on{background:color-mix(in srgb,var(--acc) 30%,transparent);border-color:var(--acc);color:#fff}
+.chip.rnd.on{background:rgba(255,255,255,.13);border-color:var(--line2)}
+.xbtn{width:32px;height:32px;border-radius:8px;border:1px solid transparent;background:rgba(255,255,255,.06);display:grid;place-items:center;flex:none;transition:background-color .15s,border-color .15s,transform .12s}
+.xbtn svg{transition:transform .2s var(--ease)}
+.xbtn:hover{background:rgba(255,255,255,.14);border-color:var(--line2)}
+.xbtn:hover svg{transform:rotate(90deg)}
+.xbtn:active{transform:scale(.94)}
+.tabs{display:flex;gap:2px}
+.tab{position:relative;background:none;border:0;padding:9px 13px;color:var(--mut);font-size:12.5px;transition:color .15s}
+.tab::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;border-radius:2px;background:var(--acc);transform:scaleX(0);transition:transform .22s var(--ease)}
+.tab:hover{color:var(--ink)}
+.tab.on{color:#fff}.tab.on::after{transform:scaleX(1)}
+.tab[disabled]{opacity:.38;cursor:not-allowed}
+.tab small{font-size:8.5px;letter-spacing:.4px;margin-left:4px;text-transform:uppercase;color:var(--mut)}
+.sw{width:30px;height:17px;border-radius:9px;background:rgba(255,255,255,.18);position:relative;border:0;padding:0;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s var(--ease)}
+.sw.on{background:var(--acc)}.sw.on::after{transform:translateX(13px)}
+input.tx{width:100%;height:28px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:var(--ink);padding:0 9px;font:inherit;font-size:12px;transition:border-color .15s,box-shadow .15s}
+input.tx:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+
+/* ===== fake Steam frame ===== */
+.stop{position:absolute;left:0;top:0;right:0;height:34px;background:#0b0e12;border-bottom:1px solid #000;display:flex;align-items:center;gap:22px;padding:0 16px;font-size:11.5px;letter-spacing:.8px;color:#6c747d}
+.stop .on{color:var(--acc)}
+.list{position:absolute;left:0;top:34px;bottom:0;width:218px;background:#0e1217;border-right:1px solid #000;overflow:hidden;padding:6px 0}
+.list .h{padding:4px 10px 8px;color:#6c747d;font-size:11px;letter-spacing:.6px}
+.li{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;color:#aab0b7;font-size:12px;cursor:pointer;position:relative;white-space:nowrap}
+.li:hover{background:rgba(255,255,255,.05)}
+.li.on{background:rgba(223,96,12,.14);color:#fff}
+.li.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--acc)}
+.li .ic{width:16px;height:16px;border-radius:3px;background:#222 center/cover;flex:none;font-size:9px;display:grid;place-items:center;color:#fff}
+.vp{position:absolute;left:218px;top:34px;right:0;bottom:0;overflow:hidden}
+.page{position:absolute;inset:-40px;background:#000 center/cover;filter:blur(26px) brightness(.55) saturate(1.1);transform:scale(1.1)}
+.scrim{position:absolute;inset:0;background:rgba(5,8,12,.52)}
+.listmask{position:absolute;left:0;top:34px;bottom:0;width:218px;background:rgba(5,8,12,.62);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .3s}
+.cover-list .listmask{opacity:1;pointer-events:auto}
+.ftip{position:absolute;left:228px;top:150px;width:236px;background:#0b0e12;border:1px solid var(--acc);border-radius:6px;padding:9px 12px;font-size:11.5px;line-height:1.4;z-index:30;box-shadow:0 8px 28px rgba(0,0,0,.6);transition:opacity .25s,transform .25s var(--ease)}
+.ftip::before{content:"";position:absolute;left:-6px;top:14px;width:10px;height:10px;background:#0b0e12;border-left:1px solid var(--acc);border-bottom:1px solid var(--acc);transform:rotate(45deg)}
+.ftip.hide,.cover-list .ftip{opacity:0;pointer-events:none;transform:translateX(-6px)}
+.ftip button{background:none;border:0;color:var(--acc);padding:0;font-size:11px;margin-top:4px}
+
+/* ===== the stage: two panes that trade places ===== */
+.stage{position:absolute;left:18px;top:16px;width:1466px;height:874px;display:grid;grid-template-columns:var(--lw) var(--rw);gap:12px;--lw:300px;--rw:1154px;transition:grid-template-columns var(--morph) var(--ease)}
+.stage[data-mode=style]{--lw:1100px;--rw:354px}
+.stage.open{animation:open calc(420ms*var(--k)) var(--ease) both}
+@keyframes open{from{opacity:0;transform:scale(.975);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.pane{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 50px rgba(0,0,0,.55)}
+.layer{position:absolute;top:0;bottom:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;filter:blur(3px);transition:opacity calc(170ms*var(--k)) ease-out,filter calc(170ms*var(--k)) ease-out}
+.stage[data-mode=browse] .L-b,.stage[data-mode=style] .L-s,.stage[data-mode=style] .L-ob{opacity:1;pointer-events:auto;filter:none;transition-duration:calc(480ms*var(--k));transition-delay:calc(375ms*var(--k))}
+.L-b{right:0;width:1154px}
+.L-s{right:0;width:354px}
+.L-ob{left:300px;width:800px}   /* outputs of the big left pane */
+.L-pb{left:0;width:300px;opacity:1!important;filter:none!important;pointer-events:auto!important;transition:none!important}
+.hd{display:flex;align-items:center;gap:12px;padding:0 14px;height:56px;flex:none}
+.hd.s{height:48px}
+.sep{height:1px;background:var(--line);flex:none}
+.brand{font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.brand svg{color:var(--acc);width:16px;height:16px}
+.back{background:none;border:0;color:var(--acc);font-size:11.5px;padding:2px 2px;display:inline-flex;align-items:center;gap:4px}
+.back:hover{text-decoration:underline}
+.gname{font-size:15px;font-weight:600;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nin{animation:namein calc(300ms*var(--k)) var(--ease)}
+@keyframes namein{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.srch{position:relative;width:250px}
+.srch input{padding-left:30px;height:32px}
+.srch svg{position:absolute;left:10px;top:9px;color:var(--mut);pointer-events:none}
+.fbtn{position:relative;height:32px}
+.fbtn .dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.hd2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:42px;padding:0 14px;flex:none;border-bottom:1px solid var(--line)}
+.hd2 .l{font-size:11.5px;color:var(--mut)}.hd2 .r{justify-self:end;display:flex;gap:6px;align-items:center;font-size:11px;color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+.seg button{background:none;border:0;padding:0 9px;height:24px;font-size:11px;color:var(--mut);transition:background-color .15s,color .15s}
+.seg button.on{background:color-mix(in srgb,var(--acc) 30%,transparent);color:#fff}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[disabled]{opacity:.4;cursor:not-allowed}
+.gwrap{flex:1;min-height:0;overflow:auto;padding:14px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tw,168px),1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+.tile{position:relative;align-self:start;width:100%;border-radius:4px;background:#000;overflow:hidden;cursor:pointer;outline:2px solid transparent;outline-offset:1px;transition:outline-color .12s,transform .15s var(--ease);user-select:none}
+.tile:hover{transform:translateY(-2px);outline-color:var(--line2)}
+.tile.sel{outline-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tile.sel:hover{outline-color:var(--acc)}
+.tile img{width:100%;height:100%;object-fit:cover}
+.tile .inf{position:absolute;left:0;right:0;bottom:0;padding:16px 7px 5px;font-size:10px;background:linear-gradient(transparent,rgba(0,0,0,.82));opacity:.0;transition:opacity .15s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile:hover .inf,.tile.sel .inf{opacity:1}
+.tile .bd{position:absolute;right:6px;top:6px;font-size:9px;letter-spacing:.5px;text-transform:uppercase;background:color-mix(in srgb,var(--acc) 78%,#000);padding:1px 6px;border-radius:8px}
+.tile .ckc{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transform:scale(.85);transition:opacity .15s,transform .2s var(--ease),background-color .15s;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;padding:0;color:#fff}
+.tile:hover .ckc,.tile.ms .ckc,.tile .ckc.on{opacity:1;transform:none}
+.tile .ckc:hover{background:color-mix(in srgb,var(--acc) 60%,#000)}
+.tile .ckc.on{background:var(--acc);border-color:transparent}
+.tile .ap{position:absolute;left:6px;bottom:6px;font-size:9px;background:rgba(0,0,0,.72);border:1px solid var(--line2);padding:0 6px;border-radius:8px;letter-spacing:.4px;text-transform:uppercase}
+.foot{display:flex;align-items:center;gap:10px;padding:0 14px;height:66px;border-top:1px solid var(--line);background:rgba(0,0,0,.22);flex:none}
+.sel1{min-width:190px;font-size:12px;line-height:1.3}
+.sel1 b{font-weight:600}
+.picks{display:flex;align-items:center;gap:8px;padding-left:14px;border-left:1px solid var(--line);min-width:0;height:40px}
+.picks .st{display:flex;margin-right:2px}
+.picks .st img{width:26px;height:39px;object-fit:cover;border-radius:3px;border:1.5px solid var(--panel2);margin-left:-9px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.picks .st img:first-child{margin-left:0}
+.fgap{flex:1}
+.openon{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:11px}
+.pop{position:absolute;z-index:20;background:#151b23;border:1px solid var(--line2);border-radius:8px;box-shadow:0 14px 40px rgba(0,0,0,.65);opacity:0;pointer-events:none;transform:translateY(-6px) scale(.985);transform-origin:top right;transition:opacity calc(150ms*var(--k)) ease-out,transform calc(220ms*var(--k)) var(--ease)}
+.pop.on{opacity:1;pointer-events:auto;transform:none}
+#popS{top:52px;left:732px;width:390px;padding:4px;max-height:430px;overflow:auto;transform-origin:top left}
+.sr{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:5px;cursor:pointer}
+.sr:hover,.sr.hi{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.sr .th{width:26px;height:39px;border-radius:3px;background:#222;display:grid;place-items:center;font-weight:700;font-size:11px;flex:none;overflow:hidden}
+.sr .nm{flex:1;min-width:0}.sr .nm b{font-weight:600}
+.sr .nm span{display:block;font-size:10.5px;color:var(--mut)}
+.sr .vf{color:#4aa3ff;display:inline-flex}
+.sr .vf svg{width:12px;height:12px}
+.sh{padding:6px 8px 3px;font-size:10px;letter-spacing:1px;color:var(--mut);text-transform:uppercase}
+.shint{padding:7px 8px 4px;border-top:1px solid var(--line);margin-top:3px;font-size:10.5px;color:var(--mut);display:flex;gap:12px}
+kbd{font:inherit;font-size:10px;border:1px solid var(--line2);border-radius:3px;padding:0 4px;background:rgba(255,255,255,.05)}
+#popF{top:52px;right:58px;width:520px;padding:12px 14px;transform-origin:top right}
+.frow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)}
+.frow:first-of-type{border-top:0}
+.frow .fl{width:84px;color:var(--mut);font-size:11px;flex:none}
+
+/* ----- left pane ----- */
+.pcol{position:absolute;left:0;top:0;bottom:0;width:300px;display:flex;flex-direction:column}
+.pcol::after{content:"";position:absolute;right:0;top:0;bottom:0;width:1px;background:var(--line);opacity:0;transition:opacity .3s}
+.stage[data-mode=style] .pcol::after{opacity:1}
+.phead{height:48px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:15px 14px 0;font-weight:700;letter-spacing:.3px;border-bottom:1px solid var(--line);flex:none;white-space:nowrap}
+.phead span{font-size:11px;font-weight:400;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+.pbody{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:12px}
+.big{position:relative;width:276px;aspect-ratio:2/3;flex:none;border-radius:6px;background:rgba(0,0,0,.4);overflow:hidden;border:1px solid var(--line2);box-shadow:0 8px 28px rgba(0,0,0,.5);user-select:none}
+.big img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity calc(260ms*var(--k)) ease,filter calc(260ms*var(--k)) ease}
+.big img.hid{opacity:0;filter:blur(6px)}
+.stack{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity calc(240ms*var(--k))}
+.big.multi .stack{opacity:1}
+.big.multi{background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.big.multi #pvA,.big.multi #pvB{opacity:0}
+.card0{position:absolute;left:calc(50% - 88px);top:64px;width:176px;height:264px;border-radius:4px;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.6);border:1px solid var(--line2);background:#000;transform:translate(var(--dx),var(--dy)) rotate(var(--r));transform-origin:50% 120%;transition:transform calc(380ms*var(--k)) var(--ease),opacity calc(240ms*var(--k))}
+.card0.enter,.card0.gone{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 34px)) rotate(var(--r)) scale(.92)}
+.card0 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stackn{position:absolute;right:4px;bottom:6px;min-width:32px;height:32px;padding:0 9px;border-radius:16px;background:var(--acc);display:none;place-items:center;font-weight:700;font-variant-numeric:tabular-nums;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,.5);pointer-events:none}
+.stackn.on{display:grid}
+.big.empty{border-style:dashed}
+.big.empty::after{content:"Tick the circles on the pictures you want";position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:12px;text-align:center;padding:40px}
+.blab{display:flex;justify-content:flex-end;font-size:11px;color:var(--mut);height:14px;margin:-6px 0 -2px;white-space:nowrap}
+.big .hold{position:absolute;left:50%;bottom:8px;transform:translateX(-50%) translateY(4px);font-size:10.5px;background:rgba(0,0,0,.72);border:1px solid var(--line2);padding:2px 9px;border-radius:10px;opacity:0;transition:opacity .15s,transform .2s var(--ease);white-space:nowrap;pointer-events:none}
+.stage[data-mode=style] .big.canhold:hover .hold{opacity:1;transform:translateX(-50%)}
+.shim{position:absolute;inset:0;background:linear-gradient(110deg,rgba(20,26,32,.9) 30%,rgba(40,48,58,.9) 50%,rgba(20,26,32,.9) 70%);background-size:200% 100%;animation:sh 1.2s linear infinite;opacity:0;transition:opacity .2s;pointer-events:none;display:grid;place-items:center;font-size:10.5px;letter-spacing:1.4px;color:#9aa}
+.big.busy .shim{opacity:1}
+@keyframes sh{to{background-position:-200% 0}}
+.rec{display:inline-flex;align-items:center;gap:6px}.rec i{width:7px;height:7px;border-radius:50%;background:#e33;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.1}}
+.stamp{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;background:var(--ok);display:grid;place-items:center;transform:scale(0);transition:transform calc(400ms*var(--k)) cubic-bezier(.34,1.56,.64,1)}
+.stamp svg{width:16px;height:16px;stroke-width:2.6}
+.big.done .stamp{transform:scale(1)}
+.lows{position:relative;flex:1;min-height:0}
+.low{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;opacity:0;pointer-events:none;filter:blur(3px);transition:opacity calc(170ms*var(--k)),filter calc(170ms*var(--k))}
+.stage[data-mode=browse] .low.b,.stage[data-mode=style] .low.s{opacity:1;pointer-events:auto;filter:none;transition-duration:calc(450ms*var(--k));transition-delay:calc(360ms*var(--k))}
+.meta{font-size:12px;line-height:1.45}
+.frames{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
+.frames label{display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
+.frames .fi{width:100%;aspect-ratio:2/3;border-radius:4px;background:#000;overflow:hidden;border:1px dashed var(--line2)}
+.frames img{width:100%;height:100%;object-fit:cover}
+.echo{display:flex;flex-wrap:wrap;gap:4px}
+.echo .chip{height:20px;font-size:10.5px;padding:0 7px;cursor:default}
+.echo .chip:hover{border-color:var(--line)}
+.trayh{display:flex;align-items:center;justify-content:space-between;margin-top:2px;font-size:11px;color:var(--mut);letter-spacing:.4px}
+.trayh b{color:var(--ink);font-weight:600;letter-spacing:0}
+.tray{display:grid;grid-template-columns:repeat(4,56px);gap:9px 12px}
+.tb{position:relative;width:56px;height:84px;border-radius:4px;overflow:hidden;border:2px solid transparent;background:#000;cursor:pointer;padding:0;transition:border-color .15s,transform .15s var(--ease)}
+.tb:hover{transform:translateY(-2px)}
+.tb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tb img{width:100%;height:100%;object-fit:cover}
+.tb .lb{position:absolute;left:0;right:0;bottom:0;padding:10px 3px 2px;font-size:8.5px;line-height:1.1;background:linear-gradient(transparent,rgba(0,0,0,.85));text-align:left}
+.tb .rm{position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:rgba(0,0,0,.75);display:none;place-items:center}
+.tb .rm svg{width:9px;height:9px}
+.tb:hover .rm{display:grid}
+.tb.add{display:grid;place-items:center;border:1px dashed var(--line2);background:rgba(255,255,255,.03);color:var(--mut);font-size:9px;text-align:center;line-height:1.2}
+.tb.add:hover{border-color:var(--acc);color:var(--ink)}
+.tb.add svg{width:16px;height:16px;margin:0 auto 3px}
+.ohead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:48px;padding:0 14px;border-bottom:1px solid var(--line);flex:none}
+.ohead .r{justify-self:end;display:flex;gap:8px;align-items:center}
+.eng:empty{display:none}
+.eng{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
+.eng i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.eng.off i{background:#c93}
+.otool{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;border-bottom:1px solid var(--line);flex:none}
+.otool .grp{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
+.prog{height:3px;background:rgba(255,255,255,.07);flex:none}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width calc(200ms*var(--k))}
+.ogrid{flex:1;min-height:0;overflow:auto;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cw,144px),1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+.cv::before,.tile::before{content:"";display:block;padding-top:150%}
+.cv>img,.tile>img{position:absolute;inset:0}
+.cv{position:relative;align-self:start;width:100%;border-radius:3px;background:#000;overflow:hidden;cursor:pointer;outline:2px solid transparent;outline-offset:1px;transition:outline-color .12s,transform .15s var(--ease),opacity calc(180ms*var(--k)),filter calc(180ms*var(--k))}
+.cv:hover{transform:translateY(-3px);outline-color:var(--line2)}
+.cv.sel{outline-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 8px 22px rgba(0,0,0,.5)}
+.cv img{width:100%;height:100%;object-fit:cover}
+.cv.sk{background:linear-gradient(110deg,#151b21 30%,#222a33 50%,#151b21 70%);background-size:200% 100%;animation:sh 1.2s linear infinite;cursor:default}
+.cv.sk:hover{transform:none;outline-color:transparent}
+.cv.out{opacity:0;filter:blur(6px);transform:scale(.97)}
+.cv.dev{animation:develop calc(560ms*var(--k)) var(--ease) both;animation-delay:calc(var(--i)*60ms*var(--k))}
+@keyframes develop{0%{filter:blur(9px) saturate(0) brightness(1.7);opacity:0;transform:scale(.96)}55%{opacity:1}100%{filter:none;opacity:1;transform:none}}
+.cv .scan{position:absolute;left:0;right:0;height:14%;top:-16%;background:linear-gradient(transparent,rgba(255,255,255,.34),transparent);mix-blend-mode:screen;pointer-events:none;opacity:0}
+.cv.dev .scan{animation:scan calc(560ms*var(--k)) linear both;animation-delay:calc(var(--i)*60ms*var(--k))}
+@keyframes scan{0%{top:-16%;opacity:1}100%{top:106%;opacity:0}}
+.cv .ck{position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;background:var(--acc);display:grid;place-items:center;transform:scale(0);transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.cv.sel .ck{transform:scale(1)}
+.cv .tg{position:absolute;left:0;right:0;bottom:0;padding:14px 6px 4px;font-size:10px;background:linear-gradient(transparent,rgba(0,0,0,.85));opacity:0;transition:opacity .15s;text-transform:capitalize}
+.cv:hover .tg,.cv.sel .tg{opacity:1}
+.rowlab{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0 -2px;font-size:11.5px;color:var(--mut)}
+.rowlab img{width:26px;height:39px;object-fit:cover;border-radius:3px}
+.rowlab b{color:var(--ink);font-weight:600}
+.rowlab::after{content:"";flex:1;height:1px;background:var(--line)}
+.install{position:absolute;left:300px;right:0;top:48px;bottom:0;display:none;align-items:center;justify-content:center;background:var(--panel)}
+.noeng .install{display:flex}
+.noeng .L-ob .otool,.noeng .L-ob .ogrid,.noeng .L-ob .prog{display:none}
+.inst{width:560px;text-align:center;animation:rise calc(500ms*var(--k)) var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(12px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.fan{position:relative;height:284px;margin-bottom:10px}
+.fan img{position:absolute;left:50%;top:6px;margin-left:-84px;width:168px;height:252px;object-fit:cover;border-radius:3px;box-shadow:0 10px 28px rgba(0,0,0,.6);transform-origin:50% 120%;transition:transform .5s var(--ease)}
+.pbar{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin:14px 0 6px}
+.pbar i{display:block;height:100%;width:0;background:var(--acc);transition:width calc(120ms*var(--k))}
+.facts{display:flex;justify-content:center;gap:10px;color:var(--mut);font-size:12px;margin:10px 0 16px;flex-wrap:wrap}
+.facts b{color:var(--ink);font-weight:600}
+.note{font-size:11.5px;color:#c9b5a6;background:rgba(223,96,12,.07);border:1px dashed rgba(223,96,12,.45);border-radius:6px;padding:8px 11px;text-align:left}
+.note b{color:#f0a060}
+/* ----- settings (right narrow pane in style mode) ----- */
+.rhead{display:flex;align-items:center;height:56px;padding:0 10px 0 4px;border-bottom:1px solid var(--line);flex:none}
+.rhead .tabs{flex:1}
+.rbody{flex:1;min-height:0;overflow:auto;padding:12px 14px 16px}
+.noeng .L-s .rbody{opacity:.35;pointer-events:none;filter:grayscale(.6)}
+.rfoot{padding:12px 14px;border-top:1px solid var(--line);background:rgba(0,0,0,.22);flex:none;display:flex;flex-direction:column;gap:8px}
+.rfoot .row{display:flex;gap:8px}
+.rfoot .row .btn{flex:1}
+.noeng .rfoot .pri{opacity:.4;pointer-events:none}
+.top{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.pin{font-size:11px;color:var(--mut)}.pin b{color:var(--acc)}
+.acc2{border:1px solid var(--line);border-radius:6px;margin-bottom:8px;background:rgba(0,0,0,.18)}
+.acc2>.ah{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;padding:9px 11px;font-weight:600;font-size:12.5px;text-align:left}
+.acc2>.ah .n{margin-left:auto;font-weight:400;font-size:11px;color:var(--mut)}.acc2>.ah .n b{color:var(--acc);font-weight:600}
+.acc2 svg.chev{transition:transform .2s var(--ease)}
+.acc2.open svg.chev{transform:rotate(90deg)}
+.acc2 .gi{display:grid;grid-template-rows:0fr;transition:grid-template-rows calc(280ms*var(--k)) var(--ease)}
+.acc2.open .gi{grid-template-rows:1fr}
+.acc2 .gi>div{overflow:hidden;padding:0 11px}
+.acc2.open .gi>div{padding-bottom:10px}
+.ctl{padding:8px 0;border-top:1px solid var(--line)}
+.ctl:first-child{border-top:0}
+.ctl .lab{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px}
+.ctl .lab .lk{margin-left:auto;display:none;align-items:center;gap:3px;color:var(--acc);font-size:10.5px;background:none;border:0;padding:0}
+.ctl.pinned .lab .lk{display:inline-flex}
+.ctl.pinned .lab{color:#fff}
+.ctl.na{opacity:.42}.ctl.na .lab::after{content:"unused by the checked types";font-size:10px;color:var(--mut);margin-left:auto}
+.ctl.na.pinned .lab::after{display:none}
+.opts{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.hint{font-size:10.5px;color:var(--mut);margin-top:5px}
+.rng{position:relative;height:22px;margin:4px 6px 0}
+.rng .tr{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.rng .fl{position:absolute;top:9px;height:4px;border-radius:2px;background:var(--acc)}
+.rng input{position:absolute;left:-6px;width:calc(100% + 12px);top:2px;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none;height:18px}
+.rng input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--acc);cursor:pointer}
+.rng input::-webkit-slider-runnable-track{background:none}
+.swatch{width:20px;height:20px;border-radius:50%;border:2px solid transparent;padding:0}.swatch.on{border-color:#fff}
+.pcard{display:flex;gap:11px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:6px;margin-bottom:7px;background:rgba(0,0,0,.18);cursor:pointer;text-align:left;width:100%;transition:border-color .15s,background-color .15s,transform .12s}
+.pcard:hover{border-color:var(--acc)}.pcard:active{transform:scale(.98)}
+.pcard.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.pcard .fn{position:relative;width:104px;height:72px;flex:none}
+.pcard .fn img{position:absolute;bottom:0;width:48px;height:72px;object-fit:cover;border-radius:2px;box-shadow:0 2px 8px rgba(0,0,0,.6);transition:transform .25s var(--ease)}
+.pcard .fn img:nth-child(1){left:0;transform:rotate(-7deg)}.pcard .fn img:nth-child(2){left:28px;z-index:1}.pcard .fn img:nth-child(3){left:56px;transform:rotate(7deg)}
+.pcard:hover .fn img:nth-child(1){transform:rotate(-12deg) translateX(-3px)}.pcard:hover .fn img:nth-child(3){transform:rotate(12deg) translateX(3px)}
+.pcard b{display:block;font-size:12.5px}.pcard span{font-size:11px;color:var(--mut)}
+.field{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.field:first-child{border-top:0}
+.field .k{width:78px;flex:none;font-size:12px}.field .v{flex:1;min-width:0;font-size:12px}
+.found{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.found div{font-size:11.5px;background:rgba(0,0,0,.2);border:1px solid var(--line);border-radius:5px;padding:6px 8px}
+.found div span{display:block;color:var(--mut);font-size:10.5px}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,10px);background:#000;border:1px solid var(--acc);border-radius:6px;padding:8px 14px;font-size:12px;opacity:0;pointer-events:none;transition:opacity calc(200ms*var(--k)),transform calc(260ms*var(--k)) var(--ease);z-index:40;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.fly{position:absolute;z-index:60;object-fit:cover;border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.6);pointer-events:none;transition:transform calc(520ms*var(--k)) cubic-bezier(.5,0,.2,1),opacity calc(520ms*var(--k)) ease-in;transform-origin:0 0}
+.stage.busy{pointer-events:none}
+
+/* ===== screen 2/3 content ===== */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:1300px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.card h3{margin:0;padding:12px 16px;font-size:13px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.card .in{padding:16px}
+.fake{background:#0e1114;border:1px solid var(--line);border-radius:6px}
+.legend{font-size:11.5px;color:var(--mut);margin-top:10px;line-height:1.5}.legend b{color:var(--ink)}
+.menu{width:240px;background:#16191e;border:1px solid var(--line2);border-radius:4px;padding:4px 0;box-shadow:0 8px 30px rgba(0,0,0,.6);font-size:12.5px}
+.menu div{padding:6px 14px;display:flex;align-items:center;gap:9px}
+.menu div:hover,.menu div.hl{background:color-mix(in srgb,var(--acc) 24%,transparent)}
+.menu div.sp{height:1px;padding:0;margin:4px 0;background:var(--line)}
+.menu div svg{opacity:.75}
+.slot{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--line)}
+.slot:first-child{border-top:0}
+.slot .t{width:42px;height:56px;border-radius:3px;background:#000 center/cover;flex:none;border:1px solid var(--line)}
+.slot .t.w{width:92px;height:44px}
+.slot .nm{width:74px;font-weight:600;font-size:12px}.slot .sx{flex:1;font-size:11.5px;color:var(--mut);min-width:0}
+.badge{display:inline-flex;align-items:center;font-size:10px;letter-spacing:.4px;text-transform:uppercase;border-radius:8px;padding:0 7px;height:16px;border:1px solid var(--acc);color:var(--acc)}
+.badge.own{border-color:var(--line2);color:var(--mut)}
+table.mt{border-collapse:collapse;width:100%;font-size:12px}
+table.mt td,table.mt th{padding:7px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+table.mt th{color:var(--mut);font-weight:600;font-size:11px;letter-spacing:.5px;text-transform:uppercase;border-top:0}
+table.mt td:first-child{white-space:nowrap;font-weight:600;width:210px}
+table.mt .ms{font-variant-numeric:tabular-nums;color:#f0a060;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-wand" viewBox="0 0 24 24"><path d="M5 19L16 8"/><path d="M14 6l1-3 1 3 3 1-3 1-1 3-1-3-3-1z" class="f"/><path d="M19 14l.6 1.6L21 16l-1.4.4L19 18l-.6-1.6L17 16l1.4-.4z"/></symbol>
+<symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1" class="f"/><circle cx="15" cy="15" r="1" class="f"/><circle cx="15" cy="9" r="1" class="f"/><circle cx="9" cy="15" r="1" class="f"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 6.3"/><path d="M20 4v7h-7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 8"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-verified" viewBox="0 0 24 24"><path class="f" d="M12 2l2.4 1.8 3-.1.9 2.9 2.4 1.8-.9 2.9.9 2.9-2.4 1.8-.9 2.9-3-.1L12 22l-2.4-1.8-3 .1-.9-2.9-2.4-1.8.9-2.9-.9-2.9 2.4-1.8.9-2.9 3 .1z"/><path d="M8.5 12.2l2.5 2.5 4.6-4.8" stroke="#06080a" stroke-width="2"/></symbol>
+</defs></svg>
+
+<div id="nav">
+  <b class="t">ART STUDIO · UI MOCK-UP v3</b>
+  <button data-s="s1" class="on">1 · The studio</button>
+  <button data-s="s2">2 · Where the buttons live</button>
+  <button data-s="s3">3 · Motion &amp; rules</button>
+  <span class="grp">Speed <button data-k="1" class="on">1×</button><button data-k="3">slow ×3</button><button data-k="8">slow ×8</button></span>
+  <span class="grp">Stylizer <button data-eng="1" class="on">installed</button><button data-eng="0">not installed</button></span>
+  
+  <span class="grp"><button id="replay">▶ replay opening</button></span>
+</div>
+
+<!-- ================= 1 · THE STUDIO ================= -->
+<section class="screen on" id="s1"><div id="fit"><div id="canvas">
+  <div class="stop"><span>STORE</span><span class="on">LIBRARY</span><span>COMMUNITY</span><span style="margin-left:auto">DatBoi302</span></div>
+  <div class="list" id="list"></div>
+  <div class="vp" id="vp">
+    <div class="page" id="page"></div><div class="scrim"></div>
+    <div class="stage open" id="stage" data-mode="browse">
+      <!-- LEFT PANE: the narrow preview in Browse, the big workspace in Stylize -->
+      <div class="pane" id="paneL">
+        <div class="pcol L-pb">
+          <div class="phead"><span style="font-size:14px;color:var(--ink);font-weight:700;letter-spacing:.2px;max-width:170px;overflow:hidden;text-overflow:ellipsis" id="pTitle"></span><span id="pCap"></span></div>
+          <div class="pbody">
+            <div class="big" id="big"><img id="pvA" alt=""><img id="pvB" class="hid" alt=""><div class="shim"><span class="rec"><i></i>REC</span></div><div class="stack" id="stack"></div><span class="stackn" id="stackN"></span><div class="stamp"><svg><use href="#i-check"/></svg></div><div class="hold">Hold to compare with the original</div></div>
+            <div class="blab" id="pLab"></div>
+            <div class="lows">
+              <div class="low b" id="lowB"></div>
+              <div class="low s" id="lowS"></div>
+            </div>
+          </div>
+        </div>
+        <div class="layer L-ob" id="outs">
+          <div class="ohead">
+            <div><button class="back" data-act="mode" data-m="browse"><svg><use href="#i-back"/></svg>SteamGridDB</button></div>
+            <div class="tabs" id="slotS"></div>
+            <div class="r"><span class="tiny mut" id="status" style="font-variant-numeric:tabular-nums"></span><span class="eng" id="engChip"></span></div>
+          </div>
+          <div class="otool" id="otool"></div>
+          <div class="prog"><i id="prog"></i></div>
+          <div class="ogrid" id="ogrid"></div>
+        </div>
+        <div class="install" id="install"></div>
+      </div>
+
+      <!-- RIGHT PANE: the big browser in Browse, the narrow settings in Stylize -->
+      <div class="pane" id="paneR">
+        <div class="layer L-b" id="vB">
+          <div class="hd">
+            <span class="brand"><svg><use href="#i-grid"/></svg>SteamGridDB</span>
+            <button class="back" id="backTo" data-act="backto" style="display:none"><svg><use href="#i-back"/></svg><span id="backName"></span></button>
+            <span class="fgap"></span>
+            <div class="srch"><svg><use href="#i-search"/></svg><input class="tx" id="q" placeholder="Search another game" autocomplete="off"></div>
+            <button class="btn fbtn" id="fbtn" data-act="filters"><svg><use href="#i-filter"/></svg>Filters<i class="dot"></i></button>
+            <button class="xbtn" title="Close (Esc)" data-act="close"><svg><use href="#i-x"/></svg></button>
+          </div>
+          <div class="hd2">
+            <span class="l" id="countL"></span>
+            <div class="tabs" id="slotB"></div>
+            <span class="r"><button class="btn sm" id="msBtn" data-act="ms" title="Tick several pictures at once (Ctrl-click does the same)"></button><span style="margin-left:6px">Size</span><span class="seg" id="sizeSeg"><button data-sz="140">S</button><button data-sz="168" class="on">M</button><button data-sz="214">L</button></span></span>
+          </div>
+          <div class="gwrap" id="gwrap"><div class="sgrid" id="sgrid"></div></div>
+          <div class="foot" id="foot"></div>
+          <div class="pop" id="popS"></div>
+          <div class="pop" id="popF"></div>
+        </div>
+        <div class="layer L-s" id="vS">
+          <div class="rhead"><div class="tabs" id="rtabs"><button class="tab on" data-act="rtab" data-t="presets">Presets</button><button class="tab" data-act="rtab" data-t="tune">Tune</button><button class="tab" data-act="rtab" data-t="pieces">Pieces</button></div><button class="xbtn" title="Close (Esc)" data-act="close"><svg><use href="#i-x"/></svg></button></div>
+          <div class="rbody" id="rbody"></div>
+          <div class="rfoot" id="rfoot"></div>
+        </div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <div class="listmask"></div>
+  <div class="ftip" id="ftip">The library list keeps working while this window is open: click another game and the window follows it.<br><button data-act="tipx">Got it</button></div>
+</div></div></section>
+
+<!-- ================= 2 · WHERE THE BUTTONS LIVE ================= -->
+<section class="screen" id="s2"><div class="scroll"><div class="two">
+  <div class="card" style="grid-column:1/-1">
+    <h3>A · Browse footer — Stylize sits between Select Default and Apply</h3>
+    <div class="in">
+      <div class="fake">
+        <div style="padding:8px 14px 0"><div class="tabs" id="sgtabs"></div></div>
+        <div class="foot" style="background:none;border-top:1px solid var(--line);margin-top:8px">
+          <div class="sel1"><b>alternate · 600×900 · by VXP Studio</b><br><span class="mut tiny">▲ 0 · ▼ 0</span></div>
+          <div class="picks"><span class="st" id="pstA"></span><span class="tiny mut" id="ptxA"></span></div>
+          <span class="fgap"></span>
+          <span class="openon">Open on SteamGridDB <button class="btn sm">Game</button><button class="btn sm">Artwork</button></span>
+          <button class="btn" id="sgdef" title="Steam’s Official Capsule Artwork">Select Default</button>
+          <button class="btn">Save…</button>
+          <button class="btn acc" id="sgsty" title="Make a worn VHS tape box from the selected picture"><svg><use href="#i-wand"/></svg>Stylize <span class="cnt" id="sgcnt">2</span></button>
+          <button class="btn acc" style="min-width:96px">Apply</button>
+        </div>
+      </div>
+      <div class="legend">Click a tab. <b>Capsule</b>: Stylize is live (the number is how many pictures you ticked with <b>Select several</b>; in normal mode it takes the selected picture, or Steam’s own when <i>Select Default</i> is on). <b>Wide / Hero / Logo / Icon</b>: the button keeps its place but is greyed with “Capsule only for now”, so the footer never shifts. Stylize itself never applies anything; only <b>Apply</b> in the Stylize view writes a picture.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>B · Game page → Page Settings → Game Artwork (native Steam game, e.g. ARC Raiders)</h3>
+    <div class="in">
+      <div class="fake" id="slots"></div>
+      <div class="legend"><b>The rule, so your custom art is never touched:</b><br>① A slot is <i>Custom</i> only when a file for it exists in your grid folder (the same check as today). It stays exactly as it is.<br>② A slot with no file is shown as <i>Steam’s own</i> with Steam’s picture, like a non-Steam game’s official rows. It is never “applied” or written.<br>③ Only <b>Restore</b> removes anything, and only on a Custom row, after the existing two-click confirm.<br>④ This works the same for a new user: a fresh install shows five “Steam’s own” rows, nothing to migrate.</div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div class="card">
+      <h3>C · Right-click menus (capsule, library grid, Recent Games, gear menu)</h3>
+      <div class="in" style="display:flex;gap:22px;flex-wrap:wrap">
+        <div><div class="mut tiny" style="margin-bottom:6px">right-click a capsule</div><div class="menu"><div>Play</div><div>Properties…</div><div class="sp"></div><div><svg><use href="#i-folder"/></svg>Browse SteamGridDB…</div><div class="hl"><svg><use href="#i-wand"/></svg>Stylize capsule…<span class="mut tiny" style="margin-left:auto">VHS</span></div><div><svg><use href="#i-undo"/></svg>Reset to Steam’s own</div></div></div>
+        <div><div class="mut tiny" style="margin-bottom:6px">gear (cog) menu on the game page</div><div class="menu"><div>Manage ▸</div><div>Set custom artwork ▸</div><div class="sp"></div><div><svg><use href="#i-folder"/></svg>Browse SteamGridDB…</div><div class="hl"><svg><use href="#i-wand"/></svg>Stylize capsule…</div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>D · Settings → Artwork (Millennium) — one card, nothing repeated</h3>
+      <div class="in">
+        <div class="field"><span class="k">Stylizer</span><span class="v"><span class="ok">● Installed</span> · v1.0.0 · 129 MB</span><button class="btn sm">Open</button></div>
+        <div class="field"><span class="k">Update</span><span class="v mut tiny">Compares the pinned version with this plugin’s newest release.</span><button class="btn sm">Check</button></div>
+        <div class="field"><span class="k">Drafts</span><span class="v"><input class="tx" value="Default folder (inside the plugin folder)" readonly></span><button class="btn sm ico"><svg><use href="#i-folder"/></svg></button><button class="btn sm">Reset</button></div>
+        <div class="field"><span class="k">Remembered</span><span class="v">14 games keep their look (seed + settings)</span><button class="btn sm">Forget all</button></div>
+        <div class="field"><span class="k">Presets</span><span class="v">3 of your own · 8 built in</span><button class="btn sm">Export…</button></div>
+        <div class="field"><span class="k">Remove</span><span class="v mut">Deletes the Stylizer files (129 MB). Applied covers stay.</span><button class="btn sm">Remove</button></div>
+      </div>
+    </div>
+  </div>
+</div></div></section>
+
+<!-- ================= 3 · MOTION & RULES ================= -->
+<section class="screen" id="s3"><div class="scroll"><div style="max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:20px">
+  <div class="card"><h3>Motion — what moves, why, and for how long (use the Speed buttons at the top to watch them slowly)</h3><div class="in" style="padding:0">
+    <table class="mt"><tr><th>Moment</th><th>What happens</th><th>Why</th><th>Time</th></tr>
+      <tr><td>Browse ⇄ Stylize</td><td>The narrow preview pane grows to the right and becomes the workspace; the browser pane shrinks to the narrow settings column. The big picture never moves: the pane grows around it. Old content blurs out first, new content fades in once the seam has mostly settled.</td><td>Orientation: it is clearly the same two windows trading places, and the picture you picked stays under your eyes.</td><td class="ms">960 ms, smooth-out (1.5× slower than the first draft)</td></tr>
+      <tr><td>Covers appear</td><td>A shimmer placeholder per cover, then each cover “develops” (blur + desaturated → sharp) with a thin tracking line sweeping down it, staggered 60 ms.</td><td>Renders arrive one by one (~2.5 s each); the gallery fills in instead of waiting. The tracking line is the one VHS joke.</td><td class="ms">560 ms each</td></tr>
+      <tr><td>Re-roll</td><td>Covers blur out together, placeholders show, new ones develop in.</td><td>Makes it obvious that these are new, not the old ones.</td><td class="ms">180 + 560 ms</td></tr>
+      <tr><td>Select several</td><td>Each ticked picture becomes a card in a fanned stack in the preview pane (newest on top); cards slide in and out. Hovering a tile peeks it over the stack.</td><td>You always see what you have collected, without a second panel.</td><td class="ms">380 ms</td></tr>
+      <tr><td>Pick a cover</td><td>Outline + check pop on the tile; the big preview cross-blurs to it.</td><td>Immediate, interruptible feedback.</td><td class="ms">260 ms</td></tr>
+      <tr><td>Hold the preview</td><td>Cross-blurs to the original picture while the mouse is down.</td><td>Before/after without a second window.</td><td class="ms">260 ms</td></tr>
+      <tr><td>Apply</td><td>Green check stamps onto the preview; the “Applied now” tray picture updates; button turns into “Applied · Edit later”.</td><td>Confirms the one action that writes a picture.</td><td class="ms">400 ms, spring</td></tr>
+      <tr><td>Close ✕</td><td>Rounded-square button, tint on hover, the cross turns 90°, 0.96 on press, visible focus ring. Replaces the circle whose outline looked half-drawn.</td><td>Your note about the old ✕.</td><td class="ms">150–200 ms</td></tr>
+      <tr><td>Menus, search, filters</td><td>Grow from their button (origin-aware), 6 px rise, fade.</td><td>Same pattern for every popover.</td><td class="ms">220 ms</td></tr>
+      <tr><td>Reduced motion</td><td>Everything above becomes instant; nothing is lost because every state also has a static cue.</td><td>Accessibility.</td><td class="ms">0 ms</td></tr>
+    </table></div></div>
+  <div class="card"><h3>Behaviour decisions in this mock</h3><div class="in legend" style="margin:0">
+    <b>No UI pushes other UI.</b> Filters and search results are popovers over the grid (before, Filters pushed the grid down). The footer, header and tabs never change height.<br>
+    <b>Tabs sit on their own row, centred.</b> At the real window width (your screenshots, ~1230 px) a single row cannot hold tabs + back link + game name + search + Filters + ✕ without the tabs sliding off-centre. Row 1: brand · back link · game name · search · Filters · ✕. Row 2: result count · tabs (centred) · size.<br>
+    <b>Search results:</b> thumbnail, title, year, the ✓ (SteamGridDB’s “verified” flag, now a blue badge with a tooltip) and how many pictures it has. Empty box = recent games.<br>
+    <b>Library list:</b> stays clickable and works as a game picker: click a game and the window follows it.<br>
+    <b>Select several:</b> a toggle (or Ctrl-click, or the circle on a tile). The preview turns into a fanned stack, hovering a tile peeks it over the stack, Apply / Select Default / Open on SteamGridDB fade, Stylize and Save take every picture. The same toggle exists on the generated covers (for saving several PNGs).<br>
+    <b>Stylizer not installed:</b> the same morph happens; the workspace shows the download card and the settings column waits (dimmed) until it is installed.<br>
+    <b>Covers in this mock are real:</b> rendered by the delivered sidecar on this PC (Hades, Celeste, Hollow Knight, Cult of the Lamb, Dark Souls III, Stardew Valley, Portal 2, Terraria). The “other pictures” of the SteamGridDB grid are stand-ins made from one capsule (tinted / cropped); three of them have their own real renders so the compare view is genuine.
+  </div></div>
+</div></div></section>
+
+<script>
+const D=/*DATA*/{};
+const A=D.A,R=D.R,ST=D.ST;
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const ic=(n,c='')=>`<svg class="${c}"><use href="#i-${n}"/></svg>`;
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+let K=1;const T=ms=>ms*K;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------------- data ---------------- */
+const GAMES=[
+ {id:1145360,key:'hades',name:'Hades',dev:'Supergiant Games'},
+ {id:504230,key:'g504230',name:'Celeste',dev:'Maddy Makes Games'},
+ {id:367520,key:'g367520',name:'Hollow Knight',dev:'Team Cherry'},
+ {id:1313140,key:'g1313140',name:'Cult of the Lamb',dev:'Massive Monster'},
+ {id:374320,key:'g374320',name:'Dark Souls III',dev:'FromSoftware'},
+ {id:413150,key:'g413150',name:'Stardew Valley',dev:'ConcernedApe'},
+ {id:620,key:'g620',name:'Portal 2',dev:'Valve'},
+ {id:105600,key:'g105600',name:'Terraria',dev:'Re-Logic'}].filter(g=>A.cap[g.id]);
+const EXTRA_LIST=['ARC Raiders','Space Haven','Balatro','Elden Ring','Subnautica','Undertale','Tetris Effect','Lethal Company'];
+const AUTH=['VXP Studio','SirGrimm','pixl','Nelo','Vulpes','Cactus','Moonlit','jokrbird','kwsch','Bluu','Dax','mrwzrd','Oni','Tamago','Rofl','Lugia','Hyku','Cyan'];
+const VARC=['','filter:hue-rotate(14deg) saturate(1.05)','filter:grayscale(.55) contrast(1.1)','filter:brightness(1.12) saturate(.85)','transform:scaleX(-1)','filter:sepia(.4) saturate(1.2)','transform:scale(1.18);transform-origin:50% 18%','filter:hue-rotate(-18deg) saturate(1.15)','filter:brightness(.88) contrast(1.15)','filter:hue-rotate(24deg)','transform:scale(1.3);transform-origin:50% 0%','filter:contrast(1.2) saturate(1.25)','filter:hue-rotate(-30deg) brightness(.92)','filter:sepia(.7) hue-rotate(-12deg)','transform:scaleX(-1) scale(1.12)','filter:saturate(.45) brightness(1.05)','filter:hue-rotate(40deg) saturate(1.1)','filter:grayscale(1) contrast(1.1)'];
+const FAMN={grid80:'80s grid',colorspine:'Color spine',paperprint:'Paper print',tsrposter:'TSR poster',brandblock:'Brand block'};
+const fam=f=>FAMN[f]||cap(f||'');
+const FAMS=["poster","budget","retro","euro","kids","horror","obi","wrap","ribbon","bars","grid80","sunset","collector","rental","colorspine","noir","sleeve","paperprint","overprint","tsrposter","memphis","brandblock","arcs"];
+const VAL={spine_style:{black:'Dark',art:'Matches artwork',glass:'Frosted'},layout:{frame:'Framed',full:'Full bleed'},band:{tape:'Normal',bleed:'Full height'},motif:{numeral:'Numeral',fan:'Fan',ring:'Ring'},emblem_src:{auto:'Auto',icon:'Game icon',subject:'Art crop',monogram:'Monogram'},spine:{classic:'Classic',mono:'Mono',tint:'Tint',bone:'Bone',stripe:'Stripe'},logo_mode:{auto:'Auto',orig:'Original',mono:'One colour',accent:'Accent',duo:'Duo'},lockup:{plain:'Plain',tagline:'Real tagline',studio:'Studio',plate:'Plate'},grade:{natural:'Natural',film:'Film',dusk:'Dusk',matte:'Matte',vivid:'Vivid'},art_source:{hero:'Hero art',capsule:'Capsule'},ground:{cream:'Cream',black:'Black',charcoal:'Charcoal',paper:'Paper'},stripes:{rainbow:'Rainbow',muted:'Muted',sunset:'Sunset',cool:'Cool'},profile:{mint:'Mint',rental:'Rental',sunned:'Sun-faded',basement:'Basement'},labels:{rental:'Rental',burst:'4-player burst',new:'NEW',rating:'Rating',emblem:'Studio emblem',score:'Score',tape:'Tape'}};
+const val=(id,v)=>(VAL[id]&&VAL[id][v])||cap(String(v));
+const C=[
+ ['Layout','mirror','bool',null,'ribbon bars grid80 sunset','Mirror layout'],
+ ['Layout','layout','choice',['frame','full'],'ribbon grid80 sunset','Artwork presence'],
+ ['Layout','band','choice',['tape','bleed'],'poster','Stretch artwork to full height'],
+ ['Layout','round_window','bool',null,'rental','Rounded picture window'],
+ ['Layout','motif','choice',['numeral','fan','ring'],'sleeve','Sleeve motif'],
+ ['Spine','spine_style','choice',['black','art','glass'],'collector','Spine colour'],
+ ['Spine','spine_thumb','bool',null,'collector','Thumbnail on the spine'],
+ ['Spine','emblem_src','choice',['auto','icon','subject','monogram'],'collector noir','Spine emblem'],
+ ['Spine','spine','choice',['classic','mono','tint','bone','stripe'],'poster','Spine design'],
+ ['Title','logo_title','bool',null,'collector rental colorspine noir sleeve paperprint overprint','Use the game logo as the title'],
+ ['Title','logo_mode','choice',['auto','orig','mono','accent','duo'],'collector','Logo colours'],
+ ['Title','lockup','choice',['plain','tagline','studio','plate'],'collector','Print around the logo'],
+ ['Artwork','grade','choice',['natural','film','dusk','matte','vivid'],'collector','Artwork grade'],
+ ['Artwork','art_source','choice',['hero','capsule'],'collector rental colorspine noir','Artwork source'],
+ ['Colour','ground','choice',['cream','black','charcoal','paper'],'ribbon sleeve rental','Background'],
+ ['Colour','stripes','choice',['rainbow','muted','sunset','cool'],'ribbon sleeve','Stripe colours'],
+ ['Colour','accent','color',['#e0a020','#d8402c','#2a9d8f','#3a7bd5','#b04ad0','#e8e0cc'],'bars grid80 collector colorspine','Accent colour'],
+ ['Wear','profile','multi',['mint','rental','sunned','basement'],'*','Wear style (allowed)'],
+ ['Wear','wear','range',[0.3,2.5],'*','Wear amount'],
+ ['Wear','tear','bool',null,'*','Allow torn edges'],
+ ['Print','labels','multi',['rental','burst','new','rating','emblem','score','tape'],'*','Stickers and marks (allowed)'],
+ ['Print','labels_max','count',[0,1,2,3],'*','How many stickers']
+].map(([g,id,kind,values,f,label])=>({g,id,kind,values,f:f==='*'?null:f.split(' '),label}));
+const GROUPS=['Layout','Spine','Title','Artwork','Colour','Wear','Print'];
+const META=['title','subtitle','developer','publisher','year','tags','rating','score','badge','tagline','runtime'];
+const MN={title:'Title',subtitle:'Subtitle',developer:'Developer',publisher:'Publisher',year:'Year',tags:'Tags',rating:'Age rating',score:'Review score',badge:'Player count',tagline:'Tagline',runtime:'Runtime'};
+const PV_OF={'Surprise me':['ce_bars','ds3_noir','sv_sunset'],"Collector's edition":['tr_coll','hd_coll','ce_cspine'],'Video-store rental':['ce_rental','sv_rental','pt_rental'],'Mint on the shelf':['cl_euro','sv_paper','hk_poster'],'Beat-up basement tape':['hk_horror','ce_rbas','pt_bars'],'80s graphic':['ce_ribbon','ds3_grid80','sv_sunset'],'Minimal & moody':['ds3_noir','cl_euro','ce_wrap'],'Color-match artwork':['ce_cspine','tr_coll','sv_over']};
+const PRESETS={"Surprise me":['collector','bars','horror','Anything goes. The art director picks from your picture.'],"Collector's edition":['collector','colorspine','paperprint','Logo on the art, colour-matched spine, one sticker at most.'],"Video-store rental":['rental','sleeve','bars','Rental stickers, scuffs and shelf wear.'],"Mint on the shelf":['euro','poster','wrap','Barely touched, one small mark.'],"Beat-up basement tape":['horror','budget','kids','Stains, creases and torn edges.'],"80s graphic":['ribbon','bars','sleeve','Ribbon, bars, grid and sunset covers.'],"Minimal & moody":['euro','wrap','overprint','Quiet covers, no stickers.'],"Color-match artwork":['colorspine','collector','overprint','Spine and accents pick up the artwork’s colours.']};
+const PRESET_POOLS={"Collector's edition":{fams:['collector'],wear:[.4,.9],lm:1,pins:{spine_style:'art',logo_title:true}},"Video-store rental":{fams:['rental','sleeve','bars'],profiles:['rental','basement'],wear:[1.2,1.9],labels:['rental','rating','new']},"Mint on the shelf":{profiles:['mint'],wear:[.3,.7],lm:1},"Beat-up basement tape":{profiles:['basement','rental'],wear:[1.7,2.4],labels:['rental','burst']},"80s graphic":{fams:['ribbon','bars','grid80','sunset','sleeve'],wear:[.6,1.4]},"Minimal & moody":{fams:['noir','euro','wrap'],lm:0,wear:[.3,1]},"Color-match artwork":{fams:['collector','colorspine'],pins:{spine_style:'art'}}};
+const SEARCH=[['Hades',2020,1,'2,481'],['Hades II',2024,1,'812'],['Hades’ Star',2016,0,'41'],['Halo: Spartan Assault',2013,1,'148'],['Halo Wars: Definitive Edition',2017,1,'96'],['Halo 2',2007,1,'204'],['Halo Online',2016,0,'12'],['Halo 5: Guardians',2015,1,'88'],['Halo 3',2007,1,'174'],['Halo: Reach',2010,1,'160'],['Halo Infinite',2021,1,'903']];
+
+/* ---------------- state ---------------- */
+const S={mode:'browse',g:0,slot:'capsule',tile:0,hover:null,own:false,picks:[],applied:false,engine:true,
+ tab:'presets',baseId:'own',sel:{b:'own',i:0},n:12,view:'look',seed:1145360,busy:false,gen:0,
+ fams:new Set(FAMS),pins:{},pool:{profile:new Set(C.find(c=>c.id==='profile').values),labels:new Set(C.find(c=>c.id==='labels').values)},wear:[.3,2.5],
+ meta:new Set(META),metaOn:true,open:new Set(['Cover types','Wear']),find:'',preset:'Surprise me',pieces:{logo:'Steam',hero:'Steam',icon:'Steam',studio:'Steam page'},title:'',tagline:'',
+ ms:false,cms:false,csel:[],browsing:null,tipx:false,sz:168,filt:{styles:new Set(['alternate','white_logo']),dims:new Set(['600×900']),types:new Set(['Static']),sort:'Score',nsfw:false,humor:false,epi:false}};
+const game=()=>GAMES[S.g];
+const rr=()=>R[game().key];
+function tiles(){
+  const g=game(),out=[];
+  for(let i=0;i<18;i++){
+    const real=g.id===1145360&&i<3?['sg1','sg2','sg3'][i]:null;
+    out.push({id:i,img:real?A[real]:A.cap[g.id],css:real?'':VARC[i%VARC.length],render:real||'own',author:AUTH[i%AUTH.length],style:i%5===3?'blurred':i%4===1?'white logo':'alternate',up:[0,14,6,31,3,9,22,1][i%8],down:[0,0,1,2,0,0,1,0][i%8],anim:i===6,off:i===2,dims:'600×900'});
+  }
+  return out;
+}
+let TILES=tiles();
+function bases(){
+  const g=game();
+  const arr=[{id:'own',label:'Steam’s own',img:A.cap[g.id],css:'',render:'own'},{id:'cur',label:'Applied now',img:A.cap[g.id],css:VARC[12],render:'own',cvcss:VARC[12]}];
+  const ids=S.picks.length?S.picks:(S.tmp!=null?[S.tmp]:[]);
+  ids.forEach(pi=>{const t=TILES[pi];arr.push({id:'t'+pi,label:t.author,img:t.img,css:t.css,render:t.render,cvcss:t.render==='own'?t.css:'',tile:S.picks.length?pi:null,tmp:!S.picks.length});});
+  return arr;
+}
+const baseOf=id=>bases().find(b=>b.id===id)||bases()[0];
+function coversOf(b){
+  const r=rr(),list=r[b.render]||r.own||[];
+  return list.map((src,i)=>({src,i,css:b.cvcss||'',b:b.id,st:((ST[game().key]||{})[b.render]||[])[i]}));
+}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),T(2400));}
+
+/* ---------------- fit canvas ---------------- */
+let scale=1;
+function fit(){const f=$('#fit');if(!f.offsetWidth)return;scale=Math.min(f.offsetWidth/1720,f.offsetHeight/940);const c=$('#canvas');c.style.transform=`scale(${scale})`;c.style.left=(f.offsetWidth-1720*scale)/2+'px';c.style.top=(f.offsetHeight-940*scale)/2+'px';}
+addEventListener('resize',fit);if(window.ResizeObserver)new ResizeObserver(fit).observe($('#fit'));
+
+/* ---------------- fake library ---------------- */
+function renderList(){
+  const items=[...GAMES.map(g=>({n:g.name,i:g.id})),...EXTRA_LIST.map(n=>({n}))].sort((a,b)=>a.n.localeCompare(b.n));
+  $('#list').innerHTML=`<div class="h">GAMES AND SOFTWARE ▾</div>`+items.map(x=>`<div class="li ${x.n===game().name?'on':''}" data-act="game" data-n="${x.n}"><span class="ic" style="${x.i?`background-image:url(${A.th[x.i]})`:`background:hsl(${(x.n.charCodeAt(0)*37)%360} 30% 30%)`}">${x.i?'':x.n[0]}</span>${x.n}</div>`).join('');
+  $('#page').style.backgroundImage=`url(${A.cap[game().id]})`;
+}
+function setGame(name){
+  const i=GAMES.findIndex(g=>g.name===name);
+  if(i<0){toast('(mock) '+name+' has no sample covers; pick one of the eight with a cover icon');return;}
+  if(i===S.g)return;
+  S.g=i;S.picks=[];S.ms=false;S.cms=false;S.csel=[];S.tile=0;S.hover=null;S.own=false;S.applied=false;S.baseId='own';S.sel={b:'own',i:0};S.browsing=null;S.seed=game().id;TILES=tiles();
+  renderList();renderAll();
+  toast(`Following the library: now ${game().name}`);
+  if(stage.dataset.mode==='style')generate();
+}
+function setTitle(){const el=$('#pTitle');const n=(stage.dataset.mode==='browse'&&S.browsing)?S.browsing:game().name;if(el.textContent!==n){el.textContent=n;el.classList.remove('nin');void el.offsetWidth;el.classList.add('nin');}}
+function renderStack(items,on){
+  const st=$('#stack'),show=items.slice(-5),keep=new Set(show.map(x=>x.id));
+  const have=new Map([...st.children].filter(e=>!e.classList.contains('gone')).map(e=>[e.dataset.id,e]));
+  have.forEach((e,id)=>{if(!keep.has(id)){e.classList.add('gone');setTimeout(()=>e.remove(),T(300));}});
+  show.forEach((it,k)=>{
+    let e=have.get(it.id);
+    if(!e){e=document.createElement('div');e.className='card0 enter';e.dataset.id=it.id;e.innerHTML=`<img src="${it.src}" style="${it.css||''}" alt="">`;st.appendChild(e);requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.remove('enter')));}
+    const t=k-(show.length-1)/2;e.style.zIndex=k+1;e.style.setProperty('--dx',(t*22)+'px');e.style.setProperty('--r',(t*6)+'deg');e.style.setProperty('--dy',(Math.abs(t)*6)+'px');
+  });
+  const n=$('#stackN');n.textContent=items.length;n.classList.toggle('on',!!on&&items.length>1);
+}
+/* ---------------- browse view ---------------- */
+function slotTabs(el,on){el.innerHTML=['capsule','wide','hero','logo','icon'].map(s=>`<button class="tab ${s===S.slot?'on':''}" data-act="slot" data-s="${s}" ${s!=='capsule'&&on==='S'?'disabled title="Capsule only for now"':''}>${cap(s)}${s!=='capsule'&&on==='S'?'<small>soon</small>':''}</button>`).join('');}
+function renderBrowse(){
+  const n=S.picks.length;
+  const bt=$('#backTo');bt.style.display=S.browsing&&S.browsing!==game().name?'inline-flex':'none';$('#backName').textContent='back to '+game().name;
+  $('#countL').innerHTML=S.ms?`<b style="color:var(--ink)">${n}</b> selected${n?` · <button class="back" data-act="clearpicks" style="font-size:11px">Clear</button>`:''}`:`148 ${S.slot==='capsule'?'capsules':S.slot+'s'} · sorted by ${S.filt.sort.toLowerCase()}`;
+  const mb=$('#msBtn');mb.classList.toggle('acc',S.ms);mb.innerHTML=`${ic('check')}Select several`;
+  slotTabs($('#slotB'),'B');
+  $$('#sizeSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.sz===S.sz));
+  $('#gwrap').style.setProperty('--tw',S.sz+'px');$('#sgrid').style.setProperty('--tw',S.sz+'px');
+  $('#sgrid').innerHTML=TILES.map(t=>{const at=S.picks.indexOf(t.id),isSel=S.ms?at>=0:(S.tile===t.id&&!S.own);return `<div class="tile ${isSel?'sel':''} ${S.ms?'ms':''}" data-act="tile" data-i="${t.id}"><img src="${t.img}" style="${t.css}" alt="">${t.anim?'<span class="bd">Animated</span>':t.off?'<span class="bd">Official</span>':''}<span class="inf">${t.style} · ${t.dims} · by ${t.author}</span><button class="ckc ${at>=0?'on':''}" data-act="tck" data-i="${t.id}" title="${at>=0?'Remove from the selection':'Select several'}">${at>=0?at+1:''}</button></div>`;}).join('');
+  renderFoot();
+}
+function renderFoot(){
+  const t=TILES[S.tile],n=S.picks.length,ms=S.ms,D=c=>c?' dis':'';
+  const left=ms?`<div class="sel1"><b>${n?n+' picture'+(n>1?'s':'')+' selected':'Nothing selected'}</b><br><span class="mut tiny">Apply needs exactly one</span></div>${n?`<div class="picks"><span class="st">${S.picks.slice(-5).map(p=>`<img src="${TILES[p].img}" style="${TILES[p].css}" alt="">`).join('')}</span><button class="btn sm ico" data-act="clearpicks" title="Clear the selection">${ic('x')}</button></div>`:''}`
+    :`<div class="sel1">${S.own?'<b>Steam’s own capsule</b><br><span class="mut tiny">official art, applied with Apply</span>':`<b>${t.style} · ${t.dims} · by ${t.author}</b><br><span class="mut tiny">▲ ${t.up} · ▼ ${t.down}</span>`}</div>`;
+  $('#foot').innerHTML=`${left}
+  <span class="fgap"></span>
+  <span class="openon" style="${ms?'opacity:.38':''}">Open on SteamGridDB<button class="btn sm${D(ms)}" data-act="t" data-m="Opens this game on steamgriddb.com">Game</button><button class="btn sm${D(ms)}" data-act="t" data-m="Opens this picture on steamgriddb.com">Artwork</button></span>
+  <button class="btn${D(ms)}" data-act="own" title="Steam’s Official ${cap(S.slot)} Artwork">${S.own?'Default ✓':'Select Default'}</button>
+  <button class="btn${D(ms&&n===0)}" data-act="t" data-m="${ms&&n>1?'Saves the '+n+' picture files into a folder you choose':'Saves the picture file anywhere you like'}">${ic('down')}${ms&&n>1?`Save ${n}…`:'Save…'}</button>
+  <button class="btn acc${D(ms&&n===0||S.slot!=='capsule')}" id="styBtn" data-act="mode" data-m="style" title="${S.slot==='capsule'?'Make worn VHS tape boxes from '+(ms?'the '+n+' selected pictures':'the selected picture'):'Capsule only for now'}">${ic('wand')}Stylize${ms&&n?` <span class="cnt" id="styCnt">${n}</span>`:''}</button>
+  <button class="btn acc${D(ms&&n!==1)}" style="min-width:104px" data-act="apply0" title="${ms&&n!==1?'Apply needs exactly one picture':''}">Apply</button>`;
+}
+function renderPrevB(){
+  const g=game(),n=S.picks.length,h=S.hover!=null?TILES[S.hover]:null;
+  setTitle();
+  const big=$('#big'),stackOn=S.ms&&n>=2&&!h;
+  const cur=h||(S.ms?(n===1?TILES[S.picks[0]]:null):(S.own?null:TILES[S.tile]));
+  big.classList.toggle('multi',stackOn);big.classList.toggle('empty',S.ms&&n===0&&!h);
+  if(cur)setPv('A',cur.img,cur.css);else if(!S.ms)setPv('A',A.cap[g.id],'');
+  renderStack(S.ms?S.picks.map(p=>({id:'t'+p,src:TILES[p].img,css:TILES[p].css})):[],stackOn);
+  $('#pCap').textContent=S.ms?'':S.own?'Steam’s own':`${cur.style} · ${cur.dims}`;
+  $('#pLab').textContent=h?'Under the mouse':S.ms?(n?`${n} selected`:'Nothing selected yet'):S.own?'Selected: default':'Selected';
+  const meta=S.ms?`<div class="meta">${n?`<b>${n} picture${n>1?'s':''}</b><br><span class="mut">${S.picks.map(p=>TILES[p].author).join(' · ')}</span>`:'<b>Select several</b>'}<br><span class="mut">Stylize and Save take all of them. Apply needs exactly one.</span></div>`
+    :`<div class="meta">${S.own?'<b>Steam’s own capsule</b><br><span class="mut">Official picture. Apply keeps it as the official one.</span>':`<b>${cur.style}</b> · ${cur.dims}<br><span class="mut">by ${cur.author}</span><br><span class="mut">▲ ${cur.up} · ▼ ${cur.down}</span>`}</div>`;
+  $('#lowB').innerHTML=meta+`<div class="frames"><div><label>Applied now</label><div class="fi"><img src="${A.cap[g.id]}" style="${VARC[12]}" alt=""></div></div><div><label>Steam’s own</label><div class="fi"><img src="${A.cap[g.id]}" alt=""></div></div></div>`;
+}
+function setPv(which,src,css){const el=$('#pv'+which);if(el.dataset.src===src+css)return;el.dataset.src=src+css;el.src=src;el.style.cssText=css||'';}
+
+/* ---------------- style view: preview col, outputs ---------------- */
+function curCover(){const b=baseOf(S.sel.b);const cs=coversOf(b);return cs[S.sel.i]||cs[0];}
+function styleChips(c){
+  const s=c&&c.st;if(!s)return `<span class="chip">family: ${fam('collector')}</span>`;
+  const L={family:['family',v=>fam(v)],profile:['wear',v=>val('profile',v)],spine:['spine',v=>val('spine',v)],band:['band',v=>val('band',v)],grade:['grade',v=>val('grade',v)],ground:['background',v=>val('ground',v)],layout:['layout',v=>val('layout',v)],spine_style:['spine colour',v=>val('spine_style',v)],logo_mode:['logo',v=>val('logo_mode',v)],lockup:['lockup',v=>val('lockup',v)],stripes:['stripes',v=>val('stripes',v)]};
+  const out=[];
+  for(const k of Object.keys(L)){if(s[k]!=null&&s[k]!==''&&s[k]!=='auto'){out.push(`<span class="chip">${L[k][0]}: ${L[k][1](s[k])}${k==='profile'&&s.wear!=null?' · '+(+s.wear).toFixed(1):''}</span>`);}}
+  if(s.labels&&s.labels.length)out.push(`<span class="chip">stickers: ${s.labels.length}</span>`);
+  return out.slice(0,7).join('');
+}
+function renderPrevS(){
+  const b=baseOf(S.sel.b);
+  setPv('A',b.img,b.css);
+  $('#lowS').innerHTML=`<div><div style="font-weight:600;font-size:13px;margin-bottom:6px" id="sTitle"></div><div class="echo" id="echo"></div></div>
+  <div style="display:flex;gap:8px" id="sBtns"><button class="btn sm acc" data-act="more">${ic('lock')}More like this</button><button class="btn sm" data-act="t" data-m="Look copied (JSON). Paste it into Tune → ⋯ or share it">${ic('link')}Copy look</button></div>
+  <div class="trayh"><span><b>Base pictures</b> · ${bases().length}</span></div>
+  <div class="tray" id="tray"></div>`;
+  renderTray();renderSelInfo();
+}
+function renderSelInfo(){
+  setTitle();
+  const n=S.cms?S.csel.length:0,multi=n>=2;
+  const big=$('#big');big.classList.toggle('multi',multi&&!S.hover);
+  const bb=$$('#sBtns .btn');bb.forEach(x=>x.classList.toggle('dis',multi));
+  renderStack(multi?S.csel.map(k=>{const [b,i]=k.split('|');const c=coversOf(baseOf(b))[+i];return {id:k,src:c.src,css:c.css};}):[],multi);
+  const t=$('#sTitle');
+  if(multi&&t){t.innerHTML=`${n} covers selected`;$('#echo').innerHTML='<span class="mut tiny">Save takes all of them. Apply, More like this and Copy look need exactly one.</span>';$('#pCap').textContent='';$('#pLab').textContent=`${n} selected`;renderApplyBtn();return;}
+  const c=curCover();if(!c)return;
+  if(t){t.innerHTML=`${fam(c.st?.family||'collector')} <span class="mut" style="font-weight:400">· seed ${S.seed+(c.i||0)}</span>`;$('#echo').innerHTML=styleChips(c);}
+  $('#pCap').textContent=`${fam(c.st?.family||'collector')} · seed ${S.seed+(c.i||0)}`;
+  $('#pLab').textContent=S.applied?'Applied':'Selected';
+  setPv('B',c.src,c.css);
+  renderApplyBtn();
+}
+function renderTray(){
+  const bs=bases();
+  $('#tray').innerHTML=bs.map(b=>`<button class="tb ${b.id===S.baseId?'on':''}" data-act="base" data-b="${b.id}" title="${b.label}${b.id==='own'?' (the default picture)':b.id==='cur'?' (what is applied now)':''}"><img src="${b.img}" style="${b.css}" alt=""><span class="lb">${b.label}</span>${b.tile!=null?`<span class="rm" data-act="unpick" data-i="${b.tile}" title="Remove">${ic('x')}</span>`:''}</button>`).join('')+`<button class="tb add" data-act="mode" data-m="browse" title="Go back to SteamGridDB and ＋ more pictures">${ic('plus')}Add from SteamGridDB</button>`;
+}
+function renderTool(){
+  const multi=bases().length>1,n=S.csel.length;
+  $('#otool').innerHTML=`<button class="btn sm pri" data-act="reroll">${ic('refresh')}Re-roll all</button><button class="btn sm" data-act="surprise" title="Clears every pin and starts over">${ic('dice')}Surprise me</button>
+  <span class="grp" style="margin-left:6px">Covers <span class="seg" id="nSeg">${[6,9,12].map(k=>`<button data-n="${k}" class="${S.n===k?'on':''}">${k}</button>`).join('')}</span></span>
+  <span style="flex:1"></span><button class="btn sm ${S.cms?'acc':''}" data-act="cms" title="Pick several covers, for example to save them (Ctrl-click does the same)">${ic('check')}Select several${S.cms&&n?` <span class="cnt">${n}</span>`:''}</button><span class="grp" style="margin-left:8px" title="${multi?'':'Add more base pictures to compare them'}">Show <span class="seg"><button data-act="view" data-v="look" class="${S.view==='look'?'on':''}">By look</button><button data-act="view" data-v="pic" class="${S.view==='pic'?'on':''}" ${multi?'':'disabled'}>By picture</button></span></span>`;
+}
+function isCovSel(b,i){return S.cms?S.csel.includes(b+'|'+i):(S.sel.b===b&&S.sel.i===i);}
+function cvEl(c,i,sel,extraCls){return `<div class="cv ${isCovSel(c.b,c.i)?'sel':''} ${extraCls||''}" style="--i:${i}" data-act="cover" data-b="${c.b}" data-i="${c.i}"><img src="${c.src}" style="${c.css}" alt=""><span class="scan"></span><span class="ck">${ic('check')}</span><span class="tg">${fam(c.st?.family||'')}</span></div>`;}
+function layoutCovers(){
+  const bs=bases();let html='',list=[];
+  if(S.view==='pic'&&bs.length>1){
+    bs.forEach(b=>{html+=`<div class="rowlab"><img src="${b.img}" style="${b.css}" alt=""><b>${b.label}</b></div>`;coversOf(b).slice(0,6).forEach(c=>{list.push(c);html+=cvEl(c,list.length-1,S.sel.b===c.b&&S.sel.i===c.i);});});
+  }else{
+    const b=baseOf(S.baseId);
+    const cs=coversOf(b).slice(0,S.n);cs.forEach((c,i)=>{list.push(c);html+=cvEl(c,i,S.sel.b===c.b&&S.sel.i===c.i);});
+  }
+  return {html,list};
+}
+async function generate(first){
+  if(!S.engine){return;}
+  const my=++S.gen;S.busy=true;S.applied=false;S.csel=[];$('#big').classList.remove('done');renderApplyBtn();
+  const g=$('#ogrid'),bar=$('#prog');
+  // old covers blur out together
+  $$('.cv',g).forEach((c,i)=>{c.classList.add('out');c.style.transitionDelay=T(i*14)+'ms';});
+  if($$('.cv',g).length)await sleep(T(240));
+  if(my!==S.gen)return;
+  const {html,list}=layoutCovers();
+  g.style.setProperty('--cw',(S.view==='pic'?112:S.n>=12?136:S.n>=9?176:226)+'px');
+  // placeholders (keep row labels)
+  g.innerHTML=html.replace(/<div class="cv[^>]*>.*?<\/div>/gs,'<div class="cv sk"></div>');
+  const ph=$$('.cv.sk',g);
+  const bigEl=$('#big');bigEl.classList.add('busy');$('#pvB').classList.add('hid');
+  bar.style.width='0';
+  // results arrive one by one
+  let tmp=document.createElement('div');tmp.innerHTML=html;const els=[...tmp.querySelectorAll('.cv')];
+  for(let i=0;i<els.length;i++){
+    await sleep(T(first&&i===0?650:230));
+    if(my!==S.gen)return;
+    const e=els[i];e.classList.add('dev');
+    if(ph[i]){ph[i].replaceWith(e);}
+    bar.style.width=((i+1)/els.length*100)+'%';
+    $('#status').textContent=`Rendering ${i+1} / ${els.length} · ~2.5 s each`;
+    if(i===0){bigEl.classList.remove('busy');const c=list[0];S.sel={b:c.b,i:c.i};S.baseId=c.b;renderSelInfo();$('#pvB').classList.remove('hid');markSel();renderTray();renderTool();}
+  }
+  $('#status').textContent=`${els.length} covers ready · seed ${S.seed}`;
+  await sleep(T(500));
+  bar.style.width='0';S.busy=false;
+}
+function markSel(){$$('.cv[data-act=cover]').forEach(c=>c.classList.toggle('sel',isCovSel(c.dataset.b,+c.dataset.i)));}
+/* ---------------- right narrow pane ---------------- */
+function applicable(c){return !c.f||c.f.some(f=>S.fams.has(f));}
+function isPinned(c){if(c.kind==='multi')return S.pool[c.id].size<c.values.length;if(c.kind==='range')return S.wear[0]>0.3||S.wear[1]<2.5;return c.id in S.pins;}
+function pinnedCount(){let n=Object.keys(S.pins).length;if(S.fams.size<FAMS.length)n++;if(S.wear[0]>0.3||S.wear[1]<2.5)n++;for(const k in S.pool)if(S.pool[k].size<C.find(c=>c.id===k).values.length)n++;return n;}
+function renderRight(){
+  $$('#rtabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
+  const r=$('#rbody'),keep=r.scrollTop;
+  r.innerHTML=S.tab==='presets'?presetsHtml():S.tab==='tune'?tuneHtml():piecesHtml();
+  r.scrollTop=keep;
+  wireRange(r);renderApplyBtn();
+}
+function fanOf(k){return `<div class="fn">${PV_OF[k].map(x=>`<img src="${A.pv[x]}" alt="">`).join('')}</div>`;}
+function presetsHtml(){
+  const mine=[['My arcade rental','Rental + bars, heavy wear',['pt_rental','pt_bars','ce_ribbon']],['Clean shelf set','Mint, no stickers',['cl_euro','sv_paper','ce_wrap']]];
+  return `<div class="top"><span class="pin">Pick a starting point, then fine-tune it in <b>Tune</b>.</span></div>`+
+  Object.keys(PRESETS).map(k=>`<button class="pcard ${S.preset===k?'on':''}" data-act="preset" data-p="${k}">${fanOf(k)}<div><b>${k}</b><span>${PRESETS[k][3]}</span></div></button>`).join('')+
+  `<div class="pin" style="margin:14px 0 7px;letter-spacing:1px">MY PRESETS</div>`+
+  mine.map(([k,d,f])=>`<button class="pcard" data-act="t" data-m="Your own presets are the same JSON as the built-in ones"><div class="fn">${f.map(x=>`<img src="${A.pv[x]}" alt="">`).join('')}</div><div><b>${k}</b><span>${d}</span></div></button>`).join('')+
+  `<div class="top" style="margin-top:8px"><button class="btn sm acc" data-act="t" data-m="Asks for a name, then adds it under My presets">${ic('check')}Save current settings as preset…</button></div>`;
+}
+function acc(name,right,inner,open){
+  const o=open!=null?open:S.open.has(name);
+  return `<div class="acc2 ${o?'open':''}"><button class="ah" data-act="acc" data-n="${name}">${ic('chev','chev')}${name}<span class="n">${right}</span></button><div class="gi"><div>${inner}</div></div></div>`;
+}
+function ctl(c){
+  const p=isPinned(c);let body='';
+  const off=`<button class="chip rnd ${p?'':'on'}" data-act="unpin" data-id="${c.id}">${ic('dice')}Random</button>`;
+  if(c.kind==='choice')body=`<div class="opts">${off}${c.values.map(v=>`<button class="chip ${S.pins[c.id]===v?'on':''}" data-act="pin" data-id="${c.id}" data-v="${v}">${val(c.id,v)}</button>`).join('')}</div>`;
+  else if(c.kind==='bool')body=`<div class="opts">${off}<button class="chip ${S.pins[c.id]===true?'on':''}" data-act="pin" data-id="${c.id}" data-v="1">On</button><button class="chip ${S.pins[c.id]===false?'on':''}" data-act="pin" data-id="${c.id}" data-v="0">Off</button></div>`;
+  else if(c.kind==='count')body=`<div class="opts">${off}${c.values.map(v=>`<button class="chip ${S.pins[c.id]===v?'on':''}" data-act="pin" data-id="${c.id}" data-v="${v}">${v}</button>`).join('')}</div>`;
+  else if(c.kind==='color')body=`<div class="opts">${off}${c.values.map(v=>`<button class="swatch ${S.pins[c.id]===v?'on':''}" style="background:${v}" data-act="pin" data-id="${c.id}" data-v="${v}" title="${v}"></button>`).join('')}</div>`;
+  else if(c.kind==='multi')body=`<div class="opts">${c.values.map(v=>`<button class="chip ${S.pool[c.id].has(v)?'on':''}" data-act="pool" data-id="${c.id}" data-v="${v}">${val(c.id,v)}</button>`).join('')}</div><div class="hint">Random among the ticked ones.</div>`;
+  else if(c.kind==='range'){const[a,b]=c.values,[x,y]=S.wear,pc=v=>(v-a)/(b-a)*100;
+    body=`<div class="rng"><div class="tr"></div><div class="fl" style="left:${pc(x)}%;width:${pc(y)-pc(x)}%"></div><input type="range" min="${a}" max="${b}" step="0.1" value="${x}" data-wear="0"><input type="range" min="${a}" max="${b}" step="0.1" value="${y}" data-wear="1"></div><div style="display:flex;justify-content:space-between;margin-top:2px;font-size:11px;color:var(--mut)"><span>barely touched</span><b style="color:var(--ink);font-variant-numeric:tabular-nums">${x.toFixed(1)} – ${y.toFixed(1)}${p?'':' (any)'}</b><span>wrecked</span></div>`;}
+  const tip=c.f?`Applies to: ${c.f.map(fam).join(', ')}`:'Applies to every cover type';
+  return `<div class="ctl ${p&&c.kind!=='multi'&&c.kind!=='range'?'pinned':''} ${applicable(c)?'':'na'}"><div class="lab" title="${tip}">${c.label}${p&&c.kind!=='multi'&&c.kind!=='range'?`<button class="lk" data-act="unpin" data-id="${c.id}" title="Back to random">${ic('lock')}steered</button>`:''}</div>${body}</div>`;
+}
+function tuneHtml(){
+  const pc=pinnedCount(),q=S.find.toLowerCase();
+  let h=`<div class="top"><span class="pin"><b>${pc}</b> setting${pc===1?'':'s'} steered · the rest is random</span><span style="flex:1"></span><button class="btn sm" data-act="clearpins" ${pc?'':'disabled'}>${ic('dice')}All random</button></div>
+  <input class="tx" id="find" placeholder="Find a setting…  (spine, wear, logo…)" value="${S.find}" style="margin-bottom:10px">`;
+  const famsHtml=`<div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn sm" data-act="fall">All</button><button class="btn sm" data-act="fnone">None</button><span class="hint" style="margin:6px 0 0 4px">Only checked types are drawn.</span></div><div class="opts">${FAMS.map(f=>`<button class="chip ${S.fams.has(f)?'on':''}" data-act="fam" data-f="${f}">${fam(f)}</button>`).join('')}</div>`;
+  if(!q||'cover types families'.includes(q))h+=acc('Cover types',`<b>${S.fams.size}</b> of ${FAMS.length}`,famsHtml);
+  for(const g of GROUPS){
+    const cs=C.filter(c=>c.g===g&&(!q||c.label.toLowerCase().includes(q)||g.toLowerCase().includes(q)||val(c.id,'x').toLowerCase().includes(q)));
+    if(!cs.length)continue;const n=cs.filter(isPinned).length;
+    h+=acc(g,n?`<b>${n}</b> steered`:'random',cs.map(ctl).join(''),q?true:null);
+  }
+  if(!q||'store data print text'.includes(q))h+=acc('Store data',`${S.metaOn?S.meta.size:0} of ${META.length}`,metaHtml(),q?true:null);
+  return h;
+}
+function metaHtml(){return `<div class="field" style="border:0;padding-top:2px"><span class="v">Use store data</span><button class="sw ${S.metaOn?'on':''}" data-act="metaon"></button></div><div class="opts" style="${S.metaOn?'':'opacity:.4;pointer-events:none'}">${META.map(m=>`<button class="chip ${S.meta.has(m)?'on':''}" data-act="meta" data-m="${m}">${MN[m]}</button>`).join('')}</div><div class="hint">Only ticked items may be printed. Taglines are real or absent.</div>`;}
+function piecesHtml(){
+  const sel=(k,o)=>`<div class="opts">${o.map(x=>`<button class="chip ${S.pieces[k]===x?'on':''}" data-act="piece" data-k="${k}" data-v="${x}">${x}</button>`).join('')}</div>`;
+  const g=game();
+  return `<div class="top"><span class="pin">What may be printed on the cover. Missing pieces are fine: it falls back to a typeset title, the capsule art or a monogram.</span></div>
+  <div class="found"><div>Logo<span class="ok">✓ found on Steam</span></div><div>Hero art<span class="ok">✓ found on Steam</span></div><div>Icon<span class="ok">✓ found on Steam</span></div><div>Studio mark<span class="ok">✓ ${g.dev}</span></div></div>`+
+  acc('Pictures','',`<div class="ctl"><div class="lab">Logo</div>${sel('logo',['Steam','SteamGridDB','My logo','Typeset'])}<div class="hint">“My logo” is the logo you set on the game page.</div></div><div class="ctl"><div class="lab">Hero (title-free key art)</div>${sel('hero',['Steam','SteamGridDB','Capsule'])}</div><div class="ctl"><div class="lab">Icon</div>${sel('icon',['Steam','SteamGridDB','Monogram'])}</div><div class="ctl"><div class="lab">Studio mark</div>${sel('studio',['Steam page','My file','Typeset'])}<div class="hint">Drop your own PNGs in <i>vhs/resources/studios</i>.</div></div>`,true)+
+  acc('Store data',`${S.metaOn?S.meta.size:0} of ${META.length}`,metaHtml(),true)+
+  acc('Text on the cover','',`<div class="ctl"><div class="lab">Title text</div><input class="tx" id="ttxt" placeholder="${g.name} (from your game name)" value="${S.title}"></div><div class="ctl"><div class="lab">Tagline</div><input class="tx" id="ttag" placeholder="Auto" value="${S.tagline}"></div>`,true);
+}
+function renderApplyBtn(){
+  const f=$('#rfoot');if(!f)return;
+  const n=S.cms?S.csel.length:0,multi=n>=2;
+  f.innerHTML=`<button class="btn pri${multi?' dis':''}" style="height:38px;font-size:13px" data-act="apply1" title="${multi?'Apply needs exactly one cover':''}">${S.applied?ic('check')+'Applied to '+game().name:'Apply to '+game().name}</button><div class="row"><button class="btn sm" data-act="reset">${ic('undo')}Reset</button><button class="btn sm" data-act="t" data-m="${multi?'Saves '+n+' PNG files (600×900) into a folder you choose':'Saves the 600×900 PNG anywhere you like'}">${ic('down')}${multi?`Save ${n} PNGs…`:'Save PNG…'}</button></div>`;
+}
+function wireRange(r){
+  $$('[data-wear]',r).forEach(i=>{i.oninput=()=>{const k=+i.dataset.wear,v=+i.value;S.wear[k]=v;if(S.wear[0]>S.wear[1])S.wear=[S.wear[1],S.wear[0]];S.preset='';};i.onchange=()=>{renderRight();generate();};});
+  const f=$('#find',r);if(f)f.oninput=()=>{S.find=f.value;const p=f.selectionStart;renderRight();const nf=$('#find');nf.focus();nf.setSelectionRange(p,p);};
+  const tt=$('#ttxt',r);if(tt)tt.oninput=()=>S.title=tt.value;const tg=$('#ttag',r);if(tg)tg.oninput=()=>S.tagline=tg.value;
+}
+function resetPins(){S.pins={};S.fams=new Set(FAMS);S.pool.profile=new Set(C.find(c=>c.id==='profile').values);S.pool.labels=new Set(C.find(c=>c.id==='labels').values);S.wear=[.3,2.5];S.preset='';}
+function applyPreset(name){
+  resetPins();S.preset=name;const p=PRESET_POOLS[name];
+  if(p){if(p.fams)S.fams=new Set(p.fams);if(p.profiles)S.pool.profile=new Set(p.profiles);if(p.labels)S.pool.labels=new Set(p.labels);if(p.wear)S.wear=[...p.wear];if(p.lm!=null)S.pins.labels_max=p.lm;if(p.pins)Object.assign(S.pins,p.pins);}
+  S.seed+=100;renderRight();generate();toast(`Preset “${name}” loaded. Change anything in Tune.`);
+}
+
+/* ---------------- install card ---------------- */
+function renderInstall(){
+  const fan=['hk_horror','ce_bars','ds3_grid80'].map((f,i)=>`<img src="${A.pv[f]}" style="transform:translateX(${(i-1)*104}px) translateY(${i===1?0:10}px) rotate(${(i-1)*8}deg);z-index:${i===1?3:1}" alt="">`).join('');
+  $('#install').innerHTML=`<div class="inst"><div class="fan">${fan}</div>
+   <div style="font-size:19px;font-weight:600;margin-bottom:6px;text-wrap:balance">Turn any picture into a worn VHS tape box</div>
+   <div class="mut" style="margin:0 40px;text-wrap:balance">23 cover styles, the real game logo and store details, creases, scuffs and stickers. It runs on this PC; nothing is uploaded.</div>
+   <div class="facts"><span>Version <b>1.0.0</b></span><span>·</span><span>Download <b>66.5 MB</b></span><span>·</span><span>on disk <b>129 MB</b></span><span>·</span><span>kept in the plugin folder</span><span>·</span><span>~2.5 s per cover</span></div>
+   <div id="idle"><button class="btn pri" style="height:36px;padding:0 22px;font-size:13px" data-act="install">${ic('down')}Download the Stylizer</button> <button class="btn" style="height:36px" data-act="t" data-m="Opens a file picker; the zip is checked the same way">I have the zip…</button></div>
+   <div id="prg" style="display:none"><div class="pbar"><i id="pbar"></i></div><div class="tiny mut" id="ptxt"></div></div>
+   <div class="note" style="margin-top:16px"><b>Windows Security</b> may flag the add-on (an unsigned program few people have run). If it vanishes after unpacking, allow it there and press Download again. The file is checked against a known checksum before it is used.</div></div>`;
+}
+async function install(){
+  $('#idle').style.display='none';$('#prg').style.display='block';
+  let v=0;const bar=$('#pbar'),tx=$('#ptxt');
+  while(v<100){await sleep(T(55));v+=1.7;bar.style.width=Math.min(v,100)+'%';
+    tx.textContent=v<62?`Downloading from this plugin’s GitHub release…  ${(v/62*66.5).toFixed(1)} / 66.5 MB`:v<78?'Checking size and SHA-256…':`Unpacking into the plugin folder…  ${Math.round((v-78)/22*100)}%`;}
+  tx.innerHTML='<span class="ok">✓ Ready.</span> v1.0.0 verified and installed.';await sleep(T(700));
+  setEngine(true);generate(true);
+}
+function setEngine(on){S.engine=on;$('#pvB').classList.toggle('hid',!on);$('#stage').classList.toggle('noeng',!on);$('#engChip').classList.toggle('off',!on);$('#engChip').innerHTML=on?'':'<i></i>Stylizer not installed';$$('[data-eng]').forEach(b=>b.classList.toggle('on',(b.dataset.eng==='1')===on));if(!on)renderInstall();}
+
+/* ---------------- filters / search popovers ---------------- */
+function renderFilters(){
+  const ch=(set,vals)=>vals.map(v=>`<button class="chip ${set.has(v)?'on':''}" data-act="fchip" data-set="${set===S.filt.styles?'styles':set===S.filt.dims?'dims':'types'}" data-v="${v}">${v}</button>`).join('');
+  $('#popF').innerHTML=`<div class="frow"><span class="fl">Style</span>${ch(S.filt.styles,['alternate','blurred','white_logo','material','no_logo'])}</div>
+  <div class="frow"><span class="fl">Size</span>${ch(S.filt.dims,['600×900','342×482','660×930'])}</div>
+  <div class="frow"><span class="fl">Type</span>${ch(S.filt.types,['Static','Animated'])}</div>
+  <div class="frow"><span class="fl">Sort by</span><span class="seg">${['Score','Newest','Most votes'].map(s=>`<button data-act="sort" data-v="${s}" class="${S.filt.sort===s?'on':''}">${s}</button>`).join('')}</span></div>
+  <div class="frow"><span class="fl">Content</span><button class="chip ${S.filt.nsfw?'on':''}" data-act="ftog" data-k="nsfw">Adult</button><button class="chip ${S.filt.humor?'on':''}" data-act="ftog" data-k="humor">Humor</button><button class="chip ${S.filt.epi?'on':''}" data-act="ftog" data-k="epi">Flashing</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--line)"><span class="tiny mut">Opens over the pictures: nothing below it moves.</span><button class="btn sm" data-act="t" data-m="Filters back to the defaults">Reset</button></div>`;
+}
+function renderSearch(q){
+  const ql=q.trim().toLowerCase();
+  const rows=ql?SEARCH.filter(s=>s[0].toLowerCase().includes(ql)):[];
+  const hl=n=>{if(!ql)return n;const i=n.toLowerCase().indexOf(ql);return i<0?n:n.slice(0,i)+'<b>'+n.slice(i,i+ql.length)+'</b>'+n.slice(i+ql.length);};
+  const th=n=>`<span class="th" style="background:hsl(${(n.charCodeAt(0)*53+n.length*17)%360} 35% 28%)">${n[0]}</span>`;
+  let h='';
+  if(!ql)h=`<div class="sh">Recent</div>`+['Hades','Cairn','Space Haven'].map(n=>`<div class="sr" data-act="sres" data-n="${n}">${th(n)}<span class="nm"><b>${n}</b></span></div>`).join('');
+  else if(!rows.length)h=`<div class="sh">No game called “${q}”</div><div style="padding:6px 8px 10px;color:var(--mut);font-size:11.5px">Try fewer words, or search the SteamGridDB site.</div>`;
+  else h=`<div class="sh">${rows.length} games</div>`+rows.map((s,i)=>`<div class="sr ${i===0?'hi':''}" data-act="sres" data-n="${s[0]}">${th(s[0])}<span class="nm">${hl(s[0])}<span>${s[1]} · ${s[3]} pictures</span></span>${s[2]?`<span class="vf" title="Verified on SteamGridDB">${ic('verified')}</span>`:''}</div>`).join('');
+  $('#popS').innerHTML=h+`<div class="shint"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>`;
+}
+function pop(id,on){$(id).classList.toggle('on',on);}
+
+/* ---------------- mode switch (the morph) ---------------- */
+async function setMode(m){
+  const st=$('#stage');if(st.dataset.mode===m||st.classList.contains('busy'))return;
+  pop('#popS',false);pop('#popF',false);
+  st.classList.add('busy');
+  if(m==='style'){
+    if(S.ms&&S.picks.length){S.tmp=null;S.baseId='t'+S.picks[0];}
+    else{S.tmp=S.own?null:S.tile;S.baseId=S.tmp!=null?'t'+S.tmp:'own';}
+    S.sel={b:S.baseId,i:0};
+    renderPrevS();renderTool();slotTabs($('#slotS'),'S');renderRight();
+    $('#ogrid').innerHTML='';
+  }
+  st.dataset.mode=m;
+  if(m==='style'){setTimeout(()=>{if(S.engine)generate(true);},T(570));}
+  else{setTimeout(()=>{renderBrowse();renderPrevB();},T(60));S.gen++;S.busy=false;S.csel=[];S.cms=false;}
+  setTimeout(()=>st.classList.remove('busy'),T(1050));
+}
+
+/* ---------------- events ---------------- */
+const stage=$('#stage');
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');
+  if(!e.target.closest('.pop')&&!e.target.closest('#fbtn'))pop('#popF',false);
+  if(!e.target.closest('.srch')&&!e.target.closest('#popS'))pop('#popS',false);
+  if(!t)return;
+  const a=t.dataset.act;
+  switch(a){
+   case 'mode':setMode(t.dataset.m);break;
+   case 'close':toast('Closes the window (Esc). Your picks are kept until the next game.');break;
+   case 'backto':S.browsing=null;renderBrowse();renderPrevB();toast('Back to '+game().name);break;
+   case 'filters':e.stopPropagation();renderFilters();pop('#popS',false);pop('#popF',!$('#popF').classList.contains('on'));break;
+   case 'fchip':{const s=S.filt[t.dataset.set],v=t.dataset.v;s.has(v)?s.delete(v):s.add(v);renderFilters();break;}
+   case 'sort':S.filt.sort=t.dataset.v;renderFilters();renderBrowse();break;
+   case 'ftog':S.filt[t.dataset.k]=!S.filt[t.dataset.k];renderFilters();break;
+   case 'slot':if(t.dataset.s!=='capsule'&&t.closest('#slotS'))break;S.slot=t.dataset.s;renderBrowse();slotTabs($('#slotS'),'S');if(S.slot!=='capsule')toast('(mock) only the Capsule grid has sample pictures; note Stylize greys out here');break;
+   case 'tck':case 'tile':{
+     const i=+t.dataset.i,viaCk=a==='tck'||!!e.target.closest('.ckc');
+     if(viaCk||S.ms||e.ctrlKey||e.metaKey||e.shiftKey){
+       if(!S.ms){S.ms=true;S.picks=S.own?[]:[S.tile];S.own=false;}
+       const at=S.picks.indexOf(i);if(at>=0)S.picks.splice(at,1);else S.picks.push(i);
+       if(S.picks.length)S.tile=i;
+     }else{S.tile=i;S.own=false;S.hover=null;}
+     renderBrowse();renderPrevB();break;}
+   case 'ms':{if(S.ms){S.ms=false;if(S.picks.length)S.tile=S.picks[S.picks.length-1];S.picks=[];}else{S.ms=true;S.picks=S.own?[]:[S.tile];S.own=false;}renderBrowse();renderPrevB();break;}
+   case 'clearpicks':S.picks=[];renderBrowse();renderPrevB();break;
+   case 'own':if(S.ms)break;S.own=!S.own;S.hover=null;renderBrowse();renderPrevB();break;
+   case 'apply0':toast(S.own?'Applies Steam’s own picture (counts as official)':'Applies the selected picture as the capsule');break;
+   case 'game':setGame(t.dataset.n);break;
+   case 'sres':pop('#popS',false);S.browsing=t.dataset.n===game().name?null:t.dataset.n;$('#q').value='';renderBrowse();renderPrevB();if(S.browsing)toast('Browsing '+S.browsing+'’s pictures; Apply and Stylize still act on '+game().name);break;
+   case 'tipx':S.tipx=true;$('#ftip').classList.add('hide');break;
+   // style mode
+   case 'rtab':S.tab=t.dataset.t;renderRight();break;
+   case 'reroll':S.seed+=S.n;generate();break;
+   case 'surprise':resetPins();S.seed+=7919;renderRight();generate();toast('Everything is random again');break;
+   case 'view':if(t.disabled)break;S.view=t.dataset.v;renderTool();generate();break;
+   case 'cover':{
+     const b=t.dataset.b,i=+t.dataset.i,key=b+'|'+i;
+     if(S.cms||e.ctrlKey||e.metaKey||e.shiftKey){
+       if(!S.cms){S.cms=true;S.csel=[S.sel.b+'|'+S.sel.i];}
+       const at=S.csel.indexOf(key);if(at>=0)S.csel.splice(at,1);else S.csel.push(key);
+       S.sel={b,i};
+     }else{S.cms=false;S.csel=[];S.sel={b,i};}
+     S.baseId=S.sel.b;S.applied=false;$('#big').classList.remove('done');markSel();renderTray();renderSelInfo();renderTool();break;}
+   case 'cms':{if(S.cms){S.cms=false;S.csel=[];}else{S.cms=true;S.csel=[S.sel.b+'|'+S.sel.i];}markSel();renderSelInfo();renderTool();break;}
+   case 'base':{S.baseId=t.dataset.b;S.sel={b:S.baseId,i:0};S.applied=false;$('#big').classList.remove('done');if(S.view==='look')generate();else{markSel();renderTray();renderSelInfo();}setPv('A',baseOf(S.baseId).img,baseOf(S.baseId).css);break;}
+   case 'unpick':{e.stopPropagation();const i=+t.dataset.i;S.picks=S.picks.filter(p=>p!==i);if(S.baseId==='t'+i)S.baseId='own';S.sel={b:S.baseId,i:0};renderPrevS();renderTool();generate();break;}
+   case 'more':S.fams=new Set([curCover().st?.family||'collector']);S.pins.spine_style='art';S.pins.logo_mode='orig';S.preset='';S.seed+=S.n;renderRight();generate();toast('Pinned this cover’s type + 2 settings; re-rolling the rest');break;
+   case 'preset':applyPreset(t.dataset.p);break;
+   case 'acc':{const n=t.dataset.n;S.open.has(n)?S.open.delete(n):S.open.add(n);t.closest('.acc2').classList.toggle('open');break;}
+   case 'fam':{const f=t.dataset.f;S.fams.has(f)?S.fams.delete(f):S.fams.add(f);if(!S.fams.size)S.fams.add(f);S.preset='';renderRight();generate();break;}
+   case 'fall':FAMS.forEach(f=>S.fams.add(f));renderRight();generate();break;
+   case 'fnone':S.fams=new Set([[...S.fams][0]]);renderRight();generate();break;
+   case 'pin':{const c=C.find(x=>x.id===t.dataset.id);let v=t.dataset.v;v=c.kind==='bool'?v==='1':c.kind==='count'?+v:v;S.pins[c.id]=v;S.preset='';renderRight();generate();break;}
+   case 'unpin':delete S.pins[t.dataset.id];renderRight();generate();break;
+   case 'pool':{const s=S.pool[t.dataset.id],v=t.dataset.v;s.has(v)?s.delete(v):s.add(v);if(!s.size)s.add(v);renderRight();generate();break;}
+   case 'clearpins':resetPins();renderRight();generate();break;
+   case 'piece':S.pieces[t.dataset.k]=t.dataset.v;renderRight();generate();break;
+   case 'meta':{const m=t.dataset.m;S.meta.has(m)?S.meta.delete(m):S.meta.add(m);renderRight();break;}
+   case 'metaon':S.metaOn=!S.metaOn;renderRight();break;
+   case 'install':install();break;
+   case 'apply1':{if(S.busy){toast('Wait for the covers to finish');break;}S.applied=true;$('#big').classList.add('done');$('#pLab').textContent='Applied';renderApplyBtn();toast('Applied. Reopen the Stylizer any time to edit this look; Reset brings the original back.');break;}
+   case 'reset':S.applied=false;$('#big').classList.remove('done');$('#pLab').textContent='Selected';renderApplyBtn();toast('Original picture restored');break;
+   case 't':toast(t.dataset.m);break;
+  }
+});
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest('.tile');if(!t||S.mode==='style'||stage.dataset.mode!=='browse')return;
+  const i=+t.dataset.i;if(S.hover!==i){S.hover=i;renderPrevB();}
+});
+$('#sgrid').addEventListener('mouseleave',()=>{if(S.hover!=null){S.hover=null;renderPrevB();}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){renderSearch(e.target.value);pop('#popF',false);pop('#popS',true);}});
+document.addEventListener('focusin',e=>{if(e.target.id==='q'){renderSearch(e.target.value);pop('#popF',false);pop('#popS',true);}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){pop('#popS',false);pop('#popF',false);if(stage.dataset.mode==='style'&&!document.activeElement.matches('input'))setMode('browse');}});
+// size seg + count seg
+document.addEventListener('click',e=>{const b=e.target.closest('#sizeSeg button');if(b){S.sz=+b.dataset.sz;renderBrowse();}const n=e.target.closest('#nSeg button');if(n){S.n=+n.dataset.n;renderTool();generate();}});
+// hold to compare
+const big=$('#big');
+big.addEventListener('pointerdown',()=>{if(stage.dataset.mode!=='style'||!S.engine||big.classList.contains('multi'))return;$('#pvB').classList.add('hid');});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>big.addEventListener(ev,()=>{if(stage.dataset.mode==='style'&&!S.busy)$('#pvB').classList.remove('hid');}));
+big.addEventListener('mouseenter',()=>big.classList.toggle('canhold',stage.dataset.mode==='style'));
+
+/* ---------------- nav ---------------- */
+$$('#nav button[data-s]').forEach(b=>b.onclick=()=>{$$('#nav button[data-s]').forEach(x=>x.classList.toggle('on',x===b));$$('.screen').forEach(s=>s.classList.toggle('on',s.id===b.dataset.s));fit();});
+$$('#nav [data-k]').forEach(b=>b.onclick=()=>{K=+b.dataset.k;document.documentElement.style.setProperty('--k',K);$$('#nav [data-k]').forEach(x=>x.classList.toggle('on',x===b));});
+$$('#nav [data-eng]').forEach(b=>b.onclick=()=>{const on=b.dataset.eng==='1';if(on===S.engine)return;setEngine(on);if(on&&stage.dataset.mode==='style')generate(true);});
+$('#replay').onclick=()=>{const s=$('#stage');s.classList.remove('open');void s.offsetWidth;s.classList.add('open');if(s.dataset.mode==='style')setMode('browse');};
+
+/* ---------------- screen 2 ---------------- */
+function s2(){
+  const mk=(el)=>el;
+  $('#sgtabs').innerHTML=['capsule','wide','hero','logo','icon'].map(s=>`<button class="tab ${s==='capsule'?'on':''}" data-s2="${s}">${cap(s)}</button>`).join('');
+  $$('#sgtabs .tab').forEach(b=>b.onclick=()=>{$$('#sgtabs .tab').forEach(x=>x.classList.toggle('on',x===b));const c=b.dataset.s2==='capsule';$('#sgsty').classList.toggle('dis',!c);$('#sgsty').title=c?'Make a worn VHS tape box from the selected picture':'Capsule only for now';$('#sgdef').title=`Steam’s Official ${cap(b.dataset.s2)} Artwork`;});
+  $('#pstA').innerHTML=[0,1].map(i=>`<img src="${A.sg[i]}" alt="">`).join('');$('#ptxA').innerHTML='<b>2</b> selected';
+  const arcV=A.arcvhs||A.cap[1145360],arcO=A.arcoff||A.cap[1145360];
+  const rows=[
+   ['Library Capsule','Vertical cover in the library grid',arcV,'custom','Stylized · VHS · Collector'],
+   ['Wide Capsule','Horizontal capsule (Recent Games)',null,'own',''],
+   ['Page Header (Hero)','Background of the game page',A.cap[1145360],'custom','Custom (SteamGridDB)'],
+   ['Game Logo','Transparent title logo over the hero',null,'custom','Custom'],
+   ['Icon','Small icon in the library list',null,'own','']];
+  $('#slots').innerHTML=rows.map(([n,d,img,st,x],k)=>`<div class="slot"><div class="t ${k===1||k===2||k===3?'w':''}" style="background-image:url(${img||arcO});${k===1?'background-position:50% 30%;background-size:160%':k===2?'background-position:50% 20%;background-size:150%':k===3?'filter:grayscale(1) brightness(.8);background-size:260%;background-position:50% 12%':k===4?'width:34px;height:34px;background-size:260%;background-position:50% 14%':''}"></div><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:12.5px">${n} <span class="badge ${st==='own'?'own':''}">${st==='own'?'Steam’s own':'Custom'}</span></div><div class="tiny mut">${x||d}</div></div>
+   <button class="btn sm ico" title="Browse SteamGridDB">${ic('folder')}</button><button class="btn sm ico ${k===0||k===1||k===4?'':'dis'}" title="${k===0?'Edit look':'Stylize'}">${ic('wand')}</button>${st==='custom'?'<button class="btn sm" style="min-width:74px">Restore</button>':'<span style="width:74px"></span>'}</div>`).join('');
+}
+
+/* ---------------- boot ---------------- */
+function renderAll(){renderBrowse();renderPrevB();renderTool();slotTabs($('#slotS'),'S');renderRight();renderApplyBtn();}
+renderList();renderAll();s2();setEngine(true);
+$('#ftip').style.top='170px';
+fit();setTimeout(fit,50);
+</script>
+</body>
+</html>
