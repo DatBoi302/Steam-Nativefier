@@ -34,7 +34,7 @@ function Cover({ rec, i, badge, onPick }: { rec: CoverRec; i: number; badge?: st
 	if (rec.state !== 'ready' || !rec.url) return <div className="gst-cv sk" />;
 	const img = () => ref.current?.querySelector('img') ?? null;
 	return (
-		<div ref={ref} className={`gst-cv ${sel ? 'sel' : ''} ${s.cms ? 'ms' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, img())}>
+		<div ref={ref} data-zoom={rec.url} className={`gst-cv ${sel ? 'sel' : ''} ${s.cms ? 'ms' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, img())}>
 			<img src={rec.url} alt="" draggable={false} />
 			<span className="gst-scan" />
 			<button type="button" className={`gst-ckc ${at >= 0 ? 'on' : ''}`} aria-label={at >= 0 ? 'Remove from the selection' : 'Select several'} onClick={(e) => (e.stopPropagation(), onPick(rec, { ctrlKey: true }, img()))}>
@@ -275,7 +275,7 @@ export function WorkLayer() {
 			{noPic && (
 				<div className="gst-nopool">
 					<b>Nothing to make covers from</b>
-					<span>Drag a picture into the generation pool on the left, or add one from SteamGridDB.</span>
+					<span>Choose one or more pictures in the left column (click them or drag them into the generation pool), then press Generate.</span>
 				</div>
 			)}
 			{!s.installed && s.stylizer && <InstallCard />}

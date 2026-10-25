@@ -58,6 +58,8 @@ function Tile({ item }: { item: SgdbItem }) {
 			style={{ ['--ar' as any]: s.ar }}
 			role="button"
 			tabIndex={0}
+			data-zoom={isVideo(item.url) ? item.thumb : item.url}
+			data-zoom-fb={item.thumb}
 			aria-label={`${pretty(item.style)} ${item.width} by ${item.height}`}
 			onPointerDown={(e) => {
 				if (e.button !== 0) return;

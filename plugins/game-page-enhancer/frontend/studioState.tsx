@@ -311,6 +311,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const carry = useRef<string[] | null>(null);
 	const [kept, setKept] = useState<string | null>(null); // the picture a cover of ours replaced (when it was the user's own art), once one is applied or opened for editing
 	const [stopped, setStopped] = useState(false);
+	const [holdFirst, setHoldFirst] = useState(false); // several pictures came over and none is chosen yet: no run by itself
 	const [lookWait, setLookWait] = useState(o.mode === 'style' && !!getLook(o.appid)); // opened on a remembered look: the first run waits until it is loaded
 	useEffect(() => () => (kept ? URL.revokeObjectURL(kept) : undefined), [kept]);
 	const [selKey, setSelKey] = useState<string | null>(null);
@@ -373,6 +374,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const arr: BaseRef[] = [];
 		if (real) arr.push({ id: 'own', label: 'Steam’s own', kind: 'own', thumb: own });
 		if (custom && hasFile && !getLook(appid)) arr.push({ id: 'cur', label: 'Applied now', kind: 'cur', thumb: current });
+		else if (custom && hasFile) arr.push({ id: 'styled', label: 'Styled cover', kind: 'cur', thumb: current }); // our own cover: it can be styled again
 		for (const it of src) arr.push({ id: 's' + it.id, label: it.author?.name ?? 'SteamGridDB', kind: 'sgdb', thumb: it.thumb, url: it.url, item: it });
 		if (restored && restored.base.kind === 'sgdb' && !arr.some((b) => b.id === restored.base.id)) arr.push({ id: restored.base.id, label: restored.base.label, kind: 'sgdb', thumb: restored.base.thumb ?? null, url: restored.base.url });
 		if (restored && restored.base.kind === 'cur' && !arr.some((b) => b.id === 'cur')) arr.push({ id: 'cur', label: 'Before', kind: 'cur', thumb: kept });
@@ -383,6 +385,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	// The pool: the pictures the next run is made from. Until the user moves something it is what they selected in SteamGridDB, else the picture the
 	// capsule shows now (when that is custom art), else Steam's own. Every other picture waits below it and can be dragged (or clicked) in.
 	const defaultPool = useMemo<string[]>(() => {
+		if (src.length > 1) return []; // several pictures came over: the user chooses which ones to use
 		const ids = new Set(bases.map((b) => b.id));
 		const pick = src.length ? src.map((x) => 's' + x.id) : restored ? [restored.base.id] : ids.has('cur') ? ['cur'] : ids.has('own') ? ['own'] : [];
 		const ok = pick.filter((id) => ids.has(id));
@@ -411,13 +414,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// The covers are made when asked (the first run happens by itself when the window opens on Stylize; after that settings only mark the covers
 	// "out of date" and a button makes them again): a run takes seconds per cover.
-	const sigOf = (c: Cfg, ids: string[], count: number) => JSON.stringify([c, ids, count]);
+	const sigOf = (c: Cfg, ids: string[], count: number) => JSON.stringify([c, [...ids].sort(), count]); // the order of the pool is only the order they are shown in
 	const dirty = ran !== null && !!cfg && ran !== sigOf(cfg, poolIds, n);
 	const runRef = useRef<{ cfg: Cfg; n: number; seed: number } | null>(null); // what the covers on screen were made with (Apply records it)
 	const runWith = (c: Cfg, sd: number) => {
 		if (!installed || !opts || !poolBases.length) return;
 		if (!poolEdited) setPool(poolIds); // from the first run on the pool is what is on screen, whatever the defaults become (an applied cover changes what "Applied now" is)
 		setStopped(false);
+		setHoldFirst(false);
 		setApplied(false);
 		setRan(sigOf(c, poolIds, n));
 		setCsel([]);
@@ -425,10 +429,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		void sess.generate({ game: ctx, bases: poolBases, count: n, seed: sd, cfg: c, opts });
 	};
 	useEffect(() => {
-		if (mode !== 'style' || !styleReady || ran !== null || !cfg || lookWait || artApp !== appid) return; // the capsule's own art must be known (it decides the default pool)
+		if (mode !== 'style' || !styleReady || ran !== null || !cfg || lookWait || holdFirst || artApp !== appid) return; // the capsule's own art must be known (it decides the default pool)
 		runWith(cfg, seed);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [mode, styleReady, ran, cfg, installed, opts, poolBases.length, lookWait, artApp, appid]);
+	}, [mode, styleReady, ran, cfg, installed, opts, poolBases.length, lookWait, holdFirst, artApp, appid]);
 	/** The one button of the workspace: makes the covers for the settings as they are now; with nothing changed it makes a fresh set. */
 	const generate = () => {
 		if (!cfg) return;
@@ -459,6 +463,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setRestored(null);
 		const keep = carry.current;
 		carry.current = null;
+		setHoldFirst(!keep && list.length > 1);
 		if (keep) setPool([...keep.filter((id) => !id.startsWith('s')), ...list.map((x) => 's' + x.id)]);
 		else if (!list.length && ownSel && real) setPool(['own']);
 		else {
@@ -475,7 +480,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setSearchOpen(false);
 		setModeRaw('style');
 		setStyleReady(false);
-		setTimeout(() => setStyleReady(true), 650);
+		setTimeout(() => setStyleReady(true), 1050); // after the move: the first run starts when the window has settled
 	};
 	const goBrowse = () => {
 		if (mode === 'browse') return;

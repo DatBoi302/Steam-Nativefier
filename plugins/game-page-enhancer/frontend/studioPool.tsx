@@ -116,6 +116,8 @@ export function PictureLists() {
 				key={b.id}
 				type="button"
 				data-pid={b.id}
+				data-zoom={b.url ?? b.thumb ?? undefined}
+				data-zoom-fb={b.thumb ?? undefined}
 				className={`gst-pt ${zone === 'pool' ? 'in' : ''} ${dragging ? 'dragging' : ''} ${mark && mark.zone === zone && mark.before === b.id ? 'ins-b' : ''} ${mark && mark.zone === zone && mark.before === null && k === last ? 'ins-a' : ''}`}
 				aria-label={`${b.label}: ${zone === 'pool' ? 'in the generation pool' : 'a base picture'}`}
 				onPointerDown={(e) => down(b, zone, e)}
@@ -144,6 +146,17 @@ export function PictureLists() {
 	};
 
 	const over = (z: Zone) => !!mark && mark.zone === z;
+	// a long list does not grow the column: from nine pictures on the tiles overlap in one flat row (a fan laid on its side) and the one under the mouse comes forward
+	const DENSE = 8;
+	const denseStyle = (n: number) => ({ ['--n' as any]: n }) as React.CSSProperties;
+	const addBtn = (
+		<button type="button" className="gst-pt add" onClick={s.addMore} aria-label="Add pictures from SteamGridDB">
+			<Ico n="plus" />
+			<span>Add from SteamGridDB</span>
+		</button>
+	);
+	const poolDense = s.pool.length > DENSE;
+	const spareDense = s.spare.length > DENSE;
 	return (
 		<div className="gst-lists" ref={root}>
 			<div className={`gst-sec pool ${over('pool') ? 'over' : ''}`} data-zone="pool">
@@ -151,9 +164,9 @@ export function PictureLists() {
 					<b>Generation pool</b>
 					<span>{s.pool.length ? `${s.pool.length} used for the next covers` : 'empty'}</span>
 				</div>
-				<div className="gst-tiles">
+				<div className={`gst-tiles ${poolDense ? 'dense' : ''}`} style={poolDense ? denseStyle(s.pool.length) : undefined}>
 					{s.pool.map((b, k) => tile(b, 'pool', k))}
-					{!s.pool.length && <div className="gst-empty">Drag a picture up here, or click one below.</div>}
+					{!s.pool.length && <div className="gst-empty">Nothing chosen yet. Click the pictures below (or drag them up here) to choose which ones the covers are made from.</div>}
 				</div>
 			</div>
 			<div className={`gst-sec spare ${over('spare') ? 'over' : ''}`} data-zone="spare">
@@ -161,13 +174,11 @@ export function PictureLists() {
 					<b>Base pictures</b>
 					<span>{s.spare.length ? `${s.spare.length} not used` : 'none waiting'}</span>
 				</div>
-				<div className="gst-tiles">
+				<div className={`gst-tiles ${spareDense ? 'dense' : ''}`} style={spareDense ? denseStyle(s.spare.length) : undefined}>
 					{s.spare.map((b, k) => tile(b, 'spare', k))}
-					<button type="button" className="gst-pt add" onClick={s.addMore} aria-label="Add pictures from SteamGridDB">
-						<Ico n="plus" />
-						<span>Add from SteamGridDB</span>
-					</button>
+					{!spareDense && addBtn}
 				</div>
+				{spareDense && <div className="gst-addrow">{addBtn}</div>}
 			</div>
 		</div>
 	);

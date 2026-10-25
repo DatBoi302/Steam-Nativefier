@@ -133,13 +133,33 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 	const mid = (shown.length - 1) / 2;
 	const track = (e: React.PointerEvent<HTMLDivElement>) => {
 		const doc = e.currentTarget.ownerDocument;
-		const under: string[] = []; // the cards under the mouse, topmost first: each card counts both where it rests and where it is drawn now
+		const under: string[] = []; // the cards under the mouse, topmost first: each counts both where it rests and where it is drawn now
 		for (const el of doc.elementsFromPoint(e.clientX, e.clientY)) {
 			const slot = (el as HTMLElement).closest?.<HTMLElement>('.gst-slot');
 			const id = slot && box.current?.contains(slot) ? slot.dataset.sid : undefined;
 			if (id && !under.includes(id)) under.push(id);
 		}
-		const next = hot && under.includes(hot) ? hot : under[0] ?? null; // the lifted card is kept while the mouse is anywhere on it
+		if (hot && under.includes(hot)) {
+			// a "V": the whole width of the lifted card holds the mouse in its upper part, the lower the mouse is the narrower the part that holds it
+			const card = [...(box.current?.querySelectorAll<HTMLElement>('.gst-slot') ?? [])].find((s) => s.dataset.sid === hot)?.querySelector('.gst-card');
+			if (card) {
+				const r = card.getBoundingClientRect();
+				const f = (e.clientY - r.top) / Math.max(1, r.height);
+				const half = (r.width / 2) * (f <= 0.5 ? 1 : Math.max(0.45, 1 - ((f - 0.5) / 0.5) * 0.55));
+				if (Math.abs(e.clientX - (r.left + r.width / 2)) <= half + 4) return;
+			}
+			// outside the held part: the card on the side the mouse left towards (left: the cards behind, right: the ones in front), else any other under it
+			const at = (id: string) => shown.findIndex((x) => x.id === id);
+			const mine = at(hot);
+			const leftward = card ? e.clientX < card.getBoundingClientRect().left + card.getBoundingClientRect().width / 2 : true;
+			const others = under.filter((id) => id !== hot);
+			const side = others.filter((id) => (at(id) < mine) === leftward).sort((a, b) => (leftward ? at(b) - at(a) : at(a) - at(b))); // the neighbour on that side, not the topmost card
+		const other = side[0] ?? others[0];
+			if (other) setHot(other);
+			return;
+		}
+		const from = hot ? shown.findIndex((x) => x.id === hot) : -1; // the mouse left the lifted card: the card nearest to it in the fan takes over
+		const next = (from >= 0 ? [...under].sort((a, b) => Math.abs(shown.findIndex((x) => x.id === a) - from) - Math.abs(shown.findIndex((x) => x.id === b) - from))[0] : under[0]) ?? null;
 		if (next !== hot) setHot(next);
 	};
 	const slotStyle = (k: number): CSSProperties => {
@@ -163,7 +183,7 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 			))}
 			{shown.map((it, k) => (
 				<div key={it.id} className={`gst-slot ${hot === it.id ? 'hot' : ''} ${entered.has(it.id) ? '' : 'enter'}`} data-sid={it.id} style={slotStyle(k)}>
-					<div className="gst-card" style={cardStyle(k)}>
+					<div className="gst-card" style={cardStyle(k)} data-zoom={it.src}>
 						<img src={it.src} style={it.css} alt="" draggable={false} />
 						{onRemove && (
 							<button type="button" className="gst-cx" aria-label="Remove from the selection" onClick={(e) => (e.stopPropagation(), onRemove(it.id))}>

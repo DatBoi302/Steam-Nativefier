@@ -300,13 +300,13 @@ export function baseFile(g: GameCtx, b: BaseRef): Promise<string | null> {
 		p = (async () => {
 			if (b.kind === 'cur') {
 				// once a cover of ours sits in the slot, "Applied now" is that cover: the picture it was made from is the one that was kept
-				if (getLook(g.appid)) {
+				if (b.id !== 'styled' && getLook(g.appid)) {
 					const k = await rpc<{ ok: boolean; name?: string }>(backend.vhs_stash_copy(g.appid, 'capsule', `base_${g.appid}_kept.img`));
 					return k.ok && k.name ? k.name : null;
 				}
 				const id3 = await resolveSteamId3();
 				if (!id3) return null;
-				const r = await rpc<{ ok: boolean; name?: string }>(backend.vhs_grid_copy(id3, g.appid, 'capsule', `base_${g.appid}_cur.img`));
+				const r = await rpc<{ ok: boolean; name?: string }>(backend.vhs_grid_copy(id3, g.appid, 'capsule', `base_${g.appid}_${b.id}.img`));
 				return r.ok && r.name ? r.name : null;
 			}
 			let url = b.url ?? '';

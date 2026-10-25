@@ -4,6 +4,7 @@ import { PreviewCol } from './studioPreview';
 import { SettingsLayer } from './studioSettings';
 import { StudioContext, useStudioState, type SgdbOpen } from './studioState';
 import { WorkLayer } from './studioWork';
+import { attachZoom } from './studioZoom';
 
 /**
  * The art studio window: two panes that trade places. In BROWSE the narrow pane is the preview of the picture (or the stack of the selected ones) and the big
@@ -44,6 +45,9 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 			ro.disconnect();
 		};
 	}, [root]);
+
+	// hold the right mouse button on a picture: a large copy follows the pointer
+	useEffect(() => (root.current ? attachZoom(root.current) : undefined), [root]);
 
 	// Esc: close a popover, else leave Stylize, else close
 	useEffect(() => {

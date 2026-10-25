@@ -4,17 +4,17 @@
  * the variable stays so a debug value can slow everything down: `document.documentElement.style.setProperty('--k', 5)`).
  */
 export const STUDIO_CSS = `
-.gpe-st { --st-line: rgba(255,255,255,.08); --st-line2: rgba(255,255,255,.16); --st-mut: rgba(255,255,255,.55); --st-ease: cubic-bezier(.22,1,.36,1); --k: 1; --morph: calc(960ms * var(--k)); --lw: 300px; --rw: 1154px; --pw: 300px; --bw: 1154px; --ow: 800px; position: relative; display: grid; grid-template-columns: var(--lw) var(--rw); gap: 12px; width: min(1760px, 100%); height: min(960px, 100%); min-height: 0; transition: grid-template-columns var(--morph) var(--st-ease); }
+.gpe-st { --st-line: rgba(255,255,255,.08); --st-line2: rgba(255,255,255,.16); --st-mut: rgba(255,255,255,.55); --st-ease: cubic-bezier(.22,1,.36,1); --k: 1; --morph: calc(1000ms * var(--k)); --st-morph: cubic-bezier(.66,.04,.2,1); --lw: 300px; --rw: 1154px; --pw: 300px; --bw: 1154px; --ow: 800px; position: relative; display: grid; grid-template-columns: var(--lw) var(--rw); gap: 12px; width: min(1760px, 100%); height: min(960px, 100%); min-height: 0; transition: grid-template-columns var(--morph) var(--st-morph); }
 .gpe-st.noanim { transition: none; }
 .gpe-st, .gpe-st *, .gpe-st *::before, .gpe-st *::after { box-sizing: border-box; }
 .gpe-st.busy { pointer-events: none; }
 .gpe-st .gst-pane { position: relative; overflow: hidden; min-width: 0; min-height: 0; width: auto; height: 100%; }
-.gpe-st .gst-layer { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; pointer-events: none; filter: blur(3px); transition: opacity calc(170ms*var(--k)) ease-out, filter calc(170ms*var(--k)) ease-out, visibility calc(170ms*var(--k)) linear; }
-.gpe-st[data-mode="browse"] .gst-lb, .gpe-st[data-mode="style"] .gst-ls, .gpe-st[data-mode="style"] .gst-lo { opacity: 1; visibility: visible; pointer-events: auto; filter: none; transition-duration: calc(480ms*var(--k)); transition-delay: calc(375ms*var(--k)); }
+.gpe-st .gst-layer { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; pointer-events: none; contain: layout paint; will-change: opacity; transition: opacity calc(170ms*var(--k)) ease-out, visibility calc(170ms*var(--k)) linear; }
+.gpe-st[data-mode="browse"] .gst-lb, .gpe-st[data-mode="style"] .gst-ls, .gpe-st[data-mode="style"] .gst-lo { opacity: 1; visibility: visible; pointer-events: auto; transition-duration: calc(520ms*var(--k)); transition-delay: calc(440ms*var(--k)); }
 .gpe-st .gst-lb { right: 0; width: var(--bw); }
 .gpe-st .gst-ls { right: 0; width: 354px; }
 .gpe-st .gst-lo { left: var(--pw); width: var(--ow); }
-.gpe-st .gst-pcol { position: absolute; left: 0; top: 0; bottom: 0; width: var(--pw); display: flex; flex-direction: column; }
+.gpe-st .gst-pcol { contain: layout paint; position: absolute; left: 0; top: 0; bottom: 0; width: var(--pw); display: flex; flex-direction: column; }
 .gpe-st .gst-pcol::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: var(--st-line); opacity: 0; transition: opacity .3s; }
 .gpe-st[data-mode="style"] .gst-pcol::after { opacity: 1; }
 .gpe-st button { font: inherit; color: inherit; }
@@ -178,7 +178,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-echo { display: flex; flex-wrap: wrap; gap: 4px; }
 .gpe-st .gst-acts { display: flex; gap: 8px; flex: none; }
 .gpe-st .gst-lists { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 0 -4px; padding: 0 4px 2px; }
-.gpe-st .gst-sec { flex: none; border: 1px solid var(--st-line); border-radius: 8px; padding: 9px 10px 10px; background: rgba(0,0,0,.18); transition: border-color .18s, background-color .18s, box-shadow .22s; }
+.gpe-st .gst-sec { container-type: inline-size; flex: none; border: 1px solid var(--st-line); border-radius: 8px; padding: 9px 10px 10px; background: rgba(0,0,0,.18); transition: border-color .18s, background-color .18s, box-shadow .22s; }
 .gpe-st .gst-sec.pool { border-color: color-mix(in srgb, var(--gpe-accent) 42%, transparent); background: color-mix(in srgb, var(--gpe-accent) 7%, rgba(0,0,0,.18)); }
 .gpe-st .gst-sec.over { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent), 0 0 24px color-mix(in srgb, var(--gpe-accent) 26%, transparent); }
 .gpe-st .gst-sech { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 10.5px; color: var(--st-mut); white-space: nowrap; }
@@ -204,6 +204,13 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-pt.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; border: 1px dashed var(--st-line2); background: rgba(255,255,255,.03); color: var(--st-mut); font-size: 9px; text-align: center; line-height: 1.2; padding: 4px; }
 .gpe-st .gst-pt.add:hover { border-color: var(--gpe-accent); color: inherit; }
 .gpe-st .gst-pt.add svg { width: 16px; height: 16px; }
+.gpe-st .gst-tiles.dense { display: flex; gap: 0; padding: 8px 0 2px; }
+.gpe-st .gst-tiles.dense .gst-pt { --tw: 54px; flex: 0 0 var(--tw); width: var(--tw); margin-left: calc((100cqw - var(--tw)) / (var(--n) - 1) - var(--tw)); transition: border-color .15s, transform .22s var(--st-ease), box-shadow .2s, opacity .15s; }
+.gpe-st .gst-tiles.dense .gst-pt:first-child { margin-left: 0; }
+.gpe-st .gst-tiles.dense .gst-pt:hover { z-index: 6; transform: translateY(-9px) scale(1.12); box-shadow: 0 10px 22px rgba(0,0,0,.6); }
+.gpe-st .gst-tiles.dense .gst-pt .lb { display: none; }
+.gpe-st .gst-addrow { margin-top: 8px; }
+.gpe-st .gst-addrow .gst-pt.add { aspect-ratio: auto; flex-direction: row; width: 100%; height: 28px; gap: 6px; font-size: 11px; }
 .gpe-st .gst-empty { grid-column: 1 / -1; padding: 16px 8px; text-align: center; font-size: 11.5px; color: var(--st-mut); border: 1px dashed var(--st-line2); border-radius: 6px; }
 .gst-ghost { position: fixed; left: 0; top: 0; z-index: 100000; pointer-events: none; border-radius: 4px; background-size: cover; background-position: center; box-shadow: 0 18px 38px rgba(0,0,0,.7), 0 0 0 2px var(--gpe-accent, #df600c); transform-origin: 50% 40%; }
 
@@ -346,6 +353,10 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-field { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .gpe-st .gst-toast { position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 10px); background: #000; border: 1px solid var(--gpe-accent); border-radius: 6px; padding: 8px 14px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity calc(200ms*var(--k)), transform calc(260ms*var(--k)) var(--st-ease); z-index: 40; white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; }
 .gpe-st .gst-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.gst-zoom { position: fixed; left: 0; top: 0; z-index: 100001; pointer-events: none; opacity: 0; transition: opacity .16s ease-out; will-change: transform; filter: drop-shadow(0 26px 46px rgba(0,0,0,.72)); }
+.gst-zoom.on { opacity: 1; }
+.gst-zoom img { display: block; max-height: min(66vh, 680px); max-width: 38vw; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); background: #000; transform: scale(.93); transition: transform .3s cubic-bezier(.34,1.4,.64,1); }
+.gst-zoom.on img { transform: none; }
 .gst-fly { position: fixed; z-index: 100000; object-fit: cover; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); pointer-events: none; transform-origin: 0 0; }
 @media (prefers-reduced-motion: reduce) { .gpe-st, .gpe-st * { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
 `;
