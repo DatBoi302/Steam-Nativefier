@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SLOTS } from './artwork';
 import { famName, type CoverRec } from './stylizer';
 import { FAN_COVERS } from './presetArt';
@@ -8,7 +8,7 @@ import { useStudio } from './studioState';
 
 /** The middle of the studio in Stylize mode: header, tools, the generated covers (they "develop" as they arrive), and the download card when the add-on is not there yet. */
 
-function Cover({ rec, i, onPick }: { rec: CoverRec; i: number; onPick: (r: CoverRec, e: React.MouseEvent, el: Element | null) => void }) {
+function Cover({ rec, i, badge, onPick }: { rec: CoverRec; i: number; badge?: string | null; onPick: (r: CoverRec, e: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }, el: Element | null) => void }) {
 	const s = useStudio();
 	const was = useRef(rec.state === 'ready');
 	const [dev, setDev] = useState(false);
@@ -22,7 +22,8 @@ function Cover({ rec, i, onPick }: { rec: CoverRec; i: number; onPick: (r: Cover
 		if (rec.state !== 'ready') was.current = false;
 		return undefined;
 	}, [rec.state]);
-	const sel = s.cms ? s.csel.includes(rec.key) : s.selKey === rec.key;
+	const at = s.csel.indexOf(rec.key);
+	const sel = s.cms ? at >= 0 : s.selKey === rec.key;
 	const ref = useRef<HTMLDivElement>(null);
 	if (rec.state === 'failed')
 		return (
@@ -31,13 +32,15 @@ function Cover({ rec, i, onPick }: { rec: CoverRec; i: number; onPick: (r: Cover
 			</div>
 		);
 	if (rec.state !== 'ready' || !rec.url) return <div className="gst-cv sk" />;
+	const img = () => ref.current?.querySelector('img') ?? null;
 	return (
-		<div ref={ref} className={`gst-cv ${sel ? 'sel' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, ref.current?.querySelector('img') ?? null)} title="Click to select. Ctrl-click selects several.">
+		<div ref={ref} className={`gst-cv ${sel ? 'sel' : ''} ${s.cms ? 'ms' : ''} ${dev ? 'dev' : ''}`} style={{ ['--i' as any]: i % 12, ['--ar' as any]: '150%' }} onClick={(e) => onPick(rec, e, img())}>
 			<img src={rec.url} alt="" draggable={false} />
 			<span className="gst-scan" />
-			<span className="gst-ck">
-				<Ico n="check" />
-			</span>
+			<button type="button" className={`gst-ckc ${at >= 0 ? 'on' : ''}`} aria-label={at >= 0 ? 'Remove from the selection' : 'Select several'} onClick={(e) => (e.stopPropagation(), onPick(rec, { ctrlKey: true }, img()))}>
+				{at >= 0 ? at + 1 : ''}
+			</button>
+			{badge && <span className="gst-bt" style={{ backgroundImage: `url("${badge}")` }} />}
 			<span className="gst-tg">{famName(rec.style?.family ?? '')}</span>
 		</div>
 	);
@@ -125,19 +128,68 @@ function InstallCard() {
 	);
 }
 
+/**
+ * How to lay `count` covers (2:3 each) out so they fill the box without scrolling: the widest size that fits (up to 250 px), preferring a grid whose
+ * rows are all full when it costs under 8 % of the size. Null when even the smallest size does not fit (then the grid scrolls).
+ */
+function fitCovers(count: number, w: number, h: number): { cols: number; w: number } | null {
+	const gap = 12;
+	const pad = 14;
+	const iw = w - pad * 2;
+	const ih = h - pad * 2;
+	if (count < 1 || iw < 200 || ih < 120) return null;
+	const all: Array<{ cols: number; w: number; full: boolean }> = [];
+	for (let c = 1; c <= 12; c++) {
+		const rows = Math.ceil(count / c);
+		const cw = Math.min(250, (iw - gap * (c - 1)) / c, (ih - gap * (rows - 1)) / (1.5 * rows));
+		if (cw >= 96) all.push({ cols: c, w: Math.floor(cw), full: count % c === 0 });
+	}
+	if (!all.length) return null;
+	const top = Math.max(...all.map((x) => x.w));
+	const near = all.filter((x) => x.w >= top * 0.92);
+	return near.sort((a, b) => Number(b.full) - Number(a.full) || b.w - a.w || b.cols - a.cols)[0];
+}
+
 export function WorkLayer() {
 	const s = useStudio();
 	const sess = s.sess;
 	const recs = sess.recs;
-	const cw = s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
+	const k = s.pool.length;
+	const gridEl = useRef<HTMLDivElement>(null);
+	const [box, setBox] = useState({ w: 0, h: 0 });
+	useLayoutEffect(() => {
+		const el = gridEl.current;
+		if (!el) return undefined;
+		const read = () => setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
+		read();
+		const ro = new ResizeObserver(read);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	const cw = k > 1 && s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
 	const nSel = s.cms ? s.csel.length : 0;
-	const multiBases = s.bases.length > 1;
+	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
-	const statusText = !s.installed ? '' : sess.busy ? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ' · about 2.5 s each' : ''}` : sess.problem ? sess.problem : recs.length ? `${recs.filter((r) => r.state === 'ready').length} covers ready · seed ${s.seed}` : '';
+	const total = k * s.n;
+	const eta = Math.round(total * 2.5);
+	const fit = byPic ? null : fitCovers(recs.length || total, box.w, box.h);
+	const ready = recs.filter((r) => r.state === 'ready').length;
+	const statusText = !s.installed
+		? ''
+		: s.dirty && !sess.busy
+			? 'Settings changed · press Generate'
+			: sess.busy
+				? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ' · about 2.5 s each' : ''}`
+				: sess.problem
+					? sess.problem
+					: recs.length
+						? `${ready} cover${ready === 1 ? '' : 's'} ready · seed ${s.seed}`
+						: '';
 	let at = 0;
 	const rows: React.ReactNode[] = [];
-	if (s.view === 'pic' && multiBases) {
-		for (const b of s.bases) {
+	const thumbOf = (id: string) => s.bases.find((b) => b.id === id)?.thumb ?? null;
+	if (byPic) {
+		for (const b of s.pool) {
 			rows.push(
 				<div key={'l' + b.id} className="gst-rowlab">
 					{b.thumb && <img src={b.thumb} alt="" />}
@@ -146,7 +198,15 @@ export function WorkLayer() {
 			);
 			for (const r of recs.filter((x) => x.base === b.id)) rows.push(<Cover key={r.key} rec={r} i={at++} onPick={(rec, e, el) => s.pickCover(rec, e, el)} />);
 		}
-	} else for (const r of recs) rows.push(<Cover key={r.key} rec={r} i={at++} onPick={(rec, e, el) => s.pickCover(rec, e, el)} />);
+	} else {
+		// with several pictures the same look is shown on each of them, side by side
+		const order = (id: string) => s.poolIds.indexOf(id);
+		const list = k > 1 ? [...recs].sort((a2, b2) => a2.i - b2.i || order(a2.base) - order(b2.base)) : recs;
+		for (const r of list) rows.push(<Cover key={r.key} rec={r} i={at++} badge={k > 1 ? thumbOf(r.base) : null} onPick={(rec, e, el) => s.pickCover(rec, e, el)} />);
+	}
+	const idle = s.installed && !recs.length && !sess.busy;
+	const noPic = s.installed && !s.poolIds.length;
+	const label = s.dirty || s.ran === null || s.stopped ? 'Generate' : 'Re-roll all';
 	return (
 		<>
 			<div className="gst-ohead">
@@ -165,44 +225,59 @@ export function WorkLayer() {
 					))}
 				</div>
 				<div className="r">
-					<span>{statusText}</span>
+					<span className={`gst-stat ${s.dirty && !sess.busy ? 'stale' : ''}`}>{statusText}</span>
 					<span className="gst-eng">{!s.installed && s.stylizer ? <><i />Stylizer not installed</> : null}</span>
 				</div>
 			</div>
 			<div className="gst-otool">
-				<Btn variant="primary" className="sm" onClick={s.reroll} disabled={!s.installed}>
+				<Btn variant="primary" className={`sm gst-gen ${s.dirty ? 'nudge' : ''} ${sess.busy ? 'busy' : ''}`} onClick={s.generate} disabled={!s.installed || noPic} title={`${k > 1 ? `${k} pictures × ${s.n} covers` : `${s.n} covers`} · about ${eta} s`}>
 					<span className="gst-btni">
 						<Ico n="refresh" />
-						Re-roll all
+						{label}
 					</span>
 				</Btn>
-				<Btn className="sm" onClick={s.surprise} disabled={!s.installed} title="Clears every setting and starts over">
+				{sess.busy && (
+					<Btn className="sm" onClick={s.stop} title="Stops after the cover being made; the finished ones stay">
+						<span className="gst-btni">
+							<Ico n="x" />
+							Stop
+						</span>
+					</Btn>
+				)}
+				<Btn className="sm" onClick={s.surprise} disabled={!s.installed || noPic} title="Clears every setting and makes a fresh set at once">
 					<span className="gst-btni">
 						<Ico n="dice" />
 						Surprise me
 					</span>
 				</Btn>
 				<span className="grp" style={{ marginLeft: 6 }}>
-					Covers <Seg<number> value={s.n} items={[6, 9, 12].map((v) => ({ v, label: String(v) }))} onChange={s.setN} />
+					{k > 1 ? 'Covers per picture' : 'Covers'} <Seg<number> value={s.n} items={[6, 9, 12].map((v) => ({ v, label: String(v) }))} onChange={s.setN} />
 				</span>
 				<span style={{ flex: 1 }} />
-				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed} title="Pick several covers, for example to save them (Ctrl-click does the same)">
+				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed} title="Pick several covers at once, for example to save them">
 					<span className="gst-btni">
-						<Ico n="check" />
+						<Ico n="select" />
 						Select several
 						{s.cms && nSel > 0 && <span className="gst-cnt">{nSel}</span>}
 					</span>
 				</Btn>
-				<span className="grp" style={{ marginLeft: 8 }} title={multiBases ? '' : 'Add more base pictures to compare them'}>
-					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: !multiBases }]} onChange={s.setView} />
+				<span className="grp" style={{ marginLeft: 8 }} title={k > 1 ? '' : 'Put more pictures in the generation pool to compare them'}>
+					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: k < 2 }]} onChange={s.setView} />
 				</span>
 			</div>
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
-			<div className="gst-ogrid" style={{ ['--cw' as any]: cw + 'px' }}>
+			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center' } : {}) }}>
 				{rows}
+				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk" />)}
 			</div>
+			{noPic && (
+				<div className="gst-nopool">
+					<b>Nothing to make covers from</b>
+					<span>Drag a picture into the generation pool on the left, or add one from SteamGridDB.</span>
+				</div>
+			)}
 			{!s.installed && s.stylizer && <InstallCard />}
 		</>
 	);

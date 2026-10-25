@@ -328,8 +328,9 @@ function Pieces() {
 					<div className="gst-hint">“My logo” is the logo you set on the game page.</div>
 				</div>
 				<div className="gst-ctl">
-					<div className="lab">Hero (title-free key art)</div>
-					{sel('hero', ['Steam', 'SteamGridDB', 'Capsule'])}
+					<div className="lab">Key art</div>
+					{sel('hero', ['Capsule', 'Steam', 'SteamGridDB'])}
+						<div className="gst-hint">“Capsule” makes the art from the picture you chose. Steam and SteamGridDB bring in that game’s own hero picture instead (a different image).</div>
 				</div>
 				<div className="gst-ctl">
 					<div className="lab">Icon</div>
@@ -387,6 +388,19 @@ export function SettingsLayer() {
 				<button type="button" className="gst-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
 					<Ico n="x" />
 				</button>
+			</div>
+			<div className={`gst-dirty ${s.dirty ? 'on' : ''}`} aria-live="polite">
+				<div>
+					<div className="in">
+						<span>Settings changed</span>
+						<Btn variant="primary" className="sm" onClick={s.generate} tabIndex={s.dirty ? 0 : -1}>
+							<span className="gst-btni">
+								<Ico n="refresh" />
+								Generate
+							</span>
+						</Btn>
+					</div>
+				</div>
 			</div>
 			<div className="gst-rbody">{s.tab === 'presets' ? <Presets /> : s.tab === 'tune' ? <Tune /> : <Pieces />}</div>
 			<div className="gst-rfoot">

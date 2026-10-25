@@ -4,7 +4,7 @@ import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, i
 import { pickFolder } from './backupFolder';
 import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
-import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
+import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { openFolder } from './backupFolder';
 
@@ -69,8 +69,15 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const targetKey = target ? `${target.by}:${target.id}` : '';
 	const browsedName = game ? game.name : name;
 
+	const appRef = useRef(appid);
+	appRef.current = appid;
+	const [artApp, setArtApp] = useState(0); // the game `art` was read for (0: not yet)
 	const refreshArt = useCallback(async () => {
-		setArt(await getArtState(appid));
+		const want = appid;
+		const a = await getArtState(appid).catch(() => null);
+		if (appRef.current !== want) return; // the library moved on to another game while it was being read
+		setArt(a);
+		setArtApp(want);
 		setStamp(Date.now());
 	}, [appid]);
 	useEffect(() => void refreshArt(), [refreshArt]);
@@ -130,8 +137,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			setSearchMsg('');
 			return undefined;
 		}
+		let dead = false;
 		const t = setTimeout(async () => {
 			const r = await searchGames(q);
+			if (dead) return; // typed on (or cleared) while the answer was on its way
 			if ('error' in r) {
 				setResults(null);
 				return setSearchMsg(r.error);
@@ -139,7 +148,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			setResults(r.data.slice(0, 9));
 			setSearchMsg(r.data.length ? '' : 'No game by that name.');
 		}, 380);
-		return () => clearTimeout(t);
+		return () => {
+			dead = true;
+			clearTimeout(t);
+		};
 	}, [query]);
 
 	const hasFile = !!art?.[slot];
@@ -293,7 +305,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const [seed, setSeed] = useState(() => real || appid);
 	const [src, setSrc] = useState<SgdbItem[]>([]); // pictures sent to the Stylizer (from the selection)
 	const [restored, setRestored] = useState<Look | null>(null);
-	const [baseId, setBaseId] = useState('own');
+	const [pool, setPoolList] = useState<string[]>([]); // the pictures the next run is made from, in order (used once the user has moved something)
+	const [poolEdited, setPoolEdited] = useState(false);
+	const [ran, setRan] = useState<string | null>(null); // what the covers on screen were made from: settings that differ mark them out of date
+	const carry = useRef<string[] | null>(null);
+	const [kept, setKept] = useState<string | null>(null); // the picture a cover of ours replaced (when it was the user's own art), once one is applied or opened for editing
+	const [stopped, setStopped] = useState(false);
+	const [lookWait, setLookWait] = useState(o.mode === 'style' && !!getLook(o.appid)); // opened on a remembered look: the first run waits until it is loaded
+	useEffect(() => () => (kept ? URL.revokeObjectURL(kept) : undefined), [kept]);
 	const [selKey, setSelKey] = useState<string | null>(null);
 	const [cms, setCms] = useState(false);
 	const [csel, setCsel] = useState<string[]>([]);
@@ -356,22 +375,72 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (custom && hasFile && !getLook(appid)) arr.push({ id: 'cur', label: 'Applied now', kind: 'cur', thumb: current });
 		for (const it of src) arr.push({ id: 's' + it.id, label: it.author?.name ?? 'SteamGridDB', kind: 'sgdb', thumb: it.thumb, url: it.url, item: it });
 		if (restored && restored.base.kind === 'sgdb' && !arr.some((b) => b.id === restored.base.id)) arr.push({ id: restored.base.id, label: restored.base.label, kind: 'sgdb', thumb: restored.base.thumb ?? null, url: restored.base.url });
+		if (restored && restored.base.kind === 'cur' && !arr.some((b) => b.id === 'cur')) arr.push({ id: 'cur', label: 'Before', kind: 'cur', thumb: kept });
 		return arr;
-	}, [real, own, custom, hasFile, appid, current, src, restored]);
+	}, [real, own, custom, hasFile, appid, current, src, restored, kept]);
 	const baseOf = (id: string) => bases.find((b) => b.id === id) ?? bases[0];
-	const active = baseOf(baseId);
 
-	const cfgKey = JSON.stringify(cfg);
-	// the covers: made again (after a short pause) whenever what they depend on changes
+	// The pool: the pictures the next run is made from. Until the user moves something it is what they selected in SteamGridDB, else the picture the
+	// capsule shows now (when that is custom art), else Steam's own. Every other picture waits below it and can be dragged (or clicked) in.
+	const defaultPool = useMemo<string[]>(() => {
+		const ids = new Set(bases.map((b) => b.id));
+		const pick = src.length ? src.map((x) => 's' + x.id) : restored ? [restored.base.id] : ids.has('cur') ? ['cur'] : ids.has('own') ? ['own'] : [];
+		const ok = pick.filter((id) => ids.has(id));
+		return ok.length ? ok : bases[0] ? [bases[0].id] : [];
+	}, [bases, src, restored]);
+	const poolIds = useMemo(() => (poolEdited ? pool.filter((id) => bases.some((b) => b.id === id)) : defaultPool), [poolEdited, pool, bases, defaultPool]);
+	const poolBases = useMemo(() => poolIds.map((id) => bases.find((b) => b.id === id)!), [poolIds, bases]);
+	const spareBases = useMemo(() => bases.filter((b) => !poolIds.includes(b.id)), [bases, poolIds]);
+	const setPool = (ids: string[]) => {
+		setPoolList(ids);
+		setPoolEdited(true);
+	};
+	/** Moves a picture into the pool (at `at`, else the end) or out of it. */
+	const movePic = (id: string, into: boolean, at?: number) => {
+		const rest = poolIds.filter((x) => x !== id);
+		if (!into) return setPool(rest);
+		const k = at == null ? rest.length : Math.max(0, Math.min(at, rest.length));
+		setPool([...rest.slice(0, k), id, ...rest.slice(k)]);
+	};
+	/** Takes a SteamGridDB picture out of the Stylizer altogether. */
+	const dropPicture = (id: string) => {
+		setSrc((cur) => cur.filter((x) => 's' + x.id !== id));
+		setPoolList((p) => p.filter((x) => x !== id));
+		if (restored?.base.id === id) setRestored(null);
+	};
+
+	// The covers are made when asked (the first run happens by itself when the window opens on Stylize; after that settings only mark the covers
+	// "out of date" and a button makes them again): a run takes seconds per cover.
+	const sigOf = (c: Cfg, ids: string[], count: number) => JSON.stringify([c, ids, count]);
+	const dirty = ran !== null && !!cfg && ran !== sigOf(cfg, poolIds, n);
+	const runRef = useRef<{ cfg: Cfg; n: number; seed: number } | null>(null); // what the covers on screen were made with (Apply records it)
+	const runWith = (c: Cfg, sd: number) => {
+		if (!installed || !opts || !poolBases.length) return;
+		if (!poolEdited) setPool(poolIds); // from the first run on the pool is what is on screen, whatever the defaults become (an applied cover changes what "Applied now" is)
+		setStopped(false);
+		setApplied(false);
+		setRan(sigOf(c, poolIds, n));
+		setCsel([]);
+		runRef.current = { cfg: c, n, seed: sd };
+		void sess.generate({ game: ctx, bases: poolBases, count: n, seed: sd, cfg: c, opts });
+	};
 	useEffect(() => {
-		if (mode !== 'style' || !styleReady || !installed || !opts || !cfg || !bases.length) return undefined;
-		const t = setTimeout(() => {
-			const useBases = view === 'pic' ? bases : [active ?? bases[0]];
-			void sess.generate({ game: ctx, bases: useBases, count: view === 'pic' ? 6 : n, seed, cfg, opts });
-		}, 320);
-		return () => clearTimeout(t);
+		if (mode !== 'style' || !styleReady || ran !== null || !cfg || lookWait || artApp !== appid) return; // the capsule's own art must be known (it decides the default pool)
+		runWith(cfg, seed);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [mode, styleReady, installed, cfgKey, view, n, seed, baseId, bases.map((b) => b.id).join('|'), ctx.appid, ctx.real]);
+	}, [mode, styleReady, ran, cfg, installed, opts, poolBases.length, lookWait, artApp, appid]);
+	/** The one button of the workspace: makes the covers for the settings as they are now; with nothing changed it makes a fresh set. */
+	const generate = () => {
+		if (!cfg) return;
+		if (ran === null || dirty || stopped) return runWith(cfg, seed);
+		const sd = seed + 12;
+		setSeed(sd);
+		runWith(cfg, sd);
+	};
+	const stop = (): void => {
+		setStopped(true);
+		void sess.stop();
+	};
 
 	// keep a cover selected
 	useEffect(() => {
@@ -387,20 +456,26 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (slot !== 'capsule' || mode === 'style') return;
 		const list = ms ? picks : ownSel || !sel ? [] : [sel];
 		setSrc(list);
-		const look = getLook(appid);
 		setRestored(null);
-		setBaseId(list.length ? 's' + list[0].id : real ? 'own' : 'cur');
+		const keep = carry.current;
+		carry.current = null;
+		if (keep) setPool([...keep.filter((id) => !id.startsWith('s')), ...list.map((x) => 's' + x.id)]);
+		else if (!list.length && ownSel && real) setPool(['own']);
+		else {
+			setPoolList([]);
+			setPoolEdited(false);
+		}
 		setSelKey(null);
 		setCms(false);
 		setCsel([]);
 		setApplied(false);
+		setRan(null);
 		hidePeek();
 		setFiltersOpen(false);
 		setSearchOpen(false);
-		void look;
 		setModeRaw('style');
 		setStyleReady(false);
-		setTimeout(() => setStyleReady(true), 600);
+		setTimeout(() => setStyleReady(true), 650);
 	};
 	const goBrowse = () => {
 		if (mode === 'browse') return;
@@ -410,6 +485,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	};
 	/** "Add from SteamGridDB": back to the browser with the pictures already sent kept as the selection. */
 	const addMore = () => {
+		carry.current = poolIds;
 		setMs(true);
 		setOwnSel(false);
 		setPicks(src);
@@ -424,23 +500,22 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (!opts || !cfg) return;
 		setCfg(cfgFromPreset(opts, p, cfg));
 		setPreset(name);
-		setSeed((s) => s + 100);
-		showToast(`Preset “${name}” loaded. Change anything in Tune.`);
+		showToast(`Preset “${name}” loaded. Generate makes the covers.`);
 	};
 	const allRandom = () => {
 		if (!opts || !cfg) return;
 		setCfg(cfgFromPreset(opts, {}, cfg));
 		setPreset('');
 	};
+	/** Clears every setting and makes a fresh set at once. */
 	const surprise = () => {
-		allRandom();
+		if (!opts || !cfg) return;
+		const c = cfgFromPreset(opts, {}, cfg);
+		const sd = seed + 7919;
+		setCfg(c);
 		setPreset('Surprise me');
-		setSeed((s) => s + 7919);
-		showToast('Everything is random again');
-	};
-	const reroll = () => {
-		setSeed((s) => s + (view === 'pic' ? 6 : n));
-		setCsel([]);
+		setSeed(sd);
+		runWith(c, sd);
 	};
 	const savePreset = (nm: string) => {
 		if (!opts || !cfg || !nm.trim()) return;
@@ -457,9 +532,12 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const moreLikeThis = () => {
 		const st = selCover?.style;
 		if (!st || !cfg) return;
-		setCfg({ ...cfg, fams: [st.family], pins: { ...cfg.pins, ...(st.spine_style ? { spine_style: st.spine_style } : {}), ...(st.logo_mode ? { logo_mode: st.logo_mode } : {}) } });
+		const c: Cfg = { ...cfg, fams: [st.family], pins: { ...cfg.pins, ...(st.spine_style ? { spine_style: st.spine_style } : {}), ...(st.logo_mode ? { logo_mode: st.logo_mode } : {}) } };
+		const sd = seed + 12;
+		setCfg(c);
 		setPreset('');
-		setSeed((s) => s + n);
+		setSeed(sd);
+		runWith(c, sd);
 		showToast('Pinned this cover’s type and look; re-rolling the rest');
 	};
 	const copyLook = async () => {
@@ -493,7 +571,6 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			setCms(false);
 		}
 		setSelKey(rec.key);
-		if (rec.base !== baseId && view === 'pic') setBaseId(rec.base);
 		setApplied(false);
 	};
 	const toggleCms = () => {
@@ -510,13 +587,23 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const applyStyle = async () => {
 		const rec = selCover;
 		if (!rec || rec.state !== 'ready' || applying || !cfg) return;
-		setApplying(true);
 		const b = baseOf(rec.base);
-		const look: Look = { seed, i: rec.i, n: view === 'pic' ? 6 : n, cfg, base: { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb }, at: Date.now() };
-		const r = await applyCover(ctx, rec, look, art);
-		setApplying(false);
-		setApplied(r === 'applied');
-		showToast(r === 'applied' ? 'Applied. Open the Stylizer on this game again to edit the look; Reset brings the old picture back.' : 'Could not apply the cover');
+		if (!b) return showToast('The picture that cover was made from is gone. Generate again.');
+		setApplying(true);
+		try {
+			const made = runRef.current ?? { cfg, n, seed };
+			const look: Look = { seed: made.seed, i: rec.i, n: made.n, cfg: made.cfg, base: { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb }, at: Date.now() };
+			const r = await applyCover(ctx, rec, look, art);
+			setApplied(r === 'applied');
+			if (r === 'applied' && b.kind === 'cur') {
+				// "Applied now" is our cover from here on: the picture it was made from is the one that was kept
+				setRestored(look);
+				void keptPictureUrl(appid).then(setKept);
+			}
+			showToast(r === 'applied' ? 'Applied. Open the Stylizer on this game again to edit the look; Reset brings the old picture back.' : 'Could not apply the cover');
+		} finally {
+			setApplying(false);
+		}
 		await refreshArt();
 	};
 	const resetStyle = async () => {
@@ -550,9 +637,12 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			setSeed(look.seed);
 			setN(look.n >= 12 ? 12 : look.n);
 			setRestored(look);
-			setBaseId(look.base.id);
+			setPoolList([]);
+			setPoolEdited(false);
 			setPreset('');
-		}
+			if (look.base.kind === 'cur') void keptPictureUrl(appid).then(setKept);
+			setLookWait(false);
+		} else if (!look) setLookWait(false);
 		setStyleReady(false);
 		const t = setTimeout(() => setStyleReady(true), 300);
 		return () => clearTimeout(t);
@@ -569,16 +659,21 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setOwnSel(false);
 		setSrc([]);
 		setRestored(null);
-		setBaseId('own');
+		setPoolList([]);
+		setPoolEdited(false);
+		setRan(null);
 		setSelKey(null);
 		setCms(false);
 		setCsel([]);
 		setApplied(false);
 		setSeed(c.real || c.appid);
+		setArt(null);
+		setArtApp(0);
+		setLookWait(false);
 		setQuery('');
 		setResults(null);
 		setStatus(null);
-		void sess.cancel();
+		void sess.reset();
 		showToast(`Following the library: ${c.name}`);
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => {
@@ -599,6 +694,11 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// the one in use right now
 	const oneSel = ms ? (picks.length === 1 ? picks[0] : null) : sel;
+	/** Two or more pictures selected: the left column shows their fan and stays put when the mouse passes over the others. */
+	const stackOn = ms && picks.length >= 2;
+	useEffect(() => {
+		if (stackOn) setPoint(null); // the second pick is made with the mouse on a tile: the fan must not wait for the mouse to leave it
+	}, [stackOn]);
 	const big = point
 		? { url: point.thumb, fallback: null as string | null, caption: 'Under the mouse', item: point as SgdbItem | null }
 		: ownSel && own
@@ -614,11 +714,11 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		// browse
 		game, browsedName, filters, setF, toggleIn, styleList, dimList, changed, filtersOpen, setFiltersOpen, searchOpen, setSearchOpen, items, more, loading, error, page, fetchPage, target,
 		sel, setSel, hold, setHold, point, setPoint, art, own, current, flipUrl, query, setQuery, results, setResults, searchMsg, status, setStatus, busy, armed, ownSel, selectOwn,
-		size, setSize, ms, picks, toggleMs, togglePick, clearPicks, removePick, selectItem, apply, savePictures, hoverCompare, hasFile, custom, big, oneSel, pickGame, unGame,
+		size, setSize, ms, picks, stackOn, toggleMs, togglePick, clearPicks, removePick, selectItem, apply, savePictures, hoverCompare, hasFile, custom, big, oneSel, pickGame, unGame,
 		hasKey: !!getSgdbKey(),
 		// style
-		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, reroll, find, setFind, openAcc, setOpenAcc,
-		view, setView, n, setN, seed, bases, active, baseId, setBaseId, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
+		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
+		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		applied, applying, applyStyle, resetStyle, saveCovers, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }

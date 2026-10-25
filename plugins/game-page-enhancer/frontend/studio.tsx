@@ -22,19 +22,28 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 	useLayoutEffect(() => {
 		const el = root.current;
 		if (!el) return undefined;
-		setW(el.clientWidth);
+		let last = el.clientWidth;
+		let t: ReturnType<typeof setTimeout> | undefined;
+		let r = 0;
+		setW(last);
+		// the move between the panes is animated, a resize of the window is not (it jumps, then the animation comes back a moment after the last change)
+		r = requestAnimationFrame(() => setAnim(true));
 		const ro = new ResizeObserver(() => {
+			const now = el.clientWidth;
+			if (now === last) return; // the first callback of an observer reports the size it already has
+			last = now;
 			setAnim(false);
-			setW(el.clientWidth);
+			setW(now);
+			clearTimeout(t);
+			t = setTimeout(() => setAnim(true), 160);
 		});
 		ro.observe(el);
-		return () => ro.disconnect();
+		return () => {
+			cancelAnimationFrame(r);
+			clearTimeout(t);
+			ro.disconnect();
+		};
 	}, [root]);
-	// the move is animated, a resize of the window is not
-	useEffect(() => {
-		const r = requestAnimationFrame(() => setAnim(true));
-		return () => cancelAnimationFrame(r);
-	}, [w > 0]);
 
 	// Esc: close a popover, else leave Stylize, else close
 	useEffect(() => {

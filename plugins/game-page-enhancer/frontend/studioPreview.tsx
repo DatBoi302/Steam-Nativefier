@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Btn } from './ui';
 import { famName, valueName } from './stylizer';
 import { Ico, Stack, type StackItem } from './studioParts';
+import { PictureLists } from './studioPool';
 import { pretty, RATIO, useStudio } from './studioState';
 
-/** The left column of the studio: the big picture (or the fanned stack of the selected ones), what it is, and either the "applied now / Steam's own" pair (browse) or the settings of the cover and the base pictures (style). */
+/** The left column of the studio: the big picture (or the fanned stack of the selected ones), what it is, and either the "applied now / Steam's own" pair (browse) or the cover's actions and the two lists of pictures (style). */
 
 const isVideo = (u?: string | null) => !!u && /\.webm(\?|$)/i.test(u);
 
@@ -23,12 +24,18 @@ function Media({ url, playing, onError }: { url: string; playing?: boolean; onEr
 	return <img src={url} alt="" draggable={false} onError={onError} />;
 }
 
-function Pic({ url, fallback, hid, empty }: { url: string | null; fallback?: string | null; hid?: boolean; empty?: string }) {
+function Pic({ url, fallback, hid, empty, settle }: { url: string | null; fallback?: string | null; hid?: boolean; empty?: string; settle?: boolean }) {
 	const [src, setSrc] = useState(url);
-	useEffect(() => setSrc(url), [url]);
+	const [swap, setSwap] = useState(0); // another picture in the same place: it settles in instead of jumping
+	const was = useRef(url);
+	useEffect(() => {
+		setSrc(url);
+		if (settle && was.current && url && url !== was.current) setSwap((k) => k + 1);
+		was.current = url;
+	}, [url]);
 	if (!src) return empty ? <span className="gst-nopic">{empty}</span> : null;
 	return (
-		<div className={`gst-pic ${hid ? 'hid' : ''}`}>
+		<div key={swap} className={`gst-pic ${hid ? 'hid' : ''} ${swap ? 'swap' : ''}`}>
 			<Media url={src} playing onError={() => (fallback && src !== fallback ? setSrc(fallback) : setSrc(null))} />
 		</div>
 	);
@@ -59,7 +66,7 @@ export function StyleChips({ style }: { style?: any }) {
 	if (Array.isArray(style.labels) && style.labels.length) chips.push(`stickers: ${style.labels.length}`);
 	return (
 		<div className="gst-echo">
-			{chips.slice(0, 7).map((c) => (
+			{chips.slice(0, 8).map((c) => (
 				<span key={c} className="gst-chip static">
 					{c}
 				</span>
@@ -73,16 +80,20 @@ export function PreviewCol() {
 	const style = s.mode === 'style';
 	const checker = s.slot === 'logo' || s.slot === 'icon';
 	const [compare, setCompare] = useState(false);
+	const [hotCard, setHotCard] = useState<StackItem | null>(null);
 	const cover = s.selCover;
 	const nCs = s.cms ? s.csel.length : 0;
 	const multiStyle = style && nCs >= 2;
 	const nPick = s.ms ? s.picks.length : 0;
-	const multiBrowse = !style && s.ms && nPick >= 2 && !s.point;
+	const multiBrowse = !style && s.stackOn;
 	const multi = multiStyle || multiBrowse;
 	const empty = !style && s.ms && nPick === 0 && !s.point;
-	const items: StackItem[] = style ? s.covers(s.csel).map((r) => ({ id: r.key, src: r.url ?? '' })) : s.picks.map((p) => ({ id: String(p.id), src: p.thumb }));
+	const items: StackItem[] = style
+		? s.covers(s.csel).map((r) => ({ id: r.key, src: r.url ?? '', label: `${famName(r.style?.family ?? '')} · seed ${r.seed}` }))
+		: s.picks.map((p) => ({ id: String(p.id), src: p.thumb, label: `${pretty(p.style)}${p.author?.name ? ' · by ' + p.author.name : ''}` }));
 	const busy = style && !!s.sess.busy && !cover?.url;
-	const baseUrl = s.active?.item?.url ?? s.active?.thumb ?? null;
+	const orig = s.bases.find((b) => b.id === (cover?.base ?? s.poolIds[0]));
+	const baseUrl = orig?.url ?? orig?.thumb ?? null;
 	const lastCaption = style ? (multiStyle ? '' : cover?.style ? `${famName(cover.style.family ?? '')} · seed ${cover.seed}` : cover ? `seed ${cover.seed}` : '') : s.ms ? '' : s.ownSel ? 'Steam’s own' : s.big?.item ? `${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}` : '';
 	const label = style ? (multiStyle ? `${nCs} selected` : s.applied ? 'Applied' : 'Selected') : s.point ? 'Under the mouse' : s.ms ? (nPick ? `${nPick} selected` : 'Nothing selected yet') : s.ownSel ? 'Selected: default' : s.big ? s.big.caption : '';
 	const title = style ? s.name : s.browsedName;
@@ -94,8 +105,12 @@ export function PreviewCol() {
 			setAnim((a) => a + 1);
 		}
 	}, [title]);
+	useEffect(() => {
+		if (!multi) setHotCard(null);
+	}, [multi]);
 	const removeStack = (id: string) => (style ? s.pickCover(s.sess.get(id)!, { ctrlKey: true }) : s.removePick(Number(id)));
-	const bases = s.bases;
+	// pointing at the big picture of ONE selected picture opens the same large comparison as pointing at "Applied now" / "Steam's own"
+	const canCompare = !style && !multiBrowse && (!!s.oneSel || s.ownSel);
 
 	return (
 		<div className="gst-pcol">
@@ -103,7 +118,16 @@ export function PreviewCol() {
 				<b key={anim} className={anim ? 'gst-nin' : ''} title={title}>
 					{title}
 				</b>
-				<span>{lastCaption}</span>
+				{style && cover?.style ? (
+					<span className="gst-cap" tabIndex={0}>
+						{lastCaption}
+						<div className="gst-det">
+							<StyleChips style={cover.style} />
+						</div>
+					</span>
+				) : (
+					<span>{lastCaption}</span>
+				)}
 			</div>
 			<div className="gst-pbody">
 				<div
@@ -111,31 +135,36 @@ export function PreviewCol() {
 					style={{ aspectRatio: RATIO[s.slot] }}
 					onPointerDown={() => style && !multi && setCompare(true)}
 					onPointerUp={() => setCompare(false)}
-					onPointerLeave={() => setCompare(false)}
+					onPointerEnter={(e) => canCompare && s.hoverCompare(e.currentTarget)}
+					onPointerLeave={() => {
+						setCompare(false);
+						if (!style) s.hoverCompare(null);
+					}}
 					onPointerCancel={() => setCompare(false)}
 				>
 					{style ? (
 						<>
-							<Pic url={baseUrl} fallback={s.active?.thumb} hid={!!cover?.url && !compare} />
-							{cover?.url && <Pic url={cover.url} hid={compare} />}
+							<Pic url={baseUrl} fallback={orig?.thumb} hid={!!cover?.url && !compare} empty={s.poolIds.length ? undefined : 'Pick a picture below, or add one from SteamGridDB'} />
+							{cover?.url && <Pic url={cover.url} hid={compare} settle />}
 						</>
 					) : (
 						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty="Point at a picture to see it here" />
 					)}
-					<Stack items={multi ? items : []} ar={s.ar} onRemove={removeStack} />
-					<span className={`gst-stackn ${multi ? 'on' : ''}`}>{style ? nCs : nPick}</span>
-					<div className="gst-shim">
-						<span className="gst-rec">
-							<i />
-							REC
-						</span>
-					</div>
+					<Stack items={multi ? items : []} ar={s.ar} onRemove={removeStack} onHot={setHotCard} />
+					<span key={style ? nCs : nPick} className={`gst-stackn ${multi ? 'on' : ''}`}>
+						{style ? nCs : nPick}
+					</span>
+					<div className="gst-shim" />
 					<div className="gst-stamp">
 						<Ico n="check" />
 					</div>
 					<div className="gst-hold">Hold to compare with the original</div>
 				</div>
-				<div className="gst-blab">{label}</div>
+				<div className="gst-blab">
+					<span key={multi && hotCard ? hotCard.id : label} className="gst-blab-t">
+						{multi && hotCard?.label ? hotCard.label : label}
+					</span>
+				</div>
 				<div className="gst-lows">
 					<div className="gst-low b">
 						{s.ms ? (
@@ -177,22 +206,8 @@ export function PreviewCol() {
 						<div className="gpe-sgdb-hint">Click a picture to select it. Hold the mouse on one to flip it to what is applied now. Point at the big picture, “Applied now” or “Steam’s own” to compare them large.</div>
 					</div>
 					<div className="gst-low s">
-						<div>
-							<div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
-								{multiStyle ? (
-									`${nCs} covers selected`
-								) : cover ? (
-									<>
-										{cover.style ? famName(cover.style.family ?? '') : 'Cover'} <span className="gst-mut" style={{ fontWeight: 400 }}>· seed {cover.seed}</span>
-									</>
-								) : (
-									s.stylizer && !s.installed ? 'The Stylizer is not installed yet' : 'Making the covers…'
-								)}
-							</div>
-							{multiStyle ? <span className="gst-mut gst-tiny">Save takes all of them. Apply, More like this and Copy look need exactly one.</span> : s.installed ? <StyleChips style={cover?.style} /> : null}
-						</div>
-						<div style={{ display: 'flex', gap: 8 }}>
-							<Btn tone="accent" className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Pins this cover’s type and look and re-rolls only what is still random">
+						<div className="gst-acts">
+							<Btn tone="accent" className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Pins this cover’s type and look and makes new ones with only the rest random">
 								<span className="gst-btni">
 									<Ico n="lock" />
 									More like this
@@ -205,41 +220,10 @@ export function PreviewCol() {
 								</span>
 							</Btn>
 						</div>
-						<div className="gst-trayh">
-							<span>
-								<b>Base pictures</b> · {bases.length}
-							</span>
-						</div>
-						<div className="gst-tray">
-							{bases.map((b) => (
-								<button key={b.id} type="button" className={`gst-tb ${b.id === s.baseId ? 'on' : ''}`} title={b.label} onClick={() => s.setBaseId(b.id)}>
-									{b.thumb && <img src={b.thumb} alt="" draggable={false} />}
-									<span className="lb">{b.label}</span>
-									{b.kind === 'sgdb' && (
-										<span
-											className="rm"
-											role="button"
-											title="Remove"
-											onClick={(e) => {
-												e.stopPropagation();
-												s.setSrc((cur) => cur.filter((x) => 's' + x.id !== b.id));
-												if (s.baseId === b.id) s.setBaseId(s.real ? 'own' : 'cur');
-											}}
-										>
-											<Ico n="x" />
-										</span>
-									)}
-								</button>
-							))}
-							<button type="button" className="gst-tb add" title="Back to SteamGridDB to select more pictures" onClick={s.addMore}>
-								<Ico n="plus" />
-								Add from SteamGridDB
-							</button>
-						</div>
+						<PictureLists />
 					</div>
 				</div>
 			</div>
 		</div>
 	);
 }
-

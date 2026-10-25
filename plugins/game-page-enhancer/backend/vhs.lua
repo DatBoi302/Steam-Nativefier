@@ -576,6 +576,34 @@ function M.unstash(appid, slot, drop)
 	return nil
 end
 
+--- Copies the kept picture of a slot into the work folder under `name`: the picture a stylized cover was made from, when that was the user's own custom art.
+function M.stash_copy(appid, slot, name)
+	if not safe_name(name) then
+		return nil, "Bad name."
+	end
+	if not ok_fs then
+		return nil, "No file access."
+	end
+	local ok, list = pcall(fs.list, ORIG)
+	if not ok or type(list) ~= "table" then
+		return nil, "Nothing kept."
+	end
+	local prefix = orig_stem(appid, slot):match("([^/]+)$") .. "."
+	for _, e in ipairs(list) do
+		local n = tostring(e.name)
+		if n:sub(1, #prefix) == prefix then
+			local data = read_file(ORIG .. "/" .. n)
+			if data and #data > 0 then
+				mkdir(WORK)
+				if write_file(WORK .. "/" .. name, data) then
+					return name
+				end
+			end
+		end
+	end
+	return nil, "Nothing kept."
+end
+
 --- Size in bytes of the draft covers and downloaded pictures in the work folder.
 function M.drafts_size()
 	local total = 0

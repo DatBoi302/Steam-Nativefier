@@ -31,6 +31,7 @@ function Tile({ item }: { item: SgdbItem }) {
 	const s = useStudio();
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const held = useRef(false);
+	const pressed = useRef(false);
 	const box = useRef<HTMLDivElement>(null);
 	const [ok, setOk] = useState(true);
 	const [over, setOver] = useState(false);
@@ -40,10 +41,12 @@ function Tile({ item }: { item: SgdbItem }) {
 	const flipped = s.hold === item.id;
 	const end = (select: boolean, e?: React.PointerEvent) => {
 		clearTimeout(timer.current);
+		const wasPressed = pressed.current; // a click needs its press on this same tile
+		pressed.current = false;
 		if (held.current) {
 			held.current = false;
 			s.setHold(null);
-		} else if (select) {
+		} else if (select && wasPressed) {
 			if (s.ms || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) s.togglePick(item, box.current?.querySelector('img,video'));
 			else s.selectItem(item);
 		}
@@ -56,9 +59,9 @@ function Tile({ item }: { item: SgdbItem }) {
 			role="button"
 			tabIndex={0}
 			aria-label={`${pretty(item.style)} ${item.width} by ${item.height}`}
-			title="Click to select. Hold to compare with what the slot shows now. Ctrl-click selects several."
 			onPointerDown={(e) => {
 				if (e.button !== 0) return;
+				pressed.current = true;
 				held.current = false;
 				timer.current = setTimeout(() => {
 					held.current = true;
@@ -68,7 +71,7 @@ function Tile({ item }: { item: SgdbItem }) {
 			onPointerUp={(e) => end(true, e)}
 			onPointerEnter={() => {
 				setOver(true);
-				s.setPoint(item);
+				if (!s.stackOn) s.setPoint(item);
 			}}
 			onPointerLeave={() => {
 				setOver(false);
@@ -76,7 +79,7 @@ function Tile({ item }: { item: SgdbItem }) {
 				end(false);
 			}}
 			onPointerCancel={() => end(false)}
-			onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.selectItem(item))}
+			onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.ms ? s.togglePick(item, box.current?.querySelector('img,video')) : s.selectItem(item))}
 		>
 			{flipped ? s.flipUrl ? <img src={s.flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over || selected} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
 			{item.animated && !flipped && <span className="gpe-sgdb-anim" style={{ left: 'auto', right: 5 }}>animated</span>}
@@ -281,9 +284,9 @@ export function BrowseLayer() {
 					))}
 				</div>
 				<span className="r">
-					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs} title="Tick several pictures at once (Ctrl-click does the same)">
+					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs} title="Pick several pictures at once">
 						<span className="gst-btni">
-							<Ico n="check" />
+							<Ico n="select" />
 							Select several
 						</span>
 					</Btn>

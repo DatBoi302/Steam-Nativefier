@@ -22,7 +22,23 @@ const P: Record<string, string> = {
 	grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 };
 
-export function Ico({ n, fill }: { n: keyof typeof P | 'verified'; fill?: boolean }) {
+export function Ico({ n, fill }: { n: keyof typeof P | 'verified' | 'dice' | 'select'; fill?: boolean }) {
+	if (n === 'dice')
+		return (
+			<svg className="gst-i" viewBox="0 0 24 24" aria-hidden="true">
+				<rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+				{[[8.3, 8.3], [15.7, 8.3], [12, 12], [8.3, 15.7], [15.7, 15.7]].map(([x, y]) => (
+					<circle key={`${x}${y}`} cx={x} cy={y} r="1.9" fill="currentColor" stroke="none" />
+				))}
+			</svg>
+		);
+	if (n === 'select')
+		return (
+			<svg className="gst-i" viewBox="0 0 24 24" aria-hidden="true">
+				<circle cx="12" cy="12" r="8.6" />
+				<path d="M8.4 12.3l2.5 2.5 4.8-5.2" />
+			</svg>
+		);
 	if (n === 'verified')
 		return (
 			<svg className="gst-i f" viewBox="0 0 24 24" aria-hidden="true">
@@ -74,71 +90,95 @@ export function useToast(): [string, (t: string) => void] {
 	return [text, show];
 }
 
-export type StackItem = { id: string; src: string; css?: CSSProperties };
+export type StackItem = { id: string; src: string; css?: CSSProperties; label?: string };
 
 /**
- * The selected pictures as a fan of cards (newest on top, at most five). The card under the mouse lifts and the ones beside it step aside, so more
- * of it shows; its small x takes it out of the selection.
+ * The selected pictures as a fan of cards (newest on top, at most five). Which card is "under the mouse" is decided by where the mouse is across the
+ * fan (the fan is split into one band per card, so sweeping over it reveals every card in turn, not just the ones on top); the strip just above the fan
+ * keeps the lifted card, so its small x can be reached. That card lifts and straightens, the others step aside the less the further they are.
  */
-export function Stack({ items, ar, onRemove }: { items: StackItem[]; ar: string; onRemove?: (id: string) => void }) {
+export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: string; onRemove?: (id: string) => void; onHot?: (it: StackItem | null) => void }) {
 	const shown = items.slice(-5);
-	const [hot, setHot] = useState<string | null>(null);
+	const box = useRef<HTMLDivElement>(null);
+	const [hot, setHotRaw] = useState<string | null>(null);
 	const [gone, setGone] = useState<StackItem[]>([]);
 	const prev = useRef<StackItem[]>(shown);
-	const [fresh, setFresh] = useState<Set<string>>(new Set());
+	const [entered, setEntered] = useState<Set<string>>(new Set()); // cards that finished arriving: a new one waits a moment (the flying copy is on its way) and then settles in
+	const setHot = (id: string | null) => {
+		setHotRaw(id);
+		onHot?.(id ? shown.find((x) => x.id === id) ?? null : null);
+	};
 	useEffect(() => {
 		const ids = new Set(shown.map((s) => s.id));
 		const left = prev.current.filter((p) => !ids.has(p.id));
-		const added = shown.filter((s) => !prev.current.some((p) => p.id === s.id)).map((s) => s.id);
 		prev.current = shown;
-		let a = 0;
-		let b = 0;
-		let t: ReturnType<typeof setTimeout> | undefined;
 		if (left.length) {
 			setGone((g) => [...g, ...left]);
-			t = setTimeout(() => setGone((g) => g.filter((x) => !left.includes(x))), 300);
+			setTimeout(() => setGone((g) => g.filter((x) => !left.includes(x))), 340); // not cleared with the effect: the cards must leave even when the picks change again meanwhile
+			if (hot && left.some((l) => l.id === hot)) setHot(null);
 		}
-		if (added.length) {
-			setFresh(new Set(added));
-			a = requestAnimationFrame(() => (b = requestAnimationFrame(() => setFresh(new Set()))));
-		}
-		return () => {
-			clearTimeout(t);
-			cancelAnimationFrame(a);
-			cancelAnimationFrame(b);
-		};
+		const pending = shown.filter((s) => !entered.has(s.id)).map((s) => s.id);
+		const t2 = setTimeout(() => {
+			setEntered((cur) => {
+				const next = new Set(cur);
+				pending.forEach((id) => next.add(id));
+				left.forEach((l) => next.delete(l.id));
+				return next;
+			});
+		}, pending.length ? 230 : 0);
+		return () => clearTimeout(t2);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [shown.map((s) => s.id).join('|')]);
 	const hotAt = hot ? shown.findIndex((s) => s.id === hot) : -1;
 	const mid = (shown.length - 1) / 2;
-	const style = (k: number, isHot: boolean): CSSProperties => {
+	const track = (e: React.PointerEvent<HTMLDivElement>) => {
+		const doc = e.currentTarget.ownerDocument;
+		const under: string[] = []; // the cards under the mouse, topmost first: each card counts both where it rests and where it is drawn now
+		for (const el of doc.elementsFromPoint(e.clientX, e.clientY)) {
+			const slot = (el as HTMLElement).closest?.<HTMLElement>('.gst-slot');
+			const id = slot && box.current?.contains(slot) ? slot.dataset.sid : undefined;
+			if (id && !under.includes(id)) under.push(id);
+		}
+		const next = hot && under.includes(hot) ? hot : under[0] ?? null; // the lifted card is kept while the mouse is anywhere on it
+		if (next !== hot) setHot(next);
+	};
+	const slotStyle = (k: number): CSSProperties => {
 		const t = k - mid;
-		const push = hotAt >= 0 && k !== hotAt ? (k < hotAt ? -14 : 14) : 0;
-		return { ['--dx' as any]: `${t * 20 + push}px`, ['--dy' as any]: `${Math.abs(t) * 6}px`, ['--r' as any]: `${t * 6}deg`, ['--ar' as any]: ar, zIndex: isHot ? 50 : k + 1 };
+		return { ['--dx' as any]: `${t * 18}px`, ['--dy' as any]: `${Math.abs(t) * 6}px`, ['--r' as any]: `${t * 6}deg`, ['--ar' as any]: ar, zIndex: k === hotAt ? 50 : k + 1 };
+	};
+	const cardStyle = (k: number): CSSProperties => {
+		if (hotAt < 0 || k === hotAt) return {};
+		const d = k - hotAt;
+		const fall = 1 / Math.pow(Math.abs(d), 0.75);
+		return { ['--push' as any]: `${Math.sign(d) * 26 * fall}px`, ['--pr' as any]: `${Math.sign(d) * 3.5 * fall}deg` };
 	};
 	return (
-		<div className="gst-stack" onPointerLeave={() => setHot(null)}>
+		<div ref={box} className="gst-stack" onPointerMove={track} onPointerLeave={() => setHot(null)}>
 			{gone.map((g) => (
-				<div key={'g' + g.id} className="gst-card gone" style={{ ['--dx' as any]: '0px', ['--dy' as any]: '0px', ['--r' as any]: '0deg', ['--ar' as any]: ar }}>
-					<img src={g.src} style={g.css} alt="" />
+				<div key={'g' + g.id} className="gst-slot gone" style={{ ['--dx' as any]: '0px', ['--dy' as any]: '0px', ['--r' as any]: '0deg', ['--ar' as any]: ar }}>
+					<div className="gst-card">
+						<img src={g.src} style={g.css} alt="" />
+					</div>
 				</div>
 			))}
 			{shown.map((it, k) => (
-				<div key={it.id} className={`gst-card ${hot === it.id ? 'hot' : ''} ${fresh.has(it.id) ? 'enter' : ''}`} style={style(k, hot === it.id)} onPointerEnter={() => setHot(it.id)}>
-					<img src={it.src} style={it.css} alt="" draggable={false} />
-					{onRemove && (
-						<button type="button" className="gst-cx" aria-label="Remove from the selection" title="Remove from the selection" onClick={(e) => (e.stopPropagation(), onRemove(it.id))}>
-							<Ico n="x" />
-						</button>
-					)}
+				<div key={it.id} className={`gst-slot ${hot === it.id ? 'hot' : ''} ${entered.has(it.id) ? '' : 'enter'}`} data-sid={it.id} style={slotStyle(k)}>
+					<div className="gst-card" style={cardStyle(k)}>
+						<img src={it.src} style={it.css} alt="" draggable={false} />
+						{onRemove && (
+							<button type="button" className="gst-cx" aria-label="Remove from the selection" onClick={(e) => (e.stopPropagation(), onRemove(it.id))}>
+								<Ico n="x" />
+							</button>
+						)}
+					</div>
 				</div>
 			))}
 		</div>
 	);
 }
 
-/** A copy of `src` that flies from `from` to the middle of `to` and fades into it (appended to the body: the window's own layers have filters, which would make `fixed` relative to them). */
-export function flyTo(from: Element | null, to: Element | null, src: string, css?: CSSProperties) {
+/** A copy of `src` that flies from `from` along a small arc to the middle of `to` and settles into it (appended to the body: the window's own layers have filters, which would make `fixed` relative to them). */
+export function flyTo(from: Element | null, to: Element | null, src: string, css?: CSSProperties): void {
 	if (!from || !to) return;
 	const doc = from.ownerDocument;
 	const a = from.getBoundingClientRect();
@@ -148,16 +188,27 @@ export function flyTo(from: Element | null, to: Element | null, src: string, css
 	el.className = 'gst-fly';
 	el.src = src;
 	Object.assign(el.style, css ?? {});
-	Object.assign(el.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`, transition: 'transform .52s cubic-bezier(.5,0,.2,1), opacity .52s ease-in' } as CSSStyleDeclaration);
+	Object.assign(el.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` } as CSSStyleDeclaration);
 	doc.body.appendChild(el);
 	const k = Math.min(1, (b.width * 0.5) / a.width);
 	const dx = b.left + b.width / 2 - (a.left + (a.width * k) / 2);
 	const dy = b.top + b.height * 0.42 - (a.top + (a.height * k) / 2);
-	doc.defaultView?.requestAnimationFrame(() =>
-		doc.defaultView?.requestAnimationFrame(() => {
-			el.style.transform = `translate(${dx}px, ${dy}px) scale(${k}) rotate(${((a.left + a.top) % 9) - 4}deg)`;
-			el.style.opacity = '.2';
-		}),
+	const rot = ((a.left + a.top) % 9) - 4;
+	const lift = Math.min(90, 28 + Math.abs(dy) * 0.22);
+	const done = () => el.remove();
+	if (typeof el.animate !== 'function') {
+		setTimeout(done, 50);
+		return;
+	}
+	const anim = el.animate(
+		[
+			{ transform: 'translate(0px, 0px) scale(1) rotate(0deg)', opacity: 1 },
+			{ transform: `translate(${dx * 0.5}px, ${dy * 0.5 - lift}px) scale(${(1 + k) / 2 + 0.06}) rotate(${rot / 2}deg)`, opacity: 0.97, offset: 0.5 },
+			{ transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(${rot}deg)`, opacity: 0.1 },
+		],
+		{ duration: 600, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' },
 	);
-	setTimeout(() => el.remove(), 620);
+	anim.onfinish = done;
+	anim.oncancel = done;
+	setTimeout(done, 900);
 }

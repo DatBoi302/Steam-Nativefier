@@ -162,7 +162,7 @@ export const defaultCfg = (o: Opts): Cfg => ({
 	wear: [...o.wearRange],
 	metaOn: true,
 	meta: [...o.metaFields],
-	pieces: { logo: 'Steam', hero: 'Steam', icon: 'Steam', studio: 'My file' },
+	pieces: { logo: 'Steam', hero: 'Capsule', icon: 'Steam', studio: 'My file' },
 	title: '',
 	tagline: '',
 });
@@ -291,12 +291,19 @@ async function toWork(url: string, name: string): Promise<string | null> {
 
 /** The file of a base picture inside the work folder (downloaded or copied once, then reused). */
 const baseFiles = new Map<string, Promise<string | null>>();
+/** What makes a base picture THIS picture: its id and address; for "Applied now" also the file the capsule shows right now (it changes when the user applies something else). */
+const baseKey = (b: BaseRef) => `${b.id}|${b.url ?? ''}${b.kind === 'cur' ? '|' + (b.thumb ?? '') : ''}`;
 export function baseFile(g: GameCtx, b: BaseRef): Promise<string | null> {
-	const key = `${g.appid}|${b.id}|${b.url ?? ''}`;
+	const key = `${g.appid}|${baseKey(b)}`;
 	let p = baseFiles.get(key);
 	if (!p) {
 		p = (async () => {
 			if (b.kind === 'cur') {
+				// once a cover of ours sits in the slot, "Applied now" is that cover: the picture it was made from is the one that was kept
+				if (getLook(g.appid)) {
+					const k = await rpc<{ ok: boolean; name?: string }>(backend.vhs_stash_copy(g.appid, 'capsule', `base_${g.appid}_kept.img`));
+					return k.ok && k.name ? k.name : null;
+				}
 				const id3 = await resolveSteamId3();
 				if (!id3) return null;
 				const r = await rpc<{ ok: boolean; name?: string }>(backend.vhs_grid_copy(id3, g.appid, 'capsule', `base_${g.appid}_cur.img`));
@@ -407,6 +414,7 @@ export class Session {
 	private cache = new Map<string, CoverRec>();
 	private subs = new Set<() => void>();
 	private counter = 0;
+	private chain: Promise<void> = Promise.resolve();
 
 	subscribe(fn: () => void): () => void {
 		this.subs.add(fn);
@@ -421,16 +429,40 @@ export class Session {
 		return this.recs.find((r) => r.key === key);
 	}
 
+	/** Kills the Stylizer process of the batch being made, if there is one. */
+	private async killRender() {
+		if (!this.rendering) return;
+		this.rendering = false;
+		try {
+			await backend.vhs_render_cancel();
+		} catch {
+			/* already gone */
+		}
+	}
+
+	/** Ends the current run: nothing more is started (the run itself notices at its next check). */
 	async cancel() {
 		this.gen++;
-		if (this.rendering) {
-			this.rendering = false;
-			try {
-				await backend.vhs_render_cancel();
-			} catch {
-				/* already gone */
-			}
-		}
+		this.busy = false;
+		await this.killRender();
+	}
+
+	/** Ends the run now: the covers already made stay, the ones still waiting go. */
+	async stop() {
+		await this.cancel();
+		this.recs = this.recs.filter((r) => r.state === 'ready');
+		this.problem = '';
+		this.emit();
+	}
+
+	/** The window moved on to another game: nothing of the old one stays on screen. */
+	async reset() {
+		await this.cancel();
+		this.recs = [];
+		this.total = 0;
+		this.done = 0;
+		this.problem = '';
+		this.emit();
 	}
 
 	dispose() {
@@ -442,13 +474,46 @@ export class Session {
 		void cleanDrafts('c_');
 	}
 
-	async generate(spec: GenSpec) {
-		await this.cancel();
+	/** Old covers nobody shows any more give their memory back (each is a 0.5-1.5 MB picture). */
+	private trim() {
+		if (this.cache.size <= 72) return;
+		const live = new Set(this.recs.map((r) => r.sig));
+		for (const [sig, r] of this.cache) {
+			if (this.cache.size <= 48) break;
+			if (live.has(sig)) continue;
+			if (r.url) URL.revokeObjectURL(r.url);
+			this.cache.delete(sig);
+		}
+	}
+
+	/**
+	 * Makes the covers `spec` asks for: a few for each base picture, reusing the ones already made with the same settings, the rest three at a time (a
+	 * cover shows up as soon as its file exists, its settings a moment later when its batch is done). Runs are made one after the other: a newer call
+	 * ends the older run first, so two of them never start the Stylizer at once.
+	 */
+	generate(spec: GenSpec): Promise<void> {
 		const my = ++this.gen;
-		const { game, opts, cfg } = spec;
-		this.problem = '';
 		this.busy = true;
 		this.done = 0;
+		this.problem = '';
+		this.emit();
+		void this.killRender();
+		this.chain = this.chain
+			.then(() => this.run(spec, my))
+			.catch((e) => {
+				console.warn('[GamePageEnhancer] making covers failed: ' + String(e));
+				if (my === this.gen) {
+					this.busy = false;
+					this.problem = 'Something went wrong while making the covers.';
+					this.emit();
+				}
+			});
+		return this.chain;
+	}
+
+	private async run(spec: GenSpec, my: number) {
+		if (my !== this.gen) return;
+		const { game, opts, cfg } = spec;
 		const first = spec.bases[0];
 		const meta = await this.meta(game, cfg, opts);
 		if (my !== this.gen) return;
@@ -456,13 +521,15 @@ export class Session {
 		if (my !== this.gen) return;
 		const sigBase = JSON.stringify({ g: game.appid, c: cfg, a: assets.names, t: meta.title, s: meta.slogan });
 		const list: CoverRec[] = [];
-		for (const b of spec.bases) {
-			for (let i = 0; i < spec.count; i++) {
+		// look by look: the same look on each picture is made one after the other, so side by side they finish together
+		for (let i = 0; i < spec.count; i++) {
+			for (const b of spec.bases) {
 				const seed = spec.seed + i;
-				const sig = hash(`${sigBase}|${b.id}|${b.url ?? ''}|${seed}`);
+				const key = `${b.id}|${i}`;
+				const sig = hash(`${sigBase}|${baseKey(b)}|${seed}`);
 				const hit = this.cache.get(sig);
-				if (hit && hit.state === 'ready') list.push(hit);
-				else list.push({ key: `${b.id}|${i}`, base: b.id, i, seed, state: 'wait', sig });
+				if (hit && hit.state === 'ready') list.push({ ...hit, key, base: b.id, i, seed });
+				else list.push({ key, base: b.id, i, seed, state: 'wait', sig });
 			}
 		}
 		this.recs = list;
@@ -482,6 +549,7 @@ export class Session {
 		const { pool, style } = poolAndStyle(cfg, opts);
 		const metaUse = !cfg.metaOn ? [] : cfg.meta.length < opts.metaFields.length ? cfg.meta : undefined;
 		for (let at = 0; at < todo.length; at += CHUNK) {
+			if (my !== this.gen) return;
 			const part = todo.slice(at, at + CHUNK);
 			const gid = ++this.counter;
 			const jobs = part.map((r, k) => {
@@ -491,7 +559,17 @@ export class Session {
 			});
 			this.emit();
 			const start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)));
-			if (my !== this.gen) return;
+			if (my !== this.gen) {
+				// ended while the process was being started: it must not run on (a newer run waits behind this one, so nothing of theirs is hit)
+				if (start.ok) {
+					try {
+						await backend.vhs_render_cancel();
+					} catch {
+						/* already gone */
+					}
+				}
+				return;
+			}
 			if (!start.ok || !start.batch) {
 				this.problem = start.error ?? 'The Stylizer did not start.';
 				for (const r of part) Object.assign(r, { state: 'failed', error: this.problem });
@@ -505,17 +583,22 @@ export class Session {
 				await sleep(350);
 				if (my !== this.gen) return;
 				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
+				if (my !== this.gen) return;
 				for (let k = 0; k < Math.min(p.done ?? 0, part.length); k++) {
 					if (loaded.has(k)) continue;
 					loaded.add(k);
 					const r = part[k];
 					const u = await blobUrl(r.file!);
-					if (my !== this.gen) return;
+					if (my !== this.gen) {
+						if (u) URL.revokeObjectURL(u);
+						return;
+					}
 					if (u) {
 						r.url = u;
 						r.state = 'ready';
 						this.done++;
 						this.cache.set(r.sig, r);
+						this.trim();
 					}
 					this.emit();
 				}
@@ -600,6 +683,20 @@ export async function saveFiles(entries: Array<{ file: string; as: string }>, de
 		return await rpc<{ ok: boolean; path?: string; error?: string }>(backend.vhs_save(JSON.stringify(entries), dest, zipName));
 	} catch (e) {
 		return { ok: false, error: String(e) };
+	}
+}
+
+/** The picture a cover replaced (kept when it was applied), as an object URL, or null. */
+export async function keptPictureUrl(appid: number): Promise<string | null> {
+	try {
+		const r = await rpc<{ ok: boolean; b64?: string; ext?: string }>(backend.vhs_unstash(appid, 'capsule', false));
+		if (!r.ok || !r.b64) return null;
+		const bin = atob(r.b64);
+		const bytes = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+		return URL.createObjectURL(new Blob([bytes], { type: r.ext === 'jpg' || r.ext === 'jpeg' ? 'image/jpeg' : r.ext === 'webp' ? 'image/webp' : 'image/png' }));
+	} catch {
+		return null;
 	}
 }
 

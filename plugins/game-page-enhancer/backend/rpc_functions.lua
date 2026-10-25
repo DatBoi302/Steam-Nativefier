@@ -1722,6 +1722,20 @@ function vhs_unstash(appid, slot, drop)
 	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
 end
 
+--- Copies the kept picture of a slot (what a stylized cover replaced) into the work folder.
+---@ffi
+---@param appid number
+---@param slot string
+---@param name string
+---@return string json { ok: boolean, name?: string, error?: string }
+function vhs_stash_copy(appid, slot, name)
+	local ok, r, err = pcall(vhs.stash_copy, appid, tostring(slot), tostring(name))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	return json.encode(r and { ok = true, name = r } or { ok = false, error = tostring(err or "unknown error") })
+end
+
 ---@ffi
 ---@return string json { ok: boolean, bytes: number }
 function vhs_drafts()
