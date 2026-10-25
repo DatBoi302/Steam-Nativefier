@@ -384,6 +384,11 @@ export type CoverRec = { key: string; base: string; i: number; seed: number; sta
 export type GenSpec = { game: GameCtx; bases: BaseRef[]; count: number; seed: number; cfg: Cfg; opts: Opts };
 
 const CHUNK = 3;
+/** A number a test can change from the console (localStorage) without a build. */
+const tuned = (key: string, dflt: number, lo: number, hi: number) => {
+	const v = Number(globalThis.localStorage?.getItem(key));
+	return v >= lo && v <= hi ? Math.floor(v) : dflt;
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function blobUrl(file: string): Promise<string | null> {
@@ -411,6 +416,7 @@ export class Session {
 	problem = '';
 	private gen = 0;
 	private rendering = false;
+	private active = 0;
 	private cache = new Map<string, CoverRec>();
 	private subs = new Set<() => void>();
 	private counter = 0;
@@ -433,6 +439,7 @@ export class Session {
 	private async killRender() {
 		if (!this.rendering) return;
 		this.rendering = false;
+		this.active = 0;
 		try {
 			await backend.vhs_render_cancel();
 		} catch {
@@ -548,39 +555,61 @@ export class Session {
 		const todo = list.filter((r) => r.state === 'wait');
 		const { pool, style } = poolAndStyle(cfg, opts);
 		const metaUse = !cfg.metaOn ? [] : cfg.meta.length < opts.metaFields.length ? cfg.meta : undefined;
-		for (let at = 0; at < todo.length; at += CHUNK) {
-			if (my !== this.gen) return;
-			const part = todo.slice(at, at + CHUNK);
-			const gid = ++this.counter;
-			const jobs = part.map((r, k) => {
-				r.file = `c_${gid}_${k}.png`;
-				r.state = 'render';
-				return { id: r.key, capsule: files.get(r.base), out: r.file, seed: r.seed, meta, meta_use: metaUse, assets: assets.names, pool, style };
-			});
-			this.emit();
-			const start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)));
-			if (my !== this.gen) {
-				// ended while the process was being started: it must not run on (a newer run waits behind this one, so nothing of theirs is hit)
-				if (start.ok) {
-					try {
-						await backend.vhs_render_cancel();
-					} catch {
-						/* already gone */
-					}
+		// several Stylizer processes at once (each cover is drawn on one core): the chunks are handed out to a few workers
+		const size = tuned('gpe-stylizer-chunk', Math.max(1, Math.min(CHUNK, Math.ceil(todo.length / this.par()))), 1, 12); // small batches so every worker has some
+		const chunks: CoverRec[][] = [];
+		for (let at = 0; at < todo.length; at += size) chunks.push(todo.slice(at, at + size));
+		let next = 0;
+		const worker = async () => {
+			while (my === this.gen) {
+				const part = chunks[next++];
+				if (!part) return;
+				await this.renderPart(my, part, { meta, metaUse, assets, pool, style, files });
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(this.par(), chunks.length) }, worker));
+		this.finish(my);
+	}
+
+	/** How many Stylizer processes run side by side. */
+	par(): number {
+		return tuned('gpe-stylizer-par', Math.max(1, Math.min(4, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) / 2))), 1, 6);
+	}
+
+	/** One batch of covers through one hidden Stylizer process; polls it and shows each cover as soon as its file exists. */
+	private async renderPart(my: number, part: CoverRec[], c: { meta: CoverMeta; metaUse: string[] | undefined; assets: AssetSet; pool: unknown; style: unknown; files: Map<string, string> }) {
+		const gid = ++this.counter;
+		const jobs = part.map((r, k) => {
+			r.file = `c_${gid}_${k}.png`;
+			r.state = 'render';
+			return { id: r.key, capsule: c.files.get(r.base), out: r.file, seed: r.seed, meta: c.meta, meta_use: c.metaUse, assets: c.assets.names, pool: c.pool, style: c.style };
+		});
+		this.emit();
+		const start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)));
+		if (my !== this.gen) {
+			// ended while the process was being started: it must not run on (a newer run waits behind this one, so nothing of theirs is hit)
+			if (start.ok) {
+				try {
+					await backend.vhs_render_cancel();
+				} catch {
+					/* already gone */
 				}
-				return;
 			}
-			if (!start.ok || !start.batch) {
-				this.problem = start.error ?? 'The Stylizer did not start.';
-				for (const r of part) Object.assign(r, { state: 'failed', error: this.problem });
-				this.emit();
-				continue;
-			}
-			this.rendering = true;
+			return;
+		}
+		if (!start.ok || !start.batch) {
+			this.problem = start.error ?? 'The Stylizer did not start.';
+			for (const r of part) Object.assign(r, { state: 'failed', error: this.problem });
+			this.emit();
+			return;
+		}
+		this.rendering = true;
+		this.active++;
+		try {
 			const loaded = new Set<number>();
 			const t0 = Date.now();
 			for (;;) {
-				await sleep(350);
+				await sleep(300);
 				if (my !== this.gen) return;
 				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
 				if (my !== this.gen) return;
@@ -610,17 +639,20 @@ export class Session {
 						else Object.assign(r, { state: 'failed', error: res.error ?? 'It could not be made.' });
 					}
 					this.emit();
-					break;
+					return;
 				}
 				if (Date.now() - t0 > 120_000) {
 					for (const r of part) if (r.state !== 'ready') Object.assign(r, { state: 'failed', error: 'Took too long.' });
 					this.problem = 'The Stylizer took too long.';
-					break;
+					return;
 				}
 			}
-			this.rendering = false;
+		} finally {
+			if (--this.active <= 0) {
+				this.active = 0;
+				this.rendering = false;
+			}
 		}
-		this.finish(my);
 	}
 
 	private finish(my: number) {

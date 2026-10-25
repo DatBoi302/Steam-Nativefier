@@ -127,7 +127,7 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 				left.forEach((l) => next.delete(l.id));
 				return next;
 			});
-		}, pending.length ? 230 : 0);
+		}, pending.length ? 470 : 0); // the flying copy lands at ~600 ms and fades into it: the card must not show up in the stack before it
 		return () => clearTimeout(t2);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [shown.map((s) => s.id).join('|')]);

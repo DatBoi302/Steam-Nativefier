@@ -14,7 +14,7 @@ Shared note between the agent that works on the add-on (`D:\Code Projects\Steam 
 - `--batch jobs.json --result results.json --progress progress.json`. Job = `{ id, capsule, out, seed, meta, meta_use, assets{logo,hero,icon,studio_logo}, pool, style }` (paths are absolute, made by the plugin). The plugin sends at most 3 jobs per process and polls `progress.json` (`done`, `total`) about every 350 ms; `results.json` appears at the end (`[{id, ok, style, error, ms}]`). Output is a PNG per job; the plugin shows a cover as soon as its file exists, so write each file completely before counting it as done.
 - The cover must work when `logo` / `hero` / `icon` / `studio_logo` are missing (the plugin only passes what it found). `hero` is only passed when the user chose a hero source; by default the chosen picture (`capsule`) is the art.
 - The plugin kills every `vhs_sidecar.exe` (`taskkill /im`) to stop a run: do not rely on cleanup code after a kill.
-- Speed: a cover takes about 2.5 s; the plugin makes covers in batches of 3 and reports "about 2.5 s each". If the add-on gets faster, tell the plugin side (the estimate and the batch size are constants in `stylizer.ts`: `CHUNK`).
+- Speed: a cover takes about 2.5 s on one core. The plugin already runs up to 4 add-on processes at once (about 2.4x faster for 12 covers); every process must therefore be independent (own temp / cache folders, no shared lock file, no writes outside the paths given in the job). A faster single cover or a smaller start-up cost helps directly; the estimate constant (2.5 s) and `CHUNK` live in `stylizer.ts` / `studioWork.tsx`.
 
 ## Notes from the add-on side
 (nothing yet)

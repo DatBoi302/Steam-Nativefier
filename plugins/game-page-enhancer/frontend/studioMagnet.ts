@@ -225,11 +225,13 @@ class Magnet {
 		const cy = this.top + this.h / 2;
 		const nx = (this.pointer.x - cx) / (this.w / 2);
 		const ny = (this.pointer.y - cy) / (this.h / 2);
-		const beyond = Math.max(0, Math.max(Math.abs(nx), Math.abs(ny)) - 1);
-		const k = this.reduce ? 0 : Math.max(0, 1 - beyond / 1.1); // far from the card it settles flat
+		// distance (px) of the pointer outside the card: on it the full tilt, fading out over the next 28 px, beyond that the card rests
+		const dx = Math.max(0, this.left - this.pointer.x, this.pointer.x - (this.left + this.w));
+		const dy = Math.max(0, this.top - this.pointer.y, this.pointer.y - (this.top + this.h));
+		const k = this.reduce ? 0 : Math.max(0, 1 - Math.hypot(dx, dy) / 28);
 		const push = this.pressed ? 1.7 : 1;
-		this.tgt.rx = -Math.max(-1.2, Math.min(1.2, ny)) * MAX_TILT * k * push;
-		this.tgt.ry = Math.max(-1.2, Math.min(1.2, nx)) * MAX_TILT * k * push;
+		this.tgt.rx = -Math.max(-1, Math.min(1, ny)) * MAX_TILT * k * push;
+		this.tgt.ry = Math.max(-1, Math.min(1, nx)) * MAX_TILT * k * push;
 		this.tgt.sc = this.pressed ? 0.975 : 1;
 		const st = this.card.style;
 		st.setProperty('--gx', `${50 + Math.max(-1, Math.min(1, nx)) * 55}%`);
@@ -238,19 +240,68 @@ class Magnet {
 	}
 
 	ripple(x: number, y: number) {
-		const r = this.card.getBoundingClientRect();
 		const face = this.card.querySelector('.front') as HTMLElement;
-		const diag = Math.hypot(this.w, this.h) * 2.1;
-		for (let i = 0; i < 2; i++) {
-			const el = this.doc.createElement('div');
-			el.className = 'gst-rip';
-			el.style.left = `${x - r.left}px`;
-			el.style.top = `${y - r.top}px`;
-			el.style.width = el.style.height = `${diag}px`;
-			el.style.animationDelay = `${i * 110}ms`;
-			face.appendChild(el);
-			setTimeout(() => el.remove(), 1100 + i * 110);
-		}
+		const r = face.getBoundingClientRect();
+		const w = Math.round(this.w);
+		const h = Math.round(this.h);
+		const cv = this.doc.createElement('canvas');
+		cv.className = 'gst-rip';
+		cv.width = w;
+		cv.height = h;
+		face.appendChild(cv);
+		const g = cv.getContext('2d');
+		if (!g) return cv.remove();
+		// the click point in the card's own (untilted) coordinates
+		const ox = ((x - r.left) / Math.max(1, r.width)) * w;
+		const oy = ((y - r.top) / Math.max(1, r.height)) * h;
+		const CELL = 11;
+		const far = Math.max(Math.hypot(ox, oy), Math.hypot(w - ox, oy), Math.hypot(ox, h - oy), Math.hypot(w - ox, h - oy)) + 60;
+		const rings = [{ delay: 0, amp: 1 }, { delay: 130, amp: 0.55 }];
+		const T = 1350;
+		const t0 = this.win.performance.now(); // the library window's clock: its animation frames use it, not this script's
+		const hash = (i: number, j: number) => {
+			const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+			return n - Math.floor(n);
+		};
+		const frame = (now: number) => {
+			if (this.closed || !cv.isConnected) return;
+			const el = now - t0;
+			g.clearRect(0, 0, w, h);
+			let alive = false;
+			for (const ring of rings) {
+				const t = (el - ring.delay) / T;
+				if (t <= 0 || t >= 1) {
+					if (t <= 0) alive = true;
+					continue;
+				}
+				alive = true;
+				const R = (1 - Math.pow(1 - t, 2)) * far; // fast out, slow at the end
+				const band = 30 + 40 * t;
+				const fade = Math.pow(1 - t, 1.4) * ring.amp;
+				const i0 = Math.max(0, Math.floor((ox - R - band) / CELL));
+				const i1 = Math.min(Math.floor(w / CELL), Math.ceil((ox + R + band) / CELL));
+				const j0 = Math.max(0, Math.floor((oy - R - band) / CELL));
+				const j1 = Math.min(Math.floor(h / CELL), Math.ceil((oy + R + band) / CELL));
+				for (let i = i0; i <= i1; i++) {
+					for (let j = j0; j <= j1; j++) {
+						const cx = i * CELL + CELL / 2;
+						const cy = j * CELL + CELL / 2;
+						const d = Math.abs(Math.hypot(cx - ox, cy - oy) - R);
+						if (d > band) continue;
+						const hs = hash(i, j);
+						if (hs < 0.16) continue; // a few blocks drop out: it reads as pixels, not as a smooth ring
+						const a = Math.min(1, Math.pow(1 - d / band, 1.3) * fade * (0.8 + hs * 0.6) * 1.35);
+						if (a < 0.05) continue;
+						const size = CELL - 2 - (hs > 0.8 ? 3 : 0); // some blocks are a little smaller
+						g.fillStyle = hs > 0.9 ? `rgba(160,230,255,${a.toFixed(3)})` : `rgba(255,255,255,${a.toFixed(3)})`;
+						g.fillRect(i * CELL + (CELL - size) / 2, j * CELL + (CELL - size) / 2, size, size);
+					}
+				}
+			}
+			if (alive) this.win.requestAnimationFrame(frame);
+			else cv.remove();
+		};
+		this.win.requestAnimationFrame(frame);
 	}
 
 	kick() {

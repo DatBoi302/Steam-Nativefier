@@ -13,6 +13,7 @@ import { closeMagnet, magnetOpen } from './studioMagnet';
  */
 
 const GAP = 12;
+const STYLE_PW = 344; // the preview column while stylizing (capsule): wider than in the browser, so the fan and the lists have room
 const NARROW = 354;
 
 export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void }) {
@@ -68,14 +69,15 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 	}, [api.filtersOpen, api.searchOpen, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const style = mode === 'style';
+	const spw = slot === 'capsule' ? Math.max(pw, STYLE_PW) : pw;
 	const browseW = Math.max(300, w - GAP - pw);
-	const styleLeft = Math.max(pw + 300, w - GAP - NARROW);
+	const styleLeft = Math.max(spw + 300, w - GAP - NARROW);
 	const vars = {
-		['--pw' as any]: `${pw}px`,
+		['--pw' as any]: `${style ? spw : pw}px`,
 		['--lw' as any]: `${style ? styleLeft : pw}px`,
 		['--rw' as any]: `${style ? NARROW : browseW}px`,
 		['--bw' as any]: `${browseW}px`,
-		['--ow' as any]: `${Math.max(200, styleLeft - pw)}px`,
+		['--ow' as any]: `${Math.max(200, styleLeft - spw)}px`,
 	} as CSSProperties;
 	return (
 		<StudioContext.Provider value={api}>

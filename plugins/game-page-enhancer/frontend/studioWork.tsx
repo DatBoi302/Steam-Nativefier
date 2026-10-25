@@ -131,24 +131,26 @@ function InstallCard() {
 
 /**
  * How to lay `count` covers (2:3 each) out so they fill the box without scrolling: the widest size that fits (up to 250 px), preferring a grid whose
- * rows are all full when it costs under 8 % of the size. Null when even the smallest size does not fit (then the grid scrolls).
+ * rows are all full when it costs under 5 % of the size; what is left over is shared out as larger gaps (up to +22 px) so no band of empty room stays
+ * above, below or beside the covers. Null when even the smallest size does not fit (then the grid scrolls).
  */
-function fitCovers(count: number, w: number, h: number): { cols: number; w: number } | null {
-	const gap = 12;
+function fitCovers(count: number, w: number, h: number): { cols: number; w: number; gx: number; gy: number } | null {
+	const gap = count > 20 ? 10 : 12;
 	const pad = 14;
 	const iw = w - pad * 2;
 	const ih = h - pad * 2;
 	if (count < 1 || iw < 200 || ih < 120) return null;
-	const all: Array<{ cols: number; w: number; full: boolean }> = [];
-	for (let c = 1; c <= 12; c++) {
+	const all: Array<{ cols: number; w: number; full: boolean; rows: number }> = [];
+	for (let c = 1; c <= 14; c++) {
 		const rows = Math.ceil(count / c);
 		const cw = Math.min(250, (iw - gap * (c - 1)) / c, (ih - gap * (rows - 1)) / (1.5 * rows));
-		if (cw >= 96) all.push({ cols: c, w: Math.floor(cw), full: count % c === 0 });
+		if (cw >= 90) all.push({ cols: c, w: Math.floor(cw), full: count % c === 0, rows });
 	}
 	if (!all.length) return null;
 	const top = Math.max(...all.map((x) => x.w));
-	const near = all.filter((x) => x.w >= top * 0.92);
-	return near.sort((a, b) => Number(b.full) - Number(a.full) || b.w - a.w || b.cols - a.cols)[0];
+	const best = all.filter((x) => x.w >= top * 0.95).sort((a, b) => Number(b.full) - Number(a.full) || b.w - a.w || b.cols - a.cols)[0];
+	const spread = (room: number, n: number) => (n > 1 ? Math.max(gap, Math.min(gap + 22, room / (n - 1))) : gap);
+	return { cols: best.cols, w: best.w, gx: spread(iw - best.cols * best.w, best.cols), gy: spread(ih - best.rows * best.w * 1.5, best.rows) };
 }
 
 export function WorkLayer() {
@@ -172,7 +174,7 @@ export function WorkLayer() {
 	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
 	const total = k * s.n;
-	const eta = Math.round(total * 2.5);
+	const eta = Math.round((total * 2.5) / sess.par());
 	const fit = byPic ? null : fitCovers(recs.length || total, box.w, box.h);
 	const ready = recs.filter((r) => r.state === 'ready').length;
 	const statusText = !s.installed
@@ -180,7 +182,7 @@ export function WorkLayer() {
 		: s.dirty && !sess.busy
 			? 'Settings changed · press Generate'
 			: sess.busy
-				? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ' · about 2.5 s each' : ''}`
+				? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ` · about ${(2.5 / sess.par()).toFixed(1)} s each` : ''}`
 				: sess.problem
 					? sess.problem
 					: recs.length
@@ -269,7 +271,7 @@ export function WorkLayer() {
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
-			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center' } : {}) }}>
+			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
 				{rows}
 				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk" />)}
 			</div>
