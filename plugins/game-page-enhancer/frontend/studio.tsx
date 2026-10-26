@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { BrowseLayer } from './studioBrowse';
 import { PreviewCol } from './studioPreview';
 import { SettingsLayer } from './studioSettings';
@@ -68,11 +68,18 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 		return () => doc.removeEventListener('keydown', on, true);
 	}, [api.filtersOpen, api.searchOpen, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+	// the long morph belongs to the move between Browse and Stylize; changing the picture type (Capsule / Wide / Hero ...) only resizes the preview column and is quick
+	// (the window of time covers the second layout pass that follows when the new type's size settles)
+	const seen = useRef({ mode, slot, until: 0 });
+	if (seen.current.mode !== mode) seen.current = { mode, slot, until: 0 };
+	else if (seen.current.slot !== slot) seen.current = { mode, slot, until: Date.now() + 700 };
+	const quick = Date.now() < seen.current.until;
 	const style = mode === 'style';
 	const spw = slot === 'capsule' ? Math.max(pw, STYLE_PW) : pw;
 	const browseW = Math.max(300, w - GAP - pw);
 	const styleLeft = Math.max(spw + 300, w - GAP - NARROW);
 	const vars = {
+		['--morph' as any]: quick ? 'calc(300ms * var(--k))' : 'calc(1000ms * var(--k))',
 		['--pw' as any]: `${style ? spw : pw}px`,
 		['--lw' as any]: `${style ? styleLeft : pw}px`,
 		['--rw' as any]: `${style ? NARROW : browseW}px`,

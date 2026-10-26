@@ -277,13 +277,16 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const [rw, rh] = RATIO[slot].split('/').map((n) => Number(n.trim()));
 		const ratio = rw / rh;
 		const one = ms ? (picks.length === 1 ? picks[0] : null) : sel;
+		const styling = mode === 'style'; // in Stylize "Selected" is the chosen cover and the room it fills is the workspace
 		showPeek(el, {
 			title: `Compare · ${info.label}`,
 			fit: { ratio, maxW: 1400 },
 			stack: ratio >= 2 ? 'column' : 'row',
-			area: () => root.current?.querySelector('.gst-lb')?.getBoundingClientRect(),
+			area: () => root.current?.querySelector(styling ? '.gst-lo' : '.gst-lb')?.getBoundingClientRect(),
 			cards: [
-				{ label: ownSel ? 'Selected: Steam’s own' : one ? 'Selected' : 'Selected (none yet)', url: ownSel ? own : one ? one.url : null, empty: 'Click a picture to select it' },
+				styling
+					? { label: selCover?.url ? 'Selected cover' : 'Selected (none yet)', url: selCover?.url ?? null, empty: 'Click a cover to select it' }
+					: { label: ownSel ? 'Selected: Steam’s own' : one ? 'Selected' : 'Selected (none yet)', url: ownSel ? own : one ? one.url : null, empty: 'Click a picture to select it' },
 				{ label: 'Applied now', url: current, kind: 'current', empty: slot === 'icon' ? 'From the exe' : 'Nothing set' },
 				{ label: 'Steam’s own', url: own, kind: 'official', empty: real ? 'Steam has none' : 'No Steam match' },
 			],

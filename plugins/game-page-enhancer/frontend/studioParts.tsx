@@ -21,6 +21,7 @@ const P: Record<string, string> = {
 	filter: 'M4 6h16M7 12h10M10 18h4',
 	link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 	grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+	compare: 'M3 7h5v10H3zM9.5 4.5h5v15h-5zM16 7h5v10h-5z',
 	expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
 };
 
