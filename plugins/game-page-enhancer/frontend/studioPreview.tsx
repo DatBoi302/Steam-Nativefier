@@ -220,7 +220,7 @@ export function PreviewCol() {
 									Copy look
 								</span>
 							</Btn>
-							<Btn className="sm gst-cmpb" aria-label="Compare: selected, current, Steam’s default" onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.hoverCompare(e.currentTarget)}>
+							<Btn className="sm gst-cmpb" aria-label="Compare with what’s applied and Steam’s own" onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.hoverCompare(e.currentTarget)}>
 								<span className="gst-btni">
 									<Ico n="compare" />
 								</span>
