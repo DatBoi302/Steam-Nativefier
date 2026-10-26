@@ -116,6 +116,10 @@ const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
 const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';
 const KEY_ACH_SOUND_CHOICE = 'gpe-ach-sound-choice';
+/** The sound of a free-game notification: 'native' (Steam's own, default), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */
+export const getFreeSound = (): string => read('gpe-free-sound') ?? 'native';
+export const setFreeSound = (v: string) => write('gpe-free-sound', v);
+
 const KEY_NOTIF_SCOPE = 'gpe-notif-sound-scope';
 
 /** Path of a sound file typed in by hand (used when the source switch is on "File Path"). */

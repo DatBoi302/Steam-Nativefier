@@ -138,6 +138,14 @@ export async function playNativePlan() {
 	await playFile(c);
 }
 
+/** Plays a sound choice of a setting: 'native' (Steam's), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */
+export async function playChoice(c: string) {
+	if (c === 'none') return;
+	if (c === 'native') return playSteamDefault();
+	if (c === 'same') return playPlan();
+	await playFile(c);
+}
+
 /** Plays whatever the plan is, the chosen file or Steam's own sound -- never a toast. */
 export async function playPlan() {
 	const plan = getSoundPlan();

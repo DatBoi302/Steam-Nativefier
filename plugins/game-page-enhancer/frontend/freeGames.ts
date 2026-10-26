@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { asJson } from './bridge';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { getFreeDlc, getFreeGames, getFreeSeen, setFreeSeen } from './prefs';
+import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, setFreeSeen } from './prefs';
+import { playChoice } from './notifySound';
 
 /**
  * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
@@ -81,7 +82,11 @@ function toastFor(item: FreeItem) {
 	const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
 	if (!toaster) return;
 	allowToastOverFullscreen(10000 + 1500);
+	// Steam's own sound unless another was chosen: then the toast is silent and the chosen one plays
+	const sound = getFreeSound();
+	if (sound !== 'native') void playChoice(sound);
 	toaster.toast({
+		...(sound !== 'native' ? { sound: 0 } : {}),
 		title: 'Free on Steam',
 		body: item.name,
 		subtext: item.type === 'dlc' ? 'Free DLC · click to open the store page' : 'Free to keep · click to open the store page',

@@ -103,6 +103,67 @@ export const BUILTIN_SOUNDS: BuiltinSound[] = [
 		},
 	},
 	{
+		id: 'marimba',
+		label: 'Marimba',
+		seconds: 1.0,
+		build: (c) => {
+			[659.25, 830.6, 987.77, 1318.5].forEach((f, i) => voice(c, { freq: f, at: i * 0.1, dur: i === 3 ? 0.6 : 0.3, gain: 0.5, attack: 0.002, partials: [1, 4] }));
+		},
+	},
+	{
+		id: 'sonar',
+		label: 'Sonar',
+		seconds: 1.8,
+		build: (c) => {
+			[0, 0.5, 1.0].forEach((t, i) => voice(c, { freq: 1046.5, to: 990, at: t, dur: 0.7, gain: 0.5 / (1 + i * 1.2), attack: 0.004, filter: 3200 }));
+		},
+	},
+	{
+		id: 'glass',
+		label: 'Glass',
+		seconds: 1.2,
+		build: (c) => {
+			voice(c, { freq: 2349, at: 0, dur: 0.9, gain: 0.4, attack: 0.001, partials: [1, 2.32, 4.25] });
+			voice(c, { freq: 3136, at: 0.12, dur: 0.7, gain: 0.3, attack: 0.001, partials: [1, 2.32, 4.25] });
+		},
+	},
+	{
+		id: 'bubble',
+		label: 'Bubbles',
+		seconds: 0.7,
+		build: (c) => {
+			voice(c, { freq: 420, to: 1150, at: 0, dur: 0.12, gain: 0.6, attack: 0.004 });
+			voice(c, { freq: 520, to: 1500, at: 0.16, dur: 0.1, gain: 0.5, attack: 0.004 });
+			voice(c, { freq: 700, to: 1700, at: 0.3, dur: 0.14, gain: 0.45, attack: 0.004 });
+		},
+	},
+	{
+		id: 'chip',
+		label: 'Chiptune',
+		seconds: 0.9,
+		build: (c) => {
+			[523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => voice(c, { freq: f, at: i * 0.06, dur: i === 5 ? 0.4 : 0.07, type: 'square', gain: 0.2, attack: 0.002 }));
+		},
+	},
+	{
+		id: 'harp',
+		label: 'Harp',
+		seconds: 1.8,
+		build: (c) => {
+			[392, 493.9, 587.3, 783.99, 987.77, 1174.7, 1568].forEach((f, i) => voice(c, { freq: f, at: i * 0.07, dur: 1.2 - i * 0.08, type: 'triangle', gain: 0.4, attack: 0.003, partials: [1, 2] }));
+		},
+	},
+	{
+		id: 'register',
+		label: 'Cash Register',
+		seconds: 1.3,
+		build: (c) => {
+			voice(c, { freq: 2637, at: 0, dur: 0.12, gain: 0.3, attack: 0.001, type: 'square', filter: 5000 });
+			voice(c, { freq: 2093, at: 0.09, dur: 1.0, gain: 0.45, attack: 0.001, partials: BELL });
+			voice(c, { freq: 3136, at: 0.16, dur: 0.9, gain: 0.35, attack: 0.001, partials: BELL });
+		},
+	},
+	{
 		id: 'pop',
 		label: 'Pop',
 		seconds: 0.3,

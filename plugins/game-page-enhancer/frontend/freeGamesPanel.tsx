@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { capsuleUrl, getLastFreeScan, onFreeChanged, openStorePage, scanFreeGames, showSampleFreeToast } from './freeGames';
-import { getFreeDlc, getFreeGames, setFreeDlc, setFreeGames } from './prefs';
+import { BUILTIN_SOUNDS } from './builtinSounds';
+import { playChoice, scanSounds, type SoundFile } from './notifySound';
+import { getFreeDlc, getFreeGames, getFreeSound, setFreeDlc, setFreeGames, setFreeSound } from './prefs';
 import { SettingRow } from './settings';
-import { Btn, Muted, Switch } from './ui';
+import { Btn, Muted, Select, Switch } from './ui';
 
 /** Settings > Steam > Free Games: the switches, "Check Now", a sample toast, and the list of what is free right now. */
 
@@ -10,6 +12,11 @@ export function FreeGamesRows() {
 	const [on, setOn] = useState(getFreeGames());
 	const [dlc, setDlc] = useState(getFreeDlc());
 	const [busy, setBusy] = useState(false);
+	const [sound, setSound] = useState(getFreeSound());
+	const [files, setFiles] = useState<SoundFile[]>([]);
+	useEffect(() => {
+		void scanSounds().then((r) => setFiles(r.files));
+	}, []);
 	const [, bump] = useState(0);
 	useEffect(() => onFreeChanged(() => bump((n) => n + 1)), []);
 	useEffect(() => {
@@ -33,6 +40,28 @@ export function FreeGamesRows() {
 						setOn(v);
 					}}
 				/>
+			</SettingRow>
+			<SettingRow label="Free Game Sound" description="What plays with the notification. Steam’s own, the achievement sound, none, or one of the built-in and your own sounds.">
+				<div style={{ width: 220 }}>
+					<Select<string>
+						label="Free game sound"
+						options={[
+							{ data: 'native', label: 'Steam (Default)' },
+							{ data: 'same', label: 'Same as Achievements' },
+							{ data: 'none', label: 'None' },
+							...BUILTIN_SOUNDS.map((b) => ({ data: `builtin:${b.id}`, label: `${b.label} (built-in)` })),
+							...files.map((f) => ({ data: f.name, label: f.name.replace(/\.[^.]+$/, '') })),
+						]}
+						value={sound}
+						onChange={(v) => {
+							setFreeSound(v);
+							setSound(v);
+						}}
+					/>
+				</div>
+				<Btn disabled={sound === 'none'} onClick={() => void playChoice(sound)}>
+					Play
+				</Btn>
 			</SettingRow>
 			<SettingRow label="Include DLC and Software" description="Off: games only.">
 				<Switch
