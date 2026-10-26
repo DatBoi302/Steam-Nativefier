@@ -116,6 +116,10 @@ const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
 const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';
 const KEY_ACH_SOUND_CHOICE = 'gpe-ach-sound-choice';
+/** The folder the emulator snapshots (steam_settings copies) are kept in: empty = the plugin's own folder. */
+export const getEmuRoot = (): string => read('gpe-emu-snap-root') ?? '';
+export const setEmuRoot = (v: string) => write('gpe-emu-snap-root', v);
+
 /** The sound of a free-game notification: 'native' (Steam's own, default), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */
 export const getFreeSound = (): string => read('gpe-free-sound') ?? 'native';
 export const setFreeSound = (v: string) => write('gpe-free-sound', v);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { getRow } from './emulators';
-import { getEmuAutoSetup, getEmuSnapshots } from './prefs';
+import { getEmuAutoSetup, getEmuRoot, getEmuSnapshots, setEmuRoot } from './prefs';
 import { Btn, Muted } from './ui';
 
 /**
@@ -20,7 +20,7 @@ const parse = <T,>(v: unknown): T => asJson<T>(v as string);
 
 export async function snapshotStatus(key: number, gameDir: string): Promise<SnapStatus> {
 	try {
-		return parse<SnapStatus>(await backend.emu_snapshot_status(key, gameDir));
+		return parse<SnapStatus>(await backend.emu_snapshot_status(key, gameDir, getEmuRoot()));
 	} catch {
 		return { exists: false };
 	}
@@ -28,7 +28,7 @@ export async function snapshotStatus(key: number, gameDir: string): Promise<Snap
 
 export async function snapshotSave(key: number, gameDir: string, settingsDir: string): Promise<Res> {
 	try {
-		return parse<Res>(await backend.emu_snapshot_save(key, gameDir, settingsDir));
+		return parse<Res>(await backend.emu_snapshot_save(key, gameDir, settingsDir, getEmuRoot()));
 	} catch (e) {
 		return { ok: false, error: String(e) };
 	}
@@ -36,15 +36,28 @@ export async function snapshotSave(key: number, gameDir: string, settingsDir: st
 
 export async function snapshotRestore(key: number, gameDir: string, mode: 'missing' | 'all'): Promise<Res> {
 	try {
-		return parse<Res>(await backend.emu_snapshot_restore(key, gameDir, mode));
+		return parse<Res>(await backend.emu_snapshot_restore(key, gameDir, mode, getEmuRoot()));
 	} catch (e) {
 		return { ok: false, error: String(e) };
 	}
 }
 
+/** Chooses the folder the snapshots live in (empty = the plugin's own) and copies the existing ones over; the old ones stay where they were. Returns a sentence for the user. */
+export async function changeSnapshotFolder(folder: string): Promise<string> {
+	setEmuRoot(folder);
+	if (!folder) return 'Snapshots go back to the plugin’s own folder. Copies kept in the chosen folder stay there.';
+	try {
+		const r = parse<{ ok: boolean; copied: number; failed: number }>(await backend.emu_snapshot_migrate(folder));
+		if (r.failed) return `Snapshots will be kept in ${folder}. ${r.copied} copied over, ${r.failed} could not be (check the folder is writable).`;
+		return r.copied ? `Snapshots will be kept in ${folder}. ${r.copied} existing ${r.copied === 1 ? 'one was' : 'ones were'} copied over; the old copies stay where they were.` : `Snapshots will be kept in ${folder}.`;
+	} catch (e) {
+		return 'Could not use that folder: ' + String(e);
+	}
+}
+
 export async function snapshotDrop(key: number): Promise<boolean> {
 	try {
-		return !!parse<{ ok: boolean }>(await backend.emu_snapshot_drop(key)).ok;
+		return !!parse<{ ok: boolean }>(await backend.emu_snapshot_drop(key, getEmuRoot())).ok;
 	} catch {
 		return false;
 	}

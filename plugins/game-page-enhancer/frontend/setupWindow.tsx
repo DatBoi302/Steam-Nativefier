@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ApiKeysCard } from './apiKeys';
 import { runBackup } from './artBackup';
 import { FolderField } from './backupFolder';
+import { changeSnapshotFolder } from './emulatorSnapshot';
+import { getEmuRoot } from './prefs';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { scanFreeGames } from './freeGames';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
@@ -237,6 +239,19 @@ function Setup() {
 							}}
 						/>
 					</Row>
+					<Row label="Emulator file copies" help="The steam_settings copy of each game (configs, achievement list and pictures). Existing copies are copied over when you change it.">
+							<FolderField
+								value={getEmuRoot()}
+								title="Folder for the emulator file copies"
+								placeholder="Default folder"
+								onCommit={(v) => {
+									void changeSnapshotFolder(v).then((t) => {
+										setMsg(t);
+										notifyPrefChanged();
+									});
+								}}
+							/>
+						</Row>
 					<Row label="Settings copies" help="Your matches, links and preferences. API keys are never written into them.">
 						<FolderField
 							value={getSetBackupFolder()}

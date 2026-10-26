@@ -1761,18 +1761,20 @@ end
 ---@param key number the non-Steam game's appid
 ---@param game_dir string
 ---@param settings_dir string
+---@param root string the folder the snapshots live in ("" = the plugin's own)
 ---@return string json { ok: boolean, count?: number, error?: string }
-function emu_snapshot_save(key, game_dir, settings_dir)
-	local ok, res = pcall(emulators.snapshot_save, key, game_dir, settings_dir)
+function emu_snapshot_save(key, game_dir, settings_dir, root)
+	local ok, res = pcall(emulators.snapshot_save, key, game_dir, settings_dir, root)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end
 
 ---@ffi
 ---@param key number
 ---@param game_dir string
+---@param root string
 ---@return string json { exists: boolean, at?: number, missing?: string[], changed?: string[] }
-function emu_snapshot_status(key, game_dir)
-	local ok, res = pcall(emulators.snapshot_status, key, game_dir)
+function emu_snapshot_status(key, game_dir, root)
+	local ok, res = pcall(emulators.snapshot_status, key, game_dir, root)
 	return json.encode(ok and res or { exists = false, error = tostring(res) })
 end
 
@@ -1780,18 +1782,28 @@ end
 ---@param key number
 ---@param game_dir string
 ---@param mode string "missing" | "all"
+---@param root string
 ---@return string json { ok: boolean, restored?: number, error?: string }
-function emu_snapshot_restore(key, game_dir, mode)
-	local ok, res = pcall(emulators.snapshot_restore, key, game_dir, mode)
+function emu_snapshot_restore(key, game_dir, mode, root)
+	local ok, res = pcall(emulators.snapshot_restore, key, game_dir, mode, root)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
 end
 
 ---@ffi
 ---@param key number
+---@param root string
 ---@return string json { ok: boolean }
-function emu_snapshot_drop(key)
-	local ok, res = pcall(emulators.snapshot_drop, key)
+function emu_snapshot_drop(key, root)
+	local ok, res = pcall(emulators.snapshot_drop, key, root)
 	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+---@ffi
+---@param root string the chosen snapshot folder
+---@return string json { ok: boolean, copied: number, failed: number }
+function emu_snapshot_migrate(root)
+	local ok, res = pcall(emulators.snapshot_migrate, root)
+	return json.encode(ok and res or { ok = false, copied = 0, failed = 0, error = tostring(res) })
 end
 
 --- Creates `steam_settings` (+ `steam_appid.txt`) beside a gbe_fork DLL that has none.

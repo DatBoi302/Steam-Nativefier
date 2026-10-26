@@ -1911,9 +1911,18 @@ end
 local SNAP_DIR = PLUGIN_DIR .. "/emulator_snapshots"
 local SNAP_MAX_FILE, SNAP_MAX_TOTAL, SNAP_MAX_COUNT, SNAP_CMP = 2 * 1024 * 1024, 40 * 1024 * 1024, 800, 256 * 1024
 
-local function snap_dir(key)
+--- The folder the snapshots live in: the one the user chose (a full path on a drive) or the plugin's own.
+local function snap_root(root)
+	root = norm(tostring(root or "")):gsub("/+$", "")
+	if root:match("^%a:/") and not root:find("..", 1, true) then
+		return root
+	end
+	return SNAP_DIR
+end
+
+local function snap_dir(key, root)
 	local k = tostring(key or ""):match("^%d+$")
-	return k and (SNAP_DIR .. "/" .. k) or nil
+	return k and (snap_root(root) .. "/" .. k) or nil
 end
 
 local function sane_rel(rel)
@@ -1966,8 +1975,8 @@ end
 ---@param game_dir string the game folder (the snapshot remembers where steam_settings is inside it)
 ---@param settings_dir string
 ---@return table { ok, count?, bytes?, error? }
-function M.snapshot_save(key, game_dir, settings_dir)
-	local sd = snap_dir(key)
+function M.snapshot_save(key, game_dir, settings_dir, root)
+	local sd = snap_dir(key, root)
 	local ss = norm(settings_dir):gsub("/+$", "")
 	if not sd or basename(ss):lower() ~= "steam_settings" or not exists(ss) or not under(game_dir, ss) then
 		return { ok = false, error = "not a steam_settings folder of this game" }
@@ -2028,8 +2037,8 @@ end
 
 --- What differs between the snapshot of a game and its steam_settings now.
 ---@return table { exists, at?, count?, settings_exists?, missing?, changed? }
-function M.snapshot_status(key, game_dir)
-	local sd = snap_dir(key)
+function M.snapshot_status(key, game_dir, root)
+	local sd = snap_dir(key, root)
 	if not sd then
 		return { exists = false }
 	end
@@ -2057,8 +2066,8 @@ end
 --- Puts files of the snapshot back: `mode` "missing" only the ones that are gone, "all" also the ones that were changed (a changed config is
 --- copied to `<file>.gpe-bak` first, once). Creates steam_settings when it is gone. Never writes outside it.
 ---@return table { ok, restored?, error? }
-function M.snapshot_restore(key, game_dir, mode)
-	local sd = snap_dir(key)
+function M.snapshot_restore(key, game_dir, mode, root)
+	local sd = snap_dir(key, root)
 	if not sd then
 		return { ok = false, error = "no snapshot" }
 	end
@@ -2109,9 +2118,48 @@ function M.snapshot_restore(key, game_dir, mode)
 	return { ok = failed == 0, restored = restored, failed = failed, error = failed > 0 and (failed .. " file(s) could not be written") or nil }
 end
 
+--- Copies the snapshots of the plugin's own folder that the chosen folder does not have yet into it (the old ones stay where they were).
+---@return table { ok, copied, failed }
+function M.snapshot_migrate(root)
+	local dest_root = snap_root(root)
+	if dest_root == SNAP_DIR then
+		return { ok = true, copied = 0, failed = 0 }
+	end
+	local copied, failed = 0, 0
+	for _, e in ipairs(list(SNAP_DIR)) do
+		local key = tostring(e.name)
+		if e.is_directory and key:match("^%d+$") and exists(SNAP_DIR .. "/" .. key .. "/manifest.json") and not exists(dest_root .. "/" .. key .. "/manifest.json") then
+			local src, dst = SNAP_DIR .. "/" .. key, dest_root .. "/" .. key
+			local okj, man = pcall(json.decode, read_bytes(src .. "/manifest.json") or "null")
+			local good = okj and type(man) == "table" and type(man.files) == "table" and mkdirs(dst .. "/steam_settings")
+			if good then
+				for _, f in ipairs(man.files) do
+					if type(f) == "table" and sane_rel(f.rel or "") then
+						local bytes = read_bytes(src .. "/steam_settings/" .. f.rel)
+						local sub = dirname(f.rel)
+						if sub ~= "" then
+							mkdirs(dst .. "/steam_settings/" .. sub)
+						end
+						if not (bytes and write_bytes(dst .. "/steam_settings/" .. f.rel, bytes)) then
+							good = false
+						end
+					end
+				end
+			end
+			-- the manifest goes last: a half-copied snapshot is not taken for a snapshot
+			if good and write_bytes(dst .. "/manifest.json", read_bytes(src .. "/manifest.json") or "") then
+				copied = copied + 1
+			else
+				failed = failed + 1
+			end
+		end
+	end
+	return { ok = failed == 0, copied = copied, failed = failed }
+end
+
 --- Removes the snapshot of a game.
-function M.snapshot_drop(key)
-	local sd = snap_dir(key)
+function M.snapshot_drop(key, root)
+	local sd = snap_dir(key, root)
 	if not sd or not exists(sd) then
 		return { ok = true }
 	end

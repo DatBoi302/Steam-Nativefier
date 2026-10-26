@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePrefTick } from './prefBus';
 import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
-import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoFields, setEmuAutoField, type EmuField,
+import { FolderField } from './backupFolder';
+import { changeSnapshotFolder } from './emulatorSnapshot';
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoFields, getEmuRoot, setEmuAutoField, type EmuField,
 	getEmuAutoSetup,
 	getEmuSnapshots, getEmuProfile, getEmuShowDefault, setEmuAuto,
 	setEmuAutoSetup,
@@ -37,12 +39,15 @@ function Profile() {
 	const [autoSetup, setAutoSetup] = useState(getEmuAutoSetup());
 	const [snaps, setSnaps] = useState(getEmuSnapshots());
 	const [fields, setFields] = useState(getEmuAutoFields());
+	const [snapRoot, setSnapRoot] = useState(getEmuRoot());
+	const [snapNote, setSnapNote] = useState('');
 	const tick = usePrefTick();
 	useEffect((): void => {
 		setAuto(getEmuAuto());
 		setAutoSetup(getEmuAutoSetup());
 		setSnaps(getEmuSnapshots());
 		setFields(getEmuAutoFields());
+		setSnapRoot(getEmuRoot());
 		setP(getEmuProfile());
 	}, [tick]);
 	const [showWidget, setShowWidget] = useState(getEmuShowDefault());
@@ -141,6 +146,20 @@ function Profile() {
 					}}
 				/>
 			</SettingRow>
+			<SettingRow label="Emulator File Copies Folder" description="Where the steam_settings copies are kept. Empty: the plugin’s own folder. A folder on another drive survives a Steam reinstall; existing copies are copied over when you change it.">
+				<FolderField
+					value={snapRoot}
+					title="Folder for the emulator file copies"
+					placeholder="Default folder"
+					onCommit={(v) => {
+						void changeSnapshotFolder(v).then((t) => {
+							setSnapRoot(v);
+							setSnapNote(t);
+						});
+					}}
+				/>
+			</SettingRow>
+			{snapNote && <Muted style={{ margin: '0 4px 6px' }}>{snapNote}</Muted>}
 			<SettingRow label="Set Up Automatically" description="When a game’s Emulator widget is shown, do its waiting Set up steps by itself (save path, interfaces file, achievement list with pictures, stats, your profile, unlocks from an old save). Each step is backed up and Undo takes it back. The optional DLL update is never done on its own. Off by default.">
 				<Switch
 					label="Set up automatically"
