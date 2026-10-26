@@ -260,15 +260,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							)}
 						</div>
 						<div className="gpe-art-ico">
-							<Btn className="sm ico" title={`Browse SteamGridDB for the ${info.label.toLowerCase()}`} onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native, slot: info.slot })}>
-								<Ico n="folder" />
-							</Btn>
 							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit the look of this cover' : 'Make a VHS tape box cover from this picture') : 'Capsule only for now'} onClick={() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
 								<Ico n="wand" />
 							</Btn>
 						</div>
 						{native && !custom ? (
-							<span style={{ width: 74, flex: 'none' }} />
+							<span style={{ width: 78, flex: 'none' }} />
 						) : (
 							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? 'Steam has no picture for this to apply' : undefined} onClick={() => void one(info)}>
 								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}

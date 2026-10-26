@@ -559,6 +559,7 @@ const ICON_PATHS = {
 	sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
 	chevron: 'M9 6l6 6-6 6',
 	refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+	reinject: 'M12 4v10M8 10l4 4 4-4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICON_PATHS; size?: number }) {

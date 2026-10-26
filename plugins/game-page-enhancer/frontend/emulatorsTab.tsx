@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePrefTick } from './prefBus';
 import { applyChanges, cachedRelease, checkRelease, dateOf, downloadRelease, FAMILY_NAMES, isOlderBuild, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, replaceDll, rowDifferences, scanGame, scanLibrary, steamLanguage, type Family, type PlanItem, type Row } from './emulators';
-import { EMU_PROFILE_DEFAULT, getEmuAuto,
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoFields, setEmuAutoField, type EmuField,
 	getEmuAutoSetup,
 	getEmuSnapshots, getEmuProfile, getEmuShowDefault, setEmuAuto,
 	setEmuAutoSetup,
@@ -21,19 +21,42 @@ const KEEP_ON_OFF = [
 	{ data: 'off' as const, label: 'Off' },
 ];
 
+/** "Always replace" for one profile item: it is put right on every visit even while "Apply Automatically" is off (on, and locked, while that is on). */
+function Always({ field, fields, all, onChange }: { field: EmuField; fields: EmuField[]; all: boolean; onChange: (f: EmuField, on: boolean) => void }) {
+	return (
+		<label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, opacity: all ? 0.55 : 0.85, marginLeft: 6 }} title={all ? 'Everything is replaced automatically (Apply Automatically is on)' : 'Put this right on every visit to a game page, even though Apply Automatically is off'}>
+			<Switch label="Always replace" checked={all || fields.includes(field)} disabled={all} onChange={(v) => onChange(field, v)} />
+			<span>Always replace</span>
+		</label>
+	);
+}
+
 function Profile() {
 	const [p, setP] = useState<EmuProfile>(getEmuProfile());
 	const [auto, setAuto] = useState(getEmuAuto());
 	const [autoSetup, setAutoSetup] = useState(getEmuAutoSetup());
 	const [snaps, setSnaps] = useState(getEmuSnapshots());
+	const [fields, setFields] = useState(getEmuAutoFields());
 	const tick = usePrefTick();
 	useEffect((): void => {
 		setAuto(getEmuAuto());
 		setAutoSetup(getEmuAutoSetup());
 		setSnaps(getEmuSnapshots());
+		setFields(getEmuAutoFields());
 		setP(getEmuProfile());
 	}, [tick]);
 	const [showWidget, setShowWidget] = useState(getEmuShowDefault());
+	const always = (f: EmuField) => (
+		<Always
+			field={f}
+			fields={fields}
+			all={auto}
+			onChange={(k, on) => {
+				setEmuAutoField(k, on);
+				setFields(getEmuAutoFields());
+			}}
+		/>
+	);
 	const set = (patch: Partial<EmuProfile>) => {
 		const next = { ...p, ...patch };
 		setP(next);
@@ -49,6 +72,7 @@ function Profile() {
 				<Btn onClick={() => set({ username: myAccountName() || p.username })} title="Your Steam account name">
 					Use My Steam Name
 				</Btn>
+				{always('username')}
 			</SettingRow>
 			<SettingRow label="Steam ID" description="Keep each game’s ID (the stock 7656119796… one for most), use your own, or type one. Your own ID makes friends and avatars work, and it is your real ID inside the game.">
 				<Segmented<EmuProfile['steamidMode']>
@@ -66,6 +90,7 @@ function Profile() {
 						<TextInput value={p.steamidCustom} onChange={(e) => set({ steamidCustom: e.target.value })} placeholder="17-digit SteamID64" />
 					</div>
 				)}
+				{always('steamid')}
 			</SettingRow>
 			<SettingRow label="Language" description={`Keep each game’s, follow Steam’s own (${steamLanguage()}), or pick one.`}>
 				<div style={{ width: 220 }}>
@@ -76,22 +101,27 @@ function Profile() {
 						onChange={(v) => set({ language: v })}
 					/>
 				</div>
+				{always('language')}
 			</SettingRow>
 			<SettingRow label="In-game Overlay" description="The emulator’s Shift+Tab overlay.">
 				<Segmented label="Overlay" options={KEEP_ON_OFF} value={p.overlay} onChange={(v) => set({ overlay: v })} />
+				{always('overlay')}
 			</SettingRow>
 			<SettingRow label="Offline Mode" description="Turns the emulator’s online functions off.">
 				<Segmented label="Offline" options={KEEP_ON_OFF} value={p.offline} onChange={(v) => set({ offline: v })} />
+				{always('offline')}
 			</SettingRow>
 			<SettingRow label="Emulator Achievement Popups" description="The popup some emulators draw inside the game. Turn it Off when this plugin’s Steam-style toast should be the only one; otherwise a game with both shows two popups for one unlock. Native Steam games are never affected.">
 				<Segmented label="Achievement popups" options={KEEP_ON_OFF} value={p.popups} onChange={(v) => set({ popups: v })} />
+				{always('popups')}
 			</SettingRow>
 			<SettingRow label="Save Folder Name" description="gbe_fork games: the folder under %AppData% that holds saves and achievements. One name for every game keeps them in a single place (and in front of Achievement Watcher). Empty keeps each game’s.">
 				<div style={{ width: 220 }}>
 					<TextInput value={p.saves} onChange={(e) => set({ saves: e.target.value })} onClear={() => set({ saves: '' })} placeholder="e.g. GSE Saves" />
 				</div>
+				{always('saves')}
 			</SettingRow>
-			<SettingRow label="Apply Automatically" description="When a game’s page opens or a game gets linked, bring its emulator files in line with this profile (backups are made first). Off by default: use Apply on the game’s page or Fix All below.">
+			<SettingRow label="Apply Automatically" description="When a game’s page opens or a game gets linked, bring its emulator files in line with this whole profile (backups are made first). Off by default: use Apply on the game’s page or Fix All below, or switch on “Always replace” for only the items you never want to differ (your name, say).">
 				<Switch
 					label="Apply automatically"
 					checked={auto}

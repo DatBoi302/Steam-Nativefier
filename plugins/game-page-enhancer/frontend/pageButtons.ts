@@ -21,7 +21,7 @@ import { getDisplayName, getOverride } from './matchStore';
  */
 
 const STYLE_ID = 'gpe-tidy-styles';
-const STYLE_VERSION = '1';
+const STYLE_VERSION = '2';
 const ATTR = 'data-gpe-tidy';
 const ROW = 'html[' + ATTR + '] .AppButtonsContainer';
 
@@ -35,7 +35,7 @@ const TUCKED: Tucked[] = [
 const CSS = `
 ${ROW} > [data-gpe-collapse-all] { order: -4; }
 ${ROW} > [data-gpe-info], ${ROW} > .MenuButton:has(.SVGIcon_Information) { order: -3; }
-${ROW} > .FavoriteButton { order: -2; }
+${ROW} > .FavoriteButton { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
 ${ROW} > .MenuButtonContainer { order: 1; }
 ${TUCKED.map((t) => `${ROW} > ${t.selector}`).join(',\n')} { flex: 0 0 0 !important; width: 0 !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 ${TUCKED.map((t) => `${ROW} > ${t.selector} { order: ${t.order}; }`).join('\n')}
@@ -46,14 +46,20 @@ ${TUCKED.map((t) => `${ROW} > ${t.selector} { order: ${t.order}; }`).join('\n')}
  * favourite heart beats, the About "i" does a vertical flip. Selectors use the literal class names / our own markers, not
  * the hashed ones, so they survive Steam updates.
  */
-const HOVER_ID = 'gpe-button-hover';
+const HOVER_ID = 'gpe-button-hover-2';
 const HOVER_CSS = `
 .AppButtonsContainer .MenuButtonContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: transform .3s ease-in-out; }
 .AppButtonsContainer .MenuButtonContainer .MenuButton:hover > svg { transform: scale(1.15) rotate(50deg); }
 @keyframes gpeHeartbeat { 0% { transform: scale(1); } 25% { transform: scale(1.2); } 45% { transform: scale(1.3); } 65% { transform: scale(1.2); } 85% { transform: scale(1.1); } 100% { transform: scale(1); } }
 .AppButtonsContainer .FavoriteButton:hover > svg { animation: gpeHeartbeat 1s infinite; }
 .AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+.AppButtonsContainer [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
+.AppButtonsContainer [data-gpe-info] svg { display: block !important; } /* some themes swap the icons of the round buttons for a font and hide every svg in them */
 .AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information):hover svg { transform: rotateX(360deg); }
+/* themes that swap the icons for a font glyph on ::before (the svg is hidden): the same life on the glyph; a ::before without content does nothing on the others */
+.AppButtonsContainer .MenuButtonContainer .MenuButton::before, .AppButtonsContainer .FavoriteButton::before { transition: transform .3s ease-in-out; }
+.AppButtonsContainer .MenuButtonContainer .MenuButton:hover::before { transform: scale(1.15) rotate(50deg); }
+.AppButtonsContainer .FavoriteButton:hover::before { animation: gpeHeartbeat 1s infinite; }
 @media (prefers-reduced-motion: reduce) { .AppButtonsContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: none; transform: none !important; animation: none !important; } }
 `;
 
@@ -70,6 +76,32 @@ function tidyActive(): boolean {
 	if (!getTidyButtons()) return false;
 	const appid = getCurrentAppid();
 	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid), appid);
+}
+
+/**
+ * Steam spaces its round buttons with a margin on each one except the last, and the heart is the last native child: once the tidy layout moves it in front of the
+ * gear it keeps a zero margin and touches the gear (on most themes). The gap between the "i" and the heart is measured and the heart gets the same distance to the gear.
+ */
+function fixHeartGap(doc: Document) {
+	const root = doc.documentElement;
+	root.style.removeProperty('--gpe-heart-gap');
+	if (!tidyActive()) return;
+	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
+		const info = row.querySelector('[data-gpe-info], .MenuButton:has(.SVGIcon_Information)');
+		const heart = row.querySelector('.FavoriteButton');
+		const gear = row.querySelector('.MenuButtonContainer');
+		if (!info || !heart || !gear) continue;
+		const a = info.getBoundingClientRect();
+		const h = heart.getBoundingClientRect();
+		const g = gear.getBoundingClientRect();
+		if (!h.width || !g.width || !a.width) continue; // the hidden copy of the bar
+		const rtl = doc.defaultView?.getComputedStyle(row).direction === 'rtl';
+		const toHeart = rtl ? a.left - h.right : h.left - a.right;
+		const toGear = rtl ? h.left - g.right : g.left - h.right;
+		const want = Math.max(toHeart, 8);
+		if (toGear < want - 1) root.style.setProperty('--gpe-heart-gap', `${Math.round(want - toGear)}px`);
+		return;
+	}
 }
 
 /** Applies (or removes) the tidy layout on the library window; called at start-up, on every page and when the setting changes. */
@@ -96,7 +128,12 @@ export function applyTidyButtons() {
 
 export function startPageButtons() {
 	applyTidyButtons();
-	onAppPage(() => applyTidyButtons());
+	onAppPage(() => {
+		applyTidyButtons();
+		const doc = getLibraryDocument();
+		// the play bar is built a moment after the page opens
+		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && fixHeartGap(doc), ms);
+	});
 }
 
 const ITEM_ATTR = 'data-gpe-tucked';

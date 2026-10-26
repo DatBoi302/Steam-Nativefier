@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { getSectionClasses } from './dom';
 import { makeLinkHandlers, type LinkDescriptor } from './openLink';
 
@@ -20,12 +21,29 @@ import { makeLinkHandlers, type LinkDescriptor } from './openLink';
  */
 export function LinksRow({ links }: { links: LinkDescriptor[] }) {
 	const c = getSectionClasses();
+	// some themes drop the native spacing between the buttons (Material): when the chips of a line sit closer than 10 px a gap is added
+	const row = useRef<HTMLDivElement | null>(null);
+	const [gap, setGap] = useState(0);
+	useLayoutEffect(() => {
+		const el = row.current;
+		if (!el) return;
+		const cls = String(c.Link ?? '').split(' ')[0];
+		if (!cls) return;
+		const chips = Array.from(el.querySelectorAll(`.${CSS.escape(cls)}`)) as HTMLElement[];
+		let tight = false;
+		for (let i = 1; i < chips.length; i++) {
+			const a = chips[i - 1].getBoundingClientRect();
+			const b = chips[i].getBoundingClientRect();
+			if (Math.abs(a.top - b.top) < 4 && b.left - a.right < 10 && b.left - a.right > -50) tight = true;
+		}
+		if (tight && gap === 0) setGap(12);
+	}, [links, c, gap]);
 	// the HOST element carries `AppDetailsSection LinksSection Panel` + role=region (see libraryLinks.tsx), so this renders from the Container down
 	return (
 		<>
 			<div className={`${c.AppDetailsSectionContainer} ${c.RightColumnSection} Panel`}>
 				<div className={`${c.Body} ${c.LinksSectionBody}`}>
-					<div className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center' }}>
+					<div ref={row} className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center', columnGap: gap }}>
 						{links.map((l) => (
 							<div key={l.label} className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
 								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l, 'native')}>

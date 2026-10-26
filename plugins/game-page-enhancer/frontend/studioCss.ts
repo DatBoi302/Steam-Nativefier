@@ -37,6 +37,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-art-ico { display: flex; gap: 4px; margin-right: 8px; flex: none; }
 .gpe-art-ico .gpe-btn { height: 26px; width: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .gpe-art-ico .gpe-btn.dis { opacity: .38; pointer-events: none; }
+.gpe-art-row > .gpe-btn, .gpe-art-row > span:last-child { width: 78px; flex: none; justify-content: center; text-align: center; } /* every row's action button the same width, so the small icons line up */
 .gpe-art-chip.custom { }
 
 /* header rows */

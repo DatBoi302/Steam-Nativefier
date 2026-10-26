@@ -40,7 +40,7 @@ export function firstSentenceTagline(desc: string, name = ''): string {
 	const t = (desc || '').replace(/<[^>]+>/g, '').trim(); const m = /^(.{8,38}?[.!?])(\s|$)/s.exec(t); if (!m) return '';
 	const s = m[1].trim(), low = s.toLowerCase();
 	if (name && low.includes(name.toLowerCase().split(':')[0].slice(0, 12))) return '';
-	if (/(is an?|are the|is the|adds|expansion|features|you are|you play|set in|based on)/.test(low)) return '';
+	if (/\b(is an?|are the|is the|adds|expansion|features|you are|you play|set in|based on)\b/.test(low)) return '';
 	return s.replace(/\.$/, '').toUpperCase();
 }
 /** real lines only: override > curated table (Resources/taglines.json, keyed by appid) > first store sentence. '' = print the tags instead. `invent` enables the old tag-keyed fallback table. */

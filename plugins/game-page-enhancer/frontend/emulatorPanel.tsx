@@ -200,6 +200,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements && !setup;
 
 	const v = inst.values;
+	const canReplaceDll = inst.family === 'gbe' && !!inst.dll && !inst.dll.loader && !!cachedRelease()?.downloaded;
 	return (
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
@@ -246,7 +247,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					<Value label="Build">
 						<span title={isOlderBuild(inst) ? `The newest gbe_fork release (${cachedRelease()?.tag}) was published ${dateOf(cachedRelease()?.published ?? 0)}` : 'Date this emulator DLL was built'}>
 							{dateOf(inst.dll.built)}
-							{isOlderBuild(inst) ? ' · older than the newest release' : ''}
+							{isOlderBuild(inst) ? ' · older than the newest release' : canReplaceDll ? ' · up to date' : ''}
 						</span>
 					</Value>
 				)}
@@ -294,9 +295,9 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
 					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
-				{inst.family === 'gbe' && !!inst.dll && !inst.dll.loader && !!cachedRelease()?.downloaded && (
-					<Btn disabled={busy} onClick={() => void updateDll()} title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL (backup kept)`}>
-						{isOlderBuild(inst) ? 'Update DLL (older)' : 'Update DLL'}
+				{canReplaceDll && isOlderBuild(inst) && (
+					<Btn disabled={busy} onClick={() => void updateDll()} title={`This DLL is older than gbe_fork ${cachedRelease()?.tag}: copy the newest over it (backup kept)`}>
+						Update DLL
 					</Btn>
 				)}
 				{setup && !!inst.settings && <SnapshotUpdateButton appid={appid} settings={inst.settings} refreshKey={inst} onMsg={setMsg} onDone={after} />}
@@ -307,6 +308,11 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					<Btn className={`gpe-emu-ib ${avatarOpen ? 'open' : ''}`} disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title={pic?.exists ? (pic.source === 'steam' ? 'Avatar: your Steam picture' : 'Avatar: your own picture') : 'No avatar yet: click to set one'} onClick={() => setAvatarOpen((o) => !o)}>
 						{pic?.exists && pic.b64 ? <img className="gpe-emu-thumb" src={`data:${pic.mime};base64,${pic.b64}`} alt="" /> : <Icon name="user" />}
 						{pic?.exists && pic.source === 'steam' && <span className="gpe-emu-ok" aria-hidden="true" />}
+					</Btn>
+				)}
+				{canReplaceDll && (
+					<Btn className="gpe-emu-ib" disabled={busy} aria-label="Re-inject the DLL" title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL again, even when it is current (backup kept)`} onClick={() => void updateDll()}>
+						<Icon name="reinject" />
 					</Btn>
 				)}
 				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">

@@ -421,6 +421,38 @@ export function setEmuAuto(on: boolean) {
 	write(KEY_EMU_AUTO, String(on));
 }
 
+/** Profile items that are put right on every visit even while "Apply Automatically" is off (a name you always want, a setting you never touch). */
+export const EMU_FIELDS = ['username', 'steamid', 'language', 'overlay', 'offline', 'popups', 'saves'] as const;
+export type EmuField = (typeof EMU_FIELDS)[number];
+export function getEmuAutoFields(): EmuField[] {
+	try {
+		const v = JSON.parse(read('gpe-emu-auto-fields') ?? '[]');
+		return Array.isArray(v) ? EMU_FIELDS.filter((f) => v.includes(f)) : [];
+	} catch {
+		return [];
+	}
+}
+export function setEmuAutoField(f: EmuField, on: boolean) {
+	const cur = new Set(getEmuAutoFields());
+	if (on) cur.add(f);
+	else cur.delete(f);
+	write('gpe-emu-auto-fields', JSON.stringify([...cur]));
+}
+/** The profile with every item NOT in `fields` set to "keep" (so a plan / difference check only looks at those). */
+export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
+	const k = new Set<string>(fields);
+	return {
+		username: k.has('username') ? p.username : '',
+		steamidMode: k.has('steamid') ? p.steamidMode : 'keep',
+		steamidCustom: p.steamidCustom,
+		language: k.has('language') ? p.language : 'keep',
+		overlay: k.has('overlay') ? p.overlay : 'keep',
+		offline: k.has('offline') ? p.offline : 'keep',
+		popups: k.has('popups') ? p.popups : 'keep',
+		saves: k.has('saves') ? p.saves : '',
+	};
+}
+
 /** "Plugins" and "Themes" entries in Steam's Store menu (default on). */
 export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
 export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));

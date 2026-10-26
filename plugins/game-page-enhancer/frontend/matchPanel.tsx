@@ -147,11 +147,16 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 				</div>
 			) : isExcluded(appid) ? (
 				<div className="gpe-row" style={{ margin: '0 0 2px', justifyContent: 'space-between' }}>
-					<Muted>Excluded from automatic matching. Picking a game below still works.</Muted>
-					<Btn onClick={() => backend.set_excluded(JSON.stringify([appid]), false).then(changed)}>Include Again</Btn>
+					<Muted>Marked as not on Steam: no guessing, no “find this game” box. Artwork from SteamGridDB still works by the game’s name, and picking a Steam game below still works.</Muted>
+					<Btn onClick={() => backend.set_excluded(JSON.stringify([appid]), false).then(changed)}>Look on Steam again</Btn>
 				</div>
 			) : (
-				<Muted style={{ marginBottom: 2 }}>Not matched to a Steam game yet — start typing its name below.</Muted>
+				<div className="gpe-row" style={{ margin: '0 0 2px', justifyContent: 'space-between' }}>
+					<Muted>Not matched to a Steam game yet — start typing its name below.</Muted>
+					<Btn title="For a game that is not on Steam at all (itch.io, a standalone download): stops the search and removes this box. SteamGridDB artwork keeps working" onClick={() => backend.set_excluded(JSON.stringify([appid]), true).then(changed)}>
+						Not on Steam
+					</Btn>
+				</div>
 			)}
 
 			<div className="gpe-divider" />

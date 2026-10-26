@@ -304,11 +304,11 @@ function mountAllButton(doc: Document, appid: number) {
 			if (getCurrentAppid() !== appid) return;
 			nodes.forEach((container) => {
 				if (container.querySelector(`[${COLLAPSE_ALL_MARKER}]`)) return;
-				const reference = container.querySelector('.MenuButton');
+				const reference = container.querySelector('.MenuButton:not(.FavoriteButton):not(.Favorited)') ?? container.querySelector('.MenuButton');
 				const button = doc.createElement('div');
 				button.setAttribute(COLLAPSE_ALL_MARKER, 'true');
 				// borrow the classes of a neighbouring native button so it sizes (and gets the hover background) like one
-				button.className = (reference?.className ?? 'MenuButton').replace(/MenuActive/, '').trim();
+				button.className = (reference?.className ?? 'MenuButton').replace(/\b(MenuActive|FavoriteButton|Favorited)\b/g, '').trim();
 				button.tabIndex = 0;
 				button.setAttribute('role', 'button');
 				button.innerHTML = ALL_ICON;
