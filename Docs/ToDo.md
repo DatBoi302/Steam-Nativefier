@@ -127,6 +127,7 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
     - Aika - Working
     - Space Theme - Mostly Working (Missing Game `About` info dot - Play Bar is a bit “wonky” | Game Page About section seems missing on Non-Steam Games | Game Page Buttons, such as favorite, do not seem to be animated other than our fold/unfold widgets button)
     - Zehn - Some items show signs of working, or being there, but overall heavily broken.
+        - (2026-10-31) Steam game pages look right now; fixed the white-square play bar icons. Still open: the first widgets on non-Steam pages hide under its About panel (see `Docs/Theme-Checklist.md`).
     - Fluenty - Slightly broken, but seems like it could be fixed with a few fine tuned adjustments.
     - Metro By Rose - Working (However, no animations)
     - Material - Working well (mock game page buttons, like “Store Page”, are tight)

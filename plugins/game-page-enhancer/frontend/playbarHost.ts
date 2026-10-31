@@ -153,8 +153,24 @@ function ensureStyle(doc: Document) {
 	if (doc.getElementById(STYLE_ID)) return;
 	const st = doc.createElement('style');
 	st.id = STYLE_ID;
-	st.textContent = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; }`;
+	// themes that draw the stat icons as a white plate with a mask picked by the SVG's class (Zehn): our SVGs have no such class, so they would be white squares
+	st.textContent = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; } [data-gpe-pbmask] [${MARK}] .GameStatIcon > svg { background: none !important; -webkit-mask: none !important; mask: none !important; color: var(--gpe-pb-ink, #fff) !important; width: 16px !important; height: 16px !important; min-width: 16px; flex: none; } [data-gpe-pbmask] [${MARK}] .GameStatIcon > svg > * { display: inline !important; }`;
 	doc.head.appendChild(st);
+}
+
+const maskChecked = new WeakSet<Document>();
+/** Does the theme paint Steam's own stat icons as a coloured plate with a mask? Then ours (an outline in currentColor) gets that colour instead. */
+function checkMaskedIcons(doc: Document) {
+	if (maskChecked.has(doc)) return;
+	const native = doc.querySelector(`.GameStat:not([${MARK}]) .GameStatIcon > svg`);
+	if (!native) return; // nothing of Steam's to look at yet: try again on the next pass
+	maskChecked.add(doc);
+	const cs = (doc.defaultView as any).getComputedStyle(native);
+	const mask = cs.maskImage || cs.webkitMaskImage || 'none';
+	if (mask !== 'none') {
+		doc.documentElement.setAttribute('data-gpe-pbmask', '1');
+		doc.documentElement.style.setProperty('--gpe-pb-ink', cs.backgroundColor);
+	}
 }
 
 // ---- keeping the row right ----------------------------------------------------------------------------------------------------
@@ -168,6 +184,7 @@ function ensure(doc: Document) {
 	const sections = Array.from(doc.querySelectorAll(SECTION));
 	if (!sections.length) return;
 	ensureStyle(doc);
+	checkMaskedIcons(doc);
 	for (const section of sections) {
 		// ours that are stale (another game's page kept in the DOM, a stat that no longer has data), hidden or not for this scope
 		for (const n of Array.from(section.querySelectorAll(`[${MARK}]`))) {
