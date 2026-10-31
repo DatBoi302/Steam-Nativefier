@@ -191,7 +191,7 @@ export function SteamToolsTab() {
 			<FreeGamesRows />
 
 			<SectionTitle hint="Steam’s own browser: the store and the community.">Browser</SectionTitle>
-			<SettingRow label="Browser History" description="Left-click the address at the top of a store page to copy its link, right-click to see the last 20 pages.">
+			<SettingRow label="Browser History" description="Left-click the address at the top of a store page to copy its link, right-click to see the last 20 pages. Ctrl+Shift+H shows them too (for themes that hide the address).">
 				<Btn onClick={() => clearBrowserHistory()}>Clear</Btn>
 				<Switch
 					label="Browser history"

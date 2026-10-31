@@ -114,6 +114,11 @@ function onClick(ev: MouseEvent) {
 		copyLink(target);
 		return;
 	}
+	showHistoryMenu(target, ev.clientX, ev.clientY);
+}
+
+/** The history list in Steam's own popup menu (or the in-window one), anchored at `target`. */
+function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 	const items = list();
 	// Steam's own popup menu (a window of its own): the store page is a native view that covers anything drawn in the library window
 	const api = (globalThis as any).MILLENNIUM_API;
@@ -134,7 +139,7 @@ function onClick(ev: MouseEvent) {
 	const entries: MenuEntry[] = items.slice(0, MAX).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
 	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
 	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });
-	showCursorMenu({ clientX: ev.clientX, clientY: ev.clientY, currentTarget: target }, entries);
+	showCursorMenu({ clientX, clientY, currentTarget: target }, entries);
 }
 
 export function startBrowserHistory() {
@@ -158,11 +163,22 @@ export function startBrowserHistory() {
 			const handler = (e: MouseEvent) => {
 				if (g[GEN] === gen) onClick(e);
 			};
+			// Ctrl+Shift+H on a store / community page: for themes that hide the address text there is nothing to right-click
+			const keys = (e: KeyboardEvent) => {
+				if (g[GEN] !== gen || !getBrowserHistory() || !(e.ctrlKey && e.shiftKey && e.code === 'KeyH')) return;
+				if (!String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '').startsWith('/browser')) return;
+				e.preventDefault();
+				const anchor = doc.querySelector('.BrowserWrapper') ?? doc.body;
+				const r = anchor.getBoundingClientRect();
+				showHistoryMenu(anchor, r.left + 40, r.top + 40);
+			};
 			doc.addEventListener('click', handler, true);
 			doc.addEventListener('contextmenu', handler, true);
+			doc.addEventListener('keydown', keys, true);
 			(doc as any)[key] = () => {
 				doc.removeEventListener('click', handler, true);
 				doc.removeEventListener('contextmenu', handler, true);
+				doc.removeEventListener('keydown', keys, true);
 			};
 		} catch (e) {
 			console.warn('[GamePageEnhancer] browser history click: ' + String(e));
