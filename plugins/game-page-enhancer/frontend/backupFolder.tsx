@@ -17,13 +17,39 @@ export function openFolder(path: string) {
 }
 
 /** Steam's folder picker; resolves to the chosen path, or '' when it was cancelled. */
+export let pickFailed = ''; // why the last pick gave nothing: '' = the user cancelled, else the reason
+/** The result of Steam's picker as it comes: a path, or (as seen in other Steam versions) an object / list holding one. */
+const asPath = (r: unknown): string => {
+	if (typeof r === 'string') return r.replace(/^"|"$/g, '');
+	if (Array.isArray(r)) return asPath(r[0]);
+	if (r && typeof r === 'object') return asPath((r as any).path ?? (r as any).strPath ?? (r as any).file ?? (r as any).strFile ?? (r as any).rgPaths ?? '');
+	return '';
+};
 export async function pickFolder(title: string, initial: string): Promise<string> {
-	try {
-		const r = await sc()?.System?.OpenFileDialog?.({ strTitle: title, strInitialFile: initial || undefined, bChooseDirectory: true });
-		return typeof r === 'string' ? r.replace(/^"|"$/g, '') : '';
-	} catch {
+	pickFailed = '';
+	const dialog = sc()?.System?.OpenFileDialog;
+	if (typeof dialog !== 'function') {
+		pickFailed = 'Steam’s folder window is not available here';
 		return '';
 	}
+	// a remembered folder that no longer exists makes some dialogs refuse to open: try with it, then without
+	for (const start of initial ? [initial, ''] : ['']) {
+		try {
+			const r = await dialog.call(sc().System, { strTitle: title, strInitialFile: start || undefined, bChooseDirectory: true });
+			const p = asPath(r);
+			if (p) return p;
+			pickFailed = r ? 'Steam’s folder window returned something unexpected' : '';
+			return '';
+		} catch (e) {
+			const code = (e as any)?.result;
+			if (code !== undefined && start === '') return ''; // cancelled
+			if (start === '') {
+				pickFailed = String((e as any)?.message ?? e);
+				return '';
+			}
+		}
+	}
+	return '';
 }
 
 const clean = (v: string) => {

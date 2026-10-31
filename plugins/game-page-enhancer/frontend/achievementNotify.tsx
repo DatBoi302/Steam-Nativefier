@@ -7,6 +7,7 @@ import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, showOverT
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile, playSteamDefault } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
+import { openGamePage } from './windowFront';
 
 /**
  * Steam-style toast ("Achievement Unlocked") when a matched non-Steam game unlocks an achievement.
@@ -39,14 +40,14 @@ const TEST_ICON =
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#c47f17"/></linearGradient></defs><rect width="64" height="64" fill="#2b2f38"/><rect x="3" y="3" width="58" height="58" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M20 14h24v12a12 12 0 0 1-24 0z" fill="url(#g)"/><path d="M20 18h-6v4a8 8 0 0 0 8 8M44 18h6v4a8 8 0 0 1-8 8" fill="none" stroke="url(#g)" stroke-width="3"/><rect x="29" y="38" width="6" height="8" fill="url(#g)"/><rect x="22" y="46" width="20" height="5" rx="1" fill="url(#g)"/></svg>',
 	);
 
-async function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan(), hold = true) {
+async function show(title: string, body: string, subtext: string | undefined, iconUrl: string | undefined, plan = getSoundPlan(), hold = true, appid?: number) {
 	const toaster = getToaster();
 	if (!toaster) {
 		console.warn('[GamePageEnhancer] no toaster available for the achievement notification');
 		return;
 	}
 	// a game fills the main monitor: the sound now, the toast when the screen is free again (setting "When a Game Is Fullscreen")
-	if (hold && (await holdWhileFullscreen({ name: body, icon: iconUrl }))) {
+	if (hold && (await holdWhileFullscreen({ name: body, icon: iconUrl, appid }))) {
 		if (plan.path) void playFile(plan.path);
 		else if (plan.steam) void playSteamDefault();
 		return;
@@ -59,6 +60,7 @@ async function show(title: string, body: string, subtext: string | undefined, ic
 		subtext,
 		logo: iconUrl ? createElement('img', { src: iconUrl, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
 		duration: 7000,
+		onClick: appid ? () => openGamePage(appid) : undefined, // a click takes you to the game
 		sound: plan.steam ? undefined : 0, // Steam plays `sound` whenever it is non-zero (its playSound flag is never forwarded)
 		showNewIndicator: false,
 		[OWN_TOAST_KEY]: true,
@@ -66,10 +68,10 @@ async function show(title: string, body: string, subtext: string | undefined, ic
 	if (plan.path) void playFile(plan.path);
 }
 
-function toastFor(a: Achievement) {
+function toastFor(a: Achievement, appid?: number) {
 	const rare = isRare(a);
 	const sub = rare && a.percent !== undefined ? `Rare · ${fmtPercent(a.percent)} of players` : a.desc || (a.percent !== undefined ? `${fmtPercent(a.percent)} of players have this` : undefined);
-	void show('Achievement Unlocked', a.name, sub, a.icon, getTierPlan(rarityTier(a)));
+	void show('Achievement Unlocked', a.name, sub, a.icon, getTierPlan(rarityTier(a)), true, appid);
 }
 
 /** A sample toast for the settings page's "Test" button. */
@@ -85,8 +87,8 @@ async function announce(shortcut: number, resolved: number, fresh: Array<{ id: s
 		.slice()
 		.sort((x, y) => (x.time ?? 0) - (y.time ?? 0))
 		.map((f) => byId.get(f.id.toLowerCase()) ?? ({ id: f.id, name: f.id, earned: true } as Achievement));
-	items.slice(0, MAX_TOASTS).forEach(toastFor);
-	if (items.length > MAX_TOASTS) void show('Achievements Unlocked', `${items.length - MAX_TOASTS} more`, undefined, undefined);
+	items.slice(0, MAX_TOASTS).forEach((a) => toastFor(a, shortcut));
+	if (items.length > MAX_TOASTS) void show('Achievements Unlocked', `${items.length - MAX_TOASTS} more`, undefined, undefined, getSoundPlan(), true, shortcut);
 	refreshAchievementsSection();
 }
 

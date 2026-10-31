@@ -3,6 +3,7 @@ import { asJson } from './bridge';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, setFreeSeen } from './prefs';
 import { playChoice } from './notifySound';
+import { bringSteamToFront } from './windowFront';
 
 /**
  * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
@@ -33,6 +34,7 @@ export function showSampleFreeToast() {
 }
 
 export function openStorePage(appid: number) {
+	bringSteamToFront(); // a click on the toast may come while Steam is minimised or behind a game
 	try {
 		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(storeUrl(appid), 'store');
 	} catch (e) {

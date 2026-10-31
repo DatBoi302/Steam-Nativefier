@@ -130,6 +130,11 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-phead > span.gst-cap { position: relative; overflow: visible; outline: none; cursor: default; }
 .gpe-st .gst-cap::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; border-bottom: 1px dotted var(--st-line2); }
 .gpe-st .gst-det { position: absolute; right: -4px; top: calc(100% + 12px); z-index: 30; width: max-content; max-width: 268px; padding: 9px; background: #151b23; border: 1px solid var(--st-line2); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.65); opacity: 0; transform: translateY(-4px); pointer-events: none; white-space: normal; transition: opacity calc(150ms*var(--k)), transform calc(220ms*var(--k)) var(--st-ease); }
+.gpe-st .gst-det::before { content: ''; position: absolute; right: 22px; top: -5px; width: 8px; height: 8px; background: #151b23; border-left: 1px solid var(--st-line2); border-top: 1px solid var(--st-line2); transform: rotate(45deg); }
+.gpe-st .gst-kv { margin: 0; display: grid; gap: 4px; min-width: 190px; }
+.gpe-st .gst-kv > div { display: flex; justify-content: space-between; gap: 18px; font-size: 11.5px; line-height: 1.35; }
+.gpe-st .gst-kv dt { color: var(--st-mut); text-transform: capitalize; margin: 0; }
+.gpe-st .gst-kv dd { margin: 0; text-align: right; color: #fff; font-weight: 600; }
 .gpe-st .gst-cap:hover .gst-det, .gpe-st .gst-cap:focus .gst-det { opacity: 1; transform: none; }
 .gpe-st .gst-nin { animation: gst-namein calc(300ms*var(--k)) var(--st-ease); }
 @keyframes gst-namein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
@@ -154,6 +159,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-big.multi { background: transparent; border-color: transparent; box-shadow: none; overflow: visible; }
 .gpe-st .gst-big.multi > img, .gpe-st .gst-big.multi > video { opacity: 0; }
 /* a slot never moves (the mouse is tested against it); the card inside it lifts, straightens, and the neighbours step aside */
+.gpe-st .gst-stackpos { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); z-index: 60; padding: 2px 9px; border-radius: 10px; background: rgba(10,13,18,.82); border: 1px solid var(--st-line2); font-size: 10.5px; color: var(--st-mut); letter-spacing: .3px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+.gpe-st .gst-stack:hover .gst-stackpos { opacity: 1; }
 .gpe-st .gst-slot { position: absolute; left: calc(50% - 29%); top: 14%; width: 58%; pointer-events: auto; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); transform-origin: 50% 120%; transition: transform calc(440ms*var(--k)) var(--st-ease), opacity calc(260ms*var(--k)); }
 .gpe-st .gst-slot::before { content: ''; display: block; padding-top: var(--ar, 150%); }
 .gpe-st .gst-slot.enter, .gpe-st .gst-slot.gone { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 34px)) rotate(var(--r)) scale(.9); }

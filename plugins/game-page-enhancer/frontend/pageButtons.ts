@@ -21,7 +21,7 @@ import { getDisplayName, getOverride } from './matchStore';
  */
 
 const STYLE_ID = 'gpe-tidy-styles';
-const STYLE_VERSION = '2';
+const STYLE_VERSION = '3';
 const ATTR = 'data-gpe-tidy';
 const ROW = 'html[' + ATTR + '] .AppButtonsContainer';
 
@@ -33,7 +33,7 @@ const TUCKED: Tucked[] = [
 ];
 
 const CSS = `
-${ROW} > [data-gpe-collapse-all] { order: -4; }
+${ROW} > [data-gpe-collapse-all] { order: -4; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
 ${ROW} > [data-gpe-info], ${ROW} > .MenuButton:has(.SVGIcon_Information) { order: -3; }
 ${ROW} > .FavoriteButton { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
 ${ROW} > .MenuButtonContainer { order: 1; }
@@ -46,7 +46,7 @@ ${TUCKED.map((t) => `${ROW} > ${t.selector} { order: ${t.order}; }`).join('\n')}
  * favourite heart beats, the About "i" does a vertical flip. Selectors use the literal class names / our own markers, not
  * the hashed ones, so they survive Steam updates.
  */
-const HOVER_ID = 'gpe-button-hover-2';
+const HOVER_ID = 'gpe-button-hover-6';
 const HOVER_CSS = `
 .AppButtonsContainer .MenuButtonContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: transform .3s ease-in-out; }
 .AppButtonsContainer .MenuButtonContainer .MenuButton:hover > svg { transform: scale(1.15) rotate(50deg); }
@@ -54,7 +54,11 @@ const HOVER_CSS = `
 .AppButtonsContainer .FavoriteButton:hover > svg { animation: gpeHeartbeat 1s infinite; }
 .AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
 .AppButtonsContainer [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
-.AppButtonsContainer [data-gpe-info] svg { display: block !important; } /* some themes swap the icons of the round buttons for a font and hide every svg in them */
+.AppButtonsContainer[data-gpe-glyph] > [data-gpe-collapse-all]::before { content: none !important; }
+.AppButtonsContainer[data-gpe-glyph] > [data-gpe-info]::before { content: "\\e8f2" !important; }
+.AppButtonsContainer[data-gpe-glyph] > .FavoriteButton::before { content: "\\ee69" !important; }
+.AppButtonsContainer[data-gpe-glyph] > .FavoriteButton.Favorited::before { content: "\\ee68" !important; color: #67b3ff; }
+.AppButtonsContainer [data-gpe-info] svg > circle:not(.I) { fill: none !important; } /* a theme that fills every svg shape turns the outline ring into a grey disc */ /* some themes swap the icons of the round buttons for a font and hide every svg in them */
 .AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information):hover svg { transform: rotateX(360deg); }
 /* themes that swap the icons for a font glyph on ::before (the svg is hidden): the same life on the glyph; a ::before without content does nothing on the others */
 .AppButtonsContainer .MenuButtonContainer .MenuButton::before, .AppButtonsContainer .FavoriteButton::before { transition: transform .3s ease-in-out; }
@@ -82,9 +86,23 @@ function tidyActive(): boolean {
  * Steam spaces its round buttons with a margin on each one except the last, and the heart is the last native child: once the tidy layout moves it in front of the
  * gear it keeps a zero margin and touches the gear (on most themes). The gap between the "i" and the heart is measured and the heart gets the same distance to the gear.
  */
+function fixInk(doc: Document) {
+	const root = doc.documentElement;
+	root.style.removeProperty('--gpe-btn-ink');
+	const btn = Array.from(doc.querySelectorAll('.AppButtonsContainer .FavoriteButton, .AppButtonsContainer .MenuButton')).find((b) => b.getBoundingClientRect().width > 0 && !b.hasAttribute('data-gpe-collapse-all'));
+	if (!btn) return;
+	const cs = doc.defaultView?.getComputedStyle(btn);
+	const bg = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(cs?.backgroundColor ?? '');
+	if (!cs || !bg || (bg[4] !== undefined && Number(bg[4]) < 0.5)) return;
+	const lum = (0.2126 * Number(bg[1]) + 0.7152 * Number(bg[2]) + 0.0722 * Number(bg[3])) / 255;
+	// a theme with light round buttons (Material): our drawn icon takes the button's own ink instead of white
+	if (lum > 0.55) root.style.setProperty('--gpe-btn-ink', cs.color);
+}
+
 function fixHeartGap(doc: Document) {
 	const root = doc.documentElement;
 	root.style.removeProperty('--gpe-heart-gap');
+	root.style.removeProperty('--gpe-fold-gap');
 	if (!tidyActive()) return;
 	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
 		const info = row.querySelector('[data-gpe-info], .MenuButton:has(.SVGIcon_Information)');
@@ -98,9 +116,40 @@ function fixHeartGap(doc: Document) {
 		const rtl = doc.defaultView?.getComputedStyle(row).direction === 'rtl';
 		const toHeart = rtl ? a.left - h.right : h.left - a.right;
 		const toGear = rtl ? h.left - g.right : g.left - h.right;
+		// only a plain row of neighbouring buttons: a theme that lays the row out its own way (far apart, overlapping) is left alone
+		if (toHeart < -1 || toHeart > 24 || toGear < -1 || toGear > 24) return;
+		const fold = row.querySelector('[data-gpe-collapse-all]');
+		if (fold && toHeart >= 4) {
+			const f = fold.getBoundingClientRect();
+			const toInfo = rtl ? f.left - a.right : a.left - f.right;
+			if (toInfo > -1 && toInfo < toHeart - 1) root.style.setProperty('--gpe-fold-gap', `${Math.round(toHeart - toInfo)}px`);
+		}
 		const want = Math.max(toHeart, 8);
 		if (toGear < want - 1) root.style.setProperty('--gpe-heart-gap', `${Math.round(want - toGear)}px`);
 		return;
+	}
+}
+
+/**
+ * Fluenty swaps the round buttons' icons for a font and hands each button its glyph by its POSITION (`:nth-child`, counted over every child of the row,
+ * other plugins' buttons included): our "fold all" and "About" buttons, sitting between the native ones, shift that count (the heart ended up blank, the
+ * star glyph landed on our button, the controller glyph on the heart). On such a row ours go to the END, and the three icons that matter get their glyph
+ * by name instead of by position (code points from the theme's own rules).
+ */
+function fixGlyphThemes(doc: Document) {
+	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
+		const heart = row.querySelector('.FavoriteButton');
+		const svg = heart?.querySelector('svg');
+		if (!heart || !svg) continue;
+		const glyphs = /FluentSystemIcons/i.test(doc.defaultView?.getComputedStyle(heart).fontFamily ?? '') && doc.defaultView?.getComputedStyle(svg).display === 'none';
+		if (!glyphs) {
+			row.removeAttribute('data-gpe-glyph');
+			continue;
+		}
+		row.setAttribute('data-gpe-glyph', '1');
+		for (const ours of Array.from(row.querySelectorAll(':scope > [data-gpe-info], :scope > [data-gpe-collapse-all]'))) {
+			if (ours.nextElementSibling) row.appendChild(ours);
+		}
 	}
 }
 
@@ -132,7 +181,7 @@ export function startPageButtons() {
 		applyTidyButtons();
 		const doc = getLibraryDocument();
 		// the play bar is built a moment after the page opens
-		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && fixHeartGap(doc), ms);
+		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && (fixGlyphThemes(doc), fixHeartGap(doc), fixInk(doc)), ms);
 	});
 }
 

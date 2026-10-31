@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { hidePeek, showPeek } from './artPeek';
 import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
-import { pickFolder } from './backupFolder';
+import { pickFailed, pickFolder } from './backupFolder';
 import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
 import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
@@ -623,8 +623,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const saveCovers = async () => {
 		const list = cms && csel.length ? covers(csel) : selCover && selCover.state === 'ready' ? [selCover] : [];
 		if (!list.length) return;
-		const dir = await pickFolder('Save the cover' + (list.length > 1 ? 's' : '') + ' in…', localStorage.getItem('gpe-stylizer-save-dir') ?? '');
-		if (!dir) return;
+		let dir = await pickFolder('Save the cover' + (list.length > 1 ? 's' : '') + ' in…', localStorage.getItem('gpe-stylizer-save-dir') ?? '');
+		// the folder window itself failed (not "cancelled"): save into the add-on's own exports folder and say where, instead of doing nothing
+		const fallback = !dir && !!pickFailed;
+		if (!dir && !fallback) return;
 		try {
 			localStorage.setItem('gpe-stylizer-save-dir', dir);
 		} catch {
@@ -632,8 +634,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		}
 		const entries = list.filter((r) => r.file).map((r) => ({ file: r.file!, as: `${name} ${r.style?.family ?? 'cover'} ${r.seed}` }));
 		const r = await saveFiles(entries, dir, `${name} covers`);
-		showToast(r.ok ? (list.length > 1 ? `Saved ${list.length} covers in a zip` : 'Saved the cover') : r.error ?? 'Could not save');
-		if (r.ok) openFolder(dir);
+		showToast(r.ok ? (list.length > 1 ? `Saved ${list.length} covers in a zip` : 'Saved the cover') + (fallback ? ` in ${r.path ?? 'the exports folder'}` : '') : r.error ?? 'Could not save');
+		if (r.ok) openFolder(fallback && r.path ? r.path.replace(/[\\/][^\\/]*$/, '') : dir);
 	};
 
 	// remembered look (opened from "Edit look")

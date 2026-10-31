@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { probeWindow } from './gameWindow';
+import { openGamePage } from './windowFront';
 import { getFullscreenToastsAll, getToastFsMode, getToastOverTracked } from './prefs';
 
 /**
@@ -119,6 +120,8 @@ export type HeldToast = {
 	/** shown in the summary */
 	name: string;
 	icon?: string;
+	/** the game the unlock belongs to: a click on the summary opens its page */
+	appid?: number;
 	/** a toast that is simply shown later (the free games) instead of being part of the summary */
 	later?: () => void;
 };
@@ -146,6 +149,7 @@ function release() {
 		subtext: 'While you were playing',
 		logo: icon ? createElement('img', { src: icon, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) : undefined,
 		duration: 9000,
+		onClick: sums[0].appid ? () => openGamePage(sums[0].appid!) : undefined,
 		sound: 0, // the sound played when the unlock happened; Steam's chime must not play again now
 		showNewIndicator: false,
 		[OWN_TOAST_KEY]: true,

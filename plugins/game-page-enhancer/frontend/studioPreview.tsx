@@ -57,21 +57,23 @@ function Frame({ label, url, slotRatio, checker, empty, onHover }: { label: stri
 const CHIP_FIELDS: Array<[string, string]> = [['profile', 'wear'], ['spine', 'spine'], ['band', 'band'], ['grade', 'grade'], ['ground', 'background'], ['layout', 'layout'], ['spine_style', 'spine colour'], ['logo_mode', 'logo'], ['lockup', 'lockup'], ['stripes', 'stripes']];
 export function StyleChips({ style }: { style?: any }) {
 	if (!style) return <span className="gst-mut gst-tiny">reading the settings…</span>;
-	const chips: string[] = [`type: ${famName(style.family ?? '')}`];
+	const rows: Array<[string, string]> = [['type', famName(style.family ?? '')]];
 	for (const [k, label] of CHIP_FIELDS) {
 		const v = style[k];
 		if (v == null || v === '' || v === 'auto') continue;
-		chips.push(`${label}: ${valueName(k, v)}${k === 'profile' && style.wear != null ? ' · ' + Number(style.wear).toFixed(1) : ''}`);
+		rows.push([label, `${valueName(k, v)}${k === 'profile' && style.wear != null ? ' · ' + Number(style.wear).toFixed(1) : ''}`]);
 	}
-	if (Array.isArray(style.labels) && style.labels.length) chips.push(`stickers: ${style.labels.length}`);
+	if (Array.isArray(style.labels) && style.labels.length) rows.push(['stickers', String(style.labels.length)]);
+	// a small label / value list: the same look as the rest of the window's popovers instead of pills that wrap
 	return (
-		<div className="gst-echo">
-			{chips.slice(0, 8).map((c) => (
-				<span key={c} className="gst-chip static">
-					{c}
-				</span>
+		<dl className="gst-kv">
+			{rows.slice(0, 9).map(([k, v]) => (
+				<div key={k}>
+					<dt>{k}</dt>
+					<dd>{v}</dd>
+				</div>
 			))}
-		</div>
+		</dl>
 	);
 }
 

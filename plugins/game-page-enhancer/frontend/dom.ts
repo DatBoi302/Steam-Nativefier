@@ -422,6 +422,8 @@ const BASE_CSS = `
 		.gpe-sect > div + div { padding-left: 12px; }
 		.gpe-setrow { transition: background-color .15s; border-radius: 4px; }
 		.gpe-setrow:hover { background: rgba(255,255,255,0.03); }
+		/* Millennium's settings drawer is 350 px by default and themes give it 420 (Aika) or a 700 px modal (Space Theme): our cards and rows are made for the roomy 1000 px a theme like Minimal Dark gives it. Only while our page is in it (closed, the drawer is display:none) */
+		html .MillenniumDesktopSidebar:has(.gpe-settings-root) { width: max(var(--sidebar-width, 350px), min(1000px, calc(100vw - 120px))) !important; }
 		@keyframes gpe-count { 0% { transform: scale(1.35); color: var(--gpe-accent); } 100% { transform: none; } }
 		.gpe-bulk-count { display: inline-block; font-weight: 600; min-width: 84px; animation: gpe-count .22s ease-out; }
 		.gpe-bulk-note { font-size: 12px; opacity: .75; animation: gpe-fade .25s ease-out; }

@@ -23,7 +23,7 @@ const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '9';
+const STYLE_VERSION = '10';
 const SECTION = '.AppDetailsSection';
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
@@ -63,7 +63,7 @@ const CSS = `${CHEVRON_CSS}
 @property --gpe-g { syntax: '<length>'; inherits: false; initial-value: 0px; }
 [${FOLDED}] { margin-bottom: var(--gpe-gap, 10px) !important; }
 [${COLL}][${MOVING}] { margin-bottom: var(--gpe-g) !important; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: rgba(255,255,255,.55); transition: color .15s ease, transform .2s ease; }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--gpe-btn-ink, rgba(255,255,255,.55)); transition: color .15s ease, transform .2s ease; }
 [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 20px; height: 9px; --l: 6.2px; --t: 2.1px; --vy: 2px; }
 /* open: the two chevrons point at each other (everything folds in); all folded: they point apart (everything opens out) */
 [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b { --a: -42deg; --vy: -2px; }

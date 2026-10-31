@@ -101,8 +101,19 @@ export type StackItem = { id: string; src: string; css?: CSSProperties; label?: 
  * keeps the lifted card, so its small x can be reached. That card lifts and straightens, the others step aside the less the further they are.
  */
 export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: string; onRemove?: (id: string) => void; onHot?: (it: StackItem | null) => void }) {
-	const shown = items.slice(-5);
+	const FAN = 5;
+	// the fan shows five cards; the mouse wheel over it slides the window through the whole selection (0 = the newest five)
+	const [back, setBack] = useState(0);
+	const maxBack = Math.max(0, items.length - FAN);
+	const at = Math.min(back, maxBack);
+	const shown = items.slice(Math.max(0, items.length - FAN - at), items.length - at);
 	const box = useRef<HTMLDivElement>(null);
+	const lastLen = useRef(items.length);
+	useEffect(() => {
+		// a card added or removed: back to the newest cards (what was just picked is what the user wants to see)
+		if (lastLen.current !== items.length) setBack(0);
+		lastLen.current = items.length;
+	}, [items.length]);
 	const [hot, setHotRaw] = useState<string | null>(null);
 	const [gone, setGone] = useState<StackItem[]>([]);
 	const prev = useRef<StackItem[]>(shown);
@@ -132,6 +143,33 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 		return () => clearTimeout(t2);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [shown.map((s) => s.id).join('|')]);
+	const wheel = useRef({ acc: 0, at: 0, max: maxBack, cur: at, ids: items.map((i) => i.id) });
+	wheel.current.max = maxBack;
+	wheel.current.cur = at;
+	wheel.current.ids = items.map((i) => i.id);
+	useEffect(() => {
+		const el = box.current;
+		if (!el || maxBack === 0) return undefined;
+		const on = (e: WheelEvent) => {
+			e.preventDefault();
+			e.stopPropagation();
+			const w = wheel.current;
+			w.acc += e.deltaY;
+			if (Math.abs(w.acc) < 30 || Date.now() - w.at < 110) return;
+			const dir = w.acc < 0 ? 1 : -1; // wheel up: towards the oldest cards
+			w.acc = 0;
+			w.at = Date.now();
+			const next = Math.max(0, Math.min(w.max, w.cur + dir));
+			if (next === w.cur) return;
+			const ids = w.ids.slice(Math.max(0, w.ids.length - FAN - next), w.ids.length - next);
+			setEntered((cur) => new Set([...cur, ...ids])); // cards sliding in do not wait for a flying copy
+			setHot(null);
+			setBack(next);
+		};
+		el.addEventListener('wheel', on, { passive: false });
+		return () => el.removeEventListener('wheel', on);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [maxBack]);
 	const hotAt = hot ? shown.findIndex((s) => s.id === hot) : -1;
 	const mid = (shown.length - 1) / 2;
 	const track = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -177,6 +215,11 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 	};
 	return (
 		<div ref={box} className="gst-stack" onPointerMove={track} onPointerLeave={() => setHot(null)}>
+			{maxBack > 0 && (
+				<span className="gst-stackpos" aria-hidden="true">
+					{items.length - at - shown.length + 1}–{items.length - at} of {items.length}
+				</span>
+			)}
 			{gone.map((g) => (
 				<div key={'g' + g.id} className="gst-slot gone" style={{ ['--dx' as any]: '0px', ['--dy' as any]: '0px', ['--r' as any]: '0deg', ['--ar' as any]: ar }}>
 					<div className="gst-card">
