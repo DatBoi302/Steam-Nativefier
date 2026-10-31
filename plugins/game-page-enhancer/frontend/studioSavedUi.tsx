@@ -9,10 +9,10 @@ import type { SavedItem } from './studioSaved';
 /** The bookmark on a picture / cover, the "Saved" toggle of the headers and the library view itself (the grid of what was saved for this game). */
 
 /** The small bookmark in the corner of a tile / cover: click saves it (filled) or takes it out again. */
-export function SaveBtn({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+export function SaveBtn({ on, onToggle, className }: { on: boolean; onToggle: () => void; className?: string }) {
 	return (
 		<span
-			className={`gst-sv ${on ? 'on' : ''}`}
+			className={`gst-sv ${className ?? ''} ${on ? 'on' : ''}`}
 			role="button"
 			tabIndex={0}
 			aria-label={on ? 'Remove from Saved' : 'Save for later'}

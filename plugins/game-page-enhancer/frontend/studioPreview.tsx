@@ -3,6 +3,7 @@ import { Btn } from './ui';
 import { famName, valueName } from './stylizer';
 import { Ico, Stack, ZoomBtn, type StackItem } from './studioParts';
 import { PictureLists } from './studioPool';
+import { SaveBtn } from './studioSavedUi';
 import { pretty, RATIO, useStudio } from './studioState';
 
 /** The left column of the studio: the big picture (or the fanned stack of the selected ones), what it is, and either the "applied now / Steam's own" pair (browse) or the cover's actions and the two lists of pictures (style). */
@@ -151,6 +152,9 @@ export function PreviewCol() {
 						</>
 					) : (
 						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty="Point at a picture to see it here" />
+					)}
+					{!multi && (style ? cover?.state === 'ready' && !!cover.file : !!s.big?.item) && (
+						<SaveBtn on={style ? s.isCoverSaved(cover!) : s.isPicSaved(s.big!.item!)} onToggle={() => void (style ? s.toggleSaveCover(cover!) : s.toggleSavePic(s.big!.item!))} />
 					)}
 					<Stack items={multi ? items : []} ar={s.ar} onRemove={removeStack} onHot={setHotCard} />
 					<span key={style ? nCs : nPick} className={`gst-stackn ${multi ? 'on' : ''}`}>

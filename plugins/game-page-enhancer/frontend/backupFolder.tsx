@@ -52,6 +52,46 @@ export async function pickFolder(title: string, initial: string): Promise<string
 	return '';
 }
 
+/**
+ * Steam's "save as" window (the one its own screenshot export uses): the user types the file name and picks the place. Resolves to the folder and
+ * the name without its extension, or null when cancelled / unavailable (`pickFailed` tells which).
+ */
+export async function pickSaveFile(title: string, startDir: string, fileName: string, ext: string, typeName: string): Promise<{ dir: string; stem: string } | null> {
+	pickFailed = '';
+	const dialog = sc()?.System?.OpenFileDialog;
+	if (typeof dialog !== 'function') {
+		pickFailed = 'Steam’s save window is not available here';
+		return null;
+	}
+	const name = fileName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.' + ext;
+	for (const dir of startDir ? [startDir, ''] : ['']) {
+		try {
+			const r = await dialog.call(sc().System, {
+				strTitle: title,
+				bSaveMode: true,
+				strInitialFile: dir ? dir.replace(/[\\/]+$/, '') + '\\' + name : name,
+				rgFilters: [{ rFilePatterns: ['*.' + ext], strFileTypeName: typeName, bUseAsDefault: true }],
+			});
+			const p = asPath(r).replace(/\//g, '\\');
+			if (!p) {
+				pickFailed = r ? 'Steam’s save window returned something unexpected' : '';
+				return null;
+			}
+			const cut = p.lastIndexOf('\\');
+			const leaf = p.slice(cut + 1);
+			return { dir: cut > 0 ? p.slice(0, cut) : '', stem: leaf.replace(/\.[A-Za-z0-9]{1,5}$/, '') || name.replace(/\.[^.]*$/, '') };
+		} catch (e) {
+			const code = (e as any)?.result;
+			if (code !== undefined && dir === '') return null; // cancelled
+			if (dir === '') {
+				pickFailed = String((e as any)?.message ?? e);
+				return null;
+			}
+		}
+	}
+	return null;
+}
+
 const clean = (v: string) => {
 	const c = v.trim().replace(/^"|"$/g, '');
 	return c.length > 3 ? c.replace(/[\\/]+$/, '') : c;

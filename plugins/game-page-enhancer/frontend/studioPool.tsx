@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { BaseRef } from './stylizer';
 import { Ico, ZoomBtn } from './studioParts';
 import { useStudio } from './studioState';
+import { SaveBtn } from './studioSavedUi';
 
 /**
  * The two lists of pictures in the left column of the Stylize window. The GENERATION POOL (top) is what the next run is made from; the BASE PICTURES
@@ -129,6 +130,7 @@ export function PictureLists() {
 				<span className="lb">{b.label}</span>
 				{zone === 'pool' && s.pool.length > 1 && <span className="no">{k + 1}</span>}
 				{(b.url ?? b.thumb) && <ZoomBtn className="sm" src={(b.url ?? b.thumb)!} fb={b.thumb} info={[b.label]} />}
+				{b.item && <SaveBtn className="sm" on={s.isPicSaved(b.item)} onToggle={() => void s.toggleSavePic(b.item!)} />}
 				{b.kind === 'sgdb' && (
 					<span
 						className="rm"

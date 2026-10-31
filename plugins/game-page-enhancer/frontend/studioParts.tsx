@@ -218,7 +218,12 @@ export function Stack({ items, ar, onRemove, onHot }: { items: StackItem[]; ar: 
 		<div ref={box} className="gst-stack" onPointerMove={track} onPointerLeave={() => setHot(null)}>
 			{maxBack > 0 && (
 				<span className="gst-stackpos" aria-hidden="true">
-					{items.length - at - shown.length + 1}–{items.length - at} of {items.length}
+					<span className="gst-whl">
+						<i />
+					</span>
+					<span className="gst-stackpos-t">
+						{items.length - at - shown.length + 1}–{items.length - at} of {items.length}
+					</span>
 				</span>
 			)}
 			{gone.map((g) => (

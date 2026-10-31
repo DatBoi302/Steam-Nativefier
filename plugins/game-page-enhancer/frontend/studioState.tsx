@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { hidePeek, showPeek } from './artPeek';
 import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, isOurOfficial, SLOTS, type ArtSlot, type ArtState } from './artwork';
-import { pickFailed, pickFolder } from './backupFolder';
+import { pickFailed, pickSaveFile } from './backupFolder';
 import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
 import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
@@ -246,8 +246,11 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const savePictures = async () => {
 		const list = ms ? picks : sel ? [sel] : [];
 		if (!list.length) return;
-		const dir = await pickFolder('Save the picture' + (list.length > 1 ? 's' : '') + ' in…', localStorage.getItem('gpe-stylizer-save-dir') ?? '');
-		if (!dir) return;
+		const one = list.length === 1;
+		const ext = one ? extOf(list[0].url) : 'zip';
+		const pick = await pickSaveFile(one ? 'Save the picture' : 'Save the pictures as a zip', localStorage.getItem('gpe-stylizer-save-dir') ?? '', one ? `${browsedName} ${slot} ${pretty(list[0].style)} ${list[0].id}` : `${browsedName} ${slot} pictures`, ext, one ? `${ext.toUpperCase()} picture` : 'Zip file');
+		if (!pick?.dir) return;
+		const dir = pick.dir;
 		try {
 			localStorage.setItem('gpe-stylizer-save-dir', dir);
 		} catch {
@@ -258,10 +261,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		for (const it of list) {
 			const file = `dl_${it.id}_${slot}.${extOf(it.url)}`;
 			const got = await fetchToWork(it.url, file);
-			if (got) entries.push({ file: got, as: `${browsedName} ${slot} ${pretty(it.style)} ${it.id}` });
+			if (got) entries.push({ file: got, as: one ? pick.stem : `${browsedName} ${slot} ${pretty(it.style)} ${it.id}` });
 		}
 		if (!entries.length) return setStatus({ text: 'Could not download the picture' + (list.length > 1 ? 's' : ''), tone: 'bad' });
-		const r = await saveFiles(entries, dir, `${browsedName} ${slot} pictures`);
+		const r = await saveFiles(entries, dir, one ? '' : pick.stem);
 		setStatus(r.ok ? { text: `Saved ${entries.length > 1 ? entries.length + ' pictures in a zip' : 'the picture'}`, tone: 'ok' } : { text: r.error ?? 'Could not save', tone: 'bad' });
 		if (r.ok) openFolder(dir);
 		void cleanDrafts('dl_');
@@ -625,17 +628,19 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const saveCovers = async () => {
 		const list = cms && csel.length ? covers(csel) : selCover && selCover.state === 'ready' ? [selCover] : [];
 		if (!list.length) return;
-		let dir = await pickFolder('Save the cover' + (list.length > 1 ? 's' : '') + ' in…', localStorage.getItem('gpe-stylizer-save-dir') ?? '');
-		// the folder window itself failed (not "cancelled"): save into the add-on's own exports folder and say where, instead of doing nothing
-		const fallback = !dir && !!pickFailed;
-		if (!dir && !fallback) return;
+		const one = list.length === 1;
+		const pick = await pickSaveFile(one ? 'Save the cover' : 'Save the covers as a zip', localStorage.getItem('gpe-stylizer-save-dir') ?? '', one ? `${name} ${list[0].style?.family ?? 'cover'} ${list[0].seed}` : `${name} covers`, one ? 'png' : 'zip', one ? 'PNG picture' : 'Zip file');
+		// the save window itself failed (not "cancelled"): save into the add-on's own exports folder and say where, instead of doing nothing
+		const fallback = !pick && !!pickFailed;
+		if (!pick?.dir && !fallback) return;
+		const dir = pick?.dir ?? '';
 		try {
 			localStorage.setItem('gpe-stylizer-save-dir', dir);
 		} catch {
 			/* not kept */
 		}
-		const entries = list.filter((r) => r.file).map((r) => ({ file: r.file!, as: `${name} ${r.style?.family ?? 'cover'} ${r.seed}` }));
-		const r = await saveFiles(entries, dir, `${name} covers`);
+		const entries = list.filter((r) => r.file).map((r) => ({ file: r.file!, as: one && pick ? pick.stem : `${name} ${r.style?.family ?? 'cover'} ${r.seed}` }));
+		const r = await saveFiles(entries, dir, pick && !one ? pick.stem : `${name} covers`);
 		showToast(r.ok ? (list.length > 1 ? `Saved ${list.length} covers in a zip` : 'Saved the cover') + (fallback ? ` in ${r.path ?? 'the exports folder'}` : '') : r.error ?? 'Could not save');
 		if (r.ok) openFolder(fallback && r.path ? r.path.replace(/[\\/][^\\/]*$/, '') : dir);
 	};
@@ -708,7 +713,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	// ---------------- saved (the "Saved" library of this game) ----------------
 	const [saved, setSaved] = useState<SavedItem[]>([]);
 	const [savedOpen, setSavedOpen] = useState(false);
-	const coverIds = useRef<Map<string, string>>(new Map()); // a cover on screen (its key) -> its id in Saved
+	const coverIds = useRef<Map<string, string>>(new Map()); // a cover on screen (its content signature: a re-roll in the same place is another cover) -> its id in Saved
 	useEffect(() => {
 		let dead = false;
 		void loadSaved(appid).then((l) => !dead && setSaved(l));
@@ -718,7 +723,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	}, [appid]);
 	useEffect(() => setSavedOpen(false), [mode]); // each half of the window starts on its live view
 	const isPicSaved = (it: SgdbItem) => saved.some((x) => x.id === picId(it, slot));
-	const isCoverSaved = (rec: CoverRec) => coverIds.current.has(rec.key) && saved.some((x) => x.id === coverIds.current.get(rec.key));
+	const isCoverSaved = (rec: CoverRec) => coverIds.current.has(rec.sig) && saved.some((x) => x.id === coverIds.current.get(rec.sig));
 	const dropSaved = async (id: string) => {
 		setSaved((c) => c.filter((x) => x.id !== id));
 		for (const [k, v] of coverIds.current) if (v === id) coverIds.current.delete(k);
@@ -739,7 +744,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		} else showToast('Saved: find it under Saved');
 	};
 	const toggleSaveCover = async (rec: CoverRec) => {
-		const had = coverIds.current.get(rec.key);
+		const had = coverIds.current.get(rec.sig);
 		if (had) {
 			void dropSaved(had);
 			return showToast('Removed from Saved');
@@ -749,7 +754,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const made = runRef.current ?? (cfg ? { cfg, n, seed } : null);
 		const look: Look | undefined = made ? { seed: made.seed, i: rec.i, n: made.n, cfg: made.cfg, base: b ? { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb } : { id: 'saved', label: 'Saved cover', kind: 'cur' }, at: Date.now() } : undefined;
 		const id = newCoverId();
-		coverIds.current.set(rec.key, id);
+		coverIds.current.set(rec.sig, id);
 		const item: SavedItem = {
 			id,
 			kind: 'cover',
@@ -761,7 +766,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setSaved((c) => [item, ...c]);
 		const err = await putSaved(appid, item, rec.file);
 		if (err) {
-			coverIds.current.delete(rec.key);
+			coverIds.current.delete(rec.sig);
 			setSaved((c) => c.filter((x) => x.id !== id));
 			showToast(err);
 		} else showToast('Saved: find it under Saved');
