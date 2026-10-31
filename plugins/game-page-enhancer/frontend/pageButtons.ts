@@ -82,10 +82,7 @@ function tidyActive(): boolean {
 	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid), appid);
 }
 
-/**
- * Steam spaces its round buttons with a margin on each one except the last, and the heart is the last native child: once the tidy layout moves it in front of the
- * gear it keeps a zero margin and touches the gear (on most themes). The gap between the "i" and the heart is measured and the heart gets the same distance to the gear.
- */
+/** On a theme with light round buttons (Material) the drawn fold icon takes the button's own ink instead of white. */
 function fixInk(doc: Document) {
 	const root = doc.documentElement;
 	root.style.removeProperty('--gpe-btn-ink');
@@ -99,6 +96,10 @@ function fixInk(doc: Document) {
 	if (lum > 0.55) root.style.setProperty('--gpe-btn-ink', cs.color);
 }
 
+/**
+ * Steam spaces its round buttons with a margin on each one except the last, and the heart is the last native child: once the tidy layout moves it in front of the
+ * gear it keeps a zero margin and touches the gear (on most themes). The gap between the "i" and the heart is measured and the heart gets the same distance to the gear.
+ */
 function fixHeartGap(doc: Document) {
 	const root = doc.documentElement;
 	root.style.removeProperty('--gpe-heart-gap');
