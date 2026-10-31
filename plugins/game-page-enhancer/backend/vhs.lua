@@ -444,6 +444,72 @@ function M.cover(name)
 	return (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data)
 end
 
+-- Every byte that crosses the plugin bridge stays in Steam's memory for good (measured: 49 MB sent = +46 MB in steam.exe, never given back), and a
+-- cover is 1 MB. So the UI does not fetch covers as base64: a copy goes to Steam's grid folder under a name no game uses, where Steam's own image
+-- server (https://steamloopback.host/customimages/<name>) hands it to an <img>. The copies are deleted again when the studio lets go of them.
+local LINK = "gpe_prev_"
+
+local function user_grids(steamid3)
+	local out = {}
+	local one = tostring(steamid3 or ""):match("^%d+$")
+	if one then
+		out[1] = millennium.steam_path() .. "/userdata/" .. one .. "/config/grid"
+	elseif ok_fs then
+		local ok, list = pcall(fs.list, millennium.steam_path() .. "/userdata")
+		for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+			local id = tostring(e.name)
+			if id:match("^%d+$") and id ~= "0" then
+				out[#out + 1] = millennium.steam_path() .. "/userdata/" .. id .. "/config/grid"
+			end
+		end
+	end
+	return out
+end
+
+--- Puts a cover (work file) where Steam's image server can serve it; returns the file name to ask for.
+function M.cover_link(steamid3, name)
+	if not safe_name(name) or not tostring(steamid3 or ""):match("^%d+$") then
+		return nil, "Bad name."
+	end
+	local dir = user_grids(steamid3)[1]
+	local dst = dir .. "/" .. LINK .. name
+	if file_size(dst) > 0 then
+		return LINK .. name
+	end
+	local data = read_file(WORK .. "/" .. name)
+	if not data or #data == 0 or #data > 6 * 1024 * 1024 then
+		return nil, "Not there."
+	end
+	mkdir(dir)
+	if not write_file(dst, data) then
+		return nil, "Could not write it."
+	end
+	return LINK .. name
+end
+
+--- Deletes cover copies: the ones for `names` (work file names), or every one of them when `names` is empty. `steamid3` empty = all Steam users.
+function M.cover_unlink(steamid3, names)
+	local n = 0
+	for _, dir in ipairs(user_grids(steamid3)) do
+		if type(names) == "table" and #names > 0 then
+			for _, name in ipairs(names) do
+				if safe_name(name) and os.remove(dir .. "/" .. LINK .. name) then
+					n = n + 1
+				end
+			end
+		elseif ok_fs then
+			local ok, list = pcall(fs.list, dir)
+			for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+				local name = tostring(e.name)
+				if name:sub(1, #LINK) == LINK and safe_name(name) and os.remove(dir .. "/" .. name) then
+					n = n + 1
+				end
+			end
+		end
+	end
+	return n
+end
+
 -- --------------------------------------------------------------------------------------------------------------------------------------
 -- saving covers
 -- --------------------------------------------------------------------------------------------------------------------------------------

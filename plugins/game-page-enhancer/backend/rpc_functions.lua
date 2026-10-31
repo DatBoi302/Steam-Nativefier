@@ -1679,6 +1679,30 @@ function vhs_cover(name)
 	return json.encode(b64 and { ok = true, b64 = b64 } or { ok = false, error = tostring(err or "unknown error") })
 end
 
+--- Makes a cover (work file) loadable by the page through Steam's image server (https://steamloopback.host/customimages/<file>) instead of sending its bytes over the plugin bridge.
+---@ffi
+---@param steamid3 string
+---@param name string
+---@return string json { ok: boolean, file?: string, error?: string }
+function vhs_cover_link(steamid3, name)
+	local ok, file, err = pcall(vhs.cover_link, tostring(steamid3), tostring(name))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(file) })
+	end
+	return json.encode(file and { ok = true, file = file } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+--- Deletes the copies `vhs_cover_link` made: the listed work files (JSON array), or all of them when the list is empty (`steamid3` empty = every Steam user).
+---@ffi
+---@param steamid3 string
+---@param names string json array
+---@return string json { ok: boolean, n: number }
+function vhs_cover_unlink(steamid3, names)
+	local okd, list = pcall(json.decode, tostring(names))
+	local ok, n = pcall(vhs.cover_unlink, tostring(steamid3), okd and type(list) == "table" and list or {})
+	return json.encode({ ok = ok, n = ok and n or 0 })
+end
+
 --- Saves covers as PNG file(s) (one file) or one zip, into `dest` (empty = the add-on's exports folder). entries = JSON list of { file, as }.
 ---@ffi
 ---@param entries string

@@ -405,8 +405,57 @@ const tuned = (key: string, dflt: number, lo: number, hi: number) => {
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Bytes that cross the plugin bridge stay in Steam's memory for good (49 MB sent = +46 MB in steam.exe, measured), and a cover is ~1 MB. So a cover is not
+// fetched as base64: the backend puts a copy in the grid folder and Steam's own image server hands it to the <img>. The copies are deleted when let go.
+const LOOPBACK = 'https://steamloopback.host/customimages/';
+const LINKED = LOOPBACK + 'gpe_prev_';
+const dropped = new Set<string>();
+let dropTimer: ReturnType<typeof setTimeout> | undefined;
+const sweepHooks: Array<() => void> = [];
+
+/** Runs `cb` when every cover URL handed out so far stops being valid (the studio closed). */
+export const onCoversReleased = (cb: () => void): void => void sweepHooks.push(cb);
+
+/** Lets go of a URL from `workBlobUrl`: a blob is revoked, a linked copy is deleted from the grid folder (in one batch). */
+export function releaseCover(url: string | undefined | null) {
+	if (!url) return;
+	if (!url.startsWith(LINKED)) {
+		if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+		return;
+	}
+	dropped.add(url.slice(LINKED.length).split('?')[0]);
+	clearTimeout(dropTimer);
+	dropTimer = setTimeout(async (): Promise<void> => {
+		const names = [...dropped];
+		dropped.clear();
+		try {
+			const id3 = await resolveSteamId3();
+			if (id3) await backend.vhs_cover_unlink(id3, JSON.stringify(names));
+		} catch {
+			/* a leftover copy is swept at the next start */
+		}
+	}, 500);
+}
+
+/** Deletes every linked cover copy (all Steam users: also what a crashed session left) and tells the owners of cover URLs. */
+export async function releaseAllCovers(): Promise<void> {
+	clearTimeout(dropTimer);
+	dropped.clear();
+	sweepHooks.forEach((cb) => cb());
+	try {
+		await backend.vhs_cover_unlink('', '[]');
+	} catch {
+		/* the next start sweeps again */
+	}
+}
+
 async function blobUrl(file: string): Promise<string | null> {
 	try {
+		const id3 = await resolveSteamId3();
+		if (id3) {
+			const l = await rpc<{ ok: boolean; file?: string }>(backend.vhs_cover_link(id3, file));
+			if (l.ok && l.file) return `${LOOPBACK}${l.file}?t=${Date.now()}`;
+		}
 		const r = await rpc<{ ok: boolean; b64?: string }>(backend.vhs_cover(file));
 		if (!r.ok || !r.b64) return null;
 		const bin = atob(r.b64);
@@ -493,6 +542,7 @@ export class Session {
 		this.cache.clear();
 		this.recs = [];
 		void cleanDrafts('c_');
+		void releaseAllCovers();
 	}
 
 	/** Old covers nobody shows any more give their memory back (each is a 0.5-1.5 MB picture). */
@@ -502,7 +552,7 @@ export class Session {
 		for (const [sig, r] of this.cache) {
 			if (this.cache.size <= 48) break;
 			if (live.has(sig)) continue;
-			if (r.url) URL.revokeObjectURL(r.url);
+			releaseCover(r.url);
 			this.cache.delete(sig);
 		}
 	}
@@ -638,7 +688,7 @@ export class Session {
 					const r = part[k];
 					const u = await blobUrl(r.file!);
 					if (my !== this.gen) {
-						if (u) URL.revokeObjectURL(u);
+						releaseCover(u);
 						return;
 					}
 					if (u) {

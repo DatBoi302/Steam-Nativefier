@@ -47,11 +47,11 @@ local function grid_dir(id3)
 	return k and (millennium.steam_path() .. "/userdata/" .. k .. "/config/grid") or nil
 end
 
---- A file name that may be copied: a plain name (no folders) of a picture / json file.
+--- A file name that may be copied: a plain name (no folders) of a picture / json file (not the short-lived cover previews of the art studio).
 local function sane_name(n)
 	n = tostring(n or "")
 	local ext = n:match("%.(%w+)$")
-	return n ~= "" and not n:find("[/\\:]") and not n:find("..", 1, true) and ext ~= nil and EXTS[ext:lower()] == true
+	return n ~= "" and not n:find("[/\\:]") and not n:find("..", 1, true) and not n:find("^gpe_prev_") and ext ~= nil and EXTS[ext:lower()] == true
 end
 
 --- The backup folder: the default one inside the plugin folder, or the folder the user chose (used as it is).

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { workBlobUrl } from './stylizer';
+import { onCoversReleased, workBlobUrl } from './stylizer';
 import { Btn } from './ui';
 import { AR, Ico } from './studioParts';
 import { openSavedCover } from './studioSaved';
@@ -51,7 +51,8 @@ export function SavedToggle() {
 	);
 }
 
-const coverUrls = new Map<string, string>(); // saved cover id -> blob url
+const coverUrls = new Map<string, string>(); // saved cover id -> picture URL (valid until the studio closes)
+onCoversReleased(() => coverUrls.clear());
 
 function useSavedCover(appid: number, sv: SavedItem): string | null {
 	const [url, setUrl] = useState<string | null>(sv.kind === 'cover' ? coverUrls.get(sv.id) ?? null : null);

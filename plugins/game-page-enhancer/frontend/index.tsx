@@ -9,6 +9,7 @@ import { startSteamTweaks } from './steamTweaks';
 import { startLaunchGlobal } from './launchGlobal';
 import { startBrowserHistory } from './browserHistory';
 import { startFreeGames } from './freeGames';
+import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
 import { startSetupFirstRun } from './setupWindow';
 import { getSetupSeen } from './prefs';
@@ -82,6 +83,7 @@ startSteamTweaks();
 startLaunchGlobal();
 startBrowserHistory();
 startFreeGames();
+setTimeout((): void => void releaseAllCovers(), 20_000); // cover copies a crashed art studio left in the grid folder
 startOpenOnMonitor();
 startSetupFirstRun(getSetupSeen);
 applyFullscreenToastsSetting();
