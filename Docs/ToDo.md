@@ -41,7 +41,7 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
 
 ## Artwork
 
-- Still open: "Artwork settings do not show on native Steam games until their art was edited" - Game Artwork is always listed for Steam games in this build; send a screenshot of where it is missing. Walk every place (capsules, recent games, list, cog, logo / header) x (Steam | non-Steam) x (installed | not).
+- ✅ (2026-10-31) "Artwork settings do not show on native Steam games until their art was edited" - checked live on Space Haven, Team Fortress 2, Dota 2 and Half-Life 2: all five rows are listed (the screenshot below is from before the fix). Tell me if you still see an empty section anywhere. Walk every place (capsules, recent games, list, cog, logo / header) x (Steam | non-Steam) x (installed | not).
     **[JOHN HERE] Here is the screenshot you requested:**
 
     ![image-20261024022258536](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024022258536.png)
@@ -85,27 +85,33 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
 - ✅ (2026-10-31) **Save PNG:** Does not work. Saving works with a folder (checked one PNG and a zip); if Steam's folder window fails the covers now go to the exports folder and the message says where. Real dialog not tried by me.
 
     - Seems to be working, however one single cover artwork gives the save dialogue for folder selection... is this correct? Wouldn’t it give the dialogue for where to save a `.png` file and that files name, not folder selection? Same goes for a `.zip` folder.
+    - ✅ (2026-10-31) You were right. One picture / cover and the zip now open Steam’s own save-as window (the one its screenshot export uses): you type the file name and pick the place. Tested with the window faked (name and type filter passed in, the file lands under the name typed); the real window is yours to try.
 
-- **WRONG** - ✅ (2026-10-31) The tooltip for artwork seeds is incorrectly styled: Now a small label / value list with an arrow.
+- ✅ (2026-10-31) (redone) The tooltip for artwork seeds is incorrectly styled: Now a small label / value list with an arrow.
     ![image-20261029104353281](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261029104353281.png)
 
     - **INCORRECT:** I was not asking for you to change the UI in that way (although the arrow is nice).
         I was tasking you with checking the styling, AKA the colors of the UI tooltip, to make sure it was in-line with the rest of the UI’s style
+    - ✅ (2026-10-31) Sorry, I misread it. The popover now has the plugin’s own tooltip look (same background, border, corner radius, text colour and shadow as every other tooltip); the arrow stays.
 
     
 
-- Artworks Bookmarks Issues:
+- ✅ (2026-10-31) Artworks Bookmarks Issues:
 
     - Button does not appear on artwork cards, depending on their position (i.e., if the card is in the selected slot, or in the generation pool, they did not get a bookmark option).
+        - Fixed: the big selected picture / cover and the tiles in the generation pool and base pictures now have the bookmark too (on hover). Checked live.
     - In the generated pool of artworks, inside of the styler, if you bookmark an artwork and then regenerate the set of artworks, where-ever that bookmarked artwork was previous, the newly generated artwork replacing it will also show on its UI as if you had bookmarked it.
         - This does not actually add the newly generated artwork as a bookmark, nor does it replace the old one. It is imply a UI visual bug.
+        - Fixed: a cover is now recognised by its own content, not by its place in the grid. Checked live: bookmark, Re-roll all, no bookmark shows on the new covers.
 
-- Fanned Artwork Card Area:
+- ✅ (2026-10-31) Fanned Artwork Card Area:
     ![image-20261031030506701](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261031030506701.png)
 
     - Scroll works well and feels great.
     - (Green A) Add some sort of flowing animation, mouse wheel, type of item to convey to the users that the mouse wheel scroll function exists.
+        - A small mouse wheel (its dot rolls) sits with the position label under the fan, and two arrows drift outward beside it. They stop once the pointer is on the fan.
     - Double check that (GREEN B) is correctly styled.
+        - The label (“3–7 of 7”) was a different dark-blue chip; it now uses the same translucent chip look as the rest of the studio and is always visible, not only on hover.
 
 ## Themes
 
@@ -155,7 +161,7 @@ I wasn’t sure what to call this section, however there were a few things I fou
 
 ## Other Issues
 
--   ✅ (2026-10-31) Mentioning this here for now, despite not being a true “issue”: improving tooltips. There are still a handful of tooltips that are suffering from the AI language issue (too large, or just seem “off” - or even too literal like *hey we stole this from some other plugin*). Table: `Docs/Tooltips-Review.md` (130 rows) waits for your approval.
+-   ✅ (2026-10-31) Mentioning this here for now, despite not being a true “issue”: improving tooltips. There are still a handful of tooltips that are suffering from the AI language issue (too large, or just seem “off” - or even too literal like *hey we stole this from some other plugin*). Table: `Docs/Tooltips-Review.md` (second pass: 16 tooltips removed, the rest shortened) waits for your “apply”.
     -   We can discuss how to handle this beforehand, however we might have to create a table of the current tooltips, then your proposed refinement to their wording. Then I would make changes as needed, and then we finalize into code.
 -   ✅ (2026-10-31) I REALLY want for us to add a Hover-Card Style Tilt-Card animation to something, somewhere in the UI. Magnetic preview card in the art studio.
 - ✅ (2026-10-31)   A little bummed out about this one... I randomly came across this [Repo](https://github.com/huanyuejue/Fluent-Steam-Lua) I had not seen before, seems like it does a lot of the same stuff ours does... can you compare and contrast features? Maybe we can include even more based on what theirs has that ours doesn't. Comparison: `Docs/Fluent-Steam-Lua-Comparison.md` (it is a standalone WPF app around Lua unlocking, small overlap; best ideas: Steam account quick-switch, save backup for non-Steam games, disable-without-deleting for emulators).
@@ -175,7 +181,7 @@ I wasn’t sure what to call this section, however there were a few things I fou
 ## Final Passes
 
 -   Animation + look pass; Millennium settings pass (logical tabs, human descriptions, no mention of other plugins, the About entry with repo info) 
--   Performance Improvements + bug hunt & fix.
+-   Performance Improvements + bug hunt & fix. **Pass 1 done (2026-10-31):** idle cost is about 1 ms of script per second, page navigation and studio open/close leave no growth, but every byte that crosses the plugin bridge stays in Steam’s memory (49 MB sent = +46 MB in steam.exe): covers now reach the screen through Steam’s image server instead (+12 MB per Stylize round became 0). Each `bun run build` in dev mode also leaks about 65 MB of heap / 400 MB of process memory in Steam itself (reproduced with the plugin switched off): restart Steam every ~8 builds (details in `Docs/Handoff.md`).
 
 ## Showcase
 
