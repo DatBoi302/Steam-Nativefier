@@ -1,175 +1,179 @@
-# ToDo - Remaining Items for Steam Millennium Plugin
+# ToDo - Steam Nativefier
 
-*Over-all the plugin has turned out better than I could have ever dreamed. The amount of polished features that work so smoothly, go beyond anything I thought possible. I sincerely think we might have one of, if not thee, best Steam Millennium plugin that has ever been created. I cannot wait to see the reaction from others once it goes public, it will either be people astonished, or it will die quietly, but none of that matters because I LOVE IT.*
+Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done (2026-10-22), 🔶 = needs the user's decision or eyes. The full earlier list (with the user's screenshots and the facts table about the other plugins) is `Docs/archive/ToDo-2026-10-22-before-trim.md`. Everything from the older phases is built (see README) or rejected: Workshop widget, Collections tools, HowLongToBeat, save-game backup, more Librarian picks, Add-a-game wizard.
 
-Below are multiple phases to conduct for our final sessions working on this plugin. I’ve detailed issues, instructions, ideas, sources, and much much more to help guide you through everything.
+## EMU
+- ✅ (2026-10-31) 🔶 **Off-site master location for emulator files** (configurable folder; snapshots stored there; one shared avatar copy), added to the Setup window. Agreed idea; waits for the Setup naming below. Snapshot folder is choosable (Settings > Emulators and the User Config Panel; existing copies are copied over). One shared avatar copy is still open.
+- ✅ (2026-10-31) `Update DLL` - Seems to always appear, which confuses me as it’s somewhat hard to tell what the installed `DLL` version is. However, if the installed `DLL` is the same version as the current updatable one, then that button shouldn’t be there as it serves no purpose other than to confuse the user? Now only shown when the DLL is older than the newest release; a re-inject icon sits in the icon row.
+    - There can still be a forced update/re-inject `DLL` button, just for the sake of it, incase it is needed. However, it shouldn't be front and center, it should be tucked away somewhere in the EMU UI, in a place that makes sense.
+- ✅ (2026-10-31) Idea: Currently we can set EMU profiles to ALWAYS APPLY, however, this encompasses the entire profiles settings. Rather, I think a neat idea would be allow to set “Always Replace” for individual items, such as the username. There are some settings I do not want to change on certain EMU’s, etc. etc., but there has never once been a time where I did not want to change my username. Every profile row has an "Always replace" switch (Settings > Emulators).
+- Discussion Issue: HYPOTHETICALLY SPEAKING... if a game on Steam does NOT have any DRM what so ever, but still has Steam achievements, could we use any of current tools to inject GBE/Steamless in order to get these achievements working?
+    - Currently, in this situation (I do not know if the game has achievements) could we detect if the game HAS Achievements, and then inject GBE in order to gain those achievements, despite the game not needing it due to its lack of DRM?
+- Below I will detail some specific game issues in the hopes it may harden our plugins features and capabilities. This is similiar to how *Cast n Chill* & *Solar Expanse* helped us to improve our plugin.
+    - *Quantum Void*: Achievements show as installed, all EMU/DLL settings appear correct in the EMU menu. Despite this, and having a few hours in game, I have yet to receive/unlock a single achievement for the game. 
+- ✅ (2026-10-31) Achievements for the game *Probably Stolen - Cyberpunk Shopkeep Sim* are not working correctly. They are tracked through a different EMU, which our plugin says, and also displays those achievements. However, the progress is not being displayed or awarded. Given that the achievements themselves show up, just not unlocked, I wonder if our plugin is just not looking for the correct file. Looked at: it uses RUNE; our reader looks in the right place (`Public\Documents\Steam\RUNE\4348910`) and the file is `Count=0` since 10-29, i.e. the emulator never wrote an unlock. Needs a play-test (unlock one, then check the file) before changing anything.
 
-However, I do want to make a few quick notes before you begin:
+## Setup window
+- Built: presets, folders, safety switches, notification mode, player name, API keys, opens once at start, "Open Setup" in Settings (Emulators and Library & Backup); every control shares its pref with Settings (`prefBus.ts`).
+- 🔶 Do not repeat the same button in two Settings tabs; add a small icon button for it inside the Emulator widget; name it for what it is (backups + keys + emulator), not "EMU Profile". Candidates: **Home Base**, **Control Room**, **Nativefier Hub**. Proposal: one entry point per place (Emulator widget icon + ONE card at the top of Settings) and, in Settings, replace duplicated rows (API keys, backup folders) by a one-line summary with an "Open" button.
+    - **User Config Panel** <-- Sounds decent, right? As long as it’s just an icon on the EMU screen, then the name can be that long. When viewed from millennium settings or the window panel itself, the title can be present as UI space is more forgiving in those areas.
+    - Yes on the one point per area. Game Page/Emulator gets the stylish, easy to use, roomy, config panel. Millennium gets the same settings, however they do not exactly need to be all grouped to one card. The Millennium settings can still be grouped depending on logical placement, what the setting is, and what Millennium tab that it would logically be under. Just no repeating a setting more than once in either menu.
 
--   Remember my commonly stated rules and mentions. **(1)** Always take any “no loss wins” that you see. Just because I did not explicitly mention it in the instructions or details below, does not mean that it should not be done. If you see something while deep in the code and think *oh it would be useful to also add this feature/put this here/do that there*, then do it. It saves us time and effort in the long run, versus re-prompting in another session. Plus it helps me to see things that I naturally would not have thought of. If curious, a “no loss win” is anything that adds extra features/polish/items/content/etc. without any downsides, taking anything away, or reduced functionality. **(2)** I am a sucker for beautiful, pretty, cool, fancy, polished UI. I love animations. The visuals are always my favorite part of every project. UI should be so good that I’m too busy starring at the game page instead of playing because it just looks so damn good, and the I should get entranced by the different animations we’ve created, sitting there collapsing and expanding the widgets repeatedly, just because it looks so good (Obviously hyperbole, but you get what I mean).
--   I am unsure if you know this, but while in Steam Dev mode, pressing `F12` opens two Chrome Style DevTools windows, just like a browser. You can use this to locate DOM elements, or whatever else it would be useful to you for coding. I am unsure why 2 spawn, but that is irrelevant. I just want you knowing it’s an tool that you can use.
+## Steam Store / Free Games
+- ✅ (2026-10-31) 🔶 Also list free-game notices in Steam's notification menu (the bell beside the avatar), and maybe a Free Games window (list, history, notification settings). `NotificationStore.m_rgNotificationTray` holds groups `{ eType, notifications }`; a custom type probably is not drawn: needs a prototype. Sound picker + 7 new built-in sounds are done. The bell menu itself is not: Steam draws each notification type from a closed table in its bundle.
+    - User: We should allow the user to choose the sound that plays for these notifications, allowing them to be distinct.
+        - We should also add a few more sounds to the sound library as the current ones are extremely generic and all sound similar. Something, anything a bit different than what we have. 
+    - User: FYI - Free games do properly notify me, I’ve seen the achievement style notification multiple times now. AWESOME.
 
-Ok, with that out of the way, you are good to begin. Dedicate a session to each phase, complete a phase and deliver it. I will then review it, and after that you move onto the next phase. If you require an additional planning phase before building said phase, that is more thank ok, simply deliver me your plan/questions/concerns/(even additional ideas), and then you can use that plan to better implement your code.
+## Game page & library
 
----
+- ✅ (2026-10-31) A way to add a game that is on no platform (itch.io etc.) with a good page and SteamGridDB support. "Not on Steam" button in the match box.
+    - I suggest in the same spot where a user would search and select the game (both on the game page, and version of that menu in Steam Millennium settings) we also add a new button that would mark the game as, idk, as a shortcut/Non-Store game, etc. Like pick a good word for it, because I cannot think of one right now. This would basically allow the user to STILL have some benefits, such as Artwork tools, links, etc., and would avoid the page from being somewhat locked up until an AppID was matched.
+    - A big factor in this is still having support where we can, ie; Voices of the Void, an absolutely freaking amazing game. There are many custom artworks for this game on SteamGridDB, etc. However, the game is not on Steam, OR ANY OTHER MAIN PLATFORM. The game is available only on Itch.io, for free. So, we’d need to think about what we can support in a situation like this, and how to handle it.
+- When Expanding and Collapsing widgets the game page’s scroll bar obviously changes sizes during the animation, but once  the animation is complete, the scrollbar then snaps to a new size (I assume due the the Community Hub widget changing its size due to having to change width as it now occupies the news widgets column, which is much more narrow). We should try to smoothen out this transition.
+    - Smoothen the transition of the Game page scrollbar when collapsing the News widget (and general collapsing/expanding/resizing widgets)
+    - Smoothen the transition of the Game pages Community Hub widget when it is forced to resize to a more narrow width (ie; when the News widget is collapsed).
+- Unrelated to us, my game page for *Helldivers 2* always causes Steam to flash black when accessing it. No idea why, and its the only game that makes this happen.
 
-**PHASE 1**
+## Plugin "borrowing"
 
----
+- We will need to give some credits to the correct sources for certain items. We can discuss this more later.
 
-## Issues
+## Artwork
 
-### Achievement Bug
+- ✅ (2026-10-31) Harden official-art detection (if possible) - Last time I checked, it appeared working well.
 
--   [ ] Done
+- ✅ (2026-10-31) 🔶 Which option was the screenshot (`image-20261021191057370`) about? Confirm it only affects its own game page. It is "Also replace existing art": only affects that game's Apply all, resets afterwards.
 
--   While browsing the UI and testing things, I noticed an Achievement bug for the game *TerraScape*. Something is clearly wrong with the name of the Achievement, and it plus a handful of others are not showing images correctly. I’m unsure if this is on us, or the Achievement Emulators file (`E:\Games\TerraScape\steam_settings\achievements.json`), or what... Here is a screenshot(s):
-    ![image-20261012013854706](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261012013854706.png)
-    ![image-20261012013923688](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261012013923688.png)
--   Given as I said earlier, I am unsure what the route cause of this issue is. However, if it happens to do with a fault in the emulators achievements or such, then we can simply implement a feature to hopefully fix/correct bugged achievements if they are found.
+- Still open: "Artwork settings do not show on native Steam games until their art was edited" - Game Artwork is always listed for Steam games in this build; send a screenshot of where it is missing. Walk every place (capsules, recent games, list, cog, logo / header) x (Steam | non-Steam) x (installed | not).
+    **[JOHN HERE] Here is the screenshot you requested:**
 
-### UI Animations & Visuals
+    ![image-20261024022258536](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024022258536.png)
 
--   [ ] Done
+    - As you can see I have the game page for Space Haven open (A Steam Game). If you direct your attention to the right-side column were we handle our game page settings, you will notice the artwork section is completely blank. THIS IS WHAT I WAS REFERING TOO...
+    - It would seem there is something about Native Steam Games, and grabbing their artwork. Now I believe if I were to click browse SteamGridDB and then apply an artwork, that artwork would NOW show up in the game page settings > Game Artwork section. I also believe it only pertains to the TYPE of artwork I apply, meaning if I apply a capsule, only capsule will show up, not the whole set (Capsule, Wide, Hero, Logo, Icon).
+    - Believe me now? LoL
 
-While I do absolutely appreciate the obvious effort you put into the animations for the Collapsing & Expanding of the widgets, along with their chevron, hover state, and text, they have some issues that need addressing.
+- SteamGridDB Window could also use some general improvements to design:
+    ![image-20261024030210935](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024030210935.png)
 
-For this area, you *might* want to use animations from one of your MCP/Connectors/Tools
+    - A big goal of the items I moved around was to avoid the UI pushing or moving UI elements around, and to attempt to place things were they would make sense.
 
-**Widgets**
+- Another Area:
+    ![image-20261024030429528](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024030429528.png)
 
--   [Chevron] Font/Weight - Something about the Chevrons font or weight seems off, almost as if it is just one size larger than the text font.
--   [Chevron] Positioning - When collapsed, the Chevron points to the right. This would be fine, except for the fact it seems to hang what looks like 1-2pxs lower than the text due to its shape... I assume the easiest solution is to just have it face upwards.
-    ![image-20261012023725082](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261012023725082.png)
-    **However,** a flip is so standard. We should use a more unique and stylish transformation. I will attempt to get you an example.
--   [Missing Animations] - Multiple items on the page seem to be lacking ‘reverse' animations. What I mean by that is that they have the animation for something to collapse upward, but not expand downward. Now keep in mind, that just one example. Each item should have smooth transition back and forth.
+    - `Select Steam’s own` > `Select Default`
+        - Tooltip: “Steam’s Official <Capsule/Wide/Hero/Logo/Icon> Artwork” (obvious switching out the artwork type depending on page).
 
-**Collapse/Expand All Widgets Button**
+- **VHS packaging (your note 2026-10-23):** the package is large (66.5 MB zip), so it ships as an OPTIONAL download like the gbe_fork release: a button in the plugin downloads and unpacks it into the plugin folder; nothing is bundled. (Not started.)
 
--   The collapse/expand all widgets button has no transition what so ever, this obviously feels bad. I would suggest whatever you do, to perhaps make the animation return to its normal look, that way if someone were to manually open all the widgets themselves, the button wouldn’t look wrong... that is UNLESS the button would re-expand everything, regardless if everything had already been manually re-exanded. In that case, the button can have two looks. One for ‘Collapse the entire page’, and another for ‘Expand the entire page’.
--   Missing accent color highlighting when moused over
--   As mentioned about the individual widgets, there is no expand animation for this either (I imagine they share the same animations). When collapsing the widgets, the smoothly transition up. However, when expanding all widgets, they all just automatically becoming expanded, no transition at all.
--   I would like to re-order the row entirely to both look visually more appealing, and make logic sense.
-    ![image-20261013043218509](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261013043218509.png)
-    [Management Options, Collections+ (plugin), SteamGrid (plugin), About (plugin on Non-Steam, Native on Steam games), Expand/Collapse all Widgets, Favorite]
-    What do you think the most logical and best looking order would be? I personally lean towards:
-    [Expand/Collapse All, About, Fav, Manage, SG, C+]
-    **IMPORTANT NOTE:** Honestly, if possible, I would much prefer that if the SteamGrid and CollectionsPlus/+ plugins are detected by our plugin, that you tuck their buttons away, making them entries in that ‘Manage’ settings wheel that they currently sit next too. They are very much eye sores...
+- ⏳ **Stylizer release link (user, 2026-10-25): do it WITH the repo upload, all at once.** When the project repo exists: upload `vhs-stylizer-1.0.0.zip` (built by `Docs/tools/vhs-package/pack.ps1`; its size + SHA-256 are already pinned in `backend/vhs.lua`, so rebuilding the zip means re-pinning) as a release asset, set `RELEASE.url` in `backend/vhs.lua`, build, then test the Download button once (never verified). Until then: Download stays hidden, "I have the zip…" works.
 
-**General Animation & Transition Sweep/Polish**
+- **Rule for Game Artwork rows on NATIVE Steam games (user, 2026-10-24; applies to new users too):** show all five rows. A slot is **Custom** only when a file for it exists in the grid folder (today's check, `art[slot]`), and is then left exactly as it is. A slot without a file is **Steam's own** (shows Steam's picture, never written, never labelled custom). Only Restore removes anything (existing two-click confirm). Today's code hides non-custom rows and the whole section when there is no custom art (`artworkPanel.tsx`: `if (native && !custom) return null`, `native && customCount === 0`).
 
--   Assure the rest of the UI gets properly implemented and polish animations
--   Review existing animations to assure they *feel good* and seem correct
--   Give the widget title text a different animation, one that *feels* better as the current one is a bit jarring
+- VHS Stylizer: the other agent delivers code + docs; discuss artwork handling (temporary vs saved), the UI (tuning, presets, randomizer), SteamGridDB + Steam sources. Waits for the user.
+    - Update: The agent has delivered the “sidecar” for our VHS styler. I think you will be EXTREMELY impressed with the results. Truly.
+    - There have also included documents for it. I’m not sure of the layout, but look for something regarding “VHS”. Edit: I think the kept it here, unless they also dropped it into our existing folder. From the agent:
+    - **Where it is**
+        -   **Package folder:** `D:\Code Projects\Steam Plugins\Artworks VHS Stylizer\Delivery\VHS-Cover-Generator\`
+        -   **Zip of the same:** `Delivery\VHS-Cover-Generator_v1.0.0.zip` (66.5 MB)
+        -   **Pointer doc:** `D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\VHS-Handoff.md`. It is one new doc and no plugin code was touched.
+    - What is left of us: (1) Setting up the UI, including the tuning options, the randomizer, the ability to grab artworks from both the Default Steam Artwork and SteamGridDB to use as the base for the stylizer, etc. - all things related to that. (2) Finding a places to inject the buttons to access this menu. Most likely a button in the existing SteamGridDB window for sending/opening the selected artwork in our VHS  Stylizer, a button somewhere in the gamepage settings, and most likely an entry added to all of the artwork related context menus.
+    
+- ✅ (2026-10-31) Tidy-up the UI for the game artwork settings:
+    ![image-20261026093558205](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261026093558205.png)
 
-### Default Game Artwork - SteamGridDB Adjacent
+    - The folder icon for browse SteamGridDB makes no sense, and honestly its not even needed considering there is a large `Browse SteamGridDB` button at the bottom of the section.
+    - Despite them not being implemented yet, the Stylize buttons are aligned perfectly... all except for `Icon`.
+    
+- ✅ (2026-10-31) **Save PNG:** Does not work. Saving works with a folder (checked one PNG and a zip); if Steam's folder window fails the covers now go to the exports folder and the message says where. Real dialog not tried by me.
 
--   [ ] Done
+- ✅ (2026-10-31) The tooltip for artwork seeds is incorrectly styled: Now a small label / value list with an arrow.
+    ![image-20261029104353281](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261029104353281.png)
+    
+- ✅ (2026-10-31) If possible: The Fanned Card Stack that appears when selecting multiple cards becomes impossible to interact the oldest cards, as they amount of cards featured in the card stack is limited. We can resolve this by making the scroll wheel flow through the entire card stack, and it would feel natural. Mouse wheel over the fan slides through the whole selection.
 
-As previously mentioned, despite the author being slow to update and me personally feeling we could make a better version, I do not want to step on the toes of another developer by re-creating what they’ve already made. What I am referencing/referring too is the installed SteamGrid/SteamDB-Boop plugin (unsure the true name) which is responsible for the `SG` button present near the Fav, About, and other buttons on the upper right section of the game pages, just below the header. This button opens a window, locates or infers the games AppID, and presents user uploaded custom Steam Game Artwork for you to easily replace your games artwork with, all from within the Steam Application itself. Extremely handy, albeit like I said, I feel as though we *could* do better.
+- Add: The Ability to save/bookmark/favorite generated artworks, keeping them for use later. This is different than directly saving the file to your PC, this is instead saving them within the UI (obviously, the file will still most likely be saved to your drive - but for all purposes, the user isn’t seeing that). We can add a toggle button to the SGDB Viewer and Styler Viewer windows that shows a library view of a users saved artworks for said game.
 
-However, despite my feelings we will leave well enough alone for now, and instead we will be focusing on covering a much more straightforward gap that their plugin does not handle:
+## Themes
+- Check the plugin with other themes (only MAJOR breakage matters; **Minimal Dark must work**).
+    - Our plugin was built on *Minimal Dark*, so it is safe to assume it is working, unless changes are made for compatibility with other themes. This could have unforeseen effects. *Minimal Dark* stays the priority theme.
+    - We will have to enable other themes, then check different areas of our plugin, to see how they appear. If broken, we will have to see how easily a fix could be implemented allow for robust compatibility.
+- John Tested - Themes I have tested. While not 100% ABSOLUTE, I can give rough working/not-working ratings. However, we should try our best to patch the themes below as best we can.
+    Theme Appears:
+    - Glass Dusk - Working
+    - Mont Blanc - Working
+    - Juxtematic - Working
+    - Simple Dark - Working
+    - Aika - Working
+    - Space Theme - Mostly Working (Missing Game `About` info dot - Play Bar is a bit “wonky” | Game Page About section seems missing on Non-Steam Games | Game Page Buttons, such as favorite, do not seem to be animated other than our fold/unfold widgets button)
+    - Zehn - Some items show signs of working, or being there, but overall heavily broken.
+    - Fluenty - Slightly broken, but seems like it could be fixed with a few fine tuned adjustments.
+    - Metro By Rose - Working (However, no animations)
+    - Material - Working well (mock game page buttons, like “Store Page”, are tight)
+- Obviously not every theme looks perfect, as it wasn’t built with other themes in mind. However, there was only a few issue(s) that I spotted across multiple themes. The Favorite (heart) & Manage (cog wheel) buttons seemed to be missing their gap. This issue seemed to appear on almost every single theme:
+    ![image-20261024134455021](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024134455021.png)
+- NEW ISSUE FOUND: *Aika* theme, and possibly others, do not display the Millennium settings menu correctly. See the example below:
+    ![image-20261024135934787](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024135934787.png)
+    - Also occurs in the Space Theme - This theme uses a modal in the middle of the viewport, but the results are the same. The UI being crushed into a much smaller width.
+- *Aika*: The Store Link History does not display upon right-click.
+    ![image-20261024140342491](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024140342491.png)
 
-**Default Game Artwork**
+### Theme Compatibility
 
-You see, one thing their plugin cannot do is allow you to set the default artwork, it only displays options for the user uploaded artwork. Without artwork game entries appear bland, having only their text name as the artwork. Setting the games artwork is arguably just as important as everything else we’ve managed to accomplish with our extension. It is the first thing I do when linking a Non-Steam game into my library. SteamGrid even offers a thing called Boop (possibly paired with a browser extension too, I cannot remember if that is part of the work flow, or if it just Boop). Essentially Boop is an .exe that you drop into the Steam folder, and then the Artworks on SteamGrid get a little + icon on them. You click it, a window pops up showing you a text list of your Steam games (filtered by one tab being Steam and the other Non-Steam). It then attempts to auto-locate the game, and then you either press confirm, or change the game. It is all very simple, and a nice QoL tool.
+Wanted to make this semi-important section down here to be very clear about my goal with this. We obviously cannot guarantee complete theme compatibility, not that other themes will look good. However, through disect our plugins interaction with other themes, we can HOPEFULLY harden our plugin to be more compatible with other themes in general.
 
-None of this is really important for you to know however. What my goal would be is to add a section to our game page cog wheel settings area that handles Game Artwork. For now, my only concern/goal is for this section to retrieve/handle/set the default Artwork for a game. These artworks include: Both Library Grid Capsules (Horizontal & Vertical | Horizontal being the `Recent Game` capsule, vertical being the primary one you see displayed looking at my entire library grid), Game Page Hero/Header (Usually wordless, acts as the backdrop on a game page, where the logo sits), Game Name Logo (self explanatory, needs to be a `.png` to allow for transparency), and the Icon (Boop applying these is hit or miss, generally only ever applies if you have the `.ico` downloaded | occasionally differs from the icon attached to the executable). 
-In total this comes out to be 5 items.
+Additionally, there are still a handful of themes that I do want actually focus in on, and improve our plugins interactions with them. For this, it will require to things,  the list of themes, and a checklist of areas for you/me to investigate. Additionally, do not forget about the Steam Chrome-Style DevTools you can use to search the DOM if needed. (**For the Checklist, I also need you to add items/things to check that I forgot to add**)
 
-I have two sources so far, however you are also allowed to consider alternative options and consider the best solution to this function. Sources:
-[SteamDB](https://steamdb.info/) - Sometimes has Cloudflare captcha, however there are also multiple extensions and plugins for Steam regarding SteamDB, so to me that tells me this is not a concern. Has the most information, complete game metadata, etc.
-[SteamDBGrid](https://www.steamgriddb.com/) - All around solid source, includes custom artworks as well.
-**Example Links - (Game) *TerraScape* **
-SteamDB - [MetaData](https://steamdb.info/app/2290000/info/), [Header Link 1](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2290000/library_header.jpg), [Header Link 2](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2290000/library_header.jpg)
-SteamDBGrid - [TerraScape Artwork Page](https://www.steamgriddb.com/game/5384178/grids/1), [Header](https://shared.steamstatic.com/store_item_assets/steam/apps/2290000/header.jpg?t=1754164069), [Icon](https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/2290000/261012036371fb8015bab5f0728c0518a0e7a50d.jpg)
-SteamDB seemingly has a lot of information, along with multiple different links ultimately pointing towards the same thing, hence the two versions of the Header link. Depending on how you choose to implement this, it’ll be up to you which way to grab these images/what links to use. 
-SteamDB MetaData Example Image:
-![image-20261013005023224](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261013005023224.png)
+**Themes:** Aika, Space Theme
 
-Now how we will present this on our side will be simple. Inside the Game Page Settings Menu (our cogwheel menu), there will be a new section called Artwork, or Game Artwork, something along those lines. It will have all the same standards as the other areas, collapsible header title, etc. It does not need any special AppID or name inputs given that it’ll just grab that info from our existing AppID info. The section will include buttons for the 5 individual artwork items, along with a button for applying all 5 at once, so 6 options in total.
+**Checklist:** Steam Store Link History; Game Page Play Bar Items, Buttons to the right of the Play Bar, About Section, Widgets Look
 
-### Icon Handling
+### Theme Asset Ripping
 
--   [ ] Done
+I wasn’t sure what to call this section, however there were a few things I found while investigating that I had never really used before, allowing me to see some REALLY neat stuff. I basically want you to look into it for yourself, and see if we could make somehow make use of their functions in SOME WAY SHAPE OR FORM.
 
-With the addition of the above Game Artwork integration, and hopefully a more reliable way of retrieve icons, plus our already existing icon cache/saving feature, I feel we need to assure everything plays nicely together. Essentially, if this doesn’t exist already, we need a way of:
+-   Aika: Check this themes way of handling (1) Store Game Pages, (2) Store Game Page Text Descriptions Under Titles
+    ![image-20261024141900338](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261024141900338.png)
 
--   Clearing save icons for games on the individual level. I know we can purge the whole cache, but we need to be able to purge individual games saved icon/cache
--   Being able to set, for individual games, ‘Do not Replace Icon’. This is for entries which might not be installed. You apply an Icon, custom or from the official sources like above, but then you re-link an `.exe`. That re-linking might overwrite your existing set icon, and as I mentioned before sometimes games `.exe`'s use a different icon than the one featured in the metadata. So it just be nice to make sure these do not get overwritten.
+-   Space Theme: Has support for Mica and Acrylic effects through the `Window Styler (DWMX)` plugin. This leads me to wonder if we could introducing any patching for this, perhaps through our own integration, that would allow for Windows10 style acrylic patching, most likely with support added via DWMBlurGlass.
+    -   Despite the claims of it being for Windows11, I have just enabled `Windows Styler (DWMX)` and it appears to have added acrylic on my Windows10 Steam, for Space Theme.
+    -   Update: The effect is “hit or miss”, some menus benefitting from Acrylic, while others remaining transparent.
 
-### Page Navigation (Polish)
+## Other Issues
 
--   [ ] Done
+-   ✅ (2026-10-31) Mentioning this here for now, despite not being a true “issue”: improving tooltips. There are still a handful of tooltips that are suffering from the AI language issue (too large, or just seem “off” - or even too literal like *hey we stole this from some other plugin*). Table: `Docs/Tooltips-Review.md` (130 rows) waits for your approval.
+    -   We can discuss how to handle this beforehand, however we might have to create a table of the current tooltips, then your proposed refinement to their wording. Then I would make changes as needed, and then we finalize into code.
+-   ✅ (2026-10-31) I REALLY want for us to add a Hover-Card Style Tilt-Card animation to something, somewhere in the UI. Magnetic preview card in the art studio.
+- ✅ (2026-10-31)   A little bummed out about this one... I randomly came across this [Repo](https://github.com/huanyuejue/Fluent-Steam-Lua) I had not seen before, seems like it does a lot of the same stuff ours does... can you compare and contrast features? Maybe we can include even more based on what theirs has that ours doesn't. Comparison: `Docs/Fluent-Steam-Lua-Comparison.md` (it is a standalone WPF app around Lua unlocking, small overlap; best ideas: Steam account quick-switch, save backup for non-Steam games, disable-without-deleting for emulators).
+-   ✅ (2026-10-31) I cannot click the notifications for things such as free games. I am unsure if I am SUPPOSED to be able to do this, but my natural assumption was I click the notification and it would take me to the game. Free-game toasts open the store page, achievement toasts open the game's page, and both bring Steam to the front.
 
-Polish navigating between different pages, taking into account the state of the game page so it feels correct. Let me explain with an example: On a Non-Steam Game Page I load more news > I then open a news post > click to go to the comments (which moves me from the game page and takes me to the community hub posting) > then I go BACK to the game page (either through clicking the library button up top, some sort of return button on the post, or the literal back forward arrows featured in Steam) = This results in me being much further down, past the 5 default posts as the “load more” posts did not persist. 
-While not a massive issue, it still didn't feel great.
-We should attempt to make the page location/loaded posts persist, to some reasonable degree. Obviously at some point it would reset, however I do not know when that point should be. As you being the more expert veteran coder, you should handle this in the way you feel is appropriate.
+## Settings
 
-### Extra Sounds (& other Content if applicable)
-
--   [ ] Done
-
-You mentioned not being able to package the Xbox360 sound with the release, and while that is probably true, if I am uploading this to a forum, the rules would be a bit different. That being said, I would love for you to either add a few extra sounds, or point me towards were I could get more sounds that would be appropriate for this purpose.
-
-I also mentioned “other content” in the title, as part of me felt there was more content to this plugin, customizable content, but I may be miss-remembering. 
-
-### Native vs. Non-Steam Cohesion
-
--   [ ] Done
-
-Assure that native Steam game pages and options get a similar level of polish and/or features to what we offer for Non-Steam games.
-
-### Official Name
-
--   [ ] Done
-
- A rather simple task, curious your ideas for a better sounding official name. Our current project name is very literal, which is good, but for something public it’s not as catchy. If you have any ideas, lets hear them.
-
----
-
-**PHASE 2**
-
----
-
-## Achievement Emulator
-
-Your idea of an amazingly user friendly, QoL style, one click install has me sold. However, it’s never THAT easy (with me), so I’d like to assure that this can be used to not just install the emulator, but customize certain aspects (as I’ve read before it can set the defaults for certain settings). I also do not want to limit it to just the defaults. Certain items like retro-actively correcting information (username, etc.) would be so monumentally appreciated.
-
-For us both to best understand what we are working with here, and how to handle it, could you provide me with basically a list of every single setting that this file would have?
-
-Note: I partially want this section to also be about auto editing certain variables, equalizing them so to speak. What variables? Well thing like Username, Steam Overlay, Language,  and a handful of other settings I often find in these emulator packs, don’t limit it to purely the ones I mentioned. The one cause for concern, is that I have no idea how they work or who is who (like which emulator), WHICH I DO NOT CARE, but what is important is they do not all have the same file structure. That is my point I am trying to get across. Some use single files for your settings, while others use individual files for each setting, and so on... so it is going to have to be a mix of first outlining our main emulators structure, but then also observing enough data files (through my installed Non-Steam games) to properly outline and structure the editor/auto-equalizer for those other items. Essentially, I‘d set my username in the plugins settings. Then when I link a game, the plugin would automatically correct the username (that is if there was already an emulator installed, if not then obviously it would use the one we’ve installed and setup). All of these functions will be toggle-able to be automatic or not, and can edited through the UI we setup.
-
----
-
-**PHASE 3**
-
----
-
-## Settings Organization, Performance Review, Bug Hunting, & Final Thoughts
-
-settings organization plus integrate some settings into the native game page
-
-Performance improvements
-
-bug hunt & fix
-
-final thoughts
+- Organize & Improve the Millennium Settings Menu. Group Logic Areas Together, include settings for Steam and Non-Steam items so each area gains our added improvements from our plugin (grouping areas such as these in Steam | Non-Steam Jelly Switch buttons).
+    - John will review the settings, then present any issues he sees. Then you will go through, using his logic, create a proposal for the final settings menu (Tabs, and the settings under said tabs), then together you will iterate and improve if needed, then finalize into the code.
 
 ---
 
-**PHASE 4**
+**Absolute Last Items We Handle**
 
----
+*We should at-least consider looking at our skills and Tools/MCP library, along with the MCP for searching new skills, to see if anything at our disposal could prove beneficial during these last polishing steps.*
 
-## Cleaning, Commiting, Updating, & Packaging
+## Final Passes
 
-At official completion/entering maintenance phase 
+-   Animation + look pass; Millennium settings pass (logical tabs, human descriptions, no mention of other plugins, the About entry with repo info) 
+-   Performance Improvements + bug hunt & fix.
 
-Update the Millennium plugin skill, correcting anything wrong, updating and adding new or existing information, etc.
+## Showcase
 
-Commit changes
+This is one part of the project I am particularly excited for, as I have never made something like this before! We will be creating a really nice and polished show-case that will serve as our way of showing off all the different features of the plugin, along with being somewhat of the guide to it aswell.
 
-Backup to my F backup drive in the appropriate location.
+-    I would like to achieve something in the neighborhood of both text descriptions, images, and .gifs/videos.
+    -   The more of this that YOU CAN DO AND “RECORD” YOURSELF, THE BETTER!
+    -   We will need to consider how to handle this, such as the format, what would be the most efficient, and be the most compatible (if that makes sense).
 
-POSSIBLY: Package me a deliverable in a .7z folder for sharing with friends to test. Might post the repo, might wait.
+## Final Commits
+
+- Docs (README, Handoff, skill), commit, backup to F:, optional `.7z` for friends, first-run tour (the Setup window already opens once; a tour for the hamburger / fold-all / emulator widget could follow).
+- Commit to an actual Repo (we will set this up together) & use the `/gh-index` to log this project.
+    - Given this projects MASSIVE scope, it will receive its own entry in the Project Index, not being grouped with the other low-level Steam Plugins
