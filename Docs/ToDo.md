@@ -41,10 +41,6 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
 
 ## Artwork
 
-- ✅ (2026-10-31) Harden official-art detection (if possible) - Last time I checked, it appeared working well.
-
-- ✅ (2026-10-31) 🔶 Which option was the screenshot (`image-20261021191057370`) about? Confirm it only affects its own game page. It is "Also replace existing art": only affects that game's Apply all, resets afterwards.
-
 - Still open: "Artwork settings do not show on native Steam games until their art was edited" - Game Artwork is always listed for Steam games in this build; send a screenshot of where it is missing. Walk every place (capsules, recent games, list, cog, logo / header) x (Steam | non-Steam) x (installed | not).
     **[JOHN HERE] Here is the screenshot you requested:**
 
@@ -79,23 +75,40 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
         -   **Zip of the same:** `Delivery\VHS-Cover-Generator_v1.0.0.zip` (66.5 MB)
         -   **Pointer doc:** `D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\VHS-Handoff.md`. It is one new doc and no plugin code was touched.
     - What is left of us: (1) Setting up the UI, including the tuning options, the randomizer, the ability to grab artworks from both the Default Steam Artwork and SteamGridDB to use as the base for the stylizer, etc. - all things related to that. (2) Finding a places to inject the buttons to access this menu. Most likely a button in the existing SteamGridDB window for sending/opening the selected artwork in our VHS  Stylizer, a button somewhere in the gamepage settings, and most likely an entry added to all of the artwork related context menus.
-    
+
 - ✅ (2026-10-31) Tidy-up the UI for the game artwork settings:
     ![image-20261026093558205](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261026093558205.png)
 
     - The folder icon for browse SteamGridDB makes no sense, and honestly its not even needed considering there is a large `Browse SteamGridDB` button at the bottom of the section.
     - Despite them not being implemented yet, the Stylize buttons are aligned perfectly... all except for `Icon`.
-    
+
 - ✅ (2026-10-31) **Save PNG:** Does not work. Saving works with a folder (checked one PNG and a zip); if Steam's folder window fails the covers now go to the exports folder and the message says where. Real dialog not tried by me.
 
-- ✅ (2026-10-31) The tooltip for artwork seeds is incorrectly styled: Now a small label / value list with an arrow.
-    ![image-20261029104353281](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261029104353281.png)
-    
-- ✅ (2026-10-31) If possible: The Fanned Card Stack that appears when selecting multiple cards becomes impossible to interact the oldest cards, as they amount of cards featured in the card stack is limited. We can resolve this by making the scroll wheel flow through the entire card stack, and it would feel natural. Mouse wheel over the fan slides through the whole selection.
+    - Seems to be working, however one single cover artwork gives the save dialogue for folder selection... is this correct? Wouldn’t it give the dialogue for where to save a `.png` file and that files name, not folder selection? Same goes for a `.zip` folder.
 
-- ✅ (2026-10-31) Add: The Ability to save/bookmark/favorite generated artworks, keeping them for use later. This is different than directly saving the file to your PC, this is instead saving them within the UI (obviously, the file will still most likely be saved to your drive - but for all purposes, the user isn’t seeing that). We can add a toggle button to the SGDB Viewer and Styler Viewer windows that shows a library view of a users saved artworks for said game. Done as "Saved": a bookmark on every SteamGridDB picture and every cover, a Saved button in both headers, and a library view per game and picture type (covers: Apply; pictures: Select / Use as base). Kept in the plugin folder (`studio_saved`), not in the art backup yet.
+- **WRONG** - ✅ (2026-10-31) The tooltip for artwork seeds is incorrectly styled: Now a small label / value list with an arrow.
+    ![image-20261029104353281](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261029104353281.png)
+
+    - **INCORRECT:** I was not asking for you to change the UI in that way (although the arrow is nice).
+        I was tasking you with checking the styling, AKA the colors of the UI tooltip, to make sure it was in-line with the rest of the UI’s style
+
+    
+
+- Artworks Bookmarks Issues:
+
+    - Button does not appear on artwork cards, depending on their position (i.e., if the card is in the selected slot, or in the generation pool, they did not get a bookmark option).
+    - In the generated pool of artworks, inside of the styler, if you bookmark an artwork and then regenerate the set of artworks, where-ever that bookmarked artwork was previous, the newly generated artwork replacing it will also show on its UI as if you had bookmarked it.
+        - This does not actually add the newly generated artwork as a bookmark, nor does it replace the old one. It is imply a UI visual bug.
+
+- Fanned Artwork Card Area:
+    ![image-20261031030506701](D:\Code Projects\Steam Plugins\Game Page Enhancer\Docs\Images\image-20261031030506701.png)
+
+    - Scroll works well and feels great.
+    - (Green A) Add some sort of flowing animation, mouse wheel, type of item to convey to the users that the mouse wheel scroll function exists.
+    - Double check that (GREEN B) is correctly styled.
 
 ## Themes
+
 - Check the plugin with other themes (only MAJOR breakage matters; **Minimal Dark must work**).
     - Our plugin was built on *Minimal Dark*, so it is safe to assume it is working, unless changes are made for compatibility with other themes. This could have unforeseen effects. *Minimal Dark* stays the priority theme.
     - We will have to enable other themes, then check different areas of our plugin, to see how they appear. If broken, we will have to see how easily a fix could be implemented allow for robust compatibility.

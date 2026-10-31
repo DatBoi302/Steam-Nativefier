@@ -15,40 +15,40 @@ Paths are relative to `plugins/game-page-enhancer/frontend/`. Only entries worth
 
 ## 1. Art studio
 
-| # | file:line | control | current | proposed |
-|---|---|---|---|---|
-| 1 | studioBrowse.tsx:184 | "Animated" filter chip | Animated pictures (webp). They play in your library; ones over 10 MB cannot be applied. | Moving pictures. Ones over 10 MB can’t be applied. |
-| 2 | studioBrowse.tsx:368 | Button: game on steamgriddb.com | This game's page on steamgriddb.com | Open this game on SteamGridDB |
-| 3 | studioBrowse.tsx:371 | Button: picture on steamgriddb.com | The selected picture on steamgriddb.com | Open this picture on SteamGridDB |
-| 4 | studioBrowse.tsx:375 | "Steam’s own" button (enabled) | Steam’s Official {label} Artwork | Use Steam’s own {label} |
-| 5 | studioBrowse.tsx:375 | same (no match) | No Steam match | This game has no Steam match |
-| 6 | studioBrowse.tsx:375, studioState.tsx:239 | same (nothing to take) | Steam has no picture for this slot | Steam has no picture of this type |
-| 7 | studioBrowse.tsx:378 | Save picture(s) | Save the {n} picture files in one zip / Save the picture file anywhere you like | Save the {n} pictures as a zip / Save this picture to your PC |
-| 8 | studioBrowse.tsx:384 | "Make covers" button | Make worn VHS tape boxes from the selected picture (or: the {n} selected pictures) | Make covers from the selected picture (or: from the {n} selected pictures) |
-| 9 | studioBrowse.tsx:384, studioWork.tsx:224, artworkPanel.tsx:263 | Disabled for non-capsule types | Capsule only for now / Only the capsule for now | Only for the library capsule so far |
-| 10 | studioBrowse.tsx:391 | Apply (several selected) | Apply needs exactly one picture | Select one picture to apply |
-| 11 | studioBrowse.tsx:391 | Apply (armed) | Click again to replace what is applied now | Click again to replace the current picture |
-| 12 | studioState.tsx:239 | Status after a failed apply | Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again | Couldn’t apply it: the download failed or the file is over 40 MB. |
-| 13 | studioPreview.tsx:207 | Hint under the picture grid | Click a picture to select it. Point at the big picture, “Applied now” or “Steam’s own” to compare them large. The corner icon on a picture opens it big. | Click to select. Point at the big picture, “Applied now” or “Steam’s own” to compare. The corner icon enlarges a picture. |
-| 14 | studioPreview.tsx:211 | "More like this" | Pins this cover’s type and look and makes new ones with only the rest random | Make more like this one, with only the rest random |
-| 15 | studioPreview.tsx:217 | Copy look | Copies this cover’s settings (JSON) | Copy this cover’s settings |
-| 16 | studioPreview.tsx:223 | Compare button (aria-label is its only hint) | Compare: selected, current, Steam’s default | Compare with what’s applied and Steam’s own |
-| 17 | studioSettings.tsx:151 | Setting label | Applies to: {types} / Applies to every cover type | Used by {types} covers / Used by all cover types |
-| 18 | studioSettings.tsx:333 | Hint, art source | “Capsule” makes the art from the picture you chose. Steam and SteamGridDB bring in that game’s own hero picture instead (a different image). | “Capsule” reuses the picture you chose. Steam and SteamGridDB use the game’s own hero picture instead. |
-| 19 | studioSettings.tsx:342 | Hint, studio logos | Put your own PNGs (named after the studio) in the Stylizer’s *resources/studios* folder. | Add your own PNGs, named after the studio, to the Stylizer’s studios folder. |
-| 20 | studioSettings.tsx:357 | Hint, printed items | Only ticked items may be printed. Taglines are real or absent. | Only ticked items appear on the cover. Taglines come from the game or are left out. |
-| 21 | studioSettings.tsx:407 | Apply (several covers) | Apply needs exactly one cover | Select one cover to apply |
-| 22 | studioSettings.tsx:411 | Reset | Put back the picture the capsule had before | Restore the previous picture |
-| 23 | studioSettings.tsx:417 | Save covers | Save {n} PNG files in one zip / Save the 600×900 PNG anywhere you like | Save {n} covers as a zip / Save as a 600×900 PNG |
-| 24 | studioWork.tsx:105 | Install from file | Pick the package file (.zip) you already have | Choose the Stylizer .zip you downloaded |
-| 25 | studioWork.tsx:243 | Stop | Stops after the cover being made; the finished ones stay | Stop after the current cover. Finished ones are kept |
-| 26 | studioWork.tsx:250 | Surprise me | Clears every setting and makes a fresh set at once | Reset every setting and make a new random set |
-| 27 | studioWork.tsx:260 | Select several covers | Pick several covers at once, for example to save them | Select several covers, e.g. to save them |
-| 28 | studioWork.tsx:267 | "Show: By look / By picture" group | Put more pictures in the generation pool to compare them | Add more pictures to compare them |
-| 29 | stylizerSettings.tsx:53 | Stylizer row | Makes worn VHS tape box covers from any picture. It is a separate download (about 65 MB); open it from a game’s artwork, the capsule’s right-click menu or the SteamGridDB window. | Makes VHS tape box covers from any picture. It’s a separate download (about 65 MB). Open it from a game’s artwork or the capsule’s right-click menu. |
-| 30 | stylizerSettings.tsx:62 | Install from file | Install from the package file (.zip) you already have | Install from a .zip you already have |
-| 31 | stylizerSettings.tsx:73 | Remove Stylizer | Deletes the add-on (covers already applied stay) | Remove the Stylizer. Covers already applied stay |
-| 32 | stylizerSettings.tsx:84 | Drafts row | Covers you have not applied are deleted when the window closes; the pictures downloaded for them wait here. | Unapplied covers are deleted when the window closes. Their downloaded pictures are kept. |
+| # | file:line | control | current | proposed | Comment |
+|---|---|---|---|---|---|
+| 1 | studioBrowse.tsx:184 | "Animated" filter chip | Animated pictures (webp). They play in your library; ones over 10 MB cannot be applied. | Moving pictures. Ones over 10 MB can’t be applied. | Remove |
+| 2 | studioBrowse.tsx:368 | Button: game on steamgriddb.com | This game's page on steamgriddb.com | Open game on SteamGridDB |  |
+| 3 | studioBrowse.tsx:371 | Button: picture on steamgriddb.com | The selected picture on steamgriddb.com | Open picture on SteamGridDB |  |
+| 4 | studioBrowse.tsx:375 | "Steam’s own" button (enabled) | Steam’s Official {label} Artwork |                                                              | No Change |
+| 5 | studioBrowse.tsx:375 | same (no match) | No Steam match | This game has no Steam match | No Change |
+| 6 | studioBrowse.tsx:375, studioState.tsx:239 | same (nothing to take) | Steam has no picture for this slot | Steam has no picture of this type |  |
+| 7 | studioBrowse.tsx:378 | Save picture(s) | Save the {n} picture files in one zip / Save the picture file anywhere you like | Save the {n} pictures as a zip / Save this picture to your PC |  |
+| 8 | studioBrowse.tsx:384 | "Make covers" button | Make worn VHS tape boxes from the selected picture (or: the {n} selected pictures) | Make covers from the selected picture (or: from the {n} selected pictures) |  |
+| 9 | studioBrowse.tsx:384, studioWork.tsx:224, artworkPanel.tsx:263 | Disabled for non-capsule types | Capsule only for now / Only the capsule for now | Only for the library capsule so far |  |
+| 10 | studioBrowse.tsx:391 | Apply (several selected) | Apply needs exactly one picture | Select one picture to apply |  |
+| 11 | studioBrowse.tsx:391 | Apply (armed) | Click again to replace what is applied now | Click again to replace current |  |
+| 12 | studioState.tsx:239 | Status after a failed apply | Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again | Couldn’t apply it: the download failed or the file is over 40 MB. |  |
+| 13 | studioPreview.tsx:207 | Hint under the picture grid | Click a picture to select it. Point at the big picture, “Applied now” or “Steam’s own” to compare them large. The corner icon on a picture opens it big. | Click to select. Point at the big picture, “Applied now” or “Steam’s own” to compare. The corner icon enlarges a picture. |  |
+| 14 | studioPreview.tsx:211 | "More like this" | Pins this cover’s type and look and makes new ones with only the rest random | Make more like this one, with only the rest random |  |
+| 15 | studioPreview.tsx:217 | Copy look | Copies this cover’s settings (JSON) | Copy this cover’s settings |  |
+| 16 | studioPreview.tsx:223 | Compare button (aria-label is its only hint) | Compare: selected, current, Steam’s default | Compare with what’s applied and Steam’s own |  |
+| 17 | studioSettings.tsx:151 | Setting label | Applies to: {types} / Applies to every cover type | Used by {types} covers / Used by all cover types |  |
+| 18 | studioSettings.tsx:333 | Hint, art source | “Capsule” makes the art from the picture you chose. Steam and SteamGridDB bring in that game’s own hero picture instead (a different image). | “Capsule” reuses the picture you chose. Steam and SteamGridDB use the game’s own hero picture instead. |  |
+| 19 | studioSettings.tsx:342 | Hint, studio logos | Put your own PNGs (named after the studio) in the Stylizer’s *resources/studios* folder. | Add your own PNGs, named after the studio, to the Stylizer’s studios folder. |  |
+| 20 | studioSettings.tsx:357 | Hint, printed items | Only ticked items may be printed. Taglines are real or absent. | Only ticked items appear on the cover. Taglines come from the game or are left out. |  |
+| 21 | studioSettings.tsx:407 | Apply (several covers) | Apply needs exactly one cover | Select one cover to apply |  |
+| 22 | studioSettings.tsx:411 | Reset | Put back the picture the capsule had before | Restore the previous picture |  |
+| 23 | studioSettings.tsx:417 | Save covers | Save {n} PNG files in one zip / Save the 600×900 PNG anywhere you like | Save {n} covers as a zip / Save as a 600×900 PNG |  |
+| 24 | studioWork.tsx:105 | Install from file | Pick the package file (.zip) you already have | Choose the Stylizer .zip you downloaded |  |
+| 25 | studioWork.tsx:243 | Stop | Stops after the cover being made; the finished ones stay | Stop after the current cover. Finished ones are kept |  |
+| 26 | studioWork.tsx:250 | Surprise me | Clears every setting and makes a fresh set at once | Reset every setting and make a new random set |  |
+| 27 | studioWork.tsx:260 | Select several covers | Pick several covers at once, for example to save them | Select several covers, e.g. to save them |  |
+| 28 | studioWork.tsx:267 | "Show: By look / By picture" group | Put more pictures in the generation pool to compare them | Add more pictures to compare them |  |
+| 29 | stylizerSettings.tsx:53 | Stylizer row | Makes worn VHS tape box covers from any picture. It is a separate download (about 65 MB); open it from a game’s artwork, the capsule’s right-click menu or the SteamGridDB window. | Makes VHS tape box covers from any picture. It’s a separate download (about 65 MB). Open it from a game’s artwork or the capsule’s right-click menu. |  |
+| 30 | stylizerSettings.tsx:62 | Install from file | Install from the package file (.zip) you already have | Install from a .zip you already have |  |
+| 31 | stylizerSettings.tsx:73 | Remove Stylizer | Deletes the add-on (covers already applied stay) | Remove the Stylizer. Covers already applied stay |  |
+| 32 | stylizerSettings.tsx:84 | Drafts row | Covers you have not applied are deleted when the window closes; the pictures downloaded for them wait here. | Unapplied covers are deleted when the window closes. Their downloaded pictures are kept. |  |
 
 ## 2. Game page artwork
 
