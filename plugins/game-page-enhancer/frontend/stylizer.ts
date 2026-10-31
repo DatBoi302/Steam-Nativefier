@@ -11,7 +11,21 @@ import { fetchCoverMeta, studioSlug, type CoverMeta } from './stylizerMeta';
  */
 
 const sc = () => (globalThis as any).SteamClient;
-const rpc = async <T>(p: Promise<unknown>): Promise<T> => asJson<T>(p as unknown as string);
+/**
+ * A backend call with a limit: the plugin's backend restarts after every build (and when Steam starts), and a call made at that moment can stay unanswered for ever:
+ * a render that waits for it would sit on "Making 1 / 12" without end. `ms` is the longest a call may take.
+ */
+const rpc = async <T>(p: Promise<unknown>, ms = 90_000): Promise<T> => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, no) => {
+		timer = setTimeout(() => no(new Error('The plugin did not answer in time (it may be restarting). Try again.')), ms);
+	});
+	try {
+		return asJson<T>((await Promise.race([p, late])) as unknown as string);
+	} finally {
+		clearTimeout(timer);
+	}
+};
 
 // ---- install ------------------------------------------------------------------------------------------------------------------
 
@@ -585,7 +599,12 @@ export class Session {
 			return { id: r.key, capsule: c.files.get(r.base), out: r.file, seed: r.seed, meta: c.meta, meta_use: c.metaUse, assets: c.assets.names, pool: c.pool, style: c.style };
 		});
 		this.emit();
-		const start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)));
+		let start: { ok: boolean; batch?: string; error?: string };
+		try {
+			start = await rpc<{ ok: boolean; batch?: string; error?: string }>(backend.vhs_render_start(JSON.stringify(jobs)), 40_000);
+		} catch (e) {
+			start = { ok: false, error: String((e as Error)?.message ?? e) };
+		}
 		if (my !== this.gen) {
 			// ended while the process was being started: it must not run on (a newer run waits behind this one, so nothing of theirs is hit)
 			if (start.ok) {
@@ -734,7 +753,7 @@ export async function keptPictureUrl(appid: number): Promise<string | null> {
 
 export const hasAppliedLook = (appid: number) => !!getLook(appid);
 export const isCapsuleOurs = (appid: number) => !!getLook(appid) || !!getApplied(appid).capsule;
-export { toWork as fetchToWork, hash as hashOf };
+export { toWork as fetchToWork, hash as hashOf, blobUrl as workBlobUrl };
 
 // debugging aid (CDP): `__gpeStylizer.getStatus()`, `.loadOptions()` ...
 (globalThis as any).__gpeStylizer = { getStatus, loadOptions, installState, getLook, looksCount };

@@ -4,6 +4,7 @@ import { famName, valueName, type CoverRec } from './stylizer';
 import { FAN_COVERS } from './presetArt';
 import { Btn } from './ui';
 import { Ico, Seg, ZoomBtn } from './studioParts';
+import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
 import { useStudio } from './studioState';
 
 /** The middle of the studio in Stylize mode: header, tools, the generated covers (they "develop" as they arrive), and the download card when the add-on is not there yet. */
@@ -41,6 +42,7 @@ function Cover({ rec, i, badge, onPick }: { rec: CoverRec; i: number; badge?: st
 				{at >= 0 ? at + 1 : ''}
 			</button>
 			{badge && <span className="gst-bt" style={{ backgroundImage: `url("${badge}")` }} />}
+			<SaveBtn on={s.isCoverSaved(rec)} onToggle={() => void s.toggleSaveCover(rec)} />
 			<ZoomBtn src={rec.url} info={[famName(rec.style?.family ?? 'Cover'), `seed ${rec.seed}`, rec.style?.profile ? `wear: ${valueName('profile', rec.style.profile)}` : ''].filter(Boolean)} />
 			<span className="gst-tg">{famName(rec.style?.family ?? '')}</span>
 		</div>
@@ -257,6 +259,7 @@ export function WorkLayer() {
 					{k > 1 ? 'Covers per picture' : 'Covers'} <Seg<number> value={s.n} items={[6, 9, 12].map((v) => ({ v, label: String(v) }))} onChange={s.setN} />
 				</span>
 				<span style={{ flex: 1 }} />
+				<SavedToggle />
 				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed} title="Pick several covers at once, for example to save them">
 					<span className="gst-btni">
 						<Ico n="select" />
@@ -271,7 +274,8 @@ export function WorkLayer() {
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
-			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
+			{s.savedOpen && <SavedGrid half="style" />}
+			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ...(s.savedOpen ? { display: 'none' } : {}), ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
 				{rows}
 				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk" />)}
 			</div>

@@ -58,7 +58,8 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 		const on = (e: KeyboardEvent) => {
 			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list') || magnetOpen()) return; // the card closes itself on Esc
 			e.stopPropagation();
-			if (api.filtersOpen || api.searchOpen) {
+			if (api.savedOpen) api.setSavedOpen(false);
+			else if (api.filtersOpen || api.searchOpen) {
 				api.setFiltersOpen(false);
 				api.setSearchOpen(false);
 			} else if (mode === 'style') api.goBrowse();
@@ -66,7 +67,7 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 		};
 		doc.addEventListener('keydown', on, true);
 		return () => doc.removeEventListener('keydown', on, true);
-	}, [api.filtersOpen, api.searchOpen, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [api.filtersOpen, api.searchOpen, api.savedOpen, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// the long morph belongs to the move between Browse and Stylize; changing the picture type (Capsule / Wide / Hero ...) only resizes the preview column and is quick
 	// (the window of time covers the second layout pass that follows when the new type's size settles)

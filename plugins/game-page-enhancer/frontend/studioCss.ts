@@ -363,6 +363,34 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-field { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .gpe-st .gst-toast { position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 10px); background: #000; border: 1px solid var(--gpe-accent); border-radius: 6px; padding: 8px 14px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity calc(200ms*var(--k)), transform calc(260ms*var(--k)) var(--st-ease); z-index: 40; white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; }
 .gpe-st .gst-toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* the Saved library: a bookmark on tiles / covers, the header toggle, the grid of what was saved */
+.gpe-st .gst-sv { position: absolute; right: 6px; top: 36px; z-index: 4; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.4); display: grid; place-items: center; color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s, background-color .15s, box-shadow .15s, transform .2s var(--st-ease); }
+.gpe-st .gst-sv svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.gpe-st .gst-sv:hover { background: var(--gpe-accent); border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--gpe-accent) 35%, transparent); }
+.gpe-st .gst-sv:active { transform: scale(.9); }
+.gpe-st .gst-sv.on { opacity: 1; background: var(--gpe-accent); border-color: transparent; }
+.gpe-st .gst-item:hover .gst-sv, .gpe-st .gst-cv:hover .gst-sv, .gpe-st .gst-sv:focus-visible { opacity: 1; }
+.gpe-st .gst-savedbtn .gst-cnt { margin-left: 2px; }
+.gpe-st .gst-savedwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: 14px; animation: gst-savedin calc(260ms*var(--k)) var(--st-ease) both; }
+@keyframes gst-savedin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.gpe-st .gst-saved { display: grid; gap: 14px; align-content: start; grid-auto-rows: max-content; }
+.gpe-st .gst-sc { position: relative; border-radius: 6px; overflow: hidden; background: #0b0e12; border: 1px solid var(--st-line); transition: border-color .15s, transform .2s var(--st-ease); }
+.gpe-st .gst-sc::before { content: ''; display: block; padding-top: var(--ar, 150%); }
+.gpe-st .gst-sc:hover { border-color: var(--st-line2); transform: translateY(-2px); }
+.gpe-st .gst-sc img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gpe-st .gst-sc.checker img { object-fit: contain; }
+.gpe-st .gst-sc-wait { position: absolute; inset: 0; background: linear-gradient(110deg, rgba(255,255,255,.03) 30%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.03) 70%) 0 0 / 220% 100%; animation: gst-sh 1.4s linear infinite; }
+.gpe-st .gst-sc-k { position: absolute; left: 7px; top: 7px; padding: 2px 8px; border-radius: 9px; background: rgba(0,0,0,.62); font-size: 10px; letter-spacing: .4px; text-transform: uppercase; }
+.gpe-st .gst-sc-x { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; opacity: 0; transition: opacity .15s, background-color .15s; }
+.gpe-st .gst-sc-x svg { width: 11px; height: 11px; stroke-width: 2.4; }
+.gpe-st .gst-sc-x:hover { background: #c0392b; }
+.gpe-st .gst-sc:hover .gst-sc-x, .gpe-st .gst-sc-x:focus-visible { opacity: 1; }
+.gpe-st .gst-sc-b { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 8px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(transparent, rgba(0,0,0,.9) 60%); transform: translateY(46%); transition: transform .22s var(--st-ease); }
+.gpe-st .gst-sc:hover .gst-sc-b, .gpe-st .gst-sc:focus-within .gst-sc-b { transform: none; }
+.gpe-st .gst-sc-t { font-size: 11px; line-height: 1.3; color: rgba(255,255,255,.88); text-transform: capitalize; }
+.gpe-st .gst-saved-empty { margin: auto; max-width: 340px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--st-mut); }
+.gpe-st .gst-saved-empty svg { width: 34px; height: 34px; opacity: .5; }
+.gpe-st .gst-saved-empty b { color: #fff; font-size: 14px; font-weight: 600; }
 .gpe-st .gst-zb { position: absolute; right: 6px; top: 6px; z-index: 4; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.4); display: grid; place-items: center; color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s, background-color .15s, box-shadow .15s; }
 .gpe-st .gst-zb svg { width: 12px; height: 12px; stroke-width: 2.2; }
 .gpe-st .gst-zb:hover { background: var(--gpe-accent); border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--gpe-accent) 35%, transparent); }

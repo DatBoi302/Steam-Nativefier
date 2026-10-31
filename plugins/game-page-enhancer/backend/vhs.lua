@@ -618,6 +618,123 @@ function M.drafts_size()
 	return total
 end
 
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- saved pictures and covers (the art studio's "Saved" view): kept per game in <plugin>/studio_saved/<appid>/
+--   index.json  : { v = 1, items = [ the entries the UI made: id, kind ("pic" | "cover"), slot, label, at, ... ] }
+--   <id>.png    : for a cover, the PNG itself (a downloaded SteamGridDB picture is only remembered by its address)
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+local SAVED = PLUGIN_DIR .. "/studio_saved"
+local SAVED_MAX = 300
+
+local function saved_dir(appid)
+	local a = tostring(appid or ""):match("^%d+$")
+	return a and (SAVED .. "/" .. a) or nil
+end
+
+local function saved_items(dir)
+	local idx = read_json(dir .. "/index.json")
+	return (idx and type(idx.items) == "table") and idx.items or {}
+end
+
+local function saved_write(dir, items)
+	return write_file(dir .. "/index.json", json.encode({ v = 1, items = items }))
+end
+
+--- Every saved entry of a game, newest first.
+function M.saved_list(appid)
+	local dir = saved_dir(appid)
+	if not dir then
+		return {}
+	end
+	local items = saved_items(dir)
+	table.sort(items, function(a, b)
+		return (tonumber(a.at) or 0) > (tonumber(b.at) or 0)
+	end)
+	return items
+end
+
+--- Adds (or replaces) an entry. For a cover `work_file` names the PNG in vhs_work that is copied next to the index.
+function M.saved_put(appid, entry, work_file)
+	local dir = saved_dir(appid)
+	if not dir or type(entry) ~= "table" or not safe_name(entry.id) then
+		return nil, "Bad entry."
+	end
+	if entry.kind ~= "pic" and entry.kind ~= "cover" then
+		return nil, "Bad entry."
+	end
+	mkdir(dir)
+	if entry.kind == "cover" then
+		if not safe_name(work_file) then
+			return nil, "Bad file."
+		end
+		local data = read_file(WORK .. "/" .. work_file)
+		if not data or #data == 0 or #data > 8 * 1024 * 1024 then
+			return nil, "The cover is no longer there. Make it again."
+		end
+		if not write_file(dir .. "/" .. entry.id .. ".png", data) then
+			return nil, "Could not write the file."
+		end
+	end
+	local items, out = saved_items(dir), {}
+	for _, it in ipairs(items) do
+		if type(it) == "table" and it.id ~= entry.id then
+			out[#out + 1] = it
+		end
+	end
+	out[#out + 1] = entry
+	while #out > SAVED_MAX do
+		local oldest, at = 1, math.huge
+		for i, it in ipairs(out) do
+			if (tonumber(it.at) or 0) < at then
+				oldest, at = i, tonumber(it.at) or 0
+			end
+		end
+		local gone = table.remove(out, oldest)
+		if gone and gone.kind == "cover" and safe_name(gone.id) then
+			pcall(os.remove, dir .. "/" .. gone.id .. ".png")
+		end
+	end
+	if not saved_write(dir, out) then
+		return nil, "Could not write the list."
+	end
+	return #out
+end
+
+function M.saved_remove(appid, id)
+	local dir = saved_dir(appid)
+	if not dir or not safe_name(id) then
+		return false
+	end
+	local out = {}
+	for _, it in ipairs(saved_items(dir)) do
+		if type(it) == "table" and it.id ~= id then
+			out[#out + 1] = it
+		end
+	end
+	pcall(os.remove, dir .. "/" .. id .. ".png")
+	return saved_write(dir, out)
+end
+
+--- Copies a saved cover into the work folder (so the normal cover calls can read / apply it) and returns its work name.
+function M.saved_open(appid, id)
+	local dir = saved_dir(appid)
+	if not dir or not safe_name(id) then
+		return nil, "Bad entry."
+	end
+	local data = read_file(dir .. "/" .. id .. ".png")
+	if not data or #data == 0 then
+		return nil, "The saved file is gone."
+	end
+	mkdir(WORK)
+	local name = "fav_" .. tostring(appid) .. "_" .. id .. ".png"
+	if not write_file(WORK .. "/" .. name, data) then
+		return nil, "Could not copy the file."
+	end
+	return name
+end
+
 M.EXPORTS = EXPORTS
 M.WORK = WORK
 

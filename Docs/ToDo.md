@@ -93,7 +93,7 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
     
 - ✅ (2026-10-31) If possible: The Fanned Card Stack that appears when selecting multiple cards becomes impossible to interact the oldest cards, as they amount of cards featured in the card stack is limited. We can resolve this by making the scroll wheel flow through the entire card stack, and it would feel natural. Mouse wheel over the fan slides through the whole selection.
 
-- Add: The Ability to save/bookmark/favorite generated artworks, keeping them for use later. This is different than directly saving the file to your PC, this is instead saving them within the UI (obviously, the file will still most likely be saved to your drive - but for all purposes, the user isn’t seeing that). We can add a toggle button to the SGDB Viewer and Styler Viewer windows that shows a library view of a users saved artworks for said game.
+- ✅ (2026-10-31) Add: The Ability to save/bookmark/favorite generated artworks, keeping them for use later. This is different than directly saving the file to your PC, this is instead saving them within the UI (obviously, the file will still most likely be saved to your drive - but for all purposes, the user isn’t seeing that). We can add a toggle button to the SGDB Viewer and Styler Viewer windows that shows a library view of a users saved artworks for said game. Done as "Saved": a bookmark on every SteamGridDB picture and every cover, a Saved button in both headers, and a library view per game and picture type (covers: Apply; pictures: Select / Use as base). Kept in the plugin folder (`studio_saved`), not in the art backup yet.
 
 ## Themes
 - Check the plugin with other themes (only MAJOR breakage matters; **Minimal Dark must work**).

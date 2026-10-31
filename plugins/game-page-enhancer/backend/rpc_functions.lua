@@ -1736,6 +1736,53 @@ function vhs_stash_copy(appid, slot, name)
 	return json.encode(r and { ok = true, name = r } or { ok = false, error = tostring(err or "unknown error") })
 end
 
+
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, items: table[] }
+function studio_saved_list(appid)
+	local ok, items = pcall(vhs.saved_list, appid)
+	return json.encode({ ok = ok, items = ok and items or {} })
+end
+
+---@ffi
+---@param appid number
+---@param entry string JSON of the entry (id, kind, slot, ...)
+---@param work_file string for a cover: its PNG in the work folder
+---@return string json { ok: boolean, count?: number, error?: string }
+function studio_saved_put(appid, entry, work_file)
+	local okd, e = pcall(json.decode, tostring(entry))
+	if not okd or type(e) ~= "table" then
+		return json.encode({ ok = false, error = "Bad entry." })
+	end
+	local ok, n, err = pcall(vhs.saved_put, appid, e, tostring(work_file or ""))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(n) })
+	end
+	return json.encode(n and { ok = true, count = n } or { ok = false, error = tostring(err or "unknown error") })
+end
+
+---@ffi
+---@param appid number
+---@param id string
+---@return string json { ok: boolean }
+function studio_saved_remove(appid, id)
+	local ok, r = pcall(vhs.saved_remove, appid, tostring(id))
+	return json.encode({ ok = ok and r == true })
+end
+
+---@ffi
+---@param appid number
+---@param id string
+---@return string json { ok: boolean, name?: string, error?: string }
+function studio_saved_open(appid, id)
+	local ok, r, err = pcall(vhs.saved_open, appid, tostring(id))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	return json.encode(r and { ok = true, name = r } or { ok = false, error = tostring(err or "unknown error") })
+end
+
 ---@ffi
 ---@return string json { ok: boolean, bytes: number }
 function vhs_drafts()

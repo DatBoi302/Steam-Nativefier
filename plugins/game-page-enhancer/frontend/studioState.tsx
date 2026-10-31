@@ -6,6 +6,8 @@ import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
 import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
+import { famName, valueName } from './stylizer';
+import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, type SavedItem } from './studioSaved';
 import { openFolder } from './backupFolder';
 
 /**
@@ -702,6 +704,101 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	};
 	const unGame = () => setGame(null);
 
+
+	// ---------------- saved (the "Saved" library of this game) ----------------
+	const [saved, setSaved] = useState<SavedItem[]>([]);
+	const [savedOpen, setSavedOpen] = useState(false);
+	const coverIds = useRef<Map<string, string>>(new Map()); // a cover on screen (its key) -> its id in Saved
+	useEffect(() => {
+		let dead = false;
+		void loadSaved(appid).then((l) => !dead && setSaved(l));
+		return () => {
+			dead = true;
+		};
+	}, [appid]);
+	useEffect(() => setSavedOpen(false), [mode]); // each half of the window starts on its live view
+	const isPicSaved = (it: SgdbItem) => saved.some((x) => x.id === picId(it, slot));
+	const isCoverSaved = (rec: CoverRec) => coverIds.current.has(rec.key) && saved.some((x) => x.id === coverIds.current.get(rec.key));
+	const dropSaved = async (id: string) => {
+		setSaved((c) => c.filter((x) => x.id !== id));
+		for (const [k, v] of coverIds.current) if (v === id) coverIds.current.delete(k);
+		await removeSaved(appid, id);
+	};
+	const toggleSavePic = async (it: SgdbItem) => {
+		const id = picId(it, slot);
+		if (saved.some((x) => x.id === id)) {
+			void dropSaved(id);
+			return showToast('Removed from Saved');
+		}
+		const item: SavedItem = { id, kind: 'pic', slot, at: Date.now(), label: `${pretty(it.style)} · ${it.width}×${it.height}${it.author?.name ? ' · by ' + it.author.name : ''}`, pic: it };
+		setSaved((c) => [item, ...c.filter((x) => x.id !== id)]);
+		const err = await putSaved(appid, item);
+		if (err) {
+			setSaved((c) => c.filter((x) => x.id !== id));
+			showToast(err);
+		} else showToast('Saved: find it under Saved');
+	};
+	const toggleSaveCover = async (rec: CoverRec) => {
+		const had = coverIds.current.get(rec.key);
+		if (had) {
+			void dropSaved(had);
+			return showToast('Removed from Saved');
+		}
+		if (rec.state !== 'ready' || !rec.file) return;
+		const b = baseOf(rec.base);
+		const made = runRef.current ?? (cfg ? { cfg, n, seed } : null);
+		const look: Look | undefined = made ? { seed: made.seed, i: rec.i, n: made.n, cfg: made.cfg, base: b ? { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb } : { id: 'saved', label: 'Saved cover', kind: 'cur' }, at: Date.now() } : undefined;
+		const id = newCoverId();
+		coverIds.current.set(rec.key, id);
+		const item: SavedItem = {
+			id,
+			kind: 'cover',
+			slot: 'capsule',
+			at: Date.now(),
+			label: `${famName(rec.style?.family ?? 'Cover')} · seed ${rec.seed}`,
+			cover: { family: rec.style?.family ?? '', seed: rec.seed, wear: rec.style?.profile ? valueName('profile', rec.style.profile) : undefined, look },
+		};
+		setSaved((c) => [item, ...c]);
+		const err = await putSaved(appid, item, rec.file);
+		if (err) {
+			coverIds.current.delete(rec.key);
+			setSaved((c) => c.filter((x) => x.id !== id));
+			showToast(err);
+		} else showToast('Saved: find it under Saved');
+	};
+	/** A saved cover becomes the game's capsule (the look it was made with is recorded, so Edit look opens it again). */
+	const applySavedCover = async (sv: SavedItem) => {
+		if (applying || sv.kind !== 'cover') return;
+		const look = sv.cover?.look;
+		if (!look) return showToast('This one has no look recorded: open it from the Stylizer instead');
+		setApplying(true);
+		try {
+			const file = await openSavedCover(appid, sv.id);
+			if (!file) return showToast('The saved file is gone');
+			const r = await applyCover(ctx, { key: sv.id, base: look.base.id, i: look.i, seed: look.seed, state: 'ready', file } as CoverRec, { ...look, at: Date.now() }, art);
+			setApplied(r === 'applied');
+			showToast(r === 'applied' ? 'Applied. Reset in the Stylizer brings the old picture back.' : 'Could not apply the cover');
+		} finally {
+			setApplying(false);
+		}
+		await refreshArt();
+	};
+	/** A saved picture goes back to the browser's selection (Browse) or into the pictures the Stylizer makes covers from (Stylize). */
+	const useSavedPic = (sv: SavedItem) => {
+		const it = sv.pic;
+		if (!it) return;
+		if (mode === 'style') {
+			setSrc((cur) => (cur.some((x) => x.id === it.id) ? cur : [...cur, it]));
+			setPool([...poolIds.filter((x) => x !== 's' + it.id), 's' + it.id]);
+			setSavedOpen(false);
+			return showToast('Added to the pictures the covers are made from');
+		}
+		if (sv.slot !== slot) setSlot(sv.slot);
+		if (ms) togglePick(it);
+		else selectItem(it);
+		setSavedOpen(false);
+	};
+
 	// the one in use right now
 	const oneSel = ms ? (picks.length === 1 ? picks[0] : null) : sel;
 	/** Two or more pictures selected: the left column shows their fan and stays put when the mouse passes over the others. */
@@ -729,7 +826,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		// style
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
-		applied, applying, applyStyle, resetStyle, saveCovers, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
+		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }
 

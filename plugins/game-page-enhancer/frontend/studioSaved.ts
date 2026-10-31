@@ -1,0 +1,64 @@
+import { asJson } from './bridge';
+import type { ArtSlot } from './artwork';
+import type { SgdbItem } from './sgdb';
+import type { Look } from './stylizer';
+
+/**
+ * The art studio's "Saved" library: pictures from SteamGridDB and covers from the Stylizer a user bookmarked for a game, kept for later (the list lives in
+ * the plugin folder, backend/vhs.lua `saved_*`). A saved cover is a PNG of its own (the work folder is cleaned up, so the original file is not enough);
+ * a saved picture is only remembered by its address and its details, SteamGridDB serves it again.
+ */
+
+export type SavedItem = {
+	id: string;
+	kind: 'pic' | 'cover';
+	slot: ArtSlot;
+	at: number;
+	label: string;
+	/** pictures: the SteamGridDB entry as it was listed */
+	pic?: SgdbItem;
+	/** covers: what made it (shown on the card, and what "Apply" records so Edit look can open it again) */
+	cover?: { family: string; seed: number; wear?: string; look?: Look };
+};
+
+const rpc = <T>(p: Promise<unknown>): Promise<T> => Promise.resolve(p).then((v) => asJson<T>(v as string));
+
+export async function loadSaved(appid: number): Promise<SavedItem[]> {
+	try {
+		const r = await rpc<{ ok: boolean; items?: SavedItem[] }>((backend as any).studio_saved_list(appid));
+		return r.ok && Array.isArray(r.items) ? r.items.filter((x) => x && typeof x.id === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Adds an entry (a cover also names its PNG in the work folder). Resolves to an error text, or '' when it worked. */
+export async function putSaved(appid: number, item: SavedItem, workFile = ''): Promise<string> {
+	try {
+		const r = await rpc<{ ok: boolean; error?: string }>((backend as any).studio_saved_put(appid, JSON.stringify(item), workFile));
+		return r.ok ? '' : r.error ?? 'Could not save it';
+	} catch (e) {
+		return String(e);
+	}
+}
+
+export async function removeSaved(appid: number, id: string): Promise<boolean> {
+	try {
+		return !!(await rpc<{ ok: boolean }>((backend as any).studio_saved_remove(appid, id))).ok;
+	} catch {
+		return false;
+	}
+}
+
+/** Copies a saved cover into the work folder and returns its work name (so the cover calls can read / apply it). */
+export async function openSavedCover(appid: number, id: string): Promise<string | null> {
+	try {
+		const r = await rpc<{ ok: boolean; name?: string }>((backend as any).studio_saved_open(appid, id));
+		return r.ok && r.name ? r.name : null;
+	} catch {
+		return null;
+	}
+}
+
+export const picId = (item: SgdbItem, slot: ArtSlot) => `p${item.id}_${slot}`;
+export const newCoverId = () => `c${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

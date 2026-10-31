@@ -3,6 +3,7 @@ import { openInBrowser } from './openLink';
 import { canAnimate, getSgdbKey, sgdbGameUrl, sgdbPageUrl, type SgdbItem } from './sgdb';
 import { Btn, TextInput } from './ui';
 import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
+import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
 import { pretty, sizeCell, useStudio, type SizeKey } from './studioState';
 import { SLOTS, type ArtSlot } from './artwork';
 
@@ -96,7 +97,8 @@ function Tile({ item }: { item: SgdbItem }) {
 			>
 				{at >= 0 ? at + 1 : ''}
 			</button>
-			{!flipped && <ZoomBtn src={isVideo(item.url) ? item.thumb : item.url} fb={item.thumb} info={[`${pretty(item.style)} · ${item.width}×${item.height}`, item.author?.name ? `by ${item.author.name}` : '', `▲ ${item.upvotes} · ▼ ${item.downvotes}`].filter(Boolean)} />}
+			{!flipped && <SaveBtn on={s.isPicSaved(item)} onToggle={() => void s.toggleSavePic(item)} />}
+				{!flipped && <ZoomBtn src={isVideo(item.url) ? item.thumb : item.url} fb={item.thumb} info={[`${pretty(item.style)} · ${item.width}×${item.height}`, item.author?.name ? `by ${item.author.name}` : '', `▲ ${item.upvotes} · ▼ ${item.downvotes}`].filter(Boolean)} />}
 <span className="gpe-sgdb-info">{flipped ? (s.flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}${item.author?.name ? ` · ${item.author.name}` : ''}`}</span>
 		</div>
 	);
@@ -287,6 +289,7 @@ export function BrowseLayer() {
 					))}
 				</div>
 				<span className="r">
+					<SavedToggle />
 					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs} title="Pick several pictures at once">
 						<span className="gst-btni">
 							<Ico n="select" />
@@ -298,7 +301,9 @@ export function BrowseLayer() {
 				</span>
 			</div>
 			<div className="gst-gwrap">
-				{s.error ? (
+				{s.savedOpen ? (
+						<SavedGrid half="browse" />
+					) : s.error ? (
 					<div className="gpe-sgdb-msg">
 						<div>{s.error.text}</div>
 						{(s.error.noKey || !getSgdbKey()) && (
