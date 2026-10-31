@@ -54,3 +54,17 @@ Space uses `Window Styler (DWMX)` for Mica / Acrylic. Nothing in our plugin need
 ## How to detect a theme at runtime (when a theme-specific rule is unavoidable)
 
 Probe a CSS variable the theme sets on `:root`: Aika `--aika-bg-elevated`, Space `--st-color-1`; Zehn: `[class*=zehn]` classes on `html`.
+
+## Live test 2026-10-31 (themes switched for real through `Core_ChangeActiveTheme`, Minimal Dark restored afterwards)
+
+How: `Millennium.callServerMethod('core','Core_ChangeActiveTheme',{theme_name:<folder name>})` then reload the library window (editing config.json does nothing: Millennium keeps its settings in memory). Scripts: `Docs/tools/showcase` is unrelated; the theme scripts live in the session scratchpad only.
+
+| Theme | Result | What was fixed |
+|---|---|---|
+| Aika | Works | the "i" ring was a grey disc (Aika fills every svg shape): the ring is `fill:none` now; the Millennium drawer was 420 px: it is widened to ~1000 px while our page is in it (as Minimal Dark does itself); store link history has a keyboard way (Ctrl+Shift+H) because Aika hides the address text |
+| Space Theme | Works | the About "i" button was hidden by its "Always show game infos" option: forced visible, and the About panel opens from it; hover life for the glyph icons; heart / gear spacing measured (2 px added) |
+| Fluenty | Works | Fluenty gives each round button its glyph by `:nth-child`, our buttons shifted the count (heart blank, star on our button, controller on the heart): ours go to the end of the row and the three glyphs are set by name (code points from the theme's own file); the fold button gets the same gap as the others |
+| Material | Works | light round buttons made our fold icon white on light grey: it now takes the button's own ink; link chips get a 12 px gap |
+| Zehn | Not fixed | it re-wraps the right column and shows one "page" at a time; our hosts land on its Activity / Community pages. A real fix needs its own pass; the heart gap measure now ignores layouts like that (it had written a 336 px gap there) |
+
+Open: Zehn; Space play bar crowding (version text overflows its box); Aika / Space `Millennium` drawer is now wide but not re-themed.
