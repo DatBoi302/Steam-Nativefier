@@ -25,7 +25,8 @@ function Media({ url, playing, onError }: { url: string; playing?: boolean; onEr
 			v.currentTime = 0;
 		}
 	}, [playing, url]);
-	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="auto" onError={onError} />;
+	// preload="metadata": a grid of animated pictures must not decode every clip at once (the big preview plays the chosen one)
+	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="metadata" onError={onError} />;
 	return <img src={url} alt="" loading="lazy" draggable={false} onError={onError} />;
 }
 
@@ -85,7 +86,7 @@ function Tile({ item }: { item: SgdbItem }) {
 			onPointerCancel={() => end(false)}
 			onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.ms ? s.togglePick(item, box.current?.querySelector('img,video')) : s.selectItem(item))}
 		>
-			{flipped ? s.flipUrl ? <img src={s.flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over || selected} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
+			{flipped ? s.flipUrl ? <img src={s.flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
 			{item.animated && !flipped && <span className="gpe-sgdb-anim" style={{ left: 'auto', right: 5 }}>animated</span>}
 			<button
 				type="button"

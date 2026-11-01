@@ -147,9 +147,15 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-big .gst-nopic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--st-mut); text-align: center; padding: 20px; }
 .gpe-st .gst-hold { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%) translateY(4px); font-size: 10.5px; background: rgba(0,0,0,.72); border: 1px solid var(--st-line2); padding: 2px 9px; border-radius: 10px; opacity: 0; transition: opacity .15s, transform .2s var(--st-ease); white-space: nowrap; pointer-events: none; }
 .gpe-st[data-mode="style"] .gst-big.canhold:hover .gst-hold { opacity: 1; transform: translateX(-50%); }
-.gpe-st .gst-shim { position: absolute; inset: 0; background: linear-gradient(110deg, rgba(20,26,32,.9) 30%, rgba(40,48,58,.9) 50%, rgba(20,26,32,.9) 70%); background-size: 200% 100%; animation: gst-sh 1.2s linear infinite; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.gpe-st .gst-shim { position: absolute; inset: 0; overflow: hidden; background: rgba(20,26,32,.9); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .gpe-st .gst-big.busy .gst-shim { opacity: 1; }
-@keyframes gst-sh { to { background-position: -200% 0; } }
+/* Loading shimmers: a highlight that slides over a flat colour with a TRANSFORM (the compositor does it, no repaint per frame; the old background-position
+   version kept one core at 10-15 % while the studio sat open) and that only runs where it can be seen. */
+.gpe-st .gst-shim::after, .gpe-st .gst-cv.sk::after, .gpe-st .gst-pt .gst-pt-none::after, .gpe-st .gst-sc-wait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.1) 50%, transparent 70%); transform: translateX(-100%); animation: gst-shx 1.2s linear infinite; will-change: transform; }
+.gpe-st .gst-shim::after { animation-play-state: paused; }
+.gpe-st .gst-big.busy .gst-shim::after { animation-play-state: running; }
+.gpe-st:not([data-mode="style"]) .gst-cv.sk::after, .gpe-st:not([data-mode="style"]) .gst-sc-wait::after { animation: none; }
+@keyframes gst-shx { to { transform: translateX(100%); } }
 .gpe-st .gst-stamp { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border-radius: 50%; background: #5ba32b; display: grid; place-items: center; transform: scale(0); transition: transform calc(400ms*var(--k)) cubic-bezier(.34,1.56,.64,1); }
 .gpe-st .gst-stamp svg { width: 16px; height: 16px; stroke-width: 2.6; }
 .gpe-st .gst-big.done .gst-stamp { transform: scale(1); }
@@ -214,7 +220,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-pt.ins-b::before { left: 0; }
 .gpe-st .gst-pt.ins-a::after { right: 0; }
 .gpe-st .gst-pt img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-.gpe-st .gst-pt .gst-pt-none { position: absolute; inset: 0; background: linear-gradient(110deg, #151b21 30%, #222a33 50%, #151b21 70%); background-size: 200% 100%; animation: gst-sh 1.2s linear infinite; }
+.gpe-st .gst-pt .gst-pt-none { position: absolute; inset: 0; overflow: hidden; background: #1a2027; }
 .gpe-st .gst-pt .lb { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 4px 3px; font-size: 9px; line-height: 1.1; background: linear-gradient(transparent, rgba(0,0,0,.88)); text-align: left; pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-st .gst-pt .no { position: absolute; left: 3px; top: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gpe-accent); font-size: 10px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gpe-st .gst-pt .rm { position: absolute; right: 3px; top: 3px; width: 17px; height: 17px; border-radius: 50%; background: rgba(0,0,0,.78); display: none; place-items: center; cursor: pointer; }
@@ -246,7 +252,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-prog i { display: block; height: 100%; width: 0; background: var(--gpe-accent); transition: width calc(200ms*var(--k)); }
 .gpe-st .gst-stat { transition: color .2s; }
 .gpe-st .gst-stat.stale { color: var(--gpe-accent); }
-.gpe-st .gst-gen.nudge { animation: gst-nudge 1.8s ease-in-out infinite; }
+.gpe-st[data-mode="style"] .gst-gen.nudge { animation: gst-nudge 1.8s ease-in-out infinite; }
 .gpe-st .gst-gen.busy svg { animation: gst-spin 1.1s linear infinite; }
 @keyframes gst-spin { to { transform: rotate(360deg); } }
 .gpe-st .gst-cv:active { transform: scale(.985); }
@@ -269,7 +275,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-cv:hover { transform: translateY(-3px); outline-color: var(--st-line2); }
 .gpe-st .gst-cv.sel { outline-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent), 0 8px 22px rgba(0,0,0,.5); }
 .gpe-st .gst-cv > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.gpe-st .gst-cv.sk { background: linear-gradient(110deg, #151b21 30%, #222a33 50%, #151b21 70%); background-size: 200% 100%; animation: gst-sh 1.2s linear infinite; cursor: default; }
+.gpe-st .gst-cv.sk { background: #1a2027; cursor: default; }
 .gpe-st .gst-cv.sk:hover { transform: none; outline-color: transparent; }
 .gpe-st .gst-cv.bad { cursor: default; background: rgba(120,30,30,.25); display: grid; place-items: center; }
 .gpe-st .gst-cv.bad span { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 8px; font-size: 11px; color: #f09a96; }
@@ -391,7 +397,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-sc:hover { border-color: var(--st-line2); transform: translateY(-2px); }
 .gpe-st .gst-sc img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gpe-st .gst-sc.checker img { object-fit: contain; }
-.gpe-st .gst-sc-wait { position: absolute; inset: 0; background: linear-gradient(110deg, rgba(255,255,255,.03) 30%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.03) 70%) 0 0 / 220% 100%; animation: gst-sh 1.4s linear infinite; }
+.gpe-st .gst-sc-wait { position: absolute; inset: 0; overflow: hidden; background: rgba(255,255,255,.04); }
 .gpe-st .gst-sc-k { position: absolute; left: 7px; top: 7px; padding: 2px 8px; border-radius: 9px; background: rgba(0,0,0,.62); font-size: 10px; letter-spacing: .4px; text-transform: uppercase; }
 .gpe-st .gst-sc-x { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; opacity: 0; transition: opacity .15s, background-color .15s; }
 .gpe-st .gst-sc-x svg { width: 11px; height: 11px; stroke-width: 2.4; }
