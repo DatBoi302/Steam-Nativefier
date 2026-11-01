@@ -2382,7 +2382,7 @@ end
 
 --- Where the emulator behind `sum` (a scan summary) writes the achievements of `appid`, worked out from ITS OWN config:
 --- { dir, file, how, bogus?, note? } or nil when this family has no known save location.
-function M.save_target(sum, appid)
+function M.save_target(sum, appid, launch_id)
 	local id = tostring(appid)
 	local appdata = os.getenv("APPDATA")
 	local pub = (os.getenv("PUBLIC") or "C:/Users/Public") .. "/Documents"
@@ -2398,16 +2398,22 @@ function M.save_target(sum, appid)
 		local doc = f and load_ini(f.path)
 		local lp = doc and ini_get(doc, "user::saves", "local_save_path")
 		local name = doc and ini_get(doc, "user::saves", "saves_folder_name")
+		-- a game started from Steam as a non-Steam shortcut gets the shortcut's id in SteamAppId / SteamGameId, which gbe_fork prefers
+		-- over steam_appid.txt: its folder is named by that id
+		local via = launch_id and tostring(launch_id) ~= "" and tostring(launch_id) ~= id and tostring(launch_id) or nil
+		local gid = via or id
+		local extra = { appid_dir = gid, via_shortcut = via ~= nil, file_appid = id }
 		if lp and trim(lp) ~= "" then
 			lp = trim(lp)
 			local base = (lp:match("^%a:") or lp:match("^//")) and norm(lp) or (norm(sum.dir) .. "/" .. norm(lp):gsub("^%./", ""))
-			return target(base .. "/" .. id, "achievements.json", "local_save_path", { bogus = has_placeholder(lp) })
+			extra.bogus = has_placeholder(lp)
+			return target(base .. "/" .. gid, "achievements.json", "local_save_path", extra)
 		end
 		if not appdata then
 			return nil
 		end
 		local fallback = (sum.dll and sum.dll.variant == "goldberg") and "Goldberg SteamEmu Saves" or "GSE Saves"
-		return target(norm(appdata) .. "/" .. ((name and trim(name) ~= "") and trim(name) or fallback) .. "/" .. id, "achievements.json", "default")
+		return target(norm(appdata) .. "/" .. ((name and trim(name) ~= "") and trim(name) or fallback) .. "/" .. gid, "achievements.json", "default", extra)
 	elseif sum.family == "codex" then
 		-- CODEX / RUNE name the folder in the header of their own ini ("Game data is stored at %SystemDrive%\Users\Public\Documents\Steam\RUNE\<id>")
 		local f = find_file(sum, "main")

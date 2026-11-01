@@ -210,7 +210,8 @@ local function suffixes(id)
 	}
 end
 
-local function add_root(cands, root, id, source)
+--- `ids`: the AppID(s) a folder may be keyed by -- the matched Steam AppID, and (opts.launch_id) the shortcut's own id, see `candidates`.
+local function add_root(cands, root, ids, source)
 	root = norm(root):gsub("/+$", "")
 	cands.roots_seen = cands.roots_seen or {}
 	local lower = root:lower()
@@ -218,9 +219,16 @@ local function add_root(cands, root, id, source)
 		return -- Achievement Watcher's list, the user's folders and the game dirs often overlap
 	end
 	cands.roots_seen[lower] = true
-	for _, suffix in ipairs(suffixes(id)) do
-		for _, name in ipairs(FILE_NAMES) do
-			table.insert(cands, { path = root .. "/" .. suffix .. name, source = source })
+	cands.paths_seen = cands.paths_seen or {}
+	for _, id in ipairs(type(ids) == "table" and ids or { ids }) do
+		for _, suffix in ipairs(suffixes(id)) do
+			for _, name in ipairs(FILE_NAMES) do
+				local path = root .. "/" .. suffix .. name
+				if not cands.paths_seen[path] then
+					cands.paths_seen[path] = true
+					table.insert(cands, { path = path, source = source })
+				end
+			end
 		end
 	end
 end
@@ -250,46 +258,56 @@ local function aw_roots()
 	return aw_roots_cache
 end
 
---- @param opts table { custom?: string, folders?: string[], game_dirs?: string[] }
+--- Where a save is looked for. Two AppIDs matter: `id` (the Steam AppID the shortcut was matched to, which is also what the game's
+--- steam_appid.txt says) and `opts.launch_id` (the shortcut's own id). Steam starts a non-Steam game with SteamAppId / SteamGameId set
+--- to the shortcut's id, and gbe_fork reads those variables BEFORE steam_appid.txt, so a game started from Steam saves under the
+--- shortcut id (measured: Quantum Void, Probably Stolen, Neuron Activation, all steam_appid.txt different from the folder name).
+--- @param opts table { custom?: string, folders?: string[], game_dirs?: string[], launch_id?: string }
 local function candidates(id, opts)
 	local c = {}
 	local a, pub, pd = env("APPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
+	local ids = { id }
+	if opts.launch_id and opts.launch_id ~= "" and opts.launch_id ~= id then
+		table.insert(ids, opts.launch_id)
+	end
 
 	if opts.custom and opts.custom ~= "" then
 		local p = norm(opts.custom)
 		table.insert(c, { path = p, source = "Custom location" })
-		add_root(c, p, id, "Custom location")
+		add_root(c, p, ids, "Custom location")
 	end
 
-	if a then
-		table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "Goldberg" })
-		table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "GSE" })
-		table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
-		table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
-		table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
-		table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+	for _, id in ipairs(ids) do
+		if a then
+			table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "Goldberg" })
+			table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "GSE" })
+			table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
+			table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
+			table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
+			table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+		end
+		table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
+		table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
+		table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "OnlineFix" })
+		table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
+		table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+		table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "RLD!" })
+		table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "Steam emulator" })
 	end
-	table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
-	table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
-	table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "OnlineFix" })
-	table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
-	table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
-	table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "RLD!" })
-	table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "Steam emulator" })
 
 	for _, root in ipairs(opts.folders or {}) do
-		add_root(c, root, id, "Added folder")
+		add_root(c, root, ids, "Added folder")
 	end
 	for _, root in ipairs(aw_roots()) do
-		add_root(c, root, id, "Achievement Watcher folder")
+		add_root(c, root, ids, "Achievement Watcher folder")
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
-		add_root(c, dir, id, "Game folder")
+		add_root(c, dir, ids, "Game folder")
 		-- a gbe_fork install whose save folder was renamed (Settings -> Emulators -> Save Folder Name)
 		local ok, roots = pcall(emulators.saves_roots, dir, a)
 		if ok then
 			for _, root in ipairs(roots) do
-				add_root(c, root, id, "Emulator save folder")
+				add_root(c, root, ids, "Emulator save folder")
 			end
 		end
 	end
@@ -304,45 +322,104 @@ function M.forget()
 	remembered = {}
 end
 
-local function load_progress(id, opts)
-	if remembered[id] and not (opts.custom and opts.custom ~= "") then
-		local p = parse_file(remembered[id].path)
-		if p then
-			local earned = 0
-			for _, v in pairs(p.state) do
-				if v ~= false then
-					earned = earned + 1
+local function count_earned(p)
+	local earned = 0
+	for _, v in pairs(p.state) do
+		if v ~= false then
+			earned = earned + 1
+		end
+	end
+	return earned
+end
+
+local function by_unlocks(x, y)
+	if x.earned ~= y.earned then
+		return x.earned > y.earned
+	end
+	return (x.ord or 0) < (y.ord or 0)
+end
+
+--- Everything every save says, as one: an achievement is unlocked when ANY of the files says so (the earliest time wins), so a game
+--- started once from Steam (saves under the shortcut id) and once on its own (the Steam AppID) shows all its unlocks.
+--- @param found table[] parsed saves with `earned`, `source`, `path`; the one with the most unlocks first
+local function merge_progress(found)
+	if #found == 1 then
+		return found[1]
+	end
+	local state, progress, paths = {}, {}, {}
+	for _, p in ipairs(found) do
+		paths[#paths + 1] = { path = p.path, source = p.source }
+		for key, v in pairs(p.state) do
+			local cur = state[key]
+			if v ~= false then
+				if cur == nil or cur == false then
+					state[key] = v
+				elseif type(v) == "number" and v > 0 and (cur == 0 or v < cur) then
+					state[key] = v
 				end
+			elseif cur == nil then
+				state[key] = false
 			end
-			p.earned, p.source, p.path = earned, remembered[id].source, remembered[id].path
-			return p
+		end
+		for key, pr in pairs(p.progress or {}) do
+			local have = progress[key]
+			if not have or (pr.cur or 0) > (have.cur or 0) then
+				progress[key] = pr
+			end
+		end
+	end
+	local out = { state = state, progress = progress, source = found[1].source, path = found[1].path, paths = paths }
+	out.count = 0
+	for _ in pairs(state) do
+		out.count = out.count + 1
+	end
+	out.earned = count_earned(out)
+	return out
+end
+
+local REMEMBER_FOR = 30 -- seconds a remembered location is trusted before the whole search runs again (a second save can appear later)
+
+--- @param fast boolean|nil trust the remembered location whatever its age (the unlock watcher's poll)
+local function load_progress(id, opts, fast)
+	local mem = remembered[id]
+	if mem and not (opts.custom and opts.custom ~= "") and (fast or os.time() - (mem.at or 0) < REMEMBER_FOR) then
+		local found = {}
+		for i, loc in ipairs(mem.paths) do
+			local p = parse_file(loc.path)
+			if p then
+				p.earned, p.source, p.path, p.ord = count_earned(p), loc.source, loc.path, i
+				found[#found + 1] = p
+			end
+		end
+		if #found > 0 then
+			table.sort(found, by_unlocks)
+			return merge_progress(found)
 		end
 		remembered[id] = nil
 	end
-	local best
+	local found = {}
 	local seen = {}
-	for _, cand in ipairs(candidates(id, opts)) do
+	for i, cand in ipairs(candidates(id, opts)) do
 		if not seen[cand.path] then
 			seen[cand.path] = true
 			local p = parse_file(cand.path)
 			if p then
-				local earned = 0
-				for _, v in pairs(p.state) do
-					if v ~= false then
-						earned = earned + 1
-					end
-				end
-				p.earned, p.source, p.path = earned, cand.source, cand.path
-				if not best or earned > best.earned then
-					best = p
-				end
+				p.earned, p.source, p.path, p.ord = count_earned(p), cand.source, cand.path, i
+				found[#found + 1] = p
 			end
 		end
 	end
-	if best then
-		remembered[id] = { path = best.path, source = best.source }
+	if #found == 0 then
+		return nil
 	end
-	return best
+	table.sort(found, by_unlocks)
+	local out = merge_progress(found)
+	local paths = {}
+	for _, p in ipairs(found) do
+		paths[#paths + 1] = { path = p.path, source = p.source }
+	end
+	remembered[id] = { paths = paths, at = os.time() }
+	return out
 end
 
 --- Which achievements are unlocked, nothing else -- the change probe of the unlock-notification watcher.
@@ -354,7 +431,7 @@ function M.digest(appid, opts)
 	if not opts and not remembered[id] then
 		return nil
 	end
-	local p = load_progress(id, opts or {})
+	local p = load_progress(id, opts or {}, opts == nil)
 	if not p then
 		return { found = false }
 	end
@@ -431,7 +508,7 @@ function M.save_status(game_dir, appid, opts)
 		return { ok = true, found = false }
 	end
 	local real = tostring((pick.family == "gbe" and pick.values and pick.values.appid) or appid)
-	local target = emulators.save_target(pick, real)
+	local target = emulators.save_target(pick, real, opts and opts.launch_id)
 	local out = { ok = true, found = true, family = pick.family, rel = pick.rel, target = target, checks = {} }
 	local function check(state, text)
 		out.checks[#out.checks + 1] = { state = state, text = text }
@@ -477,6 +554,9 @@ function M.save_status(game_dir, appid, opts)
 		check("info", "Unlocks are saved inside the game folder (" .. target.dir .. "): removing or reinstalling the game would remove them too")
 	else
 		check("ok", "Unlocks are saved to " .. target.dir .. ", outside the game folder")
+	end
+	if target.via_shortcut then
+		check("info", "Started from Steam, gbe_fork names the save folder after this shortcut (" .. tostring(target.appid_dir) .. "), not after the AppID in steam_appid.txt (" .. tostring(target.file_appid) .. ")")
 	end
 	local p = file_exists(target.file) and parse_file(target.file) or nil
 	if p then

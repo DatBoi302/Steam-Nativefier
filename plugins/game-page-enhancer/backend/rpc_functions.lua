@@ -672,7 +672,15 @@ local ach_prefs = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
 	local opts = { custom = games[tostring(appid)], folders = ach_prefs:get("folders", {}), game_dirs = {} }
-	local sc = shortcut_appid and shortcut_appid ~= 0 and find_shortcut(steamid3, shortcut_appid) or nil
+	-- the shortcut's own (unsigned 32-bit) id: gbe_fork saves under it when Steam starts the game (see achievements.lua `candidates`)
+	local sid = tonumber(shortcut_appid)
+	if sid and sid ~= 0 then
+		if sid < 0 then
+			sid = sid + 4294967296
+		end
+		opts.launch_id = string.format("%d", sid)
+	end
+	local sc =shortcut_appid and shortcut_appid ~= 0 and find_shortcut(steamid3, shortcut_appid) or nil
 	if sc then
 		local exe = tostring(sc.Exe or sc.exe or ""):gsub('^"', ""):gsub('"$', "")
 		local dir = exe:match("^(.*)[/\\][^/\\]*$")
