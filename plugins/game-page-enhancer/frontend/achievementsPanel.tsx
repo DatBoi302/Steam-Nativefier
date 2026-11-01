@@ -110,7 +110,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						{data.pending ? (
 							<span>No unlocks yet: your first one shows up here (and as a toast) while you play.</span>
 						) : data.source === 'saved copy' ? (
-							<span title={data.path}>No save found on this PC: showing the copy kept from your last read.</span>
+							<span title={data.path}>No save found. Showing the copy from your last read.</span>
 						) : (
 							<span title={data.path}>From {data.source} save files on this PC.</span>
 						)}

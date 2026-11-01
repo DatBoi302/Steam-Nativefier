@@ -382,7 +382,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 						setLogoBox(appid, null);
 						closeLogoEditor(true);
 					}}
-					title="Reset: back to Steam's own position"
+					title="Back to Steam’s own position"
 				>
 					<Icon name="undo" />
 				</Btn>
@@ -393,7 +393,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 					<Icon name="check" />
 				</Btn>
 			</div>
-			<div className="gpe-logoed-hint">Drag to move · sides stretch, corners scale · dot = snap · Ctrl no snap · Alt click through · arrows nudge (Shift ×10)</div>
+			<div className="gpe-logoed-hint">Drag to move, sides to stretch, corners to scale. Ctrl: no snap. Alt: click through. Arrows nudge (Shift for bigger steps).</div>
 		</div>
 	);
 }

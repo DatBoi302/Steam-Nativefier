@@ -97,7 +97,7 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 			</span>
 			<InfoDot text={tip} />
 			{canCarry && (
-				<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void carry()} title={`Copies the ${st.elsewhere!.earned} unlocks into the save file this emulator reads. The old file is not changed.`}>
+				<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void carry()} title="Copy unlocks to the emulator’s save; the old one stays">
 					Copy {st.elsewhere!.earned} unlocks over
 				</Btn>
 			)}

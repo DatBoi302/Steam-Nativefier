@@ -36,11 +36,11 @@ export type SlotInfo = {
 const STORE = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/';
 
 export const SLOTS: SlotInfo[] = [
-	{ slot: 'capsule', type: 0, label: 'Library Capsule', hint: 'Vertical cover shown in the library grid', urls: (id) => [`${STORE}${id}/library_600x900_2x.jpg`, `${STORE}${id}/library_600x900.jpg`], preview: { w: 30, h: 45 }, peek: { ratio: 2 / 3, maxW: 260 } },
-	{ slot: 'wide', type: 3, label: 'Wide Capsule', hint: 'Horizontal capsule (Recent Games)', urls: (id) => [`${STORE}${id}/header.jpg`], preview: { w: 68, h: 32 }, peek: { ratio: 460 / 215, maxW: 460 } },
+	{ slot: 'capsule', type: 0, label: 'Library Capsule', hint: 'The cover in your library grid', urls: (id) => [`${STORE}${id}/library_600x900_2x.jpg`, `${STORE}${id}/library_600x900.jpg`], preview: { w: 30, h: 45 }, peek: { ratio: 2 / 3, maxW: 260 } },
+	{ slot: 'wide', type: 3, label: 'Wide Capsule', hint: 'The wide picture in Recent Games', urls: (id) => [`${STORE}${id}/header.jpg`], preview: { w: 68, h: 32 }, peek: { ratio: 460 / 215, maxW: 460 } },
 	{ slot: 'hero', type: 1, label: 'Page Header (Hero)', hint: 'Background of the game page', urls: (id) => [`${STORE}${id}/library_hero.jpg`], preview: { w: 76, h: 25 }, peek: { ratio: 1920 / 620, maxW: 620 } },
-	{ slot: 'logo', type: 2, label: 'Game Logo', hint: 'Transparent title logo over the hero', urls: (id) => [`${STORE}${id}/logo.png`], preview: { w: 68, h: 32 }, peek: { ratio: 16 / 9, maxW: 420 } },
-	{ slot: 'icon', type: -1, label: 'Icon', hint: 'Small icon in the game list (replaces the one from the exe)', urls: () => [], preview: { w: 32, h: 32 }, peek: { ratio: 1, maxW: 160 } },
+	{ slot: 'logo', type: 2, label: 'Game Logo', hint: 'The title logo over the page header', urls: (id) => [`${STORE}${id}/logo.png`], preview: { w: 68, h: 32 }, peek: { ratio: 16 / 9, maxW: 420 } },
+	{ slot: 'icon', type: -1, label: 'Icon', hint: 'The small icon in your game list', urls: () => [], preview: { w: 32, h: 32 }, peek: { ratio: 1, maxW: 160 } },
 ];
 
 export type ArtState = Partial<Record<ArtSlot, string>>;

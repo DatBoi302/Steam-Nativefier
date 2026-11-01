@@ -14,7 +14,7 @@ const f = (label: string, type: FieldType, desc?: string): FieldMeta => ({ label
 const META: Record<string, FieldMeta> = {
 	// gbe: user
 	account_name: f('Player name', 'text', 'The name the game shows for you.'),
-	account_steamid: f('SteamID64', 'text', 'The 17-digit Steam ID the game sees. The default 7656119796… is the stock one.'),
+	account_steamid: f('SteamID64', 'text', 'The 17-digit Steam ID the game sees. 7656119796… is the emulator’s default.'),
 	language: f('Language', 'language', 'Language the game starts in.'),
 	ip_country: f('Country', 'text', 'Two-letter country code the game sees (US, DE, ...).'),
 	saves_folder_name: f('Saves folder name', 'text', 'Folder under %AppData% that holds this game’s saves and achievements.'),
@@ -129,7 +129,7 @@ export function isCountSection(sec: string): boolean {
 
 export function fieldMeta(key: string, _sec: string, value: string): FieldMeta {
 	const lower = key.toLowerCase().replace(/[^a-z0-9_:]/g, '');
-	if (READONLY_KEYS.has(lower)) return { label: key, type: 'readonly', desc: 'Managed by the emulator pack; not edited here.' };
+	if (READONLY_KEYS.has(lower)) return { label: key, type: 'readonly', desc: 'Set by the emulator; not editable here.' };
 	const m = META[lower] ?? META[key.toLowerCase()];
 	if (m) return m;
 	if (/^(background|element|elementactive|elementhovered|notification|stats_background|stats_text)_[rgba]$/i.test(key)) return f(key.replace(/_/g, ' '), 'number', 'Colour channel, 0 to 1.');

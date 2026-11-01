@@ -79,7 +79,7 @@ registerStat<Info>({
 	build: (doc, info) => box(doc, 'Play Time', CLOCK, info),
 	compute: async (appid) => {
 		const s = await ours(appid);
-		return s ? { text: formatPlayTime(s.f), tip: s.w ? `${formatPlayTime(s.w)} in the last two weeks` : 'Counted by Steam Nativefier' } : null;
+		return s ? { text: formatPlayTime(s.f), tip: s.w ? `${formatPlayTime(s.w)} in the last two weeks` : 'Counted by this plugin' } : null;
 	},
 });
 

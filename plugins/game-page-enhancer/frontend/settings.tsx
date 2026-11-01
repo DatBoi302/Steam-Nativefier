@@ -539,7 +539,7 @@ const GamesTab = () => {
 
 	return (
 		<div>
-			<SectionTitle hint="How matching works: the plugin searches the Steam store for each non-Steam game by its name (and, if that misses, by its exe / install-folder name) and links it to the best result — that powers the Store / Community / Guides row, About and News & Updates on its page. Wrong or missing? Type its AppID (the number in its Steam store URL) or click Guess to see candidates. You can also fix it from the gear on the game’s own page.">
+			<SectionTitle hint="The plugin searches the Steam store for each non-Steam game by name and links the best result. Wrong or missing? Type its AppID or click Guess.">
 				Non-Steam Games
 			</SectionTitle>
 			<div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 4px 8px', flexWrap: 'wrap' }}>
@@ -577,7 +577,7 @@ const GamesTab = () => {
 						Clear
 					</Btn>
 					<span className="gpe-bulk-note" style={{ flex: 1, minWidth: 0 }}>
-						{bulkRunning && progress ? `Matching ${progress.done + 1} of ${progress.total}…` : selected.size === 0 ? 'Tip: Shift+click selects a range.' : status}
+						{bulkRunning && progress ? `Matching ${progress.done + 1} of ${progress.total}…` : selected.size === 0 ? 'Shift+click selects a range.' : status}
 					</span>
 					<Btn tone="green" disabled={selected.size === 0 || bulkRunning} onClick={matchSelected}>
 						{bulkRunning ? 'Matching…' : 'Match'}
@@ -734,7 +734,7 @@ const LinkButtonsTab = () => {
 			</div>
 			{message && <div style={{ ...smallMuted, padding: '0 4px' }}>{message}</div>}
 
-			<SectionTitle hint="Quick links shown in a Links box at the top of the right column of a game’s page. Switch a link off here to hide it everywhere; the gear on a game’s page can switch links for just that game.">
+			<SectionTitle hint="Quick links in a box at the top of a game page’s right column. Switch one off to hide it everywhere, or per game from the page gear.">
 				Link Buttons
 			</SectionTitle>
 			<SettingRow label="Show the Links Box On" description="Which game pages get it.">
@@ -819,7 +819,7 @@ const NewsTab = () => {
 
 	return (
 		<div>
-			<SectionTitle hint="For non-Steam games matched to a Steam game: a section on the game’s page, like a real game’s. Pulled from that game’s Steam announcements.">
+			<SectionTitle hint="A News section on matched non-Steam games’ pages, taken from the Steam game’s announcements.">
 				News & Updates
 			</SectionTitle>
 			<SettingRow label="Show News & Updates Section">
@@ -835,7 +835,7 @@ const NewsTab = () => {
 			</SettingRow>
 			<SettingRow
 				label="Content"
-				description="“Update history” shows posts Steam tags as patch notes plus official posts whose titles look like updates (patch, hotfix, version numbers…). If a game has none, the latest official announcements are shown instead."
+				description="“Update history” shows patch notes and update-like official posts. If there are none, the latest official announcements show instead."
 			>
 				<div style={{ width: 280 }}>
 					<Select
@@ -936,7 +936,7 @@ function ScopeSelect({ feature, disabled, onChange }: { feature: ScopeFeature; d
 export function SizeFeedRow() {
 	const [on, setOn] = useState(getSizeFeed());
 	return (
-		<SettingRow label="Help Size on Disk With Non-Steam Games" description="Tells the Size on Disk plugin where each non-Steam game lives (it otherwise waits for Steam to answer and sometimes gives up). Folders it already knows, or you cleared there, are left alone. Applies at the next Steam start.">
+		<SettingRow label="Help Size on Disk With Non-Steam Games" description="Lets sizes show for non-Steam games. Applies at the next Steam start.">
 			<Switch
 				label="Help Size on Disk with non-Steam games"
 				checked={on}
@@ -974,7 +974,7 @@ function VersionRows() {
 	const [online, setOnline] = useState(getVersionOnline());
 	return (
 		<>
-			<SettingRow label="Check Steam for the Newest Version" description="Asks api.steamcmd.net (a public mirror of Steam’s app info) which build is the newest public one. Only the game’s AppID is sent. Off: the installed version only.">
+			<SettingRow label="Check Steam for the Newest Version" description="Asks a public Steam app-info service for the newest public build. Only the game’s AppID is sent.">
 				<Switch
 					label="Check Steam for the newest version"
 					checked={online}
@@ -1007,7 +1007,7 @@ function VersionRows() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Long Version Text" description="Wrap: a long value goes onto a second line. Shorten: it is cut with … (the full text stays in the tooltip).">
+			<SettingRow label="Long Version Text" description="Wrap continues long values on a second line. Shorten cuts them with … (hover for the full text).">
 				<Segmented
 					label="Long version text"
 					options={[
@@ -1066,7 +1066,7 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Taller Artwork Header" description="Steam gives non-Steam game pages a shorter header (logo + background art) than real games. Turn this on to use the same height a real game gets.">
+			<SettingRow label="Taller Artwork Header" description="Non-Steam game pages get a shorter header than Steam games. Turn on for the same height.">
 				<Switch
 					label="Taller Artwork Header"
 					checked={hdrOn}
@@ -1077,7 +1077,7 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Header Height" description="0 is Steam’s own height for non-Steam games; 100 is exactly a real game’s header, the maximum. Below 0 makes it shorter.">
+			<SettingRow label="Header Height" description="0 is Steam’s height for non-Steam games, 100 matches a Steam game’s header (the maximum). Below 0 is shorter.">
 				<Slider
 					value={hdrK}
 					min={-100}
@@ -1108,7 +1108,7 @@ const GamePageTab = () => {
 			<SectionTitle hint="A default size for custom logos (from SteamGridDB or your own file) on game pages that have no logo position of their own. The logo grows from its corner.">Page Logos</SectionTitle>
 			<LogoDefaultRow scope="steam" label="Steam Games: Custom Logo Size" />
 			<LogoDefaultRow scope="nonsteam" label="Non-Steam Games: Custom Logo Size" />
-			<SettingRow label="Tidy Page Buttons" description="Puts the button row on a game page in a fixed order (fold all, About, favourite, Manage) and moves the SteamGridDB (SG) and Collections+ (C+) buttons into the Manage menu, as entries that open the same thing. Off: the row stays as Steam and the other plugins make it.">
+			<SettingRow label="Tidy Page Buttons" description="Puts the buttons on a game page in a fixed order (fold all, About, favourite, Manage) and moves buttons added by other plugins into the Manage menu.">
 				<ScopeSelect feature="tidy" disabled={!tidy} onChange={applyTidyButtons} />
 				<Switch
 					label="Tidy Page Buttons"
@@ -1121,10 +1121,10 @@ const GamePageTab = () => {
 				/>
 			</SettingRow>
 			<SectionTitle hint="Folding, remembering and the panels under the play bar.">Widgets</SectionTitle>
-			<SettingRow label="Foldable Widgets" description="Click a widget’s title on a game page (or the button next to the heart) to fold it down to its header. Choose which pages get this: games from Steam’s store, non-Steam games, or both.">
+			<SettingRow label="Foldable Widgets" description="Click a widget’s title (or the button next to the heart) to fold it to its header. Choose which pages get this: Steam games, non-Steam games, or both.">
 				<ScopeSelect feature="fold" />
 			</SettingRow>
-			<SettingRow label="Widget Fold Animation" description="How a widget folds on a game page. Slide: only the height moves (safest). Fade: the content fades as well, can flash black on some GPUs or page colours. Instant: no animation.">
+			<SettingRow label="Widget Fold Animation" description="Slide is the safest. Fade also fades the content but can flash black on some setups.">
 				<Segmented<FoldStyle>
 					label="Widget fold animation"
 					options={[
@@ -1139,7 +1139,7 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Community Content Widget" description="Non-Steam games matched to a Steam game: Steam’s own Community Content section (screenshots, videos, artwork, guides) at the bottom of the page, like a real game’s.">
+			<SettingRow label="Community Content Widget" description="Shows Steam’s Community Content (screenshots, videos, artwork, guides) at the bottom of matched non-Steam games’ pages.">
 				<Switch
 					label="Community Content Widget"
 					checked={communityHub}
@@ -1150,7 +1150,7 @@ const GamePageTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Default Widget State Persistence" description="Fold any widget on a game page by clicking its title (or all of them with the button next to the heart). On: games remember which widgets are folded. Off: every visit starts unfolded. A game’s gear menu can override this per game.">
+			<SettingRow label="Default Widget State Persistence" description="On: games remember which widgets are folded. Off: every visit starts unfolded. Each game can override this from its gear menu.">
 				<Switch
 					label="Default Widget State Persistence"
 					checked={foldPersist}
@@ -1267,7 +1267,7 @@ const AchievementsTab = () => {
 	return (
 		<div>
 			<SectionTitle hint="Unlocks are read from the save files of Steam emulators, so they appear for non-Steam games matched to a Steam game.">Achievements</SectionTitle>
-			<SettingRow label="Show Achievements" description="For non-Steam games matched to a Steam game: unlocked achievements read from the save files Steam emulators (Goldberg / GSE, CODEX / RUNE, OnlineFix, EMPRESS, …) already keep on this PC, with names, icons and rarity from Steam. Appears only when a save is found. Read-only.">
+			<SettingRow label="Show Achievements" description="Shows unlocked achievements for matched non-Steam games, read from emulator saves already on this PC. Appears only when a save is found.">
 				<Switch
 					label="Show Achievements"
 					checked={achievements}
@@ -1290,7 +1290,7 @@ const AchievementsTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Extra Achievement Folders" description="Other places to look for achievement saves, one folder per line — searched for every game, on top of the usual emulator locations and the folders Achievement Watcher watches. A single game’s save can be set from the gear on its page.">
+			<SettingRow label="Extra Achievement Folders" description="More folders to search for achievement saves, one per line, for every game. A single game’s save can be set from the gear on its page.">
 				<div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 6 }}>
 					<textarea
 						className="gpe-input"
@@ -1334,7 +1334,7 @@ const AchievementsTab = () => {
 			</SettingRow>
 			<SettingRow
 				label="When a Game Is Fullscreen"
-				description="A notification on top of a fullscreen game can knock it out of fullscreen (The Last Flight does). Wait: the sound plays at once and the notification shows when you leave the game. Right away: it shows over the game."
+				description="A notification over a fullscreen game can knock some games out of fullscreen. Wait plays the sound now and shows the notification when you leave the game."
 			>
 				<Segmented<ToastFsMode>
 					label="When a game is fullscreen"
@@ -1349,7 +1349,7 @@ const AchievementsTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Steam’s Own Notifications Over Fullscreen Games" description="Steam hides its own toasts (friends, downloads, achievements of games from its store) while a fullscreen game is on the main monitor. On: they are shown anyway, like the separate “Fullscreen Notifications Fix” plugin (turn that one off). Works only in borderless fullscreen, and the toast window can take the focus from the game: some games then minimize. Our own unlock toasts for non-Steam games are always shown over fullscreen games.">
+			<SettingRow label="Steam’s Own Notifications Over Fullscreen Games" description="Shows Steam’s own toasts (friends, downloads, achievements) over a fullscreen game. Works only in borderless fullscreen, and some games minimize when the toast takes focus.">
 				<Switch
 					label="Steam’s own notifications over fullscreen games"
 					checked={fsToasts}
@@ -1404,7 +1404,7 @@ const AchievementsTab = () => {
 					</>
 				) : (
 					<>
-			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'Steam draws the achievement toast of a game from its store itself; this is the sound that plays with it. “Same as Non-Steam” follows the sound above.'}>
+			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'The sound for Steam games’ own achievement toast. “Same as Non-Steam” follows the sound above.'}>
 				<div style={{ width: 220 }}>
 					<Select<string>
 						label="Notification sound for Steam games"
@@ -1691,7 +1691,7 @@ const LibraryTab = () => {
 			<SectionTitle>Library List</SectionTitle>
 			<SettingRow
 				label="Treat Missing Non-Steam Games as Uninstalled"
-				description={`Dims a non-Steam game whose exe is gone, leaves it out of the “Installed” filter, and shows “Not Installed” on its page. Checked shortly after Steam starts, when you open a game, and with Check Now.${
+				description={`Dims non-Steam games whose exe is gone, hides them from the “Installed” filter and marks their page “Not Installed”. Checked at Steam start, when you open a game, and with Check Now.${
 					getInstallCheckTime()
 						? ` Last check: ${getMissingShortcuts().size} not installed${getOfflineDrives().length ? `; games on ${getOfflineDrives().join(', ')} skipped (drive not connected)` : ''}.`
 						: ''
@@ -1720,7 +1720,7 @@ const LibraryTab = () => {
 
 			<SettingRow
 				label="Open Save Location in the Game Menu"
-				description="Adds “Open save location” next to “Browse local files” in Steam’s game menu (right-click a game, or the gear on its page → Manage), for Steam and non-Steam games. Paths come from PCGamingWiki and only ones that exist on this PC are offered; for matched non-Steam games the achievement save folders are listed too."
+				description="Adds “Open save location” to Steam’s game menu (right-click a game, or the page gear > Manage). Only save folders that exist on this PC are offered; matched non-Steam games also list their achievement save folders."
 			>
 				<ScopeSelect feature="savemenu" disabled={!saveMenu} />
 				<Switch
@@ -1735,7 +1735,7 @@ const LibraryTab = () => {
 
 			<SettingRow
 				label="Remember Game Icons"
-				description={`Steam draws a non-Steam game’s list icon from its exe, so it turns into a grey square once the exe is gone. This keeps a copy of each icon while the game exists and keeps showing it afterwards. ${getCachedIconCount()} remembered so far (a game whose exe is already gone can’t be remembered). “Capture Now” scrolls the game list once so every game’s icon is saved.`}
+				description={`Keeps showing a non-Steam game’s list icon after its exe is gone, instead of Steam’s grey square. ${getCachedIconCount()} remembered so far; “Capture Now” saves every icon by scrolling the game list.`}
 			>
 				<Btn
 					disabled={!keepIcons || capturing}
@@ -1759,7 +1759,7 @@ const LibraryTab = () => {
 
 			<SettingRow
 				label="Steam Tags & Features for Matched Games"
-				description="Gives a matched game its Steam match’s tags and features (Single-player, Co-op, Indie …) so Steam’s own filters and collections include it. Looked up a few at a time, remembered for 30 days."
+				description="Gives matched games their Steam tags and features (Single-player, Co-op…) so Steam’s filters and collections include them. Looked up gradually, kept for 30 days."
 			>
 				<Switch
 					label="Steam Tags and Features for Matched Games"
@@ -1779,7 +1779,7 @@ const LibraryTab = () => {
 			<SectionTitle>About</SectionTitle>
 			<SettingRow
 				label={`Steam Nativefier ${PLUGIN_VERSION}`}
-				description={resetNote || 'Native-style game pages for non-Steam games, News & Updates, About panel and quick links. Reset forgets the display preferences on this page (not your matches, links, backups, saved icons, fold memory or emulator profile).'}
+				description={resetNote || 'Reset forgets this page’s display preferences, not your matches, links, backups, saved icons, fold memory or emulator profile.'}
 			>
 				<Btn
 					onClick={() => {

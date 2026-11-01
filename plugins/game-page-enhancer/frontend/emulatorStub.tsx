@@ -38,7 +38,6 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 				<Btn
 					className="gpe-emu-fix"
 					disabled={busy}
-					title="Puts the original exe back (the unpacked one is overwritten)"
 					onClick={() =>
 						void run(async () => {
 							const r = await restoreFile(stub.exe);
@@ -75,7 +74,7 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 				<Btn
 					className="gpe-emu-fix"
 					disabled={busy || ready === null}
-					title="Close the game first. The original is kept as .gpe-bak."
+					title="Close the game first. The original is kept as a backup."
 					onClick={() =>
 						void run(async () => {
 							const r = await steamlessUnpack(stub.exe);

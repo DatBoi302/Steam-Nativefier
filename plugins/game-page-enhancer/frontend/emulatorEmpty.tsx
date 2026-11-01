@@ -38,9 +38,9 @@ type Case = 'gbe' | 'valve' | 'other' | 'store' | 'none';
 function classify(p: Probe): { kind: Case; title: string; text: string } {
 	const bare = p.dlls.filter((d) => d.kind === 'gbe' && !d.settings);
 	const valve = p.dlls.filter((d) => d.kind === 'steam');
-	if (bare.length) return { kind: 'gbe', title: 'gbe_fork is in this game, but not set up', text: 'The game carries gbe_fork’s DLL and no steam_settings folder, so no achievements are tracked yet. One click creates the folder; the Set up panel then fills it.' };
-	if (valve.length) return { kind: 'valve', title: 'Steam’s own steam_api DLL, no emulator', text: 'Steam records nothing for this game, so there are no unlocks to show. Replacing the DLL with gbe_fork’s makes its achievements trackable. The original is kept as .gpe-bak and Undo puts it back. A game protected by Steam DRM or an anti-cheat may refuse to start with another DLL.' };
-	if (p.dlls.length) return { kind: 'other', title: 'Another emulator’s DLL', text: 'The steam_api DLL here is not Valve’s and not gbe_fork’s, and no emulator config file was found beside it, so there is nothing this plugin can read or write.' };
+	if (bare.length) return { kind: 'gbe', title: 'gbe_fork is in this game, but not set up', text: 'This game has the emulator’s DLL but no steam_settings folder, so no achievements are tracked. One click creates the folder, then Set up fills it.' };
+	if (valve.length) return { kind: 'valve', title: 'Steam’s own steam_api DLL, no emulator', text: 'Steam records nothing for this game. Replacing its DLL with gbe_fork’s lets achievements be tracked (original backed up, Undo restores it). Games with Steam DRM or anti-cheat may refuse to start.' };
+	if (p.dlls.length) return { kind: 'other', title: 'Another emulator’s DLL', text: 'This steam_api DLL belongs to another emulator and has no config file beside it, so there’s nothing to read or write.' };
 	const m = p.marks;
 	if (m.gog || m.galaxy) return { kind: 'store', title: 'A GOG build: no Steam API', text: 'This build talks to GOG Galaxy, never to Steam, so there is no Steam achievement system in it to hook. Its achievements live on GOG’s servers.' };
 	if (m.epic) return { kind: 'store', title: 'Epic Online Services, no Steam API', text: 'This build uses Epic’s services and no Steam DLL, so there is no Steam achievement system in it to hook.' };
@@ -124,16 +124,16 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 			{(c.kind === 'gbe' || c.kind === 'valve') && (
 				<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
 					{c.kind === 'gbe' ? (
-						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void create()} title={realId ? 'Creates steam_settings next to the DLL' : 'Match this game to its Steam page first'}>
+						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void create()} title={realId ? undefined : 'Match this game to its Steam page first'}>
 							{snap?.exists ? 'Restore from snapshot' : 'Create settings'}
 						</Btn>
 					) : (
-						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Backs the original up as .gpe-bak, Undo restores it' : 'Match this game to its Steam page first'}>
+						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Keeps the original as a backup. Undo restores it' : 'Match this game to its Steam page first'}>
 							{armed ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
 						</Btn>
 					)}
 					{snap?.exists && (
-						<Btn disabled={busy || !realId} onClick={() => void (c.kind === 'gbe' ? create(true) : swap(true))} title="Ignores the snapshot and starts with a fresh, empty steam_settings (the snapshot stays)">
+						<Btn disabled={busy || !realId} onClick={() => void (c.kind === 'gbe' ? create(true) : swap(true))} title="Start empty, not from the snapshot (it is kept)">
 							{c.kind === 'gbe' ? 'Create Fresh Settings' : armed ? 'Replace? Click again' : 'Replace, Start Fresh'}
 						</Btn>
 					)}

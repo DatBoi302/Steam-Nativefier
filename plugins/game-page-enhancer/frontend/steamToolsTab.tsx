@@ -81,7 +81,7 @@ export function SteamToolsTab() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Restart in Developer Mode" description="Closes Steam and starts it again with -dev. Untested: if Steam stays closed, start it yourself.">
+			<SettingRow label="Restart in Developer Mode" description="Restarts Steam with -dev. Untested: if Steam doesn’t come back, start it yourself.">
 				<Switch
 					label="Restart in developer mode in the steam menu"
 					checked={devRestart}

@@ -196,7 +196,6 @@ function Setup() {
 			<div className="gpe-setup-top">
 				<span className="gpe-setup-brand">User Config Panel</span>
 				<span style={{ flex: 1 }} />
-				<span className="gpe-setup-hint" style={{ margin: 0 }}>Reopen any time: the card at the top of Settings, or the sliders button of the emulator widget</span>
 				<button type="button" className="gpe-emu-page-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={closeSetupWindow}>
 					<span />
 					<span />

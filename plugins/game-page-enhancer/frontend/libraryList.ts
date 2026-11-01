@@ -571,7 +571,7 @@ function syncPlayButton(attempt = 0) {
 					);
 				}
 				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
-				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed (exe missing)');
+				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed');
 				else container.removeAttribute('data-gpe-tip');
 				swapPlayIcon(container, isMissing);
 				if (!node || node.nodeType !== 3) return;

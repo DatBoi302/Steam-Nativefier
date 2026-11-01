@@ -8,6 +8,7 @@ import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
 import { Btn, Muted, Switch } from './ui';
+import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 
 /**
  * "Game Artwork" in a game page's gear panel: the five pictures of a game (library capsule, wide capsule, hero, logo, icon).
@@ -233,7 +234,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 									<button
 										type="button"
 										className={`gpe-toggle ${locked ? 'on' : ''}`}
-										title="Keeps this icon: apply is blocked until you unlock"
+										title="Lock this icon so it can’t be replaced"
 										onClick={() => {
 											const next = !locked;
 											setIconLocked(appid, next);
@@ -247,7 +248,6 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 										<button
 											type="button"
 											className="gpe-toggle"
-											title="Drop the saved copy of this icon"
 											onClick={() => {
 												forgetIcon(appid);
 												setSaved(false);
@@ -260,14 +260,14 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							)}
 						</div>
 						<div className="gpe-art-ico">
-							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit the look of this cover' : 'Make a VHS tape box cover from this picture') : 'Capsule only for now'} onClick={() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
+							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit this cover’s look' : 'Make a VHS cover from this picture') : CAPSULE_ONLY} onClick={() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
 								<Ico n="wand" />
 							</Btn>
 						</div>
 						{native && !custom ? (
 							<span style={{ width: 78, flex: 'none' }} />
 						) : (
-							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? 'Steam has no picture for this to apply' : undefined} onClick={() => void one(info)}>
+							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? NO_STEAM_PIC : undefined} onClick={() => void one(info)}>
 								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
 							</Btn>
 						)}
@@ -276,7 +276,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 			})}
 			<div className="gpe-art-footer" style={native && customCount === 0 ? { display: "none" } : undefined}>
 				{!native && (
-					<label className="gpe-art-replace" title="Also overwrite slots that already have custom artwork">
+					<label className="gpe-art-replace">
 						<Switch label="Also replace existing custom art" checked={replaceAll} onChange={setReplaceAll} />
 						<span>Also replace existing art</span>
 					</label>
@@ -286,7 +286,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				</Btn>
 			</div>
 			<div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })} title="Community artwork from SteamGridDB: capsules, wide capsules, heroes, logos and icons">
+				<Btn onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
 					Browse SteamGridDB…
 				</Btn>
 				{trailing && (

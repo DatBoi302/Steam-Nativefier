@@ -142,7 +142,6 @@ function LogoButtons({ appid }: { appid: number }) {
 						if (ok) setTimeout(() => setCustom(!!getLogoBox(appid)), 400);
 					});
 				}}
-				title="Drag and resize the logo on the page header"
 			>
 				Adjust Logo
 			</Btn>
@@ -152,7 +151,7 @@ function LogoButtons({ appid }: { appid: number }) {
 					setLogoBox(appid, null);
 					setCustom(false);
 				}}
-				title={custom ? 'Back to Steam’s own logo position' : 'The logo is in Steam’s own position'}
+				title={custom ? undefined : 'Already in Steam’s own position'}
 			>
 				Reset Logo
 			</Btn>

@@ -88,7 +88,7 @@ export function LaunchOptions({ appid }: { appid: number }) {
 					<button
 						type="button"
 						className={`gpe-toggle ${off ? '' : 'on'}`}
-						title="The options set in Settings > Steam, added while this game launches"
+						title="Your global launch options, added while this game launches"
 						onClick={() => {
 							setGlobalOff(appid, !off);
 							setOff(!off);

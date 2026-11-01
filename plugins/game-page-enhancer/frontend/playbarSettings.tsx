@@ -103,7 +103,7 @@ export function PlaybarCard() {
 			<div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
 				<Segmented options={SCOPES} value={scope} onChange={(v) => setScope(v as StatScope)} label="Play bar for" />
 				<span style={{ flex: 1 }} />
-				<Btn disabled={isDefault} onClick={() => commit(PLAYBAR_ITEMS.filter((i) => i.scopes.includes(scope)).map((i) => i.id), new Set())} title="Default order, everything shown">
+				<Btn disabled={isDefault} onClick={() => commit(PLAYBAR_ITEMS.filter((i) => i.scopes.includes(scope)).map((i) => i.id), new Set())} title="Reset to the default order, everything shown">
 					Reset
 				</Btn>
 			</div>
@@ -147,7 +147,7 @@ export function PlaybarCard() {
 						</span>
 						<div style={{ flex: 1, minWidth: 0, opacity: on ? 1 : 0.5, fontWeight: 600 }}>{it.label}</div>
 						{it.native && (
-							<span title="Steam draws this one itself: it is only moved or hidden, never changed" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', padding: '2px 8px', borderRadius: 10, background: 'rgba(120,160,230,0.22)', whiteSpace: 'nowrap' }}>
+							<span title="Drawn by Steam: you can move or hide it, not change it" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', padding: '2px 8px', borderRadius: 10, background: 'rgba(120,160,230,0.22)', whiteSpace: 'nowrap' }}>
 								Steam’s own
 							</span>
 						)}

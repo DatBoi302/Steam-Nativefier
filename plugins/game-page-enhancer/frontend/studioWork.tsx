@@ -6,6 +6,7 @@ import { Btn } from './ui';
 import { Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
 import { useStudio } from './studioState';
+import { CAPSULE_ONLY, CHOOSE_STYLIZER_ZIP } from './tipText';
 
 /** The middle of the studio in Stylize mode: header, tools, the generated covers (they "develop" as they arrive), and the download card when the add-on is not there yet. */
 
@@ -104,7 +105,7 @@ function InstallCard() {
 								</span>
 							</Btn>
 						) : null}
-						<Btn variant={stylizer?.can_download ? undefined : 'primary'} style={{ height: 36, padding: '0 22px', fontSize: 13 }} onClick={() => void s.install('zip')} title="Pick the package file (.zip) you already have">
+						<Btn variant={stylizer?.can_download ? undefined : 'primary'} style={{ height: 36, padding: '0 22px', fontSize: 13 }} onClick={() => void s.install('zip')} title={CHOOSE_STYLIZER_ZIP}>
 							I have the zip…
 						</Btn>
 					</div>
@@ -223,7 +224,7 @@ export function WorkLayer() {
 				</div>
 				<div className="gst-tabs" role="tablist">
 					{SLOTS.map((x) => (
-						<button key={x.slot} type="button" role="tab" className={`gst-tab ${x.slot === 'capsule' ? 'on' : ''}`} disabled={x.slot !== 'capsule'} title={x.slot !== 'capsule' ? 'Only the capsule for now' : undefined}>
+						<button key={x.slot} type="button" role="tab" className={`gst-tab ${x.slot === 'capsule' ? 'on' : ''}`} disabled={x.slot !== 'capsule'} title={x.slot !== 'capsule' ? CAPSULE_ONLY : undefined}>
 							{x.slot.charAt(0).toUpperCase() + x.slot.slice(1)}
 							{x.slot !== 'capsule' && <small>soon</small>}
 						</button>
@@ -242,14 +243,14 @@ export function WorkLayer() {
 					</span>
 				</Btn>
 				{sess.busy && (
-					<Btn className="sm" onClick={s.stop} title="Stops after the cover being made; the finished ones stay">
+					<Btn className="sm" onClick={s.stop} title="Stop after the current cover. Finished ones are kept">
 						<span className="gst-btni">
 							<Ico n="x" />
 							Stop
 						</span>
 					</Btn>
 				)}
-				<Btn className="sm" onClick={s.surprise} disabled={!s.installed || noPic} title="Clears every setting and makes a fresh set at once">
+				<Btn className="sm" onClick={s.surprise} disabled={!s.installed || noPic} title="Reset every setting and make a new random set">
 					<span className="gst-btni">
 						<Ico n="dice" />
 						Surprise me
@@ -260,14 +261,14 @@ export function WorkLayer() {
 				</span>
 				<span style={{ flex: 1 }} />
 				<SavedToggle />
-				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed} title="Pick several covers at once, for example to save them">
+				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed}>
 					<span className="gst-btni">
 						<Ico n="select" />
 						Select several
 						{s.cms && nSel > 0 && <span className="gst-cnt">{nSel}</span>}
 					</span>
 				</Btn>
-				<span className="grp" style={{ marginLeft: 8 }} title={k > 1 ? '' : 'Put more pictures in the generation pool to compare them'}>
+				<span className="grp" style={{ marginLeft: 8 }} title={k > 1 ? '' : 'Add more pictures to compare them'}>
 					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: k < 2 }]} onChange={s.setView} />
 				</span>
 			</div>

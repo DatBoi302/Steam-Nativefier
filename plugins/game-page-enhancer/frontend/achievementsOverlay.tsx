@@ -276,7 +276,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 					<div className={nc('list', 'Right')}>
 						<div className={nc('list', 'Info')}>
 							<div className={nc('list', 'Title')}>{secret ? 'Hidden achievement' : a.name}</div>
-							<div className={nc('list', 'Description')}>{secret ? 'Details for this achievement will be revealed once unlocked' : a.desc || ''}</div>
+							<div className={nc('list', 'Description')}>{secret ? 'Hidden until you unlock it' : a.desc || ''}</div>
 						</div>
 						<div className={nc('list', 'Percent')}>{p.toFixed(1)}%</div>
 						{secret && <div className={nc('list', 'SpoilerWarning')}>Click to show spoiler</div>}
@@ -406,7 +406,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 																		<div className={`${nc('list', 'VerticalContent')} ${nc('list', 'HiddenAchievementContent')}`}>
 																			<div className={nc('list', 'AchievementTitle')}>{secretCount === 1 ? '1 hidden achievement remaining' : `${secretCount} hidden achievements remaining`}</div>
 																			<div className={nc('list', 'AchievementDescription')}>
-																				{secretCount === 1 ? 'Details for this achievement will be revealed once unlocked' : 'Details for each achievement will be revealed once unlocked'}
+																				{secretCount === 1 ? 'Hidden until you unlock it' : 'Details appear once unlocked'}
 																			</div>
 																		</div>
 																	</div>

@@ -66,7 +66,7 @@ export function ArtBackupPanel() {
 					{busy && prog ? `${prog.phase}… ${prog.done}/${prog.total}` : busy ? 'Working…' : 'Back Up Artwork Now'}
 				</Btn>
 			</SettingRow>
-			<SettingRow label="Back Up Automatically" description="Once a day, shortly after Steam’s library loads, in the background (only what is new or changed is copied). That is all it takes; the location below is optional.">
+			<SettingRow label="Back Up Automatically" description="Copies new and changed pictures once a day, in the background. The location below is optional.">
 				<Switch
 					label="Back up artwork automatically"
 					checked={auto}
@@ -78,7 +78,7 @@ export function ArtBackupPanel() {
 			</SettingRow>
 			<SettingRow
 				label="Backup Location"
-				description={`Empty: the default folder (${defaultRoot || 'in the plugin folder'}). Or pick your own, for example on another drive.`}
+				description={`Empty uses the default folder (${defaultRoot || 'in the plugin folder'}). You can pick another, e.g. on another drive.`}
 			>
 				<FolderField
 					value={folder}
@@ -93,7 +93,7 @@ export function ArtBackupPanel() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Restore Artwork" description="Puts pictures of the backup (the location above) back into Steam’s folder. “Missing” only adds files that are gone; “All” also replaces files that differ (each replaced file is kept in the backup’s history first). Steam shows them after the library reloads.">
+			<SettingRow label="Restore Artwork" description="Puts backed-up pictures back into Steam’s folder. “Missing” adds only files that are gone; “All” also replaces changed ones (the old ones are kept).">
 				<Btn disabled={busy} onClick={() => void scanRestore(getArtBackupFolder()).then(setRs)}>
 					Check
 				</Btn>

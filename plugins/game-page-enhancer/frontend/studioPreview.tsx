@@ -210,23 +210,23 @@ export function PreviewCol() {
 							<Frame label="Applied now" url={s.current} slotRatio={RATIO[s.slot]} checker={checker} empty={s.slot === 'icon' ? 'From the exe' : 'Nothing set'} onHover={s.hoverCompare} />
 							<Frame label="Steam’s own" url={s.own} slotRatio={RATIO[s.slot]} checker={checker} empty={s.real ? 'Steam has none' : 'No Steam match'} onHover={s.hoverCompare} />
 						</div>
-						<div className="gpe-sgdb-hint">Click a picture to select it. Point at the big picture, “Applied now” or “Steam’s own” to compare them large. The corner icon on a picture opens it big.</div>
+						<div className="gpe-sgdb-hint">Click to select. Point at the big picture, “Applied now” or “Steam’s own” to compare. The corner icon enlarges a picture.</div>
 					</div>
 					<div className="gst-low s">
 						<div className="gst-acts">
-							<Btn tone="accent" className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Pins this cover’s type and look and makes new ones with only the rest random">
+							<Btn tone="accent" className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Make more like this one; only the rest is random">
 								<span className="gst-btni">
 									<Ico n="lock" />
 									More like this
 								</span>
 							</Btn>
-							<Btn className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={() => void s.copyLook()} title="Copies this cover’s settings (JSON)">
+							<Btn className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={() => void s.copyLook()}>
 								<span className="gst-btni">
 									<Ico n="link" />
 									Copy look
 								</span>
 							</Btn>
-							<Btn className="sm gst-cmpb" aria-label="Compare with what’s applied and Steam’s own" onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.hoverCompare(e.currentTarget)}>
+							<Btn className="sm gst-cmpb" aria-label="Compare with what’s applied and Steam’s own" title="Compare with what’s applied and Steam’s own" onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.hoverCompare(e.currentTarget)}>
 								<span className="gst-btni">
 									<Ico n="compare" />
 								</span>

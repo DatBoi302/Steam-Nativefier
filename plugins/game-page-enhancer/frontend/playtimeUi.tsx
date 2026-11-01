@@ -70,7 +70,7 @@ export function PlaytimeSettings() {
 					<div style={muted}>
 						{res
 							? res.error ?? `Last import: ${res.imported} game${res.imported === 1 ? '' : 's'}${res.unmatched.length ? `, ${res.unmatched.length} name${res.unmatched.length === 1 ? '' : 's'} matched no game` : ''}.`
-							: 'Reads the hours that plugin recorded (its file is never changed). Safe to run again.'}
+							: 'Reads play time recorded by the other tool. Its file is never changed, so it’s safe to run again.'}
 					</div>
 				</div>
 				<Btn

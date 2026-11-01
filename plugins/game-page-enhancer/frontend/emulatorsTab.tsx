@@ -26,7 +26,7 @@ const KEEP_ON_OFF = [
 /** "Always replace" for one profile item: it is put right on every visit even while "Apply Automatically" is off (on, and locked, while that is on). */
 function Always({ field, fields, all, onChange }: { field: EmuField; fields: EmuField[]; all: boolean; onChange: (f: EmuField, on: boolean) => void }) {
 	return (
-		<label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, opacity: all ? 0.55 : 0.85, marginLeft: 6 }} title={all ? 'Everything is replaced automatically (Apply Automatically is on)' : 'Put this right on every visit to a game page, even though Apply Automatically is off'}>
+		<label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, opacity: all ? 0.55 : 0.85, marginLeft: 6 }} title={all ? 'Everything is replaced automatically (Apply Automatically is on)' : 'Fixes this on every visit, even with Apply Automatically off'}>
 			<Switch label="Always replace" checked={all || fields.includes(field)} disabled={all} onChange={(v) => onChange(field, v)} />
 			<span>Always replace</span>
 		</label>
@@ -79,7 +79,7 @@ function Profile() {
 				</Btn>
 				{always('username')}
 			</SettingRow>
-			<SettingRow label="Steam ID" description="Keep each game’s ID (the stock 7656119796… one for most), use your own, or type one. Your own ID makes friends and avatars work, and it is your real ID inside the game.">
+			<SettingRow label="Steam ID" description="Keep each game’s ID, use your own, or type one. Your own ID makes friends and avatars work, but the game then sees your real ID.">
 				<Segmented<EmuProfile['steamidMode']>
 					label="Steam ID"
 					options={[
@@ -116,17 +116,17 @@ function Profile() {
 				<Segmented label="Offline" options={KEEP_ON_OFF} value={p.offline} onChange={(v) => set({ offline: v })} />
 				{always('offline')}
 			</SettingRow>
-			<SettingRow label="Emulator Achievement Popups" description="The popup some emulators draw inside the game. Turn it Off when this plugin’s Steam-style toast should be the only one; otherwise a game with both shows two popups for one unlock. Native Steam games are never affected.">
+			<SettingRow label="Emulator Achievement Popups" description="The popup some emulators draw in the game. Turn it off to get only this plugin’s toast, not two per unlock. Steam games are never affected.">
 				<Segmented label="Achievement popups" options={KEEP_ON_OFF} value={p.popups} onChange={(v) => set({ popups: v })} />
 				{always('popups')}
 			</SettingRow>
-			<SettingRow label="Save Folder Name" description="gbe_fork games: the folder under %AppData% that holds saves and achievements. One name for every game keeps them in a single place (and in front of Achievement Watcher). Empty keeps each game’s.">
+			<SettingRow label="Save Folder Name" description="The folder under %AppData% that holds saves and achievements. One name for every game keeps them together; empty keeps each game’s own.">
 				<div style={{ width: 220 }}>
 					<TextInput value={p.saves} onChange={(e) => set({ saves: e.target.value })} onClear={() => set({ saves: '' })} placeholder="e.g. GSE Saves" />
 				</div>
 				{always('saves')}
 			</SettingRow>
-			<SettingRow label="Apply Automatically" description="When a game’s page opens or a game gets linked, bring its emulator files in line with this whole profile (backups are made first). Off by default: use Apply on the game’s page or Fix All below, or switch on “Always replace” for only the items you never want to differ (your name, say).">
+			<SettingRow label="Apply Automatically" description="Brings a game’s emulator files in line with this profile when its page opens or it gets linked (backups first). Off by default; items set to “Always replace” are fixed anyway.">
 				<Switch
 					label="Apply automatically"
 					checked={auto}
@@ -136,7 +136,7 @@ function Profile() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Keep a Snapshot of steam_settings" description="A copy of each gbe game’s steam_settings (configs, achievement list and pictures, stats, avatar) is kept in this plugin’s folder, away from the game. When a game update removes or changes those files the widget says so and puts them back (with Set Up Automatically on, files that are only missing come back by themselves). Changed files are never overwritten without a click.">
+			<SettingRow label="Keep a Snapshot of steam_settings" description="Keeps a copy of each game’s steam_settings in this plugin’s folder. If a game update removes or changes those files, the widget says so and restores them on your click.">
 				<Switch
 					label="Keep a snapshot of steam_settings"
 					checked={snaps}
@@ -160,7 +160,7 @@ function Profile() {
 				/>
 			</SettingRow>
 			{snapNote && <Muted style={{ margin: '0 4px 6px' }}>{snapNote}</Muted>}
-			<SettingRow label="Set Up Automatically" description="When a game’s Emulator widget is shown, do its waiting Set up steps by itself (save path, interfaces file, achievement list with pictures, stats, your profile, unlocks from an old save). Each step is backed up and Undo takes it back. The optional DLL update is never done on its own. Off by default.">
+			<SettingRow label="Set Up Automatically" description="Does a game’s waiting Set up steps when its Emulator widget shows (save path, achievement list, stats, your profile, old unlocks). Each step is backed up and Undo reverses it; the DLL update is never automatic.">
 				<Switch
 					label="Set up automatically"
 					checked={autoSetup}
@@ -170,7 +170,7 @@ function Profile() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Display Emulator Widget" description="Show the Emulator widget on every game page that has an emulator. Off by default: the widget then only unfolds together with the page settings (the button at the right end of the tab row). Each game can override this in its page settings.">
+			<SettingRow label="Display Emulator Widget" description="Shows the Emulator widget on every game page with an emulator. Off by default: it then opens only with the page settings, and each game can override this.">
 				<Switch
 					label="Display emulator widget"
 					checked={showWidget}
@@ -262,7 +262,7 @@ function Releases() {
 	};
 	return (
 		<>
-			<SectionTitle hint="Compares the build date of each game’s emulator DLL with the newest gbe_fork release, and can put that release’s DLL into place.">Emulator Updates</SectionTitle>
+			<SectionTitle>Emulator Updates</SectionTitle>
 			<SettingRow label="gbe_fork Releases" description={note ? `${summary} ${note}` : summary}>
 				<Btn disabled={busy} onClick={() => void check()}>
 					{busy ? 'Checking…' : 'Check Now'}

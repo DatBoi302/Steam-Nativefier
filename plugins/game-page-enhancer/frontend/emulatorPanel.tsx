@@ -208,10 +208,10 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<InfoDot text={familyNote(inst.family)} />
 				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'game folder' : inst.rel}</span>
 				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`}>{diffs.length ? `${diffs.length} differ: ${diffs.join(', ')}` : 'matches your profile'}</span>
-				<Btn className="gpe-emu-ib sm" disabled={busy} title="Look at the game folder again" aria-label="Rescan" onClick={() => void rescan()}>
+				<Btn className="gpe-emu-ib sm" disabled={busy} title="Scan the game folder again" aria-label="Rescan" onClick={() => void rescan()}>
 						<Icon name="refresh" />
 					</Btn>
-					<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open every setting in a window over the page" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+					<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open all settings in a window" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
 					<Icon name="external" />
 				</Btn>
 				<Btn
@@ -219,7 +219,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					disabled={inst.family === 'cream'}
 					aria-expanded={editing}
 					aria-label={editing ? 'Hide all settings' : 'Show all settings'}
-					title={editing ? 'Hide all settings' : 'Every setting of this emulator, with one Save'}
+					title={editing ? 'Hide all settings' : 'Show all settings of this emulator'}
 					onClick={() => {
 						setEditorEver(true);
 						setEditing((e) => !e);
@@ -245,7 +245,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					{!!inst.starts && <Value label="Starts">{inst.starts}</Value>}
 				{inst.family === 'gbe' && !!inst.dll?.built && (
 					<Value label="Build">
-						<span title={isOlderBuild(inst) ? `The newest gbe_fork release (${cachedRelease()?.tag}) was published ${dateOf(cachedRelease()?.published ?? 0)}` : 'Date this emulator DLL was built'}>
+						<span title={isOlderBuild(inst) ? `The newest release is ${cachedRelease()?.tag}, from ${dateOf(cachedRelease()?.published ?? 0)}` : undefined}>
 							{dateOf(inst.dll.built)}
 							{isOlderBuild(inst) ? ' · older than the newest release' : canReplaceDll ? ' · up to date' : ''}
 						</span>
@@ -292,11 +292,11 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				</div>
 			</Collapse>
 			<div className="gpe-emu-actions">
-				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Shows exactly which lines would change before anything is written">
+				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Preview the changes before anything is written">
 					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
 				</Btn>
 				{canReplaceDll && isOlderBuild(inst) && (
-					<Btn disabled={busy} onClick={() => void updateDll()} title={`This DLL is older than gbe_fork ${cachedRelease()?.tag}: copy the newest over it (backup kept)`}>
+					<Btn disabled={busy} onClick={() => void updateDll()} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`}>
 						Update DLL
 					</Btn>
 				)}
@@ -311,21 +311,21 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					</Btn>
 				)}
 				{canReplaceDll && (
-					<Btn className="gpe-emu-ib" disabled={busy} aria-label="Re-inject the DLL" title={`Copy gbe_fork ${cachedRelease()?.tag} over this DLL again, even when it is current (backup kept)`} onClick={() => void updateDll()}>
+					<Btn className="gpe-emu-ib" disabled={busy} aria-label="Re-inject the DLL" title={`Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)`} onClick={() => void updateDll()}>
 						<Icon name="reinject" />
 					</Btn>
 				)}
-				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Strip comments and blank lines (originals kept)">
+				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
 					<Icon name="eraser" />
 				</Btn>
 				<Btn className="gpe-emu-ib" disabled={busy || backups.length === 0} aria-label="Undo" onClick={() => void undo()} title={backups.length ? `Undo: restore ${backups.map((b) => b.name).join(', ')}` : 'Undo: no backups yet'}>
 					<Icon name="undo" />
 					{backups.length > 0 && <span className="gpe-emu-ibadge">{backups.length}</span>}
 				</Btn>
-				<Btn className="gpe-emu-ib" aria-label="User Config Panel" title="User Config Panel: where safe copies go, what runs by itself, your name, API keys" onClick={openSetupWindow}>
+				<Btn className="gpe-emu-ib" aria-label="User Config Panel" title="Backup folders, automation, your name, API keys" onClick={openSetupWindow}>
 						<Icon name="sliders" />
 					</Btn>
-					<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open this install's folder" onClick={() => openFolder(inst.dir)}>
+					<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open the folder" onClick={() => openFolder(inst.dir)}>
 					<Icon name="folder" />
 				</Btn>
 			</div>
@@ -348,7 +348,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					<Btn disabled={busy || !avatarPath.trim()} onClick={() => void avatar('path')}>
 						Use this file
 					</Btn>
-					<Btn disabled={busy || !pic?.exists} onClick={() => void dropAvatar()} title="Takes the picture away (a picture that was there before can be brought back with Undo)">
+					<Btn disabled={busy || !pic?.exists} onClick={() => void dropAvatar()} title="Remove the avatar. Undo brings back the previous one">
 						Remove
 					</Btn>
 				</div>
@@ -411,7 +411,7 @@ function OtherInstall({ appid, inst }: { appid: number; inst: Install }) {
 			<span>
 				Also found in <code>{inst.rel === '.' ? 'game folder' : inst.rel}</code>
 			</span>
-			<InfoDot text="This copy of the emulator sits in another folder than the exe Steam starts, so the game does not read it. Usually left over from the release. Apply profile still writes to it to keep both in sync." />
+			<InfoDot text="The game ignores this copy. Apply profile still updates it." />
 			<span className="gpe-emu-also-note">not used by the exe Steam starts</span>
 		</button>
 	);
@@ -451,7 +451,7 @@ function ShadowedInstall({ appid, inst }: { appid: number; inst: Install }) {
 					</div>
 					<div className="gpe-emu-shadow-actions">
 						{inst.family !== 'gbe' && (
-							<Btn disabled={busy} onClick={() => void cleanUp()} title="The file is copied to .gpe-bak first; Undo on the live card brings it back">
+							<Btn disabled={busy} onClick={() => void cleanUp()} title="Backs up the file first. Undo on the main card restores it">
 								Clean up
 							</Btn>
 						)}

@@ -135,16 +135,16 @@ export function SnapshotLine({ appid, settings, healthy, refreshKey, onMsg, onDo
 				{chg.length ? `${chg.length} changed (${names(chg)})` : ''}.
 			</span>
 			{miss.length > 0 && (
-				<Btn className="gpe-emu-fix" disabled={busy} title="Puts back the files that are gone; nothing is overwritten" onClick={() => void act(async () => ((r) => (r.ok ? `Brought ${r.restored} file(s) back.` : r.error ?? 'Could not restore.'))(await snapshotRestore(appid, dir, 'missing')))}>
+				<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void act(async () => ((r) => (r.ok ? `Brought ${r.restored} file(s) back.` : r.error ?? 'Could not restore.'))(await snapshotRestore(appid, dir, 'missing')))}>
 					Restore missing
 				</Btn>
 			)}
 			{chg.length > 0 && (
-				<Btn className="gpe-emu-fix" disabled={busy} title="Puts the snapshot's version of the changed files back (the current ones are copied to .gpe-bak first)" onClick={() => void act(async () => ((r) => (r.ok ? `Restored ${r.restored} file(s) from the snapshot.` : r.error ?? 'Could not restore.'))(await snapshotRestore(appid, dir, 'all')))}>
+				<Btn className="gpe-emu-fix" disabled={busy} title="Also restores changed files (current ones are backed up)" onClick={() => void act(async () => ((r) => (r.ok ? `Restored ${r.restored} file(s) from the snapshot.` : r.error ?? 'Could not restore.'))(await snapshotRestore(appid, dir, 'all')))}>
 					Restore all
 				</Btn>
 			)}
-			<Btn className="gpe-emu-fix" disabled={busy} title="Keep the files as they are now as the new snapshot" onClick={() => void act(async () => ((await snapshotSave(appid, dir, settings)).ok ? 'Snapshot updated.' : 'Could not update the snapshot.'))}>
+			<Btn className="gpe-emu-fix" disabled={busy} title="Save the current files as the new snapshot" onClick={() => void act(async () => ((await snapshotSave(appid, dir, settings)).ok ? 'Snapshot updated.' : 'Could not update the snapshot.'))}>
 				Keep current
 			</Btn>
 		</div>
@@ -167,7 +167,7 @@ export function SnapshotUpdateButton({ appid, settings, refreshKey, onMsg, onDon
 	return (
 		<Btn
 			disabled={busy}
-			title={`Take the snapshot again from the files as they are now (${st.count} files, last taken ${when(st.at)})`}
+			title={`Retake from the current files (${st.count} files, taken ${when(st.at)})`}
 			onClick={() =>
 				void (async () => {
 					setBusy(true);

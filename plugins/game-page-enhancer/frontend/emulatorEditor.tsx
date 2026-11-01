@@ -55,7 +55,7 @@ function suggestionsFor(key: string): Array<{ label: string; value: string; tip?
 
 function Check({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
 	return (
-		<button type="button" role="checkbox" aria-checked={on} aria-label={label} title={on ? 'Written in the file. Untick to remove the line (the emulator then uses its own default).' : 'Not in the file yet. Tick to write it.'} className={`gpe-emu-chk ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
+		<button type="button" role="checkbox" aria-checked={on} aria-label={label} title={on ? 'In the file. Untick to remove it and use the default.' : 'Not in the file. Tick to add it.'} className={`gpe-emu-chk ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				<path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
 			</svg>

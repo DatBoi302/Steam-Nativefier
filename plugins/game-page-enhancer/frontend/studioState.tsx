@@ -9,6 +9,7 @@ import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { famName, valueName } from './stylizer';
 import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, type SavedItem } from './studioSaved';
 import { openFolder } from './backupFolder';
+import { NO_STEAM_PIC } from './tipText';
 
 /**
  * All the state and actions of the art studio window. One hook, shared with the layers (preview column, browser, workspace, settings column) through a
@@ -238,7 +239,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const r = ownSel ? await applyOfficial(info, appid, real, hasFile) : await applySgdb(info, appid, one!, hasFile);
 		setBusy(false);
 		if (r === 'applied') setOwnSel(false);
-		setStatus(r === 'missing' ? { text: 'Steam has no picture for this slot', tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Could not apply that picture (the download failed, or it is over 40 MB). Try another or try again', tone: 'bad' });
+		setStatus(r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 40 MB.', tone: 'bad' });
 		await refreshArt();
 	};
 

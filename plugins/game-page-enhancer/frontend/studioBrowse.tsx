@@ -6,6 +6,7 @@ import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
 import { pretty, sizeCell, useStudio, type SizeKey } from './studioState';
 import { SLOTS, type ArtSlot } from './artwork';
+import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 
 /** The SteamGridDB half of the studio: header (brand, game, search, filters, close), tabs row, the pictures, the footer with the actions. */
 
@@ -183,7 +184,7 @@ function FiltersPop() {
 					<Chip on={f.staticArt} onClick={() => s.setF(f.staticArt && !f.animatedArt ? f : { ...f, staticArt: !f.staticArt })}>
 						Static
 					</Chip>
-					<Chip on={f.animatedArt} onClick={() => s.setF(f.animatedArt && !f.staticArt ? f : { ...f, animatedArt: !f.animatedArt })} title="Animated pictures (webp). They play in your library; ones over 10 MB cannot be applied.">
+					<Chip on={f.animatedArt} onClick={() => s.setF(f.animatedArt && !f.staticArt ? f : { ...f, animatedArt: !f.animatedArt })}>
 						Animated
 					</Chip>
 				</div>
@@ -290,7 +291,7 @@ export function BrowseLayer() {
 				</div>
 				<span className="r">
 					<SavedToggle />
-					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs} title="Pick several pictures at once">
+					<Btn tone={ms ? 'accent' : undefined} className="sm" onClick={s.toggleMs}>
 						<span className="gst-btni">
 							<Ico n="select" />
 							Select several
@@ -370,30 +371,30 @@ export function BrowseLayer() {
 				{s.status && <span className={`gst-status ${s.status.tone ?? ''}`}>{s.status.text}</span>}
 				<span className="gst-openon" style={ms ? { opacity: 0.38 } : undefined}>
 					Open on SteamGridDB
-					<Btn className={`sm${dis(ms || !s.target)}`} onClick={(e: React.MouseEvent) => s.target && openInBrowser(e, sgdbGameUrl(s.target))} title="This game's page on steamgriddb.com">
+					<Btn className={`sm${dis(ms || !s.target)}`} onClick={(e: React.MouseEvent) => s.target && openInBrowser(e, sgdbGameUrl(s.target))} title="Open game on SteamGridDB">
 						Game
 					</Btn>
-					<Btn className={`sm${dis(ms || !one)}`} onClick={(e: React.MouseEvent) => one && openInBrowser(e, sgdbPageUrl(slot, one))} title={one ? 'The selected picture on steamgriddb.com' : 'Select a picture first'}>
+					<Btn className={`sm${dis(ms || !one)}`} onClick={(e: React.MouseEvent) => one && openInBrowser(e, sgdbPageUrl(slot, one))} title={one ? 'Open picture on SteamGridDB' : 'Select a picture first'}>
 						Artwork
 					</Btn>
 				</span>
-				<Btn className={dis(ms || !s.real || (!s.own && slot !== 'icon') || s.busy)} onClick={s.selectOwn} title={!s.real ? 'No Steam match' : !s.own && slot !== 'icon' ? 'Steam has no picture for this slot' : `Steam’s Official ${s.info.label} Artwork`}>
+				<Btn className={dis(ms || !s.real || (!s.own && slot !== 'icon') || s.busy)} onClick={s.selectOwn} title={!s.real ? 'No Steam match' : !s.own && slot !== 'icon' ? NO_STEAM_PIC : `Steam’s Official ${s.info.label} Artwork`}>
 					{s.ownSel ? 'Default ✓' : 'Select Default'}
 				</Btn>
-				<Btn className={dis(ms ? n === 0 : !one)} onClick={() => void s.savePictures()} title={ms && n > 1 ? `Save the ${n} picture files in one zip` : 'Save the picture file anywhere you like'}>
+				<Btn className={dis(ms ? n === 0 : !one)} onClick={() => void s.savePictures()} title={ms && n > 1 ? `Save ${n} pictures as a zip` : 'Save this picture'}>
 					<span className="gst-btni">
 						<Ico n="down" />
 						{ms && n > 1 ? `Save ${n}…` : 'Save…'}
 					</span>
 				</Btn>
-				<Btn tone="accent" className={dis(!capsule || (ms ? n === 0 : !one && !s.ownSel && !s.real))} onClick={s.goStyle} title={capsule ? 'Make worn VHS tape boxes from ' + (ms ? `the ${n} selected pictures` : 'the selected picture') : 'Capsule only for now'}>
+				<Btn tone="accent" className={dis(!capsule || (ms ? n === 0 : !one && !s.ownSel && !s.real))} onClick={s.goStyle} title={capsule ? undefined : CAPSULE_ONLY}>
 					<span className="gst-btni">
 						<Ico n="wand" />
 						Stylize
 						{ms && n > 0 && <span className="gst-cnt">{n}</span>}
 					</span>
 				</Btn>
-				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Apply needs exactly one picture' : s.armed ? 'Click again to replace what is applied now' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
+				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Select one picture to apply' : s.armed ? 'Click again to replace current' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
 					{s.armed ? 'Replace?' : s.busy ? 'Applying…' : 'Apply'}
 				</Btn>
 			</div>

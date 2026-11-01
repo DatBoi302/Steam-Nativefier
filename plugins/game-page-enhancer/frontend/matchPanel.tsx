@@ -188,7 +188,7 @@ export function UnmatchedPanel({ appid, displayName }: { appid: number; displayN
 			<Muted style={{ marginBottom: 8 }}>
 				{!outcome?.done
 					? `Looking for “${displayName}” on Steam…`
-					: `No confident match for “${displayName}”. Pick the right game from the list, or paste its store link — then this page gets Store/Community links, About and News & Updates.`}
+					: `No confident match for “${displayName}”. Pick the right game or paste its store link to get Store/Community links, About and News here.`}
 			</Muted>
 			<MatchEditor appid={appid} displayName={displayName} />
 		</Section>

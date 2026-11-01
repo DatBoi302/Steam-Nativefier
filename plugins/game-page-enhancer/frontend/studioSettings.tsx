@@ -148,7 +148,7 @@ function Control({ c }: { c: Ctl }) {
 			</>
 		);
 	}
-	const tip = c.families ? `Applies to: ${c.families.map(famName).join(', ')}` : 'Applies to every cover type';
+	const tip = c.families ? `Used by ${c.families.map(famName).join(', ')} covers` : 'Used by all cover types';
 	const showLock = steeredHere && (c.kind === 'choice' || c.kind === 'bool' || c.kind === 'count' || c.kind === 'color') && pinned;
 	return (
 		<div className={`gst-ctl ${showLock ? 'pinned' : ''} ${applicable ? '' : 'na'}`}>
@@ -330,7 +330,7 @@ function Pieces() {
 				<div className="gst-ctl">
 					<div className="lab">Key art</div>
 					{sel('hero', ['Capsule', 'Steam', 'SteamGridDB'])}
-						<div className="gst-hint">“Capsule” makes the art from the picture you chose. Steam and SteamGridDB bring in that game’s own hero picture instead (a different image).</div>
+						<div className="gst-hint">“Capsule” reuses your picture. Steam and SteamGridDB use the game’s own hero picture instead.</div>
 				</div>
 				<div className="gst-ctl">
 					<div className="lab">Icon</div>
@@ -339,7 +339,7 @@ function Pieces() {
 				<div className="gst-ctl">
 					<div className="lab">Studio mark</div>
 					{sel('studio', ['My file', 'Typeset'])}
-					<div className="gst-hint">Put your own PNGs (named after the studio) in the Stylizer’s <i>resources/studios</i> folder.</div>
+					<div className="gst-hint">Add your own PNGs, named after the studio, to the Stylizer’s studios folder.</div>
 				</div>
 			</Acc>
 			<Acc name="Store data" open right={`${cfg.metaOn ? cfg.meta.length : 0} of ${opts.metaFields.length}`}>
@@ -354,7 +354,7 @@ function Pieces() {
 						</Chip>
 					))}
 				</div>
-				<div className="gst-hint">Only ticked items may be printed. Taglines are real or absent.</div>
+				<div className="gst-hint">Taglines come from the game or are left out.</div>
 			</Acc>
 			<Acc name="Text on the cover" open>
 				<div className="gst-ctl">
@@ -404,17 +404,17 @@ export function SettingsLayer() {
 			</div>
 			<div className="gst-rbody">{s.tab === 'presets' ? <Presets /> : s.tab === 'tune' ? <Tune /> : <Pieces />}</div>
 			<div className="gst-rfoot">
-				<Btn variant="primary" className={multi || !ready || s.applying ? 'dis' : ''} style={{ height: 38, fontSize: 13 }} onClick={() => void s.applyStyle()} title={multi ? 'Apply needs exactly one cover' : ''}>
+				<Btn variant="primary" className={multi || !ready || s.applying ? 'dis' : ''} style={{ height: 38, fontSize: 13 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : ''}>
 					{s.applying ? 'Applying…' : s.applied ? `✓ Applied to ${s.name}` : `Apply to ${s.name}`}
 				</Btn>
 				<div className="row">
-					<Btn className="sm" onClick={() => void s.resetStyle()} title="Put back the picture the capsule had before">
+					<Btn className="sm" onClick={() => void s.resetStyle()} title="Restore the previous picture">
 						<span className="gst-btni">
 							<Ico n="undo" />
 							Reset
 						</span>
 					</Btn>
-					<Btn className={`sm ${ready ? '' : 'dis'}`} onClick={() => void s.saveCovers()} title={nSave > 1 ? `Save ${nSave} PNG files in one zip` : 'Save the 600×900 PNG anywhere you like'}>
+					<Btn className={`sm ${ready ? '' : 'dis'}`} onClick={() => void s.saveCovers()} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>
 						<span className="gst-btni">
 							<Ico n="down" />
 							{nSave > 1 ? `Save ${nSave} PNGs…` : 'Save PNG…'}

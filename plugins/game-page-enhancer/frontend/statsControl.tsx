@@ -37,7 +37,7 @@ export function StatsControl({ appid, realId, inst, onMsg, onDone }: { appid: nu
 		return (
 			<Btn
 				disabled={busy}
-				title="Counter achievements need stats the emulator does not know yet. This lets it accept any stat the game defines (allow_unknown_stats=1 in configs.main.ini). With a Steam Web API key (Settings, API Keys) the plugin writes the game's real stats list instead."
+				title="Lets counter achievements use any stat the game defines. With a Steam Web API key (Settings > API Keys) the game’s real stats list is written instead."
 				onClick={async () => {
 					setBusy(true);
 					try {
@@ -66,7 +66,7 @@ export function StatsControl({ appid, realId, inst, onMsg, onDone }: { appid: nu
 	return (
 		<Btn
 			disabled={busy}
-			title="Writes steam_settings/stats.json from the stats Steam lists for this game, so counter achievements can reach their goal"
+			title="Get the game’s stats from Steam for counter achievements"
 			onClick={async () => {
 				if (!inst.settings) return;
 				setBusy(true);

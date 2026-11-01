@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { addAchievements, addIcons, getRow, injectState, onEmulatorData, scanGame, type Install } from './emulators';
 import { Btn, Muted, Section } from './ui';
+import { ADD_ACHIEVEMENTS_TIP } from './tipText';
 
 /**
  * "Add achievements" for emulated games: the game's emulator (gbe_fork) can only unlock achievements it has a list of
@@ -52,7 +53,7 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 	if (compact) {
 		// one slot in the Emulator widget's button row
 		return (
-			<Btn variant="primary" tone="accent" disabled={!can || busy} onClick={() => void run()} title={can ? 'Creates steam_settings/achievements.json (with the pictures) from the game’s Steam achievement list' : st.reason}>
+			<Btn variant="primary" tone="accent" disabled={!can || busy} onClick={() => void run()} title={can ? ADD_ACHIEVEMENTS_TIP : st.reason}>
 				{busy ? 'Adding…' : 'Add achievements'}
 			</Btn>
 		);
@@ -64,7 +65,7 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 	return (
 		<div className="gpe-inject">
 			<div className="gpe-inject-row" style={{ opacity: can ? 1 : 0.45 }} title={can ? '' : st.reason}>
-				<Btn variant="primary" tone="accent" disabled={!can || busy} onClick={() => void run()} title={can ? 'Creates steam_settings/achievements.json (with the pictures) from the game’s Steam achievement list so the emulator can unlock them' : st.reason}>
+				<Btn variant="primary" tone="accent" disabled={!can || busy} onClick={() => void run()} title={can ? ADD_ACHIEVEMENTS_TIP : st.reason}>
 					{busy ? 'Adding…' : 'Add achievements'}
 				</Btn>
 			</div>

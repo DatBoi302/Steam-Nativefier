@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cleanDrafts, draftsBytes, forgetAllLooks, getStatus, installStart, installState, looksCount, removeStylizer, type InstallState, type Status } from './stylizer';
 import { SettingRow } from './settings';
 import { Btn } from './ui';
+import { CHOOSE_STYLIZER_ZIP } from './tipText';
 
 /** Settings → Artwork: the Stylizer add-on (an optional download that makes worn VHS tape box covers; opened from a game's artwork). */
 
@@ -50,7 +51,7 @@ export function StylizerCard() {
 	const state = busy ? ({ download: 'Downloading…', verify: 'Checking…', unpack: 'Unpacking…', install: 'Installing…' } as Record<string, string>)[inst.phase] : st?.installed ? `Installed · version ${st.version ?? ''}${st.bytes ? ' · ' + mb(st.bytes) : ''}` : 'Not installed';
 	return (
 		<>
-			<SettingRow label="Stylizer" description="Makes worn VHS tape box covers from any picture. It is a separate download (about 65 MB); open it from a game’s artwork, the capsule’s right-click menu or the SteamGridDB window.">
+			<SettingRow label="Stylizer" description="Makes VHS tape box covers from any picture. It’s a separate download of about 65 MB, opened from a game’s artwork.">
 				<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 					<span style={{ fontSize: 12, opacity: 0.8 }}>{state}</span>
 					{!busy && st && !st.installed && st.can_download && (
@@ -59,7 +60,7 @@ export function StylizerCard() {
 						</Btn>
 					)}
 					{!busy && (
-						<Btn onClick={() => void pickZip()} title="Install from the package file (.zip) you already have">
+						<Btn onClick={() => void pickZip()} title={CHOOSE_STYLIZER_ZIP}>
 							{st?.installed ? 'Update from a zip…' : 'I have the zip…'}
 						</Btn>
 					)}
@@ -70,7 +71,7 @@ export function StylizerCard() {
 								if (await removeStylizer()) setMsg('Removed. Covers you applied stay.');
 								await refresh();
 							}}
-							title="Deletes the add-on (covers already applied stay)"
+							title="Remove the Stylizer. Covers already applied stay"
 						>
 							Remove
 						</Btn>
@@ -81,7 +82,7 @@ export function StylizerCard() {
 			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
 			{st?.installed && (
 				<>
-					<SettingRow label="Drafts" description="Covers you have not applied are deleted when the window closes; the pictures downloaded for them wait here.">
+					<SettingRow label="Drafts" description="Unapplied covers are deleted when the window closes. Their downloaded pictures are kept.">
 						<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
 							<span style={{ fontSize: 12, opacity: 0.7 }}>{mb(drafts) || '0 MB'}</span>
 							<Btn
