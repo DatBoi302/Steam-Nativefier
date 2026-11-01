@@ -183,7 +183,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// ---- selecting ----
 	const selectItem = (i: SgdbItem) => {
-		setSel(i);
+		setSel(sel && sel.id === i.id ? null : i); // a second click on the selected picture lets go of it
 		setOwnSel(false);
 		setStatus(null);
 		setArmed(false);

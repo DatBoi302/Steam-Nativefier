@@ -34,6 +34,7 @@ export async function pickFolder(title: string, initial: string): Promise<string
 	}
 	// a remembered folder that no longer exists makes some dialogs refuse to open: try with it, then without
 	for (const start of initial ? [initial, ''] : ['']) {
+		const t0 = Date.now();
 		try {
 			const r = await dialog.call(sc().System, { strTitle: title, strInitialFile: start || undefined, bChooseDirectory: true });
 			const p = asPath(r);
@@ -41,8 +42,9 @@ export async function pickFolder(title: string, initial: string): Promise<string
 			pickFailed = r ? 'Steam’s folder window returned something unexpected' : '';
 			return '';
 		} catch (e) {
-			const code = (e as any)?.result;
-			if (code !== undefined && start === '') return ''; // cancelled
+			// Steam rejects with a `result` code when the window is cancelled: that is an answer (a retry opened the window again). Only a rejection that
+			// comes at once (a remembered folder the window refuses to start in) is tried again without it.
+			if ((e as any)?.result !== undefined && (start === '' || Date.now() - t0 > 400)) return '';
 			if (start === '') {
 				pickFailed = String((e as any)?.message ?? e);
 				return '';
@@ -65,6 +67,7 @@ export async function pickSaveFile(title: string, startDir: string, fileName: st
 	}
 	const name = fileName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.' + ext;
 	for (const dir of startDir ? [startDir, ''] : ['']) {
+		const t0 = Date.now();
 		try {
 			const r = await dialog.call(sc().System, {
 				strTitle: title,
@@ -81,8 +84,7 @@ export async function pickSaveFile(title: string, startDir: string, fileName: st
 			const leaf = p.slice(cut + 1);
 			return { dir: cut > 0 ? p.slice(0, cut) : '', stem: leaf.replace(/\.[A-Za-z0-9]{1,5}$/, '') || name.replace(/\.[^.]*$/, '') };
 		} catch (e) {
-			const code = (e as any)?.result;
-			if (code !== undefined && dir === '') return null; // cancelled
+			if ((e as any)?.result !== undefined && (dir === '' || Date.now() - t0 > 400)) return null; // cancelled (see pickFolder)
 			if (dir === '') {
 				pickFailed = String((e as any)?.message ?? e);
 				return null;
