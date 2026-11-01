@@ -16,7 +16,7 @@ import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, toggleP
 const MARK = 'data-gpe-burger';
 const HOST = 'data-gpe-burger-host';
 const STYLE_ID = 'gpe-burger-styles';
-const STYLE_VERSION = '2';
+const STYLE_VERSION = '4';
 
 const EASE = 'cubic-bezier(.645,.045,.355,1)';
 
@@ -25,6 +25,9 @@ const CSS = `
 .gpe-burger { position: absolute; right: 2px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
 	cursor: pointer; color: rgba(255,255,255,.58); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
 .gpe-burger:hover, .gpe-burger:focus-visible { color: var(--gpe-accent, #fff); }
+/* a page with no tab row (a game with no Steam match): the button joins the icons at the right of the play bar */
+.gpe-burger.inline { position: relative; right: auto; top: auto; order: 100; margin: 0 0 0 4px; width: 32px; height: 32px; flex: none; }
+.gpe-burger.inline svg { width: 40px; height: 40px; }
 .gpe-burger svg { width: 46px; height: 46px; overflow: visible; flex: none; transition: transform .8s ${EASE}; pointer-events: none; }
 .gpe-burger circle { display: none; fill: currentColor; fill-opacity: .13; opacity: 0; transform: scale(.35); transform-origin: 50px 50px; transition: opacity .3s ease, transform .5s cubic-bezier(.3,1.5,.5,1); }
 .gpe-burger:hover circle, .gpe-burger:focus-visible circle { opacity: 1; transform: scale(1); }
@@ -103,6 +106,18 @@ function ensure(doc: Document, appid: number) {
 	sync(doc);
 }
 
+/** Pages without a tab row (no Steam match, so no Store / Community links): the button goes in front of the icons at the right of the play bar. */
+function ensureInline(doc: Document, appid: number) {
+	if (getCurrentAppid() !== appid || doc.querySelector(`[${MARK}]`)) return;
+	doc.querySelectorAll('.AppButtonsContainer').forEach((box) => {
+		if (box.querySelector(`[${MARK}]`)) return;
+		const b = make(doc);
+		b.classList.add('inline');
+		box.insertBefore(b, box.firstChild);
+	});
+	sync(doc);
+}
+
 let timers: Array<ReturnType<typeof setTimeout>> = [];
 
 export function startPageBurger() {
@@ -116,6 +131,6 @@ export function startPageBurger() {
 		ensureStyle(doc);
 		timers.forEach(clearTimeout);
 		// the row is rendered a moment after the page (ours waits for the store lookup): look a few times, it is a no-op once the button is there
-		timers = [0, 300, 900, 2000, 4500].map((ms) => setTimeout(() => ensure(doc, appid), ms));
+		timers = [0, 300, 900, 2000, 4500].map((ms) => setTimeout(() => (ms < 4500 ? ensure(doc, appid) : (ensure(doc, appid), ensureInline(doc, appid))), ms));
 	});
 }

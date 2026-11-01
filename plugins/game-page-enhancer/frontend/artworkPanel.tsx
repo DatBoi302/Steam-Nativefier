@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getDisplayName } from './matchStore';
+import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { Ico } from './studioParts';
 import { getLook } from './stylizer';
@@ -25,7 +25,7 @@ type Status = { text: string; tone?: 'ok' | 'bad' };
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
-function Preview({ info, url, getCurrent, native, onMissing }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; onMissing: (missing: boolean) => void }) {
+function Preview({ info, url, getCurrent, native, bare, onMissing }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; /** no Steam match: `url` is the picture set now, there is no official one to compare with */ bare?: boolean; onMissing: (missing: boolean) => void }) {
 	const [ok, setOk] = useState(true);
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setOk(true), [url]);
@@ -44,7 +44,7 @@ function Preview({ info, url, getCurrent, native, onMissing }: { info: SlotInfo;
 						fit: info.peek,
 						cards: [
 							{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
-							{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official', url, empty: 'Steam has none for this game' },
+							...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
 						],
 					})
 				}
@@ -57,6 +57,8 @@ function Preview({ info, url, getCurrent, native, onMissing }: { info: SlotInfo;
 }
 
 export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** buttons for the row of Browse SteamGridDB, after a | */ trailing?: React.ReactNode }) {
+	/** A non-Steam game with no Steam match: Steam has no official pictures for it, so only the user's own art (SteamGridDB by name, the Stylizer) applies. */
+	const bare = !native && !real;
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
 	const [busy, setBusy] = useState(false);
@@ -81,6 +83,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	useEffect(() => {
 		let dead = false;
 		setPreviews({});
+		if (!real) return undefined;
 		void (async () => {
 			const out: Partial<Record<ArtSlot, string>> = {};
 			for (const info of SLOTS) {
@@ -95,7 +98,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 		};
 	}, [real]);
 	useEffect(() => {
-		if (native || !art) return undefined;
+		if (native || bare || !art) return undefined;
 		let dead = false;
 		void (async () => {
 			const out: Partial<Record<ArtSlot, boolean>> = {};
@@ -131,7 +134,8 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	refreshRef.current = refresh;
 	useEffect(() => {
 		void refresh();
-		getIconUrls(real).then((u) => setIconShow(u ? u.show : null));
+		if (real) getIconUrls(real).then((u) => setIconShow(u ? u.show : null));
+		else setIconShow(null);
 		setLocked(isIconLocked(appid));
 		setSaved(hasSavedIcon(appid));
 		const off = onInstallStatus(() => setSaved(hasSavedIcon(appid)));
@@ -210,17 +214,18 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 
 	return (
 		<div className="gpe-art">
-			{!native && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
+			{bare && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
+			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
 			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
 			{SLOTS.map((info) => {
 				const custom = isCustom(info);
 				const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
-				const url = info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? info.urls(real).slice(-1)[0]);
+				const url = bare ? (info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : custom ? customUrl(art?.[info.slot], stamp) : null) : info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
 				const st = status[info.slot];
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
+						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}
@@ -260,12 +265,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							)}
 						</div>
 						<div className="gpe-art-ico">
-							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit this cover’s look' : 'Make a VHS cover from this picture') : CAPSULE_ONLY} onClick={() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
+							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit this cover’s look' : 'Make a VHS cover from this picture') : CAPSULE_ONLY} onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>
 								<Ico n="wand" />
 							</Btn>
 						</div>
-						{native && !custom ? (
-							<span style={{ width: 78, flex: 'none' }} />
+						{(native && !custom) || bare ? (
+							<span style={{ width: bare ? 0 : 78, flex: 'none' }} />
 						) : (
 							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? NO_STEAM_PIC : undefined} onClick={() => void one(info)}>
 								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
@@ -274,7 +279,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					</div>
 				);
 			})}
-			<div className="gpe-art-footer" style={native && customCount === 0 ? { display: "none" } : undefined}>
+			<div className="gpe-art-footer" style={(native && customCount === 0) || bare ? { display: 'none' } : undefined}>
 				{!native && (
 					<label className="gpe-art-replace">
 						<Switch label="Also replace existing custom art" checked={replaceAll} onChange={setReplaceAll} />
@@ -286,7 +291,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				</Btn>
 			</div>
 			<div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn onClick={() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native })}>
+				<Btn onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
 					Browse SteamGridDB…
 				</Btn>
 				{trailing && (

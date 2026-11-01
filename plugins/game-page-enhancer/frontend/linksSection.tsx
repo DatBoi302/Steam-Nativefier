@@ -160,15 +160,6 @@ function LogoButtons({ appid }: { appid: number }) {
 	);
 }
 
-/** The logo buttons on their own row (used when the page has no artwork editor to sit next to). */
-function LogoRow({ appid }: { appid: number }) {
-	return (
-		<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-			<LogoButtons appid={appid} />
-		</div>
-	);
-}
-
 function ManagePanel({ appid, displayName, columns, onChange }: { appid: number; displayName: string; columns: number; onChange: () => void }) {
 	const [name, setName] = useState('');
 	const [template, setTemplate] = useState('');
@@ -193,23 +184,13 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 		});
 	};
 
-		const hasArtwork = shortcut ? !!getOverride(appid) : true;
 		const hasEmulator = shortcut && !!getRow(appid)?.installs.length;
 	const [emuShow, setEmuShowState] = useState<PagePersist>(getEmuShow(appid));
 
 	return (
 		<div className="gpe-collapse-pad">
-				{hasArtwork ? (
-					<>
-						<SubTitle>Game Artwork</SubTitle>
-						<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) as number) : appid} native={!shortcut} trailing={<LogoButtons appid={appid} />} />
-					</>
-				) : (
-					<>
-						<SubTitle>Logo</SubTitle>
-						<LogoRow appid={appid} />
-					</>
-				)}
+				<SubTitle>Game Artwork</SubTitle>
+				<ArtworkEditor appid={appid} real={shortcut ? (getOverride(appid) ?? 0) : appid} native={!shortcut} trailing={<LogoButtons appid={appid} />} />
 				<div className="gpe-divider" style={{ margin: '14px 0' }} />
 			<SubTitle>Links</SubTitle>
 			<LinksGrid appid={appid} displayName={displayName} columns={columns} />

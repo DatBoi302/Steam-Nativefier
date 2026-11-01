@@ -156,7 +156,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-big.busy .gst-shim::after { animation-play-state: running; }
 .gpe-st:not([data-mode="style"]) .gst-cv.sk::after, .gpe-st:not([data-mode="style"]) .gst-sc-wait::after { animation: none; }
 @keyframes gst-shx { to { transform: translateX(100%); } }
-.gpe-st .gst-stamp { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border-radius: 50%; background: #5ba32b; display: grid; place-items: center; transform: scale(0); transition: transform calc(400ms*var(--k)) cubic-bezier(.34,1.56,.64,1); }
+.gpe-st .gst-stamp { position: absolute; left: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; background: #5ba32b; display: grid; place-items: center; transform: scale(0); transition: transform calc(400ms*var(--k)) cubic-bezier(.34,1.56,.64,1); }
 .gpe-st .gst-stamp svg { width: 16px; height: 16px; stroke-width: 2.6; }
 .gpe-st .gst-big.done .gst-stamp { transform: scale(1); }
 /* the stack of selected pictures */

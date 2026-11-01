@@ -462,8 +462,9 @@ const BASE_CSS = `
 .gpe-emu-page-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
 .gpe-emu-page-title { font-size: 18px; font-weight: 600; }
 .gpe-emu-page-sub { font-size: 12px; opacity: .6; margin-top: 2px; }
-.gpe-emu-page-x { position: relative; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; opacity: .65; transition: opacity .12s, background-color .12s, transform .2s; }
+.gpe-emu-page-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #dcdedf; appearance: none; border-radius: 50%; cursor: pointer; opacity: .65; transition: opacity .12s, background-color .12s, transform .2s; }
 .gpe-emu-page-x:hover { opacity: 1; background: rgba(255,255,255,.1); transform: rotate(90deg); }
+.gpe-emu-page-x:focus-visible { opacity: 1; outline: 2px solid var(--gpe-accent); outline-offset: 1px; }
 .gpe-emu-page-x span { position: absolute; left: 50%; top: 50%; width: 14px; height: 1.8px; margin: -.9px 0 0 -7px; background: currentColor; border-radius: 1px; transform: rotate(45deg); }
 .gpe-emu-page-x span + span { transform: rotate(-45deg); }
 .gpe-emu-page-body { flex: 1; min-height: 0; display: flex; }

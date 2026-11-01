@@ -132,6 +132,24 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		void fetchPage(0);
 	}, [fetchPage]);
 
+	// a game with no Steam match (a non-Steam game, or one marked "not on Steam"): SteamGridDB is asked for it by its name and the best hit is browsed
+	// (an exact name first); the search box above is for the case that is the wrong game
+	useEffect(() => {
+		if (real || game || !name || !getSgdbKey()) return undefined;
+		let dead = false;
+		void (async () => {
+			const r = await searchGames(name);
+			if (dead || 'error' in r || !r.data.length) return;
+			const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+			const best = r.data.find((g) => flat(g.name) === flat(name)) ?? r.data[0];
+			setGame(best);
+			showToast(`SteamGridDB: ${best.name}. Not the right game? Search for it above.`);
+		})();
+		return () => {
+			dead = true;
+		};
+	}, [real, game, name, appid]); // eslint-disable-line react-hooks/exhaustive-deps
+
 	// the name search: results appear a moment after typing stops
 	useEffect(() => {
 		const q = query.trim();

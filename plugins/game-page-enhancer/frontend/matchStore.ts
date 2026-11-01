@@ -119,6 +119,11 @@ export function getDisplayName(appid: number): string | undefined {
 	return ov?.__gpeOrig ?? ov?.display_name;
 }
 
+/** The name the art studio shows for a game: its name, else its Steam AppID, else (no Steam match) the shortcut's id. */
+export function gameLabel(appid: number, real: number): string {
+	return getDisplayName(appid) ?? (real ? `AppID ${real}` : `Game ${appid}`);
+}
+
 export type AppInfo = {
 	ok: boolean;
 	name?: string;

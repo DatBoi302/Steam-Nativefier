@@ -8,7 +8,7 @@ import { requestPageSettings } from './pageSettingsStore';
 import { isShortcutApp } from './matchStore';
 import { getTidyButtons, inScope } from './prefs';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
-import { getDisplayName, getOverride } from './matchStore';
+import { gameLabel, getOverride } from './matchStore';
 
 /**
  * The button row on a game page (right of the play bar): our fold-all and About buttons, the heart, Steam's Manage gear and
@@ -211,13 +211,14 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	}
 	const appid = getCurrentAppid();
 	const realId = appid ? (isShortcutApp(appid) ? getOverride(appid) : appid) : undefined;
-	if (appid && realId) {
+	if (appid && (realId || isShortcutApp(appid))) {
+		const real = realId ?? 0; // a game without a Steam match is browsed by its name
 		const sg = anchor.cloneNode(false) as HTMLElement;
 		sg.setAttribute(ITEM_ATTR, 'sgdb');
 		sg.textContent = 'Browse SteamGridDB…';
 		sg.addEventListener('click', () => {
 			closeMenu();
-			setTimeout(() => openSgdbBrowser({ appid, real: realId, name: getDisplayName(appid) ?? `AppID ${realId}`, native: !isShortcutApp(appid) }), 60);
+			setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid) }), 60);
 		});
 		anchor.after(sg);
 		anchor = sg;
@@ -226,7 +227,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		sty.textContent = 'Stylize capsule…';
 		sty.addEventListener('click', () => {
 			closeMenu();
-			setTimeout(() => openStylizer({ appid, real: realId, name: getDisplayName(appid) ?? `AppID ${realId}`, native: !isShortcutApp(appid) }), 60);
+			setTimeout(() => openStylizer({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid) }), 60);
 		});
 		anchor.after(sty);
 		anchor = sty;
@@ -282,7 +283,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	const appid = getCurrentAppid();
 	if (!base || !appid || !list.some((i) => /(clear|set) custom/i.test(i.textContent ?? ''))) return; // a game without custom art offers "Set Custom ..." instead of "Clear Custom ..."
 	const shortcut = isShortcutApp(appid);
-	const real = shortcut ? getOverride(appid) : appid;
+	const real = (shortcut ? getOverride(appid) : appid) ?? 0;
 	const logoImg = doc.querySelector('.BoxSizerValidRegion img.TitleLogo, .BoxSizerValidRegion .BoxSizer img') as HTMLElement | null;
 	let anchor: HTMLElement = base;
 	const add = (key: string, label: string, run: () => void) => {
@@ -300,10 +301,10 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	if (logoImg) {
 		add('art-logo', 'Adjust Logo…', () => void openLogoEditor(appid));
 	}
-	if (real) {
+	if (real || shortcut) {
 		const r = logoImg?.getBoundingClientRect();
 		const onLogo = !!r && at.x !== undefined && at.y !== undefined && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
-		add('art-sgdb', 'Browse SteamGridDB…', () => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
+		add('art-sgdb', 'Browse SteamGridDB…', () => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
 	}
 	// hidden last: the clones above would inherit the inline style
 	if (logoImg && native) native.style.display = 'none';
@@ -312,7 +313,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 /**
  * Right-click on a capsule of the library (grid / Recent Games) or on a list row: adds "Browse SteamGridDB…" to the Manage sub-menu of Steam's game
  * menu, opened on the tab of the picture that was clicked (`wide` for a Recent Games capsule, `capsule` for the vertical ones and the list). A
- * non-Steam game needs its Steam match for that (SteamGridDB is looked up by the real AppID).
+ * non-Steam game without a Steam match is searched on SteamGridDB by its name.
  */
 export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' | 'wide', closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}="grid-sgdb"]`)) return;
@@ -321,14 +322,14 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 	const anchor = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
 	if (!anchor) return;
 	const shortcut = isShortcutApp(appid);
-	const real = shortcut ? getOverride(appid) : appid;
-	if (!real) return;
+	const real = (shortcut ? getOverride(appid) : appid) ?? 0;
+	if (!real && !shortcut) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
 	item.setAttribute(ITEM_ATTR, 'grid-sgdb');
 	item.textContent = 'Browse SteamGridDB…';
 	item.addEventListener('click', () => {
 		closeMenu();
-		setTimeout(() => openSgdbBrowser({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut, slot }), 60);
+		setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot }), 60);
 	});
 	anchor.after(item);
 	const sty = anchor.cloneNode(false) as HTMLElement;
@@ -336,7 +337,7 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 	sty.textContent = 'Stylize capsule…';
 	sty.addEventListener('click', () => {
 		closeMenu();
-		setTimeout(() => openStylizer({ appid, real, name: getDisplayName(appid) ?? `AppID ${real}`, native: !shortcut }), 60);
+		setTimeout(() => openStylizer({ appid, real, name: gameLabel(appid, real), native: !shortcut }), 60);
 	});
 	item.after(sty);
 }

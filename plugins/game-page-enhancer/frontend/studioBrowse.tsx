@@ -316,7 +316,7 @@ export function BrowseLayer() {
 						{!s.error.noKey && <Btn onClick={() => void s.fetchPage(0)}>Try again</Btn>}
 					</div>
 				) : !s.target ? (
-					<div className="gpe-sgdb-msg">This game is not matched to a Steam game yet. Search for it by name above.</div>
+					<div className="gpe-sgdb-msg">SteamGridDB found no game by this name. Search for it above (try a shorter or the original name).</div>
 				) : (
 					<>
 						<div className="gst-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${cell}px, 1fr))` }}>
