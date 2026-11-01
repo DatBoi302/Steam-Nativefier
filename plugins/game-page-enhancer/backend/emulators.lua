@@ -878,6 +878,11 @@ local function summarize(game_dir, inst, opts)
 		has_achievements = inst.has_achievements,
 		has_stats = inst.has_stats,
 		has_interfaces = inst.has_interfaces,
+		-- the avatar in steam_settings: "steam" (made from the user's Steam picture) | "file" (any other) | "none"; the profile compares against it
+		avatar = (inst.family == "gbe" and inst.settings) and (function()
+			local okA, a = pcall(M.avatar_info, inst.settings)
+			return (okA and type(a) == "table" and a.exists) and (a.source or "file") or "none"
+		end)() or nil,
 		dll = inst.dll and (function()
 			local bits, built = pe_info(inst.dll)
 			local kind, variant = dll_kind(inst.dll)
@@ -1125,6 +1130,11 @@ local function fmt(kind, v, profile)
 	return tostring(v)
 end
 
+local function file_size_of(path)
+	local b = read_bytes(tostring(path))
+	return b and #b or -1
+end
+
 --- The changes `profile` would make to the installs under `dir` (nothing is written).
 function M.plan(dir, profile, only_rel)
 	local plan = {}
@@ -1153,6 +1163,27 @@ function M.plan(dir, profile, only_rel)
 							end
 						end
 					end
+				end
+			end
+			-- the avatar: not an ini value, so it is planned here and written by emu_apply (kind "avatar")
+			local av = profile.avatar
+			if inst.family == "gbe" and inst.settings and type(av) == "table" and (av.mode == "steam" or av.mode == "path") and type(av.data) == "string" and av.data ~= "" then
+				local okA, cur = pcall(M.avatar_info, inst.settings)
+				cur = okA and type(cur) == "table" and cur or { exists = false }
+				local same_avatar = cur.exists and ((av.mode == "steam" and cur.source == "steam") or (av.mode == "path" and cur.source == "file" and cur.size == file_size_of(av.data)))
+				if not same_avatar then
+					item.changes[#item.changes + 1] = {
+						path = norm(inst.settings) .. "/account_avatar." .. (cur.name and cur.name:match("%.(%w+)$") or "png"),
+						name = "account_avatar",
+						label = "avatar",
+						setting = "avatar",
+						old = cur.exists and ((cur.source == "steam") and "your Steam picture" or "a picture") or nil,
+						new = av.mode == "steam" and "your Steam picture" or basename(av.data),
+						kind = "avatar",
+						settings = inst.settings,
+						avatar_mode = av.mode,
+						avatar_data = av.data,
+					}
 				end
 			end
 			-- the one-line files next to a gbe install stay in step with the ini files

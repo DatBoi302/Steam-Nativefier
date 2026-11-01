@@ -120,6 +120,24 @@ function Profile() {
 				<Segmented label="Achievement popups" options={KEEP_ON_OFF} value={p.popups} onChange={(v) => set({ popups: v })} />
 				{always('popups')}
 			</SettingRow>
+			<SettingRow label="Account Avatar" description="The picture gbe_fork games show for you. Keep each game’s, use your Steam picture, or a PNG / JPEG file (up to 2 MB).">
+				<Segmented<EmuProfile['avatarMode']>
+					label="Account avatar"
+					options={[
+						{ data: 'keep', label: 'Keep' },
+						{ data: 'steam', label: 'My Steam picture' },
+						{ data: 'file', label: 'A file' },
+					]}
+					value={p.avatarMode}
+					onChange={(v) => set({ avatarMode: v })}
+				/>
+				{p.avatarMode === 'file' && (
+					<div style={{ width: 260 }}>
+						<TextInput value={p.avatarFile} onChange={(e) => set({ avatarFile: e.target.value })} onClear={() => set({ avatarFile: '' })} placeholder="C:\Pictures\me.png" />
+					</div>
+				)}
+				{always('avatar')}
+			</SettingRow>
 			<SettingRow label="Save Folder Name" description="The folder under %AppData% that holds saves and achievements. One name for every game keeps them together; empty keeps each game’s own.">
 				<div style={{ width: 220 }}>
 					<TextInput value={p.saves} onChange={(e) => set({ saves: e.target.value })} onClear={() => set({ saves: '' })} placeholder="e.g. GSE Saves" />

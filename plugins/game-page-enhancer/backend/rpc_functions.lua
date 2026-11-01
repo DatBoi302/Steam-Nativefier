@@ -1276,6 +1276,45 @@ function emu_plan(dir, profile_json, rel)
 	return json.encode({ ok = true, plan = plan })
 end
 
+--- Writes the avatar (see emu_set_avatar); returns the encoded JSON.
+local function set_avatar_impl(settings_dir, mode, data)
+	local bytes
+	if mode == "steam" then
+		local pic, why = artwork.profile_avatar(data)
+		if not pic then
+			return json.encode({ ok = false, error = tostring(why) })
+		end
+		bytes = base64.decode(pic.b64)
+	elseif mode == "path" then
+		local f = io.open(tostring(data), "rb")
+		if not f then
+			return json.encode({ ok = false, error = "could not open that file" })
+		end
+		bytes = f:read("*a")
+		f:close()
+	else
+		bytes = base64.decode(data)
+	end
+	if not bytes or #bytes < 100 or #bytes > 2 * 1024 * 1024 then
+		return json.encode({ ok = false, error = "the image is empty or larger than 2 MB" })
+	end
+	local is_png = bytes:sub(1, 4) == "\137PNG"
+	local is_jpg = bytes:sub(1, 2) == "\255\216"
+	if not (is_png or is_jpg) then
+		return json.encode({ ok = false, error = "not a PNG or JPEG image" })
+	end
+	local target = tostring(settings_dir):gsub("\\", "/") .. "/account_avatar." .. (is_png and "png" or "jpg")
+	local ok, good, err = pcall(emulators.put_file, target, bytes)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	if good then
+		pcall(emulators.note_avatar, settings_dir, mode == "steam" and "steam" or "file", #bytes)
+		pcall(emulators.drop_other_avatar, settings_dir, "account_avatar." .. (is_png and "png" or "jpg"))
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err) or nil })
+end
+
 --- Writes changes returned by emu_plan (each file is backed up first).
 ---@ffi
 ---@param changes_json string
@@ -1285,10 +1324,32 @@ function emu_apply(changes_json)
 	if not ok or type(changes) ~= "table" then
 		return json.encode({ ok = false, error = "bad request" })
 	end
+	-- avatar changes are pictures, not ini lines: written here (the picture is backed up by put_file), the rest goes to emulators.apply
+	local rest, avatar_done, avatar_failed = {}, {}, {}
+	for _, c in ipairs(changes) do
+		if type(c) == "table" and c.kind == "avatar" then
+			local okA, raw = pcall(set_avatar_impl, tostring(c.settings or ""), tostring(c.avatar_mode or ""), tostring(c.avatar_data or ""))
+			local r = okA and select(2, pcall(json.decode, raw)) or nil
+			if type(r) == "table" and r.ok then
+				avatar_done[#avatar_done + 1] = tostring(c.path)
+			else
+				avatar_failed[#avatar_failed + 1] = { path = tostring(c.path), error = (type(r) == "table" and r.error) or tostring(raw) }
+			end
+		else
+			rest[#rest + 1] = c
+		end
+	end
+	changes = rest
 	local ok2, res = pcall(emulators.apply, changes)
 	if not ok2 then
 		logger:error("emu_apply: " .. tostring(res))
 		return json.encode({ ok = false, error = tostring(res) })
+	end
+	for _, p in ipairs(avatar_done) do
+		res.written[#res.written + 1] = p
+	end
+	for _, f in ipairs(avatar_failed) do
+		res.failed[#res.failed + 1] = f
 	end
 	res.ok = #res.failed == 0
 	return json.encode(res)
@@ -1334,41 +1395,7 @@ end
 ---@param data string
 ---@return string json
 function emu_set_avatar(settings_dir, mode, data)
-	local bytes
-	if mode == "steam" then
-		local pic, why = artwork.profile_avatar(data)
-		if not pic then
-			return json.encode({ ok = false, error = tostring(why) })
-		end
-		bytes = base64.decode(pic.b64)
-	elseif mode == "path" then
-		local f = io.open(tostring(data), "rb")
-		if not f then
-			return json.encode({ ok = false, error = "could not open that file" })
-		end
-		bytes = f:read("*a")
-		f:close()
-	else
-		bytes = base64.decode(data)
-	end
-	if not bytes or #bytes < 100 or #bytes > 2 * 1024 * 1024 then
-		return json.encode({ ok = false, error = "the image is empty or larger than 2 MB" })
-	end
-	local is_png = bytes:sub(1, 4) == "\137PNG"
-	local is_jpg = bytes:sub(1, 2) == "\255\216"
-	if not (is_png or is_jpg) then
-		return json.encode({ ok = false, error = "not a PNG or JPEG image" })
-	end
-	local target = tostring(settings_dir):gsub("\\", "/") .. "/account_avatar." .. (is_png and "png" or "jpg")
-	local ok, good, err = pcall(emulators.put_file, target, bytes)
-	if not ok then
-		return json.encode({ ok = false, error = tostring(good) })
-	end
-	if good then
-		pcall(emulators.note_avatar, settings_dir, mode == "steam" and "steam" or "file", #bytes)
-		pcall(emulators.drop_other_avatar, settings_dir, "account_avatar." .. (is_png and "png" or "jpg"))
-	end
-	return json.encode({ ok = good and true or false, error = (not good) and tostring(err) or nil })
+	return set_avatar_impl(settings_dir, mode, data)
 end
 
 --- The avatar a gbe install currently has (for the thumbnail on the card): { ok, exists, name?, size?, source?, mime?, b64? }.

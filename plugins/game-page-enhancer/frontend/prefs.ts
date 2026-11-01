@@ -404,9 +404,11 @@ export type EmuProfile = {
 	offline: 'keep' | 'on' | 'off';
 	popups: 'keep' | 'on' | 'off'; // the emulator's own achievement popups
 	saves: string; // gbe save folder name ('' = keep)
+	avatarMode: 'keep' | 'steam' | 'file'; // the in-game avatar of gbe games: the user's Steam picture, or a picture file
+	avatarFile: string;
 };
 
-export const EMU_PROFILE_DEFAULT: EmuProfile = { username: '', steamidMode: 'keep', steamidCustom: '', language: 'keep', overlay: 'keep', offline: 'keep', popups: 'keep', saves: '' };
+export const EMU_PROFILE_DEFAULT: EmuProfile = { username: '', steamidMode: 'keep', steamidCustom: '', language: 'keep', overlay: 'keep', offline: 'keep', popups: 'keep', saves: '', avatarMode: 'keep', avatarFile: '' };
 
 export function getEmuProfile(): EmuProfile {
 	try {
@@ -430,7 +432,7 @@ export function setEmuAuto(on: boolean) {
 }
 
 /** Profile items that are put right on every visit even while "Apply Automatically" is off (a name you always want, a setting you never touch). */
-export const EMU_FIELDS = ['username', 'steamid', 'language', 'overlay', 'offline', 'popups', 'saves'] as const;
+export const EMU_FIELDS = ['username', 'steamid', 'language', 'overlay', 'offline', 'popups', 'saves', 'avatar'] as const;
 export type EmuField = (typeof EMU_FIELDS)[number];
 export function getEmuAutoFields(): EmuField[] {
 	try {
@@ -458,6 +460,8 @@ export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
 		offline: k.has('offline') ? p.offline : 'keep',
 		popups: k.has('popups') ? p.popups : 'keep',
 		saves: k.has('saves') ? p.saves : '',
+		avatarMode: k.has('avatar') ? p.avatarMode : 'keep',
+		avatarFile: p.avatarFile,
 	};
 }
 

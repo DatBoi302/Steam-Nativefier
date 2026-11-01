@@ -26,6 +26,8 @@ export type Install = {
 	has_achievements?: boolean;
 	has_stats?: boolean;
 	has_interfaces?: boolean;
+	/** gbe only: where the avatar in steam_settings came from ("steam" = the user's Steam picture) or "none" */
+	avatar?: 'steam' | 'file' | 'none';
 	allow_unknown_stats?: boolean;
 	/** `kind`: whose DLL this is (gbe_fork's, Steam's original, another emulator's). */
 	dll?: { path: string; bits?: number; built?: number; kind?: 'gbe' | 'steam' | 'other'; kind_label?: string; loader?: boolean };
@@ -44,7 +46,7 @@ export type Install = {
 export type Game = { appid: number; name: string; dir: string; exe: string };
 export type Row = { appid: number; name: string; dir: string; installs: Install[] };
 
-export type Change = { path: string; name: string; label: string; setting: string; old?: string | null; new: string; kind: 'ini' | 'file' | 'delete' | 'unset'; sec?: string; key?: string };
+export type Change = { path: string; name: string; label: string; setting: string; old?: string | null; new: string; kind: 'ini' | 'file' | 'delete' | 'unset' | 'avatar'; sec?: string; key?: string; settings?: string; avatar_mode?: string; avatar_data?: string };
 export type PlanItem = { family: Family; label: string; rel: string; changes: Change[] };
 
 export const FAMILY_NAMES: Record<Family, string> = {
@@ -100,7 +102,7 @@ export function myAccountName(): string {
 
 // ---- profile -> backend request ----------------------------------------------------------------------------------------
 
-type Request = { username?: string; steamid?: string; accountid?: string; language?: string; overlay?: string; offline?: string; popups?: string; saves?: string };
+type Request = { username?: string; steamid?: string; accountid?: string; language?: string; overlay?: string; offline?: string; popups?: string; saves?: string; avatar?: { mode: 'steam' | 'path'; data: string } };
 
 export function profileRequest(p: EmuProfile = getEmuProfile()): Request {
 	const r: Request = {};
@@ -122,6 +124,10 @@ export function profileRequest(p: EmuProfile = getEmuProfile()): Request {
 	if (p.offline !== 'keep') r.offline = p.offline;
 	if (p.popups !== 'keep') r.popups = p.popups;
 	if (p.saves.trim()) r.saves = p.saves.trim();
+	if (p.avatarMode === 'steam') {
+		const me = mySteamIds();
+		if (me) r.avatar = { mode: 'steam', data: me.id64 };
+	} else if (p.avatarMode === 'file' && /^[A-Za-z]:[\\/]/.test(p.avatarFile.trim())) r.avatar = { mode: 'path', data: p.avatarFile.trim() };
 	return r;
 }
 
@@ -445,6 +451,7 @@ export function differences(inst: Install, profile: EmuProfile = getEmuProfile()
 	if (want.offline && v.offline !== undefined && v.offline !== (want.offline === 'on')) out.push('offline');
 	if (want.popups && v.popups !== undefined && v.popups !== (want.popups === 'on')) out.push('popups');
 	if (want.saves && v.saves !== undefined && v.saves !== want.saves) out.push('save folder');
+	if (want.avatar && inst.family === 'gbe' && inst.settings && inst.avatar !== undefined && inst.avatar !== (want.avatar.mode === 'steam' ? 'steam' : 'file')) out.push('avatar');
 	return out;
 }
 
