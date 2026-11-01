@@ -3,7 +3,7 @@
 Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done (2026-10-22), 🔶 = needs the user's decision or eyes. The full earlier list (with the user's screenshots and the facts table about the other plugins) is `Docs/archive/ToDo-2026-10-22-before-trim.md`. Everything from the older phases is built (see README) or rejected: Workshop widget, Collections tools, HowLongToBeat, save-game backup, more Librarian picks, Add-a-game wizard.
 
 ## EMU
-- As far as I am aware, the user avatar is not included in the `Apply Profile` function.
+- 🔶 As far as I am aware, the user avatar is not included in the `Apply Profile` function. Right: the profile covers name, Steam ID, language, overlay, offline, popups and save folder; the avatar is only set per game (Avatar button in the emulator widget). Proposal for your yes: one more profile row "Account avatar": Keep / My Steam picture / a file, with its own "Always replace" switch, applied together with the other items and listed in the preview. Say yes and I build it.
 - ✅ (2026-10-31) Idea: Currently we can set EMU profiles to ALWAYS APPLY, however, this encompasses the entire profiles settings. Rather, I think a neat idea would be allow to set “Always Replace” for individual items, such as the username. There are some settings I do not want to change on certain EMU’s, etc. etc., but there has never once been a time where I did not want to change my username. Every profile row has an "Always replace" switch (Settings > Emulators).
 - Discussion Issue: HYPOTHETICALLY SPEAKING... if a game on Steam does NOT have any DRM what so ever, but still has Steam achievements, could we use any of current tools to inject GBE/Steamless in order to get these achievements working?
     - Currently, in this situation (I do not know if the game has achievements) could we detect if the game HAS Achievements, and then inject GBE in order to gain those achievements, despite the game not needing it due to its lack of DRM?
@@ -36,8 +36,8 @@ Agent: read `Docs/Handoff.md` first. Show mock-ups before any new UI. ✅ = done
 
 ## Artwork
 
-- In the SGDB window, allow clicking on a selected artwork again to deselect that artwork.
-- Saving an Artwork opens the Save Dialogue three times in my latest test.
+- ✅ (2026-11-01) In the SGDB window, allow clicking on a selected artwork again to deselect that artwork. Done: a second click on the selected picture lets go of it (checked live).
+- ✅ (2026-11-01) Saving an Artwork opens the Save Dialogue three times in my latest test. Cause: cancelling Steam's window made the plugin try again (once per remembered folder), so each cancel opened it anew. A cancel is now final, and only a window that refuses to open at once is retried without the remembered folder. Checked with a window that cancels after a moment: one window per Save. If you still see several, tell me what you clicked in between.
 - ⏳ **Stylizer release link (user, 2026-10-25): do it WITH the repo upload, all at once.** When the project repo exists: upload `vhs-stylizer-1.0.0.zip` (built by `Docs/tools/vhs-package/pack.ps1`; its size + SHA-256 are already pinned in `backend/vhs.lua`, so rebuilding the zip means re-pinning) as a release asset, set `RELEASE.url` in `backend/vhs.lua`, build, then test the Download button once (never verified). Until then: Download stays hidden, "I have the zip…" works.
 - VHS Stylizer: the other agent delivers code + docs; discuss artwork handling (temporary vs saved), the UI (tuning, presets, randomizer), SteamGridDB + Steam sources. Waits for the user.
     - Update: The agent has delivered the “sidecar” for our VHS styler. I think you will be EXTREMELY impressed with the results. Truly.
