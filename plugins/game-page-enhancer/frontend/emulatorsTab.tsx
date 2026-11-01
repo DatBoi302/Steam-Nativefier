@@ -11,6 +11,7 @@ import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoFields, getEmuRoot, setEmuAu
 import { Btn, Muted, Segmented, Select, Switch, TextInput } from './ui';
 import { SectionTitle, SettingRow } from './settings';
 import { openInBrowser } from './openLink';
+import { AchievementCheck, blockersOf } from './emulatorHealth';
 
 /**
  * Settings -> Emulators: one profile (name, SteamID, language, overlay, offline, achievement popups, save folder) and an overview of
@@ -208,7 +209,7 @@ function Profile() {
 	);
 }
 
-type Filter = 'all' | 'diff' | 'issues';
+type Filter = 'all' | 'diff' | 'issues' | 'blocked';
 
 /** Which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. */
 function Releases() {
@@ -332,7 +333,7 @@ function Overview() {
 	const view = rows
 		.filter((r) => (query ? r.name.toLowerCase().includes(query.toLowerCase()) : true))
 		.filter((r) => (family === 'all' ? true : r.installs.some((i) => i.family === family)))
-		.filter((r) => (filter === 'diff' ? rowDifferences(r, profile) > 0 : filter === 'issues' ? r.installs.some((i) => i.issues.some((x) => x.sev !== 'info')) : true))
+		.filter((r) => (filter === 'diff' ? rowDifferences(r, profile) > 0 : filter === 'issues' ? r.installs.some((i) => i.issues.some((x) => x.sev !== 'info')) : filter === 'blocked' ? blockersOf(r).length > 0 : true))
 		.sort((a, b) => a.name.localeCompare(b.name));
 	const needFix = rows.filter((r) => rowDifferences(r, profile) > 0);
 	const withIssues = rows.filter((r) => r.installs.some((i) => i.issues.some((x) => x.sev !== 'info')));
@@ -397,6 +398,7 @@ function Overview() {
 				</Btn>
 			</div>
 			{(busy || done) && <Muted style={{ margin: '6px 4px' }}>{busy || done}</Muted>}
+			{!scanning && <AchievementCheck rows={rows} />}
 			{plans && (
 				<div className="gpe-emu-card" style={{ margin: '8px 4px' }}>
 					<div style={{ fontWeight: 600, marginBottom: 6 }}>
@@ -442,6 +444,7 @@ function Overview() {
 						{ data: 'all', label: 'All' },
 						{ data: 'diff', label: 'Differ' },
 						{ data: 'issues', label: 'Warnings' },
+						{ data: 'blocked', label: 'No unlocks' },
 					]}
 					value={filter}
 					onChange={setFilter}
