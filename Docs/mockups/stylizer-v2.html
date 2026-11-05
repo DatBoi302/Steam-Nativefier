@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Stylizer v2 window: layouts A / B / C</title>
+<style>
+:root{--bg:#06080a;--panel:#151b23;--panel3:#10151b;--ink:#dcdedf;--mut:#8b929a;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--acc:#df600c}
+*{box-sizing:border-box}body{margin:0;background:#000;color:var(--ink);font:13px/1.35 Arial,Helvetica,sans-serif}
+img{display:block}
+#nav{padding:8px 14px;background:#000;border-bottom:1px solid #222;display:flex;gap:6px;align-items:center;position:sticky;top:0;z-index:9}
+#nav b{color:#f0a060;margin-right:8px}#nav button{background:#111;border:1px solid #2a2a2a;border-radius:3px;padding:5px 11px;color:#aaa;cursor:pointer}#nav button.on{border-color:var(--acc);color:#fff;background:#2a1608}
+.note{padding:8px 14px;color:#9aa;font-size:12px;background:#0a0d10;border-bottom:1px solid #222}
+.scr{display:none;padding:14px}.scr.on{display:block}
+.win{width:1480px;height:800px;margin:auto;background:#0a0d11;border:1px solid #222;position:relative;display:flex;gap:10px;padding:10px;overflow:hidden}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.mut{color:var(--mut)}.tiny{font-size:11px}.acc{color:var(--acc)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;background:rgba(255,255,255,.07);border:1px solid var(--line2);border-radius:4px;font-size:12px;color:var(--ink);white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:transparent;color:#fff}.btn.acc{border-color:var(--acc);color:var(--acc)}.btn.sm{height:24px;padding:0 9px;font-size:11.5px}
+/* left */
+.left{width:290px;flex:none}
+.lh{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline}
+.lh b{font-size:14px}
+.big{margin:10px 12px 0;aspect-ratio:2/3;border-radius:4px;overflow:hidden;border:2px solid transparent}.big img{width:100%;height:100%;object-fit:cover}
+.cap{margin:6px 12px 0;display:flex;justify-content:space-between;color:var(--mut);font-size:11px}
+.cap b{color:var(--ink);font-weight:600}
+.box{margin:10px 12px;border:1px solid var(--line);border-radius:5px;padding:8px;background:var(--panel3)}
+.box h4{margin:0 0 6px;font-size:11px;color:var(--mut);font-weight:600;display:flex;justify-content:space-between}
+.ths{display:flex;gap:6px}.ths i{width:46px;aspect-ratio:2/3;background:#222 center/cover;border-radius:3px;border:1px solid var(--line2)}
+/* centre */
+.mid{flex:1}
+.top{display:flex;align-items:center;gap:14px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:16px;margin:0 auto}.tabs span{color:var(--mut);padding:4px 2px}.tabs span.on{color:#fff;border-bottom:2px solid var(--acc)}
+.grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:12px;overflow:hidden;align-content:start}
+.grid div{aspect-ratio:2/3;border-radius:3px;background:#000 center/cover;border:2px solid transparent;position:relative}
+.grid div.sel{border-color:var(--acc)}
+.genbar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);background:var(--panel3)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden}.seg span{padding:4px 10px;font-size:11.5px;color:var(--mut)}.seg span.on{background:var(--acc);color:#fff}
+/* right */
+.right{width:354px;flex:none}.right.wide{width:470px}
+.rtabs{display:flex;gap:18px;padding:10px 14px;border-bottom:1px solid var(--line)}.rtabs span{color:var(--mut)}.rtabs span.on{color:#fff;border-bottom:2px solid var(--acc);padding-bottom:3px}
+.rbody{flex:1;padding:12px 14px;overflow:hidden}
+.rfoot{padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.sel3{margin-bottom:14px}.sel3 h5{margin:0 0 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between}
+.cards{display:flex;gap:6px;flex-wrap:wrap}
+.card{width:70px;border:2px solid var(--line);border-radius:4px;overflow:hidden;background:#000;position:relative}.card img{width:100%;aspect-ratio:2/3;object-fit:cover}
+.card span{display:block;text-align:center;font-size:10.5px;padding:3px 0;background:var(--panel3);color:var(--mut)}
+.card.on{border-color:var(--acc)}.card.on span{color:#fff}
+.card.s{width:62px}.card.l{width:96px}
+.pop{position:absolute;z-index:5;background:#10151b;border:1px solid var(--line2);border-radius:6px;padding:8px;box-shadow:0 14px 40px rgba(0,0,0,.7)}
+.pop .row{display:flex;gap:6px}.pop .row img{width:92px;aspect-ratio:2/3;object-fit:cover;border-radius:3px}
+.pop h6{margin:0 0 6px;font-size:12px}
+.callout{position:absolute;background:#2a1608;border:1px solid var(--acc);color:#f6c9a0;padding:5px 9px;border-radius:4px;font-size:11.5px;max-width:230px;z-index:7}
+.pre{display:flex;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:4px;margin-bottom:5px;font-size:12px}
+.dd{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 12px;border:1px solid var(--line2);border-radius:4px;background:rgba(255,255,255,.05)}
+.dd small{color:var(--mut);font-size:10px;letter-spacing:.6px;text-transform:uppercase;margin-right:2px}.dd i{width:22px;height:30px;margin:0;background:#222 center/cover;border-radius:2px}
+</style></head><body>
+<div id="nav"><b>Stylizer v2 window</b><button class="on" data-s="A">A · Stacked selectors</button><button data-s="B">B · Selectors in the right column (recommended)</button><button data-s="C">C · Dropdown card pickers</button></div>
+
+<!-- ============ A ============ -->
+<div class="scr on" id="A"><div class="note">A: the three selectors sit above the covers as rows of thumbnail cards. Right column keeps Tune / Pieces and the saved presets. Generation controls in the bar under the covers. Costs vertical room: the grid shows 2 rows of covers.</div>
+<div class="win">
+ <aside class="pane left"><div class="lh"><b>RetroSpace</b></div><div class="big"><img src="stylizer-v2/cv1.jpg"></div><div class="cap"><b>Poster</b><span>seed 2067820</span></div>
+  <div class="box"><h4>Generation pool <span>1 used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv2.jpg)"></i></div></div>
+  <div class="box"><h4>Base pictures <span>1 not used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv3.jpg)"></i><i style="border-style:dashed;display:grid;place-items:center;color:#777">+</i></div></div></aside>
+ <section class="pane mid"><div class="top"><span class="mut">‹ SteamGridDB</span><div class="tabs"><span class="on">Capsule</span><span>Wide</span><span>Hero</span><span>Logo</span><span>Icon</span></div><span class="btn sm">Saved</span><span class="btn sm">Select several</span></div>
+  <div style="padding:10px 12px 0;border-bottom:1px solid var(--line)">
+   <div class="sel3" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h5 style="width:60px;margin:0">Wear</h5><div class="cards"><div class="card s"><img src="stylizer-v2/wear-all.jpg"><span>All</span></div><div class="card s"><img src="stylizer-v2/wear-pristine.jpg"><span>Pristine</span></div><div class="card s on"><img src="stylizer-v2/wear-average.jpg"><span>Average</span></div><div class="card s"><img src="stylizer-v2/wear-poor.jpg"><span>Poor</span></div></div></div>
+   <div class="sel3" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h5 style="width:60px;margin:0">Style</h5><div class="cards"><div class="card s on"><img src="stylizer-v2/surprise.jpg"><span>All</span></div><div class="card s"><img src="stylizer-v2/retail-classic.thumb.jpg"><span>Retail</span></div><div class="card s"><img src="stylizer-v2/art-forward.thumb.jpg"><span>Art-fwd</span></div><div class="card s"><img src="stylizer-v2/graphic-80s.thumb.jpg"><span>80s</span></div><div class="card s"><img src="stylizer-v2/paper-and-print.thumb.jpg"><span>Paper</span></div><div class="card s"><img src="stylizer-v2/pulp-and-dark.thumb.jpg"><span>Pulp</span></div><div class="card s"><img src="stylizer-v2/screen-and-tech.thumb.jpg"><span>Screen</span></div><span class="btn sm" style="align-self:center">33 families ▾</span></div></div>
+   <div class="sel3" style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><h5 style="width:60px;margin:0">Busy</h5><div class="cards"><div class="card s on"><img src="stylizer-v2/busy-all.jpg"><span>All</span></div><div class="card s"><img src="stylizer-v2/busy-clean.jpg"><span>Clean</span></div><div class="card s"><img src="stylizer-v2/busy-balanced.jpg"><span>Balanced</span></div><div class="card s"><img src="stylizer-v2/busy-loaded.jpg"><span>Loaded</span></div></div></div>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(6,1fr)"><div style="background-image:url(stylizer-v2/cv1.jpg)" class="sel"></div><div style="background-image:url(stylizer-v2/cv4.jpg)"></div><div style="background-image:url(stylizer-v2/cv5.jpg)"></div><div style="background-image:url(stylizer-v2/cv6.jpg)"></div><div style="background-image:url(stylizer-v2/cv7.jpg)"></div><div style="background-image:url(stylizer-v2/cv8.jpg)"></div></div>
+  <div class="genbar"><span class="btn acc">↻ Re-roll all</span><span class="btn">Surprise me</span><span class="mut tiny">Covers</span><span class="seg"><span>6</span><span>9</span><span class="on">12</span></span><span style="flex:1"></span><span class="mut tiny">12 ready</span></div></section>
+ <aside class="pane right"><div class="rtabs"><span class="on">Tune</span><span>Pieces</span><span>My presets</span></div><div class="rbody"><div class="pre">Layout <span style="margin-left:auto" class="mut">Auto ▾</span></div><div class="pre">Spine <span style="margin-left:auto" class="mut">Match ▾</span></div><div class="pre">Print <span style="margin-left:auto" class="mut">Busy 0.5</span></div><div class="pre">Cut-out <span style="margin-left:auto" class="mut">None ▾</span></div><div class="mut tiny" style="margin-top:8px">27 controls, generated from the sidecar</div></div><div class="rfoot"><span class="btn sm">Save as preset…</span><span class="btn pri" style="justify-content:center">Apply to RetroSpace</span><div style="display:flex;gap:6px"><span class="btn" style="flex:1;justify-content:center">Reset</span><span class="btn" style="flex:1;justify-content:center">Save PNG…</span></div></div></aside>
+</div></div>
+
+<!-- ============ B ============ -->
+<div class="scr" id="B"><div class="note">B (recommended): the right column widens into Look / Tune / Pieces. "Look" holds the three selectors as card grids; hovering any card enlarges its 7-cover preview. The centre keeps the full grid (3 rows x 4) with the generation bar under it. Seed + type only appear over the selected cover. The left column gives up ~60 px (library list collapses while the studio is open).</div>
+<div class="win">
+ <aside class="pane left" style="width:260px"><div class="lh"><b>RetroSpace</b></div><div class="big"><img src="stylizer-v2/cv1.jpg"></div><div class="cap"><b>Poster</b><span>seed 2067820</span></div>
+  <div class="box"><h4>Generation pool <span>1 used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv2.jpg)"></i></div></div>
+  <div class="box"><h4>Base pictures <span>1 not used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv3.jpg)"></i><i style="border-style:dashed;display:grid;place-items:center;color:#777">+</i></div></div></aside>
+ <section class="pane mid"><div class="top"><span class="mut">‹ SteamGridDB</span><div class="tabs"><span class="on">Capsule</span><span>Wide</span><span>Hero</span><span>Logo</span><span>Icon</span></div><span class="btn sm">Saved</span><span class="btn sm">Select several</span></div>
+  <div class="grid"><div style="background-image:url(stylizer-v2/cv1.jpg)" class="sel"></div><div style="background-image:url(stylizer-v2/cv4.jpg)"></div><div style="background-image:url(stylizer-v2/cv5.jpg)"></div><div style="background-image:url(stylizer-v2/cv6.jpg)"></div><div style="background-image:url(stylizer-v2/cv7.jpg)"></div><div style="background-image:url(stylizer-v2/cv8.jpg)"></div><div style="background-image:url(stylizer-v2/cv9.jpg)"></div><div style="background-image:url(stylizer-v2/cv10.jpg)"></div></div>
+  <div class="genbar"><span class="btn acc">↻ Re-roll all</span><span class="btn">Surprise me</span><span class="mut tiny">Covers</span><span class="seg"><span>6</span><span>9</span><span class="on">12</span></span><span style="flex:1"></span><span class="mut tiny">12 ready</span></div></section>
+ <aside class="pane right wide"><div class="rtabs"><span class="on">Look</span><span>Tune</span><span>Pieces</span></div>
+  <div class="rbody">
+   <div class="sel3"><h5>Wear <span style="text-transform:none;letter-spacing:0">Average</span></h5><div class="cards"><div class="card"><img src="stylizer-v2/wear-all.jpg"><span>All</span></div><div class="card"><img src="stylizer-v2/wear-pristine.jpg"><span>Pristine</span></div><div class="card on"><img src="stylizer-v2/wear-average.jpg"><span>Average</span></div><div class="card"><img src="stylizer-v2/wear-poor.jpg"><span>Poor</span></div></div></div>
+   <div class="sel3"><h5>Style <span style="text-transform:none;letter-spacing:0">All styles</span></h5><div class="cards"><div class="card on"><img src="stylizer-v2/surprise.jpg"><span>All</span></div><div class="card"><img src="stylizer-v2/retail-classic.thumb.jpg"><span>Retail</span></div><div class="card"><img src="stylizer-v2/art-forward.thumb.jpg"><span>Art-forward</span></div><div class="card"><img src="stylizer-v2/graphic-80s.thumb.jpg"><span>Graphic 80s</span></div><div class="card"><img src="stylizer-v2/paper-and-print.thumb.jpg"><span>Paper</span></div><div class="card"><img src="stylizer-v2/pulp-and-dark.thumb.jpg"><span>Pulp &amp; dark</span></div><div class="card"><img src="stylizer-v2/screen-and-tech.thumb.jpg"><span>Screen</span></div></div><div class="mut tiny" style="margin-top:5px">Pick a group, then ▸ "33 families" to choose one</div></div>
+   <div class="sel3"><h5>Busy <span style="text-transform:none;letter-spacing:0">All</span></h5><div class="cards"><div class="card on"><img src="stylizer-v2/busy-all.jpg"><span>All</span></div><div class="card"><img src="stylizer-v2/busy-clean.jpg"><span>Clean</span></div><div class="card"><img src="stylizer-v2/busy-balanced.jpg"><span>Balanced</span></div><div class="card"><img src="stylizer-v2/busy-loaded.jpg"><span>Loaded</span></div></div></div>
+   <h5 style="margin:0 0 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between">My presets <span class="btn sm" style="text-transform:none;letter-spacing:0">Save current look…</span></h5><div class="mut tiny">None yet.</div>
+  </div>
+  <div class="rfoot"><span class="btn pri" style="justify-content:center">Apply to RetroSpace</span><div style="display:flex;gap:6px"><span class="btn" style="flex:1;justify-content:center">Reset</span><span class="btn" style="flex:1;justify-content:center">Save PNG…</span></div></div></aside>
+ <div class="pop" style="right:480px;top:236px;width:324px"><h6>Graphic 80s · 4 of its families</h6><div class="row"><img src="stylizer-v2/cv6.jpg"><img src="stylizer-v2/cv7.jpg"><img src="stylizer-v2/cv8.jpg"></div><div class="mut tiny" style="margin-top:6px">Hover preview: same game, same seed, only this choice changes.</div></div>
+ <div class="callout" style="left:292px;top:150px">Seed and type only under the selected cover, not in the header</div>
+</div></div>
+
+<!-- ============ C ============ -->
+<div class="scr" id="C"><div class="note">C: smallest footprint. Three dropdown buttons in a toolbar over the grid; each opens a card picker over the covers (shown: Style open, hovering one family card). Right column stays as it is now. One extra click per change.</div>
+<div class="win">
+ <aside class="pane left"><div class="lh"><b>RetroSpace</b></div><div class="big"><img src="stylizer-v2/cv1.jpg"></div><div class="cap"><b>Poster</b><span>seed 2067820</span></div>
+  <div class="box"><h4>Generation pool <span>1 used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv2.jpg)"></i></div></div>
+  <div class="box"><h4>Base pictures <span>1 not used</span></h4><div class="ths"><i style="background-image:url(stylizer-v2/cv3.jpg)"></i><i style="border-style:dashed;display:grid;place-items:center;color:#777">+</i></div></div></aside>
+ <section class="pane mid" style="position:relative"><div class="top"><span class="mut">‹ SteamGridDB</span><div class="tabs"><span class="on">Capsule</span><span>Wide</span><span>Hero</span><span>Logo</span><span>Icon</span></div><span class="btn sm">Saved</span><span class="btn sm">Select several</span></div>
+  <div style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)"><span class="dd"><small>Wear</small>Average <i style="background-image:url(stylizer-v2/wear-average.jpg)"></i></span><span class="dd" style="border-color:var(--acc)"><small>Style</small>All <i style="background-image:url(stylizer-v2/surprise.jpg)"></i></span><span class="dd"><small>Busy</small>All <i style="background-image:url(stylizer-v2/busy-all.jpg)"></i></span><span style="flex:1"></span><span class="btn acc">↻ Re-roll all</span><span class="btn">Surprise me</span><span class="seg"><span>6</span><span>9</span><span class="on">12</span></span></div>
+  <div class="grid"><div style="background-image:url(stylizer-v2/cv1.jpg)" class="sel"></div><div style="background-image:url(stylizer-v2/cv4.jpg)"></div><div style="background-image:url(stylizer-v2/cv5.jpg)"></div><div style="background-image:url(stylizer-v2/cv6.jpg)"></div><div style="background-image:url(stylizer-v2/cv7.jpg)"></div><div style="background-image:url(stylizer-v2/cv8.jpg)"></div><div style="background-image:url(stylizer-v2/cv9.jpg)"></div><div style="background-image:url(stylizer-v2/cv10.jpg)"></div><div style="background-image:url(stylizer-v2/cv11.jpg)"></div><div style="background-image:url(stylizer-v2/cv12.jpg)"></div><div style="background-image:url(stylizer-v2/cv2.jpg)"></div><div style="background-image:url(stylizer-v2/cv3.jpg)"></div></div>
+  <div class="pop" style="left:120px;top:128px;width:520px"><h6>Style: choose a group or one family</h6><div class="cards"><div class="card l on"><img src="stylizer-v2/surprise.jpg"><span>All</span></div><div class="card l"><img src="stylizer-v2/retail-classic.thumb.jpg"><span>Retail Classic</span></div><div class="card l"><img src="stylizer-v2/art-forward.thumb.jpg"><span>Art-Forward</span></div><div class="card l"><img src="stylizer-v2/graphic-80s.thumb.jpg"><span>Graphic 80s</span></div><div class="card l"><img src="stylizer-v2/paper-and-print.thumb.jpg"><span>Paper &amp; Print</span></div></div><div class="cards" style="margin-top:8px"><div class="card s"><img src="stylizer-v2/fam1.jpg"><span>Arcs</span></div><div class="card s"><img src="stylizer-v2/fam2.jpg"><span>Atari</span></div><div class="card s"><img src="stylizer-v2/fam3.jpg"><span>Bars</span></div><div class="card s"><img src="stylizer-v2/fam4.jpg"><span>Collector</span></div><div class="card s"><img src="stylizer-v2/fam5.jpg"><span>Cut poster</span></div><div class="card s"><img src="stylizer-v2/fam6.jpg"><span>Budget</span></div></div></div>
+  <div class="pop" style="left:660px;top:128px;width:180px"><h6>Collector</h6><div class="row"><img style="width:70px" src="stylizer-v2/cv9.jpg"><img style="width:70px" src="stylizer-v2/cv10.jpg"></div><div class="mut tiny" style="margin-top:4px">hover: 7 sample covers</div></div></section>
+ <aside class="pane right"><div class="rtabs"><span class="on">Tune</span><span>Pieces</span><span>My presets</span></div><div class="rbody"><div class="pre">Layout <span style="margin-left:auto" class="mut">Auto ▾</span></div><div class="pre">Spine <span style="margin-left:auto" class="mut">Match ▾</span></div><div class="pre">Print <span style="margin-left:auto" class="mut">Busy 0.5</span></div><div class="mut tiny" style="margin-top:8px">27 controls from the sidecar</div></div><div class="rfoot"><span class="btn sm">Save as preset…</span><span class="btn pri" style="justify-content:center">Apply to RetroSpace</span><div style="display:flex;gap:6px"><span class="btn" style="flex:1;justify-content:center">Reset</span><span class="btn" style="flex:1;justify-content:center">Save PNG…</span></div></div></aside>
+</div></div>
+<script>document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===b.dataset.s))})
+if(location.hash){const b=document.querySelector('#nav button[data-s="'+location.hash.slice(1)+'"]');b&&b.click()}</script>
+</body></html>
