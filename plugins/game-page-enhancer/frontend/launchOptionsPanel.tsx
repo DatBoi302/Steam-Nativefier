@@ -6,7 +6,7 @@ import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
 import { getGameMonitor, setGameMonitor } from './prefs';
 import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, type Monitor } from './gameWindow';
-import { Muted, Select, TextInput } from './ui';
+import { InfoDot, Muted, Select, TextInput } from './ui';
 
 /**
  * "Launch Options" in a game's Page Settings: the text Steam adds after the game's exe, with one-click chips for the flags the game's engine
@@ -103,30 +103,32 @@ export function LaunchOptions({ appid }: { appid: number }) {
 			{sets.map((set) => (
 				<div key={set.id} style={{ marginTop: 8 }}>
 					<Muted style={{ marginBottom: 4 }}>{set.id === 'generic' ? 'Common flags (the game’s engine was not recognised; not every game accepts these)' : `${set.name} flags`}</Muted>
-					<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+					<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start' }}>
 						{set.chips.map((chip) => (
 							<button key={chip.label} type="button" title={`${chip.hint ? chip.hint + ': ' : ''}${chip.words.join(' ')}`} className={`gpe-toggle ${hasChip(opts, chip) ? 'on' : ''}`} onClick={() => commit(toggleChip(opts, chip, set.chips))}>
 								{chip.label}
 							</button>
 						))}
-			{monitors.length > 1 && (
-				<div style={{ marginTop: 10 }}>
-					<Muted style={{ marginBottom: 4 }}>Which monitor should this launch on?</Muted>
-					<Select<string>
-						label="Open on monitor"
-						options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
-						value={mon}
-						onChange={(v) => {
-							setGameMonitor(appid, v);
-							setMon(v);
-						}}
-					/>
-					{mon && <Muted style={{ marginTop: 4 }}>A few seconds after the game starts, its window is moved there. Works for windowed and borderless games.</Muted>}
-				</div>
-			)}
 					</div>
 				</div>
 			))}
+			{monitors.length > 1 && (
+				<div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+					<Muted style={{ margin: 0, flex: 'none' }}>Open on monitor</Muted>
+					<InfoDot text="A few seconds after the game starts, its window is moved to the monitor you pick. Works for windowed and borderless games; 'Wherever Windows puts it' leaves it alone." />
+					<div style={{ width: 260, maxWidth: '100%' }}>
+						<Select<string>
+							label="Open on monitor"
+							options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
+							value={mon}
+							onChange={(v) => {
+								setGameMonitor(appid, v);
+								setMon(v);
+							}}
+						/>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }

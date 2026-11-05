@@ -176,7 +176,7 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 		const n = name.trim();
 		const t = template.trim();
 		if (!n) return setMessage('Give the link a name.');
-		if (!TOKEN_PATTERN.test(t)) return setMessage('Click a {token} above to put it in the URL.');
+		if (!TOKEN_PATTERN.test(t) && !/^https?:\/\/\S+$/i.test(t)) return setMessage('Paste the link itself (https://…), or click a {token} above to build one.');
 		apply(addPreset(n, t, true, appid)).then(() => {
 			setName('');
 			setTemplate('');

@@ -1373,10 +1373,10 @@ const AchievementsTab = () => {
 				</SettingRow>
 				{soundKind === 'nonsteam' ? (
 					<>
-							<SettingRow label="Notification Sound (Non-Steam Games)" description={soundMsg || 'Steam’s own sound, silence, one of the built-in sounds, or a file from the custom_sounds folder (mp3, wav, ogg, flac; up to 1.5 MB).'}>
+							<SettingRow label="Achievement Sound (Non-Steam Games)" description={soundMsg || 'Steam’s sound, none, a built-in one or a custom_sounds file.'}>
 					<div style={{ width: 220 }}>
 						<Select<string>
-							label="Notification sound"
+							label="Achievement sound"
 							disabled={!achNotify}
 							options={[
 								{ data: 'native', label: 'Steam (Default)' },
@@ -1404,10 +1404,10 @@ const AchievementsTab = () => {
 					</>
 				) : (
 					<>
-			<SettingRow label="Notification Sound (Steam Games)" description={nativeMsg || 'The sound for Steam games’ own achievement toast. “Same as Non-Steam” follows the sound above.'}>
+			<SettingRow label="Achievement Sound (Steam Games)" description={nativeMsg || 'Steam’s sound, none, a built-in one or a custom_sounds file.'}>
 				<div style={{ width: 220 }}>
 					<Select<string>
-						label="Notification sound for Steam games"
+						label="Achievement sound for Steam games"
 						options={[
 							{ data: 'native', label: 'Steam (Default)' },
 							{ data: 'same', label: 'Same as Non-Steam Games' },
@@ -1424,15 +1424,17 @@ const AchievementsTab = () => {
 						}}
 					/>
 				</div>
+				<Btn onClick={() => void scanSoundFolder().then((f) => setNativeMsg(f.length ? `${f.length} sound${f.length === 1 ? '' : 's'} found` : 'No sounds in the folder yet'))}>Scan</Btn>
 				<Btn disabled={nativeSound === 'none'} onClick={() => void playNativePlan()}>
 					Play
 				</Btn>
+				<Btn onClick={() => void openSoundsFolder()}>Open Folder</Btn>
 			</SettingRow>
 					</>
 				)}
-				<TierSoundRow tier="rare" kind={soundKind} label="Rare Achievements" description="A different sound for achievements few players have (under 10%). “Same” uses the sound above." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
-				<TierSoundRow tier="ultra" kind={soundKind} label="Ultra Rare Achievements" description="A sound for the very rarest unlocks (under 2%)." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
-				<SettingRow label="Sound Volume" description="Volume of a custom sound (Steam’s own sound has no volume setting).">
+				<TierSoundRow tier="rare" kind={soundKind} label="Rare Achievements" description="For achievements under 10% of players. “Same” = the sound above." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
+				<TierSoundRow tier="ultra" kind={soundKind} label="Ultra Rare Achievements" description="For the very rarest unlocks (under 2%)." disabled={soundKind === 'nonsteam' && !achNotify} soundList={soundList} />
+				<SettingRow label="Sound Volume" description="Custom sounds only; Steam’s own has no volume.">
 				<Slider
 					value={soundVol}
 					min={0}
@@ -1447,7 +1449,7 @@ const AchievementsTab = () => {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Other Steam Notifications" description="Sound of Steam’s own toasts (friend messages, downloads...): keep Steam’s, use the sound above, or silence them.">
+			<SettingRow label="Other Steam Notifications" description="Friend messages, downloads and the like.">
 				<div style={{ width: 200 }}>
 					<Select<NotifScope>
 						label="Other Steam notifications"
