@@ -52,9 +52,23 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .rtabs{display:flex;gap:18px;padding:11px 16px;border-bottom:1px solid var(--line);align-items:center}.rtabs span{color:var(--mut)}.rtabs span.on{color:#fff;border-bottom:2px solid var(--acc);padding-bottom:3px}
 .rtabs .x{margin-left:auto;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center;color:#aaa;font-size:12px}
 .rbody{flex:1;padding:12px 22px 6px}
-.rfoot{padding:10px 16px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:7px;background:var(--panel3);border-radius:0 0 6px 6px}
+.rfoot{padding:11px 14px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:var(--panel3);border-radius:0 0 6px 6px}
 .rfoot .row{display:flex;gap:6px;align-items:center}
-.lookline{font-size:11.5px;color:var(--mut);display:flex;gap:6px;align-items:baseline}.lookline b{color:var(--ink);font-weight:600}.lookline .chg{margin-left:auto;color:#f0a060;opacity:0;transition:opacity .3s}.stale-r .lookline .chg{opacity:1}
+.rfoot .acts .btn{height:32px;font-size:12.5px}.rfoot .acts .pri{font-weight:600}
+.gengrp{display:flex;align-items:center;gap:7px;padding:6px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.03)}
+.gengrp .btn{height:32px}
+.btn.gen{flex:1;justify-content:center;border-color:rgba(223,96,12,.7);color:#f4a266;font-weight:600;font-size:13px;position:relative;background:rgba(223,96,12,.08);transition:background-color .25s,color .25s,box-shadow .25s,transform .12s}
+.btn.gen:hover{background:rgba(223,96,12,.2);color:#fff}
+.btn.gen .ico{width:16px;height:16px;transition:transform .6s var(--spring)}.btn.gen:active .ico,.btn.gen.spun .ico{transform:rotate(360deg)}
+.btn.gen::after{content:'';position:absolute;inset:-2px;border-radius:6px;border:2px solid var(--acc);opacity:0;pointer-events:none}
+.btn.gen.nudge{background:var(--acc);border-color:transparent;color:#fff;animation:genglow 1.6s ease-in-out infinite}
+.btn.gen.nudge::after{animation:genring 1.6s ease-out infinite}
+@keyframes genglow{0%,100%{box-shadow:0 0 0 0 rgba(223,96,12,0)}50%{box-shadow:0 0 18px 2px rgba(223,96,12,.65)}}
+@keyframes genring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.1,1.7)}}
+.btn.dice .ico{width:15px;height:15px;transition:transform .5s var(--spring)}.btn.dice:hover .ico{transform:rotate(180deg)}
+.gengrp .vsep{width:1px;height:22px;background:var(--line2);margin:0 2px}
+.gengrp .cnt{display:flex;align-items:center;gap:7px;margin-left:auto;padding-right:3px}
+.lookline{font-size:11.5px;color:var(--mut);display:flex;gap:6px;align-items:baseline;padding:0 2px}.lookline b{color:var(--ink);font-weight:600}.lookline .chg{margin-left:auto;color:#f0a060;opacity:0;transition:opacity .3s}.stale-r .lookline .chg{opacity:1}
 h5.sh{margin:0 0 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:baseline;font-weight:600}
 h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
@@ -333,7 +347,6 @@ function build(){
   <div class="tb"><span class="btn sm">Saved</span><span class="btn sm">Select several</span><span class="mut tiny" style="margin-left:8px">Show</span><span class="seg"><span class="on">By look</span><span>By picture</span></span></div>
   <div class="gridwrap" id="gw"><div class="stalechip">Settings changed. Generate to see them on the covers.</div><div class="grid" id="grid"></div></div></section>
  <aside class="pane right" id="right"><div class="rtabs" id="rtabs"><span data-t="look" class="on">Look</span><span data-t="tune">Tune<em class="bdg" id="tbdg"></em></span><span data-t="pieces">Pieces</span><i class="ind"></i><span class="x">✕</span></div>
-  <div class="dirty" id="dirty"><div><div class="in"><span>Settings changed</span><span class="btn pri sm" id="gen">↻ Generate</span></div></div></div>
   <div class="rbody"><div class="panel on" data-p="look">
    <div class="two">
     <div><h5 class="sh">Wear</h5><div data-slot="wear"></div></div>
@@ -343,15 +356,15 @@ function build(){
    <div class="sect" style="margin-bottom:0"><h5 class="sh">Presets <span class="seg" id="pseg"><span class="on" data-p="q">Quick looks</span><span data-p="m">Mine</span></span></h5><div id="pq"><div class="chips" id="quick"></div><div class="hint" id="qdesc" style="min-height:14px;margin-top:5px">Pick a starting point, then fine-tune it in Tune.</div></div><div id="pm" style="display:none"><div class="mut tiny">None yet. Set things up, then save them here.</div><span class="btn sm acc" style="margin-top:7px">✓ Save current settings as a preset…</span></div></div>
   </div><div class="panel scroll" data-p="tune" id="tune"></div><div class="panel scroll" data-p="pieces" id="pieces"></div></div>
   <div class="rfoot">
-   <div class="lookline"><span>Look</span><b data-l="wear"></b>·<b data-l="style"></b>·<b data-l="busy"></b><span class="chg">changed: generate to see it</span></div>
-   <div class="row"><span class="btn acc" id="reroll">↻ Re-roll all</span><span class="btn" id="surprise">Surprise me</span><span style="flex:1"></span><span class="mut tiny">Covers</span><span class="seg" id="cnt"><span data-n="6">6</span><span data-n="9">9</span><span data-n="12" class="on">12</span></span></div>
-   <div class="row"><span class="btn pri ctr" id="apply" style="flex:2">Apply</span><span class="btn ctr" id="resetlook" style="flex:1">Reset</span><span class="btn ctr" style="flex:1">Save PNG…</span></div>
+   <div class="lookline"><span>Look</span><b data-l="wear"></b>·<b data-l="style"></b>·<b data-l="busy"></b></div>
+   <div class="gengrp"><span class="btn gen" id="reroll" title="New covers with these settings"><svg class="ico spin" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/></svg>Generate</span><span class="btn dice" id="surprise" title="Random look, new covers">${IC.dice}Surprise me</span><span class="vsep"></span><span class="cnt"><span class="mut tiny">Covers</span><span class="seg" id="cnt"><span data-n="6">6</span><span data-n="9">9</span><span data-n="12" class="on">12</span></span></span></div>
+   <div class="row acts"><span class="btn pri ctr" id="apply" style="flex:2">Apply</span><span class="btn ctr" id="resetlook" style="flex:1" title="Restore the previous picture">Reset</span><span class="btn ctr" style="flex:1">Save PNG…</span></div>
   </div></aside>
  <div class="toast" id="toast"></div></div>`;
  fit();paintGrid();paint();buildTune();buildPieces();buildQuick();
  $$('#pseg span').forEach(s=>s.onclick=()=>{$$('#pseg span').forEach(x=>x.classList.toggle('on',x===s));$('#pq').style.display=s.dataset.p==='q'?'':'none';$('#pm').style.display=s.dataset.p==='m'?'':'none'});
  $$('#rtabs span[data-t]').forEach(s=>s.onclick=()=>setTab(s.dataset.t));moveInd();setTab(TAB);
- $('#reroll').onclick=reroll;$('#gen').onclick=reroll;
+ $('#reroll').onclick=()=>{const b=$('#reroll');b.classList.remove('spun');void b.offsetWidth;b.classList.add('spun');setTimeout(()=>b.classList.remove('spun'),700);reroll()};
  $('#surprise').onclick=()=>{
   const pick=a=>a[Math.floor(Math.random()*a.length)].id;
   S.wear=pick(WEAR);S.busy=pick(BUSY);
@@ -376,8 +389,8 @@ function reroll(){
  ORDER=ORDER.map(a=>[Math.random(),a]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  simulateUsed();syncPieces();clearStale();paintGrid();
 }
-function stale(){$('#gw').classList.add('stale');$('#right').classList.add('stale-r');$('#dirty').classList.add('on')}
-function clearStale(){$('#gw').classList.remove('stale');$('#right').classList.remove('stale-r');$('#dirty').classList.remove('on')}
+function stale(){$('#gw').classList.add('stale');$('#right').classList.add('stale-r');$('#reroll').classList.add('nudge')}
+function clearStale(){$('#gw').classList.remove('stale');$('#right').classList.remove('stale-r');$('#reroll').classList.remove('nudge')}
 function fit(){
  const w=Math.min(1,(innerWidth-24)/1480),st=$('#stage');
  st.style.transform=`translateX(-50%) scale(${w})`;
@@ -408,14 +421,14 @@ function paint(){
  const win=$('#win');
  [['wear',WEAR],['busy',BUSY]].forEach(([k,opts])=>{
   const slot=$(`[data-slot="${k}"]`,win),sel=S[k],cur=opts.find(o=>o.id===sel);
-  const st=stackEl(depthOrder(opts,sel).map(o=>({img:o.img})),{cw:84,sw:190,sh:132,sel:sel!=='all'&&!(T.custom&&false),sp:1.5});
+  const st=stackEl(depthOrder(opts,sel).map(o=>({img:o.img})),{cw:80,sw:190,sh:124,sel:sel!=='all'&&!(T.custom&&false),sp:1.5});
   st.dataset.k=k;st.setAttribute('role','button');st.setAttribute('aria-label',`${k}: ${cur.label}. Choose.`);
   slot.replaceChildren(st,el(`<div class="slab ${sel!=='all'?'on':''}"><b>${cur.label}</b><span>click to choose</span></div>`));
   st.onclick=()=>openFly(k);st.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFly(k)}};
  });
  const slot=$('[data-slot="style"]',win);slot.replaceChildren();
  const mk=(id,label,sub,cards,count,sel)=>{
-  const cell=el('<div></div>'),st=stackEl(cards,{cw:48,sw:104,sh:80,sel,count,sp:1.5});
+  const cell=el('<div></div>'),st=stackEl(cards,{cw:46,sw:104,sh:74,sel,count,sp:1.5});
   st.dataset.k='style';st.dataset.g=id;
   cell.append(st,el(`<div class="slab ${sel?'on':''}"><b style="font-size:11px">${label}</b><span>${sub}</span></div>`));
   st.onclick=()=>id==='all'?openCar():openFly('style',id);
