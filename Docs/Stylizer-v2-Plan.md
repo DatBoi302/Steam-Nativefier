@@ -32,3 +32,6 @@ Recommendation: **B** (matches the arrows in WorkAreas.png: controls right, gene
 1. Ship the 52 preview cards inside the add-on zip (adds a few MB) or generate them at first run? (Recommend: inside the zip.)
 2. Mix v1 and v2 covers? Engine author advises re-rendering; propose an opt-in "Re-make this cover with v2" button on games with a stored v1 look.
 3. Batch mode ("a random cover for every game without custom art"): build it now or after the studio UI?
+
+## Decision (2026-11-06)
+Owner picked layout B with fan-stack selectors (prototype: Docs/mockups/stylizer-v2-b2.html, built by Docs/tools/vhs-mockup/build_b2.py). Wear/Busy = fan stacks that fly their 4 cards into the middle (All centred below); Style = 7 group stacks, click flies out the group's families + 'Any of these'; Re-roll / Surprise me / count move to the right footer next to Apply / Reset / Save PNG. Open: how to show all 33 families (carousel?), spine-colour bug check (Docs/mockups/hd2-spine-check.jpg).
