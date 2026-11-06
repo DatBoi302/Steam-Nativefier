@@ -1,0 +1,44 @@
+"""Builds Docs/mockups/stylizer-v2-b2.html: the layout-B second pass + the fan-stack prototype, one file with every image inlined.
+Reads the delivered preview cards (Docs/Delivery/VHS-Cover-Generator/preview-cards) and the sample covers in Docs/mockups/stylizer-v2/.
+  python build_b2.py
+"""
+import base64, io, json, os
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCS = os.path.normpath(os.path.join(HERE, '..', '..'))
+CARDS = os.path.join(DOCS, 'Delivery', 'VHS-Cover-Generator', 'preview-cards')
+SAMPLES = os.path.join(DOCS, 'mockups', 'stylizer-v2')
+OUT = os.path.join(DOCS, 'mockups', 'stylizer-v2-b2.html')
+GAME = 'Stalker2'          # every family card uses the same game + seed, so the only difference is the style
+
+man = json.load(open(os.path.join(CARDS, 'manifest.json'), encoding='utf-8'))['cards']
+fams = {c['family']: c for c in man if c['kind'] == 'family'}
+groups = [c for c in man if c['kind'] == 'group']
+
+imgs = {}
+def put(key, path, w=300, q=78):
+    im = Image.open(path).convert('RGB')
+    if im.width != w:
+        im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+    b = io.BytesIO(); im.save(b, 'JPEG', quality=q, subsampling=0 if False else 2, optimize=True)
+    imgs[key] = 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
+
+for cid in ('pristine', 'average', 'poor', 'all'):
+    put('wear/' + cid, os.path.join(CARDS, 'wear', 'poster', cid + '.jpg'))
+for cid in ('clean', 'balanced', 'loaded', 'all'):
+    put('busy/' + cid, os.path.join(CARDS, 'busy', cid + '.jpg'))
+for f in fams:
+    put('fam/' + f, os.path.join(CARDS, 'families', f, GAME + '.jpg'))
+for i in range(1, 13):
+    put(f'cv{i}', os.path.join(SAMPLES, f'cv{i}.jpg'), q=80)
+
+data = dict(
+    groups=[dict(id=g['id'].split('/')[-1], label=g['label'], fams=g['pool']['families']) for g in groups],
+    fams={f: c['label'] for f, c in fams.items()},
+    imgs=imgs,
+)
+src = open(os.path.join(HERE, 'b2_template.html'), encoding='utf-8').read()
+html = src.replace('/*__DATA__*/null', json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+open(OUT, 'w', encoding='utf-8').write(html)
+print(OUT, round(len(html) / 1e6, 2), 'MB', len(imgs), 'images')
