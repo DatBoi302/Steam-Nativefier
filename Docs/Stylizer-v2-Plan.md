@@ -35,3 +35,15 @@ Recommendation: **B** (matches the arrows in WorkAreas.png: controls right, gene
 
 ## Decision (2026-11-06)
 Owner picked layout B with fan-stack selectors (prototype: Docs/mockups/stylizer-v2-b2.html, built by Docs/tools/vhs-mockup/build_b2.py). Wear/Busy = fan stacks that fly their 4 cards into the middle (All centred below); Style = 7 group stacks, click flies out the group's families + 'Any of these'; Re-roll / Surprise me / count move to the right footer next to Apply / Reset / Save PNG. Open: how to show all 33 families (carousel?), spine-colour bug check (Docs/mockups/hd2-spine-check.jpg).
+
+## Mock-up vs plugin: gaps found when checking Tune / Pieces against the code and exe 2.0.1 (2026-11-06)
+Checked against `frontend/studioSettings.tsx`, `frontend/stylizer.ts` and `vhs_sidecar --options`. The mock-up uses the plugin's own names, values, ranges and rules; where the plugin is wrong or lacks something, the mock-up shows the intended behaviour:
+1. **Busy-ness** is a 0..1 range in the schema, but `loadOptions` turns every non-wear range into a `count` (chips of `0..1`), so the plugin would show two chips, "0" and "1". Needs a real slider writing `style.busy` (one number). Sticker count (0-3) is correctly chips.
+2. **Use the game logo as the title** (`logo_title`) lists its family as `graphic`, which is not a family id, so `applicable` is never true and the row is always dimmed. Mock-up treats it as the Graphic 80s group. Fix in the engine's schema (list the real families) or in the plugin.
+3. `applicable` tests `cfg.fams` (the Cover types list). With the v2 Style selector this only stays right if choosing a style writes its families into `cfg.fams` (= `pool.families`).
+4. Schema labels carry their hint in brackets ("Spine colour (dark / matches artwork / frosted)") and the plugin prints them verbatim. Mock-up splits them into label + hint line.
+5. No friendly names exist for `cutout` (None / Face / Spine) and `spine_match` (Match / Contrast); they fall back to the capitalised value.
+6. `art_fx` (none / gradmap / posterize / riso, ~14 % of picture-family covers) is a real Style field but is not in the schema, so there is no control for it. Engine author's call.
+7. Open question for the engine author: how `pool.band` (the Wear card) interacts with `pool.profiles` / `pool.wear` (Tune > Wear). Which wins?
+8. PLUGIN-UX suggests keeping the 8 one-click `--presets` ("Quick looks") beside the three selectors; the Look mock-up currently has no place for them.
+9. Accent colours are the plugin's six (`ACCENTS`); the plugin shows a "Random" chip as the first option of every row, the mock-up shows a per-row steered / random pill (same action: back to random).
