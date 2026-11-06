@@ -44,11 +44,31 @@ if os.path.exists(NAMED):
     put('asset/capsule', NAMED + '/capsule.jpg', w=200, q=76)
 
 opt = json.load(open(os.path.join(CARDS, '..', 'docs', 'options.sample.json'), encoding='utf-8'))
+assert opt['version'] >= '2.0.2', 'refresh the Delivery: the mock-up reads the 2.0.2 schema'
+
+# option previews (preview-cards/options/<field>/<value>.jpg): one small card per option value, same game + seed, only the option changes
+om = json.load(open(os.path.join(CARDS, 'options-manifest.json'), encoding='utf-8'))
+optprev = {}
+for f, d in om.items():
+    optprev[f] = dict(family=d['family'], note=d.get('note', ''), values=list(d['values'].keys()))
+    for v, x in d['values'].items():
+        put(f'opt/{f}/{v}', os.path.join(CARDS, x['thumb']), w=200, q=74)
+
+# which families print which store field (docs/DATA-PER-FAMILY.md, measured by the engine agent)
+perfam = {}
+for line in open(os.path.join(CARDS, '..', 'docs', 'DATA-PER-FAMILY.md'), encoding='utf-8'):
+    if line.startswith('| ') and '(`' in line:
+        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        fam = cells[0].split('(`')[1].split('`)')[0]
+        perfam[fam] = [h for h, c in zip(('subtitle', 'developer', 'publisher', 'year', 'tags', 'rating', 'score', 'badge', 'tagline', 'runtime'), cells[1:]) if c == 'x']
+
+quick = {k: v for k, v in json.load(open(os.path.join(CARDS, '..', 'presets.json'), encoding='utf-8')).items() if not k.startswith('_')}
 data = dict(
     groups=[dict(id=g['id'].split('/')[-1], label=g['label'], fams=g['pool']['families']) for g in groups],
     fams={f: c['label'] for f, c in fams.items()},
     imgs=imgs,
     lists={k: opt[k] for k in ('profiles', 'labels', 'grounds', 'stripes')},
+    schema=opt['schema'], optprev=optprev, perfam=perfam, quick=quick, version=opt['version'],
 )
 src = open(os.path.join(HERE, 'b2_template.html'), encoding='utf-8').read()
 html = src.replace('/*__DATA__*/null', json.dumps(data, ensure_ascii=False, separators=(',', ':')))

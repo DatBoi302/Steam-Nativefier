@@ -47,3 +47,11 @@ Checked against `frontend/studioSettings.tsx`, `frontend/stylizer.ts` and `vhs_s
 7. Open question for the engine author: how `pool.band` (the Wear card) interacts with `pool.profiles` / `pool.wear` (Tune > Wear). Which wins?
 8. PLUGIN-UX suggests keeping the 8 one-click `--presets` ("Quick looks") beside the three selectors; the Look mock-up currently has no place for them.
 9. Accent colours are the plugin's six (`ACCENTS`); the plugin shows a "Random" chip as the first option of every row, the mock-up shows a per-row steered / random pill (same action: back to random).
+
+## Engine answers received (sidecar 2.0.2, Docs/Answers-from-Engine-Agent.md) and what the mock-up now does (2026-11-07)
+- Tune is built from the exe's own 2.0.2 schema (labels, hints, value names, measured family lists, the new controls `art_fx`, `frame`, `frame_style` ..., an Advanced group). 17 options show the engine's preview cards as picture chips; hovering one shows it large beside the column.
+- **Decision to confirm:** the engine agent says Tune's Wear style / amount are *pins* (`style.profile` / `style.wear`) that override the Wear card. The plugin today sends them as `pool.profiles` / `pool.wear`, which in 2.0.2 *narrow* the card's band (and the card's own choice wins when nothing overlaps). The mock-up keeps the plugin's behaviour (narrowing) and labels the Wear card "narrowed in Tune"; switch to pins if you prefer an override.
+- Busy card + pinned Busy-ness / Sticker count: the pinned control overwrites the card's keys (engine rule); the Busy card shows "pinned in Tune". Sticker count (0-5) caps base stickers only, extras follow Busy-ness: the hint says so.
+- Still to fix in the plugin: Busy-ness needs a slider (`loadOptions` turns it into 0/1 chips); labels_max now 0-5.
+- Quick looks are back (Look > Presets > Quick looks), merging into the same settings.
+- Pieces: store-data chips show how many chosen cover types print each field (DATA-PER-FAMILY); score is printed by none (sticker only). "The last cover used" strip shows the new `used` block (logo / hero / emblem; icon, studio mark, tagline are not reported).

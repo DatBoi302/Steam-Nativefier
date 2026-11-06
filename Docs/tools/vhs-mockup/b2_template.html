@@ -57,8 +57,8 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .lookline{font-size:11.5px;color:var(--mut);display:flex;gap:6px;align-items:baseline}.lookline b{color:var(--ink);font-weight:600}.lookline .chg{margin-left:auto;color:#f0a060;opacity:0;transition:opacity .3s}.stale-r .lookline .chg{opacity:1}
 h5.sh{margin:0 0 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:baseline;font-weight:600}
 h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.sect{margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.sect{margin-bottom:8px}
 
 /* ---------- fan stack (resting) ---------- */
 .stk{position:relative;margin:0 auto;cursor:pointer;width:var(--sw);height:var(--sh);outline:none}
@@ -77,7 +77,7 @@ h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink)
 .stk.landed .c.front{animation:landed .8s ease-out}
 .slab{text-align:center;margin-top:7px;font-size:12px;white-space:nowrap}.slab b{display:block;font-weight:600}.slab span{color:var(--mut);font-size:10.5px}
 .slab.on b{color:var(--acc)}
-.stkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 2px}
+.stkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 2px}
 
 /* ---------- fly-out ---------- */
 .fo-scrim{position:absolute;z-index:40;border-radius:6px;background:radial-gradient(ellipse at 50% 45%,rgba(8,10,14,.8),rgba(4,5,8,.94));opacity:0;transition:opacity .34s ease}
@@ -113,7 +113,7 @@ h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink)
 .rtabs .bdg.on{display:inline-block;animation:pop .45s var(--spring)}
 @keyframes pop{from{transform:scale(.4)}to{transform:none}}
 .rbody{flex:1;position:relative;overflow:hidden;padding:0!important}
-.panel{position:absolute;inset:0;padding:12px 22px 10px;opacity:0;visibility:hidden;transform:translateX(18px);transition:opacity .28s,transform .38s var(--ease),visibility 0s .38s}
+.panel{position:absolute;inset:0;padding:10px 22px 6px;opacity:0;visibility:hidden;transform:translateX(18px);transition:opacity .28s,transform .38s var(--ease),visibility 0s .38s}
 .panel.before{transform:translateX(-18px)}
 .panel.on{opacity:1;visibility:visible;transform:none;transition:opacity .28s .06s,transform .38s var(--ease),visibility 0s}
 .panel.scroll{overflow-y:auto;overflow-x:hidden;padding:12px 16px 24px 18px}
@@ -134,7 +134,7 @@ h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink)
 .find input:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(223,96,12,.18)}.find .ico{position:absolute;left:9px;top:8px;color:var(--mut)}
 .ch.tog{height:30px;border-radius:5px;padding:0 10px}.ch.tog .ico{width:13px;height:13px}
 .pins{display:flex;flex-wrap:wrap;gap:5px;max-height:0;overflow:hidden;opacity:0;transition:max-height .4s var(--ease),opacity .3s}
-.pins.on{max-height:90px;opacity:1;margin-bottom:6px}
+.pins.on{max-height:54px;overflow-y:auto;opacity:1;margin-bottom:6px}.pins::-webkit-scrollbar{width:4px}.pins::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:2px}
 .pp{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 6px 0 9px;border-radius:11px;background:rgba(223,96,12,.14);border:1px solid rgba(223,96,12,.55);color:#f0c9a8;font:inherit;font-size:10.5px;cursor:pointer;animation:pop .35s var(--spring);transition:background-color .15s}
 .pp b{color:#fff;font-weight:600}.pp .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px}
 .pp .ico{width:11px;height:11px;opacity:.6}.pp:hover{background:rgba(205,60,40,.3)}.pp:hover .ico{opacity:1}
@@ -262,6 +262,32 @@ h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink)
 .cfticks i.g1{background:#46515d}.cfticks i:hover{background:#9aa6b2}.cfticks i.on{height:20px;background:var(--acc);box-shadow:0 0 8px var(--acc)}
 .cfnav{position:absolute;z-index:44;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(14,18,24,.92);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;transition:background-color .15s,transform .25s var(--spring)}
 .cfnav:hover{background:var(--acc);transform:scale(1.1)}.cfnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+/* ---------- 2.0.2 additions: hints, option previews, advanced tier, used, quick looks ---------- */
+.hi{all:unset;cursor:help;display:inline-grid;place-items:center;color:#5f6770;transition:color .15s,transform .25s var(--spring)}
+.hi .ico{width:13px;height:13px}.hi:hover{color:var(--acc);transform:scale(1.2)}
+.sidepop{position:absolute;z-index:70;width:270px;background:#10151b;border:1px solid var(--line2);border-radius:9px;padding:11px 13px;box-shadow:0 18px 44px rgba(0,0,0,.75),0 0 0 1px rgba(223,96,12,.25);opacity:0;transform:translateX(10px) scale(.96);transition:opacity .16s,transform .3s var(--spring);pointer-events:none;font-size:11.5px;line-height:1.4}
+.sidepop.on{opacity:1;transform:none}
+.sidepop b{display:block;font-size:13px;color:#fff;margin-bottom:2px}.sidepop .sub{display:block;color:#f0a060;font-size:11px;margin-bottom:6px}.sidepop .bd{color:#a7b2bd}
+.sidepop.img{width:200px}.sidepop.img img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:5px;margin-bottom:8px;box-shadow:0 8px 22px rgba(0,0,0,.6)}
+.chips.pvs{gap:7px}
+.ch.pv{flex-direction:column;padding:5px 5px 5px;border-radius:8px;gap:5px;width:62px;min-height:0;align-items:center}
+.ch.pv .pi{width:50px;height:75px;border-radius:3px;background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.2);transition:transform .25s var(--spring)}
+.ch.pv:hover .pi{transform:scale(1.07)}
+.ch.pv small{font-size:10px;line-height:1.15;text-align:center;min-height:23px;display:flex;align-items:center}
+.ch.pv.on{box-shadow:0 0 16px rgba(223,96,12,.35)}
+.ch.pv.on .pi{border-color:var(--acc)}
+.pvn{color:#5f6770!important}
+.ac>header .adv{font-size:10px;color:#6d7680;background:rgba(255,255,255,.05);border-radius:8px;padding:1px 7px}
+.ch small.mc{font-size:9.5px;color:#7b8590;margin-left:1px}.ch.on small.mc{color:#f0c9a8}.ch.rare small.mc{color:#c98a5a}
+.ch.rare:not(.on){border-style:dashed}
+.used{border:1px solid rgba(110,170,230,.25);background:rgba(80,140,200,.07);border-radius:8px;padding:9px 11px;margin-bottom:14px}
+.used .uh{display:flex;align-items:center;gap:8px;font-size:12px}.used .uh svg{width:14px;height:14px;stroke:#7fb2e8;fill:none;stroke-width:2.4;flex:none}.used .uh span{margin-left:auto;font-size:10.5px;color:var(--mut)}
+.used .ur{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.up{font-size:11px;border-radius:11px;padding:2px 9px;background:rgba(255,255,255,.06);border:1px solid var(--line2)}.up b{font-weight:600;color:#fff}
+.up.ok{border-color:rgba(80,200,140,.5)}.up.warn{border-color:rgba(223,150,60,.6)}
+.slab span.ov{color:#f0a060}
+#quick{gap:5px}#quick .ch{min-height:23px;padding:0 9px;font-size:11px}
+h5.sh .seg{text-transform:none;letter-spacing:0}
 </style></head><body>
 <div id="nav"><b>Stylizer v2 window · layout B</b><span>interactive prototype, nothing here is wired to the plugin</span><button id="reset">Reset demo</button></div>
 <div class="note"><b>Try it:</b> hover a stack (it opens up, gets an outline) · <b>click Wear, Busy, All styles or a Style group</b>: its cards fly into the middle and become the buttons (hover to tilt, click to choose; arrow keys + Enter work too; Esc, the x or a click outside closes) · <b>Surprise me</b>, <b>Re-roll</b>, the cover count and <b>Reset</b> in the bottom right are live too · the <b>Tune</b> and <b>Pieces</b> tabs work as well.</div>
@@ -292,7 +318,7 @@ const DEF=()=>({wear:'average',busy:'all',style:{g:'all',f:null},n:12});
 const ORDER0=[1,4,5,6,7,8,9,10,11,12,2,3];
 let S=DEF(), ORDER=ORDER0.slice();
 const wearOpt=id=>WEAR.find(o=>o.id===id), busyOpt=id=>BUSY.find(o=>o.id===id), groupOf=id=>GROUPS.find(g=>g.id===id);
-const styleLabel=()=>{const s=S.style;if(s.g==='all')return 'All styles';return s.f?FAM[s.f]:groupOf(s.g).label};
+const styleLabel=()=>{const s=S.style;if(typeof T!=='undefined'&&T.custom)return `Custom (${T.fams.size} types)`;if(s.g==='all')return 'All styles';return s.f?FAM[s.f]:groupOf(s.g).label};
 
 /* ---------- window ---------- */
 function build(){
@@ -314,7 +340,7 @@ function build(){
     <div><h5 class="sh">Busy</h5><div data-slot="busy"></div></div>
    </div>
    <div class="sect"><h5 class="sh">Style <em data-v="style"></em></h5><div class="stkgrid" data-slot="style"></div></div>
-   <div class="sect" style="margin-bottom:0"><h5 class="sh">My presets <span class="btn sm" style="text-transform:none;letter-spacing:0">Save current look…</span></h5><div class="mut tiny">None yet.</div></div>
+   <div class="sect" style="margin-bottom:0"><h5 class="sh">Presets <span class="seg" id="pseg"><span class="on" data-p="q">Quick looks</span><span data-p="m">Mine</span></span></h5><div id="pq"><div class="chips" id="quick"></div><div class="hint" id="qdesc" style="min-height:14px;margin-top:5px">Pick a starting point, then fine-tune it in Tune.</div></div><div id="pm" style="display:none"><div class="mut tiny">None yet. Set things up, then save them here.</div><span class="btn sm acc" style="margin-top:7px">✓ Save current settings as a preset…</span></div></div>
   </div><div class="panel scroll" data-p="tune" id="tune"></div><div class="panel scroll" data-p="pieces" id="pieces"></div></div>
   <div class="rfoot">
    <div class="lookline"><span>Look</span><b data-l="wear"></b>·<b data-l="style"></b>·<b data-l="busy"></b><span class="chg">changed: generate to see it</span></div>
@@ -322,7 +348,8 @@ function build(){
    <div class="row"><span class="btn pri ctr" id="apply" style="flex:2">Apply</span><span class="btn ctr" id="resetlook" style="flex:1">Reset</span><span class="btn ctr" style="flex:1">Save PNG…</span></div>
   </div></aside>
  <div class="toast" id="toast"></div></div>`;
- fit();paintGrid();paint();buildTune();buildPieces();
+ fit();paintGrid();paint();buildTune();buildPieces();buildQuick();
+ $$('#pseg span').forEach(s=>s.onclick=()=>{$$('#pseg span').forEach(x=>x.classList.toggle('on',x===s));$('#pq').style.display=s.dataset.p==='q'?'':'none';$('#pm').style.display=s.dataset.p==='m'?'':'none'});
  $$('#rtabs span[data-t]').forEach(s=>s.onclick=()=>setTab(s.dataset.t));moveInd();setTab(TAB);
  $('#reroll').onclick=reroll;$('#gen').onclick=reroll;
  $('#surprise').onclick=()=>{
@@ -336,13 +363,18 @@ function build(){
  $('#apply').onclick=()=>toast('Applied to RetroSpace');
  $('#resetlook').onclick=()=>{S.wear='average';S.busy='all';S.style={g:'all',f:null};paint();clearStale()};
 }
+function syncLook(){
+ const w=$('[data-slot="wear"] .slab span'),b=$('[data-slot="busy"] .slab span');
+ if(w){const o=T.pins.profile||T.pins.wear;w.textContent=o?'narrowed in Tune':'click to choose';w.classList.toggle('ov',!!o)}
+ if(b){const o=T.pins.busy!==undefined||T.pins.labels_max!==undefined;b.textContent=o?'pinned in Tune':'click to choose';b.classList.toggle('ov',!!o)}
+}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1600)}
 function paintGrid(){
  $('#grid').innerHTML=ORDER.slice(0,S.n).map((n,i)=>`<div class="cell ${i===0?'sel':''}" style="--i:${i};background-image:url(${K('cv'+n)})">${i===0?'<div class="stamp"><b>Poster</b><span>seed 2067820</span></div>':''}</div>`).join('');
 }
 function reroll(){
  ORDER=ORDER.map(a=>[Math.random(),a]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
- clearStale();paintGrid();
+ simulateUsed();syncPieces();clearStale();paintGrid();
 }
 function stale(){$('#gw').classList.add('stale');$('#right').classList.add('stale-r');$('#dirty').classList.add('on')}
 function clearStale(){$('#gw').classList.remove('stale');$('#right').classList.remove('stale-r');$('#dirty').classList.remove('on')}
@@ -376,23 +408,24 @@ function paint(){
  const win=$('#win');
  [['wear',WEAR],['busy',BUSY]].forEach(([k,opts])=>{
   const slot=$(`[data-slot="${k}"]`,win),sel=S[k],cur=opts.find(o=>o.id===sel);
-  const st=stackEl(depthOrder(opts,sel).map(o=>({img:o.img})),{cw:96,sw:200,sh:168,sel:sel!=='all',sp:1.5});
+  const st=stackEl(depthOrder(opts,sel).map(o=>({img:o.img})),{cw:84,sw:190,sh:132,sel:sel!=='all'&&!(T.custom&&false),sp:1.5});
   st.dataset.k=k;st.setAttribute('role','button');st.setAttribute('aria-label',`${k}: ${cur.label}. Choose.`);
   slot.replaceChildren(st,el(`<div class="slab ${sel!=='all'?'on':''}"><b>${cur.label}</b><span>click to choose</span></div>`));
   st.onclick=()=>openFly(k);st.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFly(k)}};
  });
  const slot=$('[data-slot="style"]',win);slot.replaceChildren();
  const mk=(id,label,sub,cards,count,sel)=>{
-  const cell=el('<div></div>'),st=stackEl(cards,{cw:54,sw:104,sh:96,sel,count,sp:1.5});
+  const cell=el('<div></div>'),st=stackEl(cards,{cw:48,sw:104,sh:80,sel,count,sp:1.5});
   st.dataset.k='style';st.dataset.g=id;
   cell.append(st,el(`<div class="slab ${sel?'on':''}"><b style="font-size:11px">${label}</b><span>${sub}</span></div>`));
   st.onclick=()=>id==='all'?openCar():openFly('style',id);
   st.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();st.click()}};
   slot.append(cell);
  };
- mk('all','All styles','33 families',allStyleCards(),33,S.style.g==='all');
- GROUPS.forEach(g=>mk(g.id,SHORT[g.id],S.style.g===g.id&&S.style.f?FAM[S.style.f]:g.fams.length+' families',groupCards(g),g.fams.length,S.style.g===g.id));
+ mk('all','All styles','33 families',allStyleCards(),33,S.style.g==='all'&&!T.custom);
+ GROUPS.forEach(g=>mk(g.id,SHORT[g.id],S.style.g===g.id&&S.style.f&&!T.custom?FAM[S.style.f]:g.fams.length+' families',groupCards(g),g.fams.length,S.style.g===g.id&&!T.custom));
  $('[data-v="style"]',win).textContent=S.style.g==='all'?'':styleLabel();
+ syncLook();
  $('[data-l="wear"]',win).textContent=wearOpt(S.wear).label;$('[data-l="busy"]',win).textContent=busyOpt(S.busy).label;$('[data-l="style"]',win).textContent=styleLabel();
 }
 
@@ -545,7 +578,7 @@ function choose(i){
  a.onfinish=fin;setTimeout(fin,900);
 }
 function pickStyle(g,f){
- S.style={g,f};paint();stale();
+ S.style={g,f};T.fams=new Set(g==='all'?GFAM:f?[f]:groupOf(g).fams);T.custom=false;if($('#tune .thead'))syncTune();paint();syncLook();stale();
  const n=$(`.stk[data-g="${g}"]`);n&&(n.classList.add('landed'),setTimeout(()=>n.classList.remove('landed'),900));
 }
 
@@ -564,9 +597,9 @@ function moveInd(){const a=$('#rtabs span.on[data-t]'),i=$('#rtabs .ind');if(!a)
 function badge(){const n=pinCount(),b=$('#tbdg');if(!b)return;b.textContent=n;b.classList.remove('on');if(n){void b.offsetWidth;b.classList.add('on')}}
 
 /* =====================================================================================================================
-   TUNE   (controls, values, labels and rules are the plugin's: studioSettings.tsx + stylizer.ts, fed by `vhs_sidecar --options` 2.0.1)
+   TUNE   (built from the sidecar's own schema: `vhs_sidecar --options` -> schema, version 2.0.2; rules from studioSettings.tsx)
    ===================================================================================================================== */
-const L=DATA.lists;
+const L=DATA.lists, OPV=DATA.optprev;
 const ico=(d,x='')=>`<svg class="ico" viewBox="0 0 24 24" ${x}>${d}</svg>`;
 const IC={
  dice:ico('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle class="d" cx="8.5" cy="8.5" r="1.4"/><circle class="d" cx="15.5" cy="8.5" r="1.4"/><circle class="d" cx="12" cy="12" r="1.4"/><circle class="d" cx="8.5" cy="15.5" r="1.4"/><circle class="d" cx="15.5" cy="15.5" r="1.4"/>'),
@@ -578,6 +611,7 @@ const IC={
  l:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
  r:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
  info:ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>'),
+ star:ico('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>'),
  'Cover types':ico('<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>'),
  Layout:ico('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>'),
  Spine:ico('<rect x="4" y="3" width="5" height="18" rx="1"/><rect x="9" y="3" width="11" height="18" rx="1"/>'),
@@ -585,96 +619,91 @@ const IC={
  Artwork:ico('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'),
  Colour:ico('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'),
  Wear:ico('<path d="M4 7c3-3 5 3 8 0s5 3 8 0M4 13c3-3 5 3 8 0s5 3 8 0M4 19c3-3 5 3 8 0s5 3 8 0"/>'),
- Print:ico('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>')
+ Print:ico('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>'),
+ Advanced:ico('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>')
 };
-/* the plugin's own names (stylizer.ts VALUE_NAMES / FAM_NAMES / META_NAMES / ACCENTS) */
 const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+/* the plugin's own family names (stylizer.ts FAM_NAMES) */
 const FAM_NAMES={grid80:'80s grid',colorspine:'Color spine',paperprint:'Paper print',tsrposter:'TSR poster',brandblock:'Brand block',obi:'Obi strip'};
 const FAMNAME=f=>FAM_NAMES[f]??cap(f);
-const VALUE_NAMES={spine_style:{black:'Dark',art:'Matches artwork',glass:'Frosted'},layout:{frame:'Framed',full:'Full bleed'},band:{tape:'Normal',bleed:'Full height'},motif:{numeral:'Numeral',fan:'Fan',ring:'Ring'},emblem_src:{auto:'Auto',icon:'Game icon',subject:'Art crop',monogram:'Monogram'},spine:{classic:'Classic',mono:'Mono',tint:'Tint',bone:'Bone',stripe:'Stripe'},logo_mode:{auto:'Auto',orig:'Original',mono:'One colour',accent:'Accent',duo:'Duo'},lockup:{plain:'Plain',tagline:'Real tagline',studio:'Studio',plate:'Plate'},grade:{natural:'Natural',film:'Film',dusk:'Dusk',matte:'Matte',vivid:'Vivid'},art_source:{hero:'Hero art',capsule:'Capsule'},ground:{cream:'Cream',black:'Black',charcoal:'Charcoal',paper:'Paper'},stripes:{rainbow:'Rainbow',muted:'Muted',sunset:'Sunset',cool:'Cool'},profile:{mint:'Mint',rental:'Rental',sunned:'Sun-faded',basement:'Basement'},labels:{rental:'Rental',burst:'4-player burst',new:'NEW',rating:'Rating',emblem:'Studio emblem',score:'Score',tape:'Tape'}};
-const NM=(f,v)=>VALUE_NAMES[f]?.[String(v)]??cap(String(v).replace(/_/g,' '));
+/* the only value names still kept by the plugin: multi lists have none in the schema */
+const VN={profile:{mint:'Mint',rental:'Rental',sunned:'Sun-faded',basement:'Basement',sealed:'Sealed'},labels:{rental:'Rental',burst:'4-player burst',new:'NEW',rating:'Rating',emblem:'Studio emblem',score:'Score',tape:'Tape'}};
 const META_NAMES={title:'Title',subtitle:'Subtitle',developer:'Developer',publisher:'Publisher',year:'Year',tags:'Tags',rating:'Age rating',score:'Review score',badge:'Player count',tagline:'Tagline',runtime:'Runtime'};
 const ACCENTS=['#e0a020','#d8402c','#2a9d8f','#3a7bd5','#b04ad0','#e8e0cc'];
-const GRADE_F={natural:'none',film:'sepia(.4) contrast(1.12) saturate(.85)',dusk:'sepia(.35) hue-rotate(205deg) saturate(1.3) brightness(.8)',matte:'contrast(.78) brightness(1.12) saturate(.7)',vivid:'saturate(1.8) contrast(1.15)'};
-const GROUND_C={cream:'#e8dcc0',black:'#0b0b0c',charcoal:'#2c2f33',paper:'#cfc8b8'};
-const STRIPE_C={rainbow:'linear-gradient(90deg,#e63946,#f4a261,#f4d35e,#52b788,#3a86ff,#8338ec)',muted:'linear-gradient(90deg,#9c6644,#c9a66b,#8a9a5b,#5f7a8a,#7d6b91)',sunset:'linear-gradient(90deg,#ffb703,#fb8500,#e63946,#c9184a,#7b2cbf)',cool:'linear-gradient(90deg,#2ec4b6,#3a86ff,#5e60ce,#7b2cbf)'};
-/* the schema (--options -> schema), same order and labels; the part of a label in brackets becomes a hint line (the plugin prints it verbatim) */
-const CTL=[
- {g:'Layout',f:'cutout',k:'choice',label:'Tape cutout',hint:'notch to grab the tape: front edge or spine, never both',v:['none','face','spine'],fam:''},
- {g:'Layout',f:'mirror',k:'bool',label:'Mirror layout',fam:'ribbon bars grid80 sunset'},
- {g:'Layout',f:'layout',k:'choice',label:'Artwork presence',hint:'framed / full bleed',v:['frame','full'],fam:'ribbon grid80 sunset'},
- {g:'Layout',f:'band',k:'choice',label:'Stretch artwork to full height',v:['tape','bleed'],fam:'poster'},
- {g:'Layout',f:'round_window',k:'bool',label:'Rounded picture window',fam:'rental'},
- {g:'Layout',f:'motif',k:'choice',label:'Sleeve motif',v:['numeral','fan','ring'],fam:'sleeve'},
- {g:'Spine',f:'spine_style',k:'choice',label:'Spine colour',v:['black','art','glass'],vis:'spine',fam:'collector'},
- {g:'Spine',f:'spine_thumb',k:'bool',label:'Thumbnail on spine',fam:'collector'},
- {g:'Spine',f:'emblem_src',k:'choice',label:'Spine emblem',v:['auto','icon','subject','monogram'],fam:'collector noir'},
- {g:'Spine',f:'spine',k:'choice',label:'Spine design',v:['classic','mono','tint','bone','stripe'],fam:'poster'},
- {g:'Spine',f:'spine_match',k:'choice',label:'Spine colours',hint:'follow the face / stand apart',v:['match','contrast'],fam:''},
- {g:'Title',f:'logo_title',k:'bool',label:'Use the game logo as the title',fam:'graphic'},
- {g:'Title',f:'logo_mode',k:'choice',label:'Logo colours',v:['auto','orig','mono','accent','duo'],fam:'collector'},
- {g:'Title',f:'lockup',k:'choice',label:'Print around the logo',v:['plain','tagline','studio','plate'],fam:'collector'},
- {g:'Artwork',f:'grade',k:'choice',label:'Artwork grade',v:['natural','film','dusk','matte','vivid'],vis:'grade',fam:'collector'},
- {g:'Artwork',f:'art_source',k:'choice',label:'Artwork source',v:['hero','capsule'],fam:'collector rental colorspine noir'},
- {g:'Colour',f:'ground',k:'choice',label:'Background',v:L.grounds,vis:'ground',fam:'ribbon sleeve rental'},
- {g:'Colour',f:'stripes',k:'choice',label:'Stripe colours',v:L.stripes,vis:'stripes',fam:'ribbon sleeve'},
- {g:'Colour',f:'accent',k:'color',label:'Accent colour',fam:'bars grid80 collector colorspine'},
- {g:'Wear',f:'profile',k:'multi',label:'Wear style',v:L.profiles,fam:''},
- {g:'Wear',f:'wear',k:'range',label:'Wear amount',min:.3,max:2.5,step:.1,ends:['barely touched','wrecked'],fam:''},
- {g:'Wear',f:'tear',k:'bool',label:'Allow torn edges',fam:''},
- {g:'Print',f:'labels',k:'multi',label:'Stickers / marks',v:L.labels,fam:''},
- {g:'Print',f:'labels_max',k:'count',label:'Sticker count',v:[0,1,2,3],fam:''},
- {g:'Print',f:'busy',k:'range',label:'Busy-ness',hint:'how many extras, stickers and marks',min:0,max:1,step:.05,ends:['clean','loaded'],single:true,fam:''}
-];
 const GROUP_ORDER=['Layout','Spine','Title','Artwork','Colour','Wear','Print'];
 const GFAM=GROUPS.flatMap(g=>g.fams);
-const T={pins:{},fams:new Set(GFAM),open:{'Cover types':false,Spine:true,Artwork:true},find:'',only:false};
+const LISTS={grounds:L.grounds,stripes:L.stripes,profiles:L.profiles};
+/* controls straight from the schema (family + meta_use have their own places) */
+const CTL=DATA.schema.filter(s=>s.field!=='family'&&s.field!=='meta_use').map(s=>{
+ let k=s.kind;const vals=typeof s.values==='string'?LISTS[s.values]:s.values;
+ if(k==='range'&&s.field!=='wear'&&s.field!=='busy')k='count';
+ return {g:s.tier==='advanced'?'Advanced':s.group,sg:s.group,f:s.field,k,label:s.label,hint:s.hint,vl:s.value_labels||{},fam:s.families==='*'?'':s.families,
+  v:k==='count'?Array.from({length:vals[1]-vals[0]+1},(_,i)=>vals[0]+i):vals,min:vals&&vals[0],max:vals&&vals[1],adv:s.tier==='advanced'};
+});
+const RANGE={wear:{step:.1,ends:['barely touched','wrecked']},busy:{step:.05,ends:['clean','loaded'],single:true}};
+const NM=(c,v)=>c.vl[v]??VN[c.f]?.[v]??cap(String(v).replace(/_/g,' '));
+const T={pins:{},fams:new Set(GFAM),custom:false,open:{'Cover types':false,Spine:true,Artwork:true},find:'',only:false};
 const pinCount=()=>Object.keys(T.pins).length+(T.fams.size<GFAM.length?1:0);
-function allowed(){const s=S.style;if(s.g==='all')return GFAM;const g=groupOf(s.g);return s.f?[s.f]:g.fams}
-function applies(c){
- if(!c.fam)return true;
- const ok=allowed().filter(f=>T.fams.has(f));
- return c.fam.split(' ').some(w=>w==='graphic'?ok.some(f=>groupOf('graphic-80s').fams.includes(f)):ok.includes(w));
-}
+const allowed=()=>[...T.fams];
+const applies=c=>!c.fam||c.fam.split(' ').some(f=>T.fams.has(f));
 const SYNC=[];
-function pinSet(f,v){if(v===null||v===undefined)delete T.pins[f];else T.pins[f]=v;stale();syncTune();badge()}
+function pinSet(f,v){if(v===null||v===undefined)delete T.pins[f];else T.pins[f]=v;stale();syncTune();syncLook();badge()}
+function famsChanged(){T.custom=true;stale();syncTune();paint();badge()}
 function pinText(c,p){
  if(c.k==='multi')return `${p.length} of ${c.v.length}`;
- if(c.k==='range')return c.single?String(p[1]):`${p[0].toFixed(1)} – ${p[1].toFixed(1)}`;
+ if(c.k==='range')return c.f==='busy'?String(p[1]):`${p[0].toFixed(1)} – ${p[1].toFixed(1)}`;
  if(c.k==='bool')return p?'On':'Off';
  if(c.k==='color')return `<i class="dot" style="background:${p}"></i>`;
- return NM(c.f,p);
+ return NM(c,p);
 }
-function chipVis(c,v){
- if(c.vis==='grade')return `<span class="gth" style="background-image:url(${K('cv5')});filter:${GRADE_F[v]}"></span><small>${NM(c.f,v)}</small>`;
- if(c.vis==='spine'){const bar=v==='art'?'background:linear-gradient(#9a4a1c,#2b3a55)':v==='glass'?'background:rgba(190,210,230,.4);border:1px solid rgba(255,255,255,.5)':'background:#0d0f12';return `<span class="spn"><i style="${bar}"></i><u></u></span><small>${NM(c.f,v)}</small>`}
- if(c.vis==='ground')return `<span class="sw" style="background:${GROUND_C[v]}"></span><small>${NM(c.f,v)}</small>`;
- if(c.vis==='stripes')return `<span class="st4" style="background:${STRIPE_C[v]}"></span><small>${NM(c.f,v)}</small>`;
- return NM(c.f,v);
+const famTag=fam=>{const a=fam.split(' ');return a.length>2?`${a.length} covers`:a.map(FAMNAME).join(', ')};
+const famList=fam=>fam?fam.split(' ').map(FAMNAME).join(', '):'every cover type';
+
+/* ---- one popover for hints and for option previews, shown beside the right column ---- */
+let POP=null;
+function popHide(){if(POP){const p=POP;POP=null;p.classList.remove('on');setTimeout(()=>p.remove(),180)}}
+function popShow(anchor,{title,sub,img,body}){
+ popHide();
+ const win=$('#win'),sc=window.SC||1,wr=win.getBoundingClientRect(),ar=anchor.getBoundingClientRect(),rr=$('#right').getBoundingClientRect();
+ const p=el(`<div class="sidepop ${img?'img':''}">${img?`<img src="${img}" alt="">`:''}<b>${title}</b>${sub?`<span class="sub">${sub}</span>`:''}${body?`<div class="bd">${body}</div>`:''}</div>`);
+ win.append(p);const w=p.offsetWidth,h=p.offsetHeight;
+ const left=(rr.left-wr.left)/sc-w-14,top=Math.max(12,Math.min(800-h-12,(ar.top-wr.top)/sc+ar.height/sc/2-h/2));
+ p.style.left=left+'px';p.style.top=top+'px';requestAnimationFrame(()=>p.classList.add('on'));POP=p;
 }
-const famTag=fam=>{const a=fam.split(' ').map(f=>f==='graphic'?'Graphic covers':FAMNAME(f));return a.length>2?a.slice(0,2).join(', ')+` +${a.length-2}`:a.join(', ')};
+/* a control's value picture, when the sidecar has a preview card for it */
+const opImg=(f,v)=>OPV[f]&&OPV[f].values.includes(String(v))?IMG[`opt/${f}/${v}`]:null;
+
 function mkControl(c){
- const tip=c.fam?`Used by ${c.fam.split(' ').map(f=>f==='graphic'?'graphic':FAMNAME(f)).join(', ')} covers`:'Used by all cover types';
- const el0=el(`<div class="ctl" data-f="${c.f}"><div class="cl" title="${tip}"><span>${c.label}</span>${c.fam?`<i class="tag">${famTag(c.fam)}</i>`:''}<button class="st" type="button" title="Back to random"></button></div><div class="body"></div>${c.hint?`<div class="hint">${cap(c.hint)}</div>`:''}${c.k==='multi'?'<div class="hint">Random among the ticked ones.</div>':''}<div class="hint nah">No effect with the cover types chosen: it is skipped.</div></div>`);
- const body=$('.body',el0),stb=$('.st',el0);
+ const el0=el(`<div class="ctl" data-f="${c.f}"><div class="cl"><span>${c.label}</span><button type="button" class="hi" aria-label="About this setting">${IC.info}</button>${c.fam?`<i class="tag">${famTag(c.fam)}</i>`:''}<button class="st" type="button" title="Back to random"></button></div><div class="body"></div>${c.f==='labels_max'||c.f==='busy'?`<div class="hint">${c.hint}</div>`:''}${c.k==='multi'?'<div class="hint">Random among the ticked ones.</div>':''}${OPV[c.f]?`<div class="hint pvn">Previews are shown on ${FAMNAME(OPV[c.f].family)} covers${OPV[c.f].note?' ('+OPV[c.f].note+')':''}.</div>`:''}<div class="hint nah">Not used by the cover types chosen: it is skipped.</div></div>`);
+ const body=$('.body',el0),stb=$('.st',el0),auto=c.f==='spine_match'?'auto':'random';
+ const hi=$('.hi',el0);
+ hi.onmouseenter=()=>popShow(hi,{title:c.label,sub:'Used by '+famList(c.fam),body:c.hint?c.hint:''});hi.onmouseleave=popHide;
  const sync=()=>{
   const p=T.pins[c.f],on=p!==undefined;
   el0.classList.toggle('on',on);
-  stb.innerHTML=on?`${IC.pin}steered`:`${IC.dice}random`;
-  const na=!applies(c);el0.classList.toggle('na',na);
+  stb.innerHTML=on?`${IC.pin}steered`:`${IC.dice}${auto}`;
+  el0.classList.toggle('na',!applies(c));
   if(c.k==='choice'||c.k==='bool'||c.k==='count')$$('.ch',body).forEach(b=>b.classList.toggle('on',on&&String(p)===b.dataset.v));
   if(c.k==='multi')$$('.ch',body).forEach(b=>b.classList.toggle('on',on?p.includes(b.dataset.v):true));
   if(c.k==='color')$$('button',body).forEach(b=>b.classList.toggle('on',on&&p===b.dataset.v));
   if(c.k==='range')c._sl&&c._sl(on?p:[c.min,c.max],on);
  };
  stb.onclick=()=>{el0.classList.remove('rolling');void el0.offsetWidth;el0.classList.add('rolling');if(T.pins[c.f]!==undefined)pinSet(c.f,null)};
- c._unpin=()=>pinSet(c.f,null);
  if(c.k==='choice'||c.k==='bool'||c.k==='count'){
-  const vals=c.k==='bool'?['on','off']:c.v;
-  body.innerHTML=`<div class="chips">${vals.map(v=>`<button type="button" class="ch ${c.vis?'vis':''} ${c.k==='count'?'num':''}" data-v="${v}">${c.k==='bool'?(v==='on'?'On':'Off'):c.k==='count'?v:chipVis(c,v)}</button>`).join('')}</div>`;
-  $$('.ch',body).forEach(b=>b.onclick=()=>{const v=c.k==='bool'?b.dataset.v==='on':c.k==='count'?+b.dataset.v:b.dataset.v;pinSet(c.f,T.pins[c.f]===v?null:v)});
+  const vals=c.k==='bool'?['on','off']:c.v.map(String);
+  const pv=c.k==='choice'&&OPV[c.f];
+  body.innerHTML=`<div class="chips ${pv?'pvs':''}">${vals.map(v=>{
+   if(pv&&opImg(c.f,v))return `<button type="button" class="ch pv" data-v="${v}"><span class="pi" style="background-image:url(${opImg(c.f,v)})"></span><small>${NM(c,v)}</small></button>`;
+   return `<button type="button" class="ch ${c.k==='count'?'num':''}" data-v="${v}">${c.k==='bool'?(v==='on'?'On':'Off'):c.k==='count'?v:NM(c,v)}</button>`}).join('')}</div>`;
+  $$('.ch',body).forEach(b=>{
+   b.onclick=()=>{const v=c.k==='bool'?b.dataset.v==='on':c.k==='count'?+b.dataset.v:b.dataset.v;pinSet(c.f,T.pins[c.f]===v?null:v)};
+   if(b.classList.contains('pv')){
+    b.onmouseenter=()=>popShow(b,{title:NM(c,b.dataset.v),sub:`${c.label} · on ${FAMNAME(OPV[c.f].family)}`,img:opImg(c.f,b.dataset.v),body:'Same game, same seed: only this option changes.'});
+    b.onmouseleave=popHide;
+   }
+  });
  }else if(c.k==='multi'){
-  body.innerHTML=`<div class="chips">${c.v.map(v=>`<button type="button" class="ch" data-v="${v}">${NM(c.f,v)}</button>`).join('')}</div>`;
+  body.innerHTML=`<div class="chips">${c.v.map(v=>`<button type="button" class="ch" data-v="${v}">${NM(c,v)}</button>`).join('')}</div>`;
   $$('.ch',body).forEach(b=>b.onclick=()=>{
    const cur=T.pins[c.f]??c.v.slice(),has=cur.includes(b.dataset.v);
    let next=has?cur.filter(x=>x!==b.dataset.v):[...cur,b.dataset.v];
@@ -685,10 +714,10 @@ function mkControl(c){
   body.innerHTML=`<div class="swa">${ACCENTS.map(a=>`<button type="button" data-v="${a}" style="background:${a};color:${a}" title="${a}" aria-label="${a}"></button>`).join('')}</div>`;
   $$('button',body).forEach(b=>b.onclick=()=>pinSet(c.f,T.pins[c.f]===b.dataset.v?null:b.dataset.v));
  }else if(c.k==='range'){
-  const dual=!c.single;
-  body.innerHTML=`<div class="sl"><div class="trk"></div><div class="fill"></div>${(dual?[0,1]:[1]).map(i=>`<div class="th" data-i="${i}"><span class="v"></span></div>`).join('')}</div><div class="rend"><span>${c.ends[0]}</span><b class="rv"></b><span>${c.ends[1]}</span></div>`;
+  const R=RANGE[c.f],dual=!R.single,step=R.step;
+  body.innerHTML=`<div class="sl"><div class="trk"></div><div class="fill"></div>${(dual?[0,1]:[1]).map(i=>`<div class="th" data-i="${i}"><span class="v"></span></div>`).join('')}</div><div class="rend"><span>${R.ends[0]}</span><b class="rv"></b><span>${R.ends[1]}</span></div>`;
   const sl=$('.sl',body),ths=$$('.th',sl),fill=$('.fill',sl),rv=$('.rv',body);
-  const fmt=x=>c.step>=1?String(Math.round(x)):x.toFixed(c.step<.1?2:1);
+  const fmt=x=>x.toFixed(step<.1?2:1);
   const draw=(val,on)=>{
    const lo=dual?val[0]:c.min,hi=val[1],pl=(lo-c.min)/(c.max-c.min)*100,ph=(hi-c.min)/(c.max-c.min)*100;
    fill.style.left=pl+'%';fill.style.width=Math.max(0,ph-pl)+'%';
@@ -697,14 +726,14 @@ function mkControl(c){
   };
   c._sl=draw;
   let cur=null,which=1;
-  const val=e=>{const r=sl.getBoundingClientRect();return Math.round((c.min+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(c.max-c.min))/c.step)*c.step};
+  const val=e=>{const r=sl.getBoundingClientRect();return +(Math.round((c.min+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(c.max-c.min))/step)*step).toFixed(2)};
   sl.onpointerdown=e=>{
    const v=val(e),p=T.pins[c.f]??[c.min,c.max];
    which=dual?(Math.abs(v-p[0])<=Math.abs(v-p[1])?0:1):1;
-   cur=[...p];sl.setPointerCapture(e.pointerId);ths[which].classList.add('drag');
+   cur=[...p];sl.setPointerCapture(e.pointerId);ths[dual?which:0].classList.add('drag');
    const mv=ev=>{const x=val(ev);if(dual){if(which===0)cur[0]=Math.min(x,cur[1]);else cur[1]=Math.max(x,cur[0])}else cur=[c.min,x];draw(cur,true);el0.classList.add('on')};
    mv(e);sl.onpointermove=mv;
-   sl.onpointerup=()=>{sl.onpointermove=sl.onpointerup=null;ths[which].classList.remove('drag');const full=dual?(cur[0]<=c.min&&cur[1]>=c.max):cur[1]>=c.max;pinSet(c.f,full?null:[...cur])};
+   sl.onpointerup=()=>{sl.onpointermove=sl.onpointerup=null;ths[dual?which:0].classList.remove('drag');const full=dual?(cur[0]<=c.min&&cur[1]>=c.max):cur[1]>=c.max;pinSet(c.f,full?null:[...cur])};
   };
  }
  SYNC.push(sync);sync();
@@ -716,25 +745,26 @@ function buildTune(){
  host.innerHTML=`<div class="thead"><div class="tt"><div class="ring"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="22"/><circle class="fg" cx="27" cy="27" r="22" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg><b id="tn">0</b></div><div class="txt"><b id="tl"></b><span id="ts"></span></div><span class="btn sm dicebtn" id="allrnd">${IC.dice} All random</span></div>
  <div class="frow"><div class="find">${IC.search}<input id="tfind" placeholder="Find a setting…  (spine, wear, logo…)"></div><button type="button" class="ch tog" id="tonly">${IC.pin}Steered only</button></div><div class="pins" id="tpins"></div></div><div id="taccs"></div><div class="tnone" id="tnone">No setting matches.</div>`;
  const accs=$('#taccs');
- const ct=el(`<section class="ac" data-g="Cover types"><header><span class="gi">${IC['Cover types']}</span><b>Cover types</b><span class="rt" id="ctr"></span>${IC.chev}</header><div class="ab"><div class="ai"><div class="mini"><span class="btn sm" data-a="all">All</span><span class="btn sm" data-a="none">None</span><span class="mut tiny" style="margin-left:4px">Only checked types are drawn.</span></div><div class="fcap" id="fcap">&nbsp;</div><div id="grps"></div></div></div></section>`);
+ const ct=el(`<section class="ac" data-g="Cover types"><header><span class="gi">${IC['Cover types']}</span><b>Cover types</b><span class="rt" id="ctr"></span>${IC.chev}</header><div class="ab"><div class="ai"><div class="mini"><span class="btn sm" data-a="all">All</span><span class="btn sm" data-a="none">None</span><span class="mut tiny" style="margin-left:4px">Only checked types are drawn. The Style cards on Look set these.</span></div><div class="fcap" id="fcap">&nbsp;</div><div id="grps"></div></div></div></section>`);
  accs.append(ct);
  const grps=$('#grps',ct);
  GROUPS.forEach(g=>{
   const r=el(`<div class="grp"><div class="gn"><button type="button" data-g="${g.id}" title="Toggle the whole group"><b>${SHORT[g.id]}</b></button><span class="gc"></span></div><div class="fth">${g.fams.map(f=>`<i data-f="${f}" style="background-image:url(${K('fam/'+f)})"></i>`).join('')}</div></div>`);
   grps.append(r);
   $$('i',r).forEach(i=>{
-   i.onclick=()=>{const f=i.dataset.f;if(T.fams.has(f)){if(T.fams.size>1)T.fams.delete(f)}else T.fams.add(f);stale();syncTune();badge()};
+   i.onclick=()=>{const f=i.dataset.f;if(T.fams.has(f)){if(T.fams.size>1)T.fams.delete(f)}else T.fams.add(f);famsChanged()};
    i.onmouseenter=()=>$('#fcap').textContent=FAMNAME(i.dataset.f);i.onmouseleave=()=>$('#fcap').innerHTML='&nbsp;';
   });
-  $('button',r).onclick=()=>{const all=g.fams.every(f=>T.fams.has(f));g.fams.forEach(f=>all?(T.fams.size>1&&T.fams.delete(f)):T.fams.add(f));stale();syncTune();badge()};
+  $('button',r).onclick=()=>{const all=g.fams.every(f=>T.fams.has(f));g.fams.forEach(f=>all?(T.fams.size>1&&T.fams.delete(f)):T.fams.add(f));famsChanged()};
  });
- $$('[data-a]',ct).forEach(b=>b.onclick=()=>{if(b.dataset.a==='all')GFAM.forEach(f=>T.fams.add(f));else{T.fams.clear();T.fams.add(GFAM[0])}stale();syncTune();badge()});
- GROUP_ORDER.forEach(gn=>{
-  const a=el(`<section class="ac" data-g="${gn}"><header><span class="gi">${IC[gn]}</span><b>${gn}</b><span class="rt"></span>${IC.chev}</header><div class="ab"><div class="ai"></div></div></section>`);
-  const ai=$('.ai',a);CTL.filter(c=>c.g===gn).forEach(c=>ai.append(mkControl(c)));accs.append(a);
+ $$('[data-a]',ct).forEach(b=>b.onclick=()=>{if(b.dataset.a==='all')GFAM.forEach(f=>T.fams.add(f));else{T.fams.clear();T.fams.add(GFAM[0])}famsChanged()});
+ [...GROUP_ORDER,'Advanced'].forEach(gn=>{
+  const cs=CTL.filter(c=>c.g===gn);if(!cs.length)return;
+  const a=el(`<section class="ac" data-g="${gn}"><header><span class="gi">${IC[gn]}</span><b>${gn}</b>${gn==='Advanced'?'<span class="adv">rarely needed</span>':''}<span class="rt"></span>${IC.chev}</header><div class="ab"><div class="ai"></div></div></section>`);
+  const ai=$('.ai',a);cs.forEach(c=>ai.append(mkControl(c)));accs.append(a);
  });
  $$('.ac>header',accs).forEach(h=>h.onclick=()=>{const a=h.parentElement,n=a.dataset.g;T.open[n]=!a.classList.contains('open');a.classList.toggle('open',T.open[n])});
- $('#allrnd').onclick=()=>{const b=$('#allrnd');b.classList.remove('roll');void b.offsetWidth;b.classList.add('roll');T.pins={};GFAM.forEach(f=>T.fams.add(f));stale();syncTune();badge()};
+ $('#allrnd').onclick=()=>{const b=$('#allrnd');b.classList.remove('roll');void b.offsetWidth;b.classList.add('roll');T.pins={};GFAM.forEach(f=>T.fams.add(f));T.custom=false;S.style={g:'all',f:null};stale();syncTune();paint();badge()};
  $('#tfind').oninput=e=>{T.find=e.target.value.trim().toLowerCase();syncTune()};
  $('#tonly').onclick=()=>{T.only=!T.only;syncTune()};
 }
@@ -745,9 +775,8 @@ function syncTune(){
  $('.ring .fg').style.strokeDashoffset=138.2*(1-Math.min(1,n/10));
  $('#tonly').classList.toggle('on',T.only);
  SYNC.forEach(f=>f());
- /* chips of what is steered */
  const chips=[];
- if(T.fams.size<GFAM.length)chips.push(['Cover types',`${T.fams.size} of ${GFAM.length}`,()=>{GFAM.forEach(f=>T.fams.add(f));stale();syncTune();badge()}]);
+ if(T.fams.size<GFAM.length)chips.push(['Cover types',`${T.fams.size} of ${GFAM.length}`,()=>{GFAM.forEach(f=>T.fams.add(f));T.custom=false;S.style={g:'all',f:null};stale();syncTune();paint();badge()}]);
  CTL.forEach(c=>{const p=T.pins[c.f];if(p!==undefined)chips.push([c.label,pinText(c,p),()=>pinSet(c.f,null)])});
  const pins=$('#tpins');pins.innerHTML='';
  chips.forEach(([k,v,fn])=>{const b=el(`<button type="button" class="pp" title="Back to random"><span>${k}</span><b>${v}</b>${IC.x}</button>`);b.onclick=fn;pins.append(b)});
@@ -761,7 +790,7 @@ function syncTune(){
    $$('.grp',a).forEach((r,gi)=>{const g=GROUPS[gi];$('.gc',r).textContent=`${g.fams.filter(f=>T.fams.has(f)).length} of ${g.fams.length}`});
    vis=(!q||'cover types families'.includes(q))&&(!T.only||steered)?1:0;
   }else{
-   $$('.ctl',a).forEach(c=>{const ctl=CTL.find(x=>x.f===c.dataset.f),on=T.pins[ctl.f]!==undefined,m=(!q||ctl.label.toLowerCase().includes(q)||gn.toLowerCase().includes(q)||ctl.f.includes(q))&&(!T.only||on);c.classList.toggle('hide',!m);if(m)vis++;if(on)steered++});
+   $$('.ctl',a).forEach(c=>{const ctl=CTL.find(x=>x.f===c.dataset.f),on=T.pins[ctl.f]!==undefined,m=(!q||ctl.label.toLowerCase().includes(q)||ctl.g.toLowerCase().includes(q)||ctl.f.includes(q))&&(!T.only||on);c.classList.toggle('hide',!m);if(m)vis++;if(on)steered++});
    $('.rt',a).innerHTML=steered?`<em>${steered}</em> steered`:'random';
   }
   a.classList.toggle('has',steered>0);a.style.display=vis?'':'none';if(vis)any++;
@@ -771,13 +800,16 @@ function syncTune(){
 }
 
 /* =====================================================================================================================
-   PIECES   (Pictures / Store data / Text on the cover: studioSettings.tsx `Pieces`)
+   PIECES   (Pictures / Store data / Text on the cover: studioSettings.tsx `Pieces`; per-family data: DATA-PER-FAMILY.md)
    ===================================================================================================================== */
 const P={logo:'Steam',hero:'Capsule',icon:'Steam',studio:'My file',metaOn:true,meta:new Set(Object.keys(META_NAMES)),title:'',tagline:''};
-const META_ZONE={title:'logo',subtitle:'logo',tagline:'tag',developer:'studio',publisher:'studio',year:'meta',tags:'meta',rating:'meta',score:'meta',badge:'meta',runtime:'meta'};
+let LAST=null; /* what the last render reported in `used` (simulated from the picks when you generate) */
 const META_SAMPLE={year:'2024',tags:'Shooter',rating:'17+',score:'83%',badge:'1-4 players',runtime:'121 min'};
 const ZONES=['hero','logo','tag','icon','studio','meta'];
+const META_GROUPS=[['On the title',['title','subtitle','tagline'],'logo'],['Studio line',['developer','publisher'],'studio'],['Info strip',['year','tags','rating','score','badge','runtime'],'meta']];
+const SCORE_NOTE={score:'No cover type prints this by itself; only the Score sticker shows it.',rating:'Only a few cover types print it; the Rating sticker shows it on any.',badge:'One cover type prints it; the 4-player burst shows it on any.',subtitle:'One cover type prints it.'};
 function hot(zs){ZONES.forEach(z=>$(`#pieces .z.${z}`)?.classList.toggle('hot',zs.includes(z)))}
+const metaCount=id=>{const al=allowed();if(id==='title')return al.length;return al.filter(f=>(DATA.perfam[f]||[]).includes(id)).length};
 const SRC={
  logo:[['Steam',`<div class="im logo" style="background-image:url(${K('asset/logo')})"></div>`],['SteamGridDB',`<div class="im logo" style="background-image:url(${K('asset/logo')});filter:hue-rotate(160deg) saturate(1.4)"></div>`],['My logo',`<div class="im logo" style="background-image:url(${K('asset/logo')});filter:grayscale(1) brightness(1.6)"></div>`],['Typeset',`<div class="im ts">RETROSPACE</div>`]],
  hero:[['Capsule',`<div class="im" style="background-image:url(${K('asset/capsule')})"></div>`],['Steam',`<div class="im" style="background-image:url(${K('asset/hero')})"></div>`],['SteamGridDB',`<div class="im" style="background-image:url(${K('asset/hero')});filter:hue-rotate(-30deg) saturate(1.3)"></div>`]],
@@ -792,7 +824,8 @@ function buildPieces(){
    <div class="z hero"><span></span></div><div class="z logo"><span></span></div><div class="z tag"><span></span></div>
    <div class="z icon"><span></span></div><div class="z studio"><span></span></div><div class="z meta"><span></span></div></div>
    <div class="mut tiny" style="text-align:center;margin-top:7px;line-height:1.3">roughly where each piece lands<br>(every cover type lays them out its own way)</div></div>
-  <div><h5 class="sh" style="margin-bottom:8px">Store data <em id="mcount"></em></h5><div class="mswitch"><div class="tg on" id="mtg" role="switch" tabindex="0"></div><span>Use store data</span></div><div id="mgroups"></div><div class="hint" style="margin-top:8px">Taglines come from the game or are left out.</div></div></div>
+  <div><h5 class="sh" style="margin-bottom:8px">Store data <em id="mcount"></em></h5><div class="mswitch"><div class="tg on" id="mtg" role="switch" tabindex="0"></div><span>Use store data</span></div><div id="mgroups"></div><div class="hint" style="margin-top:8px">The small number is how many of the chosen cover types print that field themselves. Stickers can show some of them on any cover. Taglines come from the game or are left out.</div></div></div>
+  <div class="used" id="used"></div>
   <h5 class="sh" style="margin:2px 0 8px">Pictures</h5><div id="srcs"></div>
   <h5 class="sh" style="margin:14px 0 4px">Text on the cover</h5>
   <div class="fl">Title text</div><input class="txt2" id="ptitle" placeholder="RetroSpace (from the game's name)"><div class="fl">Tagline</div><input class="txt2" id="ptag" placeholder="Auto">`;
@@ -809,12 +842,13 @@ function buildPieces(){
   srcs.append(r);
  });
  const mg=$('#mgroups',host);
- [['On the title',['title','subtitle','tagline'],'logo'],['Studio line',['developer','publisher'],'studio'],['Info strip',['year','tags','rating','score','badge','runtime'],'meta']].forEach(([nm,ids,z])=>{
+ META_GROUPS.forEach(([nm,ids,z])=>{
   const g=el(`<div class="mg"><div class="mgl">${nm}</div><div class="chips"></div></div>`);
   ids.forEach(id=>{
-   const b=el(`<button type="button" class="ch" data-v="${id}">${META_NAMES[id]}</button>`);
+   const b=el(`<button type="button" class="ch" data-v="${id}">${META_NAMES[id]}<small class="mc"></small></button>`);
    b.onclick=()=>{P.meta.has(id)?P.meta.delete(id):P.meta.add(id);syncPieces();stale()};
-   b.onmouseenter=()=>hot([z]);b.onmouseleave=()=>hot([]);$('.chips',g).append(b);
+   b.onmouseenter=()=>{hot([z]);const n=metaCount(id),tot=allowed().length;popShow(b,{title:META_NAMES[id],sub:`printed by ${n} of ${tot} chosen cover types`,body:SCORE_NOTE[id]||(n<4?'Only a few cover types print it on their own.':'')})};
+   b.onmouseleave=()=>{hot([]);popHide()};$('.chips',g).append(b);
   });
   mg.append(g);
  });
@@ -823,17 +857,24 @@ function buildPieces(){
  $('#ptitle').onfocus=()=>hot(['logo']);$('#ptag').onfocus=()=>hot(['tag']);$('#ptitle').onblur=$('#ptag').onblur=()=>hot([]);
  syncPieces();
 }
+/* what a render of these picks would report in its `used` block (simulated) */
+function simulateUsed(){
+ const logo=P.logo==='Steam'||P.logo==='SteamGridDB'?'real':P.logo==='Typeset'?'typeset':'not supplied';
+ const hero=P.hero==='Capsule'?'capsule':'real';
+ const collectorish=allowed().some(f=>['collector','noir','overprint','paperprint','tsrposter'].includes(f));
+ LAST={logo,hero,panels:logo==='real'?['face','spine']:[],emblem:collectorish?(P.icon==='Monogram'?'monogram':['icon','subject','monogram'][Math.floor(Math.random()*3)]):null};
+}
 function syncPieces(){
  const h=$('#pieces');
  $$('.spc',h).forEach(r=>{const k=r.dataset.k;$$('.src',r).forEach(c=>c.classList.toggle('on',c.dataset.v===P[k]));$('.sh2 em',r).textContent=P[k]});
- /* what the plugin does when a chosen piece does not exist (examples of the fallbacks in the banner text) */
  const warn={logo:P.logo==='My logo'?'No logo set on this game page yet: a typeset title is used.':'',studio:P.studio==='My file'?'No arrowhead.png in the studios folder: typeset instead.':''};
  $$('.spc',h).forEach(r=>{const w=$('.warn',r),t=warn[r.dataset.k];w.style.display=t?'block':'none';w.textContent=t||''});
  $('#mtg').classList.toggle('on',P.metaOn);
- $$('#mgroups .ch',h).forEach(b=>{b.classList.toggle('on',P.metaOn&&P.meta.has(b.dataset.v))});
+ $$('#mgroups .ch',h).forEach(b=>{const id=b.dataset.v,n=metaCount(id);b.classList.toggle('on',P.metaOn&&P.meta.has(id));$('.mc',b).textContent=n;b.classList.toggle('rare',n<=3)});
  $('#mgroups',h).style.opacity=P.metaOn?1:.4;
  $('#mcount').textContent=`${P.metaOn?P.meta.size:0} of ${Object.keys(META_NAMES).length}`;
- /* the anatomy shows the choices live */
+ const u=$('#used');
+ u.innerHTML=LAST?`<div class="uh">${IC.check}<b>The last cover used</b><span>reported by the engine</span></div><div class="ur"><span class="up ${LAST.logo==='real'?'ok':'warn'}">Logo <b>${LAST.logo}</b>${LAST.panels.length?` · on the ${LAST.panels.join(' and ')}`:''}</span><span class="up ${LAST.hero==='real'?'ok':'warn'}">Key art <b>${LAST.hero==='real'?'game hero':'capsule'}</b></span>${LAST.emblem?`<span class="up ok">Spine emblem <b>${LAST.emblem==='icon'?'game icon':LAST.emblem==='subject'?'character crop':'letter'}</b></span>`:''}</div><div class="hint">Icon, studio mark and tagline fallbacks are not reported.</div>`:`<div class="uh">${IC.info}<b>The last cover used</b><span>Generate to see which pieces it really found.</span></div>`;
  const z=k=>$(`#pieces .z.${k}`),on=id=>P.metaOn&&P.meta.has(id),title=P.title||'RETROSPACE';
  const heroSrc=P.hero==='Capsule'?'asset/capsule':'asset/hero';
  z('hero').style.backgroundImage=`url(${K(heroSrc)})`;z('hero').style.filter=P.hero==='SteamGridDB'?'hue-rotate(-30deg) saturate(1.3)':'';z('hero').querySelector('span').textContent=P.hero==='Capsule'?'your picture':'game hero art';
@@ -845,6 +886,32 @@ function syncPieces(){
  z('studio').querySelector('span').textContent=(on('developer')||on('publisher'))?(P.studio==='Typeset'?'Arrowhead':'ARROWHEAD'):'';z('studio').classList.toggle('off',!(on('developer')||on('publisher')));
  const info=['year','tags','rating','score','badge','runtime'].filter(on).map(i=>META_SAMPLE[i]);
  z('meta').querySelector('span').textContent=info.join(' · ');z('meta').classList.toggle('off',!info.length);
+}
+
+/* =====================================================================================================================
+   QUICK LOOKS   (`vhs_sidecar --presets`: each is a pool + style; they merge into the same settings as everything else)
+   ===================================================================================================================== */
+const QDESC={'Surprise me':'Anything goes. The art director picks from your picture.',"Collector's edition":'Logo on the art, colour-matched spine, one sticker at most.','Video-store rental':'Rental stickers, scuffs and shelf wear.','Mint on the shelf':'Barely touched, one small mark.','Beat-up basement tape':'Stains, creases and torn edges.','80s graphic':'Ribbon, bars, grid and sunset covers.','Minimal & moody':'Quiet covers, no stickers.','Color-match artwork':'Spine and accents pick up the artwork’s colours.'};
+function applyQuick(name){
+ const q=DATA.quick[name];if(!q)return;
+ T.pins={};GFAM.forEach(f=>T.fams.add(f));T.custom=false;S.style={g:'all',f:null};
+ const pl=q.pool||{};
+ if(pl.families){T.fams=new Set(pl.families);const g=GROUPS.find(g=>g.fams.length===pl.families.length&&g.fams.every(f=>T.fams.has(f)));if(g)S.style={g:g.id,f:null};else if(pl.families.length===1)S.style={g:GROUPS.find(g=>g.fams.includes(pl.families[0])).id,f:pl.families[0]};else T.custom=true}
+ if(pl.profiles)T.pins.profile=pl.profiles;
+ if(pl.wear)T.pins.wear=pl.wear;
+ if(pl.labels)T.pins.labels=pl.labels;
+ if(pl.labels_max!=null)T.pins.labels_max=pl.labels_max;
+ if(q.style&&typeof q.style==='object')Object.entries(q.style).forEach(([k,v])=>{T.pins[k]=v});
+ stale();syncTune();paint();badge();
+}
+let QSEL=null;
+function buildQuick(){
+ const host=$('#quick');if(!host)return;
+ host.innerHTML=Object.keys(DATA.quick).map(n=>`<button type="button" class="ch" data-q="${n}">${n}</button>`).join('');
+ $$('.ch',host).forEach(b=>{
+  b.onclick=()=>{QSEL=b.dataset.q;applyQuick(QSEL);$$('.ch',host).forEach(x=>x.classList.toggle('on',x===b));$('#qdesc').textContent=QDESC[QSEL]||''};
+  b.onmouseenter=()=>$('#qdesc').textContent=QDESC[b.dataset.q]||'';b.onmouseleave=()=>$('#qdesc').textContent=QSEL?QDESC[QSEL]:'Pick a starting point, then fine-tune it in Tune.';
+ });
 }
 
 /* =====================================================================================================================
@@ -986,7 +1053,7 @@ function carChoose(){
 }
 
 function resetAll(){
- if(FLY)endFly();if(CAR)carEnd();S=DEF();ORDER=ORDER0.slice();T.pins={};T.fams=new Set(GFAM);T.find='';
+ if(FLY)endFly();if(CAR)carEnd();S=DEF();ORDER=ORDER0.slice();T.pins={};T.fams=new Set(GFAM);T.find='';T.custom=false;LAST=null;QSEL=null;
  Object.assign(P,{logo:'Steam',hero:'Capsule',icon:'Steam',studio:'My file',metaOn:true,meta:new Set(Object.keys(META_NAMES)),title:'',tagline:''});T.only=false;TAB='look';build();
 }
 $('#reset').onclick=resetAll;
