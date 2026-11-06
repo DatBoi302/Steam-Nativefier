@@ -33,10 +33,22 @@ for f in fams:
 for i in range(1, 13):
     put(f'cv{i}', os.path.join(SAMPLES, f'cv{i}.jpg'), q=80)
 
+# pieces: the sample game's logo / key art / capsule (Helldivers 2, from the Styler corpus; only used as thumbnails in the mock-up)
+NAMED = 'D:/Code Projects/Steam Plugins/Artworks VHS Stylizer/Docs/Corpus/named/553850'
+def put_png(key, path, w):
+    im = Image.open(path).convert('RGBA'); im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+    b = io.BytesIO(); im.save(b, 'PNG', optimize=True); imgs[key] = 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
+if os.path.exists(NAMED):
+    put_png('asset/logo', NAMED + '/logo.png', 300)
+    put('asset/hero', NAMED + '/hero.jpg', w=520, q=74)
+    put('asset/capsule', NAMED + '/capsule.jpg', w=200, q=76)
+
+opt = json.load(open(os.path.join(CARDS, '..', 'docs', 'options.sample.json'), encoding='utf-8'))
 data = dict(
     groups=[dict(id=g['id'].split('/')[-1], label=g['label'], fams=g['pool']['families']) for g in groups],
     fams={f: c['label'] for f, c in fams.items()},
     imgs=imgs,
+    lists={k: opt[k] for k in ('profiles', 'labels', 'grounds', 'stripes')},
 )
 src = open(os.path.join(HERE, 'b2_template.html'), encoding='utf-8').read()
 html = src.replace('/*__DATA__*/null', json.dumps(data, ensure_ascii=False, separators=(',', ':')))
