@@ -55,3 +55,6 @@ Checked against `frontend/studioSettings.tsx`, `frontend/stylizer.ts` and `vhs_s
 - Still to fix in the plugin: Busy-ness needs a slider (`loadOptions` turns it into 0/1 chips); labels_max now 0-5.
 - Quick looks are back (Look > Presets > Quick looks), merging into the same settings.
 - Pieces: store-data chips show how many chosen cover types print each field (DATA-PER-FAMILY); score is printed by none (sticker only). "The last cover used" strip shows the new `used` block (logo / hero / emblem; icon, studio mark, tagline are not reported).
+
+## Build status (2026-11-07)
+Built and live-verified: see `Docs/Handoff.md` (entry 2026-11-07). Steps 1-5 of the order of work are done (engine 2.0.3, options from the exe, presets as pools via `buildJob`, card pictures from the add-on folder, the new window). Step 6 (per-game `version`, 'made with v1' flag, 'Re-make with v2') and open question 3 (batch mode) are still open.

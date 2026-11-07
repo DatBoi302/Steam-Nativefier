@@ -872,8 +872,12 @@ export class Session {
 				if (my !== this.gen) return;
 				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; used?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
 				if (my !== this.gen) return;
-				for (let k = 0; k < Math.min(p.done ?? 0, part.length); k++) {
+				// the progress file is rewritten after every cover and may be read half way: once the batch says it is finished, every cover that did not fail is loaded,
+				// whatever `done` said (a stale count used to leave the last cover of a batch as an empty frame for good)
+				const upto = p.finished ? part.length : Math.min(p.done ?? 0, part.length);
+				for (let k = 0; k < upto; k++) {
 					if (loaded.has(k)) continue;
+					if (p.finished && p.results?.find((x) => x.id === part[k].key && !x.ok)) continue;
 					loaded.add(k);
 					const r = part[k];
 					const u = await blobUrl(r.file!);
