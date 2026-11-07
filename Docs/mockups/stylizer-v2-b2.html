@@ -378,7 +378,7 @@ function build(){
 }
 function syncLook(){
  const w=$('[data-slot="wear"] .slab span'),b=$('[data-slot="busy"] .slab span');
- if(w){const o=T.pins.profile||T.pins.wear;w.textContent=o?'narrowed in Tune':'click to choose';w.classList.toggle('ov',!!o)}
+ if(w){const o=T.pins.profile||T.pins.wear;w.textContent=o?'overridden by Tune':'click to choose';w.classList.toggle('ov',!!o)}
  if(b){const o=T.pins.busy!==undefined||T.pins.labels_max!==undefined;b.textContent=o?'pinned in Tune':'click to choose';b.classList.toggle('ov',!!o)}
 }
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1600)}
