@@ -166,7 +166,7 @@ h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink)
 .ctl::before{content:'';position:absolute;left:0;top:10px;bottom:12px;width:2px;border-radius:2px;background:var(--acc);transform:scaleY(0);transform-origin:top;transition:transform .35s var(--ease);box-shadow:0 0 8px var(--acc)}
 .ctl.on::before{transform:scaleY(1)}
 .ctl.na .body,.ctl.na .cl>span:first-child{opacity:.35}.ctl.na .chips,.ctl.na .sl,.ctl.na .swa{pointer-events:none}
-.ctl .nah{display:none;color:#c98a5a}.ctl.na .nah{display:block}
+.ctl .reqh{display:none;color:#c98a5a}.ctl.rq .reqh{display:block}.ctl .nah{display:none;color:#c98a5a}.ctl.na .nah{display:block}
 .ctl.hide{display:none}
 .cl{display:flex;align-items:center;gap:7px;margin-bottom:7px;font-size:12px}
 .cl .tag{font-style:normal;font-size:9.5px;color:#9fb0c2;background:rgba(255,255,255,.07);border-radius:8px;padding:1px 7px;letter-spacing:.2px;white-space:nowrap}
@@ -650,7 +650,7 @@ const LISTS={grounds:L.grounds,stripes:L.stripes,profiles:L.profiles};
 const CTL=DATA.schema.filter(s=>s.field!=='family'&&s.field!=='meta_use').map(s=>{
  let k=s.kind;const vals=typeof s.values==='string'?LISTS[s.values]:s.values;
  if(k==='range'&&s.field!=='wear'&&s.field!=='busy')k='count';
- return {g:s.tier==='advanced'?'Advanced':s.group,sg:s.group,f:s.field,k,label:s.label,hint:s.hint,vl:s.value_labels||{},fam:s.families==='*'?'':s.families,
+ return {g:s.tier==='advanced'?'Advanced':s.group,sg:s.group,f:s.field,k,label:s.label,hint:s.hint,vl:s.value_labels||{},fam:s.families==='*'?'':s.families,req:s.requires||null,
   v:k==='count'?Array.from({length:vals[1]-vals[0]+1},(_,i)=>vals[0]+i):vals,min:vals&&vals[0],max:vals&&vals[1],adv:s.tier==='advanced'};
 });
 const RANGE={wear:{step:.1,ends:['barely touched','wrecked']},busy:{step:.05,ends:['clean','loaded'],single:true}};
@@ -658,7 +658,12 @@ const NM=(c,v)=>c.vl[v]??VN[c.f]?.[v]??cap(String(v).replace(/_/g,' '));
 const T={pins:{},fams:new Set(GFAM),custom:false,open:{'Cover types':false,Spine:true,Artwork:true},find:'',only:false};
 const pinCount=()=>Object.keys(T.pins).length+(T.fams.size<GFAM.length?1:0);
 const allowed=()=>[...T.fams];
-const applies=c=>!c.fam||c.fam.split(' ').some(f=>T.fams.has(f));
+const famOK=c=>!c.fam||c.fam.split(' ').some(f=>T.fams.has(f));
+/* schema `requires` (2.0.3): {family:{field:[values]}}; unmet only counts when the user pinned the other control, or it is unset and cannot be known */
+const reqState=c=>{if(!c.req)return 0;const fs=Object.keys(c.req).filter(f=>T.fams.has(f));const own=c.fam?c.fam.split(' ').filter(f=>T.fams.has(f)):[];
+ if(own.some(f=>!c.req[f]))return 0;let unmet=0,unk=0;fs.forEach(f=>{for(const k in c.req[f]){const v=T.pins[k];if(v===undefined)unk=1;else if(!c.req[f][k].includes(v))unmet=1;else return}});
+ return fs.length&&unmet&&!unk?2:unk?1:0};
+const applies=c=>famOK(c)&&reqState(c)!==2;
 const SYNC=[];
 function pinSet(f,v){if(v===null||v===undefined)delete T.pins[f];else T.pins[f]=v;stale();syncTune();syncLook();badge()}
 function famsChanged(){T.custom=true;stale();syncTune();paint();badge()}
@@ -687,7 +692,7 @@ function popShow(anchor,{title,sub,img,body}){
 const opImg=(f,v)=>OPV[f]&&OPV[f].values.includes(String(v))?IMG[`opt/${f}/${v}`]:null;
 
 function mkControl(c){
- const el0=el(`<div class="ctl" data-f="${c.f}"><div class="cl"><span>${c.label}</span><button type="button" class="hi" aria-label="About this setting">${IC.info}</button>${c.fam?`<i class="tag">${famTag(c.fam)}</i>`:''}<button class="st" type="button" title="Back to random"></button></div><div class="body"></div>${c.f==='labels_max'||c.f==='busy'?`<div class="hint">${c.hint}</div>`:''}${c.k==='multi'?'<div class="hint">Random among the ticked ones.</div>':''}${OPV[c.f]?`<div class="hint pvn">Previews are shown on ${FAMNAME(OPV[c.f].family)} covers${OPV[c.f].note?' ('+OPV[c.f].note+')':''}.</div>`:''}<div class="hint nah">Not used by the cover types chosen: it is skipped.</div></div>`);
+ const el0=el(`<div class="ctl" data-f="${c.f}"><div class="cl"><span>${c.label}</span><button type="button" class="hi" aria-label="About this setting">${IC.info}</button>${c.fam?`<i class="tag">${famTag(c.fam)}</i>`:''}<button class="st" type="button" title="Back to random"></button></div><div class="body"></div>${c.f==='labels_max'||c.f==='busy'?`<div class="hint">${c.hint}</div>`:''}${c.k==='multi'?'<div class="hint">Random among the ticked ones.</div>':''}${OPV[c.f]?`<div class="hint pvn">Previews are shown on ${FAMNAME(OPV[c.f].family)} covers${OPV[c.f].note?' ('+OPV[c.f].note+')':''}.</div>`:''}<div class="hint nah">Not used by the cover types chosen: it is skipped.</div><div class="hint reqh"></div></div>`);
  const body=$('.body',el0),stb=$('.st',el0),auto=c.f==='spine_match'?'auto':'random';
  const hi=$('.hi',el0);
  hi.onmouseenter=()=>popShow(hi,{title:c.label,sub:'Used by '+famList(c.fam),body:c.hint?c.hint:''});hi.onmouseleave=popHide;
@@ -696,6 +701,7 @@ function mkControl(c){
   el0.classList.toggle('on',on);
   stb.innerHTML=on?`${IC.pin}steered`:`${IC.dice}${auto}`;
   el0.classList.toggle('na',!applies(c));
+  {const st=famOK(c)?reqState(c):0,h=$('.reqh',el0);el0.classList.toggle('rq',st>0);if(st>0){const [f0]=Object.keys(c.req).filter(f=>T.fams.has(f));const [k0,vs]=Object.entries(c.req[f0])[0];const kc=CTL.find(x=>x.f===k0);h.textContent=(st===2?'Does nothing with the current ':'Only works when ')+(kc?kc.label:k0)+(st===2?' choice. Needs: ':' is: ')+vs.map(v=>kc?NM(kc,v):v).join(' / ')+'.'}}
   if(c.k==='choice'||c.k==='bool'||c.k==='count')$$('.ch',body).forEach(b=>b.classList.toggle('on',on&&String(p)===b.dataset.v));
   if(c.k==='multi')$$('.ch',body).forEach(b=>b.classList.toggle('on',on?p.includes(b.dataset.v):true));
   if(c.k==='color')$$('button',body).forEach(b=>b.classList.toggle('on',on&&p===b.dataset.v));

@@ -44,7 +44,7 @@ if os.path.exists(NAMED):
     put('asset/capsule', NAMED + '/capsule.jpg', w=200, q=76)
 
 opt = json.load(open(os.path.join(CARDS, '..', 'docs', 'options.sample.json'), encoding='utf-8'))
-assert opt['version'] >= '2.0.2', 'refresh the Delivery: the mock-up reads the 2.0.2 schema'
+assert opt['version'] >= '2.0.3', 'refresh the Delivery: the mock-up reads the 2.0.2 schema'
 
 # option previews (preview-cards/options/<field>/<value>.jpg): one small card per option value, same game + seed, only the option changes
 om = json.load(open(os.path.join(CARDS, 'options-manifest.json'), encoding='utf-8'))
