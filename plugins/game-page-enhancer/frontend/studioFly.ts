@@ -37,9 +37,17 @@ export type CarSpec = {
 	onPick: (id: string, g: string | null) => void;
 };
 
+/** The plugin runs in SharedJSContext but the window is drawn (and keys / clicks / frames happen) in the LIBRARY window: every listener, clock and frame request goes through it. */
+let WIN: Window = window;
+let DOC: Document = document;
+const useRealm = (host: HTMLElement) => {
+	DOC = host.ownerDocument;
+	WIN = DOC.defaultView ?? window;
+};
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const el = (h: string): HTMLElement => {
-	const t = document.createElement('template');
+	const t = DOC.createElement('template');
 	t.innerHTML = h.trim();
 	return t.content.firstChild as HTMLElement;
 };
@@ -50,7 +58,7 @@ const easeBack = (t: number) => {
 	const c3 = c1 + 1;
 	return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
-const reducedMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () => !!WIN.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const X_ICON = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const CHEV_L = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
 const CHEV_R = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
@@ -97,6 +105,7 @@ export const flyActive = (): boolean => !!(FLY || CAR);
 export function openFly(spec: FlySpec): void {
 	if (FLY || CAR) return;
 	const { host, stk } = spec;
+	useRealm(host);
 	const reduced = reducedMotion();
 	const M = areaRect(spec.area, host);
 	const scrim = el('<div class="fo-scrim"></div>');
@@ -158,7 +167,7 @@ export function openFly(spec: FlySpec): void {
 
 	const F: Fly = { spec, scrim, head, xb, wrap, cards, cw, lock: true, kf: -1, order: spec.rows.flat(), raf: 0, timers: [] };
 	FLY = F;
-	requestAnimationFrame(() => {
+	WIN.requestAnimationFrame(() => {
 		scrim.classList.add('on');
 		head.classList.add('on');
 		xb.classList.add('on');
@@ -210,10 +219,10 @@ function wireFly(F: Fly) {
 			c.inn.style.setProperty('--sy', (14 + s.rx * 1.2).toFixed(1) + 'px');
 			if (Math.abs(s.rx - t.rx) > 0.02 || Math.abs(s.ry - t.ry) > 0.02 || Math.abs(s.sc - t.sc) > 0.0005 || Math.abs(s.vrx) > 0.01 || Math.abs(s.vry) > 0.01 || Math.abs(s.vsc) > 0.0005) again = true;
 		}
-		F.raf = again ? requestAnimationFrame(loop) : 0;
+		F.raf = again ? WIN.requestAnimationFrame(loop) : 0;
 	};
 	const kick = () => {
-		if (!F.raf) F.raf = requestAnimationFrame(loop);
+		if (!F.raf) F.raf = WIN.requestAnimationFrame(loop);
 	};
 	const relax = (c: FlyCard) => {
 		const t = c.st.t;
@@ -296,17 +305,17 @@ function wireFly(F: Fly) {
 	F.xb.addEventListener('click', () => {
 		if (!F.lock) closeFly();
 	});
-	document.addEventListener('pointerdown', F.onDown, true);
-	document.addEventListener('keydown', F.onKey, true);
+	DOC.addEventListener('pointerdown', F.onDown, true);
+	DOC.addEventListener('keydown', F.onKey, true);
 }
 
 export function endFly(): void {
 	const F = FLY;
 	if (!F) return;
-	cancelAnimationFrame(F.raf);
+	WIN.cancelAnimationFrame(F.raf);
 	F.timers.forEach(clearTimeout);
-	if (F.onKey) document.removeEventListener('keydown', F.onKey, true);
-	if (F.onDown) document.removeEventListener('pointerdown', F.onDown, true);
+	if (F.onKey) DOC.removeEventListener('keydown', F.onKey, true);
+	if (F.onDown) DOC.removeEventListener('pointerdown', F.onDown, true);
 	F.scrim.remove();
 	F.head.remove();
 	F.xb.remove();
@@ -394,7 +403,7 @@ export function landed(stk: HTMLElement | null): void {
 	const key = stk.dataset.k;
 	const gid = stk.dataset.g;
 	setTimeout(() => {
-		const n = stk.isConnected ? stk : (document.querySelector(gid ? `.gv2 .stk[data-g="${gid}"]` : `.gv2 .stk[data-k="${key}"]`) as HTMLElement | null);
+		const n = stk.isConnected ? stk : (DOC.querySelector(gid ? `.gv2 .stk[data-g="${gid}"]` : `.gv2 .stk[data-k="${key}"]`) as HTMLElement | null);
 		if (!n) return;
 		n.classList.add('landed');
 		setTimeout(() => n.classList.remove('landed'), 900);
@@ -440,6 +449,7 @@ type Car = {
 export function openCar(spec: CarSpec): void {
 	if (FLY || CAR) return;
 	const { host, stk } = spec;
+	useRealm(host);
 	const M = areaRect(spec.area, host);
 	const from = relRect(stk.querySelector<HTMLElement>('.c.front') ?? stk, host);
 	const scrim = el('<div class="fo-scrim"></div>');
@@ -485,13 +495,13 @@ export function openCar(spec: CarSpec): void {
 	const bl = nav(-1);
 	const br = nav(1);
 	host.append(scrim, head, xb, stage, cap, gb, tk, bl, br);
-	const C: Car = { spec, bx: M.l + M.w / 2, by: stageTop + cw * 0.75, scrim, head, xb, stage, cap, gb, tk, bl, br, items, cw, pos: spec.cur, tgt: spec.cur, v: 0, t0: performance.now(), from, lock: true, closing: false, closeAt: 0, raf: 0, drag: null, wheel: 0, timers: [] };
+	const C: Car = { spec, bx: M.l + M.w / 2, by: stageTop + cw * 0.75, scrim, head, xb, stage, cap, gb, tk, bl, br, items, cw, pos: spec.cur, tgt: spec.cur, v: 0, t0: WIN.performance.now(), from, lock: true, closing: false, closeAt: 0, raf: 0, drag: null, wheel: 0, timers: [] };
 	CAR = C;
 	items.forEach((it, i) => {
 		it.delay = Math.abs(i - C.pos) * 22;
 		it.cur = i === Math.round(C.pos);
 	});
-	requestAnimationFrame(() => {
+	WIN.requestAnimationFrame(() => {
 		scrim.classList.add('on');
 		head.classList.add('on');
 		xb.classList.add('on');
@@ -512,13 +522,13 @@ function goto(i: number) {
 	carKick(C);
 }
 function carKick(C: Car) {
-	if (!C.raf) C.raf = requestAnimationFrame((t) => carFrame(C, t));
+	if (!C.raf) C.raf = WIN.requestAnimationFrame((t) => carFrame(C, t));
 }
 
 function carFrame(C: Car, now?: number) {
 	if (CAR !== C) return;
 	C.raf = 0;
-	now = now || performance.now();
+	now = now || WIN.performance.now();
 	// spring toward the target
 	if (!C.drag) {
 		C.v += (C.tgt - C.pos) * 0.11;
@@ -567,13 +577,13 @@ function carFrame(C: Car, now?: number) {
 		C.gb.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.g === (it.g || '*')));
 		C.items.forEach((x, i) => x.tick.classList.toggle('on', i === n));
 	}
-	if (busy) C.raf = requestAnimationFrame((t) => carFrame(C, t));
+	if (busy) C.raf = WIN.requestAnimationFrame((t) => carFrame(C, t));
 }
 
 function carWire(C: Car) {
 	const down = (e: PointerEvent) => {
 		if (C.lock || C.closing) return;
-		C.drag = { x: e.clientX, p: C.pos, moved: false, lx: e.clientX, lt: performance.now(), vx: 0 };
+		C.drag = { x: e.clientX, p: C.pos, moved: false, lx: e.clientX, lt: WIN.performance.now(), vx: 0 };
 		C.stage.classList.add('drag');
 	};
 	const move = (e: PointerEvent) => {
@@ -583,7 +593,7 @@ function carWire(C: Car) {
 		if (Math.abs(dx) > 5) d.moved = true;
 		C.pos = clamp(d.p - dx / (C.cw * 0.55), 0, C.items.length - 1);
 		C.v = 0;
-		const now = performance.now();
+		const now = WIN.performance.now();
 		d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt);
 		d.lx = e.clientX;
 		d.lt = now;
@@ -605,8 +615,8 @@ function carWire(C: Car) {
 		carKick(C);
 	};
 	C.stage.addEventListener('pointerdown', down);
-	window.addEventListener('pointermove', move);
-	window.addEventListener('pointerup', up);
+	WIN.addEventListener('pointermove', move);
+	WIN.addEventListener('pointerup', up);
 	const onWheel = (e: WheelEvent) => {
 		if (!(e.target as HTMLElement).closest('.cf,.fo-scrim,.cfcap,.cfgrp,.cfticks')) return;
 		e.preventDefault();
@@ -617,7 +627,7 @@ function carWire(C: Car) {
 			C.wheel = 0;
 		}
 	};
-	document.addEventListener('wheel', onWheel, { passive: false, capture: true });
+	DOC.addEventListener('wheel', onWheel, { passive: false, capture: true });
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === 'Escape') {
 			e.stopPropagation();
@@ -648,21 +658,21 @@ function carWire(C: Car) {
 			carChoose();
 		}
 	};
-	document.addEventListener('keydown', onKey, true);
+	DOC.addEventListener('keydown', onKey, true);
 	const onDown = (e: PointerEvent) => {
 		if (C.lock || C.closing) return;
 		if (!(e.target as HTMLElement).closest('.cf,.fo-x,.cfgrp,.cfticks,.cfnav,.cfcap')) carClose();
 	};
-	document.addEventListener('pointerdown', onDown, true);
+	DOC.addEventListener('pointerdown', onDown, true);
 	C.xb.addEventListener('click', () => {
 		if (!C.lock) carClose();
 	});
 	C.cleanup = () => {
-		window.removeEventListener('pointermove', move);
-		window.removeEventListener('pointerup', up);
-		document.removeEventListener('wheel', onWheel, true);
-		document.removeEventListener('keydown', onKey, true);
-		document.removeEventListener('pointerdown', onDown, true);
+		WIN.removeEventListener('pointermove', move);
+		WIN.removeEventListener('pointerup', up);
+		DOC.removeEventListener('wheel', onWheel, true);
+		DOC.removeEventListener('keydown', onKey, true);
+		DOC.removeEventListener('pointerdown', onDown, true);
 	};
 }
 
@@ -689,7 +699,7 @@ function tiltMove(C: Car, e: PointerEvent) {
 export function carEnd(): void {
 	const C = CAR;
 	if (!C) return;
-	cancelAnimationFrame(C.raf);
+	WIN.cancelAnimationFrame(C.raf);
 	C.timers.forEach(clearTimeout);
 	C.cleanup?.();
 	[C.scrim, C.head, C.xb, C.stage, C.cap, C.gb, C.tk, C.bl, C.br].forEach((x) => x.remove());
@@ -701,7 +711,7 @@ export function carClose(): void {
 	if (!C || C.closing) return;
 	C.closing = true;
 	C.lock = true;
-	C.closeAt = performance.now();
+	C.closeAt = WIN.performance.now();
 	C.scrim.classList.remove('on');
 	C.head.classList.remove('on');
 	C.xb.classList.remove('on');
@@ -733,7 +743,7 @@ function carChoose() {
 		x.style.opacity = '0';
 	});
 	// the others fall away, the chosen card travels to its stack
-	cancelAnimationFrame(C.raf);
+	WIN.cancelAnimationFrame(C.raf);
 	C.raf = 0;
 	C.items.forEach((o, j) => {
 		if (j === i) return;
@@ -781,6 +791,7 @@ export function popHide(now = false): void {
 	else popTimer = setTimeout(() => p.remove(), 180);
 }
 export function popShow(host: HTMLElement, column: HTMLElement, anchor: HTMLElement, o: { title: string; sub?: string; img?: string | null; body?: string }): void {
+	useRealm(host);
 	popHide(true);
 	const wr = host.getBoundingClientRect();
 	const ar = anchor.getBoundingClientRect();
@@ -793,6 +804,6 @@ export function popShow(host: HTMLElement, column: HTMLElement, anchor: HTMLElem
 	const top = Math.max(12, Math.min(wr.height - h - 12, ar.top - wr.top + ar.height / 2 - h / 2));
 	p.style.left = left + 'px';
 	p.style.top = top + 'px';
-	requestAnimationFrame(() => p.classList.add('on'));
+	WIN.requestAnimationFrame(() => p.classList.add('on'));
 	POP = p;
 }

@@ -54,9 +54,10 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 	useEffect(() => (closeMagnet(true), closeFlyNow()), [mode]);
 	// the fly-outs are measured against the window: a resize ends them (the mock-up does the same)
 	useEffect(() => {
+		const win = root.current?.ownerDocument.defaultView ?? window; // the library window's resize, not the plugin realm's
 		const on = () => closeFlyNow();
-		window.addEventListener('resize', on);
-		return () => window.removeEventListener('resize', on);
+		win.addEventListener('resize', on);
+		return () => win.removeEventListener('resize', on);
 	}, []);
 
 	// Esc: close a popover, else leave Stylize, else close
