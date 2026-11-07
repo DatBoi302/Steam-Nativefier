@@ -54,6 +54,7 @@ function LookPanel() {
 		);
 	const wearItems = [...opts.wearCards.filter((o) => o.id === 'all'), ...opts.wearCards.filter((o) => o.id !== 'all')];
 	const busyItems = [...opts.busyCards.filter((o) => o.id === 'all'), ...opts.busyCards.filter((o) => o.id !== 'all')];
+	const fromPreset = !!s.preset && !!opts.presets[s.preset]; // a Quick look or a saved preset put its values in Tune: say so instead of blaming the user
 	const wOver = wearTuned(cfg, opts);
 	const bOver = busyTuned(cfg);
 	const famLabel = (f: string) => famName(f);
@@ -117,7 +118,7 @@ function LookPanel() {
 				<FanStack imgs={depthOrder(list, sel).map((o) => cards[`${kind}/${o.id}`])} cw={80} sw={190} sh={124} sel={sel !== 'all'} sp={1.5} kind={kind} label={`${kind}: ${cur.label}. Choose.`} onOpen={(el) => openCards(kind, el)} />
 				<div className={`slab ${sel !== 'all' ? 'on' : ''}`}>
 					<b>{text[cur.id]?.[0] ?? cur.label}</b>
-					<span className={over ? 'ov' : ''}>{over ? (kind === 'wear' ? 'overridden by Tune' : 'pinned in Tune') : 'click to choose'}</span>
+					<span className={over ? 'ov' : ''}>{over ? (fromPreset ? 'set by the preset' : kind === 'wear' ? 'overridden by Tune' : 'pinned in Tune') : 'click to choose'}</span>
 				</div>
 			</div>
 		);
@@ -225,8 +226,9 @@ function Footer() {
 	const nSave = s.cms && s.csel.length ? s.csel.length : 1;
 	const noPic = s.installed && !s.poolIds.length;
 	const nudge = s.dirty && !sess.busy;
-	const wearLabel = !opts || !cfg ? '' : wearTuned(cfg, opts) ? 'set in Tune' : WEAR_TEXT[look.wear]?.[0] ?? look.wear;
-	const busyLabel = !opts || !cfg ? '' : busyTuned(cfg) ? 'set in Tune' : BUSY_TEXT[look.busy]?.[0] ?? look.busy;
+	const via = s.preset && opts?.presets[s.preset] ? 'from the preset' : 'set in Tune';
+	const wearLabel = !opts || !cfg ? '' : wearTuned(cfg, opts) ? via : WEAR_TEXT[look.wear]?.[0] ?? look.wear;
+	const busyLabel = !opts || !cfg ? '' : busyTuned(cfg) ? via : BUSY_TEXT[look.busy]?.[0] ?? look.busy;
 	const styleLabel = !cfg || !opts ? '' : cfg.custom ? `Custom (${cfg.fams.length})` : look.style.g === 'all' ? 'All styles' : look.style.f ? famName(look.style.f) : GROUP_SHORT[look.style.g] ?? look.style.g;
 	const gen = () => {
 		setSpun(true);

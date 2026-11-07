@@ -78,7 +78,7 @@ function InstallCard() {
 				</div>
 				<div style={{ fontSize: 19, fontWeight: 600, marginBottom: 6 }}>Turn any picture into a worn VHS tape box</div>
 				<div className="gst-mut" style={{ margin: '0 40px' }}>
-					23 cover styles, the real game logo and store details, creases, scuffs and stickers. It runs on this PC; nothing is uploaded.
+					33 cover styles, the real game logo and store details, creases, scuffs and stickers. It runs on this PC; nothing is uploaded.
 				</div>
 				<div className="gst-facts">
 					<span>
@@ -86,11 +86,11 @@ function InstallCard() {
 					</span>
 					<span>·</span>
 					<span>
-						Download <b>{total ? `${mb(total)} MB` : 'about 65 MB'}</b>
+						Download <b>{total ? `${mb(total)} MB` : 'about 100 MB'}</b>
 					</span>
 					<span>·</span>
 					<span>
-						on disk <b>about 130 MB</b>
+						on disk <b>about 210 MB</b>
 					</span>
 					<span>·</span>
 					<span>~2.5 s per cover</span>

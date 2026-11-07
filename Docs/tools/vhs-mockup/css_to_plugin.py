@@ -45,9 +45,13 @@ for pre, body in blocks(css):
     else:
         rules.append((pre, body))
 
+EXPECTED_DROPS = set('''#holder|#nav|#nav b|#nav button|#nav button:hover|#nav span|#stage|*|.big|.big img|.box|.box h4|.box h4 span|.box.pool|.cap|.cell|.cell .stamp|.cell.sel|.dirty|.dirty .in|.dirty.on|.dirty>div|.grid|.gridwrap|.lbtns|.lbtns .btn|.lbtns .btn:first-child|.left|.lh|.lh b|.mh|.mh .back|.mh b|.mid|.note|.note b|.pane|.right|.stale .cell:not(.sel)|.stale .stalechip|.stalechip|.tabs|.tabs span|.tabs span i|.tabs span.on|.tb|.ths|.ths i|.ths i em|.ths i.add|.toast|.toast.on|.win|:root|body|html'''.split('|'))
+unexpected = []
+
 def scope(sel):
     parts = [p.strip() for p in sel.split(',')]
     keep = [p for p in parts if not DROP.match(p)]
+    unexpected.extend(p for p in parts if DROP.match(p) and p not in EXPECTED_DROPS)
     return ','.join(f'{SCOPE} {p}' for p in keep)
 
 out = []
@@ -78,4 +82,6 @@ export const STUDIO_V2_BASE = `
 '''
 tail = '`;\n'
 open(OUT, 'w', encoding='utf-8', newline='\n').write(head + text + tail.replace('\n`;', '\n`;'))
+if unexpected:
+    raise SystemExit('The mock-up CSS has rules the converter would drop silently (they are not in EXPECTED_DROPS): ' + ', '.join(sorted(set(unexpected))) + '. Rename them, or add them to EXPECTED_DROPS if they belong to the mock-up page only.')
 print(OUT, len(text) // 1024, 'KB', len(out), 'rules', 'dropped', len(rules) - len(out))
