@@ -30,7 +30,7 @@ local EXPORTS = PLUGIN_DIR .. "/vhs_exports"
 
 -- The published package (a zip holding only the `vhs/` folder). Filled in when it is released: until then "Download" is not offered and the
 -- install comes from a zip the user already has. The zip is checked against this size and SHA-256 before it is unpacked.
-local RELEASE = { version = "1.0.0", url = "", size = 52925275, sha = "4319bd7485158685d44ffdbd9f43186bac5b1037af823bd69849a9e898122f06" }
+local RELEASE = { version = "2.0.3", url = "", size = 101111271, sha = "5ccea99bde81e7c9ded8a787385918b62360948d7b1deedb9a4f96f805939847" }
 
 local function win(p)
 	return (tostring(p):gsub("/", "\\"))
@@ -263,6 +263,37 @@ function M.options()
 	}
 end
 
+--- The small picture set of the window (Wear / Busy / Style cards, option previews: vhs/cards/, made by Docs/tools/vhs-package/make_cards.py).
+--- `set` = "index" (index.json only), "look" or "options" (the pictures of that set as base64, keyed by their card id). About 1 MB and 1.5 MB:
+--- the page keeps them for the whole session, so each set is asked for once.
+function M.cards(set)
+	local index = read_json(VHS_DIR .. "/cards/index.json")
+	if not index then
+		return nil, "This version of the Stylizer has no pictures set."
+	end
+	if set == "index" then
+		return { index = index }
+	end
+	local keys = index.sets and index.sets[set]
+	if type(keys) ~= "table" then
+		return nil, "Unknown set."
+	end
+	local ok_u, utils = pcall(require, "utils")
+	local enc = ok_u and type(utils) == "table" and type(utils.base64_encode) == "function" and utils.base64_encode or nil
+	local files = {}
+	for _, key in ipairs(keys) do
+		local name = index.files and index.files[key]
+		if safe_name(name) then
+			local data = read_file(VHS_DIR .. "/cards/" .. name)
+			if data and #data > 0 and #data < 512 * 1024 then
+				local b64 = enc and enc(data) or nil
+				files[key] = (type(b64) == "string" and #b64 > 0) and b64 or base64.encode(data)
+			end
+		end
+	end
+	return { files = files }
+end
+
 --- Names of the user's own studio logos (vhs/resources/studios/<name>.png), lower case, without the extension.
 function M.studios()
 	local out = {}
@@ -415,7 +446,7 @@ function M.render_poll(b)
 	if res then
 		local list = {}
 		for i, r in ipairs(res) do
-			list[i] = { id = r.id, ok = r.ok, ms = r.ms, error = r.error, style = r.style }
+			list[i] = { id = r.id, ok = r.ok, ms = r.ms, error = r.error, style = r.style, used = r.used }
 		end
 		out.results = list
 		os.remove(WORK .. "/" .. b .. "_jobs.json")

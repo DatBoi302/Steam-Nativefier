@@ -4,7 +4,7 @@ import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, i
 import { pickFailed, pickSaveFile } from './backupFolder';
 import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
-import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadOptions, presetFromCfg, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
+import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { famName, valueName } from './stylizer';
 import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, type SavedItem } from './studioSaved';
@@ -18,7 +18,7 @@ import { NO_STEAM_PIC } from './tipText';
  */
 
 export type Mode = 'browse' | 'style';
-export type Tab = 'presets' | 'tune' | 'pieces';
+export type Tab = 'look' | 'tune' | 'pieces';
 export type SgdbOpen = { appid: number; real?: number; name: string; native: boolean; slot?: ArtSlot; mode?: Mode };
 
 export const RATIO: Record<ArtSlot, string> = { capsule: '2 / 3', wide: '460 / 215', hero: '1920 / 620', logo: '16 / 9', icon: '1 / 1' };
@@ -323,10 +323,11 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const [inst, setInst] = useState<InstallState>({ phase: 'idle' });
 	const [opts, setOpts] = useState<Opts | null>(null);
 	const [cfg, setCfg] = useState<Cfg | null>(null);
-	const [tab, setTab] = useState<Tab>('presets');
+	const [tab, setTab] = useState<Tab>('look');
 	const [preset, setPreset] = useState('Surprise me');
 	const [find, setFind] = useState('');
-	const [openAcc, setOpenAcc] = useState<string[]>(['Cover types', 'Wear']);
+	const [openAcc, setOpenAcc] = useState<string[]>(['Spine', 'Artwork']);
+	const ov = useRef<HTMLDivElement | null>(null); // the layer the fly-outs and popovers are drawn on (it fills the window)
 	const [view, setView] = useState<'look' | 'pic'>('look');
 	const [n, setN] = useState(12);
 	const [seed, setSeed] = useState(() => real || appid);
@@ -365,6 +366,44 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	}, []);
 	useEffect(() => void refreshStatus(), [refreshStatus]);
 	const installed = !!stylizer?.installed;
+
+	// the Wear / Busy / Style cards and the option previews (read once per session from the add-on's folder)
+	const [cards, setCards] = useState<Record<string, string>>({});
+	const [cardIdx, setCardIdx] = useState<CardIndex | null>(null);
+	useEffect(() => {
+		if (!installed) return undefined;
+		let dead = false;
+		void loadCardIndex().then((i) => !dead && setCardIdx(i));
+		void loadCards('look').then((u) => !dead && setCards({ ...u }));
+		return () => {
+			dead = true;
+		};
+	}, [installed]);
+	useEffect(() => {
+		if (!installed || tab !== 'tune') return undefined;
+		let dead = false;
+		void loadCards('options').then((u) => !dead && setCards({ ...u }));
+		return () => {
+			dead = true;
+		};
+	}, [installed, tab]);
+	// the game's own logo / hero / icon, shown on the Pieces tab (Steam's own pictures: nothing is downloaded to disk for this)
+	const [pieceArt, setPieceArt] = useState<{ logo?: string; hero?: string; icon?: string }>({});
+	useEffect(() => {
+		if (!installed || mode !== 'style' || !real) return undefined;
+		let dead = false;
+		void (async () => {
+			const slotOf = (x: string) => SLOTS.find((q) => q.slot === x)!;
+			const out: { logo?: string; hero?: string; icon?: string } = {};
+			out.logo = (await candidateUrls(slotOf('logo'), real).catch(() => [] as string[]))[0];
+			out.hero = (await candidateUrls(slotOf('hero'), real).catch(() => [] as string[]))[0];
+			out.icon = (await getIconUrls(real).catch(() => null))?.show ?? undefined;
+			if (!dead) setPieceArt(out);
+		})();
+		return () => {
+			dead = true;
+		};
+	}, [installed, mode, real]);
 
 	// the install worker: polled while it runs
 	const installing = inst.phase === 'download' || inst.phase === 'verify' || inst.phase === 'unpack' || inst.phase === 'install';
@@ -534,15 +573,39 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setPreset(name);
 		showToast(`Preset “${name}” loaded. Generate makes the covers.`);
 	};
+	/** Tune: every setting there (and the cover types) back to random. The Wear and Busy cards stay as they are. */
 	const allRandom = () => {
 		if (!opts || !cfg) return;
-		setCfg(cfgFromPreset(opts, {}, cfg));
+		const keep = lookOf(cfg);
+		const c = cfgFromPreset(opts, {}, cfg);
+		c.look = { ...keep, style: { g: 'all', f: null } };
+		setCfg(c);
 		setPreset('');
 	};
-	/** Clears every setting and makes a fresh set at once. */
+	const setLook = (patch: Partial<LookSel>) => setCfgSafe((c) => ({ ...c, look: { ...lookOf(c), ...patch } }));
+	/** A Style card: all styles, a group, or one family (it also sets the cover types Tune shows). */
+	const pickStyle = (g: string, f: string | null) => {
+		if (!opts) return;
+		const fams = g === 'all' ? [...opts.families] : f ? [f] : opts.groups.find((x) => x.id === g)?.families ?? [...opts.families];
+		setCfgSafe((c) => ({ ...c, fams, custom: false, look: { ...lookOf(c), style: { g, f } } }));
+	};
+	/** Cover types ticked by hand in Tune. */
+	const setFams = (fams: string[]) => {
+		if (!opts) return;
+		const all = fams.length >= opts.families.length;
+		setCfgSafe((c) => ({ ...c, fams, custom: !all, look: all ? { ...lookOf(c), style: { g: 'all', f: null } } : lookOf(c) }));
+	};
+	/** A random look (Wear, Busy and Style cards) and a fresh set of covers at once; what is steered in Tune stays. */
 	const surprise = () => {
 		if (!opts || !cfg) return;
-		const c = cfgFromPreset(opts, {}, cfg);
+		const pick = <T,>(a2: T[]): T => a2[Math.floor(Math.random() * a2.length)];
+		const wear = pick(opts.wearCards).id;
+		const busy = pick(opts.busyCards).id;
+		const g = pick(opts.groups);
+		const r = Math.random();
+		const style = r < 0.2 ? { g: 'all', f: null as string | null } : r < 0.5 ? { g: g.id, f: null as string | null } : { g: g.id, f: pick(g.families) as string | null };
+		const fams = style.g === 'all' ? [...opts.families] : style.f ? [style.f] : g.families;
+		const c: Cfg = { ...cfg, fams, custom: false, look: { wear, busy, style } };
 		const sd = seed + 7919;
 		setCfg(c);
 		setPreset('Surprise me');
@@ -563,8 +626,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	/** "More like this": pins the chosen cover's type and look, re-rolls the rest. */
 	const moreLikeThis = () => {
 		const st = selCover?.style;
-		if (!st || !cfg) return;
-		const c: Cfg = { ...cfg, fams: [st.family], pins: { ...cfg.pins, ...(st.spine_style ? { spine_style: st.spine_style } : {}), ...(st.logo_mode ? { logo_mode: st.logo_mode } : {}) } };
+		if (!st || !cfg || !opts) return;
+		const c: Cfg = { ...cfg, fams: [st.family], custom: false, look: { ...lookOf(cfg), style: styleOfFams(opts, [st.family]).style }, pins: { ...cfg.pins, ...(st.spine_style ? { spine_style: st.spine_style } : {}), ...(st.logo_mode ? { logo_mode: st.logo_mode } : {}) } };
 		const sd = seed + 12;
 		setCfg(c);
 		setPreset('');
@@ -669,7 +732,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (o.mode !== 'style') return undefined;
 		const look = getLook(appid);
 		if (look && opts) {
-			setCfg(look.cfg);
+			setCfg(normCfg(look.cfg, opts));
 			setSeed(look.seed);
 			setN(look.n >= 12 ? 12 : look.n);
 			setRestored(look);
@@ -823,6 +886,11 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setSavedOpen(false);
 	};
 
+	const look = cfg ? lookOf(cfg) : DEFAULT_LOOK;
+	/** What the engine says the selected (else any) cover really used: logo / hero / emblem. */
+	const usedInfo = selCover?.used ?? sess.recs.find((r) => r.used)?.used ?? null;
+	const myLogo = customArtUrl(art?.logo, stamp);
+
 	// the one in use right now
 	const oneSel = ms ? (picks.length === 1 ? picks[0] : null) : sel;
 	/** Two or more pictures selected: the left column shows their fan and stays put when the mouse passes over the others. */
@@ -849,6 +917,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		hasKey: !!getSgdbKey(),
 		// style
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
+		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};

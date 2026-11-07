@@ -177,13 +177,12 @@ export function WorkLayer() {
 	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
 	const total = k * s.n;
-	const eta = Math.round((total * 2.5) / sess.par());
 	const fit = byPic ? null : fitCovers(recs.length || total, box.w, box.h);
 	const ready = recs.filter((r) => r.state === 'ready').length;
 	const statusText = !s.installed
 		? ''
 		: s.dirty && !sess.busy
-			? 'Settings changed · press Generate'
+			? ''
 			: sess.busy
 				? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ` · about ${(2.5 / sess.par()).toFixed(1)} s each` : ''}`
 				: sess.problem
@@ -212,7 +211,6 @@ export function WorkLayer() {
 	}
 	const idle = s.installed && !recs.length && !sess.busy;
 	const noPic = s.installed && !s.poolIds.length;
-	const label = s.dirty || s.ran === null || s.stopped ? 'Generate' : 'Re-roll all';
 	return (
 		<>
 			<div className="gst-ohead">
@@ -236,29 +234,6 @@ export function WorkLayer() {
 				</div>
 			</div>
 			<div className="gst-otool">
-				<Btn variant="primary" className={`sm gst-gen ${s.dirty ? 'nudge' : ''} ${sess.busy ? 'busy' : ''}`} onClick={s.generate} disabled={!s.installed || noPic} title={`${k > 1 ? `${k} pictures × ${s.n} covers` : `${s.n} covers`} · about ${eta} s`}>
-					<span className="gst-btni">
-						<Ico n="refresh" />
-						{label}
-					</span>
-				</Btn>
-				{sess.busy && (
-					<Btn className="sm" onClick={s.stop} title="Stop after the current cover. Finished ones are kept">
-						<span className="gst-btni">
-							<Ico n="x" />
-							Stop
-						</span>
-					</Btn>
-				)}
-				<Btn className="sm" onClick={s.surprise} disabled={!s.installed || noPic} title="Reset every setting and make a new random set">
-					<span className="gst-btni">
-						<Ico n="dice" />
-						Surprise me
-					</span>
-				</Btn>
-				<span className="grp" style={{ marginLeft: 6 }}>
-					{k > 1 ? 'Covers per picture' : 'Covers'} <Seg<number> value={s.n} items={[6, 9, 12].map((v) => ({ v, label: String(v) }))} onChange={s.setN} />
-				</span>
 				<span style={{ flex: 1 }} />
 				<SavedToggle />
 				<Btn tone={s.cms ? 'accent' : undefined} className="sm" onClick={s.toggleCms} disabled={!s.installed}>
@@ -271,6 +246,9 @@ export function WorkLayer() {
 				<span className="grp" style={{ marginLeft: 8 }} title={k > 1 ? '' : 'Add more pictures to compare them'}>
 					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: k < 2 }]} onChange={s.setView} />
 				</span>
+			</div>
+			<div className={`gst-stalechip ${s.dirty && !sess.busy && !s.savedOpen ? 'on' : ''}`} aria-live="polite">
+				Settings changed. Generate to see them on the covers.
 			</div>
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />

@@ -81,9 +81,49 @@ export async function cleanDrafts(prefix = 'c_'): Promise<void> {
 
 // ---- what the add-on offers ---------------------------------------------------------------------------------------------------
 
-export type Ctl = { group: string; field: string; kind: 'bool' | 'choice' | 'multi' | 'range' | 'color' | 'count'; values: string[] | number[]; families: string[] | null; label: string };
+export type Requires = Record<string, Record<string, string[]>>;
+export type Ctl = {
+	group: string;
+	field: string;
+	kind: 'bool' | 'choice' | 'multi' | 'range' | 'color' | 'count';
+	values: string[] | number[];
+	families: string[] | null;
+	label: string;
+	/** The engine's own explanation (tooltip). */
+	hint: string;
+	/** Friendly value names from the engine (`value_labels`). */
+	valueLabels: Record<string, string>;
+	advanced: boolean;
+	/** `{ family: { field: [values] } }`: the control only does something while that other control has one of the values (2.0.3). */
+	requires: Requires | null;
+	needsAssets: string[];
+	valueNeeds: Record<string, string>;
+};
 export type Preset = { pool?: Record<string, any>; style?: 'auto' | Record<string, any> };
-export type Opts = { version: string; families: string[]; profiles: string[]; labels: string[]; metaFields: string[]; wearRange: [number, number]; controls: Ctl[]; presets: Record<string, Preset>; taglines: Record<string, string>; raw: Record<string, any> };
+export type WearCard = { id: string; label: string; desc: string };
+export type BusyCard = { id: string; label: string; desc: string; range?: [number, number]; labels_max?: number; extras_mult?: number };
+export type StyleGroup = { id: string; label: string; desc: string; families: string[] };
+export type Opts = {
+	version: string;
+	/** Older than the engine this window is built for (2.0.3): the cards and some controls are missing. */
+	outdated: boolean;
+	families: string[];
+	famLabels: Record<string, string>;
+	groups: StyleGroup[];
+	wearCards: WearCard[];
+	busyCards: BusyCard[];
+	profiles: string[];
+	labels: string[];
+	metaFields: string[];
+	wearRange: [number, number];
+	controls: Ctl[];
+	presets: Record<string, Preset>;
+	taglines: Record<string, string>;
+	raw: Record<string, any>;
+};
+
+const verNum = (v: string) => v.split('.').reduce((a, n) => a * 1000 + (Number(n) || 0), 0);
+export const MIN_ENGINE = '2.0.3';
 
 export function loadOptions(): Promise<Opts | null> {
 	optsCache ??= (async () => {
@@ -98,17 +138,41 @@ export function loadOptions(): Promise<Opts | null> {
 				.map((s) => {
 					let kind = s.kind as Ctl['kind'];
 					const values = list(s.values);
-					if (kind === 'range' && s.field !== 'wear') kind = 'count';
+					// a range is a slider (wear amount, busy-ness); the others (sticker count) are a short row of numbers
+					if (kind === 'range' && s.field !== 'wear' && s.field !== 'busy') kind = 'count';
 					const fam = typeof s.families === 'string' && s.families !== '*' ? s.families.split(/\s+/).filter(Boolean) : null;
-					return { group: String(s.group), field: String(s.field), kind, values: kind === 'count' ? Array.from({ length: Number(values[1]) - Number(values[0]) + 1 }, (_, i) => Number(values[0]) + i) : values, families: fam, label: String(s.label) };
+					return {
+						group: s.tier === 'advanced' ? 'Advanced' : String(s.group),
+						field: String(s.field),
+						kind,
+						values: kind === 'count' ? Array.from({ length: Number(values[1]) - Number(values[0]) + 1 }, (_, i) => Number(values[0]) + i) : values,
+						families: fam,
+						label: String(s.label),
+						hint: String(s.hint ?? ''),
+						valueLabels: s.value_labels && typeof s.value_labels === 'object' ? s.value_labels : {},
+						advanced: s.tier === 'advanced',
+						requires: s.requires && typeof s.requires === 'object' ? s.requires : null,
+						needsAssets: Array.isArray(s.needs_assets) ? s.needs_assets : [],
+						valueNeeds: s.value_needs && typeof s.value_needs === 'object' ? s.value_needs : {},
+					};
 				});
 			const metaField = schema.find((s) => s.field === 'meta_use');
 			const wear = schema.find((s) => s.field === 'wear')?.values ?? [0.3, 2.5];
 			const presets = { ...(r.presets ?? {}) };
 			delete (presets as any)._readme;
+			const pr = o.presets ?? {};
+			const famLabels: Record<string, string> = {};
+			for (const f of pr.families ?? []) famLabels[String(f.id)] = String(f.label);
+			const version = String(o.version ?? '');
+			const groups: StyleGroup[] = (pr.groups ?? []).map((g: any) => ({ id: String(g.id), label: String(g.label), desc: String(g.desc ?? ''), families: g.families ?? [] }));
 			return {
-				version: String(o.version ?? ''),
+				version,
+				outdated: verNum(version) < verNum(MIN_ENGINE) || !groups.length,
 				families: o.families ?? [],
+				famLabels,
+				groups,
+				wearCards: (pr.wear ?? []).map((w: any) => ({ id: String(w.id), label: String(w.label), desc: String(w.desc ?? '') })),
+				busyCards: (pr.busy ?? []).map((b: any) => ({ id: String(b.id), label: String(b.label), desc: String(b.desc ?? ''), range: b.range, labels_max: b.labels_max, extras_mult: b.extras_mult })),
 				profiles: o.profiles ?? [],
 				labels: o.labels ?? [],
 				metaFields: list(metaField?.values) as string[],
@@ -125,6 +189,53 @@ export function loadOptions(): Promise<Opts | null> {
 	})();
 	return optsCache;
 }
+
+// ---- the window's picture set (Wear / Busy / Style cards, option previews), read once from the add-on folder --------------------------
+
+export type CardIndex = { version: string; files: Record<string, string>; sets: Record<string, string[]>; optprev: Record<string, { family: string; note: string; values: string[] }>; perfam: Record<string, string[]> };
+let cardIndex: Promise<CardIndex | null> | null = null;
+const cardSets = new Map<string, Promise<Record<string, string>>>();
+const cardUrls: Record<string, string> = {};
+
+export const loadCardIndex = (): Promise<CardIndex | null> => {
+	cardIndex ??= (async () => {
+		try {
+			const r = await rpc<{ ok: boolean; index?: CardIndex }>(backend.vhs_cards('index'));
+			return r.ok && r.index ? r.index : null;
+		} catch {
+			return null;
+		}
+	})();
+	return cardIndex;
+};
+/**
+ * The pictures of a set ('look' = Wear / Busy / Style cards, 'options' = option previews) as object URLs, by card id (`wear/poor`, `fam/collector`,
+ * `opt/grade/film`). Asked for once per session: what crosses the plugin bridge stays in Steam memory, and each set is about 1 MB.
+ */
+export function loadCards(set: 'look' | 'options'): Promise<Record<string, string>> {
+	let p = cardSets.get(set);
+	if (!p) {
+		p = (async () => {
+			try {
+				const r = await rpc<{ ok: boolean; files?: Record<string, string> }>(backend.vhs_cards(set), 60_000);
+				for (const [k, b64] of Object.entries(r.ok ? r.files ?? {} : {})) {
+					const bin = atob(b64);
+					const bytes = new Uint8Array(bin.length);
+					for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+					cardUrls[k] = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+				}
+			} catch (e) {
+				console.warn('[GamePageEnhancer] could not read the card pictures: ' + String(e));
+			}
+			return cardUrls;
+		})();
+		cardSets.set(set, p);
+		// a failed read is tried again next time
+		void p.then((u) => Object.keys(u).length || cardSets.delete(set));
+	}
+	return p;
+}
+export const cardUrl = (key: string): string | null => cardUrls[key] ?? null;
 
 // ---- friendly names (a value without an entry here is shown Title-cased, so a new option still reads fine) ---------------------------
 
@@ -144,7 +255,7 @@ const VALUE_NAMES: Record<string, Record<string, string>> = {
 	art_source: { hero: 'Hero art', capsule: 'Capsule' },
 	ground: { cream: 'Cream', black: 'Black', charcoal: 'Charcoal', paper: 'Paper' },
 	stripes: { rainbow: 'Rainbow', muted: 'Muted', sunset: 'Sunset', cool: 'Cool' },
-	profile: { mint: 'Mint', rental: 'Rental', sunned: 'Sun-faded', basement: 'Basement' },
+	profile: { mint: 'Mint', rental: 'Rental', sunned: 'Sun-faded', basement: 'Basement', sealed: 'Sealed' },
 	labels: { rental: 'Rental', burst: '4-player burst', new: 'NEW', rating: 'Rating', emblem: 'Studio emblem', score: 'Score', tape: 'Tape' },
 };
 export const valueName = (field: string, v: unknown) => VALUE_NAMES[field]?.[String(v)] ?? cap(String(v).replace(/_/g, ' '));
@@ -154,7 +265,10 @@ export const ACCENTS = ['#e0a020', '#d8402c', '#2a9d8f', '#3a7bd5', '#b04ad0', '
 
 // ---- the look being made ------------------------------------------------------------------------------------------------------
 
-export type Pieces = { logo: 'Steam' | 'SteamGridDB' | 'My logo' | 'Typeset'; hero: 'Steam' | 'SteamGridDB' | 'Capsule'; icon: 'Steam' | 'SteamGridDB' | 'Monogram'; studio: 'My file' | 'Typeset' };
+export type Pieces = { logo: 'Steam' | 'SteamGridDB' | 'My logo' | 'Typeset'; hero: 'Capsule' | 'Steam' | 'SteamGridDB'; icon: 'Steam' | 'SteamGridDB' | 'Monogram'; studio: 'My file' | 'Typeset' };
+/** What the Look tab has chosen: the Wear card, the Busy card and the Style (a group, or one family of it). These make the soft `pool`; Tune pins win over them. */
+export type LookSel = { wear: string; busy: string; style: { g: string; f: string | null } };
+export const DEFAULT_LOOK: LookSel = { wear: 'all', busy: 'all', style: { g: 'all', f: null } };
 export type Cfg = {
 	fams: string[];
 	pins: Record<string, string | number | boolean>;
@@ -166,7 +280,14 @@ export type Cfg = {
 	pieces: Pieces;
 	title: string;
 	tagline: string;
+	/** Looks saved before the cards existed have none: `lookOf` gives the default. */
+	look?: LookSel;
+	/** The cover types were ticked by hand in Tune (not by a Style card). */
+	custom?: boolean;
+	/** The Quick look last chosen (only for the highlight). */
+	quick?: string;
 };
+export const lookOf = (c: Cfg): LookSel => c.look ?? DEFAULT_LOOK;
 
 export const defaultCfg = (o: Opts): Cfg => ({
 	fams: [...o.families],
@@ -179,47 +300,116 @@ export const defaultCfg = (o: Opts): Cfg => ({
 	pieces: { logo: 'Steam', hero: 'Capsule', icon: 'Steam', studio: 'My file' },
 	title: '',
 	tagline: '',
+	look: { ...DEFAULT_LOOK, style: { ...DEFAULT_LOOK.style } },
+	custom: false,
 });
+
+/** Tune's wear style / amount are set (they override the Wear card, see `poolAndStyle`). */
+export const wearTuned = (c: Cfg, o: Opts): boolean => c.profiles.length < o.profiles.length || c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1];
+/** Tune's busy-ness / sticker count are pinned (they overwrite the Busy card's keys). */
+export const busyTuned = (c: Cfg): boolean => c.pins.busy !== undefined || c.pins.labels_max !== undefined;
 
 export const steered = (c: Cfg, o: Opts): number =>
 	Object.keys(c.pins).length + (c.fams.length < o.families.length ? 1 : 0) + (c.profiles.length < o.profiles.length ? 1 : 0) + (c.labels.length < o.labels.length ? 1 : 0) + (c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1] ? 1 : 0);
+
+/** The Style card that matches a list of families: all of them, a whole group, one family, or none (a hand-picked set). */
+export function styleOfFams(o: Opts, fams: string[]): { style: LookSel['style']; custom: boolean } {
+	const set = new Set(fams);
+	if (set.size >= o.families.length) return { style: { g: 'all', f: null }, custom: false };
+	const g = o.groups.find((x) => x.families.length === set.size && x.families.every((f) => set.has(f)));
+	if (g) return { style: { g: g.id, f: null }, custom: false };
+	if (set.size === 1) {
+		const f = [...set][0];
+		const g1 = o.groups.find((x) => x.families.includes(f));
+		if (g1) return { style: { g: g1.id, f }, custom: false };
+	}
+	return { style: { g: 'all', f: null }, custom: true };
+}
 
 /** A built-in or saved preset (`pool` + `style`) applied to a fresh configuration. */
 export function cfgFromPreset(o: Opts, p: Preset, keep?: Cfg): Cfg {
 	const c = defaultCfg(o);
 	if (keep) Object.assign(c, { metaOn: keep.metaOn, meta: keep.meta, pieces: keep.pieces, title: keep.title, tagline: keep.tagline });
 	const pool = p.pool ?? {};
-	if (pool.families) c.fams = pool.families;
+	const look = c.look!;
+	if (pool.families) {
+		c.fams = pool.families;
+		const st = styleOfFams(o, c.fams);
+		look.style = st.style;
+		c.custom = st.custom;
+	}
+	if (typeof pool.band === 'string') look.wear = pool.band;
 	if (pool.profiles) c.profiles = pool.profiles;
 	if (pool.labels) c.labels = pool.labels;
 	if (pool.wear) c.wear = [pool.wear[0], pool.wear[1]];
 	if (pool.labels_max != null) c.pins.labels_max = pool.labels_max;
-	if (p.style && typeof p.style === 'object') for (const [k, v] of Object.entries(p.style)) c.pins[k] = v as any;
+	if (Array.isArray(pool.busy) && pool.busy.length === 2) {
+		const hit = o.busyCards.find((b) => b.range && Math.abs(b.range[0] - pool.busy[0]) < 0.001 && Math.abs(b.range[1] - pool.busy[1]) < 0.001);
+		if (hit) look.busy = hit.id;
+	} else if (typeof pool.busy === 'number') c.pins.busy = pool.busy;
+	if (p.style && typeof p.style === 'object')
+		for (const [k, v] of Object.entries(p.style)) {
+			if (k === 'family') continue; // a pinned family comes through `pool.families`
+			if (k === 'profile' && typeof v === 'string') c.profiles = [v];
+			else if (k === 'wear' && typeof v === 'number') c.wear = [v, v];
+			else c.pins[k] = v as any;
+		}
 	return c;
-}
-
-/** What a preset of your own keeps: only what differs from "everything random". */
-export function presetFromCfg(c: Cfg, o: Opts): Preset {
-	const pool: Record<string, any> = {};
-	if (c.fams.length < o.families.length) pool.families = c.fams;
-	if (c.profiles.length < o.profiles.length) pool.profiles = c.profiles;
-	if (c.labels.length < o.labels.length) pool.labels = c.labels;
-	if (c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1]) pool.wear = c.wear;
-	const style: Record<string, any> = {};
-	for (const [k, v] of Object.entries(c.pins)) {
-		if (k === 'labels_max') pool.labels_max = v;
-		else style[k] = v;
-	}
-	return { pool, style: Object.keys(style).length ? style : 'auto' };
 }
 
 const hexToRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
+/**
+ * The job's `pool` (soft steering) and `style` (hard pins) for a look. Rule (decided with the owner): the Look cards and Quick looks build the pool,
+ * anything Tune sets wins over them. So a Wear card sends `pool.band` ONLY while Tune's Wear style / amount are untouched (otherwise Tune's own
+ * `pool.profiles` / `pool.wear` stand alone and the card is shown as overridden), and a pinned Busy-ness / Sticker count overwrite the Busy card's keys.
+ */
+export function buildJob(c: Cfg, o: Opts, rgb: boolean): { pool: Record<string, any>; style: Record<string, any> } {
+	const pool: Record<string, any> = {};
+	const style: Record<string, any> = {};
+	const look = lookOf(c);
+	if (c.fams.length < o.families.length) pool.families = c.fams;
+	const tuned = wearTuned(c, o);
+	if (look.wear !== 'all' && !tuned) pool.band = look.wear;
+	if (c.profiles.length < o.profiles.length) pool.profiles = c.profiles;
+	if (c.wear[0] > o.wearRange[0] || c.wear[1] < o.wearRange[1]) pool.wear = c.wear;
+	const card = look.busy !== 'all' ? o.busyCards.find((b) => b.id === look.busy) : undefined;
+	if (card?.range) {
+		pool.busy = card.range;
+		if (card.labels_max != null) pool.labels_max = card.labels_max;
+		if (card.extras_mult != null) pool.extras_mult = card.extras_mult;
+	}
+	if (c.labels.length < o.labels.length) pool.labels = c.labels;
+	for (const [k, v] of Object.entries(c.pins)) {
+		if (k === 'labels_max') pool.labels_max = v;
+		else if (k === 'busy') {
+			style.busy = v;
+			pool.busy = v;
+		} else style[k] = k === 'accent' && rgb && typeof v === 'string' ? hexToRgb(v) : v;
+	}
+	return { pool, style };
+}
+
+/** What a preset of your own keeps: only what differs from "everything random". */
+export function presetFromCfg(c: Cfg, o: Opts): Preset {
+	const { pool, style } = buildJob(c, o, false);
+	return { pool, style: Object.keys(style).length ? style : 'auto' };
+}
+
 function poolAndStyle(c: Cfg, o: Opts): { pool: Record<string, any>; style: 'auto' | Record<string, any> } {
-	const p = presetFromCfg(c, o);
-	const style = p.style;
-	if (style && typeof style === 'object' && typeof style.accent === 'string') style.accent = hexToRgb(style.accent);
-	return { pool: p.pool ?? {}, style: style ?? 'auto' };
+	const { pool, style } = buildJob(c, o, true);
+	return { pool, style: Object.keys(style).length ? style : 'auto' };
+}
+
+/** A look saved by an older version (no Look selection): fills in what the cards need. */
+export function normCfg(c: Cfg, o: Opts): Cfg {
+	const out: Cfg = { ...defaultCfg(o), ...c, pins: { ...(c.pins ?? {}) } };
+	if (!c.look) {
+		const st = styleOfFams(o, out.fams);
+		out.look = { ...DEFAULT_LOOK, style: st.style };
+		out.custom = st.custom;
+	}
+	return out;
 }
 
 // ---- user presets and the looks of games ---------------------------------------------------------------------------------------
@@ -394,7 +584,7 @@ export function resolveAssets(g: GameCtx, pieces: Pieces, studioName: string): P
 
 // ---- making covers -------------------------------------------------------------------------------------------------------------
 
-export type CoverRec = { key: string; base: string; i: number; seed: number; state: 'wait' | 'render' | 'ready' | 'failed'; file?: string; url?: string; style?: any; error?: string; sig: string };
+export type CoverRec = { key: string; base: string; i: number; seed: number; state: 'wait' | 'render' | 'ready' | 'failed'; file?: string; url?: string; style?: any; used?: any; error?: string; sig: string };
 export type GenSpec = { game: GameCtx; bases: BaseRef[]; count: number; seed: number; cfg: Cfg; opts: Opts };
 
 const CHUNK = 3;
@@ -680,7 +870,7 @@ export class Session {
 			for (;;) {
 				await sleep(300);
 				if (my !== this.gen) return;
-				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
+				const p = await rpc<{ ok: boolean; done: number; finished: boolean; results?: Array<{ id: string; ok: boolean; style?: any; used?: any; error?: string }> }>(backend.vhs_render_poll(start.batch));
 				if (my !== this.gen) return;
 				for (let k = 0; k < Math.min(p.done ?? 0, part.length); k++) {
 					if (loaded.has(k)) continue;
@@ -704,7 +894,10 @@ export class Session {
 					for (const res of p.results ?? []) {
 						const r = part.find((x) => x.key === res.id);
 						if (!r) continue;
-						if (res.ok) r.style = res.style;
+						if (res.ok) {
+								r.style = res.style;
+								r.used = res.used;
+							}
 						else Object.assign(r, { state: 'failed', error: res.error ?? 'It could not be made.' });
 					}
 					this.emit();
@@ -806,4 +999,4 @@ export const isCapsuleOurs = (appid: number) => !!getLook(appid) || !!getApplied
 export { toWork as fetchToWork, hash as hashOf, blobUrl as workBlobUrl };
 
 // debugging aid (CDP): `__gpeStylizer.getStatus()`, `.loadOptions()` ...
-(globalThis as any).__gpeStylizer = { getStatus, loadOptions, installState, getLook, looksCount };
+(globalThis as any).__gpeStylizer = { getStatus, loadOptions, installState, getLook, looksCount, defaultCfg, buildJob, cfgFromPreset, styleOfFams };

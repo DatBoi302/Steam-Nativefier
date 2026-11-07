@@ -12,7 +12,7 @@ export const STUDIO_CSS = `
 .gpe-st .gst-layer { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; pointer-events: none; contain: layout paint; will-change: opacity; transition: opacity calc(170ms*var(--k)) ease-out, visibility calc(170ms*var(--k)) linear; }
 .gpe-st[data-mode="browse"] .gst-lb, .gpe-st[data-mode="style"] .gst-ls, .gpe-st[data-mode="style"] .gst-lo { opacity: 1; visibility: visible; pointer-events: auto; transition-duration: calc(520ms*var(--k)); transition-delay: calc(440ms*var(--k)); }
 .gpe-st .gst-lb { right: 0; width: var(--bw); }
-.gpe-st .gst-ls { right: 0; width: 354px; }
+.gpe-st .gst-ls { right: 0; width: var(--nw, 470px); }
 .gpe-st .gst-lo { left: var(--pw); width: var(--ow); }
 .gpe-st .gst-pcol { contain: layout paint; position: absolute; left: 0; top: 0; bottom: 0; width: var(--pw); display: flex; flex-direction: column; transition: width var(--morph) var(--st-morph); }
 .gpe-st.noanim .gst-pcol { transition: none; }
@@ -259,7 +259,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-pic.swap { animation: gst-swap calc(300ms*var(--k)) var(--st-ease); }
 @keyframes gst-swap { from { opacity: .55; transform: scale(.985); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes gst-nudge { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gpe-accent) 55%, transparent); } 55% { box-shadow: 0 0 0 7px transparent; } }
-.gpe-st .gst-ogrid.stale .gst-cv:not(.sel):not(.sk) { opacity: .66; }
+.gpe-st .gst-ogrid.stale .gst-cv:not(.sel):not(.sk) { opacity: .42; }
 .gpe-st .gst-ogrid.stale .gst-cv:not(.sel):hover { opacity: .95; }
 .gpe-st .gst-bt { position: absolute; right: 5px; top: 5px; width: 20px; height: 30px; border-radius: 3px; background-size: cover; background-position: center; border: 1.5px solid rgba(255,255,255,.9); box-shadow: 0 2px 8px rgba(0,0,0,.6); pointer-events: none; }
 .gpe-st .gst-nopool { position: absolute; left: 0; right: 0; top: 99px; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: var(--st-mut); font-size: 12px; pointer-events: none; }
@@ -437,4 +437,22 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gst-mag-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .gst-fly { position: fixed; z-index: 100000; object-fit: cover; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); pointer-events: none; transform-origin: 0 0; }
 @media (prefers-reduced-motion: reduce) { .gpe-st, .gpe-st * { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
+`;
+
+/** Hand-written additions to the generated mock-up stylesheet (studioV2Css.ts): the overlay layer, the widened right column, the stale-settings chip. */
+export const STUDIO_V2_EXTRA = `
+.gpe-st .gv2-col { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.gpe-st .gv2-ov { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.gpe-st .gv2-ov > * { pointer-events: auto; }
+.gpe-st .gv2 button { font-family: inherit; }
+.gpe-st .gv2 .btn.dis { opacity: .4; pointer-events: none; }
+.gpe-st .gv2 input::placeholder { color: var(--mut); opacity: 1; }
+.gpe-st .gv2 input { font-family: inherit; }
+.gpe-st .gv2 .btn.gen.dis { opacity: .45; }
+.gpe-st .gv2 .rtabs .x { border: 0; padding: 0; cursor: pointer; }
+.gpe-st .gv2 .rtabs span { white-space: nowrap; }
+.gpe-st .gv2 .panel { overflow-x: hidden; }
+.gpe-st .gst-stalechip { position: absolute; left: 50%; top: 112px; transform: translate(-50%, -14px); z-index: 5; background: #2a1608; border: 1px solid var(--gpe-accent); color: #f6c9a0; border-radius: 14px; padding: 5px 14px; font-size: 11.5px; opacity: 0; pointer-events: none; transition: opacity .3s, transform .4s cubic-bezier(.34,1.45,.64,1); white-space: nowrap; }
+.gpe-st .gst-stalechip.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .gpe-st .gv2 *, .gpe-st .gv2 *::before, .gpe-st .gv2 *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 `;

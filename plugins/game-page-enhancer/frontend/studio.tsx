@@ -4,6 +4,7 @@ import { PreviewCol } from './studioPreview';
 import { SettingsLayer } from './studioSettings';
 import { StudioContext, useStudioState, type SgdbOpen } from './studioState';
 import { WorkLayer } from './studioWork';
+import { closeFlyNow, flyActive } from './studioFly';
 import { closeMagnet, magnetOpen } from './studioMagnet';
 
 /**
@@ -14,7 +15,8 @@ import { closeMagnet, magnetOpen } from './studioMagnet';
 
 const GAP = 12;
 const STYLE_PW = 344; // the preview column while stylizing (capsule): wider than in the browser, so the fan and the lists have room
-const NARROW = 354;
+const NARROW = 470; // the settings column of Stylize (the mock-up's width); it gives way to the workspace in a narrow window
+const MIN_WORK = 520;
 
 export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void }) {
 	const api = useStudioState(open, onClose);
@@ -48,15 +50,21 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 	}, [root]);
 
 	// the magnetic card belongs to the window: it goes with it, and when the window changes pane
-	useEffect(() => () => closeMagnet(true), []);
-	useEffect(() => closeMagnet(true), [mode]);
+	useEffect(() => () => (closeMagnet(true), closeFlyNow()), []);
+	useEffect(() => (closeMagnet(true), closeFlyNow()), [mode]);
+	// the fly-outs are measured against the window: a resize ends them (the mock-up does the same)
+	useEffect(() => {
+		const on = () => closeFlyNow();
+		window.addEventListener('resize', on);
+		return () => window.removeEventListener('resize', on);
+	}, []);
 
 	// Esc: close a popover, else leave Stylize, else close
 	useEffect(() => {
 		const doc = root.current?.ownerDocument;
 		if (!doc) return undefined;
 		const on = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list') || magnetOpen()) return; // the card closes itself on Esc
+			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list') || magnetOpen() || flyActive()) return; // the card closes itself on Esc
 			e.stopPropagation();
 			if (api.savedOpen) api.setSavedOpen(false);
 			else if (api.filtersOpen || api.searchOpen) {
@@ -78,12 +86,14 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 	const style = mode === 'style';
 	const spw = slot === 'capsule' ? Math.max(pw, STYLE_PW) : pw;
 	const browseW = Math.max(300, w - GAP - pw);
-	const styleLeft = Math.max(spw + 300, w - GAP - NARROW);
+	const nw = Math.max(400, Math.min(NARROW, w - GAP - spw - MIN_WORK));
+	const styleLeft = Math.max(spw + 300, w - GAP - nw);
 	const vars = {
 		['--morph' as any]: quick ? 'calc(300ms * var(--k))' : 'calc(1000ms * var(--k))',
 		['--pw' as any]: `${style ? spw : pw}px`,
 		['--lw' as any]: `${style ? styleLeft : pw}px`,
-		['--rw' as any]: `${style ? NARROW : browseW}px`,
+		['--rw' as any]: `${style ? nw : browseW}px`,
+		['--nw' as any]: `${nw}px`,
 		['--bw' as any]: `${browseW}px`,
 		['--ow' as any]: `${Math.max(200, styleLeft - spw)}px`,
 	} as CSSProperties;
@@ -104,6 +114,7 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 						<SettingsLayer />
 					</div>
 				</div>
+				<div ref={api.ov} className="gv2 gv2-ov" />
 				<div className={`gst-toast ${api.toast ? 'on' : ''}`}>{api.toast}</div>
 			</div>
 		</StudioContext.Provider>

@@ -1,14 +1,21 @@
-import { useState, type ReactNode } from 'react';
-import { ACCENTS, famName, GROUP_ORDER, META_NAMES, steered, valueName, type Ctl } from './stylizer';
-import { PRESET_STACKS } from './presetArt';
-import { Btn, TextInput } from './ui';
-import { Chip, Ico } from './studioParts';
-import { useStudio } from './studioState';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { famName, steered, wearTuned, busyTuned } from './stylizer';
+import { openCar, openFly, type CarItem, type FlyItem } from './studioFly';
+import { PiecesPanel } from './studioPieces';
+import { useStudio, type Tab } from './studioState';
+import { TunePanel } from './studioTune';
+import { BUSY_TEXT, FanStack, flyParts, GROUP_SHORT, I, WEAR_TEXT } from './studioV2Parts';
 
-/** The narrow column of the studio in Stylize mode: presets, every setting the add-on offers, and where the pictures on the cover come from. */
+/**
+ * The right column of the studio in Stylize mode: Look (Wear / Busy / Style fan stacks that fly their cards into the workspace, Quick looks), Tune (every
+ * setting the engine offers) and Pieces (what may be printed), with the generation controls in the footer. The design is the approved mock-up
+ * (Docs/mockups/stylizer-v2-b2.html): markup, class names and timings follow it; the cards fly through `studioFly.ts`.
+ */
 
+const TABS: Tab[] = ['look', 'tune', 'pieces'];
+const TAB_NAME: Record<Tab, string> = { look: 'Look', tune: 'Tune', pieces: 'Pieces' };
 const PRESET_ORDER = ['Surprise me', "Collector's edition", 'Video-store rental', 'Mint on the shelf', 'Beat-up basement tape', '80s graphic', 'Minimal & moody', 'Color-match artwork'];
-const PRESET_DESC: Record<string, string> = {
+const QDESC: Record<string, string> = {
 	'Surprise me': 'Anything goes. The art director picks from your picture.',
 	"Collector's edition": 'Logo on the art, colour-matched spine, one sticker at most.',
 	'Video-store rental': 'Rental stickers, scuffs and shelf wear.',
@@ -18,410 +25,305 @@ const PRESET_DESC: Record<string, string> = {
 	'Minimal & moody': 'Quiet covers, no stickers.',
 	'Color-match artwork': 'Spine and accents pick up the artwork’s colours.',
 };
+const QDEFAULT = 'Pick a starting point, then fine-tune it in Tune.';
 
-function Acc({ name, right, open, children }: { name: string; right?: ReactNode; open?: boolean; children: ReactNode }) {
+/** The stack order of a Wear / Busy fan: the chosen card in front, the rest behind it, "All" at the very back. */
+function depthOrder<T extends { id: string }>(items: T[], sel: string): T[] {
+	const cur = items.find((o) => o.id === sel);
+	const rest = items.filter((o) => o.id !== sel && o.id !== 'all');
+	const all = items.find((o) => o.id === 'all');
+	return [cur, ...rest, ...(sel !== 'all' && all ? [all] : [])].filter((x): x is T => !!x);
+}
+
+function LookPanel() {
 	const s = useStudio();
-	const isOpen = open ?? s.openAcc.includes(name);
-	return (
-		<div className={`gst-acc ${isOpen ? 'open' : ''}`}>
-			<button type="button" className="ah" onClick={() => s.setOpenAcc(s.openAcc.includes(name) ? s.openAcc.filter((x) => x !== name) : [...s.openAcc, name])}>
-				<Ico n="chev" />
-				{name}
-				<span className="n">{right}</span>
-			</button>
-			<div className="gi">
-				<div>{children}</div>
+	const { opts, cfg, cards, look } = s;
+	const [pseg, setPseg] = useState<'q' | 'm'>('q');
+	const [hover, setHover] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
+	const [name, setName] = useState('');
+	if (!opts || !cfg) return null;
+	if (opts.outdated)
+		return (
+			<div className="banner">
+				<I n="info" />
+				<span>
+					This Stylizer ({opts.version || 'old'}) is older than the one this window is made for (2.0.3): the Wear, Busy and Style cards need the new one. Install the new package from the card in the middle.
+				</span>
+			</div>
+		);
+	const wearItems = [...opts.wearCards.filter((o) => o.id === 'all'), ...opts.wearCards.filter((o) => o.id !== 'all')];
+	const busyItems = [...opts.busyCards.filter((o) => o.id === 'all'), ...opts.busyCards.filter((o) => o.id !== 'all')];
+	const wOver = wearTuned(cfg, opts);
+	const bOver = busyTuned(cfg);
+	const famLabel = (f: string) => famName(f);
+	const grpLabel = (id: string) => GROUP_SHORT[id] ?? opts.groups.find((g) => g.id === id)?.label ?? id;
+	const styleLabel = cfg.custom ? `Custom (${cfg.fams.length} types)` : look.style.g === 'all' ? 'All styles' : look.style.f ? famLabel(look.style.f) : grpLabel(look.style.g);
+	const groupOf = (id: string) => opts.groups.find((g) => g.id === id)!;
+
+	const openCards = (kind: 'wear' | 'busy', stk: HTMLElement) => {
+		const fp = flyParts(s);
+		if (!fp || !s.styleReady) return;
+		const list = kind === 'wear' ? wearItems : busyItems;
+		const text = kind === 'wear' ? WEAR_TEXT : BUSY_TEXT;
+		const items: FlyItem[] = list.map((o) => ({ id: o.id, label: text[o.id]?.[0] ?? o.label, desc: text[o.id]?.[1] ?? '', img: cards[`${kind}/${o.id}`] }));
+		const rest = Array.from({ length: items.length - 1 }, (_, i) => i + 1);
+		openFly({
+			...fp,
+			stk,
+			title: kind === 'wear' ? 'Wear' : 'Busy',
+			sub: kind === 'wear' ? 'How beaten-up the cover looks. Same game, same seed: only the wear changes.' : 'How much print the cover carries. Same game, same seed: only the print changes.',
+			items,
+			cur: look[kind],
+			rows: [rest, [0]],
+			lab: 44,
+			stackOrder: depthOrder(list, look[kind]).map((o) => o.id),
+			onPick: (id) => s.setLook({ [kind]: id }),
+		});
+	};
+	const openGroup = (gid: string, stk: HTMLElement) => {
+		const fp = flyParts(s);
+		if (!fp || !s.styleReady) return;
+		const g = groupOf(gid);
+		const n = g.families.length;
+		const cols = n <= 4 ? n : Math.ceil(n / 2);
+		const items: FlyItem[] = [{ id: '*', label: 'Any of these', desc: `Any of the ${n} families`, any: g.families.slice(0, 3).map((f) => cards['fam/' + f]).filter(Boolean) }, ...g.families.map((f) => ({ id: f, label: famLabel(f), img: cards['fam/' + f] }))];
+		const rows: number[][] = [];
+		for (let i = 0; i < n; i += cols) rows.push(Array.from({ length: Math.min(cols, n - i) }, (_, j) => 1 + i + j));
+		rows.push([0]);
+		openFly({ ...fp, stk, title: grpLabel(gid), sub: `${n} families. Same game, same seed: only the style changes.`, items, cur: look.style.g === gid && !cfg.custom ? look.style.f || '*' : null, rows, lab: 38, onPick: (id) => s.pickStyle(gid, id === '*' ? null : id) });
+	};
+	const openAll = (stk: HTMLElement) => {
+		const fp = flyParts(s);
+		if (!fp || !s.styleReady) return;
+		const flat = opts.groups.flatMap((g) => g.families.map((f) => ({ f, g: g.id })));
+		const items: CarItem[] = [
+			{ id: '*', label: 'Any style', sub: `The art director picks from all ${opts.families.length} families`, g: null, any: ['collector', 'sunset', 'noir'].map((f) => cards['fam/' + f]).filter(Boolean) },
+			...flat.map((x) => ({ id: x.f, label: famLabel(x.f), g: x.g, img: cards['fam/' + x.f], sub: `${groupOf(x.g).label} · ${groupOf(x.g).families.indexOf(x.f) + 1} of ${groupOf(x.g).families.length}` })),
+		];
+		const cur = look.style.g === 'all' || cfg.custom ? 0 : Math.max(0, items.findIndex((x) => x.id === (look.style.f || groupOf(look.style.g).families[0])));
+		openCar({ ...fp, stk, items, groups: opts.groups.map((g) => ({ id: g.id, label: grpLabel(g.id) })), cur, title: 'All styles', sub: `${opts.families.length} families in ${opts.groups.length} groups. Scroll, drag or use the arrows, click the card in front to pick it.`, onPick: (id, g) => (id === '*' ? s.pickStyle('all', null) : s.pickStyle(g!, id)) });
+	};
+
+	const stack = (kind: 'wear' | 'busy') => {
+		const list = kind === 'wear' ? wearItems : busyItems;
+		const sel = look[kind];
+		const cur = list.find((o) => o.id === sel) ?? list[0];
+		const text = kind === 'wear' ? WEAR_TEXT : BUSY_TEXT;
+		const over = kind === 'wear' ? wOver : bOver;
+		return (
+			<div>
+				<h5 className="sh">{kind === 'wear' ? 'Wear' : 'Busy'}</h5>
+				<FanStack imgs={depthOrder(list, sel).map((o) => cards[`${kind}/${o.id}`])} cw={80} sw={190} sh={124} sel={sel !== 'all'} sp={1.5} kind={kind} label={`${kind}: ${cur.label}. Choose.`} onOpen={(el) => openCards(kind, el)} />
+				<div className={`slab ${sel !== 'all' ? 'on' : ''}`}>
+					<b>{text[cur.id]?.[0] ?? cur.label}</b>
+					<span className={over ? 'ov' : ''}>{over ? (kind === 'wear' ? 'overridden by Tune' : 'pinned in Tune') : 'click to choose'}</span>
+				</div>
+			</div>
+		);
+	};
+	const styleStack = (id: string, label: string, sub: string, imgs: Array<string | null | undefined>, count: number, sel: boolean) => (
+		<div key={id}>
+			<FanStack imgs={imgs} cw={46} sw={104} sh={74} sel={sel} count={count} sp={1.5} kind="style" gid={id} label={`${label}. Choose.`} onOpen={(el) => (id === 'all' ? openAll(el) : openGroup(id, el))} />
+			<div className={`slab ${sel ? 'on' : ''}`}>
+				<b style={{ fontSize: 11 }}>{label}</b>
+				<span>{sub}</span>
 			</div>
 		</div>
 	);
-}
-
-function Control({ c }: { c: Ctl }) {
-	const s = useStudio();
-	const { cfg, opts } = s;
-	if (!cfg || !opts) return null;
-	const pinned = c.field in cfg.pins;
-	const applicable = !c.families || c.families.some((f) => cfg.fams.includes(f));
-	const pin = (v: string | number | boolean) => s.setCfgSafe((x) => ({ ...x, pins: { ...x.pins, [c.field]: v } }));
-	const unpin = () =>
-		s.setCfgSafe((x) => {
-			const p = { ...x.pins };
-			delete p[c.field];
-			return { ...x, pins: p };
-		});
-	const random = (
-		<Chip rnd on={!pinned} onClick={unpin}>
-			<Ico n="dice" />
-			Random
-		</Chip>
-	);
-	let body: ReactNode = null;
-	let steeredHere = pinned;
-	if (c.kind === 'choice')
-		body = (
-			<div className="gst-opts">
-				{random}
-				{(c.values as string[]).map((v) => (
-					<Chip key={v} on={cfg.pins[c.field] === v} onClick={() => pin(v)}>
-						{valueName(c.field, v)}
-					</Chip>
-				))}
-			</div>
-		);
-	else if (c.kind === 'bool')
-		body = (
-			<div className="gst-opts">
-				{random}
-				<Chip on={cfg.pins[c.field] === true} onClick={() => pin(true)}>
-					On
-				</Chip>
-				<Chip on={cfg.pins[c.field] === false} onClick={() => pin(false)}>
-					Off
-				</Chip>
-			</div>
-		);
-	else if (c.kind === 'count')
-		body = (
-			<div className="gst-opts">
-				{random}
-				{(c.values as number[]).map((v) => (
-					<Chip key={v} on={cfg.pins[c.field] === v} onClick={() => pin(v)}>
-						{v}
-					</Chip>
-				))}
-			</div>
-		);
-	else if (c.kind === 'color')
-		body = (
-			<div className="gst-opts">
-				{random}
-				{ACCENTS.map((v) => (
-					<button key={v} type="button" className={`gst-swatch ${cfg.pins[c.field] === v ? 'on' : ''}`} style={{ background: v }} title={v} onClick={() => pin(v)} />
-				))}
-			</div>
-		);
-	else if (c.kind === 'multi') {
-		const key = c.field === 'profile' ? 'profiles' : c.field === 'labels' ? 'labels' : null;
-		if (!key) return null;
-		const list = cfg[key] as string[];
-		const all = (c.values as string[]) ?? [];
-		steeredHere = list.length < all.length;
-		body = (
-			<>
-				<div className="gst-opts">
-					{all.map((v) => (
-						<Chip key={v} on={list.includes(v)} onClick={() => s.setCfgSafe((x) => ({ ...x, [key]: list.includes(v) ? (list.length > 1 ? list.filter((q) => q !== v) : list) : [...list, v] }))}>
-							{valueName(c.field, v)}
-						</Chip>
-					))}
-				</div>
-				<div className="gst-hint">Random among the ticked ones.</div>
-			</>
-		);
-	} else if (c.kind === 'range') {
-		const [lo, hi] = opts.wearRange;
-		const [x, y] = cfg.wear;
-		const pc = (v: number) => ((v - lo) / (hi - lo)) * 100;
-		steeredHere = x > lo || y < hi;
-		const set = (k: 0 | 1, v: number) =>
-			s.setCfgSafe((q) => {
-				const w: [number, number] = [...q.wear];
-				w[k] = v;
-				return { ...q, wear: w[0] > w[1] ? [w[1], w[0]] : w };
-			});
-		body = (
-			<>
-				<div className="gst-rng">
-					<div className="tr" />
-					<div className="fl" style={{ left: pc(x) + '%', width: pc(y) - pc(x) + '%' }} />
-					<input type="range" min={lo} max={hi} step={0.1} value={x} onChange={(e) => set(0, Number(e.target.value))} />
-					<input type="range" min={lo} max={hi} step={0.1} value={y} onChange={(e) => set(1, Number(e.target.value))} />
-				</div>
-				<div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, fontSize: 11 }} className="gst-mut">
-					<span>barely touched</span>
-					<b style={{ color: 'inherit', fontVariantNumeric: 'tabular-nums' }}>
-						{x.toFixed(1)} – {y.toFixed(1)}
-						{steeredHere ? '' : ' (any)'}
-					</b>
-					<span>wrecked</span>
-				</div>
-			</>
-		);
-	}
-	const tip = c.families ? `Used by ${c.families.map(famName).join(', ')} covers` : 'Used by all cover types';
-	const showLock = steeredHere && (c.kind === 'choice' || c.kind === 'bool' || c.kind === 'count' || c.kind === 'color') && pinned;
+	const quick = Object.keys(opts.presets).sort((a, b) => (PRESET_ORDER.indexOf(a) + 1 || 99) - (PRESET_ORDER.indexOf(b) + 1 || 99));
+	const sv = (n: string) => {
+		s.savePreset(n);
+		setSaving(false);
+		setName('');
+	};
 	return (
-		<div className={`gst-ctl ${showLock ? 'pinned' : ''} ${applicable ? '' : 'na'}`}>
-			<div className="lab" title={tip}>
-				{c.label}
-				{showLock && (
-					<button type="button" className="lk" title="Back to random" onClick={unpin}>
-						<Ico n="lock" />
-						steered
-					</button>
+		<>
+			<div className="two">
+				{stack('wear')}
+				{stack('busy')}
+			</div>
+			<div className="sect">
+				<h5 className="sh">
+					Style <em>{look.style.g === 'all' && !cfg.custom ? '' : styleLabel}</em>
+				</h5>
+				<div className="stkgrid">
+					{styleStack('all', 'All styles', `${opts.families.length} families`, ['collector', 'sunset', 'noir', 'paperback'].map((f) => cards['fam/' + f]), opts.families.length, look.style.g === 'all' && !cfg.custom)}
+					{opts.groups.map((g) => {
+						const on = look.style.g === g.id && !cfg.custom;
+						const fams = g.families.slice(0, 4);
+						const list = on && look.style.f ? [look.style.f, ...fams.filter((f) => f !== look.style.f)].slice(0, 4) : fams;
+						return styleStack(g.id, grpLabel(g.id), on && look.style.f ? famLabel(look.style.f) : `${g.families.length} families`, list.map((f) => cards['fam/' + f]), g.families.length, on);
+					})}
+				</div>
+			</div>
+			<div className="sect" style={{ marginBottom: 0 }}>
+				<h5 className="sh">
+					Presets{' '}
+					<span className="seg">
+						<span className={pseg === 'q' ? 'on' : ''} onClick={() => setPseg('q')}>
+							Quick looks
+						</span>
+						<span className={pseg === 'm' ? 'on' : ''} onClick={() => setPseg('m')}>
+							Mine
+						</span>
+					</span>
+				</h5>
+				{pseg === 'q' ? (
+					<div>
+						<div className="chips" id="quick" style={{ gap: 5 }}>
+							{quick.map((q) => (
+								<button key={q} type="button" className={`ch ${s.preset === q ? 'on' : ''}`} onClick={() => s.pickPreset(q, opts.presets[q])} onMouseEnter={() => setHover(q)} onMouseLeave={() => setHover(null)}>
+									{q}
+								</button>
+							))}
+						</div>
+						<div className="hint" style={{ minHeight: 14, marginTop: 5 }}>
+							{QDESC[hover ?? s.preset] ?? QDEFAULT}
+						</div>
+					</div>
+				) : (
+					<div>
+						{s.userPresets.length === 0 && <div className="mut tiny">None yet. Set things up, then save them here.</div>}
+						<div className="chips" style={{ gap: 5 }}>
+							{s.userPresets.map((p) => (
+								<span key={p.name} style={{ display: 'inline-flex', gap: 2 }}>
+									<button type="button" className={`ch ${s.preset === p.name ? 'on' : ''}`} onClick={() => s.pickPreset(p.name, p)}>
+										{p.name}
+									</button>
+									<button type="button" className="ch num" title="Delete this preset" aria-label={`Delete ${p.name}`} onClick={() => s.removePreset(p.name)}>
+										<I n="x" />
+									</button>
+								</span>
+							))}
+						</div>
+						{saving ? (
+							<div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+								<input className="txt2" style={{ flex: 1 }} value={name} placeholder="Name of the preset" autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sv(name)} />
+								<button type="button" className="btn pri sm" onClick={() => sv(name)}>
+									Save
+								</button>
+							</div>
+						) : (
+							<button type="button" className="btn sm acc" style={{ marginTop: 7 }} onClick={() => setSaving(true)}>
+								<I n="check" /> Save current settings as a preset…
+							</button>
+						)}
+					</div>
 				)}
 			</div>
-			{body}
-		</div>
+		</>
 	);
 }
 
-function Presets() {
+function Footer() {
 	const s = useStudio();
-	const { opts } = s;
-	const [name, setName] = useState('');
-	const [saving, setSaving] = useState(false);
-	if (!opts) return null;
+	const { opts, cfg, look, sess } = s;
+	const [spun, setSpun] = useState(false);
+	const ready = !!s.selCover && s.selCover.state === 'ready';
+	const multi = s.cms && s.csel.length >= 2;
+	const nSave = s.cms && s.csel.length ? s.csel.length : 1;
+	const noPic = s.installed && !s.poolIds.length;
+	const nudge = s.dirty && !sess.busy;
+	const wearLabel = !opts || !cfg ? '' : wearTuned(cfg, opts) ? 'set in Tune' : WEAR_TEXT[look.wear]?.[0] ?? look.wear;
+	const busyLabel = !opts || !cfg ? '' : busyTuned(cfg) ? 'set in Tune' : BUSY_TEXT[look.busy]?.[0] ?? look.busy;
+	const styleLabel = !cfg || !opts ? '' : cfg.custom ? `Custom (${cfg.fams.length})` : look.style.g === 'all' ? 'All styles' : look.style.f ? famName(look.style.f) : GROUP_SHORT[look.style.g] ?? look.style.g;
+	const gen = () => {
+		setSpun(true);
+		setTimeout(() => setSpun(false), 700);
+		s.generate();
+	};
+	const off = !s.installed || noPic || !opts || !cfg;
 	return (
-		<>
-			<div className="gst-top">
-				<span className="gst-pin">
-					Pick a starting point, then fine-tune it in <b>Tune</b>.
-				</span>
+		<div className="rfoot">
+			<div className="lookline">
+				<span>Look</span>
+				<b>{wearLabel}</b>·<b>{styleLabel}</b>·<b>{busyLabel}</b>
 			</div>
-			{Object.entries(opts.presets)
-				.sort((a, b) => (PRESET_ORDER.indexOf(a[0]) + 1 || 99) - (PRESET_ORDER.indexOf(b[0]) + 1 || 99))
-				.map(([k, p]) => (
-				<button key={k} type="button" className={`gst-pcard ${s.preset === k ? 'on' : ''}`} onClick={() => s.pickPreset(k, p)}>
-					<div className="fn">{(PRESET_STACKS[k] ?? []).map((src, i) => <img key={i} src={src} alt="" />)}</div>
-					<div>
-						<b>{k}</b>
-						<span className="d">{PRESET_DESC[k] ?? ''}</span>
-					</div>
+			<div className="gengrp">
+				<button type="button" className={`btn gen ${nudge ? 'nudge' : ''} ${spun ? 'spun' : ''} ${off ? 'dis' : ''}`} onClick={gen} title="New covers with these settings">
+					<I n="refresh" className="spin" />
+					{sess.busy ? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}…` : 'Generate'}
 				</button>
-			))}
-			<div className="gst-pin" style={{ margin: '14px 0 7px', letterSpacing: 1 }}>
-				MY PRESETS
-			</div>
-			{s.userPresets.length === 0 && <div className="gst-mut gst-tiny" style={{ marginBottom: 8 }}>None yet. Set things up, then save them here.</div>}
-			{s.userPresets.map((p) => (
-				<div key={p.name} style={{ display: 'flex', gap: 6, alignItems: 'stretch', marginBottom: 7 }}>
-					<button type="button" className={`gst-pcard ${s.preset === p.name ? 'on' : ''}`} style={{ marginBottom: 0 }} onClick={() => s.pickPreset(p.name, p)}>
-						<div>
-							<b>{p.name}</b>
-							<span className="d">Your own</span>
-						</div>
+				{sess.busy ? (
+					<button type="button" className="btn" onClick={s.stop} title="Stop after the current cover. Finished ones are kept">
+						<I n="x" />
+						Stop
 					</button>
-					<Btn className="ico" onClick={() => s.removePreset(p.name)} title="Delete this preset">
-						<Ico n="x" />
-					</Btn>
-				</div>
-			))}
-			{saving ? (
-				<div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-					<div style={{ flex: 1 }}>
-						<TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Name of the preset" onKeyDown={(e) => e.key === 'Enter' && (s.savePreset(name), setSaving(false), setName(''))} autoFocus />
-					</div>
-					<Btn variant="primary" onClick={() => (s.savePreset(name), setSaving(false), setName(''))}>
-						Save
-					</Btn>
-				</div>
-			) : (
-				<div className="gst-top" style={{ marginTop: 8 }}>
-					<Btn tone="accent" className="sm" onClick={() => setSaving(true)}>
-						<span className="gst-btni">
-							<Ico n="check" />
-							Save current settings as a preset…
-						</span>
-					</Btn>
-				</div>
-			)}
-		</>
-	);
-}
-
-function Tune() {
-	const s = useStudio();
-	const { opts, cfg } = s;
-	if (!opts || !cfg) return null;
-	const q = s.find.trim().toLowerCase();
-	const n = steered(cfg, opts);
-	const fams = (
-		<>
-			<div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
-				<Btn className="sm" onClick={() => s.setCfgSafe((x) => ({ ...x, fams: [...opts.families] }))}>
-					All
-				</Btn>
-				<Btn className="sm" onClick={() => s.setCfgSafe((x) => ({ ...x, fams: [x.fams[0]] }))}>
-					None
-				</Btn>
-				<span className="gst-hint" style={{ margin: 0 }}>
-					Only checked types are drawn.
-				</span>
-			</div>
-			<div className="gst-opts">
-				{opts.families.map((f) => (
-					<Chip key={f} on={cfg.fams.includes(f)} onClick={() => s.setCfgSafe((x) => ({ ...x, fams: x.fams.includes(f) ? (x.fams.length > 1 ? x.fams.filter((q2) => q2 !== f) : x.fams) : [...x.fams, f] }))}>
-						{famName(f)}
-					</Chip>
-				))}
-			</div>
-		</>
-	);
-	return (
-		<>
-			<div className="gst-top">
-				<span className="gst-pin">
-					<b>{n}</b> setting{n === 1 ? '' : 's'} steered · the rest is random
-				</span>
-				<span style={{ flex: 1 }} />
-				<Btn className={`sm ${n ? '' : 'dis'}`} onClick={s.allRandom}>
-					<span className="gst-btni">
-						<Ico n="dice" />
-						All random
-					</span>
-				</Btn>
-			</div>
-			<div style={{ marginBottom: 10 }}>
-				<TextInput value={s.find} onChange={(e) => s.setFind(e.target.value)} onClear={() => s.setFind('')} placeholder="Find a setting…  (spine, wear, logo…)" />
-			</div>
-			{(!q || 'cover types families'.includes(q)) && (
-				<Acc name="Cover types" right={<><b>{cfg.fams.length}</b> of {opts.families.length}</>}>
-					{fams}
-				</Acc>
-			)}
-			{GROUP_ORDER.map((g) => {
-				const cs = opts.controls.filter((c) => c.group === g && (!q || c.label.toLowerCase().includes(q) || g.toLowerCase().includes(q)));
-				if (!cs.length) return null;
-				const steeredN = cs.filter((c) => (c.kind === 'range' ? cfg.wear[0] > opts.wearRange[0] || cfg.wear[1] < opts.wearRange[1] : c.kind === 'multi' ? (c.field === 'profile' ? cfg.profiles.length < opts.profiles.length : cfg.labels.length < opts.labels.length) : c.field in cfg.pins)).length;
-				return (
-					<Acc key={g} name={g} open={q ? true : undefined} right={steeredN ? <><b>{steeredN}</b> steered</> : 'random'}>
-						{cs.map((c) => (
-							<Control key={c.field} c={c} />
+				) : (
+					<button type="button" className={`btn dice ${off ? 'dis' : ''}`} onClick={s.surprise} title="A random look (Wear, Busy and Style), new covers">
+						<I n="dice" />
+						Surprise me
+					</button>
+				)}
+				<span className="vsep" />
+				<span className="cnt">
+					<span className="mut tiny">{s.pool.length > 1 ? 'Per picture' : 'Covers'}</span>
+					<span className="seg">
+						{[6, 9, 12].map((v) => (
+							<span key={v} className={s.n === v ? 'on' : ''} onClick={() => s.setN(v)}>
+								{v}
+							</span>
 						))}
-					</Acc>
-				);
-			})}
-			{opts.controls.filter((c) => !GROUP_ORDER.includes(c.group)).length > 0 && (
-				<Acc name="More" open>
-					{opts.controls.filter((c) => !GROUP_ORDER.includes(c.group)).map((c) => (
-						<Control key={c.field} c={c} />
-					))}
-				</Acc>
-			)}
-		</>
-	);
-}
-
-function Pieces() {
-	const s = useStudio();
-	const { cfg, opts } = s;
-	if (!cfg || !opts) return null;
-	const sel = (key: 'logo' | 'hero' | 'icon' | 'studio', list: string[]) => (
-		<div className="gst-opts">
-			{list.map((v) => (
-				<Chip key={v} on={(cfg.pieces as any)[key] === v} onClick={() => s.setCfgSafe((x) => ({ ...x, pieces: { ...x.pieces, [key]: v } as any }))}>
-					{v}
-				</Chip>
-			))}
-		</div>
-	);
-	return (
-		<>
-			<div className="gst-top">
-				<span className="gst-pin">What may be printed on the cover. Missing pieces are fine: it falls back to a typeset title, the capsule art or a monogram.</span>
+					</span>
+				</span>
 			</div>
-			<Acc name="Pictures" open>
-				<div className="gst-ctl">
-					<div className="lab">Logo</div>
-					{sel('logo', ['Steam', 'SteamGridDB', 'My logo', 'Typeset'])}
-					<div className="gst-hint">“My logo” is the logo you set on the game page.</div>
-				</div>
-				<div className="gst-ctl">
-					<div className="lab">Key art</div>
-					{sel('hero', ['Capsule', 'Steam', 'SteamGridDB'])}
-						<div className="gst-hint">“Capsule” reuses your picture. Steam and SteamGridDB use the game’s own hero picture instead.</div>
-				</div>
-				<div className="gst-ctl">
-					<div className="lab">Icon</div>
-					{sel('icon', ['Steam', 'SteamGridDB', 'Monogram'])}
-				</div>
-				<div className="gst-ctl">
-					<div className="lab">Studio mark</div>
-					{sel('studio', ['My file', 'Typeset'])}
-					<div className="gst-hint">Add your own PNGs, named after the studio, to the Stylizer’s studios folder.</div>
-				</div>
-			</Acc>
-			<Acc name="Store data" open right={`${cfg.metaOn ? cfg.meta.length : 0} of ${opts.metaFields.length}`}>
-				<div className="gst-field">
-					<span style={{ flex: 1, fontSize: 12 }}>Use store data</span>
-					<button type="button" role="switch" aria-checked={cfg.metaOn} className={`gst-sw ${cfg.metaOn ? 'on' : ''}`} onClick={() => s.setCfgSafe((x) => ({ ...x, metaOn: !x.metaOn }))} />
-				</div>
-				<div className="gst-opts" style={cfg.metaOn ? undefined : { opacity: 0.4, pointerEvents: 'none' }}>
-					{opts.metaFields.map((m) => (
-						<Chip key={m} on={cfg.meta.includes(m)} onClick={() => s.setCfgSafe((x) => ({ ...x, meta: x.meta.includes(m) ? x.meta.filter((q) => q !== m) : [...x.meta, m] }))}>
-							{META_NAMES[m] ?? m}
-						</Chip>
-					))}
-				</div>
-				<div className="gst-hint">Taglines come from the game or are left out.</div>
-			</Acc>
-			<Acc name="Text on the cover" open>
-				<div className="gst-ctl">
-					<div className="lab">Title text</div>
-					<TextInput value={cfg.title} onChange={(e) => s.setCfgSafe((x) => ({ ...x, title: e.target.value }))} placeholder={`${s.name} (from the game's name)`} />
-				</div>
-				<div className="gst-ctl">
-					<div className="lab">Tagline</div>
-					<TextInput value={cfg.tagline} onChange={(e) => s.setCfgSafe((x) => ({ ...x, tagline: e.target.value }))} placeholder="Auto" />
-				</div>
-			</Acc>
-		</>
+			<div className="row acts">
+				<button type="button" className={`btn pri ctr ${multi || !ready || s.applying ? 'dis' : ''}`} style={{ flex: 2 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : `Apply the selected cover to ${s.name}`}>
+					{s.applying ? 'Applying…' : s.applied ? '✓ Applied' : 'Apply'}
+				</button>
+				<button type="button" className="btn ctr" style={{ flex: 1 }} onClick={() => void s.resetStyle()} title="Put the previous picture back">
+					Reset
+				</button>
+				<button type="button" className={`btn ctr ${ready ? '' : 'dis'}`} style={{ flex: 1 }} onClick={() => void s.saveCovers()} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>
+					{nSave > 1 ? `Save ${nSave} PNGs…` : 'Save PNG…'}
+				</button>
+			</div>
+		</div>
 	);
 }
 
 export function SettingsLayer() {
 	const s = useStudio();
-	const multi = s.cms && s.csel.length >= 2;
-	const ready = !!s.selCover && s.selCover.state === 'ready';
-	const nSave = s.cms && s.csel.length ? s.csel.length : 1;
+	const tabs = useRef<HTMLDivElement>(null);
+	const [ind, setInd] = useState({ left: 0, width: 0 });
+	const n = s.cfg && s.opts ? steered(s.cfg, s.opts) : 0;
+	useLayoutEffect(() => {
+		const a = tabs.current?.querySelector<HTMLElement>('[data-t].on');
+		if (a) setInd({ left: a.offsetLeft, width: a.offsetWidth });
+	}, [s.tab, n > 0]);
+	const at = TABS.indexOf(s.tab);
+	const cls = (t: Tab) => (t === s.tab ? 'on' : TABS.indexOf(t) < at ? 'before' : '');
 	return (
-		<>
-			<div className="gst-rhead">
-				<div className="gst-tabs">
-					{(['presets', 'tune', 'pieces'] as const).map((t) => (
-						<button key={t} type="button" className={`gst-tab ${s.tab === t ? 'on' : ''}`} onClick={() => s.setTab(t)}>
-							{t === 'presets' ? 'Presets' : t === 'tune' ? 'Tune' : 'Pieces'}
-						</button>
-					))}
-				</div>
-				<button type="button" className="gst-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
-					<Ico n="x" />
+		<div className="gv2 gv2-col">
+			<div className="rtabs" ref={tabs} role="tablist">
+				{TABS.map((t) => (
+					<span key={t} data-t={t} role="tab" aria-selected={t === s.tab} className={t === s.tab ? 'on' : ''} onClick={() => s.setTab(t)}>
+						{TAB_NAME[t]}
+						{t === 'tune' && n > 0 && (
+							<em key={n} className="bdg on">
+								{n}
+							</em>
+						)}
+					</span>
+				))}
+				<i className="ind" style={{ left: ind.left, width: ind.width }} />
+				<button type="button" className="x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
+					<I n="x" />
 				</button>
 			</div>
-			<div className={`gst-dirty ${s.dirty ? 'on' : ''}`} aria-live="polite">
-				<div>
-					<div className="in">
-						<span>Settings changed</span>
-						<Btn variant="primary" className="sm" onClick={s.generate} tabIndex={s.dirty ? 0 : -1}>
-							<span className="gst-btni">
-								<Ico n="refresh" />
-								Generate
-							</span>
-						</Btn>
-					</div>
+			<div className="rbody">
+				<div className={`panel ${cls('look')}`} data-p="look">
+					<LookPanel />
+				</div>
+				<div className={`panel scroll ${cls('tune')}`} data-p="tune">
+					<TunePanel />
+				</div>
+				<div className={`panel scroll ${cls('pieces')}`} data-p="pieces">
+					<PiecesPanel />
 				</div>
 			</div>
-			<div className="gst-rbody">{s.tab === 'presets' ? <Presets /> : s.tab === 'tune' ? <Tune /> : <Pieces />}</div>
-			<div className="gst-rfoot">
-				<Btn variant="primary" className={multi || !ready || s.applying ? 'dis' : ''} style={{ height: 38, fontSize: 13 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : ''}>
-					{s.applying ? 'Applying…' : s.applied ? `✓ Applied to ${s.name}` : `Apply to ${s.name}`}
-				</Btn>
-				<div className="row">
-					<Btn className="sm" onClick={() => void s.resetStyle()} title="Restore the previous picture">
-						<span className="gst-btni">
-							<Ico n="undo" />
-							Reset
-						</span>
-					</Btn>
-					<Btn className={`sm ${ready ? '' : 'dis'}`} onClick={() => void s.saveCovers()} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>
-						<span className="gst-btni">
-							<Ico n="down" />
-							{nSave > 1 ? `Save ${nSave} PNGs…` : 'Save PNG…'}
-						</span>
-					</Btn>
-				</div>
-			</div>
-		</>
+			<Footer />
+		</div>
 	);
 }

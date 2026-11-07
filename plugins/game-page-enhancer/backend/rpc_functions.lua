@@ -1625,6 +1625,21 @@ function vhs_options()
 	return json.encode({ ok = true, options = r.options, presets = r.presets, taglines = r.taglines })
 end
 
+--- The window's picture set (Wear / Busy / Style cards, option previews). set = "index" | "look" | "options".
+---@ffi
+---@param set string
+---@return string json { ok: boolean, index?: table, files?: table, error?: string }
+function vhs_cards(set)
+	local ok, r, err = pcall(vhs.cards, tostring(set))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	if not r then
+		return json.encode({ ok = false, error = tostring(err or "unknown error") })
+	end
+	return json.encode({ ok = true, index = r.index, files = r.files })
+end
+
 --- The user's own studio logo files (vhs/resources/studios).
 ---@ffi
 ---@return string json { ok: boolean, names: string[] }
