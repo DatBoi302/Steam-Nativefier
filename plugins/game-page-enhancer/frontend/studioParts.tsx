@@ -290,7 +290,7 @@ export function flyTo(from: Element | null, to: Element | null, src: string, css
  * The small icon that opens the magnetic card (studioMagnet.ts) for the picture it sits on: a quick click keeps the card open, holding the button keeps
  * it open only while it is down. It is a span, not a button: it lives inside tiles that are buttons themselves.
  */
-export function ZoomBtn({ src, fb, info, className }: { src: string; fb?: string | null; info?: string[]; className?: string }) {
+export function ZoomBtn({ src, fb, info, className, save }: { src: string; fb?: string | null; info?: string[]; className?: string; save?: { on: boolean; toggle: () => void } }) {
 	const t0 = useRef(0);
 	const opened = useRef(false);
 	const open = (el: HTMLElement) => {
@@ -301,7 +301,7 @@ export function ZoomBtn({ src, fb, info, className }: { src: string; fb?: string
 			closeMagnet();
 			return false;
 		}
-		openMagnet({ src, fb: fb ?? undefined, info, from: host.getBoundingClientRect(), root });
+		openMagnet({ src, fb: fb ?? undefined, info, from: host.getBoundingClientRect(), root, save });
 		return true;
 	};
 	return (

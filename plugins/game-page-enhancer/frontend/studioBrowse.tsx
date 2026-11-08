@@ -100,7 +100,7 @@ function Tile({ item }: { item: SgdbItem }) {
 				{at >= 0 ? at + 1 : ''}
 			</button>
 			{!flipped && <SaveBtn on={s.isPicSaved(item)} onToggle={() => void s.toggleSavePic(item)} />}
-				{!flipped && <ZoomBtn src={isVideo(item.url) ? item.thumb : item.url} fb={item.thumb} info={[`${pretty(item.style)} · ${item.width}×${item.height}`, item.author?.name ? `by ${item.author.name}` : '', `▲ ${item.upvotes} · ▼ ${item.downvotes}`].filter(Boolean)} />}
+				{!flipped && <ZoomBtn save={{ on: s.isPicSaved(item), toggle: () => void s.toggleSavePic(item) }} src={isVideo(item.url) ? item.thumb : item.url} fb={item.thumb} info={[`${pretty(item.style)} · ${item.width}×${item.height}`, item.author?.name ? `by ${item.author.name}` : '', `▲ ${item.upvotes} · ▼ ${item.downvotes}`].filter(Boolean)} />}
 <span className="gpe-sgdb-info">{flipped ? (s.flipUrl ? 'Applied now' : 'Nothing set') : `${pretty(item.style)} · ${item.width}×${item.height} · ▲${item.upvotes}${item.author?.name ? ` · ${item.author.name}` : ''}`}</span>
 		</div>
 	);

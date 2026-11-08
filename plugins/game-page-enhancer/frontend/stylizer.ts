@@ -673,6 +673,8 @@ export class Session {
 	private cache = new Map<string, CoverRec>();
 	private subs = new Set<() => void>();
 	private counter = 0;
+	/** Makes this window's file names its own: a copy left over from an earlier window can never be mistaken for one of these covers. */
+	private readonly sid = Date.now().toString(36);
 	private chain: Promise<void> = Promise.resolve();
 
 	subscribe(fn: () => void): () => void {
@@ -834,7 +836,7 @@ export class Session {
 	private async renderPart(my: number, part: CoverRec[], c: { meta: CoverMeta; metaUse: string[] | undefined; assets: AssetSet; pool: unknown; style: unknown; files: Map<string, string> }) {
 		const gid = ++this.counter;
 		const jobs = part.map((r, k) => {
-			r.file = `c_${gid}_${k}.png`;
+			r.file = `c_${this.sid}_${gid}_${k}.png`;
 			r.state = 'render';
 			return { id: r.key, capsule: c.files.get(r.base), out: r.file, seed: r.seed, meta: c.meta, meta_use: c.metaUse, assets: c.assets.names, pool: c.pool, style: c.style };
 		});
@@ -867,6 +869,24 @@ export class Session {
 		try {
 			const loaded = new Set<number>();
 			const t0 = Date.now();
+			/** Shows cover k once its whole file can be had. False = not there yet (the engine's count runs a moment ahead of the disk): asked again. */
+			const show = async (k: number): Promise<boolean> => {
+				const r = part[k];
+				const u = await blobUrl(r.file!);
+				if (my !== this.gen) {
+					releaseCover(u);
+					return true;
+				}
+				if (!u) return false;
+				loaded.add(k);
+				r.url = u;
+				r.state = 'ready';
+				this.done++;
+				this.cache.set(r.sig, r);
+				this.trim();
+				this.emit();
+				return true;
+			};
 			for (;;) {
 				await sleep(300);
 				if (my !== this.gen) return;
@@ -874,36 +894,32 @@ export class Session {
 				if (my !== this.gen) return;
 				// the progress file is rewritten after every cover and may be read half way: once the batch says it is finished, every cover that did not fail is loaded,
 				// whatever `done` said (a stale count used to leave the last cover of a batch as an empty frame for good)
+				const failedIds = new Set((p.results ?? []).filter((x) => !x.ok).map((x) => x.id));
 				const upto = p.finished ? part.length : Math.min(p.done ?? 0, part.length);
 				for (let k = 0; k < upto; k++) {
-					if (loaded.has(k)) continue;
-					if (p.finished && p.results?.find((x) => x.id === part[k].key && !x.ok)) continue;
-					loaded.add(k);
-					const r = part[k];
-					const u = await blobUrl(r.file!);
-					if (my !== this.gen) {
-						releaseCover(u);
-						return;
-					}
-					if (u) {
-						r.url = u;
-						r.state = 'ready';
-						this.done++;
-						this.cache.set(r.sig, r);
-						this.trim();
-					}
-					this.emit();
+					if (loaded.has(k) || failedIds.has(part[k].key)) continue;
+					await show(k); // not there yet: the next poll asks again
+					if (my !== this.gen) return;
 				}
 				if (p.finished) {
+					// the results file is gone after this poll (it is read once), so what is still missing is asked for here, for a few seconds
+					for (let tries = 0; tries < 20; tries++) {
+						const miss = part.map((_, k) => k).filter((k) => !loaded.has(k) && !failedIds.has(part[k].key));
+						if (!miss.length) break;
+						await sleep(250);
+						if (my !== this.gen) return;
+						for (const k of miss) await show(k);
+						if (my !== this.gen) return;
+					}
 					for (const res of p.results ?? []) {
 						const r = part.find((x) => x.key === res.id);
 						if (!r) continue;
 						if (res.ok) {
-								r.style = res.style;
-								r.used = res.used;
-							}
-						else Object.assign(r, { state: 'failed', error: res.error ?? 'It could not be made.' });
+							r.style = res.style;
+							r.used = res.used;
+						} else Object.assign(r, { state: 'failed', error: res.error ?? 'It could not be made.' });
 					}
+					for (const r of part) if (r.state !== 'ready' && r.state !== 'failed') Object.assign(r, { state: 'failed', error: 'The picture did not arrive.' });
 					this.emit();
 					return;
 				}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onCoversReleased, workBlobUrl } from './stylizer';
 import { Btn } from './ui';
-import { AR, Ico } from './studioParts';
+import { AR, Ico, ZoomBtn } from './studioParts';
 import { openSavedCover } from './studioSaved';
 import { sizeCell, useStudio } from './studioState';
 import type { SavedItem } from './studioSaved';
@@ -43,9 +43,11 @@ export function SavedToggle() {
 	return (
 		<Btn tone={s.savedOpen ? 'accent' : undefined} className="sm gst-savedbtn" onClick={() => s.setSavedOpen(!s.savedOpen)} title={s.savedOpen ? 'Back to the pictures' : 'The pictures and covers you saved for this game'}>
 			<span className="gst-btni">
-				<Ico n="bookmark" fill={s.savedOpen} />
+				<Ico n="bookmark" fill={s.savedOpen || here > 0} />
 				Saved
-				{here > 0 && <span className="gst-cnt">{here}</span>}
+				<span key={here} className={`gst-cnt gst-svcnt ${here > 0 ? 'on bump' : ''}`}>
+					{here}
+				</span>
 			</span>
 		</Btn>
 	);
@@ -75,13 +77,35 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 	const cover = useSavedCover(s.appid, sv);
 	const src = sv.kind === 'cover' ? cover : sv.pic?.thumb ?? null;
 	const wear = sv.cover?.wear;
+	const sel = s.savedSel.includes(sv.id);
+	const toggle = (e: { target: EventTarget }) => {
+		if ((e.target as Element).closest?.('.gst-zb,.gst-sc-x,.gst-sc-b')) return; // those do their own thing
+		s.toggleSavedSel(sv.id);
+	};
 	return (
-		<div className={`gst-sc ${sv.slot === 'logo' || sv.slot === 'icon' ? 'checker' : ''}`} style={{ ['--ar' as any]: AR[sv.slot] }}>
+		<div
+			className={`gst-sc ${sel ? 'sel' : ''} ${sv.slot === 'logo' || sv.slot === 'icon' ? 'checker' : ''}`}
+			style={{ ['--ar' as any]: AR[sv.slot] }}
+			role="checkbox"
+			aria-checked={sel}
+			tabIndex={0}
+			onClick={toggle}
+			onKeyDown={(e) => {
+				if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+					e.preventDefault();
+					s.toggleSavedSel(sv.id);
+				}
+			}}
+		>
 			{src ? <img src={src} alt="" draggable={false} /> : <span className="gst-sc-wait" />}
+			<span className="gst-sc-ck" aria-hidden="true">
+				<Ico n="check" />
+			</span>
 			<span className="gst-sc-k">{sv.kind === 'cover' ? 'Cover' : 'Picture'}</span>
-			<button type="button" className="gst-sc-x" aria-label="Remove from Saved" title="Remove from Saved" onClick={() => void s.dropSaved(sv.id)}>
+			<button type="button" className="gst-sc-x" aria-label="Remove from Saved" title="Remove from Saved" onClick={() => void s.dropSavedMany([sv.id])}>
 				<Ico n="x" />
 			</button>
+			{src && <ZoomBtn className="sc" save={{ on: true, toggle: () => void s.dropSavedMany([sv.id]) }} src={sv.kind === 'cover' ? src : sv.pic?.url ?? src} fb={src} info={[sv.label, wear ? `wear: ${wear}` : ''].filter(Boolean)} />}
 			<div className="gst-sc-b">
 				<span className="gst-sc-t">
 					{sv.label}
@@ -106,8 +130,50 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 	const s = useStudio();
 	if (s.mode !== half) return null; // both halves of the window are mounted at once: only the one on screen draws (and loads) the cards
 	const list = s.saved.filter((x) => x.slot === s.slot);
+	const sel = list.filter((x) => s.savedSel.includes(x.id));
+	const covers = sel.filter((x) => x.kind === 'cover');
+	const pics = sel.filter((x) => x.kind === 'pic');
 	return (
 		<div className="gst-savedwrap">
+			{list.length > 0 && (
+				<div className={`gst-selbar ${sel.length ? 'on' : ''}`}>
+					{sel.length ? (
+						<>
+							<b>{sel.length} selected</b>
+							<span className="sp" />
+							{covers.length === 1 && sel.length === 1 && (
+								<Btn variant="primary" tone="accent" className="sm" disabled={s.applying} onClick={() => void s.applySavedCover(covers[0])}>
+									Apply
+								</Btn>
+							)}
+							{pics.length > 0 && (
+								<Btn tone="accent" className="sm" disabled={s.mode === 'browse' && !s.ms && pics.length > 1} title={s.mode === 'browse' && !s.ms && pics.length > 1 ? 'Turn on Select several in the browser to take more than one' : undefined} onClick={() => s.useSavedPics(pics.map((x) => x.id))}>
+									{s.mode === 'style' ? (pics.length > 1 ? `Use ${pics.length} as bases` : 'Use as base') : s.ms ? 'Add to selection' : 'Select'}
+								</Btn>
+							)}
+							{covers.length > 0 && (
+								<Btn className="sm" onClick={() => void s.saveSavedCovers(covers.map((x) => x.id))}>
+									{covers.length > 1 ? `Save ${covers.length} PNGs…` : 'Save PNG…'}
+								</Btn>
+							)}
+							<Btn className="sm" onClick={() => void s.dropSavedMany(sel.map((x) => x.id))}>
+								Remove
+							</Btn>
+							<Btn className="sm" onClick={() => s.setSavedSel([])}>
+								Clear
+							</Btn>
+						</>
+					) : (
+						<>
+							<span className="mut">Click a card to select it. Select several to apply, save or remove them together.</span>
+							<span className="sp" />
+							<Btn className="sm" onClick={() => s.setSavedSel(list.map((x) => x.id))}>
+								Select all
+							</Btn>
+						</>
+					)}
+				</div>
+			)}
 			{list.length === 0 ? (
 				<div className="gst-saved-empty">
 					<Ico n="bookmark" />

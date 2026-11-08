@@ -9,7 +9,7 @@
  * The tilt is a small spring simulation, not a CSS transition, so it can overshoot and settle.
  */
 
-export type MagnetOpts = { src: string; fb?: string; info?: string[]; from: DOMRect; root: HTMLElement };
+export type MagnetOpts = { src: string; fb?: string; info?: string[]; from: DOMRect; root: HTMLElement; /** the picture can be saved: the card shows a bookmark under its x */ save?: { on: boolean; toggle: () => void } };
 
 const MAX_TILT = 15; // degrees
 const HOLD_MS = 320; // a press on the icon longer than this is "hold": the card closes when the button is let go
@@ -23,6 +23,7 @@ class Magnet {
 	card: HTMLDivElement;
 	img: HTMLImageElement;
 	xbtn: HTMLButtonElement;
+	svbtn: HTMLButtonElement | null = null;
 	pinned = false;
 	closed = false;
 	w = 0;
@@ -85,6 +86,20 @@ class Magnet {
 		this.xbtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 		this.xbtn.addEventListener('click', () => this.close());
 		d.body.append(this.scrim, this.wrap, this.xbtn);
+		if (o.save) {
+			const sv = d.createElement('button');
+			sv.type = 'button';
+			sv.className = 'gst-mag-x gst-mag-sv' + (o.save.on ? ' sv-on' : '');
+			sv.setAttribute('aria-label', 'Save for later');
+			sv.title = 'Save for later';
+			sv.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4.2L6 21V4.5a1 1 0 0 1 1-1z"/></svg>';
+			sv.addEventListener('click', () => {
+				o.save!.toggle();
+				sv.classList.toggle('sv-on');
+			});
+			d.body.appendChild(sv);
+			this.svbtn = sv;
+		}
 		this.size(o.from.width / Math.max(1, o.from.height));
 		this.img.onload = () => {
 			if (this.img.naturalWidth) {
@@ -121,6 +136,10 @@ class Magnet {
 		const room = this.stage.right - (this.left + this.w);
 		x.left = `${Math.min(this.left + this.w + Math.min(16, Math.max(6, room / 2 - 17)), this.stage.right - 40)}px`;
 		x.top = `${Math.max(this.stage.top + 8, this.top)}px`;
+		if (this.svbtn) {
+			this.svbtn.style.left = x.left;
+			this.svbtn.style.top = `${Math.max(this.stage.top + 8, this.top) + 44}px`;
+		}
 		const sc = this.scrim.style;
 		sc.left = `${this.stage.left}px`;
 		sc.top = `${this.stage.top}px`;
@@ -149,6 +168,7 @@ class Magnet {
 		if (this.closed) return;
 		this.pinned = true;
 		this.xbtn.classList.add('on');
+		this.svbtn?.classList.add('on');
 	}
 
 	listen() {
@@ -192,7 +212,7 @@ class Magnet {
 		on(d, 'pointerdown', (e: PointerEvent) => {
 			if (!this.pinned || this.closed) return;
 			const t = e.target as Element | null;
-			if (t && (this.wrap.contains(t) || this.xbtn.contains(t) || t.closest?.('.gst-zb'))) return;
+			if (t && (this.wrap.contains(t) || this.xbtn.contains(t) || this.svbtn?.contains(t) || t.closest?.('.gst-zb'))) return;
 			if (t && this.o.root.contains(t)) {
 				swallow = true;
 				e.stopPropagation();
@@ -328,7 +348,7 @@ class Magnet {
 		c.transform = `perspective(1300px) rotateX(${this.rx.toFixed(2)}deg) rotateY(${(this.ry + this.flip).toFixed(2)}deg) scale(${this.sc.toFixed(4)})`;
 		this.wrap.style.setProperty('--sx', `${(-this.ry * 1.6).toFixed(1)}px`);
 		this.wrap.style.setProperty('--sy', `${(26 + this.rx * 1.4).toFixed(1)}px`);
-		this.img.style.transform = `translate(${(-this.ry * 0.5).toFixed(1)}px, ${(this.rx * 0.5).toFixed(1)}px) scale(1.04)`; // the picture sits a little deeper than the frame
+		// the picture is shown whole: it used to be nudged and zoomed 4 % for depth, which cut the detail off at the edges
 		const still = [this.rx - this.tgt.rx, this.ry - this.tgt.ry, this.flip - this.tgt.flip, this.sc - this.tgt.sc].every((n) => Math.abs(n) < 0.02) && [this.vrx, this.vry, this.vflip, this.vsc].every((n) => Math.abs(n) < 0.01);
 		if (!still) this.raf = this.win.requestAnimationFrame((tt) => this.tick(tt));
 	}
@@ -342,10 +362,12 @@ class Magnet {
 		if (cur === this) cur = null;
 		this.scrim.classList.remove('on');
 		this.xbtn.classList.remove('on');
+		this.svbtn?.classList.remove('on');
 		const done = () => {
 			this.scrim.remove();
 			this.wrap.remove();
 			this.xbtn.remove();
+			this.svbtn?.remove();
 		};
 		const f = this.o.from;
 		if (instant || this.reduce || typeof this.wrap.animate !== 'function') return done();

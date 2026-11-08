@@ -44,7 +44,7 @@ function Cover({ rec, i, badge, onPick }: { rec: CoverRec; i: number; badge?: st
 			</button>
 			{badge && <span className="gst-bt" style={{ backgroundImage: `url("${badge}")` }} />}
 			<SaveBtn on={s.isCoverSaved(rec)} onToggle={() => void s.toggleSaveCover(rec)} />
-			<ZoomBtn src={rec.url} info={[famName(rec.style?.family ?? 'Cover'), `seed ${rec.seed}`, rec.style?.profile ? `wear: ${valueName('profile', rec.style.profile)}` : ''].filter(Boolean)} />
+			<ZoomBtn save={{ on: s.isCoverSaved(rec), toggle: () => void s.toggleSaveCover(rec) }} src={rec.url} info={[famName(rec.style?.family ?? 'Cover'), `seed ${rec.seed}`, rec.style?.profile ? `wear: ${valueName('profile', rec.style.profile)}` : ''].filter(Boolean)} />
 			<span className="gst-tg">{famName(rec.style?.family ?? '')}</span>
 		</div>
 	);
@@ -182,13 +182,13 @@ export function WorkLayer() {
 	const statusText = !s.installed
 		? ''
 		: s.dirty && !sess.busy
-			? ''
+			? 'Settings changed · press Generate'
 			: sess.busy
 				? `Making ${Math.min(sess.done + 1, Math.max(sess.total, 1))} / ${sess.total}${sess.total ? ` · about ${(2.5 / sess.par()).toFixed(1)} s each` : ''}`
 				: sess.problem
 					? sess.problem
 					: recs.length
-						? `${ready} cover${ready === 1 ? '' : 's'} ready · seed ${s.seed}`
+						? `${ready} cover${ready === 1 ? '' : 's'} ready`
 						: '';
 	let at = 0;
 	const rows: React.ReactNode[] = [];
@@ -247,9 +247,6 @@ export function WorkLayer() {
 					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: k < 2 }]} onChange={s.setView} />
 				</span>
 			</div>
-			<div className={`gst-stalechip ${s.dirty && !sess.busy && !s.savedOpen ? 'on' : ''}`} aria-live="polite">
-				Settings changed. Generate to see them on the covers.
-			</div>
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
@@ -258,6 +255,12 @@ export function WorkLayer() {
 				{rows}
 				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk" />)}
 			</div>
+			{idle && !noPic && !s.savedOpen && (
+				<div className="gst-nopool gst-idlehint">
+					<b>Ready when you are</b>
+					<span>Choose a look on the right, or leave everything random, then press Generate.</span>
+				</div>
+			)}
 			{noPic && (
 				<div className="gst-nopool">
 					<b>Nothing to make covers from</b>

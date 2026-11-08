@@ -123,7 +123,10 @@ export function PreviewCol() {
 				</b>
 				{style && cover?.style ? (
 					<span className="gst-cap" tabIndex={0}>
-						{lastCaption}
+						{famName(cover.style.family ?? '')}
+						<i className="gst-seed" title="The seed of this cover: the same seed with the same settings makes the same cover">
+							#{cover.seed}
+						</i>
 						<div className="gst-det">
 							<StyleChips style={cover.style} />
 						</div>
@@ -165,7 +168,7 @@ export function PreviewCol() {
 						<Ico n="check" />
 					</div>
 					{/* <div className="gst-hold">Hold to compare with the original</div> */}
-					{!multi && (style ? cover?.url : s.big?.url) && <ZoomBtn src={(style ? cover?.url : s.big?.item?.url ?? s.big?.url)!} fb={style ? undefined : s.big?.url} info={style ? (cover?.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined) : s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
+					{!multi && (style ? cover?.url : s.big?.url) && <ZoomBtn save={style ? (cover?.state === 'ready' && !!cover.file ? { on: s.isCoverSaved(cover), toggle: () => void s.toggleSaveCover(cover) } : undefined) : s.big?.item ? { on: s.isPicSaved(s.big.item), toggle: () => void s.toggleSavePic(s.big.item!) } : undefined} src={(style ? cover?.url : s.big?.item?.url ?? s.big?.url)!} fb={style ? undefined : s.big?.url} info={style ? (cover?.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined) : s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
 				</div>
 				<div className="gst-blab">
 					<span key={multi && hotCard ? hotCard.id : label} className="gst-blab-t">

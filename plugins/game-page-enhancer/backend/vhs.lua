@@ -461,13 +461,19 @@ function M.render_cancel()
 	return true
 end
 
+--- A PNG that ends with its IEND chunk is whole. The engine's progress count can run a moment ahead of the file on disk: a copy taken in that
+--- moment is a picture cut off half way (the rest shows black) and, being kept, stays that way. Anything else than a whole PNG is "not there yet".
+local function png_whole(data)
+	return type(data) == "string" and #data > 64 and data:sub(1, 4) == "\137PNG" and data:sub(-8) == "IEND\174B`\130"
+end
+
 --- A work file as base64 (a cover, 0.5 to 1.5 MB).
 function M.cover(name)
 	if not safe_name(name) then
 		return nil, "Bad name."
 	end
 	local data = read_file(WORK .. "/" .. name)
-	if not data or #data == 0 or #data > 6 * 1024 * 1024 then
+	if not data or #data == 0 or #data > 6 * 1024 * 1024 or (name:lower():match("%.png$") and not png_whole(data)) then
 		return nil, "Not there."
 	end
 	local ok_u, utils = pcall(require, "utils")
@@ -508,7 +514,7 @@ function M.cover_link(steamid3, name)
 		return LINK .. name
 	end
 	local data = read_file(WORK .. "/" .. name)
-	if not data or #data == 0 or #data > 6 * 1024 * 1024 then
+	if not data or #data == 0 or #data > 6 * 1024 * 1024 or not png_whole(data) then
 		return nil, "Not there."
 	end
 	mkdir(dir)

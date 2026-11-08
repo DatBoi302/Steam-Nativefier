@@ -16,8 +16,11 @@ export type FlySpec = {
 	sub: string;
 	items: FlyItem[];
 	cur: string | null;
-	/** Rows of item indexes, in display order (the "All / Any" card is the last row). */
+	/** Rows of item indexes, in display order. Or `flow`: the cards in order, laid out in however many rows give them the most room. */
 	rows: number[][];
+	flow?: number[];
+	/** "Any of these" is a button under the cards, not a card. */
+	any?: { label: string; sub: string; on: boolean; onPick: () => void };
 	/** Height of the caption under each card. */
 	lab: number;
 	/** Item ids in the order the stack shows them (front card first): each card starts from its own place in the stack. */
@@ -26,6 +29,8 @@ export type FlySpec = {
 };
 export type CarItem = { id: string; label: string; sub: string; g: string | null; img?: string | null; any?: string[] };
 export type CarSpec = {
+	/** "Any style" is a button under the coverflow, not a card in it. */
+	any?: { label: string; sub: string; on: boolean };
 	host: HTMLElement;
 	area: HTMLElement;
 	stk: HTMLElement;
@@ -35,6 +40,7 @@ export type CarSpec = {
 	title: string;
 	sub: string;
 	onPick: (id: string, g: string | null) => void;
+	onAny?: () => void;
 };
 
 /** The plugin runs in SharedJSContext but the window is drawn (and keys / clicks / frames happen) in the LIBRARY window: every listener, clock and frame request goes through it. */
@@ -117,20 +123,32 @@ export function openFly(spec: FlySpec): void {
 	const wrap = el('<div class="fo-wrap"></div>');
 	host.append(scrim, head, xb, wrap);
 
-	// sizes: as big as the workspace allows (cards 2:3, a caption under each, rows centred, the "All / Any" row last)
+	// sizes: as big as the workspace allows (cards 2:3, a caption under each, rows centred); the layout with the biggest cards wins
 	const gx = 26;
 	const gy = 16;
-	const R = spec.rows.length;
-	const maxCols = Math.max(...spec.rows.map((r) => r.length));
+	const anyH = spec.any ? 74 : 0;
 	const top0 = M.t + 98;
-	const availH = M.h - 98 - 26;
-	const cw = Math.max(60, Math.floor(Math.min(168, (((availH - (R - 1) * gy) / R) - spec.lab) / 1.5, (M.w - 70 - (maxCols - 1) * gx) / maxCols)));
+	const availH = M.h - 98 - 26 - anyH;
+	const fit = (rows: number, cols: number) => Math.min(250, ((availH - (rows - 1) * gy) / rows - spec.lab) / 1.5, (M.w - 70 - (cols - 1) * gx) / cols);
+	let rowsSpec = spec.rows;
+	if (spec.flow) {
+		let best = { c: 0, v: -1 };
+		for (let c = 1; c <= spec.flow.length; c++) {
+			const v = fit(Math.ceil(spec.flow.length / c), c);
+			if (v > best.v + 0.5) best = { c, v }; // fewer columns win a tie: the rows come out fuller
+		}
+		rowsSpec = [];
+		for (let i = 0; i < spec.flow.length; i += best.c) rowsSpec.push(spec.flow.slice(i, i + best.c));
+	}
+	const R = rowsSpec.length;
+	const maxCols = Math.max(...rowsSpec.map((r) => r.length));
+	const cw = Math.max(60, Math.floor(fit(R, maxCols)));
 	const ch = cw * 1.5;
 	const rowH = ch + spec.lab;
 	const totalH = R * rowH + (R - 1) * gy;
 	const y0 = top0 + Math.max(0, (availH - totalH) / 2);
 	const pos: Array<{ left: number; top: number }> = [];
-	spec.rows.forEach((row, r) => {
+	rowsSpec.forEach((row, r) => {
 		const rowW = row.length * cw + (row.length - 1) * gx;
 		row.forEach((idx, c) => {
 			pos[idx] = { left: M.l + (M.w - rowW) / 2 + c * (cw + gx), top: y0 + r * (rowH + gy) };
@@ -138,7 +156,10 @@ export function openFly(spec: FlySpec): void {
 	});
 
 	const cards: FlyCard[] = [];
+	const shown: number[] = [];
 	spec.items.forEach((it, i) => {
+		if (!pos[i]) return; // an item with no place (the "any" one, which is a button) is not a card
+		shown.push(i);
 		const { left, top } = pos[i];
 		const face = it.any
 			? `<div class="anyfan">${it.any.map((src, j) => `<img src="${esc(src)}" style="transform:translateX(${(j - 1) * 34}%) rotate(${(j - 1) * 10}deg);z-index:${j === 1 ? 2 : 1}" alt="">`).join('')}<i>pick for me</i></div>`
@@ -165,8 +186,23 @@ export function openFly(spec: FlySpec): void {
 		c.from = { ...relRect(node, host), rot };
 	});
 
-	const F: Fly = { spec, scrim, head, xb, wrap, cards, cw, lock: true, kf: -1, order: spec.rows.flat(), raf: 0, timers: [] };
+	const F: Fly = { spec, scrim, head, xb, wrap, cards, cw, lock: true, kf: -1, order: rowsSpec.flat(), raf: 0, timers: [] };
 	FLY = F;
+	if (spec.any) {
+		const a = spec.any;
+		const b = el(`<button type="button" class="fo-any ${a.on ? 'cur' : ''}"><b>${esc(a.label)}</b><span>${esc(a.sub)}</span></button>`);
+		Object.assign(b.style, { left: M.l + M.w / 2 + 'px', top: M.t + M.h - 26 - 56 + 'px' });
+		b.addEventListener('click', () => {
+			if (F.lock) return;
+			F.lock = true;
+			const stk = spec.stk;
+			spec.any!.onPick();
+			closeFly();
+			landed(stk);
+		});
+		F.timers.push(setTimeout(() => b.classList.add('on'), 420 + F.order.length * 60));
+		wrap.append(b);
+	}
 	WIN.requestAnimationFrame(() => {
 		scrim.classList.add('on');
 		head.classList.add('on');
@@ -286,6 +322,12 @@ function wireFly(F: Fly) {
 			return;
 		}
 		if (F.lock) return;
+		if (F.spec.any && (e.key === 'a' || e.key === 'A') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			e.stopPropagation();
+			(F.wrap.querySelector('.fo-any') as HTMLElement | null)?.click();
+			return;
+		}
 		const N = F.order.length;
 		if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Tab'].includes(e.key)) {
 			e.preventDefault();
@@ -300,7 +342,7 @@ function wireFly(F: Fly) {
 	};
 	F.onDown = (e) => {
 		if (F.lock) return;
-		if (!(e.target as HTMLElement).closest('.fo,.fo-x')) closeFly();
+		if (!(e.target as HTMLElement).closest('.fo,.fo-x,.fo-any')) closeFly();
 	};
 	F.xb.addEventListener('click', () => {
 		if (!F.lock) closeFly();
@@ -334,6 +376,7 @@ export function closeFly(): void {
 	F.xb.classList.remove('on');
 	const cw = F.cw;
 	const N = F.cards.length;
+	F.wrap.querySelector('.fo-any')?.classList.remove('on');
 	F.cards.forEach((c, i) => {
 		c.lab.classList.remove('on');
 		const f = c.from;
@@ -360,6 +403,7 @@ function choose(i: number) {
 	const front = F.spec.stk.querySelector<HTMLElement>('.c.front') ?? F.spec.stk;
 	const to = relRect(front, F.spec.host);
 	const s = to.w / cw;
+	F.wrap.querySelector('.fo-any')?.classList.remove('on');
 	F.cards.forEach((o, j) => {
 		o.lab.classList.remove('on');
 		if (j === i || reduced || !o.e.animate) {
@@ -428,6 +472,7 @@ type Car = {
 	tk: HTMLElement;
 	bl: HTMLElement;
 	br: HTMLElement;
+	any: HTMLElement | null;
 	items: CarEl[];
 	cw: number;
 	pos: number;
@@ -458,7 +503,8 @@ export function openCar(spec: CarSpec): void {
 	Object.assign(head.style, { left: M.l + 'px', top: M.t + 22 + 'px', width: M.w + 'px' });
 	const xb = el(`<button class="fo-x" aria-label="Close">${X_ICON}</button>`);
 	Object.assign(xb.style, { left: M.l + M.w - 50 + 'px', top: M.t + 14 + 'px' });
-	const cw = Math.max(90, Math.min(190, Math.floor((M.h - 330) / 1.5)));
+	const anyRoom = spec.any ? 56 : 0;
+	const cw = Math.max(90, Math.min(270, Math.floor((M.h - 330 - anyRoom) / 1.5)));
 	const stageTop = M.t + 112;
 	const stage = el(`<div class="cf" style="left:${M.l}px;top:${stageTop}px;width:${M.w}px;height:${cw * 1.5}px;--w:${cw}px"></div>`);
 	const items: CarEl[] = spec.items.map((it) => {
@@ -474,6 +520,17 @@ export function openCar(spec: CarSpec): void {
 	Object.assign(gb.style, { left: M.l + 'px', top: stageTop + cw * 1.5 + 88 + 'px', width: M.w + 'px' });
 	const tk = el('<div class="cfticks"></div>');
 	Object.assign(tk.style, { left: M.l + 'px', top: stageTop + cw * 1.5 + 126 + 'px', width: M.w + 'px' });
+	const anyBtn = spec.any ? el(`<button type="button" class="fo-any cfany ${spec.any.on ? 'cur' : ''}"><b>${esc(spec.any.label)}</b><span>${esc(spec.any.sub)}</span></button>`) : null;
+	if (anyBtn) {
+		Object.assign(anyBtn.style, { left: M.l + M.w / 2 + 'px', top: stageTop + cw * 1.5 + 166 + 'px' });
+		anyBtn.addEventListener('click', () => {
+			if (!CAR || CAR.lock || CAR.closing) return;
+			const stk = spec.stk;
+			spec.onAny?.();
+			carClose();
+			landed(stk);
+		});
+	}
 	const gIndex = (g: string | null) => spec.groups.findIndex((x) => x.id === g);
 	items.forEach((it, i) => {
 		const t = el(`<i class="${it.g && gIndex(it.g) % 2 ? 'g1' : ''}"></i>`);
@@ -481,9 +538,9 @@ export function openCar(spec: CarSpec): void {
 		tk.append(t);
 		it.tick = t;
 	});
-	[{ id: '*', label: 'Any' }, ...spec.groups].forEach(({ id, label }) => {
+	spec.groups.forEach(({ id, label }) => {
 		const b = el(`<button type="button" data-g="${esc(id)}">${esc(label)}</button>`);
-		b.addEventListener('click', () => goto(id === '*' ? 0 : items.findIndex((x) => x.g === id)));
+		b.addEventListener('click', () => goto(items.findIndex((x) => x.g === id)));
 		gb.append(b);
 	});
 	const nav = (dir: number) => {
@@ -495,8 +552,10 @@ export function openCar(spec: CarSpec): void {
 	const bl = nav(-1);
 	const br = nav(1);
 	host.append(scrim, head, xb, stage, cap, gb, tk, bl, br);
-	const C: Car = { spec, bx: M.l + M.w / 2, by: stageTop + cw * 0.75, scrim, head, xb, stage, cap, gb, tk, bl, br, items, cw, pos: spec.cur, tgt: spec.cur, v: 0, t0: WIN.performance.now(), from, lock: true, closing: false, closeAt: 0, raf: 0, drag: null, wheel: 0, timers: [] };
+	if (anyBtn) host.append(anyBtn);
+	const C: Car = { any: anyBtn, spec, bx: M.l + M.w / 2, by: stageTop + cw * 0.75, scrim, head, xb, stage, cap, gb, tk, bl, br, items, cw, pos: spec.cur, tgt: spec.cur, v: 0, t0: WIN.performance.now(), from, lock: true, closing: false, closeAt: 0, raf: 0, drag: null, wheel: 0, timers: [] };
 	CAR = C;
+	if (anyBtn) C.timers.push(setTimeout(() => anyBtn.classList.add('on'), 520));
 	items.forEach((it, i) => {
 		it.delay = Math.abs(i - C.pos) * 22;
 		it.cur = i === Math.round(C.pos);
@@ -548,7 +607,7 @@ function carFrame(C: Car, now?: number) {
 		const sg = Math.sign(d) || 1;
 		const x = sg * (Math.min(ad, 1) * C.cw * 0.88 + Math.max(0, ad - 1) * C.cw * 0.3);
 		const rot = -sg * Math.min(ad, 1) * 52;
-		const s = 1 - Math.min(ad, 5) * 0.07;
+		const s = ad < 1 ? 1.08 - ad * 0.26 : 0.82 - (Math.min(ad, 5) - 1) * 0.085; // the card in front is the biggest, every step away is smaller
 		const z = -Math.min(ad, 1) * 90 - Math.max(0, ad - 1) * 18;
 		const op = clamp(1 - (ad - 4.2) * 0.6, 0, 1) * clamp(a * 2, 0, 1);
 		const sh = clamp(ad * 0.22, 0, 0.7);
@@ -574,7 +633,7 @@ function carFrame(C: Car, now?: number) {
 		C.last = n;
 		(C.cap.querySelector('b') as HTMLElement).textContent = it.label;
 		(C.cap.querySelector('span') as HTMLElement).textContent = it.sub;
-		C.gb.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.g === (it.g || '*')));
+		C.gb.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.g === it.g));
 		C.items.forEach((x, i) => x.tick.classList.toggle('on', i === n));
 	}
 	if (busy) C.raf = WIN.requestAnimationFrame((t) => carFrame(C, t));
@@ -618,7 +677,7 @@ function carWire(C: Car) {
 	WIN.addEventListener('pointermove', move);
 	WIN.addEventListener('pointerup', up);
 	const onWheel = (e: WheelEvent) => {
-		if (!(e.target as HTMLElement).closest('.cf,.fo-scrim,.cfcap,.cfgrp,.cfticks')) return;
+		if (!(e.target as HTMLElement).closest('.cf,.fo-scrim,.cfcap,.cfgrp,.cfticks,.cfany')) return;
 		e.preventDefault();
 		if (C.lock || C.closing) return;
 		C.wheel += e.deltaY + e.deltaX;
@@ -661,7 +720,7 @@ function carWire(C: Car) {
 	DOC.addEventListener('keydown', onKey, true);
 	const onDown = (e: PointerEvent) => {
 		if (C.lock || C.closing) return;
-		if (!(e.target as HTMLElement).closest('.cf,.fo-x,.cfgrp,.cfticks,.cfnav,.cfcap')) carClose();
+		if (!(e.target as HTMLElement).closest('.cf,.fo-x,.cfgrp,.cfticks,.cfnav,.cfcap,.cfany')) carClose();
 	};
 	DOC.addEventListener('pointerdown', onDown, true);
 	C.xb.addEventListener('click', () => {
@@ -702,7 +761,7 @@ export function carEnd(): void {
 	WIN.cancelAnimationFrame(C.raf);
 	C.timers.forEach(clearTimeout);
 	C.cleanup?.();
-	[C.scrim, C.head, C.xb, C.stage, C.cap, C.gb, C.tk, C.bl, C.br].forEach((x) => x.remove());
+	[C.scrim, C.head, C.xb, C.stage, C.cap, C.gb, C.tk, C.bl, C.br, C.any].forEach((x) => x?.remove());
 	CAR = null;
 }
 
@@ -715,7 +774,8 @@ export function carClose(): void {
 	C.scrim.classList.remove('on');
 	C.head.classList.remove('on');
 	C.xb.classList.remove('on');
-	[C.cap, C.gb, C.tk, C.bl, C.br].forEach((x) => {
+	[C.cap, C.gb, C.tk, C.bl, C.br, C.any].forEach((x) => {
+		if (!x) return;
 		x.style.transition = 'opacity .25s';
 		x.style.opacity = '0';
 	});
@@ -738,7 +798,8 @@ function carChoose() {
 	C.scrim.classList.remove('on');
 	C.head.classList.remove('on');
 	C.xb.classList.remove('on');
-	[C.cap, C.gb, C.tk, C.bl, C.br].forEach((x) => {
+	[C.cap, C.gb, C.tk, C.bl, C.br, C.any].forEach((x) => {
+		if (!x) return;
 		x.style.transition = 'opacity .25s';
 		x.style.opacity = '0';
 	});
@@ -780,19 +841,35 @@ export function closeFlyNow(): void {
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 let POP: HTMLElement | null = null;
+let POP_ANCHOR: HTMLElement | null = null;
 let popTimer: ReturnType<typeof setTimeout> | undefined;
+let popOff: (() => void) | null = null;
+const fading = new Set<HTMLElement>();
 export function popHide(now = false): void {
+	popOff?.();
+	popOff = null;
+	POP_ANCHOR = null;
+	if (now) {
+		clearTimeout(popTimer);
+		fading.forEach((x) => x.remove());
+		fading.clear();
+	}
 	if (!POP) return;
 	const p = POP;
 	POP = null;
 	p.classList.remove('on');
-	clearTimeout(popTimer);
 	if (now) p.remove();
-	else popTimer = setTimeout(() => p.remove(), 180);
+	else {
+		fading.add(p);
+		popTimer = setTimeout(() => {
+			p.remove();
+			fading.delete(p);
+		}, 180);
+	}
 }
 export function popShow(host: HTMLElement, column: HTMLElement, anchor: HTMLElement, o: { title: string; sub?: string; img?: string | null; body?: string }): void {
 	useRealm(host);
-	popHide(true);
+	popHide(true); // one at a time: the one on screen (and any still fading) goes at once
 	const wr = host.getBoundingClientRect();
 	const ar = anchor.getBoundingClientRect();
 	const rr = column.getBoundingClientRect();
@@ -806,4 +883,18 @@ export function popShow(host: HTMLElement, column: HTMLElement, anchor: HTMLElem
 	p.style.top = top + 'px';
 	WIN.requestAnimationFrame(() => p.classList.add('on'));
 	POP = p;
+	POP_ANCHOR = anchor;
+	// the pointer leaving is not always reported (the dot is redrawn under the pointer, or the pointer is gone before the event): any move that is not over the
+	// anchor takes the popover away, and so does the anchor leaving the page
+	const check = (e: Event) => {
+		if (!POP_ANCHOR || !POP_ANCHOR.isConnected || !POP_ANCHOR.contains(e.target as Node)) popHide(true);
+	};
+	DOC.addEventListener('pointermove', check, true);
+	DOC.addEventListener('pointerdown', check, true);
+	DOC.addEventListener('wheel', check, { capture: true, passive: true });
+	popOff = () => {
+		DOC.removeEventListener('pointermove', check, true);
+		DOC.removeEventListener('pointerdown', check, true);
+		DOC.removeEventListener('wheel', check, true);
+	};
 }

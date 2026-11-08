@@ -74,7 +74,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	const appRef = useRef(appid);
 	appRef.current = appid;
-	const [artApp, setArtApp] = useState(0); // the game `art` was read for (0: not yet)
+	const [, setArtApp] = useState(0); // the game `art` was read for (0: not yet); nothing waits on it any more (no run starts by itself)
 	const refreshArt = useCallback(async () => {
 		const want = appid;
 		const a = await getArtState(appid).catch(() => null);
@@ -339,8 +339,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const carry = useRef<string[] | null>(null);
 	const [kept, setKept] = useState<string | null>(null); // the picture a cover of ours replaced (when it was the user's own art), once one is applied or opened for editing
 	const [stopped, setStopped] = useState(false);
-	const [holdFirst, setHoldFirst] = useState(false); // several pictures came over and none is chosen yet: no run by itself
-	const [lookWait, setLookWait] = useState(o.mode === 'style' && !!getLook(o.appid)); // opened on a remembered look: the first run waits until it is loaded
+	const [, setHoldFirst] = useState(false);
+	const [, setLookWait] = useState(o.mode === 'style' && !!getLook(o.appid));
 	useEffect(() => () => (kept ? URL.revokeObjectURL(kept) : undefined), [kept]);
 	const [selKey, setSelKey] = useState<string | null>(null);
 	const [cms, setCms] = useState(false);
@@ -478,8 +478,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (restored?.base.id === id) setRestored(null);
 	};
 
-	// The covers are made when asked (the first run happens by itself when the window opens on Stylize; after that settings only mark the covers
-	// "out of date" and a button makes them again): a run takes seconds per cover.
+	// The covers are made when asked (never by opening the window; settings only mark the covers "out of date" and the Generate button makes them): a run
+	// takes seconds per cover.
 	const sigOf = (c: Cfg, ids: string[], count: number) => JSON.stringify([c, [...ids].sort(), count]); // the order of the pool is only the order they are shown in
 	const dirty = ran !== null && !!cfg && ran !== sigOf(cfg, poolIds, n);
 	const runRef = useRef<{ cfg: Cfg; n: number; seed: number } | null>(null); // what the covers on screen were made with (Apply records it)
@@ -494,11 +494,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		runRef.current = { cfg: c, n, seed: sd };
 		void sess.generate({ game: ctx, bases: poolBases, count: n, seed: sd, cfg: c, opts });
 	};
-	useEffect(() => {
-		if (mode !== 'style' || !styleReady || ran !== null || !cfg || lookWait || holdFirst || artApp !== appid) return; // the capsule's own art must be known (it decides the default pool)
-		runWith(cfg, seed);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [mode, styleReady, ran, cfg, installed, opts, poolBases.length, lookWait, holdFirst, artApp, appid]);
+	// nothing is made by opening the window: the first covers come with the first press of Generate (a run takes the processor for a good while)
 	/** The one button of the workspace: makes the covers for the settings as they are now; with nothing changed it makes a fresh set. */
 	const generate = () => {
 		if (!cfg) return;
@@ -886,6 +882,53 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setSavedOpen(false);
 	};
 
+	// the selection in the Saved library (click a card to pick it, click again to let go)
+	const [savedSel, setSavedSel] = useState<string[]>([]);
+	useEffect(() => setSavedSel([]), [savedOpen, slot, mode]);
+	const toggleSavedSel = (id: string) => setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+	const dropSavedMany = async (ids: string[]) => {
+		for (const id of ids) await dropSaved(id);
+		setSavedSel([]);
+		showToast(ids.length === 1 ? 'Removed from Saved' : `Removed ${ids.length} from Saved`);
+	};
+	/** The saved pictures among `ids` go into the Stylizer's pool (Stylize), or become the selection (Browse). */
+	const useSavedPics = (ids: string[]) => {
+		const list = saved.filter((x) => ids.includes(x.id) && x.kind === 'pic' && x.pic).map((x) => x.pic!);
+		if (!list.length) return;
+		if (mode === 'style') {
+			setSrc((cur) => [...cur, ...list.filter((it) => !cur.some((x) => x.id === it.id))]);
+			setPool([...poolIds.filter((x) => !list.some((it) => 's' + it.id === x)), ...list.map((it) => 's' + it.id)]);
+			setSavedOpen(false);
+			return showToast(list.length === 1 ? 'Added to the pictures the covers are made from' : `Added ${list.length} pictures to the covers' pool`);
+		}
+		const sv = saved.find((x) => x.id === ids.find((i) => saved.some((y) => y.id === i && y.kind === 'pic')));
+		if (sv) useSavedPic(sv);
+	};
+	/** Saves the chosen saved covers as PNG files (one) or a zip (several). */
+	const saveSavedCovers = async (ids: string[]) => {
+		const items = saved.filter((x) => ids.includes(x.id) && x.kind === 'cover');
+		if (!items.length) return;
+		const one = items.length === 1;
+		const pick = await pickSaveFile(one ? 'Save the cover' : 'Save the covers as a zip', localStorage.getItem('gpe-stylizer-save-dir') ?? '', one ? `${name} ${items[0].label}` : `${name} covers`, one ? 'png' : 'zip', one ? 'PNG picture' : 'Zip file');
+		const fallback = !pick && !!pickFailed;
+		if (!pick?.dir && !fallback) return;
+		const dir = pick?.dir ?? '';
+		try {
+			localStorage.setItem('gpe-stylizer-save-dir', dir);
+		} catch {
+			/* not kept */
+		}
+		const entries: Array<{ file: string; as: string }> = [];
+		for (const sv of items) {
+			const file = await openSavedCover(appid, sv.id);
+			if (file) entries.push({ file, as: one && pick ? pick.stem : `${name} ${sv.label}` });
+		}
+		if (!entries.length) return showToast('The saved files are gone');
+		const r = await saveFiles(entries, dir, pick && !one ? pick.stem : `${name} covers`);
+		showToast(r.ok ? (entries.length > 1 ? `Saved ${entries.length} covers in a zip` : 'Saved the cover') + (fallback ? ` in ${r.path ?? 'the exports folder'}` : '') : r.error ?? 'Could not save');
+		if (r.ok) openFolder(fallback && r.path ? r.path.replace(/[\\/][^\\/]*$/, '') : dir);
+	};
+
 	const look = cfg ? lookOf(cfg) : DEFAULT_LOOK;
 	/** What the engine says the selected (else any) cover really used: logo / hero / emblem. */
 	const usedInfo = selCover?.used ?? sess.recs.find((r) => r.used)?.used ?? null;
@@ -919,7 +962,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
-		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
+		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }
 

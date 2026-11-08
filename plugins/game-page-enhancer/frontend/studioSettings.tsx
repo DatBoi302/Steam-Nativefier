@@ -87,23 +87,32 @@ function LookPanel() {
 		if (!fp || !s.styleReady) return;
 		const g = groupOf(gid);
 		const n = g.families.length;
-		const cols = n <= 4 ? n : Math.ceil(n / 2);
-		const items: FlyItem[] = [{ id: '*', label: 'Any of these', desc: `Any of the ${n} families`, any: g.families.slice(0, 3).map((f) => cards['fam/' + f]).filter(Boolean) }, ...g.families.map((f) => ({ id: f, label: famLabel(f), img: cards['fam/' + f] }))];
-		const rows: number[][] = [];
-		for (let i = 0; i < n; i += cols) rows.push(Array.from({ length: Math.min(cols, n - i) }, (_, j) => 1 + i + j));
-		rows.push([0]);
-		openFly({ ...fp, stk, title: grpLabel(gid), sub: `${n} families. Same game, same seed: only the style changes.`, items, cur: look.style.g === gid && !cfg.custom ? look.style.f || '*' : null, rows, lab: 38, onPick: (id) => s.pickStyle(gid, id === '*' ? null : id) });
+		const items: FlyItem[] = g.families.map((f) => ({ id: f, label: famLabel(f), img: cards['fam/' + f] }));
+		const grpOn = look.style.g === gid && !cfg.custom;
+		openFly({
+			...fp,
+			stk,
+			title: grpLabel(gid),
+			sub: `${n} families. Same game, same seed: only the style changes.`,
+			items,
+			cur: grpOn ? look.style.f : null,
+			rows: [],
+			flow: items.map((_, i) => i),
+			lab: 38,
+			any: { label: 'Any of these', sub: `Any of the ${n} families`, on: grpOn && !look.style.f, onPick: () => s.pickStyle(gid, null) },
+			onPick: (id) => s.pickStyle(gid, id),
+		});
 	};
 	const openAll = (stk: HTMLElement) => {
 		const fp = flyParts(s);
 		if (!fp || !s.styleReady) return;
 		const flat = opts.groups.flatMap((g) => g.families.map((f) => ({ f, g: g.id })));
 		const items: CarItem[] = [
-			{ id: '*', label: 'Any style', sub: `The art director picks from all ${opts.families.length} families`, g: null, any: ['collector', 'sunset', 'noir'].map((f) => cards['fam/' + f]).filter(Boolean) },
 			...flat.map((x) => ({ id: x.f, label: famLabel(x.f), g: x.g, img: cards['fam/' + x.f], sub: `${groupOf(x.g).label} · ${groupOf(x.g).families.indexOf(x.f) + 1} of ${groupOf(x.g).families.length}` })),
 		];
 		const cur = look.style.g === 'all' || cfg.custom ? 0 : Math.max(0, items.findIndex((x) => x.id === (look.style.f || groupOf(look.style.g).families[0])));
-		openCar({ ...fp, stk, items, groups: opts.groups.map((g) => ({ id: g.id, label: grpLabel(g.id) })), cur, title: 'All styles', sub: `${opts.families.length} families in ${opts.groups.length} groups. Scroll, drag or use the arrows, click the card in front to pick it.`, onPick: (id, g) => (id === '*' ? s.pickStyle('all', null) : s.pickStyle(g!, id)) });
+		const anyOn = look.style.g === 'all' && !cfg.custom;
+		openCar({ ...fp, stk, items, groups: opts.groups.map((g) => ({ id: g.id, label: grpLabel(g.id) })), cur, title: 'All styles', sub: `${opts.families.length} families in ${opts.groups.length} groups. Scroll, drag or use the arrows, click the card in front to pick it.`, any: { label: 'Any style', sub: `The art director picks from all ${opts.families.length} families`, on: anyOn }, onAny: () => s.pickStyle('all', null), onPick: (id, g) => s.pickStyle(g!, id) });
 	};
 
 	const stack = (kind: 'wear' | 'busy') => {
@@ -115,7 +124,7 @@ function LookPanel() {
 		return (
 			<div>
 				<h5 className="sh">{kind === 'wear' ? 'Wear' : 'Busy'}</h5>
-				<FanStack imgs={depthOrder(list, sel).map((o) => cards[`${kind}/${o.id}`])} cw={80} sw={190} sh={124} sel={sel !== 'all'} sp={1.5} kind={kind} label={`${kind}: ${cur.label}. Choose.`} onOpen={(el) => openCards(kind, el)} />
+				<FanStack imgs={depthOrder(list, sel).map((o) => cards[`${kind}/${o.id}`])} cw={104} sw={192} sh={160} sel={sel !== 'all'} sp={1.4} kind={kind} label={`${kind}: ${cur.label}. Choose.`} onOpen={(el) => openCards(kind, el)} />
 				<div className={`slab ${sel !== 'all' ? 'on' : ''}`}>
 					<b>{text[cur.id]?.[0] ?? cur.label}</b>
 					<span className={over ? 'ov' : ''}>{over ? (fromPreset ? 'set by the preset' : kind === 'wear' ? 'overridden by Tune' : 'pinned in Tune') : 'click to choose'}</span>
@@ -125,7 +134,7 @@ function LookPanel() {
 	};
 	const styleStack = (id: string, label: string, sub: string, imgs: Array<string | null | undefined>, count: number, sel: boolean) => (
 		<div key={id}>
-			<FanStack imgs={imgs} cw={46} sw={104} sh={74} sel={sel} count={count} sp={1.5} kind="style" gid={id} label={`${label}. Choose.`} onOpen={(el) => (id === 'all' ? openAll(el) : openGroup(id, el))} />
+			<FanStack imgs={imgs} cw={56} sw={106} sh={86} sel={sel} count={count} sp={1.4} kind="style" gid={id} label={`${label}. Choose.`} onOpen={(el) => (id === 'all' ? openAll(el) : openGroup(id, el))} />
 			<div className={`slab ${sel ? 'on' : ''}`}>
 				<b style={{ fontSize: 11 }}>{label}</b>
 				<span>{sub}</span>
@@ -315,7 +324,7 @@ export function SettingsLayer() {
 				</button>
 			</div>
 			<div className="rbody">
-				<div className={`panel ${cls('look')}`} data-p="look">
+				<div className={`panel scroll ${cls('look')}`} data-p="look">
 					<LookPanel />
 				</div>
 				<div className={`panel scroll ${cls('tune')}`} data-p="tune">

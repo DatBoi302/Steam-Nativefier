@@ -303,12 +303,16 @@ export function TunePanel() {
 	if (cfg.fams.length < total) chips.push({ k: 'Cover types', v: `${cfg.fams.length} of ${total}`, fn: () => s.pickStyle('all', null) });
 	for (const c of opts.controls) if (steeredOf(c, cfg, opts)) chips.push({ k: c.label, v: pinText(c, cfg, opts), fn: () => s.setCfgSafe((x) => cleared(c, x, opts)) });
 
+	// While every type is on (nothing looks picked) a click PICKS: it narrows to that type / group. A click used to switch the clicked one off, which read as inverted.
+	const everyOn = fams.size >= total;
 	const toggleFam = (f: string) => {
+		if (everyOn) return s.setFams([f]);
 		if (fams.has(f)) {
 			if (fams.size > 1) s.setFams(cfg.fams.filter((x) => x !== f));
 		} else s.setFams([...cfg.fams, f]);
 	};
 	const toggleGroup = (list: string[]) => {
+		if (everyOn) return s.setFams([...list]);
 		const all = list.every((f) => fams.has(f));
 		if (all) {
 			const rest = cfg.fams.filter((f) => !list.includes(f));
@@ -316,7 +320,9 @@ export function TunePanel() {
 		} else s.setFams([...new Set([...cfg.fams, ...list])]);
 	};
 
-	const groupNames = [...GROUP_ORDER, 'Advanced'];
+	// a newer engine may bring groups this build has never heard of: they follow the known ones (before Advanced) instead of vanishing
+	const extraGroups = [...new Set(opts.controls.map((c) => c.group))].filter((g) => !GROUP_ORDER.includes(g) && g !== 'Advanced');
+	const groupNames = [...GROUP_ORDER, ...extraGroups, 'Advanced'];
 	let visibleAccs = 0;
 	const accs = groupNames.map((gn) => {
 		const cs = opts.controls.filter((c) => c.group === gn);

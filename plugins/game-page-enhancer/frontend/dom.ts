@@ -640,7 +640,7 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-sgdb-back:hover { text-decoration: underline; }
 .gpe-sgdb-tabs { display: flex; gap: 2px; }
 .gpe-sgdb-search { position: relative; width: 210px; }
-.gpe-sgdb-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; display: flex; flex-direction: column; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); background: #151b23; max-height: 300px; overflow: auto; }
+.gpe-sgdb-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; display: flex; flex-direction: column; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); background: #1a1a1a; max-height: 300px; overflow: auto; }
 .gpe-sgdb-results button { text-align: left; padding: 7px 10px; border: none; background: transparent; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
 .gpe-sgdb-results button:hover { background: rgba(255,255,255,.07); }
 .gpe-sgdb-rmsg { padding: 8px 10px; font-size: 12px; opacity: .65; }
