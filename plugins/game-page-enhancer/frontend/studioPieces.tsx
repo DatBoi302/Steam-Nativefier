@@ -21,11 +21,13 @@ const SCORE_NOTE: Record<string, string> = {
 	subtitle: 'One cover type prints it.',
 };
 const ROWS: Array<[keyof Pieces, string, string]> = [
-	['logo', 'Logo', '“My logo” is the logo you set on the game page.'],
-	['hero', 'Key art', '“Capsule” reuses your picture. Steam and SteamGridDB use the game’s own hero picture instead.'],
-	['icon', 'Icon', ''],
+	['logo', 'Logo', '“Community pick” takes the best-rated logo other people uploaded to SteamGridDB for this game (official ones first). “My logo” is the logo you set on the game page.'],
+	['hero', 'Key art', '“Your picture” is the picture the covers are made from. “Steam’s hero” is the wide picture on the game’s Steam page. “Community pick” is the best-rated one on SteamGridDB.'],
+	['icon', 'Icon', '“Community pick” takes the best-rated icon on SteamGridDB for this game.'],
 	['studio', 'Studio mark', 'Add your own PNGs, named after the studio, to the Stylizer’s studios folder.'],
 ];
+/** What each stored choice is called on screen (the stored values stay as they are: saved looks use them). */
+const SHOWN: Record<string, string> = { Steam: 'Steam’s own', SteamGridDB: 'Community pick', Capsule: 'Your picture', 'My logo': 'My logo', Typeset: 'Plain text', Monogram: 'Letter', 'My file': 'My studio file' };
 const CHOICES: Record<keyof Pieces, string[]> = { logo: ['Steam', 'SteamGridDB', 'My logo', 'Typeset'], hero: ['Capsule', 'Steam', 'SteamGridDB'], icon: ['Steam', 'SteamGridDB', 'Monogram'], studio: ['My file', 'Typeset'] };
 
 export function PiecesPanel() {
@@ -54,18 +56,18 @@ export function PiecesPanel() {
 		if (k === 'logo') {
 			if (v === 'Steam') return pieceArt.logo ? <div className="im logo" style={{ backgroundImage: `url(${pieceArt.logo})` }} /> : text('no logo', true);
 			if (v === 'My logo') return s.myLogo ? <div className="im logo" style={{ backgroundImage: `url(${s.myLogo})` }} /> : text('none set', true);
-			if (v === 'SteamGridDB') return text('top pick', true);
+			if (v === 'SteamGridDB') return text('best rated', true);
 			return text(title.slice(0, 14));
 		}
 		if (k === 'hero') {
 			if (v === 'Capsule') return capsule ? <div className="im" style={{ backgroundImage: `url(${capsule})` }} /> : text('your picture', true);
 			if (v === 'Steam') return pieceArt.hero ? <div className="im" style={{ backgroundImage: `url(${pieceArt.hero})` }} /> : text('no hero', true);
-			return text('top pick', true);
+			return text('best rated', true);
 		}
 		if (k === 'icon') {
 			if (v === 'Steam') return pieceArt.icon ? <div className="im circ" style={{ backgroundImage: `url(${pieceArt.icon})` }} /> : text('no icon', true);
 			if (v === 'Monogram') return <div className="im mono">{title[0] ?? '?'}</div>;
-			return text('top pick', true);
+			return text('best rated', true);
 		}
 		return v === 'My file' ? <div className="im ts" style={{ fontSize: 11, letterSpacing: 2, color: '#f0a060' }}>STUDIO</div> : <div className="im ts" style={{ font: 'italic 700 12px Georgia,serif', letterSpacing: 0 }}>Studio name</div>;
 	};
@@ -179,13 +181,13 @@ export function PiecesPanel() {
 				<div key={k} className="spc">
 					<div className="sh2">
 						<b>{label}</b>
-						<em>{cfg.pieces[k]}</em>
+						<em>{SHOWN[cfg.pieces[k]] ?? cfg.pieces[k]}</em>
 					</div>
 					<div className="row">
 						{CHOICES[k].map((v) => (
 							<div key={v} className={`src ${cfg.pieces[k] === v ? 'on' : ''}`} tabIndex={0} role="button" onClick={() => pick(k, v)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(k, v))} onMouseEnter={() => setHot([k === 'studio' ? 'studio' : k === 'hero' ? 'hero' : k])} onMouseLeave={() => setHot([])}>
 								{tile(k, v)}
-								<span className="nm">{v}</span>
+								<span className="nm">{SHOWN[v] ?? v}</span>
 								<span className="ck">
 									<svg viewBox="0 0 24 24">
 										<path d="M5 12.5l4.5 4.5L19 7.5" />

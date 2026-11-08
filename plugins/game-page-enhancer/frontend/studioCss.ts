@@ -466,7 +466,7 @@ export const STUDIO_V2_EXTRA = `
 .gpe-st .gv2-ov > * { pointer-events: auto; }
 .gpe-st .gv2 button { font-family: inherit; }
 .gpe-st .gv2 .btn.dis { opacity: .4; pointer-events: none; }
-.gpe-st .gv2 input::placeholder { color: var(--mut); opacity: 1; }
+.gpe-st .gv2 input::placeholder { color: rgba(255,255,255,.5) !important; opacity: 1 !important; transform: none !important; } /* another rule of Steam's hides placeholders (it fades them out): this one must win */
 .gpe-st .gv2 input { font-family: inherit; }
 .gpe-st .gv2 .btn.gen.dis { opacity: .45; }
 .gpe-st .gv2 .rtabs .x { border: 0; padding: 0; cursor: pointer; }
