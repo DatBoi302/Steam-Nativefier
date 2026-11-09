@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Settings overhaul: v1 prototype</title>
+<style>
+/* =====================================================================================================================
+   Settings overhaul v1. Everything of the PLUGIN is scoped under .gs (window) / .ep (emulator profile) / .ms (Millennium stub),
+   so the css_to_plugin pipeline can later scope it like the Stylizer window. Everything .mk-* is mock-up chrome only.
+   ===================================================================================================================== */
+:root { --gpe-accent: #df600c; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #09090a; color: #e6e8eb; font: 14px/1.35 "Motiva Sans", "Segoe UI", Arial, sans-serif; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* ---------- mock-up chrome ---------- */
+.mk-bar { position: fixed; inset: 0 0 auto 0; height: 44px; z-index: 300; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #101012; border-bottom: 1px solid #232327; font-size: 12px; }
+.mk-bar b { color: #9aa0a6; font-weight: 600; margin-right: 6px; }
+.mk-bar button, .mk-bar a { background: #1a1a1e; color: #cfd3d8; border: 1px solid #2b2b31; border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+.mk-bar button.on { border-color: var(--gpe-accent); color: #fff; }
+.mk-bar span { margin-left: auto; color: #6b7076; }
+.mk-stage { position: fixed; inset: 44px 0 0 0; overflow: hidden; background: radial-gradient(1200px 700px at 30% 20%, #1f1f25, #0c0c0e); }
+.mk-fake { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #17171a 0 150px, #121215 150px 160px); filter: blur(6px) brightness(.55); }
+.mk-page { position: absolute; inset: 0; display: none; }
+.mk-page.on { display: block; }
+
+/* =====================================================================================================================
+   TOKENS
+   ===================================================================================================================== */
+.gs, .ep, .ms { --bg: #121214; --side: #0e0e10; --card: #19191c; --card2: #202024; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.12);
+  --tx: #e8eaed; --mut: #8d939b; --dim: #5f656d; --acc: var(--gpe-accent, #df600c); --acc-s: color-mix(in srgb, var(--acc) 15%, transparent);
+  --r: 12px; --spring: cubic-bezier(.3,1.55,.5,1); --ease: cubic-bezier(.2,.8,.25,1);
+  color: var(--tx); }
+
+/* =====================================================================================================================
+   WINDOW
+   ===================================================================================================================== */
+.gs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1180px, calc(100% - 48px)); height: min(780px, calc(100% - 40px)); min-width: 860px;
+  display: grid; grid-template-columns: 232px 1fr; background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 40px 100px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4); animation: gs-in .28s var(--ease) both; }
+@keyframes gs-in { from { opacity: 0; transform: translate(-50%, -49%) scale(.985); } }
+
+/* sidebar */
+.gs-side { position: relative; display: flex; flex-direction: column; background: linear-gradient(180deg, #101012, var(--side)); border-right: 1px solid var(--line); padding: 18px 12px 14px; }
+.gs-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
+.gs-logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--acc), color-mix(in srgb, var(--acc) 40%, #000)); box-shadow: 0 4px 16px color-mix(in srgb, var(--acc) 40%, transparent); display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; }
+.gs-brand b { display: block; font-size: 14px; line-height: 1.15; } .gs-brand small { color: var(--mut); font-size: 11px; }
+.gs-nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.gs-nav-ind { position: absolute; left: 0; top: 0; width: 100%; height: 40px; border-radius: 10px; background: var(--acc-s); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 35%, transparent); transition: transform .42s var(--spring), height .3s ease; pointer-events: none; }
+.gs-nav-ind::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); }
+.gs-nav-i { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 12px; border: 0; background: none; border-radius: 10px; color: var(--mut); cursor: pointer; text-align: left; transition: color .15s, background .15s; }
+.gs-nav-i:hover { color: var(--tx); background: rgba(255,255,255,.04); }
+.gs-nav-i.on { color: #fff; background: none; }
+.gs-nav-i svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gs-nav-i em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--dim); }
+.gs-nav-i.hit em { color: var(--acc); }
+.gs-side-foot { margin-top: auto; padding: 12px 8px 0; display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 11px; }
+kbd { font: 600 10px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--line2); background: rgba(255,255,255,.04); color: var(--mut); }
+
+/* main */
+.gs-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gs-head { flex: none; display: flex; align-items: center; gap: 16px; padding: 18px 28px 14px; }
+.gs-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.gs-head-sp { flex: 1; }
+.gs-search { position: relative; width: 260px; }
+.gs-search input { width: 100%; height: 36px; padding: 0 34px 0 36px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(255,255,255,.04); outline: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+.gs-search input::placeholder { color: var(--dim); }
+.gs-search input:focus { border-color: var(--acc); background: rgba(0,0,0,.35); box-shadow: 0 0 0 3px var(--acc-s); }
+.gs-search svg { position: absolute; left: 11px; top: 9px; width: 18px; height: 18px; stroke: var(--dim); fill: none; stroke-width: 1.8; stroke-linecap: round; }
+.gs-search kbd { position: absolute; right: 8px; top: 8px; }
+.gs-search input:not(:placeholder-shown) ~ kbd { display: none; }
+.gs-x { width: 34px; height: 34px; border-radius: 9px; border: 0; background: none; color: var(--mut); cursor: pointer; display: grid; place-items: center; }
+.gs-x:hover { background: rgba(255,255,255,.08); color: #fff; }
+.gs-x svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+.gs-subs { flex: none; padding: 0 28px 14px; }
+.gs-sub-line { border-bottom: 1px solid var(--line); box-shadow: 0 6px 14px -8px rgba(0,0,0,.6); position: relative; z-index: 2; }
+.gs-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 28px 40px; scroll-behavior: smooth; }
+.gs-body::-webkit-scrollbar { width: 10px; } .gs-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; } .gs-body::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.22); background-clip: content-box; border: 3px solid transparent; }
+.gs-pane { animation: gs-pane .32s var(--ease) both; max-width: 860px; }
+@keyframes gs-pane { from { opacity: 0; transform: translateY(8px); } }
+.gs-pane > .gs-res-h { display: none; }
+.gs-searching .gs-pane { display: block !important; margin-bottom: 20px; animation: none; }
+.gs-searching .gs-pane > .gs-res-h { display: block; margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--acc); }
+.gs-searching .gs-pane.gs-hide { display: none !important; }
+.gs-searching .gs-subs { display: none; }
+.gs-none { display: none; text-align: center; color: var(--mut); padding: 60px 0; }
+.gs-searching.gs-empty .gs-none { display: block; }
+
+/* =====================================================================================================================
+   CARDS + ROWS: ONE layout for every setting
+   ===================================================================================================================== */
+.gs-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 14px; box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px rgba(0,0,0,.18); }
+.gs-card-h { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 16px; }
+.gs-card-h h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--mut); }
+.gs-card-h .gs-sp { flex: 1; }
+.gs-card-b { padding: 2px 6px 6px; border-top: 1px solid var(--line); }
+.gs-card.gs-noh .gs-card-b { border-top: 0; }
+.gs-card.gs-fold > .gs-card-h { cursor: pointer; }
+.gs-card.gs-fold > .gs-card-h .gs-chev { transition: transform .25s var(--ease); }
+.gs-card.gs-fold.shut > .gs-card-h .gs-chev { transform: rotate(-90deg); }
+.gs-card.gs-fold.shut > .gs-card-b { display: none; }
+.gs-chev { width: 16px; height: 16px; stroke: var(--dim); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gs-row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 6px 10px; border-radius: 9px; transition: background .15s, opacity .2s; }
+.gs-row + .gs-row::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: var(--line); }
+.gs-row:hover { background: rgba(255,255,255,.025); }
+.gs-row:hover::before, .gs-row:hover + .gs-row::before { opacity: 0; }
+.gs-row.gs-child { margin-left: 22px; }
+.gs-row.gs-child::after { content: ""; position: absolute; left: -12px; top: 0; bottom: 50%; width: 10px; border-left: 1.5px solid var(--line2); border-bottom: 1.5px solid var(--line2); border-radius: 0 0 0 7px; }
+.gs-row.gs-off { opacity: .4; pointer-events: none; }
+.gs-lab { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.gs-lab .t { overflow: hidden; text-overflow: ellipsis; }
+.gs-lab-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gs-lab.gs-stack { flex-direction: column; align-items: flex-start; gap: 7px; padding: 4px 0; }
+.gs-sub { color: var(--mut); font-weight: 400; font-size: 12px; flex-basis: 100%; margin-top: -3px; }
+.gs-lab { flex-wrap: wrap; row-gap: 2px; }
+.gs-lab-l .gs-sub { flex-basis: auto; margin: 0; }
+.gs-rowwrap { flex-wrap: wrap; } .gs-rowwrap .gs-lab, .gs-rowwrap .gs-ctl { flex: 1 1 100%; } .gs-rowwrap .gs-inp { flex: 1; width: auto; min-width: 0; }
+.gs-ctl { flex: none; display: flex; align-items: center; gap: 8px; }
+.gs-badge { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.07); color: var(--mut); }
+.gs-badge.acc { background: var(--acc-s); color: var(--acc); }
+.gs-diff { flex: none; font-size: 11px; font-weight: 700; color: #e3b341; background: rgba(227,179,65,.12); border-radius: 6px; padding: 2px 6px; cursor: default; }
+
+/* info dot + tooltip */
+.gs-info { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--dim); color: var(--dim); font: 700 10px/12px inherit; text-align: center; cursor: help; background: none; padding: 0; transition: color .15s, border-color .15s, background .15s; }
+.gs-info:hover, .gs-info:focus-visible { color: #fff; border-color: var(--acc); background: var(--acc-s); outline: none; }
+.gs-tip { position: fixed; z-index: 400; max-width: 300px; padding: 10px 12px; border-radius: 10px; background: rgba(28,28,32,.97); border: 1px solid var(--line2); box-shadow: 0 12px 32px rgba(0,0,0,.5); font-size: 12.5px; line-height: 1.45; color: #d6d9de; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s; }
+.gs-tip.on { opacity: 1; transform: none; }
+
+/* switch */
+.gs-sw { position: relative; flex: none; width: 40px; height: 22px; border-radius: 11px; border: 0; padding: 0; cursor: pointer; background: rgba(255,255,255,.14); transition: background .2s; }
+.gs-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .32s var(--spring), width .2s; }
+.gs-sw[aria-checked=true] { background: var(--acc); }
+.gs-sw[aria-checked=true]::after { transform: translateX(18px); }
+.gs-sw:active::after { width: 20px; } .gs-sw[aria-checked=true]:active::after { transform: translateX(14px); }
+
+/* segmented / scope jelly */
+.gs-seg { position: relative; display: inline-flex; padding: 3px; gap: 0; border-radius: 10px; background: rgba(255,255,255,.055); border: 1px solid var(--line); }
+.gs-seg button { position: relative; z-index: 1; height: 28px; padding: 0 13px; border: 0; background: none; border-radius: 8px; color: var(--mut); cursor: pointer; white-space: nowrap; font-weight: 600; font-size: 13px; transition: color .2s; }
+.gs-seg button:hover { color: var(--tx); }
+.gs-seg button.on { color: #fff; }
+.gs-pill { position: absolute; left: 0; top: 3px; height: 28px; width: 0; border-radius: 8px; background: var(--acc); box-shadow: 0 2px 10px color-mix(in srgb, var(--acc) 45%, transparent); transition: transform .46s var(--spring), width .3s var(--ease); pointer-events: none; }
+.gs-seg.sm button { height: 24px; padding: 0 10px; font-size: 12px; } .gs-seg.sm .gs-pill { height: 24px; }
+.gs-seg.ghost { background: rgba(255,255,255,.04); }
+.gs-scope { background: rgba(0,0,0,.28); }
+.gs-scope .gs-pill { background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 92%, #fff), var(--acc)); }
+
+/* select */
+.gs-sel { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 170px; height: 34px; padding: 0 10px 0 12px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(255,255,255,.05); cursor: pointer; transition: border-color .15s, background .15s; }
+.gs-sel:hover { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.08); }
+.gs-sel[aria-expanded=true] { border-color: var(--acc); }
+.gs-menu { position: fixed; z-index: 380; min-width: 170px; padding: 5px; border-radius: 11px; background: rgba(26,26,30,.98); border: 1px solid var(--line2); box-shadow: 0 16px 40px rgba(0,0,0,.55); animation: gs-menu .14s var(--ease) both; }
+@keyframes gs-menu { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.gs-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 14px; height: 32px; padding: 0 10px; border: 0; background: none; border-radius: 7px; cursor: pointer; text-align: left; }
+.gs-menu button:hover, .gs-menu button:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.gs-menu button.on { color: var(--acc); } .gs-menu button.on::after { content: "\2713"; }
+
+/* slider */
+.gs-rngw { display: inline-flex; align-items: center; gap: 12px; }
+.gs-rng { -webkit-appearance: none; appearance: none; width: 200px; height: 20px; background: none; outline: none; cursor: pointer; --p: 50%; }
+.gs-rng::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--acc) var(--p), rgba(255,255,255,.14) var(--p)); }
+.gs-rng::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5), 0 0 0 0 var(--acc-s); transition: box-shadow .15s, transform .15s; }
+.gs-rng:hover::-webkit-slider-thumb, .gs-rng:focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0,0,0,.5), 0 0 0 6px var(--acc-s); transform: scale(1.1); }
+.gs-rv { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--mut); font-weight: 600; }
+
+/* buttons + inputs */
+.gs-btn { height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(255,255,255,.06); cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap; transition: background .15s, border-color .15s, transform .12s; }
+.gs-btn:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.22); }
+.gs-btn:active { transform: scale(.97); }
+.gs-btn.pri { background: var(--acc); border-color: transparent; color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--acc) 35%, transparent); }
+.gs-btn.pri:hover { background: color-mix(in srgb, var(--acc) 88%, #fff); }
+.gs-btn.gh { background: none; border-color: transparent; color: var(--mut); } .gs-btn.gh:hover { color: var(--tx); background: rgba(255,255,255,.06); }
+.gs-btn.dn { color: #ff8a80; } .gs-btn.dn:hover { background: rgba(255,90,80,.12); border-color: rgba(255,90,80,.4); }
+.gs-btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.gs-play { width: 32px; padding: 0; display: grid; place-items: center; } .gs-play svg { width: 14px; height: 14px; fill: currentColor; }
+.gs-btn:disabled { opacity: .4; pointer-events: none; }
+.gs-inp { height: 34px; width: 260px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(0,0,0,.28); outline: none; transition: border-color .15s, box-shadow .15s; }
+.gs-inp:focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-s); }
+.gs-inp.wide { width: 340px; } .gs-inp.mono { font-family: Consolas, monospace; font-size: 12px; }
+.gs-txt { width: 100%; min-height: 84px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(0,0,0,.28); outline: none; resize: vertical; font: 12px/1.5 Consolas, monospace; color: inherit; }
+.gs :focus-visible, .ep :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.gs-expand { padding: 4px 10px 12px; } .gs-expand .gs-btn { margin-top: 8px; }
+.gs-mut { color: var(--mut); font-size: 12px; font-weight: 400; }
+.gs-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; border: 1px solid var(--line2); background: rgba(255,255,255,.04); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--mut); transition: all .15s; }
+.gs-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: background .15s, box-shadow .15s; }
+.gs-chip[aria-pressed=true] { color: var(--tx); border-color: color-mix(in srgb, var(--acc) 55%, transparent); background: var(--acc-s); }
+.gs-chip[aria-pressed=true]::before { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+.gs-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 10px 12px; }
+
+/* stat tiles */
+.gs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; padding: 10px; }
+.gs-tile { padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,.035); border: 1px solid var(--line); cursor: pointer; text-align: left; transition: background .15s, border-color .15s, transform .15s; }
+.gs-tile:hover { background: rgba(255,255,255,.07); border-color: var(--line2); transform: translateY(-1px); }
+.gs-tile b { display: block; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; } .gs-tile.w b { color: #e9a23b; } .gs-tile span { color: var(--mut); font-size: 12px; }
+
+/* play bar */
+.gs-pbprev { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 10px 4px; padding: 12px 14px; border-radius: 10px; background: rgba(0,0,0,.3); border: 1px solid var(--line); min-height: 58px; }
+.gs-pbs { padding: 3px 12px 3px 10px; border-left: 2px solid var(--line2); animation: gs-pane .3s var(--ease) both; } .gs-pbs small { display: block; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); } .gs-pbs span { font-size: 13px; font-weight: 600; }
+.gs-pbl { padding: 4px 6px 6px; }
+.gs-pbi { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 8px; border-radius: 9px; background: none; transition: background .15s, transform .2s var(--ease), box-shadow .2s; }
+.gs-pbi:hover { background: rgba(255,255,255,.03); }
+.gs-pbi.drag { opacity: .35; } .gs-pbi.over { box-shadow: 0 -2px 0 var(--acc); }
+.gs-grip { cursor: grab; color: var(--dim); letter-spacing: -2px; user-select: none; width: 14px; } .gs-grip::before { content: "\22EE\22EE"; }
+.gs-pbi svg { width: 18px; height: 18px; stroke: var(--mut); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.gs-pbi .gs-lab { font-weight: 600; }
+.gs-pbopt { margin: 0 8px 8px 38px; padding: 4px 6px; border-left: 2px solid var(--acc); background: rgba(255,255,255,.025); border-radius: 0 10px 10px 0; animation: gs-pane .25s var(--ease) both; }
+.gs-gear { width: 28px; height: 28px; border-radius: 8px; border: 0; background: none; color: var(--dim); cursor: pointer; display: grid; place-items: center; transition: color .15s, background .15s, transform .25s var(--ease); }
+.gs-gear:hover { color: #fff; background: rgba(255,255,255,.08); } .gs-gear[aria-expanded=true] { color: var(--acc); transform: rotate(60deg); }
+.gs-gear svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+/* links list */
+.gs-lk { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-radius: 9px; } .gs-lk + .gs-lk { border-top: 1px solid var(--line); border-radius: 0; }
+.gs-lk div { flex: 1; min-width: 0; } .gs-lk b { font-weight: 600; } .gs-lk code { display: block; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-tok { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .gs-tok span { font: 11px Consolas, monospace; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.06); color: var(--mut); cursor: pointer; } .gs-tok span:hover { color: #fff; background: var(--acc-s); }
+
+/* module card */
+.gs-mod { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.gs-mod-ic { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #4a3a9c, #2a2160); display: grid; place-items: center; font-weight: 800; color: #fff; }
+.gs-mod b { display: block; } .gs-mod small { color: var(--mut); }
+.gs-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #6ad08a; } .gs-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+
+/* profile summary */
+.gs-prof { display: flex; align-items: center; gap: 16px; padding: 16px; }
+.gs-av { width: 56px; height: 56px; border-radius: 14px; background: linear-gradient(135deg, #2d6cdf, #7b3fe4); display: grid; place-items: center; font-size: 22px; font-weight: 800; color: #fff; flex: none; }
+.gs-prof-kv { flex: 1; display: grid; grid-template-columns: repeat(4, auto); gap: 4px 22px; justify-content: start; } .gs-prof-kv small { color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; } .gs-prof-kv b { display: block; font-size: 14px; }
+
+/* empty/saved toast */
+.gs-saved { position: absolute; right: 24px; bottom: 18px; padding: 8px 14px; border-radius: 10px; background: rgba(28,28,32,.96); border: 1px solid var(--line2); font-size: 12px; color: var(--mut); opacity: 0; transform: translateY(6px); transition: all .25s var(--ease); pointer-events: none; } .gs-saved.on { opacity: 1; transform: none; } .gs-saved::before { content: "\2713  "; color: #6ad08a; }
+
+.gs-hide { display: none !important; }
+
+/* =====================================================================================================================
+   EMULATOR PROFILE WINDOW
+   ===================================================================================================================== */
+.ep-host { position: absolute; inset: 0; z-index: 90; display: none; place-items: center; padding: 24px; background: rgba(8,8,10,.6); backdrop-filter: blur(10px) brightness(.7); }
+.ep-host.on { display: grid; animation: gs-fade .2s ease both; } @keyframes gs-fade { from { opacity: 0; } }
+.ep { width: min(1060px, 100%); height: min(700px, 100%); display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 40px 100px rgba(0,0,0,.6); overflow: hidden; animation: gs-in2 .3s var(--ease) both; }
+@keyframes gs-in2 { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.ep-top { flex: none; display: flex; align-items: center; gap: 18px; padding: 16px 22px 0; } .ep-top h1 { margin: 0; font-size: 20px; } .ep-top .gs-sp { flex: 1; }
+.ep-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 18px 22px; }
+.ep-left { overflow: auto; padding-right: 6px; } .ep-left::-webkit-scrollbar { width: 8px; } .ep-left::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
+.ep-g { margin-bottom: 12px; } .ep-g > h3 { margin: 4px 4px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--mut); }
+.ep-f { padding: 12px 16px 14px; } .ep-f + .ep-f { border-top: 1px solid var(--line); }
+.ep-f-h { display: flex; align-items: center; gap: 10px; } .ep-f-h .gs-lab { flex: 1; }
+.ep-f-c { margin-top: 10px; display: flex; align-items: center; gap: 10px; } .ep-f-c .gs-inp { width: 100%; }
+.ep-lock span { font-weight: 600; font-size: 11.5px; }
+.ep-lock { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--mut); cursor: pointer; border: 0; background: none; padding: 4px 6px; border-radius: 7px; } .ep-lock:hover { background: rgba(255,255,255,.06); }
+.ep-lock svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .ep-lock[aria-pressed=true] { color: var(--acc); }
+.ep-right { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.ep-card { border-radius: 14px; border: 1px solid var(--line2); background: linear-gradient(160deg, #1f2026, #17171a); padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.ep-card small { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--dim); margin-bottom: 10px; }
+.ep-id { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; } .ep-id .gs-av { width: 60px; height: 60px; transition: background .3s; } .ep-id b { display: block; font-size: 17px; } .ep-id span { color: var(--mut); font-size: 12px; }
+.ep-kv { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: 13px; } .ep-kv dt { color: var(--mut); } .ep-kv dd { margin: 0; font-weight: 600; text-align: right; } .ep-kv dd.k { color: var(--dim); font-weight: 400; }
+.ep-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; } .ep-diff .list { overflow: auto; margin: 0 -6px; padding: 0 6px; flex: 1; }
+.ep-dr { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .ep-dr div { flex: 1; min-width: 0; } .ep-dr b { font-weight: 600; display: block; } .ep-dr span { color: var(--mut); font-size: 11.5px; }
+.ep-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); background: rgba(0,0,0,.2); } .ep-foot .gs-sp { flex: 1; }
+.ep-chk { padding: 16px 22px; overflow: auto; display: none; } .ep.chk .ep-main { display: none; } .ep.chk .ep-chk { display: block; flex: 1; }
+.ep-chk .gs-card { max-width: 760px; }
+
+/* =====================================================================================================================
+   MILLENNIUM STUB (draft)
+   ===================================================================================================================== */
+.ms { position: absolute; right: 0; top: 0; bottom: 0; width: 470px; background: #15161a; border-left: 1px solid #25262b; padding: 32px 30px; overflow: auto; }
+.ms-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; } .ms-hero .gs-logo { width: 56px; height: 56px; border-radius: 16px; font-size: 26px; } .ms-hero h1 { margin: 0; font-size: 22px; } .ms-hero span { color: var(--mut); font-size: 13px; }
+.ms-open { width: 100%; height: 62px; border-radius: 14px; border: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 92%, #fff), var(--acc)); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 28px color-mix(in srgb, var(--acc) 38%, transparent); transition: transform .2s var(--spring), box-shadow .2s; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ms-open:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 14px 34px color-mix(in srgb, var(--acc) 48%, transparent); } .ms-open:active { transform: scale(.98); }
+.ms-open svg { width: 20px; height: 20px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ms-sec { margin-top: 26px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--mut); font-weight: 700; margin-bottom: 8px; }
+.ms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ms-t { padding: 14px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line); } .ms-t b { display: block; font-size: 22px; } .ms-t span { color: var(--mut); font-size: 12px; }
+.ms dl { margin: 0; display: grid; grid-template-columns: 120px 1fr; gap: 9px; font-size: 13px; } .ms dt { color: var(--mut); } .ms dd { margin: 0; }
+.ms-links { display: flex; gap: 10px; margin-top: 14px; } .ms-links a { color: var(--mut); font-size: 13px; text-decoration: none; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.04); } .ms-links a:hover { color: #fff; }
+.ms-note { margin-top: 24px; padding: 10px 12px; border: 1px dashed #3a3b42; border-radius: 8px; font-size: 12px; color: var(--mut); }
+</style></head>
+<body>
+<div class="mk-bar"><b>Settings overhaul · v1 prototype</b>
+ <button data-pg="ms">1 · Millennium stub</button>
+ <button data-pg="gs" class="on">2 · Settings window</button>
+ <button data-pg="ep">3 · Emulator profile</button>
+ <a href="index.html" target="_blank">Today (v0) ↗</a>
+ <span>Clickable. Nothing is saved. Press / to search, Esc to close.</span></div>
+<div class="mk-stage">
+ <div class="mk-page" data-pg="ms"><div class="mk-fake"></div>
+  <div class="ms">
+   <div class="ms-hero"><div class="gs-logo">N</div><div><h1>Steam Nativefier</h1><span>Version 1.0.0 · by John Hudock</span></div></div>
+   <button class="ms-open" data-go="gs"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Open Settings</button>
+   <div class="ms-sec">At a glance</div>
+   <div class="ms-grid"><div class="ms-t"><b>604</b><span>non-Steam games</span></div><div class="ms-t"><b>147</b><span>with an emulator</span></div><div class="ms-t"><b>214 MB</b><span>artwork &amp; cover cache</span></div><div class="ms-t"><b>Today</b><span>last backup, 03:12</span></div></div>
+   <div class="ms-sec">Modules</div>
+   <dl><dt>Stylizer</dt><dd>Installed · v2.0.3</dd><dt>Emulator tools</dt><dd>Ready · gbe_fork 2026_09_27</dd></dl>
+   <div class="ms-links"><a>Guide</a><a>Report a problem</a><a>Source</a></div>
+   <div class="ms-note">Draft. Everything you can change lives in the settings window. Which numbers go here is still open; these are placeholders.</div>
+  </div></div>
+ <div class="mk-page on" data-pg="gs"><div class="mk-fake"></div>
+  <div class="gs" id="gs" role="dialog" aria-label="Steam Nativefier settings">
+   <aside class="gs-side"><div class="gs-brand"><div class="gs-logo">N</div><div><b>Steam Nativefier</b><small>Settings</small></div></div>
+    <nav class="gs-nav" id="nav" role="tablist" aria-orientation="vertical"><i class="gs-nav-ind" id="navind"></i></nav>
+    <div class="gs-side-foot"><span>v1.0.0</span><span><kbd>Esc</kbd> close</span></div></aside>
+   <section class="gs-main">
+    <div class="gs-head"><h1 id="title"></h1><div class="gs-head-sp"></div>
+     <label class="gs-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search settings" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
+     <button class="gs-x" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="gs-subs" id="subs" hidden></div><div class="gs-sub-line" id="subline"></div>
+    <div class="gs-body" id="body"></div>
+   </section>
+   <div class="gs-saved" id="saved">Saved</div>
+  </div>
+  <div class="ep-host" id="ephost"></div>
+ </div>
+ <div class="mk-page" data-pg="ep"></div>
+</div>
+<div class="gs-tip" id="tip"></div>
+<script>
+/* =====================================================================================================================
+   SCHEMA: every setting is declared once. Layout, search, tooltips and the Steam / Non-Steam scope all come from it.
+   row types: sw switch · seg segmented · sel dropdown · rng slider · inp text · btns buttons · area (button + text box) · custom
+   v = value, or {steam, ns} when the setting is kept separately per kind of game
+   ===================================================================================================================== */
+const ICON = {
+  page: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+  lib: '<path d="M4 4v16M9 4v16M14 6l5 14"/>',
+  steam: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>', box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>', hdd: '<rect x="4" y="9" width="16" height="9" rx="2"/><path d="M8 14h.01M12 14h4"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/>',
+};
+const CHEV = '<svg class="gs-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+const SOUNDS = ['Steam’s own', 'Same as above', 'Xbox 360', 'Chiptune', 'Sparkle', 'None'];
+
+const AREAS = [
+ { id: 'page', t: 'Game Page', ic: 'page', subs: [['layout', 'Layout'], ['playbar', 'Play bar'], ['widgets', 'Widgets'], ['links', 'Links & news']], cards: [
+  { sub: 'layout', t: 'Header & buttons', rows: [
+   { k: 'hideNotice', t: 'sw', l: 'Hide Steam’s “non-Steam game” notice', tip: 'Replaces the “details unavailable” box with this plugin’s own sections.', v: 1 },
+   { k: 'tall', t: 'sw', l: 'Taller header', tip: 'Non-Steam pages get a shorter header than Steam games. This gives them the same height.', v: 1 },
+   { k: 'hdrH', t: 'rng', l: 'Header height', min: -100, max: 100, v: 100, fmt: v => v == 100 ? 'Max' : v, tip: '0 is Steam’s height for non-Steam games. 100 matches a Steam game. Below 0 is shorter.', dep: 'tall', child: 1 },
+   { k: 'logoGrow', t: 'sw', l: 'Logo grows with the header', tip: 'Off keeps the logo at the size it had before the header grew.', v: 1, dep: 'tall', child: 1 },
+   { k: 'logoSize', t: 'seg', stack: 1, l: 'Custom logo size', opts: ['Off', '1.25×', '1.5×', '1.75×', '2×'], rs: 1, v: { steam: 0, ns: 0 }, tip: 'Default size for custom logos (SteamGridDB or your own file) on pages that have no logo position of their own.' },
+   { k: 'tidy', t: 'sw', l: 'Tidy page buttons', applies: 1, v: 1, tip: 'Puts the page buttons in a fixed order: fold all, About, favourite, Manage. Extra buttons move into Manage.' } ] },
+  { sub: 'playbar', t: 'Play bar items', scope: 2, reset: 1, custom: 'playbar' },
+  { sub: 'playbar', t: 'Play time', rows: [
+   { k: 'ptTrack', t: 'sw', l: 'Count play time for non-Steam games', badge: 'Non-Steam', v: 1, tip: 'Steam keeps no play time for these games. The plugin counts it from launch to quit and feeds Steam’s own Play time and Last played boxes.' },
+   { k: 'ptImp', t: 'btns', l: 'Import earlier play times', sub: 'Last import: 0 games · 181 names matched no game', btns: ['Import'], tip: 'Reads play times recorded before this plugin. Safe to repeat: imported time is replaced, never added.' } ] },
+  { sub: 'widgets', t: 'Widgets', rows: [
+   { k: 'fold', t: 'scopeonly', l: 'Foldable widgets', applies: 1, v: 'all', tip: 'Click a widget’s title, or the button next to the heart, to fold it. Choose which pages get this.' },
+   { k: 'foldAnim', t: 'seg', l: 'Fold animation', opts: ['Slide', 'Fade', 'Instant'], v: 0, tip: 'Slide is the safest. Fade can flash black on some setups.' },
+   { k: 'foldMem', t: 'sw', l: 'Remember folded widgets', v: 1, tip: 'On: each game remembers which widgets are folded. Off: every visit starts open. A game can override this from its gear menu.' },
+   { k: 'community', t: 'sw', l: 'Community content widget', v: 1, tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.' },
+   { k: 'aboutOpen', t: 'sw', l: 'Open the About panel by default', v: 0, tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.' } ] },
+  { sub: 'links', t: 'Links box', rows: [
+   { k: 'lkShow', t: 'scopeonly', l: 'Show on', applies: 1, v: 'all', tip: 'Which game pages get the Links box in the right column. Switch single links off in the list below, or per game from the page gear.' },
+   { k: 'lkCols', t: 'seg', l: 'Columns', opts: ['2', '3', '4'], v: 2, tip: 'How many columns the Links box uses.' } ] },
+  { sub: 'links', t: 'When I click', rows: [
+   { k: 'clkStore', t: 'seg', l: 'Steam page buttons', opts: ['In Steam', 'In browser'], v: 0, tip: 'Left click on Store Page, DLC, Community Hub, Guides… Steam’s own pages normally belong inside Steam. Right-click any button for every option.' },
+   { k: 'clkLink', t: 'seg', l: 'Link buttons', opts: ['In Steam', 'In browser'], v: 1, tip: 'Left click on your own links: SteamDB, PCGamingWiki, Nexus, anything you added.' },
+   { k: 'clkNews', t: 'seg', l: 'News posts', opts: ['In Steam', 'In browser'], v: 0, tip: 'Left click on a post in News & updates, and its “All news” link.' } ] },
+  { sub: 'links', t: 'My links', fold: 1, custom: 'links' },
+  { sub: 'links', t: 'News & updates', master: { k: 'newsOn', v: 1 }, rows: [
+   { k: 'newsContent', t: 'sel', l: 'Content', opts: ['Everything (incl. press & third-party)', 'Official posts only', 'Update history'], v: 0, dep: 'newsOn', tip: '“Update history” shows patch notes and update-like official posts. With none, the latest official announcements show instead.' },
+   { k: 'newsChip', t: 'sel', l: 'NEW chip', opts: ['Clear after I view the game', 'Clear when I click it', 'Never show'], v: 0, dep: 'newsOn', tip: 'Shows on the News header for posts from the last 14 days that you haven’t seen.' },
+   { k: 'newsMax', t: 'rng', l: 'Posts to list', min: 5, max: 50, v: 20, dep: 'newsOn', tip: 'The first 5 show; “Load more” reveals the rest.' } ] } ] },
+
+ { id: 'ach', t: 'Achievements', ic: 'trophy', cards: [
+  { t: 'Achievements', master: { k: 'achOn', v: 1 }, rows: [
+   { k: 'achCol', t: 'seg', l: 'Column', opts: ['Left', 'Right'], v: 1, dep: 'achOn', tip: 'Where the section sits on a game page: the right column like Steam’s own, or the left. Also in the page gear.' },
+   { k: 'achDirs', t: 'area', l: 'Extra save folders', btn: '2 folders', dep: 'achOn', tip: 'More folders to search for achievement saves, one per line, for every game. A single game’s folder can be set from its page gear.', ta: 'D:/Games/Saves\nE:/Emulator/Achievements' } ] },
+  { t: 'Notifications', btns: ['Test toast'], rows: [
+   { k: 'toast', t: 'sw', l: 'Show unlock toasts', badge: 'Non-Steam', v: 1, tip: 'A Steam-style “Achievement unlocked” toast when a matched non-Steam game unlocks something. Steam draws its own toast for store games.' },
+   { k: 'fs', t: 'seg', l: 'When a game is fullscreen', opts: ['Wait until I leave', 'Show right away'], v: 1, tip: 'A toast over a fullscreen game can knock some games out of fullscreen. Wait plays the sound now and shows the toast when you leave.' },
+   { k: 'steamFs', t: 'sw', l: 'Steam’s own toasts over fullscreen games', v: 1, tip: 'Friends, downloads and achievements. Works in borderless fullscreen only, and some games minimise when it happens.' },
+   { k: 'otherSnd', t: 'sel', l: 'Sound of other Steam notifications', opts: ['Steam’s own', 'Same as achievements', 'Silent'], v: 0, tip: 'Friend messages, downloads and the like.' } ] },
+  { t: 'Sounds', scope: 3, dflt: 'ns', rows: [
+   { k: 'snd', t: 'sel', l: 'Unlock sound', opts: SOUNDS.filter(s => s != 'Same as above'), v: { steam: 0, ns: 1 }, play: 1, tip: 'Non-Steam games use the plugin’s sounds. Steam plays its own for store games unless you choose another.' },
+   { k: 'sndRare', t: 'sel', l: 'Rare unlock', opts: SOUNDS, v: { steam: 1, ns: 3 }, play: 1, tip: 'For achievements under 10 % of players. “Same as above” uses the unlock sound.' },
+   { k: 'sndUltra', t: 'sel', l: 'Ultra rare unlock', opts: SOUNDS, v: { steam: 1, ns: 4 }, play: 1, tip: 'For the rarest unlocks, under 2 % of players.' },
+   { k: 'sndScan', t: 'btns', l: 'Your own sounds', sub: '1 found in the sounds folder', btns: ['Scan', 'Open folder'], tip: 'Drop sound files into the sounds folder, then press Scan. They show up in the lists above.' },
+   { k: 'vol', t: 'rng', l: 'Volume', min: 0, max: 100, v: { steam: 70, ns: 100 }, fmt: v => v + ' %', tip: 'Custom sounds only. Steam’s own sound has no volume setting.' } ] } ] },
+
+ { id: 'emu', t: 'Emulators', ic: 'chip', cards: [
+  { t: 'Emulator profile', custom: 'profile' },
+  { t: 'Automation', rows: [
+   { k: 'emuApply', t: 'sw', l: 'Apply my profile automatically', v: 0, tip: 'Brings a game’s emulator files in line with your profile when its page opens or it gets linked. Backups first. Items set to “Always replace” still apply when this is off.' },
+   { k: 'emuSnap', t: 'sw', l: 'Keep a copy of each game’s emulator files', v: 1, tip: 'If a game update removes or changes them, the widget says so and can restore them.' },
+   { k: 'emuAuto', t: 'sw', l: 'Set games up automatically', v: 0, tip: 'Does a game’s waiting setup steps when its widget shows: save path, achievement list, stats, your profile, old unlocks. Each step is backed up.' },
+   { k: 'emuWidget', t: 'sw', l: 'Show the emulator widget on game pages', v: 0, tip: 'Off: the widget only opens from the page settings. Each game can override this.' },
+   { k: 'emuDir', t: 'inp', l: 'Copies folder', ph: 'Default: the plugin’s folder', browse: 1, tip: 'Where the copies are kept. A folder on another drive survives a Steam reinstall. Existing copies are copied over when you change it.' } ] },
+  { t: 'Emulator updates', rows: [
+   { k: 'gbe', t: 'btns', l: 'gbe_fork', sub: 'Newest: 2026_09_27 · 99 of 124 installs are older than two weeks before it', btns: ['Check releases'], tip: 'The emulator most games here use. “Update” on a game replaces its DLL only when it is older.' } ] },
+  { t: 'Your games', custom: 'emuTiles' } ] },
+
+ { id: 'art', t: 'Artwork', ic: 'image', cards: [
+  { t: 'Official artwork', rows: [
+   { k: 'keepArt', t: 'sw', l: 'Keep official artwork current', v: 0, tip: 'When a game page opens, replaces the official pictures this plugin applied if Steam’s own changed. Your own custom art is never touched.' } ] },
+  { t: 'Stylizer', custom: 'stylizer' } ] },
+
+ { id: 'lib', t: 'Library', ic: 'lib', cards: [
+  { t: 'Non-Steam games', custom: 'match' },
+  { t: 'Library health', custom: 'health' },
+  { t: 'Library list', rows: [
+   { k: 'missing', t: 'sw', l: 'Treat missing non-Steam games as uninstalled', v: 1, btns: ['Check now'], tip: 'Dims games whose exe is gone, hides them from the “Installed” filter and marks their page “Not installed”. Checked at Steam start and when a page opens.' },
+   { k: 'saveMenu', t: 'sw', l: 'Open save location in the game menu', applies: 1, v: 1, tip: 'Adds “Open save location” to Steam’s game menu. Only save folders that exist on this PC are offered.' },
+   { k: 'icons', t: 'sw', l: 'Remember game icons', v: 1, btns: ['Capture now'], tip: 'Keeps a non-Steam game’s list icon after its exe is gone, instead of Steam’s grey square. 124 remembered so far.' },
+   { k: 'tags', t: 'sw', l: 'Steam tags & features for matched games', v: 1, tip: 'Gives matched games their Steam tags and features (single-player, co-op…) so Steam’s filters and collections include them.' },
+   { k: 'sortNew', t: 'sw', l: 'Renamed games sort by their new name', v: 1, tip: 'With this on, the library list is ordered by the names you gave in a game’s page settings.' } ] } ] },
+
+ { id: 'steam', t: 'Steam', ic: 'steam', cards: [
+  { t: 'Menus', rows: [
+   { k: 'mStore', t: 'sw', l: 'Plugins, Themes and Free Games in the Store menu', v: 1, tip: 'Three extra entries in the Store tab’s drop-down.' },
+   { k: 'mRestart', t: 'sw', l: 'Restart and Reload in the Steam menu', v: 1, tip: '“Restart Steam” and “Reload UI” above “Exit”.' },
+   { k: 'mRandom', t: 'sw', l: 'Random game in the Library menu', v: 1, tip: 'Opens the page of a random installed game.' },
+   { k: 'mFrom', t: 'sel', l: 'Random game comes from', opts: ['All installed games', 'A collection…'], v: 0, dep: 'mRandom', child: 1, tip: 'All installed games, or one collection.' },
+   { k: 'mDl', t: 'sw', l: 'Pause and resume downloads', v: 1, tip: 'Two entries that pause or resume every download.' } ] },
+  { t: 'Launch options for every game', rows: [
+   { k: 'loOpts', t: 'inp', l: 'Options added to every game', ph: 'e.g. -windowed -novid', wide: 1, tip: 'Added while a game launches, removed afterwards. A game can opt out in its page settings.' },
+   { k: 'loWhich', t: 'scopeonly', l: 'Which games', applies: 1, v: 'all', tip: 'Non-Steam games, Steam games, or both.' },
+   { k: 'loAccept', t: 'sw', l: 'Accept the custom arguments question', v: 1, tip: 'Presses “Continue” when Steam asks about launching with custom arguments.' } ] },
+  { t: 'Free games', master: { k: 'freeOn', v: 1 }, rows: [
+   { k: 'freeSnd', t: 'sel', l: 'Notification sound', opts: ['Steam’s own', 'Same as achievements', 'None', 'Chiptune', 'Sparkle'], v: 0, dep: 'freeOn', tip: 'What plays with the notification.' },
+   { k: 'freeDlc', t: 'sw', l: 'Include DLC and software', v: 0, dep: 'freeOn', tip: 'Off: games only.' },
+   { k: 'freeNow', t: 'btns', l: 'Free right now', sub: '2 offers', btns: ['See the list'], dep: 'freeOn', tip: 'Open the store page and press “Add to Account” there. Nothing is added by itself.' } ] },
+  { t: 'Store & community browser', rows: [
+   { k: 'bhOn', t: 'sw', l: 'Browser history', v: 1, tip: 'Right-click the address at the top of a store page to see the last 20 pages. Ctrl+Shift+H shows them too.' },
+   { k: 'bhClick', t: 'seg', l: 'Left click on the address', opts: ['Copy link', 'Show history'], v: 0, dep: 'bhOn', child: 1, tip: 'What a left click does. The right click does the other one.' },
+   { k: 'bhKeep', t: 'sw', l: 'Keep history after Steam restarts', v: 1, dep: 'bhOn', child: 1, tip: 'Keeps the 20 newest pages. Off: the list starts empty each time.' } ] },
+  { t: 'Advanced', fold: 1, shut: 1, rows: [
+   { k: 'devRestart', t: 'sw', l: 'Restart in developer mode', v: 0, tip: 'Restarts Steam with -dev. Untested: if Steam doesn’t come back, start it yourself.' },
+   { k: 'valve', t: 'sw', l: 'Valve internal menu', v: 0, tip: 'Shows Steam’s hidden developer menu. Turning it off needs “Reload UI”.' } ] } ] },
+
+ { id: 'data', t: 'Backup & About', ic: 'shield', cards: [
+  { t: 'Settings backup', btns: ['Restore…'], pri: 'Back up now', rows: [
+   { k: 'bkDir', t: 'inp', l: 'Folder', ph: 'Default: inside the plugin folder', v: 'D:\\Backups\\Steam\\Settings', browse: 1, tip: 'Where the copies are written, one file per backup. Restore reads them back.' },
+   { k: 'bkAuto', t: 'sw', l: 'Back up automatically', v: 1, tip: 'Once a day, shortly after Steam starts, when something changed. The newest 20 copies are kept.' },
+   { k: 'bkWhat', t: 'chips', l: 'What to back up', opts: ['Game matches', 'Link buttons', 'Settings', 'Per-game memory', 'Icon & artwork records'], on: [1, 1, 1, 1, 0], tip: 'Your API keys are never written into a copy.' } ] },
+  { t: 'Artwork backup', btns: ['Restore missing', 'Restore all'], pri: 'Back up now', rows: [
+   { k: 'abInfo', t: 'info', l: 'Last backup', sub: '10/30/2026 · 2,464 files · 845 MB', tip: 'The pictures in Steam’s artwork folder: capsules, heroes, logos, icons and logo positions.' },
+   { k: 'abAuto', t: 'sw', l: 'Back up automatically', v: 1, tip: 'Copies new and changed pictures once a day, in the background.' },
+   { k: 'abDir', t: 'inp', l: 'Folder', ph: 'Default: inside the plugin folder', v: 'D:\\Backups\\Steam\\Artworks', browse: 1, tip: '“Restore missing” adds only files that are gone. “Restore all” also replaces changed ones; the old ones are kept.' } ] },
+  { t: 'API keys', rows: [
+   { k: 'keySgdb', t: 'inp', l: 'SteamGridDB', pw: 1, v: '••••••••••••••••••••••••', btns: ['Show', 'Test'], tip: 'For the artwork browser. Free from your SteamGridDB account (Preferences, API). It stays on this PC and is only sent to SteamGridDB.' },
+   { k: 'keySteam', t: 'inp', l: 'Steam Web API', pw: 1, v: '••••••••••••••••••••••••', btns: ['Show', 'Test'], tip: 'Used to read a game’s stats list for the emulator. Free at steamcommunity.com/dev/apikey (any domain name). It stays on this PC.' } ] },
+  { t: 'About', rows: [
+   { k: 'ver', t: 'info', l: 'Steam Nativefier', sub: 'Version 1.0.0 · Stylizer 2.0.3 · gbe_fork 2026_09_27' },
+   { k: 'reset', t: 'btns', l: 'Reset display preferences', btns: ['Reset'], danger: 1, tip: 'Forgets how this window looks. Your matches, links, backups, saved icons, fold memory and emulator profile stay.' } ] } ] },
+];
+
+/* ---------- state ---------- */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const VAL = {}, SC = {}, APPLIES = {}; let area = 'page', sub = 'layout', cid = 0;
+AREAS.forEach(a => a.cards.forEach(c => { c.id = 'c' + cid++; if (c.scope) SC[c.id] = c.dflt || (c.scope == 2 ? 'steam' : 'all'); if (c.master) VAL[c.master.k] = c.master.v;
+  (c.rows || []).forEach(r => { if (r.on) VAL[r.k] = r.on.slice(); else if (r.v !== undefined && r.t !== 'scopeonly') VAL[r.k] = typeof r.v === 'object' ? { ...r.v } : r.v; if (r.applies) APPLIES[r.k] = r.t === 'scopeonly' ? r.v : 'all'; if (r.rs) SC['r:' + r.k] = 'all'; }); }));
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const scopeOf = (r, c) => c.scope ? SC[c.id] : SC['r:' + r.k] || 'all';
+const get = (r, c) => { const v = VAL[r.k]; if (!isObj(v)) return v; const s = scopeOf(r, c); return s === 'all' ? v.steam : v[s === 'ns' ? 'ns' : 'steam']; };
+const set = (r, c, x) => { const v = VAL[r.k]; if (!isObj(v)) { VAL[r.k] = x; return; } const s = scopeOf(r, c); if (s === 'all' || s === 'steam') v.steam = x; if (s === 'all' || s === 'ns') v.ns = x; };
+const flash = () => { const e = $('#saved'); e.classList.add('on'); clearTimeout(flash.t); flash.t = setTimeout(() => e.classList.remove('on'), 1100); };
+
+/* ---------- renderers ---------- */
+const info = tip => tip ? `<button class="gs-info" type="button" data-tip="${esc(tip)}" aria-label="More info">i</button>` : '';
+const sw = (k, on, label) => `<button class="gs-sw" role="switch" aria-checked="${!!on}" data-k="${k}" aria-label="${esc(label || k)}"></button>`;
+const seg = (opts, i, attrs, cls = '') => `<div class="gs-seg ${cls}" role="radiogroup" ${attrs}><i class="gs-pill"></i>${opts.map((o, n) => `<button role="radio" aria-checked="${n == i}" class="${n == i ? 'on' : ''}" data-i="${n}">${esc(o)}</button>`).join('')}</div>`;
+const SCOPES3 = ['Steam', 'Non-Steam', 'All'], SCOPES2 = ['Steam', 'Non-Steam'], SKEY = ['steam', 'ns', 'all'];
+const scopeCtl = (id, n, cur) => seg(n == 2 ? SCOPES2 : SCOPES3, SKEY.indexOf(cur), `data-scope="${id}" aria-label="Applies to"`, 'gs-scope sm');
+const btn = (t, cls = '', extra = '') => `<button class="gs-btn ${cls}" ${/data-act=/.test(extra) ? '' : 'data-act="btn"'} ${extra}>${esc(t)}</button>`;
+
+function ctl(r, c) {
+  const x = get(r, c);
+  const rowScope = r.rs && !r.stack ? scopeCtl('r:' + r.k, 3, SC['r:' + r.k]) : '';
+  switch (r.t) {
+    case 'sw': return (r.applies ? scopeCtl('a:' + r.k, 3, APPLIES[r.k]) : '') + (r.btns || []).map(b => btn(b, 'sm')).join('') + sw(r.k, x, r.l);
+    case 'scopeonly': return scopeCtl('a:' + r.k, 3, APPLIES[r.k]);
+    case 'seg': return rowScope + seg(r.opts, x, `data-k="${r.k}" aria-label="${esc(r.l)}"`);
+    case 'sel': return (r.play ? `<button class="gs-btn sm gh gs-play" data-act="btn" aria-label="Play sound"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>` : '') + `<button class="gs-sel" data-k="${r.k}" aria-haspopup="listbox" aria-expanded="false"><span>${esc(r.opts[x])}</span>${CHEV}</button>`;
+    case 'rng': return `<span class="gs-rngw"><input type="range" class="gs-rng" data-k="${r.k}" min="${r.min}" max="${r.max}" value="${x}" aria-label="${esc(r.l)}"><b class="gs-rv">${(r.fmt || (v => v))(x)}</b></span>`;
+    case 'inp': return `<input class="gs-inp ${r.wide || r.browse ? 'wide' : ''}" data-k="${r.k}" ${r.pw ? 'type="password"' : ''} value="${esc(x || '')}" placeholder="${esc(r.ph || '')}" spellcheck="false" aria-label="${esc(r.l)}">` + (r.browse ? btn('Browse…', 'sm') + btn('Open', 'sm gh') : '') + (r.btns || []).map(b => btn(b, 'sm')).join('');
+    case 'btns': return (r.sub ? '' : '') + r.btns.map(b => btn(b, `sm ${r.danger ? 'dn' : ''}`)).join('');
+    case 'area': return `<button class="gs-btn sm" data-act="area" aria-expanded="false">${esc(r.btn)} ${CHEV}</button>`;
+    case 'chips': return '';
+    default: return '';
+  }
+}
+function rowHTML(r, c, a) {
+  const diff = (r.rs || c.scope == 3) && isObj(VAL[r.k]) && VAL[r.k].steam !== VAL[r.k].ns && scopeOf(r, c) === 'all' ? `<span class="gs-diff" data-tip="Steam and non-Steam games differ here. Changing it sets both.">≠</span>` : '';
+  const s = (r.l + ' ' + (r.tip || '') + ' ' + (r.sub || '') + ' ' + c.t).toLowerCase();
+  const stacked = r.rs && r.stack ? `<div class="gs-lab-sc">${scopeCtl('r:' + r.k, 3, SC['r:' + r.k])}</div>` : '';
+  let h = `<div class="gs-row ${r.child ? 'gs-child' : ''} ${r.t === 'inp' && (r.browse || r.wide) ? 'gs-rowwrap' : ''}" data-r="${r.k}" data-s="${esc(s)}"${r.dep ? ` data-dep="${r.dep}"` : ''}><div class="gs-lab ${stacked ? 'gs-stack' : ''}"><div class="gs-lab-l"><span class="t">${esc(r.l)}</span>${info(r.tip)}${r.badge ? `<span class="gs-badge">${esc(r.badge)}</span>` : ''}${diff}</div>${r.sub ? `<span class="gs-sub">${esc(r.sub)}</span>` : ''}${stacked}</div><div class="gs-ctl">${ctl(r, c)}</div></div>`;
+  if (r.t === 'chips') h = `<div class="gs-row" data-r="${r.k}" data-s="${esc(s)}" style="flex-wrap:wrap"><div class="gs-lab"><span class="t">${esc(r.l)}</span>${info(r.tip)}</div><div class="gs-chips" style="flex-basis:100%;padding:0 0 6px">${r.opts.map((o, n) => `<button class="gs-chip" data-chip="${r.k}:${n}" aria-pressed="${!!VAL[r.k][n]}">${esc(o)}</button>`).join('')}</div></div>`;
+  if (r.t === 'area') h += `<div class="gs-expand" data-for="${r.k}" hidden><textarea class="gs-txt" spellcheck="false">${esc(r.ta)}</textarea><button class="gs-btn sm" data-act="btn">Save folders</button></div>`;
+  return h;
+}
+const CUSTOM = {
+  playbar: c => pbHTML(), links: () => LINKS(),
+  profile: () => `<div class="gs-prof"><div class="gs-av">P</div><div class="gs-prof-kv"><div><small>Name</small><b>Player</b></div><div><small>Language</small><b>English</b></div><div><small>Overlay</small><b>Keep</b></div><div><small>Offline</small><b>Keep</b></div></div>${btn('Edit profile…', 'pri', 'data-act="ep"')}</div>`,
+  emuTiles: () => `<div class="gs-tiles"><button class="gs-tile"><b>147</b><span>games with an emulator</span></button><button class="gs-tile w"><b>62</b><span>can’t save unlocks yet</span></button><button class="gs-tile w"><b>93</b><span>older emulator build</span></button><button class="gs-tile"><b>14</b><span>profile differs</span></button></div><div class="gs-row"><div class="gs-lab"><span class="t">Achievement check</span>${info('Lists games that cannot save unlocks (Steam’s DLL still in place, no achievement list, template save path, protected exe) with one fix per group. Two clicks, backups kept.')}</div><div class="gs-ctl">${btn('Open check', 'sm', 'data-act="epchk"')}${btn('Open overview', 'sm')}</div></div>`,
+  stylizer: () => `<div class="gs-mod"><div class="gs-mod-ic">S</div><div style="flex:1"><b>VHS Stylizer</b><small>Makes tape-box covers from any picture</small></div><span class="gs-state">Installed · v2.0.3 · 198 MB</span>${btn('Update from zip…', 'sm')}${btn('Remove', 'sm dn')}</div><div class="gs-card-b"><div class="gs-row"><div class="gs-lab"><span class="t">Drafts</span>${info('Unapplied covers are deleted when the window closes. Their downloaded pictures are kept.')}<span class="gs-sub">46 MB</span></div><div class="gs-ctl">${btn('Clear drafts', 'sm')}</div></div><div class="gs-row"><div class="gs-lab"><span class="t">Remembered looks</span>${info('A game keeps the settings of the cover you applied, so “Edit look” opens exactly that.')}<span class="gs-sub">0 games</span></div><div class="gs-ctl">${btn('Forget all', 'sm')}</div></div></div>`,
+  match: () => `<div class="gs-row"><div class="gs-lab"><span class="t">Match list</span>${info('The plugin searches the Steam store for each non-Steam game by name and links the best result. Fix wrong or missing matches here.')}<span class="gs-sub">604 games · 238 matched · 364 without a match</span></div><div class="gs-ctl">${btn('Match all missing', 'sm')}${btn('Open match list', 'pri')}</div></div>`,
+  health: () => `<div class="gs-tiles"><button class="gs-tile"><b>310</b><span>not installed</span></button><button class="gs-tile w"><b>364</b><span>no Steam match</span></button><button class="gs-tile"><b>2</b><span>excluded</span></button><button class="gs-tile w"><b>14</b><span>emulator issues</span></button><button class="gs-tile w"><b>93</b><span>older emulator build</span></button></div>`,
+};
+const LINKS = () => `<div class="gs-card-b" style="padding:6px 10px">${[['CS.RIN.RU', 'https://cs.rin.ru/forum/search.php?keywords={appid}'], ['SteamDB', 'https://steamdb.info/search/?a=all&q={query}'], ['PCGamingWiki', 'https://www.pcgamingwiki.com/w/index.php?search={query}'], ['ProtonDB', 'https://www.protondb.com/search?q={query}']].map(([n, u], i) => `<div class="gs-lk"><span class="gs-grip"></span><div><b>${n}</b> <span class="gs-badge">Built-in</span><code>${esc(u)}</code></div>${btn('Test', 'sm')}${sw('lk' + i, 1, n)}</div>`).join('')}<div class="gs-row" style="margin-top:4px"><div class="gs-lab"><span class="t">Add a link</span>${info('Click a {token} to put it in the address; it is filled in per game. “Test” opens the sample game Elden Ring.')}</div><div class="gs-ctl">${btn('Add link…', 'sm', 'data-act="addlink"')}</div></div><div class="gs-expand" data-for="addlink" hidden style="padding-top:0"><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="gs-inp" placeholder="Name" style="width:200px"><input class="gs-inp mono" placeholder="https://…{query}" style="flex:1;min-width:240px"></div><div class="gs-tok">${['query', 'plus', 'slug', 'underscore', 'compact', 'nexus', 'appid'].map(t => `<span>{${t}}</span>`).join('')}</div>${btn('Add', 'pri sm')}</div></div>`;
+
+const PB = { steam: [['cloud', 'Cloud status', 'Up to date', 1, 'cloud'], ['cal', 'Last played', 'Jun 11, 2023', 1, 'cal'], ['clock', 'Play time', '5.1 hours', 1, 'clock'], ['trophy', 'Achievements', '2/51', 0], ['box', 'Version', 'Build 4710954', 0, 'ver'], ['hdd', 'Size on disk', '287 MB', 0], ['users', 'Players online', '910', 0]],
+  ns: [['cal', 'Last played', 'Jun 11, 2023', 1], ['clock', 'Play time', '5.1 hours', 0], ['trophy', 'Achievements', '12/40', 0], ['box', 'Version', 'v1.2.0', 0], ['hdd', 'Size on disk', '3.4 GB', 0]] };
+const PBS = { steam: PB.steam.map(x => ({ id: x[1], ic: x[0], v: x[2], own: x[3], opt: x[4] === 'ver', on: 1 })), ns: PB.ns.map(x => ({ id: x[1], ic: x[0], v: x[2], own: 0, opt: false, on: 1 })) };
+let pbOpen = false;
+function pbHTML() {
+  const s = SC[currentCard('playbar').id] === 'ns' ? 'ns' : 'steam', L = PBS[s];
+  return `<div class="gs-pbprev">${L.filter(i => i.on).map(i => `<div class="gs-pbs"><small>${esc(i.id)}</small><span>${esc(i.v)}</span></div>`).join('') || '<span class="gs-mut">No items shown</span>'}</div><div class="gs-pbl" data-pb="${s}">${L.map((i, n) => `<div class="gs-pbi" draggable="true" data-n="${n}"><span class="gs-grip" aria-hidden="true"></span><svg viewBox="0 0 24 24">${ICON[i.ic]}</svg><span class="gs-lab"><span class="t">${esc(i.id)}</span>${i.own ? '<span class="gs-badge">Steam’s own</span>' : ''}</span>${i.opt ? `<button class="gs-gear" data-act="pbopt" aria-expanded="${pbOpen}" aria-label="Version options"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>` : ''}<button class="gs-sw" role="switch" aria-checked="${!!i.on}" data-pbsw="${n}" aria-label="${esc(i.id)}"></button></div>${i.opt && pbOpen ? `<div class="gs-pbopt">${VERROWS()}</div>` : ''}`).join('')}</div>`;
+}
+const VERROWS = () => [['Check Steam for the newest version', 'Asks a public Steam app-info service for the newest build. Only the game’s AppID is sent.', 'vCheck'], ['Show “Build” before the number', 'Build 4710954, or just 4710954.', 'vBuild'], ['Show the “latest” / “update” note', 'The short note after the build number. Off: the number only, still green or amber.', 'vNote']].map(([l, t, k]) => `<div class="gs-row" data-s="${esc((l + t).toLowerCase())}"><div class="gs-lab"><span class="t">${l}</span>${info(t)}</div><div class="gs-ctl">${sw(k, VAL[k] ?? (VAL[k] = 1), l)}</div></div>`).join('') + `<div class="gs-row"><div class="gs-lab"><span class="t">Long version text</span>${info('Wrap continues long values on a second line. Shorten cuts them with … (hover for the full text).')}</div><div class="gs-ctl">${seg(['Wrap', 'Shorten'], VAL.vLong ?? (VAL.vLong = 1), 'data-k="vLong" aria-label="Long version text"')}</div></div>`;
+const currentCard = sb => AREAS[0].cards.find(c => c.sub === sb && c.custom === 'playbar');
+
+function cardHTML(c, a) {
+  const head = `<div class="gs-card-h"${c.fold ? ' data-act="fold" role="button" tabindex="0"' : ''}>${c.fold ? CHEV : ''}<h2>${esc(c.t)}</h2><span class="gs-sp"></span>${c.scope ? scopeCtl(c.id, c.scope, SC[c.id]) : ''}${(c.btns || []).map(b => btn(b, 'sm')).join('')}${c.pri ? btn(c.pri, 'pri sm') : ''}${c.reset ? btn('Reset order', 'sm gh') : ''}${c.master ? sw(c.master.k, VAL[c.master.k], c.t) : ''}</div>`;
+  const noh = c.custom === 'profile' || c.custom === 'stylizer';
+  const body = c.custom ? (c.custom === 'links' ? CUSTOM.links() : (c.custom === 'playbar' ? CUSTOM.playbar(c) : (noh || c.custom === 'emuTiles' || c.custom === 'health' || c.custom === 'match' ? CUSTOM[c.custom]() : ''))) : `<div class="gs-card-b">${c.rows.map(r => rowHTML(r, c, a)).join('')}</div>`;
+  const wrapBody = c.custom && c.custom !== 'links' ? (c.custom === 'playbar' ? `<div class="gs-card-b" data-pbhost>${body}</div>` : `<div class="gs-card-b">${body}</div>`) : body;
+  return `<section class="gs-card ${c.fold ? 'gs-fold' : ''} ${c.shut ? 'shut' : ''} ${noh ? 'gs-noh' : ''}" data-c="${c.id}" ${c.sub ? `data-sub="${c.sub}"` : ''} data-s="${esc(c.t.toLowerCase())}">${noh ? '' : head}${wrapBody}</section>`.replace('<div class="gs-card-b"><div class="gs-prof">', '<div class="gs-card-b" style="border:0"><div class="gs-prof">');
+}
+function build() {
+  $('#nav').insertAdjacentHTML('beforeend', AREAS.map(a => `<button class="gs-nav-i" role="tab" data-a="${a.id}"><svg viewBox="0 0 24 24">${ICON[a.ic]}</svg><span>${esc(a.t)}</span><em></em></button>`).join(''));
+  $('#body').innerHTML = AREAS.map(a => `<div class="gs-pane" data-a="${a.id}" hidden><h3 class="gs-res-h">${esc(a.t)}</h3>${a.cards.map(c => cardHTML(c, a)).join('')}</div>`).join('') + '<div class="gs-none" id="none">Nothing matches that.</div>';
+  // the profile and stylizer cards carry their own head: fix a head-less card title
+  $$('.gs-card.gs-noh').forEach(el => { const c = AREAS.flatMap(a => a.cards).find(x => x.id === el.dataset.c); el.insertAdjacentHTML('afterbegin', `<div class="gs-card-h"><h2>${esc(c.t)}</h2></div>`); el.classList.remove('gs-noh'); });
+  deps(); show(area, true);
+}
+const deps = () => $$('.gs-row[data-dep]').forEach(r => r.classList.toggle('gs-off', !VAL[r.dataset.dep]));
+
+/* ---------- navigation ---------- */
+function pillAll(root = document) { $$('.gs-seg', root).forEach(s => { const on = $('button.on', s), p = $('.gs-pill', s); if (!on || !on.offsetWidth) return; p.style.width = on.offsetWidth + 'px'; p.style.transform = `translateX(${on.offsetLeft - 3}px)`; }); }
+function navInd() { const on = $('.gs-nav-i.on'), i = $('#navind'); if (!on) return; i.style.height = on.offsetHeight + 'px'; i.style.transform = `translateY(${on.offsetTop}px)`; }
+function subsHTML(a) { return a.subs ? seg(a.subs.map(s => s[1]), a.subs.findIndex(s => s[0] === sub), 'data-subs="1" aria-label="Section"', 'ghost') : ''; }
+function show(id, first) {
+  area = id; const a = AREAS.find(x => x.id === id);
+  $$('.gs-nav-i').forEach(b => { const on = b.dataset.a === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('#title').textContent = a.t;
+  const sb = $('#subs'); sb.hidden = !a.subs; sb.innerHTML = subsHTML(a); 
+  $$('.gs-pane').forEach(p => { p.hidden = p.dataset.a !== id; if (!p.hidden) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } });
+  applySub(); if (!first) $('#body').scrollTop = 0;
+  requestAnimationFrame(() => { navInd(); pillAll(); });
+}
+function applySub() { const a = AREAS.find(x => x.id === area); $$('.gs-pane[data-a="' + area + '"] .gs-card').forEach(c => c.classList.toggle('gs-hide', !!a.subs && c.dataset.sub !== sub)); }
+function rerenderPB() { const h = $('[data-pbhost]'); if (h) { h.innerHTML = pbHTML(); pillAll(h.closest('.gs-pane')); } }
+
+/* ---------- tooltip (document-level pointerover: it can never stick) ---------- */
+const tip = $('#tip');
+function tipHide() { tip.classList.remove('on'); }
+function tipShow(el) { tip.textContent = el.dataset.tip; const r = el.getBoundingClientRect(); tip.style.left = '0px'; tip.style.top = '0px'; const w = tip.offsetWidth, h = tip.offsetHeight; let x = Math.min(Math.max(10, r.left + r.width / 2 - w / 2), innerWidth - w - 10), y = r.top - h - 10; if (y < 54) y = r.bottom + 10; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('on'); }
+document.addEventListener('pointerover', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) tipShow(t); else tipHide(); });
+document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) tipShow(t); });
+document.addEventListener('focusout', tipHide); document.addEventListener('scroll', tipHide, true); document.addEventListener('pointerdown', tipHide);
+
+/* ---------- dropdown ---------- */
+let menu = null;
+function closeMenu() { if (menu) { menu.el.remove(); menu.btn.setAttribute('aria-expanded', 'false'); menu = null; } }
+function openMenu(b) {
+  closeMenu(); const r = rowOf(b.dataset.k); if (!r) return; const c = cardOf(r), x = get(r.r, c.c);
+  const el = document.createElement('div'); el.className = 'gs-menu'; el.setAttribute('role', 'listbox');
+  el.innerHTML = r.r.opts.map((o, n) => `<button role="option" data-i="${n}" class="${n == x ? 'on' : ''}">${esc(o)}</button>`).join('');
+  document.body.appendChild(el); const q = b.getBoundingClientRect(); el.style.minWidth = q.width + 'px'; const h = el.offsetHeight; el.style.left = Math.min(q.left, innerWidth - el.offsetWidth - 10) + 'px'; el.style.top = (q.bottom + 6 + h > innerHeight ? q.top - h - 6 : q.bottom + 6) + 'px';
+  b.setAttribute('aria-expanded', 'true'); menu = { el, btn: b, r: r.r, c: c.c };
+  el.onclick = ev => { const o = ev.target.closest('button'); if (!o) return; set(menu.r, menu.c, +o.dataset.i); $('span', b).textContent = menu.r.opts[+o.dataset.i]; const kk = menu.r.k; closeMenu(); if (isObj(VAL[kk])) { rerenderRow(kk); $(`.gs-sel[data-k="${kk}"]`)?.focus(); } flash(); b.focus(); };
+  $('button.on', el)?.focus();
+  el.onkeydown = ev => { const bs = $$('button', el), i = bs.indexOf(document.activeElement); if (ev.key === 'ArrowDown') { bs[Math.min(i + 1, bs.length - 1)].focus(); ev.preventDefault(); } if (ev.key === 'ArrowUp') { bs[Math.max(i - 1, 0)].focus(); ev.preventDefault(); } if (ev.key === 'Escape') { closeMenu(); b.focus(); ev.stopPropagation(); } };
+}
+document.addEventListener('pointerdown', e => { if (menu && !menu.el.contains(e.target) && !menu.btn.contains(e.target)) closeMenu(); });
+const allRows = () => AREAS.flatMap(a => a.cards.flatMap(c => (c.rows || []).map(r => ({ r, c }))));
+const rowOf = k => allRows().find(x => x.r.k === k), cardOf = x => ({ c: x.c });
+
+/* ---------- interaction ---------- */
+const root = $('#gs');
+root.addEventListener('click', e => {
+  const t = e.target;
+  const nav = t.closest('.gs-nav-i'); if (nav) { clearSearch(); show(nav.dataset.a); return; }
+  const swb = t.closest('.gs-sw'); if (swb) {
+    const on = swb.getAttribute('aria-checked') !== 'true'; swb.setAttribute('aria-checked', on);
+    if (swb.dataset.pbsw !== undefined) { const s = $('[data-pb]').dataset.pb; PBS[s][+swb.dataset.pbsw].on = on ? 1 : 0; rerenderPB(); flash(); return; }
+    const k = swb.dataset.k; if (k) { const f = rowOf(k); if (f) set(f.r, f.c, on ? 1 : 0); else VAL[k] = on ? 1 : 0; deps(); flash(); } return; }
+  const sg = t.closest('.gs-seg button'); if (sg) {
+    const box = sg.parentElement, i = +sg.dataset.i; if (box.dataset.subs) { sub = AREAS.find(a => a.id === area).subs[i][0]; $$('button', box).forEach((b, n) => { b.classList.toggle('on', n == i); b.setAttribute('aria-checked', n == i); }); pillAll(box.parentElement); applySub(); $('#body').scrollTop = 0; return; }
+    $$('button', box).forEach((b, n) => { b.classList.toggle('on', n == i); b.setAttribute('aria-checked', n == i); }); pillAll(box.parentElement);
+    if (box.dataset.scope) { const id = box.dataset.scope; if (id.startsWith('a:')) APPLIES[id.slice(2)] = SKEY[i]; else if (id.startsWith('r:')) { SC[id] = SKEY[i]; rerenderRow(id.slice(2)); } else { SC[id] = SKEY[i]; if (id == currentCard('playbar')?.id) rerenderPB(); else rerenderCard(id); } flash(); return; }
+    const k = box.dataset.k; const f = rowOf(k); if (f) set(f.r, f.c, i); else VAL[k] = i; if (f && f.r.rs) rerenderRow(k); deps(); flash(); return; }
+  const sel = t.closest('.gs-sel'); if (sel) { sel.getAttribute('aria-expanded') == 'true' ? closeMenu() : openMenu(sel); return; }
+  const chip = t.closest('.gs-chip'); if (chip) { const [k, n] = chip.dataset.chip.split(':'); VAL[k][+n] = VAL[k][+n] ? 0 : 1; chip.setAttribute('aria-pressed', !!VAL[k][+n]); flash(); return; }
+  const act = t.closest('[data-act]'); if (!act) return;
+  switch (act.dataset.act) {
+    case 'fold': if (!t.closest('.gs-sw')) act.parentElement.classList.toggle('shut'); break;
+    case 'area': { const ex = $(`[data-for="${act.closest('.gs-row').dataset.r}"]`); ex.hidden = !ex.hidden; act.setAttribute('aria-expanded', !ex.hidden); break; }
+    case 'addlink': { const ex = $('[data-for="addlink"]'); ex.hidden = !ex.hidden; break; }
+    case 'pbopt': pbOpen = !pbOpen; rerenderPB(); break;
+    case 'ep': epOpen(); break;
+    case 'epchk': epOpen(true); break;
+    case 'btn': flash(); break;
+  }
+});
+function rerenderCard(id) { const c = AREAS.flatMap(a => a.cards).find(x => x.id === id), a = AREAS.find(x => x.cards.includes(c)); const old = $(`.gs-card[data-c="${id}"]`); old.outerHTML = cardHTML(c, a); const n = $(`.gs-card[data-c="${id}"]`); n.classList.toggle('gs-hide', !!a.subs && c.sub !== sub); deps(); pillAll(n.parentElement); }
+function rerenderRow(k) { const f = rowOf(k); const old = $(`.gs-row[data-r="${k}"]`); const a = AREAS.find(x => x.cards.includes(f.c)); old.outerHTML = rowHTML(f.r, f.c, a); deps(); pillAll($(`.gs-row[data-r="${k}"]`).parentElement); }
+root.addEventListener('input', e => { const i = e.target.closest('.gs-rng'); if (!i) return; const f = rowOf(i.dataset.k); set(f.r, f.c, +i.value); i.style.setProperty('--p', ((i.value - i.min) / (i.max - i.min) * 100) + '%'); $('.gs-rv', i.parentElement).textContent = (f.r.fmt || (v => v))(+i.value); });
+root.addEventListener('change', e => { const i = e.target.closest('.gs-rng'); if (!i) return; flash(); if (isObj(VAL[i.dataset.k])) { rerenderRow(i.dataset.k); sliders(); } });
+function sliders() { $$('.gs-rng').forEach(i => i.style.setProperty('--p', ((i.value - i.min) / (i.max - i.min) * 100) + '%')); }
+/* drag to reorder the play bar */
+let dragN = null;
+root.addEventListener('dragstart', e => { const i = e.target.closest('.gs-pbi'); if (!i) return; dragN = +i.dataset.n; i.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+root.addEventListener('dragover', e => { const i = e.target.closest('.gs-pbi'); if (!i || dragN === null) return; e.preventDefault(); $$('.gs-pbi.over').forEach(x => x.classList.remove('over')); i.classList.add('over'); });
+root.addEventListener('drop', e => { const i = e.target.closest('.gs-pbi'); if (!i || dragN === null) return; e.preventDefault(); const s = $('[data-pb]').dataset.pb, L = PBS[s], to = +i.dataset.n; const [m] = L.splice(dragN, 1); L.splice(to, 0, m); dragN = null; rerenderPB(); flash(); });
+root.addEventListener('dragend', () => { dragN = null; $$('.gs-pbi').forEach(x => x.classList.remove('drag', 'over')); });
+/* keyboard: arrows inside segmented controls and the nav */
+root.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('.gs-card-h[data-act=fold]')) { e.target.parentElement.classList.toggle('shut'); return; }
+  const s = e.target.closest('.gs-seg'); if (s && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const bs = $$('button', s), i = bs.indexOf(e.target); const n = bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))]; n.click(); n.focus(); e.preventDefault(); }
+  const nv = e.target.closest('.gs-nav-i'); if (nv && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const bs = $$('.gs-nav-i'), i = bs.indexOf(nv), n = bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; n.click(); n.focus(); e.preventDefault(); }
+});
+
+/* ---------- search ---------- */
+const q = $('#q');
+function clearSearch() { q.value = ''; search(); }
+function search() {
+  const v = q.value.trim().toLowerCase(), b = $('#body');
+  b.classList.toggle('gs-searching', !!v); root.classList.toggle('gs-searching', !!v);
+  $$('.gs-nav-i em').forEach(em => { em.textContent = ''; em.parentElement.classList.remove('hit'); });
+  if (!v) { $$('.gs-row,.gs-card,.gs-lk,.gs-pbi,.gs-pane').forEach(x => x.classList.remove('gs-hide')); $$('.gs-pane').forEach(p => p.hidden = p.dataset.a !== area); applySub(); show(area, true); return; }
+  $$('.gs-pane').forEach(p => p.hidden = false);
+  let total = 0;
+  $$('.gs-pane').forEach(p => { let n = 0; $$('.gs-card', p).forEach(c => {
+      const cm = (c.dataset.s || '').includes(v), rows = $$('.gs-row[data-s]', c);
+      let any = cm;
+      rows.forEach(r => { const hit = r.dataset.s.includes(v); if (hit) any = true; r.classList.toggle('gs-hide', !(hit || cm)); });
+      if (!rows.length) any = any || c.textContent.toLowerCase().includes(v);
+      c.classList.toggle('gs-hide', !any); if (any) n++; });
+    p.classList.toggle('gs-hide', !n); total += n; const nb = $(`.gs-nav-i[data-a="${p.dataset.a}"]`); if (n) { $('em', nb).textContent = n; nb.classList.add('hit'); } });
+  root.classList.toggle('gs-empty', !total);
+}
+q.addEventListener('input', search);
+document.addEventListener('keydown', e => {
+  if (!$('.mk-page[data-pg=gs]').classList.contains('on')) return;
+  if (e.key === '/' && document.activeElement !== q && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); q.select(); }
+  if (e.key === 'Escape') { if ($('#ephost').classList.contains('on')) { epClose(); return; } if (menu) return; if (q.value) { clearSearch(); q.blur(); return; } page('ms'); }
+});
+$('#close').onclick = () => page('ms');
+
+/* =====================================================================================================================
+   EMULATOR PROFILE WINDOW
+   ===================================================================================================================== */
+const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const EP = { name: 'Player', id: 0, av: 0, lang: 0, overlay: 0, offline: 0, popups: 1, save: '', lock: { name: 1, id: 0, av: 0, lang: 0, overlay: 0, offline: 0, popups: 0, save: 0 } };
+const LANGS = ['Keep each game’s', 'Follow Steam (English)', 'English', 'German', 'French', 'Spanish', 'Japanese'];
+function fld(k, l, tip, ctl) { return `<div class="ep-f"><div class="ep-f-h"><div class="gs-lab"><span class="t">${l}</span>${info(tip)}</div><button class="ep-lock" data-lock="${k}" aria-pressed="${!!EP.lock[k]}" data-tip="Always replace: this item is written to every game every time, even when automatic apply is off.">${LOCK}<span>Always replace</span></button></div><div class="ep-f-c">${ctl}</div></div>`; }
+const eSeg = (k, o) => seg(o, EP[k], `data-ek="${k}" aria-label="${k}"`);
+function epHTML() {
+  return `<div class="ep" id="ep"><div class="ep-top"><h1>Emulator profile</h1>${seg(['Profile', 'Achievement check'], 0, 'data-eptab="1" aria-label="Section"', 'ghost')}<span class="gs-sp"></span><button class="gs-x" data-epx aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="ep-main"><div class="ep-left">
+   <div class="ep-g"><h3>You</h3><div class="gs-card">${fld('name', 'Player name', 'The name games show for you. Empty keeps each game’s own.', '<input class="gs-inp" data-ein="name" value="Player" aria-label="Player name">')}${fld('id', 'Steam ID', 'Your own ID makes friends and avatars work, but the game then sees your real ID.', eSeg('id', ['Keep', 'Mine', 'Custom']))}${fld('av', 'Avatar', 'The picture gbe_fork games show for you: keep each game’s, your Steam picture, or a PNG / JPEG file up to 2 MB.', eSeg('av', ['Keep', 'Steam picture', 'File…']))}</div></div>
+   <div class="ep-g"><h3>Game</h3><div class="gs-card">${fld('lang', 'Language', 'Keep each game’s, follow Steam’s own, or pick one.', `<button class="gs-sel" data-esel="lang" aria-haspopup="listbox"><span>${LANGS[0]}</span>${CHEV}</button>`)}${fld('overlay', 'In-game overlay', 'The emulator’s Shift+Tab overlay.', eSeg('overlay', ['Keep', 'On', 'Off']))}${fld('offline', 'Offline mode', 'Turns the emulator’s online functions off.', eSeg('offline', ['Keep', 'On', 'Off']))}${fld('popups', 'Emulator unlock popups', 'The popup some emulators draw in the game. Off gives you only this plugin’s toast, not two per unlock. Steam games are never affected.', eSeg('popups', ['Keep', 'On', 'Off']))}</div></div>
+   <div class="ep-g"><h3>Saves</h3><div class="gs-card">${fld('save', 'Save folder name', 'The folder under %AppData% that holds saves and achievements. One name for every game keeps them together; empty keeps each game’s own.', '<input class="gs-inp" data-ein="save" placeholder="Keep each game’s" aria-label="Save folder name">')}</div></div>
+  </div>
+  <div class="ep-right"><div class="ep-card"><small>What a game will get</small><div class="ep-id"><div class="gs-av" id="epav">P</div><div><b id="epn">Player</b><span id="epsub">Steam ID kept</span></div></div><dl class="ep-kv" id="epkv"></dl></div>
+   <div class="ep-card ep-diff"><small>Games that differ · <span id="epc">62</span></small><div class="list">${[['Example Game 1', 'name, overlay'], ['Example Game 2', 'language'], ['Example Game 3', 'name'], ['Example Game 4', 'popups, offline'], ['Example Game 5', 'name, language, overlay'], ['Example Game 6', 'name'], ['Example Game 7', 'overlay']].map(([n, d]) => `<div class="ep-dr"><div><b>${n}</b><span>${d}</span></div>${btn('Fix', 'sm')}</div>`).join('')}</div></div></div></div>
+  <div class="ep-chk"><div class="gs-card"><div class="gs-card-h"><h2>Games that can’t save unlocks</h2><span class="gs-sp"></span><span class="gs-mut">62 of 147</span></div><div class="gs-card-b">${[['Steam’s DLL is still in place', 22, 'Replace it with the emulator’s'], ['No achievement list', 41, 'Fetch and add the list'], ['Template save path', 5, 'Point it at the real save folder'], ['Protected exe (SteamStub)', 2, 'Unpack the exe (original is kept)']].map(([l, n, d]) => `<div class="gs-row"><div class="gs-lab"><span class="t">${l}</span><span class="gs-badge acc">${n} games</span><span class="gs-sub">${d}</span></div><div class="gs-ctl">${btn('Show games', 'sm gh')}${btn('Fix all', 'sm pri')}</div></div>`).join('')}</div></div></div>
+  <div class="ep-foot"><span class="gs-mut">Nothing is written until you apply. Backups first, and Undo restores them.</span><span class="gs-sp"></span>${btn('Undo last apply', 'gh')}${btn('Apply to 62 games', 'pri')}<button class="gs-btn" data-epx>Done</button></div></div>`;
+}
+function epUpdate() {
+  const n = EP.name || 'Player'; $('#epn').textContent = n; $('#epav').textContent = n[0].toUpperCase(); $('#epav').style.background = EP.av == 1 ? 'linear-gradient(135deg,#1b8f4f,#0d5a37)' : EP.av == 2 ? 'linear-gradient(135deg,#c24b8a,#6a2a7a)' : 'linear-gradient(135deg,#2d6cdf,#7b3fe4)';
+  $('#epsub').textContent = ['Steam ID kept', 'Your Steam ID', 'Custom Steam ID'][EP.id];
+  const K = (a, v) => `<dt>${a}</dt><dd class="${v === 'Each game’s own' ? 'k' : ''}">${v}</dd>`, T = ['Each game’s own', 'On', 'Off'];
+  $('#epkv').innerHTML = K('Language', EP.lang == 0 ? 'Each game’s own' : LANGS[EP.lang]) + K('Overlay', T[EP.overlay]) + K('Offline', T[EP.offline]) + K('Unlock popups', T[EP.popups]) + K('Save folder', EP.save || 'Each game’s own') + K('Avatar', ['Each game’s own', 'Steam picture', 'Your file'][EP.av]);
+}
+function epMount() { $('#ephost').innerHTML = epHTML(); epUpdate(); const h = $('#ephost'); pillAll(h);
+  h.onclick = e => { if (e.target === h || e.target.closest('[data-epx]')) return epClose();
+    const sg = e.target.closest('.gs-seg button'); if (sg) { const box = sg.parentElement; $$('button', box).forEach((b, n) => { b.classList.toggle('on', n == +sg.dataset.i); b.setAttribute('aria-checked', n == +sg.dataset.i); }); pillAll(box.parentElement); if (box.dataset.eptab) $('#ep').classList.toggle('chk', sg.dataset.i == 1); else { EP[box.dataset.ek] = +sg.dataset.i; epUpdate(); } return; }
+    const lk = e.target.closest('.ep-lock'); if (lk) { const k = lk.dataset.lock; EP.lock[k] = EP.lock[k] ? 0 : 1; lk.setAttribute('aria-pressed', !!EP.lock[k]); return; }
+    const sel = e.target.closest('[data-esel]'); if (sel) { closeMenu(); const el = document.createElement('div'); el.className = 'gs-menu'; el.innerHTML = LANGS.map((o, n) => `<button data-i="${n}" class="${n == EP.lang ? 'on' : ''}">${o}</button>`).join(''); document.body.appendChild(el); const r = sel.getBoundingClientRect(); el.style.left = r.left + 'px'; el.style.top = (r.bottom + 6) + 'px'; menu = { el, btn: sel }; sel.setAttribute('aria-expanded', 'true'); el.onclick = ev => { const o = ev.target.closest('button'); if (!o) return; EP.lang = +o.dataset.i; $('span', sel).textContent = LANGS[EP.lang]; closeMenu(); epUpdate(); }; } };
+  h.oninput = e => { const k = e.target.dataset.ein; if (k) { EP[k] = e.target.value; epUpdate(); } }; }
+function epOpen(chk) { epMount(); $('#ephost').classList.add('on'); if (chk) { const b = $$('[data-eptab] button')[1]; b.click(); } }
+function epClose() { closeMenu(); $('#ephost').classList.remove('on'); const e = $('.mk-bar [data-pg=ep]'); if (e && e.classList.contains('on')) { e.classList.remove('on'); $('.mk-bar [data-pg=gs]').classList.add('on'); } }
+
+/* ---------- mock-up pages ---------- */
+function page(p) {
+  $$('.mk-bar [data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === p));
+  $$('.mk-page').forEach(x => x.classList.toggle('on', x.dataset.pg === (p === 'ep' ? 'gs' : p)));
+  if (p === 'ep') epOpen(); else if (p !== 'ms') { epClose(); } else epClose();
+  if (p === 'gs' || p === 'ep') requestAnimationFrame(() => { navInd(); pillAll(); });
+}
+$$('.mk-bar [data-pg]').forEach(b => b.onclick = () => page(b.dataset.pg));
+$$('[data-go]').forEach(b => b.onclick = () => page(b.dataset.go));
+addEventListener('resize', () => { navInd(); pillAll(); });
+build(); sliders(); (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { navInd(); pillAll(); });
+</script></body></html>

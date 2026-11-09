@@ -66,6 +66,19 @@ Re-run after any UI change: `python capture.py && python capture_setup.py && pyt
 **Plugin work**
 - `millennium-plugin-dev` (CDP drive, native-look recipes, gotchas), `Docs/tools/vhs-mockup/css_to_plugin.py` (the mock-up CSS -> generated plugin CSS pipeline, reuse for the settings window).
 
+## v1 prototype (2026-11-09): `Docs/mockups/settings-v1/v1.html` (v0 `index.html` kept untouched as the reference)
+Three pages: Millennium stub (draft), settings window (all areas live), emulator profile window. Schema-driven: every row is declared once in `AREAS` (label, tip, control, scope) and rendered by one code path, so layout, info dots, search and the Steam / Non-Steam logic are identical everywhere. CSS is scoped (`.gs` window, `.ep` profile, `.ms` stub) so `css_to_plugin.py` can port it. Tested in the browser pane at 860 and 1180 px width: all 73 visible rows pass an overflow / clipped-label check, no console errors, real clicks on scope, dropdown, tooltip, search, profile window.
+
+**Structure.** Sidebar (7): Game Page [Layout · Play bar · Widgets · Links & news], Achievements, Emulators, Artwork, Library, Steam, Backup & About. Moves versus today: Play Time + Version options -> Play bar; Links, Clicking, News -> Links & news; Free Games, Browser -> Steam; Library Health + Non-Steam match list -> Library; API keys -> Backup & About; the whole emulator profile -> its own window (`Edit profile…`, also meant for the widget on game pages).
+
+**Rules in the prototype (all open to change).**
+1. Row = label + info dot (tip text moved off the page) + one control on the right. Dependent rows are indented and dim when their parent is off. A card header may carry a master switch (News, Achievements, Free games).
+2. Steam / Non-Steam / All is ONE control (jelly): on a row ("Applies to": tidy buttons, foldable widgets, links box, launch options, save menu), in a card header when several rows share it (Sounds), or beside a value (custom logo size). `All` edits both; when the two differ it shows a `≠` mark. The Play bar list only offers Steam | Non-Steam (an order has no "All").
+3. Play bar: Version's four options live behind its gear, so they no longer look like items of the bar. The Non-Steam item list is a PLACEHOLDER (I did not read the real list).
+4. Advanced fold at the bottom of Steam (developer restart, Valve menu).
+
+**Not done / not verified.** Wording of tips is my quick rewrite, not yet run through the writing skills. Nothing is wired to real settings. Not seen inside Steam, only in the browser pane. Setup / User Config Panel deliberately ignored for now. The match-list button is a stub (the manager stays where it is for now). Storage move NOT started: owner prefers backups; suggestion pending (see chat).
+
 ## Plan
 1. Owner reviews `Docs/mockups/settings-v1/index.html` (today's UI, unchanged) and lists what he sees wrong.
 2. Structure proposal: areas (tabs), what goes where, one rule for Steam / Non-Steam / All, which items move out of "settings" (match manager).
