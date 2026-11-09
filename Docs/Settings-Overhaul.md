@@ -1,0 +1,74 @@
+# Settings overhaul: decisions, inventory, tools (set up 2026-11-08, nothing built yet)
+
+The Stylizer is parked until the other agent delivers the next engine. This is the next block of work. **Order: mock-ups first, then build.** Nothing in the plugin has been changed for it yet.
+
+## Decisions (owner, 2026-11-08)
+| # | Decision |
+|---|---|
+| 1 | **Option C.** Every setting lives in the plugin's OWN window. Millennium's plugin page becomes a stub. |
+| 2 | **Stub** (Millennium plugin page): minimal about page, one big **Open Settings** button, under it plugin info (name, version, ...) and one or two stats (modules installed, cache size, ...: to be decided). No setting lives there. |
+| 3 | **Keyboard + normal desktop Steam only.** Big Picture / controller / Deck are explicitly not supported. |
+| 4 | **Storage moves to the backend** (a versioned file in the plugin folder, today `localStorage` `gpe-*` keys in `prefs.ts`). Reason: Steam can clear browser storage; the owner's settings were reset once and the cause is unknown. Backups stay two-way: automatic by the plugin AND the manual backup feature. Design still to agree (see "Storage" below). |
+| 5 | **Steam / Non-Steam / All stays as jelly tabs** (the segmented switch the page already has). Because the window is ours, one consistent implementation replaces today's patchwork. |
+| 6 | **Foundation first:** start from today's Millennium tab design + elements of the User Config Panel; only when that foundation is in place do we tweak. The foundation is `Docs/mockups/settings-v1/index.html`. |
+| 7 | The UI should be genuinely pretty ("oh wow, that's neat"), not just consistent. |
+
+## What exists today (measured live, 2026-11-08)
+- **Millennium page** (`settings.tsx`, `SettingsContent`): search + "User Config Panel" card + 8 jelly tabs: Non-Steam Games, Game Page, Links, News & Updates, Achievements, Emulators, Steam, Library & Backup. About 84 rows captured (`Docs/mockups/settings-v1/capture/inventory.json`, local only).
+- **User Config Panel** (`setupWindow.tsx`, an overlay in the library window, not a popup): 3 preset cards (Hands-off / Ask me / Manual), "where the copies go" (one folder for both + 3 folders), "keep it safe" switches, notifications, player name, API keys. "The same switch as in Settings" (`prefBus.ts`).
+- **Problems seen while capturing** (for the structure discussion, not decided):
+  1. **Same setting in two or three places:** backup folders (Setup: Artwork copies / Emulator file copies / Settings copies + "One folder for both"; Settings > Library & Backup: Backup Folder, Backup Location; Settings > Emulators: Emulator File Copies Folder), automatic backup switches (Setup x2, Library & Backup x2), player name (Setup + Emulators profile), the free-games switch (Setup + Steam tab).
+  2. **Steam / Non-Steam is expressed five different ways:** (a) a scope dropdown on 4 features only (`ScopeFeature` = tidy, fold, savemenu, tiersound), (b) duplicated rows per kind (Steam Games / Non-Steam Games: Custom Logo Size; Achievement Sound (Non-Steam Games) vs Steam's own), (c) the Links box scope, (d) per-kind Play Bar order, (e) per-game On / Off / Default overrides. A whole tab is named after the kind ("Non-Steam Games") while the others are named after features.
+  3. **"Non-Steam Games" is not settings:** it is a match manager (604 games, Match All Missing, per-game AppID). It belongs to a library / data area, not to the settings list.
+  4. **Tab "Steam" is a mixed bag** (menus, launch options, library menu, free games, browser, developer). "Library & Backup" mixes list behaviour, names, backup and About.
+  5. **Millennium crush:** other themes (Aika, Space Theme) squeeze the page; a plugin-owned window avoids it.
+  6. Wording still needs the human pass (`Docs/Tooltips-Review.md` is the earlier attempt and still waits for the owner's "apply").
+
+## Storage (to agree before building)
+Today: `prefs.ts` reads / writes `localStorage` through `read()` / `write()`, but **17 frontend files touch `localStorage` directly (67 sites)**: `prefs`, `libraryList`, `stylizer`, `studioState`, `playbarSize`, `sgdb`, `playtime`, `renamer`, `artwork`, `openLink`, `steamKey` (API key), ... So there is no single door yet. Proposal, not decided:
+1. Add ONE storage module (`store`: `get` / `set` / `remove` / `keys`, same string API as localStorage) backed by an in-memory object loaded at start from `<plugin>/settings.json` (backend `store.lua`), written back debounced; point every one of the 17 files at it (mechanical: replace `localStorage.` by `store.`). Loading must finish before the first read (the plugin renders synchronously from caches today).
+2. First start after the update: import every `gpe-*` localStorage key once, keep the old keys untouched (rollback), mark `migrated`.
+3. Versioned file (`schemaVersion`), the previous good file kept as `settings.json.bak` on every write; the existing backup feature keeps working (it already writes one file per backup).
+4. Never write API keys into backups (already the rule).
+Verify: change a setting, restart Steam, clear browser storage, check it survives; corrupt the file, check the `.bak` is used.
+
+## Tools in this folder
+| Thing | What |
+|---|---|
+| `Docs/tools/settings-capture/capture.py` | Opens the live Millennium page over CDP, walks all 8 tabs with real clicks, saves screenshots, row inventory (`inventory.json`) and each tab's DOM. |
+| `.../capture_setup.py` | Same for the User Config Panel, plus exports the plugin's injected CSS (`gpe.css`). |
+| `.../scrub.py` | Empties key / token inputs before anything is written (the captured DOM did contain API keys: never skip this). |
+| `.../build_foundation.py` | Builds `Docs/mockups/settings-v1/index.html` from the capture: three pages (Millennium stub = draft, Settings window = today, User Config Panel = today), real DOM + real CSS, tabs / switches / segmented click. Personal data is anonymised (games, paths, player name). |
+| `Docs/mockups/settings-v1/capture/` | Raw captures. **Gitignored** (they show the owner's library). Rebuild with the two capture scripts, then the builder. |
+
+Re-run after any UI change: `python capture.py && python capture_setup.py && python build_foundation.py` (Steam must be running with Millennium `-dev`; the capture opens the overlay with `MILLENNIUM_API.openQuickAccess`).
+
+## Skills / MCP to use in the design session (found 2026-11-08, all on disk or listed)
+**Process**
+- `interview-me`, `grilling`, `idea-refine`: structure discussion with the owner (one question at a time).
+- `design-lab`: five distinct variations of a screen in a temp lab, collect feedback, then plan. Good fit for "window layout A / B / C".
+- `prototype`, `superpowers:brainstorming`: throwaway answers to a design question.
+
+**Layout, look, feel**
+- `interface-design` (explicitly for settings pages / admin tools), `design-system` + `visual-design-foundations` (tokens: one set for the new window), `impeccable` (shape / critique / polish / harden), `frontend-design`, `high-end-visual-design`, `design-taste-frontend`, `ui-ux-pro-max` (palettes, font pairings, UX rules database), `redesign-existing-projects`.
+- Dark glass: `glass-dark-ui`, `dark-glass-clean-layout`, `beautiful-shadows`. Colour: `better-colors` / `oklch-skill`. Type: `better-typography`, `ui-typography`.
+- Feel: `make-interfaces-feel-better`, `better-ui`, `emil-design-eng`, `micro-interaction`, `interaction-design`, `transitions-dev`, `css-animation-creator`, `improve-animations`, `find-animation-opportunities`, `to-spring-or-not-to-spring`, `fixing-motion-performance` (Steam renders in CEF: compositor-only motion).
+- Forms: `forms-inputs`, `interactive-hit-areas` (tabs / segmented controls), `baseline-ui` (quick spacing / hierarchy cleanup).
+- Review: `design-audit`, `improve-ui`, `web-design-guidelines`, `design:design-critique`, `design:design-system`, `design:design-handoff`.
+- Accessibility (keyboard-first is now the only input): `fixing-accessibility`, `accessibility`, `design:accessibility-review`; MCP `a11y-accessibility` (`check_color_contrast`, `check_aria_attributes`).
+- MCP: `chrome-devtools` / `playwright` / the built-in Browser pane to look at the HTML mock-ups; `DesignMD` (design kits, search only); `dashboard-icons`, `thesvg`, `animotion` for icons and motion.
+- **Not to use without asking:** `stitch` (sends prompts and screens to Google's service).
+
+**Writing (descriptions, tooltips, About text)**
+- `design:ux-copy` (microcopy: labels, hints, errors), `elements-of-style:writing-clearly-and-concisely`, `writing-guidelines`, `humanizer` (strip AI tells), `unslop` (must always apply), `deslop`.
+- House rules already agreed: plain words (no "SGDB", no engine jargon), no mention of other plugins in descriptions, one sentence that says what happens when it is ON.
+
+**Plugin work**
+- `millennium-plugin-dev` (CDP drive, native-look recipes, gotchas), `Docs/tools/vhs-mockup/css_to_plugin.py` (the mock-up CSS -> generated plugin CSS pipeline, reuse for the settings window).
+
+## Plan
+1. Owner reviews `Docs/mockups/settings-v1/index.html` (today's UI, unchanged) and lists what he sees wrong.
+2. Structure proposal: areas (tabs), what goes where, one rule for Steam / Non-Steam / All, which items move out of "settings" (match manager).
+3. Mock-up v1 (variants via `design-lab` if wanted), owner picks.
+4. Build: own window (`settingsWindow.tsx`), generated CSS, `ui.tsx` controls reused; storage move; stub; old Millennium tabs removed once the new window has every row (search must keep working).
+5. Text pass (descriptions) + keyboard / accessibility pass + theme check (Aika, Space).
