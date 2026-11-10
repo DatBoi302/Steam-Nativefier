@@ -21,10 +21,12 @@ function open(appid: number) {
 	}
 }
 
-export function LibraryHealth() {
+export type HealthGroup = { id: string; title: string; hint: string; items: Item[] };
+
+/** The counts behind the health tiles (also read by the settings window's Overview). `entries === null` while the shortcut list loads. */
+export function useHealth(): { groups: HealthGroup[]; loading: boolean; scanned: boolean } {
 	const [entries, setEntries] = useState<Entry[] | null>(null);
 	const [, tick] = useState(0);
-	const [shown, setShown] = useState<string | null>(null);
 	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
 	useEffect(() => onInstallStatus(() => tick((n) => n + 1)), []);
 	useEffect(() => {
@@ -67,6 +69,12 @@ export function LibraryHealth() {
 	}, [entries, tickKey()]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const scanned = lastScan() > 0;
+	return { groups, loading: entries === null, scanned };
+}
+
+export function LibraryHealth() {
+	const { groups, loading, scanned } = useHealth();
+	const [shown, setShown] = useState<string | null>(null);
 	const cur = groups.find((g) => g.id === shown);
 	return (
 		<div style={{ padding: '4px 4px 10px' }}>
@@ -75,7 +83,7 @@ export function LibraryHealth() {
 					const needsScan = (g.id === 'issues' || g.id === 'older') && !scanned;
 					return (
 						<button key={g.id} type="button" className={`gpe-health ${shown === g.id ? 'on' : ''} ${g.items.length && !needsScan ? 'warn' : ''}`} title={g.hint} onClick={() => setShown(shown === g.id ? null : g.id)}>
-							<span className="n">{needsScan ? '—' : entries === null ? '…' : g.items.length}</span>
+							<span className="n">{needsScan ? '—' : loading ? '…' : g.items.length}</span>
 							<span className="t">{g.title}</span>
 						</button>
 					);

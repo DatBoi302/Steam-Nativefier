@@ -1,0 +1,164 @@
+import type { ComponentType } from 'react';
+
+/**
+ * The settings window's data model. Every setting is declared ONCE (settingsSchema.tsx) as a row that knows how to read and write its real pref;
+ * the layout, the search, the tooltips, the "changed from default" marks and the Steam / Non-Steam / All control are all derived from that.
+ * A row never keeps a copy of its value: it reads and writes the pref itself (prefs.ts announces every write, see prefBus.ts), so the old
+ * Millennium page and this window can never disagree.
+ */
+
+/** Games Steam sells, or shortcuts the user added. */
+export type Kind = 'steam' | 'ns';
+/** What a Steam / Non-Steam / All control selects. */
+export type ScopeSel = 'steam' | 'ns' | 'all';
+
+export interface Opt<T extends string | number = string | number> {
+	v: T;
+	l: string;
+}
+
+/** How a row reads and writes its pref. `perKind` rows keep a separate value for each kind of game. */
+export interface Bind<T> {
+	get(kind: Kind): T;
+	set(v: T, kind: Kind): void;
+	/** The shipped default. */
+	def: T;
+	/** Shipped default for Non-Steam games, when it differs from `def`. */
+	defNs?: T;
+	perKind?: boolean;
+}
+
+/** Where a feature applies (Steam / Non-Steam / both): the existing scope prefs, whose names do not follow one pattern. */
+export interface Applies {
+	get: () => ScopeSel;
+	set: (s: ScopeSel) => void;
+	def: ScopeSel;
+}
+
+/** A button that asks first: the dialog text. */
+export interface Confirm {
+	title: string;
+	text: string;
+	ok: string;
+	danger?: boolean;
+}
+
+export interface Act {
+	label: string;
+	/** A string result is shown in the small note at the bottom right (in place of "Saved"). */
+	run?: () => unknown;
+	confirm?: Confirm;
+	danger?: boolean;
+	primary?: boolean;
+	ghost?: boolean;
+	/** greyed out, with this tooltip */
+	off?: string;
+}
+
+interface RowBase {
+	/** Stable id: search results, "Changed from default" and the Overview jumps all point at it. */
+	id: string;
+	label: string;
+	tip?: string;
+	badge?: string;
+	/** A second line under the label (may be live). */
+	sub?: string | (() => string);
+	/** Greyed out while this returns false (usually "the master switch is off"). */
+	enabled?: () => boolean;
+	/** Indented one level under its parent switch. */
+	child?: boolean;
+	applies?: Applies;
+	/** Extra words the search should match. */
+	keywords?: string;
+	/** Buttons beside the control. */
+	acts?: Act[];
+}
+
+export type Row =
+	| (RowBase & { t: 'sw'; bind: Bind<boolean> })
+	| (RowBase & { t: 'seg'; bind: Bind<string | number>; opts: Opt[]; stack?: boolean })
+	| (RowBase & { t: 'sel'; bind: Bind<string | number>; opts: Opt[] | ((kind: Kind, current: string | number) => Opt[]); play?: (v: string | number, kind: Kind) => void })
+	| (RowBase & { t: 'rng'; bind: Bind<number>; min: number; max: number; step?: number; fmt?: (v: number) => string })
+	| (RowBase & { t: 'inp'; bind: Bind<string>; ph?: string; pw?: boolean; wide?: boolean; browse?: () => void | Promise<unknown>; open?: () => void })
+	| (RowBase & { t: 'btns' })
+	| (RowBase & { t: 'scopeonly' })
+	| (RowBase & { t: 'info' })
+	| (RowBase & { t: 'area'; bind: Bind<string>; btn: () => string; saveLabel?: string })
+	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean> }> })
+	| (RowBase & { t: 'custom'; render: ComponentType });
+
+export type RowType = Row['t'];
+
+export interface Card {
+	id: string;
+	title: string;
+	rows?: Row[];
+	/** A card that is not made of rows (play bar list, link list, library tiles...). */
+	custom?: ComponentType<{ card: Card }>;
+	/** A switch in the card header that turns the whole card on or off. */
+	master?: { id: string; bind: Bind<boolean>; tip?: string };
+	/** Buttons in the header. */
+	acts?: Act[];
+	/** The card's per-kind rows follow one Steam / Non-Steam / All control in the header (number = how many options: 2 hides "All"). */
+	scope?: 2 | 3;
+	/** Which kind the card's control starts on (default: All). */
+	scopeDef?: ScopeSel;
+	/** Only "Advanced" folds. */
+	fold?: boolean;
+	shut?: boolean;
+	/** Hides the card header (a custom card draws its own). */
+	headless?: boolean;
+	/** What the search matches on a custom card (rows are searched by their own text). */
+	keywords?: string;
+}
+
+export interface Area {
+	id: string;
+	title: string;
+	icon: string;
+	group?: string;
+	cards: Card[];
+}
+
+// ---- helpers -----------------------------------------------------------------------------------------------------------------------
+
+export const isRowWithBind = (r: Row): r is Extract<Row, { bind: Bind<any> }> => 'bind' in r;
+
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The default for one kind. */
+export const defFor = <T,>(b: Bind<T>, kind: Kind): T => (kind === 'ns' && b.defNs !== undefined ? b.defNs : b.def);
+
+/** True when the row (any kind, for a per-kind row) differs from what the plugin ships with, or its "applies to" choice does. */
+export function rowChanged(r: Row): boolean {
+	if (r.applies && r.applies.get() !== r.applies.def) return true;
+	if (r.t === 'chips') return r.chips.some((c) => !same(c.bind.get('steam'), c.bind.def));
+	if (!isRowWithBind(r)) return false;
+	const b = r.bind as Bind<unknown>;
+	if (!same(b.get('steam'), defFor(b, 'steam'))) return true;
+	return !!b.perKind && !same(b.get('ns'), defFor(b, 'ns'));
+}
+
+export function resetRow(r: Row) {
+	if (r.applies) r.applies.set(r.applies.def);
+	if (r.t === 'chips') {
+		r.chips.forEach((c) => c.bind.set(c.bind.def, 'steam'));
+		return;
+	}
+	if (!isRowWithBind(r)) return;
+	const b = r.bind as Bind<unknown>;
+	b.set(defFor(b, 'steam'), 'steam');
+	if (b.perKind) b.set(defFor(b, 'ns'), 'ns');
+}
+
+export function masterChanged(c: Card): boolean {
+	return !!c.master && !same(c.master.bind.get('steam'), c.master.bind.def);
+}
+
+/** Everything a row can be found by in the search box. */
+export function searchText(r: Row, card: Card): string {
+	const sub = typeof r.sub === 'function' ? r.sub() : r.sub ?? '';
+	return `${r.label} ${r.tip ?? ''} ${sub} ${r.keywords ?? ''} ${r.badge ?? ''} ${card.title}`.toLowerCase();
+}
+
+export const allRows = (areas: Area[]) => areas.flatMap((a) => a.cards.flatMap((c) => (c.rows ?? []).map((r) => ({ r, c, a }))));

@@ -1,0 +1,216 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { backupInfo } from './artBackup';
+import { ArtBackupPanel } from './artBackupPanel';
+import { getRows, isScanning, lastScan, scanLibrary } from './emulators';
+import { EngineChips } from './launchChips';
+import { Overview, Profile, Releases } from './emulatorsTab';
+import { getLastFreeScan, onFreeChanged } from './freeGames';
+import { LibraryHealth, useHealth } from './libraryHealth';
+import { PlaybarCard } from './playbarSettings';
+import * as P from './prefs';
+import { notifyPrefChanged } from './prefBus';
+import { backupSettingsNow } from './settingsBackup';
+import { BackupPanel, GamesTab, LinkButtonsTab } from './settings';
+import { ActBtn, useNav } from './settingsKit';
+import { masterChanged, resetRow, rowChanged, type Area, type Card } from './settingsModel';
+import { StylizerCard } from './stylizerSettings';
+
+/**
+ * The cards that are not a plain list of rows. Some are new (the Overview); the rest wrap the panels the Millennium settings page already
+ * has (play bar list, links list, match list, emulator profile / overview, Stylizer, backups), so every setting is reachable in the new
+ * window from day one. They get the window's card frame and title now and their own redesign in the polish pass.
+ */
+
+let areas: () => Area[] = () => [];
+/** The schema hands its page list over here (the Overview reads it; the schema imports this file, not the other way round). */
+export const bindAreas = (f: () => Area[]) => (areas = f);
+
+const Dot = ({ k }: { k: '' | 'w' | 'i' }) => <i className={`gs-st-d ${k}`} />;
+
+/** One status line: a dot, what it is, a number and what to do about it. */
+function Status({ k, title, text, n, act }: { k: '' | 'w' | 'i'; title: string; text: string; n?: ReactNode; act?: ReactNode }) {
+	return (
+		<div className="gs-st">
+			<Dot k={k} />
+			<div>
+				<b>{title}</b>
+				<small>{text}</small>
+			</div>
+			<span className="n">{n ?? ''}</span>
+			{act ?? <span />}
+		</div>
+	);
+}
+
+const when = (t: number) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never');
+
+// ---- Overview ---------------------------------------------------------------------------------------------------------------------------
+
+function Attn() {
+	const nav = useNav();
+	const { groups, scanned, loading } = useHealth();
+	const [free, setFree] = useState(() => getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0);
+	useEffect(() => onFreeChanged(() => setFree(getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0)), []);
+	const n = (id: string) => groups.find((g) => g.id === id)?.items.length ?? 0;
+	const scanning = isScanning();
+	const unscanned = !scanned ? (
+		<button type="button" className="gs-btn sm" disabled={scanning} onClick={() => void scanLibrary()}>
+			{scanning ? 'Scanning…' : 'Scan games'}
+		</button>
+	) : undefined;
+	return (
+		<div className="gs-card-b gs-flush">
+			<Status k={n('issues') ? 'w' : 'i'} title="Emulator problems" text="Games whose emulator files look wrong, for example no achievement list or a protected exe." n={scanned ? n('issues') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm pri" onClick={() => nav.go('emu')}>Review and fix</button>} />
+			<Status k={n('nomatch') ? 'w' : 'i'} title="No Steam match" text="Non-Steam games without a store page linked." n={loading ? '…' : n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />
+			<Status k="i" title="Older emulator build" text="Can be updated in one go." n={scanned ? n('older') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Games with an emulator')}>Open</button>} />
+			<Status k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />
+		</div>
+	);
+}
+export const attnCard: Card = { id: 'attn', title: 'Needs a look', custom: Attn, keywords: 'emulator problems no match older build free games' };
+
+function Changed() {
+	const nav = useNav();
+	const [, bump] = useState(0);
+	const items: Array<{ id: string; label: string; area: Area; undo: () => void }> = [];
+	for (const a of areas()) {
+		if (a.id === 'home') continue;
+		for (const c of a.cards) {
+			if (c.master && masterChanged(c)) items.push({ id: c.title, label: c.title, area: a, undo: () => (c.master!.bind.set(c.master!.bind.def, 'steam'), notifyPrefChanged()) });
+			for (const r of c.rows ?? []) if (rowChanged(r)) items.push({ id: r.id, label: r.label, area: a, undo: () => (resetRow(r), notifyPrefChanged()) });
+		}
+	}
+	if (!items.length) return <div className="gs-empty">Everything is on its default.</div>;
+	return (
+		<div className="gs-card-b gs-flush">
+			{items.map((x) => (
+				<div className="gs-chl" key={x.area.id + x.id}>
+					<i className="gs-dot on" />
+					<div>
+						<b>{x.label}</b>
+						<small>{x.area.title}</small>
+					</div>
+					<button type="button" className="gs-btn sm gh" onClick={() => nav.go(x.area.id, x.id)}>
+						Show
+					</button>
+					<button type="button" className="gs-btn sm" onClick={() => (x.undo(), bump((n) => n + 1))}>
+						Reset
+					</button>
+				</div>
+			))}
+		</div>
+	);
+}
+export const changedCard: Card = { id: 'changed', title: 'Changed from default', custom: Changed, keywords: 'changed default reset' };
+
+function Backups() {
+	const nav = useNav();
+	const [art, setArt] = useState('');
+	useEffect(() => {
+		void backupInfo(P.getArtBackupFolder())
+			.then((i: any) => setArt(i?.exists ? `${when(i.last)} · ${i.files} files` : 'No backup yet'))
+			.catch(() => setArt(''));
+	}, []);
+	return (
+		<div className="gs-card-b gs-flush">
+			<Status k="" title="Settings" text={`${when(P.getSetBackupLastRun())}${P.getSetBackupAuto() ? ' · automatic, daily' : ' · automatic backups are off'}`} act={<ActBtn a={{ label: 'Back up now', run: async () => (await backupSettingsNow(false), 'Settings backed up') }} />} />
+			<Status k="" title="Artwork" text={art || '…'} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('data', 'Artwork backup')}>Open</button>} />
+		</div>
+	);
+}
+export const backupsCard: Card = { id: 'homebk', title: 'Backups', custom: Backups, keywords: 'backup restore' };
+
+// ---- wrapped panels ---------------------------------------------------------------------------------------------------------------------
+
+const wrap = (id: string, title: string, C: () => ReactNode, keywords: string): Card => ({ id, title, custom: () => <>{C()}</>, keywords });
+
+export const playbarCard: Card = wrap('pbitems', 'Play bar items', () => <PlaybarCard />, 'play bar items order cloud last played play time achievements version size players');
+export const myLinksCard: Card = wrap('mylinks', 'My links', () => <LinkButtonsTab />, 'links steamdb pcgamingwiki add link test reorder');
+export const healthCard: Card = wrap('health', 'Library check', () => <LibraryHealth />, 'library check not installed no match excluded');
+export const stylizerCard: Card = wrap('stylizer', 'Stylizer', () => <StylizerCard />, 'stylizer vhs covers drafts install remove');
+export const settingsBackupCard: Card = wrap('setbk', 'Settings backup', () => <BackupPanel />, 'settings backup restore folder automatic');
+export const artBackupCard: Card = wrap('artbk', 'Artwork backup', () => <ArtBackupPanel />, 'artwork backup restore folder automatic');
+export const emuUpdatesCard: Card = wrap('emuupd', 'Emulator updates', () => <Releases />, 'gbe_fork release download update dll');
+
+function Toggle({ label, open, set, children }: { label: string; open: boolean; set: (v: boolean) => void; children: ReactNode }) {
+	return (
+		<>
+			<div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 0 8px' }}>
+				<button type="button" className="gs-btn sm" aria-expanded={open} onClick={() => set(!open)}>
+					{open ? 'Close' : label}
+				</button>
+			</div>
+			{open && children}
+		</>
+	);
+}
+
+function Match() {
+	const [open, setOpen] = useState(false);
+	return (
+		<Toggle label="Open match list" open={open} set={setOpen}>
+			<GamesTab />
+		</Toggle>
+	);
+}
+export const matchCard: Card = wrap('match', 'Non-Steam games', () => <Match />, 'match list games steam store link guess exclude unmatch');
+
+function ProfileSummary() {
+	const [open, setOpen] = useState(false);
+	const p = P.getEmuProfile();
+	const kv = (k: string, v: string) => (
+		<div>
+			<small>{k}</small>
+			<b>{v || 'Game’s own'}</b>
+		</div>
+	);
+	return (
+		<>
+			<div className="gs-prof">
+				<div className="gs-av">{(p.username || 'P').slice(0, 1).toUpperCase()}</div>
+				<div className="gs-prof-kv">
+					{kv('Name', p.username)}
+					{kv('Language', p.language === 'keep' ? '' : p.language)}
+					{kv('Overlay', p.overlay === 'keep' ? '' : p.overlay)}
+					{kv('Offline', p.offline === 'keep' ? '' : p.offline)}
+				</div>
+				<button type="button" className="gs-btn pri" aria-expanded={open} onClick={() => setOpen(!open)}>
+					{open ? 'Close' : 'Edit profile…'}
+				</button>
+			</div>
+			{open && <Profile />}
+		</>
+	);
+}
+export const profileCard: Card = wrap('profile', 'Emulator profile', () => <ProfileSummary />, 'emulator profile name language overlay offline avatar steam id always replace');
+
+function EmuGames() {
+	const [, tick] = useState(0);
+	const [open, setOpen] = useState(false);
+	const rows = getRows();
+	const bad = rows.filter((r) => r.installs.some((i) => i.issues.some((x) => x.sev !== 'info'))).length;
+	const scanned = lastScan() > 0;
+	useEffect(() => {
+		const t = setInterval(() => tick((n) => n + 1), 1500);
+		return () => clearInterval(t);
+	}, []);
+	return (
+		<>
+			<div className="gs-head-card">
+				<b>{scanned ? rows.length : '—'}</b>
+				<span>{scanned ? 'games with an emulator' : 'not scanned yet'}</span>
+			</div>
+			<Status k={bad ? 'w' : 'i'} title="Can’t save unlocks yet" text="Steam’s DLL still in place, no achievement list, template save path, or a protected exe." n={scanned ? bad : '—'} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? setOpen(true) : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
+			{open && <Toggle label="" open={open} set={setOpen}><Overview /></Toggle>}
+		</>
+	);
+}
+export const emuGamesCard: Card = wrap('emugames', 'Games with an emulator', () => <EmuGames />, 'games with an emulator scan review fix cannot save unlocks older build update dll');
+
+// ---- rows that need a component -----------------------------------------------------------------------------------------------------------
+
+/** Quick launch-option flags: the same engine chips the game page uses, working on the "every game" text. */
+export function QuickFlagsRow() {
+	P.getLaunchGlobal();
+	return <EngineChips value={P.getLaunchGlobal()} onChange={(v) => (P.setLaunchGlobal(v), notifyPrefChanged())} label="Flags of" none="Choose an engine…" />;
+}

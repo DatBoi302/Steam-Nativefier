@@ -343,7 +343,7 @@ const MODES: Array<{ data: Mode; label: string }> = [
 	{ data: 'missing', label: 'Show: Not Installed' },
 ];
 
-const GamesTab = () => {
+export const GamesTab = () => {
 	const [steamId3, setSteamId3] = useState<string | null | undefined>(undefined); // undefined = still looking
 	const [entries, setEntries] = useState<ShortcutEntry[]>([]);
 	const [status, setStatus] = useState('Loading…');
@@ -638,7 +638,7 @@ const SCOPES: Array<{ data: LinksScope; label: string }> = [
 ];
 
 
-const LinkButtonsTab = () => {
+export const LinkButtonsTab = () => {
 	const [presets, setPresets] = useState<Preset[]>(() => getPresetCache());
 	const [newName, setNewName] = useState('');
 	const [newTemplate, setNewTemplate] = useState('');
@@ -1470,7 +1470,7 @@ const AchievementsTab = () => {
 	);
 };
 
-function BackupPanel() {
+export function BackupPanel() {
 	const [sel, setSel] = useState<Set<PartId>>(new Set(['matches', 'links', 'prefs', 'memory']));
 	const [status, setStatus] = useState('');
 	const [loaded, setLoaded] = useState<{ file: any; has: PartId[]; pick: Set<PartId>; name: string } | null>(null);

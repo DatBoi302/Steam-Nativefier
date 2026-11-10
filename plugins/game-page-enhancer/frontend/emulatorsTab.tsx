@@ -34,7 +34,7 @@ function Always({ field, fields, all, onChange }: { field: EmuField; fields: Emu
 	);
 }
 
-function Profile() {
+export function Profile() {
 	const [p, setP] = useState<EmuProfile>(getEmuProfile());
 	const [auto, setAuto] = useState(getEmuAuto());
 	const [autoSetup, setAutoSetup] = useState(getEmuAutoSetup());
@@ -212,7 +212,7 @@ function Profile() {
 type Filter = 'all' | 'diff' | 'issues' | 'blocked';
 
 /** Which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. */
-function Releases() {
+export function Releases() {
 	const [rel, setRel] = useState(cachedRelease());
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState('');
@@ -308,7 +308,7 @@ function Releases() {
 	);
 }
 
-function Overview() {
+export function Overview() {
 	const [, bump] = useState(0);
 	const [progress, setProgress] = useState('');
 	const [query, setQuery] = useState('');

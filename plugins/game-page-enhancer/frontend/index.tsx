@@ -39,7 +39,7 @@ import { loadOverridesWithRetry } from './matchStore';
 import { loadPresetsWithRetry } from './presetStore';
 import { renderNotePreview } from './notePreview';
 import { refreshCurrentPage, startPageWatcher } from './pageWatcher';
-import { SettingsContent } from './settings';
+import { SettingsStub } from './settingsStub';
 
 /**
  * Millennium's own loader REQUIRES `icon` (checked explicitly:
@@ -111,6 +111,6 @@ export default definePlugin(() => {
 	return {
 		title: 'Steam Nativefier',
 		icon: <PluginIcon />,
-		content: <SettingsContent />,
+		content: <SettingsStub />,
 	};
 });

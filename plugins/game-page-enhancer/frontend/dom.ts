@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { getCurrentAppid } from './pageWatcher';
 import { STUDIO_CSS, STUDIO_V2_EXTRA } from './studioCss';
 import { STUDIO_V2_BASE } from './studioV2Css';
+import { SETTINGS_WINDOW_CSS } from './settingsWindowCss';
 
 /**
  * Shared DOM helpers for everything this plugin injects into a game's
@@ -802,7 +803,7 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-loadmore-left { opacity: .6; margin-inline-start: 4px; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .gpe-rise, .gpe-fall { animation: none; } }
 `;
-const STYLE_CSS = BASE_CSS + STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA;
+const STYLE_CSS = BASE_CSS + STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA + SETTINGS_WINDOW_CSS;
 
 // cheap content hash so an unchanged stylesheet is never rewritten
 const STYLE_VERSION = (() => {

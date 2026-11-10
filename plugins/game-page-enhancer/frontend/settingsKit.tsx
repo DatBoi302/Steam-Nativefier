@@ -1,0 +1,475 @@
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
+
+/**
+ * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
+ * stylesheet (settingsWindowCss.ts) applies as is. Nothing here knows a pref: a control gets a value and a callback.
+ */
+
+// ---- shared context: confirm dialog, "Saved" flash, the Steam / Non-Steam / All choices ---------------------------------------------
+
+export interface Ui {
+	/** Asks first. Resolves true on OK. */
+	ask: (c: Confirm) => Promise<boolean>;
+	/** Shows the small "Saved" note (or this message instead). */
+	saved: (msg?: string) => void;
+	/** The Steam / Non-Steam / All choice of a card or a row (kept only while the window is open). */
+	scope: (id: string, dflt?: ScopeSel) => ScopeSel;
+	setScope: (id: string, s: ScopeSel) => void;
+	/** The element the tooltip and dropdowns live in (beside the window, so the window's own transform cannot clip them). */
+	layer: HTMLElement | null;
+}
+export const UiCtx = createContext<Ui>(null as unknown as Ui);
+export const useUi = () => useContext(UiCtx);
+
+/** Jumps to a page and (optionally) lights up a row or a card by its id / title. `flash` is the target currently lit. */
+export interface NavApi {
+	go: (area: string, target?: string) => void;
+	flash: string | null;
+}
+export const NavCtx = createContext<NavApi>({ go: () => {}, flash: null });
+export const useNav = () => useContext(NavCtx);
+
+// ---- icons ---------------------------------------------------------------------------------------------------------------------------
+
+export const CHEV = (
+	<svg className="gs-chev" viewBox="0 0 24 24">
+		<path d="M6 9l6 6 6-6" />
+	</svg>
+);
+
+export function Svg({ d, className }: { d: string; className?: string }) {
+	return <svg className={className} viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: d }} />;
+}
+
+// ---- info dot, reset arrow --------------------------------------------------------------------------------------------------------
+
+export function InfoDot({ tip }: { tip?: string }) {
+	if (!tip) return null;
+	return (
+		<button className="gs-info" type="button" data-tip={tip} aria-label="More info">
+			i
+		</button>
+	);
+}
+
+export function ResetBtn({ onClick }: { onClick: () => void }) {
+	return (
+		<button className="gs-rst" type="button" aria-label="Back to default" data-tip="Back to default" onClick={onClick}>
+			<svg viewBox="0 0 24 24">
+				<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6" />
+				<path d="M4 4v4.6h4.6" />
+			</svg>
+		</button>
+	);
+}
+
+// ---- buttons ------------------------------------------------------------------------------------------------------------------------
+
+export function ActBtn({ a, cls = 'sm' }: { a: Act; cls?: string }) {
+	const ui = useUi();
+	const [busy, setBusy] = useState(false);
+	const click = async () => {
+		if (a.off || busy) return;
+		if (a.confirm && !(await ui.ask(a.confirm))) return;
+		try {
+			setBusy(true);
+			const res = await a.run?.();
+			if (typeof res === 'string' && res) ui.saved(res);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''}`} disabled={!!a.off} data-tip={a.off || undefined} aria-busy={busy || undefined} onClick={click}>
+			{a.label}
+		</button>
+	);
+}
+
+// ---- switch -----------------------------------------------------------------------------------------------------------------------
+
+export function Sw({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+	return <button type="button" className="gs-sw" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+}
+
+// ---- segmented control with the jelly pill ----------------------------------------------------------------------------------------
+
+export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; cls?: string; scopeAttr?: boolean }) {
+	const box = useRef<HTMLDivElement>(null);
+	const pill = useRef<HTMLElement>(null);
+	const place = useCallback(() => {
+		const b = box.current;
+		const p = pill.current;
+		const on = b?.querySelector<HTMLElement>('button.on');
+		if (!b || !p || !on || !on.offsetWidth) return;
+		if (!p.dataset.init) {
+			// first position: no slide in from the left edge
+			p.dataset.init = '1';
+			p.style.transition = 'none';
+			p.style.width = on.offsetWidth + 'px';
+			p.style.transform = `translateX(${on.offsetLeft}px)`;
+			void p.offsetWidth;
+			p.style.transition = '';
+			return;
+		}
+		p.style.width = on.offsetWidth + 'px';
+		p.style.transform = `translateX(${on.offsetLeft}px)`;
+	}, []);
+	useLayoutEffect(place);
+	useEffect(() => {
+		// fonts and layout settle after the first paint
+		const t = setTimeout(place, 60);
+		const ro = typeof ResizeObserver !== 'undefined' && box.current ? new ResizeObserver(place) : null;
+		if (ro && box.current) ro.observe(box.current);
+		return () => {
+			clearTimeout(t);
+			ro?.disconnect();
+		};
+	}, [place]);
+	const key = (e: React.KeyboardEvent) => {
+		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+		const i = opts.findIndex((o) => o.v === value);
+		const n = opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))];
+		if (n && n.v !== value) onChange(n.v);
+		e.preventDefault();
+	};
+	return (
+		<div ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
+			<i ref={pill} className="gs-pill" />
+			{opts.map((o) => (
+				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value ? 0 : -1} onClick={() => onChange(o.v)}>
+					{o.l}
+				</button>
+			))}
+		</div>
+	);
+}
+
+const SCOPE3: Opt[] = [
+	{ v: 'steam', l: 'Steam' },
+	{ v: 'ns', l: 'Non-Steam' },
+	{ v: 'all', l: 'All' },
+];
+const SCOPE2: Opt[] = SCOPE3.slice(0, 2);
+
+/** The one Steam / Non-Steam / All control (a row, a card header, beside a value). */
+export function ScopeCtl({ value, onChange, two }: { value: ScopeSel; onChange: (s: ScopeSel) => void; two?: boolean }) {
+	return <Seg opts={two ? SCOPE2 : SCOPE3} value={value} onChange={(v) => onChange(v as ScopeSel)} label="Applies to" cls="gs-scope sm" scopeAttr />;
+}
+
+// ---- dropdown ---------------------------------------------------------------------------------------------------------------------------
+
+export function Sel({ opts, value, onChange, label }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string }) {
+	const ui = useUi();
+	const btn = useRef<HTMLButtonElement>(null);
+	const [open, setOpen] = useState(false);
+	const cur = opts.find((o) => o.v === value);
+	return (
+		<>
+			<button ref={btn} type="button" className="gs-sel" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
+				<span>{cur?.l ?? String(value)}</span>
+				{CHEV}
+			</button>
+			{open && ui.layer && (
+				<Menu
+					anchor={btn.current!}
+					layer={ui.layer}
+					opts={opts}
+					value={value}
+					onPick={(v) => {
+						setOpen(false);
+						onChange(v);
+						btn.current?.focus();
+					}}
+					onClose={() => {
+						setOpen(false);
+						btn.current?.focus();
+					}}
+				/>
+			)}
+		</>
+	);
+}
+
+function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLElement; layer: HTMLElement; opts: Opt[]; value: string | number; onPick: (v: string | number) => void; onClose: () => void }) {
+	const el = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const m = el.current;
+		if (!m) return;
+		const q = anchor.getBoundingClientRect();
+		const w = layer.ownerDocument.defaultView!;
+		m.style.minWidth = q.width + 'px';
+		const h = m.offsetHeight;
+		m.style.left = Math.min(q.left, w.innerWidth - m.offsetWidth - 10) + 'px';
+		m.style.top = (q.bottom + 6 + h > w.innerHeight ? q.top - h - 6 : q.bottom + 6) + 'px';
+		m.querySelector<HTMLElement>('button.on, button')?.focus();
+	}, [anchor, layer]);
+	useEffect(() => {
+		const d = layer.ownerDocument;
+		const down = (e: PointerEvent) => {
+			const t = e.target as Node;
+			if (!el.current?.contains(t) && !anchor.contains(t)) onClose();
+		};
+		d.addEventListener('pointerdown', down, true);
+		return () => d.removeEventListener('pointerdown', down, true);
+	}, [anchor, layer, onClose]);
+	const key = (e: React.KeyboardEvent) => {
+		const bs = [...(el.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+		const i = bs.indexOf(layer.ownerDocument.activeElement as HTMLElement);
+		if (e.key === 'ArrowDown') bs[Math.min(i + 1, bs.length - 1)]?.focus();
+		else if (e.key === 'ArrowUp') bs[Math.max(i - 1, 0)]?.focus();
+		else if (e.key === 'Escape') onClose();
+		else return;
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	return createPortal(
+		<div ref={el} className="gs-menu" role="listbox" onKeyDown={key}>
+			{opts.map((o) => (
+				<button key={String(o.v)} type="button" role="option" aria-selected={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => onPick(o.v)}>
+					{o.l}
+				</button>
+			))}
+		</div>,
+		layer,
+	);
+}
+
+// ---- slider, text -----------------------------------------------------------------------------------------------------------------------
+
+export function Rng({ value, min, max, step, fmt, onChange, label }: { value: number; min: number; max: number; step?: number; fmt?: (v: number) => string; onChange: (v: number) => void; label: string }) {
+	const [live, setLive] = useState(value);
+	const drag = useRef(false);
+	useEffect(() => {
+		if (!drag.current) setLive(value);
+	}, [value]);
+	return (
+		<span className="gs-rngw">
+			<input
+				type="range"
+				className="gs-rng"
+				min={min}
+				max={max}
+				step={step ?? 1}
+				value={live}
+				aria-label={label}
+				style={{ ['--p' as string]: ((live - min) / (max - min)) * 100 + '%' }}
+				onChange={(e) => {
+					drag.current = true;
+					setLive(+e.target.value);
+					onChange(+e.target.value);
+				}}
+				onPointerUp={() => (drag.current = false)}
+				onBlur={() => (drag.current = false)}
+			/>
+			<b className="gs-rv">{(fmt ?? String)(live)}</b>
+		</span>
+	);
+}
+
+/** A text box that writes when you leave it or press Enter (a key typed half-way is never saved). */
+export function Inp({ value, onCommit, ph, pw, wide, label, mono }: { value: string; onCommit: (v: string) => void; ph?: string; pw?: boolean; wide?: boolean; label: string; mono?: boolean }) {
+	const [v, setV] = useState(value);
+	const [show, setShow] = useState(false);
+	useEffect(() => setV(value), [value]);
+	const commit = () => v !== value && onCommit(v);
+	return (
+		<>
+			<input
+				className={`gs-inp ${wide ? 'wide' : ''} ${mono ? 'mono' : ''}`}
+				type={pw && !show ? 'password' : 'text'}
+				value={v}
+				placeholder={ph}
+				spellCheck={false}
+				aria-label={label}
+				onChange={(e) => setV(e.target.value)}
+				onBlur={commit}
+				onKeyDown={(e) => e.key === 'Enter' && (commit(), (e.target as HTMLElement).blur())}
+			/>
+			{pw && (
+				<button type="button" className="gs-btn sm" onClick={() => setShow((s) => !s)}>
+					{show ? 'Hide' : 'Show'}
+				</button>
+			)}
+		</>
+	);
+}
+
+// ---- one row ------------------------------------------------------------------------------------------------------------------------
+
+/** The value a per-kind control shows and the kinds a write goes to, for the current Steam / Non-Steam / All choice. */
+function useKinds(b: Bind<any> | undefined, scopeId: string | null, dflt: ScopeSel = 'all') {
+	const ui = useUi();
+	const sel: ScopeSel = b?.perKind && scopeId ? ui.scope(scopeId, dflt) : 'all';
+	const shown: Kind = sel === 'ns' ? 'ns' : 'steam';
+	const write = (v: any) => {
+		if (!b) return;
+		if (!b.perKind) return b.set(v, 'steam');
+		if (sel === 'all' || sel === 'steam') b.set(v, 'steam');
+		if (sel === 'all' || sel === 'ns') b.set(v, 'ns');
+	};
+	const differ = !!b?.perKind && sel === 'all' && JSON.stringify(b.get('steam')) !== JSON.stringify(b.get('ns'));
+	return { sel, shown, write, differ };
+}
+
+export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boolean }) {
+	const ui = useUi();
+	const isPerKind = 'bind' in r && !!(r.bind as Bind<any>).perKind;
+	const ownScope = isPerKind && !card.scope; // a per-kind row outside a scoped card carries its own control
+	const scopeId = isPerKind ? (card.scope ? card.id : 'r:' + r.id) : null;
+	const { sel, shown, write, differ } = useKinds('bind' in r ? (r.bind as Bind<any>) : undefined, scopeId, card.scopeDef);
+	const changed = rowChanged(r);
+	const off = r.enabled ? !r.enabled() : false;
+	const val = 'bind' in r ? (r.bind as Bind<any>).get(shown) : undefined;
+	const sub = typeof r.sub === 'function' ? r.sub() : r.sub;
+	const [open, setOpen] = useState(false);
+	const act = () => ui.saved();
+	const put = (v: any) => {
+		write(v);
+		act();
+	};
+	let control: ReactNode = null;
+	switch (r.t) {
+		case 'sw':
+			control = (
+				<>
+					{r.applies && <ScopeCtl value={r.applies.get()} onChange={(s) => (r.applies!.set(s), act())} />}
+					{r.acts?.map((a) => <ActBtn key={a.label} a={a} />)}
+					<Sw on={!!val} onChange={put} label={r.label} />
+				</>
+			);
+			break;
+		case 'scopeonly':
+			control = r.applies ? <ScopeCtl value={r.applies.get()} onChange={(s) => (r.applies!.set(s), act())} /> : null;
+			break;
+		case 'seg':
+			control = (
+				<>
+					{ownScope && !r.stack && <ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
+					<Seg opts={r.opts} value={val} onChange={put} label={r.label} />
+				</>
+			);
+			break;
+		case 'sel':
+			control = (
+				<>
+					{r.play && (
+						<button type="button" className="gs-btn sm gh gs-play" aria-label="Play sound" onClick={() => r.play!(val, shown)}>
+							<svg viewBox="0 0 24 24">
+								<path d="M8 5l11 7-11 7z" />
+							</svg>
+						</button>
+					)}
+					<Sel opts={typeof r.opts === 'function' ? r.opts(shown, val) : r.opts} value={val} onChange={put} label={r.label} />
+				</>
+			);
+			break;
+		case 'rng':
+			control = (
+				<>
+					{ownScope && <ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
+					<Rng value={val} min={r.min} max={r.max} step={r.step} fmt={r.fmt} onChange={put} label={r.label} />
+				</>
+			);
+			break;
+		case 'inp':
+			control = (
+				<>
+					<Inp value={val ?? ''} onCommit={put} ph={r.ph} pw={r.pw} wide={r.wide || !!r.browse} label={r.label} />
+					{r.browse && <ActBtn a={{ label: 'Browse…', run: r.browse }} />}
+					{r.open && <ActBtn a={{ label: 'Open', run: r.open, ghost: true }} />}
+					{r.acts?.map((a) => <ActBtn key={a.label} a={a} />)}
+				</>
+			);
+			break;
+		case 'btns':
+			control = r.acts?.map((a) => <ActBtn key={a.label} a={a} />);
+			break;
+		case 'area':
+			control = (
+				<button type="button" className="gs-btn sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+					{r.btn()} {CHEV}
+				</button>
+			);
+			break;
+		case 'custom': {
+			const C = r.render;
+			control = <C />;
+			break;
+		}
+	}
+	if (r.t === 'chips') {
+		return (
+			<div className={`gs-row ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''}`} data-r={r.id} style={{ flexWrap: 'wrap' }}>
+				<div className="gs-lab">
+					<i className="gs-dot" aria-hidden="true" />
+					<span className="t">{r.label}</span>
+					<InfoDot tip={r.tip} />
+				</div>
+				<div className="gs-ctl">{changed && <ResetBtn onClick={() => (r.chips.forEach((c) => c.bind.set(c.bind.def, 'steam')), act())} />}</div>
+				<div className="gs-chips" style={{ flexBasis: '100%', padding: '0 0 6px' }}>
+					{r.chips.map((c) => (
+						<button key={c.l} type="button" className="gs-chip" aria-pressed={!!c.bind.get('steam')} onClick={() => (c.bind.set(!c.bind.get('steam'), 'steam'), act())}>
+							{c.l}
+						</button>
+					))}
+				</div>
+			</div>
+		);
+	}
+	const stacked = isPerKind && 'stack' in r && r.stack;
+	return (
+		<>
+			<div className={`gs-row ${r.child ? 'gs-child' : ''} ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''} ${r.t === 'inp' && (r.wide || r.browse) ? 'gs-rowwrap' : ''}`} data-r={r.id}>
+				<div className={`gs-lab ${stacked ? 'gs-stack' : ''}`}>
+					<div className="gs-lab-l">
+						<i className="gs-dot" aria-hidden="true" />
+						<span className="t">{r.label}</span>
+						<InfoDot tip={r.tip} />
+						{r.badge && <span className="gs-badge">{r.badge}</span>}
+						{differ && (
+							<span className="gs-diff" data-tip="Steam and non-Steam games differ here. Changing it sets both.">
+								≠
+							</span>
+						)}
+					</div>
+					{sub && <span className="gs-sub">{sub}</span>}
+					{stacked && (
+						<div className="gs-lab-sc">
+							<ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />
+						</div>
+					)}
+				</div>
+				<div className="gs-ctl">
+					{changed && <ResetBtn onClick={() => (resetRow(r), act())} />}
+					{control}
+				</div>
+			</div>
+			{r.t === 'area' && open && (
+				<AreaBox
+					value={val ?? ''}
+					label={r.saveLabel ?? 'Save'}
+					onSave={(v) => {
+						put(v);
+						setOpen(false);
+					}}
+				/>
+			)}
+		</>
+	);
+}
+
+function AreaBox({ value, label, onSave }: { value: string; label: string; onSave: (v: string) => void }) {
+	const [v, setV] = useState(value);
+	return (
+		<div className="gs-expand">
+			<textarea className="gs-txt" spellCheck={false} value={v} onChange={(e) => setV(e.target.value)} />
+			<button type="button" className="gs-btn sm" onClick={() => onSave(v)}>
+				{label}
+			</button>
+		</div>
+	);
+}
+
