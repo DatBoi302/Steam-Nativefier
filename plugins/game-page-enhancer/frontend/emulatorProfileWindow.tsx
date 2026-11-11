@@ -1,154 +1,79 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { applyChanges, differences, getRows, isScanning, LANGUAGES, lastScan, myAccountName, onEmulatorData, planFor, scanGame, scanLibrary, steamLanguage, type PlanItem, type Row } from './emulators';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { asJson } from './bridge';
+import { applyChanges, differences, FAMILY_NAMES, getRows, isScanning, lastScan, mySteamIds, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type PlanItem, type Row } from './emulators';
 import { AchievementCheck } from './emulatorHealth';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
-import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoFields, getEmuProfile, setEmuAutoField, setEmuProfile, type EmuField, type EmuProfile } from './prefs';
-import { ActBtn, InfoDot, Inp, Sel, Seg, useUi, type Ui } from './settingsKit';
-import type { Opt } from './settingsModel';
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, setEmuAutoExtra, setEmuAutoField, setEmuProfile, type EmuProfile } from './prefs';
+import { ALL_ROWS, GROUPS, ID_OK, LEAVE, ROWS, SHORT, type PGroup, type PRow, type Put } from './profileRows';
+import { ActBtn, InfoDot, Seg, useUi, type Ui } from './settingsKit';
 
 /**
  * The emulator profile window: opens over the settings window (Emulators page > "Edit profile…", "Games that differ", "Review and fix").
- * Three columns, like the approved mock-up: the groups, the settings of one group, and what a game will get. The settings are the real profile
- * (prefs.ts EmuProfile: name, Steam ID, avatar, language, overlay, offline, popups, save folder), each with its "Always replace" lock.
- * Two more tabs make the review roomy: "Games that differ" (the full list, one Apply per game) and "Achievement check".
- * Group structure is data (GROUPS): the catalogue of ~118 emulator settings in the mock-up plugs in as more groups once the profile stores them.
+ * Three columns: the groups, the settings of one group, and what a game will get. The settings are data (profileRows.tsx): the profile's own
+ * fields (name, Steam ID, avatar, language, overlay, offline, popups, save folder) and every other key of every emulator's ini files, which
+ * live in their own sections of the nav. Each setting can be "always replaced". Two more tabs make the review roomy: "Games that differ"
+ * (the full list, one Apply per game, filtered by emulator) and "Achievement check".
  */
 
 type Tab = 'profile' | 'diff' | 'check';
 
-const OWN = 'Game’s own';
-const KEEP_ON_OFF: Opt[] = [
-	{ v: 'keep', l: OWN },
-	{ v: 'on', l: 'On' },
-	{ v: 'off', l: 'Off' },
-];
+const PIN = (
+	<svg viewBox="0 0 24 24">
+		<path d="M17 2l4 4-4 4" />
+		<path d="M3 11V9a4 4 0 0 1 4-4h14" />
+		<path d="M7 22l-4-4 4-4" />
+		<path d="M21 13v2a4 4 0 0 1-4 4H3" />
+	</svg>
+);
 
-interface PRow {
-	field: EmuField;
-	label: string;
-	tip: string;
-	/** Is the profile setting something other than "game's own"? */
-	set: (p: EmuProfile) => boolean;
-	/** What a game will get, in words (only called when `set`). */
-	show: (p: EmuProfile) => string;
-	control: (p: EmuProfile, put: (x: Partial<EmuProfile>) => void) => ReactNode;
-	/** A second line under the row. */
-	sub?: (p: EmuProfile, put: (x: Partial<EmuProfile>) => void) => ReactNode;
-}
+// ---- the user's picture --------------------------------------------------------------------------------------------------------------
 
-const ID_OK = (v: string) => /^7656119\d{10}$/.test(v);
-
-const seg3 = (key: 'overlay' | 'offline' | 'popups', label: string) => (p: EmuProfile, put: (x: Partial<EmuProfile>) => void) => <Seg opts={KEEP_ON_OFF} value={p[key]} onChange={(v) => put({ [key]: v } as Partial<EmuProfile>)} label={label} />;
-
-async function pickPicture(): Promise<string> {
-	try {
-		const r = await (globalThis as any).SteamClient?.System?.OpenFileDialog?.({ strTitle: 'Choose a picture (PNG or JPEG)', rgFilters: [{ strFileTypeName: 'Pictures', rgExtensions: ['png', 'jpg', 'jpeg'] }] });
-		const s = typeof r === 'string' ? r : Array.isArray(r) ? r[0] : r?.path ?? r?.strPath ?? '';
-		return String(s ?? '').replace(/^"|"$/g, '');
-	} catch {
-		return '';
+async function steamAvatarUrl(): Promise<string | null> {
+	const me = mySteamIds();
+	const fs = (globalThis as any).friendStore;
+	for (const id of me ? [Number(me.accountid), me.accountid] : []) {
+		try {
+			const per = fs?.GetFriendState?.(id)?.persona;
+			const u = per?.avatar_url_full || per?.avatar_url_medium;
+			if (u) return String(u);
+		} catch {
+			/* try the next */
+		}
 	}
+	try {
+		const users = (await (globalThis as any).SteamClient?.User?.GetLoginUsers?.()) as Array<{ avatarUrl?: string; rtLastLogin?: number }> | undefined;
+		if (users?.length) return ((me && users.find((u) => u.avatarUrl?.includes(me.id64))) || [...users].sort((a, b) => (b.rtLastLogin ?? 0) - (a.rtLastLogin ?? 0))[0])?.avatarUrl ?? null;
+	} catch {
+		/* none */
+	}
+	return null;
 }
 
-const ROWS: Record<string, PRow> = {
-	username: {
-		field: 'username',
-		label: 'Player name',
-		tip: 'The name games show for you. Empty keeps each game’s own.',
-		set: (p) => !!p.username.trim(),
-		show: (p) => p.username,
-		control: (p, put) => (
-			<>
-				<Inp value={p.username} onCommit={(v) => put({ username: v })} ph={OWN} label="Player name" />
-				<button type="button" className="gs-btn sm gh" data-tip="Your Steam account name" onClick={() => put({ username: myAccountName() || p.username })}>
-					Use my Steam name
-				</button>
-			</>
-		),
-	},
-	steamid: {
-		field: 'steamid',
-		label: 'Steam ID',
-		tip: 'Your own ID makes friends and avatars work, but the game then sees your real ID.',
-		set: (p) => p.steamidMode !== 'keep',
-		show: (p) => (p.steamidMode === 'mine' ? 'Your Steam ID' : ID_OK(p.steamidCustom) ? p.steamidCustom : 'Custom, not set yet'),
-		control: (p, put) => (
-			<Seg
-				opts={[
-					{ v: 'keep', l: OWN },
-					{ v: 'mine', l: 'Mine' },
-					{ v: 'custom', l: 'Custom' },
-				]}
-				value={p.steamidMode}
-				onChange={(v) => put({ steamidMode: v as EmuProfile['steamidMode'] })}
-				label="Steam ID"
-			/>
-		),
-		sub: (p, put) =>
-			p.steamidMode === 'custom' ? (
-				<div className="ep-sub in">
-					<Inp value={p.steamidCustom} onCommit={(v) => put({ steamidCustom: v.replace(/\D/g, '') })} ph="7656119…" label="Custom Steam ID" mono />
-					<span className="gs-mut">{p.steamidCustom && !ID_OK(p.steamidCustom) ? '17 digits, starting 7656119' : p.steamidCustom ? 'Games will see this ID' : 'The 17-digit ID from a Steam profile link'}</span>
-				</div>
-			) : null,
-	},
-	avatar: {
-		field: 'avatar',
-		label: 'Account avatar',
-		tip: 'The picture gbe_fork games show for you: your Steam picture, or a PNG / JPEG file up to 2 MB.',
-		set: (p) => p.avatarMode !== 'keep',
-		show: (p) => (p.avatarMode === 'steam' ? 'Your Steam picture' : p.avatarFile ? p.avatarFile.split(/[\\/]/).pop() ?? 'A file' : 'A file, not chosen yet'),
-		control: (p, put) => (
-			<Seg
-				opts={[
-					{ v: 'keep', l: OWN },
-					{ v: 'steam', l: 'Steam picture' },
-					{ v: 'file', l: 'A file' },
-				]}
-				value={p.avatarMode}
-				onChange={(v) => put({ avatarMode: v as EmuProfile['avatarMode'] })}
-				label="Account avatar"
-			/>
-		),
-		sub: (p, put) =>
-			p.avatarMode === 'file' ? (
-				<div className="ep-sub in">
-					<Inp value={p.avatarFile} onCommit={(v) => put({ avatarFile: v })} ph="C:\Pictures\me.png" label="Avatar file" wide />
-					<ActBtn a={{ label: 'Browse…', run: async () => {
-								const f = await pickPicture();
-								if (f) put({ avatarFile: f });
-							} }} cls="sm gh" />
-				</div>
-			) : null,
-	},
-	language: {
-		field: 'language',
-		label: 'Language',
-		tip: 'Each game’s own, Steam’s own language, or one you pick.',
-		set: (p) => p.language !== 'keep',
-		show: (p) => (p.language === 'steam' ? `Steam’s language (${steamLanguage()})` : LANGUAGES.find((l) => l.data === p.language)?.label ?? p.language),
-		control: (p, put) => <Sel opts={[{ v: 'keep', l: OWN }, { v: 'steam', l: `Steam’s language (${steamLanguage()})` }, ...LANGUAGES.map((l) => ({ v: l.data, l: l.label }))]} value={p.language} onChange={(v) => put({ language: String(v) })} label="Language" />,
-	},
-	overlay: { field: 'overlay', label: 'In-game overlay', tip: 'The emulator’s Shift+Tab overlay.', set: (p) => p.overlay !== 'keep', show: (p) => (p.overlay === 'on' ? 'On' : 'Off'), control: seg3('overlay', 'In-game overlay') },
-	offline: { field: 'offline', label: 'Offline mode', tip: 'Turns the emulator’s online functions off.', set: (p) => p.offline !== 'keep', show: (p) => (p.offline === 'on' ? 'On' : 'Off'), control: seg3('offline', 'Offline mode') },
-	popups: { field: 'popups', label: 'Emulator achievement popups', tip: 'The popup some emulators draw in the game. Turn it off to get only this plugin’s toast, not two per unlock. Steam games are never affected.', set: (p) => p.popups !== 'keep', show: (p) => (p.popups === 'on' ? 'On' : 'Off'), control: seg3('popups', 'Emulator achievement popups') },
-	saves: {
-		field: 'saves',
-		label: 'Save folder name',
-		tip: 'The folder under %AppData% that holds saves and achievements. One name for every game keeps them together. Empty keeps each game’s own.',
-		set: (p) => !!p.saves.trim(),
-		show: (p) => p.saves,
-		control: (p, put) => <Inp value={p.saves} onCommit={(v) => put({ saves: v })} ph="e.g. GSE Saves" label="Save folder name" />,
-	},
-};
+/** The picture the profile will give games: Steam's, or the chosen file; null when the profile leaves it alone. */
+function useAvatar(p: EmuProfile): string | null {
+	const [url, setUrl] = useState<string | null>(null);
+	useEffect(() => {
+		let dead = false;
+		void (async () => {
+			let u: string | null = null;
+			if (p.avatarMode === 'steam') u = await steamAvatarUrl();
+			else if (p.avatarMode === 'file' && p.avatarFile.trim()) {
+				const r = asJson<{ ok: boolean; mime?: string; b64?: string }>(await backend.read_picture_file(p.avatarFile.trim()));
+				u = r.ok && r.b64 ? `data:${r.mime};base64,${r.b64}` : null;
+			}
+			if (!dead) setUrl(u);
+		})();
+		return () => void (dead = true);
+	}, [p.avatarMode, p.avatarFile]);
+	return url;
+}
 
-/** The groups of the nav. A group is a title and the rows it holds, so more groups (the emulator catalogue) are one entry each. */
-const GROUPS: Array<{ id: string; title: string; section: string; rows: string[] }> = [
-	{ id: 'identity', title: 'Identity', section: 'Account', rows: ['username', 'steamid', 'avatar'] },
-	{ id: 'language', title: 'Language', section: 'Account', rows: ['language'] },
-	{ id: 'overlay', title: 'Overlay & popups', section: 'In the game', rows: ['overlay', 'offline', 'popups'] },
-	{ id: 'saves', title: 'Saves', section: 'In the game', rows: ['saves'] },
-];
+/** The profile's picture (or the first letter of the name when it has none): the same one on the Emulators page and in the summary. */
+export function ProfileAvatar({ p, cls = '' }: { p: EmuProfile; cls?: string }) {
+	const url = useAvatar(p);
+	const nm = p.username.trim() || 'P';
+	return <div className={`gs-av ${cls}`}>{url ? <img src={url} alt="" draggable={false} /> : nm[0].toUpperCase()}</div>;
+}
 
 // ---- the window --------------------------------------------------------------------------------------------------------------------
 
@@ -159,6 +84,7 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 	const [group, setGroup] = useState(GROUPS[0].id);
 	const [q, setQ] = useState('');
 	const [sum, setSum] = useState(false);
+	const [openSec, setOpenSec] = useState<string[]>([]);
 	const [, bump] = useState(0);
 	const root = useRef<HTMLDivElement>(null);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
@@ -182,23 +108,41 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 	const p = getEmuProfile();
 	const auto = getEmuAuto();
 	const fields = getEmuAutoFields();
-	const put = (patch: Partial<EmuProfile>) => {
+	const xs = getEmuAutoExtras();
+	const isPinned = (r: PRow) => auto || (r.field ? fields.includes(r.field) : xs.includes(r.id));
+	const put: Put = (patch) => {
 		const next = { ...p, ...patch };
 		setEmuProfile(next);
-		// a setting put back to "game's own" cannot stay locked
-		for (const r of Object.values(ROWS)) if (!r.set(next) && fields.includes(r.field)) setEmuAutoField(r.field, false);
+		// a setting put back to "leave as is" cannot stay pinned
+		for (const r of ALL_ROWS) if (!r.set(next) && (r.field ? fields.includes(r.field) : xs.includes(r.id))) (r.field ? setEmuAutoField(r.field, false) : setEmuAutoExtra(r.id, false));
+		notifyPrefChanged();
+	};
+	const togglePin = (r: PRow) => {
+		const on = isPinned(r);
+		if (r.field) setEmuAutoField(r.field, !on);
+		else setEmuAutoExtra(r.id, !on);
 		notifyPrefChanged();
 	};
 
 	const rows = useMemo(() => getRows().filter((r) => r.installs.length), [tick, lastScan(), getRows().length]); // eslint-disable-line react-hooks/exhaustive-deps
-	const differing = rows.map((r) => ({ row: r, what: unique(r.installs.flatMap((i) => differences(i, p))) })).filter((x) => x.what.length);
+	const differing = rows.map((r) => ({ row: r, what: unique(r.installs.flatMap((i) => differences(i, p))), fams: unique(r.installs.map((i) => i.family)) as Family[] })).filter((x) => x.what.length);
 
 	const query = q.trim().toLowerCase();
-	const countSet = (ids: string[]) => ids.filter((id) => ROWS[id].set(p)).length;
-	const hits = query ? Object.values(ROWS).filter((r) => `${r.label} ${r.tip}`.toLowerCase().includes(query)) : null;
+	const countSet = (ids: string[]) => ids.filter((id) => ROWS[id]?.set(p)).length;
+	const hits = query ? ALL_ROWS.filter((r) => `${r.label} ${r.tip} ${r.applies}`.toLowerCase().includes(query)).slice(0, 60) : null;
 	const cur = GROUPS.find((g) => g.id === group) ?? GROUPS[0];
-	const setRows = Object.values(ROWS).filter((r) => r.set(p));
-	const lockedN = setRows.filter((r) => auto || fields.includes(r.field)).length;
+	const setRows = ALL_ROWS.filter((r) => r.set(p));
+	const pinnedN = setRows.filter(isPinned).length;
+
+	const resetAll = () => {
+		setEmuProfile({ ...EMU_PROFILE_DEFAULT, extra: {} });
+		getEmuAutoFields().forEach((f) => setEmuAutoField(f, false));
+		getEmuAutoExtras().forEach((id) => setEmuAutoExtra(id, false));
+		notifyPrefChanged();
+		return 'Profile reset';
+	};
+
+	const list = (rs: PRow[]) => rs.map((r) => <ProfileRow key={r.id} r={r} p={p} put={put} pinned={isPinned(r)} auto={auto} onPin={() => togglePin(r)} />);
 
 	return (
 		<div className="ep-host on" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -223,7 +167,7 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 								<circle cx="11" cy="11" r="7" />
 								<path d="M20 20l-3.5-3.5" />
 							</svg>
-							<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${Object.keys(ROWS).length} settings`} spellCheck={false} autoComplete="off" />
+							<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${ALL_ROWS.length} settings`} spellCheck={false} autoComplete="off" />
 						</label>
 					)}
 					{tab === 'profile' && (
@@ -242,10 +186,29 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 					<div className="ep-main">
 						<nav className="ep-nav">
 							{GROUPS.map((g, i) => (
-								<GroupBtn key={g.id} g={g} first={i === 0 || GROUPS[i - 1].section !== g.section} on={!query && g.id === group} n={countSet(g.rows)} onPick={() => (setQ(''), setGroup(g.id))} />
+								<GroupBtn
+									key={g.id}
+									g={g}
+									first={i === 0 || GROUPS[i - 1].section !== g.section}
+									on={!query && g.id === group}
+									n={countSet(g.rows)}
+									open={!g.emu || openSec.includes(g.section) || cur.section === g.section}
+									secN={GROUPS.filter((x) => x.section === g.section).reduce((m, x) => m + countSet(x.rows), 0)}
+									onToggle={() => setOpenSec((o) => (o.includes(g.section) || cur.section === g.section ? o.filter((s) => s !== g.section) : [...o, g.section]))}
+									onPick={() => (setQ(''), setGroup(g.id))}
+								/>
 							))}
+							<div className="ep-reset">
+								<ActBtn a={{ label: 'Reset profile…', ghost: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} />
+							</div>
 						</nav>
 						<div className="ep-mid">
+							<div className="ep-legend">
+								<i className="ep-pin">{PIN}</i>
+								<span>
+									<b>Always replace</b> writes a setting to every game each time, even when automatic apply is off.
+								</span>
+							</div>
 							{hits ? (
 								<>
 									<div className="ep-mid-h">
@@ -256,7 +219,7 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 									</div>
 									{hits.length ? (
 										<div className="gs-card">
-											<div className="gs-card-b">{hits.map((r) => <ProfileRow key={r.field} r={r} p={p} put={put} auto={auto} fields={fields} />)}</div>
+											<div className="gs-card-b">{list(hits)}</div>
 										</div>
 									) : (
 										<div className="ep-empty">Nothing matches that.</div>
@@ -270,17 +233,15 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 											{cur.rows.length} setting{cur.rows.length === 1 ? '' : 's'} · {cur.section}
 										</span>
 									</div>
+									{cur.note && <div className="ep-note">{cur.note}</div>}
 									<div className="gs-card">
-										<div className="gs-card-b">{cur.rows.map((id) => <ProfileRow key={id} r={ROWS[id]} p={p} put={put} auto={auto} fields={fields} />)}</div>
-									</div>
-									<div style={{ marginTop: 14 }}>
-										<ActBtn a={{ label: 'Reset profile…', ghost: true, confirm: { title: 'Reset the profile?', text: 'Every setting goes back to “Game’s own” and “Always replace” is cleared. Games are not changed.', ok: 'Reset', danger: true }, run: () => (setEmuProfile({ ...EMU_PROFILE_DEFAULT }), getEmuAutoFields().forEach((f) => setEmuAutoField(f, false)), notifyPrefChanged(), 'Profile reset') }} />
+										<div className="gs-card-b">{list(cur.rows.map((id) => ROWS[id]).filter(Boolean))}</div>
 									</div>
 								</div>
 							)}
 						</div>
 						<div className="ep-right">
-							<Summary p={p} set={setRows} lockedN={lockedN} auto={auto} fields={fields} />
+							<Summary p={p} set={setRows} pinned={isPinned} pinnedN={pinnedN} rows={rows} />
 							<Differ list={differing} onAll={() => setTab('diff')} />
 						</div>
 					</div>
@@ -315,44 +276,45 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 const unique = <T,>(a: T[]) => [...new Set(a)];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function GroupBtn({ g, first, on, n, onPick }: { g: (typeof GROUPS)[number]; first: boolean; on: boolean; n: number; onPick: () => void }) {
+function GroupBtn({ g, first, on, n, open, secN, onToggle, onPick }: { g: PGroup; first: boolean; on: boolean; n: number; open: boolean; secN: number; onToggle: () => void; onPick: () => void }) {
 	return (
 		<>
-			{first && <h4>{g.section}</h4>}
-			<button type="button" className={`ep-ni ${on ? 'on' : ''}`} onClick={onPick}>
-				<span>{g.title}</span>
-				<em className={n ? 'set' : ''} title={n ? `${n} set in the profile` : `${g.rows.length} settings`}>
-					{n || g.rows.length}
-				</em>
-			</button>
+			{first && (g.emu ? (
+				<button type="button" className="ep-sec" aria-expanded={open} onClick={onToggle}>
+					<span>{g.section}</span>
+					{secN > 0 && <em>{secN}</em>}
+					<svg viewBox="0 0 24 24">
+						<path d="M6 9l6 6 6-6" />
+					</svg>
+				</button>
+			) : (
+				<h4>{g.section}</h4>
+			))}
+			{open && (
+				<button type="button" className={`ep-ni ${on ? 'on' : ''}`} onClick={onPick}>
+					<span>{g.title}</span>
+					<em className={n ? 'set' : ''} title={n ? `${n} set in the profile` : `${g.rows.length} settings`}>
+						{n || g.rows.length}
+					</em>
+				</button>
+			)}
 		</>
 	);
 }
 
-function ProfileRow({ r, p, put, auto, fields }: { r: PRow; p: EmuProfile; put: (x: Partial<EmuProfile>) => void; auto: boolean; fields: EmuField[] }) {
+function ProfileRow({ r, p, put, pinned, auto, onPin }: { r: PRow; p: EmuProfile; put: Put; pinned: boolean; auto: boolean; onPin: () => void }) {
 	const set = r.set(p);
-	const locked = auto || fields.includes(r.field);
 	return (
-		<div className="gs-row" data-r={r.field}>
+		<div className="gs-row" data-r={r.id}>
 			<div className="gs-lab">
 				<span className="t">{r.label}</span>
 				<InfoDot tip={r.tip} />
+				{r.applies && <small className="ep-ap">{r.applies}</small>}
 			</div>
 			<div className="gs-ctl">
-				{r.control(p, put)}
-				<button
-					type="button"
-					className="ep-lock"
-					aria-pressed={locked}
-					disabled={!set || auto}
-					aria-label="Always replace"
-					data-tip={auto ? 'Everything is replaced automatically (Apply my profile automatically is on).' : !set ? 'Set a value first. Then this writes it to every game every time.' : 'Always replace: written to every game every time, even when automatic apply is off.'}
-					onClick={() => (setEmuAutoField(r.field, !locked), notifyPrefChanged())}
-				>
-					<svg viewBox="0 0 24 24">
-						<rect x="5" y="11" width="14" height="9" rx="2" />
-						<path d="M8 11V8a4 4 0 0 1 8 0v3" />
-					</svg>
+				<div className="ep-c">{r.control(p, put)}</div>
+				<button type="button" className="ep-lock" aria-pressed={pinned} disabled={!set || auto} aria-label="Always replace" data-tip={auto ? 'Automatic apply replaces everything' : !set ? 'Set a value to pin it' : pinned ? 'Always replace: on' : 'Always replace: off'} onClick={onPin}>
+					{PIN}
 				</button>
 			</div>
 			{r.sub?.(p, put)}
@@ -360,41 +322,56 @@ function ProfileRow({ r, p, put, auto, fields }: { r: PRow; p: EmuProfile; put: 
 	);
 }
 
-function Summary({ p, set, lockedN, auto, fields }: { p: EmuProfile; set: PRow[]; lockedN: number; auto: boolean; fields: EmuField[] }) {
+/** What a game will get: the picture, the name, and one chip per setting that is not "leave as is". */
+function Summary({ p, set, pinned, pinnedN, rows }: { p: EmuProfile; set: PRow[]; pinned: (r: PRow) => boolean; pinnedN: number; rows: Row[] }) {
 	const nm = p.username.trim() || 'Player';
+	const id = p.steamidMode === 'mine' ? mySteamIds()?.id64 ?? 'Your Steam ID' : p.steamidMode === 'custom' ? (ID_OK(p.steamidCustom) ? p.steamidCustom : 'Custom ID not set yet') : '';
+	const fams = unique(rows.flatMap((r) => r.installs.map((i) => i.family))) as Family[];
+	const per = fams.map((f) => ({ f, n: rows.filter((r) => r.installs.some((i) => i.family === f)).length })).sort((a, b) => b.n - a.n);
+	const chips = set.filter((r) => r.id !== 'username' && !(r.id === 'steamid') && !(r.id === 'avatar'));
 	return (
-		<div className="ep-card">
-			<small>What a game will get</small>
-			<div className="ep-id">
-				<div className="gs-av">{nm[0].toUpperCase()}</div>
-				<div>
-					<b>{nm}</b>
-					<span>{ROWS.steamid.set(p) ? ROWS.steamid.show(p) : 'Each game’s own Steam ID'}</span>
+		<div className="ep-card ep-hero">
+			<div className="ep-hero-bg" />
+			<ProfileAvatar p={p} cls="ep-hero-av" />
+			<div className="ep-hero-body">
+				<b className="ep-hero-name">{nm}</b>
+				<span className="ep-hero-id">{id || `Steam ID: ${LEAVE.toLowerCase()}`}</span>
+				{p.avatarMode !== 'keep' && <span className="ep-hero-id">{p.avatarMode === 'steam' ? 'Your Steam picture' : p.avatarFile.split(/[\\/]/).pop() || 'Picture file not chosen yet'}</span>}
+				{chips.length ? (
+					<div className="ep-chips">
+						{chips.slice(0, 9).map((r) => (
+							<span className="ep-chip" key={r.id} title={`${r.label}: ${r.show(p)}`}>
+								<i>{r.label}</i>
+								<b>{r.show(p)}</b>
+								{pinned(r) && <em className="ep-chip-pin">{PIN}</em>}
+							</span>
+						))}
+						{chips.length > 9 && <span className="ep-chip dim">+ {chips.length - 9} more</span>}
+					</div>
+				) : set.length ? null : (
+					<div className="ep-empty" style={{ marginTop: 10 }}>
+						Nothing set yet: every game keeps its own settings.
+					</div>
+				)}
+				<div className="ep-hero-foot">
+					<span>
+						<b>{set.length}</b> set
+					</span>
+					<span>
+						<b>{pinnedN}</b> always replaced
+					</span>
+					{rows.length > 0 && (
+						<span title={per.map((x) => `${FAMILY_NAMES[x.f]}: ${x.n}`).join('\n')}>
+							reaches <b>{rows.length}</b> game{rows.length === 1 ? '' : 's'}
+						</span>
+					)}
 				</div>
-			</div>
-			{set.length ? (
-				<dl className="ep-kv">
-					{set.map((r) => (
-						<div key={r.field} style={{ display: 'contents' }}>
-							<dt>{r.label}</dt>
-							<dd title={r.show(p)}>
-								{r.show(p)}
-								{auto || fields.includes(r.field) ? ' 🔒' : ''}
-							</dd>
-						</div>
-					))}
-				</dl>
-			) : (
-				<div className="ep-empty">Nothing set yet. “Game’s own” leaves a setting as each game has it.</div>
-			)}
-			<div className="ep-empty" style={{ marginTop: 10 }}>
-				{set.length} set · {lockedN} always replaced
 			</div>
 		</div>
 	);
 }
 
-type Diff = Array<{ row: Row; what: string[] }>;
+type Diff = Array<{ row: Row; what: string[]; fams: Family[] }>;
 
 function Differ({ list, onAll }: { list: Diff; onAll: () => void }) {
 	return (
@@ -407,7 +384,9 @@ function Differ({ list, onAll }: { list: Diff; onAll: () => void }) {
 					<div className="ep-dr" key={x.row.appid}>
 						<div>
 							<b>{x.row.name}</b>
-							<span>{cap(x.what.join(', '))}</span>
+							<span>
+								{x.fams.map((f) => SHORT[f]).join(', ')} · {cap(x.what.join(', '))}
+							</span>
 						</div>
 					</div>
 				))}
@@ -440,14 +419,16 @@ function ScanFirst() {
 	);
 }
 
-/** The roomy review: every game that differs from the profile, what differs, and one Apply per game. */
+/** The roomy review: every game that differs from the profile, what differs, which emulator it uses, and one Apply per game. */
 function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState('');
 	const [done, setDone] = useState<Record<number, string>>({});
 	const [find, setFind] = useState('');
+	const [fam, setFam] = useState<string>('all');
 	if (!scanned) return <ScanFirst />;
-	const shown = list.filter((x) => !find || x.row.name.toLowerCase().includes(find.toLowerCase()));
+	const famsHere = unique(list.flatMap((x) => x.fams)) as Family[];
+	const shown = list.filter((x) => (fam === 'all' || x.fams.includes(fam as Family)) && (!find || x.row.name.toLowerCase().includes(find.toLowerCase())));
 	const fix = async (row: Row) => {
 		const p = getEmuProfile();
 		setBusy(row.name);
@@ -464,8 +445,16 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 				<b>{list.length}</b>
 				<span>game{list.length === 1 ? '' : 's'} differ from the profile</span>
 			</div>
-			<div style={{ margin: '0 0 12px' }}>
-				<input className="gs-inp wide" style={{ width: '100%' }} placeholder="Search these games" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search games" spellCheck={false} />
+			<div className="ep-dtools">
+				<input className="gs-inp wide" placeholder="Search these games" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search games" spellCheck={false} />
+				{famsHere.length > 1 && (
+					<Seg
+						opts={[{ v: 'all', l: `All · ${list.length}` }, ...famsHere.map((f) => ({ v: f, l: `${SHORT[f]} · ${list.filter((x) => x.fams.includes(f)).length}` }))]}
+						value={fam}
+						onChange={(v) => setFam(String(v))}
+						label="Emulator"
+					/>
+				)}
 			</div>
 			<div className="gs-card">
 				<div className="gs-card-b">
@@ -473,7 +462,9 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 						<div className="ep-ck" key={x.row.appid}>
 							<div>
 								<b>{x.row.name}</b>
-								<small>{cap(x.what.join(', '))} {done[x.row.appid] ? `· ${done[x.row.appid]}` : x.what.length > 1 ? 'differ from the profile' : 'differs from the profile'}</small>
+								<small>
+									{x.fams.map((f) => SHORT[f]).join(', ')} · {cap(x.what.join(', '))} {done[x.row.appid] ? `· ${done[x.row.appid]}` : x.what.length > 1 ? 'differ from the profile' : 'differs from the profile'}
+								</small>
 							</div>
 							<div className="n" />
 							<div className="a">
@@ -485,6 +476,9 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 					))}
 					{!shown.length && <div className="gs-empty">{list.length ? 'No game matches that.' : 'Every game matches your profile.'}</div>}
 				</div>
+			</div>
+			<div className="ep-note" style={{ marginTop: 12 }}>
+				This list compares the main settings (name, Steam ID, avatar, language, overlay, offline, popups, save folder). The extra emulator settings are written when you apply.
 			</div>
 		</>
 	);

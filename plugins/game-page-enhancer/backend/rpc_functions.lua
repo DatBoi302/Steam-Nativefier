@@ -995,6 +995,32 @@ function list_custom_sounds()
 	return json.encode({ ok = ok, dir = SOUNDS_DIR, files = files, error = (not ok) and tostring(err) or nil })
 end
 
+--- Reads a picture file (png / jpg, up to 2 MB) as base64 for a preview (the emulator profile's avatar). Read-only.
+---@ffi
+---@param path string
+---@return string json { ok: boolean, mime?: string, b64?: string, size?: number, error?: string }
+function read_picture_file(path)
+	path = tostring(path or ""):gsub('^%s*"?', ""):gsub('"?%s*$', "")
+	local ext = path:match("%.(%w+)$")
+	local mime = ext and ({ png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg" })[ext:lower()]
+	if not mime or not path:find("^%a:[/\\]") then
+		return json.encode({ ok = false, error = "Use a PNG or JPEG file." })
+	end
+	local f = io.open(path, "rb")
+	if not f then
+		return json.encode({ ok = false, error = "File not found." })
+	end
+	local size = f:seek("end")
+	if not size or size > 2097152 then
+		f:close()
+		return json.encode({ ok = false, error = "Too large (limit 2 MB)." })
+	end
+	f:seek("set", 0)
+	local data = f:read("*a")
+	f:close()
+	return json.encode({ ok = true, mime = mime, b64 = base64.encode(data), size = size })
+end
+
 --- Reads a short audio file (mp3 / wav / ogg / m4a / flac, up to 1.5 MB) for the achievement toast's custom sound
 --- and returns it base64-encoded so the frontend can play it from a data URL. Read-only.
 ---@ffi

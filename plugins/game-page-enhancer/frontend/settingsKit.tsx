@@ -203,9 +203,14 @@ function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLEle
 		const q = anchor.getBoundingClientRect();
 		const w = layer.ownerDocument.defaultView!;
 		m.style.minWidth = q.width + 'px';
-		const h = m.offsetHeight;
+		// a long list (the languages) is capped to the room on the roomier side and scrolls, instead of running off the window
+			const room = { below: w.innerHeight - q.bottom - 16, above: q.top - 16 };
+			const up = m.scrollHeight > room.below && room.above > room.below;
+			m.style.maxHeight = Math.max(160, up ? room.above : room.below) + 'px';
+			m.style.overflowY = 'auto';
+			const h = m.offsetHeight;
 		m.style.left = Math.min(q.left, w.innerWidth - m.offsetWidth - 10) + 'px';
-		m.style.top = (q.bottom + 6 + h > w.innerHeight ? q.top - h - 6 : q.bottom + 6) + 'px';
+		m.style.top = (up ? q.top - h - 6 : q.bottom + 6) + 'px';
 		m.querySelector<HTMLElement>('button.on, button')?.focus();
 	}, [anchor, layer]);
 	useEffect(() => {

@@ -57,7 +57,6 @@ export const CATALOG: Partial<Record<Family, Record<string, CatalogKey[]>>> = {
 		"configs.overlay.ini": [
 			{ sec: "overlay::general", key: "enable_experimental_overlay", def: "0" },
 			{ sec: "overlay::general", key: "hook_delay_sec", def: "0" },
-			{ sec: "overlay::general", key: "renderer_ detector_timeout_sec", def: "35" },
 			{ sec: "overlay::general", key: "disable_achievement_progress", def: "1" },
 			{ sec: "overlay::general", key: "disable_warning_local_save", def: "1" },
 			{ sec: "overlay::general", key: "renderer_detector_timeout_sec", def: "15" },
@@ -123,13 +122,15 @@ export const CATALOG: Partial<Record<Family, Record<string, CatalogKey[]>>> = {
 			{ sec: "app::general", key: "is_beta_branch", def: "0" },
 			{ sec: "app::general", key: "branch_name", def: "public" },
 			{ sec: "app::general", key: "build_id", def: "0" },
-			{ sec: "app::cloud_save::general", key: "create_default_dir", def: "0" },
+			{ sec: "app::dlcs", key: "unlock_all", def: "0" },
+				{ sec: "app::cloud_save::general", key: "create_default_dir", def: "0" },
 			{ sec: "app::cloud_save::general", key: "create_specific_dirs", def: "0" },
 		],
 	},
 	codex: {
 		"steam_emu.ini": [
 			{ sec: "Settings", key: "UserName", def: "RUNE" },
+				{ sec: "Settings", key: "Language", def: "english" },
 			{ sec: "Settings", key: "LobbyEnabled", def: "1" },
 			{ sec: "Settings", key: "Overlays", def: "1" },
 			{ sec: "Settings", key: "Offline", def: "0" },
@@ -144,6 +145,7 @@ export const CATALOG: Partial<Record<Family, Record<string, CatalogKey[]>>> = {
 			{ sec: "GameSettings", key: "AppBuildId", def: "0" },
 			{ sec: "GameSettings", key: "AccountId", def: "" },
 			{ sec: "GameSettings", key: "UserName", def: "SKIDROW" },
+				{ sec: "GameSettings", key: "Language", def: "english" },
 			{ sec: "GameSettings", key: "Offline", def: "0" },
 			{ sec: "GameSettings", key: "GameRootDir", def: "../../../" },
 			{ sec: "GameSettings", key: "ControllerType", def: "auto" },
@@ -153,12 +155,14 @@ export const CATALOG: Partial<Record<Family, Record<string, CatalogKey[]>>> = {
 	ali213: {
 		"steamconfig.ini": [
 			{ sec: "Settings", key: "PlayerName", def: "VALVE" },
+				{ sec: "Settings", key: "Language", def: "english" },
 			{ sec: "Settings", key: "SaveType", def: "0" },
 		],
 	},
 	onlinefix: {
 		"onlinefix.ini": [
 			{ sec: "Main", key: "BuildId", def: "0" },
+				{ sec: "Main", key: "Language", def: "english" },
 			{ sec: "Main", key: "InstallDir", def: "" },
 			{ sec: "Main", key: "UnlockAllDLC", def: "false" },
 			{ sec: "Main", key: "PurchaseUnixTime", def: "0" },

@@ -83,7 +83,7 @@ export const SETTINGS_WINDOW_CSS = `
 /* Centre without transform: translate(-50%,-50%) lands the window on a half pixel whenever the free space is odd, and every glyph in it goes soft. */
 .gpe-sw .gs { max-width: calc(100% - 48px); inset: 0; margin: auto; transform: none; animation: gpe-sw-in 280ms var(--ease) both; }
 @supports (left: round(down, 1.5px, 1px)) {
-.gpe-sw .gs { inset: auto; left: round(down, calc((100% - var(--w)) / 2), 1px); top: round(down, calc((100% - var(--h)) / 2), 1px); --w: min(1180px, calc(100% - 48px)); --h: min(780px, calc(100% - 40px)); width: var(--w); height: var(--h); }
+.gpe-sw .gs { inset: auto; left: round(down, calc((100% - var(--w)) / 2), 1px); top: round(down, calc((100% - var(--h)) / 2), 1px); --w: min(1360px, calc(100% - 48px)); --h: min(860px, calc(100% - 40px)); width: var(--w); height: var(--h); }
 }
 @keyframes gpe-sw-in { from { opacity: 0; } }
 .gpe-sw, .gpe-sw .gs { text-rendering: optimizeLegibility; }
@@ -94,5 +94,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gs-dot.on, .gpe-sw .gs-row.is-chg .gs-dot { box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 70%, transparent); }
 .gpe-sw .gs-seg.gs-scope .gs-pill { box-shadow: 0 0 12px color-mix(in srgb, var(--acc) 30%, transparent); }
 '''
-open(OUT, 'w', encoding='utf-8', newline='\n').write(head + text + '\n`;\n')
+extra = open(os.path.join(HERE, 'extra.css'), encoding='utf-8').read()
+extra = re.sub(r'/\*.*?\*/', '', extra, flags=re.S).replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')
+open(OUT, 'w', encoding='utf-8', newline='\n').write(head + text + '\n' + extra + '\n`;\n')
 print(OUT, len(text) // 1024, 'KB', len([r for r in rules if r]), 'rules')

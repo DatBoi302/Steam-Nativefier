@@ -102,7 +102,7 @@ export function myAccountName(): string {
 
 // ---- profile -> backend request ----------------------------------------------------------------------------------------
 
-type Request = { username?: string; steamid?: string; accountid?: string; language?: string; overlay?: string; offline?: string; popups?: string; saves?: string; avatar?: { mode: 'steam' | 'path'; data: string } };
+type Request = { username?: string; steamid?: string; accountid?: string; language?: string; overlay?: string; offline?: string; popups?: string; saves?: string; avatar?: { mode: 'steam' | 'path'; data: string }; extra?: Array<{ family: string; file: string; sec: string; key: string; val: string }> };
 
 export function profileRequest(p: EmuProfile = getEmuProfile()): Request {
 	const r: Request = {};
@@ -128,6 +128,11 @@ export function profileRequest(p: EmuProfile = getEmuProfile()): Request {
 		const me = mySteamIds();
 		if (me) r.avatar = { mode: 'steam', data: me.id64 };
 	} else if (p.avatarMode === 'file' && /^[A-Za-z]:[\\/]/.test(p.avatarFile.trim())) r.avatar = { mode: 'path', data: p.avatarFile.trim() };
+	const extra = Object.entries(p.extra ?? {}).flatMap(([id, val]) => {
+		const [family, file, sec, key] = id.split('|');
+		return family && file && sec && key ? [{ family, file, sec, key, val }] : [];
+	});
+	if (extra.length) r.extra = extra;
 	return r;
 }
 

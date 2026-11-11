@@ -90,6 +90,15 @@ const META: Record<string, FieldMeta> = {
 	steam_id_remote_storage: f('Remote storage SteamID', 'text'),
 	create_default_dir: f('Create default save folder', 'bool'),
 	create_specific_dirs: f('Create specific save folders', 'bool'),
+	unlock_all: f('Unlock every DLC', 'bool', 'Every DLC the game asks about counts as owned.'),
+	dlcunlockall: f('Unlock every DLC', 'bool', 'Every DLC the game asks about counts as owned.'),
+	unlockalldlc: f('Unlock every DLC', 'bool', 'Every DLC the game asks about counts as owned.'),
+	unlocklisteddlconly: f('Unlock listed DLC only', 'bool', 'Only the DLC in this file’s list counts as owned.'),
+	autodlc: f('Detect DLC automatically', 'bool'),
+	appid: f('App ID', 'text', 'The game’s Steam App ID. A wrong one breaks achievements and saves.'),
+	fakeappid: f('Fake App ID', 'text'),
+	realappid: f('Real App ID', 'text'),
+	appname: f('Game name', 'text'),
 	// single-file emulators
 	username: f('Player name', 'text'),
 	playername: f('Player name', 'text'),
@@ -114,11 +123,11 @@ const META: Record<string, FieldMeta> = {
 };
 
 /** Keys that exist in the files but are not edited here (DLC unlocking, identity of the pack). */
-const READONLY_KEYS = new Set(['unlock_all', 'dlcunlockall', 'unlockalldlc', 'unlocklisteddlconly', 'autodlc', 'appid', 'fakeappid', 'realappid', 'appname', 'api']);
-/** Sections the editor leaves out completely. */
-const HIDDEN_SECTIONS = new Set(['crack', 'hashes', 'depots', 'interfaces']);
-/** Sections listed as a count only. */
-const COUNT_SECTIONS = new Set(['dlc', 'app::dlcs', 'app::paths']);
+const READONLY_KEYS = new Set<string>(); // nothing is locked away any more: DLC switches, IDs and the pack's own sections are all editable
+/** Sections the editor leaves out completely (none: every section of every file is shown). */
+const HIDDEN_SECTIONS = new Set<string>();
+/** Sections listed as a count only (none). */
+const COUNT_SECTIONS = new Set<string>();
 
 export function isHiddenSection(sec: string): boolean {
 	return HIDDEN_SECTIONS.has(sec.toLowerCase());
@@ -151,6 +160,10 @@ const GROUPS: Array<[RegExp, string]> = [
 	[/^(settings|gamesettings|main)$/i, 'Settings'],
 	[/^misc$/i, 'Misc'],
 	[/^cloudsavefolders$/i, 'Cloud saves'],
+	[/^app::dlcs$/i, 'DLC'],
+	[/^steam$/i, 'Steam'],
+	[/^steam_wrapper$/i, 'Wrapper'],
+	[/^steam_misc$/i, 'Misc'],
 ];
 
 export function groupOf(sec: string): string {

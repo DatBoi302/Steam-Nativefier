@@ -406,9 +406,11 @@ export type EmuProfile = {
 	saves: string; // gbe save folder name ('' = keep)
 	avatarMode: 'keep' | 'steam' | 'file'; // the in-game avatar of gbe games: the user's Steam picture, or a picture file
 	avatarFile: string;
+	/** Any other key of an emulator's ini files, by `family|file|section|key`. A key that is not here is left as each game has it. */
+	extra: Record<string, string>;
 };
 
-export const EMU_PROFILE_DEFAULT: EmuProfile = { username: '', steamidMode: 'keep', steamidCustom: '', language: 'keep', overlay: 'keep', offline: 'keep', popups: 'keep', saves: '', avatarMode: 'keep', avatarFile: '' };
+export const EMU_PROFILE_DEFAULT: EmuProfile = { username: '', steamidMode: 'keep', steamidCustom: '', language: 'keep', overlay: 'keep', offline: 'keep', popups: 'keep', saves: '', avatarMode: 'keep', avatarFile: '', extra: {} };
 
 export function getEmuProfile(): EmuProfile {
 	try {
@@ -448,9 +450,25 @@ export function setEmuAutoField(f: EmuField, on: boolean) {
 	else cur.delete(f);
 	write('gpe-emu-auto-fields', JSON.stringify([...cur]));
 }
+/** The extra settings (EmuProfile.extra) that are always replaced, by id. */
+export function getEmuAutoExtras(): string[] {
+	try {
+		const v = JSON.parse(read('gpe-emu-auto-extras') ?? '[]');
+		return Array.isArray(v) ? v.map(String) : [];
+	} catch {
+		return [];
+	}
+}
+export function setEmuAutoExtra(id: string, on: boolean) {
+	const cur = new Set(getEmuAutoExtras());
+	if (on) cur.add(id);
+	else cur.delete(id);
+	write('gpe-emu-auto-extras', JSON.stringify([...cur]));
+}
 /** The profile with every item NOT in `fields` set to "keep" (so a plan / difference check only looks at those). */
 export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
 	const k = new Set<string>(fields);
+	const autoX = new Set(getEmuAutoExtras());
 	return {
 		username: k.has('username') ? p.username : '',
 		steamidMode: k.has('steamid') ? p.steamidMode : 'keep',
@@ -462,6 +480,7 @@ export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
 		saves: k.has('saves') ? p.saves : '',
 		avatarMode: k.has('avatar') ? p.avatarMode : 'keep',
 		avatarFile: p.avatarFile,
+		extra: Object.fromEntries(Object.entries(p.extra ?? {}).filter(([id]) => autoX.has(id))),
 	};
 }
 

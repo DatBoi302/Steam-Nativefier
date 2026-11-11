@@ -1165,7 +1165,23 @@ function M.plan(dir, profile, only_rel)
 					end
 				end
 			end
-			-- the avatar: not an ini value, so it is planned here and written by emu_apply (kind "avatar")
+			-- the profile's extra settings: { family, file, sec, key, val } for any key of any of an emulator's ini files. Only files the install
+				-- already has are written (a profile never creates one); a value that already matches changes nothing.
+				for _, x in ipairs(type(profile.extra) == "table" and profile.extra or {}) do
+					if type(x) == "table" and x.family == inst.family and type(x.file) == "string" and type(x.sec) == "string" and type(x.key) == "string" and x.val ~= nil then
+						for _, f in ipairs(inst.files) do
+							local d = docs[f.role]
+							if d and basename(f.path):lower() == x.file:lower() then
+								local cur = ini_get(d, x.sec, x.key)
+								local new = tostring(x.val)
+								if tostring(cur) ~= new then
+									item.changes[#item.changes + 1] = change(inst, f, x.key, "extra", cur, new, { sec = x.sec, key = x.key })
+								end
+							end
+						end
+					end
+				end
+				-- the avatar: not an ini value, so it is planned here and written by emu_apply (kind "avatar")
 			local av = profile.avatar
 			if inst.family == "gbe" and inst.settings and type(av) == "table" and (av.mode == "steam" or av.mode == "path") and type(av.data) == "string" and av.data ~= "" then
 				local okA, cur = pcall(M.avatar_info, inst.settings)

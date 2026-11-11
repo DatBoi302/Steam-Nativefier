@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { attachMagnet } from './magnetHover';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { EmulatorProfileWindow } from './emulatorProfileWindow';
 import { usePrefTick } from './prefBus';
@@ -61,6 +62,7 @@ export function openSettingsWindow(area?: string, target?: string) {
 		if (e.target === h) closeSettingsWindow();
 	});
 	root = createRoot(h);
+	attachMagnet(h);
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 
@@ -199,8 +201,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 						<div className="gs-side-foot">
 							<span>v{PLUGIN_VERSION}</span>
 							<span>
-								<kbd>Esc</kbd> close
-							</span>
+															</span>
 						</div>
 					</aside>
 					<section className="gs-main">

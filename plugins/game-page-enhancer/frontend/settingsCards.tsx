@@ -4,6 +4,7 @@ import { ArtBackupPanel } from './artBackupPanel';
 import { getRows, isScanning, lastScan, onEmulatorData, rowDifferences, scanLibrary } from './emulators';
 import { blockersOf } from './emulatorHealth';
 import { EngineChips } from './launchChips';
+import { ProfileAvatar } from './emulatorProfileWindow';
 import { Releases } from './emulatorsTab';
 import { getLastFreeScan, onFreeChanged } from './freeGames';
 import { LibraryHealth, useHealth } from './libraryHealth';
@@ -165,13 +166,13 @@ function ProfileSummary() {
 	const kv = (k: string, v: string) => (
 		<div>
 			<small>{k}</small>
-			<b>{v || 'Game’s own'}</b>
+			<b>{v || 'Leave as is'}</b>
 		</div>
 	);
 	return (
 		<>
 			<div className="gs-prof">
-				<div className="gs-av">{(p.username || 'P').slice(0, 1).toUpperCase()}</div>
+				<ProfileAvatar p={p} />
 				<div className="gs-prof-kv">
 					{kv('Name', p.username)}
 					{kv('Language', p.language === 'keep' ? '' : p.language)}

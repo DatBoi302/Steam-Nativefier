@@ -105,3 +105,14 @@ Aim: the three owner points (looks good, feels good, no jumping around). Measure
 ## Build (2026-11-10)
 Built from v3: `settingsWindow.tsx` (overlay, sidebar, search, confirm, tooltip), `settingsKit.tsx` (controls), `settingsModel.ts` + `settingsBind.ts` (rows read/write the real prefs), `settingsSchema.tsx` (every setting declared once), `settingsCards.tsx` (Overview + the old panels wrapped in the new frame), `settingsStub.tsx` (Millennium page = Open Settings button; old tabbed page behind "Show it"), generated `settingsWindowCss.ts` (`Docs/tools/settings-window/css_to_plugin.py`, never hand-edit). Mapping of every mock key to its real pref: `Docs/Settings-Port-Map.md`. Emulator profile window: `emulatorProfileWindow.tsx` (real profile fields in 4 groups, lock per row, summary, Games that differ tab with Apply per game, Achievement check tab). The 118-setting catalogue is NOT wired: the real profile stores 8 fields; more groups need new profile storage + apply logic in `planFor`.
 Open: redesign of the wrapped old panels (play bar, my links, match list, library check, stylizer, backups, gbe updates), Overview visuals, wording pass, keyboard + theme pass, magnetic hover (not in any mock-up, owner to point at the element), removing the old tabbed page.
+
+## Profile window, round 2 (2026-11-10)
+
+- **Catalogue wired as extras.** `EmuProfile.extra` holds any ini key of any emulator by `family|file|section|key`; `profileRows.tsx` builds one row per catalogue key (`emulatorCatalog.ts` + `emulatorMeta.ts`), grouped per emulator in the nav (sections fold). `backend/emulators.lua` `M.plan` writes them (only into files an install already has, never creates one). "Always replace" per extra is `gpe-emu-auto-extras`; `profileOnly()` filters extras by it.
+- **Not counted in "Games that differ".** `differences()` only knows the 8 main fields; extras are written on Apply.
+- **Wording.** "Game's own" is now "Leave as is" everywhere; rows show which emulators read them (`SUPPORT` in `profileRows.tsx`).
+- **No feature gating.** DLC switches, App IDs and the pack's own sections (`crack`, `hashes`, `depots`, `interfaces`, `[app::dlcs]`) are editable in the game's emulator editor (`emulatorMeta.ts`: `READONLY_KEYS`, `HIDDEN_SECTIONS`, `COUNT_SECTIONS` are empty).
+- **steam_interfaces.txt** is already made by the Set-up step / "Create it" fix when the original steam_api DLL sits beside the emulator's (port of gbe_fork's generate_interfaces).
+- **Hover.** `magnetHover.ts` (tilt + glare; `full` / `soft`) on the brand block, profile cards, nav items, tab bar and Edit profile. Targets are the `TARGETS` list.
+- **CSS.** Rules that are not in the mock-up live in `Docs/tools/settings-window/extra.css` (appended by `css_to_plugin.py`). Windows are now 1360 x 860 (still shrink to fit).
+- **Avatar.** `ProfileAvatar` shows the chosen picture (Steam's, or a file read by the new `read_picture_file` RPC).
