@@ -116,3 +116,16 @@ Open: redesign of the wrapped old panels (play bar, my links, match list, librar
 - **Hover.** `magnetHover.ts` (tilt + glare; `full` / `soft`) on the brand block, profile cards, nav items, tab bar and Edit profile. Targets are the `TARGETS` list.
 - **CSS.** Rules that are not in the mock-up live in `Docs/tools/settings-window/extra.css` (appended by `css_to_plugin.py`). Windows are now 1360 x 860 (still shrink to fit).
 - **Avatar.** `ProfileAvatar` shows the chosen picture (Steam's, or a file read by the new `read_picture_file` RPC).
+
+## Profile window, round 3 (2026-11-10)
+
+- **Rows:** one grid for every row (label | control | Always-replace pin). Three-state controls read `—` / On / Off (the dash's tooltip is "Leave as is"). Text boxes are the new `Combo` (settingsKit.tsx): clear, Browse and a ▾ menu of ready-made values sit inside the box, so every box has the same width and nothing shifts. "Use my Steam name" became a ready-made value of the name box.
+- **Which emulator reads a setting:** no longer a line under each label; it is in the ⓘ pop-over ("Used by …"). Every setting of every emulator is listed; an emulator without it ignores it.
+- **Legend:** gone. A "?" in the header shows a pop-over (hover or focus) with the symbols: the orange pin, the dash, the ⓘ.
+- **Always replace:** a pushpin that glows orange (`--pin`) when on; the same pin marks the summary chips.
+- **Header:** brand N mark + title left, the three tabs centred in 172 px cells (a changing count no longer moves them), tools right.
+- **Nav:** a bar slides to the chosen entry (re-measured after every render, since a count badge can wrap a header), sections fold with the entries arriving one by one (CSS only: `grid-template-rows` + `--i` stagger), width fixed (`scrollbar-gutter: stable`). Reset profile is a red row under a rule at the foot.
+- **Card rows:** the card clips its rows (`overflow: hidden`, padding 0) so a row's hover highlight is flush on every side.
+- **Pointer effects (magnetHover.ts):** magnet only on the avatar, the N mark and icon buttons (pin, close, ?, ⓘ), not on cards or the nav; a spotlight (two soft radial lights) follows the pointer over the acrylic of both windows (`--sp-x/--sp-y/--sp-o`).
+- **Games that differ:** a checkbox per game + select-all, "Apply to N selected…", and a Preview per game that lists the exact lines (setting, old → new, file) from `planFor` without writing.
+- **Gotcha:** the user's skin (millennium-injected sheets) beats ordinary rules on inputs: placeholders need `!important` (colour, fill colour, opacity, normal style) and the Combo's inner input needs `border/background/box-shadow: … !important`.

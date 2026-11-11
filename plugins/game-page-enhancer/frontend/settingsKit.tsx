@@ -141,7 +141,7 @@ export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opt
 		<div ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
 			<i ref={pill} className="gs-pill" />
 			{opts.map((o) => (
-				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value ? 0 : -1} onClick={() => onChange(o.v)}>
+				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value ? 0 : -1} data-tip={o.tip} aria-label={o.tip} onClick={() => onChange(o.v)}>
 					{o.l}
 				</button>
 			))}
@@ -301,6 +301,66 @@ export function Inp({ value, onCommit, ph, pw, wide, label, mono }: { value: str
 				</button>
 			)}
 		</>
+	);
+}
+
+/**
+ * A text box with its helpers inside it, so every row's box has the same width and nothing shifts: a ▾ menu of ready-made values (the box
+ * still takes anything), a Browse button and a clear ✕ that shows once there is a value.
+ */
+export function Combo({ value, onCommit, ph, label, mono, sugg, browse }: { value: string; onCommit: (v: string) => void; ph?: string; label: string; mono?: boolean; sugg?: Opt[]; browse?: () => void | Promise<void> }) {
+	const ui = useUi();
+	const [v, setV] = useState(value);
+	const [open, setOpen] = useState(false);
+	const box = useRef<HTMLDivElement>(null);
+	useEffect(() => setV(value), [value]);
+	const commit = () => v !== value && onCommit(v);
+	return (
+		<div ref={box} className={`gs-combo ${mono ? 'mono' : ''}`}>
+			<input
+				className="gs-inp"
+				type="text"
+				value={v}
+				placeholder={ph}
+				spellCheck={false}
+				aria-label={label}
+				onChange={(e) => setV(e.target.value)}
+				onBlur={commit}
+				onKeyDown={(e) => e.key === 'Enter' && (commit(), (e.target as HTMLElement).blur())}
+			/>
+			{value && (
+				<button type="button" className="gs-cbtn" aria-label="Clear" data-tip="Clear" onClick={() => onCommit('')}>
+					<svg viewBox="0 0 24 24">
+						<path d="M6 6l12 12M18 6L6 18" />
+					</svg>
+				</button>
+			)}
+			{browse && (
+				<button type="button" className="gs-cbtn" aria-label="Browse" data-tip="Browse…" onClick={() => void browse()}>
+					<svg viewBox="0 0 24 24">
+						<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+					</svg>
+				</button>
+			)}
+			{sugg?.length ? (
+				<button type="button" className="gs-cbtn" aria-haspopup="listbox" aria-expanded={open} aria-label="Ready-made values" data-tip="Ready-made values" onClick={() => setOpen((o) => !o)}>
+					{CHEV}
+				</button>
+			) : null}
+			{open && ui.layer && box.current && (
+				<Menu
+					anchor={box.current}
+					layer={ui.layer}
+					opts={sugg ?? []}
+					value={value}
+					onPick={(x) => {
+						setOpen(false);
+						onCommit(String(x));
+					}}
+					onClose={() => setOpen(false)}
+				/>
+			)}
+		</div>
 	);
 }
 

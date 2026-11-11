@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { attachMagnet } from './magnetHover';
+import { attachMagnet, attachSpotlight } from './magnetHover';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { EmulatorProfileWindow } from './emulatorProfileWindow';
 import { usePrefTick } from './prefBus';
@@ -63,6 +63,7 @@ export function openSettingsWindow(area?: string, target?: string) {
 	});
 	root = createRoot(h);
 	attachMagnet(h);
+	attachSpotlight(h);
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 

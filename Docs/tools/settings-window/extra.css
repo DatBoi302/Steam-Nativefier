@@ -1,34 +1,88 @@
 /* Rules added on top of the mock-up's CSS by css_to_plugin.py (appended as written, so every selector is already scoped under .gpe-sw).
-   Things the mock-up does not have: the bigger windows, the uniform profile rows, the "Always replace" switch + its legend,
-   the summary hero, the nav's reset button, and the magnetic hover (magnetHover.ts). */
+   Things the mock-up does not have: the bigger windows, the uniform profile rows (label | control | Always-replace pin), the text box with its
+   helpers inside it, the "?" pop-over, the profile window's header and nav (sliding bar, folding sections), the summary hero, the review tab
+   (checkboxes, preview), and the pointer effects (magnetHover.ts: magnet on pictures and icons, spotlight on the acrylic). */
 
 /* ---- bigger windows: they still shrink to fit a small screen ---- */
-.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); }
-.gpe-sw .ep-main { grid-template-columns: 210px minmax(0, 1fr) 380px; }
+.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); --pin: #ff9a2e; }
+.gpe-sw .ep-main { grid-template-columns: 236px minmax(0, 1fr) 380px; }
 
-/* ---- uniform profile rows: label | control (right aligned) | Always-replace switch ---- */
-.gpe-sw .ep .gs-row { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr) 34px; align-items: center; column-gap: 14px; row-gap: 6px; padding: 9px 10px; }
-.gpe-sw .ep .gs-row .gs-lab { flex: none; }
-.gpe-sw .ep .gs-row .gs-ctl { display: contents; }
-.gpe-sw .ep .ep-c { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; flex-wrap: wrap; }
-.gpe-sw .ep .ep-sub { grid-column: 1 / -1; justify-content: flex-end; padding: 0 44px 2px 0; }
-.gpe-sw .ep .ep-ap { flex-basis: 100%; font-size: 11.5px; font-weight: 500; color: var(--dim); letter-spacing: .01em; }
+/* ---- the header: brand + title on the left, the tabs centred in fixed-width cells (a changing count never moves them), tools on the right ---- */
+.gpe-sw .ep-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; }
+.gpe-sw .ep-top-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gpe-sw .ep-top-l .gs-logo { flex: none; }
+.gpe-sw .ep-top-r { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.gpe-sw .ep-tabs button { width: 172px; padding: 0; font-variant-numeric: tabular-nums; }
 
-/* ---- "Always replace": a different symbol (the loop) and a lit state ---- */
-.gpe-sw .ep-lock { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line2); justify-self: end; }
-.gpe-sw .ep-lock[aria-pressed=true] { color: #fff; background: var(--acc); border-color: transparent; box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent); }
-.gpe-sw .ep-lock:disabled { opacity: .28; }
-.gpe-sw .ep-legend { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; background: var(--acc-s); font-size: 12.5px; color: var(--mut); }
-.gpe-sw .ep-legend b { color: var(--tx); }
-.gpe-sw .ep-pin { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--acc); color: #fff; box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
-.gpe-sw .ep-pin svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* ---- the "?" : hover or focus shows what the symbols mean ---- */
+.gpe-sw .ep-help { position: relative; display: grid; }
+.gpe-sw .ep-help-b { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mut); cursor: help; transition: color .15s, background .15s; }
+.gpe-sw .ep-help-b svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gpe-sw .ep-help:hover .ep-help-b, .gpe-sw .ep-help:focus-within .ep-help-b { color: #fff; background: var(--acc-s); }
+.gpe-sw .ep-pop { position: absolute; z-index: 200; top: calc(100% + 8px); right: -6px; width: 372px; padding: 14px 16px 6px; border-radius: 10px; background: rgba(26,26,30,.985); border: 1px solid var(--line2); box-shadow: 0 18px 44px rgba(0,0,0,.6); opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none; transition: opacity .16s, transform .22s var(--ease), visibility 0s .16s; }
+.gpe-sw .ep-help:hover .ep-pop, .gpe-sw .ep-help:focus-within .ep-pop { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition-delay: 0s; }
+.gpe-sw .ep-pop > b { display: block; margin: 0 0 8px; font-size: 13.5px; }
+.gpe-sw .ep-pop-r { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.gpe-sw .ep-pop-r p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mut); }
+.gpe-sw .ep-pop-r p b { color: var(--tx); }
+.gpe-sw .ep-pk { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line2); color: var(--dim); font-size: 13px; font-weight: 700; }
+.gpe-sw .ep-pk svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.gpe-sw .ep-pk.dash { border-radius: 50%; width: 22px; height: 22px; margin: 5px; font-size: 11px; }
+
+/* ---- the nav: a bar that slides to the chosen entry, sections that fold with their entries arriving one by one, a steady width ---- */
+.gpe-sw .ep-nav { position: relative; display: flex; flex-direction: column; scrollbar-gutter: stable; }
+.gpe-sw .ep-ind { position: absolute; left: 10px; right: 10px; top: 0; height: 36px; border-radius: 6px; background: var(--acc-s); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 35%, transparent); transition: transform .4s var(--spring), height .25s var(--ease), opacity .2s; pointer-events: none; }
+.gpe-sw .ep-ind::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); }
+.gpe-sw .ep-ni { position: relative; z-index: 1; flex: none; }
+.gpe-sw .ep-ni.on { background: none; box-shadow: none; }
+.gpe-sw .ep-sec { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 2px; padding: 4px 10px; border: 0; background: none; color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; text-align: left; border-radius: 6px; }
+.gpe-sw .ep-sec:hover { color: var(--tx); background: rgba(255,255,255,.04); }
+.gpe-sw .ep-sec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-sw .ep-sec em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--acc-s); color: var(--acc); letter-spacing: 0; }
+.gpe-sw .ep-sec svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--spring); }
+.gpe-sw .ep-sec[aria-expanded=false] svg { transform: rotate(-90deg); }
+.gpe-sw .ep-sec-b { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .36s var(--ease); }
+.gpe-sw .ep-sec-b[data-open=true] { grid-template-rows: 1fr; }
+.gpe-sw .ep-sec-in { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .36s; }
+.gpe-sw .ep-sec-b[data-open=true] .ep-sec-in { visibility: visible; transition-delay: 0s; }
+.gpe-sw .ep-sec-b .ep-ni { opacity: 0; translate: 0 -8px; transition: color var(--t1), background var(--t1), opacity .14s ease, translate .14s ease; }
+.gpe-sw .ep-sec-b[data-open=true] .ep-ni { opacity: 1; translate: 0 0; transition: color var(--t1), background var(--t1), opacity .26s ease calc(80ms + var(--i, 0) * 34ms), translate .34s var(--ease) calc(80ms + var(--i, 0) * 34ms); }
+
+/* the reset button: a row like the others, in red, under a rule at the foot of the nav */
+.gpe-sw .ep-nav .ep-reset { position: sticky; bottom: 0; margin-top: auto; padding: 10px 0 4px; z-index: 5; background: var(--side, #131315); border-top: 1px solid var(--line); }
+.gpe-sw .ep-reset .gs-btn { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: #e0817d; font-size: 13px; font-weight: 600; text-align: left; }
+.gpe-sw .ep-reset .gs-btn:hover { background: rgba(224,129,125,.12); color: #ff9a95; }
+
+/* ---- uniform profile rows: label | control (right aligned) | Always-replace pin. The card clips its rows, so a row's highlight is flush on every side ---- */
+.gpe-sw .ep .gs-card { overflow: hidden; }
+.gpe-sw .ep .gs-card-b { padding: 0; border-top: 0; }
+.gpe-sw .ep .gs-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto 34px; align-items: center; column-gap: 16px; row-gap: 6px; min-height: 58px; padding: 8px 16px; border-radius: 0; }
+.gpe-sw .ep .gs-row + .gs-row::before { left: 16px; right: 16px; }
+.gpe-sw .ep .gs-row:hover { background: rgba(255,255,255,.035); }
+.gpe-sw .ep .gs-row .gs-lab { min-width: 0; flex: none; }
+.gpe-sw .ep .ep-c { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.gpe-sw .ep .ep-c .gs-combo, .gpe-sw .ep .ep-c .gs-sel { width: 300px; }
+.gpe-sw .ep .ep-c .gs-combo.mono { width: 160px; }
+.gpe-sw .ep .ep-sub { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 50px 2px 0; }
+.gpe-sw .ep .ep-sub .gs-combo { width: 300px; }
 .gpe-sw .ep-note { margin: 0 0 12px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 12.5px; color: var(--mut); line-height: 1.45; }
 
-/* ---- the reset button sits at the foot of the groups, away from Done / Apply ---- */
-.gpe-sw .ep-nav { display: flex; flex-direction: column; }
-.gpe-sw .ep-nav .ep-reset { margin-top: auto; padding-top: 12px; }
-.gpe-sw .ep-reset .gs-btn { width: 100%; color: #e0817d; border-color: rgba(224,129,125,.35); }
-.gpe-sw .ep-reset .gs-btn:hover { background: rgba(224,129,125,.1); }
+/* ---- a text box with its helpers inside it (clear, browse, ready-made values) ---- */
+.gpe-sw .gs-combo { position: relative; display: flex; align-items: center; height: 34px; border-radius: 6px; border: 1px solid var(--line2); background: rgba(0,0,0,.28); transition: border-color .15s, box-shadow .15s; }
+.gpe-sw .gs-combo:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-s); }
+.gpe-sw .gs-combo .gs-inp { flex: 1; width: auto; min-width: 0; height: 100%; padding: 0 4px 0 11px; border: 0 !important; background: none !important; box-shadow: none !important; outline: none; }
+.gpe-sw .gs-combo.mono .gs-inp { font-family: Consolas, monospace; font-size: 12px; }
+.gpe-sw .gs-cbtn { flex: none; width: 28px; height: 28px; margin-right: 2px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--dim); cursor: pointer; transition: color .15s, background .15s; }
+.gpe-sw .gs-cbtn:hover, .gpe-sw .gs-cbtn[aria-expanded=true] { color: var(--tx); background: rgba(255,255,255,.08); }
+.gpe-sw .gs-cbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- "Always replace": a pin that glows orange when it is on ---- */
+.gpe-sw .ep-lock { width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; justify-self: end; color: var(--dim); }
+.gpe-sw .ep-lock svg { width: 17px; height: 17px; stroke-width: 1.9; }
+.gpe-sw .ep-lock:hover:not(:disabled) { color: var(--pin); background: color-mix(in srgb, var(--pin) 12%, transparent); }
+.gpe-sw .ep-lock[aria-pressed=true], .gpe-sw .ep-pk.on { color: var(--pin); background: color-mix(in srgb, var(--pin) 16%, transparent); border-color: color-mix(in srgb, var(--pin) 55%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--pin) 55%, transparent), inset 0 0 8px color-mix(in srgb, var(--pin) 22%, transparent); }
+.gpe-sw .ep-lock[aria-pressed=true] svg, .gpe-sw .ep-pk.on svg { fill: color-mix(in srgb, var(--pin) 70%, transparent); filter: drop-shadow(0 0 4px var(--pin)); }
+.gpe-sw .ep-lock:disabled { opacity: .25; }
 
 /* ---- the summary: picture, name, one chip per setting ---- */
 .gpe-sw .ep-hero { padding: 0; overflow: hidden; position: relative; }
@@ -43,39 +97,38 @@
 .gpe-sw .ep-chip i { font-style: normal; color: var(--mut); white-space: nowrap; }
 .gpe-sw .ep-chip b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-sw .ep-chip.dim { color: var(--dim); }
-.gpe-sw .ep-chip-pin { display: grid; place-items: center; color: var(--acc); }
-.gpe-sw .ep-chip-pin svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.gpe-sw .ep-chip-pin { display: grid; place-items: center; color: var(--pin); }
+.gpe-sw .ep-chip-pin svg { width: 12px; height: 12px; fill: color-mix(in srgb, var(--pin) 65%, transparent); stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px var(--pin)); }
 .gpe-sw .ep-hero-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--mut); }
 .gpe-sw .ep-hero-foot b { color: var(--tx); }
 
-/* ---- the review tab ---- */
+/* ---- the review tab: a checkbox per game, a preview of the lines that would change ---- */
 .gpe-sw .ep-dtools { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
 .gpe-sw .ep-dtools .gs-inp { flex: 1 1 260px; width: auto; }
 .gpe-sw .ep .ep-ck small { font-size: 12.5px; }
+.gpe-sw .ep-ck.ep-ck-s { grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 0; }
+.gpe-sw .ep-ck-s.sel { background: color-mix(in srgb, var(--acc) 7%, transparent); }
+.gpe-sw .ep-cb { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border-radius: 5px; border: 1.5px solid var(--line2); background: rgba(0,0,0,.25); color: #fff; cursor: pointer; transition: background .15s, border-color .15s; }
+.gpe-sw .ep-cb:hover { border-color: rgba(255,255,255,.4); }
+.gpe-sw .ep-cb svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.5); transition: opacity .15s, transform .2s var(--spring); }
+.gpe-sw .ep-cb.on { background: var(--acc); border-color: transparent; }
+.gpe-sw .ep-cb.on svg { opacity: 1; transform: none; }
+.gpe-sw .ep-ck .ep-pv { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px 36px; padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.28); border: 1px solid var(--line); font-size: 12.5px; animation: gs-card var(--t3) var(--ease) both; }
+.gpe-sw .ep-pvr { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 16px minmax(0, 1fr) minmax(0, 150px); gap: 10px; align-items: center; }
+.gpe-sw .ep-pvr span { font-weight: 600; }
+.gpe-sw .ep-pvr i { font-style: normal; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-sw .ep-pvr em { font-style: normal; color: var(--dim); text-align: center; }
+.gpe-sw .ep-pvr b { color: var(--acc); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-sw .ep-ck .ep-pvr small { display: block; margin: 0; color: var(--dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
-/* ---- magnetic hover (magnetHover.ts): the thing under the pointer leans toward it, a soft light follows it ---- */
-.gpe-sw .gs-brand, .gpe-sw .gs-prof, .gpe-sw .ep-card, .gpe-sw .gs-head-card { position: relative; }
-.gpe-sw .gs-brand::after, .gpe-sw .gs-prof::after, .gpe-sw .ep-card::after, .gpe-sw .gs-head-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--mg-o, 0); transition: opacity .2s; background: radial-gradient(circle at var(--mg-x, 50%) var(--mg-y, 50%), rgba(255,255,255,.14), transparent 58%); }
+/* ---- pointer effects (magnetHover.ts) ---- */
+/* magnet: the picture or icon under the pointer leans toward it, a soft light follows */
+.gpe-sw .gs-logo, .gpe-sw .gs-av { position: relative; overflow: hidden; }
+.gpe-sw .gs-logo::after, .gpe-sw .gs-av::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--mg-o, 0); transition: opacity .2s; background: radial-gradient(circle at var(--mg-x, 50%) var(--mg-y, 50%), rgba(255,255,255,.4), transparent 62%); }
 .gpe-sw .mag-on { z-index: 3; }
-.gpe-sw .ep-card.mag-on, .gpe-sw .gs-prof.mag-on, .gpe-sw .gs-head-card.mag-on { box-shadow: 0 16px 36px rgba(0,0,0,.45), 0 0 0 1px color-mix(in srgb, var(--acc) 30%, transparent); }
-
-/* ---- inputs share the row's space; the nav folds the emulators' sections; the reset button stays in view ---- */
-.gpe-sw .ep .ep-c { flex-wrap: nowrap; }
-.gpe-sw .ep .ep-c .gs-inp { width: auto; flex: 1 1 140px; min-width: 120px; max-width: 260px; }
-.gpe-sw .ep .ep-c .gs-inp.wide { max-width: 320px; }
-.gpe-sw .ep .ep-c .gs-btn { flex: none; white-space: nowrap; }
-.gpe-sw .ep .gs-row .gs-lab { min-width: 0; }
-.gpe-sw .ep-sec { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 2px; padding: 4px 10px; border: 0; background: none; color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; text-align: left; border-radius: 6px; }
-.gpe-sw .ep-sec:hover { color: var(--tx); background: rgba(255,255,255,.04); }
-.gpe-sw .ep-sec span { flex: 1; }
-.gpe-sw .ep-sec em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--acc-s); color: var(--acc); letter-spacing: 0; }
-.gpe-sw .ep-sec svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s var(--ease); }
-.gpe-sw .ep-sec[aria-expanded=false] svg { transform: rotate(-90deg); }
-.gpe-sw .ep-nav .ep-reset { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 4px; }
+.gpe-sw .gs-logo.mag-on, .gpe-sw .gs-av.mag-on { box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 20px color-mix(in srgb, var(--acc) 45%, transparent); }
+/* spotlight: a soft light under the pointer on the acrylic, with a warmer core */
+.gpe-sw .gs::before, .gpe-sw .ep::before { content: ""; position: absolute; inset: 0; z-index: 60; border-radius: inherit; pointer-events: none; opacity: var(--sp-o, 0); transition: opacity .4s; background: radial-gradient(240px circle at var(--sp-x, 50%) var(--sp-y, 50%), color-mix(in srgb, var(--acc) 9%, transparent), transparent 70%), radial-gradient(620px circle at var(--sp-x, 50%) var(--sp-y, 50%), rgba(255,255,255,.05), transparent 65%); }
 
 /* placeholders: the library window's own input rules can leave them invisible, so they are set explicitly */
-.gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim); opacity: 1; -webkit-text-fill-color: var(--dim); }
-
-/* the name box keeps its length: the label column gives way first */
-.gpe-sw .ep .gs-row { grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 34px; }
-.gpe-sw .ep .ep-c .gs-inp { flex: 1 1 240px; min-width: 200px; max-width: 280px; }
+.gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim) !important; opacity: 1 !important; -webkit-text-fill-color: initial !important; font-style: normal !important; }

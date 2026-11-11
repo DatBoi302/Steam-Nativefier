@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
-import { applyChanges, differences, FAMILY_NAMES, getRows, isScanning, lastScan, mySteamIds, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type PlanItem, type Row } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRows, isScanning, lastScan, mySteamIds, onEmulatorData, planFor, scanGame, scanLibrary, type Change, type Family, type PlanItem, type Row } from './emulators';
 import { AchievementCheck } from './emulatorHealth';
+import { fieldMeta, isOn } from './emulatorMeta';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, setEmuAutoExtra, setEmuAutoField, setEmuProfile, type EmuProfile } from './prefs';
 import { ALL_ROWS, GROUPS, ID_OK, LEAVE, ROWS, SHORT, type PGroup, type PRow, type Put } from './profileRows';
@@ -19,12 +20,18 @@ type Tab = 'profile' | 'diff' | 'check';
 
 const PIN = (
 	<svg viewBox="0 0 24 24">
-		<path d="M17 2l4 4-4 4" />
-		<path d="M3 11V9a4 4 0 0 1 4-4h14" />
-		<path d="M7 22l-4-4 4-4" />
-		<path d="M21 13v2a4 4 0 0 1-4 4H3" />
+		<path d="M9 3h6l-1 6 3 3.2V15H7v-2.8L10 9z" />
+		<path d="M12 15v6" />
 	</svg>
 );
+
+/** The nav's sections in order (the nav and its open / close animation work on whole sections). */
+const SECTIONS: Array<{ name: string; emu: boolean; groups: PGroup[] }> = [];
+for (const g of GROUPS) {
+	const s = SECTIONS[SECTIONS.length - 1];
+	if (s && s.name === g.section) s.groups.push(g);
+	else SECTIONS.push({ name: g.section, emu: !!g.emu, groups: [g] });
+}
 
 // ---- the user's picture --------------------------------------------------------------------------------------------------------------
 
@@ -87,6 +94,8 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 	const [openSec, setOpenSec] = useState<string[]>([]);
 	const [, bump] = useState(0);
 	const root = useRef<HTMLDivElement>(null);
+	const navRef = useRef<HTMLElement>(null);
+	const indRef = useRef<HTMLElement>(null);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	useEffect(() => root.current?.querySelector<HTMLElement>('.ep-ni.on, .gs-seg button.on')?.focus({ preventScroll: true }), []);
 	useEffect(() => setTab(tab0), [tab0]);
@@ -103,6 +112,43 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 		doc.addEventListener('keydown', key, true);
 		return () => doc.removeEventListener('keydown', key, true);
 	}, [onClose, q]);
+
+	// the accent bar slides to the chosen entry (and follows it while a section opens or closes above it)
+	useLayoutEffect(() => {
+		const nav = navRef.current;
+		const i = indRef.current;
+		if (!nav || !i) return undefined;
+		let raf = 0;
+		const t0 = performance.now();
+		const place = () => {
+			const on = nav.querySelector<HTMLElement>('.ep-ni.on');
+			if (!on) i.style.opacity = '0';
+			else {
+				i.style.opacity = '1';
+				i.style.height = on.offsetHeight + 'px';
+				i.style.transform = `translateY(${on.offsetTop}px)`;
+			}
+			if (performance.now() - t0 < 480) raf = requestAnimationFrame(place);
+		};
+		if (!i.dataset.init) {
+			i.dataset.init = '1';
+			i.style.transition = 'none';
+			place();
+			void i.offsetWidth;
+			i.style.transition = '';
+		} else place();
+		return () => cancelAnimationFrame(raf);
+	}, [group, q ? 1 : 0, openSec, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+	// a count badge appearing or a section header wrapping moves the entries: measure again after every render
+	useLayoutEffect(() => {
+		const on = navRef.current?.querySelector<HTMLElement>('.ep-ni.on');
+		const i = indRef.current;
+		if (on && i && i.dataset.init) {
+			i.style.height = on.offsetHeight + 'px';
+			i.style.transform = `translateY(${on.offsetTop}px)`;
+		}
+	});
 
 	void tick;
 	const p = getEmuProfile();
@@ -170,7 +216,10 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 		<div className="ep-host on" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
 			<div ref={root} className={`ep ${tab !== 'profile' ? 'chk' : ''} ${sum ? 'sum' : ''}`} role="dialog" aria-label="Emulator profile">
 				<div className="ep-top">
-					<h1>Emulator profile</h1>
+					<div className="ep-top-l">
+						<div className="gs-logo">N</div>
+						<h1>Emulator profile</h1>
+					</div>
 					<Seg
 						opts={[
 							{ v: 'profile', l: 'Profile' },
@@ -180,57 +229,53 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 						value={tab}
 						onChange={(v) => setTab(v as Tab)}
 						label="Section"
-						cls="ghost"
+						cls="ghost ep-tabs"
 					/>
-					<span className="gs-sp" />
-					{tab === 'profile' && (
-						<label className="gs-search">
+					<div className="ep-top-r">
+						<Help />
+						{tab === 'profile' && (
+							<label className="gs-search">
+								<svg viewBox="0 0 24 24">
+									<circle cx="11" cy="11" r="7" />
+									<path d="M20 20l-3.5-3.5" />
+								</svg>
+								<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${ALL_ROWS.length} settings`} spellCheck={false} autoComplete="off" />
+							</label>
+						)}
+						{tab === 'profile' && (
+							<button type="button" className="gs-btn sm ep-sumbtn" aria-expanded={sum} onClick={() => setSum((s) => !s)}>
+								Summary
+							</button>
+						)}
+						<button type="button" className="gs-x" aria-label="Close" onClick={onClose}>
 							<svg viewBox="0 0 24 24">
-								<circle cx="11" cy="11" r="7" />
-								<path d="M20 20l-3.5-3.5" />
+								<path d="M6 6l12 12M18 6L6 18" />
 							</svg>
-							<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${ALL_ROWS.length} settings`} spellCheck={false} autoComplete="off" />
-						</label>
-					)}
-					{tab === 'profile' && (
-						<button type="button" className="gs-btn sm ep-sumbtn" aria-expanded={sum} onClick={() => setSum((s) => !s)}>
-							Summary
 						</button>
-					)}
-					<button type="button" className="gs-x" aria-label="Close" onClick={onClose}>
-						<svg viewBox="0 0 24 24">
-							<path d="M6 6l12 12M18 6L6 18" />
-						</svg>
-					</button>
+					</div>
 				</div>
 
 				{tab === 'profile' && (
 					<div className="ep-main">
-						<nav className="ep-nav">
-							{GROUPS.map((g, i) => (
-								<GroupBtn
-									key={g.id}
-									g={g}
-									first={i === 0 || GROUPS[i - 1].section !== g.section}
-									on={!query && g.id === group}
-									n={countSet(g.rows)}
-									open={!g.emu || openSec.includes(g.section) || cur.section === g.section}
-									secN={GROUPS.filter((x) => x.section === g.section).reduce((m, x) => m + countSet(x.rows), 0)}
-									onToggle={() => setOpenSec((o) => (o.includes(g.section) || cur.section === g.section ? o.filter((s) => s !== g.section) : [...o, g.section]))}
-									onPick={() => (setQ(''), setGroup(g.id))}
+						<nav className="ep-nav" ref={navRef as any}>
+							<i className="ep-ind" ref={indRef as any} />
+							{SECTIONS.map((s) => (
+								<NavSection
+									key={s.name}
+									s={s}
+									group={query ? '' : group}
+									open={!s.emu || openSec.includes(s.name) || cur.section === s.name}
+									secN={s.groups.reduce((m, x) => m + countSet(x.rows), 0)}
+									countSet={countSet}
+									onToggle={() => setOpenSec((o) => (o.includes(s.name) || cur.section === s.name ? o.filter((x) => x !== s.name) : [...o, s.name]))}
+									onPick={(id) => (setQ(''), setGroup(id))}
 								/>
 							))}
 							<div className="ep-reset">
-								<ActBtn a={{ label: 'Reset profile…', ghost: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} />
+								<ActBtn a={{ label: 'Reset profile…', ghost: true, danger: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} cls="" />
 							</div>
 						</nav>
 						<div className="ep-mid">
-							<div className="ep-legend">
-								<i className="ep-pin">{PIN}</i>
-								<span>
-									<b>Always replace</b> writes a setting to every game each time, even when automatic apply is off.
-								</span>
-							</div>
 							{hits ? (
 								<>
 									<div className="ep-mid-h">
@@ -298,47 +343,90 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 const unique = <T,>(a: T[]) => [...new Set(a)];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function GroupBtn({ g, first, on, n, open, secN, onToggle, onPick }: { g: PGroup; first: boolean; on: boolean; n: number; open: boolean; secN: number; onToggle: () => void; onPick: () => void }) {
+function NavSection({ s, group, open, secN, countSet, onToggle, onPick }: { s: { name: string; emu: boolean; groups: PGroup[] }; group: string; open: boolean; secN: number; countSet: (ids: string[]) => number; onToggle: () => void; onPick: (id: string) => void }) {
 	return (
 		<>
-			{first && (g.emu ? (
+			{s.emu ? (
 				<button type="button" className="ep-sec" aria-expanded={open} onClick={onToggle}>
-					<span>{g.section}</span>
+					<span>{s.name}</span>
 					{secN > 0 && <em>{secN}</em>}
 					<svg viewBox="0 0 24 24">
 						<path d="M6 9l6 6 6-6" />
 					</svg>
 				</button>
 			) : (
-				<h4>{g.section}</h4>
-			))}
-			{open && (
-				<button type="button" className={`ep-ni ${on ? 'on' : ''}`} onClick={onPick}>
-					<span>{g.title}</span>
-					<em className={n ? 'set' : ''} title={n ? `${n} set in the profile` : `${g.rows.length} settings`}>
-						{n || g.rows.length}
-					</em>
-				</button>
+				<h4>{s.name}</h4>
 			)}
+			<div className="ep-sec-b" data-open={open}>
+				<div className="ep-sec-in">
+					{s.groups.map((g, i) => {
+						const n = countSet(g.rows);
+						return (
+							<button key={g.id} type="button" className={`ep-ni ${g.id === group ? 'on' : ''}`} style={{ ['--i' as string]: i }} tabIndex={open ? 0 : -1} onClick={() => onPick(g.id)}>
+								<span>{g.title}</span>
+								<em className={n ? 'set' : ''} title={n ? `${n} set in the profile` : `${g.rows.length} settings`}>
+									{n || g.rows.length}
+								</em>
+							</button>
+						);
+					})}
+				</div>
+			</div>
 		</>
+	);
+}
+
+/** The "?" in the top bar: hover or focus shows what the symbols in the rows mean. */
+function Help() {
+	return (
+		<span className="ep-help">
+			<button type="button" className="ep-help-b" aria-label="How the profile works">
+				<svg viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="9" />
+					<path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9" />
+					<path d="M12 17.2h.01" />
+				</svg>
+			</button>
+			<div className="ep-pop" role="tooltip">
+				<b>How the profile works</b>
+				<div className="ep-pop-r">
+					<span className="ep-pk on">{PIN}</span>
+					<p>
+						<b>Always replace</b> (lit orange): this setting is written to every game each time, even when automatic apply is off.
+					</p>
+				</div>
+				<div className="ep-pop-r">
+					<span className="ep-pk">{PIN}</span>
+					<p>Not lit: the setting goes to a game only when you apply the profile.</p>
+				</div>
+				<div className="ep-pop-r">
+					<span className="ep-pk dash">—</span>
+					<p>
+						<b>Leave as is.</b> The game’s file keeps what it has. Only settings you change are written.
+					</p>
+				</div>
+				<div className="ep-pop-r">
+					<span className="ep-pk dash">i</span>
+					<p>Every setting of every emulator is listed. An emulator that does not have one ignores it; the i beside a setting says which ones read it.</p>
+				</div>
+			</div>
+		</span>
 	);
 }
 
 function ProfileRow({ r, p, put, pinned, auto, onPin }: { r: PRow; p: EmuProfile; put: Put; pinned: boolean; auto: boolean; onPin: () => void }) {
 	const set = r.set(p);
+	const tip = r.applies ? `${r.tip} Used by ${r.applies}.` : r.tip;
 	return (
 		<div className="gs-row" data-r={r.id}>
 			<div className="gs-lab">
 				<span className="t">{r.label}</span>
-				<InfoDot tip={r.tip} />
-				{r.applies && <small className="ep-ap">{r.applies}</small>}
+				<InfoDot tip={tip} />
 			</div>
-			<div className="gs-ctl">
-				<div className="ep-c">{r.control(p, put)}</div>
-				<button type="button" className="ep-lock" aria-pressed={pinned} disabled={!set || auto} aria-label="Always replace" data-tip={auto ? 'Automatic apply replaces everything' : !set ? 'Set a value to pin it' : pinned ? 'Always replace: on' : 'Always replace: off'} onClick={onPin}>
-					{PIN}
-				</button>
-			</div>
+			<div className="ep-c">{r.control(p, put)}</div>
+			<button type="button" className="ep-lock" aria-pressed={pinned} disabled={!set || auto} aria-label="Always replace" data-tip={auto ? 'Automatic apply replaces everything' : !set ? 'Set a value first' : pinned ? 'Always replace: on' : 'Always replace'} onClick={onPin}>
+				{PIN}
+			</button>
 			{r.sub?.(p, put)}
 		</div>
 	);
@@ -448,9 +536,18 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 	const [done, setDone] = useState<Record<number, string>>({});
 	const [find, setFind] = useState('');
 	const [fam, setFam] = useState<string>('all');
+	const [sel, setSel] = useState<number[]>([]);
+	const [pv, setPv] = useState<number | null>(null);
+	const [plan, setPlan] = useState<Record<number, Change[] | 'busy'>>({});
+	const profKey = JSON.stringify(getEmuProfile());
+	useEffect(() => setPlan({}), [profKey, list.length]);
 	if (!scanned) return <ScanFirst />;
 	const famsHere = unique(list.flatMap((x) => x.fams)) as Family[];
 	const shown = list.filter((x) => (fam === 'all' || x.fams.includes(fam as Family)) && (!find || x.row.name.toLowerCase().includes(find.toLowerCase())));
+	const picked = list.filter((x) => sel.includes(x.row.appid));
+	const allShown = shown.length > 0 && shown.every((x) => sel.includes(x.row.appid));
+	const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+	const toggleAll = () => setSel(allShown ? sel.filter((id) => !shown.some((x) => x.row.appid === id)) : unique([...sel, ...shown.map((x) => x.row.appid)]));
 	const fix = async (row: Row) => {
 		const p = getEmuProfile();
 		setBusy(row.name);
@@ -461,6 +558,15 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 		setDone((d) => ({ ...d, [row.appid]: res.ok ? `${res.written.length} file${res.written.length === 1 ? '' : 's'} updated` : res.failed[0]?.error ?? 'Could not write' }));
 		ui.saved(res.ok ? `${row.name} updated` : 'Could not write');
 	};
+	/** The exact lines a game would get, read from its files (nothing is written). */
+	const preview = async (row: Row) => {
+		if (pv === row.appid) return setPv(null);
+		setPv(row.appid);
+		if (plan[row.appid]) return;
+		setPlan((s) => ({ ...s, [row.appid]: 'busy' }));
+		const items = (await planFor(row.dir, undefined, getEmuProfile())).filter((i) => i.changes.length);
+		setPlan((s) => ({ ...s, [row.appid]: items.flatMap((i) => i.changes) }));
+	};
 	return (
 		<>
 			<div className="ep-ck-sum">
@@ -468,6 +574,9 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 				<span>game{list.length === 1 ? '' : 's'} differ from the profile</span>
 			</div>
 			<div className="ep-dtools">
+				<button type="button" role="checkbox" aria-checked={allShown} className={`ep-cb ${allShown ? 'on' : ''}`} aria-label="Select every game shown" data-tip="Select every game shown" onClick={toggleAll}>
+					{TICK}
+				</button>
 				<input className="gs-inp wide" placeholder="Search these games" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search games" spellCheck={false} />
 				{famsHere.length > 1 && (
 					<Seg
@@ -477,25 +586,60 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 						label="Emulator"
 					/>
 				)}
+				<span className="gs-sp" />
+				<ApplyAll list={picked} ask={ui.ask} label={picked.length ? `Apply to ${picked.length} selected…` : 'Apply to selected'} idle />
 			</div>
 			<div className="gs-card">
 				<div className="gs-card-b">
-					{shown.map((x) => (
-						<div className="ep-ck" key={x.row.appid}>
-							<div>
-								<b>{x.row.name}</b>
-								<small>
-									{x.fams.map((f) => SHORT[f]).join(', ')} · {cap(x.what.join(', '))} {done[x.row.appid] ? `· ${done[x.row.appid]}` : x.what.length > 1 ? 'differ from the profile' : 'differs from the profile'}
-								</small>
-							</div>
-							<div className="n" />
-							<div className="a">
-								<button type="button" className="gs-btn sm pri" disabled={!!busy} onClick={() => void fix(x.row)}>
-									{busy === x.row.name ? 'Applying…' : 'Apply'}
+					{shown.map((x) => {
+						const id = x.row.appid;
+						const on = sel.includes(id);
+						const pl = plan[id];
+						return (
+							<div className={`ep-ck ep-ck-s ${on ? 'sel' : ''}`} key={id}>
+								<button type="button" role="checkbox" aria-checked={on} className={`ep-cb ${on ? 'on' : ''}`} aria-label={`Select ${x.row.name}`} onClick={() => toggle(id)}>
+									{TICK}
 								</button>
+								<div>
+									<b>{x.row.name}</b>
+									<small>
+										{x.fams.map((f) => SHORT[f]).join(', ')} · {cap(x.what.join(', '))} {done[id] ? `· ${done[id]}` : x.what.length > 1 ? 'differ from the profile' : 'differs from the profile'}
+									</small>
+								</div>
+								<div className="a">
+									<button type="button" className="gs-btn sm gh" aria-expanded={pv === id} onClick={() => void preview(x.row)}>
+										{pv === id ? 'Hide' : 'Preview'}
+									</button>
+									<button type="button" className="gs-btn sm pri" disabled={!!busy} onClick={() => void fix(x.row)}>
+										{busy === x.row.name ? 'Applying…' : 'Apply'}
+									</button>
+								</div>
+								{pv === id && (
+									<div className="ep-pv">
+										{pl === 'busy' || !pl ? (
+											<span className="gs-mut">Reading the files…</span>
+										) : pl.length ? (
+											pl.map((c, i) => {
+												const meta = c.key ? fieldMeta(c.key, c.sec ?? '', c.new) : null;
+												const show = (v: string | null | undefined) => (v === undefined || v === null || v === '' ? 'not set' : meta?.type === 'bool' ? (isOn(v) ? 'On' : 'Off') : v);
+												return (
+													<div className="ep-pvr" key={i}>
+														<span>{c.kind === 'avatar' ? 'Account avatar' : meta?.label || c.label || c.setting}</span>
+														<i>{c.kind === 'avatar' ? 'current picture' : show(c.old)}</i>
+														<em>→</em>
+														<b>{c.kind === 'avatar' ? 'new picture' : c.kind === 'delete' || c.kind === 'unset' ? 'removed' : show(c.new)}</b>
+														<small>{c.name}</small>
+													</div>
+												);
+											})
+										) : (
+											<span className="gs-mut">Nothing to change: the files already match.</span>
+										)}
+									</div>
+								)}
 							</div>
-						</div>
-					))}
+						);
+					})}
 					{!shown.length && <div className="gs-empty">{list.length ? 'No game matches that.' : 'Every game matches your profile.'}</div>}
 				</div>
 			</div>
@@ -506,12 +650,19 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 	);
 }
 
+const TICK = (
+	<svg viewBox="0 0 24 24">
+		<path d="M5 12.5l4.5 4.5L19 7.5" />
+	</svg>
+);
+
 /** Footer button: previews nothing itself; the confirm text says what happens, then every differing game is written (backups first). */
-function ApplyAll({ list, ask }: { list: Diff; ask: Ui['ask'] }) {
+function ApplyAll({ list, ask, label, idle }: { list: Diff; ask: Ui['ask']; label?: string; idle?: boolean }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState('');
-	if (!list.length) return null;
+	if (!list.length && !idle) return null;
 	const run = async () => {
+		if (!list.length) return;
 		if (!(await ask({ title: `Apply the profile to ${list.length} game${list.length === 1 ? '' : 's'}?`, text: 'Their emulator files are changed to match the profile. Each file is copied to .gpe-bak first; every game’s page has Undo.', ok: `Apply to ${list.length}` }))) return;
 		const p = getEmuProfile();
 		let files = 0;
@@ -528,8 +679,8 @@ function ApplyAll({ list, ask }: { list: Diff; ask: Ui['ask'] }) {
 		ui.saved(`Updated ${files} file${files === 1 ? '' : 's'}${failed ? `, ${failed} could not be written` : ''}`);
 	};
 	return (
-		<button type="button" className="gs-btn pri" disabled={!!busy} onClick={() => void run()}>
-			{busy || `Apply to ${list.length} game${list.length === 1 ? '' : 's'}…`}
+		<button type="button" className="gs-btn pri" disabled={!!busy || !list.length} onClick={() => void run()}>
+			{busy || label || `Apply to ${list.length} game${list.length === 1 ? '' : 's'}…`}
 		</button>
 	);
 }

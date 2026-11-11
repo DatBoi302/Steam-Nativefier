@@ -15,6 +15,8 @@ export type ScopeSel = 'steam' | 'ns' | 'all';
 export interface Opt<T extends string | number = string | number> {
 	v: T;
 	l: string;
+	/** A tooltip for the option (a segmented control that shows a short symbol instead of a long word). */
+	tip?: string;
 }
 
 /** How a row reads and writes its pref. `perKind` rows keep a separate value for each kind of game. */

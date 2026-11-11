@@ -4,7 +4,7 @@ import { boolString, fieldMeta, groupOf, isOn, POSITIONS } from './emulatorMeta'
 import { FAMILY_NAMES, LANGUAGES, myAccountName, steamLanguage, type Family } from './emulators';
 import { pickFolder } from './backupFolder';
 import type { EmuField, EmuProfile } from './prefs';
-import { ActBtn, Inp, Sel, Seg } from './settingsKit';
+import { Combo, Sel, Seg } from './settingsKit';
 import type { Opt } from './settingsModel';
 
 /**
@@ -60,8 +60,9 @@ const appliesTo = (fams: Family[]) => fams.map((f) => SHORT[f]).join(' · ');
 
 /** "Leave as is": the emulator's file is not touched for this setting. */
 export const LEAVE = 'Leave as is';
+const KEEP: Opt = { v: 'keep', l: '—', tip: LEAVE };
 const KEEP_ON_OFF: Opt[] = [
-	{ v: 'keep', l: LEAVE },
+	KEEP,
 	{ v: 'on', l: 'On' },
 	{ v: 'off', l: 'Off' },
 ];
@@ -88,13 +89,6 @@ async function pickFile(title: string): Promise<string> {
 	}
 }
 
-const Clear = ({ on, onClick }: { on: boolean; onClick: () => void }) =>
-	on ? (
-		<button type="button" className="gs-btn sm gh" onClick={onClick}>
-			Clear
-		</button>
-	) : null;
-
 // ---- the settings that have their own storage ------------------------------------------------------------------------------------------
 
 export const LOCAL_SAVE_ID = 'gbe|configs.user.ini|user::saves|local_save_path';
@@ -109,12 +103,7 @@ const OWN: PRow[] = [
 		set: (p) => !!p.username.trim(),
 		show: (p) => p.username,
 		control: (p, put) => (
-			<>
-				<Inp value={p.username} onCommit={(v) => put({ username: v })} ph={LEAVE} label="Player name" />
-				<button type="button" className="gs-btn sm gh" data-tip="Fill in your Steam account name" onClick={() => put({ username: myAccountName() || p.username })}>
-					Use my Steam name
-				</button>
-			</>
+			<Combo value={p.username} onCommit={(v) => put({ username: v })} ph={LEAVE} label="Player name" sugg={myAccountName() ? [{ v: myAccountName(), l: `${myAccountName()} (your Steam name)` }] : undefined} />
 		),
 	},
 	{
@@ -128,8 +117,8 @@ const OWN: PRow[] = [
 		control: (p, put) => (
 			<Seg
 				opts={[
-					{ v: 'keep', l: LEAVE },
-					{ v: 'mine', l: 'My Steam ID' },
+					KEEP,
+						{ v: 'mine', l: 'My Steam ID' },
 					{ v: 'custom', l: 'Custom' },
 				]}
 				value={p.steamidMode}
@@ -141,7 +130,7 @@ const OWN: PRow[] = [
 			p.steamidMode === 'custom' ? (
 				<div className="ep-sub in">
 					<span className="gs-mut">{p.steamidCustom && !ID_OK(p.steamidCustom) ? '17 digits, starting 7656119' : p.steamidCustom ? 'Games will see this ID' : 'The 17-digit ID from a Steam profile link'}</span>
-					<Inp value={p.steamidCustom} onCommit={(v) => put({ steamidCustom: v.replace(/\D/g, '') })} ph="7656119…" label="Custom Steam ID" mono />
+					<Combo value={p.steamidCustom} onCommit={(v) => put({ steamidCustom: v.replace(/\D/g, '') })} ph="7656119…" label="Custom Steam ID" mono />
 				</div>
 			) : null,
 	},
@@ -156,9 +145,9 @@ const OWN: PRow[] = [
 		control: (p, put) => (
 			<Seg
 				opts={[
-					{ v: 'keep', l: LEAVE },
-					{ v: 'steam', l: 'My Steam picture' },
-					{ v: 'file', l: 'A file' },
+					KEEP,
+						{ v: 'steam', l: 'Steam picture' },
+						{ v: 'file', l: 'File' },
 				]}
 				value={p.avatarMode}
 				onChange={(v) => put({ avatarMode: v as EmuProfile['avatarMode'] })}
@@ -168,17 +157,16 @@ const OWN: PRow[] = [
 		sub: (p, put) =>
 			p.avatarMode === 'file' ? (
 				<div className="ep-sub in">
-					<Inp value={p.avatarFile} onCommit={(v) => put({ avatarFile: v })} ph="C:\Pictures\me.png" label="Avatar file" wide />
-					<ActBtn
-						a={{
-							label: 'Browse…',
-							run: async () => {
+					<Combo
+							value={p.avatarFile}
+							onCommit={(v) => put({ avatarFile: v })}
+							ph="C:\Pictures\me.png"
+							label="Avatar file"
+							browse={async () => {
 								const f = await pickPicture();
 								if (f) put({ avatarFile: f });
-							},
-						}}
-						cls="sm gh"
-					/>
+							}}
+						/>
 				</div>
 			) : null,
 	},
@@ -204,10 +192,7 @@ const OWN: PRow[] = [
 		set: (p) => !!p.saves.trim(),
 		show: (p) => p.saves,
 		control: (p, put) => (
-			<>
-				<Inp value={p.saves} onCommit={(v) => put({ saves: v })} ph={`${LEAVE} (GSE Saves)`} label="Save folder name" />
-				<Clear on={!!p.saves} onClick={() => put({ saves: '' })} />
-			</>
+			<Combo value={p.saves} onCommit={(v) => put({ saves: v })} ph={`${LEAVE} (GSE Saves)`} label="Save folder name" />
 		),
 	},
 ];
@@ -260,23 +245,22 @@ function extraRow(family: Family, file: string, k: CatalogKey): PRow {
 		control = (p, put) => <Sel opts={[{ v: 'keep', l: LEAVE }, ...POSITIONS.map((o) => ({ v: o, l: o.replace('_', ' ') }))]} value={val(p) ?? 'keep'} onChange={(v) => put(setX(p, id, v === 'keep' ? null : String(v)))} label={meta.label} />;
 	} else {
 		control = (p, put) => (
-			<>
-				<Inp value={val(p) ?? ''} onCommit={(v) => put(setX(p, id, v.trim() === '' ? null : v.trim()))} ph={`${LEAVE}${k.def ? ` (${k.def})` : ''}`} label={meta.label} wide={!!pick} mono={meta.type === 'number'} />
-				{pick && (
-					<ActBtn
-						a={{
-							label: 'Browse…',
-							run: async () => {
-								const f = pick === 'folder' ? await pickFolder(meta.label, val(p) ?? '') : await pickFile(meta.label);
-								if (f) put(setX(p, id, f));
-							},
-						}}
-						cls="sm gh"
-					/>
-				)}
-				<Clear on={val(p) !== undefined} onClick={() => put(setX(p, id, null))} />
-			</>
-		);
+				<Combo
+					value={val(p) ?? ''}
+					onCommit={(v) => put(setX(p, id, v.trim() === '' ? null : v.trim()))}
+					ph={`${LEAVE}${k.def ? ` (${k.def})` : ''}`}
+					label={meta.label}
+					mono={meta.type === 'number'}
+					browse={
+						pick
+							? async () => {
+									const f = pick === 'folder' ? await pickFolder(meta.label, val(p) ?? '') : await pickFile(meta.label);
+									if (f) put(setX(p, id, f));
+								}
+							: undefined
+					}
+				/>
+			);
 	}
 	return { id, label: meta.label, tip, applies: '', set: (p) => val(p) !== undefined, show, control };
 }
