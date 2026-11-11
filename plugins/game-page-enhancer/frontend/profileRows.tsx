@@ -114,7 +114,6 @@ const OWN: PRow[] = [
 				<button type="button" className="gs-btn sm gh" data-tip="Fill in your Steam account name" onClick={() => put({ username: myAccountName() || p.username })}>
 					Use my Steam name
 				</button>
-				<Clear on={!!p.username} onClick={() => put({ username: '' })} />
 			</>
 		),
 	},
@@ -307,7 +306,7 @@ for (const family of Object.keys(CATALOG) as Family[]) {
 			const row = extraRow(family, file, k);
 			if (row.id === LOCAL_SAVE_ID) {
 				row.label = 'Save folder';
-				row.tip = 'Keep saves and achievements in this folder instead of under %AppData%. Choose a folder, or type a path relative to the DLL (./saves). Default: empty. Written to configs.user.ini.';
+				row.tip = 'Keep saves and achievements in this folder instead of under %AppData%. Choose a folder on your drive (a full path). Default: empty. Written to configs.user.ini.';
 				ROWS[row.id] = row;
 				continue;
 			}

@@ -125,7 +125,29 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 	};
 
 	const rows = useMemo(() => getRows().filter((r) => r.installs.length), [tick, lastScan(), getRows().length]); // eslint-disable-line react-hooks/exhaustive-deps
-	const differing = rows.map((r) => ({ row: r, what: unique(r.installs.flatMap((i) => differences(i, p))), fams: unique(r.installs.map((i) => i.family)) as Family[] })).filter((x) => x.what.length);
+	// the extra settings are not part of `differences()` (it only knows the main fields), so the backend plan says which games they would change
+	const [xd, setXd] = useState<Record<number, number>>({});
+	const xKey = JSON.stringify(p.extra ?? {}) + rows.length + lastScan();
+	useEffect(() => {
+		if (!Object.keys(p.extra ?? {}).length || !rows.length) return setXd({});
+		let dead = false;
+		const t = setTimeout(async () => {
+			const out: Record<number, number> = {};
+			for (const r of rows) {
+				if (dead) return;
+				const n = (await planFor(r.dir, undefined, { ...EMU_PROFILE_DEFAULT, extra: p.extra })).flatMap((i) => i.changes).length;
+				if (n) out[r.appid] = n;
+			}
+			if (!dead) setXd(out);
+		}, 500);
+		return () => {
+			dead = true;
+			clearTimeout(t);
+		};
+	}, [xKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const differing = rows
+		.map((r) => ({ row: r, what: [...unique(r.installs.flatMap((i) => differences(i, p))), ...(xd[r.appid] ? [`${xd[r.appid]} extra setting${xd[r.appid] === 1 ? '' : 's'}`] : [])], fams: unique(r.installs.map((i) => i.family)) as Family[] }))
+		.filter((x) => x.what.length);
 
 	const query = q.trim().toLowerCase();
 	const countSet = (ids: string[]) => ids.filter((id) => ROWS[id]?.set(p)).length;
@@ -478,7 +500,7 @@ function DiffTab({ list, scanned }: { list: Diff; scanned: boolean }) {
 				</div>
 			</div>
 			<div className="ep-note" style={{ marginTop: 12 }}>
-				This list compares the main settings (name, Steam ID, avatar, language, overlay, offline, popups, save folder). The extra emulator settings are written when you apply.
+				Games are compared with the whole profile, including the extra emulator settings (they are checked in the background, so a long list can take a moment to complete).
 			</div>
 		</>
 	);

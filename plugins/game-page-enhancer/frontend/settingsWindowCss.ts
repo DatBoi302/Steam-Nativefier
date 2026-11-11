@@ -495,4 +495,8 @@ export const SETTINGS_WINDOW_CSS = `
 
 .gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim); opacity: 1; -webkit-text-fill-color: var(--dim); }
 
+
+.gpe-sw .ep .gs-row { grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 34px; }
+.gpe-sw .ep .ep-c .gs-inp { flex: 1 1 240px; min-width: 200px; max-width: 280px; }
+
 `;

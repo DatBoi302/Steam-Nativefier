@@ -75,6 +75,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState('');
 	const [searchOpen, setSearchOpen] = useState(false);
+	const [cap, setCap] = useState(80); // a long list (a DLC list of hundreds) shows its first rows, the rest on request
 	const strip = useRef<HTMLDivElement | null>(null);
 	const [edges, setEdges] = useState({ left: false, right: false });
 	const measureEdges = useCallback(() => {
@@ -177,7 +178,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 
 	const fields = (
 		<div className={`gpe-emu-fields ${layout === 'sidebar' ? 'wide' : 'inlinegrid'}`}>
-			{shown.map((r) => {
+			{shown.slice(0, cap).map((r) => {
 				const meta = r.loose ? { label: r.key, type: 'text' as const, desc: 'A one-line override file next to the emulator.' } : fieldMeta(r.key, r.sec, r.val);
 				const isPending = r.id in pending;
 				const gone = pending[r.id] === UNSET;
@@ -254,7 +255,12 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 					</div>
 				);
 			})}
-			{files && shown.length === 0 && names.length > 0 && <Muted>No setting matches “{query}”.</Muted>}
+			{shown.length > cap && (
+					<button type="button" className="gpe-emu-chip" onClick={() => setCap(1e9)}>
+						Show all {shown.length}
+					</button>
+				)}
+				{files && shown.length === 0 && names.length > 0 && <Muted>No setting matches “{query}”.</Muted>}
 		</div>
 	);
 
