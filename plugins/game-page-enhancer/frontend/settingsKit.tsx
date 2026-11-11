@@ -26,9 +26,11 @@ export const useUi = () => useContext(UiCtx);
 /** Jumps to a page and (optionally) lights up a row or a card by its id / title. `flash` is the target currently lit. */
 export interface NavApi {
 	go: (area: string, target?: string) => void;
+	/** Opens the emulator profile window on a tab. */
+	profile: (tab: 'profile' | 'diff' | 'check') => void;
 	flash: string | null;
 }
-export const NavCtx = createContext<NavApi>({ go: () => {}, flash: null });
+export const NavCtx = createContext<NavApi>({ go: () => {}, profile: () => {}, flash: null });
 export const useNav = () => useContext(NavCtx);
 
 // ---- icons ---------------------------------------------------------------------------------------------------------------------------

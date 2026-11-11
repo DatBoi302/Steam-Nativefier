@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, getLibraryDocument } from './dom';
+import { EmulatorProfileWindow } from './emulatorProfileWindow';
 import { usePrefTick } from './prefBus';
 import { PLUGIN_VERSION } from './prefs';
 import { CHEV, ActBtn, InfoDot, NavCtx, ScopeCtl, Sw, SettingRow, Svg, UiCtx, useNav, type Ui } from './settingsKit';
@@ -77,6 +78,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const [flash, setFlash] = useState<string | null>(null);
 	const [scopes, setScopes] = useState<Record<string, ScopeSel>>({});
 	const [cf, setCf] = useState<(Confirm & { done: (ok: boolean) => void }) | null>(null);
+	const [ep, setEp] = useState<'profile' | 'diff' | 'check' | null>(null);
 	const [saved, setSaved] = useState(false);
 	const [savedMsg, setSavedMsg] = useState('Saved');
 	const body = useRef<HTMLDivElement>(null);
@@ -130,7 +132,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const doc = layer.ownerDocument;
 		keys = (e) => {
 			if (e.key === 'Escape') {
-				if (doc.querySelector('.gs-menu')) return; // the menu closes itself
+				if (doc.querySelector('.gs-menu') || doc.querySelector('.ep-host')) return; // the menu and the profile window close themselves
 				e.stopPropagation();
 				if (cf) return cf.done(false), setCf(null);
 				if (q) return setQ('');
@@ -179,7 +181,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	}, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const cur = AREAS.find((a) => a.id === area) ?? AREAS[0];
-	const nav = useMemo(() => ({ go, flash }), [go, flash]);
+	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => setEp(t) }), [go, flash]);
 
 	return (
 		<UiCtx.Provider value={ui}>
@@ -261,6 +263,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							)}
 						</div>
 					</section>
+					{ep && <EmulatorProfileWindow tab={ep} onClose={() => setEp(null)} />}
 					<div className={`gs-saved ${saved ? 'on' : ''}`} role="status">{savedMsg}</div>
 					<div className={`gs-cf ${cf ? 'on' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="gs-cft" onMouseDown={(e) => e.target === e.currentTarget && (cf?.done(false), setCf(null))}>
 						{cf && (

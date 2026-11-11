@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { backupInfo } from './artBackup';
 import { ArtBackupPanel } from './artBackupPanel';
-import { getRows, isScanning, lastScan, scanLibrary } from './emulators';
+import { getRows, isScanning, lastScan, onEmulatorData, rowDifferences, scanLibrary } from './emulators';
+import { blockersOf } from './emulatorHealth';
 import { EngineChips } from './launchChips';
-import { Overview, Profile, Releases } from './emulatorsTab';
+import { Releases } from './emulatorsTab';
 import { getLastFreeScan, onFreeChanged } from './freeGames';
 import { LibraryHealth, useHealth } from './libraryHealth';
 import { PlaybarCard } from './playbarSettings';
@@ -60,7 +61,7 @@ function Attn() {
 	) : undefined;
 	return (
 		<div className="gs-card-b gs-flush">
-			<Status k={n('issues') ? 'w' : 'i'} title="Emulator problems" text="Games whose emulator files look wrong, for example no achievement list or a protected exe." n={scanned ? n('issues') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm pri" onClick={() => nav.go('emu')}>Review and fix</button>} />
+			<Status k={n('issues') ? 'w' : 'i'} title="Emulator problems" text="Games whose emulator files look wrong, for example no achievement list or a protected exe." n={scanned ? n('issues') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm pri" onClick={() => nav.profile('check')}>Review and fix</button>} />
 			<Status k={n('nomatch') ? 'w' : 'i'} title="No Steam match" text="Non-Steam games without a store page linked." n={loading ? '…' : n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />
 			<Status k="i" title="Older emulator build" text="Can be updated in one go." n={scanned ? n('older') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Games with an emulator')}>Open</button>} />
 			<Status k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />
@@ -156,8 +157,11 @@ function Match() {
 export const matchCard: Card = wrap('match', 'Non-Steam games', () => <Match />, 'match list games steam store link guess exclude unmatch');
 
 function ProfileSummary() {
-	const [open, setOpen] = useState(false);
+	const nav = useNav();
 	const p = P.getEmuProfile();
+	const rows = getRows().filter((r) => r.installs.length);
+	const differ = rows.filter((r) => rowDifferences(r, p) > 0).length;
+	const scanned = lastScan() > 0;
 	const kv = (k: string, v: string) => (
 		<div>
 			<small>{k}</small>
@@ -174,34 +178,32 @@ function ProfileSummary() {
 					{kv('Overlay', p.overlay === 'keep' ? '' : p.overlay)}
 					{kv('Offline', p.offline === 'keep' ? '' : p.offline)}
 				</div>
-				<button type="button" className="gs-btn pri" aria-expanded={open} onClick={() => setOpen(!open)}>
-					{open ? 'Close' : 'Edit profile…'}
+				<button type="button" className="gs-btn pri" onClick={() => nav.profile('profile')}>
+					Edit profile…
 				</button>
 			</div>
-			{open && <Profile />}
+			<div className="gs-card-b gs-flush">
+				<Status k={differ ? 'w' : 'i'} title="Games that differ" text="Their emulator files don’t match this profile." n={scanned ? differ : '—'} act={<button type="button" className="gs-btn sm" onClick={() => nav.profile('diff')}>Review</button>} />
+			</div>
 		</>
 	);
 }
 export const profileCard: Card = wrap('profile', 'Emulator profile', () => <ProfileSummary />, 'emulator profile name language overlay offline avatar steam id always replace');
 
 function EmuGames() {
+	const nav = useNav();
 	const [, tick] = useState(0);
-	const [open, setOpen] = useState(false);
-	const rows = getRows();
-	const bad = rows.filter((r) => r.installs.some((i) => i.issues.some((x) => x.sev !== 'info'))).length;
+	const rows = getRows().filter((r) => r.installs.length);
+	const bad = rows.filter((r) => blockersOf(r).length > 0).length;
 	const scanned = lastScan() > 0;
-	useEffect(() => {
-		const t = setInterval(() => tick((n) => n + 1), 1500);
-		return () => clearInterval(t);
-	}, []);
+	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
 	return (
 		<>
 			<div className="gs-head-card">
 				<b>{scanned ? rows.length : '—'}</b>
 				<span>{scanned ? 'games with an emulator' : 'not scanned yet'}</span>
 			</div>
-			<Status k={bad ? 'w' : 'i'} title="Can’t save unlocks yet" text="Steam’s DLL still in place, no achievement list, template save path, or a protected exe." n={scanned ? bad : '—'} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? setOpen(true) : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
-			{open && <Toggle label="" open={open} set={setOpen}><Overview /></Toggle>}
+			<Status k={bad ? 'w' : 'i'} title="Can’t save unlocks yet" text="Steam’s DLL still in place, no achievement list, template save path, or a protected exe." n={scanned ? bad : '—'} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? nav.profile('check') : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
 		</>
 	);
 }
