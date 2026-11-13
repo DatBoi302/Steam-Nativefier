@@ -6,10 +6,11 @@ import type { Family } from './emulators';
  * hashes, depots and interface versions belong to whoever built the emulator pack.
  */
 
-export type FieldType = 'bool' | 'text' | 'number' | 'language' | 'position' | 'readonly';
-export type FieldMeta = { label: string; desc?: string; type: FieldType };
+export type FieldType = 'bool' | 'text' | 'number' | 'language' | 'position' | 'choice' | 'readonly';
+export type FieldMeta = { label: string; desc?: string; type: FieldType; /** `choice` only: [value, label] pairs. */ opts?: Array<[string, string]> };
 
 const f = (label: string, type: FieldType, desc?: string): FieldMeta => ({ label, type, desc });
+const ch = (label: string, opts: Array<[string, string]>, desc?: string): FieldMeta => ({ label, type: 'choice', opts, desc });
 
 const META: Record<string, FieldMeta> = {
 	// gbe: user
@@ -23,7 +24,7 @@ const META: Record<string, FieldMeta> = {
 	new_app_ticket: f('New app ticket', 'bool'),
 	gc_token: f('GC token', 'bool'),
 	block_unknown_clients: f('Block unknown clients', 'bool'),
-	steam_deck: f('Report as Steam Deck', 'bool'),
+	steam_deck: f('Report as Steam Deck (old)', 'bool', 'Deprecated upstream: use “Steam hardware” instead.'),
 	enable_account_avatar: f('Show account avatar', 'bool', 'Use steam_settings/account_avatar.jpg|png as your picture.'),
 	enable_voice_chat: f('Voice chat', 'bool'),
 	immediate_gameserver_stats: f('Immediate game-server stats', 'bool'),
@@ -83,6 +84,45 @@ const META: Record<string, FieldMeta> = {
 	posinvitation: f('Invitation popup position', 'position'),
 	poschatmsg: f('Chat popup position', 'position'),
 	achievement_unlock_datetime_format: f('Unlock date format', 'text', 'strftime codes, e.g. %Y/%m/%d - %H:%M:%S'),
+
+	// gbe: added after the first catalogue (checked against the gbe_fork source)
+	ticket: f('Auth ticket', 'text', 'Base64 auth ticket. Leave empty unless you have one: a wrong one stops the game from signing in.'),
+	alt_steamid: f('Alternate SteamID64', 'text', 'Swapped in after “Calls before the swap”. Used by games with encrypted saves. Wrong values can lose saves.'),
+	alt_steamid_count: f('Calls before the swap', 'number', 'After this many calls the game sees the alternate SteamID. 0 = never.'),
+	steam_hardware_type: ch('Steam hardware', [['0', 'None'], ['1', 'Steam Deck'], ['2', 'Steam Machine'], ['3', 'Steam Frame']], 'The device the game thinks it runs on. Replaces “Report as Steam Deck”.'),
+	steam_hardware_default_config: ch('Hardware preset', [['0', 'Automatic'], ['1', 'Low'], ['2', 'Medium'], ['3', 'High'], ['4', 'Max'], ['5', 'Steam Deck'], ['6', 'Steam Machine'], ['7', 'Steam Frame']], 'Graphics preset the game is told to use. Automatic follows the hardware type.'),
+	is_under_proton: f('Pretend to run on Proton', 'bool'),
+	pause_total_when_unfocused: f('Pause total playtime when unfocused', 'bool', 'Needs “Record playtime”.'),
+	pause_session_when_unfocused: f('Pause session playtime when unfocused', 'bool', 'Needs “Record playtime”.'),
+	use_32bit_inventory_item_ids: f('32-bit inventory item IDs', 'bool', 'Old Team Fortress 2 workaround.'),
+	enable_screenshot: f('Overlay screenshots', 'bool', 'The screenshot hotkey and gallery of the overlay.'),
+	show_button_user_info: f('Show button: user info', 'bool'),
+	show_button_achievements: f('Show button: achievements', 'bool'),
+	show_button_test_achievement: f('Show button: test achievement', 'bool'),
+	show_button_copy_id: f('Show button: copy ID', 'bool'),
+	show_button_screenshots: f('Show button: screenshots', 'bool'),
+	show_button_history: f('Show button: notification history', 'bool'),
+	show_button_settings: f('Show button: settings', 'bool'),
+	show_checkbox_fps: f('Show checkbox: FPS', 'bool'),
+	show_checkbox_frametime: f('Show checkbox: frame time', 'bool'),
+	show_checkbox_playtime: f('Show checkbox: playtime', 'bool'),
+	key_combo: f('Overlay hotkey', 'text', 'Keys joined with + (shift + tab, ctrl + alt + f1). Empty = shift + tab.'),
+	screenshot_combo: f('Screenshot hotkey', 'text', 'Same format as the overlay hotkey. Empty = f12.'),
+	font_override_achievement_title: f('Achievement title font file', 'text', 'A font file; a bare name is looked up in steam_settings/fonts.'),
+	font_override_achievement_description: f('Achievement description font file', 'text', 'A font file; a bare name is looked up in steam_settings/fonts.'),
+	font_size_fps: f('FPS font size', 'number', '0 = same as the main font size.'),
+	font_size_achievement_title: f('Achievement title font size', 'number', '0 = same as the main font size.'),
+	font_size_achievement_description: f('Achievement description font size', 'number', '0 = same as the main font size.'),
+	font_achievement_title_bold: f('Bold achievement title', 'bool'),
+	notification_duration_screenshot: f('Screenshot popup time (s)', 'number'),
+	achievement_notification_delay: f('Delay between achievement popups (s)', 'number'),
+	screenshot_datetime_format: f('Screenshot date format', 'text', 'strftime codes, up to 79 characters.'),
+	show_notification_history: f('Show notification history', 'bool'),
+	show_achievement_list: f('Show achievement list', 'bool'),
+	unlocked_expanded: f('Unlocked achievements expanded', 'bool'),
+	locked_expanded: f('Locked achievements expanded', 'bool'),
+	show_playtime_in_user_info: f('Show playtime in user info', 'bool', 'Needs “Record playtime”.'),
+	steam_input: f('Steam Input', 'bool', 'Also switched on by any file in steam_settings/controller.'),
 	// gbe: app
 	build_id: f('Build ID', 'number'),
 	branch_name: f('Branch', 'text'),
@@ -136,8 +176,9 @@ export function isCountSection(sec: string): boolean {
 	return COUNT_SECTIONS.has(sec.toLowerCase());
 }
 
-export function fieldMeta(key: string, _sec: string, value: string): FieldMeta {
+export function fieldMeta(key: string, sec: string, value: string): FieldMeta {
 	const lower = key.toLowerCase().replace(/[^a-z0-9_:]/g, '');
+	if (lower === 'type' && /^app::controller$/i.test(sec)) return ch('Controller type', [['XBOX360', 'Xbox 360'], ['XBOXONE', 'Xbox One'], ['PS3', 'PlayStation 3'], ['PS4', 'PlayStation 4'], ['PS5', 'PlayStation 5'], ['SWITCH', 'Switch']]);
 	if (READONLY_KEYS.has(lower)) return { label: key, type: 'readonly', desc: 'Set by the emulator; not editable here.' };
 	const m = META[lower] ?? META[key.toLowerCase()];
 	if (m) return m;
@@ -161,6 +202,8 @@ const GROUPS: Array<[RegExp, string]> = [
 	[/^misc$/i, 'Misc'],
 	[/^cloudsavefolders$/i, 'Cloud saves'],
 	[/^app::dlcs$/i, 'DLC'],
+	[/^app::controller$/i, 'Controller'],
+	[/^overlay::hotkeys$/i, 'Hotkeys'],
 	[/^steam$/i, 'Steam'],
 	[/^steam_wrapper$/i, 'Wrapper'],
 	[/^steam_misc$/i, 'Misc'],

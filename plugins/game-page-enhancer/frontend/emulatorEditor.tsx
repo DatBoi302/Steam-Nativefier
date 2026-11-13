@@ -213,7 +213,9 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 									<Select<string> label={meta.label} disabled={!enabled} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
 								) : meta.type === 'position' ? (
 									<Select<string> label={meta.label} disabled={!enabled} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
-								) : meta.type === 'readonly' ? (
+								) : meta.type === 'choice' ? (
+<Select<string> label={meta.label} disabled={!enabled} options={((meta.opts ?? []).some(([v]) => v === val) ? meta.opts ?? [] : ([[val, val], ...(meta.opts ?? [])] as Array<[string, string]>)).map(([v, l]) => ({ data: v, label: l }))} value={val} onChange={set} />
+) : meta.type === 'readonly' ? (
 									<span className="gpe-emu-ro">{val || '—'}</span>
 								) : (
 									<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />
@@ -238,7 +240,9 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 									<Select<string> label={meta.label} disabled={!enabled} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
 								) : meta.type === 'position' ? (
 									<Select<string> label={meta.label} disabled={!enabled} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
-								) : meta.type === 'readonly' ? (
+								) : meta.type === 'choice' ? (
+<Select<string> label={meta.label} disabled={!enabled} options={((meta.opts ?? []).some(([v]) => v === val) ? meta.opts ?? [] : ([[val, val], ...(meta.opts ?? [])] as Array<[string, string]>)).map(([v, l]) => ({ data: v, label: l }))} value={val} onChange={set} />
+) : meta.type === 'readonly' ? (
 									<span className="gpe-emu-ro">{val || '—'}</span>
 								) : (
 									<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />

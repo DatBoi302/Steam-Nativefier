@@ -240,6 +240,10 @@ function extraRow(family: Family, file: string, k: CatalogKey): PRow {
 	} else if (meta.type === 'language') {
 		show = (p) => LANGUAGES.find((l) => l.data === val(p))?.label ?? val(p) ?? '';
 		control = (p, put) => <Sel opts={[{ v: 'keep', l: LEAVE }, ...LANGUAGES.map((l) => ({ v: l.data, l: l.label }))]} value={val(p) ?? 'keep'} onChange={(v) => put(setX(p, id, v === 'keep' ? null : String(v)))} label={meta.label} />;
+	} else if (meta.type === 'choice') {
+		const o = meta.opts ?? [];
+		show = (p) => o.find(([v]) => v === val(p))?.[1] ?? val(p) ?? '';
+		control = (p, put) => <Sel opts={[{ v: 'keep', l: LEAVE }, ...o.map(([v, l]) => ({ v, l }))]} value={val(p) ?? 'keep'} onChange={(v) => put(setX(p, id, v === 'keep' ? null : String(v)))} label={meta.label} />;
 	} else if (meta.type === 'position') {
 		show = (p) => (val(p) ?? '').replace('_', ' ');
 		control = (p, put) => <Sel opts={[{ v: 'keep', l: LEAVE }, ...POSITIONS.map((o) => ({ v: o, l: o.replace('_', ' ') }))]} value={val(p) ?? 'keep'} onChange={(v) => put(setX(p, id, v === 'keep' ? null : String(v)))} label={meta.label} />;

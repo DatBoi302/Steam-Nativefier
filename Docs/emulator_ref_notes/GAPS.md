@@ -7,6 +7,8 @@ Sources: `gbe-fork-authoritative.md` (upstream source, most reliable), `smartgol
 
 ## A. Catalogue fixes (cheap, safe, no new UI: edit emulatorCatalog.ts / emulatorMeta.ts)
 
+**STATUS 2026-11-12: the gbe part (add + fix/remove + defaults) is DONE and live; `clan_tag` and `purchase_date` were NOT added (not in the upstream parser). The dynamic lists are data rows, by design. Still open: ALI213, CreamAPI, CODEX/RUNE, SKIDROW, OnlineFix.**
+
 **gbe: add**
 - `user::general`: `ticket`, `alt_steamid`, `alt_steamid_count`, `clan_tag` (?)
 - `main::general`: `steam_hardware_type` (replaces `steam_deck`), `steam_hardware_default_config`, `is_under_proton`
