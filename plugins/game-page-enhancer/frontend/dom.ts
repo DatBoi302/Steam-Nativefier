@@ -501,7 +501,7 @@ const BASE_CSS = `
 .gpe-emu-card { border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; background: rgba(0,0,0,0.22); padding: 12px 14px; }
 .gpe-emu-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .gpe-emu-family { font-weight: 600; letter-spacing: .3px; }
-.gpe-emu-rel { font-size: 11px; opacity: .55; font-family: monospace; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-emu-rel { font-size: 12px; opacity: .5; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-emu-status { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255,255,255,.05); color: rgba(255,255,255,.78); }
 .gpe-emu-status > i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 .gpe-emu-status.ok > i { background: #7cc77c; box-shadow: 0 0 6px rgba(124,199,124,.6); }
@@ -525,7 +525,7 @@ const BASE_CSS = `
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .gpe-emu-save { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 12px; line-height: 1.3; min-width: 0; }
-.gpe-emu-savedot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: rgba(255,255,255,0.35); }
+.gpe-emu-savedot { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; flex: none; background: rgba(255,255,255,0.35); }
 .gpe-emu-save.saving .gpe-emu-savedot { background: #3fa66a; }
 .gpe-emu-save.elsewhere .gpe-emu-savedot, .gpe-emu-save.attention .gpe-emu-savedot { background: #e0a030; }
 .gpe-emu-savetext { min-width: 0; flex: 0 1 auto; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -548,6 +548,9 @@ const BASE_CSS = `
 .gpe-emu-setup-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .gpe-emu-fix { margin-left: auto; padding: 2px 10px !important; min-height: 24px !important; font-size: 12px !important; flex: none; }
 .gpe-emu-issue { align-items: center; }
+/* every status line (issue, snapshot, saves) shares one 14px icon column, so the texts start at the same x */
+.gpe-emu-snap:not(.gpe-emu-issue) { padding-left: 21px; font-size: 12px; margin: 3px 0; }
+.gpe-emu-save { gap: 7px; margin: 3px 0 8px; }
 .gpe-emu-shadow-body { padding: 8px 10px 10px 30px; font-size: 12px; opacity: .85; line-height: 1.45; display: grid; gap: 8px; }
 .gpe-emu-shadow-actions { display: flex; gap: 8px; align-items: center; }
 .gpe-emu-avatar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }

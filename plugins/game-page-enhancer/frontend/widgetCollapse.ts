@@ -345,6 +345,19 @@ export function toggleAllSections() {
 	syncAllButton(doc, fold);
 }
 
+/** Debug hook (agents, over CDP): the fold state of each section on the open page, and fold/unfold one by a header text match. */
+(globalThis as any).__gpeFold = {
+	list: () => allParts(getLibraryDocument()).map((p) => ({ key: keyOf(p.head), folded: p.sec.hasAttribute(FOLDED) })),
+	set: (match: string, folded: boolean) => {
+		const appid = getCurrentAppid();
+		const p = allParts(getLibraryDocument()).find((x) => keyOf(x.head).toLowerCase().includes(match.toLowerCase()));
+		if (!p || !appid || p.sec.hasAttribute(FOLDED) === folded) return !!p;
+		toggleSection(p, appid);
+		return true;
+	},
+	all: toggleAllSections,
+};
+
 function syncAllButton(doc: Document, forceFolded?: boolean) {
 	const buttons = doc.querySelectorAll(`[${COLLAPSE_ALL_MARKER}]`); // the play bar exists twice (the sticky copy too)
 	if (!buttons.length) return;

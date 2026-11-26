@@ -228,8 +228,8 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
 				<span className="gpe-emu-family">{SHORT_NAMES[inst.family]}</span>
-				<InfoDot text={`${FAMILY_NAMES[inst.family]}. ${familyNote(inst.family)}`} />
-				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'game folder' : inst.rel}</span>
+				<InfoDot text={`${FAMILY_NAMES[inst.family]}${inst.dll?.built ? `, built ${dateOf(inst.dll.built)}` : ''}. ${familyNote(inst.family)}`} />
+				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'in the game folder' : `in ${inst.rel}`}</span>
 				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`} title={diffs.length ? `Differs from your profile: ${diffs.join(', ')}` : 'Every setting your profile sets is already the same here'}>
 					<i aria-hidden="true" />
 					{diffs.length ? `${diffs.length} setting${diffs.length === 1 ? ' differs' : 's differ'}` : 'Matches your profile'}
@@ -270,7 +270,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				if (inst.family === 'gbe' && v.popups !== undefined) vals.push(['Popups', yesNo(v.popups)]);
 				if (inst.family === 'gbe' && v.saves !== undefined) vals.push(['Saves', v.saves]);
 				if (inst.starts) vals.push(['Starts', inst.starts]);
-				const built = inst.family === 'gbe' && !!inst.dll?.built;
+				const built = isOlderBuild(inst); // the build date only matters when a newer release exists (it is in the ⓘ otherwise)
 				if (!vals.length && !built) return null;
 				return (
 					<div className="gpe-emu-vals">
