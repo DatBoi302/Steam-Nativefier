@@ -212,7 +212,8 @@ export function Profile() {
 type Filter = 'all' | 'diff' | 'issues' | 'blocked';
 
 /** Which gbe_fork release is newest, and how many installed gbe_fork DLLs were built clearly before it. */
-export function Releases() {
+/** `embedded`: the settings window's "Emulator updates" card (its own row markup, no heading). */
+export function Releases({ embedded }: { embedded?: boolean } = {}) {
 	const [rel, setRel] = useState(cachedRelease());
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState('');
@@ -279,6 +280,45 @@ export function Releases() {
 		if (done) setNote(`Replaced ${done} DLL${done === 1 ? '' : 's'}. Each original is kept as .gpe-bak; Undo on the game restores it.`);
 		if (problem) setErr(problem);
 	};
+	if (embedded) {
+		const gb = (label: string, run: (e: React.MouseEvent) => void, opts: { off?: boolean; pri?: boolean; gh?: boolean; tip?: string } = {}) => (
+			<button type="button" className={`gs-btn sm ${opts.pri ? 'pri' : ''} ${opts.gh ? 'gh' : ''}`} disabled={opts.off} data-tip={opts.tip} onClick={run}>
+				{label}
+			</button>
+		);
+		const row = (label: string, sub: string, ctl: React.ReactNode) => (
+			<div className="gs-row">
+				<div className="gs-lab">
+					<div className="gs-lab-l">
+						<i className="gs-dot" aria-hidden="true" />
+						<span className="t">{label}</span>
+					</div>
+					<span className="gs-sub">{sub}</span>
+				</div>
+				<div className="gs-ctl">{ctl}</div>
+			</div>
+		);
+		const relText = !rel ? err || 'Not checked yet' : `${rel.name && rel.name !== rel.tag ? rel.name : rel.tag}${rel.published ? ` · published ${dateOf(rel.published)}` : ''}${rel.downloaded ? ' · downloaded' : ''}`;
+		const instText = !scanned || !installs.length ? 'Scan your games (Games with an emulator, above) to compare' : older ? `${older} of ${installs.length} Goldberg installs are older than it` : `All ${installs.length} Goldberg installs are as new as it`;
+		return (
+			<>
+				{row(
+					'Newest gbe_fork release',
+					relText,
+					<>
+						{gb('Release page', (e) => rel?.url && openInBrowser(e, rel.url), { off: !rel?.url, gh: true })}
+						{gb(busy ? 'Working…' : 'Check now', () => void check(), { off: busy })}
+						{gb(rel?.downloaded ? 'Download again' : 'Download', () => void download(), { off: busy || !rel, tip: 'Into the plugin folder; nothing in your games changes' })}
+					</>,
+				)}
+				{row(
+					'Your installs',
+					note || err || instText,
+					gb(`Update outdated (${outdated.length})`, () => void updateAll(), { off: busy || !rel?.downloaded || outdated.length === 0, pri: outdated.length > 0 && !!rel?.downloaded, tip: rel?.downloaded ? 'Each original DLL is kept as .gpe-bak' : 'Download the release first' }),
+				)}
+			</>
+		);
+	}
 	return (
 		<>
 			<SectionTitle>Emulator Updates</SectionTitle>

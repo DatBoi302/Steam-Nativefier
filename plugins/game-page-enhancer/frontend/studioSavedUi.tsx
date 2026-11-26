@@ -165,11 +165,13 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 						</>
 					) : (
 						<>
-							<span className="mut">Click a card to select it. Select several to apply, save or remove them together.</span>
+							<span className="mut">{s.mode === 'browse' && !s.ms ? 'Click a card to preview it. Turn on Select several to pick more than one.' : 'Click cards to select them, then apply, save or remove them together.'}</span>
 							<span className="sp" />
-							<Btn className="sm" onClick={() => s.setSavedSel(list.map((x) => x.id))}>
-								Select all
-							</Btn>
+							{(s.mode === 'style' || s.ms) && (
+								<Btn className="sm" onClick={() => s.setSavedSel(list.map((x) => x.id))}>
+									Select all
+								</Btn>
+							)}
 						</>
 					)}
 				</div>

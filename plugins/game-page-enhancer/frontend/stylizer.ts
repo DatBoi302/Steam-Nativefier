@@ -401,6 +401,32 @@ function poolAndStyle(c: Cfg, o: Opts): { pool: Record<string, any>; style: 'aut
 	return { pool, style: Object.keys(style).length ? style : 'auto' };
 }
 
+/**
+ * One sentence about what the engine could not do as asked on the covers just made (engine 3 reports it in `used.fallbacks`; older engines report
+ * nothing, so this is ''). The most common note wins; a cover type that was replaced is named.
+ */
+export function fallbackNote(recs: CoverRec[]): string {
+	const count = new Map<string, { n: number; f: { what: string; asked: string; did: string; why: string }; fam: string }>();
+	let made = 0;
+	for (const r of recs) {
+		if (r.state !== 'ready' || !r.used) continue;
+		made++;
+		for (const f of Array.isArray(r.used.fallbacks) ? r.used.fallbacks : []) {
+			const key = `${f.what}|${f.did}`;
+			const cur = count.get(key);
+			if (cur) cur.n++;
+			else count.set(key, { n: 1, f, fam: String(r.used.family_requested ?? r.used.family ?? '') });
+		}
+	}
+	const top = [...count.values()].sort((a, b) => b.n - a.n)[0];
+	if (!top) return '';
+	const where = top.n >= made ? '' : ` (${top.n} of ${made} covers)`;
+	const why = top.f.why ? top.f.why.charAt(0).toUpperCase() + top.f.why.slice(1) : '';
+	if (top.f.what === 'cover type') return `${famName(top.f.asked)} does not suit this picture${where}: ${why.toLowerCase()}. ${famName(top.f.did)} was used instead.`;
+	if (top.f.what === 'cut-out character') return `${famName(top.fam)} may not suit this picture${where}: ${why.toLowerCase()}.`;
+	return `${why || top.f.what}${where}. Used ${top.f.did} instead.`;
+}
+
 /** A look saved by an older version (no Look selection): fills in what the cards need. */
 export function normCfg(c: Cfg, o: Opts): Cfg {
 	const out: Cfg = { ...defaultCfg(o), ...c, pins: { ...(c.pins ?? {}) } };
@@ -809,7 +835,11 @@ export class Session {
 		}
 		this.emit();
 		const todo = list.filter((r) => r.state === 'wait');
-		const { pool, style } = poolAndStyle(cfg, opts);
+		const ps = poolAndStyle(cfg, opts);
+		const pool = ps.pool;
+		// engine 3: covers are made from the capsule, and the hero picture is only used when the job asks for it. Picking a hero source IS asking for it.
+		const wantsHero = !!assets.names.hero && cfg.pieces.hero !== 'Capsule' && !(typeof ps.style === 'object' && ps.style.art_source);
+		const style = wantsHero ? { ...(typeof ps.style === 'object' ? ps.style : {}), art_source: 'hero' } : ps.style;
 		const metaUse = !cfg.metaOn ? [] : cfg.meta.length < opts.metaFields.length ? cfg.meta : undefined;
 		// several Stylizer processes at once (each cover is drawn on one core): the chunks are handed out to a few workers
 		const size = tuned('gpe-stylizer-chunk', Math.max(1, Math.min(CHUNK, Math.ceil(todo.length / this.par()))), 1, 12); // small batches so every worker has some

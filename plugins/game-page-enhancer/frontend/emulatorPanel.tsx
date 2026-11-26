@@ -8,6 +8,7 @@ import { getOverride } from './matchStore';
 import { EmptyEmulator } from './emulatorEmpty';
 import { SnapshotLine, SnapshotUpdateButton } from './emulatorSnapshot';
 import { openSetupWindow } from './setupWindow';
+import { openEmulatorProfile } from './settingsWindow';
 import { StubCard } from './emulatorStub';
 import { SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
@@ -73,6 +74,9 @@ function IssueIcon({ sev }: { sev: 'info' | 'warn' | 'bad' }) {
 	);
 }
 
+/** Short names for the card title (the full name and what the emulator keeps sit in the ⓘ beside it). */
+const SHORT_NAMES: Record<Install['family'], string> = { gbe: 'Goldberg', codex: 'RUNE / CODEX', ali213: 'ALI213', skidrow: 'SKIDROW', onlinefix: 'OnlineFix', cream: 'CreamAPI' };
+
 // ---- one install -------------------------------------------------------------------------------------------------------
 
 function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
@@ -88,6 +92,23 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const [picDims, setPicDims] = useState('');
 	const [editing, setEditing] = useState(false);
 	const [editorEver, setEditorEver] = useState(false);
+	// the profile's extra settings are not part of `differences()`: when only they could differ, the backend plan says whether they do
+	// (until it answers, and after a preview / apply found nothing to write, the Apply profile button stays hidden)
+	const [extrasDiffer, setExtrasDiffer] = useState(false);
+	const setClean = (v: boolean) => v && setExtrasDiffer(false);
+	const hasExtras = Object.keys(profile.extra ?? {}).some((k) => k.startsWith(inst.family + '|'));
+	useEffect(() => {
+		setExtrasDiffer(false);
+		if (!hasExtras || diffs.length || inst.family === 'cream') return undefined;
+		let dead = false;
+		void planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)
+			.then((plans) => !dead && setExtrasDiffer(plans.some((p) => p.rel === inst.rel && p.family === inst.family && p.changes.length > 0)))
+			.catch(() => undefined);
+		return () => {
+			dead = true;
+		};
+	}, [inst, hasExtras]); // eslint-disable-line react-hooks/exhaustive-deps
+	const canApply = inst.family !== 'cream' && (diffs.length > 0 || extrasDiffer);
 
 	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
 	useEffect(refreshBackups, [refreshBackups, inst]); // also after a Fix All elsewhere (a fresh scan hands over a new `inst`)
@@ -132,6 +153,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		setBusy(false);
 		if (!plan || !plan.changes.length) {
 			setPreview(null);
+			setClean(true);
 			setMsg('Already matches your profile.');
 			return;
 		}
@@ -144,6 +166,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		const res = await applyChanges(preview.changes);
 		setBusy(false);
 		setPreview(null);
+		if (res.ok) setClean(true);
 		setMsg(res.ok ? `Applied ${preview.changes.length} change${preview.changes.length === 1 ? '' : 's'}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		await after();
 	});
@@ -204,19 +227,21 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	return (
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
-				<span className="gpe-emu-family">{FAMILY_NAMES[inst.family]}</span>
-				<InfoDot text={familyNote(inst.family)} />
+				<span className="gpe-emu-family">{SHORT_NAMES[inst.family]}</span>
+				<InfoDot text={`${FAMILY_NAMES[inst.family]}. ${familyNote(inst.family)}`} />
 				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'game folder' : inst.rel}</span>
-				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`}>{diffs.length ? `${diffs.length} differ: ${diffs.join(', ')}` : 'matches your profile'}</span>
+				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`} title={diffs.length ? `Differs from your profile: ${diffs.join(', ')}` : 'Every setting your profile sets is already the same here'}>
+					<i aria-hidden="true" />
+					{diffs.length ? `${diffs.length} setting${diffs.length === 1 ? ' differs' : 's differ'}` : 'Matches your profile'}
+				</span>
 				<Btn className="gpe-emu-ib sm" disabled={busy} title="Scan the game folder again" aria-label="Rescan" onClick={() => void rescan()}>
 						<Icon name="refresh" />
 					</Btn>
-					<Btn className="gpe-emu-ib sm" disabled={inst.family === 'cream'} title="Open all settings in a window" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+					<Btn className="gpe-emu-ib sm" title="Open all settings in a window" aria-label="Pop out the settings" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
 					<Icon name="external" />
 				</Btn>
 				<Btn
 					className={`gpe-emu-ib sm gpe-emu-toggle ${editing ? 'open' : ''}`}
-					disabled={inst.family === 'cream'}
 					aria-expanded={editing}
 					aria-label={editing ? 'Hide all settings' : 'Show all settings'}
 					title={editing ? 'Hide all settings' : 'Show all settings of this emulator'}
@@ -235,23 +260,36 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					</svg>
 				</Btn>
 			</div>
-			<div className="gpe-emu-vals">
-				<Value label="Name">{v.username ?? '—'}</Value>
-				<Value label="Language">{v.language ?? '—'}</Value>
-				<Value label="Overlay">{yesNo(v.overlay)}</Value>
-				<Value label="Offline">{yesNo(v.offline)}</Value>
-				{inst.family === 'gbe' && <Value label="Popups">{yesNo(v.popups)}</Value>}
-				{inst.family === 'gbe' && <Value label="Saves">{v.saves ?? '—'}</Value>}
-					{!!inst.starts && <Value label="Starts">{inst.starts}</Value>}
-				{inst.family === 'gbe' && !!inst.dll?.built && (
-					<Value label="Build">
-						<span title={isOlderBuild(inst) ? `The newest release is ${cachedRelease()?.tag}, from ${dateOf(cachedRelease()?.published ?? 0)}` : undefined}>
-							{dateOf(inst.dll.built)}
-							{isOlderBuild(inst) ? ' · older than the newest release' : canReplaceDll ? ' · up to date' : ''}
-						</span>
-					</Value>
-				)}
-			</div>
+			{/* only what the files really say: a setting the emulator leaves at its default is not listed (it used to be a row of dashes) */}
+			{(() => {
+				const vals: Array<[string, string]> = [];
+				if (v.username !== undefined) vals.push(['Name', v.username]);
+				if (v.language !== undefined) vals.push(['Language', v.language]);
+				if (v.overlay !== undefined) vals.push(['Overlay', yesNo(v.overlay)]);
+				if (v.offline !== undefined) vals.push(['Offline', yesNo(v.offline)]);
+				if (inst.family === 'gbe' && v.popups !== undefined) vals.push(['Popups', yesNo(v.popups)]);
+				if (inst.family === 'gbe' && v.saves !== undefined) vals.push(['Saves', v.saves]);
+				if (inst.starts) vals.push(['Starts', inst.starts]);
+				const built = inst.family === 'gbe' && !!inst.dll?.built;
+				if (!vals.length && !built) return null;
+				return (
+					<div className="gpe-emu-vals">
+						{vals.map(([l, x]) => (
+							<Value key={l} label={l}>
+								{x}
+							</Value>
+						))}
+						{built && (
+							<Value label="Build">
+								<span title={isOlderBuild(inst) ? `The newest release is ${cachedRelease()?.tag}, from ${dateOf(cachedRelease()?.published ?? 0)}` : canReplaceDll ? 'The newest release' : undefined}>
+									{dateOf(inst.dll!.built!)}
+									{isOlderBuild(inst) && <span className="gpe-emu-old">update</span>}
+								</span>
+							</Value>
+						)}
+					</div>
+				);
+			})()}
 			{inst.issues.length > 0 && (
 				<div className="gpe-emu-issues">
 					{inst.issues.map((i, k) => (
@@ -292,8 +330,13 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				</div>
 			</Collapse>
 			<div className="gpe-emu-actions">
-				<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy || inst.family === 'cream'} onClick={() => void showPlan()} title="Preview the changes before anything is written">
-					Apply profile<span className={`gpe-emu-badge ${diffs.length ? '' : 'zero'}`}>{diffs.length}</span>
+				{canApply && (
+					<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy} onClick={() => void showPlan()} title="Preview the changes before anything is written">
+						Apply profile{diffs.length > 0 && <span className="gpe-emu-badge">{diffs.length}</span>}
+					</Btn>
+				)}
+				<Btn disabled={busy} onClick={() => openEmulatorProfile('profile')} title="Your emulator profile: name, language, avatar and every other setting your games get">
+					Edit profile…
 				</Btn>
 				{canReplaceDll && isOlderBuild(inst) && (
 					<Btn disabled={busy} onClick={() => void updateDll()} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`}>
@@ -315,7 +358,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 						<Icon name="reinject" />
 					</Btn>
 				)}
-				<Btn className="gpe-emu-ib" disabled={busy || inst.family === 'cream' || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
+				<Btn className="gpe-emu-ib" disabled={busy || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
 					<Icon name="eraser" />
 				</Btn>
 				<Btn className="gpe-emu-ib" disabled={busy || backups.length === 0} aria-label="Undo" onClick={() => void undo()} title={backups.length ? `Undo: restore ${backups.map((b) => b.name).join(', ')}` : 'Undo: no backups yet'}>

@@ -638,7 +638,8 @@ const SCOPES: Array<{ data: LinksScope; label: string }> = [
 ];
 
 
-export const LinkButtonsTab = () => {
+/** `embedded`: inside the settings window's "My links" card (the list first, a compact add form under it, no headings, and no "Show the Links Box On": the Links box card has it). */
+export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 	const [presets, setPresets] = useState<Preset[]>(() => getPresetCache());
 	const [newName, setNewName] = useState('');
 	const [newTemplate, setNewTemplate] = useState('');
@@ -707,49 +708,24 @@ export const LinkButtonsTab = () => {
 			});
 	};
 
-	return (
-		<div>
-			<SectionTitle hint="Click a {token} to put it in the URL — it’s filled in per game. “Test” on any link opens it for the sample game “Elden Ring”.">
-				Add a Link
-			</SectionTitle>
-			<div style={{ padding: '4px 4px 8px' }}>
-				<div style={{ display: 'flex', gap: 10 }}>
-					<div style={{ flex: 1, minWidth: 0 }}>
-						<TextInput
-							value={newName}
-							placeholder="Name"
-							onChange={(e) => setNewName(e.target.value)}
-							onClear={() => setNewName('')}
-							onKeyDown={(e) => e.key === 'Enter' && add()}
-						/>
-					</div>
-					<Btn variant="primary" onClick={add}>
-						Add
-					</Btn>
+	const addForm = (
+		<div style={{ padding: '4px 4px 8px' }}>
+			<div style={{ display: 'flex', gap: 10 }}>
+				<div style={{ flex: 1, minWidth: 0 }}>
+					<TextInput value={newName} placeholder="Name" onChange={(e) => setNewName(e.target.value)} onClear={() => setNewName('')} onKeyDown={(e) => e.key === 'Enter' && add()} />
 				</div>
-				<div style={{ marginTop: 8 }}>
-					<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="Link" />
-				</div>
-				<LinkPreview template={newTemplate} gameName={SAMPLE_GAME} appid={SAMPLE_APPID} />
+				<Btn variant="primary" onClick={add}>
+					Add
+				</Btn>
 			</div>
-			{message && <div style={{ ...smallMuted, padding: '0 4px' }}>{message}</div>}
-
-			<SectionTitle hint="Quick links in a box at the top of a game page’s right column. Switch one off to hide it everywhere, or per game from the page gear.">
-				Link Buttons
-			</SectionTitle>
-			<SettingRow label="Show the Links Box On" description="Which game pages get it.">
-				<div style={{ width: 200 }}>
-					<Select
-						options={SCOPES}
-						value={scope}
-						onChange={(v) => {
-							setLinksScope(v);
-							setScope(v);
-							refreshCurrentPage();
-						}}
-					/>
-				</div>
-			</SettingRow>
+			<div style={{ marginTop: 8 }}>
+				<UrlTemplateField value={newTemplate} onChange={setNewTemplate} placeholder="Link" />
+			</div>
+			<LinkPreview template={newTemplate} gameName={SAMPLE_GAME} appid={SAMPLE_APPID} />
+		</div>
+	);
+	const list = (
+		<>
 			{presets.map((p) => (
 				<div
 					key={p.name}
@@ -792,6 +768,50 @@ export const LinkButtonsTab = () => {
 					{!p.default && <Btn onClick={() => backend.delete_preset(p.name).then(reload)}>Remove</Btn>}
 				</div>
 			))}
+		</>
+	);
+	if (embedded)
+		return (
+			<div className="gpe-mylinks">
+				{list}
+				<div className="gs-row gs-rowwrap" style={{ marginTop: 6 }}>
+					<div className="gs-lab">
+						<div className="gs-lab-l">
+							<span className="t">Add a link</span>
+						</div>
+						<span className="gs-sub">Click a {'{token}'} to put it in the address; it is filled in per game. “Test” opens a link for the sample game “Elden Ring”.</span>
+					</div>
+				</div>
+				{addForm}
+				{message && <div style={{ ...smallMuted, padding: '0 4px' }}>{message}</div>}
+			</div>
+		);
+
+	return (
+		<div>
+			<SectionTitle hint="Click a {token} to put it in the URL — it’s filled in per game. “Test” on any link opens it for the sample game “Elden Ring”.">
+				Add a Link
+			</SectionTitle>
+			{addForm}
+			{message && <div style={{ ...smallMuted, padding: '0 4px' }}>{message}</div>}
+
+			<SectionTitle hint="Quick links in a box at the top of a game page’s right column. Switch one off to hide it everywhere, or per game from the page gear.">
+				Link Buttons
+			</SectionTitle>
+			<SettingRow label="Show the Links Box On" description="Which game pages get it.">
+				<div style={{ width: 200 }}>
+					<Select
+						options={SCOPES}
+						value={scope}
+						onChange={(v) => {
+							setLinksScope(v);
+							setScope(v);
+							refreshCurrentPage();
+						}}
+					/>
+				</div>
+			</SettingRow>
+			{list}
 		</div>
 	);
 };

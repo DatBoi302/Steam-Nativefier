@@ -3,7 +3,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { AchIcon, fmtCount, fmtDate, fmtPercent, isRare, isSecret } from './achievementParts';
 import { ensureStyles, getLibraryDocument } from './dom';
 import type { Achievement } from './matchStore';
-import { nat, nc } from './nativeClasses';
 
 /**
  * The hover card Steam shows over an achievement icon: blurred copy of the art
@@ -82,11 +81,10 @@ function HoverCard() {
 		const w = el.offsetWidth;
 		const h = el.offsetHeight;
 		const r = cur.rect;
-		let left = r.right + 10;
-		if (left + w > vw - 8) left = r.left - 10 - w; // not enough room on the right: open to the left
-		left = Math.max(8, Math.min(left, vw - w - 8));
-		let top = r.top + r.height / 2 - h / 2;
-		top = Math.max(8, Math.min(top, vh - h - 8));
+		// Steam's own tooltip (2026-11 client): centred under the icon, above it when there is no room below
+		let top = r.bottom + 6;
+		if (top + h > vh - 8) top = Math.max(8, r.top - 6 - h);
+		const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
 		setPos({ left, top });
 	}, [cur]);
 
@@ -95,34 +93,32 @@ function HoverCard() {
 	const secret = isSecret(a);
 	const rare = isRare(a);
 	const date = a.earned && a.time ? fmtDate(a.time, true) : '';
+	const pic = !secret ? ((a.earned ? a.icon : a.icongray || a.icon) as string | undefined) : undefined;
+	// own markup that copies Steam's 2026-11 AchievementTooltip (its utility classes are not stable enough to borrow)
 	return (
-		<div
-			ref={ref}
-			className={`${nc('ahover', 'AppDetailsHover')} ${nat('Hover', 'RightAchievementSection')} ${nat(a.earned ? 'Achieved' : 'NotAchieved', 'RightAchievementSection')} gpe-ach gpe-hovercard`}
-			style={{ position: 'fixed', left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-		>
-			<div className={nc('ahover', 'Background')}>
-				<div className={nc('ahover', 'BlurContainer')}>{!secret && (a.earned ? a.icon : a.icongray || a.icon) && <img alt="" src={(a.earned ? a.icon : a.icongray || a.icon) as string} />}</div>
+		<div ref={ref} className={`gpe-ach gpe-hovercard gpe-achtip ${a.earned ? 'got' : 'locked'}`} style={{ position: 'fixed', left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}>
+			<div className="gpe-achtip-bg" aria-hidden="true">
+				{pic && <img alt="" src={pic} className={a.earned ? undefined : 'gpe-greyed'} />}
 			</div>
-			<div className={nat('TopSection', 'RightAchievementSection')}>
-				<AchIcon a={a} className={`${nat('TopSectionAchievementIcon', 'RightAchievementSection')}`} />
-				<div className={nat('TextSection', 'RightAchievementSection')}>
-					<div className={nat('Name', 'RightAchievementSection')}>{secret ? 'Hidden Achievement' : a.name}</div>
-					<div className={nat('Desc', 'RightAchievementSection')}>{secret ? 'Keep playing to discover this achievement.' : a.desc || ''}</div>
+			<div className="gpe-achtip-top">
+				<AchIcon a={a} className="gpe-achtip-icon" />
+				<div className="gpe-achtip-text">
+					<span className="gpe-achtip-name">{secret ? 'Hidden Achievement' : a.name}</span>
+					<span className="gpe-achtip-desc">{secret ? 'Keep playing to discover this achievement.' : a.desc || ''}</span>
 					{a.progress && !a.earned && (
-						<div className={nat('SingleAchievementProgressContainer', 'RightAchievementSection')}>
-							<div className={nat('ProgressLabel', 'RightAchievementSection')}>{`${fmtCount(a.progress.cur)} / ${fmtCount(a.progress.max)}`}</div>
-							<div className={nat('SingleAchievementProgressBar', 'RightAchievementSection')}>
-								<div className={nat('AchievementProgress', 'RightAchievementSection')} style={{ width: `${Math.min(100, (100 * a.progress.cur) / a.progress.max)}%` }} />
-							</div>
-						</div>
+						<span className="gpe-achtip-prog">
+							<span className="gpe-achtip-bar">
+								<i style={{ width: `${Math.min(100, (100 * a.progress.cur) / a.progress.max)}%` }} />
+							</span>
+							<span>{`${fmtCount(a.progress.cur)} / ${fmtCount(a.progress.max)}`}</span>
+						</span>
 					)}
 				</div>
 			</div>
 			{(date || (a.percent !== undefined && !secret)) && (
-				<div className={nat('Unlocked', 'RightAchievementSection')}>
-					{date && <div>Unlocked on {date}</div>}
-					{a.percent !== undefined && !secret && <div className={rare ? nat('RareLabel', 'RightAchievementSection') : undefined}>{fmtPercent(a.percent)} of players have this achievement</div>}
+				<div className="gpe-achtip-info">
+					{date && <span className="gpe-achtip-when">Unlocked on {date}</span>}
+					{a.percent !== undefined && !secret && <span className={rare ? 'gpe-achtip-rare' : undefined}>{fmtPercent(a.percent)} of players have this achievement</span>}
 				</div>
 			)}
 		</div>

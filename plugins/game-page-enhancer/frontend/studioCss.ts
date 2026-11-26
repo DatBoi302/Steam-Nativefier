@@ -51,10 +51,11 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-fbtn { position: relative; }
 .gpe-st .gst-fbtn .gst-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--gpe-accent); }
 .gpe-st .gst-x { width: 32px; height: 32px; flex: none; border-radius: 8px; border: 1px solid transparent; background: rgba(255,255,255,.06); display: grid; place-items: center; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
-.gpe-st .gst-x svg { width: 14px; height: 14px; transition: transform .2s var(--st-ease); }
+.gpe-st .gst-x svg { width: 14px; height: 14px; transition: transform .45s cubic-bezier(.34,1.56,.64,1), color .2s; }
 .gpe-st .gst-x:hover { background: rgba(255,255,255,.14); border-color: var(--st-line2); }
-.gpe-st .gst-x:hover svg { transform: rotate(90deg); }
+.gpe-st .gst-x:hover svg { transform: rotate(180deg) scale(1.15); color: var(--gpe-accent); }
 .gpe-st .gst-x:active { transform: scale(.94); }
+.gpe-st .gst-cmpb.on { border-color: var(--gpe-accent); color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); }
 .gpe-st .gst-x:focus-visible, .gpe-st .gst-chip:focus-visible, .gpe-st .gst-tab:focus-visible, .gpe-st .gst-tile:focus-visible { outline: 2px solid var(--gpe-accent); outline-offset: 2px; }
 .gpe-st .gst-hd2 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 43px; padding: 0 14px; flex: none; border-bottom: 1px solid var(--st-line); border-top: 1px solid var(--st-line); }
 .gpe-st .gst-hd2 .l { font-size: 11.5px; color: var(--st-mut); }

@@ -11,6 +11,24 @@ import { ADD_ACHIEVEMENTS_TIP } from './tipText';
  * the file and the pictures again. Nothing is written without a click.
  */
 
+/** True the first time (per game) the "already has its list" note is shown; the widget keeps it until the page is left. */
+const SEEN_KEY = 'gpe-ach-list-noted';
+function firstSight(appid: number): boolean {
+	let seen: number[] = [];
+	try {
+		seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
+	} catch {
+		/* unreadable: start over */
+	}
+	if (seen.includes(appid)) return false;
+	try {
+		localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, appid].slice(-2000)));
+	} catch {
+		/* storage full: the note just shows again next time */
+	}
+	return true;
+}
+
 export function InjectControls({ appid, resolved, onDone, compact, onMsg, install }: { appid: number; resolved: number; onDone?: () => void; compact?: boolean; onMsg?: (m: string) => void; install?: Install }) {
 	const [, bump] = useState(0);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
@@ -24,6 +42,7 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 	// the Emulator widget hands over its own install: a game with two gbe installs must get the list where the button was clicked
 	const target = install?.settings && !install.has_achievements ? install : st.target;
 	const can = install ? !!target && target === install : st.can;
+	const [noted] = useState(() => !compact && !can && st.has && firstSight(appid));
 
 	const run = async () => {
 		const dir = target?.settings;
@@ -59,17 +78,21 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 		);
 	}
 
-	// the emulator already has the list: nothing to do, so no faded button to wonder about (it only appears while a list can still be added)
-	if (!can && st.has) return <Muted style={{ marginTop: 6 }}>{msg || `✓ ${st.reason}`}</Muted>;
+	// nothing to do (the list is already there, or the emulator keeps its own): no faded button and no standing reminder.
+	// "already has its list" is said once per game, the first time the widget shows it; after that the widget stays quiet.
+	if (!can) {
+		if (msg) return <Muted style={{ marginTop: 6 }}>{msg}</Muted>;
+		if (st.has && noted) return <Muted style={{ marginTop: 6 }}>{st.reason}</Muted>;
+		return null;
+	}
 
 	return (
 		<div className="gpe-inject">
-			<div className="gpe-inject-row" style={{ opacity: can ? 1 : 0.45 }} title={can ? '' : st.reason}>
-				<Btn variant="primary" tone="accent" disabled={!can || busy} onClick={() => void run()} title={can ? ADD_ACHIEVEMENTS_TIP : st.reason}>
+			<div className="gpe-inject-row">
+				<Btn variant="primary" tone="accent" disabled={busy} onClick={() => void run()} title={ADD_ACHIEVEMENTS_TIP}>
 					{busy ? 'Adding…' : 'Add achievements'}
 				</Btn>
 			</div>
-			{!can && !msg && <Muted style={{ marginTop: 6 }}>{st.reason}</Muted>}
 			{msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}
 		</div>
 	);

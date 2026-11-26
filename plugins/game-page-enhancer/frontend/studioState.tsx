@@ -6,7 +6,7 @@ import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
 import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
-import { famName, valueName } from './stylizer';
+import { fallbackNote, famName, valueName } from './stylizer';
 import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, type SavedItem } from './studioSaved';
 import { openFolder } from './backupFolder';
 import { NO_STEAM_PIC } from './tipText';
@@ -291,7 +291,28 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// the comparison card: hovering the big picture, "Applied now" or "Steam's own" shows all three large over the grid window
 	const peekAnchor = useRef<HTMLElement | null>(null);
-	const hoverCompare = (el: HTMLElement | null) => {
+	// a click on the compare button locks the card open (pointer-leave no longer closes it); a second click or Esc lets go
+	const [cmpLocked, setCmpLocked] = useState(false);
+	const cmpLock = useRef(false);
+	const lockCompare = (el: HTMLElement | null, on: boolean) => {
+		cmpLock.current = on;
+		setCmpLocked(on);
+		if (on && el) hoverCompare(el, true);
+		else hoverCompare(null, true);
+	};
+	useEffect(() => {
+		if (!cmpLocked) return undefined;
+		const doc = root.current?.ownerDocument;
+		const esc = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape') return;
+			e.stopPropagation();
+			lockCompare(null, false);
+		};
+		doc?.addEventListener('keydown', esc, true);
+		return () => doc?.removeEventListener('keydown', esc, true);
+	}, [cmpLocked]); // eslint-disable-line react-hooks/exhaustive-deps
+	const hoverCompare = (el: HTMLElement | null, force = false) => {
+		if (cmpLock.current && !force) return;
 		if (!el) {
 			hidePeek(peekAnchor.current ?? undefined);
 			peekAnchor.current = null;
@@ -306,7 +327,17 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			title: `Compare · ${info.label}`,
 			fit: { ratio, maxW: 1400 },
 			stack: ratio >= 2 ? 'column' : 'row',
-			area: () => root.current?.querySelector(styling ? '.gst-lo' : '.gst-lb')?.getBoundingClientRect(),
+			// Stylize: the work area AND the settings column (the card is big enough to judge a cover); Browse: the grid window
+			area: () => {
+				const a = root.current?.querySelector(styling ? '.gst-lo' : '.gst-lb')?.getBoundingClientRect();
+				const b = styling ? root.current?.querySelector('.gst-ls')?.getBoundingClientRect() : undefined;
+				if (!a || !b || !b.width) return a;
+				const left = Math.min(a.left, b.left);
+				const top = Math.min(a.top, b.top);
+				const right = Math.max(a.right, b.right);
+				const bottom = Math.max(a.bottom, b.bottom);
+				return { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top } as DOMRect;
+			},
 			cards: [
 				styling
 					? { label: selCover?.url ? 'Selected cover' : 'Selected (none yet)', url: selCover?.url ?? null, empty: 'Click a cover to select it' }
@@ -353,6 +384,15 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const sess = useMemo(() => new Session(), []);
 	useEffect(() => sess.subscribe(() => tick((x) => x + 1)), [sess]);
 	useEffect(() => () => sess.dispose(), [sess]);
+	// a run just ended: say so when the engine could not do what was asked (a cover type that does not suit the picture, a missing piece)
+	const wasBusy = useRef(false);
+	useEffect(() => {
+		if (wasBusy.current && !sess.busy) {
+			const note = fallbackNote(sess.recs);
+			if (note) showToast(note);
+		}
+		wasBusy.current = sess.busy;
+	});
 
 	const refreshStatus = useCallback(async () => {
 		const s = await getStatus();
@@ -884,8 +924,17 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// the selection in the Saved library (click a card to pick it, click again to let go)
 	const [savedSel, setSavedSel] = useState<string[]>([]);
-	useEffect(() => setSavedSel([]), [savedOpen, slot, mode]);
-	const toggleSavedSel = (id: string) => setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+	useEffect(() => setSavedSel([]), [savedOpen, slot, mode, ms]);
+	/** Browse without "Select several": one card at a time, and a picture card shows in the big preview at once. Otherwise cards add up. */
+	const toggleSavedSel = (id: string) => {
+		if (mode === 'browse' && !ms) {
+			setSavedSel((c) => (c.length === 1 && c[0] === id ? [] : [id]));
+			const sv = saved.find((x) => x.id === id);
+			if (sv?.kind === 'pic' && sv.pic && sv.slot === slot) selectItem(sv.pic);
+			return;
+		}
+		setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+	};
 	const dropSavedMany = async (ids: string[]) => {
 		for (const id of ids) await dropSaved(id);
 		setSavedSel([]);
@@ -962,6 +1011,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
+		cmpLocked, lockCompare,
 		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }

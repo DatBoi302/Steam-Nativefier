@@ -96,19 +96,25 @@ function make(doc: Document): HTMLElement {
 }
 
 /** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. */
-function ensure(doc: Document, appid: number) {
-	if (getCurrentAppid() !== appid) return;
+function ensure(doc: Document, appid: number): boolean {
+	if (getCurrentAppid() !== appid) return false;
+	let rows = 0;
 	doc.querySelectorAll('.LinksSectionBody').forEach((body) => {
-		if (body.closest('.ColumnContainer') || body.querySelector(`[${MARK}]`)) return; // the tab row only (the columns have link widgets of their own)
+		if (body.closest('.ColumnContainer')) return; // the tab row only (the columns have link widgets of their own)
+		rows++;
+		if (body.querySelector(`[${MARK}]`)) return;
 		body.setAttribute(HOST, '1');
 		body.appendChild(make(doc));
 	});
+	// the tab row arrived after the play-bar copy was placed: one button is enough
+	if (rows) doc.querySelectorAll(`.gpe-burger.inline[${MARK}]`).forEach((b) => b.remove());
 	sync(doc);
+	return rows > 0;
 }
 
 /** Pages without a tab row (no Steam match, so no Store / Community links): the button goes in front of the icons at the right of the play bar. */
 function ensureInline(doc: Document, appid: number) {
-	if (getCurrentAppid() !== appid || doc.querySelector(`[${MARK}]`)) return;
+	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
 	doc.querySelectorAll('.AppButtonsContainer').forEach((box) => {
 		if (box.querySelector(`[${MARK}]`)) return;
 		const b = make(doc);
@@ -119,6 +125,33 @@ function ensureInline(doc: Document, appid: number) {
 }
 
 let timers: Array<ReturnType<typeof setTimeout>> = [];
+let watcher: MutationObserver | null = null;
+let queued = 0;
+
+/**
+ * The tab row and the play bar are re-rendered by React (a store lookup finishing, another plugin's row, a theme) and can drop the
+ * button: an observer puts it back in the same frame instead of waiting for the next page visit. Pages with no tab row (no Steam
+ * match, "Not on Steam") get the play-bar copy as soon as it is clear there is no row (600 ms after the page appears).
+ */
+let pageStart = 0;
+function watch(doc: Document, appid: number) {
+	watcher?.disconnect();
+	const started = pageStart;
+	const check = (): void => {
+		queued = 0;
+		if (getCurrentAppid() !== appid) {
+			watcher?.disconnect();
+			return;
+		}
+		if (!ensure(doc, appid) && Date.now() - started > 600) ensureInline(doc, appid);
+	};
+	const view = doc.defaultView ?? window;
+	watcher = new MutationObserver(() => {
+		if (!queued) queued = view.requestAnimationFrame(check);
+	});
+	watcher.observe(doc.body, { childList: true, subtree: true });
+	check();
+}
 
 export function startPageBurger() {
 	subscribePageSettings(() => sync(getLibraryDocument()));
@@ -130,7 +163,8 @@ export function startPageBurger() {
 		const doc = getLibraryDocument();
 		ensureStyle(doc);
 		timers.forEach(clearTimeout);
-		// the row is rendered a moment after the page (ours waits for the store lookup): look a few times, it is a no-op once the button is there
-		timers = [0, 300, 900, 2000, 4500].map((ms) => setTimeout(() => (ms < 4500 ? ensure(doc, appid) : (ensure(doc, appid), ensureInline(doc, appid))), ms));
+		// the observer may have been attached before the page node existed: re-attach a few times (each is a no-op once the button is in place)
+		pageStart = Date.now();
+		timers = [0, 300, 650, 1200, 2500].map((ms) => setTimeout(() => watch(doc, appid), ms));
 	});
 }

@@ -229,7 +229,7 @@ export function PreviewCol() {
 									Copy look
 								</span>
 							</Btn>
-							<Btn className="sm gst-cmpb" aria-label="Compare with what’s applied and Steam’s own" title="Compare with what’s applied and Steam’s own" onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.hoverCompare(e.currentTarget)}>
+							<Btn className={`sm gst-cmpb ${s.cmpLocked ? 'on' : ''}`} aria-pressed={s.cmpLocked} aria-label="Compare with what’s applied and Steam’s own" title={s.cmpLocked ? 'Click (or Esc) to close the comparison' : 'Compare with what’s applied and Steam’s own (click to keep it open)'} onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.lockCompare(e.currentTarget, !s.cmpLocked)}>
 								<span className="gst-btni">
 									<Ico n="compare" />
 								</span>

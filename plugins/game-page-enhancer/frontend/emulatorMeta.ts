@@ -227,5 +227,5 @@ export const familyNote = (family: Family): string =>
 	family === 'gbe'
 		? 'Settings live in steam_settings next to the game’s steam_api DLL.'
 		: family === 'cream'
-			? 'Only a DLC list; nothing for the plugin to manage.'
+			? 'A DLC unlocker: its list of DLC sits in cream_api.ini (open All settings to edit it).'
 			: 'One settings file next to the game’s steam_api DLL.';

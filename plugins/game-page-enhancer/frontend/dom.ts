@@ -444,7 +444,22 @@ const BASE_CSS = `
 		.gpe-loc-n { opacity: .7; }
 		.gpe-loc-path { font-size: 11px; opacity: .55; margin-top: 2px; word-break: break-all; }
 		.gpe-ach-loc { height: 28px; font-size: 11px; white-space: nowrap; }
-		.gpe-hovercard { width: 410px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .12s ease-out; box-shadow: 0 10px 34px rgba(0,0,0,0.55); }
+		.gpe-hovercard { width: 386px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .18s ease-out; }
+		.gpe-achtip { position: relative; overflow: hidden; background: #121212; border: 1px solid #262626; border-radius: 5px; box-shadow: 0 8px 28px rgba(0,0,0,.5); font-family: "Motiva Sans", Twemoji, "Noto Sans", Helvetica, sans-serif; }
+		.gpe-achtip-bg { position: absolute; inset: 0; overflow: hidden; }
+		.gpe-achtip-bg img { position: absolute; top: -24px; left: -48px; width: 288px; height: 288px; object-fit: cover; filter: blur(10px) saturate(2); opacity: .4; }
+		.gpe-achtip-top { position: relative; display: flex; gap: 12px; padding: 12px; }
+		.gpe-achtip-icon { flex: none; width: 96px !important; height: 96px !important; }
+		.gpe-achtip-icon img { width: 96px; height: 96px; border: 1px solid #262626; border-radius: 5px; box-shadow: 0 0 3px rgba(0,0,0,.33); box-sizing: border-box; }
+		.gpe-achtip-text { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
+		.gpe-achtip-name { font-size: 15px; line-height: 20px; color: #f1f2f3; }
+		.gpe-achtip-desc { font-size: 13px; line-height: 17px; color: #d6d9dc; }
+		.gpe-achtip-prog { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9a9fa5; }
+		.gpe-achtip-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+		.gpe-achtip-bar > i { display: block; height: 100%; background: #1a9fff; border-radius: 3px; }
+		.gpe-achtip-info { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgba(25,25,25,.4); border-top: 1px solid #262626; font-size: 13px; line-height: 17px; color: #d6d9dc; }
+		.gpe-achtip-when { color: #9a9fa5; }
+		.gpe-achtip-rare { color: #ffc82c; }
 		@keyframes gpe-hover-in { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
 		.gpe-ach .AchievementIconWrapper { position: relative; }
 		.gpe-ach img.gpe-greyed, .gpe-hovercard img.gpe-greyed { filter: grayscale(1) brightness(.62) contrast(.95); }
@@ -487,9 +502,12 @@ const BASE_CSS = `
 .gpe-emu-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .gpe-emu-family { font-weight: 600; letter-spacing: .3px; }
 .gpe-emu-rel { font-size: 11px; opacity: .55; font-family: monospace; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gpe-emu-status { margin-left: auto; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; padding: 2px 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); opacity: .85; }
-.gpe-emu-status.ok { color: #8fd48f; border-color: rgba(143,212,143,.45); }
-.gpe-emu-status.diff { color: #f0b45a; border-color: rgba(240,180,90,.5); }
+.gpe-emu-status { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255,255,255,.05); color: rgba(255,255,255,.78); }
+.gpe-emu-status > i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.gpe-emu-status.ok > i { background: #7cc77c; box-shadow: 0 0 6px rgba(124,199,124,.6); }
+.gpe-emu-status.diff { color: #f0c27a; background: rgba(240,180,90,.1); }
+.gpe-emu-status.diff > i { background: #f0b45a; }
+.gpe-emu-old { margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: #f0c27a; background: rgba(240,180,90,.14); }
 .gpe-emu-vals { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 14px; margin-bottom: 10px; }
 .gpe-emu-vlabel { font-size: 10px; letter-spacing: .8px; text-transform: uppercase; opacity: .55; }
 .gpe-emu-vtext { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -753,6 +771,11 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-art-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .gpe-art-row + .gpe-art-row { border-top: 1px solid rgba(255,255,255,0.05); }
 .gpe-art-cell { flex: none; width: 76px; display: flex; justify-content: center; }
+.gpe-art-cell.dual { width: 160px; display: grid; grid-template-columns: 76px 76px; gap: 8px; justify-items: center; align-items: center; }
+.gpe-art-cell.dual > .gpe-art-thumb.cur { cursor: default; opacity: .85; border-style: dashed; }
+.gpe-art-cell.dual > .gpe-art-thumb.cur:hover { transform: none; border-color: rgba(255,255,255,.2); }
+.gpe-art-cols { display: flex; width: 160px; gap: 8px; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; opacity: .45; margin-bottom: -2px; }
+.gpe-art-cols > span { width: 76px; text-align: center; }
 .gpe-art-thumb { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); font-size: 10px; opacity: .9; }
 .gpe-art-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .gpe-art-text { flex: 1 1 auto; min-width: 0; }

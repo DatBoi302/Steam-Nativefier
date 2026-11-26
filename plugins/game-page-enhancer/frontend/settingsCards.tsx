@@ -1,6 +1,6 @@
+import { ArtBackupCard, SettingsBackupCard } from './settingsPanels';
 import { useEffect, useState, type ReactNode } from 'react';
 import { backupInfo } from './artBackup';
-import { ArtBackupPanel } from './artBackupPanel';
 import { getRows, isScanning, lastScan, onEmulatorData, rowDifferences, scanLibrary } from './emulators';
 import { blockersOf } from './emulatorHealth';
 import { EngineChips } from './launchChips';
@@ -12,7 +12,7 @@ import { PlaybarCard } from './playbarSettings';
 import * as P from './prefs';
 import { notifyPrefChanged } from './prefBus';
 import { backupSettingsNow } from './settingsBackup';
-import { BackupPanel, GamesTab, LinkButtonsTab } from './settings';
+import { GamesTab, LinkButtonsTab } from './settings';
 import { ActBtn, useNav } from './settingsKit';
 import { masterChanged, resetRow, rowChanged, type Area, type Card } from './settingsModel';
 import { StylizerCard } from './stylizerSettings';
@@ -127,32 +127,35 @@ export const backupsCard: Card = { id: 'homebk', title: 'Backups', custom: Backu
 const wrap = (id: string, title: string, C: () => ReactNode, keywords: string): Card => ({ id, title, custom: () => <>{C()}</>, keywords });
 
 export const playbarCard: Card = wrap('pbitems', 'Play bar items', () => <PlaybarCard />, 'play bar items order cloud last played play time achievements version size players');
-export const myLinksCard: Card = wrap('mylinks', 'My links', () => <LinkButtonsTab />, 'links steamdb pcgamingwiki add link test reorder');
+export const myLinksCard: Card = wrap('mylinks', 'My links', () => <LinkButtonsTab embedded />, 'links steamdb pcgamingwiki add link test reorder');
 export const healthCard: Card = wrap('health', 'Library check', () => <LibraryHealth />, 'library check not installed no match excluded');
 export const stylizerCard: Card = wrap('stylizer', 'Stylizer', () => <StylizerCard />, 'stylizer vhs covers drafts install remove');
-export const settingsBackupCard: Card = wrap('setbk', 'Settings backup', () => <BackupPanel />, 'settings backup restore folder automatic');
-export const artBackupCard: Card = wrap('artbk', 'Artwork backup', () => <ArtBackupPanel />, 'artwork backup restore folder automatic');
-export const emuUpdatesCard: Card = wrap('emuupd', 'Emulator updates', () => <Releases />, 'gbe_fork release download update dll');
+export const settingsBackupCard: Card = wrap('setbk', 'Settings backup', () => <SettingsBackupCard />, 'settings backup restore folder automatic copy');
+export const artBackupCard: Card = wrap('artbk', 'Artwork backup', () => <ArtBackupCard />, 'artwork backup restore folder automatic pictures');
+export const emuUpdatesCard: Card = wrap('emuupd', 'Emulator updates', () => <Releases embedded />, 'gbe_fork release download update dll');
 
-function Toggle({ label, open, set, children }: { label: string; open: boolean; set: (v: boolean) => void; children: ReactNode }) {
-	return (
-		<>
-			<div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 0 8px' }}>
-				<button type="button" className="gs-btn sm" aria-expanded={open} onClick={() => set(!open)}>
-					{open ? 'Close' : label}
-				</button>
-			</div>
-			{open && children}
-		</>
-	);
-}
-
+/** Counts first (the same ones as the Library check), the full match list opens under them. */
 function Match() {
 	const [open, setOpen] = useState(false);
+	const { groups, loading } = useHealth();
+	const n = (id: string) => (loading ? '…' : groups.find((g) => g.id === id)?.items.length ?? 0);
+	const act = (
+		<button type="button" className="gs-btn sm pri" aria-expanded={open} onClick={() => setOpen(!open)}>
+			{open ? 'Close the list' : 'Open match list'}
+		</button>
+	);
 	return (
-		<Toggle label="Open match list" open={open} set={setOpen}>
-			<GamesTab />
-		</Toggle>
+		<>
+			<div className="gs-card-b gs-flush">
+				<Status k={n('nomatch') ? 'w' : 'i'} title="No Steam match" text="Without a match a game has no Store links, news or achievements. Match it by name or by its store link." n={n('nomatch')} act={act} />
+				<Status k="" title="Not on Steam" text="Marked as not on Steam (itch.io, standalone): no guessing; artwork from SteamGridDB still works by name." n={n('excluded')} />
+			</div>
+			{open && (
+				<div style={{ paddingTop: 8 }}>
+					<GamesTab />
+				</div>
+			)}
+		</>
 	);
 }
 export const matchCard: Card = wrap('match', 'Non-Steam games', () => <Match />, 'match list games steam store link guess exclude unmatch');

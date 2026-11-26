@@ -22,12 +22,15 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let onOpenGoto: ((a: string, x?: string) => void) | null = null;
+let onOpenProfile: ((t: 'profile' | 'diff' | 'check') => void) | null = null;
+let pendingProfile: 'profile' | 'diff' | 'check' | null = null;
 
 export function closeSettingsWindow() {
 	const doc = getLibraryDocument();
 	if (keys) doc.removeEventListener('keydown', keys, true);
 	keys = null;
 	onOpenGoto = null;
+	onOpenProfile = null;
 	const h = host;
 	const r = root;
 	host = null;
@@ -67,7 +70,18 @@ export function openSettingsWindow(area?: string, target?: string) {
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 
-(globalThis as any).__gpeSettings = { open: openSettingsWindow, close: closeSettingsWindow };
+/** Opens the emulator profile window (over the settings window, on its Emulators page): used by the Emulator widget on game pages. */
+export function openEmulatorProfile(tab: 'profile' | 'diff' | 'check' = 'profile') {
+	if (host && onOpenProfile) {
+		onOpenGoto?.('emu');
+		onOpenProfile(tab);
+		return;
+	}
+	pendingProfile = tab;
+	openSettingsWindow('emu');
+}
+
+(globalThis as any).__gpeSettings = { open: openSettingsWindow, close: closeSettingsWindow, profile: openEmulatorProfile };
 
 // ---- navigation context (cards and the Overview jump to rows) ---------------------------------------------------------------------------
 
@@ -81,7 +95,11 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const [flash, setFlash] = useState<string | null>(null);
 	const [scopes, setScopes] = useState<Record<string, ScopeSel>>({});
 	const [cf, setCf] = useState<(Confirm & { done: (ok: boolean) => void }) | null>(null);
-	const [ep, setEp] = useState<'profile' | 'diff' | 'check' | null>(null);
+	const [ep, setEp] = useState<'profile' | 'diff' | 'check' | null>(() => {
+		const t = pendingProfile;
+		pendingProfile = null;
+		return t;
+	});
 	const [saved, setSaved] = useState(false);
 	const [savedMsg, setSavedMsg] = useState('Saved');
 	const body = useRef<HTMLDivElement>(null);
@@ -126,6 +144,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	}, []);
 	useEffect(() => {
 		bind(go);
+		onOpenProfile = setEp;
 		if (target0) go(area0 ?? 'home', target0);
 		return () => bind(() => {});
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps

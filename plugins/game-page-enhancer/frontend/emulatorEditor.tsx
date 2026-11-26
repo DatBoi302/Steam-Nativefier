@@ -229,7 +229,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 					<div key={r.id} className={`gpe-emu-field ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
 						<div className="gpe-emu-flabel">
 							{label}
-							<span className="gpe-emu-ffile">{r.file}</span>
+							{layout === 'sidebar' && <span className="gpe-emu-ffile">{r.file}</span>}
 						</div>
 						<div className="gpe-emu-fctl">
 							{check}
@@ -293,7 +293,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 						{names.map((n) => (
 							<button key={n} type="button" className={`gpe-emu-sidebtn ${!q && n === active ? 'on' : ''}`} onClick={() => (setQuery(''), setGroup(n))}>
 								<span>{n}</span>
-								<span className="gpe-emu-sidecount">{setCount(n)}/{groups.map.get(n)?.length}</span>
+								{setCount(n) > 0 && <span className="gpe-emu-sidecount" title={`${setCount(n)} of ${groups.map.get(n)?.length} settings are written in the file`}>{setCount(n)}</span>}
 							</button>
 						))}
 						{files && names.length === 0 && <Muted>Nothing to edit in this install.</Muted>}
@@ -320,7 +320,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 						{names.map((n) => (
 							<button key={n} type="button" role="tab" aria-selected={!q && n === active} className={`gpe-emu-cat ${!q && n === active ? 'on' : ''}`} onClick={(e) => (setQuery(''), setSearchOpen(false), setGroup(n), e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }))}>
 								{n}
-								<span>{setCount(n)}/{groups.map.get(n)?.length}</span>
+								{setCount(n) > 0 && <span title={`${setCount(n)} of ${groups.map.get(n)?.length} settings are written in the file`}>{setCount(n)}</span>}
 							</button>
 						))}
 					</div>

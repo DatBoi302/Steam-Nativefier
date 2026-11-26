@@ -1,3 +1,4 @@
+import { setPageSettingsOpen } from './pageSettingsStore';
 import { Millennium } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
@@ -276,6 +277,7 @@ export function toggleAllSections() {
 		setFolded(p, fold, true, i * 35);
 	});
 	saveState(appid);
+	if (fold) setPageSettingsOpen(false); // the page-settings panel folds with the rest
 	syncAllButton(doc, fold);
 }
 
