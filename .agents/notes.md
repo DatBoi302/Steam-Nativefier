@@ -12,6 +12,11 @@
 
 - Lever: `emushot.sh <appid> <out.png>` (`Docs/tools/cdp/emushot.sh`): home → game page → page settings open → Emulator widget centred → cropped screenshot.
 
+- Theme sweeps: `Docs/tools/cdp/themecheck.sh <theme folder> <out dir>` (switch, rebuild, counts + screenshots, aborts on an empty window). Never `location.reload()` the `SP Desktop_uid0` popup: it stays about:blank until a plugin build (`bun run build`) recreates it. Always end on Minimal-Dark-for-Steam.
+
+- Steam renamed the native About button's icon class `SVGIcon_Information` → `InfoIcon` (seen 2026-11-26); selectors match both. When a native-page layout breaks, first diff the class names of `.AppButtonsContainer` children.
+- themecheck.sh restarts the UI twice per theme (SharedJSContext reload for the theme CSS, then a build to recreate the library window); a single-step switch is an open improvement.
+
 ## Working cheaply (owner rule)
 - Research and plan before writing; one correct pass beats several guesses. Use the `principle-*` skills, especially build-the-lever: when a step repeats, turn it into a saved tool.
 - Saved levers: `Docs/tools/cdp/fold_*_measure.js` (fold timing over CDP: `CDP_TIMEOUT=60 python cdp.py < file`), the `millennium-plugin-dev` skill scripts, `__gpe*` hooks.

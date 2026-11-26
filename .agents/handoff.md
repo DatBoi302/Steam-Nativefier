@@ -9,7 +9,7 @@ This project keeps its live state in `Docs/`, not here. Read in this order:
 5. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
 
 ## Goal
-Steam Nativefier (`dev.hudock.gamepageenhancer`), a Millennium plugin. State: settings window, Setup window, Overview and Not-on-Steam card polished (2026-11-26, uncommitted until the owner asks). Open: post-game achievement sound (needs a repro from the owner), Stylizer items (parked).
+Steam Nativefier (`dev.hudock.gamepageenhancer`), a Millennium plugin. State (2026-11-26, committed): settings/Setup/Overview polish, Not-on-Steam card, EMU card + empty-emulator card restyle, theme sweep of the 5 newest themes (all mount; Steam-Enhanced hides some widgets behind its own tabs), even play-bar button gaps after Steam's `InfoIcon` rename. Open: Steam-Enhanced widget placement, Aika/Space re-check, right column darker/acrylic (mock-up first), post-game achievement sound (needs a repro from the owner), Stylizer items (parked).
 
 ## Working
 - Steam Dev starts with `SteamDev.lnk` in the repo root (allowed). CDP on 127.0.0.1:8080.

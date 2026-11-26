@@ -21,7 +21,7 @@ import { gameLabel, getOverride } from './matchStore';
  */
 
 const STYLE_ID = 'gpe-tidy-styles';
-const STYLE_VERSION = '3';
+const STYLE_VERSION = '4';
 const ATTR = 'data-gpe-tidy';
 const ROW = 'html[' + ATTR + '] .AppButtonsContainer';
 
@@ -34,7 +34,7 @@ const TUCKED: Tucked[] = [
 
 const CSS = `
 ${ROW} > [data-gpe-collapse-all] { order: -4; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
-${ROW} > [data-gpe-info], ${ROW} > .MenuButton:has(.SVGIcon_Information) { order: -3; }
+${ROW} > [data-gpe-info], ${ROW} > .MenuButton:has(.SVGIcon_Information, .InfoIcon) { order: -3; margin-inline-end: var(--gpe-info-gap, 0px) !important; }
 ${ROW} > .FavoriteButton { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
 ${ROW} > .MenuButtonContainer { order: 1; }
 ${TUCKED.map((t) => `${ROW} > ${t.selector}`).join(',\n')} { flex: 0 0 0 !important; width: 0 !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }
@@ -52,14 +52,14 @@ const HOVER_CSS = `
 .AppButtonsContainer .MenuButtonContainer .MenuButton:hover > svg { transform: scale(1.15) rotate(50deg); }
 @keyframes gpeHeartbeat { 0% { transform: scale(1); } 25% { transform: scale(1.2); } 45% { transform: scale(1.3); } 65% { transform: scale(1.2); } 85% { transform: scale(1.1); } 100% { transform: scale(1); } }
 .AppButtonsContainer .FavoriteButton:hover > svg { animation: gpeHeartbeat 1s infinite; }
-.AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+.AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information, .InfoIcon) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
 .AppButtonsContainer [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
 .AppButtonsContainer[data-gpe-glyph] > [data-gpe-collapse-all]::before { content: none !important; }
 .AppButtonsContainer[data-gpe-glyph] > [data-gpe-info]::before { content: "\\e8f2" !important; }
 .AppButtonsContainer[data-gpe-glyph] > .FavoriteButton::before { content: "\\ee69" !important; }
 .AppButtonsContainer[data-gpe-glyph] > .FavoriteButton.Favorited::before { content: "\\ee68" !important; color: #67b3ff; }
 .AppButtonsContainer [data-gpe-info] svg > circle:not(.I) { fill: none !important; } /* a theme that fills every svg shape turns the outline ring into a grey disc */ /* some themes swap the icons of the round buttons for a font and hide every svg in them */
-.AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information):hover svg { transform: rotateX(360deg); }
+.AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information, .InfoIcon):hover svg { transform: rotateX(360deg); }
 /* themes that swap the icons for a font glyph on ::before (the svg is hidden): the same life on the glyph; a ::before without content does nothing on the others */
 .AppButtonsContainer .MenuButtonContainer .MenuButton::before, .AppButtonsContainer .FavoriteButton::before { transition: transform .3s ease-in-out; }
 .AppButtonsContainer .MenuButtonContainer .MenuButton:hover::before { transform: scale(1.15) rotate(50deg); }
@@ -104,9 +104,10 @@ function fixHeartGap(doc: Document) {
 	const root = doc.documentElement;
 	root.style.removeProperty('--gpe-heart-gap');
 	root.style.removeProperty('--gpe-fold-gap');
+	root.style.removeProperty('--gpe-info-gap');
 	if (!tidyActive()) return;
 	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
-		const info = row.querySelector('[data-gpe-info], .MenuButton:has(.SVGIcon_Information)');
+		const info = row.querySelector('[data-gpe-info], .MenuButton:has(.SVGIcon_Information, .InfoIcon)');
 		const heart = row.querySelector('.FavoriteButton');
 		const gear = row.querySelector('.MenuButtonContainer');
 		if (!info || !heart || !gear) continue;
@@ -119,13 +120,11 @@ function fixHeartGap(doc: Document) {
 		const toGear = rtl ? h.left - g.right : g.left - h.right;
 		// only a plain row of neighbouring buttons: a theme that lays the row out its own way (far apart, overlapping) is left alone
 		if (toHeart < -1 || toHeart > 24 || toGear < -1 || toGear > 24) return;
-		const fold = row.querySelector('[data-gpe-collapse-all]');
-		if (fold && toHeart >= 4) {
-			const f = fold.getBoundingClientRect();
-			const toInfo = rtl ? f.left - a.right : a.left - f.right;
-			if (toInfo > -1 && toInfo < toHeart - 1) root.style.setProperty('--gpe-fold-gap', `${Math.round(toHeart - toInfo)}px`);
-		}
+		// one even gap between every button: Steam's own "i" can sit flush against the heart (native game pages), then all of them get 8 px
 		const want = Math.max(toHeart, 8);
+		if (toHeart < want - 1) root.style.setProperty('--gpe-info-gap', `${Math.round(want - toHeart)}px`);
+		// the fold button's margin is ours alone (!important in CSS; it may still be animating in when measured), so it simply gets the same gap
+		if (row.querySelector('[data-gpe-collapse-all]')) root.style.setProperty('--gpe-fold-gap', `${Math.round(want)}px`);
 		if (toGear < want - 1) root.style.setProperty('--gpe-heart-gap', `${Math.round(want - toGear)}px`);
 		return;
 	}

@@ -12,7 +12,7 @@ import { getCurrentAppid, onAppPage } from './pageWatcher';
  * arrival, the button is pressed once (a short fold / unfold), and presses by the user are recorded.
  */
 
-const INFO = '.AppButtonsContainer .MenuButton:has(.SVGIcon_Information):not([data-gpe-info])';
+const INFO = '.AppButtonsContainer .MenuButton:has(.SVGIcon_Information, .InfoIcon):not([data-gpe-info])';
 const PANEL = '.AppGameInfoContainer:not([data-gpe-about])';
 
 const visible = (el: Element) => el.getBoundingClientRect().width > 0;
