@@ -42,7 +42,7 @@ function Btn({ children, onClick, pri, gh, off, title }: { children: ReactNode; 
 function Folder({ value, ph, openPath, title, onCommit }: { value: string; ph: string; openPath?: string; title: string; onCommit: (v: string) => void }) {
 	return (
 		<>
-			<Inp value={value} onCommit={onCommit} ph={ph} wide mono label={title} />
+			<Inp value={value} onCommit={onCommit} ph={ph} wide label={title} />
 			<Btn onClick={() => void pickFolder(title, value || openPath || '').then((p) => p && onCommit(p))}>Browse…</Btn>
 			<Btn gh off={!(value || openPath)} onClick={() => openFolder(value || openPath || '')}>
 				Open
@@ -56,7 +56,14 @@ function Folder({ value, ph, openPath, title, onCommit }: { value: string; ph: s
 	);
 }
 
-const backupName = (n: string) => n.replace('steam-nativefier-settings-', '').replace('.json', '');
+/** "steam-nativefier-settings-20261030-120345.json" -> "Oct 30, 2026, 12:03" (the raw stamp when it does not parse). */
+const backupName = (n: string) => {
+	const raw = n.replace('steam-nativefier-settings-', '').replace('.json', '');
+	const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(raw);
+	if (!m) return raw;
+	const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+	return d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
 
 export function SettingsBackupCard() {
 	const ui = useUi();

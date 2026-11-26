@@ -24,7 +24,7 @@ const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '10';
+const STYLE_VERSION = '12';
 const SECTION = '.AppDetailsSection';
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
@@ -136,6 +136,69 @@ const running = new WeakMap<Element, Animation>();
 /** The body's own inline overflow / box-sizing before the first fold animation touched it (an animation cancelled by a second click restores late, so its values must not be re-read). */
 const original = new WeakMap<Element, { overflow: string; box: string }>();
 
+/**
+ * Smooths the reflow a fold causes in the OTHER sections. A fold moves sections between the float columns; Steam's Community Content
+ * widget then re-lays its masonry out for the new width ~0.5 s later, after our animation has ended, so its height (and the page's
+ * scrollbar) used to snap. For a short window after a fold, any other section whose body changes height is eased from its old height to
+ * the new one. ResizeObserver runs after layout and before paint, so the jump is never painted.
+ */
+const REFLOW_MS = 1600;
+/** Height only on the section (no layer hints), so taller sections than TALL_BODY are safe here; past this it just jumps. */
+const REFLOW_TALL = 9000;
+const reflowAnim = new WeakMap<Element, Animation>();
+let reflow: { ro: ResizeObserver; until: number; timer: number } | null = null;
+function smoothReflow(doc: Document) {
+	const win = doc.defaultView;
+	if (!win || typeof (win as any).ResizeObserver !== 'function') return;
+	const until = performance.now() + DURATION + REFLOW_MS;
+	if (reflow) {
+		reflow.until = until;
+		return;
+	}
+	const last = new WeakMap<Element, number>();
+	const ro: ResizeObserver = new (win as any).ResizeObserver((entries: ResizeObserverEntry[]) => {
+		for (const e of entries) {
+			const body = e.target as HTMLElement;
+			const sec = body.parentElement;
+			// our own easing squeezes the body too (it follows the section's height): those changes are not a reflow
+			if (!sec || reflowAnim.has(sec)) continue;
+			ease(sec, body);
+		}
+	});
+	/** The observer runs after layout: the section already HAS its new height, so the old one is worked out from the body's old height. */
+	const ease = (sec: HTMLElement, body: HTMLElement) => {
+		const h = body.offsetHeight;
+		const prev = last.get(body);
+		last.set(body, h);
+		if (prev === undefined || Math.abs(h - prev) < 24 || sec.hasAttribute(MOVING) || sec.hasAttribute(FOLDED) || Math.max(h, prev) > REFLOW_TALL) return;
+		const to = sec.offsetHeight;
+		const from = to - (h - prev);
+		const a = sec.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: 360, easing: EASE });
+		reflowAnim.set(sec, a);
+		const done = () => {
+			if (reflowAnim.get(sec) !== a) return;
+			reflowAnim.delete(sec);
+			ease(sec, body); // it changed again while easing: ease the rest
+		};
+		a.onfinish = done;
+		a.oncancel = done;
+	};
+	for (const sec of doc.querySelectorAll(`[${COLL}]`)) {
+		const p = partsOf(sec);
+		if (p) ro.observe(p.body);
+	}
+	const stop = () => {
+		if (!reflow) return;
+		if (performance.now() < reflow.until) {
+			reflow.timer = win.setTimeout(stop, reflow.until - performance.now());
+			return;
+		}
+		reflow.ro.disconnect();
+		reflow = null;
+	};
+	reflow = { ro, until, timer: win.setTimeout(stop, until - performance.now()) };
+}
+
 /** Folds or unfolds one section. `animate` false = jump (page load / persisted state). */
 function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	const { sec, body } = p;
@@ -159,6 +222,7 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	// holes in the page, and the capped-height workaround still had to snap to the real size at the end. It jumps, like before the animation existed,
 	// (no layer hints either: promoting anything over Steam's backdrop blur is what painted black in the first place).
 	if (!animate || fx === 'instant' || reduceMotion(doc) || !full || full > TALL_BODY) return jump();
+	smoothReflow(doc);
 	sec.setAttribute(MOVING, '1');
 	const style = doc.defaultView!.getComputedStyle(body);
 	const edge = { paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginTop: style.marginTop, marginBottom: style.marginBottom };

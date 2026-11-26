@@ -162,25 +162,70 @@ function Toggle({ label, help, checked, onChange }: { label: string; help: strin
 }
 
 const lower = (p: string) => p.replace(/\//g, '\\');
+const ART_SUB = 'Artworks';
+const SET_SUB = 'Nativefier Settings';
+const parentOf = (p: string) => lower(p).replace(/\\[^\\]+\\?$/, '');
+const leafOf = (p: string) => lower(p).replace(/\\$/, '').split('\\').pop() ?? '';
+
+/** The one backups folder the artwork and settings copies share, or '' when they are set apart (or left on the default). */
+function sharedHome(): string {
+	const a = getArtBackupFolder();
+	const s = getSetBackupFolder();
+	if (!a || !s) return '';
+	const pa = parentOf(a);
+	return pa === parentOf(s) && leafOf(a) === ART_SUB && leafOf(s) === SET_SUB ? pa : '';
+}
+
+/** The switches the presets set, in the order they are shown under "Fine-tune". */
+const FINE: Array<{ label: string; help: string; get: () => boolean; set: (v: boolean) => void }> = [
+	{ label: 'Keep a copy of each game’s emulator files', help: 'steam_settings, kept by the plugin so a game update cannot take them for good.', get: getEmuSnapshots, set: setEmuSnapshots },
+	{ label: 'Heal by itself', help: 'Put back files a game update removed, and set up games that are waiting. Never touches the emulator DLL.', get: getEmuAutoSetup, set: setEmuAutoSetup },
+	{ label: 'Apply my emulator profile when a game opens', help: 'Name, language and overlay choices from the emulator profile.', get: getEmuAuto, set: setEmuAuto },
+	{ label: 'Back up artwork every day', help: 'In the background, a minute after Steam’s library loads.', get: getArtBackupAuto, set: setArtBackupAuto },
+	{ label: 'Back up settings every day', help: 'Only when something changed. The newest 20 copies are kept.', get: getSetBackupAuto, set: setSetBackupAuto },
+	{
+		label: 'Tell me about free games',
+		help: 'A notification when the store gives a game away.',
+		get: getFreeGames,
+		set: (v) => {
+			setFreeGames(v);
+			if (v) void scanFreeGames(false, false);
+		},
+	},
+];
+
+const Chev = () => (
+	<svg className="gpe-setup-chev" viewBox="0 0 24 24" aria-hidden="true">
+		<path d="M9 6l6 6-6 6" />
+	</svg>
+);
 
 // ---- the window ------------------------------------------------------------------------------------------------------------------
 
 function Setup() {
 	usePrefTick(); // every value below is read fresh: a change made in Settings shows here
-	const [home, setHome] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [msg, setMsg] = useState('');
 	const preset = currentPreset();
+	const [fine, setFine] = useState(preset === '');
+	const [adv, setAdv] = useState(() => !sharedHome() && !!(getArtBackupFolder() || getSetBackupFolder()));
 	const profile = getEmuProfile();
 	const fsMode = getToastFsMode();
+	const home = sharedHome();
 
-	const useHome = () => {
-		const h = home.trim().replace(/[\\/]+$/, '');
+	const useHome = (v: string) => {
+		const h = lower(v.trim()).replace(/\\+$/, '');
+		if (!h) {
+			setArtBackupFolder('');
+			setSetBackupFolder('');
+			notifyPrefChanged();
+			return setMsg('Artwork and settings copies go back to the plugin’s own folder.');
+		}
 		if (!/^[a-zA-Z]:/.test(h)) return setMsg('Type a full folder such as F:\\Steam.');
-		setArtBackupFolder(lower(h + '\\Artworks'));
-		setSetBackupFolder(lower(h + '\\Nativefier Settings'));
+		setArtBackupFolder(`${h}\\${ART_SUB}`);
+		setSetBackupFolder(`${h}\\${SET_SUB}`);
 		notifyPrefChanged();
-		setMsg(`Artwork and settings copies will go into ${h}.`);
+		setMsg(`Artwork and settings copies now go into ${h}. Copies already made stay where they were.`);
 	};
 	const backupNow = async () => {
 		setBusy(true);
@@ -202,79 +247,84 @@ function Setup() {
 				</button>
 			</div>
 			<div className="gpe-setup-body">
-				<p className="gpe-setup-intro">
-					Emulator files, your artwork and your settings sit in places a game update, a mistake or a reinstall can wipe. This window decides where safe copies go and what keeps them in shape. Every switch here is the same switch as in Settings, so change it in whichever place you like.
-				</p>
+				<p className="gpe-setup-intro">Emulator files, your artwork and your settings sit in places a game update, a mistake or a reinstall can wipe. This window decides how much the plugin looks after them by itself and where the safe copies go. Every switch here is the same switch as in Settings.</p>
 
-				<Block title="How much may it do by itself?">
-					<div className="gpe-setup-presets">
-						{PRESETS.map((p) => (
-							<button key={p.id} type="button" className={`gpe-setup-preset ${preset === p.id ? 'on' : ''}`} aria-pressed={preset === p.id} onClick={() => applyPreset(p.id)}>
-								<b>{p.title}</b>
-								<span>{p.text}</span>
-							</button>
-						))}
+				<section className="gpe-setup-block">
+					<div className="gpe-setup-title">
+						How much may it do by itself?
+						{preset === '' && <span className="gpe-setup-tag">Custom</span>}
 					</div>
-					{preset === '' && <div className="gpe-setup-help" style={{ padding: '6px 12px 10px' }}>Your switches below are a mix of these three.</div>}
-				</Block>
-
-				<Block title="Where the copies go" hint="Empty means the plugin's own folder inside Steam. A folder on another drive survives a Steam reinstall.">
-					<Row label="One folder for both" help="Fills the two folders below (Artworks and Nativefier Settings inside it).">
-						<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-							<div style={{ width: 240 }}>
-								<TextInput value={home} placeholder="e.g. F:\Steam" spellCheck={false} onChange={(e) => setHome(e.target.value)} onClear={() => setHome('')} />
-							</div>
-							<Btn onClick={useHome}>Use It</Btn>
+					<div className="gpe-setup-card">
+						<div className="gpe-setup-presets">
+							{PRESETS.map((p) => (
+								<button key={p.id} type="button" className={`gpe-setup-preset ${preset === p.id ? 'on' : ''}`} aria-pressed={preset === p.id} onClick={() => applyPreset(p.id)}>
+									<b>{p.title}</b>
+									<span>{p.text}</span>
+								</button>
+							))}
 						</div>
-					</Row>
-					<Row label="Artwork copies" help="Your custom pictures (about 800 MB, then only changes).">
-						<FolderField
-							value={getArtBackupFolder()}
-							title="Folder for the artwork backup"
-							placeholder="Default folder"
-							onCommit={(v) => {
-								setArtBackupFolder(v);
-								notifyPrefChanged();
-							}}
-						/>
-					</Row>
-					<Row label="Emulator file copies" help="The steam_settings copy of each game (configs, achievement list and pictures). Existing copies are copied over when you change it.">
-							<FolderField
-								value={getEmuRoot()}
-								title="Folder for the emulator file copies"
-								placeholder="Default folder"
-								onCommit={(v) => {
-									void changeSnapshotFolder(v).then((t) => {
-										setMsg(t);
-										notifyPrefChanged();
-									});
-								}}
-							/>
-						</Row>
-					<Row label="Settings copies" help="Your matches, links and preferences. API keys are never written into them.">
-						<FolderField
-							value={getSetBackupFolder()}
-							title="Folder for the settings backups"
-							placeholder="Default folder"
-							onCommit={(v) => {
-								setSetBackupFolder(v);
-								notifyPrefChanged();
-							}}
-						/>
-					</Row>
-				</Block>
+						<button type="button" className="gpe-setup-fold" aria-expanded={fine} onClick={() => setFine(!fine)}>
+							<Chev />
+							Fine-tune
+							<span className="gpe-setup-help">{FINE.filter((f) => f.get()).length} of {FINE.length} on</span>
+						</button>
+						{fine && (
+							<div className="gpe-setup-sub">
+								{FINE.map((f) => (
+									<Toggle key={f.label} label={f.label} help={f.help} checked={f.get()} onChange={f.set} />
+								))}
+							</div>
+						)}
+					</div>
+				</section>
 
-				<Block title="Keep it safe">
-					<Toggle label="Keep a copy of each game's emulator files" help="steam_settings, kept by the plugin so a game update cannot take them for good." checked={getEmuSnapshots()} onChange={setEmuSnapshots} />
-					<Toggle label="Heal by itself" help="Put back files a game update removed, and set up games that are waiting. Never touches the emulator DLL." checked={getEmuAutoSetup()} onChange={setEmuAutoSetup} />
-					<Toggle label="Apply my emulator profile when a game opens" help="Name, language and overlay choices from the Emulators tab." checked={getEmuAuto()} onChange={setEmuAuto} />
-					<Toggle label="Back up artwork every day" help="In the background, a minute after Steam's library loads." checked={getArtBackupAuto()} onChange={setArtBackupAuto} />
-					<Toggle label="Back up settings every day" help="Only when something changed. The newest 20 copies are kept." checked={getSetBackupAuto()} onChange={setSetBackupAuto} />
-					<Row label="Back up now" help="Both copies, to the folders above.">
-						<Btn variant="primary" disabled={busy} onClick={() => void backupNow()}>
-							{busy ? 'Working…' : 'Back Up Now'}
-						</Btn>
+				<Block title="Where the copies go" hint="Empty means the plugin’s own folder inside Steam. A folder on another drive survives a Steam reinstall.">
+					<Row label="Backups folder" help={home ? `Holds ${ART_SUB}\\ and ${SET_SUB}\\.` : `Gets ${ART_SUB}\\ and ${SET_SUB}\\ inside it.`}>
+						<FolderField value={home} title="Folder for your backups" placeholder={home || getArtBackupFolder() || getSetBackupFolder() ? 'Set apart below' : 'Default folder'} onCommit={useHome} />
 					</Row>
+					<button type="button" className="gpe-setup-fold" aria-expanded={adv} onClick={() => setAdv(!adv)}>
+						<Chev />
+						Advanced: a separate folder for each
+					</button>
+					{adv && (
+						<div className="gpe-setup-sub">
+							<Row label="Artwork copies" help="Your custom pictures (about 800 MB, then only changes).">
+								<FolderField
+									value={getArtBackupFolder()}
+									title="Folder for the artwork backup"
+									placeholder="Default folder"
+									onCommit={(v) => {
+										setArtBackupFolder(v);
+										notifyPrefChanged();
+									}}
+								/>
+							</Row>
+							<Row label="Settings copies" help="Your matches, links and preferences. API keys are never written into them.">
+								<FolderField
+									value={getSetBackupFolder()}
+									title="Folder for the settings backups"
+									placeholder="Default folder"
+									onCommit={(v) => {
+										setSetBackupFolder(v);
+										notifyPrefChanged();
+									}}
+								/>
+							</Row>
+							<Row label="Emulator file copies" help="The steam_settings copy of each game. Changing it copies the existing copies over.">
+								<FolderField
+									value={getEmuRoot()}
+									title="Folder for the emulator file copies"
+									placeholder="Default folder"
+									onCommit={(v) => {
+										void changeSnapshotFolder(v).then((t) => {
+											setMsg(t);
+											notifyPrefChanged();
+										});
+									}}
+								/>
+							</Row>
+						</div>
+					)}
 				</Block>
 
 				<Block title="Notifications">
@@ -292,23 +342,14 @@ function Setup() {
 							}}
 						/>
 					</Row>
-					<Toggle
-						label="Tell me about free games"
-						help="A notification when the store gives a game away."
-						checked={getFreeGames()}
-						onChange={(v) => {
-							setFreeGames(v);
-							if (v) void scanFreeGames(false, false);
-						}}
-					/>
 				</Block>
 
 				<Block title="Your name in emulated games" hint="Used by the emulator when a game asks who you are.">
-					<Row label="Player name" help="Empty keeps each game's own name.">
+					<Row label="Player name" help="Empty keeps each game’s own name.">
 						<div style={{ width: 260 }}>
 							<TextInput
 								value={profile.username}
-								placeholder="Keep each game's name"
+								placeholder="Keep each game’s name"
 								spellCheck={false}
 								onChange={(e) => {
 									setEmuProfile({ ...profile, username: e.target.value });
@@ -331,6 +372,9 @@ function Setup() {
 			</div>
 			<div className="gpe-setup-bottom">
 				<Muted style={{ flex: 1 }}>{msg || 'Changes are saved as you make them.'}</Muted>
+				<Btn disabled={busy} onClick={() => void backupNow()}>
+					{busy ? 'Working…' : 'Back Up Now'}
+				</Btn>
 				<Btn variant="primary" onClick={closeSetupWindow}>
 					Done
 				</Btn>

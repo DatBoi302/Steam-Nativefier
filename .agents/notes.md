@@ -1,0 +1,14 @@
+# Notes (gotchas and durable rules)
+
+## Debug hooks (project rule)
+- Every module that has state, timing or a UI surface exposes a `__gpe<Name>` global for agents: open/close functions, the current state, and a log of recent events when timing matters (pattern: `__gpeSoundLog`, `__gpeSettings.open(area)`, `__gpeSetup.open()`, `__gpeSgdb.open()`, `__gpePageSettings`, `__gpeEmu`). About 30 already exist: `rg "__gpe\w+ =" frontend` lists them.
+- A new module adds its own hook in the same commit. Keep the debug code permanent and cheap (a ring buffer of at most 50 entries, no console spam), rather than an added log line that gets deleted afterwards.
+- Measure with a hook over CDP before changing timing or animation code (one harness run beats several build/guess rounds).
+
+## Gotchas
+- Settings area id for emulators is `emu`. `settingsWindowCss.ts` / `studioV2Css.ts` are generated (`Docs/tools/settings-window/css_to_plugin.py` + `extra.css`).
+- Fold animations: Steam's Community Content re-lays out ~0.5 s after its width changes; `smoothReflow` in widgetCollapse.ts eases it. Sections over 9 000 px still jump (deliberate).
+
+## Working cheaply (owner rule)
+- Research and plan before writing; one correct pass beats several guesses. Use the `principle-*` skills, especially build-the-lever: when a step repeats, turn it into a saved tool.
+- Saved levers: `Docs/tools/cdp/fold_*_measure.js` (fold timing over CDP: `CDP_TIMEOUT=60 python cdp.py < file`), the `millennium-plugin-dev` skill scripts, `__gpe*` hooks.

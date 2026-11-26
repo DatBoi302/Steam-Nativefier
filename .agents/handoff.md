@@ -3,12 +3,13 @@
 This project keeps its live state in `Docs/`, not here. Read in this order:
 
 1. `Docs/Handoff.md`: state, facts, agreements, tools (the full project handoff).
-2. `Docs/Pass-2026-11-25.md`: the latest pass (ToDo sweep + unbuilt settings cards): what is done, verified, and open.
+2. `Docs/Pass-2026-11-25.md`: the latest passes (ToDo sweep, unbuilt cards, 2026-11-26 polish): what is done, verified, and open.
 3. `Docs/ToDo.md`: the owner's list (✅ = done, 🔶 = needs the owner). The owner edits it; never commit it.
-4. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
+4. `.agents/notes.md`: gotchas + the debug-hook rule (`__gpe*` globals).
+5. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
 
 ## Goal
-Steam Nativefier (`dev.hudock.gamepageenhancer`), a Millennium plugin. Next: a polish pass on the settings / emulator UI menus (owner's plan: one Opus pass).
+Steam Nativefier (`dev.hudock.gamepageenhancer`), a Millennium plugin. State: settings window, Setup window, Overview and Not-on-Steam card polished (2026-11-26, uncommitted until the owner asks). Open: post-game achievement sound (needs a repro from the owner), Stylizer items (parked).
 
 ## Working
 - Steam Dev starts with `SteamDev.lnk` in the repo root (allowed). CDP on 127.0.0.1:8080.

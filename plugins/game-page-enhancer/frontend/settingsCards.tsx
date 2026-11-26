@@ -13,7 +13,7 @@ import * as P from './prefs';
 import { notifyPrefChanged } from './prefBus';
 import { backupSettingsNow } from './settingsBackup';
 import { GamesTab, LinkButtonsTab } from './settings';
-import { ActBtn, useNav } from './settingsKit';
+import { ActBtn, useNav, useUi } from './settingsKit';
 import { masterChanged, resetRow, rowChanged, type Area, type Card } from './settingsModel';
 import { StylizerCard } from './stylizerSettings';
 
@@ -48,44 +48,110 @@ const when = (t: number) => (t ? new Date(t).toLocaleString([], { month: 'short'
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------
 
-function Attn() {
+const unowned = () => getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0;
+
+/** The four numbers at the top of the Overview; each one opens where it is handled. */
+function Tiles() {
 	const nav = useNav();
-	const { groups, scanned, loading } = useHealth();
-	const [free, setFree] = useState(() => getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0);
-	useEffect(() => onFreeChanged(() => setFree(getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0)), []);
-	const n = (id: string) => groups.find((g) => g.id === id)?.items.length ?? 0;
-	const scanning = isScanning();
-	const unscanned = !scanned ? (
-		<button type="button" className="gs-btn sm" disabled={scanning} onClick={() => void scanLibrary()}>
-			{scanning ? 'Scanning…' : 'Scan games'}
+	const { groups, loading } = useHealth();
+	const [free, setFree] = useState(unowned);
+	const [, tick] = useState(0);
+	useEffect(() => onFreeChanged(() => setFree(unowned())), []);
+	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
+	const scanned = lastScan() > 0;
+	const nomatch = groups.find((g) => g.id === 'nomatch')?.items.length ?? 0;
+	const last = P.getSetBackupLastRun();
+	const today = !!last && new Date(last).toDateString() === new Date().toDateString();
+	const tile = (n: ReactNode, label: string, go: () => void, warn = false) => (
+		<button type="button" className={`gs-tile ${warn ? 'w' : ''}`} onClick={go}>
+			<b>{n}</b>
+			<span>{label}</span>
 		</button>
-	) : undefined;
+	);
 	return (
-		<div className="gs-card-b gs-flush">
-			<Status k={n('issues') ? 'w' : 'i'} title="Emulator problems" text="Games whose emulator files look wrong, for example no achievement list or a protected exe." n={scanned ? n('issues') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm pri" onClick={() => nav.profile('check')}>Review and fix</button>} />
-			<Status k={n('nomatch') ? 'w' : 'i'} title="No Steam match" text="Non-Steam games without a store page linked." n={loading ? '…' : n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />
-			<Status k="i" title="Older emulator build" text="Can be updated in one go." n={scanned ? n('older') : '—'} act={unscanned ?? <button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Games with an emulator')}>Open</button>} />
-			<Status k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />
+		<div className="gs-tiles gs-ov-tiles">
+			{tile(scanned ? getRows().filter((r) => r.installs.length).length : '—', scanned ? 'games with an emulator' : 'emulators not scanned', () => nav.go('emu', 'Games with an emulator'))}
+			{tile(loading ? '…' : nomatch, 'without a Steam match', () => nav.go('lib', 'Non-Steam games'), nomatch > 0)}
+			{tile(free, free === 1 ? 'free game to claim' : 'free games to claim', () => nav.go('steam', 'free'), free > 0)}
+			{tile(last ? (today ? 'Today' : new Date(last).toLocaleDateString([], { month: 'short', day: 'numeric' })) : 'Never', 'last settings backup', () => nav.go('data', 'Settings backup'), !last)}
 		</div>
 	);
 }
+export const tilesCard: Card = { id: 'tiles', title: 'At a glance', custom: Tiles, headless: true, keywords: 'overview numbers emulator match free backup' };
+
+/** Only what needs doing: a row with nothing to do is left out, and an unscanned library keeps its "Scan games" row. */
+function Attn() {
+	const nav = useNav();
+	const { groups, loading } = useHealth();
+	const [free, setFree] = useState(unowned);
+	const [, tick] = useState(0);
+	useEffect(() => onFreeChanged(() => setFree(unowned())), []);
+	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
+	const n = (id: string) => groups.find((g) => g.id === id)?.items.length ?? 0;
+	const scanned = lastScan() > 0;
+	const scanning = isScanning();
+	const rows: ReactNode[] = [];
+	if (!scanned)
+		rows.push(
+			<Status
+				key="scan"
+				k="i"
+				title="Emulators not scanned yet"
+				text="A scan finds games whose emulator files look wrong and builds that can be updated."
+				act={
+					<button type="button" className="gs-btn sm pri" disabled={scanning} onClick={() => void scanLibrary()}>
+						{scanning ? 'Scanning…' : 'Scan games'}
+					</button>
+				}
+			/>,
+		);
+	else if (n('issues'))
+		rows.push(<Status key="iss" k="w" title="Emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." n={n('issues')} act={<button type="button" className="gs-btn sm pri" onClick={() => nav.profile('check')}>Review and fix</button>} />);
+	if (!loading && n('nomatch'))
+		rows.push(<Status key="nm" k="w" title="No Steam match" text="Non-Steam games without a store page linked: no Store links, news or achievements." n={n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />);
+	if (scanned && n('older'))
+		rows.push(<Status key="old" k="i" title="Older emulator build" text="Built before the newest gbe_fork release." n={n('older')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Emulator updates')}>Open</button>} />);
+	if (free) rows.push(<Status key="free" k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />);
+	if (!rows.length)
+		return (
+			<div className="gs-ov-ok">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M5 12.5l4.5 4.5L19 7.5" />
+				</svg>
+				All good: nothing needs a look.
+			</div>
+		);
+	return <div className="gs-card-b gs-flush">{rows}</div>;
+}
 export const attnCard: Card = { id: 'attn', title: 'Needs a look', custom: Attn, keywords: 'emulator problems no match older build free games' };
+
+const CHANGED_CAP = 5;
 
 function Changed() {
 	const nav = useNav();
+	const ui = useUi();
 	const [, bump] = useState(0);
+	const [all, setAll] = useState(false);
 	const items: Array<{ id: string; label: string; area: Area; undo: () => void }> = [];
 	for (const a of areas()) {
 		if (a.id === 'home') continue;
 		for (const c of a.cards) {
-			if (c.master && masterChanged(c)) items.push({ id: c.title, label: c.title, area: a, undo: () => (c.master!.bind.set(c.master!.bind.def, 'steam'), notifyPrefChanged()) });
-			for (const r of c.rows ?? []) if (rowChanged(r)) items.push({ id: r.id, label: r.label, area: a, undo: () => (resetRow(r), notifyPrefChanged()) });
+			if (c.master && masterChanged(c)) items.push({ id: c.title, label: c.title, area: a, undo: () => c.master!.bind.set(c.master!.bind.def, 'steam') });
+			for (const r of c.rows ?? []) if (rowChanged(r)) items.push({ id: r.id, label: r.label, area: a, undo: () => resetRow(r) });
 		}
 	}
 	if (!items.length) return <div className="gs-empty">Everything is on its default.</div>;
+	const shown = all ? items : items.slice(0, CHANGED_CAP);
+	const resetAll = async () => {
+		if (!(await ui.ask({ title: `Reset ${items.length} settings?`, text: 'Every setting listed here goes back to its default. Your matches, links, notes and artwork are not touched.', ok: 'Reset all', danger: true }))) return;
+		for (const x of items) x.undo();
+		notifyPrefChanged();
+		bump((k) => k + 1);
+		ui.saved('Back to defaults');
+	};
 	return (
 		<div className="gs-card-b gs-flush">
-			{items.map((x) => (
+			{shown.map((x) => (
 				<div className="gs-chl" key={x.area.id + x.id}>
 					<i className="gs-dot on" />
 					<div>
@@ -95,11 +161,23 @@ function Changed() {
 					<button type="button" className="gs-btn sm gh" onClick={() => nav.go(x.area.id, x.id)}>
 						Show
 					</button>
-					<button type="button" className="gs-btn sm" onClick={() => (x.undo(), bump((n) => n + 1))}>
+					<button type="button" className="gs-btn sm" onClick={() => (x.undo(), notifyPrefChanged(), bump((k) => k + 1))}>
 						Reset
 					</button>
 				</div>
 			))}
+			<div className="gs-ov-more">
+				{items.length > CHANGED_CAP ? (
+					<button type="button" className="gs-btn sm gh" aria-expanded={all} onClick={() => setAll(!all)}>
+						{all ? 'Show fewer' : `Show all ${items.length}`}
+					</button>
+				) : (
+					<span />
+				)}
+				<button type="button" className="gs-btn sm gh" onClick={() => void resetAll()}>
+					Reset all…
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -203,11 +281,13 @@ function EmuGames() {
 	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
 	return (
 		<>
-			<div className="gs-head-card">
-				<b>{scanned ? rows.length : '—'}</b>
-				<span>{scanned ? 'games with an emulator' : 'not scanned yet'}</span>
-			</div>
-			<Status k={bad ? 'w' : 'i'} title="Can’t save unlocks yet" text="Steam’s DLL still in place, no achievement list, template save path, or a protected exe." n={scanned ? bad : '—'} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? nav.profile('check') : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
+			{scanned && (
+				<div className="gs-head-card">
+					<b>{rows.length}</b>
+					<span>games with an emulator</span>
+				</div>
+			)}
+			<Status k={bad ? 'w' : 'i'} title={scanned ? 'Can’t save unlocks yet' : 'Not scanned yet'} text={scanned ? 'Steam’s DLL still in place, no achievement list, template save path, or a protected exe.' : 'A scan finds the games with an emulator and checks that each can save its unlocks.'} n={scanned ? bad : undefined} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? nav.profile('check') : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
 		</>
 	);
 }

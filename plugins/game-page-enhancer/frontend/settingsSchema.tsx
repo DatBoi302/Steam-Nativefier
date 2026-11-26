@@ -5,7 +5,8 @@ import { changeSnapshotFolder } from './emulatorSnapshot';
 import { notifyPrefChanged } from './prefBus';
 import { clearBrowserHistory } from './browserHistory';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { getLastFreeScan, scanFreeGames, showSampleFreeToast } from './freeGames';
+import { scanFreeGames, showSampleFreeToast } from './freeGames';
+import { FreeOffers } from './freeGamesPanel';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { applyInstallDimming, captureIconsNow, getCachedIconCount, refreshInstallStatus } from './libraryList';
 import { collectionChoices, pauseAllDownloads, resumeAllDownloads } from './libraryTools';
@@ -492,21 +493,17 @@ const freeGames: Card = {
 			bind: val<string | number>(P.getFreeSound, (v) => P.setFreeSound(String(v)), 'native'),
 		},
 		{ id: 'freeDlc', t: 'sw', label: 'Include DLC and software', tip: 'When off, you only hear about games.', enabled: () => P.getFreeGames(), bind: val(P.getFreeDlc, P.setFreeDlc, false, () => void scanFreeGames(true, false)) },
-		{
-			id: 'freeNow',
-			t: 'btns',
-			label: 'Free right now',
-			tip: 'Open the store page and press “Add to Account” there. Nothing is added by itself.',
-			enabled: () => P.getFreeGames(),
-			sub: () => {
-				const n = getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0;
-				return n ? `${n} offer${n === 1 ? '' : 's'} you can claim` : 'No offers right now';
-			},
-			acts: [
-				{ label: 'Check now', run: async () => (await scanFreeGames(true, false), 'Checked') },
-				{ label: 'Show a sample', ghost: true, run: () => void showSampleFreeToast() },
-			],
-		},
+	],
+};
+
+const freeList: Card = {
+	id: 'freelist',
+	title: 'Free right now',
+	custom: FreeOffers,
+	keywords: 'free games offers store claim giveaway check sample',
+	acts: [
+		{ label: 'Check now', run: async () => (await scanFreeGames(true, false), 'Checked') },
+		{ label: 'Show a sample', run: () => void showSampleFreeToast() },
 	],
 };
 
@@ -568,14 +565,14 @@ const about: Card = {
 // ---- pages ----------------------------------------------------------------------------------------------------------------------------
 
 export const AREAS: Area[] = [
-	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.attnCard, C.changedCard, C.backupsCard] },
+	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.tilesCard, C.attnCard, C.changedCard, C.backupsCard] },
 	{ id: 'layout', title: 'Page layout', icon: 'page', group: 'Game pages', cards: [headerLogo, widgets] },
 	{ id: 'playbar', title: 'Play bar', icon: 'clock', group: 'Game pages', cards: [C.playbarCard, playTime] },
 	{ id: 'links', title: 'Links & news', icon: 'link', group: 'Game pages', cards: [linksBox, whenIClick, C.myLinksCard, news] },
 	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.healthCard, C.matchCard, libList, artwork, C.stylizerCard] },
-	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, browser, advanced] },
+	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
 	{ id: 'data', title: 'Backup & about', icon: 'shield', group: 'Steam & this plugin', cards: [C.settingsBackupCard, C.artBackupCard, about] },
 ];
 

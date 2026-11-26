@@ -551,4 +551,24 @@ export const SETTINGS_WINDOW_CSS = `
 
 .gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim) !important; opacity: 1 !important; -webkit-text-fill-color: initial !important; font-style: normal !important; }
 
+
+.gpe-sw .gs-pane { margin-inline: auto; max-width: 940px; }
+
+
+.gpe-sw .gs-ov-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 0 4px; }
+.gpe-sw .gs-ov-tiles .gs-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 13px; color: inherit; font: inherit; }
+.gpe-sw .gs-ov-tiles .gs-tile b { font-size: 26px; }
+.gpe-sw .gs-ov-ok { display: flex; align-items: center; gap: 10px; padding: 16px 14px; color: var(--mut); }
+.gpe-sw .gs-ov-ok svg { width: 18px; height: 18px; flex: none; fill: none; stroke: #5fbf7a; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.gpe-sw .gs-ov-more { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 4px; border-top: 1px solid var(--line); }
+
+
+.gpe-sw .gs-fo { display: grid; gap: 2px; padding: 2px 0 8px; }
+.gpe-sw .gs-fo-i { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 6px; transition: background var(--t1); }
+.gpe-sw .gs-fo-i:hover { background: rgba(255,255,255,.035); }
+.gpe-sw .gs-fo-i img { width: 92px; height: 35px; border-radius: 3px; object-fit: cover; background: rgba(255,255,255,.05); }
+.gpe-sw .gs-fo-i b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-sw .gs-fo-i small { display: block; color: var(--mut); font-size: 12px; }
+.gpe-sw .gs-card[data-c="tiles"] { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; }
+
 `;

@@ -617,6 +617,19 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-logoed-bar { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
 .gpe-logoed-status { font-size: 12px; opacity: .85; margin-right: 6px; }
 .gpe-sgdb { display: flex; flex-direction: column; }
+.gpe-nos { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 6px; }
+.gpe-nos-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 28px; margin: 0; }
+.gpe-nos-facts > div { min-width: 0; }
+.gpe-nos-facts dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; margin: 0 0 3px; }
+.gpe-nos-facts dd { margin: 0; font-size: 13.5px; color: #dfe3e6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-nos-facts dd code { font-family: inherit; font-size: 12.5px; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,.06); }
+.gpe-nos-path { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gpe-nos-path > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-nos-path button { flex: none; }
+.gpe-nos-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 4px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
+.gpe-nos-strip > div { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gpe-nos-strip b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #dfe3e6; }
+.gpe-nos-strip span { font-size: 12.5px; opacity: .6; line-height: 1.4; }
 .gpe-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 26px; align-items: start; }
 .gpe-info-grid { align-items: stretch; }
 .gpe-info-col { display: flex; flex-direction: column; min-width: 0; }
@@ -813,6 +826,17 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-setup-preset:hover { background: rgba(255,255,255,.04); }
 .gpe-setup-preset span { font-size: 11.5px; opacity: .65; }
 .gpe-setup-preset.on { border-color: var(--gpe-accent); background: rgba(255,255,255,.06); }
+.gpe-setup-title { display: flex; align-items: center; gap: 8px; }
+.gpe-setup-tag { padding: 1px 7px; border-radius: 4px; font-size: 10px; letter-spacing: .6px; background: rgba(255,255,255,.08); color: var(--gpe-accent); opacity: 1; }
+.gpe-setup-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid rgba(255,255,255,.06); background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; transition: background .15s; }
+.gpe-setup-fold:hover { background: rgba(255,255,255,.03); }
+.gpe-setup-fold .gpe-setup-help { margin: 0 0 0 auto; }
+.gpe-setup-chev { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; transition: transform .2s cubic-bezier(.3,.9,.3,1); }
+.gpe-setup-fold[aria-expanded="true"] .gpe-setup-chev { transform: rotate(90deg); }
+.gpe-setup-sub { border-top: 1px solid rgba(255,255,255,.06); background: rgba(0,0,0,.12); animation: gpe-setup-in .22s ease both; }
+.gpe-setup-sub .gpe-setup-row { padding-left: 34px; }
+@keyframes gpe-setup-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .gpe-setup-sub { animation: none; } .gpe-setup-chev { transition: none; } }
 .gpe-setup-bottom { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid rgba(255,255,255,.08); }
 .gpe-peek-label { display: inline-block; font-size: 10px; letter-spacing: .8px; text-transform: uppercase; padding: 1px 8px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
 .gpe-peek-card.official .gpe-peek-label { color: var(--gpe-accent); border-color: var(--gpe-accent); opacity: 1; }
