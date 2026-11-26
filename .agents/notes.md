@@ -10,6 +10,8 @@
 - Settings area id for emulators is `emu`. `settingsWindowCss.ts` / `studioV2Css.ts` are generated (`Docs/tools/settings-window/css_to_plugin.py` + `extra.css`).
 - Fold animations: Steam's Community Content re-lays out ~0.5 s after its width changes; `smoothReflow` in widgetCollapse.ts eases it. Sections over 9 000 px still jump (deliberate).
 
+- Lever: `emushot.sh <appid> <out.png>` (`Docs/tools/cdp/emushot.sh`): home → game page → page settings open → Emulator widget centred → cropped screenshot.
+
 ## Working cheaply (owner rule)
 - Research and plan before writing; one correct pass beats several guesses. Use the `principle-*` skills, especially build-the-lever: when a step repeats, turn it into a saved tool.
 - Saved levers: `Docs/tools/cdp/fold_*_measure.js` (fold timing over CDP: `CDP_TIMEOUT=60 python cdp.py < file`), the `millennium-plugin-dev` skill scripts, `__gpe*` hooks.

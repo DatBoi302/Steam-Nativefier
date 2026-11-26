@@ -548,6 +548,14 @@ const BASE_CSS = `
 .gpe-emu-setup-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .gpe-emu-fix { margin-left: auto; padding: 2px 10px !important; min-height: 24px !important; font-size: 12px !important; flex: none; }
 .gpe-emu-issue { align-items: center; }
+/* the card for a folder with no emulator yet (same frame as an install card); its DLLs as small chips, not a run-on line */
+.gpe-emu-empty .gpe-emu-head { margin-bottom: 4px; }
+.gpe-emu-dlls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.gpe-emu-dll { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.06); }
+.gpe-emu-dll b { font-weight: 500; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gpe-emu-dll i { font-style: normal; opacity: .55; white-space: nowrap; }
+.gpe-emu-dll.gbe i { color: #7fd49a; opacity: .9; }
+.gpe-emu-empty-acts { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 /* every status line (issue, snapshot, saves) shares one 14px icon column, so the texts start at the same x */
 .gpe-emu-snap:not(.gpe-emu-issue) { padding-left: 21px; font-size: 12px; margin: 3px 0; }
 .gpe-emu-save { gap: 7px; margin: 3px 0 8px; }

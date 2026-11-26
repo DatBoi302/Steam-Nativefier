@@ -113,16 +113,23 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored ?? 0} file(s) back from the snapshot` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
 	};
 	return (
-		<div className="gpe-card" style={{ padding: '12px 14px' }}>
-			<div style={{ fontWeight: 600, marginBottom: 4 }}>{c.title}</div>
+		<div className="gpe-emu-card gpe-emu-empty">
+			<div className="gpe-emu-head">
+				<span className="gpe-emu-family">{c.title}</span>
+			</div>
 			<Muted>{c.text}</Muted>
 			{probe.dlls.length > 0 && (
-				<Muted style={{ marginTop: 6 }}>
-					{probe.dlls.map((d) => `${d.rel === '.' ? '' : d.rel + '/'}${d.path.split('/').pop()} (${d.kind === 'gbe' ? 'gbe_fork' : d.kind === 'steam' ? 'Steam’s original' : 'other'}${d.bits ? ', ' + d.bits + '-bit' : ''})`).join(' · ')}
-				</Muted>
+				<div className="gpe-emu-dlls">
+					{probe.dlls.map((d) => (
+						<span key={d.path} className={`gpe-emu-dll ${d.kind}`} title={d.path}>
+							<b>{`${d.rel === '.' ? '' : d.rel + '/'}${d.path.split('/').pop()}`}</b>
+							<i>{`${d.kind === 'gbe' ? 'gbe_fork' : d.kind === 'steam' ? 'Steam’s original' : 'other'}${d.bits ? ' · ' + d.bits + '-bit' : ''}`}</i>
+						</span>
+					))}
+				</div>
 			)}
 			{(c.kind === 'gbe' || c.kind === 'valve') && (
-				<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+				<div className="gpe-emu-empty-acts">
 					{c.kind === 'gbe' ? (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void create()} title={realId ? undefined : 'Match this game to its Steam page first'}>
 							{snap?.exists ? 'Restore from snapshot' : 'Create settings'}
