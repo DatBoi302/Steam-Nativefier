@@ -232,7 +232,7 @@ function Control({ c, fams, hidden }: { c: Ctl; fams: Set<string>; hidden: boole
 		);
 	}
 	const hintOn = c.field === 'labels_max' || c.field === 'busy';
-	const auto = c.field === 'spine_match' ? 'auto' : 'random';
+	const auto = c.field === 'spine_match' ? 'auto' : c.field === 'claims' ? 'off' : 'random'; // made-up marks are never drawn unless asked for
 	return (
 		<div className={`ctl ${on ? 'on' : ''} ${na ? 'na' : ''} ${rq > 0 && famOk ? 'rq' : ''} ${rolling ? 'rolling' : ''} ${hidden ? 'hide' : ''}`} data-f={c.field}>
 			<div className="cl">

@@ -156,6 +156,11 @@ export function loadOptions(): Promise<Opts | null> {
 						valueNeeds: s.value_needs && typeof s.value_needs === 'object' ? s.value_needs : {},
 					};
 				});
+			// "Made-up marks" (engine 3: the `invented_marks` player control, sent as `pool.claims`): price tags, edition seals, the rental / DUE BACK
+			// sticker, holograms the game's data does not back. Off unless the player turns it on (the engine's own default).
+			const inv = (Array.isArray(o.controls?.controls) ? o.controls.controls : []).find((x: any) => x?.id === 'invented_marks');
+			if (inv)
+				controls.push({ group: 'Print', field: 'claims', kind: 'bool', values: [], families: null, label: String(inv.label ?? 'Made-up marks'), hint: String(inv.hint ?? ''), valueLabels: {}, advanced: false, requires: null, needsAssets: [], valueNeeds: {} });
 			const metaField = schema.find((s) => s.field === 'meta_use');
 			const wear = schema.find((s) => s.field === 'wear')?.values ?? [0.3, 2.5];
 			const presets = { ...(r.presets ?? {}) };
@@ -343,6 +348,7 @@ export function cfgFromPreset(o: Opts, p: Preset, keep?: Cfg): Cfg {
 	if (pool.labels) c.labels = pool.labels;
 	if (pool.wear) c.wear = [pool.wear[0], pool.wear[1]];
 	if (pool.labels_max != null) c.pins.labels_max = pool.labels_max;
+	if (typeof pool.claims === 'boolean') c.pins.claims = pool.claims;
 	if (Array.isArray(pool.busy) && pool.busy.length === 2) {
 		const hit = o.busyCards.find((b) => b.range && Math.abs(b.range[0] - pool.busy[0]) < 0.001 && Math.abs(b.range[1] - pool.busy[1]) < 0.001);
 		if (hit) look.busy = hit.id;
@@ -382,6 +388,7 @@ export function buildJob(c: Cfg, o: Opts, rgb: boolean): { pool: Record<string, 
 	if (c.labels.length < o.labels.length) pool.labels = c.labels;
 	for (const [k, v] of Object.entries(c.pins)) {
 		if (k === 'labels_max') pool.labels_max = v;
+		else if (k === 'claims') pool.claims = v; // a pool switch, not a style field
 		else if (k === 'busy') {
 			style.busy = v;
 			pool.busy = v;

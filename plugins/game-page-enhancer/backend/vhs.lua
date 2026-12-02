@@ -28,9 +28,38 @@ local DL = PLUGIN_DIR .. "/vhs_dl"
 local ORIG = PLUGIN_DIR .. "/vhs_orig"
 local EXPORTS = PLUGIN_DIR .. "/vhs_exports"
 
--- The published package (a zip holding only the `vhs/` folder). Filled in when it is released: until then "Download" is not offered and the
--- install comes from a zip the user already has. The zip is checked against this size and SHA-256 before it is unpacked.
-local RELEASE = { version = "2.0.3", url = "", size = 101111271, sha = "5ccea99bde81e7c9ded8a787385918b62360948d7b1deedb9a4f96f805939847" }
+-- The published package. GitHub release assets of the public DatBoi302/Steam-VHS repo: `manifest.json` (version, file, size, sha256) is read from the
+-- always-newest release; the zip is `.../releases/download/v<version>/<file>`. The values below are the pinned fallback (used when the manifest
+-- cannot be read). Every download is checked against the manifest's size and SHA-256 before it is unpacked.
+local REPO = "https://github.com/DatBoi302/Steam-VHS/releases"
+local MANIFEST_URL = REPO .. "/latest/download/manifest.json"
+local RELEASE = { version = "3.0.0", url = REPO .. "/download/v3.0.0/vhs_sidecar-3.0.0.zip", size = 135530601, sha = "3eab307ecd00a5f8f1755ecd1619040cffd2585f16768694ab965ea75ecaf4d4" }
+local manifest_at = 0
+
+local ok_http, http = pcall(require, "http")
+
+--- Reads the newest release's manifest (at most every 6 hours; the pinned release stays when it fails or looks wrong).
+local function refresh_release(force)
+	if not ok_http or (not force and os.time() - manifest_at < 6 * 3600) then
+		return
+	end
+	manifest_at = os.time()
+	local ok, r = pcall(http.request, MANIFEST_URL, { method = "GET", timeout = 10 })
+	if not ok or not r or r.status ~= 200 or type(r.body) ~= "string" then
+		logger:warn("stylizer manifest not read: " .. tostring(ok and r and r.status or r))
+		return
+	end
+	local okj, m = pcall(json.decode, r.body)
+	if not okj or type(m) ~= "table" then
+		return
+	end
+	local ver, file, size, sha = tostring(m.version or ""), tostring(m.file or ""), tonumber(m.size), tostring(m.sha256 or ""):lower()
+	if not ver:match("^%d+%.%d+%.%d+$") or not file:match("^[%w%._%-]+%.zip$") or not size or size < 1000000 or not sha:match("^" .. string.rep("%x", 64) .. "$") then
+		logger:warn("stylizer manifest ignored (unexpected fields)")
+		return
+	end
+	RELEASE = { version = ver, url = REPO .. "/download/v" .. ver .. "/" .. file, size = math.floor(size), sha = sha }
+end
 
 local function win(p)
 	return (tostring(p):gsub("/", "\\"))
@@ -104,6 +133,7 @@ end
 -- --------------------------------------------------------------------------------------------------------------------------------------
 
 function M.status()
+	refresh_release(false)
 	local installed = file_size(EXE) > 100000
 	local info = installed and read_json(VHS_DIR .. "/stylizer.json") or nil
 	return {
@@ -144,6 +174,7 @@ function M.install_start(source, zip_path)
 		return false, "An installation is already running."
 	end
 	if source == "url" then
+		refresh_release(true) -- the newest release, not one read hours ago
 		if RELEASE.url == "" then
 			return false, "This add-on has no download address yet. Use \"I have the zip\" instead."
 		end

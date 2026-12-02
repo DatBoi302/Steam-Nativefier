@@ -271,7 +271,8 @@ const BASE_CSS = `
 		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
 		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }
-		.gpe-grid { display: grid; grid-template-columns: repeat(var(--gpe-cols, 3), minmax(0, 1fr)); gap: 6px; }
+		.gpe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(112px, calc((100% - (var(--gpe-cols, 3) - 1) * 6px) / var(--gpe-cols, 3))), 1fr)); gap: 6px; } /* the chosen column count, fewer when a cell would be under 112 px (a theme's narrow column) */
+		.gpe-grid > .gpe-cell { min-width: 0; overflow: hidden; }
 		.gpe-grid .gpe-cell > div { width: 100%; box-sizing: border-box; }
 		.gpe-muted { opacity: 0.6; }
 		.gpe-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }

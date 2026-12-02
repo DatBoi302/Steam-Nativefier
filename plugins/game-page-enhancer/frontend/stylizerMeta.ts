@@ -86,15 +86,15 @@ const pyRound = (x: number) => { const f = Math.floor(x), d = x - f; return d > 
 export function toCoverMeta(appid: number, details: StoreDetails | null, reviews: ReviewSummary | null, userTags: string[] = [], curated: Record<string, string> = {}, tagline = ''): CoverMeta {
 	const d = details || {}; const [title, sub] = splitTitle(d.name || `APP ${appid}`);
 	const devs = d.developers || [], pubs = d.publishers || [];
-	const dev = devs.length ? cleanCompany(devs[0]) : 'Unknown Studio'; const pub0 = pubs.length ? cleanCompany(pubs[0]) : ''; const pub = pub0 && pub0 !== dev ? pub0 : '';
-	const ym = /(19|20)\d\d/.exec(d.release_date?.date || ''); const year = ym ? ym[0] : '2026';
+	const dev = devs.length ? cleanCompany(devs[0]) : ''; /* no placeholder studio */ const pub0 = pubs.length ? cleanCompany(pubs[0]) : ''; const pub = pub0 && pub0 !== dev ? pub0 : '';
+	const ym = /(19|20)\d\d/.exec(d.release_date?.date || ''); const year = ym ? ym[0] : ''; // no invented year
 	const genres = (d.genres || []).map((g) => g.description);
 	const all = Array.from(new Set([...userTags, ...genres])); const shown = all.filter((t) => !SKIP_TAGS.has(t.toLowerCase())).slice(0, 5);
 	const mc = d.metacritic?.score; const tot = reviews?.total_reviews || 0, pos = reviews?.total_positive || 0;
 	const score = mc ? `${Math.trunc(mc)}|CRITIC SCORE` : tot >= 200 ? `${pyRound((100 * pos) / tot)}%|USER SCORE` : '';
 	const words = title.match(/[A-Za-z0-9]+/g) || []; const ini = words.slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'V';
 	return {
-		title: title.toUpperCase(), subtitle: sub.toUpperCase(), dev, publisher: pub, year, tags: shown.length ? shown : ['Action'], all_tags: all,
+		title: title.toUpperCase(), subtitle: sub.toUpperCase(), dev, publisher: pub, year, tags: shown, all_tags: all,
 		badge: playersBadge(d.categories, d.is_free), slogan: makeSlogan(all, d.short_description, appid, d.name || '', tagline, curated), rating: ratingText(d), score,
 		catno: `${ini}-${String(appid % 10000).padStart(4, '0')}`, runtime: `${90 + (appid % 61)} MIN`, appid,
 	};
