@@ -17,6 +17,9 @@
 - Steam renamed the native About button's icon class `SVGIcon_Information` → `InfoIcon` (seen 2026-11-26); selectors match both. When a native-page layout breaks, first diff the class names of `.AppButtonsContainer` children.
 - themecheck.sh restarts the UI twice per theme (SharedJSContext reload for the theme CSS, then a build to recreate the library window); a single-step switch is an open improvement.
 
+- Achievement hover card: `Docs/tools/cdp/achtip_dump.js` dumps the shown card (native or ours) + the hovered element's border chain; hover first with `cdp_input.py move X Y`. Theme CSS from millennium.host is cross-origin (rules unreadable): beat it with specificity (`.x.x.x`) + !important.
+- Releases: the agent's GITHUB_TOKEN cannot create release assets. Give the owner a PowerShell `gh release create/upload` script to run in their own shell.
+
 ## Working cheaply (owner rule)
 - Research and plan before writing; one correct pass beats several guesses. Use the `principle-*` skills, especially build-the-lever: when a step repeats, turn it into a saved tool.
 - Saved levers: `Docs/tools/cdp/fold_*_measure.js` (fold timing over CDP: `CDP_TIMEOUT=60 python cdp.py < file`), the `millennium-plugin-dev` skill scripts, `__gpe*` hooks.

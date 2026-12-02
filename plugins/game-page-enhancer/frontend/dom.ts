@@ -446,7 +446,7 @@ const BASE_CSS = `
 		.gpe-loc-path { font-size: 11px; opacity: .55; margin-top: 2px; word-break: break-all; }
 		.gpe-ach-loc { height: 28px; font-size: 11px; white-space: nowrap; }
 		.gpe-hovercard { width: 386px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .18s ease-out; }
-		.gpe-achtip { position: relative; overflow: hidden; background: #121212; border: 1px solid #262626; border-radius: 5px; box-shadow: 0 8px 28px rgba(0,0,0,.5); font-family: "Motiva Sans", Twemoji, "Noto Sans", Helvetica, sans-serif; }
+		.gpe-achtip { position: relative; overflow: hidden; background: #121212; border: 1px solid #262626; border-radius: 5px; filter: drop-shadow(0 0 10px rgba(0,0,0,.565)); font-family: "Motiva Sans", Twemoji, "Noto Sans", Helvetica, sans-serif; }
 		.gpe-achtip-bg { position: absolute; inset: 0; overflow: hidden; }
 		.gpe-achtip-bg img { position: absolute; top: -24px; left: -48px; width: 288px; height: 288px; object-fit: cover; filter: blur(10px) saturate(2); opacity: .4; }
 		.gpe-achtip-top { position: relative; display: flex; gap: 12px; padding: 12px; }
@@ -458,12 +458,16 @@ const BASE_CSS = `
 		.gpe-achtip-prog { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9a9fa5; }
 		.gpe-achtip-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
 		.gpe-achtip-bar > i { display: block; height: 100%; background: #1a9fff; border-radius: 3px; }
-		.gpe-achtip-info { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgba(25,25,25,.4); border-top: 1px solid #262626; font-size: 13px; line-height: 17px; color: #d6d9dc; }
+		.gpe-achtip-info { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; backdrop-filter: blur(8px); border-top: 1px solid #262626; font-size: 13px; line-height: 17px; color: #d6d9dc; }
 		.gpe-achtip-when { color: #9a9fa5; }
 		.gpe-achtip-rare { color: #ffc82c; }
 		@keyframes gpe-hover-in { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
 		.gpe-ach .AchievementIconWrapper { position: relative; }
 		.gpe-ach img.gpe-greyed, .gpe-hovercard img.gpe-greyed { filter: grayscale(1) brightness(.62) contrast(.95); }
+		/* the hover card's background copy stays blurred like Steam's (the grey filter above would replace its blur) and the row's icon gets no
+		   hover border: Steam's own tooltip rows (2026-11) have none; the AdditionalItem class we borrow gives one in some themes */
+		.gpe-achtip-bg img.gpe-greyed { filter: blur(10px) grayscale(1) brightness(.62) contrast(.95); }
+		.gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell, .gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell:hover, .gpe-achcell.gpe-achcell.gpe-achcell:hover { border-color: transparent !important; outline: none !important; box-shadow: none !important; }
 		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 

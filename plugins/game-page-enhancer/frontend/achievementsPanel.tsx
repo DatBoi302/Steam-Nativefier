@@ -31,7 +31,7 @@ function Strip({ items, achieved, onMore, hidden = 0 }: { items: Achievement[]; 
 			<div className={nat('InnerContainer', 'ItemWrapper')}>
 				{shown.map((a) => (
 					<div key={a.id} className={nat('ItemWrapper')}>
-						<div role="link" className={`${nat('AdditionalItem')} ${nat(achieved ? 'Achieved' : 'NotAchieved')} Panel`} onClick={onMore} {...achievementHoverProps(a)}>
+						<div role="link" className={`${nat('AdditionalItem')} ${nat(achieved ? 'Achieved' : 'NotAchieved')} gpe-achcell Panel`} onClick={onMore} {...achievementHoverProps(a)}>
 							<div className={`${nat('AchievementHoverContainer')} Panel`}>
 								<AchIcon a={a} />
 							</div>
