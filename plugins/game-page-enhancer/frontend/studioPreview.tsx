@@ -124,11 +124,13 @@ export function PreviewCol() {
 				{style && cover?.style ? (
 					<span className="gst-cap" tabIndex={0}>
 						{famName(cover.style.family ?? '')}
-						<i className="gst-seed" title="The seed of this cover: the same seed with the same settings makes the same cover">
-							#{cover.seed}
-						</i>
+						<i className="gst-seed">#{cover.seed}</i>
 						<div className="gst-det">
+							<div className="gst-det-h">
+								Cover <b>#{cover.seed}</b>
+							</div>
 							<StyleChips style={cover.style} />
+							<div className="gst-det-f">#{cover.seed} is this cover’s seed. The same picture and settings with the same seed always make this exact cover, so Apply remembers it and Edit look brings it back.</div>
 						</div>
 					</span>
 				) : (

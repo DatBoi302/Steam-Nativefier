@@ -125,7 +125,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-chip.static:hover { border-color: var(--st-line); }
 
 /* the preview column */
-.gpe-st .gst-phead { height: 57px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--st-line); flex: none; white-space: nowrap; }
+.gpe-st .gst-phead { height: 57px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--st-line); flex: none; white-space: nowrap; position: relative; z-index: 6; }
 .gpe-st .gst-phead b { font-size: 14px; letter-spacing: .2px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
 .gpe-st .gst-phead > span { font-size: 11px; color: var(--st-mut); overflow: hidden; text-overflow: ellipsis; }
 .gpe-st .gst-phead > span.gst-cap { position: relative; overflow: visible; outline: none; cursor: default; }
@@ -137,6 +137,10 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-kv dt { color: var(--st-mut); text-transform: capitalize; margin: 0; }
 .gpe-st .gst-kv dd { margin: 0; text-align: right; color: #fff; font-weight: 600; }
 .gpe-st .gst-cap:hover .gst-det, .gpe-st .gst-cap:focus .gst-det { opacity: 1; transform: none; }
+.gpe-st .gst-det-h { margin: 0 0 5px; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,.08); color: var(--st-mut); font-size: 11px; }
+.gpe-st .gst-det-h b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gpe-st .gst-det-f { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); color: var(--st-mut); font-size: 11px; line-height: 1.4; white-space: normal; }
+.gpe-st .gst-cap:hover .gst-seed, .gpe-st .gst-cap:focus .gst-seed { color: #fff; background: rgba(255,255,255,.14); }
 .gpe-st .gst-seed { font-style: normal; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: rgba(255,255,255,.08); color: var(--st-mut); font-size: 10.5px; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
 .gpe-st .gst-nin { animation: gst-namein calc(300ms*var(--k)) var(--st-ease); }
 @keyframes gst-namein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
@@ -279,6 +283,14 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-cv > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gpe-st .gst-cv.sk { background: #1a2027; cursor: default; }
 .gpe-st .gst-cv.sk:hover { transform: none; outline-color: transparent; }
+/* Presets: an even two-column grid of same-size, centred chips (not a ragged wrap). */
+.gpe-st .gv2 .chips.qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gpe-st .gv2 .chips.qgrid > .ch { justify-content: center; text-align: center; min-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-st .gv2 .chips.qgrid > .qmine { display: flex; gap: 3px; min-width: 0; }
+.gpe-st .gv2 .chips.qgrid > .qmine > .ch:first-child { flex: 1; min-width: 0; justify-content: center; min-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Idle slots (nothing generated yet): a still outline, not a loading shimmer. */
+.gpe-st .gst-cv.sk.idle { background: transparent; border: 1px dashed rgba(255,255,255,.09); box-shadow: none; }
+.gpe-st .gst-cv.sk.idle::after { content: none; }
 .gpe-st .gst-cv.bad { cursor: default; background: rgba(120,30,30,.25); display: grid; place-items: center; }
 .gpe-st .gst-cv.bad span { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 8px; font-size: 11px; color: #f09a96; }
 .gpe-st .gst-cv.out { opacity: 0; filter: blur(6px); transform: scale(.97); }

@@ -181,7 +181,7 @@ function LookPanel() {
 				</h5>
 				{pseg === 'q' ? (
 					<div>
-						<div className="chips" id="quick" style={{ gap: 5 }}>
+						<div className="chips qgrid" id="quick">
 							{quick.map((q) => (
 								<button key={q} type="button" className={`ch ${s.preset === q ? 'on' : ''}`} onClick={() => s.pickPreset(q, opts.presets[q])} onMouseEnter={() => setHover(q)} onMouseLeave={() => setHover(null)}>
 									{q}
@@ -195,9 +195,9 @@ function LookPanel() {
 				) : (
 					<div>
 						{s.userPresets.length === 0 && <div className="mut tiny">None yet. Set things up, then save them here.</div>}
-						<div className="chips" style={{ gap: 5 }}>
+						<div className="chips qgrid">
 							{s.userPresets.map((p) => (
-								<span key={p.name} style={{ display: 'inline-flex', gap: 2 }}>
+								<span key={p.name} className="qmine">
 									<button type="button" className={`ch ${s.preset === p.name ? 'on' : ''}`} onClick={() => s.pickPreset(p.name, p)}>
 										{p.name}
 									</button>

@@ -253,12 +253,14 @@ export function WorkLayer() {
 			{s.savedOpen && <SavedGrid half="style" />}
 			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ...(s.savedOpen ? { display: 'none' } : {}), ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
 				{rows}
-				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk" />)}
+				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk idle" />)}
 			</div>
 			{idle && !noPic && !s.savedOpen && (
 				<div className="gst-nopool gst-idlehint">
-					<b>Ready when you are</b>
-					<span>Choose a look on the right, or leave everything random, then press Generate.</span>
+					<b>{total} new cover{total === 1 ? '' : 's'} will go here</b>
+					<span>
+						{k > 1 ? `${s.n} from each of the ${k} pool pictures, ` : 'Made from the pool picture, '}in the look set on the right. Leave it on All for a mix, then press Generate.
+					</span>
 				</div>
 			)}
 			{noPic && (
