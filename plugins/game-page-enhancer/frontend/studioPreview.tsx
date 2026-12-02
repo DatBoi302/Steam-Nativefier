@@ -158,8 +158,8 @@ export function PreviewCol() {
 					) : (
 						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty="Point at a picture to see it here" />
 					)}
-					{!multi && (style ? cover?.state === 'ready' && !!cover.file : !!s.big?.item) && (
-						<SaveBtn on={style ? s.isCoverSaved(cover!) : s.isPicSaved(s.big!.item!)} onToggle={() => void (style ? s.toggleSaveCover(cover!) : s.toggleSavePic(s.big!.item!))} />
+					{!multi && !style && !!s.big?.item && (
+						<SaveBtn on={s.isPicSaved(s.big!.item!)} onToggle={() => void s.toggleSavePic(s.big!.item!)} />
 					)}
 					<Stack items={multi ? items : []} ar={s.ar} onRemove={removeStack} onHot={setHotCard} />
 					<span key={style ? nCs : nPick} className={`gst-stackn ${multi ? 'on' : ''}`}>
@@ -170,7 +170,7 @@ export function PreviewCol() {
 						<Ico n="check" />
 					</div>
 					{/* <div className="gst-hold">Hold to compare with the original</div> */}
-					{!multi && (style ? cover?.url : s.big?.url) && <ZoomBtn save={style ? (cover?.state === 'ready' && !!cover.file ? { on: s.isCoverSaved(cover), toggle: () => void s.toggleSaveCover(cover) } : undefined) : s.big?.item ? { on: s.isPicSaved(s.big.item), toggle: () => void s.toggleSavePic(s.big.item!) } : undefined} src={(style ? cover?.url : s.big?.item?.url ?? s.big?.url)!} fb={style ? undefined : s.big?.url} info={style ? (cover?.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined) : s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
+					{!multi && !style && s.big?.url && <ZoomBtn save={s.big?.item ? { on: s.isPicSaved(s.big.item), toggle: () => void s.toggleSavePic(s.big.item!) } : undefined} src={(s.big?.item?.url ?? s.big?.url)!} fb={s.big?.url} info={s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
 				</div>
 				<div className="gst-blab">
 					<span key={multi && hotCard ? hotCard.id : label} className="gst-blab-t">
@@ -231,11 +231,26 @@ export function PreviewCol() {
 									Copy look
 								</span>
 							</Btn>
+							<span className="gst-asep" />
 							<Btn className={`sm gst-cmpb ${s.cmpLocked ? 'on' : ''}`} aria-pressed={s.cmpLocked} aria-label="Compare with what’s applied and Steam’s own" title={s.cmpLocked ? 'Click (or Esc) to close the comparison' : 'Compare with what’s applied and Steam’s own (click to keep it open)'} onPointerEnter={(e) => s.hoverCompare(e.currentTarget)} onPointerLeave={() => s.hoverCompare(null)} onClick={(e) => s.lockCompare(e.currentTarget, !s.cmpLocked)}>
 								<span className="gst-btni">
 									<Ico n="compare" />
 								</span>
 							</Btn>
+							{!multiStyle && cover?.state === 'ready' && !!cover.file ? (
+								<SaveBtn className="gpe-btn sm gst-inbar" on={s.isCoverSaved(cover)} onToggle={() => void s.toggleSaveCover(cover)} />
+							) : (
+								<span className="gpe-btn sm gst-inbar dis" aria-hidden>
+									<Ico n="bookmark" />
+								</span>
+							)}
+							{!multiStyle && cover?.url ? (
+								<ZoomBtn className="gpe-btn sm gst-inbar" anchor=".gst-big" save={cover.state === 'ready' && !!cover.file ? { on: s.isCoverSaved(cover), toggle: () => void s.toggleSaveCover(cover) } : undefined} src={cover.url} info={cover.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined} />
+							) : (
+								<span className="gpe-btn sm gst-inbar dis" aria-hidden>
+									<Ico n="expand" />
+								</span>
+							)}
 						</div>
 						<PictureLists />
 					</div>

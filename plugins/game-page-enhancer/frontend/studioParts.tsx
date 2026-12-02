@@ -290,12 +290,13 @@ export function flyTo(from: Element | null, to: Element | null, src: string, css
  * The small icon that opens the magnetic card (studioMagnet.ts) for the picture it sits on: a quick click keeps the card open, holding the button keeps
  * it open only while it is down. It is a span, not a button: it lives inside tiles that are buttons themselves.
  */
-export function ZoomBtn({ src, fb, info, className, save }: { src: string; fb?: string | null; info?: string[]; className?: string; save?: { on: boolean; toggle: () => void } }) {
+export function ZoomBtn({ src, fb, info, className, save, anchor }: { src: string; fb?: string | null; info?: string[]; className?: string; save?: { on: boolean; toggle: () => void }; anchor?: string }) {
 	const t0 = useRef(0);
 	const opened = useRef(false);
 	const open = (el: HTMLElement) => {
 		const root = el.closest<HTMLElement>('.gpe-st');
-		const host = el.parentElement;
+		// the card grows out of the picture: its parent, or `anchor` (a selector inside the window) when the button sits in a toolbar
+		const host = anchor ? root.querySelector<HTMLElement>(anchor) : el.parentElement;
 		if (!root || !host) return false;
 		if (magnetSrc() === src) {
 			closeMagnet();
@@ -310,6 +311,7 @@ export function ZoomBtn({ src, fb, info, className, save }: { src: string; fb?: 
 			role="button"
 			tabIndex={0}
 			aria-label="Large preview"
+			title={anchor ? 'Enlarge (hold to peek)' : undefined}
 			onPointerDown={(e) => {
 				e.stopPropagation();
 				if (e.button !== 0) return;

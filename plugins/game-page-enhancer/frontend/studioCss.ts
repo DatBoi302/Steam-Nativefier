@@ -207,7 +207,19 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-frames .gpe-sgdb-fimg { max-height: none; }
 .gpe-st .gst-low.s { overflow: hidden; }
 .gpe-st .gst-echo { display: flex; flex-wrap: wrap; gap: 4px; }
-.gpe-st .gst-acts { display: flex; gap: 8px; flex: none; }
+.gpe-st .gst-acts { container: gstacts / inline-size; display: flex; align-items: center; gap: 4px; min-width: 0; flex: none; padding: 3px; border: 1px solid rgba(255,255,255,.08); border-radius: 5px; background: rgba(255,255,255,.025); }
+/* the cover's action bar: look actions on the left, then Compare / Save / Enlarge as same-size icon buttons on the right */
+.gpe-st .gst-acts > .gpe-btn:not(.gst-cmpb):not(.gst-inbar) { flex: 0 1 auto; min-width: 0; padding: 0 9px; overflow: hidden; }
+.gpe-st .gst-acts > .gpe-btn .gst-btni { min-width: 0; white-space: nowrap; }
+/* narrow column: the two look buttons drop their icons before anything is cut */
+@container gstacts (max-width: 330px) { .gpe-st .gst-acts > .gpe-btn:not(.gst-cmpb) .gst-btni > svg { display: none; } }
+.gpe-st .gst-acts .gst-asep { flex: 1; min-width: 4px; align-self: stretch; margin: 4px 0; background: linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1)) right/1px 100% no-repeat; }
+.gpe-st .gst-acts .gst-cmpb, .gpe-st .gst-acts .gst-inbar.gst-inbar { width: 28px; flex: none; padding: 0; justify-content: center; }
+.gpe-st .gst-acts .gst-inbar.gst-inbar { position: static; opacity: 1; height: 26px; border-radius: 3px; display: inline-grid; place-items: center; box-shadow: none; color: rgb(172,178,184); background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.13); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.gpe-st .gst-acts .gst-inbar.gst-inbar:hover { background: rgba(255,255,255,.14); border-color: var(--gpe-accent); color: #fff; box-shadow: none; }
+.gpe-st .gst-acts .gst-inbar.gst-inbar svg { width: 13px; height: 13px; }
+.gpe-st .gst-acts .gst-sv.gst-inbar.on { color: var(--gpe-accent); border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); }
+.gpe-st .gst-acts .gst-inbar.dis { opacity: .35; pointer-events: none; }
 .gpe-st .gst-sec.spare { flex: 1 1 auto; }
 .gpe-st .gst-lists { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 0 -4px; padding: 0 4px 2px; }
 .gpe-st .gst-sec { container-type: inline-size; flex: none; border: 1px solid var(--st-line); border-radius: 8px; padding: 9px 10px 10px; background: rgba(0,0,0,.18); transition: border-color .18s, background-color .18s, box-shadow .22s; }

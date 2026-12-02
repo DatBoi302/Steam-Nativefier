@@ -23,3 +23,4 @@
 ## Working cheaply (owner rule)
 - Research and plan before writing; one correct pass beats several guesses. Use the `principle-*` skills, especially build-the-lever: when a step repeats, turn it into a saved tool.
 - Saved levers: `Docs/tools/cdp/fold_*_measure.js` (fold timing over CDP: `CDP_TIMEOUT=60 python cdp.py < file`), the `millennium-plugin-dev` skill scripts, `__gpe*` hooks.
+- Close the studio (`__gpeSgdb.close()`) before calling `__gpeSgdb.open` again: the old instance's close deletes every `gpe_prev_*` preview link, so the new one shows cached covers whose files are gone (Enlarge = broken image).
