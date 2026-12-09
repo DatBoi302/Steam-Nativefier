@@ -31,19 +31,28 @@ it (layout, classes, theme, animations), so every Steam redesign and every theme
 | Area (file) | Steam's own version | Verdict |
 |---|---|---|
 | Achievements page (`achievementsOverlay.tsx`) | `Navigator.MyAchievements` + query cache | DONE (`nativeAchievements.ts`); ours = fallback |
-| Play bar Achievements stat (`playbarAchievements.ts`) | `MiniAchievements` (`kt`) reads the same `iq` summary query, no section gate | Convert: seeding alone makes Steam draw it (it doubled ours after the first page open: bug in 954f0c5) |
-| Game-page Achievements section (`achievementsPanel.tsx`) | `Be` (module 71293 export `tm`), shown when `GetSections()` (app page class, method name unminified) has `"achievements"`; shortcuts get `["nonsteam","notes","screenshots"]` | Convert: wrap `GetSections` to add `"achievements"` for seeded shortcuts (POC rendered our 46 with Steam's hover cards and button) |
-| Achievement hover card (`achievementHover.tsx`) | comes with Steam's section | Free with the section; ours stays for our panel/overlay |
+| Play bar Achievements stat (`playbarAchievements.ts`) | `MiniAchievements` (`kt`) reads the same `iq` summary query, no section gate | DONE: seeding draws it; `playbarHost` drops ours while Steam's box is anywhere on the page (Steam draws it only in the in-page bar, not the sticky header) |
+| Game-page Achievements section (`achievementsPanel.tsx`) | `Be` (module 71293 export `tm`), shown when `GetSections()` lists `"achievements"`; shortcuts get `["nonsteam","notes","screenshots"]` | DONE: `GetSections` wrapped at start (adds it for seeded shortcuts), page re-rendered, checked by our icon URLs on the page; ours for left column / pending / partial lists or when the check fails |
+| Achievement hover card (`achievementHover.tsx`) | comes with Steam's section | DONE with the section; ours stays for our panel/overlay |
 | Toasts (`achievementNotify.tsx`) | already Steam's NotificationStore | Native already |
 | Steam menu entries (`menuItems.ts`) | clones of the menu's own items | Native already |
-| Friends compare (`friendsCompare.ts`) | Steam's page has "Compare", keyed `['achievements', id, 'user_achievements', friendSteamid]` | Candidate: seed friends' entries under the shortcut id from the matched game's data |
-| About panel (`aboutPanel.tsx`) | `"info"` section, store data by appid | Research: what feeds it; seeding under a shortcut id may work like achievements |
+| Friends compare (`friendsCompare.ts`) | Steam's page: `['FriendsGameplayInfo', viewer, id, true]` (plain object) + `['achievements', id, 'user_achievements', friend]` | DONE: both seeded under the shortcut id from the matched game (friends' unlocks filled when Steam asks for them) |
+| About panel (`aboutPanel.tsx`) | `"info"` section, store data from `CStoreItemCache.m_mapApps` | NO: tried (store item aliased + `"info"` listed): Steam renders its fixed "unavailable because it is a non-Steam game" text for shortcuts. Keep ours |
 | News (`newsPanel.tsx`) | partner-events store by appid | Research, lower value |
-| Section frames (`ui.tsx` Section, links, emulator, news) | `u.nZ` section component (`feature`, `label`, `rightColumnSection`, `primaryAction`) | Candidate: render our content inside Steam's own section component |
+| Section frames (`ui.tsx` Section, links, emulator, news) | `u.nZ` section component (`feature`, `label`, `rightColumnSection`, `primaryAction`) | Later: render our content inside Steam's own section component (a refactor of every section; own pass) |
 | Play time / last played (`playbarPlaytime.ts`) | Steam's boxes read app details | Keep: ours only shows when Steam shows none; writing Steam's details store is riskier than it is worth |
 | Version / Size / Players stats | none in Steam | Keep (stat-box classes resolved at run time) |
 | Right-click menus (`cursorMenu.tsx`) | `showContextMenu` (separate popup window, slow, not at cursor) | Keep: deliberate |
 | Tooltips (`tooltip.ts`) | Steam's tooltip component needs React ownership of each element | Keep |
+
+## Learned on the game page (2026-12-08)
+- The app page is a class component whose `GetSections(overview, details)` (unminified) decides which sections render; wrap it once at plugin
+  start (`proto.__gpeOrigSections` keeps Steam's own across hot reloads) and return a memoized Set, or the columns re-render each time.
+- A page rendered before the wrapper is found by walking React fibers up from `[class*="AppDetails"]` to the `stateNode` with `GetSections`;
+  `forceUpdate()` it after seeding.
+- Verify with data only we have (our icon URLs as `img[src]` outside our own UI): language-free.
+- The page has two play bars (in-page + sticky header); Steam draws `MiniAchievements` only in the in-page one.
+- Not everything is data-driven: Steam's About ("info") renders a fixed non-Steam text for shortcuts whatever the store cache holds.
 
 ## Where else to look (candidates, not yet checked)
 - Achievement hover card (`achievementHover*`, `achtip_dump.js`): Steam's card component may take the same achievement data.

@@ -4,7 +4,7 @@ This project keeps its live state in `Docs/`, not here. Read in this order:
 
 1. `Docs/Handoff.md`: state, facts, agreements, tools (the full project handoff).
 2. `Docs/Pass-2026-11-25.md`: the latest passes (ToDo sweep, unbuilt cards, 2026-11-26 polish): what is done, verified, and open.
-3. `Docs/Pass-2026-12-04.md`: the current working list (settings, Stylizer, walk, ToDo, repo); section G = the 2026-12-08 owner round (next: rebuild the achievements overlay to Steam's new design; Silent Depths AppID fix waits for the owner's choice).
+3. `Docs/Pass-2026-12-04.md`: the current working list (settings, Stylizer, walk, ToDo, repo); section G = the 2026-12-08 owner round (done: Steam's own achievements page/section/play bar stat/compare for non-Steam games, background launch fix; owner to verify F12 + the look). Self-healing playbook + inventory: `Docs/Self-Healing-Native-UI.md` (next candidate: our sections inside Steam's own section component).
 4. `Docs/ToDo.md`: the owner's list (✅ = done, 🔶 = needs the owner). The owner edits it; never commit it.
 5. `.agents/notes.md`: gotchas + the debug-hook rule (`__gpe*` globals).
 6. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
