@@ -223,7 +223,8 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 		s.real = real ?? old?.real;
 		if (old?.steamid === steamid) {
 			s.gameplay = old.gameplay;
-			s.friends = old.friends;
+			// friends' unlocks are keyed by position in the list: keep them only while the order is the same
+			if (old.list.map((a) => a.id).join('|') === s.list.map((a) => a.id).join('|')) s.friends = old.friends;
 		}
 		seeded.set(appid, s);
 		write(appid, s);
@@ -291,7 +292,7 @@ export async function openNativeAchievements(appid: number, data: AchievementDat
 
 const SECTION = 'achievements';
 const sectionWanted = new Set<number>();
-const pages = new Map<number, any>(); // the page component last rendered for each shortcut (one per game visited)
+const pages = new Map<number, any>(); // the shortcut page component last rendered (one entry)
 let sectionBroken = '';
 
 function patchSections(): boolean {
@@ -312,7 +313,10 @@ function patchSections(): boolean {
 			const r = orig.call(this, overview, details);
 			try {
 				const id = Number(overview?.appid);
-				if (id >= SHORTCUT_MIN) pages.set(id, this);
+				if (id >= SHORTCUT_MIN) {
+					pages.clear(); // only the page on screen is ever re-rendered; no old page is kept alive
+					pages.set(id, this);
+				}
 				if (!sectionBroken && sectionWanted.has(id) && seeded.has(id) && r instanceof Set && !r.has(SECTION)) {
 					// the same Set while nothing changed (Steam memoizes it too; a new Set each render re-renders the columns)
 					const memo: Set<string> | undefined = this.__gpeSections;
@@ -344,6 +348,7 @@ function pageOf(appid: number): any {
 		for (let i = 0; f && i < 80; i++, f = f.return) {
 			const inst = f.stateNode;
 			if (inst && typeof inst.GetSections === 'function' && Number(inst.props?.overview?.appid) === appid) {
+				pages.clear();
 				pages.set(appid, inst);
 				return inst;
 			}

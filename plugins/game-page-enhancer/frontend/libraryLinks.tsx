@@ -136,7 +136,7 @@ function injectAchievements(appid: number, resolved: number) {
 		const right = getAchievementColumn() === 'right';
 		// Steam's own section (and play bar stat) with our list: follows Steam's redesigns and the theme by itself. Ours when the list is
 		// partial (Steam's would count wrong), the user wants it in the left column (Steam's lives on the right), or Steam's does not appear.
-		const full = !data.partial && !data.pending && !!data.list?.length;
+		const full = !data.partial && !data.pending && data.source !== 'saved copy' && !!data.list?.length; // a saved copy keeps ours: it says the list is from the last read
 		if (full && right && (await showNativeSection(appid, data, resolved))) {
 			if (getCurrentAppid() === appid) removeHosts(doc, ACH_MARKER);
 			return;

@@ -38,7 +38,7 @@ it (layout, classes, theme, animations), so every Steam redesign and every theme
 | Steam menu entries (`menuItems.ts`) | clones of the menu's own items | Native already |
 | Friends compare (`friendsCompare.ts`) | Steam's page: `['FriendsGameplayInfo', viewer, id, true]` (plain object) + `['achievements', id, 'user_achievements', friend]` | DONE: both seeded under the shortcut id from the matched game (friends' unlocks filled when Steam asks for them) |
 | About panel (`aboutPanel.tsx`) | `"info"` section, store data from `CStoreItemCache.m_mapApps` | NO: tried (store item aliased + `"info"` listed): Steam renders its fixed "unavailable because it is a non-Steam game" text for shortcuts. Keep ours |
-| News (`newsPanel.tsx`) | partner-events store by appid | Research, lower value |
+| News (`newsPanel.tsx`) | Steam shows news inside its Activity feed (`"activity"` section), fed by its partner-event store, not the query cache (no news key on a real game's page) | Later: own research pass; feeding a MobX event store under a shortcut id is a different technique |
 | Section frames (`ui.tsx` Section, links, emulator, news) | `u.nZ` section component (`feature`, `label`, `rightColumnSection`, `primaryAction`) | Later: render our content inside Steam's own section component (a refactor of every section; own pass) |
 | Play time / last played (`playbarPlaytime.ts`) | Steam's boxes read app details | Keep: ours only shows when Steam shows none; writing Steam's details store is riskier than it is worth |
 | Version / Size / Players stats | none in Steam | Keep (stat-box classes resolved at run time) |
