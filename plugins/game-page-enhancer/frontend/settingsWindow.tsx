@@ -256,7 +256,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 								{query && hits?.length ? <span className="gs-qhint">Enter ↵</span> : null}
 								<kbd>/</kbd>
 							</label>
-							<button type="button" className="gs-x" aria-label="Close" onClick={closeSettingsWindow}>
+							<button type="button" className="gs-x gpe-x" aria-label="Close" onClick={closeSettingsWindow}>
 								<svg viewBox="0 0 24 24">
 									<path d="M6 6l12 12M18 6L6 18" />
 								</svg>
@@ -371,6 +371,44 @@ function navKey(e: React.KeyboardEvent, onPick: (id: string) => void) {
 	e.preventDefault();
 }
 
+/** The one-line explanation under each section title (the left gutter). */
+const CARD_NOTES: Record<string, string> = {
+	hdr: 'The picture and logo at the top of a game page.',
+	widgets: 'The page buttons and the boxes under them.',
+	pbitems: 'What the play bar shows, and in what order.',
+	ptime: 'Hours for non-Steam games.',
+	lkbox: 'Where the box of store and wiki links shows.',
+	click: 'Open links inside Steam or in your browser.',
+	mylinks: 'The buttons in the links box.',
+	news: 'The news feed on non-Steam pages.',
+	ach: 'The achievements box on game pages.',
+	notify: 'What pops up when you unlock something.',
+	sounds: 'What an unlock sounds like, by rarity.',
+	profile: 'The player details your emulators use.',
+	emugames: 'Games whose emulator files were found.',
+	emuauto: 'What happens without you asking.',
+	emuupd: 'New gbe_fork builds.',
+	statskey: 'Needed to fetch stat lists.',
+	match: 'Which Steam game each non-Steam game is.',
+	liblist: 'How non-Steam games look in the library.',
+	artwork: 'Covers, heroes and logos.',
+	stylizer: 'The VHS cover add-on.',
+	menus: 'Extra entries in Steam menus.',
+	launch: 'Options added when a game starts.',
+	free: 'Alerts for free games.',
+	freelist: 'Offers you can claim today.',
+	browser: 'Inside Steam’s own web pages.',
+	adv: 'Rarely needed.',
+	setbk: 'Your settings and matches.',
+	artbk: 'Your custom pictures.',
+	emubk: 'Copies of games’ emulator files.',
+	about: 'This plugin and this window.',
+	attn: 'Things waiting on you.',
+	health: 'Your library at a glance.',
+	changed: 'What differs from a fresh install.',
+	homebk: 'When you last backed up.',
+};
+
 // ---- a card ---------------------------------------------------------------------------------------------------------------------------
 
 function CardView({ card, rows }: { card: Card; rows?: Row[] }) {
@@ -386,6 +424,7 @@ function CardView({ card, rows }: { card: Card; rows?: Row[] }) {
 				<div className="gs-card-h" {...(card.fold ? { role: 'button', tabIndex: 0, onClick: () => setShut((s) => !s), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && setShut((s) => !s) } : {})}>
 					{card.fold && CHEV}
 					<h2>{card.title}</h2>
+					{CARD_NOTES[card.id] && <p className="gs-card-d">{CARD_NOTES[card.id]}</p>}
 					<span className="gs-sp" />
 					{card.scope && <ScopeCtl value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />}
 					{card.acts?.map((a) => (

@@ -558,7 +558,15 @@ function M.save_status(game_dir, appid, opts)
 	if target.via_shortcut then
 		check("info", "Started from Steam, gbe_fork names the save folder after this shortcut (" .. tostring(target.appid_dir) .. "), not after the AppID in steam_appid.txt (" .. tostring(target.file_appid) .. ")")
 	end
-	local p = file_exists(target.file) and parse_file(target.file) or nil
+	local there = file_exists(target.file)
+	local p = there and parse_file(target.file) or nil
+	if there and ok_fs then
+		local okt, t = pcall(fs.last_write_time, target.file)
+		out.saved_at = okt and tonumber(t) or nil -- the frontend compares it with the last time the game was played
+	end
+	-- CODEX / RUNE write an empty list ("Count=0") at the first start and rewrite it on every unlock they store: an empty file means nothing was
+	-- ever recorded (the frontend says so when the game was played well after it was written)
+	out.stub = there and not p and pick.family == "codex" or nil
 	if p then
 		local earned = 0
 		for _, v in pairs(p.state) do
@@ -580,7 +588,7 @@ function M.save_status(game_dir, appid, opts)
 				end
 			end
 		end
-		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. out.elsewhere.path) or "No save file yet: it appears with the first unlock in game")
+		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. out.elsewhere.path) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
 	end
 	local warn = false
 	for _, c in ipairs(out.checks) do
@@ -596,6 +604,28 @@ function M.save_status(game_dir, appid, opts)
 		out.state = "waiting"
 	end
 	return out
+end
+
+--- Where the live gbe_fork install of a game saves when Steam starts it (`launch_id`, the shortcut's id) and when it sees its real AppID
+--- (launcher.lua): { from = dir, to = dir } or nil when the live install is not gbe_fork.
+function M.gbe_save_dirs(game_dir, appid, launch_id)
+	local ok, rows = pcall(emulators.scan, { { key = 1, dir = game_dir, appid = appid } })
+	local pick
+	for _, s in ipairs(ok and rows and rows[1] and rows[1].installs or {}) do
+		if s.live == true or (not pick and not s.shadowed) then
+			pick = s
+		end
+	end
+	if not pick or pick.family ~= "gbe" then
+		return nil
+	end
+	local real = tostring((pick.values and pick.values.appid) or appid)
+	local from = emulators.save_target(pick, real, launch_id)
+	local to = emulators.save_target(pick, real, nil)
+	if not from or not to or from.dir == to.dir then
+		return nil
+	end
+	return { from = from.dir, to = to.dir }
 end
 
 --- Copies the unlocks an old emulator wrote elsewhere (a CODEX / RUNE ini, another folder) into the save file the live gbe_fork emulator reads,

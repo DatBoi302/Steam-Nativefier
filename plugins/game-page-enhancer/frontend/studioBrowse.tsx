@@ -261,7 +261,7 @@ export function BrowseLayer() {
 					</span>
 					{s.changed ? <i className="gst-dot" title="Filters are on" /> : null}
 				</button>
-				<button type="button" className="gst-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
+				<button type="button" className="gst-x gpe-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
 					<Ico n="x" />
 				</button>
 			</div>

@@ -350,6 +350,10 @@ export type SaveStatus = {
 	inside_game?: boolean;
 	elsewhere?: { path: string; source: string; earned: number };
 	checks?: SaveCheck[];
+	/** last write of the save file (unix seconds) */
+	saved_at?: number;
+	/** a CODEX / RUNE save that lists no unlock (the empty file those write at the first start) */
+	stub?: boolean;
 };
 
 /** Is the live emulator of a game set up so unlocks land where this plugin reads them? (DLL, achievement list, save path, save file) */

@@ -362,6 +362,13 @@ const emuAuto: Card = {
 		{ id: 'emuSnap', t: 'sw', label: 'Keep a copy of each game’s emulator files', tip: 'If a game update removes or changes them, the widget says so and can restore them.', bind: val(P.getEmuSnapshots, P.setEmuSnapshots, true) },
 		{ id: 'emuAuto', t: 'sw', label: 'Set games up automatically', tip: 'Does a game’s waiting setup steps when its widget shows: save path, achievement list, stats, your profile, old unlocks. Each step is backed up.', bind: val(P.getEmuAutoSetup, P.setEmuAutoSetup, false) },
 		{ id: 'emuWidget', t: 'sw', label: 'Show the emulator widget on game pages', tip: 'When off, the widget only opens from the page settings. Each game can override this.', bind: val(P.getEmuShowDefault, P.setEmuShowDefault, false) },
+	],
+};
+
+const emuCopies: Card = {
+	id: 'emubk',
+	title: 'Emulator file copies',
+	rows: [
 		{
 			id: 'emuDir',
 			t: 'inp',
@@ -545,6 +552,7 @@ const about: Card = {
 	title: 'About',
 	rows: [
 		{ id: 'ver', t: 'info', label: 'Steam Nativefier', sub: () => `Version ${P.PLUGIN_VERSION}${cachedRelease() ? ' · gbe_fork ' + (cachedRelease() as any).tag : ''}` },
+		{ id: 'spotlight', t: 'sw', label: 'Pointer spotlight', tip: 'A soft light that follows the pointer in this window and the emulator profile window.', bind: val(P.getSpotlight, P.setSpotlight, true) },
 		{
 			id: 'reset',
 			t: 'btns',
@@ -565,15 +573,15 @@ const about: Card = {
 // ---- pages ----------------------------------------------------------------------------------------------------------------------------
 
 export const AREAS: Area[] = [
-	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.tilesCard, C.attnCard, C.changedCard, C.backupsCard] },
+	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.tilesCard, C.attnCard, C.healthCard, C.changedCard, C.backupsCard] },
 	{ id: 'layout', title: 'Page layout', icon: 'page', group: 'Game pages', cards: [headerLogo, widgets] },
 	{ id: 'playbar', title: 'Play bar', icon: 'clock', group: 'Game pages', cards: [C.playbarCard, playTime] },
 	{ id: 'links', title: 'Links & news', icon: 'link', group: 'Game pages', cards: [linksBox, whenIClick, C.myLinksCard, news] },
 	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
-	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.healthCard, C.matchCard, libList, artwork, C.stylizerCard] },
+	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
-	{ id: 'data', title: 'Backup & about', icon: 'shield', group: 'Steam & this plugin', cards: [C.settingsBackupCard, C.artBackupCard, about] },
+	{ id: 'data', title: 'Backup & about', icon: 'shield', group: 'Steam & this plugin', cards: [C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
 ];
 
 // the Overview is derived from AREAS (it lists changed rows), so it needs them first

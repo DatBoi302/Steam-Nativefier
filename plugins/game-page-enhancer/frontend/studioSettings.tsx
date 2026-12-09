@@ -226,10 +226,37 @@ function LookPanel() {
 	);
 }
 
+/** "Seed": always open. Blank = covers start from a fresh random seed; a number (someone shared a cover #) = Generate / Enter makes covers starting at exactly
+ * that seed (same picture + same look = the same cover; the next covers take the seeds after it). The number stays until it is cleared. */
+function SeedField({ off, val, set, run }: { off: boolean; val: string; set: (v: string) => void; run: () => void }) {
+	return (
+		<span className={`seedf ${off ? 'dis' : ''}`} title="Seed: leave blank for random covers, or type one someone shared (Enter makes covers from it)">
+			<I n="hash" />
+			<input
+				inputMode="numeric"
+				placeholder="Random"
+				aria-label="Seed"
+				value={val}
+				onChange={(e) => set(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 9))}
+				onKeyDown={(e) => {
+					if (e.key === 'Enter' && val && !off) run();
+					if (e.key === 'Escape') set('');
+				}}
+			/>
+			{val && (
+				<button type="button" className="seedx" onClick={() => set('')} title="Clear: back to random seeds" aria-label="Clear the seed">
+					<I n="x" />
+				</button>
+			)}
+		</span>
+	);
+}
+
 function Footer() {
 	const s = useStudio();
 	const { opts, cfg, look, sess } = s;
 	const [spun, setSpun] = useState(false);
+	const [seedVal, setSeedVal] = useState('');
 	const ready = !!s.selCover && s.selCover.state === 'ready';
 	const multi = s.cms && s.csel.length >= 2;
 	const nSave = s.cms && s.csel.length ? s.csel.length : 1;
@@ -242,7 +269,9 @@ function Footer() {
 	const gen = () => {
 		setSpun(true);
 		setTimeout(() => setSpun(false), 700);
-		s.generate();
+		const typed = parseInt(seedVal, 10);
+		if (Number.isFinite(typed)) s.runSeed(typed);
+		else s.generate();
 	};
 	const off = !s.installed || noPic || !opts || !cfg;
 	return (
@@ -250,6 +279,7 @@ function Footer() {
 			<div className="lookline">
 				<span>Look</span>
 				<b>{wearLabel}</b>·<b>{styleLabel}</b>·<b>{busyLabel}</b>
+				<SeedField off={off || sess.busy} val={seedVal} set={setSeedVal} run={gen} />
 			</div>
 			<div className="gengrp">
 				<button type="button" className={`btn gen ${nudge ? 'nudge' : ''} ${spun ? 'spun' : ''} ${off ? 'dis' : ''}`} onClick={gen} title="New covers with these settings">
@@ -319,7 +349,7 @@ export function SettingsLayer() {
 					</span>
 				))}
 				<i className="ind" style={{ left: ind.left, width: ind.width }} />
-				<button type="button" className="x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
+				<button type="button" className="x gpe-x" aria-label="Close (Esc)" title="Close (Esc)" onClick={s.close}>
 					<I n="x" />
 				</button>
 			</div>

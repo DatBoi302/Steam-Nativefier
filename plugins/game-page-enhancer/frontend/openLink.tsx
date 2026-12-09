@@ -137,22 +137,32 @@ export function openInBrowser(e: ClickLike, httpUrl: string) {
 	resolveWindow(e).open(httpUrl, '_blank');
 }
 
-function copyLink(e: ClickLike, text: string) {
+/** Copies text from any of the plugin's windows: the async clipboard API, else the old textarea + execCommand way (Steam's popups do not always grant the first). */
+export async function copyText(text: string, win: any = window): Promise<boolean> {
 	try {
-		const win = resolveWindow(e);
 		if (win.navigator?.clipboard?.writeText) {
-			win.navigator.clipboard.writeText(text);
-			return;
+			await win.navigator.clipboard.writeText(text);
+			return true;
 		}
+	} catch {
+		/* fall through to the textarea */
+	}
+	try {
 		const ta = win.document.createElement('textarea');
 		ta.value = text;
+		ta.style.cssText = 'position:fixed;opacity:0;left:-9999px';
 		win.document.body.appendChild(ta);
 		ta.select();
-		win.document.execCommand('copy');
+		const ok = win.document.execCommand('copy');
 		ta.remove();
-	} catch (err) {
-		console.warn('[GamePageEnhancer] copy failed: ' + String(err));
+		return !!ok;
+	} catch {
+		return false;
 	}
+}
+
+function copyLink(e: ClickLike, text: string) {
+	void copyText(text, resolveWindow(e)).then((ok) => ok || console.warn('[GamePageEnhancer] copy failed'));
 }
 
 function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) {

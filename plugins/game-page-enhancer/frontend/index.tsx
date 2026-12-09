@@ -1,4 +1,5 @@
 import { definePlugin } from 'millennium';
+import { startLaunchFix } from './launchFix';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
@@ -78,6 +79,7 @@ async function initializePlugin() {
 	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
+		startLaunchFix();
 startArtBackupAuto();
 startSettingsBackupAuto();
 startMenuItems();

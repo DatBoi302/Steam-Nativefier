@@ -2438,7 +2438,23 @@ function M.save_target(sum, appid, launch_id)
 		if where then
 			return target(expand_env(trim(where)), "achievements.ini", "ini header")
 		end
-		return target(pub .. "/Steam/CODEX/" .. id, "achievements.ini", "default")
+		-- no header (a tidied ini, or a release that never had one): the folder that exists wins (RUNE and CODEX, Public Documents then
+		-- %APPDATA%); with none yet, a RUNE build (it keeps the original DLL as *.rne beside its own) means RUNE, otherwise CODEX
+		local roots = { pub .. "/Steam" }
+		if appdata then
+			roots[#roots + 1] = norm(appdata) .. "/Steam"
+		end
+		for _, root in ipairs(roots) do
+			for _, grp in ipairs({ "RUNE", "CODEX" }) do
+				local d = root .. "/" .. grp .. "/" .. id
+				if exists(d .. "/achievements.ini") then
+					return target(d, "achievements.ini", "found")
+				end
+			end
+		end
+		local dllp = sum.dll and sum.dll.path
+		local rune = dllp and exists((dllp:gsub("%.dll$", ".rne")))
+		return target(pub .. "/Steam/" .. (rune and "RUNE" or "CODEX") .. "/" .. id, "achievements.ini", "default")
 	elseif sum.family == "skidrow" and appdata then
 		return target(norm(appdata) .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats", "achiev.ini", "default")
 	elseif sum.family == "onlinefix" then

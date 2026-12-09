@@ -4,9 +4,10 @@ This project keeps its live state in `Docs/`, not here. Read in this order:
 
 1. `Docs/Handoff.md`: state, facts, agreements, tools (the full project handoff).
 2. `Docs/Pass-2026-11-25.md`: the latest passes (ToDo sweep, unbuilt cards, 2026-11-26 polish): what is done, verified, and open.
-3. `Docs/ToDo.md`: the owner's list (✅ = done, 🔶 = needs the owner). The owner edits it; never commit it.
-4. `.agents/notes.md`: gotchas + the debug-hook rule (`__gpe*` globals).
-5. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
+3. `Docs/Pass-2026-12-04.md`: the current working list (settings, Stylizer, walk, ToDo, repo); section G = the 2026-12-08 owner round (next: rebuild the achievements overlay to Steam's new design; Silent Depths AppID fix waits for the owner's choice).
+4. `Docs/ToDo.md`: the owner's list (✅ = done, 🔶 = needs the owner). The owner edits it; never commit it.
+5. `.agents/notes.md`: gotchas + the debug-hook rule (`__gpe*` globals).
+6. The `millennium-plugin-dev` skill for the CDP toolkit and gotchas.
 
 ## Goal
 Steam Nativefier (`dev.hudock.gamepageenhancer`), a Millennium plugin. State (2026-11-26, committed): settings/Setup/Overview polish, Not-on-Steam card, EMU card + empty-emulator card restyle, theme sweep of the 5 newest themes (all mount; Steam-Enhanced hides some widgets behind its own tabs), even play-bar button gaps after Steam's `InfoIcon` rename. Open: Stylizer full install test from the public release, catno/runtime question for the Stylizer agent, rest of Steam-Enhanced, Aika/Space re-check, right column darker/acrylic (mock-up first), post-game achievement sound (needs a repro from the owner), Stylizer items (parked).

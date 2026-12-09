@@ -39,6 +39,7 @@ local sgdb = require("sgdb")
 local playtime = require("playtime")
 local gameversion = require("version")
 local steamapi = require("steamapi")
+local launcher = require("launcher")
 local vhs = require("vhs")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
@@ -669,6 +670,9 @@ end
 -- Achievement locations the user set (per game) or added (global folders): own small store, same plugin folder.
 local ach_prefs = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/achievement_paths.json")
 
+-- Shortcuts started through gpe_launch.exe (launcher.lua): { [shortcut id] = { exe, dir, appid, at } }
+local launch_fix = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/launch_fix.json")
+
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
 	local opts = { custom = games[tostring(appid)], folders = ach_prefs:get("folders", {}), game_dirs = {} }
@@ -678,7 +682,11 @@ local function ach_options(appid, shortcut_appid, steamid3)
 		if sid < 0 then
 			sid = sid + 4294967296
 		end
-		opts.launch_id = string.format("%d", sid)
+		-- a game started through our launcher sees (and saves under) its real AppID, not the shortcut's
+		local fixed = launch_fix:get(string.format("%d", sid), nil)
+		if not (fixed and fixed.dir and launcher.is_wrapped(fixed.dir)) then
+			opts.launch_id = string.format("%d", sid)
+		end
 	end
 	local sc =shortcut_appid and shortcut_appid ~= 0 and find_shortcut(steamid3, shortcut_appid) or nil
 	if sc then
@@ -2399,4 +2407,69 @@ end
 function win_monitor_names()
 	local ok, res = pcall(proc.monitor_names)
 	return json.encode({ names = ok and res or {} })
+end
+
+--- Launch fix (launcher.lua): puts gpe_launch.exe beside the game's exe so the game starts with its real AppID, and copies the emulator's
+--- unlocks / saves from the shortcut-id folder to the real-id one (existing files are kept). The caller then points the shortcut at the launcher.
+---@ffi
+---@param appid number the real Steam AppID
+---@param shortcut_appid number
+---@param exe string the shortcut's exe now
+---@param game_dir string the game's folder (for the emulator scan)
+---@return string json { ok: boolean, launcher?: string, moved?: boolean, error?: string }
+function launch_fix_apply(appid, shortcut_appid, exe, game_dir)
+	local ok, r = pcall(function()
+		local sid = tonumber(shortcut_appid) or 0
+		if sid < 0 then
+			sid = sid + 4294967296
+		end
+		local key = string.format("%d", sid)
+		local w = launcher.wrap(exe, appid)
+		if not w.ok then
+			return w
+		end
+		local dirs = achievements.gbe_save_dirs(tostring(game_dir or ""), appid, key)
+		local moved = false
+		if dirs then
+			moved = launcher.copy_tree(dirs.from, dirs.to)
+		end
+		local dir = tostring(exe):gsub("\\", "/"):gsub('^"', ""):gsub('"$', ""):match("^(.*)/[^/]*$")
+		launch_fix:set(key, { exe = tostring(exe):gsub('^"', ""):gsub('"$', ""), dir = dir, appid = tonumber(appid), at = os.time() })
+		return { ok = true, launcher = w.launcher, moved = moved }
+	end)
+	if not ok then
+		logger:error("launch_fix_apply failed: " .. tostring(r))
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	return json.encode(r)
+end
+
+--- Undoes the launch fix: removes the launcher; returns the exe the shortcut must point at again.
+---@ffi
+---@param shortcut_appid number
+---@return string json { ok: boolean, exe?: string }
+function launch_fix_undo(shortcut_appid)
+	local sid = tonumber(shortcut_appid) or 0
+	if sid < 0 then
+		sid = sid + 4294967296
+	end
+	local key = string.format("%d", sid)
+	local e = launch_fix:get(key, nil)
+	if not e then
+		return json.encode({ ok = false })
+	end
+	pcall(launcher.unwrap, e.dir)
+	launch_fix:delete(key)
+	return json.encode({ ok = true, exe = e.exe })
+end
+
+--- Every shortcut started through the launcher: { [shortcut id] = { exe, dir, appid, at, wrapped } } (wrapped = the launcher is still there).
+---@ffi
+---@return string json
+function launch_fix_list()
+	local all = launch_fix.data or {}
+	for _, e in pairs(all) do
+		e.wrapped = launcher.is_wrapped(e.dir)
+	end
+	return json.encode({ ok = true, games = all })
 end

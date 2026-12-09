@@ -141,7 +141,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-det-h b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gpe-st .gst-det-f { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); color: var(--st-mut); font-size: 11px; line-height: 1.4; white-space: normal; }
 .gpe-st .gst-cap:hover .gst-seed, .gpe-st .gst-cap:focus .gst-seed { color: #fff; background: rgba(255,255,255,.14); }
-.gpe-st .gst-seed { font-style: normal; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: rgba(255,255,255,.08); color: var(--st-mut); font-size: 10.5px; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
+.gpe-st .gst-seed { cursor: copy; font-style: normal; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: rgba(255,255,255,.08); color: var(--st-mut); font-size: 10.5px; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
 .gpe-st .gst-nin { animation: gst-namein calc(300ms*var(--k)) var(--st-ease); }
 @keyframes gst-namein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .gpe-st .gst-pbody { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }

@@ -70,7 +70,8 @@ export const SETTINGS_WINDOW_CSS = `
 .gs-search input:not(:placeholder-shown) ~ kbd{ display: none; }
 .gs-x{ width: 34px; height: 34px; border-radius: 6px; border: 0; background: none; color: var(--mut); cursor: pointer; display: grid; place-items: center; }
 .gs-x:hover{ background: rgba(255,255,255,.08); color: #fff; }
-.gs-x svg{ width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+.gs-x svg{ width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; shape-rendering: geometricPrecision; stroke-linecap: round; fill: none; transition: transform .35s cubic-bezier(.2,.9,.25,1.2); }
+.gs-x:hover svg{ transform: rotate(180deg); }
 .gs-body{ flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 44px; }
 .gs-body::-webkit-scrollbar{ width: 10px; }
 .gs-body::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius: 7px; border: 3px solid transparent; background-clip: content-box; }
@@ -419,6 +420,36 @@ export const SETTINGS_WINDOW_CSS = `
 .ms-links a{ color: var(--mut); font-size: 13px; text-decoration: none; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,.04); }
 .ms-links a:hover{ color: #fff; }
 .ms-note{ margin-top: 24px; padding: 10px 12px; border: 1px dashed #3a3b42; border-radius: 6px; font-size: 12px; color: var(--mut); }
+.gs-pane{ max-width: 1060px; margin: 0 auto; }
+.gs-pane > .gs-card{ display: grid; grid-template-columns: 224px minmax(0, 1fr); margin-bottom: 14px; }
+.gs-pane > .gs-card > .gs-card-h{ grid-column: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; min-height: 0; padding: 16px; background: rgba(255,255,255,.028); border-right: 1px solid var(--line); border-radius: var(--r) 0 0 var(--r); }
+.gs-pane > .gs-card > .gs-card-h > .gs-sp{ display: none; }
+.gs-pane > .gs-card > .gs-card-h > h2{ line-height: 1.3; }
+.gs-pane > .gs-card > .gs-card-h > span:not(.gs-sp):not(.gs-seg){ display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 4px; padding: 7px 10px; border-radius: 7px; background: rgba(0,0,0,.24); border: 1px solid var(--line); }
+.gs-pane > .gs-card > .gs-card-h > span:not(.gs-sp):not(.gs-seg)::before{ content: "Enabled"; margin-right: auto; font-size: 12px; font-weight: 600; color: var(--mut); }
+.gs-pane > .gs-card > .gs-card-h > .gs-seg{ display: flex; margin-top: 4px; }
+.gs-pane > .gs-card > .gs-card-h > .gs-seg button{ flex: 1; padding: 0 6px; }
+.gs-pane > .gs-card > .gs-card-h > .gs-btn{ justify-content: center; margin-top: 4px; }
+.gs-pane > .gs-card > .gs-card-h > .gs-btn + .gs-btn{ margin-top: 0; }
+.gs-card-d{ margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--mut); }
+.gs-pane > .gs-card > .gs-card-b{ grid-column: 2; min-width: 0; padding: 6px; }
+.gs-pane > .gs-card > .gs-card-b .gs-row{ padding-left: 18px; }
+.gs-pane > .gs-card > .gs-card-b .gs-row + .gs-row::before{ left: 18px; }
+.gs-pane > .gs-card > .gs-card-b .gs-row.gs-child{ margin-left: 18px; }
+.gs-pane > .gs-card[data-c="tiles"]{ display: block; background: none; border: 0; box-shadow: none; }
+.gs-pane > .gs-card[data-c="tiles"] > .gs-card-b{ padding: 0; }
+.gs-pane > .gs-card.gs-fold > .gs-card-h{ flex-direction: row; flex-wrap: wrap; align-content: flex-start; align-items: center; }
+.gs-pane > .gs-card.gs-fold.shut > .gs-card-h{ grid-column: 1 / -1; background: none; border-right: 0; }
+.gs-pane > .gs-card.gs-fold.shut > .gs-card-b{ display: none; }
+.gs-body{ container-type: inline-size; }
+@container (max-width: 820px){.gs-pane > .gs-card{ grid-template-columns: minmax(0, 1fr); }
+.gs-pane > .gs-card > .gs-card-h{ flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; padding: 10px 14px; }
+.gs-pane > .gs-card > .gs-card-b{ grid-column: 1; }
+.gs-card-d{ margin: 0; }
+.gs-pane > .gs-card > .gs-card-h > .gs-seg,.gs-pane > .gs-card > .gs-card-h > .gs-btn,.gs-pane > .gs-card > .gs-card-h > span:not(.gs-sp):not(.gs-seg){ margin-top: 0; }}
+.gs-pane .gs-card-h .gs-seg{ background: rgba(0,0,0,.28); }
+.gs-pane .gs-card-h .gs-seg .gs-pill{ background: var(--acc); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.gs-pane .gs-card-h .gs-seg button.on{ color: #fff; }
 
 
 

@@ -25,7 +25,7 @@ async function probeFolder(dir: string): Promise<Probe | null> {
 	}
 }
 
-async function createSettings(dllPath: string, appid: number): Promise<{ ok: boolean; error?: string }> {
+export async function createSettings(dllPath: string, appid: number): Promise<{ ok: boolean; error?: string }> {
 	try {
 		return asJson<{ ok: boolean; error?: string }>(await backend.emu_create_settings(dllPath, appid));
 	} catch (e) {

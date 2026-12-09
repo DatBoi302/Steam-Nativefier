@@ -1,0 +1,124 @@
+div.HruWVPwIDh2FFOOH7OiSs.AchievementsOverlayContainer._19eb8NMS53lqZR33su0kTr
+  div.gioyPMOZttYFcnmgLnsWf.AchievementsPageContainer
+    div._2FqpD91Xarb7f0uIOuXFOR.GamepadPage._15Ymb1OOfFUP4fAvwoG7Mc
+      div.ODpLjkbgMnhnQTcm8ZCMO.Background
+        div._29m0NwtVyTtM8ImkZ_a_4z.BackgroundScroll
+          div._3Fjw7Sm_QUgOr8r3khWTSm.Blur
+          div._1R9r2OBCxAmtuUVrgBEUBw.Container._2E7G8grj_-tgxXbTXs1t2E
+            input
+            img._24_AuLm54JVe1Zc0AApCDR.Image._3d_bT685lnWotXxgzKW6am
+      div._3-4uPm6iJyvxHpK3DT7x6L.Width._3ugvZ2nny7eChIYJuwKYO-
+        div.ZBrEpMlUTpZXA3Jtzp7Td.px-4._3-4uPm6iJyvxHpK3DT7x6L
+          div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+            div._3C1PO6CmOdCmEpWqSSnfgG.Position._3JCkAyd9cnB90tRcDLPp4W
+              div._3C1PO6CmOdCmEpWqSSnfgG.Position._16FZUyKiH6Z7trthKypJwf
+                div._3zSVo1Cbe-CqaT7Tk5n00K.ml-0._1u7tlq5OcUVR8p7-ic_ZVw
+                  div._2fgRWeqCxu3KBguIv00_qq.ArtworkLink
+                    div._1R9r2OBCxAmtuUVrgBEUBw.Container._2E7G8grj_-tgxXbTXs1t2E
+                      img._24_AuLm54JVe1Zc0AApCDR.Image._3d_bT685lnWotXxgzKW6am
+                div._1jkRBcprAG-KoLJ4aRxwVr.FlexGrow.uh0Q7gKQw3ZgTwvd5mQiZ
+                  div._1jkRBcprAG-KoLJ4aRxwVr.FlexGrow._3JCkAyd9cnB90tRcDLPp4W
+                    h1._3KfHV-wUo5sKXQAsJZO5Uw.TextWeight.Ena8Nl7MJg7YAYsWql_jo "HELLDIVERS™ 2"
+                    div._2TSlFWDDfIzDdGWNXFfeFV.Overflow._2YzOLNBx6TonKU0Zmp20l4
+                      div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                        div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                          div._3BMISfIZLtYzhHW9gLrAhg.mx-1.HA_T1szVWGIw7_cDibhei
+                          span.FYJ4NYxpWeIha0N1-jUcm.WhiteSpace._1HTEiDPVrmM0RUnp3DzkXW "Achievements: 38 / 38"
+                        div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                          div._3BMISfIZLtYzhHW9gLrAhg.mx-1.HA_T1szVWGIw7_cDibhei
+                          div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                            span.FYJ4NYxpWeIha0N1-jUcm.WhiteSpace._1HTEiDPVrmM0RUnp3DzkXW "Playtime: 1,471.2 hours -"
+                            span.FYJ4NYxpWeIha0N1-jUcm.WhiteSpace._1HTEiDPVrmM0RUnp3DzkXW "Last 2 weeks: 0 minutes"
+                  div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                    div._1jz8vOMNXWjuOs8PNx6twM.Display._2YzOLNBx6TonKU0Zmp20l4
+                div.uh0Q7gKQw3ZgTwvd5mQiZ.GridArea._2YzOLNBx6TonKU0Zmp20l4
+                  div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                    div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                      div._3o0AtAOjwd1BQTo7_I56C9.CompletionBackgroundIcons
+                        svg._1rcrX3O2TcVy1u736ac341.CompletionBackgroundIconsSurface
+                          defs
+                            pattern
+                              image
+                              image
+                          rect
+                      div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                        svg._8GYKCDvdHUU6wc09J-yzc.Star
+                          path
+                        svg._8GYKCDvdHUU6wc09J-yzc.Star
+                          path
+                    div._1NBFz9qQu7S4tSVNyypXBZ.p-4._1jkRBcprAG-KoLJ4aRxwVr
+                      div._16FZUyKiH6Z7trthKypJwf.Columns._2QdiX1hDsJmlkrHmcCOMbV
+                        div._3swtpIrvrz0futGxsN8SLc.FlexBasis._1jkRBcprAG-KoLJ4aRxwVr
+                          div._3C1PO6CmOdCmEpWqSSnfgG.Position._3JCkAyd9cnB90tRcDLPp4W
+                            div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                              div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                                span._2EZqJBCxzsAuIxcN4FeHLr.CompletionAwardStack
+                          div._3swtpIrvrz0futGxsN8SLc.FlexBasis._1jkRBcprAG-KoLJ4aRxwVr
+                            div._3JCkAyd9cnB90tRcDLPp4W.Direction._12ampOcrpRamy1y301kEaK
+                              div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                                span.mGlMCg85s0ULA8kYCZzMB.TextSize-4.f6hU22EA7Z8peFWZVBJU "38/38 achievements unlocked"
+                            div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                              div._1u7tlq5OcUVR8p7-ic_ZVw.Height._2RYinm9bxw0vanLueNM8f-
+                                div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                                div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+          div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+            div.ZBrEpMlUTpZXA3Jtzp7Td.px-4._1e1cmGasx_GOrdyo8scISG
+              div._3JCkAyd9cnB90tRcDLPp4W.Direction._12ampOcrpRamy1y301kEaK
+                div._3N3KVUKs9soeYCWc3BpHkM.MaxHeight._2TSlFWDDfIzDdGWNXFfeFV
+                  div._3ugvZ2nny7eChIYJuwKYO-.MinHeight._3JCkAyd9cnB90tRcDLPp4W
+                    a._310d_LkZp2K-i9ZY8r2B_c.TextAlign.FYJ4NYxpWeIha0N1-jUcm "play this game"
+                      span.FYJ4NYxpWeIha0N1-jUcm.WhiteSpace.f6hU22EA7Z8peFWZVBJU "46 friends"
+                div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._3IiNa2WD-MUmLrad0-RzSC
+                  div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1SxQuUnaM-MXeF5UfssWve
+                    div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1jkRBcprAG-KoLJ4aRxwVr
+                      span._2tXpWMxzSX3lf_9_EFUzmJ.Truncate.f6hU22EA7Z8peFWZVBJU
+                        span._310d_LkZp2K-i9ZY8r2B_c.TextAlign._2tXpWMxzSX3lf_9_EFUzmJ "Compare to friends..."
+                    div._1SbormTNbavQKl4LhoMRr7.pl-2._3nHL7awgK1Qei1XivGvHMK
+                      svg._20lX82QaoUw-iHboSsmZBI.IconSizeDefault
+                        path
+          div._3JCkAyd9cnB90tRcDLPp4W.Direction.ja5o2GZTopxfGJArsZgFh
+            div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+              div._3JCkAyd9cnB90tRcDLPp4W.Direction._12ampOcrpRamy1y301kEaK
+                div._3Sp8OG8KyWGRbDbGEZNtrB.pl-0._3AocqvUfA7f6sPEQVWiDCC
+                  div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                    span.f6hU22EA7Z8peFWZVBJU.Text "Show Global Stats"
+                    div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                      div.wCPKWvwCOuo-4mHzhEcBW.Track
+                      div._14qr0P2xMoRiEbcekixcZh.Handle
+                  div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                    span.f6hU22EA7Z8peFWZVBJU.Text "Pin Achievements"
+                    div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                      div.wCPKWvwCOuo-4mHzhEcBW.Track
+                      div._14qr0P2xMoRiEbcekixcZh.Handle
+                div._3JCkAyd9cnB90tRcDLPp4W.Direction._1SxQuUnaM-MXeF5UfssWve
+                  div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._2YzOLNBx6TonKU0Zmp20l4
+                    div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1SxQuUnaM-MXeF5UfssWve
+                      div._3AocqvUf
+A7f6sPEQVWiDCC.MinWidth._1jkRBcprAG-KoLJ4aRxwVr
+                        span._3KfHV-wUo5sKXQAsJZO5Uw.TextWeight._2tXpWMxzSX3lf_9_EFUzmJ "All Achievements"
+                      div._1SbormTNbavQKl4LhoMRr7.pl-2._3nHL7awgK1Qei1XivGvHMK
+                        svg._20lX82QaoUw-iHboSsmZBI.IconSizeDefault
+                          path
+                div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1jkRBcprAG-KoLJ4aRxwVr
+                  div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1SxQuUnaM-MXeF5UfssWve
+                    div._3AocqvUfA7f6sPEQVWiDCC.MinWidth._1jkRBcprAG-KoLJ4aRxwVr
+                      input._3A_c3YHYd4YIjA8Y-olnPl.Reset._1vE-LsK6l_D_5yjbywZV1p
+                    div._1SbormTNbavQKl4LhoMRr7.pl-2._3nHL7awgK1Qei1XivGvHMK
+                      svg._20lX82QaoUw-iHboSsmZBI.IconSizeDefault
+                        path
+            div._1BnbXfdEvRubouJucJRU7z.AchievementsTable.Panel
+              div.Panel.Focusable
+                div
+                  div.Panel.Focusable
+                    div._2YzOLNBx6TonKU0Zmp20l4.Box._3A_c3YHYd4YIjA8Y-olnPl
+                  div.Panel.Focusable
+                    div._3SAnkvn0B-LMdMFaduuu-r.px-2._2FUhFn7oE7LBNBVeff9nq_
+                      span._3KfHV-wUo5sKXQAsJZO5Uw.TextWeight.f6hU22EA7Z8peFWZVBJU "UNLOCKED ACHIEVEMENTS (38)"
+    div.iYW5hWQwg14WYT4PV3xe_.CloseButton
+      svg.SVGIcon_Button.SVGIcon_X_Line
+        line
+        line
+
+
+
+

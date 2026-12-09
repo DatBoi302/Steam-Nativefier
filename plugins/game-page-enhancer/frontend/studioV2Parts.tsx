@@ -22,6 +22,7 @@ const ICONS: Record<string, ReactNode> = {
 		</>
 	),
 	x: <path d="M6 6l12 12M18 6 6 18" />,
+	hash: <path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h15.5M4 15h15.5" />,
 	check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
 	info: (
 		<>

@@ -11,6 +11,9 @@ import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, ty
 import { openFolder } from './backupFolder';
 import { NO_STEAM_PIC } from './tipText';
 
+/** Where the covers of a fresh start begin: random every time (never the appid or a remembered cover's seed, which made the same pool on every visit). Only a typed seed repeats a set. */
+const freshSeed = () => 1 + Math.floor(Math.random() * 999_000);
+
 /**
  * All the state and actions of the art studio window. One hook, shared with the layers (preview column, browser, workspace, settings column) through a
  * context. Two halves: BROWSE (SteamGridDB: pictures of a slot, select one or several, apply) and STYLE (the Stylizer: covers made from the chosen
@@ -361,7 +364,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const ov = useRef<HTMLDivElement | null>(null); // the layer the fly-outs and popovers are drawn on (it fills the window)
 	const [view, setView] = useState<'look' | 'pic'>('look');
 	const [n, setN] = useState(12);
-	const [seed, setSeed] = useState(() => real || appid);
+	// A fresh random start every time the window opens (it used to be the appid, so every visit made the same pool). Edit look and a typed seed set it.
+	const [seed, setSeed] = useState(freshSeed);
 	const [src, setSrc] = useState<SgdbItem[]>([]); // pictures sent to the Stylizer (from the selection)
 	const [restored, setRestored] = useState<Look | null>(null);
 	const [pool, setPoolList] = useState<string[]>([]); // the pictures the next run is made from, in order (used once the user has moved something)
@@ -540,6 +544,13 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (!cfg) return;
 		if (ran === null || dirty || stopped) return runWith(cfg, seed);
 		const sd = seed + 12;
+		setSeed(sd);
+		runWith(cfg, sd);
+	};
+	/** A seed typed by the user (someone shared one): the first new cover gets exactly that seed. */
+	const runSeed = (v: number) => {
+		if (!cfg || !Number.isFinite(v) || v < 0) return;
+		const sd = Math.floor(v);
 		setSeed(sd);
 		runWith(cfg, sd);
 	};
@@ -769,7 +780,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const look = getLook(appid);
 		if (look && opts) {
 			setCfg(normCfg(look.cfg, opts));
-			setSeed(look.seed);
+			// the remembered look brings back its SETTINGS, never its seed: its seed would remake the very same pool on every visit (a typed seed does that on purpose)
+			setSeed(freshSeed());
 			setN(look.n >= 12 ? 12 : look.n);
 			setRestored(look);
 			setPoolList([]);
@@ -801,7 +813,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setCms(false);
 		setCsel([]);
 		setApplied(false);
-		setSeed(c.real || c.appid);
+		setSeed(freshSeed());
 		setArt(null);
 		setArtApp(0);
 		setLookWait(false);
@@ -1010,7 +1022,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		// style
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
-		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
+		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, runSeed, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		cmpLocked, lockCompare,
 		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};

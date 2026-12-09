@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { carryUnlocks, getRow, notifyEmulatorData, onEmulatorData, saveStatus, type Family, type SaveStatus } from './emulators';
+import { cachedRelease, carryUnlocks, checkRelease, downloadRelease, getRow, notifyEmulatorData, onEmulatorData, replaceDll, saveStatus, scanGame, type Family, type SaveStatus } from './emulators';
+import { createSettings } from './emulatorEmpty';
 import { Btn, Icon, InfoDot } from './ui';
 
 /**
@@ -24,6 +25,7 @@ const short = (p: string) => {
 	return parts.length > 3 ? '…\\' + parts.slice(-3).join('\\') : parts.join('\\');
 };
 
+const FAMILY_LABEL = 'CODEX / RUNE';
 const MARK: Record<string, string> = { ok: '✓', warn: '!', todo: '○', info: '·' };
 
 export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { real: number; shortcut: number; family?: Family; rel?: string; refreshKey?: unknown }) {
@@ -31,6 +33,7 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 	const [tick, setTick] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [msg, setMsg] = useState('');
+	const [armed, setArmed] = useState(false);
 	// any fix / rescan of the game's emulator (here or in the other widget showing this line) re-reads the status
 	useEffect(() => onEmulatorData(() => setTick((n) => n + 1)), []);
 	useEffect(() => {
@@ -67,7 +70,7 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 	) : (
 		<>
 			Unlocks will be saved to {where}
-			{inside} · nothing there yet
+			{inside} · {st.stub ? 'no unlock recorded yet' : 'nothing there yet'}
 		</>
 	);
 	// an old emulator's unlocks can be copied into the save file this one reads (only when that file does not exist, the old one stays)
@@ -86,10 +89,47 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 		}
 		setBusy(false);
 	};
+	// CODEX / RUNE write an empty list at the first start and rewrite it with every unlock they store. Still empty although the game was played
+	// well after that (Steam's last-played time, an hour of margin) = this emulator does not record this game's unlocks: say so and offer gbe_fork.
+	const played = Number((globalThis as any).appStore?.GetAppOverviewByAppID?.(shortcut)?.rt_last_time_played ?? 0);
+	const stuck = !!st.stub && !!st.saved_at && played > st.saved_at + 3600;
+	const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+	const dll = getRow(shortcut)?.installs?.find((i) => i.family === 'codex' && (!rel || i.rel === rel) && i.dll && !i.dll.loader)?.dll;
+	const toGbe = async () => {
+		if (!dll) return;
+		if (!armed) {
+			setArmed(true);
+			setTimeout(() => setArmed(false), 4000);
+			return;
+		}
+		setArmed(false);
+		setBusy(true);
+		setMsg('Getting gbe_fork…');
+		try {
+			let r = cachedRelease();
+			if (!r?.downloaded) {
+				await checkRelease();
+				const d = await downloadRelease();
+				if (!d.ok) throw new Error(d.error ?? 'could not download gbe_fork');
+				r = cachedRelease();
+			}
+			if (!r?.tag || !r.downloaded) throw new Error('gbe_fork is not downloaded yet');
+			const rep = await replaceDll(dll.path, r.tag);
+			if (!rep.ok) throw new Error(rep.error ?? 'could not replace the DLL');
+			const cs = await createSettings(dll.path, real);
+			setMsg(cs.ok ? `Replaced with gbe_fork ${r.tag} (the old DLL is kept as .gpe-bak). The Set up card that appears finishes the job.` : `Replaced the DLL, but could not create steam_settings: ${cs.error ?? ''}`);
+			await scanGame(shortcut);
+			notifyEmulatorData();
+		} catch (e) {
+			setMsg('That did not work: ' + String((e as Error)?.message ?? e));
+		}
+		setBusy(false);
+	};
 	const tip = (st.checks ?? []).map((c) => `${MARK[c.state]} ${c.text}`).join('\n');
 	const folder = st.dir_exists ? st.target.dir : st.target.dir.replace(/[\\/][^\\/]+$/, '');
 	return (
-		<div className={`gpe-emu-save ${st.state}`}>
+		<>
+		<div className={`gpe-emu-save ${stuck ? 'attention' : st.state}`}>
 			<span className="gpe-emu-savedot" aria-hidden="true" />
 			<span className="gpe-emu-savetext">
 				{text}
@@ -105,5 +145,18 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 				<Icon name="folder" size={14} />
 			</button>
 		</div>
+		{stuck && (
+			<div className="gpe-emu-stuck">
+				<span>
+					{FAMILY_LABEL} has not recorded a single unlock since it first started on {day(st.saved_at!)}, though the game was last played on {day(played)}. If you earned achievements since, this emulator is not saving them for this game; gbe_fork usually does.
+				</span>
+				{dll && (
+					<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void toGbe()} title="Swaps the DLL for gbe_fork's and creates steam_settings. The old DLL is kept as .gpe-bak; Undo puts it back. Games with Steam DRM or anti-cheat may refuse to start.">
+						{armed ? 'Replace? Click again' : 'Replace with gbe_fork'}
+					</Btn>
+				)}
+			</div>
+		)}
+		</>
 	);
 };

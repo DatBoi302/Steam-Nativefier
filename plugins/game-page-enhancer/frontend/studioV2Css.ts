@@ -25,7 +25,10 @@ export const STUDIO_V2_BASE = `
 .gpe-st .gv2 .rtabs{display:flex;gap:18px;padding:11px 16px;border-bottom:1px solid var(--line);align-items:center}
 .gpe-st .gv2 .rtabs span{color:var(--mut)}
 .gpe-st .gv2 .rtabs span.on{color:#fff;border-bottom:2px solid var(--acc);padding-bottom:3px}
-.gpe-st .gv2 .rtabs .x{margin-left:auto;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center;color:#aaa;font-size:12px}
+.gpe-st .gv2 .rtabs .x{margin-left:auto;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center;color:#aaa;font-size:12px;border:0;padding:0;cursor:pointer;transition:background-color .15s,color .15s}
+.gpe-st .gv2 .rtabs .x:hover{background:rgba(255,255,255,.16);color:var(--acc)}
+.gpe-st .gv2 .rtabs .x .ico{width:13px;height:13px;transition:transform .45s var(--spring)}
+.gpe-st .gv2 .rtabs .x:hover .ico{transform:rotate(180deg) scale(1.1)}
 .gpe-st .gv2 .rbody{flex:1;padding:12px 22px 6px}
 .gpe-st .gv2 .rfoot{padding:11px 14px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:var(--panel3);border-radius:0 0 6px 6px}
 .gpe-st .gv2 .rfoot .row{display:flex;gap:6px;align-items:center}
@@ -50,6 +53,17 @@ export const STUDIO_V2_BASE = `
 .gpe-st .gv2 .lookline b{color:var(--ink);font-weight:600}
 .gpe-st .gv2 .lookline .chg{margin-left:auto;color:#f0a060;opacity:0;transition:opacity .3s}
 .gpe-st .gv2 .stale-r .lookline .chg{opacity:1}
+.gpe-st .gv2 .lookline{align-items:center;min-height:24px}
+.gpe-st .gv2 .lookline .seedf{margin-left:auto;display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 4px 0 7px;border:1px solid var(--line);border-radius:6px;background:rgba(0,0,0,.2);color:var(--mut);transition:border-color .2s,background-color .2s}
+.gpe-st .gv2 .lookline .seedf:hover{border-color:var(--line2)}
+.gpe-st .gv2 .lookline .seedf:focus-within{border-color:var(--acc);background:rgba(0,0,0,.3)}
+.gpe-st .gv2 .lookline .seedf .ico{width:12px;height:12px;flex:none}
+.gpe-st .gv2 .lookline .seedf input{width:72px;height:100%;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;padding:0 2px;font-variant-numeric:tabular-nums}
+.gpe-st .gv2 .lookline .seedf input::placeholder{color:var(--mut);opacity:.7}
+.gpe-st .gv2 .lookline .seedf.dis{opacity:.45;pointer-events:none}
+.gpe-st .gv2 .lookline .seedx{display:grid;place-items:center;width:18px;height:18px;border:0;border-radius:4px;background:transparent;color:var(--mut);cursor:pointer;padding:0}
+.gpe-st .gv2 .lookline .seedx:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+.gpe-st .gv2 .lookline .seedx .ico{width:10px;height:10px}
 .gpe-st .gv2 h5.sh{margin:0 0 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:baseline;font-weight:600}
 .gpe-st .gv2 h5.sh em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px}
 .gpe-st .gv2 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
@@ -72,7 +86,8 @@ export const STUDIO_V2_BASE = `
 .gpe-st .gv2 .slab b{display:block;font-weight:600}
 .gpe-st .gv2 .slab span{color:var(--mut);font-size:10.5px}
 .gpe-st .gv2 .slab.on b{color:var(--acc)}
-.gpe-st .gv2 .stkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 2px}
+.gpe-st .gv2 .stkgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 2px}
+.gpe-st .gv2 .stkgrid>*{flex:0 0 calc((100% - 6px) / 4);min-width:0}
 .gpe-st .gv2 .fo-scrim{position:absolute;z-index:40;border-radius:6px;background:radial-gradient(ellipse at 50% 45%,rgba(8,10,14,.8),rgba(4,5,8,.94));opacity:0;transition:opacity .34s ease}
 .gpe-st .gv2 .fo-scrim.on{opacity:1}
 .gpe-st .gv2 .fo-head{position:absolute;z-index:41;text-align:center;opacity:0;transform:translateY(-6px);transition:opacity .3s .12s,transform .4s .12s var(--ease);pointer-events:none}

@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { achievementHoverProps } from './achievementHover';
 import { openAchievementsOverlay } from './achievementsOverlay';
+import { openNativeAchievements, refreshNativeAchievements } from './nativeAchievements';
 import { AchIcon, isSecret } from './achievementParts';
 import { getNativeHeaderClass, getSectionClasses, sectionClass } from './dom';
 import type { Achievement, AchievementData } from './matchStore';
@@ -65,7 +67,12 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 	const hiddenLeft = list.filter(isSecret).length;
 	const featured = unlocked[0];
 	const allDone = !partial && total > 0 && earned >= total;
-	const open = () => openAchievementsOverlay({ data, resolved, shortcutAppid, gameName });
+	// Steam's own page with our data first (follows every Steam redesign by itself); our copy when that can't work
+	const open = (): void =>
+		void openNativeAchievements(shortcutAppid, data).then((ok): void => {
+			if (!ok) openAchievementsOverlay({ data, resolved, shortcutAppid, gameName });
+		});
+	useEffect((): void => refreshNativeAchievements(shortcutAppid, data), [shortcutAppid, data]);
 
 	return (
 		<div className={`${c.AppDetailsSection} gpe-ach Panel`} role="region">

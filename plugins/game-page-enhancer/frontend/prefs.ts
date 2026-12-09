@@ -671,6 +671,10 @@ export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v))
 /** "Build 4710954" (on) or just "4710954". */
 export const getVersionPrefix = (): boolean => read('gpe-ver-prefix') !== 'false';
 export const setVersionPrefix = (v: boolean) => write('gpe-ver-prefix', String(v));
+
+/** The soft light that follows the pointer in the settings and profile windows. */
+export const getSpotlight = (): boolean => read('gpe-spotlight') !== 'false';
+export const setSpotlight = (v: boolean) => write('gpe-spotlight', String(v));
 /** The "latest" / "update" note after a Steam game's build number (on by default; its colour stays either way). */
 export const getVersionNote = (): boolean => read('gpe-ver-note') !== 'false';
 export const setVersionNote = (v: boolean) => write('gpe-ver-note', String(v));

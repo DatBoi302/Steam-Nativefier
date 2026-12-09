@@ -1,4 +1,5 @@
 import { findClassModule } from 'millennium';
+import { realShortcutExe } from './launchFix';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
 import { getManualVersion, getVersionLong, getVersionNote, getVersionOnline, getVersionPrefix } from './prefs';
@@ -77,7 +78,7 @@ async function compute(appid: number): Promise<Info | null> {
 	if (isShortcutApp(appid)) {
 		const manual = getManualVersion(appid);
 		if (manual) return { text: manual, tip: 'Set by you in Page Settings.' };
-		const exe = (d.strShortcutExe ?? '').replace(/^"|"$/g, '');
+		const exe = realShortcutExe(appid, d.strShortcutExe); // the game's exe, also when the shortcut starts it through the launch fix
 		if (!exe) return null;
 		let found: { version?: string; source?: string; detail?: string; date?: number } = {};
 		try {

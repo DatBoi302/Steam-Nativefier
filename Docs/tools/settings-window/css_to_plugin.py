@@ -56,7 +56,7 @@ def scope(sel):
 
 
 def emit(pre, body):
-    if pre.startswith('@media'):
+    if pre.startswith(('@media', '@container')):
         inner = '\n'.join(filter(None, (emit(p, b) for p, b in blocks(body))))
         return f'{pre}{{{inner}}}' if inner else ''
     if pre.startswith('@keyframes'):

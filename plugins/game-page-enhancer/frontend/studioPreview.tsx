@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Btn } from './ui';
+import { copyText } from './openLink';
 import { famName, valueName } from './stylizer';
 import { Ico, Stack, ZoomBtn, type StackItem } from './studioParts';
 import { PictureLists } from './studioPool';
@@ -124,13 +125,24 @@ export function PreviewCol() {
 				{style && cover?.style ? (
 					<span className="gst-cap" tabIndex={0}>
 						{famName(cover.style.family ?? '')}
-						<i className="gst-seed">#{cover.seed}</i>
+						<i
+							className="gst-seed"
+							role="button"
+							title="Copy this seed"
+							onClick={(e) => {
+								e.stopPropagation();
+								const seed = String(cover.seed);
+								void copyText(seed, e.currentTarget.ownerDocument.defaultView).then((ok) => s.showToast(ok ? `Seed ${seed} copied` : 'Could not copy the seed'));
+							}}
+						>
+							#{cover.seed}
+						</i>
 						<div className="gst-det">
 							<div className="gst-det-h">
 								Cover <b>#{cover.seed}</b>
 							</div>
 							<StyleChips style={cover.style} />
-							<div className="gst-det-f">#{cover.seed} is this cover’s seed. The same picture and settings with the same seed always make this exact cover, so Apply remembers it and Edit look brings it back.</div>
+							<div className="gst-det-f">#{cover.seed} is this cover’s seed. The same picture and settings with the same seed always make this exact cover. Click the number to copy it; type it in the Seed field (bottom right) to make it again. Edit look brings back the settings, with fresh seeds.</div>
 						</div>
 					</span>
 				) : (

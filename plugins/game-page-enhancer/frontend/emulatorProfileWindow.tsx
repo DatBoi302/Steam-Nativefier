@@ -247,7 +247,7 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 								Summary
 							</button>
 						)}
-						<button type="button" className="gs-x" aria-label="Close" onClick={onClose}>
+						<button type="button" className="gs-x gpe-x" aria-label="Close" onClick={onClose}>
 							<svg viewBox="0 0 24 24">
 								<path d="M6 6l12 12M18 6L6 18" />
 							</svg>

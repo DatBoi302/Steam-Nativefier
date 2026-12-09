@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { realShortcutExe } from './launchFix';
 import { openFolder } from './backupFolder';
 import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
 import { readDetails } from './launchOptions';
@@ -36,7 +37,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 		let live = true;
 		void readDetails(appid).then((d) => {
 			if (!live || !d) return;
-			const exe = unq(d.strShortcutExe);
+			const exe = realShortcutExe(appid, d.strShortcutExe);
 			setFacts({ exe, folder: unq(d.strShortcutStartDir) || exe.replace(/[\\/][^\\/]*$/, ''), options: d.strShortcutLaunchOptions ?? '' });
 		});
 		return () => {

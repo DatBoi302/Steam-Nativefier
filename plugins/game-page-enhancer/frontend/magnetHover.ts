@@ -1,3 +1,5 @@
+import { getSpotlight } from './prefs';
+
 /**
  * Pointer effects for the settings windows, delegated on the window's host element (so React re-renders never lose them).
  *
@@ -17,7 +19,6 @@ const TARGETS: Array<[string, Kind]> = [
 	['.gs-logo', 'full'],
 	['.gs-av', 'full'],
 	['.ep-lock', 'icon'],
-	['.gs-x', 'icon'],
 	['.ep-help-b', 'icon'],
 	['.gs-info', 'icon'],
 	['.gs-prof .gs-btn.pri', 'soft'],
@@ -77,6 +78,11 @@ export function attachSpotlight(host: HTMLElement): void {
 	const paint = () => {
 		raf = 0;
 		if (!ev) return;
+		if (!getSpotlight()) {
+			cur?.style.setProperty('--sp-o', '0');
+			cur = null;
+			return;
+		}
 		const surf = (ev.target as Element | null)?.closest?.('.ep, .gs') as HTMLElement | null;
 		if (cur && cur !== surf) cur.style.setProperty('--sp-o', '0');
 		cur = surf;

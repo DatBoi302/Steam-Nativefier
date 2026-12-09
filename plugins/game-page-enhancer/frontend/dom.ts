@@ -466,6 +466,7 @@ const BASE_CSS = `
 		.gpe-ach img.gpe-greyed, .gpe-hovercard img.gpe-greyed { filter: grayscale(1) brightness(.62) contrast(.95); }
 		/* the hover card's background copy stays blurred like Steam's (the grey filter above would replace its blur) and the row's icon gets no
 		   hover border: Steam's own tooltip rows (2026-11) have none; the AdditionalItem class we borrow gives one in some themes */
+		.gpe-ach img.gpe-desat, .gpe-hovercard img.gpe-desat { filter: grayscale(1); }
 		.gpe-achtip-bg img.gpe-greyed { filter: blur(10px) grayscale(1) brightness(.62) contrast(.95); }
 		.gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell, .gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell:hover, .gpe-achcell.gpe-achcell.gpe-achcell:hover { border-color: transparent !important; outline: none !important; box-shadow: none !important; }
 		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -482,6 +483,9 @@ const BASE_CSS = `
 .gpe-emu-page { width: min(1180px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; border-radius: 10px; background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; animation: gpe-emu-card .28s cubic-bezier(.2,.8,.25,1) both; }
 @keyframes gpe-emu-card { from { transform: translateY(18px) scale(.985); opacity: 0; } to { transform: none; opacity: 1; } }
 .gpe-emu-page-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
+/* every close X of the plugin carries gpe-x: one hover spin for all of them, so a restyled window cannot lose it */
+.gpe-x svg { transition: transform .45s cubic-bezier(.34,1.56,.64,1), color .2s; }
+.gpe-x:hover svg { transform: rotate(180deg); }
 .gpe-emu-page-title { font-size: 18px; font-weight: 600; }
 .gpe-emu-page-sub { font-size: 12px; opacity: .6; margin-top: 2px; }
 .gpe-emu-page-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #dcdedf; appearance: none; border-radius: 50%; cursor: pointer; opacity: .65; transition: opacity .12s, background-color .12s, transform .2s; }
@@ -529,6 +533,9 @@ const BASE_CSS = `
 .gpe-emu-cnew { color: var(--gpe-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.gpe-emu-stuck { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px 15px; padding: 7px 10px; border-left: 2px solid #e0a030; background: rgba(224,160,48,.07); border-radius: 0 4px 4px 0; font-size: 12px; line-height: 1.35; opacity: .92; }
+.gpe-emu-stuck > span { flex: 1; min-width: 0; }
+.gpe-emu-stuck .gpe-emu-fix { flex: none; }
 .gpe-emu-save { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 12px; line-height: 1.3; min-width: 0; }
 .gpe-emu-savedot { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; flex: none; background: rgba(255,255,255,0.35); }
 .gpe-emu-save.saving .gpe-emu-savedot { background: #3fa66a; }
