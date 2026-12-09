@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { getNativeHeaderClass, getSectionClasses } from './dom';
 import { applyMenuLook, nc } from './nativeClasses';
+import { NativeSection, NativeSectionBoundary, useNativeSectionParts } from './nativeSection';
 import { applyTemplate, previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /** Keeps something mounted for `ms` after `open` turns false so it can play an exit animation (`mounted` = render it, `leaving` = style it out). */
@@ -27,18 +28,34 @@ export function usePresence(open: boolean, ms = 110) {
  * hover/press/focus feedback comes from the skin like every other button.
  */
 
-export function Section({
-	title,
-	headerRight,
-	rightColumn,
-	children,
-}: {
+type SectionProps = {
 	title: ReactNode;
 	headerRight?: ReactNode;
 	/** add the right-column variant class native right-column sections carry */
 	rightColumn?: boolean;
 	children: ReactNode;
-}) {
+};
+
+/**
+ * A titled game-page section. Drawn by Steam's own section component when it can be found (nativeSection.tsx), so Steam redesigns and themes
+ * apply by themselves; the copied markup below is the fallback (component missing, throws, renders nothing, or `__gpeNativeSection.force('off')`).
+ */
+export function Section(props: SectionProps) {
+	const parts = useNativeSectionParts();
+	if (!parts) return <CopiedSection {...props} />;
+	const { title, headerRight, rightColumn, children } = props;
+	// Steam wraps only a plain-string label in `.LabelText`; a richer title (News' NEW chip) gets the same class from us (fold keys + header CSS read it)
+	const label = typeof title === 'string' ? title : <div className={getSectionClasses().LabelText}>{title}</div>;
+	return (
+		<NativeSectionBoundary fallback={<CopiedSection {...props} />}>
+			<NativeSection parts={parts} label={label} rightColumn={rightColumn} headerRight={headerRight}>
+				{children}
+			</NativeSection>
+		</NativeSectionBoundary>
+	);
+}
+
+function CopiedSection({ title, headerRight, rightColumn, children }: SectionProps) {
 	const c = getSectionClasses();
 	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	return (

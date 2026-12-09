@@ -270,6 +270,8 @@ const BASE_CSS = `
 		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #df600c)); }
 		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
+		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
+		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
 		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }
 		.gpe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(112px, calc((100% - (var(--gpe-cols, 3) - 1) * 6px) / var(--gpe-cols, 3))), 1fr)); gap: 6px; } /* the chosen column count, fewer when a cell would be under 112 px (a theme's narrow column) */
 		.gpe-grid > .gpe-cell { min-width: 0; overflow: hidden; }
