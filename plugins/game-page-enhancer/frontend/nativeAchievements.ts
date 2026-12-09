@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
 import type { Achievement, AchievementData } from './matchStore';
 
@@ -370,8 +371,8 @@ export function startNativeAchievements() {
 	patchSections();
 }
 
-/** Steam's section for this game is on the page: one of our icons drawn outside our own UI (language-free, proves our data is used). */
-function nativeSectionShown(doc: Document, data: AchievementData): boolean {
+/** Steam's section for this game: the element around one of our icons drawn outside our own UI (language-free, proves our data is used). */
+function nativeSectionEl(doc: Document, data: AchievementData): Element | null {
 	const icons = new Set<string>();
 	for (const a of data.list ?? []) {
 		if (a.icon) icons.add(a.icon);
@@ -380,9 +381,55 @@ function nativeSectionShown(doc: Document, data: AchievementData): boolean {
 	for (const img of Array.from(doc.querySelectorAll('img'))) {
 		if (!icons.has(img.getAttribute('src') ?? '')) continue;
 		if (img.closest('.gpe-ach, [data-gpe-pb], .AchievementsOverlayContainer, [class*="gpe-"]')) continue; // ours (panel, play bar, hover card, overlay)
-		return true;
+		return img.closest('[class*="AppDetailsSectionContainer"]') ?? img;
 	}
-	return false;
+	return null;
+}
+
+// ---- the source line under Steam's section ("From gbe_fork save files on this PC."), the one thing Steam's own section can't say ----------
+
+const NOTE = 'gpe-achsrc';
+let noteObs: MutationObserver | undefined;
+let noteFor: { appid: number; text: string; title: string } | undefined;
+
+function placeNote(doc: Document) {
+	if (!noteFor) return;
+	const sec = seeded.get(noteFor.appid) ? nativeSectionEl(doc, { ok: true, found: true, list: seeded.get(noteFor.appid)!.list } as AchievementData) : null;
+	const body = sec?.querySelector('[class*="Body"]');
+	if (!body) return;
+	const have = body.querySelector(':scope > .' + NOTE);
+	if (have && have.textContent === noteFor.text) return;
+	have?.remove();
+	const el = doc.createElement('div');
+	el.className = NOTE + ' gpe-muted';
+	el.style.cssText = 'font-size:12px;line-height:1.4;margin:8px 0 10px;';
+	el.textContent = noteFor.text;
+	el.title = noteFor.title;
+	// above Steam's "View My Achievements" button, where our own section says it
+	const btn = Array.from(body.children).find((c) => c.tagName === 'BUTTON' || String(c.className).includes('DialogButton'));
+	body.insertBefore(el, btn ?? null);
+}
+
+/** Shows (or, with no text, removes) the source line under Steam's section; put back synchronously when Steam re-renders the column. */
+function setSourceNote(doc: Document, appid: number, text: string, title: string) {
+	noteObs?.disconnect();
+	noteObs = undefined;
+	doc.querySelectorAll('.' + NOTE).forEach((n) => n.remove());
+	noteFor = text ? { appid, text, title } : undefined;
+	if (!noteFor) return;
+	placeNote(doc);
+	const col = doc.querySelector('.RightColumn');
+	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
+	if (!col || !View) return;
+	noteObs = new View(() => {
+		if (!noteFor || !doc.contains(col) || getCurrentAppid() !== noteFor.appid) { // another page: stop (it is set again on the next visit)
+			noteObs?.disconnect();
+			noteObs = undefined;
+			return;
+		}
+		if (!col.querySelector('.' + NOTE)) placeNote(doc);
+	});
+	noteObs.observe(col, { childList: true, subtree: true });
 }
 
 /**
@@ -396,7 +443,11 @@ export async function showNativeSection(appid: number, data: AchievementData, re
 	sectionWanted.add(appid);
 	if (!was) rerender(appid);
 	for (let i = 0; i < 30; i++) {
-		if (nativeSectionShown(doc, data)) return true;
+		if (nativeSectionEl(doc, data)) {
+			const src = data.source && data.source !== 'saved copy' ? `From ${data.source} save files on this PC.` : '';
+			setSourceNote(doc, appid, src, data.path ?? '');
+			return true;
+		}
 		await new Promise((r) => setTimeout(r, 100));
 	}
 	sectionBroken = "Steam's section did not show the list";
@@ -408,6 +459,7 @@ export async function showNativeSection(appid: number, data: AchievementData, re
 
 /** Our own section is used for this game (left column chosen, pending list): Steam's is taken off the page again. */
 export function hideNativeSection(appid: number) {
+	if (noteFor?.appid === appid) setSourceNote(getLibraryDocument(), appid, '', '');
 	if (sectionWanted.delete(appid)) rerender(appid);
 }
 
