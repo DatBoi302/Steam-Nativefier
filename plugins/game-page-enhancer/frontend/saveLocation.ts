@@ -1,6 +1,7 @@
 import { asJson } from './bridge';
 import { showCursorMenu } from './cursorMenu';
 import { getLibraryDocument } from './dom';
+import { realShortcutExe } from './launchFix';
 import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
@@ -53,7 +54,7 @@ function gameInfoOf(appid: number): Promise<GameInfo> {
 				if (!d) return;
 				const unq = (s: string) => (s ?? '').replace(/^"|"$/g, '');
 				const start = unq(d.strShortcutStartDir);
-				const exe = unq(d.strShortcutExe);
+				const exe = realShortcutExe(appid, d.strShortcutExe); // the game's exe also when the launch fix starts it through gpe_launch.exe
 				done({ dir: d.strInstallFolder || start || exe.replace(/[\\/][^\\/]*$/, ''), exe: exe.replace(/^.*[\\/]/, '') });
 			});
 		} catch {

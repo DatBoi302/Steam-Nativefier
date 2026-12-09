@@ -27,6 +27,24 @@ it (layout, classes, theme, animations), so every Steam redesign and every theme
 9. **Test**: our game (non-Steam), a native game NOT at 100% (Halo MCC, not HELLDIVERS 2), refetch (`invalidateQueries`), forced failure
    (`force('off')`), and a real click (synthetic `.click()` does not open native pages). Then the same on a second theme.
 
+## Inventory (2026-12-08): every place the plugin copies Steam UI
+| Area (file) | Steam's own version | Verdict |
+|---|---|---|
+| Achievements page (`achievementsOverlay.tsx`) | `Navigator.MyAchievements` + query cache | DONE (`nativeAchievements.ts`); ours = fallback |
+| Play bar Achievements stat (`playbarAchievements.ts`) | `MiniAchievements` (`kt`) reads the same `iq` summary query, no section gate | Convert: seeding alone makes Steam draw it (it doubled ours after the first page open: bug in 954f0c5) |
+| Game-page Achievements section (`achievementsPanel.tsx`) | `Be` (module 71293 export `tm`), shown when `GetSections()` (app page class, method name unminified) has `"achievements"`; shortcuts get `["nonsteam","notes","screenshots"]` | Convert: wrap `GetSections` to add `"achievements"` for seeded shortcuts (POC rendered our 46 with Steam's hover cards and button) |
+| Achievement hover card (`achievementHover.tsx`) | comes with Steam's section | Free with the section; ours stays for our panel/overlay |
+| Toasts (`achievementNotify.tsx`) | already Steam's NotificationStore | Native already |
+| Steam menu entries (`menuItems.ts`) | clones of the menu's own items | Native already |
+| Friends compare (`friendsCompare.ts`) | Steam's page has "Compare", keyed `['achievements', id, 'user_achievements', friendSteamid]` | Candidate: seed friends' entries under the shortcut id from the matched game's data |
+| About panel (`aboutPanel.tsx`) | `"info"` section, store data by appid | Research: what feeds it; seeding under a shortcut id may work like achievements |
+| News (`newsPanel.tsx`) | partner-events store by appid | Research, lower value |
+| Section frames (`ui.tsx` Section, links, emulator, news) | `u.nZ` section component (`feature`, `label`, `rightColumnSection`, `primaryAction`) | Candidate: render our content inside Steam's own section component |
+| Play time / last played (`playbarPlaytime.ts`) | Steam's boxes read app details | Keep: ours only shows when Steam shows none; writing Steam's details store is riskier than it is worth |
+| Version / Size / Players stats | none in Steam | Keep (stat-box classes resolved at run time) |
+| Right-click menus (`cursorMenu.tsx`) | `showContextMenu` (separate popup window, slow, not at cursor) | Keep: deliberate |
+| Tooltips (`tooltip.ts`) | Steam's tooltip component needs React ownership of each element | Keep |
+
 ## Where else to look (candidates, not yet checked)
 - Achievement hover card (`achievementHover*`, `achtip_dump.js`): Steam's card component may take the same achievement data.
 - Game page achievements section on the right column (Steam's `Be` component in the same module uses `T.iq/T.vG/T.dP`): it did NOT appear

@@ -181,6 +181,27 @@ function M.wrap(exe, appid)
 	return { ok = true, launcher = launcher }
 end
 
+--- The game's own exe when `exe` is our launcher (read from the ini beside it), else `exe` unchanged. Every backend reader of a shortcut's
+--- exe (bitness, version, save lookups) goes through this, so the launcher never stands in for the game.
+function M.real_exe(exe)
+	if type(exe) ~= "string" or exe == "" then
+		return exe
+	end
+	local p = norm(exe:gsub('^"', ""):gsub('"$', ""))
+	if p:lower():sub(-#M.NAME - 1) ~= "/" .. M.NAME then
+		return exe
+	end
+	local dir = dir_of(p)
+	local f = dir and io.open(dir .. "/" .. M.INI, "rb")
+	if not f then
+		return exe
+	end
+	local body = f:read("*a") or ""
+	f:close()
+	local name = body:match("[\r\n]exe=([^\r\n]+)") or body:match("^exe=([^\r\n]+)")
+	return name and (dir .. "/" .. name) or exe
+end
+
 --- Removes the launcher and its ini from `dir`.
 function M.unwrap(dir)
 	dir = norm(dir)
@@ -189,15 +210,15 @@ function M.unwrap(dir)
 	return not M.is_wrapped(dir)
 end
 
---- Copies a folder tree (robocopy, no window). Existing files in `dst` are kept.
-function M.copy_tree(src, dst)
+--- Copies a folder tree (robocopy, no window). Existing files in `dst` are kept; with `newer`, files that are newer in `src` replace them.
+function M.copy_tree(src, dst, newer)
 	if not ok_proc or not proc.run_wait then
 		return false
 	end
 	local w = function(p)
 		return '"' .. norm(p):gsub("/", "\\") .. '"'
 	end
-	local ran, code = proc.run_wait("robocopy " .. w(src) .. " " .. w(dst) .. " /E /XC /XN /XO /R:1 /W:1 /NP /NJH /NJS", 120000)
+	local ran, code = proc.run_wait("robocopy " .. w(src) .. " " .. w(dst) .. (newer and " /E /XO" or " /E /XC /XN /XO") .. " /R:1 /W:1 /NP /NJH /NJS", 120000)
 	return ran and (tonumber(code) or 8) < 8
 end
 

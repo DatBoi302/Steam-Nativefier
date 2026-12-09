@@ -1266,7 +1266,7 @@ function emu_game_dirs(steamid3)
 	local entries = vdf.parse_shortcuts(bytes) or {}
 	local games = {}
 	for _, e in ipairs(entries) do
-		local exe = unquote(e.Exe or e.exe)
+		local exe = launcher.real_exe(unquote(e.Exe or e.exe))
 		local start = unquote(e.StartDir or e.startdir)
 		local dir = start
 		if dir == "" then
@@ -1288,6 +1288,7 @@ function emu_scan(entries_json)
 	end
 	for _, e in ipairs(entries) do
 		if e.exe and e.exe ~= "" then
+			e.exe = launcher.real_exe(e.exe) -- the game, not gpe_launch.exe (a .NET AnyCPU file reads as 32-bit)
 			e.exe_bits = emulators.pe_bits(e.exe)
 		end
 	end
@@ -2434,7 +2435,7 @@ function launch_fix_apply(appid, shortcut_appid, exe, game_dir)
 			moved = launcher.copy_tree(dirs.from, dirs.to)
 		end
 		local dir = tostring(exe):gsub("\\", "/"):gsub('^"', ""):gsub('"$', ""):match("^(.*)/[^/]*$")
-		launch_fix:set(key, { exe = tostring(exe):gsub('^"', ""):gsub('"$', ""), dir = dir, appid = tonumber(appid), at = os.time() })
+		launch_fix:set(key, { exe = tostring(exe):gsub('^"', ""):gsub('"$', ""), dir = dir, game_dir = tostring(game_dir or ""), appid = tonumber(appid), at = os.time() })
 		return { ok = true, launcher = w.launcher, moved = moved }
 	end)
 	if not ok then
@@ -2459,6 +2460,13 @@ function launch_fix_undo(shortcut_appid)
 		return json.encode({ ok = false })
 	end
 	pcall(launcher.unwrap, e.dir)
+	-- progress made while the launcher ran lives under the real AppID: copy what is newer back to the folder the game uses again
+	pcall(function()
+		local dirs = achievements.gbe_save_dirs((e.game_dir and e.game_dir ~= "") and e.game_dir or e.dir, e.appid, key)
+		if dirs then
+			launcher.copy_tree(dirs.to, dirs.from, true)
+		end
+	end)
 	launch_fix:delete(key)
 	return json.encode({ ok = true, exe = e.exe })
 end
