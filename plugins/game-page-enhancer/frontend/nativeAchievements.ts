@@ -228,16 +228,163 @@ export async function openNativeAchievements(appid: number, data: AchievementDat
 	return false;
 }
 
+// ---- Steam's own Achievements SECTION on the game page (and its play bar stat) ----------------------------------------------------------
+//
+// Steam's play bar stat (`MiniAchievements`) reads the same cache, so seeding alone makes Steam draw it (playbarHost drops ours while Steam's
+// shows). The right-column section is drawn only when the page's `GetSections()` (a class method; its name is not minified) lists
+// "achievements"; for a shortcut it returns ["nonsteam", "notes", "screenshots"]. The wrapper below adds "achievements" for seeded shortcuts
+// whose section the plugin hands to Steam, and the page is re-rendered. Steam then draws the section with its own hover cards, layout and
+// theme. If the method is gone or the section does not appear, the wrapper stays inert and our own section is used.
+
+const SECTION = 'achievements';
+const sectionWanted = new Set<number>();
+const pages = new Map<number, any>(); // the page component last rendered for each shortcut (one per game visited)
+let sectionBroken = '';
+
+function patchSections(): boolean {
+	if (sectionBroken) return false;
+	try {
+		const api = (window as any).MILLENNIUM_API;
+		const Page = api?.findModuleExport?.((e: any) => typeof e?.prototype?.GetSections === 'function' && typeof e.prototype.render === 'function');
+		const proto = Page?.prototype;
+		if (!proto) {
+			sectionBroken = 'no GetSections on the app page';
+			note(sectionBroken);
+			return false;
+		}
+		if (proto.__gpeSectionsPatched === 1) return true;
+		const orig = proto.__gpeOrigSections ?? proto.GetSections; // a hot reload wraps Steam's own method again, never our previous wrapper
+		proto.__gpeOrigSections = orig;
+		proto.GetSections = function (overview: any, details: any) {
+			const r = orig.call(this, overview, details);
+			try {
+				const id = Number(overview?.appid);
+				if (id >= SHORTCUT_MIN) pages.set(id, this);
+				if (!sectionBroken && sectionWanted.has(id) && seeded.has(id) && r instanceof Set && !r.has(SECTION)) {
+					// the same Set while nothing changed (Steam memoizes it too; a new Set each render re-renders the columns)
+					const memo: Set<string> | undefined = this.__gpeSections;
+					if (memo && memo.size === r.size + 1 && [...r].every((x) => memo.has(x))) return memo;
+					return (this.__gpeSections = new Set([...r, SECTION]));
+				}
+			} catch {
+				/* Steam's own answer */
+			}
+			return r;
+		};
+		proto.__gpeSectionsPatched = 1;
+		return true;
+	} catch (e) {
+		sectionBroken = 'patch threw: ' + String(e);
+		note(sectionBroken);
+		return false;
+	}
+}
+
+/** The app page component showing this game: remembered by the wrapper, else found from the page's DOM (a page rendered before the wrapper). */
+function pageOf(appid: number): any {
+	const known = pages.get(appid);
+	if (known) return known;
+	const doc = getLibraryDocument();
+	for (const el of Array.from(doc.querySelectorAll('[class*="AppDetails"], [class*="PlayBar"]')).slice(0, 40)) {
+		const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+		let f = key ? (el as any)[key] : null;
+		for (let i = 0; f && i < 80; i++, f = f.return) {
+			const inst = f.stateNode;
+			if (inst && typeof inst.GetSections === 'function' && Number(inst.props?.overview?.appid) === appid) {
+				pages.set(appid, inst);
+				return inst;
+			}
+		}
+	}
+	return undefined;
+}
+
+function rerender(appid: number) {
+	try {
+		pageOf(appid)?.forceUpdate?.();
+	} catch {
+		/* page gone */
+	}
+}
+
+/** Installs the GetSections wrapper at start, so every game page is known to it from its first render. */
+export function startNativeAchievements() {
+	patchSections();
+}
+
+/** Steam's section for this game is on the page: one of our icons drawn outside our own UI (language-free, proves our data is used). */
+function nativeSectionShown(doc: Document, data: AchievementData): boolean {
+	const icons = new Set<string>();
+	for (const a of data.list ?? []) {
+		if (a.icon) icons.add(a.icon);
+		if (a.icongray) icons.add(a.icongray);
+	}
+	for (const img of Array.from(doc.querySelectorAll('img'))) {
+		if (!icons.has(img.getAttribute('src') ?? '')) continue;
+		if (img.closest('.gpe-ach, [data-gpe-pb], .AchievementsOverlayContainer, [class*="gpe-"]')) continue; // ours (panel, play bar, hover card, overlay)
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Hands the game page's Achievements section to Steam: seeds the cache, lets the page list the section, re-renders it and checks that Steam
+ * drew our achievements. False (and nothing left changed) when it can't; the caller then mounts our own section.
+ */
+export async function showNativeSection(appid: number, data: AchievementData): Promise<boolean> {
+	if (!seedNativeAchievements(appid, data) || !patchSections()) return false;
+	const doc = getLibraryDocument();
+	const was = sectionWanted.has(appid);
+	sectionWanted.add(appid);
+	if (!was) rerender(appid);
+	for (let i = 0; i < 30; i++) {
+		if (nativeSectionShown(doc, data)) return true;
+		await new Promise((r) => setTimeout(r, 100));
+	}
+	sectionBroken = "Steam's section did not show the list";
+	note(sectionBroken + ' (' + appid + ')');
+	sectionWanted.delete(appid);
+	rerender(appid);
+	return false;
+}
+
+/** Our own section is used for this game (left column chosen, pending list): Steam's is taken off the page again. */
+export function hideNativeSection(appid: number) {
+	if (sectionWanted.delete(appid)) rerender(appid);
+}
+
+/** Takes our data out of Steam's cache (achievements switched off): Steam's section and play bar stat go away. */
+export function clearNativeAchievements(appid: number) {
+	const s = seeded.get(appid);
+	hideNativeSection(appid);
+	if (!s) return;
+	seeded.delete(appid);
+	try {
+		const k = keys(appid, s.steamid);
+		for (const key of [k.schema, k.global, k.user]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
+	} catch {
+		/* cache gone */
+	}
+	rerender(appid);
+}
+
 // debugging aid (CDP): `__gpeNativeAch.status()`, `.log()`, `.reset()` (clears the "broken" flag so the next open tries Steam's page again)
 (globalThis as any).__gpeNativeAch = {
-	status: () => ({ broken, seeded: [...seeded.keys()], client: !!qcCache, viewer: viewerId() }),
+	status: () => ({ broken, sectionBroken, seeded: [...seeded.keys()], sections: [...sectionWanted], client: !!qcCache, viewer: viewerId() }),
 	log: () => log.slice(),
 	reset: () => {
 		broken = '';
+		sectionBroken = '';
 	},
 	/** `force('off')` makes the next opens fail the way a future Steam might (tests the fallback to our own page); `force('')` undoes it */
 	force: (why: string) => {
 		broken = why;
 	},
+	/** `forceSection('off')`: the game page uses our own section from the next visit on, like after a failed check; `forceSection('')` undoes it */
+	forceSection: (why: string) => {
+		sectionBroken = why;
+	},
+	showSection: showNativeSection,
+	clear: clearNativeAchievements,
 	open: openNativeAchievements,
 };

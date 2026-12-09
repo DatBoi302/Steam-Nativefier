@@ -146,6 +146,20 @@ function classify(el: Element): string | null {
 	return null;
 }
 
+/**
+ * Steam draws this stat itself right now (its own box, not ours): ours is not built, or taken out. Steam's achievements box appears for a
+ * non-Steam game once its list is in Steam's cache (nativeAchievements.ts); whenever Steam stops drawing it, ours comes back by itself.
+ * Only Steam's own boxes win: other plugins' Size / Players boxes are the ones dropped while ours shows (below).
+ */
+const STEAM_OWN = new Set(['achievements', 'playtime', 'lastplayed']);
+const steamShows = (section: Element, id: string): boolean => {
+	if (!STEAM_OWN.has(id)) return false;
+	// the page has two play bars (in the page, and the sticky header that scrolls in); Steam draws its achievements box only in the in-page one,
+	// so a game page with Steam's box anywhere gets ours in neither (what a Steam game looks like)
+	const row = section.closest('.AppDetailsMain') ?? section.parentElement ?? section;
+	return Array.from(row.querySelectorAll(SECTION)).some((sec) => itemsOf(sec).some((i) => !i.hasAttribute(MARK) && classify(i) === id));
+};
+
 /** The flex items of one stats section: its direct children (a wrapper around a stat, like the one Steam puts the Cloud status in, is one item; it is classified by what it contains). */
 const itemsOf = (section: Element): Element[] => Array.from(section.children);
 
@@ -189,11 +203,11 @@ function ensure(doc: Document) {
 		// ours that are stale (another game's page kept in the DOM, a stat that no longer has data), hidden or not for this scope
 		for (const n of Array.from(section.querySelectorAll(`[${MARK}]`))) {
 			const id = n.getAttribute(MARK) ?? '';
-			if (n.getAttribute(APP) !== String(appid) || !page.data.has(id) || hidden.has(id) || !defs.get(id)?.scopes.includes(scope)) n.remove();
+			if (n.getAttribute(APP) !== String(appid) || !page.data.has(id) || hidden.has(id) || !defs.get(id)?.scopes.includes(scope) || steamShows(section, id)) n.remove();
 		}
 		for (const [id, def] of defs) {
 			if (!def.scopes.includes(scope) || hidden.has(id) || !page.data.has(id)) continue;
-			if (section.querySelector(`[${MARK}="${id}"]`)) continue;
+			if (section.querySelector(`[${MARK}="${id}"]`) || steamShows(section, id)) continue;
 			const box = def.build(doc, page.data.get(id));
 			box.setAttribute(MARK, id);
 			box.setAttribute(APP, String(appid));

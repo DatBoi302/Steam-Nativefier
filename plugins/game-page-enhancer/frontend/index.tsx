@@ -1,4 +1,5 @@
 import { definePlugin } from 'millennium';
+import { startNativeAchievements } from './nativeAchievements';
 import { startLaunchFix } from './launchFix';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
@@ -79,6 +80,7 @@ async function initializePlugin() {
 	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
+		startNativeAchievements(); // Steam's own achievements section / play bar stat for non-Steam games
 		startLaunchFix();
 startArtBackupAuto();
 startSettingsBackupAuto();

@@ -1,5 +1,6 @@
 import { autoUpdateOfficial } from './artwork';
 import { AchievementsPanel } from './achievementsPanel';
+import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
 import { scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
@@ -119,16 +120,31 @@ async function injectAchievementsPending(appid: number, resolved: number) {
 /** Mounts the Achievements section (right or left column, per the user's setting) when a save exists for this game. */
 function injectAchievements(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
-	if (!getAchievementsEnabled()) return removePlaybarAchievements(doc);
-	getAchievements(resolved, appid).then((data) => {
+	if (!getAchievementsEnabled()) {
+		clearNativeAchievements(appid);
+		return removePlaybarAchievements(doc);
+	}
+	getAchievements(resolved, appid).then(async (data) => {
 		if (!data.ok || getCurrentAppid() !== appid) return;
 		if (!data.found) {
+			hideNativeSection(appid);
 			void injectAchievementsPending(appid, resolved);
 			return;
 		}
-		mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
+		mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 }); // dropped by the play bar while Steam draws its own
 		const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 		const right = getAchievementColumn() === 'right';
+		// Steam's own section (and play bar stat) with our list: follows Steam's redesigns and the theme by itself. Ours when the list is
+		// partial (Steam's would count wrong), the user wants it in the left column (Steam's lives on the right), or Steam's does not appear.
+		const full = !data.partial && !data.pending && !!data.list?.length;
+		if (full && right && (await showNativeSection(appid, data))) {
+			if (getCurrentAppid() === appid) removeHosts(doc, ACH_MARKER);
+			return;
+		}
+		if (getCurrentAppid() !== appid) return;
+		hideNativeSection(appid);
+		if (full) seedNativeAchievements(appid, data); // Steam's play bar stat and page still work with our section
+		else clearNativeAchievements(appid);
 		const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} onDone={refreshAchievementsSection} />;
 		if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
 		else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
