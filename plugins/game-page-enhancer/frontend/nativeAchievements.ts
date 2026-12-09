@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
 import type { Achievement, AchievementData } from './matchStore';
 
 /**
@@ -19,7 +20,7 @@ import type { Achievement, AchievementData } from './matchStore';
  * Gotcha: `schema.groups` must be an ARRAY (Steam's select calls groups.map). An object makes the page render an empty frame.
  */
 
-type Seeded = { schema: any; global: any; user: any; steamid: string; sig: string };
+type Seeded = { schema: any; global: any; user: any; steamid: string; sig: string; list: Achievement[]; real?: number; gameplay?: any; friends: Map<string, any> };
 
 const MARK = '__gpe';
 const SHORTCUT_MIN = 0x80000000; // non-Steam shortcut ids have the top bit set; real appids never do
@@ -127,7 +128,7 @@ function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 		groups: { 0: { groupid: 0, is_achievable: true, completed_achievements: done, is_completed: done > 0 && done === list.length } },
 		schema_hash: 1,
 	};
-	return { schema, global: { [MARK]: 1, percentages }, user, steamid, sig: sigOf(list) };
+	return { schema, global: { [MARK]: 1, percentages }, user, steamid, sig: sigOf(list), list, friends: new Map() };
 }
 
 function write(appid: number, s: Seeded) {
@@ -147,9 +148,32 @@ function guard() {
 	unsub = cache.subscribe((ev: any) => {
 		const q = ev?.query;
 		const k = q?.queryKey;
-		if (ev?.type !== 'updated' || !Array.isArray(k) || k[0] !== 'achievements') return;
+		if (!Array.isArray(k)) return;
+		const stale = ev?.type === 'updated' && q.state?.data?.[MARK] !== 1 && q.state?.fetchStatus === 'idle'; // Steam refetched one of ours
+		// Steam's Compare picker: friends who played the matched game, and a picked friend's unlocks (both looked up under the shortcut's id)
+		if (k[0] === 'FriendsGameplayInfo') {
+			const s = seeded.get(Number(k[2]));
+			if (s?.gameplay && stale) setTimeout(() => queryClient().setQueryData(k, s.gameplay, { updatedAt: Date.now() }), 0);
+			return;
+		}
+		if (k[0] !== 'achievements') return;
 		const s = seeded.get(Number(k[1]));
 		if (!s) return;
+		if (k[2] === 'user_achievements' && k[3] && String(k[3]) !== s.steamid) {
+			const friend = String(k[3]);
+			const have = s.friends.get(friend);
+			if (!have && s.real && (ev?.type === 'added' || ev?.type === 'updated')) {
+				s.friends.set(friend, 'loading');
+				void friendUser(s, Number(k[1]), friend).then((u) => {
+					s.friends.set(friend, u);
+					queryClient().setQueryData(k, u, { updatedAt: Date.now() });
+				});
+			} else if (have && have !== 'loading' && stale) {
+				setTimeout(() => queryClient().setQueryData(k, have, { updatedAt: Date.now() }), 0);
+			}
+			return;
+		}
+		if (ev?.type !== 'updated') return;
 		const mine = k[2] === 'schema' ? s.schema : k[2] === 'globalpercentages' ? s.global : k[2] === 'user_achievements' ? s.user : undefined;
 		// our entries carry a marker field (the cache copies data structurally, so identity can't be compared); a refetched one lacks it
 		if (mine && q.state?.data?.[MARK] !== 1 && q.state?.fetchStatus === 'idle') {
@@ -159,8 +183,31 @@ function guard() {
 	});
 }
 
+/** A friend's unlocks of the matched Steam game, in the shape (and achievement keys) of our seeded list. */
+async function friendUser(s: Seeded, appid: number, friend: string) {
+	const got = s.real ? await getFriendAchievements(s.real, friend) : new Map();
+	const achievements: Record<number, any> = {};
+	let done = 0;
+	s.list.forEach((a, i) => {
+		const f = got.get(String(a.id).toLowerCase());
+		if (f?.achieved) done++;
+		achievements[i + 1] = { internal_key: i + 1, unlocked: !!f?.achieved, unlock_time: f?.achieved ? f.time : 0, ...(f?.max ? { progress: f.cur } : {}) };
+	});
+	return { [MARK]: 1, appid, steamid: friend, achievements, groups: { 0: { groupid: 0, is_achievable: true, completed_achievements: done, is_completed: done > 0 && done === s.list.length } }, schema_hash: 1 };
+}
+
+/** Friends who played the matched game, under the shortcut's id (what Steam's Compare picker lists). */
+async function seedFriends(appid: number, s: Seeded) {
+	if (!s.real || s.gameplay) return;
+	const raw = await getFriendsGameplayRaw(s.real);
+	if (!raw || seeded.get(appid) !== s) return;
+	const { your_info: _mine, ...rest } = raw; // "you" stays the shortcut's own
+	s.gameplay = { [MARK]: 1, ...rest };
+	queryClient().setQueryData(['FriendsGameplayInfo', s.steamid, appid, true], s.gameplay, { updatedAt: Date.now() });
+}
+
 /** Fills Steam's cache for a shortcut. False when it can't (not a shortcut, no list, no cache, broken earlier). */
-export function seedNativeAchievements(appid: number, data: AchievementData): boolean {
+export function seedNativeAchievements(appid: number, data: AchievementData, real?: number): boolean {
 	if (broken || appid < SHORTCUT_MIN || !data?.list?.length) return false;
 	const steamid = viewerId();
 	if (!steamid || !queryClient()) {
@@ -173,9 +220,15 @@ export function seedNativeAchievements(appid: number, data: AchievementData): bo
 		const old = seeded.get(appid);
 		const q = queryClient().getQueryData(keys(appid, steamid).schema);
 		if (old && old.sig === s.sig && old.steamid === steamid && q?.[MARK] === 1) return true; // already there
+		s.real = real ?? old?.real;
+		if (old?.steamid === steamid) {
+			s.gameplay = old.gameplay;
+			s.friends = old.friends;
+		}
 		seeded.set(appid, s);
 		write(appid, s);
 		guard();
+		void seedFriends(appid, s).catch(() => undefined);
 		return true;
 	} catch (e) {
 		broken = 'seed threw: ' + String(e);
@@ -185,8 +238,8 @@ export function seedNativeAchievements(appid: number, data: AchievementData): bo
 }
 
 /** Re-fills the cache of a game whose page was opened before when its list changed (a new unlock); unchanged lists write nothing. */
-export function refreshNativeAchievements(appid: number, data: AchievementData) {
-	if (seeded.has(appid)) seedNativeAchievements(appid, data);
+export function refreshNativeAchievements(appid: number, data: AchievementData, real?: number) {
+	if (seeded.has(appid)) seedNativeAchievements(appid, data, real);
 }
 
 const overlayEl = (doc: Document) => doc.querySelector('.AchievementsOverlayContainer') as HTMLElement | null;
@@ -195,8 +248,8 @@ const overlayEl = (doc: Document) => doc.querySelector('.AchievementsOverlayCont
  * Seeds the cache, opens Steam's page and checks that our list is on it. Resolves false (and closes what it opened) when anything fails: the
  * caller then opens our own page.
  */
-export async function openNativeAchievements(appid: number, data: AchievementData): Promise<boolean> {
-	if (!seedNativeAchievements(appid, data)) return false;
+export async function openNativeAchievements(appid: number, data: AchievementData, real?: number): Promise<boolean> {
+	if (!seedNativeAchievements(appid, data, real)) return false;
 	const doc = getLibraryDocument();
 	const win = doc.defaultView as any;
 	try {
@@ -331,8 +384,8 @@ function nativeSectionShown(doc: Document, data: AchievementData): boolean {
  * Hands the game page's Achievements section to Steam: seeds the cache, lets the page list the section, re-renders it and checks that Steam
  * drew our achievements. False (and nothing left changed) when it can't; the caller then mounts our own section.
  */
-export async function showNativeSection(appid: number, data: AchievementData): Promise<boolean> {
-	if (!seedNativeAchievements(appid, data) || !patchSections()) return false;
+export async function showNativeSection(appid: number, data: AchievementData, real?: number): Promise<boolean> {
+	if (!seedNativeAchievements(appid, data, real) || !patchSections()) return false;
 	const doc = getLibraryDocument();
 	const was = sectionWanted.has(appid);
 	sectionWanted.add(appid);
@@ -361,7 +414,8 @@ export function clearNativeAchievements(appid: number) {
 	seeded.delete(appid);
 	try {
 		const k = keys(appid, s.steamid);
-		for (const key of [k.schema, k.global, k.user]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
+		for (const key of [k.schema, k.global, k.user, ['FriendsGameplayInfo', s.steamid, appid, true]]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
+		for (const f of s.friends.keys()) queryClient()?.removeQueries?.({ queryKey: ['achievements', appid, 'user_achievements', f], exact: true });
 	} catch {
 		/* cache gone */
 	}

@@ -69,10 +69,10 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 	const allDone = !partial && total > 0 && earned >= total;
 	// Steam's own page with our data first (follows every Steam redesign by itself); our copy when that can't work
 	const open = (): void =>
-		void openNativeAchievements(shortcutAppid, data).then((ok): void => {
+		void openNativeAchievements(shortcutAppid, data, resolved).then((ok): void => {
 			if (!ok) openAchievementsOverlay({ data, resolved, shortcutAppid, gameName });
 		});
-	useEffect((): void => refreshNativeAchievements(shortcutAppid, data), [shortcutAppid, data]);
+	useEffect((): void => refreshNativeAchievements(shortcutAppid, data, resolved), [shortcutAppid, data, resolved]);
 
 	return (
 		<div className={`${c.AppDetailsSection} gpe-ach Panel`} role="region">

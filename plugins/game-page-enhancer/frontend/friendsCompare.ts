@@ -83,6 +83,21 @@ export async function getMyAvatar(): Promise<string | undefined> {
 const friendsCache = new Map<number, { at: number; promise: Promise<Friend[]> }>();
 
 /** Friends who own or have played the game (the people Steam offers in "Compare to..."), sorted by name. */
+/** Steam's raw `GetFriendsGameplayInfo` answer for a game ({ in_game, played_recently, played_ever, owns, in_wishlist, your_info }), or null. */
+export async function getFriendsGameplayRaw(appid: number): Promise<Record<string, any> | null> {
+	const s = findServices();
+	if (!s) return null;
+	try {
+		const req = s.Init.Init(s.Request);
+		req.Body().set_appid(appid);
+		const res = await s.svc.GetFriendsGameplayInfo(s.transport, req);
+		return res.BSuccess() ? res.Body().toObject() : null;
+	} catch (e) {
+		console.warn('[GamePageEnhancer] GetFriendsGameplayInfo failed: ' + String(e));
+		return null;
+	}
+}
+
 export function getFriendsWhoOwn(appid: number): Promise<Friend[]> {
 	const hit = friendsCache.get(appid);
 	if (hit && Date.now() - hit.at < 10 * 60_000) return hit.promise;
