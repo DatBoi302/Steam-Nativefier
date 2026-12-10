@@ -22,7 +22,7 @@ local ok_fs, fs = pcall(require, "fs")
 
 local M = {}
 
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local PLUGIN_DIR = require("paths").DATA
 local EXTS = { png = true, jpg = true, jpeg = true, webp = true, ico = true, json = true }
 local SLICE_BYTES, SLICE_FILES = 24 * 1024 * 1024, 60
 

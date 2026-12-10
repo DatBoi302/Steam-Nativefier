@@ -98,8 +98,8 @@ function M.icon_url(appid)
 	return nil, "Steam did not answer (" .. tostring(last) .. "). Try again in a moment."
 end
 
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
-local CACHE_DIR = PLUGIN_DIR .. "/art_cache"
+local paths = require("paths")
+local CACHE_DIR = paths.data("art_cache")
 
 local function host_allowed(url)
 	local host = url:match("^https://([%w%.%-]+)/")

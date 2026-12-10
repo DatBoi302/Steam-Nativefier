@@ -22,7 +22,7 @@ local M = {}
 local TTL = 30 * 24 * 60 * 60
 local NONE_TTL = 7 * 24 * 60 * 60
 local UA = "GamePageEnhancer/0.2 (Steam plugin; save-location lookup)"
-local cache = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/savedata_cache.json")
+local cache = Store.new(require("paths").data("savedata_cache.json"))
 
 local function env(name)
 	local v = os.getenv(name)

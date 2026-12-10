@@ -39,7 +39,7 @@ local function compact(s)
 end
 
 local function cache_path()
-	return millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/nexus_games_cache.json"
+	return require("paths").data("nexus_games_cache.json")
 end
 
 local function build_lookup(list)

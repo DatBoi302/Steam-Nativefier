@@ -19,8 +19,8 @@ local ok_fs, fs = pcall(require, "fs")
 local M = {}
 
 local VERSION = 1
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
-local BIN = PLUGIN_DIR .. "/bin"
+local paths = require("paths")
+local BIN = paths.tool("bin")
 M.NAME = "gpe_launch.exe"
 M.INI = "gpe_launch.ini"
 

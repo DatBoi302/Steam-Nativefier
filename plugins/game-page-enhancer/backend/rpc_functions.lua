@@ -18,6 +18,7 @@ end
 local logger    = require("logger")
 local millennium = require("millennium")
 local vdf       = require("vdf")
+local paths     = require("paths")
 local Store     = require("store")
 local json      = require("json")
 local appid_guess = require("appid_guess")
@@ -47,7 +48,7 @@ local vhs = require("vhs")
 -- same convention `non-steam-playtimes` uses for its sessions.json -- confirmed
 -- the hard way that `steam_path .. "/ext/data/<id>/"` does NOT survive a Steam
 -- client update (the whole `ext/` dir got wiped mid-testing); this does.
-local overrides_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/overrides.json"
+local overrides_path = paths.data("overrides.json")
 local overrides = Store.new(overrides_path)
 
 -- --------------------------------------------------------------------------
@@ -56,7 +57,7 @@ local overrides = Store.new(overrides_path)
 -- this as one plugin). Own store file, same plugin folder.
 -- --------------------------------------------------------------------------
 
-local presets_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/presets.json"
+local presets_path = paths.data("presets.json")
 local presets_store = Store.new(presets_path)
 
 --- One-time migration: if this plugin's own presets store is empty (fresh
@@ -668,10 +669,10 @@ end
 --- on disk (Goldberg / GSE / CODEX / RUNE) + Achievement Watcher's schema cache.
 --- `found = false` when no save exists. Read-only.
 -- Achievement locations the user set (per game) or added (global folders): own small store, same plugin folder.
-local ach_prefs = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/achievement_paths.json")
+local ach_prefs = Store.new(paths.data("achievement_paths.json"))
 
 -- Shortcuts started through gpe_launch.exe (launcher.lua): { [shortcut id] = { exe, dir, appid, at } }
-local launch_fix = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/launch_fix.json")
+local launch_fix = Store.new(paths.data("launch_fix.json"))
 
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
@@ -994,7 +995,7 @@ function check_shortcut_install(steamid3, shortcut_appid)
 end
 
 local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down
-local SOUNDS_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/custom_sounds"
+local SOUNDS_DIR = paths.data("custom_sounds")
 local SOUND_EXTS = { mp3 = true, wav = true, ogg = true, oga = true, m4a = true, flac = true, aac = true }
 
 --- The audio files in the plugin's `custom_sounds` folder (created when missing): what the notification sound list shows.
@@ -2164,7 +2165,7 @@ end
 -- Size on Disk (play bar stat): measured sizes are kept per game so uninstalled games still show their last size
 -- --------------------------------------------------------------------------
 
-local sizes_store = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/sizes.json")
+local sizes_store = Store.new(paths.data("sizes.json"))
 
 --- Every saved size record: { [appid] = { bytes, files, folder, lwt, at } }.
 ---@ffi

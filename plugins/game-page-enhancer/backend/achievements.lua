@@ -41,7 +41,7 @@ local M = {}
 
 local SCHEMA_TTL = 14 * 24 * 60 * 60
 local EMPTY_TTL = 24 * 60 * 60
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local PLUGIN_DIR = require("paths").DATA
 -- Steam's embedded browser cannot load the old `steamcommunity/public/images/apps/...` paths (verified: every
 -- host fails there, incl. the steamcdn-a.akamaihd.net URLs Achievement Watcher caches); `community_assets` works.
 local ICON_BASE = "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/"
