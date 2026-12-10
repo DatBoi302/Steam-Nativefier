@@ -184,6 +184,31 @@ local function get_patches()
 				},
 			},
 		},
+		-- Our entries in Steam's game context menu, after "Manage" and under the same kiosk-mode gate, on every render of the
+		-- menu (frontend/nativeMenu.tsx). If Steam's code changes and this stops matching, the DOM injection (saveLocation.ts)
+		-- adds the entries as before. Idea from SteamGridDB-Millennium; the code is our own.
+		{
+			find = [[![\w$]+\.[\w$]+\.BKioskModeLocked\(\)&&this\.BuildManageSubmenu\([\w$]+,[\w$]+,[\w$]+\),]],
+			file = [[sp\.js]],
+			transforms = {
+				{
+					match = [[(![\w$]+\.[\w$]+\.BKioskModeLocked\(\))&&this\.BuildManageSubmenu\(([\w$]+),([\w$]+),([\w$]+)\),]],
+					replace = [[\1&&this.BuildManageSubmenu(\2,\3,\4),\1&&window.__gpeLibraryMenuItems?.(\2),]],
+				},
+			},
+		},
+		-- The overlay's Game Overview window returns nothing for a non-Steam game; let it draw for those we have
+		-- achievements for (frontend/overlayAchievements.ts).
+		{
+			find = [[[\w$]+\?\.BIsShortcut\(\)\?null:\(0,[\w$]+\.jsxs\)\([\w$]+\.[\w$]+,\{strName:"GameOverview"]],
+			file = [[sp\.js]],
+			transforms = {
+				{
+					match = [[([\w$]+)\?\.BIsShortcut\(\)\?null:(\(0,[\w$]+\.jsxs\)\([\w$]+\.[\w$]+,\{strName:"GameOverview")]],
+					replace = [[\1?.BIsShortcut()&&!window.__gpeOverlayOverview?.(\1.appid)?null:\2]],
+				},
+			},
+		},
 	}
 end
 

@@ -39,7 +39,7 @@ export function formatLastPlayed(epoch: number, now = new Date()): string {
 	return d.getFullYear() === now.getFullYear() ? base : `${base}, ${d.getFullYear()}`;
 }
 
-function box(doc: Document, label: string, icon: string, info: Info): HTMLElement {
+export function box(doc: Document, label: string, icon: string, info: Info): HTMLElement {
 	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
 	const el = doc.createElement('div');
 	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'ClickablePlayBarItem')}`; // not `LastPlayed` / `Playtime`: other plugins hide unmarked boxes that carry them
