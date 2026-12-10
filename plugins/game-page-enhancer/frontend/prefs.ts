@@ -274,6 +274,17 @@ export function setAboutOpenDefault(open: boolean) {
 	write(KEY_ABOUT_OPEN, String(open));
 }
 
+const KEY_NATIVE_INFO = 'gpe-native-gameinfo';
+
+/** Steam's own Game Info drawer on matched non-Steam pages (ours is used when this is off or Steam's does not appear). */
+export function getNativeGameInfo(): boolean {
+	return read(KEY_NATIVE_INFO) !== 'false';
+}
+
+export function setNativeGameInfo(on: boolean) {
+	write(KEY_NATIVE_INFO, String(on));
+}
+
 /**
  * Which kind of game page a feature runs on: `all` (default, how every feature behaved before the switch existed), `steam` (games from Steam's
  * store only) or `nonsteam` (shortcuts only). Same vocabulary as the Links box (`LinksScope`).

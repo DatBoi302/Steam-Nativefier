@@ -134,6 +134,7 @@ export type AppInfo = {
 	release_date?: string;
 	genres?: string[];
 	categories?: string[];
+	category_ids?: number[];
 	has_cards?: boolean;
 	has_workshop?: boolean;
 	reviews?: { desc: string; positive: number; total: number; percent: number };

@@ -408,6 +408,17 @@ local function names_of(list)
 	return out
 end
 
+--- Store category ids (what Steam's Game Info feature badges are keyed by).
+local function ids_of(list)
+	local out = {}
+	for _, v in ipairs(list or {}) do
+		if type(v) == "table" and tonumber(v.id) then
+			table.insert(out, tonumber(v.id))
+		end
+	end
+	return out
+end
+
 --- @param appid number real Steam AppID
 --- @return table { ok, name?, dlc_count?, short_description?, developers?, publishers?, release_date?, genres?, error? }
 function M.app_info(appid)
@@ -474,6 +485,7 @@ function M.app_info(appid)
 		release_date = type(d.release_date) == "table" and d.release_date.date or nil,
 		genres = names_of(d.genres),
 		categories = names_of(d.categories),
+		category_ids = ids_of(d.categories),
 	}
 	info_cache[appid] = { at = os.time(), payload = payload }
 	return payload
