@@ -49,7 +49,8 @@ async function recordMissing(): Promise<Record<string, Rec>> {
 		add[uid(ov.appid)] = r.seeded ? { t: now } : { t: last > 0 ? last : now, est: true };
 	}
 	if (Object.keys(add).length || !r.seeded) {
-		await backend.dateadded_record(JSON.stringify(add), true);
+		const w = asJson<{ ok: boolean; error?: string }>(await backend.dateadded_record(JSON.stringify(add), true));
+		if (!w.ok) throw new Error('date_added.json not written: ' + (w.error ?? '?')); // retried on the next page, the estimate stays intact
 		Object.assign(ids, add);
 	}
 	return ids;
@@ -66,6 +67,24 @@ function load(): Promise<Record<string, Rec>> {
 	return loading;
 }
 
+/** Records one shortcut added since start-up (one write per shortcut, even when several renders ask at once). */
+const pending = new Map<string, Promise<void>>();
+function recordOne(appid: number): Promise<void> {
+	const id = uid(appid);
+	let p = pending.get(id);
+	if (!p) {
+		const rec: Rec = { t: Math.floor(Date.now() / 1000) };
+		p = Promise.resolve(backend.dateadded_record(JSON.stringify({ [id]: rec }), false))
+			.then((res) => {
+				if (asJson<{ ok: boolean }>(res).ok && records) records[id] ??= rec;
+			})
+			.catch((e) => console.log('[GamePageEnhancer] date added: ' + String(e)))
+			.finally(() => pending.delete(id));
+		pending.set(id, p);
+	}
+	return p;
+}
+
 const fmt = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 async function addedAt(appid: number): Promise<Info | null> {
@@ -76,11 +95,8 @@ async function addedAt(appid: number): Promise<Info | null> {
 		if (typeof t !== 'number' || t <= 0) return null;
 		return { text: fmt(t), tip: new Date(t * 1000).toLocaleString() };
 	}
-	let ids = await load();
-	if (!ids[uid(appid)]) {
-		loading = null; // a shortcut added since start-up
-		ids = await load();
-	}
+	const ids = await load();
+	if (!ids[uid(appid)] && records) await recordOne(appid); // a shortcut added since start-up
 	const rec = ids[uid(appid)];
 	if (!rec) return null;
 	return { text: fmt(rec.t), tip: rec.est ? `Estimated (${fmt(rec.t)}): this game was in your library before dates were recorded` : new Date(rec.t * 1000).toLocaleString() };

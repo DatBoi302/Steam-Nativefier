@@ -113,12 +113,14 @@ async function storeFacts(resolved: number): Promise<StoreFacts> {
 			await Promise.race([cache.QueueAppRequest(resolved, { include_basic_info: true }), new Promise((r) => setTimeout(r, 4000))]);
 			const item = cache.GetApp?.(resolved);
 			const b = item?.m_BasicInfo ?? item?.GetBasicInfo?.();
-			if (b) out = { developers: b.developers, publishers: b.publishers, franchises: b.franchises };
+			if (b) {
+				out = { developers: b.developers, publishers: b.publishers, franchises: b.franchises };
+				facts.set(resolved, out); // also an answer without names: no 4 s wait on the next visit
+			}
 		}
 	} catch (e) {
 		note('store facts: ' + String(e));
 	}
-	if (out.developers || out.franchises) facts.set(resolved, out);
 	return out;
 }
 
@@ -286,6 +288,9 @@ function adoptMounted(box: Element) {
 	}
 }
 
+class SlowDrawer extends Error {}
+let slow = 0;
+
 /**
  * Hands the page's Game Info to Steam and checks that Steam drew our text. False (and nothing left changed) when it can't: the caller
  * then mounts our own panel.
@@ -322,16 +327,18 @@ export async function showNativeGameInfo(appid: number, resolved: number, info: 
 			if (box) {
 				if (box.textContent?.includes(probe)) {
 					keepPortrait(doc, appid, box, resolved);
+					slow = 0;
 					return true;
 				}
 				adoptMounted(box);
 			} else if (i === 10) rerenderPage(appid);
 			await new Promise((r) => setTimeout(r, 100));
 		}
-		throw new Error('Steam’s drawer did not show the description');
+		throw new SlowDrawer('Steam’s drawer did not show the description');
 	} catch (e) {
-		broken = String(e);
-		note(broken + ' (' + appid + ')');
+		// a slow drawer (Steam busy after a reload) only costs this visit; three in a row, or Steam's parts missing, switch it off
+		if (!(e instanceof SlowDrawer) || ++slow >= 3) broken = String(e);
+		note(String(e) + ' (' + appid + ')');
 		hideNativeGameInfo(appid);
 		return false;
 	}
@@ -353,7 +360,7 @@ export function hideNativeGameInfo(appid: number) {
 }
 
 (window as any).__gpeGameInfo = {
-	status: () => ({ broken, enabled: getNativeGameInfo(), wanted: [...wanted], seeded: [...seeded.keys()], hooked: !!Container }),
+	status: () => ({ broken, slow, enabled: getNativeGameInfo(), wanted: [...wanted], seeded: [...seeded.keys()], hooked: !!Container }),
 	/** `__gpeGameInfo.break()` forces our own panel from the next page visit; `.reset()` tries Steam's again. */
 	break: () => {
 		broken = 'forced';

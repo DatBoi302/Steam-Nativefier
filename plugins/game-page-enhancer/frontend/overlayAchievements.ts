@@ -164,12 +164,11 @@ export function startOverlayAchievements() {
 	}
 	// Steam's overlay module may not be loaded yet
 	let tries = 0;
-	const attempt = () => {
-		const done = [hookToolbar(), hookDetails()].every(Boolean);
-		if (done || ++tries >= 20) clearInterval(timer);
-	};
-	timer = setInterval(attempt, 3000);
-	attempt();
+	const attempt = () => [hookToolbar(), hookDetails()].every(Boolean);
+	if (attempt()) return;
+	timer = setInterval(() => {
+		if (attempt() || ++tries >= 20) clearInterval(timer);
+	}, 3000);
 }
 
 // debugging aid (CDP): `__gpeOverlay.status()`, `await __gpeOverlay.pretendRunning(appid)` (as if that shortcut had started; `.stopped(appid)` undoes it)
