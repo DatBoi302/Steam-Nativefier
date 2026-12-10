@@ -927,6 +927,21 @@ function M.schema_entries(appid)
 	return list, source
 end
 
+--- "achievement_unlock_terra_6" / "ACH_WIN_10" -> "Unlock Terra 6" / "Win 10": an id made readable when no name is known.
+local function readable_id(id)
+	local s = tostring(id)
+	local stripped = s:gsub("^[Nn][Ee][Ww]_", ""):gsub("^[Aa][Cc][Hh][Ii][Ee][Vv][Ee][Mm][Ee][Nn][Tt][Ss]?_", ""):gsub("^[Aa][Cc][Hh]_", "")
+	s = stripped:find("%a") and stripped or (stripped ~= "" and ("achievement " .. stripped) or s) -- only numbers left: "Achievement 1 2"
+	s = s:gsub("[_%-%.]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+	if s:upper() == s then
+		s = s:lower()
+	end
+	s = s:gsub("(%a)(%w*)", function(a, b)
+		return a:upper() .. b
+	end)
+	return s ~= "" and s or tostring(id)
+end
+
 -- --------------------------------------------------------------------------
 
 --- @param appid number real Steam AppID
@@ -1022,9 +1037,15 @@ function M.get(appid, opts)
 			has_locked = true
 		end
 		if not used[k:lower()] and (t ~= false or schema == nil) then
+			-- With a schema, an unlocked id it doesn't list was removed from the game in an update: Steam calls that ARCHIVED and
+			-- still counts it when unlocked (no source keeps its real name or icon: Steam's API, the game's own file and Achievement
+			-- Watcher all drop it), so it gets a readable name made from the id. Without a schema the id is all there is.
+			local archived = schema ~= nil
 			table.insert(list, {
 				id = k,
-				name = k,
+				name = readable_id(k),
+				desc = archived and "Removed from the game in an update." or nil,
+				archived = archived or nil,
 				hidden = false,
 				earned = t ~= false,
 				time = (type(t) == "number" and t > 0) and t or nil,

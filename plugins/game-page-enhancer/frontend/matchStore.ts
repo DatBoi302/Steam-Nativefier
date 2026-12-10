@@ -204,6 +204,8 @@ export type Achievement = {
 	name: string;
 	desc?: string;
 	hidden?: boolean;
+	/** unlocked, but no longer in the game's list (removed in an update): Steam's "archived" (counted only because it was unlocked) */
+	archived?: boolean;
 	icon?: string;
 	icongray?: string;
 	earned: boolean;

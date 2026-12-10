@@ -65,7 +65,8 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 	const unlocked = list.filter((a) => a.earned); // newest first (backend order)
 	const locked = list.filter((a) => !a.earned && !isSecret(a));
 	const hiddenLeft = list.filter(isSecret).length;
-	const featured = unlocked[0];
+	// Steam's own rule (AppDetails achievements section): exactly 2 unlocked -> both featured with their description, otherwise 1
+	const featured = unlocked.slice(0, unlocked.length === 2 ? 2 : 1);
 	const allDone = !partial && total > 0 && earned >= total;
 	// Steam's own page with our data first (follows every Steam redesign by itself); our copy when that can't work
 	const open = (): void =>
@@ -95,18 +96,18 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 					<div className={nat('GlobalStatLabel')} />
 				</div>
 				<div className={c.Body}>
-					{featured && (
-						<div role="link" className={`${nat('RightAchievementSection')} ${nat('Achieved')} ${nat('Featured')} Panel`} onClick={open}>
-							<div className={`${nat('AchievementHoverContainer')} Panel`} {...achievementHoverProps(featured)}>
-								<AchIcon a={featured} />
+					{featured.map((f) => (
+						<div key={f.id} role="link" className={`${nat('RightAchievementSection')} ${nat('Achieved')} ${nat('Featured')} Panel`} onClick={open}>
+							<div className={`${nat('AchievementHoverContainer')} Panel`} {...achievementHoverProps(f)}>
+								<AchIcon a={f} />
 							</div>
 							<div className={nat('TextSection')}>
-								<div className={nat('Name', 'TextSection')}>{featured.name}</div>
-								<div className={nat('Desc', 'TextSection')}>{isSecret(featured) ? 'Hidden achievement' : featured.desc || ''}</div>
+								<div className={nat('Name', 'TextSection')}>{f.name}</div>
+								<div className={nat('Desc', 'TextSection')}>{isSecret(f) ? 'Hidden achievement' : f.desc || ''}</div>
 							</div>
 						</div>
-					)}
-					<Strip items={unlocked.slice(1)} achieved onMore={open} />
+					))}
+					<Strip items={unlocked.slice(featured.length)} achieved onMore={open} />
 					{locked.length + hiddenLeft > 0 && (
 						<div className={`${nat('UnachievedSection')} ${nat('ShowDivider')}`}>
 							<div className={nat('Label', 'UnachievedSection')}>Locked Achievements</div>

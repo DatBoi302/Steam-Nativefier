@@ -105,7 +105,7 @@ function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 					name: a.name || a.id,
 					description: a.desc ?? '',
 					hidden: !!a.hidden,
-					archived: false,
+					archived: !!a.archived, // Steam then labels it "Archived" and counts it only while unlocked, as for its own games
 					icon_achieved: a.icon ?? a.icongray ?? '',
 					icon_unachieved: a.icongray || a.icon || '',
 					groupid: 0,
