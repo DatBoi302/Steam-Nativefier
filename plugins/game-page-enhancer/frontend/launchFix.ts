@@ -48,6 +48,27 @@ export function realShortcutExe(appid: number, exe?: string): string {
 	return f?.exe ? f.exe.replace(/\//g, '\\') : unq(exe);
 }
 
+/** The shortcut's exe as Steam has it. appDetailsStore only knows it for games whose page was opened: otherwise ask Steam for the details first. */
+async function shortcutExe(id: number): Promise<string> {
+	const store = (globalThis as any).appDetailsStore;
+	const now = () => unq(store?.GetAppDetails?.(id)?.strShortcutExe);
+	if (now() || !store?.RegisterForAppData) return now();
+	let reg: any;
+	try {
+		reg = store.RegisterForAppData(id, () => {});
+		for (let i = 0; i < 20 && !now(); i++) await new Promise((r) => setTimeout(r, 150));
+	} catch {
+		/* fall through with what is known */
+	} finally {
+		try {
+			reg?.unregister?.();
+		} catch {
+			/* already gone */
+		}
+	}
+	return now();
+}
+
 async function refresh() {
 	try {
 		const r = asJson<{ ok: boolean; games?: Record<string, Fixed> }>(await backend.launch_fix_list());
@@ -73,8 +94,8 @@ function toast(name: string) {
 
 async function apply(shortcut: number) {
 	const real = getOverride(shortcut);
+	const exe = await shortcutExe(shortcut);
 	const d = (globalThis as any).appDetailsStore?.GetAppDetails?.(shortcut);
-	const exe = unq(d?.strShortcutExe);
 	const row = getRow(shortcut) ?? (await scanGame(shortcut));
 	if (!real || !exe || !row) return;
 	const gbe = row.installs?.some((i) => i.family === 'gbe' && (i.live || !i.shadowed));
@@ -100,7 +121,7 @@ async function undo(shortcut: number) {
 	note(`undone ${shortcut}: it still closed at once`);
 }
 
-function onLifetime(n: { unAppID: number; bRunning: boolean }) {
+async function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 	const shortcut = shortcutOfLaunch(n.unAppID) || n.unAppID;
 	if (!isShortcutApp(shortcut)) return;
 	if (n.bRunning) {
@@ -110,13 +131,14 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 	const t0 = starts.get(shortcut);
 	starts.delete(shortcut);
 	if (!t0) return;
-	const exe = (globalThis as any).appDetailsStore?.GetAppDetails?.(shortcut)?.strShortcutExe;
-	const state = tried()[shortcut];
 	const quick = Date.now() - t0 <= QUICK_MS;
+	const state = tried()[shortcut];
+	// a fixed game is known from the backend's list (always loaded); the exe needs the app details, which may not be loaded yet
+	const viaLauncher = !!fixed[String(shortcut >>> 0)] || isLauncherExe(await shortcutExe(shortcut));
 	// Nothing Steam reports tells "the player closed it" from "it quit by itself" (no exit code; an AppID-check quit exits cleanly too), so a
 	// quick quit is never taken as proof on its own: one longer session through the launcher keeps the fix for good, and only two quick exits
 	// IN A ROW through it undo it (a player closing a fixed game within a minute must not break it again for good).
-	if (isLauncherExe(exe)) {
+	if (viaLauncher) {
 		if (!quick) {
 			if (state === 'applied' || state === 'applied-quick') {
 				setTried(shortcut, 'kept');
@@ -140,17 +162,23 @@ export function startLaunchFix() {
 	}
 	void refresh();
 	try {
-		const reg = sc()?.GameSessions?.RegisterForAppLifetimeNotifications?.(onLifetime);
+		const reg = sc()?.GameSessions?.RegisterForAppLifetimeNotifications?.((n: { unAppID: number; bRunning: boolean }): void => void onLifetime(n).catch((e): void => note('lifetime threw: ' + String(e))));
 		g.__gpeLaunchFixStop = () => reg?.unregister?.();
 	} catch (e) {
 		console.warn('[GamePageEnhancer] launch fix: could not watch game start / stop: ' + String(e));
 	}
 }
 
-// debugging aid (CDP): `__gpeLaunchFix.state()`, `.log()`, `await .apply(shortcut)` / `.undo(shortcut)` by hand, `.forget(shortcut)` (may be tried again)
+// debugging aid (CDP): `__gpeLaunchFix.state()`, `.log()`, `await .simulate(shortcut, seconds)`, `await .apply(shortcut)` / `.undo(shortcut)` by hand, `.forget(shortcut)` (may be tried again)
 (globalThis as any).__gpeLaunchFix = {
 	state: () => ({ fixed, tried: tried(), running: [...starts.keys()] }),
 	log: () => log.slice(),
+	/** run the stop handler as if `shortcut` had run for `seconds` (state machine test without starting the game; may apply / undo for real) */
+	simulate: async (shortcut: number, seconds: number) => {
+		starts.set(shortcut, Date.now() - seconds * 1000);
+		await onLifetime({ unAppID: shortcut, bRunning: false });
+		return tried()[shortcut];
+	},
 	apply,
 	undo,
 	forget: (id: number) => {

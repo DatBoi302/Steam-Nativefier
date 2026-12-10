@@ -2,6 +2,7 @@ import { getLibraryDocument } from './dom';
 import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
 import type { Achievement, AchievementData } from './matchStore';
+import { TROPHY_IMG } from './achievementParts';
 
 /**
  * "View My Achievements" for a non-Steam game opens STEAM'S OWN achievements page, not a copy of it.
@@ -106,8 +107,8 @@ function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 					description: a.desc ?? '',
 					hidden: !!a.hidden,
 					archived: !!a.archived, // Steam then labels it "Archived" and counts it only while unlocked, as for its own games
-					icon_achieved: a.icon ?? a.icongray ?? '',
-					icon_unachieved: a.icongray || a.icon || '',
+					icon_achieved: a.icon || a.icongray || TROPHY_IMG, // no art (archived ids): our copy's trophy, not Steam's empty box
+					icon_unachieved: a.icongray || a.icon || TROPHY_IMG,
 					groupid: 0,
 				})),
 			},

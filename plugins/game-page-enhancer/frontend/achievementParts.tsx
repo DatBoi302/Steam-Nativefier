@@ -53,10 +53,18 @@ export function getRareColor(doc: Document): string {
 
 export const fmtCount = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: Number.isInteger(n) ? 0 : 1 });
 
+const TROPHY_PATH = 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3';
+/** The same placeholder as a picture, for Steam's own components seeded with our data (an achievement with no art: Steam would draw an empty box). */
+export const TROPHY_IMG =
+	'data:image/svg+xml,' +
+	encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#000" fill-opacity="0.3"/><g transform="translate(14.4 14.4) scale(1.47)" fill="none" stroke="#c6d4df" stroke-opacity="0.7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${TROPHY_PATH}"/></g></svg>`,
+	);
+
 function Trophy() {
 	return (
 		<svg viewBox="0 0 24 24" width="55%" height="55%" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-			<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+			<path d={TROPHY_PATH} />
 		</svg>
 	);
 }
