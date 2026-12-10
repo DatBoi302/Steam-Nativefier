@@ -9,7 +9,7 @@ import { getCurrentAppid } from './pageWatcher';
 import { getSaveMenuEnabled, inScope } from './prefs';
 
 /** The "Open save location" menu item is on for this game (switch + Steam / Non-Steam scope). */
-const saveMenuOn = (appid: number) => getSaveMenuEnabled() && inScope('savemenu', isShortcutApp(appid), appid);
+export const saveMenuOn = (appid: number) =>getSaveMenuEnabled() && inScope('savemenu', isShortcutApp(appid), appid);
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -196,12 +196,22 @@ function scan(doc: Document) {
 	const appid = fresh ? fresh.appid : getCurrentAppid();
 	if (appid === null || appid === undefined) return;
 	art.forEach((m) => decorateArtMenu(m, doc, { x: fresh?.x, y: fresh?.y }, () => closeSteamMenus(doc)));
+	// Steam's own menu code already drew our entries (nativeMenu.tsx): the injected copies stay out
+	const native = !!doc.querySelector('[data-gpe-native-menu]');
 	menus.forEach((m) => {
 		blockInstall(m, appid);
-		if (saveMenuOn(appid)) decorate(m, appid, doc);
+		if (saveMenuOn(appid) && !native) decorate(m, appid, doc);
 		if (fresh?.fromGear) decorateManageMenu(m, doc, () => closeSteamMenus(doc));
-		else if (fresh?.grid) decorateGridMenu(m, appid, fresh.grid, () => closeSteamMenus(doc));
+		else if (fresh?.grid && !native) decorateGridMenu(m, appid, fresh.grid, () => closeSteamMenus(doc));
 	});
+}
+
+/** Which picture was right-clicked, for the SteamGridDB tab (Steam's native menu does not say). */
+export const menuSlot = (appid: number) => (target?.appid === appid ? target.grid : undefined);
+
+/** "Open save location" chosen in Steam's native menu: the same folder / pick list as the injected item, at the spot of the click. */
+export function openSaveLocationFor(appid: number) {
+	void choose({ clientX: target?.x ?? 200, clientY: target?.y ?? 200 } as MouseEvent, appid, installedDoc ?? getLibraryDocument());
 }
 
 /** Watches for menus for a few seconds after the user opened one (menus appear / sub-menus open on hover). */

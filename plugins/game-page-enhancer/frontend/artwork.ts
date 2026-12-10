@@ -1,6 +1,8 @@
+import { refreshShortcutIcon } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { forgetIcon, getMissingShortcuts, rememberAppliedIcon } from './libraryList';
 import { isIconLocked } from './prefs';
+import { setSteamIcon } from './steamIcon';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -284,6 +286,18 @@ export async function applyOfficial(slot: SlotInfo, target: number, real: number
 	}
 }
 
+const SHORTCUT_MIN = 0x80000000; // shortcut app ids have the high bit set
+
+/** After SetShortcutIcon: Steam only reads the new picture at its next start, so the library gets it from us now. */
+async function showShortcutIcon(target: number, url: string) {
+	const pic = await viaBackend(url);
+	if (!pic) return;
+	const dataUrl = `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`;
+	refreshShortcutIcon(target, dataUrl);
+	// Steam draws a placeholder for a game whose exe is gone, whatever its icon says: show the new picture from our own copy
+	if (getMissingShortcuts().has(target)) await rememberAppliedIcon(target, dataUrl);
+}
+
 /** Sets the official icon of Steam game `real` as the list icon of shortcut `target` (Steam converts and keeps it as `<id>_icon.jpg`). */
 async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 	if (isIconLocked(target)) return 'locked'; // "do not replace this icon"
@@ -294,11 +308,7 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 		await sc().Apps.SetShortcutIcon(target, r.path);
 		markApplied(target, 'icon', { sig: '', ext: 'ico', real, at: Date.now() });
 		forgetIcon(target); // the copy kept for the list is of the old icon: it is remembered again from the new one
-		if (getMissingShortcuts().has(target)) {
-			// Steam draws a placeholder for a game whose exe is gone, whatever its `icon` field says: show the new picture from our own copy
-			const pic = await viaBackend((await getIconUrls(real))?.fetch ?? '');
-			if (pic) await rememberAppliedIcon(target, `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`);
-		}
+		await showShortcutIcon(target, (await getIconUrls(real))?.fetch ?? '');
 		return 'applied';
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));
@@ -332,16 +342,20 @@ export async function applySgdbPicture(slot: SlotInfo, target: number, url: stri
 /** Sets a SteamGridDB picture as the list icon of shortcut `target`. */
 export async function applySgdbIcon(target: number, url: string, download: () => Promise<{ ok: boolean; path?: string; error?: string }>): Promise<ApplyResult> {
 	if (isIconLocked(target)) return 'locked';
+	if (target < SHORTCUT_MIN) {
+		// a real Steam game has no "set icon" call: its cached icon files are replaced (with a backup), see steamIcon.ts
+		const pic = await viaBackend(url);
+		if (!pic || !(await setSteamIcon(target, `data:image/${pic.ext === 'jpg' ? 'jpeg' : pic.ext};base64,${pic.b64}`)).ok) return 'failed';
+		window.dispatchEvent(new Event('gpe-art-changed'));
+		return 'applied';
+	}
 	try {
 		const r = await download();
 		if (!r.ok || !r.path) return 'failed';
 		await sc().Apps.SetShortcutIcon(target, r.path);
 		unmarkApplied(target, 'icon');
 		forgetIcon(target);
-		if (getMissingShortcuts().has(target)) {
-			const pic = await viaBackend(url);
-			if (pic) await rememberAppliedIcon(target, `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`);
-		}
+		await showShortcutIcon(target, url);
 		window.dispatchEvent(new Event('gpe-art-changed'));
 		return 'applied';
 	} catch (e) {

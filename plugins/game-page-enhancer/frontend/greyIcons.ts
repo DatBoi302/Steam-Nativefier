@@ -33,7 +33,9 @@ async function convert(url: string): Promise<void> {
 	g.drawImage(im, 0, 0, w, h);
 	const px = g.getImageData(0, 0, w, h).data; // throws on a tainted canvas (no CORS): the caller keeps the original
 	const spreads: number[] = [];
+	let seeThrough = false;
 	for (let i = 0; i < px.length; i += 16) {
+		if (px[i + 3] < 255) seeThrough = true;
 		if (px[i + 3] < 32) continue; // transparent pixels say nothing
 		spreads.push(Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]));
 	}
@@ -46,7 +48,8 @@ async function convert(url: string): Promise<void> {
 	g.clearRect(0, 0, w, h);
 	g.filter = 'grayscale(1)';
 	g.drawImage(im, 0, 0, w, h);
-	done.set(url, c.toDataURL(/\.png($|\?)/i.test(url) || url.startsWith('data:image/png') ? 'image/png' : 'image/jpeg', 0.92));
+	// PNG whenever the picture has see-through pixels (a JPEG would fill them black), whatever its address says
+	done.set(url, c.toDataURL(seeThrough || /\.png($|\?)/i.test(url) || url.startsWith('data:image/png') ? 'image/png' : 'image/jpeg', 0.92));
 }
 
 /** The grey picture for a locked achievement, when it is known yet (else undefined: show the original meanwhile). */

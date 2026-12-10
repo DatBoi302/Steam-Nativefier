@@ -25,9 +25,10 @@ local ok_fs, fs = pcall(require, "fs")
 local M = {}
 
 local BAK = ".gpe-bak"
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
-local GBE_DIR = PLUGIN_DIR .. "/gbe_fork"
-local manifest = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/emulator_backups.json")
+local paths = require("paths")
+local PLUGIN_DIR = paths.DATA
+local GBE_DIR = paths.tool("gbe_fork")
+local manifest = Store.new(paths.data("emulator_backups.json"))
 
 -- os.execute starts cmd.exe with a console window that flashes (or stays, with its "press any key"): commands go through CreateProcessW with
 -- CREATE_NO_WINDOW instead (proc.lua). True when the command exited with 0.
@@ -1720,19 +1721,19 @@ local function find_7z(http)
 	for _, p in ipairs({
 		"C:/Program Files/7-Zip/7z.exe",
 		"C:/Program Files (x86)/7-Zip/7z.exe",
-		PLUGIN_DIR .. "/tools/7zr.exe",
+		paths.tool("tools/7zr.exe"),
 	}) do
 		if file_size(p) > 0 then
-			if not p:find("/tools/7zr.exe", 1, true) or sha256_of(p, PLUGIN_DIR .. "/tools/sha.txt") == SEVENZR_SHA then
+			if not p:find("/tools/7zr.exe", 1, true) or sha256_of(p, paths.tool("tools/sha.txt")) == SEVENZR_SHA then
 				return p
 			end
 			pcall(os.remove, p) -- a changed / damaged copy is never run
 		end
 	end
-	pcall(fs.create_directories, PLUGIN_DIR .. "/tools")
-	local target = PLUGIN_DIR .. "/tools/7zr.exe"
+	pcall(fs.create_directories, paths.tool("tools"))
+	local target = paths.tool("tools/7zr.exe")
 	local ok, res = pcall(http.download, SEVENZR_URL, target)
-	if ok and res and res.status == 200 and sha256_of(target, PLUGIN_DIR .. "/tools/sha.txt") == SEVENZR_SHA then
+	if ok and res and res.status == 200 and sha256_of(target, paths.tool("tools/sha.txt")) == SEVENZR_SHA then
 		return target
 	end
 	pcall(os.remove, target)
@@ -2474,7 +2475,7 @@ local SL_URL = "https://github.com/atom0s/Steamless/releases/download/v3.1.0.5/S
 local SL_ZIP_SHA = "e3e2d22e098ff3fb359b2876aa2bed9596f0501e6ff588cbffae90a76d2dc4f5"
 local SL_ZIP_SIZE = 610646
 local SL_CLI_SHA = "70cd54354865ede605ec0fbfadf15f5302aa85a777394f28b0de6acfd243e795"
-local SL_DIR = PLUGIN_DIR .. "/steamless"
+local SL_DIR = paths.tool("steamless")
 
 --- Copies a file in 1 MiB pieces (game exes can be big); true when the copy has the size of the original.
 local function copy_file(src, dst)

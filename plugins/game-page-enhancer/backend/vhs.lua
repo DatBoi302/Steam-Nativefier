@@ -20,13 +20,14 @@ local ok_fs, fs = pcall(require, "fs")
 
 local M = {}
 
-local PLUGIN_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
-local VHS_DIR = PLUGIN_DIR .. "/vhs"
+local paths = require("paths")
+local PLUGIN_DIR = paths.DATA
+local VHS_DIR = paths.tool("vhs")
 local EXE = VHS_DIR .. "/vhs_sidecar.exe"
-local WORK = PLUGIN_DIR .. "/vhs_work"
-local DL = PLUGIN_DIR .. "/vhs_dl"
-local ORIG = PLUGIN_DIR .. "/vhs_orig"
-local EXPORTS = PLUGIN_DIR .. "/vhs_exports"
+local WORK = paths.tool("vhs_work")
+local DL = paths.tool("vhs_dl")
+local ORIG = paths.tool("vhs_orig")
+local EXPORTS = paths.data("vhs_exports")
 
 -- The published package. GitHub release assets of the public DatBoi302/Steam-VHS repo: `manifest.json` (version, file, size, sha256) is read from the
 -- always-newest release; the zip is `.../releases/download/v<version>/<file>`. The values below are the pinned fallback (used when the manifest
@@ -759,7 +760,7 @@ end
 --   <id>.png    : for a cover, the PNG itself (a downloaded SteamGridDB picture is only remembered by its address)
 -- --------------------------------------------------------------------------------------------------------------------------------------
 
-local SAVED = PLUGIN_DIR .. "/studio_saved"
+local SAVED = paths.data("studio_saved")
 local SAVED_MAX = 300
 
 local function saved_dir(appid)

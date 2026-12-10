@@ -1,3 +1,5 @@
+import './rpcQueue'; // FIRST: routes every backend call through the priority queue
+import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
 import { definePlugin } from 'millennium';
 import { startNativeAchievements } from './nativeAchievements';
@@ -35,6 +37,10 @@ import './playbarVersion';
 import './playbarPlaytime';
 import './playbarPlayers';
 import './playbarSize';
+import { startDateAdded } from './dateAdded';
+import { restoreAppOverviews } from './appOverviewRefresh';
+import { startNativeMenu, stopNativeMenu } from './nativeMenu';
+import { startOverlayAchievements, stopOverlayAchievements } from './overlayAchievements';
 import { startRenamer } from './renamer';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
@@ -43,7 +49,8 @@ import { startLinkButtonsFeature } from './linkButtons';
 import { loadOverridesWithRetry } from './matchStore';
 import { loadPresetsWithRetry } from './presetStore';
 import { renderNotePreview } from './notePreview';
-import { refreshCurrentPage, startPageWatcher } from './pageWatcher';
+import { onAppPage, refreshCurrentPage, startPageWatcher } from './pageWatcher';
+import { getLibraryDocument } from './dom';
 import { SettingsStub } from './settingsStub';
 
 /**
@@ -66,53 +73,58 @@ const PluginIcon = () => (
  */
 async function initializePlugin() {
 	console.log('[GamePageEnhancer] frontend initialized');
+	beginBoot();
 	// @ts-expect-error -- deliberate global: called from the chunk-patched
 	// Notes-preview component (real Steam compiled JS, not our own code), so
 	// this one bridge can't be a normal import.
 	window.__notesEnhancerRenderPreview = renderNotePreview;
 
-	startLibraryLinksFeature();
-	startLinkButtonsFeature();
-	startLibraryListFeature();
-	startTooltips();
+	run('libraryLinksFeature', startLibraryLinksFeature);
+	run('linkButtonsFeature', startLinkButtonsFeature);
+	run('libraryListFeature', startLibraryListFeature);
+	run('tooltips', startTooltips);
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).
 	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
-		startPageFlags();
-		startAchievementNotifications();
-		startAchievementMemory(); // once a day: every matched game's achievement list into the permanent memory
-		startNativeAchievements(); // Steam's own achievements section / play bar stat for non-Steam games
-		startLaunchFix();
-startArtBackupAuto();
-startSettingsBackupAuto();
-startMenuItems();
-startSteamTweaks();
-startLaunchGlobal();
-startBrowserHistory();
-startFreeGames();
-setTimeout((): void => void releaseAllCovers(), 20_000); // cover copies a crashed art studio left in the grid folder
-startOpenOnMonitor();
-startSetupFirstRun(getSetupSeen);
-applyFullscreenToastsSetting();
-		startSaveLocationMenu();
-		startStatsHarmony();
-		startWidgetCollapse();
-		startPageButtons();
-		startPageBurger();
-		startNativeNewsChip();
-		startNativeAbout();
-		startEmulatorSection();
-		startGameInfoSection();
-		startNotOnSteamCard();
-		startPostTransition();
-		startScrollMemory();
-		startPageWatcher();
-		startStoreMeta();
-		startRenamer();
-		startPlaybarHost();
-		startPlaytime();
-	});
+		run('pageFlags', startPageFlags);
+		run('achievementNotifications', startAchievementNotifications);
+		run('achievementMemory', startAchievementMemory, { heavy: true }); // once a day: every matched game's achievement list into the permanent memory
+		run('nativeAchievements', startNativeAchievements); // Steam's own achievements section / play bar stat for non-Steam games
+		run('launchFix', startLaunchFix);
+run('artBackupAuto', startArtBackupAuto, { heavy: true });
+run('settingsBackupAuto', startSettingsBackupAuto);
+run('menuItems', startMenuItems);
+run('steamTweaks', startSteamTweaks);
+run('launchGlobal', startLaunchGlobal);
+run('browserHistory', startBrowserHistory);
+run('freeGames', startFreeGames, { heavy: true });
+run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
+run('openOnMonitor', startOpenOnMonitor);
+run('setupFirstRun', () => startSetupFirstRun(getSetupSeen));
+run('fullscreenToasts', applyFullscreenToastsSetting);
+		run('saveLocationMenu', startSaveLocationMenu);
+		run('statsHarmony', startStatsHarmony);
+		run('widgetCollapse', startWidgetCollapse);
+		run('pageButtons', startPageButtons);
+		run('pageBurger', startPageBurger);
+		run('nativeNewsChip', startNativeNewsChip);
+		run('nativeAbout', startNativeAbout);
+		run('emulatorSection', startEmulatorSection);
+		run('gameInfoSection', startGameInfoSection);
+		run('notOnSteamCard', startNotOnSteamCard);
+		run('postTransition', startPostTransition);
+		run('scrollMemory', startScrollMemory);
+		run('pageWatcher', startPageWatcher);
+		run('storeMeta', startStoreMeta, { heavy: true });
+		run('renamer', startRenamer);
+		run('playbarHost', startPlaybarHost);
+		run('playtime', startPlaytime);
+		run('nativeMenu', startNativeMenu); // our entries in Steam's game context menu (served-code patch in backend/main.lua)
+		run('overlayAchievements', startOverlayAchievements); // Shift+Tab: Achievements and Game Overview for non-Steam games
+		run('dateAdded', startDateAdded); // records when each non-Steam game entered the library
+		onAppPage((appid) => checkRenderError(appid, getLibraryDocument));
+	}).finally(endBoot); // also when a start-up load fails: the mark must not outlive a start that did not hang
 }
 
 export default definePlugin(() => {
@@ -122,5 +134,10 @@ export default definePlugin(() => {
 		title: 'Steam Nativefier',
 		icon: <PluginIcon />,
 		content: <SettingsStub />,
+		onDismount() {
+			restoreAppOverviews();
+			stopOverlayAchievements();
+			stopNativeMenu();
+		},
 	};
 });

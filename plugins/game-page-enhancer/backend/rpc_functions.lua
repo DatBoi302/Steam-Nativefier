@@ -18,6 +18,7 @@ end
 local logger    = require("logger")
 local millennium = require("millennium")
 local vdf       = require("vdf")
+local paths     = require("paths")
 local Store     = require("store")
 local json      = require("json")
 local appid_guess = require("appid_guess")
@@ -47,7 +48,7 @@ local vhs = require("vhs")
 -- same convention `non-steam-playtimes` uses for its sessions.json -- confirmed
 -- the hard way that `steam_path .. "/ext/data/<id>/"` does NOT survive a Steam
 -- client update (the whole `ext/` dir got wiped mid-testing); this does.
-local overrides_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/overrides.json"
+local overrides_path = paths.data("overrides.json")
 local overrides = Store.new(overrides_path)
 
 -- --------------------------------------------------------------------------
@@ -56,7 +57,7 @@ local overrides = Store.new(overrides_path)
 -- this as one plugin). Own store file, same plugin folder.
 -- --------------------------------------------------------------------------
 
-local presets_path = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/presets.json"
+local presets_path = paths.data("presets.json")
 local presets_store = Store.new(presets_path)
 
 --- One-time migration: if this plugin's own presets store is empty (fresh
@@ -668,10 +669,10 @@ end
 --- on disk (Goldberg / GSE / CODEX / RUNE) + Achievement Watcher's schema cache.
 --- `found = false` when no save exists. Read-only.
 -- Achievement locations the user set (per game) or added (global folders): own small store, same plugin folder.
-local ach_prefs = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/achievement_paths.json")
+local ach_prefs = Store.new(paths.data("achievement_paths.json"))
 
 -- Shortcuts started through gpe_launch.exe (launcher.lua): { [shortcut id] = { exe, dir, appid, at } }
-local launch_fix = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/launch_fix.json")
+local launch_fix = Store.new(paths.data("launch_fix.json"))
 
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
@@ -994,7 +995,7 @@ function check_shortcut_install(steamid3, shortcut_appid)
 end
 
 local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down
-local SOUNDS_DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/custom_sounds"
+local SOUNDS_DIR = paths.data("custom_sounds")
 local SOUND_EXTS = { mp3 = true, wav = true, ogg = true, oga = true, m4a = true, flac = true, aac = true }
 
 --- The audio files in the plugin's `custom_sounds` folder (created when missing): what the notification sound list shows.
@@ -1158,6 +1159,45 @@ function art_icon_file(appid)
 	return json.encode({ ok = true, path = path })
 end
 
+
+--- Sets a custom icon on a real Steam game (see steamicon.lua: the original files are backed up first).
+---@ffi
+---@param steamid3 string
+---@param appid number
+---@param jpg string base64 JPEG
+---@param png string base64 PNG
+---@param icon_hash string the app overview's icon_hash (names the file Steam shows)
+---@return string json { ok: boolean, written?: number, error?: string }
+function steam_icon_set(steamid3, appid, jpg, png, icon_hash)
+	local ok, done, err, written = pcall(require("steamicon").set, steamid3, appid, jpg, png, icon_hash)
+	if not ok then
+		logger:error("steam_icon_set failed: " .. tostring(done))
+		return json.encode({ ok = false, error = "Could not set the icon." })
+	end
+	return json.encode({ ok = done, error = err, written = written })
+end
+
+--- Puts a Steam game's own icon files back.
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, restored?: number, error?: string }
+function steam_icon_reset(appid)
+	local ok, done, err, restored = pcall(require("steamicon").reset, appid)
+	if not ok then
+		logger:error("steam_icon_reset failed: " .. tostring(done))
+		return json.encode({ ok = false, error = "Could not restore the icon." })
+	end
+	return json.encode({ ok = done, error = err, restored = restored })
+end
+
+--- Has this plugin changed the icon of a Steam game (is there something to restore)?
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, changed: boolean }
+function steam_icon_state(appid)
+	local ok, changed = pcall(require("steamicon").changed, appid)
+	return json.encode({ ok = ok, changed = ok and changed or false })
+end
 
 --- SteamGridDB API call (read endpoints only; the key is the user's own, kept in the frontend).
 ---@ffi
@@ -2164,7 +2204,7 @@ end
 -- Size on Disk (play bar stat): measured sizes are kept per game so uninstalled games still show their last size
 -- --------------------------------------------------------------------------
 
-local sizes_store = Store.new(millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer/sizes.json")
+local sizes_store = Store.new(paths.data("sizes.json"))
 
 --- Every saved size record: { [appid] = { bytes, files, folder, lwt, at } }.
 ---@ffi
@@ -2496,4 +2536,43 @@ function launch_fix_list()
 		e.wrapped = launcher.is_wrapped(e.dir)
 	end
 	return json.encode({ ok = true, games = all })
+end
+
+-- When each non-Steam game entered the library (Steam keeps no such date for shortcuts): { ids = { [unsigned id] = { t = epoch, est = bool } }, seeded = bool }.
+-- Written once per shortcut, never changed afterwards. `est` marks dates guessed for shortcuts that existed before recording began.
+local date_added = Store.new(paths.data("date_added.json"))
+
+---@ffi
+---@return string json { ok, ids, seeded }
+function dateadded_get()
+	local ok, res = pcall(function()
+		return { ids = date_added:get("ids", {}), seeded = date_added:get("seeded", false) }
+	end)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(res) })
+	end
+	return json.encode({ ok = true, ids = res.ids, seeded = res.seeded })
+end
+
+--- Adds dates for shortcuts that have none yet (an existing date is never replaced). `entries`: JSON { [id] = { t, est } }.
+---@ffi
+---@param entries string
+---@param seeded boolean
+---@return string json { ok }
+function dateadded_record(entries, seeded)
+	local ok, err = pcall(function()
+		local new = json.decode(entries or "{}") or {}
+		local ids = date_added:get("ids", {})
+		for id, e in pairs(new) do
+			if ids[tostring(id)] == nil and type(e) == "table" and tonumber(e.t) then
+				ids[tostring(id)] = { t = math.floor(tonumber(e.t)), est = e.est == true }
+			end
+		end
+		date_added.data.ids = ids
+		if seeded then
+			date_added.data.seeded = true
+		end
+		date_added:save()
+	end)
+	return json.encode({ ok = ok, error = ok and nil or tostring(err) })
 end

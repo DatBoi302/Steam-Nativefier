@@ -210,7 +210,8 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	}
 	const appid = getCurrentAppid();
 	const realId = appid ? (isShortcutApp(appid) ? getOverride(appid) : appid) : undefined;
-	if (appid && (realId || isShortcutApp(appid))) {
+	// when Steam's own menu code drew these two (nativeMenu.tsx), no second copy in Manage
+	if (appid && (realId || isShortcutApp(appid)) && !doc.querySelector('[data-gpe-native-menu]')) {
 		const real = realId ?? 0; // a game without a Steam match is browsed by its name
 		const sg = anchor.cloneNode(false) as HTMLElement;
 		sg.setAttribute(ITEM_ATTR, 'sgdb');

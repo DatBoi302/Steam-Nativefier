@@ -3,6 +3,8 @@ import { AchievementsPanel } from './achievementsPanel';
 import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
 import { scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
+import { hideNativeGameInfo, leaveNativeGameInfo, showNativeGameInfo } from './nativeGameInfo';
+import { showPostGameSummary } from './nativeSummary';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
@@ -162,6 +164,23 @@ export function refreshAchievementsSection() {
 	injectAchievements(appid, resolved);
 }
 
+/** Steam's own Game Info drawer for the matched game, or our panel when it is switched off or does not appear. */
+async function injectAbout(appid: number, resolved: number, info: AppInfo) {
+	if (await showNativeGameInfo(appid, resolved, info)) return;
+	const doc = getLibraryDocument();
+	if (getCurrentAppid() !== appid) return;
+	// directly under the play bar, above the links row -- same order as a native game's page
+	mountRowBeforeColumns({
+		doc,
+		marker: ABOUT_MARKER,
+		appid,
+		order: -1,
+		hostClass: `${getAboutClasses().AppGameInfoContainer} ${getAboutClasses().Glassy}`,
+		onHost: (host) => bindAboutHost(host, appid),
+		render: () => <AboutPanel appid={appid} resolved={resolved} />,
+	});
+}
+
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
 function injectMatched(appid: number, resolved: number) {
 	if (getArtAutoUpdate()) void autoUpdateOfficial(appid, resolved);
@@ -182,16 +201,7 @@ function injectMatched(appid: number, resolved: number) {
 			onHost: (host) => host.setAttribute('role', 'region'),
 			render: () => <LinksRow links={buildLinks(resolved, info)} />,
 		});
-		// directly under the play bar, above the links row -- same order as a native game's page
-		mountRowBeforeColumns({
-			doc,
-			marker: ABOUT_MARKER,
-			appid,
-			order: -1,
-			hostClass: `${getAboutClasses().AppGameInfoContainer} ${getAboutClasses().Glassy}`,
-			onHost: (host) => bindAboutHost(host, appid),
-			render: () => <AboutPanel appid={appid} resolved={resolved} />,
-		});
+		void injectAbout(appid, resolved, info);
 	});
 
 	injectAchievements(appid, resolved);
@@ -268,11 +278,14 @@ export function startLibraryLinksFeature() {
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
 		if (!isShortcutApp(appid) || !getOverride(appid)) removePlaybarAchievements(doc);
 		closeAchievementsOverlay();
+		leaveNativeGameInfo(appid);
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
+		void showPostGameSummary(appid);
 
 		const resolved = getOverride(appid);
 		console.log('[GamePageEnhancer] appid=' + appid + ' match lookup -> ' + resolved);
+		if (!resolved) hideNativeGameInfo(appid); // match removed: its facts leave Steam's stores
 		if (resolved) {
 			injectMatched(appid, resolved);
 			return;

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getRows, lastScan } from './emulators';
 import { usePrefTick } from './prefBus';
+import { SafetyNotice } from './safetyNotice';
 import { getSetBackupLastRun, PLUGIN_VERSION } from './prefs';
 import { masterChanged, rowChanged } from './settingsModel';
 import { AREAS } from './settingsSchema';
@@ -35,6 +36,7 @@ export const SettingsStub = () => {
 				</svg>
 				Open Settings
 			</button>
+			<SafetyNotice />
 			<div className="ms-sec">At a glance</div>
 			<div className="ms-grid">
 				<div className="ms-t">

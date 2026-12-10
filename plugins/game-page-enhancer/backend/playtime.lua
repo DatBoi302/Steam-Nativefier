@@ -17,7 +17,7 @@ local ok_fs, fs = pcall(require, "fs")
 
 local M = {}
 
-local DIR = millennium.steam_path() .. "/millennium/plugins/dev.hudock.gamepageenhancer"
+local DIR = require("paths").DATA
 local PATH = DIR .. "/playtime.json"
 local OTHER = millennium.steam_path() .. "/millennium/plugins/non-steam-playtimes/sessions.json"
 local TWO_WEEKS = 14 * 24 * 60 * 60
