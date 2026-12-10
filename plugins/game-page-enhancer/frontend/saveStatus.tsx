@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { cachedRelease, carryUnlocks, checkRelease, downloadRelease, getRow, notifyEmulatorData, onEmulatorData, replaceDll, saveStatus, scanGame, type Family, type SaveStatus } from './emulators';
 import { createSettings } from './emulatorEmpty';
 import { Btn, Icon, InfoDot } from './ui';
+import { IssueIcon } from './emulatorBits';
 
 /**
  * "Unlocks are saved to ..." under the live emulator card and at the top of the Achievements location panel: where the emulator behind
@@ -146,12 +147,13 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 			</button>
 		</div>
 		{stuck && (
-			<div className="gpe-emu-stuck">
+			<div className="gpe-emu-issue warn">
+				<IssueIcon sev="warn" />
 				<span>
 					{FAMILY_LABEL} has not recorded a single unlock since it first started on {day(st.saved_at!)}, though the game was last played on {day(played)}. If you earned achievements since, this emulator is not saving them for this game; gbe_fork usually does.
 				</span>
 				{dll && (
-					<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void toGbe()} title="Swaps the DLL for gbe_fork's and creates steam_settings. The old DLL is kept as .gpe-bak; Undo puts it back. Games with Steam DRM or anti-cheat may refuse to start.">
+					<Btn className="gpe-emu-fix" variant="primary" tone="accent" disabled={busy} onClick={() => void toGbe()} title="Swaps the DLL for gbe_fork's and creates steam_settings. The old DLL is kept as .gpe-bak; Undo puts it back. Games with Steam DRM or anti-cheat may refuse to start.">
 						{armed ? 'Replace? Click again' : 'Replace with gbe_fork'}
 					</Btn>
 				)}

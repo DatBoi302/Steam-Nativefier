@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { getRow } from './emulators';
 import { getEmuAutoSetup, getEmuRoot, getEmuSnapshots, setEmuRoot } from './prefs';
-import { Btn, Muted } from './ui';
+import { Btn } from './ui';
+import { IssueIcon } from './emulatorBits';
 
 /**
  * Snapshots of a gbe install's `steam_settings` folder. The backend keeps a copy in the plugin folder (never in the game): the configs,
@@ -120,16 +121,18 @@ export function SnapshotLine({ appid, settings, healthy, refreshKey, onMsg, onDo
 	};
 	if (!miss.length && !chg.length) {
 		return (
-			<div className="gpe-emu-snap">
-				<Muted>
+			<div className="gpe-emu-save saving gpe-emu-snap">
+				<span className="gpe-emu-savedot" aria-hidden="true" />
+				<span className="gpe-emu-savetext">
 					Snapshot kept ({st.count} files, {when(st.at)}): nothing has changed since.
-				</Muted>
+				</span>
 			</div>
 		);
 	}
 	return (
 		<div className="gpe-emu-issue warn gpe-emu-snap">
-			<span>
+			<IssueIcon sev="warn" />
+			<span style={{ flex: 1, minWidth: 0 }}>
 				Since the snapshot of {when(st.at)}: {miss.length ? `${miss.length} file(s) missing (${names(miss)})` : ''}
 				{miss.length && chg.length ? ', ' : ''}
 				{chg.length ? `${chg.length} changed (${names(chg)})` : ''}.

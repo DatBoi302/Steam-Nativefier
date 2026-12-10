@@ -3,6 +3,7 @@ import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
 import type { Achievement, AchievementData } from './matchStore';
 import { TROPHY_IMG } from './achievementParts';
+import { greyOf, prepareGrey } from './greyIcons';
 
 /**
  * "View My Achievements" for a non-Steam game opens STEAM'S OWN achievements page, not a copy of it.
@@ -83,7 +84,11 @@ const keys = (appid: number, steamid: string) => ({
 });
 
 /** What the page shows: unchanged = no new write (each write also starts new derived entries in Steam's cache, keyed by the update time). */
-const sigOf = (list: Achievement[]) => list.map((a) => `${a.id}:${a.earned ? 1 : 0}:${a.time ?? 0}:${a.progress?.cur ?? ''}:${a.icon ?? ''}`).join('|');
+const sigOf = (list: Achievement[]) => list.map((a) => `${a.id}:${a.earned ? 1 : 0}:${a.time ?? 0}:${a.progress?.cur ?? ''}:${a.icon ?? ''}:${lockedArt(a) ?? ''}`).join('|');
+
+/** Locked art Steam draws as it is: the developer's grey picture when it really is grey, else a greyscale copy (greyIcons) once ready. */
+const lockedSource = (a: Achievement) => a.icongray || a.icon;
+const lockedArt = (a: Achievement) => greyOf(lockedSource(a)) ?? lockedSource(a);
 
 function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 	const rows = list.map((a, i) => ({ a, key: i + 1 }));
@@ -108,7 +113,7 @@ function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 					hidden: !!a.hidden,
 					archived: !!a.archived, // Steam then labels it "Archived" and counts it only while unlocked, as for its own games
 					icon_achieved: a.icon || a.icongray || TROPHY_IMG, // no art (archived ids): our copy's trophy, not Steam's empty box
-					icon_unachieved: a.icongray || a.icon || TROPHY_IMG,
+					icon_unachieved: lockedArt(a) || TROPHY_IMG,
 					groupid: 0,
 				})),
 			},
@@ -232,6 +237,10 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 		write(appid, s);
 		guard();
 		void seedFriends(appid, s).catch(() => undefined);
+		// colourful "grey" art: measured / converted in the background, then written again (the signature then differs)
+		void prepareGrey(data.list.filter((a) => !a.earned).map(lockedSource))
+			.then((news) => news && seeded.get(appid) === s && seedNativeAchievements(appid, data, real))
+			.catch(() => undefined);
 		return true;
 	} catch (e) {
 		broken = 'seed threw: ' + String(e);

@@ -16,6 +16,7 @@ import { StatsControl } from './statsControl';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
+import { IssueIcon } from './emulatorBits';
 
 /**
  * The "Emulator" widget of a game page (non-Steam games that ship an achievement emulator): what the emulator is set to, whether it
@@ -43,34 +44,6 @@ function Value({ label, children }: { label: string; children: React.ReactNode }
 			<div className="gpe-emu-vlabel">{label}</div>
 			<div className="gpe-emu-vtext">{children}</div>
 		</div>
-	);
-}
-
-/** Small drawn glyphs instead of a bare letter: info (circle with an i), warning (triangle), problem (circle with a cross). */
-function IssueIcon({ sev }: { sev: 'info' | 'warn' | 'bad' }) {
-	return (
-		<svg className="gpe-emu-issue-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-			{sev === 'info' && (
-				<>
-					<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-					<rect x="7.25" y="7" width="1.5" height="4.6" rx=".6" fill="currentColor" />
-					<circle cx="8" cy="4.8" r=".95" fill="currentColor" />
-				</>
-			)}
-			{sev === 'warn' && (
-				<>
-					<path d="M8 1.9 14.6 13.4H1.4Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-					<rect x="7.3" y="6.2" width="1.4" height="3.6" rx=".6" fill="currentColor" />
-					<circle cx="8" cy="11.5" r=".85" fill="currentColor" />
-				</>
-			)}
-			{sev === 'bad' && (
-				<>
-					<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-					<path d="M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-				</>
-			)}
-		</svg>
 	);
 }
 
@@ -331,7 +304,8 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 			</Collapse>
 			<div className="gpe-emu-actions">
 				{canApply && (
-					<Btn variant={setup ? undefined : 'primary'} tone={setup ? undefined : 'accent'} disabled={busy} onClick={() => void showPlan()} title="Preview the changes before anything is written">
+					// the same look on every card: accent is kept for the set-up actions (Set up, Add achievements, Replace with gbe_fork); the badge carries the count
+					<Btn disabled={busy} onClick={() => void showPlan()} title="Preview the changes before anything is written">
 						Apply profile{diffs.length > 0 && <span className="gpe-emu-badge">{diffs.length}</span>}
 					</Btn>
 				)}
@@ -347,17 +321,35 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
 				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
+				{/* the icon rail keeps the same six slots on every card: what an emulator can't do stays in place, disabled */}
+				{inst.family !== 'gbe' && (
+					<Btn className="gpe-emu-ib" disabled aria-label="Avatar" title={`${SHORT_NAMES[inst.family]} has no avatar setting (gbe_fork has)`}>
+						<Icon name="user" />
+					</Btn>
+				)}
 				{inst.family === 'gbe' && (
 					<Btn className={`gpe-emu-ib ${avatarOpen ? 'open' : ''}`} disabled={busy} aria-expanded={avatarOpen} aria-label="Avatar" title={pic?.exists ? (pic.source === 'steam' ? 'Avatar: your Steam picture' : 'Avatar: your own picture') : 'No avatar yet: click to set one'} onClick={() => setAvatarOpen((o) => !o)}>
 						{pic?.exists && pic.b64 ? <img className="gpe-emu-thumb" src={`data:${pic.mime};base64,${pic.b64}`} alt="" /> : <Icon name="user" />}
 						{pic?.exists && pic.source === 'steam' && <span className="gpe-emu-ok" aria-hidden="true" />}
 					</Btn>
 				)}
-				{canReplaceDll && (
-					<Btn className="gpe-emu-ib" disabled={busy} aria-label="Re-inject the DLL" title={`Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)`} onClick={() => void updateDll()}>
-						<Icon name="reinject" />
-					</Btn>
-				)}
+				<Btn
+					className="gpe-emu-ib"
+					disabled={busy || !canReplaceDll}
+					aria-label="Re-inject the DLL"
+					title={
+						canReplaceDll
+							? `Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)`
+							: inst.family !== 'gbe'
+								? 'Re-inject is for gbe_fork DLLs'
+								: inst.dll?.loader
+									? 'This install starts through a loader; its DLL is not replaced'
+									: 'The gbe_fork release is not downloaded yet (Emulators tab)'
+					}
+					onClick={() => void updateDll()}
+				>
+					<Icon name="reinject" />
+				</Btn>
 				<Btn className="gpe-emu-ib" disabled={busy || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
 					<Icon name="eraser" />
 				</Btn>

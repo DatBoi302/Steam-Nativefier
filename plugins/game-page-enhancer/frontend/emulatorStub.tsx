@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { restoreFile, steamlessDownload, steamlessReady, steamlessUnpack, type Install } from './emulators';
 import { Btn, Muted } from './ui';
+import { IssueIcon } from './emulatorBits';
 
 /**
  * The game's exe is wrapped in Steam's copy protection (SteamStub): the game refuses to start without Steam itself, whatever emulator DLL sits
@@ -32,7 +33,8 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 	if (stub.state === 'unpacked') {
 		return (
 			<div className="gpe-emu-issue info">
-				<span>
+				<IssueIcon sev="info" />
+				<span style={{ flex: 1, minWidth: 0 }}>
 					{name} was unpacked by this plugin (Steam’s copy protection removed). The original is kept next to it as {name}.gpe-bak.
 				</span>
 				<Btn
@@ -51,8 +53,9 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 		);
 	}
 	return (
-		<div className="gpe-emu-issue warn" style={{ flexWrap: 'wrap' }}>
-			<span style={{ flex: 1, minWidth: 260 }}>
+		<div className="gpe-emu-issue warn">
+			<IssueIcon sev="warn" />
+			<span style={{ flex: 1, minWidth: 0 }}>
 				<b>Copy protection (SteamStub).</b> Steamless can remove it from {name}. It is a small download from its GitHub page (checked against a known checksum, kept in the plugin folder). The original exe is saved first and can be put back.
 				{ready === false && <Muted style={{ marginTop: 4 }}>Windows Security sometimes flags unpackers; if it removes a file, allow it there and download again.</Muted>}
 			</span>

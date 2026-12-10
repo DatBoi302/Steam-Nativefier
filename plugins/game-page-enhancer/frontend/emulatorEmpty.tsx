@@ -53,7 +53,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	const [probe, setProbe] = useState<Probe | null | undefined>(undefined);
 	const [busy, setBusy] = useState(false);
 	const [msg, setMsg] = useState('');
-	const [armed, setArmed] = useState(false);
+	const [armed, setArmed] = useState<'' | 'restore' | 'fresh'>(''); // which Replace button waits for its second click (only that one says so)
 	const [snap, setSnap] = useState<SnapStatus | null>(null);
 	const realId = getOverride(appid) ?? undefined;
 	useEffect(() => {
@@ -73,7 +73,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	const done = async (text: string) => {
 		setMsg(text);
 		setBusy(false);
-		setArmed(false);
+		setArmed('');
 		await scanGame(appid); // the widget now finds the install and shows its full card
 	};
 	const create = async (fresh = false): Promise<void> => {
@@ -89,9 +89,10 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	};
 	const swap = async (fresh = false): Promise<void> => {
 		if (!realId || !valve.length) return;
-		if (!armed) {
-			setArmed(true);
-			setTimeout((): void => setArmed(false), 4000);
+		const which = fresh ? 'fresh' : 'restore';
+		if (armed !== which) {
+			setArmed(which);
+			setTimeout((): void => setArmed((a) => (a === which ? '' : a)), 4000);
 			return;
 		}
 		setBusy(true);
@@ -136,12 +137,12 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 						</Btn>
 					) : (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Keeps the original as a backup. Undo restores it' : 'Match this game to its Steam page first'}>
-							{armed ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
+							{armed === 'restore' ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
 						</Btn>
 					)}
 					{snap?.exists && (
 						<Btn disabled={busy || !realId} onClick={() => void (c.kind === 'gbe' ? create(true) : swap(true))} title="Start empty, not from the snapshot (it is kept)">
-							{c.kind === 'gbe' ? 'Create Fresh Settings' : armed ? 'Replace? Click again' : 'Replace, Start Fresh'}
+							{c.kind === 'gbe' ? 'Create fresh settings' : armed === 'fresh' ? 'Replace? Click again' : 'Replace, start fresh'}
 						</Btn>
 					)}
 					{!realId && <Muted>Match the game to its Steam page first (Game Info, above).</Muted>}

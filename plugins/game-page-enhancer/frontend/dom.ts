@@ -535,9 +535,6 @@ const BASE_CSS = `
 .gpe-emu-cnew { color: var(--gpe-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-emu-arrow { opacity: .5; text-align: center; }
 .gpe-emu-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
-.gpe-emu-stuck { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px 15px; padding: 7px 10px; border-left: 2px solid #e0a030; background: rgba(224,160,48,.07); border-radius: 0 4px 4px 0; font-size: 12px; line-height: 1.35; opacity: .92; }
-.gpe-emu-stuck > span { flex: 1; min-width: 0; }
-.gpe-emu-stuck .gpe-emu-fix { flex: none; }
 .gpe-emu-save { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 12px; line-height: 1.3; min-width: 0; }
 .gpe-emu-savedot { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; flex: none; background: rgba(255,255,255,0.35); }
 .gpe-emu-save.saving .gpe-emu-savedot { background: #3fa66a; }
@@ -571,7 +568,9 @@ const BASE_CSS = `
 .gpe-emu-dll.gbe i { color: #7fd49a; opacity: .9; }
 .gpe-emu-empty-acts { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 /* every status line (issue, snapshot, saves) shares one 14px icon column, so the texts start at the same x */
-.gpe-emu-snap:not(.gpe-emu-issue) { padding-left: 21px; font-size: 12px; margin: 3px 0; }
+.gpe-emu-save.gpe-emu-snap { margin-bottom: 0; } /* the snapshot status line sits right above the save line, same dot + text grammar */
+.gpe-emu-issue > span { flex: 1; min-width: 0; }
+.gpe-emu-card > .gpe-emu-issue { margin: 2px 0 10px; } /* a notice row on its own (stub, stuck save, snapshot) spaces like the issues list */
 .gpe-emu-save { gap: 7px; margin: 3px 0 8px; }
 .gpe-emu-shadow-body { padding: 8px 10px 10px 30px; font-size: 12px; opacity: .85; line-height: 1.45; display: grid; gap: 8px; }
 .gpe-emu-shadow-actions { display: flex; gap: 8px; align-items: center; }
