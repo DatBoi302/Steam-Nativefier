@@ -978,6 +978,21 @@ local function load_schema(id)
 	return nil, nil
 end
 
+--- Background pass (no save needed): reads the game's own steam_settings list and Steam's schema (cached; fetched only when stale) so
+--- known_<id>.json holds every achievement before a game update or a deleted Steam entry can take one away. Returns counts.
+function M.remember_game(appid, opts)
+	local id = string.format("%d", appid)
+	local schema = load_schema(id)
+	local own = game_schema(id, opts or {})
+	remember(id, schema)
+	remember(id, own)
+	local n = 0
+	for _ in pairs(load_known(id)) do
+		n = n + 1
+	end
+	return { steam = schema and #schema or 0, game = own and #own or 0, known = n }
+end
+
 --- The game's achievement list as Steam publishes it (cached copy, stale copy when offline): { id, name, desc, hidden, icon, icongray }[].
 function M.schema_entries(appid)
 	local list, source = load_schema(tostring(appid))

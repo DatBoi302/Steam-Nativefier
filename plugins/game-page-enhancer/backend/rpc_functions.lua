@@ -725,6 +725,22 @@ function get_achievements(appid, shortcut_appid, steamid3, pending)
 	return json.encode(result)
 end
 
+--- Background pass: remembers every achievement description of a matched game (see achievements.remember_game).
+---@ffi
+---@param appid number the real Steam AppID
+---@param shortcut_appid number|nil
+---@param steamid3 string|nil
+---@return string json { ok: boolean, steam?: number, game?: number, known?: number }
+function remember_achievements(appid, shortcut_appid, steamid3)
+	local ok, r = pcall(achievements.remember_game, appid, ach_options(appid, shortcut_appid, steamid3))
+	if not ok then
+		logger:warn("remember_achievements " .. tostring(appid) .. ": " .. tostring(r))
+		return json.encode({ ok = false })
+	end
+	r.ok = true
+	return json.encode(r)
+end
+
 --- Unlocked achievement ids of a matched game, for the unlock-notification watcher (polled every few seconds while
 --- the game runs). Re-reads only the save found before; the first call, when none is known yet, does the full search.
 ---@ffi

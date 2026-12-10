@@ -1,3 +1,4 @@
+import { startAchievementMemory } from './achievementMemory';
 import { definePlugin } from 'millennium';
 import { startNativeAchievements } from './nativeAchievements';
 import { startLaunchFix } from './launchFix';
@@ -80,6 +81,7 @@ async function initializePlugin() {
 	Promise.all([loadOverridesWithRetry(refreshCurrentPage), loadPresetsWithRetry(refreshCurrentPage)]).then(() => {
 		startPageFlags();
 		startAchievementNotifications();
+		startAchievementMemory(); // once a day: every matched game's achievement list into the permanent memory
 		startNativeAchievements(); // Steam's own achievements section / play bar stat for non-Steam games
 		startLaunchFix();
 startArtBackupAuto();
