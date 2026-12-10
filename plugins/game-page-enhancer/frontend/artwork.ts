@@ -134,7 +134,7 @@ type Picture = { b64: string; ext: string };
 
 async function viaWindow(url: string): Promise<Picture | null> {
 	try {
-		const res = await fetch(url);
+		const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 		if (!res.ok) return null;
 		const blob = await res.blob();
 		if (!/^image\/(jpeg|png)$/.test(blob.type)) return null;
@@ -207,7 +207,7 @@ export function resolveStoreUrls(real: number): Promise<Partial<Record<ArtSlot, 
 		const urls: Partial<Record<ArtSlot, string[]>> = {};
 		try {
 			const input = JSON.stringify({ ids: [{ appid: real }], context: { language: 'english', country_code: 'US' }, data_request: { include_assets: true } });
-			const res = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(input));
+			const res = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(input), { signal: AbortSignal.timeout(20_000) });
 			if (res.ok) {
 				const assets = (await res.json())?.response?.store_items?.[0]?.assets;
 				const fmt: unknown = assets?.asset_url_format;

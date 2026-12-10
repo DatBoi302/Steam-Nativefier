@@ -97,7 +97,7 @@ async function fetchBatch(ids: number[]) {
 		context: { language: 'english', country_code: 'US' },
 		data_request: { include_tag_count: 40 },
 	};
-	const res = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + encodeURIComponent(JSON.stringify(input)));
+	const res = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + encodeURIComponent(JSON.stringify(input)), { signal: AbortSignal.timeout(20_000) });
 	if (!res.ok) throw new Error('HTTP ' + res.status);
 	const json = await res.json();
 	const now = Date.now();
@@ -113,7 +113,7 @@ async function fetchBatch(ids: number[]) {
 async function mergeGenres(appid: number): Promise<boolean> {
 	const m = meta[String(appid)];
 	if (!m) return true;
-	const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&filters=genres&l=english`);
+	const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&filters=genres&l=english`, { signal: AbortSignal.timeout(20_000) });
 	if (res.status === 429 || res.status === 403) return false;
 	if (!res.ok) throw new Error('HTTP ' + res.status);
 	const json = await res.json();

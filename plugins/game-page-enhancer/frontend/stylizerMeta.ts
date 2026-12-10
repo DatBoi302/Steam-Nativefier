@@ -121,7 +121,7 @@ let tagNames: Promise<Record<number, string>> | null = null;
 function getTagNames(): Promise<Record<number, string>> {
 	tagNames ??= (async () => {
 		try {
-			const res = await fetch('https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english');
+			const res = await fetch('https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english', { signal: AbortSignal.timeout(20_000) });
 			const tags: Array<{ tagid: number; name: string }> = (await res.json())?.response?.tags ?? [];
 			return Object.fromEntries(tags.map((t) => [t.tagid, t.name]));
 		} catch {
@@ -134,7 +134,7 @@ function getTagNames(): Promise<Record<number, string>> {
 
 async function getJson<T>(url: string): Promise<T | null> {
 	try {
-		const res = await fetch(url);
+		const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 		return res.ok ? ((await res.json()) as T) : null;
 	} catch {
 		return null;
