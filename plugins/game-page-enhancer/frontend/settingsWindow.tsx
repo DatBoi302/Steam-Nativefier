@@ -1,3 +1,4 @@
+import { SafetyNotice } from './safetyNotice';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
@@ -263,6 +264,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							</button>
 						</div>
 						<div className="gs-body" ref={body}>
+							<SafetyNotice />
 							{hits ? (
 								<>
 									{hits.map(({ a, cards }) => (

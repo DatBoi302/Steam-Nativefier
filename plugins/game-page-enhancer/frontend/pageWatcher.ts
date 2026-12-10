@@ -10,6 +10,7 @@
  * to make already-open pages pick them up without navigating away and back.
  */
 
+import { guard } from './safety';
 import { getLibraryDocument } from './dom';
 
 type AppPageHandler = (appid: number) => void;
@@ -29,17 +30,17 @@ let currentAppid: number | null = null;
 let started = false;
 
 export function onAppPage(handler: AppPageHandler) {
-	handlers.push(handler);
+	handlers.push(guard(handler));
 }
 
 /** Runs for EVERY route change (appid = the game page opened, or null), synchronously, before the app-page handlers. */
 export function onNavigate(handler: NavigateHandler) {
-	navHandlers.push(handler);
+	navHandlers.push(guard(handler));
 }
 
 /** Runs for EVERY router location, also when only the state changed on the same path (Steam's article popover opens that way). Only fires for history events, not the poll. */
 export function onLocation(handler: LocationHandler) {
-	locationHandlers.push(handler);
+	locationHandlers.push(guard(handler));
 }
 
 /** The app whose library page is currently showing (null when elsewhere). */
