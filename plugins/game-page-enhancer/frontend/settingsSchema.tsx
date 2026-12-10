@@ -583,7 +583,7 @@ export const AREAS: Area[] = [
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
-	{ id: 'data', title: 'Backup & about', icon: 'shield', group: 'Steam & this plugin', cards: [C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
+	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
 ];
 
 // the Overview is derived from AREAS (it lists changed rows), so it needs them first

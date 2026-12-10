@@ -1742,7 +1742,7 @@ end
 
 --- True once <plugin>/gbe_fork/<tag>/ holds both regular DLLs of that release.
 function M.release_ready(tag)
-	if not safe_tag(tag) then
+	if not safe_tag(tag) or paths.pretend_fresh() then
 		return false
 	end
 	local dir = GBE_DIR .. "/" .. tag
@@ -2513,7 +2513,7 @@ end
 
 --- True once the pinned Steamless is in <plugin>/steamless/.
 function M.steamless_ready()
-	return file_size(sl_cli()) > 100000 and file_size(SL_DIR .. "/Plugins/Steamless.Unpacker.Variant31.x64.dll") > 0
+	return not paths.pretend_fresh() and file_size(sl_cli()) > 100000 and file_size(SL_DIR .. "/Plugins/Steamless.Unpacker.Variant31.x64.dll") > 0
 end
 
 --- Downloads Steamless v3.1.0.5 from its GitHub release (size and SHA-256 checked before it is unpacked).

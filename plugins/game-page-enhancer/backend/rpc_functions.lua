@@ -42,6 +42,7 @@ local gameversion = require("version")
 local steamapi = require("steamapi")
 local launcher = require("launcher")
 local vhs = require("vhs")
+local modules = require("modules")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -2575,4 +2576,40 @@ function dateadded_record(entries, seeded)
 		date_added:save()
 	end)
 	return json.encode({ ok = ok, error = ok and nil or tostring(err) })
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- Modules (the optional downloads) for the settings Modules card, see modules.lua
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+---@ffi
+---@return string json { ok, pretend_fresh, modules: { id, installed, version?, bytes? }[] }
+function modules_list()
+	local ok, r = pcall(modules.list)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	r.ok = true
+	return json.encode(r)
+end
+
+--- Deletes one module's program folders (never the user's data: saved covers, originals, snapshots, backups, sounds).
+---@ffi
+---@param id string
+---@return string json { ok, error? }
+function module_remove(id)
+	local ok, good, err = pcall(modules.remove, tostring(id or ""))
+	if not ok then
+		return json.encode({ ok = false, error = tostring(good) })
+	end
+	return json.encode({ ok = good and true or false, error = (not good) and tostring(err or "Could not remove it.") or nil })
+end
+
+--- Test switch: every module reports "not installed" while it is on (nothing is moved or deleted).
+---@ffi
+---@param on boolean
+---@return string json { ok, on }
+function modules_pretend_fresh(on)
+	local ok, good = pcall(modules.set_pretend_fresh, on == true or on == "true")
+	return json.encode({ ok = ok and good and true or false, on = paths.pretend_fresh() })
 end

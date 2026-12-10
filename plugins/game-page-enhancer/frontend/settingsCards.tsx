@@ -16,6 +16,7 @@ import { GamesTab, LinkButtonsTab } from './settings';
 import { ActBtn, useNav, useUi } from './settingsKit';
 import { masterChanged, resetRow, rowChanged, type Area, type Card } from './settingsModel';
 import { StylizerCard } from './stylizerSettings';
+import { ModulesCard } from './modulesCard';
 
 /**
  * The cards that are not a plain list of rows. Some are new (the Overview); the rest wrap the panels the Millennium settings page already
@@ -208,6 +209,7 @@ export const playbarCard: Card = wrap('pbitems', 'Play bar items', () => <Playba
 export const myLinksCard: Card = wrap('mylinks', 'My links', () => <LinkButtonsTab embedded />, 'links steamdb pcgamingwiki add link test reorder');
 export const healthCard: Card = wrap('health', 'Library check', () => <LibraryHealth />, 'library check not installed no match excluded');
 export const stylizerCard: Card = wrap('stylizer', 'Stylizer', () => <StylizerCard />, 'stylizer vhs covers drafts install remove');
+export const modulesCard: Card = wrap('modules', 'Modules', () => <ModulesCard />, 'modules add-ons downloads install remove uninstall stylizer goldberg gbe_fork steamless pretend fresh test');
 export const settingsBackupCard: Card = wrap('setbk', 'Settings backup', () => <SettingsBackupCard />, 'settings backup restore folder automatic copy');
 export const artBackupCard: Card = wrap('artbk', 'Artwork backup', () => <ArtBackupCard />, 'artwork backup restore folder automatic pictures');
 export const emuUpdatesCard: Card = wrap('emuupd', 'Emulator updates', () => <Releases embedded />, 'gbe_fork release download update dll');

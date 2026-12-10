@@ -135,7 +135,7 @@ end
 
 function M.status()
 	refresh_release(false)
-	local installed = file_size(EXE) > 100000
+	local installed = file_size(EXE) > 100000 and not paths.pretend_fresh()
 	local info = installed and read_json(VHS_DIR .. "/stylizer.json") or nil
 	return {
 		installed = installed,
@@ -277,7 +277,7 @@ end
 -- --------------------------------------------------------------------------------------------------------------------------------------
 
 function M.options()
-	if file_size(EXE) <= 100000 then
+	if file_size(EXE) <= 100000 or paths.pretend_fresh() then
 		return nil, "The Stylizer is not installed."
 	end
 	mkdir(WORK)
@@ -415,7 +415,7 @@ local batch_seq = 0
 --- jobs: array of { id, capsule, out, seed, meta, meta_use, assets = { logo, hero, icon, studio_logo }, pool, style } where capsule / out / assets are
 --- NAMES in the work folder. Starts one hidden process and returns its batch name at once; the UI polls `render_poll`.
 function M.render_start(jobs)
-	if file_size(EXE) <= 100000 then
+	if file_size(EXE) <= 100000 or paths.pretend_fresh() then
 		return nil, "The Stylizer is not installed."
 	end
 	if type(jobs) ~= "table" or #jobs == 0 or #jobs > 24 then

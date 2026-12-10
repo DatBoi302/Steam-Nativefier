@@ -35,4 +35,16 @@ function paths.tool(name)
 	return paths.TOOLS .. "/" .. name
 end
 
+--- Test switch: while the marker file exists, every module (Stylizer, Goldberg emulator, Steamless) reports "not installed", so the
+--- plugin looks as it does for someone who just installed it. Nothing is moved or deleted. See modules.lua.
+paths.FRESH_MARKER = paths.data("dev_pretend_fresh")
+function paths.pretend_fresh()
+	local f = io.open(paths.FRESH_MARKER, "rb")
+	if f then
+		f:close()
+		return true
+	end
+	return false
+end
+
 return paths
