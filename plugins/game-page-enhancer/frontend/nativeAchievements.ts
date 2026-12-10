@@ -250,6 +250,12 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 	}
 }
 
+/** How many achievements are seeded for a shortcut (the overlay's buttons and window ask, overlayAchievements.ts). */
+export function seededAchievements(appid: number): { total: number; done: number } | null {
+	const s = seeded.get(appid);
+	return s ? { total: s.list.length, done: s.list.filter((a) => a.earned).length } : null;
+}
+
 /** Re-fills the cache of a game whose page was opened before when its list changed (a new unlock); unchanged lists write nothing. */
 export function refreshNativeAchievements(appid: number, data: AchievementData, real?: number) {
 	if (seeded.has(appid)) seedNativeAchievements(appid, data, real);

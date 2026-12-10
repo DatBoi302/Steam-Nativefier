@@ -37,6 +37,10 @@ import './playbarVersion';
 import './playbarPlaytime';
 import './playbarPlayers';
 import './playbarSize';
+import './dateAdded';
+import { restoreAppOverviews } from './appOverviewRefresh';
+import { startNativeMenu, stopNativeMenu } from './nativeMenu';
+import { startOverlayAchievements, stopOverlayAchievements } from './overlayAchievements';
 import { startRenamer } from './renamer';
 import { startStoreMeta } from './storeMeta';
 import { startTooltips } from './tooltip';
@@ -116,6 +120,8 @@ run('fullscreenToasts', applyFullscreenToastsSetting);
 		run('renamer', startRenamer);
 		run('playbarHost', startPlaybarHost);
 		run('playtime', startPlaytime);
+		run('nativeMenu', startNativeMenu); // our entries in Steam's game context menu (served-code patch in backend/main.lua)
+		run('overlayAchievements', startOverlayAchievements); // Shift+Tab: Achievements and Game Overview for non-Steam games
 		onAppPage((appid) => checkRenderError(appid, getLibraryDocument));
 	}).finally(endBoot); // also when a start-up load fails: the mark must not outlive a start that did not hang
 }
@@ -127,5 +133,10 @@ export default definePlugin(() => {
 		title: 'Steam Nativefier',
 		icon: <PluginIcon />,
 		content: <SettingsStub />,
+		onDismount() {
+			restoreAppOverviews();
+			stopOverlayAchievements();
+			stopNativeMenu();
+		},
 	};
 });

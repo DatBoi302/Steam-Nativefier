@@ -38,6 +38,7 @@ export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope
 	{ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'] },
 	{ id: 'size', label: 'Size on disk', scopes: ['steam', 'nonsteam'] },
 	{ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'] },
+	{ id: 'dateadded', label: 'Date added', scopes: ['steam'] }, // shortcuts: Steam keeps no add date
 ];
 
 /** Order and hidden set for a scope: the saved list first (ids that no longer exist dropped), items it does not know appended in the default order. */

@@ -1,0 +1,48 @@
+import { MenuItem } from 'millennium';
+import { gameLabel, getOverride, isShortcutApp } from './matchStore';
+import { openSaveLocationFor, menuSlot, saveMenuOn } from './saveLocation';
+import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
+
+/**
+ * Our entries in Steam's game context menu, built by STEAM'S OWN menu code: a served-code patch (backend/main.lua) calls
+ * `window.__gpeLibraryMenuItems(apps)` after "Manage" on every render of the menu, so they never arrive late or get lost in a re-render.
+ * Each entry carries `data-gpe-native-menu`; while those are on screen the DOM injection (saveLocation.ts) leaves its copies out, and
+ * when the patch stops matching a future Steam the injection takes over by itself. Idea from SteamGridDB-Millennium; the code is our own.
+ */
+
+let renders = 0;
+let lastError = '';
+
+function items(apps: Array<{ appid: number }>) {
+	try {
+		const appid = apps?.length === 1 ? apps[0]?.appid : 0;
+		if (!appid) return null;
+		renders++;
+		const shortcut = isShortcutApp(appid);
+		const real = (shortcut ? getOverride(appid) : appid) ?? 0;
+		const game = { appid, real, name: gameLabel(appid, real), native: !shortcut };
+		const entries: Array<{ key: string; label: string; run: () => void }> = [];
+		if (saveMenuOn(appid)) entries.push({ key: 'save', label: 'Open save location', run: () => openSaveLocationFor(appid) });
+		entries.push({ key: 'sgdb', label: 'Browse SteamGridDB…', run: () => openSgdbBrowser({ ...game, slot: menuSlot(appid) }) });
+		entries.push({ key: 'stylize', label: 'Stylize capsule…', run: () => openStylizer(game) });
+		return entries.map((e) => (
+			<MenuItem key={'gpe-' + e.key} onSelected={() => void setTimeout(e.run, 60)}>
+				<span data-gpe-native-menu={e.key}>{e.label}</span>
+			</MenuItem>
+		));
+	} catch (e) {
+		lastError = String(e); // never throw into Steam's render
+		return null;
+	}
+}
+
+export function startNativeMenu() {
+	(window as any).__gpeLibraryMenuItems = items;
+}
+
+export function stopNativeMenu() {
+	delete (window as any).__gpeLibraryMenuItems;
+}
+
+// debugging aid (CDP): `__gpeNativeMenu.status()` (renders > 0 after a right-click means the patch is live)
+(globalThis as any).__gpeNativeMenu = { status: () => ({ installed: !!(window as any).__gpeLibraryMenuItems, renders, lastError }) };

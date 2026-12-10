@@ -1160,6 +1160,45 @@ function art_icon_file(appid)
 end
 
 
+--- Sets a custom icon on a real Steam game (see steamicon.lua: the original files are backed up first).
+---@ffi
+---@param steamid3 string
+---@param appid number
+---@param jpg string base64 JPEG
+---@param png string base64 PNG
+---@param icon_hash string the app overview's icon_hash (names the file Steam shows)
+---@return string json { ok: boolean, written?: number, error?: string }
+function steam_icon_set(steamid3, appid, jpg, png, icon_hash)
+	local ok, done, err, written = pcall(require("steamicon").set, steamid3, appid, jpg, png, icon_hash)
+	if not ok then
+		logger:error("steam_icon_set failed: " .. tostring(done))
+		return json.encode({ ok = false, error = "Could not set the icon." })
+	end
+	return json.encode({ ok = done, error = err, written = written })
+end
+
+--- Puts a Steam game's own icon files back.
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, restored?: number, error?: string }
+function steam_icon_reset(appid)
+	local ok, done, err, restored = pcall(require("steamicon").reset, appid)
+	if not ok then
+		logger:error("steam_icon_reset failed: " .. tostring(done))
+		return json.encode({ ok = false, error = "Could not restore the icon." })
+	end
+	return json.encode({ ok = done, error = err, restored = restored })
+end
+
+--- Has this plugin changed the icon of a Steam game (is there something to restore)?
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, changed: boolean }
+function steam_icon_state(appid)
+	local ok, changed = pcall(require("steamicon").changed, appid)
+	return json.encode({ ok = ok, changed = ok and changed or false })
+end
+
 --- SteamGridDB API call (read endpoints only; the key is the user's own, kept in the frontend).
 ---@ffi
 ---@param endpoint string e.g. "grids/steam/1782120?dimensions=600x900"

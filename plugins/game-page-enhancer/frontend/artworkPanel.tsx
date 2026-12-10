@@ -7,6 +7,7 @@ import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, 
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { isIconLocked, setIconLocked } from './prefs';
+import { resetSteamIcon, setSteamIcon, steamIconChanged } from './steamIcon';
 import { Btn, Muted, Switch } from './ui';
 import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 
@@ -79,6 +80,30 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const [stamp, setStamp] = useState(() => Date.now());
 	const [missing, setMissing] = useState<Partial<Record<ArtSlot, boolean>>>({});
+	/** a Steam game whose icon this plugin replaced (there is a backup to restore) */
+	const [iconSwapped, setIconSwapped] = useState(false);
+	useEffect(() => {
+		if (native) void steamIconChanged(appid).then(setIconSwapped);
+	}, [appid, native, stamp]);
+	const pickIcon = (file: File) => {
+		const reader = new FileReader();
+		reader.onload = async () => {
+			setBusy(true);
+			mark('icon', { text: 'Applying…' });
+			const r = await setSteamIcon(appid, String(reader.result));
+			mark('icon', r.ok ? { text: 'Applied', tone: 'ok' } : { text: r.error ?? 'Could not apply', tone: 'bad' });
+			setBusy(false);
+			afterChange();
+		};
+		reader.readAsDataURL(file);
+	};
+	const restoreIcon = async () => {
+		setBusy(true);
+		const r = await resetSteamIcon(appid);
+		mark('icon', r.ok ? { text: 'Steam’s own icon is back', tone: 'ok' } : { text: r.error ?? 'Could not restore', tone: 'bad' });
+		setBusy(false);
+		afterChange();
+	};
 
 	// an icon counts as custom when the shortcut's `icon` field is set or an .ico / .png icon sits in the grid folder (a bare `_icon.jpg` is Steam's own cache of the exe icon)
 	const hasFile = (info: SlotInfo) => !!art?.[info.slot];
@@ -164,7 +189,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const run = async (info: SlotInfo, replacing: boolean): Promise<ApplyResult> => {
 		mark(info.slot, { text: native ? 'Restoring…' : 'Applying…' });
 		if (native) {
-			const ok = await clearArtwork(info, appid);
+			const ok = info.slot === 'icon' ? (await resetSteamIcon(appid)).ok : await clearArtwork(info, appid);
 			mark(info.slot, ok ? { text: 'Restored', tone: 'ok' } : { text: 'Could not restore', tone: 'bad' });
 			return ok ? 'applied' : 'failed';
 		}
@@ -248,6 +273,29 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}
 							</div>
+							{info.slot === 'icon' && native && (
+								<div className="gpe-art-extra">
+									<label className="gpe-toggle" title="Use your own picture as this game’s icon. Steam’s file is backed up first.">
+										Choose picture…
+										<input
+											type="file"
+											accept="image/png,image/jpeg,image/webp,image/x-icon"
+											style={{ display: 'none' }}
+											disabled={busy}
+											onChange={(e) => {
+												const f = e.target.files?.[0];
+												e.target.value = '';
+												if (f) pickIcon(f);
+											}}
+										/>
+									</label>
+									{iconSwapped && !custom && (
+										<button type="button" className="gpe-toggle" disabled={busy} onClick={() => void restoreIcon()}>
+											Restore Steam’s icon
+										</button>
+									)}
+								</div>
+							)}
 							{info.slot === 'icon' && !native && (
 								<div className="gpe-art-extra">
 									<button
