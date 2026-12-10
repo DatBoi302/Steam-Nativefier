@@ -2,7 +2,6 @@ import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { getAboutClasses, getLibraryDocument } from './dom';
 import type { AppInfo } from './matchStore';
 import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
-import { makeLinkHandlers } from './openLink';
 import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
 
@@ -16,7 +15,7 @@ import { getNativeGameInfo } from './prefs';
  */
 
 const MARK = '__gpeInfo';
-const EXTRA = 'gpe-infoextra';
+const PORTRAIT = 'gpe-infoportrait';
 const wanted = new Set<number>();
 let broken = '';
 let subscribed = false;
@@ -41,7 +40,7 @@ function proxyOf(overview: any): any {
 		p = new Proxy(overview, {
 			get(target, prop) {
 				if (prop === 'BIsModOrShortcut') return () => false;
-				if (prop === 'BHasStoreCategory') return (id: number) => !STEAM_ONLY.has(id) && !!target.m_setStoreCategories?.has(id);
+				if (prop === 'BHasStoreCategory') return (id: number) => !!target.m_setStoreCategories?.has(id); // the matched game's full list, as its own page shows it (owner, 2026-12-10: 1:1 with native)
 				if (prop === 'GetGameID') return () => target.m_gameid ?? String(target.appid); // a shortcut's game id is not its appid
 				const v = Reflect.get(target, prop, target);
 				return typeof v === 'function' && prop !== 'constructor' ? v.bind(target) : v;
@@ -93,13 +92,47 @@ function releaseSeconds(text: string | undefined): number | undefined {
 	return Number.isFinite(t) && t > 0 ? Math.floor(t / 1000) : undefined;
 }
 
-const people = (kind: 'developer' | 'publisher', names: string[] | undefined) =>
-	(names ?? []).map((name) => ({ strName: name, strURL: `https://store.steampowered.com/${kind}/${encodeURIComponent(name)}` }));
+const signature = (info: AppInfo, resolved: number) => JSON.stringify([resolved, info.short_description, info.developers, info.publishers, info.release_date, info.category_ids]);
 
-const signature = (info: AppInfo) => JSON.stringify([info.short_description, info.developers, info.publishers, info.release_date, info.category_ids]);
+type Named = { name: string; creator_clan_account_id?: number };
+type StoreFacts = { developers?: Named[]; publishers?: Named[]; franchises?: Named[] };
+const facts = new Map<number, StoreFacts>();
+
+/**
+ * The matched game's developers / publishers / franchises from Steam's own StoreItemCache (what a real game's drawer is built from),
+ * so the Franchise row exists and the names link to their store pages. {} when the cache can't answer within 4 s.
+ */
+async function storeFacts(resolved: number): Promise<StoreFacts> {
+	const hit = facts.get(resolved);
+	if (hit) return hit;
+	let out: StoreFacts = {};
+	try {
+		const mod = (window as any).MILLENNIUM_API?.findModuleExport?.((e: any) => typeof e?.Get === 'function' && typeof e.Get()?.QueueAppRequest === 'function');
+		const cache = mod?.Get?.();
+		if (cache) {
+			await Promise.race([cache.QueueAppRequest(resolved, { include_basic_info: true }), new Promise((r) => setTimeout(r, 4000))]);
+			const item = cache.GetApp?.(resolved);
+			const b = item?.m_BasicInfo ?? item?.GetBasicInfo?.();
+			if (b) out = { developers: b.developers, publishers: b.publishers, franchises: b.franchises };
+		}
+	} catch (e) {
+		note('store facts: ' + String(e));
+	}
+	if (out.developers || out.franchises) facts.set(resolved, out);
+	return out;
+}
+
+/** Store-page link for a developer / publisher / franchise: its curator page when Steam gave the clan id (where the store links to). */
+const linkOf = (kind: 'developer' | 'publisher' | 'franchise', n: Named) => ({
+	strName: n.name,
+	strURL: n.creator_clan_account_id
+		? `https://store.steampowered.com/curator/${n.creator_clan_account_id}`
+		: `https://store.steampowered.com/search/?${kind}=${encodeURIComponent(n.name)}`,
+});
+const named = (names: string[] | undefined): Named[] => (names ?? []).map((name) => ({ name }));
 
 /** Fills what the drawer reads. Never called from a render. */
-function seed(appid: number, info: AppInfo): boolean {
+function seed(appid: number, info: AppInfo, resolved: number, sf: StoreFacts): boolean {
 	const data = detailsStore()?.GetAppData?.(appid);
 	const overview = overviewOf(appid);
 	if (!data || !overview) return false;
@@ -110,7 +143,12 @@ function seed(appid: number, info: AppInfo): boolean {
 		const text = info.short_description ?? '';
 		descriptions = { [MARK]: 1, strSnippet: text, strFullDescription: text };
 		data.descriptionsData = descriptions;
-		data.associationData = { [MARK]: 1, rgDevelopers: people('developer', info.developers), rgPublishers: people('publisher', info.publishers), rgFranchises: [] };
+		data.associationData = {
+			[MARK]: 1,
+			rgDevelopers: (sf.developers?.length ? sf.developers : named(info.developers)).map((n) => linkOf('developer', n)),
+			rgPublishers: (sf.publishers?.length ? sf.publishers : named(info.publishers)).map((n) => linkOf('publisher', n)),
+			rgFranchises: (sf.franchises ?? []).map((n) => linkOf('franchise', n)),
+		};
 	}
 	// Steam rebuilds an overview's fields when the app changes, so these are checked on every visit
 	if (typeof overview.m_setStoreCategories?.add !== 'function') overview.m_setStoreCategories = new Set<number>();
@@ -126,7 +164,7 @@ function seed(appid: number, info: AppInfo): boolean {
 		release ??= overview.rt_original_release_date ?? 0;
 		overview.rt_original_release_date = secs;
 	}
-	seeded.set(appid, { sig: signature(info), descriptions, had, added, release });
+	seeded.set(appid, { sig: signature(info, resolved), descriptions, had, added, release });
 	return true;
 }
 
@@ -186,9 +224,9 @@ provideSection('info', (appid, page) => {
 	return false;
 });
 
-// ---- what Steam's drawer has no row for (genre, reviews, Metacritic): added to its facts column in its own markup -------------------
+// ---- the portrait: the matched game's official cover, as a real game's drawer (and our own panel) shows -------------------------------
 
-let extraObs: MutationObserver | undefined;
+let portraitObs: MutationObserver | undefined;
 
 /** Steam's drawer on this page (ours has the data-gpe-about host). */
 function drawer(doc: Document): HTMLElement | null {
@@ -196,60 +234,36 @@ function drawer(doc: Document): HTMLElement | null {
 	return Array.from(doc.getElementsByClassName(cls)).find((e) => !e.closest('[data-gpe-about]')) as HTMLElement | null ?? null;
 }
 
-function addRows(doc: Document, box: Element, info: AppInfo) {
-	const c = getAboutClasses();
-	const stats = box.getElementsByClassName(c.Stats.split(' ')[0])[0];
-	if (!stats || stats.querySelector('.' + EXTRA)) return;
-	const row = (label: string, values: { text: string; url?: string }[]) => {
-		const el = doc.createElement('div');
-		el.className = `${c.AssociationList} ${EXTRA}`;
-		const head = el.appendChild(doc.createElement('div'));
-		head.className = c.Label;
-		head.textContent = label;
-		const list = el.appendChild(doc.createElement('div'));
-		list.className = c.Association;
-		values.forEach((v) => {
-			const a = list.appendChild(doc.createElement(v.url ? 'a' : 'span'));
-			a.className = c.Name;
-			a.textContent = v.text;
-			if (v.url) {
-				const url = v.url;
-				a.setAttribute('role', 'link');
-				a.setAttribute('tabindex', '0');
-				(a as HTMLElement).style.cursor = 'pointer';
-				const h = makeLinkHandlers({ label: v.text, httpUrl: url, steamUrl: `steam://openurl/${url}` }, 'native') as any;
-				a.addEventListener('click', (e) => h.onClick(e));
-				a.addEventListener('contextmenu', (e) => h.onContextMenu(e));
-				a.addEventListener('keydown', (e) => h.onKeyDown(e));
-			}
-		});
-		stats.appendChild(el);
+/** Steam draws the shortcut's own grid portrait; the official store cover is shown instead, and the shortcut's comes back if it fails to load. */
+function setPortrait(box: Element, resolved: number) {
+	const img = box.querySelector('[class*="PortraitImage"] img') as HTMLImageElement | null;
+	if (!img || img.dataset.gpePortrait === String(resolved)) return;
+	const own = img.getAttribute('src') ?? '';
+	img.dataset.gpePortrait = String(resolved);
+	img.classList.add(PORTRAIT);
+	img.onerror = () => {
+		img.onerror = null;
+		img.setAttribute('src', own);
 	};
-	if (info.genres?.length) row('Genre:', info.genres.map((g) => ({ text: g, url: `https://store.steampowered.com/genre/${encodeURIComponent(g)}/` })));
-	if (info.reviews) row('Reviews:', [{ text: `${info.reviews.desc} (${info.reviews.percent}% of ${info.reviews.total.toLocaleString()})` }]);
-	if (info.metacritic) row('Metacritic:', [{ text: String(info.metacritic) }]);
+	img.setAttribute('src', `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/library_600x900.jpg`);
 }
 
-function stopRows(doc: Document) {
-	extraObs?.disconnect();
-	extraObs = undefined;
-	doc.querySelectorAll('.' + EXTRA).forEach((n) => n.remove());
+function stopPortrait() {
+	portraitObs?.disconnect();
+	portraitObs = undefined;
 }
 
-function keepRows(doc: Document, appid: number, box: Element, info: AppInfo) {
-	stopRows(doc);
-	addRows(doc, box, info);
+/** Steam may draw the drawer again (an overview update): the cover is put back each time. */
+function keepPortrait(doc: Document, appid: number, box: Element, resolved: number) {
+	stopPortrait();
+	setPortrait(box, resolved);
 	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
 	if (!View) return;
-	extraObs = new View(() => {
-		if (!box.isConnected || getCurrentAppid() !== appid) {
-			extraObs?.disconnect();
-			extraObs = undefined;
-			return;
-		}
-		addRows(doc, box, info);
+	portraitObs = new View(() => {
+		if (!box.isConnected || getCurrentAppid() !== appid) return stopPortrait();
+		setPortrait(box, resolved);
 	});
-	extraObs.observe(box, { childList: true, subtree: true });
+	portraitObs.observe(box, { childList: true, subtree: true });
 }
 
 // ---- show / hide ---------------------------------------------------------------------------------------------------------------------
@@ -276,7 +290,7 @@ function adoptMounted(box: Element) {
  * Hands the page's Game Info to Steam and checks that Steam drew our text. False (and nothing left changed) when it can't: the caller
  * then mounts our own panel.
  */
-export async function showNativeGameInfo(appid: number, info: AppInfo): Promise<boolean> {
+export async function showNativeGameInfo(appid: number, resolved: number, info: AppInfo): Promise<boolean> {
 	const probe = (info.short_description || info.developers?.[0] || '').slice(0, 30).trim();
 	if (broken || !getNativeGameInfo() || appid < SHORTCUT_MIN || !info.ok || !probe) {
 		hideNativeGameInfo(appid);
@@ -286,11 +300,13 @@ export async function showNativeGameInfo(appid: number, info: AppInfo): Promise<
 	try {
 		// matched to another game since: take the drawer off first, so it is drawn again with the new facts
 		const old = seeded.get(appid);
-		if (old && old.sig !== signature(info)) {
+		if (old && old.sig !== signature(info, resolved)) {
 			hideNativeGameInfo(appid);
 			await new Promise((r) => setTimeout(r, 100));
 		}
-		if (!patchSections() || !patchContainer() || !seed(appid, info)) throw new Error('Steam’s drawer or stores were not found');
+		const sf = await storeFacts(resolved);
+		if (getCurrentAppid() !== appid) return true;
+		if (!patchSections() || !patchContainer() || !seed(appid, info, resolved, sf)) throw new Error('Steam’s drawer or stores were not found');
 		if (!subscribed) {
 			subscribed = true;
 			subscribeAbout(() => wanted.forEach(syncOpen));
@@ -305,7 +321,7 @@ export async function showNativeGameInfo(appid: number, info: AppInfo): Promise<
 			const box = drawer(doc);
 			if (box) {
 				if (box.textContent?.includes(probe)) {
-					keepRows(doc, appid, box, info);
+					keepPortrait(doc, appid, box, resolved);
 					return true;
 				}
 				adoptMounted(box);
@@ -330,7 +346,7 @@ export function leaveNativeGameInfo(current: number) {
 export function hideNativeGameInfo(appid: number) {
 	const was = wanted.delete(appid);
 	if (was) {
-		stopRows(getLibraryDocument());
+		stopPortrait();
 		rerenderPage(appid);
 	}
 	unseed(appid);

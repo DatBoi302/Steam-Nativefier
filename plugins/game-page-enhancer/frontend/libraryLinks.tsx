@@ -166,7 +166,7 @@ export function refreshAchievementsSection() {
 
 /** Steam's own Game Info drawer for the matched game, or our panel when it is switched off or does not appear. */
 async function injectAbout(appid: number, resolved: number, info: AppInfo) {
-	if (await showNativeGameInfo(appid, info)) return;
+	if (await showNativeGameInfo(appid, resolved, info)) return;
 	const doc = getLibraryDocument();
 	if (getCurrentAppid() !== appid) return;
 	// directly under the play bar, above the links row -- same order as a native game's page

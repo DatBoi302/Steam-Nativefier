@@ -2537,3 +2537,42 @@ function launch_fix_list()
 	end
 	return json.encode({ ok = true, games = all })
 end
+
+-- When each non-Steam game entered the library (Steam keeps no such date for shortcuts): { ids = { [unsigned id] = { t = epoch, est = bool } }, seeded = bool }.
+-- Written once per shortcut, never changed afterwards. `est` marks dates guessed for shortcuts that existed before recording began.
+local date_added = Store.new(paths.data("date_added.json"))
+
+---@ffi
+---@return string json { ok, ids, seeded }
+function dateadded_get()
+	local ok, res = pcall(function()
+		return { ids = date_added:get("ids", {}), seeded = date_added:get("seeded", false) }
+	end)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(res) })
+	end
+	return json.encode({ ok = true, ids = res.ids, seeded = res.seeded })
+end
+
+--- Adds dates for shortcuts that have none yet (an existing date is never replaced). `entries`: JSON { [id] = { t, est } }.
+---@ffi
+---@param entries string
+---@param seeded boolean
+---@return string json { ok }
+function dateadded_record(entries, seeded)
+	local ok, err = pcall(function()
+		local new = json.decode(entries or "{}") or {}
+		local ids = date_added:get("ids", {})
+		for id, e in pairs(new) do
+			if ids[tostring(id)] == nil and type(e) == "table" and tonumber(e.t) then
+				ids[tostring(id)] = { t = math.floor(tonumber(e.t)), est = e.est == true }
+			end
+		end
+		date_added.data.ids = ids
+		if seeded then
+			date_added.data.seeded = true
+		end
+		date_added:save()
+	end)
+	return json.encode({ ok = ok, error = ok and nil or tostring(err) })
+end
