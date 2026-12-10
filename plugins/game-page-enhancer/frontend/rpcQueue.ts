@@ -19,10 +19,9 @@ const STALL_MS = 8_000;
 const AGE_MS = 60_000;
 const HISTORY = 100;
 
-/** Default lane by method name; anything not listed is `normal`. */
+/** Default lane by method name; anything not listed is `normal`. `get_achievements` stays there: the notifier prefetches with it too. */
 const DEFAULTS: Record<string, Lane> = {};
 for (const n of [
-	'get_achievements',
 	'get_steam_stats',
 	'get_player_count',
 	'get_app_news',

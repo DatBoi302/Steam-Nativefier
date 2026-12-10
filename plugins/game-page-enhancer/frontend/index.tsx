@@ -117,8 +117,7 @@ run('fullscreenToasts', applyFullscreenToastsSetting);
 		run('playbarHost', startPlaybarHost);
 		run('playtime', startPlaytime);
 		onAppPage((appid) => checkRenderError(appid, getLibraryDocument));
-		endBoot();
-	});
+	}).finally(endBoot); // also when a start-up load fails: the mark must not outlive a start that did not hang
 }
 
 export default definePlugin(() => {
