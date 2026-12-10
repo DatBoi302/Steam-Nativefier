@@ -141,6 +141,8 @@ const widgets: Card = {
 		{ id: 'foldMem', t: 'sw', label: 'Remember folded widgets', tip: 'Each game remembers which widgets you folded. Turn it off and every visit starts with all widgets open. A game can override this from its gear menu.', bind: val(P.getCollapsePersist, P.setCollapsePersist, true) },
 		{ id: 'community', t: 'sw', label: 'Community content widget', tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.', bind: val(P.getCommunityHubEnabled, P.setCommunityHubEnabled, true, refreshCurrentPage) },
 		{ id: 'aboutOpen', t: 'sw', label: 'Open the About panel by default', tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.', bind: val(P.getAboutOpenDefault, P.setAboutOpenDefault, false, refreshCurrentPage) },
+		{ id: 'nativeInfo', t: 'sw', label: 'Use Steam’s own Game Info panel', tip: 'Matched non-Steam pages show the About panel with Steam’s own Game Info drawer. If Steam’s drawer does not appear, the plugin’s own panel is used.', bind: val(P.getNativeGameInfo, P.setNativeGameInfo, true, refreshCurrentPage) },
+		{ id: 'nativeSummary', t: 'sw', label: 'Post-game summary on non-Steam games', tip: 'Steam’s own summary of your last session’s screenshots and clips, at the top of a non-Steam game’s page.', bind: val(P.getNativeSummary, P.setNativeSummary, true, refreshCurrentPage) },
 	],
 };
 
