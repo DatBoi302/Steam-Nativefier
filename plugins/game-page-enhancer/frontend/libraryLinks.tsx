@@ -4,6 +4,7 @@ import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, sho
 import { scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { hideNativeGameInfo, showNativeGameInfo } from './nativeGameInfo';
+import { showPostGameSummary } from './nativeSummary';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
@@ -279,6 +280,7 @@ export function startLibraryLinksFeature() {
 		closeAchievementsOverlay();
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
+		void showPostGameSummary(appid);
 
 		const resolved = getOverride(appid);
 		console.log('[GamePageEnhancer] appid=' + appid + ' match lookup -> ' + resolved);

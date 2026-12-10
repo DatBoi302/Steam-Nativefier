@@ -22,7 +22,7 @@ let broken = '';
 let subscribed = false;
 let Container: any;
 
-type Seeded = { descriptions: any; had: { descriptionsData: any; associationData: any }; added: number[]; release: number | undefined };
+type Seeded = { sig: string; descriptions: any; had: { descriptionsData: any; associationData: any }; added: number[]; release: number | undefined };
 const seeded = new Map<number, Seeded>();
 
 const note = (m: string) => console.log('[GamePageEnhancer] native game info: ' + m);
@@ -96,6 +96,8 @@ function releaseSeconds(text: string | undefined): number | undefined {
 const people = (kind: 'developer' | 'publisher', names: string[] | undefined) =>
 	(names ?? []).map((name) => ({ strName: name, strURL: `https://store.steampowered.com/${kind}/${encodeURIComponent(name)}` }));
 
+const signature = (info: AppInfo) => JSON.stringify([info.short_description, info.developers, info.publishers, info.release_date, info.category_ids]);
+
 /** Fills what the drawer reads. Never called from a render. */
 function seed(appid: number, info: AppInfo): boolean {
 	const data = detailsStore()?.GetAppData?.(appid);
@@ -124,7 +126,7 @@ function seed(appid: number, info: AppInfo): boolean {
 		release ??= overview.rt_original_release_date ?? 0;
 		overview.rt_original_release_date = secs;
 	}
-	seeded.set(appid, { descriptions, had, added, release });
+	seeded.set(appid, { sig: signature(info), descriptions, had, added, release });
 	return true;
 }
 
@@ -282,6 +284,12 @@ export async function showNativeGameInfo(appid: number, info: AppInfo): Promise<
 	}
 	const doc = getLibraryDocument();
 	try {
+		// matched to another game since: take the drawer off first, so it is drawn again with the new facts
+		const old = seeded.get(appid);
+		if (old && old.sig !== signature(info)) {
+			hideNativeGameInfo(appid);
+			await new Promise((r) => setTimeout(r, 100));
+		}
 		if (!patchSections() || !patchContainer() || !seed(appid, info)) throw new Error('Steam’s drawer or stores were not found');
 		if (!subscribed) {
 			subscribed = true;

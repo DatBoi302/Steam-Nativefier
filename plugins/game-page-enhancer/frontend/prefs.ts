@@ -285,6 +285,17 @@ export function setNativeGameInfo(on: boolean) {
 	write(KEY_NATIVE_INFO, String(on));
 }
 
+const KEY_NATIVE_SUMMARY = 'gpe-native-summary';
+
+/** Steam's Post-Game Summary on non-Steam pages. */
+export function getNativeSummary(): boolean {
+	return read(KEY_NATIVE_SUMMARY) !== 'false';
+}
+
+export function setNativeSummary(on: boolean) {
+	write(KEY_NATIVE_SUMMARY, String(on));
+}
+
 /**
  * Which kind of game page a feature runs on: `all` (default, how every feature behaved before the switch existed), `steam` (games from Steam's
  * store only) or `nonsteam` (shortcuts only). Same vocabulary as the Links box (`LinksScope`).
