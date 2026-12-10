@@ -1165,9 +1165,10 @@ end
 ---@param appid number
 ---@param jpg string base64 JPEG
 ---@param png string base64 PNG
+---@param icon_hash string the app overview's icon_hash (names the file Steam shows)
 ---@return string json { ok: boolean, written?: number, error?: string }
-function steam_icon_set(steamid3, appid, jpg, png)
-	local ok, done, err, written = pcall(require("steamicon").set, steamid3, appid, jpg, png)
+function steam_icon_set(steamid3, appid, jpg, png, icon_hash)
+	local ok, done, err, written = pcall(require("steamicon").set, steamid3, appid, jpg, png, icon_hash)
 	if not ok then
 		logger:error("steam_icon_set failed: " .. tostring(done))
 		return json.encode({ ok = false, error = "Could not set the icon." })

@@ -45,7 +45,8 @@ export async function setSteamIcon(appid: number, dataUrl: string): Promise<{ ok
 		const id3 = await resolveSteamId3();
 		if (!id3) return { ok: false, error: 'Could not find your Steam account.' };
 		const { jpg, png } = await bothFormats(dataUrl);
-		const r = asJson<{ ok: boolean; error?: string }>(await backend.steam_icon_set(id3, appid, jpg, png));
+		const hash = String((window as any).appStore?.GetAppOverviewByAppID?.(appid)?.icon_hash ?? '');
+		const r = asJson<{ ok: boolean; error?: string }>(await backend.steam_icon_set(id3, appid, jpg, png, hash));
 		if (r.ok) {
 			forgetIcon(appid);
 			refreshSteamIcon(appid);

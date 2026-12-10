@@ -47,8 +47,8 @@ local function valid_appid(appid)
 	return string.format("%d", n)
 end
 
---- The cached icon files of a Steam game (the sub-folders with hash names hold other artwork and are skipped by the extension).
-local function cached_files(id)
+--- The cached icon file of a Steam game: <icon_hash>.jpg, the hash being the one Steam's app overview names.
+local function cached_files(id, hash)
 	local out = {}
 	local dir = millennium.steam_path() .. "/appcache/librarycache/" .. id
 	local ok, entries = pcall(fs.list, dir)
@@ -57,10 +57,8 @@ local function cached_files(id)
 	end
 	for _, e in ipairs(entries) do
 		local name = tostring(e.name)
-		local ext = name:match(HASH_NAME .. "(%a+)$")
-		ext = ext and ext:lower()
-		if ext == "jpg" or ext == "jpeg" or ext == "png" then
-			out[#out + 1] = { name = name, path = dir .. "/" .. name, ext = ext }
+		if name:lower() == hash .. ".jpg" then
+			out[#out + 1] = { name = name, path = dir .. "/" .. name }
 		end
 	end
 	return out
@@ -104,10 +102,14 @@ function M.changed(appid)
 end
 
 --- @return boolean ok, string|nil error, number|nil files written
-function M.set(steamid3, appid, jpg_b64, png_b64)
+function M.set(steamid3, appid, jpg_b64, png_b64, icon_hash)
 	local id = valid_appid(appid)
 	if not id then
 		return false, "Not a Steam game."
+	end
+	local hash = tostring(icon_hash or ""):lower()
+	if not (hash .. "."):match(HASH_NAME .. "$") then
+		return false, "Steam has no icon on record for this game."
 	end
 	if not ok_fs then
 		return false, "No file access."
@@ -120,7 +122,7 @@ function M.set(steamid3, appid, jpg_b64, png_b64)
 	if not jpg or not png then
 		return false, "The picture could not be read."
 	end
-	local files = cached_files(id)
+	local files = cached_files(id, hash)
 	if #files == 0 then
 		return false, "Steam has not cached an icon for this game yet. Open the library once and try again."
 	end
@@ -160,7 +162,7 @@ function M.set(steamid3, appid, jpg_b64, png_b64)
 
 	local written = 0
 	for _, f in ipairs(files) do
-		if write(f.path, f.ext == "png" and png or jpg) then
+		if write(f.path, jpg) then
 			written = written + 1
 		else
 			logger:warn("steamicon: could not overwrite " .. f.path)

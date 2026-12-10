@@ -74,9 +74,15 @@ export function refreshShortcutIcon(appid: number, dataUrl: string): boolean {
 	return refresh(appid, { icon_data: m[2], icon_data_format: m[1] === 'jpeg' ? 'jpg' : m[1] });
 }
 
-/** A Steam game whose cached icon file was just rewritten: a new number in its URL makes Steam load it again. */
+/**
+ * A Steam game whose cached icon file was just rewritten: a new number in its URL makes Steam load it again. `local_cache_version` is also a
+ * BITMASK of which pictures are cached (`version & 1 << assetType`), so the low 16 bits must stay as they are: a plain timestamp made the icon
+ * disappear (checked live).
+ */
 export function refreshSteamIcon(appid: number): boolean {
-	return refresh(appid, { local_cache_version: Math.floor(Date.now() / 1000) });
+	const version = (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.local_cache_version;
+	if (typeof version !== 'number') return false;
+	return refresh(appid, { local_cache_version: (version + 0x10000) >>> 0 });
 }
 
 export function restoreAppOverviews() {

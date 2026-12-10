@@ -21,6 +21,13 @@ const preparing = new Set<number>();
 const undo: Array<() => void> = [];
 const state = { toolbar: false, details: false };
 let timer: ReturnType<typeof setInterval> | undefined;
+/** how often Steam reached our hooks (0 = the overlay never asked), and the last events */
+const calls = { toolbar: 0, details: 0 };
+const log: string[] = [];
+const note = (s: string) => {
+	log.push(new Date().toISOString().slice(11, 23) + ' ' + s);
+	if (log.length > 50) log.shift();
+};
 
 const allowed = (appid: number) => getAchievementsEnabled() && !isExcluded(appid);
 const shown = (appid: number) => (isShortcutApp(appid) && allowed(appid) ? seededAchievements(appid) : null);
@@ -33,7 +40,8 @@ async function prepare(appid: number) {
 	preparing.add(appid);
 	try {
 		const data = await getAchievements(real, appid);
-		if (data?.list?.length) seedNativeAchievements(appid, data, real);
+		const ok = !!data?.list?.length && seedNativeAchievements(appid, data, real);
+		note(`prepare ${appid}: ${data?.list?.length ?? 0} achievements, seeded ${ok}`);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] overlay achievements: ' + String(e));
 	} finally {
@@ -65,7 +73,10 @@ function ours(app: any): boolean {
 	try {
 		if (!app?.BIsShortcut?.()) return false;
 		const appid = Number(app.appid);
-		if (shown(appid)) return true;
+		calls.toolbar++;
+		const have = !!shown(appid);
+		note(`toolbar asked ${appid}: ${have ? 'show' : 'not seeded'}`);
+		if (have) return true;
 		void prepare(appid);
 		return false;
 	} catch {
@@ -111,6 +122,7 @@ function hookDetails(): boolean {
 				// only while the game runs (= the overlay can be open): the library pages keep reading what they read before
 				const have = running.has(appid) ? shown(appid) : null;
 				if (!have) return orig.call(this, appid);
+				calls.details++;
 				const key = `${have.done}/${have.total}`;
 				let s = summaries.get(appid);
 				if (!s || s.key !== key) summaries.set(appid, (s = { key, value: { nTotal: have.total, nAchieved: have.done, vecHighlight: [], vecUnachieved: [], vecAchievedHidden: [] } }));
@@ -135,6 +147,7 @@ export function startOverlayAchievements() {
 	try {
 		const reg = g.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((n: { unAppID: number; bRunning: boolean }) => {
 			if (!isShortcutApp(n.unAppID)) return;
+			note(`${n.unAppID} ${n.bRunning ? 'started' : 'stopped'}`);
 			if (n.bRunning) {
 				running.add(n.unAppID);
 				void prepare(n.unAppID);
@@ -161,7 +174,8 @@ export function startOverlayAchievements() {
 
 // debugging aid (CDP): `__gpeOverlay.status()`, `await __gpeOverlay.pretendRunning(appid)` (as if that shortcut had started; `.stopped(appid)` undoes it)
 g.__gpeOverlay = {
-	status: () => ({ ...state, running: [...running] }),
+	status: () => ({ ...state, running: [...running], calls: { ...calls } }),
+	log: () => log.slice(),
 	pretendRunning: async (appid: number) => {
 		running.add(appid);
 		await prepare(appid);
