@@ -3,7 +3,7 @@ import { AchievementsPanel } from './achievementsPanel';
 import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
 import { scanGame } from './emulators';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
-import { hideNativeGameInfo, showNativeGameInfo } from './nativeGameInfo';
+import { hideNativeGameInfo, leaveNativeGameInfo, showNativeGameInfo } from './nativeGameInfo';
 import { showPostGameSummary } from './nativeSummary';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
@@ -278,6 +278,7 @@ export function startLibraryLinksFeature() {
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
 		if (!isShortcutApp(appid) || !getOverride(appid)) removePlaybarAchievements(doc);
 		closeAchievementsOverlay();
+		leaveNativeGameInfo(appid);
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
 		void showPostGameSummary(appid);

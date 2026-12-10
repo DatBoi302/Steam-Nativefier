@@ -116,7 +116,7 @@ function seed(appid: number, info: AppInfo): boolean {
 	if (typeof overview.m_setStoreCategories?.add !== 'function') overview.m_setStoreCategories = new Set<number>();
 	const added = old?.added ?? [];
 	for (const id of info.category_ids ?? []) {
-		if (overview.m_setStoreCategories.has(id)) continue;
+		if (STEAM_ONLY.has(id) || overview.m_setStoreCategories.has(id)) continue; // library filters read this set too
 		overview.m_setStoreCategories.add(id);
 		if (!added.includes(id)) added.push(id);
 	}
@@ -319,6 +319,11 @@ export async function showNativeGameInfo(appid: number, info: AppInfo): Promise<
 		hideNativeGameInfo(appid);
 		return false;
 	}
+}
+
+/** The user went to another page: the pages left behind give Steam's stores back (they are filled again on the next visit). */
+export function leaveNativeGameInfo(current: number) {
+	[...wanted].filter((id) => id !== current).forEach(hideNativeGameInfo);
 }
 
 /** Our own panel is used for this game: Steam's drawer is taken off the page and its data restored. */
