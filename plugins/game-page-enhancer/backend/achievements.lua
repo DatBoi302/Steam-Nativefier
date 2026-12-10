@@ -741,6 +741,63 @@ local function save_progress(id, p)
 	end
 end
 
+-- ---- remembered entries ----------------------------------------------------------------------------------------------------------
+-- Every achievement this plugin ever saw described (Steam's schema, the game's own steam_settings list, Achievement Watcher) is kept in
+-- known_<id>.json and never forgotten. A game update that rewrites steam_settings/achievements.json, or a developer deleting achievements
+-- from Steam, would otherwise turn unlocked achievements back into raw ids with no picture (TerraScape, 2026-11-30: the new build's list
+-- dropped 16 achievements the save still holds, and no other source had them anymore).
+local function known_path(id)
+	return DATA_DIR .. "/known_" .. id .. ".json"
+end
+
+local known_cache = {}
+
+local function load_known(id)
+	if known_cache[id] then
+		return known_cache[id]
+	end
+	local map = {}
+	local text = read_file(known_path(id))
+	if text then
+		local ok, data = pcall(json.decode, text)
+		if ok and type(data) == "table" and type(data.entries) == "table" then
+			for k, e in pairs(data.entries) do
+				if type(e) == "table" then
+					map[k] = e
+				end
+			end
+		end
+	end
+	known_cache[id] = map
+	return map
+end
+
+--- Adds / refreshes descriptions from a schema list; written only when something new was learned.
+local function remember(id, list)
+	if type(list) ~= "table" or #list == 0 then
+		return
+	end
+	local map, changed = load_known(id), false
+	for _, s in ipairs(list) do
+		local key = s.id and tostring(s.id):lower()
+		if key and s.name and s.name ~= "" and s.name ~= s.id then
+			local e = map[key] or {}
+			local n = { id = s.id, name = s.name, desc = s.desc or e.desc, hidden = s.hidden or false, icon = s.icon or e.icon, icongray = s.icongray or e.icongray }
+			if e.name ~= n.name or e.desc ~= n.desc or e.icon ~= n.icon or e.icongray ~= n.icongray then
+				map[key], changed = n, true
+			end
+		end
+	end
+	if changed then
+		ensure_data_dir()
+		local f = io.open(known_path(id), "w")
+		if f then
+			f:write(json.encode({ v = 1, entries = map }))
+			f:close()
+		end
+	end
+end
+
 local function load_saved_progress(id)
 	local text = read_file(progress_path(id))
 	if not text then
@@ -974,6 +1031,8 @@ function M.get(appid, opts)
 	-- current schema no longer has (an older build installed: Steam's list would add content the player can't have and
 	-- hide the old achievements behind raw ids). If it merely lists fewer entries than Steam it may be a stub: Steam wins.
 	local own_list = game_schema(id, opts)
+	pcall(remember, id, schema)
+	pcall(remember, id, own_list)
 	if own_list then
 		local steam_by = {}
 		for _, s in ipairs(schema or {}) do
@@ -1041,10 +1100,13 @@ function M.get(appid, opts)
 			-- still counts it when unlocked (no source keeps its real name or icon: Steam's API, the game's own file and Achievement
 			-- Watcher all drop it), so it gets a readable name made from the id. Without a schema the id is all there is.
 			local archived = schema ~= nil
+			local known = load_known(id)[k:lower()] -- described once by an earlier list (game folder / Steam) before an update dropped it
 			table.insert(list, {
 				id = k,
-				name = readable_id(k),
-				desc = archived and "Removed from the game in an update." or nil,
+				name = known and known.name or readable_id(k),
+				desc = known and known.desc or (archived and "Removed from the game in an update." or nil),
+				icon = known and icon_url(id, known.icon) or nil,
+				icongray = known and icon_url(id, known.icongray) or nil,
 				archived = archived or nil,
 				hidden = false,
 				earned = t ~= false,
