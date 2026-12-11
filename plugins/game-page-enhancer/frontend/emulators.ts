@@ -446,7 +446,8 @@ export function injectState(row: Row | undefined): InjectState {
 
 // ---- comparing a game with the profile --------------------------------------------------------------------------------
 
-const same = (a?: string, b?: string) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+/** Same rule as the backend's `matches` (emulators.lua): surrounding spaces never count, names and languages ignore case. */
+const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
 /** The profile settings this install does not match yet (only settings the profile sets and the emulator has). */
 export function differences(inst: Install, profile: EmuProfile = getEmuProfile()): string[] {
@@ -454,12 +455,12 @@ export function differences(inst: Install, profile: EmuProfile = getEmuProfile()
 	const v = inst.values;
 	const out: string[] = [];
 	if (want.username && v.username !== undefined && !same(v.username, want.username)) out.push('name');
-	if (want.steamid && v.steamid !== undefined && inst.family === 'gbe' && v.steamid !== want.steamid) out.push('SteamID');
+	if (want.steamid && v.steamid !== undefined && inst.family === 'gbe' && v.steamid.trim() !== want.steamid) out.push('SteamID');
 	if (want.language && v.language !== undefined && !same(v.language, want.language)) out.push('language');
 	if (want.overlay && v.overlay !== undefined && v.overlay !== (want.overlay === 'on')) out.push('overlay');
 	if (want.offline && v.offline !== undefined && v.offline !== (want.offline === 'on')) out.push('offline');
 	if (want.popups && v.popups !== undefined && v.popups !== (want.popups === 'on')) out.push('popups');
-	if (want.saves && v.saves !== undefined && v.saves !== want.saves) out.push('save folder');
+	if (want.saves && v.saves !== undefined && v.saves.trim() !== want.saves) out.push('save folder');
 	if (want.avatar && inst.family === 'gbe' && inst.settings && inst.avatar !== undefined && inst.avatar !== (want.avatar.mode === 'steam' ? 'steam' : 'file')) out.push('avatar');
 	return out;
 }

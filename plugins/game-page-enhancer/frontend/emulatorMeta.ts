@@ -7,19 +7,28 @@ import type { Family } from './emulators';
  */
 
 export type FieldType = 'bool' | 'text' | 'number' | 'language' | 'position' | 'choice' | 'readonly';
-export type FieldMeta = { label: string; desc?: string; type: FieldType; /** `choice` only: [value, label] pairs. */ opts?: Array<[string, string]> };
+export type FieldMeta = {
+	label: string;
+	desc?: string;
+	type: FieldType;
+	/** `choice` only: [value, label] pairs. Up to 5 are drawn as a segmented row of chips, more as a dropdown. */
+	opts?: Array<[string, string]>;
+	/** Free text with a few usual answers, offered as chips under the box: a value, a [value, label] pair, or a `@token` the editor fills in
+	 *  from the logged-in account / the emulator profile (see `suggestionsFor` in emulatorEditor.tsx). */
+	sugg?: Array<string | [string, string]>;
+};
 
-const f = (label: string, type: FieldType, desc?: string): FieldMeta => ({ label, type, desc });
+const f = (label: string, type: FieldType, desc?: string, sugg?: FieldMeta['sugg']): FieldMeta => ({ label, type, desc, sugg });
 const ch = (label: string, opts: Array<[string, string]>, desc?: string): FieldMeta => ({ label, type: 'choice', opts, desc });
 
 const META: Record<string, FieldMeta> = {
 	// gbe: user
-	account_name: f('Player name', 'text', 'The name the game shows for you.'),
-	account_steamid: f('SteamID64', 'text', 'The 17-digit Steam ID the game sees. 7656119796… is the emulator’s default.'),
+	account_name: f('Player name', 'text', 'The name the game shows for you.', ['@myName', '@profileName', 'Player']),
+	account_steamid: f('SteamID64', 'text', 'The 17-digit Steam ID the game sees. 7656119796… is the emulator’s default.', ['@mySteamId', ['76561197960287930', 'Stock ID']]),
 	language: f('Language', 'language', 'Language the game starts in.'),
-	ip_country: f('Country', 'text', 'Two-letter country code the game sees (US, DE, ...).'),
-	saves_folder_name: f('Saves folder name', 'text', 'Folder under %AppData% that holds this game’s saves and achievements.'),
-	local_save_path: f('Local save path', 'text', 'Keep saves next to the game instead (a path relative to the DLL).'),
+	ip_country: f('Country', 'text', 'Two-letter country code the game sees (US, DE, ...).', ['US', 'GB', 'DE', 'FR', 'JP']),
+	saves_folder_name: f('Saves folder name', 'text', 'Folder under %AppData% that holds this game’s saves and achievements.', ['@profileSaves', 'GSE Saves', ['Goldberg SteamEmu Saves', 'Goldberg']]),
+	local_save_path: f('Local save path', 'text', 'Keep saves next to the game instead (a path relative to the DLL).', ['./saves']),
 	// gbe: main
 	new_app_ticket: f('New app ticket', 'bool'),
 	gc_token: f('GC token', 'bool'),
@@ -33,7 +42,7 @@ const META: Record<string, FieldMeta> = {
 	crash_printer_location: f('Crash log file', 'text'),
 	disable_networking: f('Disable networking', 'bool', 'Turns every online function off.'),
 	offline: f('Offline mode', 'bool'),
-	listen_port: f('Listen port', 'number', 'UDP port for LAN play.'),
+	listen_port: f('Listen port', 'number', 'UDP port for LAN play.', ['47584']),
 	disable_lan_only: f('Allow internet (not LAN only)', 'bool'),
 	disable_source_query: f('Disable server query', 'bool'),
 	share_leaderboards_over_network: f('Share leaderboards', 'bool'),
@@ -83,7 +92,7 @@ const META: Record<string, FieldMeta> = {
 	posachievement: f('Achievement popup position', 'position'),
 	posinvitation: f('Invitation popup position', 'position'),
 	poschatmsg: f('Chat popup position', 'position'),
-	achievement_unlock_datetime_format: f('Unlock date format', 'text', 'strftime codes, e.g. %Y/%m/%d - %H:%M:%S'),
+	achievement_unlock_datetime_format: f('Unlock date format', 'text', 'strftime codes, e.g. %Y/%m/%d - %H:%M:%S', [['%Y/%m/%d - %H:%M:%S', 'Year first'], ['%d/%m/%Y %H:%M', 'Day first'], ['%m/%d/%Y %I:%M %p', 'US']]),
 
 	// gbe: added after the first catalogue (checked against the gbe_fork source)
 	ticket: f('Auth ticket', 'text', 'Base64 auth ticket. Leave empty unless you have one: a wrong one stops the game from signing in.'),
@@ -106,8 +115,8 @@ const META: Record<string, FieldMeta> = {
 	show_checkbox_fps: f('Show checkbox: FPS', 'bool'),
 	show_checkbox_frametime: f('Show checkbox: frame time', 'bool'),
 	show_checkbox_playtime: f('Show checkbox: playtime', 'bool'),
-	key_combo: f('Overlay hotkey', 'text', 'Keys joined with + (shift + tab, ctrl + alt + f1). Empty = shift + tab.'),
-	screenshot_combo: f('Screenshot hotkey', 'text', 'Same format as the overlay hotkey. Empty = f12.'),
+	key_combo: f('Overlay hotkey', 'text', 'Keys joined with + (shift + tab, ctrl + alt + f1). Empty = shift + tab.', ['shift + tab', 'shift + f2', 'ctrl + alt + o']),
+	screenshot_combo: f('Screenshot hotkey', 'text', 'Same format as the overlay hotkey. Empty = f12.', ['f12', 'f11', 'shift + f12']),
 	font_override_achievement_title: f('Achievement title font file', 'text', 'A font file; a bare name is looked up in steam_settings/fonts.'),
 	font_override_achievement_description: f('Achievement description font file', 'text', 'A font file; a bare name is looked up in steam_settings/fonts.'),
 	font_size_fps: f('FPS font size', 'number', '0 = same as the main font size.'),
@@ -116,7 +125,7 @@ const META: Record<string, FieldMeta> = {
 	font_achievement_title_bold: f('Bold achievement title', 'bool'),
 	notification_duration_screenshot: f('Screenshot popup time (s)', 'number'),
 	achievement_notification_delay: f('Delay between achievement popups (s)', 'number'),
-	screenshot_datetime_format: f('Screenshot date format', 'text', 'strftime codes, up to 79 characters.'),
+	screenshot_datetime_format: f('Screenshot date format', 'text', 'strftime codes, up to 79 characters.', [['%Y-%m-%d_%H-%M-%S', 'Year first'], ['%d-%m-%Y_%H-%M-%S', 'Day first']]),
 	show_notification_history: f('Show notification history', 'bool'),
 	show_achievement_list: f('Show achievement list', 'bool'),
 	unlocked_expanded: f('Unlocked achievements expanded', 'bool'),
@@ -125,7 +134,7 @@ const META: Record<string, FieldMeta> = {
 	steam_input: f('Steam Input', 'bool', 'Also switched on by any file in steam_settings/controller.'),
 	// gbe: app
 	build_id: f('Build ID', 'number'),
-	branch_name: f('Branch', 'text'),
+	branch_name: f('Branch', 'text', undefined, ['public', 'beta']),
 	is_beta_branch: f('Beta branch', 'bool'),
 	steam_id_remote_storage: f('Remote storage SteamID', 'text'),
 	create_default_dir: f('Create default save folder', 'bool'),
@@ -135,25 +144,25 @@ const META: Record<string, FieldMeta> = {
 	unlockalldlc: f('Unlock every DLC', 'bool', 'Every DLC the game asks about counts as owned.'),
 	unlocklisteddlconly: f('Unlock listed DLC only', 'bool', 'Only the DLC in this file’s list counts as owned.'),
 	autodlc: f('Detect DLC automatically', 'bool'),
-	appid: f('App ID', 'text', 'The game’s Steam App ID. A wrong one breaks achievements and saves.'),
-	fakeappid: f('Fake App ID', 'text'),
-	realappid: f('Real App ID', 'text'),
+	appid: f('App ID', 'text', 'The game’s Steam App ID. A wrong one breaks achievements and saves.', ['@realAppId']),
+	fakeappid: f('Fake App ID', 'text', undefined, [['480', 'Spacewar (480)']]),
+	realappid: f('Real App ID', 'text', undefined, ['@realAppId']),
 	appname: f('Game name', 'text'),
 	// single-file emulators
-	username: f('Player name', 'text'),
-	playername: f('Player name', 'text'),
+	username: f('Player name', 'text', undefined, ['@myName', '@profileName', 'Player']),
+	playername: f('Player name', 'text', undefined, ['@myName', '@profileName', 'Player']),
 	overlays: f('Overlay', 'bool'),
 	lobbyenabled: f('Lobbies', 'bool'),
 	blockconnection: f('Block connection', 'bool'),
 	legacycallbacks: f('Legacy callbacks', 'bool'),
 	selfprotect: f('Self protection', 'bool'),
 	savetype: f('Save type', 'number'),
-	accountid: f('Account ID', 'text', 'The 32-bit part of the Steam ID.'),
+	accountid: f('Account ID', 'text', 'The 32-bit part of the Steam ID.', ['@myAccountId']),
 	appbuildid: f('Build ID', 'number'),
 	enablecontroller: f('Controller support', 'bool'),
 	controllertype: f('Controller type', 'text'),
 	gamerootdir: f('Game root folder', 'text'),
-	userdatafolder: f('Save location', 'text', 'MyDocuments, AppData, or a folder.'),
+	userdatafolder: f('Save location', 'text', 'MyDocuments, AppData, or a folder.', ['MyDocuments', 'AppData']),
 	installdir: f('Install folder', 'text'),
 	purchaseunixtime: f('Purchase time', 'number'),
 	emulateticket: f('Emulate ticket', 'bool'),

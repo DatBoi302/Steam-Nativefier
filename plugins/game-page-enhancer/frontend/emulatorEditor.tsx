@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG } from './emulatorCatalog';
-import { boolString, fieldMeta, groupOf, isCountSection, isHiddenSection, isOn, POSITIONS } from './emulatorMeta';
-import { applyChanges, getRow, LANGUAGES, mySteamIds, myAccountName, onEmulatorData, readFile, scanGame, type Change, type Family, type FileView, type Install } from './emulators';
+import { boolString, fieldMeta, groupOf, isCountSection, isHiddenSection, isOn, POSITIONS, type FieldMeta } from './emulatorMeta';
+import { EditorWindow, WinInfo } from './emulatorOverlay';
+import { getOverride } from './matchStore';
+import { Seg, Sel, Sw } from './settingsKit';
+import { applyChanges, FAMILY_NAMES, getRow, LANGUAGES, mySteamIds, myAccountName, onEmulatorData, readFile, scanGame, type Change, type Family, type FileView, type Install } from './emulators';
 import { getEmuProfile } from './prefs';
 import { Btn, Icon, InfoDot, Muted, Select, Switch, TextInput } from './ui';
 
@@ -9,7 +12,7 @@ import { Btn, Icon, InfoDot, Muted, Select, Switch, TextInput } from './ui';
  * Every setting of one emulator install: the settings its files hold AND the ones they do not hold yet ("not set", from the catalog of
  * every key the library's emulator files are known to use), grouped in categories, searchable, with one Save. Writing a setting that is
  * not set adds it to the file; a file the install lacks altogether (a gbe_fork install without configs.overlay.ini, say) is created, and
- * Undo removes it again. Used inline in the Emulator widget and, as a sidebar layout, by the pop-out window (emulatorOverlay.tsx).
+ * Undo removes it again. Used inline in the Emulator widget and by the pop-out window (its frame is in emulatorOverlay.tsx).
  */
 
 type Loaded = { path: string; name: string; view: FileView; loose: boolean };
@@ -19,38 +22,33 @@ export type FieldRow = { id: string; path: string; sec: string; key: string; val
 const ORDER = ['Profile', 'Saves', 'General', 'Settings', 'Network', 'Achievements','Overlay', 'Overlay look', 'Misc', 'App', 'Cloud saves', 'Loose files'];
 
 
-/** Quick-fill chips for a setting: "smart" ones (your name, your ID...) and a few common values. */
-function suggestionsFor(key: string): Array<{ label: string; value: string; tip?: string }> {
-	const out: Array<{ label: string; value: string; tip?: string }> = [];
-	const add = (label: string, value: string | undefined, tip?: string) => {
-		if (value && !out.some((o) => o.value === value)) out.push({ label, value, tip });
+type Suggestion = { label: string; value: string; tip?: string };
+
+/** The chips of a field: what its metadata declares, with the `@tokens` filled in from this account, the emulator profile and the game. */
+function suggestionsFor(meta: FieldMeta, realAppId: string | undefined): Suggestion[] {
+	const out: Suggestion[] = [];
+	const add = (value: string | undefined, label?: string, tip?: string) => {
+		if (value && !out.some((o) => o.value === value)) out.push({ value, label: label ?? value, tip });
 	};
-	const profile = getEmuProfile();
-	switch (key.toLowerCase()) {
-		case 'account_name':
-			add(myAccountName() || '', myAccountName(), 'Your Steam account name');
-			add(profile.username, profile.username, 'The name in your emulator profile');
-			add('Player', 'Player');
-			break;
-		case 'account_steamid': {
-			const me = mySteamIds();
-			add('My ID', me?.id64, me?.id64);
-			add('Stock ID', '76561197960287930', '76561197960287930');
-			break;
-		}
-		case 'ip_country':
-			['US', 'GB', 'DE', 'FR'].forEach((c) => add(c, c));
-			break;
-		case 'saves_folder_name':
-			add(profile.saves, profile.saves, 'The save folder name in your emulator profile');
-			add('GSE Saves', 'GSE Saves');
-			add('Goldberg', 'Goldberg SteamEmu Saves', 'Goldberg SteamEmu Saves');
-			break;
-		case 'listen_port':
-			add('47584', '47584', 'The default port');
-			break;
+	for (const item of meta.sugg ?? []) {
+		if (Array.isArray(item)) add(item[0], item[1], item[0]);
+		else if (item === '@myName') add(myAccountName(), undefined, 'Your Steam account name');
+		else if (item === '@profileName') add(getEmuProfile().username, undefined, 'The name in your emulator profile');
+		else if (item === '@profileSaves') add(getEmuProfile().saves, undefined, 'The save folder name in your emulator profile');
+		else if (item === '@mySteamId') add(mySteamIds()?.id64, 'My ID', mySteamIds()?.id64);
+		else if (item === '@myAccountId') add(mySteamIds()?.accountid, 'My ID', mySteamIds()?.accountid);
+		else if (item === '@realAppId') add(realAppId, undefined, 'The Steam game this one is matched to');
+		else add(item);
 	}
-	return out.slice(0, 3);
+	return out.slice(0, 5);
+}
+
+/** The fixed choices of a field (with the file's own value added when it is none of them), or null for a free field. */
+function choicesFor(meta: FieldMeta, val: string): Array<{ v: string; l: string }> | null {
+	const list: Array<[string, string]> | null =
+		meta.type === 'language' ? LANGUAGES.map((l) => [l.data, l.label]) : meta.type === 'position' ? POSITIONS.map((p) => [p, p.replace('_', ' ')]) : meta.type === 'choice' ? meta.opts ?? [] : null;
+	if (!list) return null;
+	return (list.some(([v]) => v === val) ? list : ([[val, val || '—'], ...list] as Array<[string, string]>)).map(([v, l]) => ({ v, l }));
 }
 
 function Check({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -63,7 +61,7 @@ function Check({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =>
 	);
 }
 
-export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid: number; dir: string; family: Family; layout: 'inline' | 'sidebar'; onSaved?: () => void }) {
+export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }: { appid: number; dir: string; family: Family; layout: 'inline' | 'window'; onSaved?: () => void; onClose?: () => void }) {
 	const [, bump] = useState(0);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	const row = getRow(appid);
@@ -176,95 +174,171 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 
 	if (!inst) return <Muted>This game no longer has an emulator install.</Muted>;
 
+	const realAppId = String(getOverride(appid) ?? (inst.values.appid || '')) || undefined;
+
+	/** Everything one row needs, the same for the inline list and the window. */
+	const rowState = (r: FieldRow) => {
+		const meta: FieldMeta = r.loose ? { label: r.key, type: 'text', desc: 'A one-line override file next to the emulator.' } : fieldMeta(r.key, r.sec, r.val);
+		const isPending = r.id in pending;
+		const gone = pending[r.id] === UNSET;
+		// "enabled" = the line exists (or will) in the file; a value can only be edited while it does
+		const enabled = r.loose ? true : r.ghost ? isPending && !gone : !gone;
+		const val = isPending && !gone ? pending[r.id] : r.val;
+		const drop = (id: string) => setPending((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== id)));
+		const set = (v: string) => setPending((p) => (v === r.val && !r.ghost ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== r.id)) : { ...p, [r.id]: v }));
+		const toggle = (on: boolean) => {
+			if (r.ghost) return on ? setPending((p) => ({ ...p, [r.id]: r.val })) : drop(r.id);
+			return on ? drop(r.id) : setPending((p) => ({ ...p, [r.id]: UNSET }));
+		};
+		const chips = r.loose || meta.type !== 'text' && meta.type !== 'number' ? [] : suggestionsFor(meta, realAppId);
+		const check = r.loose ? <span className="gpe-emu-chk-gap" /> : <Check on={enabled} onChange={toggle} label={`Write ${meta.label} in the file`} />;
+		// a chip on a line that is not in the file yet adds it with that value
+		const pick = (v: string) => (r.ghost && !enabled ? setPending((p) => ({ ...p, [r.id]: v })) : set(v));
+		return { meta, isPending, enabled, val, set, pick, chips, check, choices: choicesFor(meta, val) };
+	};
+	const chipButtons = (st: ReturnType<typeof rowState>, r: FieldRow) =>
+		st.chips.map((c) => (
+			<button key={c.value} type="button" className={layout === 'window' ? 'gs-chip' : 'gpe-emu-chip'} aria-pressed={layout === 'window' ? st.enabled && st.val === c.value : undefined} disabled={!st.enabled && !r.ghost} title={c.tip ?? c.value} onClick={() => st.pick(c.value)}>
+				{c.label}
+			</button>
+		));
+
+	const counts = groups.counts.size > 0 && (
+		<Muted style={{ marginTop: 10 }}>{Array.from(groups.counts).map(([s, n]) => `${n} ${s} entr${n === 1 ? 'y' : 'ies'}`).join(' · ')}: part of the emulator pack, shown for reference and not edited here.</Muted>
+	);
+
+	if (layout === 'window') {
+		const windowRow = (r: FieldRow) => {
+			const st = rowState(r);
+			const { meta, val, set, enabled } = st;
+			return (
+				<div key={r.id} className={`gs-row ${st.isPending ? 'is-chg' : ''}`} style={{ display: 'flex', flexWrap: 'wrap' }}>
+					{st.check}
+					<div className="gs-lab" style={{ flex: '1 1 0', minWidth: 0, opacity: enabled ? 1 : 0.55 }}>
+						<div className="gs-lab-l">
+							<i className="gs-dot" aria-hidden="true" />
+							<span className="t">{meta.label}</span>
+							<WinInfo tip={meta.desc} />
+						</div>
+						<span className="gs-sub" style={{ flexBasis: '100%' }}>{r.file}{r.ghost && !enabled ? ' · not set' : ''}</span>
+					</div>
+					<div className="gs-ctl" aria-disabled={!enabled} style={enabled ? undefined : { opacity: 0.4, pointerEvents: 'none' }}>
+						{meta.type === 'bool' ? (
+							<Sw label={meta.label} on={isOn(val)} onChange={(on) => set(boolString(r.val, on))} />
+						) : st.choices ? (
+							st.choices.length <= 5 ? <Seg label={meta.label} opts={st.choices} value={val} onChange={(v) => set(String(v))} /> : <Sel label={meta.label} opts={st.choices} value={val} onChange={(v) => set(String(v))} />
+						) : meta.type === 'readonly' ? (
+							<span className="gs-mut">{val || '—'}</span>
+						) : (
+							<input className={`gs-inp ${r.loose ? 'wide' : ''}`} type="text" value={val} disabled={!enabled} spellCheck={false} aria-label={meta.label} onChange={(e) => set(e.target.value)} />
+						)}
+					</div>
+					{st.chips.length > 0 && (
+						<div className="gs-chips" style={{ flexBasis: '100%', justifyContent: 'flex-end', padding: '0 0 4px' }}>
+							{chipButtons(st, r)}
+						</div>
+					)}
+				</div>
+			);
+		};
+		return (
+			<EditorWindow
+				title={row?.name ?? ''}
+				sub={`${FAMILY_NAMES[inst.family]} · ${inst.rel === '.' ? 'game folder' : inst.rel}`}
+				subTip={inst.dir}
+				query={query}
+				onQuery={setQuery}
+				groups={names.map((n) => ({ id: n, set: setCount(n), total: groups.map.get(n)?.length ?? 0 }))}
+				active={active}
+				onGroup={(n) => (setQuery(''), setGroup(n), setCap(80))}
+				onClose={onClose!}
+				foot={
+					<>
+						<span className="gs-mut">{msg || (dirty.length ? `${dirty.length} unsaved change${dirty.length === 1 ? '' : 's'}` : 'Nothing is written until you save. Each file is backed up first.')}</span>
+						<span className="gs-sp" />
+						<button type="button" className="gs-btn" disabled={!dirty.length || busy} onClick={() => setPending({})}>
+							Discard
+						</button>
+						<button type="button" className="gs-btn pri" disabled={!dirty.length || busy} onClick={() => void save()}>
+							Save changes{dirty.length ? ` (${dirty.length})` : ''}
+						</button>
+					</>
+				}
+			>
+				{!files ? (
+					<div className="ep-empty">Reading the files…</div>
+				) : !names.length ? (
+					<div className="ep-empty">Nothing to edit in this install.</div>
+				) : !shown.length ? (
+					<div className="ep-empty">Nothing matches that.</div>
+				) : (
+					<div className="gs-card">
+						<div className="gs-card-b">
+							{shown.slice(0, cap).map(windowRow)}
+							{shown.length > cap && (
+								<button type="button" className="gs-btn sm" style={{ margin: 10 }} onClick={() => setCap(1e9)}>
+									Show all {shown.length}
+								</button>
+							)}
+						</div>
+					</div>
+				)}
+				{counts}
+			</EditorWindow>
+		);
+	}
+
 	const fields = (
-		<div className={`gpe-emu-fields ${layout === 'sidebar' ? 'wide' : 'inlinegrid'}`}>
+		<div className="gpe-emu-fields inlinegrid">
 			{shown.slice(0, cap).map((r) => {
-				const meta = r.loose ? { label: r.key, type: 'text' as const, desc: 'A one-line override file next to the emulator.' } : fieldMeta(r.key, r.sec, r.val);
-				const isPending = r.id in pending;
-				const gone = pending[r.id] === UNSET;
-				// "enabled" = the line exists (or will) in the file; a value can only be edited while it does
-				const enabled = r.loose ? true : r.ghost ? isPending && !gone : !gone;
-				const val = isPending && !gone ? pending[r.id] : r.val;
-				const drop = (id: string) => setPending((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== id)));
-				const set = (v: string) => setPending((p) => (v === r.val && !r.ghost ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== r.id)) : { ...p, [r.id]: v }));
-				const toggle = (on: boolean) => {
-					if (r.ghost) return on ? setPending((p) => ({ ...p, [r.id]: r.val })) : drop(r.id);
-					return on ? drop(r.id) : setPending((p) => ({ ...p, [r.id]: UNSET }));
-				};
-				const long = !!meta.desc;
-				const chips = r.loose || meta.type !== 'text' ? [] : suggestionsFor(r.key);
-				const check = r.loose ? <span className="gpe-emu-chk-gap" /> : <Check on={enabled} onChange={toggle} label={`Write ${meta.label} in the file`} />;
+				const st = rowState(r);
+				const { meta, isPending, enabled, val, set, check } = st;
 				const label = (
 					<span className="gpe-emu-fname">
 						<span className="gpe-emu-ftext" title={`${meta.label} (${r.file})`}>{meta.label}</span>
-						{long && <InfoDot text={meta.desc!} />}
+						{!!meta.desc && <InfoDot text={meta.desc} />}
 					</span>
 				);
+				const control = (
+					<div className="gpe-emu-fin" aria-disabled={!enabled} data-type={meta.type}>
+						{meta.type === 'bool' ? (
+										<Switch label={meta.label} checked={isOn(val)} disabled={!enabled} onChange={(on) => set(boolString(r.val, on))} />
+									) : st.choices ? (
+										<Select<string> label={meta.label} disabled={!enabled} options={st.choices.map((o) => ({ data: o.v, label: o.l }))} value={val} onChange={set} />
+									) : meta.type === 'readonly' ? (
+										<span className="gpe-emu-ro">{val || '—'}</span>
+									) : (
+										<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />
+									)}
+					</div>
+				);
 				// a setting without quick-fill chips is one dense row (several per line); only the ones with chips keep a card
-				if (!r.loose && chips.length === 0) {
+				if (!r.loose && st.chips.length === 0) {
 					return (
 						<div key={r.id} className={`gpe-emu-field row ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
 							{check}
 							{label}
-							<div className="gpe-emu-fin" aria-disabled={!enabled} data-type={meta.type}>
-								{meta.type === 'bool' ? (
-									<Switch label={meta.label} checked={isOn(val)} disabled={!enabled} onChange={(on) => set(boolString(r.val, on))} />
-								) : meta.type === 'language' ? (
-									<Select<string> label={meta.label} disabled={!enabled} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
-								) : meta.type === 'position' ? (
-									<Select<string> label={meta.label} disabled={!enabled} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
-								) : meta.type === 'choice' ? (
-<Select<string> label={meta.label} disabled={!enabled} options={((meta.opts ?? []).some(([v]) => v === val) ? meta.opts ?? [] : ([[val, val], ...(meta.opts ?? [])] as Array<[string, string]>)).map(([v, l]) => ({ data: v, label: l }))} value={val} onChange={set} />
-) : meta.type === 'readonly' ? (
-									<span className="gpe-emu-ro">{val || '—'}</span>
-								) : (
-									<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />
-								)}
-							</div>
-							{layout === 'sidebar' && <span className="gpe-emu-ffile">{r.file}</span>}
+							{control}
 						</div>
 					);
 				}
 				return (
 					<div key={r.id} className={`gpe-emu-field ${isPending ? 'dirty' : ''} ${enabled ? 'on' : 'off'}`}>
-						<div className="gpe-emu-flabel">
-							{label}
-							{layout === 'sidebar' && <span className="gpe-emu-ffile">{r.file}</span>}
-						</div>
+						<div className="gpe-emu-flabel">{label}</div>
 						<div className="gpe-emu-fctl">
 							{check}
-							<div className="gpe-emu-fin" aria-disabled={!enabled} data-type={meta.type}>
-								{meta.type === 'bool' ? (
-									<Switch label={meta.label} checked={isOn(val)} disabled={!enabled} onChange={(on) => set(boolString(r.val, on))} />
-								) : meta.type === 'language' ? (
-									<Select<string> label={meta.label} disabled={!enabled} options={LANGUAGES.some((l) => l.data === val) ? LANGUAGES : [{ data: val, label: val }, ...LANGUAGES]} value={val} onChange={set} />
-								) : meta.type === 'position' ? (
-									<Select<string> label={meta.label} disabled={!enabled} options={(POSITIONS.includes(val) ? POSITIONS : [val, ...POSITIONS]).map((p) => ({ data: p, label: p.replace('_', ' ') }))} value={val} onChange={set} />
-								) : meta.type === 'choice' ? (
-<Select<string> label={meta.label} disabled={!enabled} options={((meta.opts ?? []).some(([v]) => v === val) ? meta.opts ?? [] : ([[val, val], ...(meta.opts ?? [])] as Array<[string, string]>)).map(([v, l]) => ({ data: v, label: l }))} value={val} onChange={set} />
-) : meta.type === 'readonly' ? (
-									<span className="gpe-emu-ro">{val || '—'}</span>
-								) : (
-									<TextInput value={val} disabled={!enabled} onChange={(e) => set(e.target.value)} />
-								)}
-							</div>
+							{control}
 						</div>
-						<div className="gpe-emu-chips">
-							{chips.map((c) => (
-								<button key={c.value} type="button" className="gpe-emu-chip" disabled={!enabled && !r.ghost} title={c.tip ?? c.value} onClick={() => (r.ghost && !enabled ? setPending((p) => ({ ...p, [r.id]: c.value })) : set(c.value))}>
-									{c.label}
-								</button>
-							))}
-						</div>
+						<div className="gpe-emu-chips">{chipButtons(st, r)}</div>
 					</div>
 				);
 			})}
 			{shown.length > cap && (
-					<button type="button" className="gpe-emu-chip" onClick={() => setCap(1e9)}>
-						Show all {shown.length}
-					</button>
-				)}
-				{files && shown.length === 0 && names.length > 0 && <Muted>No setting matches “{query}”.</Muted>}
+				<button type="button" className="gpe-emu-chip" onClick={() => setCap(1e9)}>
+					Show all {shown.length}
+				</button>
+			)}
+			{files && shown.length === 0 && names.length > 0 && <Muted>No setting matches “{query}”.</Muted>}
 		</div>
 	);
 
@@ -280,37 +354,6 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved }: { appid:
 		</div>
 	);
 
-	const counts = groups.counts.size > 0 && (
-		<Muted style={{ marginTop: 10 }}>{Array.from(groups.counts).map(([s, n]) => `${n} ${s} entr${n === 1 ? 'y' : 'ies'}`).join(' · ')}: part of the emulator pack, shown for reference and not edited here.</Muted>
-	);
-
-	if (layout === 'sidebar') {
-		// the pop-out window lays the pieces out itself (sidebar, search in the header): it takes them from here
-		return (
-			<>
-				<div className="gpe-emu-page-body">
-					<div className="gpe-emu-side">
-						{names.map((n) => (
-							<button key={n} type="button" className={`gpe-emu-sidebtn ${!q && n === active ? 'on' : ''}`} onClick={() => (setQuery(''), setGroup(n))}>
-								<span>{n}</span>
-								{setCount(n) > 0 && <span className="gpe-emu-sidecount" title={`${setCount(n)} of ${groups.map.get(n)?.length} settings are written in the file`}>{setCount(n)}</span>}
-							</button>
-						))}
-						{files && names.length === 0 && <Muted>Nothing to edit in this install.</Muted>}
-					</div>
-					<div className="gpe-emu-main">
-						{!files && <Muted>Reading the files…</Muted>}
-						<div style={{ width: 240, marginBottom: 10 }}>
-							<TextInput value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search settings" />
-						</div>
-						{fields}
-						{counts}
-					</div>
-				</div>
-				<div className="gpe-emu-page-foot">{footer}</div>
-			</>
-		);
-	}
 
 	return (
 		<div className="gpe-emu-editor-inline">
