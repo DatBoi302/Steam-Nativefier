@@ -75,17 +75,22 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	// stands in until the plan has answered (it knows the main fields only, so the two could disagree and leave a button with nothing to do).
 	const [planned, setPlanned] = useState<string[] | null>(null);
 	const profileKey = JSON.stringify(profile);
+	const [retry, setRetry] = useState(0); // the backend is away for ~10 s after a reload: ask again rather than stay on the stand-in
 	useEffect(() => {
 		setPlanned(null);
 		if (inst.family === 'cream') return undefined;
 		let dead = false;
+		let again = 0;
 		void planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)
 			.then((plans) => !dead && setPlanned(settingNames(plans.find((p) => p.rel === inst.rel && p.family === inst.family))))
-			.catch(() => undefined);
+			.catch(() => {
+				if (!dead && retry < 5) again = window.setTimeout(() => setRetry(retry + 1), 5000);
+			});
 		return () => {
 			dead = true;
+			clearTimeout(again);
 		};
-	}, [inst, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [inst, profileKey, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 	const pendingNames = inst.family === 'cream' ? [] : planned ?? diffs;
 	const setClean = () => setPlanned([]);
 	const canApply = pendingNames.length > 0;
