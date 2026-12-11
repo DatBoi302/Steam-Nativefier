@@ -3,12 +3,14 @@ import { CATALOG } from './emulatorCatalog';
 import { boolString, fieldMeta, groupOf, isCountSection, isHiddenSection, isOn, POSITIONS, type FieldMeta } from './emulatorMeta';
 import { EditorWindow, WinInfo } from './emulatorOverlay';
 import { getOverride } from './matchStore';
+import { mirrorChanges } from './emulatorGroup';
 import { Seg, Sel, Sw } from './settingsKit';
 import { applyChanges, FAMILY_NAMES, getRow, LANGUAGES, mySteamIds, myAccountName, onEmulatorData, readFile, scanGame, type Change, type Family, type FileView, type Install } from './emulators';
 import { getEmuProfile } from './prefs';
 import { Btn, Icon, InfoDot, Muted, Select, Switch, TextInput } from './ui';
 
 /**
+ * Save writes every copy of this emulator in the game (see emulatorGroup.ts), so they stay the same.
  * Every setting of one emulator install: the settings its files hold AND the ones they do not hold yet ("not set", from the catalog of
  * every key the library's emulator files are known to use), grouped in categories, searchable, with one Save. Writing a setting that is
  * not set adds it to the file; a file the install lacks altogether (a gbe_fork install without configs.overlay.ini, say) is created, and
@@ -66,6 +68,8 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	const row = getRow(appid);
 	const inst: Install | undefined = row?.installs.find((i) => i.dir === dir && i.family === family);
+	// the other folders holding this emulator: Save goes to them too
+	const copies = row?.installs.filter((i) => i.family === family && !i.shadowed && i.dir !== dir) ?? [];
 	const [files, setFiles] = useState<Loaded[] | null>(null);
 	const [group, setGroup] = useState('');
 	const [pending, setPending] = useState<Record<string, string>>({});
@@ -164,8 +168,10 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 					changes.push(r.loose ? { ...base, kind: 'file' } : { ...base, kind: gone ? 'unset' : 'ini', sec: r.sec, key: r.key });
 			}
 		}
-		const res = await applyChanges(changes);
-		setMsg(res.ok ? `Saved ${changes.length} change${changes.length === 1 ? '' : 's'}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
+		const all = inst && !inst.shadowed ? mirrorChanges(changes, inst, copies) : { changes, skipped: [] };
+		const res = await applyChanges(all.changes);
+		const folders = copies.length && !inst?.shadowed ? ` in ${copies.length + 1 - all.skipped.length} folders` : '';
+		setMsg(res.ok ? `Saved ${changes.length} change${changes.length === 1 ? '' : 's'}${folders}. Undo restores the originals.${all.skipped.length ? ` No matching file in ${all.skipped.join(', ')}.` : ''}` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		setBusy(false);
 		await scanGame(appid);
 		if (res.ok) await load();

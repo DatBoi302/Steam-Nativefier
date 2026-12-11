@@ -510,7 +510,7 @@ function OtherFolders({ appid, installs }: { appid: number; installs: Install[] 
 									<code>{folderName(i)}</code>
 									{diffs.length > 0 && ` · differs from your profile: ${diffs.join(', ')}`}
 								</span>
-								<Btn onClick={() => openEmulatorEditor(appid, i.dir, i.family)} aria-label="All settings of this copy" title="All settings of this copy">
+								<Btn onClick={() => openEmulatorEditor(appid, i.dir, i.family)} aria-label="All settings of this copy" title="All settings as this copy has them. Save writes every folder.">
 									<Icon name="external" />
 								</Btn>
 								<Btn onClick={() => openFolder(i.dir)} aria-label="Open folder" title="Open the folder">

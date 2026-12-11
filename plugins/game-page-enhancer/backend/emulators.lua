@@ -2230,6 +2230,24 @@ function M.snapshot_migrate(root)
 	return { ok = failed == 0, copied = copied, failed = failed }
 end
 
+--- Every snapshot key of a game that holds a snapshot: its appid and one "appid_number" per further copy of the emulator.
+---@return table { keys: string[] }
+function M.snapshot_keys(key, root)
+	local base = tostring(key or ""):match("^%d+$")
+	local keys = {}
+	if base then
+		local dir = snap_root(root)
+		for _, e in ipairs(list(dir)) do
+			local name = tostring(e.name)
+			if e.is_directory and snap_key(name) and name:match("^%d+") == base and exists(dir .. "/" .. name .. "/manifest.json") then
+				keys[#keys + 1] = name
+			end
+		end
+		table.sort(keys)
+	end
+	return { keys = keys }
+end
+
 --- Removes the snapshot of a game.
 function M.snapshot_drop(key, root)
 	local sd = snap_dir(key, root)

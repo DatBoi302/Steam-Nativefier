@@ -1,4 +1,4 @@
-import type { Install } from './emulators';
+import type { Change, Install } from './emulators';
 
 /**
  * One card per emulator kind: a game can carry the same emulator in several folders (Unreal ships a copy under Engine/Binaries/ThirdParty
@@ -42,6 +42,29 @@ export function groupInstalls(installs: Install[], exeDir: string | null): Insta
 		else groups.set(inst.family, [inst]);
 	}
 	return [...groups.values()];
+}
+
+/**
+ * The edits made to one copy, for it and every other copy: each file is the one of the same name over there (a gbe_fork copy that lacks a
+ * settings file gets it, like the editor does). A copy with no place for a file is named in `skipped`.
+ */
+export function mirrorChanges(changes: Change[], source: Install, copies: Install[]): { changes: Change[]; skipped: string[] } {
+	const out = [...changes];
+	const skipped = new Set<string>();
+	for (const copy of copies) {
+		if (norm(copy.dir) === norm(source.dir)) continue;
+		for (const c of changes) {
+			const file = c.path.replace(/\\/g, '/').split('/').pop()!.toLowerCase();
+			const have = [...copy.files, ...copy.loose].find((f) => f.name.toLowerCase() === file || f.path.toLowerCase().endsWith('/' + file));
+			const inSettings = !!source.settings && norm(c.path).startsWith(norm(source.settings) + '/');
+			const path = have?.path ?? (inSettings && copy.settings ? `${copy.settings}/${c.path.replace(/\\/g, '/').slice(source.settings!.replace(/\\/g, '/').length + 1)}` : '');
+			// removing a line from a file that is not there: already done
+			if (!have && c.kind === 'unset') continue;
+			if (path) out.push({ ...c, path });
+			else skipped.add(folderName(copy));
+		}
+	}
+	return { changes: out, skipped: [...skipped] };
 }
 
 export const folderName = (inst: Install) => (inst.rel === '.' ? 'game folder' : inst.rel);

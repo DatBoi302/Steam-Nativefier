@@ -465,9 +465,10 @@ export function differences(inst: Install, profile: EmuProfile = getEmuProfile()
 	return out;
 }
 
+/** Counted like the game page's cards: copies of one emulator are one, a setting that differs in several of them counts once; folders no DLL reads do not count. */
 export function rowDifferences(row: Row, profile?: EmuProfile): number {
-	return row.installs.reduce((n, i) => n + differences(i, profile).length, 0);
+	return new Set(row.installs.filter((i) => !i.shadowed).flatMap((i) => differences(i, profile).map((d) => `${i.family}:${d}`))).size;
 }
 
 // debugging aid (CDP): `await __gpeEmu.scanLibrary()`, `__gpeEmu.getRows()`, `await __gpeEmu.planFor(dir)`
-(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, steamlessReady, steamlessDownload, steamlessUnpack, saveStatus, carryUnlocks, getSteamStats, addStats };
+(globalThis as any).__gpeEmu = { scanLibrary, scanGame, getRows, rowDifferences, planFor, applyChanges, readFile, tidyFile, restoreFile, listBackups, setAvatar, addAchievements, addIcons, getSchemaCount, injectState, profileRequest, differences, downloadRelease, replaceDll, steamlessReady, steamlessDownload, steamlessUnpack, saveStatus, carryUnlocks, getSteamStats, addStats };

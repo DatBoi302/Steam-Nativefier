@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { cachedRelease, checkRelease, downloadRelease, replaceDll, scanGame } from './emulators';
 import { getOverride } from './matchStore';
-import { snapshotRestore, snapshotStatus, type SnapStatus } from './emulatorSnapshot';
+import { snapshotAll, snapshotRestoreAll } from './emulatorSnapshot';
 import { Btn, Muted } from './ui';
 
 /**
@@ -54,13 +54,13 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	const [busy, setBusy] = useState(false);
 	const [msg, setMsg] = useState('');
 	const [armed, setArmed] = useState<'' | 'restore' | 'fresh'>(''); // which Replace button waits for its second click (only that one says so)
-	const [snap, setSnap] = useState<SnapStatus | null>(null);
+	const [snap, setSnap] = useState<Awaited<ReturnType<typeof snapshotAll>> | null>(null); // every copy's snapshot
 	const realId = getOverride(appid) ?? undefined;
 	useEffect(() => {
 		let dead = false;
 		setProbe(undefined);
 		void probeFolder(dir).then((p) => !dead && setProbe(p));
-		void snapshotStatus(appid, dir).then((s) => !dead && setSnap(s));
+		void snapshotAll(appid, dir).then((s) => !dead && setSnap(s));
 		return () => {
 			dead = true;
 		};
@@ -68,6 +68,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 	if (probe === undefined) return <Muted>Looking at the game folder…</Muted>;
 	if (!probe) return <Muted>Could not read the game folder.</Muted>;
 	const c = classify(probe);
+	const hasSnap = !!snap?.keys.length;
 	const bare = probe.dlls.filter((d) => d.kind === 'gbe' && !d.settings);
 	const valve = probe.dlls.filter((d) => d.kind === 'steam');
 	const done = async (text: string) => {
@@ -80,9 +81,9 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 		if (!realId || !bare.length) return;
 		setBusy(true);
 		// a snapshot holds the whole folder (steam_appid.txt included): it is put back instead of a fresh, empty steam_settings (unless a fresh one is asked for)
-		if (snap?.exists && !fresh) {
-			const back = await snapshotRestore(appid, dir, 'missing');
-			return void (await done(back.ok ? `Brought ${back.restored ?? 0} file(s) back from the snapshot.` : back.error ?? 'Could not restore the snapshot.'));
+		if (hasSnap && !fresh) {
+			const back = await snapshotRestoreAll(snap!.keys, dir);
+			return void (await done(back.ok ? `Brought ${back.restored} file(s) back from the snapshot.${back.error ? ` Not everything: ${back.error}.` : ''}` : back.error ?? 'Could not restore the snapshot.'));
 		}
 		const r = await createSettings(bare[0].path, realId);
 		await done(r.ok ? 'Created steam_settings. The Set up card that appears finishes the job.' : r.error ?? 'Could not create the folder.');
@@ -109,9 +110,9 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 			const r = await replaceDll(d.path, rel.tag);
 			if (!r.ok) return void (await done(r.error ?? 'Could not replace the DLL.'));
 		}
-		const back = snap?.exists && !fresh ? await snapshotRestore(appid, dir, 'missing') : null;
+		const back = hasSnap && !fresh ? await snapshotRestoreAll(snap!.keys, dir) : null;
 		const r = back?.ok ? { ok: true as boolean, error: undefined as string | undefined } : await createSettings(valve[0].path, realId);
-		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored ?? 0} file(s) back from the snapshot` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
+		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored} file(s) back from the snapshot${back.error ? ` (not everything: ${back.error})` : ''}` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
 	};
 	return (
 		<div className="gpe-emu-card gpe-emu-empty">
@@ -133,14 +134,14 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 				<div className="gpe-emu-empty-acts">
 					{c.kind === 'gbe' ? (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void create()} title={realId ? undefined : 'Match this game to its Steam page first'}>
-							{snap?.exists ? 'Restore from snapshot' : 'Create settings'}
+							{hasSnap ? 'Restore from snapshot' : 'Create settings'}
 						</Btn>
 					) : (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Keeps the original as a backup. Undo restores it' : 'Match this game to its Steam page first'}>
-							{armed === 'restore' ? 'Replace? Click again' : snap?.exists ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
+							{armed === 'restore' ? 'Replace? Click again' : hasSnap ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
 						</Btn>
 					)}
-					{snap?.exists && (
+					{hasSnap && (
 						<Btn disabled={busy || !realId} onClick={() => void (c.kind === 'gbe' ? create(true) : swap(true))} title="Start empty, not from the snapshot (it is kept)">
 							{c.kind === 'gbe' ? 'Create fresh settings' : armed === 'fresh' ? 'Replace? Click again' : 'Replace, start fresh'}
 						</Btn>
@@ -148,7 +149,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 					{!realId && <Muted>Match the game to its Steam page first (Game Info, above).</Muted>}
 				</div>
 			)}
-			{snap?.exists && (c.kind === 'gbe' || c.kind === 'valve') && <Muted style={{ marginTop: 8 }}>A snapshot of this game’s steam_settings from {snap.at ? new Date(snap.at * 1000).toLocaleDateString() : 'earlier'} is kept ({snap.count} files). “Restore” puts it back; the other button starts fresh and leaves it alone.</Muted>}
+			{hasSnap && (c.kind === 'gbe' || c.kind === 'valve') && <Muted style={{ marginTop: 8 }}>A snapshot of this game’s steam_settings from {snap!.at ? new Date(snap!.at * 1000).toLocaleDateString() : 'earlier'} is kept ({snap!.count} files). “Restore” puts it back; the other button starts fresh and leaves it alone.</Muted>}
 			{msg && <Muted style={{ marginTop: 8 }}>{msg}</Muted>}
 		</div>
 	);

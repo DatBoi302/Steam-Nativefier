@@ -58,6 +58,42 @@ export async function changeSnapshotFolder(folder: string): Promise<string> {
 	}
 }
 
+/** The snapshots of every copy a game has had, as one: usable when there is no install left to ask. */
+export async function snapshotAll(appid: number, gameDir: string): Promise<{ keys: SnapKey[]; count: number; at?: number }> {
+	let keys: SnapKey[] = [appid];
+	try {
+		const r = parse<{ keys?: string[] }>(await backend.emu_snapshot_keys(appid, getEmuRoot()));
+		if (Array.isArray(r.keys)) keys = r.keys;
+	} catch {
+		/* the backend is restarting: the main snapshot still counts */
+	}
+	const found: SnapKey[] = [];
+	let count = 0;
+	let at: number | undefined;
+	for (const k of keys) {
+		const s = await snapshotStatus(k, gameDir);
+		if (!s.exists) continue;
+		found.push(k);
+		count += s.count ?? 0;
+		at = Math.max(at ?? 0, s.at ?? 0) || undefined;
+	}
+	return { keys: found, count, at };
+}
+
+/** Puts the missing files of every copy back. `ok` when at least one snapshot could be restored; `error` names what could not. */
+export async function snapshotRestoreAll(keys: SnapKey[], gameDir: string): Promise<{ ok: boolean; restored: number; error?: string }> {
+	let ok = false;
+	let restored = 0;
+	const errors = new Set<string>();
+	for (const k of keys) {
+		const r = await snapshotRestore(k, gameDir, 'missing');
+		if (r.ok) ok = true;
+		else errors.add(r.error ?? 'Could not restore a snapshot.');
+		restored += r.restored ?? 0;
+	}
+	return { ok, restored, error: errors.size ? [...errors].join('; ') : undefined };
+}
+
 export async function snapshotDrop(key: number): Promise<boolean> {
 	try {
 		return !!parse<{ ok: boolean }>(await backend.emu_snapshot_drop(key, getEmuRoot())).ok;
@@ -248,3 +284,6 @@ export function SnapshotUpdateButton({ appid, installs, refreshKey, onMsg, onDon
 		</Btn>
 	);
 }
+
+// debugging aid (CDP): snapshots; point 'gpe-emu-snap-root' at a scratch folder before saving anything
+(globalThis as any).__gpeSnap = { snapshotSave, snapshotAll, snapshotRestoreAll };
