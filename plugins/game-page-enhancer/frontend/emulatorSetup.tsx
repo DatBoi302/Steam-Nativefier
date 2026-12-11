@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
-import { snapshotSave } from './emulatorSnapshot';
+import { snapshotSaveAll } from './emulatorSnapshot';
+import { folderName } from './emulatorGroup';
 import { getEmuAutoSetup, getEmuProfile, getEmuSnapshots, type EmuProfile } from './prefs';
 import { hasSteamKey } from './steamKey';
 import { Btn } from './ui';
@@ -66,19 +67,173 @@ async function runSteps(list: Step[], appid: number, onMsg: (m: string) => void,
 	} catch {
 		/* the backend is restarting: the next scan shows the state */
 	}
-	if (getEmuSnapshots() && !failed.length) {
-		const row = getRow(appid);
-		const inst = row?.installs.find((i) => i.family === 'gbe' && i.settings && i.live !== false);
-		if (row?.dir && inst?.settings) await snapshotSave(appid, row.dir, inst.settings);
-	}
+	if (getEmuSnapshots() && !failed.length) await snapshotSaveAll(appid, (getRow(appid)?.installs ?? []).filter((i) => !i.shadowed));
 	onMsg(failed.length ? `Not done: ${failed.join('; ')}. The rest is set up; Undo restores the changed files.` : `Set up: ${notes.join(' · ')}. Undo restores the changed files.`);
 }
 
 /** Games already set up automatically this session (and when): a step that keeps failing must not be retried on every visit. */
 const autoSetupDone = new Map<number, number>();
 
-export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }: { appid: number; inst: Install; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
-	const [plan, setPlan] = useState<{ changes: Change[]; name?: string } | null>(null);
+type Plan = { changes: Change[]; name?: string };
+type StepContext = { appid: number; realId?: number; keyed: boolean; statCount: number | null; plan?: Plan; status: SaveStatus | null };
+
+/** What one install still needs. */
+function stepsFor(inst: Install, { appid, realId, keyed, statCount, plan, status }: StepContext): Step[] {
+	if (!inst.settings) return [];
+	const needsList = !inst.has_achievements && !!realId;
+	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);
+	const settings = inst.settings;
+	const out: Step[] = [];
+	const paths = fixChanges(inst, (l) => FIXES.has(l));
+	if (paths.length) {
+		const savePath = paths.some((c) => c.label === 'local_save_path');
+		out.push({
+			id: 'paths',
+			title: savePath ? 'Save unlocks outside the game folder' : 'Remove template values',
+			detail: savePath ? 'the template’s example save path goes, so the normal save folder is used' : paths.map((c) => c.label).join(', '),
+			run: async () => {
+				const r = await applyChanges(paths);
+				if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+			},
+		});
+	}
+	const ifaces = fixChanges(inst, (l) => l === 'Create it');
+	if (ifaces.length) {
+		out.push({
+			id: 'interfaces',
+			title: 'Interfaces file',
+			detail: 'made from the original DLL, so the game gets the interface versions it expects',
+			run: async () => {
+				const r = await applyChanges(ifaces);
+				if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+			},
+		});
+	}
+	if (needsList && realId) {
+		out.push({
+			id: 'achievements',
+			title: 'Achievement list',
+			detail: 'from Steam’s list of the game, with the pictures',
+			run: async () => {
+				const r = await addAchievements(realId, settings);
+				if (!r.ok) throw new Error(r.error ?? 'Steam lists no achievements for this game');
+				let note = `${r.count} achievements`;
+				if (r.icons?.length) {
+					const d = await addIcons(settings, r.icons, () => undefined);
+					note += d.failed ? `, ${d.failed} pictures missing` : '';
+				}
+				return note;
+			},
+		});
+	}
+	if (needsStats && realId && !(keyed && statCount === 0)) {
+		if (keyed) {
+			out.push({
+				id: 'stats',
+				title: 'Stats',
+				detail: statCount ? `${statCount} stats from Steam, so counter achievements can reach their goal` : 'from Steam, so counter achievements can reach their goal',
+				run: async () => {
+					const r = await addStats(realId, settings);
+					if (!r.ok) return `no stats added (${r.error ?? 'Steam answered nothing'})`;
+					return `${r.count} stats`;
+				},
+			});
+		} else if (!inst.allow_unknown_stats) {
+			const main = inst.files.find((f) => f.role === 'main');
+			if (main) {
+				out.push({
+					id: 'stats',
+					title: 'Accept any stat',
+					detail: 'no Steam key in Settings, so the emulator accepts whatever stats the game defines',
+					run: async () => {
+						const r = await applyChanges([{ path: main.path, name: main.name, label: 'allow_unknown_stats', setting: 'unknown_stats', old: '0', new: '1', kind: 'ini', sec: 'main::stats', key: 'allow_unknown_stats' }]);
+						if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+					},
+				});
+			}
+		}
+	}
+	if (plan && plan.changes.length) {
+		const names = plan.changes.map((c) => c.label.toLowerCase());
+		out.push({
+			id: 'profile',
+			title: 'Your profile',
+			detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}${plan.name ? ` (name: ${plan.name})` : ''}`,
+			run: async () => {
+				const r = await applyChanges(plan.changes);
+				if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+			},
+		});
+	}
+	if (status?.elsewhere && status.family === 'gbe' && status.earned === undefined && realId) {
+		const from = status.elsewhere.path.replace(/\\/g, '/').split('/').slice(-3).join('/');
+		out.push({
+			id: 'unlocks',
+			title: `Copy ${status.elsewhere.earned} unlocks over`,
+			detail: `from ${from}; the old file stays where it is`,
+			run: async () => {
+				const dir = getRow(appid)?.dir;
+				const r = await carryUnlocks(realId, appid, dir ?? inst.dir);
+				if (!r.ok) throw new Error(r.error ?? 'could not copy');
+				return `${r.count} unlocks copied`;
+			},
+		});
+	}
+	const rel = cachedRelease();
+	if (inst.dll && !inst.dll.loader && rel?.tag && rel.downloaded && isOlderBuild(inst, rel)) {
+		const dll = inst.dll;
+		out.push({
+			id: 'dll',
+			title: 'Newer emulator DLL',
+			detail: `gbe_fork ${rel.tag}; replaces the DLL file (the old one is kept, Undo puts it back)`,
+			optional: true,
+			run: async () => {
+				const r = await replaceDll(dll.path, rel.tag!);
+				if (!r.ok) throw new Error(r.error ?? 'could not replace the DLL');
+			},
+		});
+	}
+	return out;
+}
+
+/** The steps of every copy, one line per kind of step: running it does it in each folder that needs it. */
+function mergeSteps(perInstall: Array<{ inst: Install; steps: Step[] }>): Step[] {
+	const copies = perInstall.length;
+	const byId = new Map<string, Array<{ inst: Install; step: Step }>>();
+	for (const { inst, steps } of perInstall) for (const step of steps) byId.set(step.id, [...(byId.get(step.id) ?? []), { inst, step }]);
+	const order = ['paths', 'interfaces', 'achievements', 'stats', 'profile', 'unlocks', 'dll'];
+	return order.flatMap((id) => {
+		const parts = byId.get(id);
+		if (!parts) return [];
+		const first = parts[0].step;
+		if (copies < 2) return [first];
+		const where = parts.length === copies ? `all ${copies} folders` : parts.map((p) => folderName(p.inst)).join(', ');
+		return [
+			{
+				...first,
+				detail: id === 'unlocks' ? first.detail : `${first.detail} (${where})`,
+				run: async () => {
+					const notes = new Set<string>();
+					const failed: string[] = [];
+					for (const p of parts) {
+						try {
+							const n = await p.step.run();
+							if (n) notes.add(n);
+						} catch (e) {
+							failed.push(`${folderName(p.inst)}: ${String((e as Error)?.message ?? e)}`);
+						}
+					}
+					if (failed.length) throw new Error(failed.join(', '));
+					return [...notes].join(', ') || undefined;
+				},
+			},
+		];
+	});
+}
+
+/** `installs`: every copy on the card, primary first. */
+export function SetupPanel({ appid, installs, realId, onMsg, onDone, busy, setBusy }: { appid: number; installs: Install[]; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
+	const [plans, setPlans] = useState<Plan[] | null>(null);
 	const [status, setStatus] = useState<SaveStatus | null>(null);
 	const [statCount, setStatCount] = useState<number | null>(null);
 	const [choose, setChoose] = useState(false);
@@ -86,19 +241,24 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 	const [dataTick, setDataTick] = useState(0);
 	useEffect(() => onEmulatorData(() => setDataTick((n) => n + 1)), []);
 	const keyed = hasSteamKey();
-	const eligible = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
+	const targets = useMemo(() => installs.filter((i) => i.family === 'gbe' && !!i.settings && i.live !== false), [installs]);
+	const eligible = targets.length > 0;
 
 	useEffect(() => {
 		if (!eligible) return undefined;
 		let dead = false;
 		void (async () => {
-			try {
-				const profile = await setupProfile(inst);
-				const p = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((x) => x.rel === inst.rel && x.family === inst.family);
-				if (!dead) setPlan({ changes: p?.changes ?? [], name: profile.username.trim() || undefined });
-			} catch {
-				if (!dead) setPlan({ changes: [] });
+			const out: Plan[] = [];
+			for (const inst of targets) {
+				try {
+					const profile = await setupProfile(inst);
+					const p = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((x) => x.rel === inst.rel && x.family === inst.family);
+					out.push({ changes: p?.changes ?? [], name: profile.username.trim() || undefined });
+				} catch {
+					out.push({ changes: [] });
+				}
 			}
+			if (!dead) setPlans(out);
 			const dir = getRow(appid)?.dir;
 			if (realId && dir) {
 				try {
@@ -112,10 +272,9 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 		return () => {
 			dead = true;
 		};
-	}, [eligible, appid, inst, realId, dataTick]);
+	}, [eligible, appid, targets, realId, dataTick]);
 
-	const needsList = !inst.has_achievements && !!realId && !!inst.settings;
-	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);
+	const needsStats = targets.some((i) => !i.has_stats && (i.has_achievements || !!realId));
 	useEffect(() => {
 		if (!eligible || !needsStats || !keyed || !realId) return undefined;
 		let dead = false;
@@ -127,131 +286,21 @@ export function SetupPanel({ appid, inst, realId, onMsg, onDone, busy, setBusy }
 		};
 	}, [eligible, needsStats, keyed, realId]);
 
-	const steps = useMemo<Step[]>(() => {
-		if (!eligible || !inst.settings) return [];
-		const settings = inst.settings;
-		const out: Step[] = [];
-		const paths = fixChanges(inst, (l) => FIXES.has(l));
-		if (paths.length) {
-			const savePath = paths.some((c) => c.label === 'local_save_path');
-			out.push({
-				id: 'paths',
-				title: savePath ? 'Save unlocks outside the game folder' : 'Remove template values',
-				detail: savePath ? 'the template’s example save path goes, so the normal save folder is used' : paths.map((c) => c.label).join(', '),
-				run: async () => {
-					const r = await applyChanges(paths);
-					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
-				},
-			});
-		}
-		const ifaces = fixChanges(inst, (l) => l === 'Create it');
-		if (ifaces.length) {
-			out.push({
-				id: 'interfaces',
-				title: 'Interfaces file',
-				detail: 'made from the original DLL, so the game gets the interface versions it expects',
-				run: async () => {
-					const r = await applyChanges(ifaces);
-					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
-				},
-			});
-		}
-		if (needsList && realId) {
-			out.push({
-				id: 'achievements',
-				title: 'Achievement list',
-				detail: 'from Steam’s list of the game, with the pictures',
-				run: async () => {
-					const r = await addAchievements(realId, settings);
-					if (!r.ok) throw new Error(r.error ?? 'Steam lists no achievements for this game');
-					let note = `${r.count} achievements`;
-					if (r.icons?.length) {
-						const d = await addIcons(settings, r.icons, () => undefined);
-						note += d.failed ? `, ${d.failed} pictures missing` : '';
-					}
-					return note;
-				},
-			});
-		}
-		if (needsStats && realId && !(keyed && statCount === 0)) {
-			if (keyed) {
-				out.push({
-					id: 'stats',
-					title: 'Stats',
-					detail: statCount ? `${statCount} stats from Steam, so counter achievements can reach their goal` : 'from Steam, so counter achievements can reach their goal',
-					run: async () => {
-						const r = await addStats(realId, settings);
-						if (!r.ok) return `no stats added (${r.error ?? 'Steam answered nothing'})`;
-						return `${r.count} stats`;
-					},
-				});
-			} else if (!inst.allow_unknown_stats) {
-				const main = inst.files.find((f) => f.role === 'main');
-				if (main) {
-					out.push({
-						id: 'stats',
-						title: 'Accept any stat',
-						detail: 'no Steam key in Settings, so the emulator accepts whatever stats the game defines',
-						run: async () => {
-							const r = await applyChanges([{ path: main.path, name: main.name, label: 'allow_unknown_stats', setting: 'unknown_stats', old: '0', new: '1', kind: 'ini', sec: 'main::stats', key: 'allow_unknown_stats' }]);
-							if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
-						},
-					});
-				}
-			}
-		}
-		if (plan && plan.changes.length) {
-			const names = plan.changes.map((c) => c.label.toLowerCase());
-			out.push({
-				id: 'profile',
-				title: 'Your profile',
-				detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}${plan.name ? ` (name: ${plan.name})` : ''}`,
-				run: async () => {
-					const r = await applyChanges(plan.changes);
-					if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
-				},
-			});
-		}
-		if (status?.elsewhere && status.family === 'gbe' && status.earned === undefined && realId) {
-			const from = status.elsewhere.path.replace(/\\/g, '/').split('/').slice(-3).join('/');
-			out.push({
-				id: 'unlocks',
-				title: `Copy ${status.elsewhere.earned} unlocks over`,
-				detail: `from ${from}; the old file stays where it is`,
-				run: async () => {
-					const dir = getRow(appid)?.dir;
-					const r = await carryUnlocks(realId, appid, dir ?? inst.dir);
-					if (!r.ok) throw new Error(r.error ?? 'could not copy');
-					return `${r.count} unlocks copied`;
-				},
-			});
-		}
-		const rel = cachedRelease();
-		if (inst.dll && !inst.dll.loader && rel?.tag && rel.downloaded && isOlderBuild(inst, rel)) {
-			const dll = inst.dll;
-			out.push({
-				id: 'dll',
-				title: 'Newer emulator DLL',
-				detail: `gbe_fork ${rel.tag}; replaces the DLL file (the old one is kept, Undo puts it back)`,
-				optional: true,
-				run: async () => {
-					const r = await replaceDll(dll.path, rel.tag!);
-					if (!r.ok) throw new Error(r.error ?? 'could not replace the DLL');
-				},
-			});
-		}
-		return out;
-	}, [eligible, inst, realId, needsList, needsStats, keyed, statCount, plan, status, appid]);
+	// unlocks are copied once per game (by the primary), not once per folder
+	const steps = useMemo<Step[]>(
+		() => mergeSteps(targets.map((inst, i) => ({ inst, steps: stepsFor(inst, { appid, realId, keyed, statCount, plan: plans?.[i], status: i === 0 ? status : null }) }))),
+		[targets, realId, keyed, statCount, plans, status, appid],
+	);
 
 	// "Set Up Automatically" (Emulators settings): once per game per ten minutes, when the plan and the save status are known; never the optional DLL step
 	useEffect(() => {
-		if (!getEmuAutoSetup() || !eligible || busy || plan === null || (realId && status === null)) return;
+		if (!getEmuAutoSetup() || !eligible || busy || plans === null || (realId && status === null)) return;
 		const list = steps.filter((s) => !s.optional);
 		if (!list.length || Date.now() - (autoSetupDone.get(appid) ?? 0) < 10 * 60_000) return;
 		autoSetupDone.set(appid, Date.now());
 		setBusy(true);
 		void runSteps(list, appid, onMsg, onDone).finally(() => setBusy(false));
-	}, [steps, eligible, plan, status, realId, appid, busy]);
+	}, [steps, eligible, plans, status, realId, appid, busy]);
 
 	if (!eligible || steps.length === 0) return null;
 

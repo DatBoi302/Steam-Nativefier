@@ -1987,8 +1987,14 @@ local function snap_root(root)
 	return SNAP_DIR
 end
 
+--- A snapshot key: the game's appid, or "appid_number" for a further copy of the emulator in the same game.
+local function snap_key(key)
+	key = tostring(key or "")
+	return key:match("^%d+$") or key:match("^%d+_%d+$")
+end
+
 local function snap_dir(key, root)
-	local k = tostring(key or ""):match("^%d+$")
+	local k = snap_key(key)
 	return k and (snap_root(root) .. "/" .. k) or nil
 end
 
@@ -2195,7 +2201,7 @@ function M.snapshot_migrate(root)
 	local copied, failed = 0, 0
 	for _, e in ipairs(list(SNAP_DIR)) do
 		local key = tostring(e.name)
-		if e.is_directory and key:match("^%d+$") and exists(SNAP_DIR .. "/" .. key .. "/manifest.json") and not exists(dest_root .. "/" .. key .. "/manifest.json") then
+		if e.is_directory and snap_key(key) and exists(SNAP_DIR .. "/" .. key .. "/manifest.json") and not exists(dest_root .. "/" .. key .. "/manifest.json") then
 			local src, dst = SNAP_DIR .. "/" .. key, dest_root .. "/" .. key
 			local okj, man = pcall(json.decode, read_bytes(src .. "/manifest.json") or "null")
 			local good = okj and type(man) == "table" and type(man.files) == "table" and mkdirs(dst .. "/steam_settings")
