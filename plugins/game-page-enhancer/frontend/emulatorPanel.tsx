@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InjectControls } from './achievementInject';
 import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Change, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
@@ -6,7 +6,8 @@ import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
 import { getOverride } from './matchStore';
 import { EmptyEmulator } from './emulatorEmpty';
-import { SnapshotLine, SnapshotUpdateButton } from './emulatorSnapshot';
+import { SnapshotLines, SnapshotUpdateButton } from './emulatorSnapshot';
+import { folderName, groupInstalls } from './emulatorGroup';
 import { openSetupWindow } from './setupWindow';
 import { openEmulatorProfile } from './settingsWindow';
 import { StubCard } from './emulatorStub';
@@ -52,16 +53,34 @@ const SHORT_NAMES: Record<Install['family'], string> = { gbe: 'Goldberg', codex:
 
 /** The settings a plan would change, once each (one setting can live in several files). */
 const SETTING_LABEL: Record<string, string> = { username: 'name', steamid: 'SteamID', saves: 'save folder' };
-function settingNames(plan: PlanItem | undefined): string[] {
-	return [...new Set((plan?.changes ?? []).map((c) => (c.setting === 'extra' ? c.label : SETTING_LABEL[c.setting] ?? c.setting)))];
+function settingNames(plans: PlanItem[]): string[] {
+	return [...new Set(plans.flatMap((p) => p.changes).map((c) => (c.setting === 'extra' ? c.label : SETTING_LABEL[c.setting] ?? c.setting)))];
 }
 
-// ---- one install -------------------------------------------------------------------------------------------------------
+/** The issues of all copies, each text once, its fix covering every folder that has it. */
+function mergeIssues(installs: Install[]) {
+	const out = new Map<string, Install['issues'][number] & { folders: string[] }>();
+	for (const inst of installs) {
+		for (const i of inst.issues) {
+			const hit = out.get(i.text);
+			if (!hit) out.set(i.text, { ...i, folders: [folderName(inst)] });
+			else {
+				hit.folders.push(folderName(inst));
+				if (i.fix) hit.fix = { label: i.fix.label, changes: [...(hit.fix?.changes ?? []), ...i.fix.changes] };
+			}
+		}
+	}
+	return [...out.values()];
+}
 
-function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
+// ---- one emulator kind ------------------------------------------------------------------------------------------------
+
+/** `installs`: every copy of one emulator kind in the game, the primary one first. The card shows the primary's values; its actions run on all. */
+function InstallCard({ appid, installs }: { appid: number; installs: Install[] }) {
+	const inst = installs[0];
 	const profile = getEmuProfile();
-	const diffs = differences(inst, profile);
-	const [preview, setPreview] = useState<PlanItem | null>(null);
+	const diffs = [...new Set(installs.flatMap((i) => differences(i, profile)))];
+	const [preview, setPreview] = useState<PlanItem[] | null>(null);
 	const [msg, setMsg] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [backups, setBackups] = useState<Array<{ path: string; name: string }>>([]);
@@ -76,13 +95,15 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const [planned, setPlanned] = useState<string[] | null>(null);
 	const profileKey = JSON.stringify(profile);
 	const [retry, setRetry] = useState(0); // the backend is away for ~10 s after a reload: ask again rather than stay on the stand-in
+	/** What the profile would change, per copy (only copies with something to write). */
+	const groupPlan = async () => (await planFor(getRow(appid)?.dir ?? inst.dir, undefined, profile)).filter((p) => p.changes.length && installs.some((i) => i.rel === p.rel && i.family === p.family));
 	useEffect(() => {
 		setPlanned(null);
 		if (inst.family === 'cream') return undefined;
 		let dead = false;
 		let again = 0;
-		void planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)
-			.then((plans) => !dead && setPlanned(settingNames(plans.find((p) => p.rel === inst.rel && p.family === inst.family))))
+		void groupPlan()
+			.then((plans) => !dead && setPlanned(settingNames(plans)))
 			.catch(() => {
 				if (!dead && retry < 5) again = window.setTimeout(() => setRetry(retry + 1), 5000);
 			});
@@ -90,13 +111,16 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 			dead = true;
 			clearTimeout(again);
 		};
-	}, [inst, profileKey, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [installs, profileKey, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 	const pendingNames = inst.family === 'cream' ? [] : planned ?? diffs;
 	const setClean = () => setPlanned([]);
 	const canApply = pendingNames.length > 0;
 
-	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
-	useEffect(refreshBackups, [refreshBackups, inst]); // also after a Fix All elsewhere (a fresh scan hands over a new `inst`)
+	const refreshBackups = useCallback(
+		() => void Promise.all(installs.map((i) => listBackups(i.dir).then((b) => b.filter((x) => x.path.startsWith(i.dir))))).then((all) => setBackups([...new Map(all.flat().map((b) => [b.path, b])).values()])),
+		[installs],
+	);
+	useEffect(refreshBackups, [refreshBackups]); // also after a Fix All elsewhere (a fresh scan hands over new installs)
 
 	const loadPic = useCallback(() => {
 		if (inst.family === 'gbe' && inst.settings) void avatarInfo(inst.settings).then(setPic);
@@ -134,9 +158,9 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	});
 	const showPlan = guarded(async () => {
 		setBusy(true);
-		const plan = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((p) => p.rel === inst.rel && p.family === inst.family);
+		const plan = await groupPlan();
 		setBusy(false);
-		if (!plan || !plan.changes.length) {
+		if (!plan.length) {
 			setPreview(null);
 			setClean();
 			setMsg('Already matches your profile.');
@@ -148,11 +172,12 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const apply = guarded(async () => {
 		if (!preview) return;
 		setBusy(true);
-		const res = await applyChanges(preview.changes);
+		const changes = preview.flatMap((p) => p.changes);
+		const res = await applyChanges(changes);
 		setBusy(false);
 		setPreview(null);
 		if (res.ok) setClean();
-		setMsg(res.ok ? `Applied ${preview.changes.length} change${preview.changes.length === 1 ? '' : 's'}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
+		setMsg(res.ok ? `Applied ${changes.length} change${changes.length === 1 ? '' : 's'}${preview.length > 1 ? ` in ${preview.length} folders` : ''}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		await after();
 	});
 	const undo = guarded(async () => {
@@ -163,19 +188,25 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		setMsg(n ? `Restored ${n} file${n === 1 ? '' : 's'} from the backups.` : 'Nothing could be restored.');
 		await after();
 	});
-	const updateDll = guarded(async () => {
+	const updateDll = guarded(async (targets: Install[]) => {
 		const rel = cachedRelease();
-		if (!inst.dll || !rel?.tag || !rel.downloaded) return;
+		const paths = [...new Set(targets.flatMap((i) => (i.dll ? [i.dll.path] : [])))];
+		if (!paths.length || !rel?.tag || !rel.downloaded) return;
 		setBusy(true);
-		const r = await replaceDll(inst.dll.path, rel.tag);
+		const errors: string[] = [];
+		for (const p of paths) {
+			const r = await replaceDll(p, rel.tag);
+			if (!r.ok) errors.push(r.error ?? 'Could not replace the DLL.');
+		}
 		setBusy(false);
-		setMsg(r.ok ? `Replaced ${inst.dll.path.split(/[\\/]/).pop()} with gbe_fork ${rel.tag}. The original is kept as .gpe-bak; Undo restores it.` : r.error ?? 'Could not replace the DLL.');
+		const what = paths.length > 1 ? `${paths.length} DLLs` : paths[0].split(/[\\/]/).pop();
+		setMsg(errors.length ? errors.join(' ') : `Replaced ${what} with gbe_fork ${rel.tag}. The original is kept as .gpe-bak; Undo restores it.`);
 		await after();
 	});
 	const tidy = guarded(async () => {
 		setBusy(true);
 		let removed = 0;
-		for (const f of inst.files) {
+		for (const f of installs.flatMap((i) => i.files)) {
 			const r = await tidyFile(f.path, false);
 			if (r.ok) removed += r.removed ?? 0;
 		}
@@ -183,32 +214,48 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		setMsg(removed ? `Removed ${removed} comment / blank lines (originals kept as .gpe-bak).` : 'Nothing to tidy.');
 		await after();
 	});
+	const avatarDirs = installs.flatMap((i) => (i.family === 'gbe' && i.settings ? [i.settings] : []));
 	const avatar = guarded(async (mode: 'steam' | 'path') => {
-		if (!inst.settings) return;
+		if (!avatarDirs.length) return;
 		const me = mySteamIds();
 		if (mode === 'steam' && !me) return setMsg('Could not read your Steam ID.');
 		setBusy(true);
-		const r = await setAvatar(inst.settings, mode, mode === 'steam' ? me!.id64 : avatarPath.trim());
+		let error: string | undefined;
+		for (const d of avatarDirs) {
+			const r = await setAvatar(d, mode, mode === 'steam' ? me!.id64 : avatarPath.trim());
+			if (!r.ok) error = r.error ?? 'Could not set the avatar.';
+		}
 		setBusy(false);
-		setMsg(r.ok ? 'Avatar saved to steam_settings (enable “Show account avatar” under All settings if it is off).' : r.error ?? 'Could not set the avatar.');
+		setMsg(error ?? 'Avatar saved to steam_settings (enable “Show account avatar” under All settings if it is off).');
 		await after();
 	});
 	const dropAvatar = guarded(async () => {
-		if (!inst.settings) return;
+		if (!avatarDirs.length) return;
 		setBusy(true);
-		const r = await removeAvatar(inst.settings);
+		let error: string | undefined;
+		let kept = 0;
+		for (const d of avatarDirs) {
+			const r = await removeAvatar(d);
+			if (!r.ok) error = r.error ?? 'Could not remove the avatar.';
+			kept += r.kept ?? 0;
+		}
 		setBusy(false);
-		setMsg(r.ok ? (r.kept ? 'Avatar removed. Undo brings it back.' : 'Avatar removed.') : r.error ?? 'Could not remove the avatar.');
+		setMsg(error ?? (kept ? 'Avatar removed. Undo brings it back.' : 'Avatar removed.'));
 		await after();
 	});
 
 	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
 	// a live gbe install gets the "Set up" panel: it does every step in one click, so the single buttons for them are not repeated
 	const setup = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
+	const issues = mergeIssues(installs);
 	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements && !setup;
 
 	const v = inst.values;
-	const canReplaceDll = inst.family === 'gbe' && !!inst.dll && !inst.dll.loader && !!cachedRelease()?.downloaded;
+	// another copy only gets a new DLL where it already has gbe_fork's: Steam's original is not swapped out from the side
+	const replaceable = cachedRelease()?.downloaded ? installs.filter((i, n) => i.family === 'gbe' && !!i.dll && !i.dll.loader && (n === 0 || i.dll.kind === 'gbe')) : [];
+	const outdated = replaceable.filter((i) => isOlderBuild(i));
+	const canReplaceDll = replaceable.length > 0;
+	const stale = installs.find((i) => isOlderBuild(i));
 	return (
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
@@ -255,7 +302,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				if (inst.family === 'gbe' && v.popups !== undefined) vals.push(['Popups', yesNo(v.popups)]);
 				if (inst.family === 'gbe' && v.saves !== undefined) vals.push(['Saves', v.saves]);
 				if (inst.starts) vals.push(['Starts', inst.starts]);
-				const built = isOlderBuild(inst); // the build date only matters when a newer release exists (it is in the ⓘ otherwise)
+				const built = !!stale; // the build date only matters when a newer release exists (it is in the ⓘ otherwise)
 				if (!vals.length && !built) return null;
 				return (
 					<div className="gpe-emu-vals">
@@ -266,21 +313,25 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 						))}
 						{built && (
 							<Value label="Build">
-								<span title={isOlderBuild(inst) ? `The newest release is ${cachedRelease()?.tag}, from ${dateOf(cachedRelease()?.published ?? 0)}` : canReplaceDll ? 'The newest release' : undefined}>
-									{dateOf(inst.dll!.built!)}
-									{isOlderBuild(inst) && <span className="gpe-emu-old">update</span>}
+								<span title={`The newest release is ${cachedRelease()?.tag}, from ${dateOf(cachedRelease()?.published ?? 0)}${stale !== inst ? `. The older copy is in ${folderName(stale!)}` : ''}`}>
+									{dateOf(stale!.dll!.built!)}
+									<span className="gpe-emu-old">update</span>
 								</span>
 							</Value>
 						)}
 					</div>
 				);
 			})()}
-			{inst.issues.length > 0 && (
+			{installs.length > 1 && <OtherFolders appid={appid} installs={installs} />}
+			{issues.length > 0 && (
 				<div className="gpe-emu-issues">
-					{inst.issues.map((i, k) => (
+					{issues.map((i, k) => (
 						<div key={k} className={`gpe-emu-issue ${i.sev}`}>
 							<IssueIcon sev={i.sev} />
-							<span>{i.text}</span>
+							<span>
+								{i.text}
+								{installs.length > 1 && !i.folders.includes(folderName(inst)) && ` (in ${i.folders.join(', ')})`}
+							</span>
 							{i.fix && !setup && (
 								<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void fix(i.fix!.changes)} title="The lines are backed up first; Undo puts them back">
 									{i.fix.label}
@@ -290,26 +341,31 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 					))}
 				</div>
 			)}
-			<StubCard inst={inst} onMsg={setMsg} onDone={after} />
-			{setup && !!inst.settings && <SnapshotLine appid={appid} settings={inst.settings} healthy={inst.has_achievements && !inst.issues.some((i) => i.sev === 'bad')} refreshKey={inst} onMsg={setMsg} onDone={after} />}
+			<StubCard inst={installs.find((i) => i.stub) ?? inst} onMsg={setMsg} onDone={after} />
+			{setup && <SnapshotLines appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
-				{setup && <SetupPanel appid={appid} inst={inst} realId={realId} onMsg={setMsg} onDone={after} busy={busy} setBusy={setBusy} />}
+				{setup && <SetupPanel appid={appid} installs={installs} realId={realId} onMsg={setMsg} onDone={after} busy={busy} setBusy={setBusy} />}
 			<Collapse open={!!preview}>
 				<div className="gpe-emu-preview">
-					{(preview?.changes ?? []).map((c, k) => (
-						<div key={k} className="gpe-emu-change">
-							<span className="gpe-emu-cfile">{c.name}</span>
-							<span className="gpe-emu-ckey">{c.label}</span>
-							<span className="gpe-emu-cold">{c.old ?? '(not set)'}</span>
-							<span className="gpe-emu-arrow">→</span>
-							<span className="gpe-emu-cnew">{c.new}</span>
+					{(preview ?? []).map((p) => (
+						<div key={p.rel}>
+							{installs.length > 1 && <Muted>in {p.rel === '.' ? 'the game folder' : p.rel}</Muted>}
+							{p.changes.map((c, k) => (
+								<div key={k} className="gpe-emu-change">
+									<span className="gpe-emu-cfile">{c.name}</span>
+									<span className="gpe-emu-ckey">{c.label}</span>
+									<span className="gpe-emu-cold">{c.old ?? '(not set)'}</span>
+									<span className="gpe-emu-arrow">→</span>
+									<span className="gpe-emu-cnew">{c.new}</span>
+								</div>
+							))}
 						</div>
 					))}
 					<div className="gpe-emu-bar">
 						<Muted style={{ flex: 1 }}>Each file is copied to .gpe-bak first.</Muted>
 						<Btn onClick={() => setPreview(null)}>Cancel</Btn>
 						<Btn variant="primary" disabled={busy} onClick={() => void apply()}>
-							Apply {preview?.changes.length}
+							Apply {preview?.reduce((n, p) => n + p.changes.length, 0)}
 						</Btn>
 					</div>
 				</div>
@@ -324,12 +380,12 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<Btn disabled={busy} onClick={() => openEmulatorProfile('profile')} title="Your emulator profile: name, language, avatar and every other setting your games get">
 					Edit profile…
 				</Btn>
-				{canReplaceDll && isOlderBuild(inst) && (
-					<Btn disabled={busy} onClick={() => void updateDll()} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`}>
+				{outdated.length > 0 && (
+					<Btn disabled={busy} onClick={() => void updateDll(outdated)} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`}>
 						Update DLL
 					</Btn>
 				)}
-				{setup && !!inst.settings && <SnapshotUpdateButton appid={appid} settings={inst.settings} refreshKey={inst} onMsg={setMsg} onDone={after} />}
+				{setup && <SnapshotUpdateButton appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
 				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
@@ -358,11 +414,11 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 									? 'This install starts through a loader; its DLL is not replaced'
 									: 'The gbe_fork release is not downloaded yet (Emulators tab)'
 					}
-					onClick={() => void updateDll()}
+					onClick={() => void updateDll(replaceable)}
 				>
 					<Icon name="reinject" />
 				</Btn>
-				<Btn className="gpe-emu-ib" disabled={busy || inst.files.length === 0} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
+				<Btn className="gpe-emu-ib" disabled={busy || installs.every((i) => i.files.length === 0)} aria-label="Tidy files" onClick={() => void tidy()} title="Remove comments and blank lines (backup kept)">
 					<Icon name="eraser" />
 				</Btn>
 				<Btn className="gpe-emu-ib" disabled={busy || backups.length === 0} aria-label="Undo" onClick={() => void undo()} title={backups.length ? `Undo: restore ${backups.map((b) => b.name).join(', ')}` : 'Undo: no backups yet'}>
@@ -431,36 +487,41 @@ function shortcutExeDir(appid: number): Promise<string | null> {
 	});
 }
 
-/** The install whose DLL the exe Steam starts loads: the folder of the exe itself, else the closest folder above it. -1 when it cannot be told. */
-function primaryInstall(installs: Install[], exeDir: string | null): number {
-	if (!exeDir || installs.length < 2) return -1;
-	const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-	const exe = norm(exeDir);
-	let best = -1;
-	let bestLen = -1;
-	installs.forEach((inst, i) => {
-		const d = norm(inst.dir);
-		if ((exe === d || exe.startsWith(d + '/')) && d.length > bestLen) {
-			best = i;
-			bestLen = d.length;
-		}
-	});
-	return best;
-}
-
-/** An install the exe does not use: one slim line that opens the full card. */
-function OtherInstall({ appid, inst }: { appid: number; inst: Install }) {
+/** The other copies of this emulator: one slim line; opened, it lists their folders. */
+function OtherFolders({ appid, installs }: { appid: number; installs: Install[] }) {
 	const [open, setOpen] = useState(false);
-	if (open) return <InstallCard appid={appid} inst={inst} />;
+	const others = installs.slice(1);
 	return (
-		<button type="button" className="gpe-emu-also" onClick={() => setOpen(true)} title="Open this copy">
-			<Icon name="chevron" size={14} />
-			<span>
-				Also found in <code>{inst.rel === '.' ? 'game folder' : inst.rel}</code>
-			</span>
-			<InfoDot text="The game ignores this copy. Apply profile still updates it." />
-			<span className="gpe-emu-also-note">not used by the exe Steam starts</span>
-		</button>
+		<div className="gpe-emu-shadow">
+			<button type="button" className="gpe-emu-also" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={others.map((i) => i.dir).join('\n')}>
+				<Icon name="chevron" size={14} />
+				<span>
+					Also in {others.length} other folder{others.length === 1 ? '' : 's'}
+				</span>
+				<span className="gpe-emu-also-note">changes here go to every folder</span>
+			</button>
+			<Collapse open={open}>
+				<div className="gpe-emu-shadow-body">
+					{others.map((i) => {
+						const diffs = differences(i);
+						return (
+							<div key={i.dir} className="gpe-emu-shadow-actions" style={{ alignItems: 'center' }}>
+								<span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+									<code>{folderName(i)}</code>
+									{diffs.length > 0 && ` · differs from your profile: ${diffs.join(', ')}`}
+								</span>
+								<Btn onClick={() => openEmulatorEditor(appid, i.dir, i.family)} aria-label="All settings of this copy" title="All settings as this copy has them. Save writes every folder.">
+									<Icon name="external" />
+								</Btn>
+								<Btn onClick={() => openFolder(i.dir)} aria-label="Open folder" title="Open the folder">
+									<Icon name="folder" />
+								</Btn>
+							</div>
+						);
+					})}
+				</div>
+			</Collapse>
+		</div>
 	);
 }
 
@@ -529,16 +590,19 @@ export function EmulatorSection({ appid }: { appid: number }) {
 		window.addEventListener('gpe-emu-show', on);
 		return () => window.removeEventListener('gpe-emu-show', on);
 	}, []);
-	const [exeDir, setExeDir] = useState<string | null>(null);
+	// undefined until Steam has answered: the primary copy must not change under a card that is already acting
+	const [exeDir, setExeDir] = useState<string | null | undefined>(undefined);
 	useEffect(() => {
 		let dead = false;
-		setExeDir(null);
+		setExeDir(undefined);
 		void shortcutExeDir(appid).then((d) => !dead && setExeDir(d));
 		return () => {
 			dead = true;
 		};
 	}, [appid]);
 	const row = getRow(appid);
+	// installs the live DLL never reads fold away; the rest become one card per emulator kind
+	const groups = useMemo(() => (exeDir === undefined ? [] : groupInstalls((row?.installs ?? []).filter((i) => !i.shadowed), exeDir)), [row, exeDir]);
 	if (!row) return null;
 	// no emulator in the folder: the card that says why (only while the page settings are open; nothing is looked up before)
 	if (!row.installs.length) {
@@ -553,17 +617,15 @@ export function EmulatorSection({ appid }: { appid: number }) {
 			</Collapse>
 		);
 	}
-	// installs the live DLL never reads fold away; the exe-folder rule picks the primary one among the rest
 	const shadowed = row.installs.filter((i) => i.shadowed);
-	const active = row.installs.filter((i) => !i.shadowed);
-	const primary = primaryInstall(active, exeDir);
-	const installs = primary > 0 ? [active[primary], ...active.filter((_, i) => i !== primary)] : active;
 	const shown = open || emuAlwaysShown(appid);
 	return (
 		<Collapse open={shown}>
 			<Section title="Emulator">
 				<div className="gpe-emu-wrap">
-					{installs.map((inst, i) => (primary >= 0 && i > 0 ? <OtherInstall key={inst.dir + inst.family} appid={appid} inst={inst} /> : <InstallCard key={inst.dir + inst.family} appid={appid} inst={inst} />))}
+					{groups.map((g) => (
+						<InstallCard key={g[0].dir + g[0].family} appid={appid} installs={g} />
+					))}
 					{shadowed.map((inst) => (
 						<ShadowedInstall key={inst.dir + inst.family} appid={appid} inst={inst} />
 					))}

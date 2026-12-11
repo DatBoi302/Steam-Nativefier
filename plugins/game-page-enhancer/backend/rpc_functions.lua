@@ -2005,6 +2005,15 @@ end
 ---@ffi
 ---@param key number
 ---@param root string
+---@return string json { keys: string[] }
+function emu_snapshot_keys(key, root)
+	local ok, res = pcall(emulators.snapshot_keys, key, root)
+	return json.encode(ok and res or { keys = {} })
+end
+
+---@ffi
+---@param key number
+---@param root string
 ---@return string json { ok: boolean }
 function emu_snapshot_drop(key, root)
 	local ok, res = pcall(emulators.snapshot_drop, key, root)
