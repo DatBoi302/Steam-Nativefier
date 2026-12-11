@@ -260,6 +260,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const r = ownSel ? await applyOfficial(info, appid, real, hasFile) : await applySgdb(info, appid, one!, hasFile);
 		setBusy(false);
 		if (r === 'applied') setOwnSel(false);
+		if (r === 'applied' && one && !ownSel) void savePic(one, true); // an applied picture is also bookmarked under Saved
 		setStatus(r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 40 MB.', tone: 'bad' });
 		await refreshArt();
 	};
@@ -737,12 +738,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			const look: Look = { seed: made.seed, i: rec.i, n: made.n, cfg: made.cfg, base: { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb }, at: Date.now() };
 			const r = await applyCover(ctx, rec, look, art);
 			setApplied(r === 'applied');
+			// an applied cover is also bookmarked: its PNG is kept under Saved, so it survives Stylizer updates even when its seed later draws differently
+			const kept = r === 'applied' ? (await saveCover(rec, true)) === '' : false;
 			if (r === 'applied' && b.kind === 'cur') {
 				// "Applied now" is our cover from here on: the picture it was made from is the one that was kept
 				setRestored(look);
 				void keptPictureUrl(appid).then(setKept);
 			}
-			showToast(r === 'applied' ? 'Applied. Open the Stylizer on this game again to edit the look; Reset brings the old picture back.' : 'Could not apply the cover');
+			showToast(r === 'applied' ? `Applied${kept ? ' and saved' : ''}. Open the Stylizer on this game again to edit the look; Reset brings the old picture back.` : 'Could not apply the cover');
 		} finally {
 			setApplying(false);
 		}
@@ -859,27 +862,31 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		for (const [k, v] of coverIds.current) if (v === id) coverIds.current.delete(k);
 		await removeSaved(appid, id);
 	};
+	/** Bookmarks a SteamGridDB picture (quiet: no toast, for the bookmark Apply makes by itself). Resolves to an error text, or ''. */
+	const savePic = async (it: SgdbItem, quiet = false): Promise<string> => {
+		const id = picId(it, slot);
+		if (saved.some((x) => x.id === id)) return '';
+		const item: SavedItem = { id, kind: 'pic', slot, at: Date.now(), label: `${pretty(it.style)} · ${it.width}×${it.height}${it.author?.name ? ' · by ' + it.author.name : ''}`, pic: it };
+		setSaved((c) => [item, ...c.filter((x) => x.id !== id)]);
+		const err = await putSaved(appid, item);
+		if (err) {
+			setSaved((c) => c.filter((x) => x.id !== id));
+			if (!quiet) showToast(err);
+		} else if (!quiet) showToast('Saved: find it under Saved');
+		return err;
+	};
 	const toggleSavePic = async (it: SgdbItem) => {
 		const id = picId(it, slot);
 		if (saved.some((x) => x.id === id)) {
 			void dropSaved(id);
 			return showToast('Removed from Saved');
 		}
-		const item: SavedItem = { id, kind: 'pic', slot, at: Date.now(), label: `${pretty(it.style)} · ${it.width}×${it.height}${it.author?.name ? ' · by ' + it.author.name : ''}`, pic: it };
-		setSaved((c) => [item, ...c.filter((x) => x.id !== id)]);
-		const err = await putSaved(appid, item);
-		if (err) {
-			setSaved((c) => c.filter((x) => x.id !== id));
-			showToast(err);
-		} else showToast('Saved: find it under Saved');
+		await savePic(it);
 	};
-	const toggleSaveCover = async (rec: CoverRec) => {
-		const had = coverIds.current.get(rec.sig);
-		if (had) {
-			void dropSaved(had);
-			return showToast('Removed from Saved');
-		}
-		if (rec.state !== 'ready' || !rec.file) return;
+	/** Bookmarks a made cover as its own PNG (quiet: for the bookmark Apply makes by itself). Resolves to an error text, or ''. */
+	const saveCover = async (rec: CoverRec, quiet = false): Promise<string> => {
+		if (coverIds.current.has(rec.sig) && saved.some((x) => x.id === coverIds.current.get(rec.sig))) return '';
+		if (rec.state !== 'ready' || !rec.file) return 'The cover is not ready';
 		const b = baseOf(rec.base);
 		const made = runRef.current ?? (cfg ? { cfg, n, seed } : null);
 		const look: Look | undefined = made ? { seed: made.seed, i: rec.i, n: made.n, cfg: made.cfg, base: b ? { id: b.id, label: b.label, kind: b.kind, url: b.url, thumb: b.thumb } : { id: 'saved', label: 'Saved cover', kind: 'cur' }, at: Date.now() } : undefined;
@@ -898,14 +905,25 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (err) {
 			coverIds.current.delete(rec.sig);
 			setSaved((c) => c.filter((x) => x.id !== id));
-			showToast(err);
-		} else showToast('Saved: find it under Saved');
+			if (!quiet) showToast(err);
+		} else if (!quiet) showToast('Saved: find it under Saved');
+		return err;
+	};
+	const toggleSaveCover = async (rec: CoverRec) => {
+		const had = coverIds.current.get(rec.sig);
+		if (had) {
+			void dropSaved(had);
+			return showToast('Removed from Saved');
+		}
+		await saveCover(rec);
 	};
 	/** A saved cover becomes the game's capsule (the look it was made with is recorded, so Edit look opens it again). */
 	const applySavedCover = async (sv: SavedItem) => {
 		if (applying || sv.kind !== 'cover') return;
-		const look = sv.cover?.look;
-		if (!look) return showToast('This one has no look recorded: open it from the Stylizer instead');
+		const base = cfg ?? (opts ? defaultCfg(opts) : null);
+		// the PNG is what counts: a saved cover applies even when no look was recorded (or its look no longer draws the same after an update)
+		const look: Look | undefined = sv.cover?.look ?? (base ? { seed: sv.cover?.seed ?? 0, i: 0, n: 1, cfg: base, base: { id: 'saved', label: 'Saved cover', kind: 'cur' }, at: Date.now() } : undefined);
+		if (!look) return showToast('The Stylizer is still loading: try again in a moment');
 		setApplying(true);
 		try {
 			const file = await openSavedCover(appid, sv.id);

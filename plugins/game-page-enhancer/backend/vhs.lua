@@ -462,7 +462,7 @@ function M.render_start(jobs)
 		return nil, "Could not write the job list."
 	end
 	local cmd = '"' .. win(EXE) .. '" --batch "' .. win(jf) .. '" --result "' .. win(rf) .. '" --progress "' .. win(pf) .. '"'
-	if not proc.spawn_hidden(cmd) then
+	if not proc.spawn_background(cmd) then
 		return nil, "Could not start the Stylizer."
 	end
 	return b

@@ -1,4 +1,5 @@
 import { isAboutOpen, subscribeAbout } from './aboutStore';
+import { resolveStoreUrls } from './artwork';
 import { getAboutClasses, getLibraryDocument } from './dom';
 import type { AppInfo } from './matchStore';
 import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
@@ -236,18 +237,64 @@ function drawer(doc: Document): HTMLElement | null {
 	return Array.from(doc.getElementsByClassName(cls)).find((e) => !e.closest('[data-gpe-about]')) as HTMLElement | null ?? null;
 }
 
-/** Steam draws the shortcut's own grid portrait; the official store cover is shown instead, and the shortcut's comes back if it fails to load. */
-function setPortrait(box: Element, resolved: number) {
+/** The user's own grid portrait for a library entry (Steam's custom-image list), as Steam's addresses relative to the library page. */
+export function gridPortrait(appid: number): string[] {
+	try {
+		const ov = overviewOf(appid);
+		const list = ov ? (globalThis as any).appStore?.GetCustomVerticalCapsuleURLs?.(ov) : undefined;
+		return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string' && !!u) : [];
+	} catch {
+		return [];
+	}
+}
+
+/** True when `url` really loads (tested on a detached image, so a failure never reaches Steam's own img and its error placeholder). */
+function loads(url: string): Promise<boolean> {
+	return new Promise((done) => {
+		const i = new Image();
+		const t = setTimeout(() => done(false), 15_000);
+		i.onload = () => (clearTimeout(t), done(i.naturalWidth > 0));
+		i.onerror = () => (clearTimeout(t), done(false));
+		i.src = url;
+	});
+}
+
+/**
+ * Steam draws the shortcut's own grid portrait (the user's grid art), as it does for a real game: that one is kept whenever it loads.
+ * Only a shortcut without a working portrait gets the matched game's official cover, from the paths Steam lists for it (newer games
+ * keep theirs in a hash folder, where the fixed path 404s) and the fixed paths after them. A candidate is swapped in only once it has
+ * loaded, so Steam's img never sees a failed address (that showed its blue placeholder square).
+ */
+function setPortrait(box: Element, appid: number, resolved: number) {
 	const img = box.querySelector('[class*="PortraitImage"] img') as HTMLImageElement | null;
-	if (!img || img.dataset.gpePortrait === String(resolved)) return;
-	const own = img.getAttribute('src') ?? '';
+	if (!img) return;
+	if (img.dataset.gpePortrait === String(resolved)) {
+		// already decided; Steam re-rendering the img with its own address again gets the chosen cover back
+		const chosen = img.dataset.gpeSrc;
+		if (chosen && img.getAttribute('src') !== chosen && img.getAttribute('src') === img.dataset.gpeOwn) img.setAttribute('src', chosen);
+		return;
+	}
 	img.dataset.gpePortrait = String(resolved);
-	img.classList.add(PORTRAIT);
-	img.onerror = () => {
-		img.onerror = null;
-		img.setAttribute('src', own);
-	};
-	img.setAttribute('src', `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/library_600x900.jpg`);
+	delete img.dataset.gpeSrc;
+	const own = img.getAttribute('src') ?? '';
+	img.dataset.gpeOwn = own;
+	const changed = () => !img.isConnected || (img.getAttribute('src') ?? '') !== own;
+	void (async () => {
+		if (own && (await loads(own))) return;
+		const listed = [...gridPortrait(appid), ...((await resolveStoreUrls(resolved)).capsule ?? [])];
+		const fixed = ['library_600x900_2x.jpg', 'library_600x900.jpg'].map((f) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/${f}`);
+		for (const url of [...new Set([...listed, ...fixed])]) {
+			if (changed()) break;
+			if (await loads(url)) {
+				if (changed()) break;
+				img.classList.add(PORTRAIT);
+				img.dataset.gpeSrc = url;
+				img.setAttribute('src', url);
+				return;
+			}
+		}
+		if (changed()) delete img.dataset.gpePortrait; // Steam drew it again meanwhile: the observer decides afresh
+	})();
 }
 
 function stopPortrait() {
@@ -258,12 +305,12 @@ function stopPortrait() {
 /** Steam may draw the drawer again (an overview update): the cover is put back each time. */
 function keepPortrait(doc: Document, appid: number, box: Element, resolved: number) {
 	stopPortrait();
-	setPortrait(box, resolved);
+	setPortrait(box, appid, resolved);
 	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
 	if (!View) return;
 	portraitObs = new View(() => {
 		if (!box.isConnected || getCurrentAppid() !== appid) return stopPortrait();
-		setPortrait(box, resolved);
+		setPortrait(box, appid, resolved);
 	});
 	portraitObs.observe(box, { childList: true, subtree: true });
 }

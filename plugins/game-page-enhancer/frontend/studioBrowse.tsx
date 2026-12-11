@@ -57,7 +57,7 @@ function Tile({ item }: { item: SgdbItem }) {
 	return (
 		<div
 			ref={box}
-			className={`gst-item ${selected ? 'sel' : ''} ${s.ms ? 'ms' : ''} ${flipped ? 'flip' : ''} ${s.slot === 'logo' || s.slot === 'icon' ? 'checker' : ''}`}
+			className={`gst-item ${selected ? 'sel' : ''} ${s.ms ? 'gst-ms' : ''} ${flipped ? 'flip' : ''} ${s.slot === 'logo' || s.slot === 'icon' ? 'checker' : ''}`}
 			style={{ ['--ar' as any]: s.ar }}
 			role="button"
 			tabIndex={0}

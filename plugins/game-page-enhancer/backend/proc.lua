@@ -96,6 +96,12 @@ function M.spawn_hidden(cmdline, cwd)
 	return (create(cmdline, 0x08000000, nil, cwd))
 end
 
+--- Like spawn_hidden, at BELOW_NORMAL priority: for heavy CPU work (the Stylizer's render pool). Windows hands that class on to the program's own
+--- child processes, so every worker yields to the rest of the PC (games, the VPN client, Steam) instead of starving it. Falls back to normal priority.
+function M.spawn_background(cmdline, cwd)
+	return (create(cmdline, 0x08000000 + 0x00004000, nil, cwd)) or (create(cmdline, 0x08000000, nil, cwd))
+end
+
 --- Runs a program without a window and waits for it (at most `wait_ms`). Returns true when it ran.
 function M.run_wait(cmdline, wait_ms, cwd)
 	return create(cmdline, 0x08000000, wait_ms or 10000, cwd)

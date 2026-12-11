@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { resolveStoreUrls } from './artwork';
 import { getAboutClasses } from './dom';
+import { gridPortrait } from './nativeGameInfo';
 import { getAppInfo, type AppInfo } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 
@@ -52,6 +54,33 @@ function cleanLabel(raw: string): string {
 	return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** The user's own grid portrait first, then the matched game's cover: the fixed path, then the paths Steam lists for it (newer games keep theirs in a hash folder, where the fixed path 404s). */
+function Portrait({ appid, resolved }: { appid: number; resolved: number }) {
+	const [urls, setUrls] = useState<string[]>([]);
+	const [at, setAt] = useState(0);
+	const [asked, setAsked] = useState(false);
+	useEffect(() => {
+		setAsked(false);
+		setUrls([...gridPortrait(appid), `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/library_600x900.jpg`]);
+		setAt(0);
+	}, [appid, resolved]);
+	const next = () => {
+		if (at + 1 < urls.length) return setAt(at + 1);
+		if (!asked) {
+			setAsked(true);
+			void resolveStoreUrls(resolved).then((u) => {
+				const more = (u.capsule ?? []).filter((x) => !urls.includes(x));
+				if (more.length) {
+					setUrls([...urls, ...more]);
+					setAt(urls.length);
+				} else setAt(urls.length); // nothing left: no broken image
+			});
+		} else setAt(urls.length);
+	};
+	if (!urls[at]) return null;
+	return <img alt="" src={urls[at]} onError={next} style={{ width: '100%', display: 'block', borderRadius: 2 }} />;
+}
+
 /**
  * Content of the About panel. The HOST element (see libraryLinks.tsx) is the
  * native `AppGameInfoContainer ... Glassy` node itself -- a direct child of the
@@ -60,7 +89,7 @@ function cleanLabel(raw: string): string {
  * inside it. The open/closed class + height are applied to the host from
  * outside React.
  */
-export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
+export function AboutPanel({ appid, resolved }: { appid: number; resolved: number }) {
 	const [info, setInfo] = useState<AppInfo | undefined>();
 	const c = getAboutClasses();
 
@@ -78,11 +107,7 @@ export function AboutPanel({ resolved }: { appid: number; resolved: number }) {
 				<div className={c.InnerContainer}>
 					<div className={c.Portrait}>
 						<div className={c.PortraitImage}>
-							<img
-								alt=""
-								src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${resolved}/library_600x900.jpg`}
-								style={{ width: '100%', display: 'block', borderRadius: 2 }}
-							/>
+							<Portrait appid={appid} resolved={resolved} />
 						</div>
 					</div>
 					<div className={`${c.Description} ${c.SectionContainer}`}>

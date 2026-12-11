@@ -85,7 +85,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-item.checker img { object-fit: contain; }
 .gpe-st .gst-item.flip { outline-color: #fff; }
 .gpe-st .gst-ckc { position: absolute; left: 6px; top: 6px; z-index: 2; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.85); background: rgba(0,0,0,.45); display: grid; place-items: center; opacity: 0; transform: scale(.85); transition: opacity .15s, transform .2s var(--st-ease), background-color .15s; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; cursor: pointer; }
-.gpe-st .gst-item:hover .gst-ckc, .gpe-st .gst-item.ms .gst-ckc, .gpe-st .gst-cv:hover .gst-ckc, .gpe-st .gst-cv.ms .gst-ckc, .gpe-st .gst-ckc.on { opacity: 1; transform: none; }
+.gpe-st .gst-item:hover .gst-ckc, .gpe-st .gst-item.gst-ms .gst-ckc, .gpe-st .gst-cv:hover .gst-ckc, .gpe-st .gst-cv.gst-ms .gst-ckc, .gpe-st .gst-ckc.on { opacity: 1; transform: none; }
 .gpe-st .gst-ckc:hover { background: color-mix(in srgb, var(--gpe-accent) 60%, #000); }
 .gpe-st .gst-ckc.on { background: var(--gpe-accent); border-color: transparent; }
 .gpe-st .gst-sel-foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
