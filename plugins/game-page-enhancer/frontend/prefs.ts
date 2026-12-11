@@ -514,6 +514,10 @@ export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String
 export const getSteamMenuItems = (): boolean => read('gpe-steam-menu') !== 'false';
 export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String(on));
 
+/** "Steam Nativefier" (opens these settings) in the Steam menu, under "Millennium Library Manager" (default on). */
+export const getNativefierMenu = (): boolean => read('gpe-nativefier-menu') !== 'false';
+export const setNativefierMenu = (on: boolean) => write('gpe-nativefier-menu', String(on));
+
 /** "Restart Steam in Developer Mode" in the Steam menu (default off until it has been tried once: it closes Steam and a helper starts it again with -dev). */
 export const getDevRestartMenu = (): boolean => read('gpe-devrestart-menu') === 'true';
 export const setDevRestartMenu = (on: boolean) => write('gpe-devrestart-menu', String(on));
@@ -694,9 +698,10 @@ export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v))
 export const getVersionPrefix = (): boolean => read('gpe-ver-prefix') !== 'false';
 export const setVersionPrefix = (v: boolean) => write('gpe-ver-prefix', String(v));
 
-/** The soft light that follows the pointer in the settings and profile windows. */
-export const getSpotlight = (): boolean => read('gpe-spotlight') !== 'false';
-export const setSpotlight = (v: boolean) => write('gpe-spotlight', String(v));
+/** The soft light that follows the pointer in the settings and profile windows. Off by default; a new key so
+ *  everyone who had the old default-on value starts with it off. */
+export const getSpotlight = (): boolean => read('gpe-spotlight-on') === 'true';
+export const setSpotlight = (v: boolean) => write('gpe-spotlight-on', String(v));
 /** The "latest" / "update" note after a Steam game's build number (on by default; its colour stays either way). */
 export const getVersionNote = (): boolean => read('gpe-ver-note') !== 'false';
 export const setVersionNote = (v: boolean) => write('gpe-ver-note', String(v));

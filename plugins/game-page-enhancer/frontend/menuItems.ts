@@ -1,5 +1,6 @@
-import { getDevRestartMenu, getDownloadMenu, getRandomMenu, getSteamMenuItems, getStoreMenuLinks } from './prefs';
+import { getDevRestartMenu, getDownloadMenu, getNativefierMenu, getRandomMenu, getSteamMenuItems, getStoreMenuLinks } from './prefs';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
+import { closeSteamMenus } from './saveLocation';
 
 /**
  * Entries this plugin adds to Steam's own menus. Each menu is a popup window of Steam ("Store Supernav", "Steam Root Menu", ...) created when
@@ -7,7 +8,8 @@ import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './library
  *
  *   Store drop-down : "Plugins" / "Themes" open Millennium's plugin / theme directory (steambrew.app) in Steam's store view; "Free Games" opens the
  *                     store's list of games that are free to keep right now.
- *   Steam menu      : "Restart Steam", "Reload UI", "Restart Steam in Developer Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
+ *   Steam menu      : "Steam Nativefier" (opens this plugin's settings; right under Millennium's "Millennium Library Manager", switch in Settings);
+ *                     "Restart Steam", "Reload UI", "Restart Steam in Developer Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
  *   Library menu    : "Random Game" (opens a random installed game's page), "Pause Downloads" / "Resume Downloads" (off unless switched on).
  *
  * An entry another plugin already added (same text) is not added twice. Steam may rebuild a menu's list, so a watcher puts missing entries back.
@@ -16,7 +18,9 @@ import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './library
 const MARK = 'data-gpe-menuitem';
 const sc = () => (globalThis as any).SteamClient;
 
-type Entry = { label: string; run: () => void; enabled?: () => boolean };
+/** `after`: placed right under the menu's own item with this text (or, in another language, the first item naming Millennium); without such an
+ *  item it goes where the menu's `place` puts the rest. `run` gets the menu's document (to close the menu). */
+type Entry = { label: string; run: (doc: Document) => void; enabled?: () => boolean; after?: string };
 type Menu = { title: string; enabled: () => boolean; entries: Entry[]; place: (list: HTMLElement, first: HTMLElement, els: HTMLElement[]) => void };
 
 function openStore(url: string) {
@@ -61,11 +65,21 @@ const MENUS: Menu[] = [
 	},
 	{
 		title: 'Steam Root Menu',
-		enabled: getSteamMenuItems,
+		enabled: () => true,
 		entries: [
-			{ label: 'Restart Steam', run: () => sc()?.User?.StartRestart?.(true) },
-			{ label: 'Reload UI', run: () => window.location.reload() },
-			{ label: 'Restart Steam in Developer Mode', run: () => void restartDev(), enabled: getDevRestartMenu },
+			{
+				label: 'Steam Nativefier',
+				after: 'Millennium Library Manager',
+				enabled: getNativefierMenu,
+				run: (doc) => {
+					closeSteamMenus(doc);
+					// through the global, not an import: settingsWindow -> settingsSchema -> menuItems would be a cycle
+					(globalThis as any).__gpeSettings?.open?.();
+				},
+			},
+			{ label: 'Restart Steam', run: () => sc()?.User?.StartRestart?.(true), enabled: getSteamMenuItems },
+			{ label: 'Reload UI', run: () => window.location.reload(), enabled: getSteamMenuItems },
+			{ label: 'Restart Steam in Developer Mode', run: () => void restartDev(), enabled: () => getSteamMenuItems() && getDevRestartMenu() },
 		],
 		place: aboveExit,
 	},
@@ -95,6 +109,7 @@ const ICONS: Record<string, string> = {
 	Plugins: svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
 	Themes: svg('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2 0-2.5 1.5-2.5H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7.5" r="1"/>'),
 	'Free Games': svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
+	'Steam Nativefier': svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
 	'Restart Steam': svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
 	'Reload UI': svg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'),
 	'Restart Steam in Developer Mode': svg('<path d="M4 17l6-6-6-6M12 19h8"/>'),
@@ -158,6 +173,11 @@ function decorate(doc: Document, menu: Menu) {
 			el.remove(); // switched off, or another plugin added it (later): leave it to that one
 		} else if (!el && want.includes(e)) {
 			drop = true;
+		} else if (el && e.after) {
+			// Millennium may add its item after ours went in: move ours under it once it is there (only when it exists, or every
+			// observer tick would rebuild and fire the observer again)
+			const anchor = nativeItem(list, e.after);
+			if (anchor && el.previousElementSibling !== anchor) drop = true;
 		}
 	}
 	if (!drop) {
@@ -171,16 +191,29 @@ function decorate(doc: Document, menu: Menu) {
 		el.textContent = e.label;
 		el.addEventListener('click', () => {
 			try {
-				e.run();
+				e.run(doc);
 			} catch (er) {
 				console.warn('[GamePageEnhancer] menu entry "' + e.label + '" failed: ' + String(er));
 			}
 		});
 		return el;
 	});
-	menu.place(list, first, els);
+	const loose: HTMLElement[] = [];
+	want.forEach((e, i) => {
+		const anchor = e.after ? nativeItem(list, e.after) : null;
+		if (anchor) list.insertBefore(els[i], anchor.nextSibling);
+		else loose.push(els[i]);
+	});
+	if (loose.length) menu.place(list, first, loose);
 	decorateIcons(doc, list, first);
 	fitSoon(doc);
+}
+
+/** The menu's own item with this text; failing that (Steam / Millennium in another language), the first one naming Millennium. */
+function nativeItem(list: HTMLElement, text: string): HTMLElement | null {
+	const items = Array.from(list.querySelectorAll<HTMLElement>('.contextMenuItem:not([' + MARK + '])'));
+	const t = (i: HTMLElement) => (i.textContent ?? '').trim();
+	return items.find((i) => t(i) === text) ?? items.find((i) => /millennium/i.test(t(i))) ?? null;
 }
 
 function decorateIcons(doc: Document, list: HTMLElement, first: HTMLElement) {

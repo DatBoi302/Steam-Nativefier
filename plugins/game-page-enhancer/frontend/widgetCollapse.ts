@@ -280,7 +280,6 @@ function decorate(sec: Element, appid: number) {
 	chev.setAttribute('role', 'button');
 	chev.tabIndex = 0;
 	chev.setAttribute('aria-label', 'Fold or unfold this section');
-	chev.title = 'Fold or unfold this section';
 	chev.innerHTML = chevronHTML();
 	(p.head.querySelector('.Label') ?? p.head).appendChild(chev);
 	p.head.addEventListener('click', (e) => {
