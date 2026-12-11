@@ -42,7 +42,12 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 	// the Emulator widget hands over its own install: a game with two gbe installs must get the list where the button was clicked
 	const target = install?.settings && !install.has_achievements ? install : st.target;
 	const can = install ? !!target && target === install : st.can;
-	const [noted] = useState(() => !compact && !can && st.has && firstSight(appid));
+	// decided when the scan has answered, not at first render: before that `st.has` is still false and the note would be neither shown nor recorded
+	const noteDue = !compact && !can && st.has;
+	const [noted, setNoted] = useState(false);
+	useEffect(() => {
+		if (noteDue && firstSight(appid)) setNoted(true);
+	}, [noteDue, appid]);
 
 	const run = async () => {
 		const dir = target?.settings;

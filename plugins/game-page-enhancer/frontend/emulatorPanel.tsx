@@ -50,6 +50,12 @@ function Value({ label, children }: { label: string; children: React.ReactNode }
 /** Short names for the card title (the full name and what the emulator keeps sit in the ⓘ beside it). */
 const SHORT_NAMES: Record<Install['family'], string> = { gbe: 'Goldberg', codex: 'RUNE / CODEX', ali213: 'ALI213', skidrow: 'SKIDROW', onlinefix: 'OnlineFix', cream: 'CreamAPI' };
 
+/** The settings a plan would change, once each (one setting can live in several files). */
+const SETTING_LABEL: Record<string, string> = { username: 'name', steamid: 'SteamID', saves: 'save folder' };
+function settingNames(plan: PlanItem | undefined): string[] {
+	return [...new Set((plan?.changes ?? []).map((c) => (c.setting === 'extra' ? c.label : SETTING_LABEL[c.setting] ?? c.setting)))];
+}
+
 // ---- one install -------------------------------------------------------------------------------------------------------
 
 function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
@@ -65,23 +71,24 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 	const [picDims, setPicDims] = useState('');
 	const [editing, setEditing] = useState(false);
 	const [editorEver, setEditorEver] = useState(false);
-	// the profile's extra settings are not part of `differences()`: when only they could differ, the backend plan says whether they do
-	// (until it answers, and after a preview / apply found nothing to write, the Apply profile button stays hidden)
-	const [extrasDiffer, setExtrasDiffer] = useState(false);
-	const setClean = (v: boolean) => v && setExtrasDiffer(false);
-	const hasExtras = Object.keys(profile.extra ?? {}).some((k) => k.startsWith(inst.family + '|'));
+	// What "Apply profile" would write is the one truth for the button, its badge and the status chip: the backend's plan. `differences()` only
+	// stands in until the plan has answered (it knows the main fields only, so the two could disagree and leave a button with nothing to do).
+	const [planned, setPlanned] = useState<string[] | null>(null);
+	const profileKey = JSON.stringify(profile);
 	useEffect(() => {
-		setExtrasDiffer(false);
-		if (!hasExtras || diffs.length || inst.family === 'cream') return undefined;
+		setPlanned(null);
+		if (inst.family === 'cream') return undefined;
 		let dead = false;
 		void planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)
-			.then((plans) => !dead && setExtrasDiffer(plans.some((p) => p.rel === inst.rel && p.family === inst.family && p.changes.length > 0)))
+			.then((plans) => !dead && setPlanned(settingNames(plans.find((p) => p.rel === inst.rel && p.family === inst.family))))
 			.catch(() => undefined);
 		return () => {
 			dead = true;
 		};
-	}, [inst, hasExtras]); // eslint-disable-line react-hooks/exhaustive-deps
-	const canApply = inst.family !== 'cream' && (diffs.length > 0 || extrasDiffer);
+	}, [inst, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const pendingNames = inst.family === 'cream' ? [] : planned ?? diffs;
+	const setClean = () => setPlanned([]);
+	const canApply = pendingNames.length > 0;
 
 	const refreshBackups = useCallback(() => void listBackups(inst.dir).then((b) => setBackups(b.filter((x) => x.path.startsWith(inst.dir)))), [inst.dir]);
 	useEffect(refreshBackups, [refreshBackups, inst]); // also after a Fix All elsewhere (a fresh scan hands over a new `inst`)
@@ -126,7 +133,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		setBusy(false);
 		if (!plan || !plan.changes.length) {
 			setPreview(null);
-			setClean(true);
+			setClean();
 			setMsg('Already matches your profile.');
 			return;
 		}
@@ -139,7 +146,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 		const res = await applyChanges(preview.changes);
 		setBusy(false);
 		setPreview(null);
-		if (res.ok) setClean(true);
+		if (res.ok) setClean();
 		setMsg(res.ok ? `Applied ${preview.changes.length} change${preview.changes.length === 1 ? '' : 's'}. Undo restores the originals.` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		await after();
 	});
@@ -203,9 +210,9 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				<span className="gpe-emu-family">{SHORT_NAMES[inst.family]}</span>
 				<InfoDot text={`${FAMILY_NAMES[inst.family]}${inst.dll?.built ? `, built ${dateOf(inst.dll.built)}` : ''}. ${familyNote(inst.family)}`} />
 				<span className="gpe-emu-rel" title={inst.dir}>{inst.rel === '.' ? 'in the game folder' : `in ${inst.rel}`}</span>
-				<span className={`gpe-emu-status ${diffs.length ? 'diff' : 'ok'}`} title={diffs.length ? `Differs from your profile: ${diffs.join(', ')}` : 'Every setting your profile sets is already the same here'}>
+				<span className={`gpe-emu-status ${pendingNames.length ? 'diff' : 'ok'}`} title={pendingNames.length ? `Differs from your profile: ${pendingNames.join(', ')}` : 'Every setting your profile sets is already the same here'}>
 					<i aria-hidden="true" />
-					{diffs.length ? `${diffs.length} setting${diffs.length === 1 ? ' differs' : 's differ'}` : 'Matches your profile'}
+					{pendingNames.length ? `${pendingNames.length} setting${pendingNames.length === 1 ? ' differs' : 's differ'}` : 'Matches your profile'}
 				</span>
 				<Btn className="gpe-emu-ib sm" disabled={busy} title="Scan the game folder again" aria-label="Rescan" onClick={() => void rescan()}>
 						<Icon name="refresh" />
@@ -306,7 +313,7 @@ function InstallCard({ appid, inst }: { appid: number; inst: Install }) {
 				{canApply && (
 					// the same look on every card: accent is kept for the set-up actions (Set up, Add achievements, Replace with gbe_fork); the badge carries the count
 					<Btn disabled={busy} onClick={() => void showPlan()} title="Preview the changes before anything is written">
-						Apply profile{diffs.length > 0 && <span className="gpe-emu-badge">{diffs.length}</span>}
+						Apply profile{pendingNames.length > 0 && <span className="gpe-emu-badge">{pendingNames.length}</span>}
 					</Btn>
 				)}
 				<Btn disabled={busy} onClick={() => openEmulatorProfile('profile')} title="Your emulator profile: name, language, avatar and every other setting your games get">

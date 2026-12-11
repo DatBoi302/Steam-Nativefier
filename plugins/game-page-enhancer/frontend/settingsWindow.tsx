@@ -453,7 +453,7 @@ function CardView({ card, rows }: { card: Card; rows?: Row[] }) {
 
 // ---- tooltip (document-level pointerover so it can never stick) -------------------------------------------------------------------------
 
-function Tip({ layer }: { layer: HTMLElement }) {
+export function Tip({ layer }: { layer: HTMLElement }) {
 	const el = useRef<HTMLDivElement>(null);
 	const [text, setText] = useState('');
 	const [on, setOn] = useState(false);

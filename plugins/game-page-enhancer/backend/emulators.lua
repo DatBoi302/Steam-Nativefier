@@ -1137,6 +1137,25 @@ local function file_size_of(path)
 end
 
 --- The changes `profile` would make to the installs under `dir` (nothing is written).
+--- Does the file already say what we would write? One rule for every emulator and setting, so a value that only differs in spelling is
+--- never listed as a change (and the frontend's "Apply profile" never stays for nothing): surrounding spaces never count; switches compare
+--- as on / off (1, true, yes, on are the same); names and languages ignore case.
+local BOOL_WORDS = { ["1"] = true, ["true"] = true, ["yes"] = true, ["on"] = true, ["0"] = false, ["false"] = false, ["no"] = false, ["off"] = false }
+local function matches(cur, new, setting)
+	if cur == nil then
+		return false
+	end
+	local a, b = trim(cur), trim(new)
+	if a == b then
+		return true
+	end
+	if setting == "username" or setting == "language" then
+		return a:lower() == b:lower()
+	end
+	local x, y = BOOL_WORDS[a:lower()], BOOL_WORDS[b:lower()]
+	return x ~= nil and x == y
+end
+
 function M.plan(dir, profile, only_rel)
 	local plan = {}
 	local ok, found = pcall(detect, dir)
@@ -1158,7 +1177,7 @@ function M.plan(dir, profile, only_rel)
 							local cur = ini_get(d, t[2], t[3])
 							if not (t[5] == "only_if_present" and cur == nil) then
 								local new = fmt(t[4], want, profile)
-								if new ~= "" and tostring(cur) ~= new then
+								if new ~= "" and not matches(cur, new, setting) then
 									item.changes[#item.changes + 1] = change(inst, f, t[3], setting, cur, new, { sec = t[2], key = t[3] })
 								end
 							end
@@ -1175,7 +1194,7 @@ function M.plan(dir, profile, only_rel)
 							if d and basename(f.path):lower() == x.file:lower() then
 								local cur = ini_get(d, x.sec, x.key)
 								local new = tostring(x.val)
-								if tostring(cur) ~= new then
+								if not matches(cur, new, "extra") then
 									item.changes[#item.changes + 1] = change(inst, f, x.key, "extra", cur, new, { sec = x.sec, key = x.key })
 								end
 							end
@@ -1214,7 +1233,7 @@ function M.plan(dir, profile, only_rel)
 								local cur = read_bytes(f.path)
 								cur = cur and trim(cur) or nil
 								local new = tostring(want)
-								if cur ~= new then
+								if not matches(cur, new, setting) then
 									item.changes[#item.changes + 1] = change(inst, f, n, setting, cur, new, { kind = "file" })
 								end
 							end
