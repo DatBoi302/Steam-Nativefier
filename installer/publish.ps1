@@ -2,7 +2,7 @@
 .SYNOPSIS  One command for a release: bump the version, check, build, commit, push, publish on GitHub, confirm installed copies see it.
 .DESCRIPTION
   Every step that went wrong by hand at least once is in here:
-   - the version lives only in millennium.toml (sync-version.mjs regenerates backend/appversion.lua);
+   - the version lives only in millennium.toml (sync-version.mjs regenerates backend/appversion.lua and frontend/appversion.ts);
    - the release build goes to a temp folder, so the dev build in Steam is left alone;
    - package.json gets line-ending-only changes from the build: they are thrown away;
    - `gh` must run without GITHUB_TOKEN / GH_TOKEN (the environment's token gets HTTP 403; the keyring login works);
@@ -83,7 +83,7 @@ try {
 	if ($DryRun) { Write-Step 'Dry run: everything built, nothing committed or uploaded'; return }
 
 	Write-Step 'Commit + push'
-	Invoke-Git add -- plugins/game-page-enhancer/millennium.toml plugins/game-page-enhancer/backend/appversion.lua
+	Invoke-Git add -- plugins/game-page-enhancer/millennium.toml plugins/game-page-enhancer/backend/appversion.lua plugins/game-page-enhancer/frontend/appversion.ts
 	Invoke-Git -c user.name=DatBoi302 -c user.email=174244240+DatBoi302@users.noreply.github.com commit -q -m "Release v$Version" -m $Notes
 	$bumped = $false
 	Invoke-Git push -q origin master
@@ -105,7 +105,7 @@ try {
 finally {
 	if ($bumped) {
 		# dry run or a failure before the commit: put the version back
-		Invoke-Git checkout -- plugins/game-page-enhancer/millennium.toml plugins/game-page-enhancer/backend/appversion.lua
+		Invoke-Git checkout -- plugins/game-page-enhancer/millennium.toml plugins/game-page-enhancer/backend/appversion.lua plugins/game-page-enhancer/frontend/appversion.ts
 		Write-Host "  version bump undone ($cur)"
 	}
 }

@@ -856,7 +856,7 @@ export function setCollapsedSections(appid: number, sections: Record<string, tru
 	write(KEY_COLLAPSE_STATE, JSON.stringify(all));
 }
 
-export const PLUGIN_VERSION = '0.2.0';
+export { PLUGIN_VERSION } from './appversion'; // generated from millennium.toml
 
 /** Things that are the user's data or remembered work, not display preferences: saved icons / locks, the missing-exe cache, which news were seen, per-game fold memory and the emulator profile survive "Reset Preferences". */
 const KEEP_ON_RESET = ['gpe-icon-', 'gpe-art-applied', 'gpe-renames', 'gpe-feature-game', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile'];

@@ -1,0 +1,97 @@
+[
+  {
+    "name": "game-page",
+    "route": "/library/app/2425724265",
+    "clip": {
+      "rect": [
+        272,
+        39,
+        1750,
+        1067
+      ]
+    },
+    "width": 1600,
+    "setup": "const open = () => d.querySelector('.gpe-burger')?.getAttribute('aria-expanded') === 'true'; if (open()) d.querySelector('.gpe-burger').click(); await new Promise(r => setTimeout(r, 800)); const sc = (() => { let e = d.querySelector('.gpe-burger'); while (e && !(e.scrollHeight > e.clientHeight + 10 && /auto|scroll/.test(w.getComputedStyle(e).overflowY))) e = e.parentElement; return e; })(); if (sc) sc.scrollTop = 0;"
+  },
+  {
+    "name": "page-settings",
+    "route": "/library/app/2425724265",
+    "setup": "const open = () => d.querySelector('.gpe-burger')?.getAttribute('aria-expanded') === 'true'; if (!open()) d.querySelector('.gpe-burger').click(); await new Promise(r => setTimeout(r, 800)); const sc = (() => { let e = d.querySelector('.gpe-burger'); while (e && !(e.scrollHeight > e.clientHeight + 10 && /auto|scroll/.test(w.getComputedStyle(e).overflowY))) e = e.parentElement; return e; })(); const h = [...d.querySelectorAll('*')].find(e => !e.children.length && /^game info$/i.test(e.textContent.trim())); if (sc && h) sc.scrollTop += h.getBoundingClientRect().top - 110;",
+    "wait": 2,
+    "clip": {
+      "rect": [
+        272,
+        39,
+        1750,
+        1067
+      ]
+    },
+    "cleanup": "const b = d.querySelector('.gpe-burger'); if (b?.getAttribute('aria-expanded') === 'true') b.click();",
+    "width": 1600
+  },
+  {
+    "name": "achievements-page",
+    "route": "/library/app/2425724265",
+    "setup": "const b = [...d.querySelectorAll('*')].find(e => !e.children.length && /^view my achievements$/i.test(e.textContent.trim())); (b.closest('button, [role=button], a, .Focusable') || b).click();",
+    "wait": 4,
+    "clip": {
+      "rect": [
+        272,
+        39,
+        1750,
+        1067
+      ]
+    },
+    "width": 1600,
+    "mouse": [
+      1990,
+      1090
+    ],
+    "cleanup": "SteamUIStore.Navigate('/library/app/2425724265');"
+  },
+  {
+    "name": "unlock-toast",
+    "popup": "notificationtoasts*",
+    "setup": "__gpeToastTest();",
+    "wait": 1.2,
+    "width": 800,
+    "scale": 2
+  },
+  {
+    "name": "settings-overview",
+    "setup": "__gpeSettings.open('home');",
+    "wait": 2.5,
+    "clip": {
+      "selector": ".gpe-sw > .gs"
+    },
+    "width": 1360
+  },
+  {
+    "name": "settings-playbar",
+    "setup": "__gpeSettings.open('playbar');",
+    "wait": 2.5,
+    "clip": {
+      "selector": ".gpe-sw > .gs"
+    },
+    "width": 1360
+  },
+  {
+    "name": "settings-achievements",
+    "setup": "__gpeSettings.open('ach');",
+    "wait": 2.5,
+    "clip": {
+      "selector": ".gpe-sw > .gs"
+    },
+    "width": 1360
+  },
+  {
+    "name": "settings-modules",
+    "setup": "__gpeSettings.open('data');",
+    "wait": 2.5,
+    "clip": {
+      "selector": ".gpe-sw > .gs"
+    },
+    "width": 1360,
+    "cleanup": "__gpeSettings.close();"
+  }
+]

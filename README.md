@@ -6,6 +6,9 @@ Add a game to Steam yourself and you get a pretty sad page: a grey box, a Play b
 
 It sticks to Steam's own look and follows whatever theme you run. Roughly 90% of Steam themes work, and Minimal Dark gets extra love.
 
+![System Shock, added to Steam by hand, with its full Steam page: header, play bar stats, news, links and achievements](Docs/Images/readme/game-page.png)
+<sub>System Shock is a non-Steam game here. Everything on this page is the plugin's doing.</sub>
+
 > Heads up: this is a personal project that grew a lot. Some parts are rougher than others, and I note those below.
 
 ## Getting it
@@ -44,6 +47,8 @@ Both settings have a "Get a key" button that opens the right page.
 
 This is the big one.
 
+![The View My Achievements page for a non-Steam game](Docs/Images/readme/achievements-page.png)
+
 - Unlocks come from the save files of the common Steam emulators that non-Steam games ship with. Names, descriptions, icons and rarity come from Steam's public list for the matched game.
 - The achievements section on the game page, the hover card, and a full **View My Achievements** page with your unlocks, global percentages, and a comparison with friends who own the game.
 - **Shift+Tab overlay**: the Achievements and Game Overview tabs show up for non-Steam games too.
@@ -54,7 +59,13 @@ This is the big one.
 - If the game folder carries its own achievement list from an older build, that list wins over Steam's current one, so nothing shows up that your version doesn't have.
 - Your unlocks are also kept in a local copy of their own.
 
+<p><img src="Docs/Images/readme/unlock-toast.png" width="420" alt="An unlock toast in Steam's style"></p>
+
+![Achievement settings: toasts, fullscreen behaviour and sounds](Docs/Images/readme/settings-achievements.png)
+
 ### Artwork
+
+![The VHS cover studio: dozens of generated covers for one game, with the style and preset panel on the right](Docs/Images/readme/art-studio.jpg)
 
 - **Full SteamGridDB support.** Browse community art for every slot (capsule, wide capsule, hero, logo, icon) with filters, hold to compare against what you have, and apply it as your own art. Select several and save them as one zip.
 - **VHS cover art.** The optional Stylizer module turns your artwork into worn VHS tape box covers. There's a pile of presets and settings, so the number of combinations is close to endless. Generate as many as you like, compare them side by side, apply the one you love, and bookmark the rest in your Saved library.
@@ -62,6 +73,12 @@ This is the big one.
 - **Logo editor**: drag and resize the logo on any game's header, with snap points, saved per game. Right-click the logo to get to it.
 - **Remembered icons**, with an icon lock so Steam stops resetting them.
 - **Artwork backup**: a mirror of Steam's artwork folder, keeping the pictures you replaced, so you can always go back.
+
+![A few covers the Stylizer made](Docs/Images/readme/covers-strip.jpg)
+
+<p><img src="Docs/Images/readme/cover-wear.jpg" width="49%" alt="Wear levels: the same cover from pristine to beat up"> <img src="Docs/Images/readme/steamgriddb.jpg" width="49%" alt="The SteamGridDB browser"></p>
+
+<sub>Left: how worn the tape box looks is up to you. Right: the SteamGridDB browser.</sub>
 
 ### On every game page
 
@@ -72,6 +89,10 @@ This is the big one.
 - **Foldable widgets** with a little morphing chevron, remembered per game, plus a fold-all button and a tidier button row.
 - **Page menu**: the hamburger at the end of the tab row has everything for that one game. That means the match, artwork, name, links, achievement options, launch options and which widgets show.
 - Clickable links in your Notes previews.
+
+![The page menu: match, artwork, name, links and per-game options in one place](Docs/Images/readme/page-settings.png)
+
+<p><img src="Docs/Images/readme/manage-menu.png" width="400" alt="Steam's Manage menu with the plugin's entries"></p>
 
 ### Emulator tools
 
@@ -98,6 +119,8 @@ These replace a handful of small plugins, which you can then turn off:
 - The Valve internal menu.
 - Steam's own toasts (friends, downloads) over borderless fullscreen games, if you want them there.
 
+<p><img src="Docs/Images/readme/random-game.png" height="220" alt="Random Game in the Library menu"> <img src="Docs/Images/readme/store-menu.png" height="220" alt="Plugins, Themes and Free Games in the Store menu"> <img src="Docs/Images/readme/steam-menu.png" height="220" alt="The plugin's entry and Restart Steam in the Steam menu"></p>
+
 ### Settings, setup and safety
 
 - Its own settings window in Steam's look, with search.
@@ -105,11 +128,15 @@ These replace a handful of small plugins, which you can then turn off:
 - **Settings backup**, automatic or by hand, with selective restore.
 - Nothing touches your files without a backup first, and removing a module never deletes your covers, saves, snapshots or backups.
 
+<p><img src="Docs/Images/readme/settings-overview.png" width="49%" alt="Settings overview"> <img src="Docs/Images/readme/settings-playbar.png" width="49%" alt="Play bar settings"></p>
+
 ## Updates
 
 The plugin checks GitHub for a new version a little after Steam starts, and every few hours after that. When there's one, you get a Steam notification. Click it, hit Update, and Steam restarts on the new version. The optional modules are checked the same way and update from the same place, under Settings → Modules & backup.
 
 You can turn the checks off, or check by hand, in the same spot.
+
+![Modules & backup: versions, update checks and the settings backup](Docs/Images/readme/settings-modules.png)
 
 ## Optional modules
 
