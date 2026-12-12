@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "./node_modules/.bin/starlight watch",
-    "build": "./node_modules/.bin/starlight pack",
+    "build": "node scripts/sync-version.mjs && ./node_modules/.bin/starlight pack",
     "prepare": "./node_modules/.bin/starlight lsp"
   },
   "devDependencies": {
