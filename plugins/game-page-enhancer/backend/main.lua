@@ -2,6 +2,7 @@ local logger     = require("logger")
 local millennium = require("millennium")
 
 require("rpc_functions")
+require("firstrun") -- the installer's install_request.json (see firstrun.lua)
 
 local function on_load()
 	logger:info("Steam Nativefier loaded (Millennium " .. millennium.version() .. ")")

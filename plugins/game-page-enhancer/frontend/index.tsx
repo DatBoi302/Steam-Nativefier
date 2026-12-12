@@ -18,6 +18,7 @@ import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
 import { startSetupFirstRun } from './setupWindow';
 import { getSetupSeen } from './prefs';
+import { startFirstRun } from './firstRun';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
 import { startGameInfoSection } from './gameInfoMount';
@@ -103,6 +104,7 @@ run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_00
 run('openOnMonitor', startOpenOnMonitor);
 run('setupFirstRun', () => startSetupFirstRun(getSetupSeen));
 run('fullscreenToasts', applyFullscreenToastsSetting);
+run('firstRun', startFirstRun, { heavy: true }); // installs the modules the installer asked for (backend/firstrun.lua)
 		run('saveLocationMenu', startSaveLocationMenu);
 		run('statsHarmony', startStatsHarmony);
 		run('widgetCollapse', startWidgetCollapse);
