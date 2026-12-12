@@ -9,6 +9,8 @@
 	uses (vhs install, gbe_fork release, Steamless), shows progress as toasts, then asks finish() to delete the file. A module that
 	fails (offline, no release yet) stays in the file and is tried again on the next start, up to MAX_TRIES times, so a bad
 	connection at install time is not a lost install. Nothing else is read or written here.
+
+	The two backend calls (firstrun_pending / firstrun_finish) are at the end of rpc_functions.lua like every other export.
 ]]
 
 local paths = require("paths")
@@ -89,27 +91,6 @@ function M.finish(failed)
 	f:write(json.encode({ modules = keep, at = tonumber(t.at) or os.time(), tries = tries }))
 	f:close()
 	return true
-end
-
--- The two backend calls the frontend uses (globals marked ---@ffi are exported by Millennium from any file of the backend;
--- kept here so rpc_functions.lua stays untouched). main.lua pulls this file in with one require.
-
---- The modules the installer asked for that are not done yet.
----@ffi
----@return string json { ok: boolean, modules: string[] }
-function firstrun_pending()
-	local ok, r = pcall(M.pending)
-	return json.encode({ ok = ok, modules = ok and r or {}, error = (not ok) and tostring(r) or nil })
-end
-
---- Ends the run: `failed_json` = JSON array of the module ids that did not install (they are kept for the next start).
----@ffi
----@param failed_json string
----@return string json { ok: boolean }
-function firstrun_finish(failed_json)
-	local ok_d, failed = pcall(json.decode, tostring(failed_json or "[]"))
-	local ok, good = pcall(M.finish, ok_d and type(failed) == "table" and failed or {})
-	return json.encode({ ok = ok and good and true or false })
 end
 
 return M

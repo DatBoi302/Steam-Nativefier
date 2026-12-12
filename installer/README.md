@@ -15,7 +15,7 @@ ever *creates* `install_request.json` in the data folder. It never deletes or ov
 4. Enables the plugin in `<Steam>\millennium\config\config.json` (`plugins.enabledPlugins`): timestamped backup
    (`config.json.nativefier-bak-<time>`), text-level merge so every other byte of the file stays. Skipped when already enabled.
 5. Optional modules page (VHS Stylizer, gbe_fork, Steamless; all ticked, "Recommended"). It writes
-   `install_request.json` into the data folder; on the plugin's next start `backend/firstrun.lua` + `frontend/firstRun.ts` install
+   `install_request.json` into the data folder; on the plugin's next start `backend/firstrun.lua` (exports at the end of `rpc_functions.lua`) + `frontend/firstRun.ts` install
    them with the plugin's own code, show Steam toasts, and delete the file (failed modules are retried on the next 2 starts).
 6. Optionally starts Steam again (ticked).
 

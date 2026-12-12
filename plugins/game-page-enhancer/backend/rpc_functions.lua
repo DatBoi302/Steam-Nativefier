@@ -2622,3 +2622,25 @@ function modules_pretend_fresh(on)
 	local ok, good = pcall(modules.set_pretend_fresh, on == true or on == "true")
 	return json.encode({ ok = ok and good and true or false, on = paths.pretend_fresh() })
 end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- First run after the Windows installer (installer/ in the repo): the modules it asked for, see firstrun.lua
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+--- The modules the installer asked for that are not done yet.
+---@ffi
+---@return string json { ok: boolean, modules: string[] }
+function firstrun_pending()
+	local ok, r = pcall(require("firstrun").pending)
+	return json.encode({ ok = ok, modules = ok and r or {}, error = (not ok) and tostring(r) or nil })
+end
+
+--- Ends the run: `failed_json` = JSON array of the module ids that did not install (they are kept for the next start).
+---@ffi
+---@param failed_json string
+---@return string json { ok: boolean }
+function firstrun_finish(failed_json)
+	local ok_d, failed = pcall(json.decode, tostring(failed_json or "[]"))
+	local ok, good = pcall(require("firstrun").finish, ok_d and type(failed) == "table" and failed or {})
+	return json.encode({ ok = ok and good and true or false })
+end
