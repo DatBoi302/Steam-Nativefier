@@ -35,11 +35,19 @@ The version shown in the installer is read from `plugins/game-page-enhancer/mill
 
 ## Release
 
-1. Bump `version` in `millennium.toml` and build the plugin the usual way (`bun run build`).
-2. `.\installer\make-release.ps1 -Star <built .star> -Notes "what changed"` writes `installer\release\manifest.json` and
-   `dev.hudock.gamepageenhancer-<version>.star` and prints what to upload. It uploads nothing.
-3. Create GitHub release `v<version>` on `DatBoi302/Steam-Nativefier`, attach both files (optionally also `SteamNativefierSetup.exe`),
-   and make it the *latest* release: the installer and the plugin read `.../releases/latest/download/manifest.json`.
+Commit the feature work, then one command does the rest:
+
+```powershell
+pwsh installer\publish.ps1 -Version 0.2.3 -Notes "What changed (first line is shown in the plugin)"
+```
+
+It bumps `version` in `millennium.toml`, type-checks, makes the release build in a temp folder (the dev build in Steam is left
+alone), writes `installer\release\` (`make-release.ps1`) and the installer (`build.ps1 -Bundle`), commits + pushes the bump,
+creates the GitHub release `v<version>` as *latest* with the three files, and waits until `.../releases/latest/download/manifest.json`
+serves the new version (installed copies read that). `-DryRun` builds and checks everything and then undoes the bump.
+
+Testing an update on your own Steam: `pwsh installer\dev-build-as.ps1 -Version <older>` deploys the dev build under an older
+version number, so the running copy is offered the current release.
 
 ## Test (never touches the real Steam)
 

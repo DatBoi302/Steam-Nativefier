@@ -6,7 +6,7 @@ import { installStart, installState } from './stylizer';
 
 /**
  * Update detection and one-click updates for the plugin and its modules (backend/updates.lua has the long explanation).
- *  - A check runs a minute and a half after start and every 6 h (backend answers from its own 6 h cache, so the extra
+ *  - A check runs 30 s after start and every 6 h (backend answers from its own 6 h cache, so the extra
  *    calls cost nothing). One Steam toast per waiting version per Steam session; a click opens Settings > Modules & backup, where the Update /
  *    Skip buttons are (Steam's toasts have no buttons). Nothing is ever installed without a click.
  *  - Plugin update: backend downloads + verifies, Millennium's installer swaps the .star, backend re-checks the file; then
@@ -243,7 +243,7 @@ export function startUpdateChecks() {
 	const tick = (): void => {
 		if (getUpdateChecks()) void checkUpdates(false);
 	};
-	first = setTimeout(tick, 90_000);
+	first = setTimeout(tick, 30_000);
 	every = setInterval(tick, 6 * 3600_000);
 }
 export function stopUpdateChecks() {
