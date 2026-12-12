@@ -78,9 +78,9 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 	const src = sv.kind === 'cover' ? cover : sv.pic?.thumb ?? null;
 	const wear = sv.cover?.wear;
 	const sel = s.savedSel.includes(sv.id);
-	const toggle = (e: { target: EventTarget }) => {
+	const toggle = (e: { target: EventTarget; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => {
 		if ((e.target as Element).closest?.('.gst-zb,.gst-sc-x,.gst-sc-b')) return; // those do their own thing
-		s.toggleSavedSel(sv.id);
+		s.toggleSavedSel(sv.id, !!(e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest?.('.gst-sc-ck')));
 	};
 	return (
 		<div
@@ -133,6 +133,7 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 	const sel = list.filter((x) => s.savedSel.includes(x.id));
 	const covers = sel.filter((x) => x.kind === 'cover');
 	const pics = sel.filter((x) => x.kind === 'pic');
+	const several = s.mode === 'browse' ? s.ms : s.cms;
 	return (
 		<div className="gst-savedwrap">
 			{list.length > 0 && (
@@ -165,9 +166,9 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 						</>
 					) : (
 						<>
-							<span className="mut">{s.mode === 'browse' && !s.ms ? 'Click a card to preview it. Turn on Select several to pick more than one.' : 'Click cards to select them, then apply, save or remove them together.'}</span>
+							<span className="mut">{several ? 'Click cards to select them, then apply, save or remove them together.' : s.mode === 'browse' ? 'Click a card to preview it. Turn on Select several to pick more than one.' : 'Click a card to select it. Turn on Select several (or click its circle) to pick more than one.'}</span>
 							<span className="sp" />
-							{(s.mode === 'style' || s.ms) && (
+							{several && (
 								<Btn className="sm" onClick={() => s.setSavedSel(list.map((x) => x.id))}>
 									Select all
 								</Btn>

@@ -13,7 +13,8 @@ import { collectionChoices, pauseAllDownloads, resumeAllDownloads } from './libr
 import { clearAchievementCache } from './matchStore';
 import { applyMenuItems } from './menuItems';
 import { playChoice, openSoundsFolder, scanSounds } from './notifySound';
-import { getPreferredOpenMethod, setPreferredOpenMethod, type OpenMethod } from './openLink';
+import { getPreferredOpenMethod, openInBrowser, setPreferredOpenMethod, type OpenMethod } from './openLink';
+import { KEY_PAGES } from './apiKeys';
 import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
@@ -400,7 +401,7 @@ const statsKey: Card = {
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSteamKey, setSteamKey, ''),
-			acts: [{ label: 'Test', run: async () => (await testSteamKey(getSteamKey(), '')) as any }],
+			acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.steam) }, { label: 'Test', run: async () => (await testSteamKey(getSteamKey(), '')) as any }],
 		},
 	],
 };
@@ -429,7 +430,7 @@ const artwork: Card = {
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSgdbKey, setSgdbKey, ''),
-			acts: [{ label: 'Test', run: async () => (await testSgdbKey(getSgdbKey())) as any }],
+			acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.sgdb) }, { label: 'Test', run: async () => (await testSgdbKey(getSgdbKey())) as any }],
 		},
 	],
 };

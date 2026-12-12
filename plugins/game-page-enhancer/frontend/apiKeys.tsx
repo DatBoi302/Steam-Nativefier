@@ -4,12 +4,28 @@ import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { testSteamKey } from './emulators';
 import { getSteamKey, getSteamKeyFile, setSteamKey } from './steamKey';
 import { Btn, TextInput } from './ui';
+import { openInBrowser } from './openLink';
 
 /**
  * Settings -> Game Page -> "API Keys": the keys of services the plugin can use when the user has an account there. SteamGridDB (the
  * artwork browser) and Steam's Web API (stats for counter achievements). A key is saved as it is typed, stays on this PC (this app's storage, never sent anywhere but the service it
  * belongs to) and is masked until "Show" is clicked. The Steam Web API key (optional) is only used to read a game's stats list for counter achievements.
  */
+
+/** Where each key is claimed (both pages ask the user to sign in first). */
+export const KEY_PAGES = {
+	sgdb: 'https://www.steamgriddb.com/profile/preferences/api',
+	steam: 'https://steamcommunity.com/dev/apikey',
+} as const;
+
+/** A link in the hint line: opens the page in the user's own browser, where they are usually signed in. */
+function KeyLink({ url, children }: { url: string; children: React.ReactNode }) {
+	return (
+		<a href={url} style={{ color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }} onClick={(e) => (e.preventDefault(), openInBrowser(e, url))}>
+			{children}
+		</a>
+	);
+}
 
 const muted = { fontSize: 12, opacity: 0.6, lineHeight: 1.4 } as const;
 const row = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 4px', borderBottom: '1px solid rgba(255,255,255,0.07)' } as const;
@@ -64,7 +80,7 @@ export function ApiKeysCard() {
 				</Btn>
 			</div>
 			<div style={{ ...muted, padding: '6px 4px' }}>
-				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : 'Free from your SteamGridDB account (Preferences, API). Saved as you type; it stays on this PC.'}
+				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : <>No key yet? <KeyLink url={KEY_PAGES.sgdb}>Get one free from your SteamGridDB account</KeyLink> (Preferences › API). Saved as you type; it stays on this PC.</>}
 			</div>
 			<SteamKeyRows />
 		</div>
@@ -121,7 +137,7 @@ function SteamKeyRows() {
 				</Btn>
 			</div>
 			<div style={{ ...muted, padding: '6px 4px' }}>
-				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : 'Free at steamcommunity.com/dev/apikey (any domain name). Used only to read a game’s stats list from Steam. It stays on this PC.'}
+				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : <>No key yet? <KeyLink url={KEY_PAGES.steam}>Get one free from Steam</KeyLink> (any domain name works). Used only to read a game’s stats list from Steam. It stays on this PC.</>}
 			</div>
 		</div>
 	);

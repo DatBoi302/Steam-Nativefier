@@ -720,6 +720,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (cms) {
 			setCms(false);
 			setCsel([]);
+			setSavedSel((c) => c.slice(-1)); // back to one card at a time in the Saved library too
 		} else {
 			setCms(true);
 			setCsel(selKey ? [selKey] : []);
@@ -955,12 +956,21 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	// the selection in the Saved library (click a card to pick it, click again to let go)
 	const [savedSel, setSavedSel] = useState<string[]>([]);
 	useEffect(() => setSavedSel([]), [savedOpen, slot, mode, ms]);
-	/** Browse without "Select several": one card at a time, and a picture card shows in the big preview at once. Otherwise cards add up. */
-	const toggleSavedSel = (id: string) => {
-		if (mode === 'browse' && !ms) {
+	/** One card at a time until "Select several" is on (Browse: the SGDB toggle `ms`; Stylize: the covers' `cms`), then cards add up. In Browse a
+	 *  picture card also shows in the big preview at once. `add` (Ctrl/Shift-click or the card's check circle) turns Stylize's Select several on,
+	 *  the same way it does on a cover. */
+	const toggleSavedSel = (id: string, add = false) => {
+		const several = mode === 'browse' ? ms : cms;
+		if (mode === 'style' && !several && add) {
+			setCms(true);
+			setCsel(selKey ? [selKey] : []);
+			setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+			return;
+		}
+		if (!several) {
 			setSavedSel((c) => (c.length === 1 && c[0] === id ? [] : [id]));
 			const sv = saved.find((x) => x.id === id);
-			if (sv?.kind === 'pic' && sv.pic && sv.slot === slot) selectItem(sv.pic);
+			if (mode === 'browse' && sv?.kind === 'pic' && sv.pic && sv.slot === slot) selectItem(sv.pic);
 			return;
 		}
 		setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
