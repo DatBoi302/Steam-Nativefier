@@ -8,7 +8,7 @@ import { getOverride, isShortcutApp } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { isPageSettingsOpen, onPageSettingsRequest, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { getRow } from './emulators';
-import { getAchievementColumn, getAchievementsEnabled, getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getPagePersist, scopeApplies, setAchievementColumn, setEmuShow, setFeatureOverride, setPagePersist, type AchievementColumn, type PagePersist, type ScopeFeature } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getAchNotifyEnabled, getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode, getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getPagePersist, scopeApplies, setAchievementColumn, setEmuShow, setFeatureOverride, setPagePersist, type AchievementColumn, type PagePersist, type ScopeFeature } from './prefs';
 import { refreshCurrentPage } from './pageWatcher';
 import { originalName, renamedTo, setRename } from './renamer';
 import { refreshAchievementsSection } from './libraryLinks';
@@ -129,6 +129,30 @@ function FeatureRow({ appid, feature, label }: { appid: number; feature: ScopeFe
 	);
 }
 
+/** When this game's unlock toasts appear: some games drop out of fullscreen when a toast shows over them. */
+function ToastModeRow({ appid }: { appid: number }) {
+	const [v, setV] = useState<GameToastMode>(getGameToastMode(appid));
+	const dflt = getToastFsMode() === 'wait' ? 'Wait' : 'Right Away';
+	return (
+		<div className="gpe-row" style={{ margin: '0 0 10px', justifyContent: 'space-between' }}>
+			<span title="Some games drop out of fullscreen when a toast shows over them. After Closing plays the unlock sound at once and shows the toasts when the game closes.">Unlock Toasts</span>
+			<Segmented<GameToastMode>
+				label="Unlock toasts for this game"
+				options={[
+					{ data: 'default', label: `Default (${dflt})` },
+					{ data: 'now', label: 'Right Away' },
+					{ data: 'close', label: 'After Closing' },
+				]}
+				value={v}
+				onChange={(x) => {
+					setGameToastMode(appid, x);
+					setV(x);
+				}}
+			/>
+		</div>
+	);
+}
+
 /** "Adjust Logo" / "Reset Logo" (and a note when the page has no logo): the buttons only, to sit in a row of other buttons. */
 function LogoButtons({ appid }: { appid: number }) {
 	const [custom, setCustom] = useState(!!getLogoBox(appid));
@@ -239,6 +263,7 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 							}}
 						/>
 					</div>
+					{getAchNotifyEnabled() && <ToastModeRow appid={appid} />}
 					<AchievementLocator resolved={getOverride(appid) as number} shortcutAppid={appid} />
 				</>
 			)}

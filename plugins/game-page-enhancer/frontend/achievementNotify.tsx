@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
-import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, showOverTrackedGame } from './fullscreenToasts';
+import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, releaseHeldForGame, showOverTrackedGame } from './fullscreenToasts';
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile, playSteamDefault } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
 import { resolveSteamId3 } from './steamUser';
@@ -53,7 +53,7 @@ async function show(title: string, body: string, subtext: string | undefined, ic
 		return;
 	}
 	allowToastOverFullscreen(7000 + 1500);
-	showOverTrackedGame(7000 + 1500);
+	showOverTrackedGame(7000 + 1500, appid);
 	toaster.toast({
 		title,
 		body,
@@ -176,6 +176,7 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 	if (!n.bRunning) {
 		if (prev) prev.stopped = true;
 		running.delete(shortcut);
+		releaseHeldForGame(shortcut); // toasts kept back until this game closes (game page menu > Achievements)
 		return;
 	}
 	if (prev || !getAchNotifyEnabled() || !isShortcutApp(shortcut) || isExcluded(shortcut)) return;
@@ -189,7 +190,7 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 export function startAchievementNotifications() {
 	const g = globalThis as any;
 	g.__gpeToastTest = showTestAchievementToast; // debug: a sample toast
-	g.__gpeToastHeldTest = () => show('Achievement Unlocked', 'Hold Test', 'Rare · 1% of players', TEST_ICON, getSoundPlan(), true); // debug: goes through the fullscreen hold-back
+	g.__gpeToastHeldTest = (appid?: number) => show('Achievement Unlocked', 'Hold Test', 'Rare · 1% of players', TEST_ICON, getSoundPlan(), true, appid); // debug: goes through the fullscreen hold-back
 	try {
 		g.__gpeAchStop?.(); // a hot reload of this plugin: stop the previous instance's watchers first
 		g.__gpeSoundUnpatch?.();

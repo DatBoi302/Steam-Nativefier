@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { probeWindow } from './gameWindow';
 import { openGamePage } from './windowFront';
-import { getFullscreenToastsAll, getToastFsMode, getToastOverTracked } from './prefs';
+import { getFullscreenToastsAll, getGameToastMode, getToastFsMode, getToastOverTracked } from './prefs';
 
 /**
  * Steam drops toasts while a fullscreen window sits on the main monitor: its toast manager asks `Window.DefaultMonitorHasFullscreenWindow()`
@@ -97,8 +97,9 @@ export function applyFullscreenToastsSetting() {
  * the OTHER monitor leaves it alone. Steam gives no way to ask where the game's window is (`DefaultMonitorHasFullscreenWindow()` is true for a
  * game on any screen), so the description of the setting says so.
  */
-export function showOverTrackedGame(ms: number) {
-	if (!getToastOverTracked()) return;
+export function showOverTrackedGame(ms: number, appid?: number) {
+	const per = appid ? getGameToastMode(appid) : 'default';
+	if (per === 'close' || (per === 'default' && !getToastOverTracked())) return;
 	const g = globalThis as any;
 	const f = g.FocusedAppWindowStore;
 	const was = f?.m_unFocusedOverlayAppID;
@@ -134,8 +135,24 @@ async function mainMonitorFull(): Promise<boolean> {
 	return !!p && !!p.fullscreen && !p.iconic && !!p.monitor?.primary;
 }
 
+/** Toasts of games set to "After it closes" (game page menu), per game: shown when that game stops running. */
+const heldToClose = new Map<number, HeldToast[]>();
+
 function release() {
-	const items = held.splice(0, held.length);
+	summarize(held.splice(0, held.length));
+}
+
+/** The game stopped: its toasts that waited for that are shown now (one summary). */
+export function releaseHeldForGame(appid: number) {
+	// a moment for the desktop to come back from the game (and for an unlock announced while the game was closing to join the summary)
+	setTimeout(() => {
+		const items = heldToClose.get(appid);
+		heldToClose.delete(appid);
+		if (items?.length) summarize(items);
+	}, 1500);
+}
+
+function summarize(items: HeldToast[]) {
 	if (!items.length) return;
 	const toaster = (globalThis as any).__TOASTER_INSTANCE as { toast: (d: Record<string, unknown>) => unknown } | undefined;
 	const sums = items.filter((i) => !i.later);
@@ -158,6 +175,12 @@ function release() {
 
 /** True when the toast is held back (the caller then plays its sound and shows nothing). */
 export async function holdWhileFullscreen(entry: HeldToast): Promise<boolean> {
+	const per = entry.appid ? getGameToastMode(entry.appid) : 'default';
+	if (per === 'now') return false;
+	if (per === 'close' && entry.appid) {
+		heldToClose.set(entry.appid, [...(heldToClose.get(entry.appid) ?? []), entry]);
+		return true;
+	}
 	if (getToastFsMode() !== 'wait') return false;
 	if (!(await mainMonitorFull())) return false;
 	held.push(entry);
@@ -178,4 +201,4 @@ export async function holdWhileFullscreen(entry: HeldToast): Promise<boolean> {
 }
 
 // debugging aid (CDP): `__gpeHeld.list()`
-(globalThis as any).__gpeHeld = { list: () => held.slice(), release };
+(globalThis as any).__gpeHeld = { list: () => held.slice(), release, toClose: () => [...heldToClose.entries()], releaseGame: releaseHeldForGame };

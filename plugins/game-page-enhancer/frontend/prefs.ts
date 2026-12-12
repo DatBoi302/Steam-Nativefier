@@ -792,6 +792,27 @@ export function setPagePersist(appid: number, v: PagePersist) {
 	write(KEY_COLLAPSE_PAGE, JSON.stringify(all));
 }
 
+const KEY_TOAST_GAME = 'gpe-toast-game';
+
+/**
+ * Per-game choice for unlock toasts (game page menu > Achievements): `now` shows them at once whatever the screen holds, `close` keeps every
+ * toast of this game back until it closes (for a game that drops out of fullscreen even when the fullscreen check misses it), `default`
+ * follows the setting "When a game is fullscreen".
+ */
+export type GameToastMode = 'default' | 'now' | 'close';
+
+export function getGameToastMode(appid: number): GameToastMode {
+	const v = readJson<Record<string, GameToastMode>>(KEY_TOAST_GAME, {})[String(appid)];
+	return v === 'now' || v === 'close' ? v : 'default';
+}
+
+export function setGameToastMode(appid: number, v: GameToastMode) {
+	const all = readJson<Record<string, GameToastMode>>(KEY_TOAST_GAME, {});
+	if (v === 'default') delete all[String(appid)];
+	else all[String(appid)] = v;
+	write(KEY_TOAST_GAME, JSON.stringify(all));
+}
+
 const KEY_EMU_SHOW = 'gpe-emu-show';
 const KEY_EMU_SHOW_DEFAULT = 'gpe-emu-show-default';
 
