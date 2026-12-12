@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { checkRelease, downloadRelease, steamlessDownload } from './emulators';
 import { SettingRow } from './settings';
-import { useNav, useUi } from './settingsKit';
+import { Sw, useNav, useUi } from './settingsKit';
+import { getUpdateChecks, setUpdateChecks } from './prefs';
+import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
 import { Btn } from './ui';
 
 /**
@@ -32,6 +34,17 @@ const INFO: Record<Mod['id'], { name: string; text: string; keeps: string }> = {
 	},
 };
 
+/** One line for the Modules card: what is installed, what is available. */
+function updText(it: UpdItem | undefined, installedLabel: string): string {
+	if (!it) return installedLabel;
+	if (it.restart) return `${installedLabel} · ${it.latest} installed, restart Steam to use it`;
+	if (it.update && it.skipped) return `${installedLabel} · ${it.latest} skipped`;
+	if (it.update) return `${installedLabel} · ${it.latest} available`;
+	if (it.pinned) return `${installedLabel} · newest release`;
+	if (it.latest) return `${installedLabel} · up to date`;
+	return it.why === 'none' ? `${installedLabel} · no update info yet` : it.why === 'offline' ? `${installedLabel} · could not check` : installedLabel;
+}
+
 const mb = (b?: number) => (b ? (b < 1048576 ? '<1 MB' : `${Math.round(b / 1048576)} MB`) : '');
 
 export function ModulesCard() {
@@ -48,6 +61,13 @@ export function ModulesCard() {
 		}
 	}, []);
 	useEffect(() => void refresh(), [refresh]);
+	const [upd, setUpd] = useState(getUpdateState());
+	const [auto, setAuto] = useState(getUpdateChecks());
+	useEffect(() => {
+		const off = subscribeUpdates(() => setUpd(getUpdateState()));
+		void checkUpdates(false, false); // the backend's cached answer (6 h), no toast
+		return off;
+	}, []);
 
 	const run = async (id: string, fn: () => Promise<string>) => {
 		setBusy(id);
@@ -71,6 +91,22 @@ export function ModulesCard() {
 		});
 	};
 
+	const doUpdate = (id: UpdId) => {
+		void run(id, async () => {
+			if (id === 'plugin') {
+				const r = await updatePlugin(setMsg);
+				if (!r.ok) return r.error ?? 'The update did not work.';
+				void checkUpdates(true, false);
+				const yes = await ui.ask({ title: 'Restart Steam now?', text: `${UPD_NAMES.plugin} ${r.version ?? ''} is installed. Steam has to restart to use it. Cancel to restart later; your settings, covers and downloads are untouched.`, ok: 'Restart' });
+				if (yes) restartSteam();
+				return yes ? 'Restarting Steam…' : `${UPD_NAMES.plugin} ${r.version ?? ''} is installed. It runs after the next Steam restart.`;
+			}
+			const r = await updateModule(id, setMsg);
+			await checkUpdates(true, false);
+			return r.ok ? `${UPD_NAMES[id]} updated.` : r.error ?? 'The update did not work.';
+		});
+	};
+
 	const remove = async (m: Mod) => {
 		const i = INFO[m.id];
 		if (!(await ui.ask({ title: `Remove ${i.name}?`, text: `Deletes its program files${m.bytes ? ` (${mb(m.bytes)})` : ''}. ${i.keeps} You can install it again any time.`, ok: 'Remove', danger: true }))) return;
@@ -89,12 +125,59 @@ export function ModulesCard() {
 
 	if (list && !list.ok) return <div style={{ fontSize: 12, color: '#f09a96' }}>{list.error}</div>;
 	const fresh = !!list?.pretend_fresh;
+	const updButtons = (id: UpdId) => {
+		const it = upd.items[id];
+		if (busy) return null;
+		if (it?.restart)
+			return (
+				<Btn variant="primary" onClick={restartSteam}>
+					Restart Steam
+				</Btn>
+			);
+		if (!it?.update) return null;
+		return it.skipped ? (
+			<Btn onClick={() => unskipUpdate(id)} title="Offer this version again">
+				Unskip
+			</Btn>
+		) : (
+			<>
+				<Btn variant="primary" className="gpe-upd-go" onClick={() => doUpdate(id)} title={it.notes || undefined}>
+					Update to {it.latest}
+				</Btn>
+				<Btn className="gpe-upd-skip" onClick={() => skipUpdate(id)} title="Do not offer this version again">
+					Skip this version
+				</Btn>
+			</>
+		);
+	};
+	const pluginItem = upd.items.plugin;
 	return (
 		<>
+			<SettingRow label={UPD_NAMES.plugin} description={pluginItem?.update && pluginItem.notes ? pluginItem.notes : 'This plugin. An update replaces only the plugin file; your settings, covers and downloads stay.'}>
+				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+					<span style={{ fontSize: 12, opacity: 0.8 }}>{busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || ''}`.trim())}</span>
+					{updButtons('plugin')}
+				</div>
+			</SettingRow>
+			<SettingRow label="Check for updates" description="Looks for newer versions of the plugin and the modules below, at start and every 6 hours. Nothing is installed without your click.">
+				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+					<Sw
+						on={auto}
+						label="Check for updates automatically"
+						onChange={(v) => {
+							setAuto(v);
+							setUpdateChecks(v);
+						}}
+					/>
+					<Btn disabled={!!busy} onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
+						{busy === 'check' ? 'Checking…' : 'Check now'}
+					</Btn>
+				</div>
+			</SettingRow>
 			{(list?.modules ?? []).map((m) => {
 				const i = INFO[m.id];
 				if (!i) return null;
-				const state = busy === m.id ? 'Working…' : m.installed ? ['Installed', m.version, mb(m.bytes)].filter(Boolean).join(' · ') : 'Not installed';
+				const state = busy === m.id ? 'Working…' : m.installed ? updText(upd.items[m.id], ['Installed', m.version, mb(m.bytes)].filter(Boolean).join(' · ')) : 'Not installed';
 				return (
 					<SettingRow key={m.id} label={i.name} description={i.text}>
 						<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -104,6 +187,7 @@ export function ModulesCard() {
 									Install
 								</Btn>
 							)}
+							{m.installed && updButtons(m.id)}
 							{!busy && m.installed && (
 								<Btn tone="red" onClick={() => void remove(m)} title={i.keeps}>
 									Remove

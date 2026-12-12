@@ -37,29 +37,22 @@ local MANIFEST_URL = REPO .. "/latest/download/manifest.json"
 local RELEASE = { version = "3.0.0", url = REPO .. "/download/v3.0.0/vhs_sidecar-3.0.0.zip", size = 135530601, sha = "3eab307ecd00a5f8f1755ecd1619040cffd2585f16768694ab965ea75ecaf4d4" }
 local manifest_at = 0
 
-local ok_http, http = pcall(require, "http")
+local releases = require("release")
 
 --- Reads the newest release's manifest (at most every 6 hours; the pinned release stays when it fails or looks wrong).
 local function refresh_release(force)
-	if not ok_http or (not force and os.time() - manifest_at < 6 * 3600) then
+	if not force and os.time() - manifest_at < 6 * 3600 then
 		return
 	end
 	manifest_at = os.time()
-	local ok, r = pcall(http.request, MANIFEST_URL, { method = "GET", timeout = 10 })
-	if not ok or not r or r.status ~= 200 or type(r.body) ~= "string" then
-		logger:warn("stylizer manifest not read: " .. tostring(ok and r and r.status or r))
+	local m, why = releases.manifest(MANIFEST_URL, { file_pattern = "^[%w%._%-]+%.zip$", min_size = 1000000 })
+	if not m then
+		if why ~= "none" then
+			logger:warn("stylizer manifest not read: " .. tostring(why))
+		end
 		return
 	end
-	local okj, m = pcall(json.decode, r.body)
-	if not okj or type(m) ~= "table" then
-		return
-	end
-	local ver, file, size, sha = tostring(m.version or ""), tostring(m.file or ""), tonumber(m.size), tostring(m.sha256 or ""):lower()
-	if not ver:match("^%d+%.%d+%.%d+$") or not file:match("^[%w%._%-]+%.zip$") or not size or size < 1000000 or not sha:match("^" .. string.rep("%x", 64) .. "$") then
-		logger:warn("stylizer manifest ignored (unexpected fields)")
-		return
-	end
-	RELEASE = { version = ver, url = REPO .. "/download/v" .. ver .. "/" .. file, size = math.floor(size), sha = sha }
+	RELEASE = { version = m.version, url = REPO .. "/download/v" .. m.version .. "/" .. m.file, size = m.size, sha = m.sha256, notes = m.notes }
 end
 
 local function win(p)
@@ -133,6 +126,11 @@ end
 -- state
 -- --------------------------------------------------------------------------------------------------------------------------------------
 
+--- Asks the manifest again (force = even within the 6 hours).
+function M.refresh(force)
+	refresh_release(force)
+end
+
 function M.status()
 	refresh_release(false)
 	local installed = file_size(EXE) > 100000 and not paths.pretend_fresh()
@@ -142,7 +140,7 @@ function M.status()
 		version = installed and ((info and info.version) or "1.0.0") or nil,
 		bytes = info and tonumber(info.bytes) or nil,
 		can_download = RELEASE.url ~= "",
-		release = { version = RELEASE.version, size = RELEASE.size },
+		release = { version = RELEASE.version, size = RELEASE.size, notes = RELEASE.notes },
 	}
 end
 

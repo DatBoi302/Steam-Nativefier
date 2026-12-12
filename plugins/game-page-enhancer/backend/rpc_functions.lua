@@ -43,6 +43,7 @@ local steamapi = require("steamapi")
 local launcher = require("launcher")
 local vhs = require("vhs")
 local modules = require("modules")
+local updates = require("updates")
 
 -- Overrides (and only overrides) live in our own file, never in Steam's.
 -- Lives directly in this plugin's own install folder (millennium/plugins/<id>/),
@@ -2643,4 +2644,34 @@ function firstrun_finish(failed_json)
 	local ok_d, failed = pcall(json.decode, tostring(failed_json or "[]"))
 	local ok, good = pcall(require("firstrun").finish, ok_d and type(failed) == "table" and failed or {})
 	return json.encode({ ok = ok and good and true or false })
+end
+
+-- --------------------------------------------------------------------------------------------------------------------------------------
+-- Updates (the plugin and its modules), see updates.lua
+-- --------------------------------------------------------------------------------------------------------------------------------------
+
+--- Is there a newer version of the plugin or of an installed module? Cached 6 hours; force = ask again now.
+---@ffi
+---@param force boolean
+---@return string json { ok, at, current, items: { [id]: { installed?, latest?, update, notes?, why?, pinned? } } }
+function updates_check(force)
+	local ok, r = pcall(updates.check, force == true or force == "true")
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- Downloads the newest plugin file and verifies size + SHA-256. Nothing is replaced yet.
+---@ffi
+---@return string json { ok, version?, url?, size?, error? }
+function updates_plugin_prepare()
+	local ok, r = pcall(updates.plugin_prepare)
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- Makes sure the plugin file on disk is the verified download (mode "check" only compares, "local" copies the verified download over the plugin file).
+---@ffi
+---@param mode string
+---@return string json { ok, by?, version?, error? }
+function updates_plugin_finish(mode)
+	local ok, r = pcall(updates.plugin_finish, tostring(mode or "check"))
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end

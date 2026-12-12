@@ -16,6 +16,7 @@ local paths = require("paths")
 local proc = require("proc")
 local disksize = require("disksize")
 local vhs = require("vhs")
+local releases = require("release")
 local emulators = require("emulators")
 local ok_fs, fs = pcall(require, "fs")
 
@@ -68,12 +69,14 @@ local function gbe_tag()
 	local best
 	for _, e in ipairs(entries) do
 		local tag = e.is_directory and (e.path:match("[/\\]([^/\\]+)$")) or nil
-		if tag and emulators.release_ready(tag) and (not best or tag > best) then
+		if tag and emulators.release_ready(tag) and (not best or releases.newer(tag, best)) then
 			best = tag
 		end
 	end
 	return best
 end
+
+M.gbe_tag = gbe_tag
 
 function M.list()
 	local fresh = paths.pretend_fresh()
