@@ -25,31 +25,82 @@ async function toast(title: string, body: string, duration = 8000) {
 /** Installs the Stylizer through the same worker the settings card uses and waits for it to end. */
 async function installStylizer(): Promise<string | null> {
 	const s = await installStart('url');
-	if (!s.ok) return s.error ?? 'Could not start the download.';
+	// a late answer (the backend was busy) may still have started the worker: only a worker that is not running is a failure
+	if (!s.ok && !RUNNING.has((await installState()).phase)) return s.error ?? 'Could not start the download.';
 	const end = Date.now() + 40 * 60_000;
+	let idle = 0;
 	while (Date.now() < end) {
 		await sleep(3000);
 		const st = await installState();
 		if (st.phase === 'done') return null;
 		if (st.phase === 'error') return st.error ?? 'The installation failed.';
-		if (st.phase === 'idle') return 'The installation did not start.';
+		// 'idle' is also what an unanswered poll reports (busy backend): give it a few minutes before calling it a failure
+		if (st.phase === 'idle' && ++idle > 20) return 'The installation did not start.';
+		if (st.phase !== 'idle') idle = 0;
 	}
 	return 'The installation took too long.';
 }
 
-async function installOne(id: Id): Promise<string | null> {
+const RUNNING = new Set(['download', 'verify', 'unpack', 'install', 'done']);
+/** Errors that mean "the backend did not answer in time" (it runs one call at a time, and the first start after installing keeps it busy). */
+const BUSY = /did not answer|timed? ?out|time ?limit|rpc|ipc/i;
+
+async function installedNow(id: Id): Promise<boolean> {
+	try {
+		const l = asJson<{ modules?: { id: string; installed: boolean }[] }>(await backend.modules_list());
+		return !!l.modules?.some((m) => m.id === id && m.installed);
+	} catch {
+		return false;
+	}
+}
+
+async function installOnce(id: Id): Promise<string | null> {
 	if (id === 'stylizer') return installStylizer();
 	const r = id === 'gbe' ? await downloadRelease() : await steamlessDownload();
 	return r.ok ? null : r.error ?? 'Download failed.';
 }
 
+/** Installs one module. A call answered too late is checked (it may have finished anyway) and tried again twice, a minute apart, before it counts as failed. */
+async function installOne(id: Id): Promise<string | null> {
+	for (let attempt = 1; ; attempt++) {
+		let err: string | null;
+		try {
+			err = await installOnce(id);
+		} catch (e) {
+			err = String((e as Error)?.message ?? e);
+		}
+		if (!err) return null;
+		await sleep(5000);
+		if (await installedNow(id)) return null;
+		if (!BUSY.test(err) || attempt >= 3) return err;
+		console.warn(`[GamePageEnhancer] first run: ${id} got no answer in time (try ${attempt}), trying again in a minute`);
+		await sleep(60_000);
+	}
+}
+
 let started = false;
+let active = false;
+
+/**
+ * True from Steam's start until the first run is over (or found nothing to do). The backend answers one call at a time, so the update check waits
+ * for this: its manifest look-ups landing in the middle of the module downloads made both installs time out on a fresh PC (2026-12-12).
+ */
+export const firstRunActive = () => active;
+
+/** Runs `fn` once the first run is over (at once when it is): for the start-up background work that would compete with it for the backend. */
+export function afterFirstRun(fn: () => void) {
+	if (!active) return fn();
+	setTimeout(() => afterFirstRun(fn), 30_000);
+}
 
 export function startFirstRun() {
 	if (started) return;
 	started = true;
+	active = true;
 	setTimeout((): void => {
-		runFirstRun().catch((e) => console.warn('[GamePageEnhancer] first run', e));
+		runFirstRun()
+			.catch((e) => console.warn('[GamePageEnhancer] first run', e))
+			.finally(() => (active = false));
 	}, 20_000); // after the library is up
 }
 

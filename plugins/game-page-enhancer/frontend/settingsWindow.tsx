@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { EmulatorProfileWindow } from './emulatorProfileWindow';
+import { ensureLibraryShown } from './pageWatcher';
 import { usePrefTick } from './prefBus';
 import { PLUGIN_VERSION } from './prefs';
 import { CHEV, ActBtn, InfoDot, NavCtx, ScopeCtl, Sw, SettingRow, Svg, UiCtx, useNav, type Ui } from './settingsKit';
@@ -54,6 +55,16 @@ export function openSettingsWindow(area?: string, target?: string) {
 		onOpenGoto?.(area ?? 'home', target);
 		return;
 	}
+	// opened from the store (Steam menu): the store page is drawn over the library, so show the library first
+	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
+	if (path && !path.startsWith('/library')) {
+		void ensureLibraryShown().then(() => (host ? onOpenGoto?.(area ?? 'home', target) : mountWindow(area, target)));
+		return;
+	}
+	mountWindow(area, target);
+}
+
+function mountWindow(area?: string, target?: string) {
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	void loadDynamic();

@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { afterFirstRun } from './firstRun';
 import { getArtBackupAuto, getArtBackupFolder, getArtBackupLastRun, setArtBackupLastRun } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 
@@ -113,10 +114,14 @@ export const mb = (b: number) => (b >= 1024 * 1024 * 1024 ? (b / 1024 / 1024 / 1
 
 /** Once a day, a minute after Steam's library loads, when "Back up automatically" is on: quiet, in slices. */
 export function startArtBackupAuto() {
-	setTimeout(() => {
-		if (!getArtBackupAuto() || Date.now() - getArtBackupLastRun() < 20 * 3600_000) return;
-		void runBackup().then((r) => console.log('[GamePageEnhancer] artwork backup: ' + r.text));
-	}, 90_000);
+	setTimeout(
+		() =>
+			afterFirstRun(() => {
+				if (!getArtBackupAuto() || Date.now() - getArtBackupLastRun() < 20 * 3600_000) return;
+				void runBackup().then((r) => console.log('[GamePageEnhancer] artwork backup: ' + r.text));
+			}),
+		90_000,
+	);
 }
 
 // debugging aid (CDP): `await __gpeArtBackup.run()`, `await __gpeArtBackup.info('')`

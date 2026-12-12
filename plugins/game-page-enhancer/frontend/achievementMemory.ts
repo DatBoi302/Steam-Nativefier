@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { afterFirstRun } from './firstRun';
 import { getAllMatches, isExcluded } from './matchStore';
 import { resolveSteamId3 } from './steamUser';
 
@@ -44,7 +45,7 @@ async function pass(force = false): Promise<number> {
 }
 
 export function startAchievementMemory() {
-	setTimeout((): void => void pass().catch((): void => {}), START_MS);
+	setTimeout((): void => afterFirstRun(() => void pass().catch((): void => {})), START_MS);
 }
 
 // debugging aid (CDP): `await __gpeAchMemory.run()` runs the pass now (ignores the once-a-day mark), `.log()`, `.status()`

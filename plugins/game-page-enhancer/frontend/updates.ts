@@ -1,5 +1,6 @@
 import { asJson } from './bridge';
 import { downloadRelease } from './emulators';
+import { firstRunActive } from './firstRun';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getUpdateChecks, getUpdatePending, getUpdateSkipped, setUpdatePending, setUpdateSkipped } from './prefs';
 import { installStart, installState } from './stylizer';
@@ -241,6 +242,12 @@ let every: ReturnType<typeof setInterval> | undefined;
 export function startUpdateChecks() {
 	stopUpdateChecks();
 	const tick = (): void => {
+		// installing the modules the installer asked for: look a minute later instead of competing with those downloads for the backend
+		if (firstRunActive()) {
+			clearTimeout(first);
+			first = setTimeout(tick, 60_000);
+			return;
+		}
 		if (getUpdateChecks()) void checkUpdates(false);
 	};
 	first = setTimeout(tick, 30_000);

@@ -25,6 +25,7 @@ const handlers: AppPageHandler[] = [];
 const locationHandlers: LocationHandler[] = [];
 const navHandlers: NavigateHandler[] = [];
 let lastPathname = '';
+let lastLibraryPath = '';
 let refreshFor = '';
 let currentAppid: number | null = null;
 let started = false;
@@ -54,6 +55,25 @@ export function refreshCurrentPage() {
 	lastPathname = '';
 }
 
+/**
+ * Our overlays (settings window, editors) live in the library page. A store or community page is a separate browser view that Steam draws OVER
+ * the library, so an overlay opened there sits hidden behind it. This brings the library back first (on the page it showed last) and resolves
+ * once it is up, at most ~3 s later. Resolves at once when the library is already showing.
+ */
+export async function ensureLibraryShown(): Promise<void> {
+	const g = globalThis as any;
+	const path = () => String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
+	if (!path() || path().startsWith('/library')) return;
+	try {
+		g.SteamUIStore?.Navigate?.(lastLibraryPath || '/library/home');
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not show the library: ' + String(e));
+		return;
+	}
+	for (let i = 0; i < 30 && !path().startsWith('/library'); i++) await new Promise((r) => setTimeout(r, 100));
+	await new Promise((r) => setTimeout(r, 150)); // let the browser view hide before the overlay animates in
+}
+
 function appidFromPath(pathname: string): number | null {
 	const m = pathname.match(/^\/library\/app\/(\d+)/);
 	return m ? Number(m[1]) : null;
@@ -65,6 +85,7 @@ function handlePath(pathname: string | undefined, action?: string) {
 	const refresh = refreshFor !== '' && refreshFor === pathname;
 	refreshFor = '';
 	lastPathname = pathname;
+	if (pathname.startsWith('/library')) lastLibraryPath = pathname;
 
 	const appid = appidFromPath(pathname);
 	currentAppid = appid;

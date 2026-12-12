@@ -117,6 +117,12 @@ local function stylizer_item()
 		item.latest = st.release.version
 		item.update = releases.newer(st.release.version, st.version or "0")
 		item.notes = st.release.notes
+		-- repair: installed without the preview pictures, and the release is a different package (it may carry them). A local build
+		-- ("local-build") or the same package again is never offered, so this cannot repeat for ever.
+		if not item.update and not st.cards and st.sha and st.sha ~= "local-build" and st.release.sha and st.release.sha ~= st.sha then
+			item.update = true
+			item.notes = "Adds the preview pictures this install is missing."
+		end
 		item.size = st.release.size
 	end
 	return item

@@ -1770,6 +1770,10 @@ end
 
 --- Downloads the newest gbe_fork release (emu-win-release.7z) and keeps its regular x64 / x86 DLLs in <plugin>/gbe_fork/<tag>/.
 --- @return table|nil { tag, dir }, string|nil err
+local AV_REMOVED = "Windows Security removed the emulator download (antivirus programs flag every Steam emulator). "
+	.. "To allow it: Windows Security > Virus & threat protection > Protection history, open the blocked item, Actions > Allow. "
+	.. "Then install it again from Settings > Modules."
+
 function M.download_release()
 	local ok_http, http = pcall(require, "http")
 	if not ok_fs or not ok_http or not http or not http.download then
@@ -1794,8 +1798,16 @@ function M.download_release()
 	pcall(fs.create_directories, work)
 	local archive = work .. "/release.7z"
 	local dl_ok, res = pcall(http.download, rel.asset.url, archive)
+	-- Windows Security flags every Steam emulator as a threat and removes the archive the moment it is written (seen on a fresh PC,
+	-- "Trojan:Win32/Suschil"): the download "worked" but the file is gone or empty. Say so, with the way out, instead of a vague error.
+	if (dl_ok and res and res.status == 200) and file_size(archive) == 0 then
+		return fail(AV_REMOVED)
+	end
 	if not dl_ok or not res or res.status ~= 200 then
 		local code = dl_ok and res and res.status
+		if code == nil then -- a file removed while it was being written also ends the download this way
+			return fail("Download failed. If Windows Security just showed \"Threat blocked\": " .. AV_REMOVED)
+		end
 		return fail("Download failed (" .. (code and ("HTTP " .. tostring(code)) or "no connection") .. ").")
 	end
 	if file_size(archive) < 1024 * 1024 or (rel.asset.size > 0 and file_size(archive) ~= rel.asset.size) then
@@ -1816,11 +1828,12 @@ function M.download_release()
 	local src64 = find_in_tree(tree, "/regular/x64", "steam_api64.dll")
 	local src32 = find_in_tree(tree, "/regular/x86", "steam_api.dll")
 	if not src64 or not src32 then
-		return fail("The archive has no regular x64 and x86 steam_api DLLs.")
+		-- unpacked fine but the DLLs are not there: removed by the antivirus as they were written
+		return fail(AV_REMOVED)
 	end
 	local b64, b32 = read_bytes(src64), read_bytes(src32)
 	if not b64 or not b32 or #b64 < 1024 * 1024 or #b32 < 1024 * 1024 then
-		return fail("The extracted DLLs look incomplete.")
+		return fail(exists(src64) and exists(src32) and "The extracted DLLs look incomplete." or AV_REMOVED)
 	end
 	local good64, e64 = write_bytes(dir .. "/steam_api64.dll", b64)
 	local good32, e32 = write_bytes(dir .. "/steam_api.dll", b32)

@@ -621,6 +621,10 @@ export type CoverRec = { key: string; base: string; i: number; seed: number; sta
 export type GenSpec = { game: GameCtx; bases: BaseRef[]; count: number; seed: number; cfg: Cfg; opts: Opts };
 
 const CHUNK = 3;
+/** The Stylizer's error text when the PC ran out of memory (numpy's MemoryError, an allocator failure). */
+const OUT_OF_MEMORY = /MemoryError|Unable to allocate|out of memory|bad_alloc/i;
+/** How many Stylizer processes this PC can run at once, learnt after it ran out of memory (absent = no limit learnt). */
+const PAR_CAP_KEY = 'gpe-stylizer-par-cap';
 /** A number a test can change from the console (localStorage) without a build. */
 const tuned = (key: string, dflt: number, lo: number, hi: number) => {
 	const v = Number(globalThis.localStorage?.getItem(key));
@@ -860,13 +864,36 @@ export class Session {
 				await this.renderPart(my, part, { meta, metaUse, assets, pool, style, files });
 			}
 		};
-		await Promise.all(Array.from({ length: Math.min(this.par(), chunks.length) }, worker));
+		const ran = Math.min(this.par(), chunks.length);
+		await Promise.all(Array.from({ length: ran }, worker));
+		// a PC that ran out of memory (several Stylizer processes each load the models): remember a lower limit for this PC, then make the
+		// covers that failed that way again, one at a time
+		const oom = todo.filter((r) => r.state === 'failed' && OUT_OF_MEMORY.test(r.error ?? ''));
+		if (oom.length && my === this.gen) {
+			const cap = Math.max(1, ran - 1);
+			globalThis.localStorage?.setItem(PAR_CAP_KEY, String(cap));
+			console.warn(`[GamePageEnhancer] Stylizer ran out of memory with ${ran} at once: limit is now ${cap}; making ${oom.length} cover(s) again, one at a time`);
+			for (const r of oom) Object.assign(r, { state: 'wait', error: undefined });
+			this.problem = '';
+			this.emit();
+			for (const r of oom) {
+				if (my !== this.gen) return;
+				await this.renderPart(my, [r], { meta, metaUse, assets, pool, style, files });
+			}
+		}
 		this.finish(my);
 	}
 
-	/** How many Stylizer processes run side by side. */
+	/**
+	 * How many Stylizer processes run side by side: half the cores, at most 4, fewer on a PC with little memory (each process loads the models), and never
+	 * more than the limit this PC learnt after running out of memory (PAR_CAP_KEY). `gpe-stylizer-par` in localStorage overrides it all (tests).
+	 */
 	par(): number {
-		return tuned('gpe-stylizer-par', Math.max(1, Math.min(4, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) / 2))), 1, 6);
+		const cores = Math.max(1, Math.min(4, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 4) / 2)));
+		const gb = Number((globalThis.navigator as any)?.deviceMemory) || 8; // Chromium reports at most 8
+		const byRam = gb <= 2 ? 1 : gb <= 4 ? 2 : 4;
+		const learnt = tuned(PAR_CAP_KEY, 6, 1, 6);
+		return tuned('gpe-stylizer-par', Math.min(cores, byRam, learnt), 1, 6);
 	}
 
 	/** One batch of covers through one hidden Stylizer process; polls it and shows each cover as soon as its file exists. */

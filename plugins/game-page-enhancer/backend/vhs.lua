@@ -139,8 +139,11 @@ function M.status()
 		installed = installed,
 		version = installed and ((info and info.version) or "1.0.0") or nil,
 		bytes = info and tonumber(info.bytes) or nil,
+		sha = info and info.sha or nil,
+		-- the window's preview pictures (an install from a package without them shows empty cards: updates.lua offers a repair)
+		cards = installed and file_size(VHS_DIR .. "/cards/index.json") > 0 or false,
 		can_download = RELEASE.url ~= "",
-		release = { version = RELEASE.version, size = RELEASE.size, notes = RELEASE.notes },
+		release = { version = RELEASE.version, size = RELEASE.size, notes = RELEASE.notes, sha = RELEASE.sha },
 	}
 end
 
@@ -230,9 +233,14 @@ function M.install_start(source, zip_path)
 		"  $keep = Join-Path $vhs 'resources\\studios'; $stash = Join-Path $dl 'studios'",
 		"  Remove-Item -LiteralPath $stash -Recurse -Force -ErrorAction SilentlyContinue",
 		"  if (Test-Path -LiteralPath $keep) { Move-Item -LiteralPath $keep -Destination $stash }",
+		-- the window's preview pictures: a package without them keeps the ones already installed (a package that has them replaces them)
+		"  $oldCards = Join-Path $vhs 'cards'; $cardStash = Join-Path $dl 'cards'",
+		"  Remove-Item -LiteralPath $cardStash -Recurse -Force -ErrorAction SilentlyContinue",
+		"  if (-not (Test-Path -LiteralPath (Join-Path $root 'cards\\index.json')) -and (Test-Path -LiteralPath (Join-Path $oldCards 'index.json'))) { Move-Item -LiteralPath $oldCards -Destination $cardStash }",
 		"  if (Test-Path -LiteralPath $vhs) { Remove-Item -LiteralPath $vhs -Recurse -Force }",
 		"  Move-Item -LiteralPath $root -Destination $vhs",
 		"  if (Test-Path -LiteralPath $stash) { $dst = Join-Path $vhs 'resources\\studios'; New-Item -ItemType Directory -Path $dst -Force | Out-Null; Copy-Item -Path (Join-Path $stash '*') -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue }",
+		"  if (Test-Path -LiteralPath $cardStash) { Move-Item -LiteralPath $cardStash -Destination (Join-Path $vhs 'cards') }",
 		"  $exePath = Join-Path $vhs 'vhs_sidecar.exe'",
 		"  if (-not (Test-Path -LiteralPath $exePath)) { throw 'Windows Security removed the program after unpacking: allow it there and try again.' }",
 		"  $ver = (& $exePath --version | Select-Object -First 1)",
