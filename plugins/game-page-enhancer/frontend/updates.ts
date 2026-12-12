@@ -1,13 +1,13 @@
 import { asJson } from './bridge';
 import { downloadRelease } from './emulators';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { getUpdateChecks, getUpdatePending, getUpdateSkipped, getUpdateToasted, setUpdatePending, setUpdateSkipped, setUpdateToasted } from './prefs';
+import { getUpdateChecks, getUpdatePending, getUpdateSkipped, setUpdatePending, setUpdateSkipped } from './prefs';
 import { installStart, installState } from './stylizer';
 
 /**
  * Update detection and one-click updates for the plugin and its modules (backend/updates.lua has the long explanation).
  *  - A check runs a minute and a half after start and every 6 h (backend answers from its own 6 h cache, so the extra
- *    calls cost nothing). One Steam toast per new version; a click opens Settings > Modules & backup, where the Update /
+ *    calls cost nothing). One Steam toast per waiting version per Steam session; a click opens Settings > Modules & backup, where the Update /
  *    Skip buttons are (Steam's toasts have no buttons). Nothing is ever installed without a click.
  *  - Plugin update: backend downloads + verifies, Millennium's installer swaps the .star, backend re-checks the file; then
  *    the user is asked about restarting Steam (the new code runs after it).
@@ -98,11 +98,18 @@ export const pendingUpdates = (): UpdItem[] => Object.values(state.items).filter
 
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
 
+/**
+ * One toast per version per Steam session: a waiting update is announced again after every Steam start (or UI reload), so it is
+ * not forgotten; Skip silences that version for good. The record lives on the JS context, so a reload of this plugin alone
+ * (a rebuild, Millennium restarting the backend) does not repeat it.
+ */
+const sessionToasted = (): Record<string, string> => ((globalThis as any).__gpeUpdToasted ??= {});
+
 function announceNew() {
-	const toasted = getUpdateToasted();
+	const toasted = sessionToasted();
 	for (const it of pendingUpdates()) {
 		if (!it.latest || (toasted[it.id] === it.latest && !it.fake)) continue;
-		setUpdateToasted(it.id, it.latest);
+		toasted[it.id] = it.latest;
 		showUpdateToast(it);
 	}
 }
@@ -114,7 +121,7 @@ export function showUpdateToast(it: UpdItem) {
 	toaster.toast({
 		title: 'Update available',
 		body: `${UPD_NAMES[it.id]} ${it.latest} is available`,
-		subtext: 'Click to update or skip: Settings > Modules',
+		subtext: 'Click to update or skip: Settings > Modules & backup',
 		duration: 12000,
 		showNewIndicator: false,
 		onClick: () => (globalThis as any).__gpeSettings?.open?.('data'),

@@ -1,7 +1,7 @@
 [plugin]
 id = "dev.hudock.gamepageenhancer"
 name = "Steam Nativefier"
-version = "0.2.1"
+version = "0.2.2"
 author = "John Hudock"
 description = "Gives non-Steam library entries a native-style game page (Store/Community/Discussions/Guides links) via guessed or user-set AppID mappings, adds a Custom Link Buttons panel (SteamDB/PCGamingWiki/Nexus/user-defined) to every game's page, and makes Notes hyperlinks clickable in the library preview."
 

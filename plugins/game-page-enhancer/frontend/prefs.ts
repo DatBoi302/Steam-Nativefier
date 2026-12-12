@@ -879,7 +879,6 @@ export const setSetupSeen = () => write('gpe-setup-seen', 'true');
 // ---- update checks (updates.ts) ----
 const KEY_UPD_CHECKS = 'gpe-upd-checks';
 const KEY_UPD_SKIP = 'gpe-upd-skip';
-const KEY_UPD_TOASTED = 'gpe-upd-toasted';
 
 /** Look for newer versions of the plugin and its modules (at start and every 6 h). Default on. */
 export const getUpdateChecks = (): boolean => read(KEY_UPD_CHECKS) !== 'false';
@@ -900,13 +899,6 @@ export function setUpdateSkipped(id: string, version: string | null) {
 	if (version) m[id] = version;
 	else delete m[id];
 	write(KEY_UPD_SKIP, JSON.stringify(m));
-}
-/** The version a toast was already shown for, per item id: one toast per version. */
-export const getUpdateToasted = (): Record<string, string> => idMap(KEY_UPD_TOASTED);
-export function setUpdateToasted(id: string, version: string) {
-	const m = idMap(KEY_UPD_TOASTED);
-	m[id] = version;
-	write(KEY_UPD_TOASTED, JSON.stringify(m));
 }
 /** An update that is installed on disk but not running yet (Steam has to restart): the version, per item id. Cleared once the running plugin reports it. */
 const KEY_UPD_PENDING = 'gpe-upd-pending';
