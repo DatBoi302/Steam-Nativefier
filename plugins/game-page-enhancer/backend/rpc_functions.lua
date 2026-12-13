@@ -2544,7 +2544,9 @@ end
 function launch_fix_list()
 	local all = launch_fix.data or {}
 	for _, e in pairs(all) do
-		e.wrapped = launcher.is_wrapped(e.dir)
+		if type(e) == "table" then -- a hand-edited launch_fix.json must not take the backend down
+			e.wrapped = launcher.is_wrapped(e.dir)
+		end
 	end
 	return json.encode({ ok = true, games = all })
 end
