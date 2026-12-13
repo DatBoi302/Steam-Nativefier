@@ -310,13 +310,13 @@ function Footer() {
 				</span>
 			</div>
 			<div className="row acts">
-				<button type="button" className={`btn pri ctr ${multi || !ready || s.applying ? 'dis' : ''}`} style={{ flex: 2 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : `Apply the selected cover to ${s.name}`}>
-					{s.applying ? 'Applying…' : s.applied ? '✓ Applied' : 'Apply'}
+				<button type="button" className={`btn pri ctr ${(s.savedShown ? s.busy : multi || !ready) || s.applying ? 'dis' : ''}`} style={{ flex: 2 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : `Apply the selected cover to ${s.name}`}>
+					{s.savedShown ? s.applyLabel(s.savedShown) : s.applying ? 'Applying…' : s.applied ? '✓ Applied' : 'Apply'}
 				</button>
 				<button type="button" className="btn ctr" style={{ flex: 1 }} onClick={() => void s.resetStyle()} title="Put the previous picture back">
 					Reset
 				</button>
-				<button type="button" className={`btn ctr ${ready ? '' : 'dis'}`} style={{ flex: 1 }} onClick={() => void s.saveCovers()} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>
+				<button type="button" className={`btn ctr ${(s.savedShown ? s.savedShown.kind === 'cover' : ready) ? '' : 'dis'}`} style={{ flex: 1 }} onClick={() => void (s.savedShown ? s.saveSavedCovers([s.savedShown.id]) : s.saveCovers())} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>
 					{nSave > 1 ? `Save ${nSave} PNGs…` : 'Save PNG…'}
 				</button>
 			</div>

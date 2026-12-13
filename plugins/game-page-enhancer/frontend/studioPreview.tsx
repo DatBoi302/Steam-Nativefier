@@ -86,20 +86,21 @@ export function PreviewCol() {
 	const [compare, setCompare] = useState(false);
 	const [hotCard, setHotCard] = useState<StackItem | null>(null);
 	const cover = s.selCover;
-	const nCs = s.cms ? s.csel.length : 0;
+	const sv = s.savedShown; // a card picked under Saved takes the preview over
+	const nCs = s.cms && !sv ? s.csel.length : 0;
 	const multiStyle = style && nCs >= 2;
 	const nPick = s.ms ? s.picks.length : 0;
-	const multiBrowse = !style && s.stackOn;
+	const multiBrowse = !style && !sv && s.stackOn;
 	const multi = multiStyle || multiBrowse;
-	const empty = !style && s.ms && nPick === 0 && !s.point;
+	const empty = !style && !sv && s.ms && nPick === 0 && !s.point;
 	const items: StackItem[] = style
 		? s.covers(s.csel).map((r) => ({ id: r.key, src: r.url ?? '', label: `${famName(r.style?.family ?? '')} · seed ${r.seed}` }))
 		: s.picks.map((p) => ({ id: String(p.id), src: p.thumb, label: `${pretty(p.style)}${p.author?.name ? ' · by ' + p.author.name : ''}` }));
-	const busy = style && !!s.sess.busy && !cover?.url;
+	const busy = style && !sv && !!s.sess.busy && !cover?.url;
 	const orig = s.bases.find((b) => b.id === (cover?.base ?? s.poolIds[0]));
 	const baseUrl = orig?.url ?? orig?.thumb ?? null;
-	const lastCaption = style ? (multiStyle ? '' : cover?.style ? `${famName(cover.style.family ?? '')} · seed ${cover.seed}` : cover ? `seed ${cover.seed}` : '') : s.ms ? '' : s.ownSel ? 'Steam’s own' : s.big?.item ? `${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}` : '';
-	const label = style ? (multiStyle ? `${nCs} selected` : s.applied ? 'Applied' : 'Selected') : s.point ? 'Under the mouse' : s.ms ? (nPick ? `${nPick} selected` : 'Nothing selected yet') : s.ownSel ? 'Selected: default' : s.big ? s.big.caption : '';
+	const lastCaption = sv ? sv.label : style ? (multiStyle ? '' : cover?.style ? `${famName(cover.style.family ?? '')} · seed ${cover.seed}` : cover ? `seed ${cover.seed}` : '') : s.ms ? '' : s.ownSel ? 'Steam’s own' : s.big?.item ? `${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}` : '';
+	const label = sv ? 'Selected' : style ? (multiStyle ? `${nCs} selected` : s.applied ? 'Applied' : 'Selected') : s.point ? 'Under the mouse' : s.ms ? (nPick ? `${nPick} selected` : 'Nothing selected yet') : s.ownSel ? 'Selected: default' : s.big ? s.big.caption : '';
 	const title = style ? s.name : s.browsedName;
 	const nameKey = useRef(title);
 	const [anim, setAnim] = useState(0);
@@ -122,7 +123,7 @@ export function PreviewCol() {
 				<b key={anim} className={anim ? 'gst-nin' : ''} title={title}>
 					{title}
 				</b>
-				{style && cover?.style ? (
+				{style && !sv && cover?.style ? (
 					<span className="gst-cap" tabIndex={0}>
 						{famName(cover.style.family ?? '')}
 						<i
@@ -151,7 +152,7 @@ export function PreviewCol() {
 			</div>
 			<div className="gst-pbody">
 				<div
-					className={`gst-big ${checker ? 'checker' : ''} ${multi ? 'multi' : ''} ${empty ? 'empty' : ''} ${busy ? 'busy' : ''} ${s.applied && style ? 'done' : ''}`}
+					className={`gst-big ${checker ? 'checker' : ''} ${multi ? 'multi' : ''} ${empty ? 'empty' : ''} ${busy ? 'busy' : ''} ${s.applied && style && !sv ? 'done' : ''}`}
 					style={{ aspectRatio: RATIO[s.slot] }}
 					// onPointerDown={() => style && !multi && setCompare(true)}, // hold to compare with the original: retired (the magnetic card replaces it)
 					onPointerUp={() => setCompare(false)}
@@ -162,13 +163,13 @@ export function PreviewCol() {
 					}}
 					onPointerCancel={() => setCompare(false)}
 				>
-					{style ? (
+					{style && !sv ? (
 						<>
 							<Pic url={baseUrl} fallback={orig?.thumb} hid={!!cover?.url && !compare} empty={s.poolIds.length ? undefined : 'Pick a picture below, or add one from SteamGridDB'} />
 							{cover?.url && <Pic url={cover.url} hid={compare} settle />}
 						</>
 					) : (
-						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty="Point at a picture to see it here" />
+						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty={sv ? undefined : 'Point at a picture to see it here'} />
 					)}
 					{!multi && !style && !!s.big?.item && (
 						<SaveBtn on={s.isPicSaved(s.big!.item!)} onToggle={() => void s.toggleSavePic(s.big!.item!)} />
@@ -182,7 +183,7 @@ export function PreviewCol() {
 						<Ico n="check" />
 					</div>
 					{/* <div className="gst-hold">Hold to compare with the original</div> */}
-					{!multi && !style && s.big?.url && <ZoomBtn save={s.big?.item ? { on: s.isPicSaved(s.big.item), toggle: () => void s.toggleSavePic(s.big.item!) } : undefined} src={(s.big?.item?.url ?? s.big?.url)!} fb={s.big?.url} info={s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
+					{!multi && !style && s.big?.url && <ZoomBtn save={s.big?.item ? { on: s.isPicSaved(s.big.item), toggle: () => void s.toggleSavePic(s.big.item!) } : sv ? { on: true, toggle: () => void s.dropSavedMany([sv.id]) } : undefined} src={(s.big?.item?.url ?? s.big?.url)!} fb={s.big?.url} info={s.big?.item ? [`${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}`, s.big.item.author?.name ? `by ${s.big.item.author.name}` : ''].filter(Boolean) : undefined} />}
 				</div>
 				<div className="gst-blab">
 					<span key={multi && hotCard ? hotCard.id : label} className="gst-blab-t">
@@ -191,7 +192,7 @@ export function PreviewCol() {
 				</div>
 				<div className="gst-lows">
 					<div className="gst-low b">
-						{s.ms ? (
+						{s.ms && !sv ? (
 							<div className="gst-meta">
 								{nPick ? (
 									<>
@@ -231,13 +232,13 @@ export function PreviewCol() {
 					</div>
 					<div className="gst-low s">
 						<div className="gst-acts">
-							<Btn tone="accent" className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Make more like this one; only the rest is random">
+							<Btn tone="accent" className={`sm ${sv || multiStyle || !cover?.style ? 'dis' : ''}`} onClick={s.moreLikeThis} title="Make more like this one; only the rest is random">
 								<span className="gst-btni">
 									<Ico n="lock" />
 									More like this
 								</span>
 							</Btn>
-							<Btn className={`sm ${multiStyle || !cover?.style ? 'dis' : ''}`} onClick={() => void s.copyLook()}>
+							<Btn className={`sm ${sv || multiStyle || !cover?.style ? 'dis' : ''}`} onClick={() => void s.copyLook()}>
 								<span className="gst-btni">
 									<Ico n="link" />
 									Copy look
@@ -249,14 +250,18 @@ export function PreviewCol() {
 									<Ico n="compare" />
 								</span>
 							</Btn>
-							{!multiStyle && cover?.state === 'ready' && !!cover.file ? (
+							{sv ? (
+								<SaveBtn className="gpe-btn sm gst-inbar" on onToggle={() => void s.dropSavedMany([sv.id])} />
+							) : !multiStyle && cover?.state === 'ready' && !!cover.file ? (
 								<SaveBtn className="gpe-btn sm gst-inbar" on={s.isCoverSaved(cover)} onToggle={() => void s.toggleSaveCover(cover)} />
 							) : (
 								<span className="gpe-btn sm gst-inbar dis" aria-hidden>
 									<Ico n="bookmark" />
 								</span>
 							)}
-							{!multiStyle && cover?.url ? (
+							{sv && s.big?.url ? (
+								<ZoomBtn className="gpe-btn sm gst-inbar" anchor=".gst-big" save={{ on: true, toggle: () => void s.dropSavedMany([sv.id]) }} src={s.big.url} fb={s.big.fallback ?? s.big.url} info={[sv.label]} />
+							) : !sv && !multiStyle && cover?.url ? (
 								<ZoomBtn className="gpe-btn sm gst-inbar" anchor=".gst-big" save={cover.state === 'ready' && !!cover.file ? { on: s.isCoverSaved(cover), toggle: () => void s.toggleSaveCover(cover) } : undefined} src={cover.url} info={cover.style ? [famName(cover.style.family ?? ''), `seed ${cover.seed}`] : undefined} />
 							) : (
 								<span className="gpe-btn sm gst-inbar dis" aria-hidden>

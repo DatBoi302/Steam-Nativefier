@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import type { ArtSlot } from './artwork';
 import type { SgdbItem } from './sgdb';
-import type { Look } from './stylizer';
+import { onCoversReleased, workBlobUrl, type Look } from './stylizer';
 
 /**
  * The art studio's "Saved" library: pictures from SteamGridDB and covers from the Stylizer a user bookmarked for a game, kept for later (the list lives in
@@ -62,3 +63,24 @@ export async function openSavedCover(appid: number, id: string): Promise<string 
 
 export const picId = (item: SgdbItem, slot: ArtSlot) => `p${item.id}_${slot}`;
 export const newCoverId = () => `c${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+
+const coverUrls = new Map<string, string>(); // saved cover id -> picture URL (valid until the studio closes)
+onCoversReleased(() => coverUrls.clear());
+
+/** The picture URL of a saved cover (null while it loads, and for anything that is not a saved cover). */
+export function useSavedCover(appid: number, sv: SavedItem | undefined): string | null {
+	const id = sv?.kind === 'cover' ? sv.id : null;
+	const [, setLoaded] = useState(0);
+	useEffect(() => {
+		if (!id || coverUrls.has(id)) return undefined;
+		let dead = false;
+		void openSavedCover(appid, id).then((file) => (file ? workBlobUrl(file) : null)).then((u) => {
+			if (u) coverUrls.set(id, u);
+			if (!dead) setLoaded((n) => n + 1);
+		});
+		return () => {
+			dead = true;
+		};
+	}, [appid, id]);
+	return id ? coverUrls.get(id) ?? null : null;
+}
