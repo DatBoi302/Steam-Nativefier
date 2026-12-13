@@ -19,6 +19,7 @@ import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
  *    slots unless "also replace" is switched on.
  *  - Native Steam game: nothing to apply (Steam already shows its own art), but a slot with custom art can be restored to
  *    the official picture (two clicks again).
+ *  - Both kinds show two thumbnails per slot, Steam's own picture and what is shown now; hovering either opens the same large preview.
  */
 
 type Status = { text: string; tone?: 'ok' | 'bad' };
@@ -28,36 +29,32 @@ const customUrl = (file: string | undefined, stamp: number) => (file ? `https://
 
 function Preview({ info, url, getCurrent, native, bare, onMissing, current }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; /** the small "Current" thumbnail beside Steam's picture (undefined: no second column) */ current?: string | null; /** no Steam match: `url` is the picture set now, there is no official one to compare with */ bare?: boolean; onMissing: (missing: boolean) => void }) {
 	const [ok, setOk] = useState(true);
-	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setOk(true), [url]);
 	// Steam has no picture for this slot (none listed, or the one listed does not load): the Apply button is faded
 	useEffect(() => onMissing(url === null || (!!url && !ok)), [url, ok]);
 	const [curOk, setCurOk] = useState(true);
 	useEffect(() => setCurOk(true), [current]);
 	const dual = current !== undefined;
+	/** the large preview card, the same one from either thumbnail of the row */
+	const peek = {
+		onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) =>
+			showPeek(e.currentTarget, {
+				title: info.label,
+				fit: info.peek,
+				cards: [
+					{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
+					...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
+				],
+			}),
+		onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
+	};
 	return (
 		<div className={`gpe-art-cell ${dual ? 'dual' : ''}`}>
-			<div
-				ref={ref}
-				className="gpe-art-thumb"
-				style={{ width: info.preview.w, height: info.preview.h }}
-				onMouseEnter={() =>
-					ref.current &&
-					showPeek(ref.current, {
-						title: info.label,
-						fit: info.peek,
-						cards: [
-							{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
-							...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
-						],
-					})
-				}
-				onMouseLeave={() => hidePeek(ref.current ?? undefined)}
-			>
+			<div className="gpe-art-thumb" style={{ width: info.preview.w, height: info.preview.h }} {...peek}>
 				{url && ok ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setOk(false)} /> : <span>{url === null ? '' : 'n/a'}</span>}
 			</div>
 			{dual && (
-				<div className="gpe-art-thumb cur" style={{ width: info.preview.w, height: info.preview.h }} title={current ? 'What the game shows now' : 'Nothing set: Steam shows its own fallback'}>
+				<div className="gpe-art-thumb cur" style={{ width: info.preview.w, height: info.preview.h }} {...peek}>
 					{current && curOk ? <img src={current} alt="" loading="lazy" draggable={false} onError={() => setCurOk(false)} /> : <span>—</span>}
 				</div>
 			)}
@@ -246,11 +243,11 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	return (
-		<div className={`gpe-art ${!native && !bare ? 'dual' : ''}`}>
+		<div className={`gpe-art ${bare ? '' : 'dual'}`}>
 			{bare && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
 			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
 			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
-			{!native && !bare && (
+			{!bare && (
 				<div className="gpe-art-cols" aria-hidden="true">
 					<span>Steam</span>
 					<span>Current</span>
@@ -264,7 +261,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={!native && !bare ? (info.slot === 'icon' ? currentIconSrc(appid) ?? null : custom ? customUrl(art?.[info.slot], stamp) : null) : undefined} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
+						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={!bare ? (info.slot === 'icon' ? currentIconSrc(appid) ?? null : custom ? customUrl(art?.[info.slot], stamp) : null) : undefined} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}

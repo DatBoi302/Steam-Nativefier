@@ -19,7 +19,7 @@ import { makeLinkHandlers, type LinkDescriptor } from './openLink';
  * deliberate difference from native: `LinkInner`s are `position:absolute`
  * with JS-measured `left`/`top`; we lay out with flex and neutralize that.
  */
-export function LinksRow({ links }: { links: LinkDescriptor[] }) {
+export function LinksRow({ links, hidden }: { links: LinkDescriptor[]; /** keeps the row's height without showing it: links still loading, or a page that has none */ hidden?: boolean }) {
 	const c = getSectionClasses();
 	// some themes drop the native spacing between the buttons (Material): when the chips of a line sit closer than 10 px a gap is added
 	const row = useRef<HTMLDivElement | null>(null);
@@ -43,7 +43,7 @@ export function LinksRow({ links }: { links: LinkDescriptor[] }) {
 		<>
 			<div className={`${c.AppDetailsSectionContainer} ${c.RightColumnSection} Panel`}>
 				<div className={`${c.Body} ${c.LinksSectionBody}`}>
-					<div ref={row} className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center', columnGap: gap }}>
+					<div ref={row} className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center', columnGap: gap, visibility: hidden ? 'hidden' : undefined }}>
 						{links.map((l) => (
 							<div key={l.label} className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
 								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l, 'native')}>

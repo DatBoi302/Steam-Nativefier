@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { autoUpdateOfficial } from './artwork';
 import { AchievementsPanel } from './achievementsPanel';
 import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
@@ -79,6 +80,37 @@ function buildLinks(id: number, info: AppInfo | undefined): LinkDescriptor[] {
 		{ label: 'Support', httpUrl: support, steamUrl: `steam://url/HelpAppPage/${id}` },
 	];
 	return entries.filter((e): e is LinkDescriptor => !!e);
+}
+
+/** The links row's host: native section classes, so it is the same strip (and themed the same) as on a Steam game's page. */
+function mountLinksRow(appid: number, render: () => React.ReactNode) {
+	mountRowBeforeColumns({
+		doc: getLibraryDocument(),
+		marker: ROW_MARKER,
+		appid,
+		order: 0,
+		hostClass: `${getSectionClasses().AppDetailsSection} ${getSectionClasses().LinksSection} Panel`,
+		onHost: (host) => host.setAttribute('role', 'region'),
+		render,
+	});
+}
+
+/** Mounted before the store facts are in, so the row (and the page-menu button in it) has its place from the start; the links show all at once. */
+function MatchedLinks({ resolved }: { resolved: number }) {
+	const [info, setInfo] = useState<AppInfo | null>(null);
+	useEffect(() => {
+		let dead = false;
+		void getAppInfo(resolved).then((i) => !dead && setInfo(i));
+		return () => {
+			dead = true;
+		};
+	}, [resolved]);
+	return <LinksRow links={buildLinks(resolved, info ?? undefined)} hidden={!info} />;
+}
+
+/** A non-Steam game without a match has no links, but keeps the (empty) row: the page-menu button sits where it does on every other page. */
+function EmptyLinksRow() {
+	return <LinksRow links={buildLinks(0, undefined)} hidden />;
 }
 
 /** Keeps the About host's open/closed class + height in sync with the toggle in the links row (they live in separate React roots). */
@@ -189,20 +221,9 @@ function injectMatched(appid: number, resolved: number) {
 
 	mountInfoButton(doc, appid);
 
-	// Row first without waiting for store facts would flash in a DLC link late;
-	// the lookup is cached and fast, and on failure the row just omits DLC.
-	getAppInfo(resolved).then((info) => {
-		mountRowBeforeColumns({
-			doc,
-			marker: ROW_MARKER,
-			appid,
-			order: 0,
-			hostClass: `${getSectionClasses().AppDetailsSection} ${getSectionClasses().LinksSection} Panel`,
-			onHost: (host) => host.setAttribute('role', 'region'),
-			render: () => <LinksRow links={buildLinks(resolved, info)} />,
-		});
-		void injectAbout(appid, resolved, info);
-	});
+	mountLinksRow(appid, () => <MatchedLinks resolved={resolved} />);
+	// the lookup is cached and fast, and on failure the row just omits DLC
+	void getAppInfo(resolved).then((info) => injectAbout(appid, resolved, info));
 
 	injectAchievements(appid, resolved);
 
@@ -290,6 +311,7 @@ export function startLibraryLinksFeature() {
 			injectMatched(appid, resolved);
 			return;
 		}
+		mountLinksRow(appid, () => <EmptyLinksRow />);
 		if (isExcluded(appid)) return; // excluded from matching in settings: no guessing, no "find this game" panel
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;
