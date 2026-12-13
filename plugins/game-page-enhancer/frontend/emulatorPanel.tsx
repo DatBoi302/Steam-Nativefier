@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InjectControls } from './achievementInject';
-import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, planFor, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Change, type Install, type PlanItem } from './emulators';
+import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInfo, removeAvatar, mySteamIds, onEmulatorData, replaceDll, restoreFile, scanGame, setAvatar, tidyFile, cachedRelease, dateOf, isOlderBuild, type AvatarInfo, type Change, type Install, type PlanItem } from './emulators';
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
@@ -11,7 +11,7 @@ import { folderName, groupInstalls } from './emulatorGroup';
 import { openSetupWindow } from './setupWindow';
 import { openEmulatorProfile } from './settingsWindow';
 import { StubCard } from './emulatorStub';
-import { SetupPanel } from './emulatorSetup';
+import { planProfile, SetupPanel } from './emulatorSetup';
 import { SaveStatusLine } from './saveStatus';
 import { StatsControl } from './statsControl';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
@@ -92,18 +92,15 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 	const [editorEver, setEditorEver] = useState(false);
 	// What "Apply profile" would write is the one truth for the button, its badge and the status chip: the backend's plan. `differences()` only
 	// stands in until the plan has answered (it knows the main fields only, so the two could disagree and leave a button with nothing to do).
-	const [planned, setPlanned] = useState<string[] | null>(null);
+	const [plans, setPlans] = useState<PlanItem[] | null>(null);
 	const profileKey = JSON.stringify(profile);
 	const [retry, setRetry] = useState(0); // the backend is away for ~10 s after a reload: ask again rather than stay on the stand-in
-	/** What the profile would change, per copy (only copies with something to write). */
-	const groupPlan = async () => (await planFor(getRow(appid)?.dir ?? inst.dir, undefined, profile)).filter((p) => p.changes.length && installs.some((i) => i.rel === p.rel && i.family === p.family));
 	useEffect(() => {
-		setPlanned(null);
-		if (inst.family === 'cream') return undefined;
 		let dead = false;
 		let again = 0;
-		void groupPlan()
-			.then((plans) => !dead && setPlanned(settingNames(plans)))
+		// the previous plan stays up while the new one is fetched, so the notice does not blink on every rescan
+		void planProfile(appid, installs)
+			.then((p) => !dead && setPlans(p))
 			.catch(() => {
 				if (!dead && retry < 5) again = window.setTimeout(() => setRetry(retry + 1), 5000);
 			});
@@ -112,8 +109,8 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 			clearTimeout(again);
 		};
 	}, [installs, profileKey, retry]); // eslint-disable-line react-hooks/exhaustive-deps
-	const pendingNames = inst.family === 'cream' ? [] : planned ?? diffs;
-	const setClean = () => setPlanned([]);
+	const pendingNames = plans ? settingNames(plans) : inst.family === 'cream' ? [] : diffs; // CreamAPI has no profile settings of its own
+	const setClean = () => setPlans([]);
 	const canApply = pendingNames.length > 0;
 
 	const refreshBackups = useCallback(
@@ -158,7 +155,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 	});
 	const showPlan = guarded(async () => {
 		setBusy(true);
-		const plan = await groupPlan();
+		const plan = await planProfile(appid, installs);
 		setBusy(false);
 		if (!plan.length) {
 			setPreview(null);
@@ -167,6 +164,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 			return;
 		}
 		setMsg('');
+		setPlans(plan);
 		setPreview(plan);
 	});
 	const apply = guarded(async () => {
@@ -245,7 +243,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 	});
 
 	const realId = getOverride(appid) ?? (Number(inst.values.appid) || undefined);
-	// a live gbe install gets the "Set up" panel: it does every step in one click, so the single buttons for them are not repeated
+	// on a live gbe install "Set up" does every gbe step in one click, so the single buttons for them are not repeated
 	const setup = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
 	const issues = mergeIssues(installs);
 	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements && !setup;
@@ -344,7 +342,20 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 			<StubCard inst={installs.find((i) => i.stub) ?? inst} onMsg={setMsg} onDone={after} />
 			{setup && <SnapshotLines appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
-				{setup && <SetupPanel appid={appid} installs={installs} realId={realId} onMsg={setMsg} onDone={after} busy={busy} setBusy={setBusy} />}
+			{/* every emulator: the one status notice (it renders nothing when no step waits) */}
+			<SetupPanel
+				appid={appid}
+				installs={installs}
+				plans={plans}
+				realId={realId}
+				onMsg={setMsg}
+				onDone={async () => {
+					setPreview(null); // what it listed may have just been written
+					await after();
+				}}
+				busy={busy}
+				setBusy={setBusy}
+			/>
 			<Collapse open={!!preview}>
 				<div className="gpe-emu-preview">
 					{(preview ?? []).map((p) => (
@@ -362,11 +373,11 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 						</div>
 					))}
 					<div className="gpe-emu-bar">
-						<Muted style={{ flex: 1 }}>Each file is copied to .gpe-bak first.</Muted>
-						<Btn onClick={() => setPreview(null)}>Cancel</Btn>
 						<Btn variant="primary" disabled={busy} onClick={() => void apply()}>
 							Apply {preview?.reduce((n, p) => n + p.changes.length, 0)}
 						</Btn>
+						<Btn onClick={() => setPreview(null)}>Cancel</Btn>
+						<Muted style={{ flex: 1 }}>Each file is copied to .gpe-bak first.</Muted>
 					</div>
 				</div>
 			</Collapse>
