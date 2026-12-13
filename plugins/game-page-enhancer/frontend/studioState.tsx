@@ -7,7 +7,7 @@ import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilte
 import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { fallbackNote, famName, valueName } from './stylizer';
-import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, type SavedItem } from './studioSaved';
+import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, useSavedCover, type SavedItem } from './studioSaved';
 import { openFolder } from './backupFolder';
 import { NO_STEAM_PIC } from './tipText';
 
@@ -62,7 +62,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const [searchMsg, setSearchMsg] = useState('');
 	const [status, setStatus] = useState<{ text: string; tone?: 'ok' | 'bad' } | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [armed, setArmed] = useState(false);
+	const [armed, setArmed] = useState(''); // what the next Apply click would replace custom art with: a picture id, 'own', or nothing
 	const [ownSel, setOwnSel] = useState(false);
 	const [size, setSize] = useState<SizeKey>('M');
 	const [ms, setMs] = useState(false);
@@ -207,14 +207,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setSel(sel && sel.id === i.id ? null : i); // a second click on the selected picture lets go of it
 		setOwnSel(false);
 		setStatus(null);
-		setArmed(false);
+		setArmed('');
 	};
 	const selectOwn = () => {
 		if (ms) return;
 		setOwnSel((v) => !v);
 		setSel(null);
 		setStatus(null);
-		setArmed(false);
+		setArmed('');
 	};
 	const togglePick = (it: SgdbItem, from?: Element | null) => {
 		let cur = picks;
@@ -245,29 +245,45 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const clearPicks = () => setPicks([]);
 	const removePick = (id: number) => setPicks((p) => p.filter((x) => x.id !== id));
 
-	const apply = async () => {
-		const one = ms ? (picks.length === 1 ? picks[0] : null) : sel;
-		if (!one && !ownSel) return;
-		if (custom && !armed) {
-			setArmed(true);
+	/** Sets a SteamGridDB picture (null: Steam's own) as the slot's artwork. Over custom art the first click only asks ("Replace?"). */
+	const applyPicture = async (it: SgdbItem | null) => {
+		if (busy) return;
+		const key = it ? String(it.id) : 'own';
+		if (custom && armed !== key) {
+			setArmed(key);
 			clearTimeout(armTimer.current);
-			armTimer.current = setTimeout(() => setArmed(false), 3500);
+			armTimer.current = setTimeout(() => setArmed(''), 3500);
 			return;
 		}
-		setArmed(false);
+		setArmed('');
 		setBusy(true);
 		setStatus({ text: 'Downloading and applying…' });
-		const r = ownSel ? await applyOfficial(info, appid, real, hasFile) : await applySgdb(info, appid, one!, hasFile);
+		const r = it ? await applySgdb(info, appid, it, hasFile) : await applyOfficial(info, appid, real, hasFile);
 		setBusy(false);
 		if (r === 'applied') setOwnSel(false);
-		if (r === 'applied' && one && !ownSel) void savePic(one, true); // an applied picture is also bookmarked under Saved
-		setStatus(r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 40 MB.', tone: 'bad' });
+		if (r === 'applied' && it) void savePic(it, true); // an applied picture is also bookmarked under Saved
+		const done: { text: string; tone: 'ok' | 'bad' } = r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 40 MB.', tone: 'bad' };
+		setStatus(done);
+		if (savedOpen) showToast(done.text); // the status line is in the browser's footer, which Stylize does not have
 		await refreshArt();
+	};
+	const apply = async () => {
+		if (!oneSel && !ownShown) return;
+		await applyPicture(ownShown ? null : oneSel);
+	};
+	/** "Apply" on a Saved card: a cover of ours, or a SteamGridDB picture through the browser's own apply path. */
+	const applySaved = async (sv: SavedItem) => {
+		if (sv.kind === 'cover') await applySavedCover(sv);
+		else if (sv.pic) await applyPicture(sv.pic);
+	};
+	const applyLabel = (sv: SavedItem) => {
+		if (sv.kind === 'cover') return applying ? 'Applying…' : 'Apply';
+		return armed && armed === String(sv.pic?.id) ? 'Replace?' : busy ? 'Applying…' : 'Apply';
 	};
 
 	/** Saves the selected picture(s) as files: one file, or one zip for several. */
 	const savePictures = async () => {
-		const list = ms ? picks : sel ? [sel] : [];
+		const list = savedShown ? (oneSel ? [oneSel] : []) : ms ? picks : sel ? [sel] : [];
 		if (!list.length) return;
 		const one = list.length === 1;
 		const ext = one ? extOf(list[0].url) : 'zip';
@@ -325,7 +341,6 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		peekAnchor.current = el;
 		const [rw, rh] = RATIO[slot].split('/').map((n) => Number(n.trim()));
 		const ratio = rw / rh;
-		const one = ms ? (picks.length === 1 ? picks[0] : null) : sel;
 		const styling = mode === 'style'; // in Stylize "Selected" is the chosen cover and the room it fills is the workspace
 		showPeek(el, {
 			title: `Compare · ${info.label}`,
@@ -343,9 +358,9 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 				return { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top } as DOMRect;
 			},
 			cards: [
-				styling
+				styling && !savedShown
 					? { label: selCover?.url ? 'Selected cover' : 'Selected (none yet)', url: selCover?.url ?? null, empty: 'Click a cover to select it' }
-					: { label: ownSel ? 'Selected: Steam’s own' : one ? 'Selected' : 'Selected (none yet)', url: ownSel ? own : one ? one.url : null, empty: 'Click a picture to select it' },
+					: { label: ownShown ? 'Selected: Steam’s own' : savedShown || oneSel ? 'Selected' : 'Selected (none yet)', url: ownShown ? own : savedShown ? big?.url ?? null : oneSel?.url ?? null, empty: 'Click a picture to select it' },
 				{ label: 'Applied now', url: current, kind: 'current', empty: slot === 'icon' ? 'From the exe' : 'Nothing set' },
 				{ label: 'Steam’s own', url: own, kind: 'official', empty: real ? 'Steam has none' : 'No Steam match' },
 			],
@@ -572,14 +587,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	const goStyle = () => {
 		if (slot !== 'capsule' || mode === 'style') return;
-		const list = ms ? picks : ownSel || !sel ? [] : [sel];
+		const list = savedShown ? (oneSel ? [oneSel] : []) : ms ? picks : ownSel || !sel ? [] : [sel];
 		setSrc(list);
 		setRestored(null);
 		const keep = carry.current;
 		carry.current = null;
 		setHoldFirst(!keep && list.length > 1);
 		if (keep) setPool([...keep.filter((id) => !id.startsWith('s')), ...list.map((x) => 's' + x.id)]);
-		else if (!list.length && ownSel && real) setPool(['own']);
+		else if (!list.length && ownShown && real) setPool(['own']);
 		else {
 			setPoolList([]);
 			setPoolEdited(false);
@@ -729,6 +744,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const covers = (keys: string[]) => keys.map((k) => sess.get(k)).filter((r): r is CoverRec => !!r && r.state === 'ready');
 
 	const applyStyle = async () => {
+		if (savedShown) return applySaved(savedShown); // Apply under the settings applies what the preview shows
 		const rec = selCover;
 		if (!rec || rec.state !== 'ready' || applying || !cfg) return;
 		const b = baseOf(rec.base);
@@ -949,15 +965,15 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		}
 		if (sv.slot !== slot) setSlot(sv.slot);
 		if (ms) togglePick(it);
-		else selectItem(it);
+		else if (sel?.id !== it.id) selectItem(it);
 		setSavedOpen(false);
 	};
 
 	// the selection in the Saved library (click a card to pick it, click again to let go)
 	const [savedSel, setSavedSel] = useState<string[]>([]);
 	useEffect(() => setSavedSel([]), [savedOpen, slot, mode, ms]);
-	/** One card at a time until "Select several" is on (Browse: the SGDB toggle `ms`; Stylize: the covers' `cms`), then cards add up. In Browse a
-	 *  picture card also shows in the big preview at once. `add` (Ctrl/Shift-click or the card's check circle) turns Stylize's Select several on,
+	/** One card at a time until "Select several" is on (Browse: the SGDB toggle `ms`; Stylize: the covers' `cms`), then cards add up. The card
+	 *  picked last shows in the big preview (`savedShown`). `add` (Ctrl/Shift-click or the card's check circle) turns Stylize's Select several on,
 	 *  the same way it does on a cover. */
 	const toggleSavedSel = (id: string, add = false) => {
 		const several = mode === 'browse' ? ms : cms;
@@ -969,8 +985,6 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		}
 		if (!several) {
 			setSavedSel((c) => (c.length === 1 && c[0] === id ? [] : [id]));
-			const sv = saved.find((x) => x.id === id);
-			if (mode === 'browse' && sv?.kind === 'pic' && sv.pic && sv.slot === slot) selectItem(sv.pic);
 			return;
 		}
 		setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -1023,16 +1037,22 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const usedInfo = selCover?.used ?? sess.recs.find((r) => r.used)?.used ?? null;
 	const myLogo = customArtUrl(art?.logo, stamp);
 
-	// the one in use right now
-	const oneSel = ms ? (picks.length === 1 ? picks[0] : null) : sel;
+	// what the big preview and the buttons act on: the card picked last under Saved while that view is open, else the browser's own selection
+	const lastSaved = savedOpen ? savedSel[savedSel.length - 1] : undefined;
+	const savedShown = lastSaved ? saved.find((x) => x.id === lastSaved && x.slot === slot) : undefined;
+	const savedCoverUrl = useSavedCover(appid, savedShown);
+	const ownShown = ownSel && !savedShown;
+	const oneSel = savedShown ? savedShown.pic ?? null : ms ? (picks.length === 1 ? picks[0] : null) : sel;
 	/** Two or more pictures selected: the left column shows their fan and stays put when the mouse passes over the others. */
 	const stackOn = ms && picks.length >= 2;
 	useEffect(() => {
 		if (stackOn) setPoint(null); // the second pick is made with the mouse on a tile: the fan must not wait for the mouse to leave it
 	}, [stackOn]);
-	const big = point
-		? { url: point.thumb, fallback: null as string | null, caption: 'Under the mouse', item: point as SgdbItem | null }
-		: ownSel && own
+	const big = savedShown
+		? { url: oneSel?.url ?? savedCoverUrl, fallback: oneSel?.thumb ?? null, caption: 'Selected', item: oneSel }
+		: point
+			? { url: point.thumb, fallback: null as string | null, caption: 'Under the mouse', item: point as SgdbItem | null }
+			: ownShown && own
 			? { url: own, fallback: null, caption: 'Selected: Steam’s own', item: null }
 			: oneSel
 				? { url: oneSel.url, fallback: oneSel.thumb, caption: 'Selected', item: oneSel }
@@ -1044,8 +1064,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		root, toast, showToast, close, ctx, name, appid, real, mode, slot, setSlot, info, spec, ar: AR[slot], pw: PREV_W[slot],
 		// browse
 		game, browsedName, filters, setF, toggleIn, styleList, dimList, changed, filtersOpen, setFiltersOpen, searchOpen, setSearchOpen, items, more, loading, error, page, fetchPage, target,
-		sel, setSel, hold, setHold, point, setPoint, art, own, current, flipUrl, query, setQuery, results, setResults, searchMsg, status, setStatus, busy, armed, ownSel, selectOwn,
-		size, setSize, ms, picks, stackOn, toggleMs, togglePick, clearPicks, removePick, selectItem, apply, savePictures, hoverCompare, hasFile, custom, big, oneSel, pickGame, unGame,
+		sel, setSel, hold, setHold, point, setPoint, art, own, current, flipUrl, query, setQuery, results, setResults, searchMsg, status, setStatus, busy, armed, ownSel: ownShown, selectOwn,
+		size, setSize, ms, picks, stackOn, toggleMs, togglePick, clearPicks, removePick, selectItem, apply, savePictures, hoverCompare, hasFile, custom, big, oneSel, savedShown, applySaved, applyLabel, pickGame, unGame,
 		hasKey: !!getSgdbKey(),
 		// style
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,

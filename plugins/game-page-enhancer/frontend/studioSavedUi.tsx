@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
-import { onCoversReleased, workBlobUrl } from './stylizer';
 import { Btn } from './ui';
 import { AR, Ico, ZoomBtn } from './studioParts';
-import { openSavedCover } from './studioSaved';
+import { useSavedCover } from './studioSaved';
 import { sizeCell, useStudio } from './studioState';
 import type { SavedItem } from './studioSaved';
 
@@ -53,25 +51,6 @@ export function SavedToggle() {
 	);
 }
 
-const coverUrls = new Map<string, string>(); // saved cover id -> picture URL (valid until the studio closes)
-onCoversReleased(() => coverUrls.clear());
-
-function useSavedCover(appid: number, sv: SavedItem): string | null {
-	const [url, setUrl] = useState<string | null>(sv.kind === 'cover' ? coverUrls.get(sv.id) ?? null : null);
-	useEffect(() => {
-		if (sv.kind !== 'cover' || coverUrls.has(sv.id)) return undefined;
-		let dead = false;
-		void openSavedCover(appid, sv.id).then((file) => (file ? workBlobUrl(file) : null)).then((u) => {
-			if (u) coverUrls.set(sv.id, u);
-			if (!dead) setUrl(u);
-		});
-		return () => {
-			dead = true;
-		};
-	}, [appid, sv.id, sv.kind]);
-	return url;
-}
-
 function SavedCard({ sv }: { sv: SavedItem }) {
 	const s = useStudio();
 	const cover = useSavedCover(s.appid, sv);
@@ -111,11 +90,10 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 					{sv.label}
 					{wear ? ` · ${wear}` : ''}
 				</span>
-				{sv.kind === 'cover' ? (
-					<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying} onClick={() => void s.applySavedCover(sv)}>
-						{s.applying ? 'Applying…' : 'Apply'}
-					</Btn>
-				) : (
+				<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying || s.busy} onClick={() => void s.applySaved(sv)}>
+					{s.applyLabel(sv)}
+				</Btn>
+				{sv.kind === 'pic' && (
 					<Btn tone="accent" className="sm" onClick={() => s.useSavedPic(sv)}>
 						{s.mode === 'style' ? 'Use as base' : s.ms ? 'Add to selection' : 'Select'}
 					</Btn>
@@ -142,9 +120,9 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 						<>
 							<b>{sel.length} selected</b>
 							<span className="sp" />
-							{covers.length === 1 && sel.length === 1 && (
-								<Btn variant="primary" tone="accent" className="sm" disabled={s.applying} onClick={() => void s.applySavedCover(covers[0])}>
-									Apply
+							{sel.length === 1 && (
+								<Btn variant="primary" tone="accent" className="sm" disabled={s.applying || s.busy} onClick={() => void s.applySaved(sel[0])}>
+									{s.applyLabel(sel[0])}
 								</Btn>
 							)}
 							{pics.length > 0 && (

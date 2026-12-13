@@ -211,9 +211,11 @@ function FiltersPop() {
 
 export function BrowseLayer() {
 	const s = useStudio();
-	const { slot, ms } = s;
+	const { slot } = s;
+	const ms = s.ms && !s.savedShown; // a picture picked under Saved is one picture, whatever is picked in the grid
 	const n = s.picks.length;
 	const one = s.oneSel;
+	const armed = !!s.armed && s.armed === (s.ownSel ? 'own' : String(one?.id));
 	const capsule = slot === 'capsule';
 	const searchBox = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -395,8 +397,8 @@ export function BrowseLayer() {
 						{ms && n > 0 && <span className="gst-cnt">{n}</span>}
 					</span>
 				</Btn>
-				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Select one picture to apply' : s.armed ? 'Click again to replace current' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
-					{s.armed ? 'Replace?' : s.busy ? 'Applying…' : 'Apply'}
+				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Select one picture to apply' : armed ? 'Click again to replace current' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
+					{armed ? 'Replace?' : s.busy ? 'Applying…' : 'Apply'}
 				</Btn>
 			</div>
 			<SearchPop />
