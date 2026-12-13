@@ -381,7 +381,7 @@ export function BrowseLayer() {
 						Artwork
 					</Btn>
 				</span>
-				<Btn className={dis(ms || !s.real || (!s.own && slot !== 'icon') || s.busy)} onClick={s.selectOwn} title={!s.real ? 'No Steam match' : !s.own && slot !== 'icon' ? NO_STEAM_PIC : `Steam’s Official ${s.info.label} Artwork`}>
+				<Btn className={dis(s.ms || !s.real || (!s.own && slot !== 'icon') || s.busy)} onClick={s.selectOwn} title={!s.real ? 'No Steam match' : !s.own && slot !== 'icon' ? NO_STEAM_PIC : `Steam’s Official ${s.info.label} Artwork`}>
 					{s.ownSel ? 'Default ✓' : 'Select Default'}
 				</Btn>
 				<Btn className={dis(ms ? n === 0 : !one)} onClick={() => void s.savePictures()} title={ms && n > 1 ? `Save ${n} pictures as a zip` : 'Save this picture'}>

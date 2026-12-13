@@ -169,7 +169,7 @@ export function PreviewCol() {
 							{cover?.url && <Pic url={cover.url} hid={compare} settle />}
 						</>
 					) : (
-						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty="Point at a picture to see it here" />
+						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty={sv ? undefined : 'Point at a picture to see it here'} />
 					)}
 					{!multi && !style && !!s.big?.item && (
 						<SaveBtn on={s.isPicSaved(s.big!.item!)} onToggle={() => void s.toggleSavePic(s.big!.item!)} />

@@ -211,7 +211,9 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	};
 	const selectOwn = () => {
 		if (ms) return;
-		setOwnSel((v) => !v);
+		// with a saved card in the preview the button reads "Select Default": the click lets go of the card and takes Steam's own
+		if (savedShown) setSavedSel([]);
+		setOwnSel((v) => (savedShown ? true : !v));
 		setSel(null);
 		setStatus(null);
 		setArmed('');
@@ -283,7 +285,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	/** Saves the selected picture(s) as files: one file, or one zip for several. */
 	const savePictures = async () => {
-		const list = savedShown ? (oneSel ? [oneSel] : []) : ms ? picks : sel ? [sel] : [];
+		const list = savedShown?.pic ? [savedShown.pic] : ms ? picks : sel ? [sel] : [];
 		if (!list.length) return;
 		const one = list.length === 1;
 		const ext = one ? extOf(list[0].url) : 'zip';
@@ -587,7 +589,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	const goStyle = () => {
 		if (slot !== 'capsule' || mode === 'style') return;
-		const list = savedShown ? (oneSel ? [oneSel] : []) : ms ? picks : ownSel || !sel ? [] : [sel];
+		const list = savedShown?.pic ? [savedShown.pic] : ms ? picks : ownSel || !sel ? [] : [sel];
 		setSrc(list);
 		setRestored(null);
 		const keep = carry.current;
