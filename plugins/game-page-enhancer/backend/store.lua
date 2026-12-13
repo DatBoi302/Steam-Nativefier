@@ -49,6 +49,19 @@ end
 
 function Store:load()
 	logger:info("store: loading " .. self.path)
+	-- a save that died between removing the old file and renaming the new one leaves only the temp file (see save())
+	local tmp = self.path .. ".tmp"
+	local main = io.open(self.path, "r")
+	if main then
+		main:close()
+	else
+		local t = io.open(tmp, "r")
+		if t then
+			t:close()
+			logger:warn("store: " .. self.path .. " missing, restoring the unfinished save " .. tmp)
+			os.rename(tmp, self.path)
+		end
+	end
 	local f = io.open(self.path, "r")
 	if not f then
 		logger:info("store: no file at " .. self.path .. " (io.open returned nil) -- starting empty")
@@ -79,13 +92,28 @@ function Store:save()
 		logger:error("store: cannot encode " .. self.path .. ": " .. tostring(body))
 		return false
 	end
-	local f, err = io.open(self.path, "w")
+	-- write a temp file, then swap it in: Steam killed mid-write leaves the old file whole (a half-written store parsed as empty and
+	-- the next save wrote that emptiness back, losing every match). Windows cannot rename over a file, so the old one goes first;
+	-- load() picks the temp file up if Steam dies between the two steps.
+	local tmp = self.path .. ".tmp"
+	local f, err = io.open(tmp, "wb")
 	if not f then
-		logger:error("store: failed to open " .. self.path .. " for write: " .. tostring(err))
+		logger:error("store: failed to open " .. tmp .. " for write: " .. tostring(err))
 		return false
 	end
-	f:write(body)
+	local wrote, werr = f:write(body)
 	f:close()
+	if not wrote then
+		logger:error("store: failed to write " .. tmp .. ": " .. tostring(werr))
+		os.remove(tmp)
+		return false
+	end
+	os.remove(self.path)
+	local moved, merr = os.rename(tmp, self.path)
+	if not moved then
+		logger:error("store: failed to move " .. tmp .. " into place: " .. tostring(merr))
+		return false
+	end
 	return true
 end
 

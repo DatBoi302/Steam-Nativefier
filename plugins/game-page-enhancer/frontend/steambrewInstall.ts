@@ -86,6 +86,9 @@ type State = { t: Target; info?: Info; phase: 'look' | 'ready' | 'confirm' | 'bu
 let state: State | null = null;
 let btn: HTMLElement | null = null;
 let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+/** Installs still running, by page: leaving the page and coming back shows the running install, not a second Install button. */
+const running = new Map<string, State>();
+const keyOf = (t: Target) => `${t.kind}:${t.id}`;
 
 const STYLE: Partial<CSSStyleDeclaration> = {
 	flex: 'none',
@@ -146,6 +149,8 @@ function doneText(info: Info, kind: Kind): string {
 }
 
 async function look(t: Target) {
+	const busy = running.get(keyOf(t));
+	if (busy) return setState(busy);
 	setState({ t, phase: 'look' });
 	try {
 		const info = await lookUp(t);
@@ -189,7 +194,9 @@ async function click(): Promise<void> {
 		return;
 	}
 	if (s.phase !== 'confirm') return;
-	setState({ ...s, phase: 'busy', text: `Installing ${info.label}…` });
+	const busy: State = { ...s, phase: 'busy', text: `Installing ${info.label}…` };
+	running.set(keyOf(s.t), busy);
+	setState(busy);
 	try {
 		const call = s.t.kind === 'plugin' ? coreFn('Core_InstallPlugin')?.(info.url, info.size ?? 0) : coreFn('Core_InstallTheme')?.(info.owner, info.repo);
 		if (!call) throw new Error('Millennium did not offer its installer');
@@ -201,6 +208,8 @@ async function click(): Promise<void> {
 		if (state?.t.id === s.t.id) setState({ t: s.t, info: fresh, phase: 'done', text: doneText(fresh, s.t.kind) });
 	} catch (e) {
 		if (state?.t.id === s.t.id) setState({ t: s.t, info, phase: 'error', text: `Install failed: ${(e as Error)?.message ?? e}. Click to retry` });
+	} finally {
+		running.delete(keyOf(s.t));
 	}
 }
 

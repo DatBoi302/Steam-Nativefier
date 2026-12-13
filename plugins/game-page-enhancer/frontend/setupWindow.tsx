@@ -1,3 +1,4 @@
+import { ensureLibraryShown } from './pageWatcher';
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ApiKeysCard } from './apiKeys';
@@ -69,9 +70,21 @@ export function closeSetupWindow() {
 }
 
 export function openSetupWindow() {
+	// the store page is drawn over the library window, so a window opened while it shows would sit behind it: show the library first
+	// (a fresh Steam often starts on the Store, and the first-run timer fires 25 s after start); also for a window already open behind it
+	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
+	if (path && !path.startsWith('/library')) {
+		void ensureLibraryShown().then(() => {
+			if (!host) mountSetup();
+		});
+		return;
+	}
+	if (!host) mountSetup();
+}
+
+function mountSetup() {
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
-	if (host) return;
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, '1');
 	h.className = 'gpe-emu-page-host gpe-setup-host';
