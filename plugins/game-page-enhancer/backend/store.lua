@@ -73,12 +73,18 @@ function Store:load()
 end
 
 function Store:save()
+	-- encode BEFORE opening: opening with "w" empties the file, so a value the encoder refuses would lose the whole store
+	local ok, body = pcall(json.encode, self.data)
+	if not ok then
+		logger:error("store: cannot encode " .. self.path .. ": " .. tostring(body))
+		return false
+	end
 	local f, err = io.open(self.path, "w")
 	if not f then
 		logger:error("store: failed to open " .. self.path .. " for write: " .. tostring(err))
 		return false
 	end
-	f:write(json.encode(self.data))
+	f:write(body)
 	f:close()
 	return true
 end

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getLogoBox, setLogoBox, showLogoBox, type LogoBox, type Rect } from './logoPosition';
+import { onNavigate } from './pageWatcher';
 import { Btn, Icon } from './ui';
 
 /**
@@ -22,6 +23,8 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let restore: LogoBox | null = null;
+let editing = 0;
+let watching = false;
 
 export function closeLogoEditor(keep = false) {
 	const doc = getLibraryDocument();
@@ -125,6 +128,8 @@ export async function openLogoEditor(appid: number): Promise<boolean> {
 	const img = region?.querySelector('.BoxSizer img') as HTMLImageElement | null;
 	if (!region || !img || !img.naturalWidth) return false;
 	const ink = await inkOf(img);
+	if (!region.isConnected) return false; // the page changed while the picture was measured
+	if (host) closeLogoEditor(); // a second click while the first was still measuring
 	restore = getLogoBox(appid);
 	let initial: Rect;
 	if (restore?.v) initial = restore.v;
@@ -137,6 +142,14 @@ export async function openLogoEditor(appid: number): Promise<boolean> {
 	h.setAttribute('data-gpe-logo-editor', String(appid));
 	doc.body.appendChild(h);
 	host = h;
+	editing = appid;
+	// it floats over the window, not inside the page: leaving the game's page must take it away, or it would edit the next game's header
+	if (!watching) {
+		watching = true;
+		onNavigate((id) => {
+			if (host && id !== editing) closeLogoEditor();
+		});
+	}
 	keys = (e) => {
 		if (e.key === 'Escape') {
 			e.stopPropagation();

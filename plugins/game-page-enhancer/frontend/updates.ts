@@ -2,6 +2,7 @@ import { asJson } from './bridge';
 import { MODULE_NAMES } from './moduleNames';
 import { downloadRelease } from './emulators';
 import { firstRunActive } from './firstRun';
+import { bringSteamToFront } from './windowFront';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getUpdateChecks, getUpdatePending, getUpdateSkipped, setUpdatePending, setUpdateSkipped } from './prefs';
 import { installStart, installState } from './stylizer';
@@ -126,7 +127,10 @@ export function showUpdateToast(it: UpdItem) {
 		subtext: 'Click to update or skip: Settings > Modules & backup',
 		duration: 12000,
 		showNewIndicator: false,
-		onClick: () => (globalThis as any).__gpeSettings?.open?.('data'),
+		onClick: () => {
+			bringSteamToFront(); // the toast may be clicked while Steam is minimised or behind a game
+			(globalThis as any).__gpeSettings?.open?.('data');
+		},
 		[OWN_TOAST_KEY]: true,
 	});
 	note(`toast ${it.id} ${it.latest}`);

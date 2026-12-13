@@ -51,17 +51,15 @@ export function closeSettingsWindow() {
 
 /** Opens the window, optionally on a page and straight to a row or a card (by its id / title). */
 export function openSettingsWindow(area?: string, target?: string) {
-	if (host) {
-		onOpenGoto?.(area ?? 'home', target);
-		return;
-	}
-	// opened from the store (Steam menu): the store page is drawn over the library, so show the library first
+	// opened from the store (Steam menu): the store page is drawn over the library, so show the library first; also for a window
+	// that is already open behind it (Settings > Free Games opens the store with the window still up)
 	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	if (path && !path.startsWith('/library')) {
 		void ensureLibraryShown().then(() => (host ? onOpenGoto?.(area ?? 'home', target) : mountWindow(area, target)));
 		return;
 	}
-	mountWindow(area, target);
+	if (host) onOpenGoto?.(area ?? 'home', target);
+	else mountWindow(area, target);
 }
 
 function mountWindow(area?: string, target?: string) {

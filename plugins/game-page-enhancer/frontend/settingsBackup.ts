@@ -1,5 +1,6 @@
 import { asJson } from './bridge';
 import { PARTS, exportParts } from './backupParts';
+import { afterFirstRun } from './firstRun';
 import { getSetBackupAuto, getSetBackupFolder, getSetBackupHash, getSetBackupLastRun, setSetBackupHash, setSetBackupLastRun } from './prefs';
 
 /**
@@ -68,10 +69,14 @@ export async function readSettingsBackup(name: string): Promise<any | null> {
 
 /** Once a day, a little after the library loads, when "Back up automatically" is on. */
 export function startSettingsBackupAuto() {
-	setTimeout(() => {
-		if (!getSetBackupAuto() || Date.now() - getSetBackupLastRun() < 20 * 3600_000) return;
-		void backupSettingsNow(true).then((r) => console.log('[GamePageEnhancer] settings backup: ' + r.text));
-	}, 70_000);
+	setTimeout(
+		() =>
+			afterFirstRun(() => {
+				if (!getSetBackupAuto() || Date.now() - getSetBackupLastRun() < 20 * 3600_000) return;
+				void backupSettingsNow(true).then((r) => console.log('[GamePageEnhancer] settings backup: ' + r.text));
+			}),
+		70_000,
+	);
 }
 
 // debugging aid (CDP): `await __gpeSettingsBackup.now(false)`, `await __gpeSettingsBackup.list()`

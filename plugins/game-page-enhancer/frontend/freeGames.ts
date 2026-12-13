@@ -4,6 +4,7 @@ import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './
 import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, setFreeSeen } from './prefs';
 import { playChoice } from './notifySound';
 import { bringSteamToFront } from './windowFront';
+import { afterFirstRun } from './firstRun';
 
 /**
  * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
@@ -117,8 +118,12 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 			const fresh = items.filter((i) => !i.owned && !seen[i.appid]);
 			fresh.slice(0, 3).forEach((i) => void holdWhileFullscreen({ name: i.name, later: () => toastFor(i) }).then((held) => !held && toastFor(i)));
 			if (fresh.length > 3) {
-				const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
-				toaster?.toast({ title: 'Free on Steam', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
+				const more = () => {
+					const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
+					toaster?.toast({ title: 'Free on Steam', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
+				};
+				// held back over a fullscreen game like the three before it
+				void holdWhileFullscreen({ name: 'More free games', later: more }).then((held) => !held && more());
 			}
 			for (const i of items) seen[i.appid] = seen[i.appid] ?? Date.now();
 			setFreeSeen(seen);
@@ -135,9 +140,10 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 
 /** Two minutes after start and then every six hours, when "Look for Free Games" is on. */
 export function startFreeGames() {
-	const run = () => {
-		if (getFreeGames()) void scanFreeGames(false, true);
-	};
+	const run = () =>
+		afterFirstRun(() => {
+			if (getFreeGames()) void scanFreeGames(false, true);
+		});
 	setTimeout(run, 120_000);
 	setInterval(run, EVERY_MS);
 }
