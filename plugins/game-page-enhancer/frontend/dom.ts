@@ -809,8 +809,7 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-art-row + .gpe-art-row { border-top: 1px solid rgba(255,255,255,0.05); }
 .gpe-art-cell { flex: none; width: 76px; display: flex; justify-content: center; }
 .gpe-art-cell.dual { width: 160px; display: grid; grid-template-columns: 76px 76px; gap: 8px; justify-items: center; align-items: center; }
-.gpe-art-cell.dual > .gpe-art-thumb.cur { cursor: default; opacity: .85; border-style: dashed; }
-.gpe-art-cell.dual > .gpe-art-thumb.cur:hover { transform: none; border-color: rgba(255,255,255,.2); }
+.gpe-art-cell.dual > .gpe-art-thumb.cur { opacity: .85; border-style: dashed; }
 .gpe-art-cols { display: flex; width: 160px; gap: 8px; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; opacity: .45; margin-bottom: -2px; }
 .gpe-art-cols > span { width: 76px; text-align: center; }
 .gpe-art-thumb { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); font-size: 10px; opacity: .9; }

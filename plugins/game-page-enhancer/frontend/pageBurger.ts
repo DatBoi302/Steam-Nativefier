@@ -25,7 +25,7 @@ const CSS = `
 .gpe-burger { position: absolute; right: 2px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
 	cursor: pointer; color: rgba(255,255,255,.58); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
 .gpe-burger:hover, .gpe-burger:focus-visible { color: var(--gpe-accent, #fff); }
-/* a page with no tab row (a game with no Steam match): the button joins the icons at the right of the play bar */
+/* last resort, when no tab row ever appears (Steam changed its markup): the button joins the icons at the right of the play bar */
 .gpe-burger.inline { position: relative; right: auto; top: auto; order: 100; margin: 0 0 0 4px; width: 32px; height: 32px; flex: none; }
 .gpe-burger.inline svg { width: 40px; height: 40px; }
 .gpe-burger svg { width: 46px; height: 46px; overflow: visible; flex: none; transition: transform .8s ${EASE}; pointer-events: none; }
@@ -112,7 +112,10 @@ function ensure(doc: Document, appid: number): boolean {
 	return rows > 0;
 }
 
-/** Pages without a tab row (no Steam match, so no Store / Community links): the button goes in front of the icons at the right of the play bar. */
+/**
+ * Every page gets a tab row (Steam's, or ours from libraryLinks, empty for an unmatched game). The play-bar copy is only for a row that
+ * never comes, so it waits longer than a row can take to mount: placed earlier, the button would jump down when the row arrived.
+ */
 function ensureInline(doc: Document, appid: number) {
 	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
 	doc.querySelectorAll('.AppButtonsContainer').forEach((box) => {
@@ -130,9 +133,10 @@ let queued = 0;
 
 /**
  * The tab row and the play bar are re-rendered by React (a store lookup finishing, another plugin's row, a theme) and can drop the
- * button: an observer puts it back in the same frame instead of waiting for the next page visit. Pages with no tab row (no Steam
- * match, "Not on Steam") get the play-bar copy as soon as it is clear there is no row (600 ms after the page appears).
+ * button: an observer puts it back in the same frame instead of waiting for the next page visit. A page still without a tab row after
+ * NO_ROW_MS gets the play-bar copy.
  */
+const NO_ROW_MS = 5500; // mounting our row gives up on the page's columns after 5 s
 let pageStart = 0;
 function watch(doc: Document, appid: number) {
 	watcher?.disconnect();
@@ -143,7 +147,7 @@ function watch(doc: Document, appid: number) {
 			watcher?.disconnect();
 			return;
 		}
-		if (!ensure(doc, appid) && Date.now() - started > 600) ensureInline(doc, appid);
+		if (!ensure(doc, appid) && Date.now() - started >= NO_ROW_MS) ensureInline(doc, appid);
 	};
 	const view = doc.defaultView ?? window;
 	watcher = new MutationObserver(() => {
@@ -165,6 +169,6 @@ export function startPageBurger() {
 		timers.forEach(clearTimeout);
 		// the observer may have been attached before the page node existed: re-attach a few times (each is a no-op once the button is in place)
 		pageStart = Date.now();
-		timers = [0, 300, 650, 1200, 2500].map((ms) => setTimeout(() => watch(doc, appid), ms));
+		timers = [0, 300, 650, 1200, 2500, NO_ROW_MS].map((ms) => setTimeout(() => watch(doc, appid), ms));
 	});
 }
