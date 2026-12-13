@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type SaveStatus } from './emulators';
+import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type PlanItem, type SaveStatus } from './emulators';
 import { snapshotSaveAll } from './emulatorSnapshot';
 import { folderName } from './emulatorGroup';
 import { getEmuAutoSetup, getEmuProfile, getEmuSnapshots, type EmuProfile } from './prefs';
@@ -7,7 +7,8 @@ import { hasSteamKey } from './steamKey';
 import { Btn } from './ui';
 
 /**
- * "Set up": every step a gbe_fork install needs, in one click. The steps are worked out from the scan (nothing is shown for a step that is
+ * The status notice of every emulator card ("N steps waiting"), and "Set up": every waiting step in one click. "Your profile" is a step of any
+ * emulator the backend can plan changes for; the others are gbe_fork's own. The steps are worked out from the scan (nothing is shown for a step that is
  * already done), each one is the same backed-up, undoable write the single buttons used to make, and the order matters (the save path before
  * unlocks are copied, the achievement list before its stats, the DLL last). "Choose steps" lets the user untick any of them. The DLL update
  * is the only step that replaces a program file (not a text setting), so it is the only one marked optional.
@@ -38,6 +39,19 @@ async function setupProfile(inst: Install): Promise<EmuProfile> {
 	if (!DEFAULT_NAMES.has((inst.values.username ?? '').trim().toLowerCase())) return p;
 	const n = await personaName();
 	return n ? { ...p, username: n } : p;
+}
+
+/**
+ * What the profile would change, per copy (only copies with something to write). The one plan behind a card's status chip, badge,
+ * "Apply profile" preview and notice, so they never disagree.
+ */
+export async function planProfile(appid: number, installs: Install[]): Promise<PlanItem[]> {
+	const out: PlanItem[] = [];
+	for (const inst of installs) {
+		const plan = await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, await setupProfile(inst));
+		out.push(...plan.filter((p) => p.rel === inst.rel && p.family === inst.family && p.changes.length));
+	}
+	return out;
 }
 
 type Step = { id: string; title: string; detail: string; optional?: boolean; run: () => Promise<string | void> };
@@ -74,12 +88,32 @@ async function runSteps(list: Step[], appid: number, onMsg: (m: string) => void,
 /** Games already set up automatically this session (and when): a step that keeps failing must not be retried on every visit. */
 const autoSetupDone = new Map<number, number>();
 
-type Plan = { changes: Change[]; name?: string };
-type StepContext = { appid: number; realId?: number; keyed: boolean; statCount: number | null; plan?: Plan; status: SaveStatus | null };
+type StepContext = { appid: number; realId?: number; keyed: boolean; statCount: number | null; status: SaveStatus | null };
 
-/** What one install still needs. */
-function stepsFor(inst: Install, { appid, realId, keyed, statCount, plan, status }: StepContext): Step[] {
-	if (!inst.settings) return [];
+/** The steps only a gbe_fork install has, and only where its DLL reads it. */
+const isLiveGbe = (i: Install) => i.family === 'gbe' && !!i.settings && i.live !== false;
+
+/** The profile step: the same for every emulator. */
+function profileSteps(plan?: PlanItem): Step[] {
+	if (!plan?.changes.length) return [];
+	const names = plan.changes.map((c) => c.label.toLowerCase());
+	const name = plan.changes.find((c) => c.setting === 'username')?.new;
+	return [
+		{
+			id: 'profile',
+			title: 'Your profile',
+			detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}${name ? ` (name: ${name})` : ''}`,
+			run: async () => {
+				const r = await applyChanges(plan.changes);
+				if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
+			},
+		},
+	];
+}
+
+/** What one gbe_fork install still needs beyond the profile. */
+function gbeSteps(inst: Install, { appid, realId, keyed, statCount, status }: StepContext): Step[] {
+	if (!isLiveGbe(inst) || !inst.settings) return [];
 	const needsList = !inst.has_achievements && !!realId;
 	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);
 	const settings = inst.settings;
@@ -153,18 +187,6 @@ function stepsFor(inst: Install, { appid, realId, keyed, statCount, plan, status
 			}
 		}
 	}
-	if (plan && plan.changes.length) {
-		const names = plan.changes.map((c) => c.label.toLowerCase());
-		out.push({
-			id: 'profile',
-			title: 'Your profile',
-			detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}${plan.name ? ` (name: ${plan.name})` : ''}`,
-			run: async () => {
-				const r = await applyChanges(plan.changes);
-				if (!r.ok) throw new Error(r.failed[0]?.error ?? 'could not write');
-			},
-		});
-	}
 	if (status?.elsewhere && status.family === 'gbe' && status.earned === undefined && realId) {
 		const from = status.elsewhere.path.replace(/\\/g, '/').split('/').slice(-3).join('/');
 		out.push({
@@ -231,9 +253,8 @@ function mergeSteps(perInstall: Array<{ inst: Install; steps: Step[] }>): Step[]
 	});
 }
 
-/** `installs`: every copy on the card, primary first. */
-export function SetupPanel({ appid, installs, realId, onMsg, onDone, busy, setBusy }: { appid: number; installs: Install[]; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
-	const [plans, setPlans] = useState<Plan[] | null>(null);
+/** `installs`: every copy on the card, primary first. `plans`: the card's profile plan (null until the backend has answered). */
+export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy, setBusy }: { appid: number; installs: Install[]; plans: PlanItem[] | null; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
 	const [status, setStatus] = useState<SaveStatus | null>(null);
 	const [statCount, setStatCount] = useState<number | null>(null);
 	const [choose, setChoose] = useState(false);
@@ -241,42 +262,23 @@ export function SetupPanel({ appid, installs, realId, onMsg, onDone, busy, setBu
 	const [dataTick, setDataTick] = useState(0);
 	useEffect(() => onEmulatorData(() => setDataTick((n) => n + 1)), []);
 	const keyed = hasSteamKey();
-	const targets = useMemo(() => installs.filter((i) => i.family === 'gbe' && !!i.settings && i.live !== false), [installs]);
-	const eligible = targets.length > 0;
+	const primary = useMemo(() => installs.find(isLiveGbe), [installs]); // unlocks are copied once per game (by this one), not once per folder
 
 	useEffect(() => {
-		if (!eligible) return undefined;
+		const dir = getRow(appid)?.dir;
+		if (!primary || !realId || !dir) return undefined;
 		let dead = false;
-		void (async () => {
-			const out: Plan[] = [];
-			for (const inst of targets) {
-				try {
-					const profile = await setupProfile(inst);
-					const p = (await planFor(getRow(appid)?.dir ?? inst.dir, inst.rel, profile)).find((x) => x.rel === inst.rel && x.family === inst.family);
-					out.push({ changes: p?.changes ?? [], name: profile.username.trim() || undefined });
-				} catch {
-					out.push({ changes: [] });
-				}
-			}
-			if (!dead) setPlans(out);
-			const dir = getRow(appid)?.dir;
-			if (realId && dir) {
-				try {
-					const s = await saveStatus(realId, appid, dir);
-					if (!dead) setStatus(s);
-				} catch {
-					/* no status: the unlock step just does not show */
-				}
-			}
-		})();
+		void saveStatus(realId, appid, dir)
+			.then((s) => !dead && setStatus(s))
+			.catch(() => undefined); // no status: the unlock step just does not show
 		return () => {
 			dead = true;
 		};
-	}, [eligible, appid, targets, realId, dataTick]);
+	}, [primary, appid, realId, dataTick]);
 
-	const needsStats = targets.some((i) => !i.has_stats && (i.has_achievements || !!realId));
+	const needsStats = installs.some((i) => isLiveGbe(i) && !i.has_stats && (i.has_achievements || !!realId));
 	useEffect(() => {
-		if (!eligible || !needsStats || !keyed || !realId) return undefined;
+		if (!needsStats || !keyed || !realId) return undefined;
 		let dead = false;
 		void getSteamStats(realId)
 			.then((r) => !dead && setStatCount(r.ok ? (r.count ?? 0) : null))
@@ -284,25 +286,32 @@ export function SetupPanel({ appid, installs, realId, onMsg, onDone, busy, setBu
 		return () => {
 			dead = true;
 		};
-	}, [eligible, needsStats, keyed, realId]);
+	}, [needsStats, keyed, realId]);
 
-	// unlocks are copied once per game (by the primary), not once per folder
-	const steps = useMemo<Step[]>(
-		() => mergeSteps(targets.map((inst, i) => ({ inst, steps: stepsFor(inst, { appid, realId, keyed, statCount, plan: plans?.[i], status: i === 0 ? status : null }) }))),
-		[targets, realId, keyed, statCount, plans, status, appid],
-	);
+	const stepsOf = (list: Install[]) =>
+		mergeSteps(
+			list.map((inst) => ({
+				inst,
+				steps: [
+					...gbeSteps(inst, { appid, realId, keyed, statCount, status: inst === primary ? status : null }),
+					...profileSteps(plans?.find((p) => p.rel === inst.rel && p.family === inst.family)),
+				],
+			})),
+		);
+	const steps = useMemo<Step[]>(() => stepsOf(installs), [installs, realId, keyed, statCount, plans, status, appid]);
 
-	// "Set Up Automatically" (Emulators settings): once per game per ten minutes, when the plan and the save status are known; never the optional DLL step
+	// "Set Up Automatically" (Emulators settings): once per game per ten minutes, when the plan and the save status are known; never the optional
+	// DLL step, and never a copy whose DLL does not read it
 	useEffect(() => {
-		if (!getEmuAutoSetup() || !eligible || busy || plans === null || (realId && status === null)) return;
-		const list = steps.filter((s) => !s.optional);
+		if (!getEmuAutoSetup() || busy || plans === null || (primary && realId && status === null)) return;
+		const list = stepsOf(installs.filter((i) => i.live !== false)).filter((s) => !s.optional);
 		if (!list.length || Date.now() - (autoSetupDone.get(appid) ?? 0) < 10 * 60_000) return;
 		autoSetupDone.set(appid, Date.now());
 		setBusy(true);
 		void runSteps(list, appid, onMsg, onDone).finally(() => setBusy(false));
-	}, [steps, eligible, plans, status, realId, appid, busy]);
+	}, [steps, plans, status, realId, appid, busy]);
 
-	if (!eligible || steps.length === 0) return null;
+	if (steps.length === 0) return null;
 
 	const chosen = steps.filter((s) => !off[s.id]);
 	const run = async () => {
