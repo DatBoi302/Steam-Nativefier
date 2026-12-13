@@ -5,7 +5,7 @@
 	  * compare(a, b)  one numeric version compare. Takes every digit run of the string, so it ranks "0.10.0" above "0.9.0", "3.1.0.5" above
 	                   "3.1.0", "v1.2" below "v1.10", and gbe_fork's tags ("release-2026_09_27") by date. A plain string compare gets all of
 	                   those wrong. Strings with no digits at all fall back to a string compare.
-	  * manifest(url)  reads a release manifest ({version, file, size, sha256, notes?}), validates every field before trusting it and
+	  * manifest(url)  reads a release manifest ({version, file, size, sha256, notes?, unpacked?}), validates every field before trusting it and
 	                   says WHY when there is nothing: "none" (404: no release published yet, the normal state before a first release,
 	                   never an error), "offline", or "bad" (the answer did not look like a manifest).
 	  * sha256(path)   SHA-256 of a file (hex, lower case) through Windows' own certutil, or nil.
@@ -51,7 +51,7 @@ function M.newer(latest, installed)
 end
 
 --- The release manifest at `url`. opts: file_pattern (Lua pattern the file name must match), min_size, timeout.
---- Returns manifest, nil on success ({ version, file, size, sha256, notes }); nil, reason otherwise.
+--- Returns manifest, nil on success ({ version, file, size, sha256, notes, unpacked? }); nil, reason otherwise.
 function M.manifest(url, opts)
 	opts = opts or {}
 	if not ok_http then
@@ -77,7 +77,10 @@ function M.manifest(url, opts)
 		return nil, "bad"
 	end
 	local notes = type(m.notes) == "string" and m.notes:sub(1, 600) or ""
-	return { version = ver, file = file, size = math.floor(size), sha256 = sha, notes = notes }
+	-- optional: bytes on disk once unpacked (the packaging script writes it), so size labels never need a code change
+	local unpacked = tonumber(m.unpacked)
+	unpacked = unpacked and unpacked >= size and math.floor(unpacked) or nil
+	return { version = ver, file = file, size = math.floor(size), sha256 = sha, notes = notes, unpacked = unpacked }
 end
 
 --- SHA-256 of a file through certutil (hex, lower case), or nil.

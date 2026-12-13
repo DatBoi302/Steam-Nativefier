@@ -29,7 +29,7 @@ const rpc = async <T>(p: Promise<unknown>, ms = 90_000): Promise<T> => {
 
 // ---- install ------------------------------------------------------------------------------------------------------------------
 
-export type Status = { installed: boolean; version?: string; bytes?: number; can_download: boolean; release?: { version: string; size: number } };
+export type Status = { installed: boolean; version?: string; bytes?: number; can_download: boolean; release?: { version: string; size: number; unpacked?: number } };
 export type InstallState = { phase: 'idle' | 'download' | 'verify' | 'unpack' | 'install' | 'done' | 'error'; msg?: string; error?: string; bytes?: number; total?: number };
 
 let optsCache: Promise<Opts | null> | null = null;

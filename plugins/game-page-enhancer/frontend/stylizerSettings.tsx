@@ -3,6 +3,7 @@ import { cleanDrafts, draftsBytes, forgetAllLooks, getStatus, installStart, inst
 import { SettingRow } from './settings';
 import { Btn } from './ui';
 import { CHOOSE_STYLIZER_ZIP } from './tipText';
+import { mb as mbSize, sizeLine } from './moduleNames';
 
 /** Settings → Artwork: the Stylizer add-on (an optional download that makes worn VHS tape box covers; opened from a game's artwork). */
 
@@ -48,10 +49,11 @@ export function StylizerCard() {
 		const r = await installStart('url');
 		if (!r.ok) setInst({ phase: 'error', error: r.error });
 	};
-	const state = busy ? ({ download: 'Downloading…', verify: 'Checking…', unpack: 'Unpacking…', install: 'Installing…' } as Record<string, string>)[inst.phase] : st?.installed ? `Installed · version ${st.version ?? ''}${st.bytes ? ' · ' + mb(st.bytes) : ''}` : 'Not installed';
+	const state = busy ? ({ download: 'Downloading…', verify: 'Checking…', unpack: 'Unpacking…', install: 'Installing…' } as Record<string, string>)[inst.phase] : st?.installed ? `Installed · version ${st.version ?? ''}${st.bytes ? ' · ' + mbSize(st.bytes) + ' on disk' : ''}` : 'Not installed';
+	const sizes = sizeLine(st?.release?.size, st?.installed ? undefined : st?.release?.unpacked);
 	return (
 		<>
-			<SettingRow label="Stylizer" description="Makes VHS tape box covers from any picture. It’s a separate download of about 130 MB (260 MB on disk), opened from a game’s artwork.">
+			<SettingRow label="Stylizer" description={`Makes VHS tape box covers from any picture, opened from a game’s artwork.${sizes ? ` ${sizes}.` : ''}`}>
 				<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 					<span style={{ fontSize: 12, opacity: 0.8 }}>{state}</span>
 					{!busy && st && !st.installed && st.can_download && (

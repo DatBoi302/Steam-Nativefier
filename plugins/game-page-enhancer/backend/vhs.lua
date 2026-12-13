@@ -29,12 +29,14 @@ local DL = paths.tool("vhs_dl")
 local ORIG = paths.tool("vhs_orig")
 local EXPORTS = paths.data("vhs_exports")
 
--- The published package. GitHub release assets of the public DatBoi302/Steam-VHS repo: `manifest.json` (version, file, size, sha256) is read from the
+-- The published package. GitHub release assets of the public DatBoi302/Steam-VHS repo: `manifest.json` (version, file, size, sha256,
+-- unpacked = bytes once installed) is read from the
 -- always-newest release; the zip is `.../releases/download/v<version>/<file>`. The values below are the pinned fallback (used when the manifest
 -- cannot be read). Every download is checked against the manifest's size and SHA-256 before it is unpacked.
 local REPO = "https://github.com/DatBoi302/Steam-VHS/releases"
 local MANIFEST_URL = REPO .. "/latest/download/manifest.json"
-local RELEASE = { version = "3.0.0", url = REPO .. "/download/v3.0.0/vhs_sidecar-3.0.0.zip", size = 135530601, sha = "3eab307ecd00a5f8f1755ecd1619040cffd2585f16768694ab965ea75ecaf4d4" }
+local RELEASE = { version = "3.0.0", url = REPO .. "/download/v3.0.0/vhs_sidecar-3.0.0.zip", size = 410055088, sha = "ed15bbece75c9d75e9215d4bae7d1fecd68b9905f86082ae00be56ead6e72c8f", unpacked = 596705985 }
+local PINNED = RELEASE
 local manifest_at = 0
 
 local releases = require("release")
@@ -52,7 +54,9 @@ local function refresh_release(force)
 		end
 		return
 	end
-	RELEASE = { version = m.version, url = REPO .. "/download/v" .. m.version .. "/" .. m.file, size = m.size, sha = m.sha256, notes = m.notes }
+	-- a manifest written before `unpacked` existed: the pinned figure still holds when it is the very same package
+	local unpacked = m.unpacked or (m.sha256 == PINNED.sha and PINNED.unpacked) or nil
+	RELEASE = { version = m.version, url = REPO .. "/download/v" .. m.version .. "/" .. m.file, size = m.size, sha = m.sha256, notes = m.notes, unpacked = unpacked }
 end
 
 local function win(p)
@@ -143,7 +147,7 @@ function M.status()
 		-- the window's preview pictures (an install from a package without them shows empty cards: updates.lua offers a repair)
 		cards = installed and file_size(VHS_DIR .. "/cards/index.json") > 0 or false,
 		can_download = RELEASE.url ~= "",
-		release = { version = RELEASE.version, size = RELEASE.size, notes = RELEASE.notes, sha = RELEASE.sha },
+		release = { version = RELEASE.version, size = RELEASE.size, notes = RELEASE.notes, sha = RELEASE.sha, unpacked = RELEASE.unpacked },
 	}
 end
 
@@ -206,7 +210,7 @@ function M.install_start(source, zip_path)
 	if source == "url" then
 		lines[#lines + 1] = "  St 'download' 'Downloading'"
 		lines[#lines + 1] = "  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue"
-		lines[#lines + 1] = "  & (Join-Path $env:SystemRoot 'System32\\curl.exe') -L --fail --silent --show-error --connect-timeout 20 --max-time 1800 -o $zip " .. ps_quote(RELEASE.url)
+		lines[#lines + 1] = "  & (Join-Path $env:SystemRoot 'System32\\curl.exe') -L --fail --silent --show-error --connect-timeout 20 --max-time 7200 -o $zip " .. ps_quote(RELEASE.url)
 		lines[#lines + 1] = "  if ($LASTEXITCODE -ne 0) { throw ('The download failed (curl ' + $LASTEXITCODE + '). Check your connection and try again.') }"
 		lines[#lines + 1] = "  St 'verify' 'Checking the download'"
 		lines[#lines + 1] = "  if ((Get-Item -LiteralPath $zip).Length -ne " .. string.format("%d", RELEASE.size) .. ") { throw 'The download is not the expected size, so it was discarded.' }"

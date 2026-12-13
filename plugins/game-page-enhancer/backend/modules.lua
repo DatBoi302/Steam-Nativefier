@@ -78,6 +78,11 @@ end
 
 M.gbe_tag = gbe_tag
 
+local function gbe_dl()
+	local r = emulators.cached_release and emulators.cached_release()
+	return r and r.asset and r.asset.size and r.asset.size > 0 and r.asset.size or nil
+end
+
 function M.list()
 	local fresh = paths.pretend_fresh()
 	local st = vhs.status()
@@ -90,12 +95,17 @@ function M.list()
 				installed = st.installed and true or false,
 				version = st.version,
 				bytes = st.installed and (st.bytes or size_of(paths.tool("vhs"))) or nil,
+				-- the published package: download and on-disk size, straight from its release manifest
+				download = st.release and st.release.size or nil,
+				unpacked = st.release and st.release.unpacked or nil,
 			},
 			{
 				id = "gbe",
 				installed = tag ~= nil,
 				version = tag,
 				bytes = tag and size_of(paths.tool("gbe_fork")) or nil,
+				-- the archive of the newest release, when an update check already asked GitHub (never a network call here)
+				download = gbe_dl(),
 			},
 			{
 				id = "steamless",

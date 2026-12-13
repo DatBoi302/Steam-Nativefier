@@ -1,6 +1,7 @@
 import { asJson } from './bridge';
 import { downloadRelease, steamlessDownload } from './emulators';
 import { OWN_TOAST_KEY } from './fullscreenToasts';
+import { MODULE_NAMES, type ModuleId } from './moduleNames';
 import { installStart, installState } from './stylizer';
 
 /**
@@ -10,8 +11,8 @@ import { installStart, installState } from './stylizer';
  * gives up after a few tries). No request = nothing happens, so an ordinary start costs one backend call.
  */
 
-type Id = 'stylizer' | 'gbe' | 'steamless';
-const NAMES: Record<Id, string> = { stylizer: 'Stylizer', gbe: 'Goldberg emulator', steamless: 'Steamless' };
+type Id = ModuleId;
+const NAMES = MODULE_NAMES;
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -27,7 +28,7 @@ async function installStylizer(): Promise<string | null> {
 	const s = await installStart('url');
 	// a late answer (the backend was busy) may still have started the worker: only a worker that is not running is a failure
 	if (!s.ok && !RUNNING.has((await installState()).phase)) return s.error ?? 'Could not start the download.';
-	const end = Date.now() + 40 * 60_000;
+	const end = Date.now() + 120 * 60_000; // the package is ~400 MB (all models ship with it): slow connections need time
 	let idle = 0;
 	while (Date.now() < end) {
 		await sleep(3000);

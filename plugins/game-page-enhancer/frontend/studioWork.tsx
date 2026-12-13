@@ -84,14 +84,22 @@ function InstallCard() {
 					<span>
 						Version <b>{stylizer?.release?.version ?? '1.0.0'}</b>
 					</span>
-					<span>·</span>
-					<span>
-						Download <b>{total ? `${mb(total)} MB` : 'about 130 MB'}</b>
-					</span>
-					<span>·</span>
-					<span>
-						on disk <b>about 260 MB</b>
-					</span>
+					{!!total && (
+						<>
+							<span>·</span>
+							<span>
+								Download <b>{mb(total)} MB</b>
+							</span>
+						</>
+					)}
+					{!!stylizer?.release?.unpacked && (
+						<>
+							<span>·</span>
+							<span>
+								on disk <b>{mb(stylizer.release.unpacked)} MB</b>
+							</span>
+						</>
+					)}
 					<span>·</span>
 					<span>~2.5 s per cover</span>
 				</div>

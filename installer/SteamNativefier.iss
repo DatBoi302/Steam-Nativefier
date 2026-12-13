@@ -20,6 +20,16 @@
   #define AppVersion "0.0.0"
 #endif
 #define PluginId "dev.hudock.gamepageenhancer"
+; module sizes for the Modules page: build.ps1 reads them from the live releases (/DStylizerDl= ...); these are only the fallback
+#ifndef StylizerDl
+  #define StylizerDl "391 MB"
+#endif
+#ifndef StylizerDisk
+  #define StylizerDisk "569 MB"
+#endif
+#ifndef EmuDl
+  #define EmuDl "13 MB"
+#endif
 #define Repo "DatBoi302/Steam-Nativefier"
 
 [Setup]
@@ -575,12 +585,12 @@ begin
   ModulesPage := CreateInputOptionPage(MillenniumPage.ID, 'Optional extras',
     'Pick what to add. All of it is recommended and can be added or removed later in the plugin''s settings (Modules).',
     'The plugin downloads these the first time Steam starts with it, and shows its progress in Steam.' + #13#10 + #13#10 +
-    'Heads up: Windows Security flags every Steam emulator, so it may block the emulator download with a "Threat blocked" message. ' +
+    'Heads up: Windows Security flags every Steam emulator, so it may block the emulator module with a "Threat blocked" message. ' +
     'If it does: Windows Security > Protection history > the blocked item > Actions > Allow, then add it again in the plugin''s settings (Modules).',
     False, False);
-  ModulesPage.Add('VHS Stylizer (Recommended) - turns game art into VHS tape covers. About 130 MB.');
-  ModulesPage.Add('Goldberg emulator, gbe_fork (Recommended) - for non-Steam games with achievements. About 20 MB.');
-  ModulesPage.Add('Steamless (Recommended) - removes the copy-protection wrapper some game exes have. Under 1 MB.');
+  ModulesPage.Add('VHS Stylizer (Recommended) - turns game art into VHS tape covers. {#StylizerDl} download, {#StylizerDisk} on disk.');
+  ModulesPage.Add('Emulator module: Steam API (Recommended) - lets non-Steam games use Steam features such as achievements. {#EmuDl} download.');
+  ModulesPage.Add('Emulator module: exe unpacker (Recommended) - removes the copy-protection wrapper some game exes have. Under 1 MB.');
   ModulesPage.Values[0] := True;
   ModulesPage.Values[1] := True;
   ModulesPage.Values[2] := True;

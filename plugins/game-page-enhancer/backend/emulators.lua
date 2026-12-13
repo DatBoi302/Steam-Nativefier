@@ -1620,6 +1620,12 @@ end
 
 --- The newest published gbe_fork release. GitHub's API wants a User-Agent.
 local release_cache, release_at = nil, 0
+
+--- The last release `latest_release` found, without any network (nil before the first check).
+function M.cached_release()
+	return release_cache
+end
+
 function M.latest_release()
 	local now = os.time()
 	if release_cache and now - release_at < 3600 then

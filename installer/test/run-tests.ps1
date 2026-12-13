@@ -11,6 +11,8 @@ $ErrorActionPreference = 'Stop'
 $id = 'dev.hudock.gamepageenhancer'
 $root = Join-Path $env:TEMP ("sn-installer-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $root | Out-Null
+# a /STAR= path with spaces ("Program Files (x86)") is split by the command line: test with a copy in the scratch folder
+Copy-Item -LiteralPath $Star (Join-Path $root 'test.star'); $Star = Join-Path $root 'test.star' # $root keeps TEMP's short (space-free) form
 $fail = 0; $pass = 0
 function Check($name, $cond) { if ($cond) { $script:pass++; "  ok    $name" } else { $script:fail++; "  FAIL  $name" } }
 function Hash($p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }
@@ -114,7 +116,7 @@ try {
 	& $mk $sha $size $fname | Set-Content "$web\latest\manifest.json" -NoNewline
 	$port = Get-Random -Minimum 20000 -Maximum 40000
 	$srv = Start-Process python -ArgumentList '-I', '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', $web -PassThru -WindowStyle Hidden
-	Start-Sleep 2
+	Start-Sleep 5
 	$net = @("/MANIFESTURL=http://127.0.0.1:$port/latest/manifest.json", "/RELEASEBASE=http://127.0.0.1:$port/")
 	$s = New-FakeSteam 'steam-dl'
 	$r = Run-Setup $s $net

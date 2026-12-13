@@ -6,6 +6,7 @@ import { Sw, useNav, useUi } from './settingsKit';
 import { getUpdateChecks, setUpdateChecks } from './prefs';
 import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
 import { Btn } from './ui';
+import { MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
 
 /**
  * Settings → Backup & about → Modules: the optional downloads in one place (install / remove). Remove deletes only that
@@ -13,23 +14,23 @@ import { Btn } from './ui';
  * sounds are never touched. "Pretend no modules" makes every module report "not installed" to see the plugin as a new user does.
  */
 
-type Mod = { id: 'stylizer' | 'gbe' | 'steamless'; installed: boolean; version?: string; bytes?: number };
+type Mod = { id: ModuleId; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
 type List = { ok: boolean; pretend_fresh?: boolean; modules?: Mod[]; error?: string };
 
-const INFO: Record<Mod['id'], { name: string; text: string; keeps: string }> = {
+const INFO: Record<ModuleId, { name: string; text: string; keeps: string }> = {
 	stylizer: {
-		name: 'Stylizer',
-		text: 'Makes VHS tape box covers from any picture. About 130 MB download.',
+		name: MODULE_NAMES.stylizer,
+		text: 'Makes VHS tape box covers from any picture.',
 		keeps: 'Covers you applied, saved covers, exports and your original pictures stay.',
 	},
 	gbe: {
-		name: 'Goldberg emulator (gbe_fork)',
-		text: 'The emulator DLLs that “Replace DLL” copies into a game. About 20 MB.',
+		name: MODULE_NAMES.gbe,
+		text: 'Lets non-Steam games use Steam features such as achievements: “Replace DLL” copies it into a game.',
 		keeps: 'Games that already use it keep working, and their backups and Undo stay.',
 	},
 	steamless: {
-		name: 'Steamless',
-		text: 'Removes the SteamStub wrapper from a game exe. Under 1 MB.',
+		name: MODULE_NAMES.steamless,
+		text: 'Removes the copy-protection wrapper some game exes have, so the Steam API module can load.',
 		keeps: 'Exes it already unpacked, and their backups, stay.',
 	},
 };
@@ -39,13 +40,11 @@ function updText(it: UpdItem | undefined, installedLabel: string): string {
 	if (!it) return installedLabel;
 	if (it.restart) return `${installedLabel} · ${it.latest} installed, restart Steam to use it`;
 	if (it.update && it.skipped) return `${installedLabel} · ${it.latest} skipped`;
-	if (it.update) return `${installedLabel} · ${it.latest} available`;
+	if (it.update) return `${installedLabel} · ${it.latest} available${it.size ? ` (${mb(it.size)} download)` : ''}`;
 	if (it.pinned) return `${installedLabel} · newest release`;
 	if (it.latest) return `${installedLabel} · up to date`;
 	return it.why === 'none' ? `${installedLabel} · no update info yet` : it.why === 'offline' ? `${installedLabel} · could not check` : installedLabel;
 }
-
-const mb = (b?: number) => (b ? (b < 1048576 ? '<1 MB' : `${Math.round(b / 1048576)} MB`) : '');
 
 export function ModulesCard() {
 	const ui = useUi();
@@ -177,9 +176,12 @@ export function ModulesCard() {
 			{(list?.modules ?? []).map((m) => {
 				const i = INFO[m.id];
 				if (!i) return null;
-				const state = busy === m.id ? 'Working…' : m.installed ? updText(upd.items[m.id], ['Installed', m.version, mb(m.bytes)].filter(Boolean).join(' · ')) : 'Not installed';
+				const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
+				const state = busy === m.id ? 'Working…' : m.installed ? updText(upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : 'Not installed';
+				// the package's own sizes from its live release data (on disk only before install: once installed the measured size shows)
+				const sizes = m.id === 'steamless' ? 'Under 1 MB.' : sizeLine(m.download, m.installed ? undefined : m.unpacked);
 				return (
-					<SettingRow key={m.id} label={i.name} description={i.text}>
+					<SettingRow key={m.id} label={i.name} description={`${i.text}${sizes ? ` ${sizes.replace(/\.?$/, '.')}` : ''}`}>
 						<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 							<span style={{ fontSize: 12, opacity: 0.8 }}>{state}</span>
 							{!busy && !m.installed && (

@@ -44,7 +44,7 @@ const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }
 	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace with gbe_fork' },
 	list: { title: 'No achievement list', hint: 'gbe_fork only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add the lists' },
 	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix the save paths' },
-	stub: { title: 'Wrapped in Steam’s copy protection', hint: 'Open the game’s page: its Emulator widget can unpack the exe (Steamless, optional download).' },
+	stub: { title: 'Wrapped in Steam’s copy protection', hint: 'Open the game’s page: its Emulator widget can unpack the exe.' },
 };
 
 const go = (appid: number) => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);

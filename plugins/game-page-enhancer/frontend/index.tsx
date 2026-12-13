@@ -10,6 +10,7 @@ import { startAchievementNotifications } from './achievementNotify';
 import { startArtBackupAuto } from './artBackup';
 import { startSettingsBackupAuto } from './settingsBackup';
 import { startMenuItems } from './menuItems';
+import { startSteambrewInstall } from './steambrewInstall';
 import { startSteamTweaks } from './steamTweaks';
 import { startLaunchGlobal } from './launchGlobal';
 import { startBrowserHistory } from './browserHistory';
@@ -97,6 +98,7 @@ async function initializePlugin() {
 run('artBackupAuto', startArtBackupAuto, { heavy: true });
 run('settingsBackupAuto', startSettingsBackupAuto);
 run('menuItems', startMenuItems);
+run('steambrewInstall', startSteambrewInstall); // one-click Install in the address bar on Millennium's plugin / theme pages
 run('steamTweaks', startSteamTweaks);
 run('launchGlobal', startLaunchGlobal);
 run('browserHistory', startBrowserHistory);

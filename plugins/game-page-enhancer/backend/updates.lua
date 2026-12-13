@@ -117,11 +117,13 @@ local function stylizer_item()
 		item.latest = st.release.version
 		item.update = releases.newer(st.release.version, st.version or "0")
 		item.notes = st.release.notes
-		-- repair: installed without the preview pictures, and the release is a different package (it may carry them). A local build
+		-- repair: the same version re-published as a fuller package (preview pictures in 2026-12; every AI model from 2026-12-12). Offered
+		-- when this install lacks the pictures OR is clearly smaller than the package unpacks to (models missing). A local build
 		-- ("local-build") or the same package again is never offered, so this cannot repeat for ever.
-		if not item.update and not st.cards and st.sha and st.sha ~= "local-build" and st.release.sha and st.release.sha ~= st.sha then
+		local smaller = st.bytes and st.release.unpacked and st.bytes < st.release.unpacked * 0.9
+		if not item.update and (not st.cards or smaller) and st.sha and st.sha ~= "local-build" and st.release.sha and st.release.sha ~= st.sha then
 			item.update = true
-			item.notes = "Adds the preview pictures this install is missing."
+			item.notes = smaller and "Adds the AI models (better title fill and cut-outs) and preview pictures this install is missing." or "Adds the preview pictures this install is missing."
 		end
 		item.size = st.release.size
 	end
@@ -136,6 +138,7 @@ local function gbe_item()
 		if type(rel) == "table" and rel.tag then
 			item.latest = rel.tag
 			item.update = releases.newer(rel.tag, tag)
+			item.size = rel.asset and rel.asset.size or nil
 		else
 			item.why = "offline"
 		end

@@ -56,8 +56,8 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 		<div className="gpe-emu-issue warn">
 			<IssueIcon sev="warn" />
 			<span style={{ flex: 1, minWidth: 0 }}>
-				<b>Copy protection (SteamStub).</b> Steamless can remove it from {name}. It is a small download from its GitHub page (checked against a known checksum, kept in the plugin folder). The original exe is saved first and can be put back.
-				{ready === false && <Muted style={{ marginTop: 4 }}>Windows Security sometimes flags unpackers; if it removes a file, allow it there and download again.</Muted>}
+				<b>Copy protection (SteamStub).</b> The exe unpacker module can remove it from {name}. The original exe is saved first and can be put back.
+				{ready === false && <Muted style={{ marginTop: 4 }}>Windows Security sometimes flags unpackers; if it removes a file, allow it there and install it again.</Muted>}
 			</span>
 			{ready === false ? (
 				<Btn
@@ -67,11 +67,11 @@ export function StubCard({ inst, onMsg, onDone }: { inst: Install; onMsg: (m: st
 						void run(async () => {
 							const r = await steamlessDownload();
 							if (r.ok) setReady(true);
-							return r.ok ? 'Steamless downloaded. Press “Unpack exe” when the game is closed.' : r.error ?? 'Download failed.';
+							return r.ok ? 'Exe unpacker installed. Press “Unpack exe” when the game is closed.' : r.error ?? 'Download failed.';
 						})
 					}
 				>
-					{busy ? 'Downloading…' : 'Download Steamless'}
+					{busy ? 'Installing…' : 'Install exe unpacker'}
 				</Btn>
 			) : (
 				<Btn

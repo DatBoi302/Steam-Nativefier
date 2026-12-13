@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { MODULE_NAMES } from './moduleNames';
 import { downloadRelease } from './emulators';
 import { firstRunActive } from './firstRun';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
@@ -16,10 +17,10 @@ import { installStart, installState } from './stylizer';
  */
 
 export type UpdId = 'plugin' | 'stylizer' | 'gbe' | 'steamless';
-export type UpdItem = { id: UpdId; installed?: string; installed_flag?: boolean; latest?: string; update?: boolean; notes?: string; why?: string; pinned?: boolean; skipped?: boolean; fake?: boolean; restart?: boolean };
+export type UpdItem = { id: UpdId; installed?: string; installed_flag?: boolean; latest?: string; update?: boolean; notes?: string; size?: number; why?: string; pinned?: boolean; skipped?: boolean; fake?: boolean; restart?: boolean };
 export type UpdState = { ok: boolean; at: number; current: string; items: Partial<Record<UpdId, UpdItem>>; error?: string };
 
-export const UPD_NAMES: Record<UpdId, string> = { plugin: 'Steam Nativefier', stylizer: 'VHS Stylizer', gbe: 'Goldberg emulator', steamless: 'Steamless' };
+export const UPD_NAMES: Record<UpdId, string> = { plugin: 'Steam Nativefier', ...MODULE_NAMES };
 
 const log: string[] = [];
 const note = (s: string) => {

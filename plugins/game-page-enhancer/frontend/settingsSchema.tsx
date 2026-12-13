@@ -439,7 +439,7 @@ const menus: Card = {
 	id: 'menus',
 	title: 'Menus',
 	rows: [
-		{ id: 'mStore', t: 'sw', label: 'Plugins, Themes and Free Games in the Store menu', tip: 'Three extra entries in the Store tab’s drop-down.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
+		{ id: 'mStore', t: 'sw', label: 'Plugins, Themes and Free Games in the Store menu', tip: 'Three extra entries in the Store tab’s drop-down, and a one-click Install button in the address bar on each plugin’s or theme’s page.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
 		{ id: 'mRandom', t: 'sw', label: 'Random game in the Library menu', tip: 'Opens the page of a random installed game.', bind: val(P.getRandomMenu, P.setRandomMenu, true, applyMenuItems) },
