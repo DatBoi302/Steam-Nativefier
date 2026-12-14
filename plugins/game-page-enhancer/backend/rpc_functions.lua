@@ -2866,10 +2866,31 @@ local importer = require("importer")
 --- Every GOG / Epic game found on this PC or in the user's Epic library, with the shortcut that already starts it. Read only.
 ---@ffi
 ---@param steamid3 string the logged-in user's SteamID3
+---@param folders string json array of folders whose sub-folders are games (Settings > Add games), or ""
 ---@return string json { ok, stores, games: { store, id, title, installed, folder?, exe?, app?, ns?, item?, cover?, shortcut?, shortcut_name?, imported? }[], error? }
-function import_scan(steamid3)
-	local ok, r = pcall(importer.scan, tostring(steamid3 or ""))
+function import_scan(steamid3, folders)
+	local list = {}
+	if type(folders) == "string" and folders ~= "" then
+		local okd, v = pcall(json.decode, folders)
+		if okd and type(v) == "table" then
+			for _, f in ipairs(v) do
+				if type(f) == "string" and #f < 400 and #list < 20 then
+					list[#list + 1] = f
+				end
+			end
+		end
+	end
+	local ok, r = pcall(importer.scan, tostring(steamid3 or ""), list)
 	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- Folders that hold several of the user's shortcut games, offered as folders to scan. Read only.
+---@ffi
+---@param steamid3 string the logged-in user's SteamID3
+---@return string json { ok, roots: { path, games }[] }
+function import_roots(steamid3)
+	local ok, r = pcall(importer.folder_roots, tostring(steamid3 or ""))
+	return json.encode({ ok = ok, roots = ok and r or {}, error = not ok and tostring(r) or nil })
 end
 
 --- Remembers (or with an empty `rec`, forgets) a shortcut the importer made or linked.

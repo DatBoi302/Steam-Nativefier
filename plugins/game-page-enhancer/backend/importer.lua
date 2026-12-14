@@ -6,7 +6,11 @@
 	so owned-but-not-installed games keep their state between Steam sessions.
 
 	Sources (each record is checked against files on disk; stores.lua reads them):
-	  GOG   installed: GOG's registry entries with their folder on disk (DLC left out).
+	  GOG   installed: GOG's registry entries with their folder on disk (DLC left out), plus GOG copies found by the folder scan (a
+	        `goggame-<id>.info` file, no registry entry: copied or extracted without GOG's installer).
+	  Folders: every sub-folder of the folders the user chose (Settings > Add games) that no shortcut starts: itch.io downloads (an `.itch`
+	        marker when the itch app installed it), DRM-free copies, anything else. Its main exe is guessed (`main_exe`); the shortcut is named
+	        after the folder.
 	  Epic  installed: the launcher's manifests; owned: the launcher's own catalog file (catcache.bin), base games only (no DLC, no
 	        add-ons, nothing without a Windows release).
 
@@ -22,6 +26,8 @@ local stores = require("stores")
 local vdf    = require("vdf")
 local base64 = require("base64")
 local millennium = require("millennium")
+local ok_fs, fs = pcall(require, "fs")
+local text = require("text")
 
 local M = {}
 
@@ -187,8 +193,279 @@ local function existing(list, g)
 	return inner
 end
 
+-- ---- folder scan ---------------------------------------------------------------------------------------------------------------------
+
+local function list(dir)
+	if not ok_fs then
+		return {}
+	end
+	local ok, entries = pcall(fs.list, dir)
+	return (ok and type(entries) == "table") and entries or {}
+end
+
+local function base(p)
+	return tostring(p or ""):gsub("[/\\]+$", ""):match("([^/\\]+)$") or ""
+end
+
+local function squash(s)
+	return (tostring(s):lower():gsub("[^%w]", ""))
+end
+
+-- exes that are never the game: installers, redistributables, crash reporters, anti-cheat services, helper processes
+local NOT_GAME = {
+	"^unins", "setup", "^install", "redist", "^vc_?redist", "^dxsetup", "^dxwebsetup", "crash", "report", "^update", "patcher", "helper", "dotnet",
+	"prereq", "easyanticheat", "^eac", "^beservice", "battleye", "cefprocess", "subprocess", "dedicated", "server", "^7z", "^python", "^node",
+	"notification", "touchup", "^upc$", "uplay", "^steam", "^unitycrash", "^ue4", "^ue5", "^zfgamebrowser", "^dowser", "^quicksfv", "^cleanup",
+}
+-- folders an exe search never goes into
+local SKIP_DIR = { _commonredist = true, redist = true, redistributables = true, directx = true, vcredist = true, support = true, ["__installer"] = true,
+	installers = true, ["$pluginsdir"] = true, prereqs = true, dotnet = true, ["easyanticheat"] = true, battleye = true, mono = true, ["monobleedingedge"] = true }
+
+local function exe_score(name, folder_name, depth)
+	local n = name:lower():gsub("%.exe$", "")
+	for _, p in ipairs(NOT_GAME) do
+		if n:find(p) then
+			return nil
+		end
+	end
+	local a, f = squash(n), squash(folder_name)
+	local s = 0
+	if a == f then
+		s = 100
+	elseif a ~= "" and (f:find(a, 1, true) or a:find(f, 1, true)) then
+		s = 60
+	end
+	if n:find("launcher") then
+		s = s - 15
+	end
+	if n:find("64") then
+		s = s + 3
+	end
+	return s - depth * 12
+end
+
+-- folders an exe search goes down into when the top level has no game exe (Unreal: Binaries/Win64, others: bin/x64 ...)
+local DEEP = { bin = true, bin64 = true, bin32 = true, binaries = true, win64 = true, win32 = true, x64 = true, x86 = true, game = true, windows = true,
+	windowsnoeditor = true, ["windows-x64"] = true, release = true, build = true }
+
+--- The exe that most likely starts the game in `folder`: its top level; only when that has none, down (3 levels at most) through folders
+--- named like bin / Binaries / Win64 or like the game. Few folders are read: on a hard disk every folder read costs.
+local function main_exe(folder, folder_name)
+	local best, best_s, best_size = nil, -1e9, -1
+	local queue, reads = { { folder, 0 } }, 0
+	local fname = squash(folder_name)
+	while #queue > 0 and reads < 25 do
+		local cur = table.remove(queue, 1)
+		reads = reads + 1
+		local deeper = {}
+		for _, e in ipairs(list(cur[1])) do
+			local name = e.path and base(e.path) or ""
+			if e.is_symlink then
+				-- skipped
+			elseif e.is_directory then
+				local low, sq = name:lower(), squash(name)
+				if cur[2] < 3 and not SKIP_DIR[low] and (DEEP[low] or (sq ~= "" and (sq == fname or fname:find(sq, 1, true) or sq:find(fname, 1, true)))) then
+					deeper[#deeper + 1] = { e.path, cur[2] + 1 }
+				end
+			elseif e.is_file and name:lower():match("%.exe$") then
+				local s = exe_score(name, folder_name, cur[2])
+				local size = tonumber(e.size) or 0
+				if s and (s > best_s or (s == best_s and size > best_size)) then
+					best, best_s, best_size = (e.path:gsub("/", "\\")), s, size
+				end
+			end
+		end
+		-- a game exe on this level ends the search; deeper folders only when there is none yet
+		if not best then
+			for _, d in ipairs(deeper) do
+				queue[#queue + 1] = d
+			end
+		end
+	end
+	return best
+end
+
+local function marker(entries, test)
+	for _, e in ipairs(entries) do
+		if test(base(e.path), e) then
+			return e
+		end
+	end
+end
+
+-- What a game folder holds, kept per folder (`folder_scan.json`) until the folder's own date changes: the watcher looks again every
+-- 15 minutes and must only read folders that are new or changed.
+local scan_db
+local function scan_cache()
+	if not scan_db then
+		scan_db = Store.new(paths.data("folder_scan.json"))
+	end
+	return scan_db
+end
+
+local function mtime(p)
+	if not ok_fs then
+		return 0
+	end
+	local ok, t = pcall(fs.last_write_time, p)
+	return ok and tonumber(t) or 0
+end
+
+--- { kind = "skip" | "gog" | "game" | "none", gid?, exe?, itch? } for one folder.
+local function classify(path, name)
+	local entries = list(path)
+	local has = function(test)
+		return marker(entries, test) ~= nil
+	end
+	if has(function(b) return b:lower() == ".egstore" or b:lower() == "steamapps" end) then
+		return { kind = "skip" }
+	end
+	local gog = marker(entries, function(b) return b:lower():match("^goggame%-%d+%.info$") ~= nil end)
+	if gog then
+		return { kind = "gog", gid = base(gog.path):match("(%d+)") }
+	end
+	local exe = main_exe(path, name)
+	if not exe then
+		return { kind = "none" }
+	end
+	return { kind = "game", exe = exe, itch = has(function(b) return b:lower() == ".itch" or b:lower() == ".itch.toml" end) or nil }
+end
+
+--- The game folders inside the folders the user chose. GOG copies the registry does not know are listed as GOG games; Epic and Steam folders
+--- are left to their own readers.
+local function folder_games(folders, add, gog_ids, list_sc)
+	local n = 0
+	local t0 = os.clock()
+	local cache = scan_cache()
+	local dirty = false
+	local stat = { kids = 0, free = 0, read = 0 }
+	for _, root in ipairs(folders or {}) do
+		root = tostring(root or ""):gsub("/", "\\"):gsub("\\+$", "")
+		if root ~= "" and not paths.is_system_dir(root) then
+			for _, child in ipairs(list(root)) do
+				local name = child.path and base(child.path) or ""
+				local low = name:lower()
+				stat.kids = stat.kids + 1
+				if child.is_directory and not child.is_symlink and name ~= "" and not low:match("^[%.%$]") and low ~= "steamlibrary" and low ~= "steamapps" then
+					-- `name` / `child.path` are in the Windows ANSI code page (they open files); `folder` / `title` are UTF-8 (they are compared with
+					-- the shortcuts, which Steam keeps in UTF-8, and go to the frontend)
+					local fs_folder = child.path:gsub("/", "\\")
+					local folder = root .. "\\" .. text.to_utf8(name)
+					-- already started by a shortcut: nothing to look for (most folders, so this comes before any file search)
+					if not existing(list_sc, { folder = folder }) then
+						stat.free = stat.free + 1
+						local key, t = norm(folder), mtime(child.path)
+						local c = cache.data[key]
+						if type(c) ~= "table" or c.t ~= t or (c.exe and not file_exists(c.exe)) then
+							stat.read = stat.read + 1
+							c = classify(child.path, name)
+							c.t = t
+							cache.data[key] = c
+							dirty = true
+						end
+						if c.kind == "gog" and c.gid and not gog_ids[c.gid] then
+							local info_path = fs_folder .. "\\goggame-" .. c.gid .. ".info"
+							local task = gog_task(info_path, fs_folder)
+							if task then
+								local title = text.to_utf8(name)
+								pcall(function()
+									local f = io.open(info_path, "rb")
+									local info = f and json.decode(f:read("*a"))
+									if f then
+										f:close()
+									end
+									if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+										title = info.name
+									end
+								end)
+								n = n + 1
+								gog_ids[c.gid] = true
+								add({ store = "gog", id = c.gid, title = title, installed = true, folder = folder, exe = text.to_utf8(task.exe), args = task.args, workdir = text.to_utf8(task.dir), copy = true })
+							end
+						elseif c.kind == "game" and c.exe then
+							n = n + 1
+							local exe = text.to_utf8(c.exe)
+							local dir = exe:match("^(.*)\\[^\\]+$") or folder
+							add({ store = c.itch and "itch" or "folder", id = key, title = text.to_utf8(name), installed = true, folder = folder, exe = exe, workdir = dir })
+						end
+					end
+				end
+			end
+		end
+	end
+	if dirty then
+		pcall(function()
+			cache:save()
+		end)
+	end
+	logger:info(string.format("import: folder scan %d children, %d not in Steam, %d read, %.2f s cpu", stat.kids, stat.free, stat.read, os.clock() - t0))
+	return n
+end
+
+--- `path` (lower case, from the normalised shortcut paths) written the way the folders are really named: "d:\\games" -> "D:\\Games".
+local function real_case(path)
+	local out = path:sub(1, 2):upper()
+	for part in path:sub(4):gmatch("[^\\]+") do
+		local found
+		for _, e in ipairs(list(out .. "\\")) do
+			local b = base(e.path or "")
+			if e.is_directory and text.to_utf8(b):lower() == part then
+				found = text.to_utf8(b)
+				break
+			end
+		end
+		out = out .. "\\" .. (found or part)
+	end
+	return out
+end
+
+--- Folders that hold several of the user's shortcut games (`D:\\Games`): offered as folders to scan. `{ { path, games } }`, most first.
+function M.folder_roots(steamid3)
+	local list_sc = shortcuts(steamid3) or {}
+	local kids = {}
+	for _, s in ipairs(list_sc) do
+		local p = s.dir ~= "" and s.dir or (s.exe:match("^(.*)/[^/]+$") or "")
+		if p ~= "" and not p:find("/steamapps/", 1, true) then
+			local parts = {}
+			for c in p:gmatch("[^/]+") do
+				parts[#parts + 1] = c
+			end
+			-- every prefix two levels deep or more ("d:/games") counts the game folder right under it
+			for d = 2, math.min(#parts - 1, 4) do
+				local root = table.concat(parts, "/", 1, d)
+				kids[root] = kids[root] or {}
+				kids[root][parts[d + 1]] = true
+			end
+		end
+	end
+	local out = {}
+	for root, set in pairs(kids) do
+		local c = 0
+		for _ in pairs(set) do
+			c = c + 1
+		end
+		local win = root:gsub("/", "\\")
+		if c >= 3 and not paths.is_system_dir(win) then
+			out[#out + 1] = { path = win, games = c }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.games > b.games
+	end)
+	-- a folder inside another one that is listed already adds little: keep the top six
+	local keep = {}
+	for _, r in ipairs(out) do
+		if #keep >= 6 then
+			break
+		end
+		r.path = real_case(r.path)
+		keep[#keep + 1] = r
+	end
+	return keep
+end
+
 --- Every store game found, with `shortcut` (appid) when Steam already has it. `{ ok, stores = { gog = {..}, epic = {..} }, games = [..] }`.
-function M.scan(steamid3)
+function M.scan(steamid3, folders)
 	local list = shortcuts(steamid3)
 	if not list then
 		return { ok = false, error = "could not read the Steam shortcuts of this account" }
@@ -210,6 +487,10 @@ function M.scan(steamid3)
 	-- a registry entry counts only when the game is really there: its exe, or GOG's own file for this id in the folder (21 of 44 entries on
 	-- the owner's PC pointed at empty folders or at another game copied over the install)
 	local gog_n = 0
+	local gog_ids = {}
+	for _, r in ipairs(recs.gog or {}) do
+		gog_ids[tostring(r.id)] = true
+	end
 	for _, r in ipairs(recs.gog or {}) do
 		local info_path = r.folder .. "\\goggame-" .. r.id .. ".info"
 		if r.exe or file_exists(info_path) then
@@ -249,6 +530,12 @@ function M.scan(steamid3)
 		end
 	end
 	status.epic = { ok = owned ~= nil, owned = owned and #owned or 0, installed = #(recs.epic or {}), reason = owned == nil and "Epic's library file was not found" or nil }
+
+	-- the folders the user chose
+	if type(folders) == "table" and #folders > 0 then
+		local ok, n = pcall(folder_games, folders, add, gog_ids, list)
+		status.folder = { ok = ok, installed = ok and n or 0, reason = not ok and tostring(n) or nil }
+	end
 
 	return { ok = true, stores = status, games = games }
 end

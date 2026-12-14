@@ -24,7 +24,13 @@ local escape_map = {
 	["\t"] = "\\t",
 }
 
+-- a string that is not UTF-8 (a file name from the Windows ANSI code page) is converted: Millennium's bridge drops a reply that is not UTF-8
+local ok_text, text = pcall(require, "text")
+
 local function encode_string(s)
+	if ok_text then
+		s = text.to_utf8(s)
+	end
 	local out = s:gsub('[%c"\\]', function(c)
 		-- bytes of UTF-8 text are never escaped one by one (a C library whose locale calls 0x80-0x9F "control" would split characters)
 		if c:byte() >= 128 then

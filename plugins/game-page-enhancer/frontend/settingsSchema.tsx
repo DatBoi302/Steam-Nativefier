@@ -20,7 +20,7 @@ import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
-import { ImportList } from './importCard';
+import { ImportFolders, ImportList } from './importCard';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { getSteamKey, setSteamKey } from './steamKey';
@@ -588,6 +588,12 @@ const about: Card = {
 // ---- pages ----------------------------------------------------------------------------------------------------------------------------
 
 const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
+const importFolders: Card = {
+	id: 'importfolders',
+	title: 'Game folders',
+	custom: () => <ImportFolders />,
+	keywords: 'folder folders itch itch.io drm free scan games directory add',
+};
 const importOpts: Card = {
 	id: 'importopts',
 	title: 'When games are added',
@@ -606,7 +612,7 @@ export const AREAS: Area[] = [
 	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
-	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importList, importOpts] },
+	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importList, importFolders, importOpts] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
 	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
 ];

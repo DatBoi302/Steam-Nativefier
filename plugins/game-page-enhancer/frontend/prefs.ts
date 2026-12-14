@@ -304,6 +304,20 @@ export const getImportSeen = (): Record<string, number> => {
 	}
 };
 export const setImportSeen = (v: Record<string, number>) => write('gpe-import-seen', JSON.stringify(v));
+const readList = (key: string): string[] => {
+	try {
+		const v = JSON.parse(read(key) ?? '[]');
+		return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+	} catch {
+		return [];
+	}
+};
+/** Importer: folders whose sub-folders are games (itch.io downloads, DRM-free copies...). None by default. */
+export const getImportFolders = () => readList('gpe-import-folders');
+export const setImportFolders = (v: string[]) => write('gpe-import-folders', JSON.stringify(v));
+/** Importer: entries the user hid ("store:id"): a folder that is not a game. */
+export const getImportHidden = () => readList('gpe-import-hidden');
+export const setImportHidden = (v: string[]) => write('gpe-import-hidden', JSON.stringify(v));
 
 const KEY_NATIVE_INFO = 'gpe-native-gameinfo';
 

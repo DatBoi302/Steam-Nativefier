@@ -4,7 +4,8 @@ import { asJson } from './bridge';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
-import { getImportAuto, getImportCollections, getImportNotify, getImportSeen, getStoreLookup, setImportSeen } from './prefs';
+import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, setImportSeen } from './prefs';
+import { getOverride, refreshOverrideCache } from './matchStore';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 import { identifyStore, matchByStoreId } from './storeOrigin';
@@ -22,7 +23,7 @@ import { identifyStore, matchByStoreId } from './storeOrigin';
  */
 
 export type ImportGame = {
-	store: 'gog' | 'epic';
+	store: 'gog' | 'epic' | 'itch' | 'folder';
 	id: string;
 	title: string;
 	installed: boolean;
@@ -35,6 +36,8 @@ export type ImportGame = {
 	ns?: string;
 	item?: string;
 	cover?: string;
+	/** a GOG game found by the folder scan (no registry entry: copied or extracted without GOG's installer) */
+	copy?: boolean;
 	/** the shortcut that already starts it */
 	shortcut?: number;
 	shortcut_name?: string;
@@ -46,7 +49,12 @@ export type ImportGame = {
 export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string }>; games: ImportGame[] };
 export type ImportRecord = { store: string; id: string; made: boolean; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number };
 
-export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games' };
+export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder' };
+/** "from GOG", "from your game folders" */
+export const fromWhere = (store: string) => (store === 'folder' ? 'your game folders' : STORE_NAMES[store] ?? store);
+/** Games found by the folder scan: their exe is a guess, so they are never added without the user's click. */
+const isFolderGame = (x: ImportGame) => x.store === 'folder' || x.store === 'itch';
+export const hiddenKey = (x: ImportGame) => x.store + ':' + x.id;
 const SHORTCUT = 1073741824;
 const g = () => globalThis as any;
 const sc = () => g().SteamClient;
@@ -64,8 +72,21 @@ export const lastImportScan = () => last;
 export async function scanImport(): Promise<ImportScan> {
 	const sid = await resolveSteamId3();
 	if (!sid) return { ok: false, error: 'Could not tell which Steam account is signed in.', games: [] };
-	const r = asJson<ImportScan>(await backend.import_scan(sid));
+	const folders = getImportFolders();
+	const r = asJson<ImportScan>(await backend.import_scan(sid, folders.length ? JSON.stringify(folders) : ''));
 	r.games = r.games ?? [];
+	// folder games have no store id to look up: nothing to check on Steam. The others keep what an earlier scan found out.
+	const before = new Map((last?.games ?? []).map((x) => [hiddenKey(x), x]));
+	for (const x of r.games) {
+		if (isFolderGame(x)) x.steam = 0;
+		else {
+			const b = before.get(hiddenKey(x));
+			if (b && b.steam !== undefined) {
+				x.steam = b.steam;
+				x.ownedOnSteam = b.ownedOnSteam;
+			}
+		}
+	}
 	last = r;
 	emit();
 	return r;
@@ -85,7 +106,7 @@ export function ownsOnSteam(appid: number): boolean {
 export async function checkSteam(games: ImportGame[], onEach?: () => void) {
 	const online = getStoreLookup();
 	for (const x of games) {
-		if (x.shortcut || x.steam !== undefined) continue;
+		if (x.shortcut || x.steam !== undefined || isFolderGame(x)) continue;
 		try {
 			const d = asJson<{ ok: boolean; steam?: number[] }>(await backend.store_details(x.store, x.id, online));
 			const ids = d.ok ? d.steam ?? [] : [];
@@ -155,12 +176,21 @@ async function removeFromCollection(appid: number, rec: ImportRecord) {
 
 let nativeQueue: Promise<unknown> = Promise.resolve();
 
+async function matchByName(appid: number, title: string): Promise<{ appid: number } | null> {
+	const sid = await resolveSteamId3();
+	const r = asJson<{ ok: boolean; applied?: boolean }>(await backend.guess_appid_for_shortcut(appid, title, sid ?? '', false));
+	if (!r.ok || !r.applied) return null;
+	await refreshOverrideCache();
+	const real = getOverride(appid);
+	return real ? { appid: real } : null;
+}
+
 /** Adds one game; resolves the new shortcut's appid. */
 export async function addGame(x: ImportGame): Promise<number> {
 	let exe = '';
 	let dir = '';
 	let args = '';
-	if (x.store === 'gog') {
+	if (x.store !== 'epic') {
 		if (!x.exe) throw new Error('No game exe found for ' + x.title);
 		exe = x.exe;
 		dir = x.workdir ?? x.folder ?? '';
@@ -180,7 +210,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 	if (args) sc().Apps.SetShortcutLaunchOptions(appid, args);
 	if (x.store === 'epic' && x.exe) sc().Apps.SetShortcutIcon?.(appid, x.exe);
 	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, at: Math.floor(Date.now() / 1000) };
-	if (getImportCollections()) {
+	if (getImportCollections() && x.store !== 'folder') {
 		const col = await addToCollection(appid, STORE_NAMES[x.store] ?? x.store);
 		if (col) {
 			rec.collection = col.id;
@@ -201,7 +231,8 @@ export async function addGame(x: ImportGame): Promise<number> {
 		.then(async () => {
 			if (!records[String(appid)]) return;
 			await identifyStore(appid, true);
-			const m = await matchByStoreId(appid, x.title);
+			// a store id first; a game with none (a folder game) by its name, only when the match is sure (the same rule as a page visit)
+			const m = (await matchByStoreId(appid, x.title)) ?? (isFolderGame(x) ? await matchByName(appid, x.title) : null);
 			if (!m || !records[String(appid)]) return;
 			const state = await getArtState(appid);
 			if (!state) return;
@@ -315,7 +346,8 @@ export async function checkNewInstalls(): Promise<number> {
 	const seen = getImportSeen();
 	const first = !seen._init;
 	if (first) seen._init = Math.floor(Date.now() / 1000);
-	const fresh = r.games.filter((x) => x.installed && !x.shortcut && !seen[x.store + ':' + x.id]);
+	const hidden = new Set(getImportHidden());
+	const fresh = r.games.filter((x) => x.installed && !x.shortcut && !seen[x.store + ':' + x.id] && !hidden.has(hiddenKey(x)));
 	if (first) setImportSeen(seen);
 	if (!fresh.length) return 0;
 	await checkSteam(fresh);
@@ -325,7 +357,7 @@ export async function checkNewInstalls(): Promise<number> {
 	if (!wanted.length) return 0;
 	if (auto && !first) {
 		const added: ImportGame[] = [];
-		for (const x of wanted.slice(0, 10)) {
+		for (const x of wanted.filter((y) => !isFolderGame(y)).slice(0, 10)) {
 			try {
 				await addGame(x);
 				added.push(x);
@@ -333,11 +365,11 @@ export async function checkNewInstalls(): Promise<number> {
 				console.warn('[GamePageEnhancer] import: could not add ' + x.title + ': ' + String(e));
 			}
 		}
-		if (added.length && notify) toast('Added to your library', added.length === 1 ? added[0].title : `${added.length} games`, `From ${[...new Set(added.map((x) => STORE_NAMES[x.store]))].join(' and ')}`, added[0].cover);
+		if (added.length && notify) toast('Added to your library', added.length === 1 ? added[0].title : `${added.length} games`, `From ${[...new Set(added.map((x) => fromWhere(x.store)))].join(' and ')}`, added[0].cover);
 		return added.length;
 	}
 	if (!notify) return 0;
-	if (wanted.length === 1) toast(`New game from ${STORE_NAMES[wanted[0].store]}`, wanted[0].title, 'Not in your Steam library yet · click to add it', wanted[0].cover);
+	if (wanted.length === 1) toast(`New game from ${fromWhere(wanted[0].store)}`, wanted[0].title, 'Not in your Steam library yet · click to add it', wanted[0].cover);
 	else toast('Games from other stores', `${wanted.length} games can be added`, 'Not in your Steam library yet · click to see them');
 	return 0;
 }
