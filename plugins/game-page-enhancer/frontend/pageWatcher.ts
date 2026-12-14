@@ -44,6 +44,9 @@ export function onLocation(handler: LocationHandler) {
 	locationHandlers.push(guard(handler));
 }
 
+/** The router path handled last (set before the navigate handlers run). */
+export const getCurrentPath = (): string => lastPathname;
+
 /** The app whose library page is currently showing (null when elsewhere). */
 export function getCurrentAppid(): number | null {
 	return currentAppid;

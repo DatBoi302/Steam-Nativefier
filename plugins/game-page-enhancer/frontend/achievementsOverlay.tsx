@@ -7,7 +7,7 @@ import { friendAvatar, getFriendAchievements, getFriendsWhoOwn, getMyAvatar, typ
 import { getListIconSrc } from './libraryList';
 import type { Achievement, AchievementData } from './matchStore';
 import { nat, nc } from './nativeClasses';
-import { getCurrentAppid } from './pageWatcher';
+import { getCurrentAppid, getCurrentPath, onNavigate } from './pageWatcher';
 import { Select } from './ui';
 
 /**
@@ -53,7 +53,17 @@ export function closeAchievementsOverlay() {
 	host = undefined;
 }
 
+// it belongs to one game's page: another game, or any page that is not a game (the store view aside, which is drawn over it), closes it
+onNavigate((appid) => {
+	if (!host) return;
+	const mine = Number(host.getAttribute(OVERLAY_MARKER)) || null;
+	if (appid !== null ? appid !== mine : !getCurrentPath().startsWith('/browser')) closeAchievementsOverlay();
+});
+
 type Props = { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string };
+
+/** Debug aid (CDP): `__gpeAchOverlay.open(props)` / `.close()`; Steam's own page normally opens instead of this copy. */
+(globalThis as any).__gpeAchOverlay = { open: (p: Props) => openAchievementsOverlay(p), close: () => closeAchievementsOverlay(), isOpen: () => !!host };
 
 export function openAchievementsOverlay(props: Props) {
 	const doc = getLibraryDocument();

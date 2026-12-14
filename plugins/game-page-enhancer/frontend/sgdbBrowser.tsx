@@ -2,7 +2,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { hidePeek } from './artPeek';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
-import { onAppPage } from './pageWatcher';
+import { getCurrentPath, onAppPage, onNavigate } from './pageWatcher';
 import { Studio } from './studio';
 import type { SgdbOpen } from './studioState';
 import type { GameCtx } from './stylizer';
@@ -59,6 +59,13 @@ export function openSgdbBrowser(o: SgdbOpen) {
 
 /** Opens the window straight on Stylize (menus, the Game Artwork rows). */
 export const openStylizer = (o: Omit<SgdbOpen, 'mode' | 'slot'>) => openSgdbBrowser({ ...o, slot: 'capsule', mode: 'style' });
+
+// Leaving the game pages (library home, a collection, settings) closes the window: it lives in the game page and would stay behind,
+// mounted on a page that no longer exists, holding the old game. The store view is the exception: the window's own "Open on SteamGridDB"
+// links can open there, and the window is still waiting under it when the user comes back.
+onNavigate((appid) => {
+	if (host && appid === null && !getCurrentPath().startsWith('/browser')) closeSgdbBrowser();
+});
 
 // the library list as a game picker: the page behind navigates, the window follows it
 onAppPage((appid) => {

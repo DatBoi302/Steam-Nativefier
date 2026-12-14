@@ -1,6 +1,7 @@
 import { showCursorMenu, type MenuEntry } from './cursorMenu';
 import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
+import { ensureLibraryShown } from './pageWatcher';
 import { getBrowserHistory, getBrowserHistoryClick, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
 
 /**
@@ -139,6 +140,13 @@ function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 	const entries: MenuEntry[] = items.slice(0, MAX).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
 	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
 	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });
+	// the in-window list is drawn in the library window, which the store view covers: switch to the library first (picking a page opens it
+	// in the store view again). Only reached when Millennium's popup menu is missing or failed.
+	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
+	if (path.startsWith('/browser')) {
+		void ensureLibraryShown().then(() => showCursorMenu({ clientX, clientY, currentTarget: getLibraryDocument().body }, entries));
+		return;
+	}
 	showCursorMenu({ clientX, clientY, currentTarget: target }, entries);
 }
 
