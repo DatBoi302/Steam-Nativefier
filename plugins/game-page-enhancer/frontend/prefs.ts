@@ -510,6 +510,10 @@ export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
 export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
 export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));
 
+/** Missing achievement lists added (and lists for a corrected match replaced) by themselves, for sure matches only (default on). */
+export const getAutoAchLists = (): boolean => read('gpe-auto-ach-lists') !== 'false';
+export const setAutoAchLists = (on: boolean) => write('gpe-auto-ach-lists', String(on));
+
 /** "Restart Steam", "Reload UI" and "Restart Steam in Developer Mode" in the Steam menu (default on). */
 export const getSteamMenuItems = (): boolean => read('gpe-steam-menu') !== 'false';
 export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String(on));

@@ -1,3 +1,4 @@
+import { getAutoAchLists } from './prefs';
 import { asJson } from './bridge';
 import { addIcons, getRow, scanGame } from './emulators';
 import { snapshotMembers, snapshotSave, snapshotStatus } from './emulatorSnapshot';
@@ -139,7 +140,7 @@ async function pass(): Promise<number> {
 export function startAchievementLists() {
 	const g = globalThis as any;
 	clearInterval(g.__gpeAchListsTimer); // a hot reload of this plugin
-	const run = (): void => void pass().catch((e): void => note(String(e)));
+	const run = (): void => void (getAutoAchLists() ? pass().catch((e): void => note(String(e))) : undefined);
 	setTimeout((): void => afterFirstRun(run), START_MS);
 	g.__gpeAchListsTimer = setInterval(run, EVERY_MS);
 	// a match the user changes is dealt with at once; newly guessed ones wait for the next pass
@@ -148,7 +149,7 @@ export function startAchievementLists() {
 		const now = new Map(getAllMatches());
 		for (const [shortcut, real] of now) {
 			const before = known.get(shortcut);
-			if (before && before !== real) void enqueue(async () => handle(shortcut, true, await marks())).catch((e): void => note(`${shortcut}: ${String(e)}`));
+			if (before && before !== real && getAutoAchLists()) void enqueue(async () => handle(shortcut, true, await marks())).catch((e): void => note(`${shortcut}: ${String(e)}`));
 		}
 		// a removed match keeps its old AppID here, so matching it again to another game still counts as a change
 		known = new Map([...known, ...now]);

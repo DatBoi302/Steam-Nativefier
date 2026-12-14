@@ -248,6 +248,14 @@ const achMain: Card = {
 			bind: val<string | number>(P.getAchievementColumn, (v) => P.setAchievementColumn(v as P.AchievementColumn), 'right', refreshCurrentPage),
 		},
 		{
+			id: 'achAutoLists',
+			t: 'sw',
+			label: 'Add achievement lists by themselves',
+			tip: 'A game set up for achievements but missing its list gets it once its Steam match is sure (set by you, or a near-certain guess). Correcting a match replaces a list the plugin wrote; the old files are kept.',
+			enabled: () => P.getAchievementsEnabled(),
+			bind: val(P.getAutoAchLists, P.setAutoAchLists, true),
+		},
+		{
 			id: 'achDirs',
 			t: 'area',
 			label: 'Extra save folders',
