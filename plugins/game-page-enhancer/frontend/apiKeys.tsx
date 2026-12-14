@@ -80,7 +80,7 @@ export function ApiKeysCard() {
 				</Btn>
 			</div>
 			<div style={{ ...muted, padding: '6px 4px' }}>
-				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : <>No key yet? <KeyLink url={KEY_PAGES.sgdb}>Get one free from your SteamGridDB account</KeyLink> (Preferences › API). Saved as you type; it stays on this PC.</>}
+				{msg ? <span style={{ color: msg.ok ? '#8fd48f' : '#e87d6d', opacity: 1 }}>{msg.text}</span> : <>Optional: the artwork browser works without a key; one lifts SteamGridDB's rate limit. <KeyLink url={KEY_PAGES.sgdb}>Get one free from your SteamGridDB account</KeyLink> (Preferences › API). Saved as you type; it stays on this PC.</>}
 			</div>
 			<SteamKeyRows />
 		</div>

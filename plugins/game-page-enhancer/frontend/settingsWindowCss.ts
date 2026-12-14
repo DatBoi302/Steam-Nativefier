@@ -27,7 +27,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gs-sw::before{ content: ""; position: absolute; inset: -9px -4px; }
 .gpe-sw [hidden]{ display: none !important; }
 .gpe-sw,.gs,.ep,.ms,.gs-cf{ --bg: #121214; --side: #0e0e10; --card: #19191c; --card2: #202024; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.12);
-  --tx: #e8eaed; --mut: #8d939b; --dim: #7b818a; --acc: var(--gpe-accent, #df600c); --acc-s: color-mix(in srgb, var(--acc) 15%, transparent);
+  --tx: #e8eaed; --mut: #8d939b; --dim: #7b818a; --acc: var(--gpe-accent, #1a9fff); --acc-s: color-mix(in srgb, var(--acc) 15%, transparent);
   --r: 8px; --ease: cubic-bezier(.16,1,.3,1); --spring: cubic-bezier(.34,1.32,.5,1); --t1: 140ms; --t2: 240ms; --t3: 380ms; --t4: 520ms;
   color: var(--tx); }
 @media (prefers-reduced-motion: reduce){.gs *,.ep *,.ms *,.gs-cf *{ animation-duration: 1ms !important; transition-duration: 1ms !important; }}
@@ -334,7 +334,7 @@ export const SETTINGS_WINDOW_CSS = `
 .ep-ck-sum span{ color: var(--mut); }
 .gs-cf{ position: absolute; inset: 0; z-index: 120; display: none; place-items: center; background: rgba(6,6,8,.55); backdrop-filter: blur(6px); }
 .gs-cf.on{ display: grid; animation: gs-fade var(--t2) ease both; }
-.gs-cf-box{ --bg: #121214; --card: #19191c; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.12); --tx: #e8eaed; --mut: #8d939b; --dim: #7b818a; --acc: var(--gpe-accent, #df600c); --acc-s: color-mix(in srgb, var(--acc) 15%, transparent); --ease: cubic-bezier(.16,1,.3,1);
+.gs-cf-box{ --bg: #121214; --card: #19191c; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.12); --tx: #e8eaed; --mut: #8d939b; --dim: #7b818a; --acc: var(--gpe-accent, #1a9fff); --acc-s: color-mix(in srgb, var(--acc) 15%, transparent); --ease: cubic-bezier(.16,1,.3,1);
   width: 440px; max-width: calc(100% - 40px); padding: 22px 22px 18px; border-radius: 10px; background: #1a1a1e; border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0,0,0,.6); color: var(--tx); animation: gs-pop var(--t3) var(--ease) both; }
 @keyframes gs-pop{ from { opacity: 0; transform: translateY(10px) scale(.96); } }
 .gs-cf h3{ margin: 0 0 8px; font-size: 17px; }
@@ -453,7 +453,7 @@ export const SETTINGS_WINDOW_CSS = `
 
 
 
-.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); --pin: #ff9a2e; }
+.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); --pin: var(--gpe-accent, #1a9fff); }
 .gpe-sw .ep-main { grid-template-columns: 236px minmax(0, 1fr) 380px; }
 
 

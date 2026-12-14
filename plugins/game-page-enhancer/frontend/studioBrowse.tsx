@@ -310,12 +310,12 @@ export function BrowseLayer() {
 					) : s.error ? (
 					<div className="gpe-sgdb-msg">
 						<div>{s.error.text}</div>
+						{!s.error.noKey && <Btn variant="primary" onClick={() => void s.fetchPage(0)}>Try again</Btn>}
 						{(s.error.noKey || !getSgdbKey()) && (
-							<Btn variant="primary" onClick={() => (s.close(), void import('./sgdb').then((m) => m.openPluginSettings()))}>
-								Open the plugin settings
+							<Btn variant={s.error.noKey ? 'primary' : undefined} onClick={() => (s.close(), void import('./sgdb').then((m) => m.openPluginSettings()))}>
+								{s.error.noKey ? 'Open the plugin settings' : 'Add an API key (optional)'}
 							</Btn>
 						)}
-						{!s.error.noKey && <Btn onClick={() => void s.fetchPage(0)}>Try again</Btn>}
 					</div>
 				) : !s.target ? (
 					<div className="gpe-sgdb-msg">SteamGridDB found no game by this name. Search for it above (try a shorter or the original name).</div>

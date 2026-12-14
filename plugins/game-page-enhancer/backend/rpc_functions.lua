@@ -1215,6 +1215,20 @@ function sgdb_call(endpoint, key)
 	return json.encode(r)
 end
 
+--- SteamGridDB without an API key (the website's public API): "autocomplete" <term>, "assets" <json body>, "steam" <appid>.
+---@ffi
+---@param op string
+---@param arg string
+---@return string json { ok: boolean, status?: number, body?: string, error?: string }
+function sgdb_public(op, arg)
+	local ok, r = pcall(sgdb.public, tostring(op), tostring(arg))
+	if not ok then
+		logger:error("sgdb_public failed: " .. tostring(r))
+		return json.encode({ ok = false, error = "SteamGridDB call failed." })
+	end
+	return json.encode(r)
+end
+
 --- A SteamGridDB picture downloaded to a file in the plugin folder (for SteamClient.Apps.SetShortcutIcon).
 ---@ffi
 ---@param url string

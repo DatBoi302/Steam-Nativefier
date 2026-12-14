@@ -84,8 +84,70 @@ export async function testSgdbKey(key?: string): Promise<{ ok: boolean; message:
 	}
 }
 
+/**
+ * Without a key: the public API the steamgriddb.com website itself uses (the same pictures, no account). The official API needs a key; a
+ * key only lifts SteamGridDB's rate limit, so nothing in the window depends on one.
+ */
+async function publicApi<T>(op: 'autocomplete' | 'assets' | 'steam', arg: string): Promise<Api<T>> {
+	try {
+		const r = asJson<{ ok: boolean; status?: number; body?: string; error?: string }>(await backend.sgdb_public(op, arg));
+		if (!r.ok || typeof r.body !== 'string') return { ok: false, error: r.error ?? 'SteamGridDB did not answer.' };
+		const j = JSON.parse(r.body);
+		if (j && j.success === false) return { ok: false, error: String(j.errors?.[0] ?? 'SteamGridDB refused the request.') };
+		return { ok: true, data: j.data as T };
+	} catch (e) {
+		return { ok: false, error: 'That did not work (is the plugin backend restarting?): ' + String(e) };
+	}
+}
+
 export async function searchGames(term: string): Promise<Api<SgdbGame[]>> {
+	if (!mock && !getSgdbKey()) return publicApi<SgdbGame[]>('autocomplete', term.trim());
 	return api<SgdbGame[]>(`search/autocomplete/${encodeURIComponent(term.trim())}`);
+}
+
+const PUBLIC_TYPE = { grids: 'grid', heroes: 'hero', logos: 'logo', icons: 'icon' } as const;
+type PublicAsset = Omit<SgdbItem, 'score' | 'animated'> & { is_animated?: boolean };
+
+/** `loadPictures` without a key: one call returns static and animated pictures together (each one says which it is), best score first. */
+async function loadPublic(slot: ArtSlot, target: SgdbTarget, f: SgdbFilters, page: number): Promise<Api<SgdbItem[]>> {
+	const spec = SGDB_SPEC[slot];
+	let gameId = target.id;
+	if (target.by === 'steam') {
+		const g = await publicApi<{ id: number }>('steam', String(target.id));
+		if ('error' in g) return { ok: false, error: g.error };
+		if (!g.data.id) return { ok: true, data: [], page };
+		gameId = g.data.id;
+	}
+	const styles = f.styles[slot] ?? spec.styles;
+	const dims = f.dims[slot] ?? spec.dims;
+	const wantAnimated = canAnimate(slot) && f.animatedArt;
+	const wantStatic = f.staticArt || !wantAnimated;
+	const body = {
+		asset_type: PUBLIC_TYPE[spec.kind],
+		game_id: [gameId],
+		page,
+		limit: 50,
+		order: 'score_desc',
+		styles: styles.length && styles.length < spec.styles.length ? styles : ['all'],
+		dimensions: spec.dims.length ? (dims.length ? dims : spec.dims) : ['all'],
+		formats: ['all'],
+		static: wantStatic,
+		animated: wantAnimated,
+		nsfw: f.nsfw,
+		humor: f.humor,
+		epilepsy: f.epilepsy,
+		untagged: true,
+	};
+	const r = await publicApi<{ assets: PublicAsset[]; total?: number }>('assets', JSON.stringify(body));
+	(globalThis as any).__gpeSgdb.lastRaw = [r]; // debug aid (CDP)
+	if ('error' in r) return { ok: false, error: r.error };
+	const list = Array.isArray(r.data?.assets) ? r.data.assets : [];
+	// the order is SteamGridDB's own score order; `score` keeps it when the studio sorts
+	const out: SgdbItem[] = list
+		.filter((a) => a && typeof a.url === 'string' && !(a as any).is_deleted)
+		.map((a, i) => ({ ...a, score: list.length - i, animated: !!a.is_animated, epilepsy: !!a.epilepsy, author: a.author ? { name: a.author.name } : undefined }));
+	(globalThis as any).__gpeSgdb.last = out; // debug aid (CDP): the items of the last page
+	return { ok: true, data: out, page, total: typeof r.data?.total === 'number' ? r.data.total : undefined };
 }
 
 // ---- what each slot can ask for ---------------------------------------------------------------------------------------------
@@ -128,6 +190,7 @@ export function saveFilters(f: SgdbFilters) {
  * be animated or not) and merged by score; animated ones come as webp (or an animated png) and are only asked for where SteamGridDB has them.
  */
 export async function loadPictures(slot: ArtSlot, target: SgdbTarget, f: SgdbFilters, page: number): Promise<Api<SgdbItem[]>> {
+	if (!mock && !getSgdbKey()) return loadPublic(slot, target, f, page);
 	const spec = SGDB_SPEC[slot];
 	const base: string[] = [];
 	const styles = f.styles[slot] ?? spec.styles;

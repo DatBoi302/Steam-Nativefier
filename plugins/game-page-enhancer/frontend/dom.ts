@@ -267,7 +267,7 @@ export function ensureStyles(doc: Document) {
 }
 
 const BASE_CSS = `
-		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #df600c)); }
+		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff)); }
 		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */

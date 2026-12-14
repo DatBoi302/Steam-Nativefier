@@ -426,7 +426,7 @@ const artwork: Card = {
 			id: 'keySgdb',
 			t: 'inp',
 			label: 'SteamGridDB key',
-			tip: 'Needed for the artwork browser. Get one free from your SteamGridDB account, under Preferences › API. It stays on this PC.',
+			tip: 'Optional: the artwork browser works without one. A key lifts SteamGridDB\'s rate limit. Get one free from your SteamGridDB account, under Preferences › API. It stays on this PC.',
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSgdbKey, setSgdbKey, ''),

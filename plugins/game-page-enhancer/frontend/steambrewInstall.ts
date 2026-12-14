@@ -1,3 +1,4 @@
+import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { onNavigate } from './pageWatcher';
 import { getStoreMenuLinks } from './prefs';
@@ -7,8 +8,9 @@ import { getStoreMenuLinks } from './prefs';
  * A button in Steam's own address bar (`.URLBar`, part of the library window, so nothing is injected into the web page and no
  * `[webkit]` entry is needed) installs what the page shows. It does what Millennium's own "install by ID" dialog does, with the same
  * calls: the public Steambrew API for the details, then Millennium's core functions through `MILLENNIUM_API.ffi` (`Core_InstallPlugin`,
- * `Core_InstallTheme`, `Core_ChangePluginStatus`, `Core_FindAllPlugins` / `Core_FindAllThemes`). Self-healing: no class hashes (the
- * address bar is found by its literal class), and a missing API or an unexpected answer leaves the button out instead of guessing.
+ * `Core_InstallTheme`, `Core_ChangePluginStatus`, `Core_FindAllPlugins` / `Core_FindAllThemes`). The address bar is found by the hashed
+ * class of Steam's own CSS module (the readable `URLBar` name is added at run time by theme support and is missing without a theme: the
+ * button never showed on unthemed Steam), with the literal name as the fallback. A missing API or an unexpected answer leaves the button out.
  * Plugins that need other add-ons go to Millennium's own installer (it resolves dependencies; the ID is copied for it).
  */
 
@@ -34,6 +36,22 @@ const parse = (v: unknown) => {
 	}
 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The store view's address bar: Steam's hashed class (always there), the readable one as a fallback. */
+let classes: { bar: string; text: string } | null = null;
+function barClasses(): { bar: string; text: string } {
+	if (classes) return classes;
+	try {
+		const m = findClassModule((x: Record<string, string>) => typeof x?.URLBar === 'string' && !!x.URLBarText && !!x.BrowserWrapper && !!x.URLBarReplacement) as Record<string, string> | undefined;
+		const bar = m?.URLBar?.split(' ')[0],
+			text = m?.URLBarText?.split(' ')[0];
+		if (bar && text && /^[\w-]+$/.test(bar) && /^[\w-]+$/.test(text)) return (classes = { bar: `.${bar}`, text: `.${text}` });
+	} catch {
+		/* the literal names below */
+	}
+	return { bar: '.URLBar', text: '.URLBarText' };
+}
+const findBar = (doc: Document) => doc.querySelector(barClasses().bar) ?? doc.querySelector('.URLBar');
 
 function target(): Target | null {
 	const m = String(g.MainWindowBrowserManager?.m_URL ?? '').match(PAGE);
@@ -90,20 +108,38 @@ let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 const running = new Map<string, State>();
 const keyOf = (t: Target) => `${t.kind}:${t.id}`;
 
+// Steam's own green "Install" button, sized to the address bar and centred in it (out of the flex flow, so the extensions icon keeps its place on the right)
+const GREEN = 'linear-gradient(to right, #75b022 5%, #588a1b 95%)';
 const STYLE: Partial<CSSStyleDeclaration> = {
-	flex: 'none',
-	alignSelf: 'center',
-	margin: '0 8px',
-	padding: '0 12px',
-	height: '24px',
-	lineHeight: '24px',
-	borderRadius: '2px',
+	position: 'absolute',
+	left: '50%',
+	top: '50%',
+	transform: 'translate(-50%, calc(-50% - 2px))',
+	zIndex: '1',
+	display: 'inline-flex',
+	alignItems: 'center',
+	gap: '6px',
+	margin: '0',
+	padding: '0 12px 0 10px',
+	height: '22px',
+	borderRadius: '3px',
+	fontFamily: '"Motiva Sans", Arial, sans-serif',
 	fontSize: '12px',
+	fontWeight: '500',
+	letterSpacing: '.2px',
 	whiteSpace: 'nowrap',
 	cursor: 'pointer',
 	userSelect: 'none',
 	color: '#d2efa9',
-	background: 'linear-gradient(to right, #75b022 5%, #588a1b 95%)',
+	background: GREEN,
+	boxShadow: '0 1px 2px rgba(0,0,0,.35)',
+	transition: 'filter .15s, background .15s, color .15s',
+};
+const ICON = {
+	get: '<path d="M8 1.5v8.2m0 0L4.8 6.6M8 9.7l3.2-3.1M2.5 11.5v2h11v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+	ok: '<path d="M3 8.4l3.1 3.1L13 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+	busy: '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="20 15" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur=".9s" repeatCount="indefinite"/></circle>',
+	err: '<path d="M8 2.5v6.5M8 12.2v.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 };
 
 function paint() {
@@ -122,12 +158,17 @@ function paint() {
 					: s.phase === 'busy'
 						? (s.text ?? 'Installing…')
 						: (s.text ?? '');
-	btn.textContent = text;
-	const idle = s.phase === 'done' || s.phase === 'look' || s.phase === 'busy';
-	btn.style.cursor = idle && !(s.phase === 'done' && s.info?.enabled === false) ? 'default' : 'pointer';
-	btn.style.filter = s.phase === 'look' || s.phase === 'busy' ? 'grayscale(.6) brightness(.85)' : '';
-	btn.style.background = s.phase === 'error' ? 'linear-gradient(to right, #a8432f 5%, #7d2e20 95%)' : s.phase === 'done' && s.info?.enabled !== false ? 'rgba(255,255,255,.08)' : STYLE.background!;
-	btn.style.color = s.phase === 'done' && s.info?.enabled !== false ? 'rgba(255,255,255,.7)' : s.phase === 'error' ? '#ffd9d0' : STYLE.color!;
+	// filled = something to click; a plain chip = a state (checking, installing, installed)
+	const enable = s.phase === 'done' && s.info?.enabled === false;
+	const chip = !enable && (s.phase === 'done' || s.phase === 'look' || s.phase === 'busy');
+	const icon = s.phase === 'error' ? ICON.err : s.phase === 'done' ? (enable ? ICON.get : ICON.ok) : s.phase === 'look' || s.phase === 'busy' ? ICON.busy : ICON.get;
+	btn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block">${icon}</svg><span></span>`;
+	(btn.lastChild as HTMLElement).textContent = text;
+	btn.style.cursor = chip ? 'default' : 'pointer';
+	btn.style.background = chip ? 'transparent' : s.phase === 'error' ? 'linear-gradient(to right, #a8432f 5%, #7d2e20 95%)' : s.phase === 'confirm' ? 'linear-gradient(to right, #8ed629 5%, #6aa621 95%)' : GREEN;
+	btn.style.boxShadow = chip ? 'none' : STYLE.boxShadow!;
+	btn.style.color = chip ? (s.phase === 'done' ? '#8fbf4a' : 'rgba(255,255,255,.6)') : s.phase === 'error' ? '#ffd9d0' : s.phase === 'confirm' ? '#fff' : STYLE.color!;
+	btn.setAttribute('aria-disabled', chip ? 'true' : 'false');
 	btn.title =
 		s.phase === 'ready' && s.info?.deps
 			? `${s.info.label} needs other add-ons, which Millennium's own installer adds with it: Millennium → ${what === 'plugin' ? 'Plugins' : 'Themes'} → Install, then paste the ID (already copied).`
@@ -216,7 +257,7 @@ async function click(): Promise<void> {
 /** Puts the button in the address bar for the page shown now (or takes it out). */
 function sync() {
 	const doc = getLibraryDocument();
-	const bar = doc.querySelector('.URLBar');
+	const bar = findBar(doc);
 	const t = getStoreMenuLinks() && coreFn('Core_FindAllPlugins') ? target() : null;
 	if (!t || !bar) {
 		doc.querySelectorAll(`[${MARK}]`).forEach((n) => n.remove());
@@ -231,7 +272,9 @@ function sync() {
 		btn.setAttribute('role', 'button');
 		Object.assign(btn.style, STYLE);
 		btn.addEventListener('click', () => void click());
-		const text = bar.querySelector('.URLBarText');
+		btn.addEventListener('mouseenter', () => btn && btn.style.cursor === 'pointer' && (btn.style.filter = 'brightness(1.12)'));
+		btn.addEventListener('mouseleave', () => btn && (btn.style.filter = ''));
+		const text = bar.querySelector(`:scope > ${barClasses().text}`) ?? bar.querySelector(':scope > .URLBarText');
 		bar.insertBefore(btn, text?.nextSibling ?? null);
 	}
 	if (state?.t.id !== t.id || state.t.kind !== t.kind) void look(t);
@@ -239,13 +282,16 @@ function sync() {
 }
 
 let watcher: MutationObserver | null = null;
+let watched: Element | null = null;
 let queued = false;
+let poll: ReturnType<typeof setInterval> | undefined;
 
 function watch() {
-	watcher?.disconnect();
 	const doc = getLibraryDocument();
-	const wrap = doc.querySelector('.URLBar')?.parentElement;
-	if (!wrap) return;
+	const wrap = findBar(doc)?.parentElement ?? null;
+	if (!wrap || (wrap === watched && watcher)) return;
+	watcher?.disconnect();
+	watched = wrap;
 	// the address text changes on every in-page navigation; React may also swap the bar: one observer on the bar's parent sees both
 	watcher = new MutationObserver(() => {
 		if (queued) return;
@@ -259,16 +305,36 @@ function watch() {
 	sync();
 }
 
+function stopWatching() {
+	clearInterval(poll);
+	poll = undefined;
+	watcher?.disconnect();
+	watcher = null;
+	watched = null;
+}
+
 export function startSteambrewInstall() {
 	onNavigate(() => {
 		const path = String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 		if (!path.startsWith('/browser')) {
-			watcher?.disconnect();
-			watcher = null;
+			stopWatching();
 			sync();
 			return;
 		}
-		// the store view's bar mounts a moment after the route changes
-		for (const ms of [0, 400, 1500]) setTimeout(watch, ms);
+		// The store view's bar mounts only once its browser exists, which on a fresh install (or a slow PC) can take several seconds after
+		// the route changes; React may also replace it later. A light check every 700 ms while the store view is open (re)attaches the
+		// observer and catches an address the observer missed; it stops when the store view closes.
+		watch();
+		if (!poll) {
+			let last = '';
+			poll = setInterval(() => {
+				watch();
+				const u = String(g.MainWindowBrowserManager?.m_URL ?? '');
+				if (u !== last || (btn && !btn.isConnected)) {
+					last = u;
+					sync();
+				}
+			}, 700);
+		}
 	});
 }

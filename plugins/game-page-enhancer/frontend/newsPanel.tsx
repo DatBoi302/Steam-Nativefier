@@ -107,7 +107,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 						borderRadius: 3,
 						fontSize: 10,
 						letterSpacing: 0.5,
-						background: 'var(--SystemAccentColor, #df600c)',
+						background: 'var(--SystemAccentColor, #1a9fff)',
 						color: '#fff',
 						cursor: badge === 'time' ? undefined : 'pointer',
 					}}

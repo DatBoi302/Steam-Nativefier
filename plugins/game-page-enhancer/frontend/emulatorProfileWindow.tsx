@@ -392,7 +392,7 @@ function Help() {
 				<div className="ep-pop-r">
 					<span className="ep-pk on">{PIN}</span>
 					<p>
-						<b>Always replace</b> (lit orange): this setting is written to every game each time, even when automatic apply is off.
+						<b>Always replace</b> (lit in your accent colour): this setting is written to every game each time, even when automatic apply is off.
 					</p>
 				</div>
 				<div className="ep-pop-r">

@@ -117,9 +117,13 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			if (mine !== token.current) return;
 			setLoading(false);
 			if ('error' in r) return setError({ text: r.error, noKey: r.noKey });
-			setItems((cur) => (p === 0 ? r.data : [...cur, ...r.data]));
+			setItems((cur) => {
+				const next = p === 0 ? r.data : [...cur, ...r.data];
+				// the keyless API says how many there are (its pages hold 48); the keyed one does not (50 per page)
+				setMore(typeof r.total === 'number' ? r.data.length > 0 && next.length < r.total : r.data.length >= 50);
+				return next;
+			});
 			setPage(p);
-			setMore(r.data.length >= 50);
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[slot, targetKey, filters],
@@ -138,7 +142,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	// a game with no Steam match (a non-Steam game, or one marked "not on Steam"): SteamGridDB is asked for it by its name and the best hit is browsed
 	// (an exact name first); the search box above is for the case that is the wrong game
 	useEffect(() => {
-		if (real || game || !name || !getSgdbKey()) return undefined;
+		if (real || game || !name) return undefined;
 		let dead = false;
 		void (async () => {
 			const r = await searchGames(name);

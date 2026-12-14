@@ -21,7 +21,7 @@ export const SettingsStub = () => {
 	const changed = AREAS.reduce((n, a) => n + a.cards.reduce((m, c) => m + (c.rows?.filter(rowChanged).length ?? 0) + (masterChanged(c) ? 1 : 0), 0), 0);
 	void tick;
 	return (
-		<div className="ms" style={{ position: 'static', width: 'auto', maxWidth: 560, background: 'none', border: 0, padding: '20px 4px', overflow: 'visible', ['--gpe-accent' as string]: 'var(--minimal_dark_color, var(--SystemAccentColor, #df600c))' }}>
+		<div className="ms" style={{ position: 'static', width: 'auto', maxWidth: 560, background: 'none', border: 0, padding: '20px 4px', overflow: 'visible', ['--gpe-accent' as string]: 'var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff))' }}>
 			<div className="ms-hero">
 				<div className="gs-logo">N</div>
 				<div>

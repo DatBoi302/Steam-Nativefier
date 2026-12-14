@@ -69,7 +69,7 @@ export function PiecesPanel() {
 			if (v === 'Monogram') return <div className="im mono">{title[0] ?? '?'}</div>;
 			return text('best rated', true);
 		}
-		return v === 'My file' ? <div className="im ts" style={{ fontSize: 11, letterSpacing: 2, color: '#f0a060' }}>STUDIO</div> : <div className="im ts" style={{ font: 'italic 700 12px Georgia,serif', letterSpacing: 0 }}>Studio name</div>;
+		return v === 'My file' ? <div className="im ts" style={{ fontSize: 11, letterSpacing: 2, color: 'color-mix(in srgb, var(--gpe-accent, #1a9fff) 62%, #fff)' }}>STUDIO</div> : <div className="im ts" style={{ font: 'italic 700 12px Georgia,serif', letterSpacing: 0 }}>Studio name</div>;
 	};
 
 	const z = (k: string, extra?: React.CSSProperties, off?: boolean, children?: ReactNode) => (

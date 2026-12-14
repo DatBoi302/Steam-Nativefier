@@ -256,7 +256,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-addrow { margin-top: 8px; }
 .gpe-st .gst-addrow .gst-pt.add { aspect-ratio: auto; flex-direction: row; width: 100%; height: 28px; gap: 6px; font-size: 11px; }
 .gpe-st .gst-empty { grid-column: 1 / -1; padding: 16px 8px; text-align: center; font-size: 11.5px; color: var(--st-mut); border: 1px dashed var(--st-line2); border-radius: 6px; }
-.gst-ghost { position: fixed; left: 0; top: 0; z-index: 100000; pointer-events: none; border-radius: 4px; background-size: cover; background-position: center; box-shadow: 0 18px 38px rgba(0,0,0,.7), 0 0 0 2px var(--gpe-accent, #df600c); transform-origin: 50% 40%; }
+.gst-ghost { position: fixed; left: 0; top: 0; z-index: 100000; pointer-events: none; border-radius: 4px; background-size: cover; background-position: center; box-shadow: 0 18px 38px rgba(0,0,0,.7), 0 0 0 2px var(--gpe-accent, #1a9fff); transform-origin: 50% 40%; }
 
 /* the workspace (generated covers) */
 .gpe-st .gst-ohead { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 57px; padding: 0 14px; border-bottom: 1px solid var(--st-line); flex: none; }
@@ -328,8 +328,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 @keyframes gst-ind { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
 .gpe-st .gst-facts { display: flex; justify-content: center; gap: 10px; color: var(--st-mut); font-size: 12px; margin: 10px 0 16px; flex-wrap: wrap; }
 .gpe-st .gst-facts b { color: inherit; font-weight: 600; }
-.gpe-st .gst-note { font-size: 11.5px; color: #c9b5a6; background: rgba(223,96,12,.07); border: 1px dashed rgba(223,96,12,.45); border-radius: 6px; padding: 8px 11px; text-align: left; }
-.gpe-st .gst-note b { color: #f0a060; }
+.gpe-st .gst-note { font-size: 11.5px; color: #c9b5a6; background: color-mix(in srgb, var(--gpe-accent, #1a9fff) 7%, transparent); border: 1px dashed color-mix(in srgb, var(--gpe-accent, #1a9fff) 45%, transparent); border-radius: 6px; padding: 8px 11px; text-align: left; }
+.gpe-st .gst-note b { color: color-mix(in srgb, var(--gpe-accent, #1a9fff) 62%, #fff); }
 
 /* pictures inside the big preview */
 .gpe-st .gst-pic { position: absolute; inset: 0; transition: opacity calc(260ms*var(--k)) ease, filter calc(260ms*var(--k)) ease; }
@@ -476,8 +476,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gst-mag-x.on { opacity: 1; pointer-events: auto; transform: none; }
 .gst-mag-x:hover { background: #c33; transform: rotate(90deg) scale(1.06); }
 .gst-mag-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.gst-mag-sv:hover { background: var(--gpe-accent, #df600c); transform: scale(1.08); }
-.gst-mag-sv.sv-on { background: var(--gpe-accent, #df600c); border-color: transparent; }
+.gst-mag-sv:hover { background: var(--gpe-accent, #1a9fff); transform: scale(1.08); }
+.gst-mag-sv.sv-on { background: var(--gpe-accent, #1a9fff); border-color: transparent; }
 .gst-mag-sv svg { stroke-linejoin: round; }
 .gst-mag-sv.sv-on svg { fill: currentColor; }
 .gst-fly { position: fixed; z-index: 100000; object-fit: cover; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); pointer-events: none; transform-origin: 0 0; }
@@ -514,7 +514,7 @@ export const STUDIO_V2_EXTRA = `
 .gpe-st .gv2 .fo-any.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .gpe-st .gv2 .fo-any b { font-size: 13px; }
 .gpe-st .gv2 .fo-any span { font-size: 10.5px; color: var(--mut); }
-.gpe-st .gv2 .fo-any:hover, .gpe-st .gv2 .fo-any:focus-visible { border-color: var(--acc); background: rgba(223,96,12,.2); box-shadow: 0 0 22px rgba(223,96,12,.3); outline: none; }
+.gpe-st .gv2 .fo-any:hover, .gpe-st .gv2 .fo-any:focus-visible { border-color: var(--acc); background: color-mix(in srgb, var(--gpe-accent, #1a9fff) 20%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--gpe-accent, #1a9fff) 30%, transparent); outline: none; }
 .gpe-st .gv2 .fo-any.cur { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 @media (prefers-reduced-motion: reduce) { .gpe-st .gv2 *, .gpe-st .gv2 *::before, .gpe-st .gv2 *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 `;

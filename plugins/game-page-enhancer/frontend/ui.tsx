@@ -420,7 +420,7 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
 				padding: 0,
 				borderRadius: 11,
 				border: '1px solid rgba(255,255,255,0.25)',
-				background: checked ? 'var(--SystemAccentColor, #df600c)' : 'rgba(255,255,255,0.08)',
+				background: checked ? 'var(--SystemAccentColor, #1a9fff)' : 'rgba(255,255,255,0.08)',
 				cursor: disabled ? 'default' : 'pointer',
 				opacity: disabled ? 0.45 : 1,
 				transition: 'background 0.15s',

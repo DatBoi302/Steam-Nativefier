@@ -4,7 +4,7 @@
    (checkboxes, preview), and the pointer effects (magnetHover.ts: magnet on pictures and icons, spotlight on the acrylic). */
 
 /* ---- bigger windows: they still shrink to fit a small screen ---- */
-.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); --pin: #ff9a2e; }
+.gpe-sw .ep { width: min(1360px, 100%); height: min(860px, 100%); --pin: var(--gpe-accent, #1a9fff); }
 .gpe-sw .ep-main { grid-template-columns: 236px minmax(0, 1fr) 380px; }
 
 /* ---- the header: brand + title on the left, the tabs centred in fixed-width cells (a changing count never moves them), tools on the right ---- */

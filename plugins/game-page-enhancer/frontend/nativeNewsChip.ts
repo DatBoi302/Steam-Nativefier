@@ -44,7 +44,7 @@ function place(appid: number, newest: number) {
 	chip.setAttribute(CHIP, '1');
 	chip.className = 'gpe-news-chip';
 	chip.textContent = 'NEW';
-	chip.style.cssText = 'margin-inline-start:8px;padding:1px 6px;border-radius:3px;font-size:10px;letter-spacing:.5px;background:var(--SystemAccentColor,#df600c);color:#fff;vertical-align:middle;';
+	chip.style.cssText = 'margin-inline-start:8px;padding:1px 6px;border-radius:3px;font-size:10px;letter-spacing:.5px;background:var(--SystemAccentColor,#1a9fff);color:#fff;vertical-align:middle;';
 	if (badge !== 'time') {
 		chip.style.cursor = 'pointer';
 		chip.title = 'Mark as read';
