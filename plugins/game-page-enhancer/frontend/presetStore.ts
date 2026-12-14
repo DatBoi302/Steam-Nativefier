@@ -62,7 +62,26 @@ function slugify(name: string): string {
  *              game list by the backend -- cached below; falls back to {compact})
  *   {appid}    the game's REAL Steam AppID
  */
-const nexusDomains = new Map<string, string>();
+// name -> Nexus domain, kept between Steam starts: the right-column links wait for it, and the backend's first lookup of a session
+// decodes a 1.7 MB index (~1 s, the backend answers nothing else meanwhile). A name not found is not kept (asked again next start).
+const NEXUS_KEY = 'gpe-nexus-domains-v1';
+const nexusDomains = new Map<string, string>(
+	(() => {
+		try {
+			const raw = JSON.parse(localStorage.getItem(NEXUS_KEY) ?? '{}');
+			return raw && typeof raw === 'object' ? (Object.entries(raw).filter(([, v]) => typeof v === 'string') as [string, string][]) : [];
+		} catch {
+			return [];
+		}
+	})(),
+);
+function keepNexus() {
+	try {
+		localStorage.setItem(NEXUS_KEY, JSON.stringify(Object.fromEntries([...nexusDomains].slice(-400))));
+	} catch {
+		/* a convenience copy */
+	}
+}
 
 function compactName(name: string): string {
 	return name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -97,7 +116,10 @@ export function ensureNexus(name: string): Promise<void> {
 		.resolve_nexus(name)
 		.then((r) => {
 			const domain = (r as unknown as { domain?: string })?.domain;
-			if (domain) nexusDomains.set(key, domain);
+			if (domain) {
+				nexusDomains.set(key, domain);
+				keepNexus();
+			}
 		})
 		.catch((e: unknown) => console.warn('[GamePageEnhancer] resolve_nexus failed: ' + String(e)));
 }

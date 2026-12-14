@@ -43,7 +43,7 @@ function Preview({ info, url, getCurrent, native, bare, onMissing, current }: { 
 				fit: info.peek,
 				cards: [
 					{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
-					...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official (Apply)', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
+					...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
 				],
 			}),
 		onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
@@ -190,7 +190,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 			mark(info.slot, ok ? { text: 'Restored', tone: 'ok' } : { text: 'Could not restore', tone: 'bad' });
 			return ok ? 'applied' : 'failed';
 		}
-		const r = await applyOfficial(info, appid, real, replacing);
+		const r = await applyOfficial(info, appid, real, replacing, art?.[info.slot]);
 		mark(
 			info.slot,
 			r === 'applied'
@@ -257,11 +257,13 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				const custom = isCustom(info);
 				const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
 				const url = bare ? (info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : custom ? customUrl(art?.[info.slot], stamp) : null) : info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
+				// what the game shows now: the file in the grid folder (custom or the official art we applied), else Steam's own picture for a Steam game
+				const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native ? url : null;
 				const st = status[info.slot];
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={!bare ? (info.slot === 'icon' ? currentIconSrc(appid) ?? null : custom ? customUrl(art?.[info.slot], stamp) : null) : undefined} getCurrent={() => (info.slot === 'icon' ? currentIconSrc(appid) ?? null : null) ?? (custom ? customUrl(art?.[info.slot], stamp) : null)} native={native} />
+						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={!bare ? shown : undefined} getCurrent={() => shown} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}

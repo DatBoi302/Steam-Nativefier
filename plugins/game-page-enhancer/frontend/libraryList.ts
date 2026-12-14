@@ -145,13 +145,16 @@ export const hasSavedIcon = (appid: number) => !!icons()[String(appid)];
 // Icons applied from the artwork panel to a game whose exe is gone: Steam never draws a missing game's `icon`, so the list shows the
 // applied picture from the remembered copy (whatever the "Remember Game Icons" switch says).
 const APPLIED_KEY = 'gpe-icon-applied-v1';
+let appliedCache: Record<string, true> | undefined;
 function appliedIcons(): Record<string, true> {
+	if (appliedCache) return appliedCache;
 	try {
 		const raw = JSON.parse(localStorage.getItem(APPLIED_KEY) ?? '{}');
-		return raw && typeof raw === 'object' ? raw : {};
+		appliedCache = raw && typeof raw === 'object' ? raw : {};
 	} catch {
-		return {};
+		appliedCache = {};
 	}
+	return appliedCache!;
 }
 function setApplied(appid: number, on: boolean) {
 	const all = appliedIcons();
@@ -271,6 +274,44 @@ function syncIcons(doc: Document, rows: Element[], keep = true) {
 	}
 }
 
+/**
+ * The icon swap of `syncIcons` for rows that show a remembered icon (missing or locked games), run INSIDE the list observer's
+ * callback: that runs before the browser paints, so a row scrolling in never shows Steam's placeholder for a frame (the debounced
+ * `sync` would swap it ~150 ms later, a visible blink).
+ */
+function quickIcons(muts: MutationRecord[]) {
+	const locks = getIconLocks();
+	if (missing.size === 0 && Object.keys(locks).length === 0) return;
+	// only the rows these mutations touched (a reused row gets a new img src; a new row is added), not the whole list
+	const rows = new Set<Element>();
+	for (const m of muts) {
+		const t = m.target as Element;
+		const row = t.nodeType === 1 ? t.closest('.GameListEntryContainer') : null;
+		if (row) rows.add(row);
+		else
+			m.addedNodes.forEach((n) => {
+				if (n.nodeType !== 1) return;
+				const el = n as Element;
+				if (el.matches('.GameListEntryContainer')) rows.add(el);
+				else el.querySelectorAll('.GameListEntryContainer').forEach((r) => rows.add(r));
+			});
+	}
+	if (rows.size === 0) return;
+	const cache = icons();
+	const keep = getKeepIcons();
+	const applied = appliedIcons();
+	rows.forEach((row) => {
+		const img = row.querySelector('img');
+		if (!img) return;
+		const id = rowAppId(row);
+		if (id === null || id < SHORTCUT_MIN) return;
+		const key = String(id);
+		const src = cache[key];
+		if (!src || !(locks[key] || (missing.has(id) && (keep || applied[key])))) return;
+		if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+	});
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let scrolling: Promise<number> | undefined;
 
@@ -353,7 +394,10 @@ function ensureObserver() {
 	const root = findListRoot(doc);
 	if (!root) return; // library list not on screen right now; try again on the next tick
 	observedRoot = root;
-	observer = new (doc.defaultView as any).MutationObserver(schedule) as MutationObserver;
+	observer = new (doc.defaultView as any).MutationObserver((muts: MutationRecord[]) => {
+		quickIcons(muts);
+		schedule();
+	}) as MutationObserver;
 	// `class`: React rewrites a row's whole className whenever it gains / loses `Selected`, which would undo our swap
 	observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'src'] });
 	schedule();

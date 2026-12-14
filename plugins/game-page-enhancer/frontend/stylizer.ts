@@ -1,5 +1,5 @@
 import { asJson } from './bridge';
-import { candidateUrls, clearArtwork, getApplied, getIconUrls, SLOTS, unmarkApplied, type ArtState } from './artwork';
+import { candidateUrls, clearArtwork, getApplied, getIconUrls, SLOTS, unmarkApplied, writeArt, type ArtState } from './artwork';
 import { DEFAULT_FILTERS, loadPictures, type SgdbItem } from './sgdb';
 import { resolveSteamId3 } from './steamUser';
 import { fetchCoverMeta, studioSlug, type CoverMeta } from './stylizerMeta';
@@ -10,7 +10,6 @@ import { fetchCoverMeta, studioSlug, type CoverMeta } from './stylizerMeta';
  * The program lives in the plugin folder (backend/vhs.lua). Nothing here touches a game's artwork unless `applyCover` / `resetCover` are called.
  */
 
-const sc = () => (globalThis as any).SteamClient;
 /**
  * A backend call with a limit: the plugin's backend restarts after every build (and when Steam starts), and a call made at that moment can stay unanswered for ever:
  * a render that waits for it would sit on "Making 1 / 12" without end. `ms` is the longest a call may take.
@@ -563,6 +562,68 @@ export function baseFile(g: GameCtx, b: BaseRef): Promise<string | null> {
 	return p;
 }
 
+// ---- warm-up: the engine keeps, per picture, its title scan and title paint-out on disk (~10 s of work the first time, measured: a first
+// pool of 3 covers 13.7 s cold, 4.8 s warm; any seed or look reuses it, for ~14 days). Without help every Stylizer process of the first
+// run did that same work at once. So: one throwaway cover per picture as soon as the Stylizer opens (while the user picks settings), and a
+// run whose picture is still cold makes ONE cover of it first and only then the rest side by side.
+const WARM_KEY = 'gpe-stylizer-warm-v1';
+const WARM_DAYS = 12; // the engine forgets after 14 days unused
+const warmKey = (g: GameCtx, b: BaseRef) => `${g.appid}|${baseKey(b)}`;
+function warmList(): Record<string, number> {
+	try {
+		const raw = JSON.parse(localStorage.getItem(WARM_KEY) ?? '{}');
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+}
+const warmKnown = (key: string) => Date.now() - (warmList()[key] ?? 0) < WARM_DAYS * 86400_000;
+function warmNote(key: string) {
+	const all = warmList();
+	all[key] = Date.now();
+	const keys = Object.keys(all).sort((a, b) => all[b] - all[a]);
+	keys.slice(300).forEach((k) => delete all[k]);
+	try {
+		localStorage.setItem(WARM_KEY, JSON.stringify(all));
+	} catch {
+		/* a speed-up only */
+	}
+}
+const warming = new Map<string, Promise<void>>();
+let warmEpoch = 0;
+let warmRuns = 0; // debug (CDP): __gpeStylizer.warmRuns()
+
+/** One throwaway cover of picture `b`, so the engine's caches hold it. Shared by everyone asking for the same picture. */
+function warmBase(g: GameCtx, b: BaseRef, extra: { meta: CoverMeta; assets: AssetSet['names'] }): Promise<void> {
+	const key = warmKey(g, b);
+	if (warmKnown(key)) return Promise.resolve();
+	let p = warming.get(key);
+	if (p) return p;
+	p = (async () => {
+		const file = await baseFile(g, b);
+		if (!file) return;
+		warmRuns++;
+		const out = `warm_${hash(key)}`;
+		const start = await rpc<{ ok: boolean; batch?: string }>(backend.vhs_render_start(JSON.stringify([{ id: 'warm', capsule: file, out: out + '.png', seed: 1, meta: extra.meta, assets: extra.assets, style: 'auto' }])), 40_000);
+		if (!start.ok || !start.batch) return;
+		for (const t0 = Date.now(); Date.now() - t0 < 120_000; ) {
+			await sleep(800);
+			const r = await rpc<{ ok: boolean; finished?: boolean; results?: Array<{ ok: boolean }> }>(backend.vhs_render_poll(start.batch));
+			if (!r.ok) return;
+			if (r.finished) {
+				if (r.results?.[0]?.ok) warmNote(key);
+				break;
+			}
+		}
+		await backend.vhs_clean(out);
+	})()
+		.catch((e: unknown) => console.warn('[GamePageEnhancer] Stylizer warm-up failed: ' + String(e)))
+		.finally(() => warming.delete(key));
+	warming.set(key, p);
+	return p;
+}
+
+
 export type AssetSet = { names: { logo?: string; hero?: string; icon?: string; studio_logo?: string }; found: { logo: boolean; hero: boolean; icon: boolean; studio: boolean } };
 const assetCache = new Map<string, Promise<AssetSet>>();
 
@@ -739,6 +800,26 @@ export class Session {
 		}
 	}
 
+	/**
+	 * The Stylizer opened (or its pictures changed): does now what the first Generate would wait for -- the store facts, the logo / hero / icon
+	 * downloads, and one throwaway cover per picture so the engine's caches hold it -- while the user picks settings. Pictures one after the
+	 * other; stops when a run starts (the run warms what it still needs itself).
+	 */
+	async prewarm(g: GameCtx, bases: BaseRef[], cfg: Cfg, opts: Opts): Promise<void> {
+		if (this.busy) return; // a run is on (Generate pressed straight away): it warms its own pictures
+		const my = ++warmEpoch;
+		try {
+			const meta = await this.meta(g, cfg, opts);
+			const assets = await resolveAssets(g, cfg.pieces, meta.dev);
+			for (const b of bases) {
+				if (my !== warmEpoch || this.busy) return;
+				await warmBase(g, b, { meta, assets: assets.names });
+			}
+		} catch (e) {
+			console.warn('[GamePageEnhancer] Stylizer warm-up failed: ' + String(e));
+		}
+	}
+
 	/** Ends the current run: nothing more is started (the run itself notices at its next check). */
 	async cancel() {
 		this.gen++;
@@ -793,6 +874,7 @@ export class Session {
 	 */
 	generate(spec: GenSpec): Promise<void> {
 		const my = ++this.gen;
+		warmEpoch++; // warm-ups not started yet are not needed any more: the run warms its own pictures
 		this.busy = true;
 		this.done = 0;
 		this.problem = '';
@@ -844,6 +926,9 @@ export class Session {
 			if (f) files.set(b.id, f);
 			else for (const r of list) if (r.base === b.id && r.state === 'wait') Object.assign(r, { state: 'failed', error: 'Could not get that picture.' });
 		}
+		// a warm-up of these pictures already running: wait for it (starting the same work beside it is slower than waiting)
+		await Promise.all(needed.map((b) => warming.get(warmKey(game, b))));
+		if (my !== this.gen) return;
 		this.emit();
 		const todo = list.filter((r) => r.state === 'wait');
 		const ps = poolAndStyle(cfg, opts);
@@ -853,9 +938,31 @@ export class Session {
 		const style = wantsHero ? { ...(typeof ps.style === 'object' ? ps.style : {}), art_source: 'hero' } : ps.style;
 		const metaUse = !cfg.metaOn ? [] : cfg.meta.length < opts.metaFields.length ? cfg.meta : undefined;
 		// several Stylizer processes at once (each cover is drawn on one core): the chunks are handed out to a few workers
-		const size = tuned('gpe-stylizer-chunk', Math.max(1, Math.min(CHUNK, Math.ceil(todo.length / this.par()))), 1, 12); // small batches so every worker has some
+		// a picture still cold: one cover of it first (the engine fills its caches once), then the rest side by side
+		const firstOf = new Map<CoverRec, BaseRef>();
+		for (const b of needed) {
+			if (!files.has(b.id) || warmKnown(warmKey(game, b))) continue;
+			const r = todo.find((x) => x.base === b.id);
+			if (r) firstOf.set(r, b);
+		}
+		if (firstOf.size) {
+			const first = [...firstOf.keys()];
+			let at = 0;
+			const one = async () => {
+				while (my === this.gen) {
+					const r = first[at++];
+					if (!r) return;
+					await this.renderPart(my, [r], { meta, metaUse, assets, pool, style, files });
+					if (r.state === 'ready') warmNote(warmKey(game, firstOf.get(r)!));
+				}
+			};
+			await Promise.all(Array.from({ length: Math.min(this.par(), first.length) }, one));
+			if (my !== this.gen) return;
+		}
+		const rest = todo.filter((r) => !firstOf.has(r));
+		const size = tuned('gpe-stylizer-chunk', Math.max(1, Math.min(CHUNK, Math.ceil(rest.length / this.par()))), 1, 12); // small batches so every worker has some
 		const chunks: CoverRec[][] = [];
-		for (let at = 0; at < todo.length; at += size) chunks.push(todo.slice(at, at + size));
+		for (let at = 0; at < rest.length; at += size) chunks.push(rest.slice(at, at + size));
 		let next = 0;
 		const worker = async () => {
 			while (my === this.gen) {
@@ -1027,8 +1134,7 @@ export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: 
 		if (id3 && had && !getLook(game.appid)) await backend.vhs_stash(id3, game.appid, 'capsule');
 		const r = await rpc<{ ok: boolean; b64?: string }>(backend.vhs_cover(rec.file));
 		if (!r.ok || !r.b64) return 'failed';
-		if (had) await sc().Apps.ClearCustomArtworkForApp(game.appid, CAPSULE().type);
-		await sc().Apps.SetCustomArtworkForApp(game.appid, r.b64, 'png', CAPSULE().type);
+		await writeArt(game.appid, CAPSULE(), r.b64, 'png', had, art?.capsule);
 		unmarkApplied(game.appid, 'capsule');
 		putLook(game.appid, 'capsule', look);
 		window.dispatchEvent(new Event('gpe-art-changed'));
@@ -1043,8 +1149,7 @@ export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: 
 export async function resetCover(game: GameCtx): Promise<boolean> {
 	try {
 		const kept = await rpc<{ ok: boolean; b64?: string; ext?: string }>(backend.vhs_unstash(game.appid, 'capsule', true));
-		await sc().Apps.ClearCustomArtworkForApp(game.appid, CAPSULE().type);
-		if (kept.ok && kept.b64) await sc().Apps.SetCustomArtworkForApp(game.appid, kept.b64, kept.ext === 'webp' || kept.ext === 'gif' ? 'png' : (kept.ext ?? 'png'), CAPSULE().type);
+		if (kept.ok && kept.b64) await writeArt(game.appid, CAPSULE(), kept.b64, kept.ext === 'webp' || kept.ext === 'gif' ? 'png' : (kept.ext ?? 'png'), true);
 		else await clearArtwork(CAPSULE(), game.appid);
 		putLook(game.appid, 'capsule', null);
 		window.dispatchEvent(new Event('gpe-art-changed'));
@@ -1083,4 +1188,4 @@ export const isCapsuleOurs = (appid: number) => !!getLook(appid) || !!getApplied
 export { toWork as fetchToWork, hash as hashOf, blobUrl as workBlobUrl };
 
 // debugging aid (CDP): `__gpeStylizer.getStatus()`, `.loadOptions()` ...
-(globalThis as any).__gpeStylizer = { getStatus, loadOptions, installState, getLook, looksCount, defaultCfg, buildJob, cfgFromPreset, styleOfFams };
+(globalThis as any).__gpeStylizer = { warmRuns: () => warmRuns, getStatus, loadOptions, installState, getLook, looksCount, defaultCfg, buildJob, cfgFromPreset, styleOfFams };

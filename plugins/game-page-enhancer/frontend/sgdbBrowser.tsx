@@ -40,7 +40,7 @@ export function closeSgdbBrowser() {
 	}
 }
 
-(globalThis as any).__gpeSgdb = { ...((globalThis as any).__gpeSgdb ?? {}), open: (o: SgdbOpen) => openSgdbBrowser(o), close: () => closeSgdbBrowser() };
+(globalThis as any).__gpeSgdb = { ...((globalThis as any).__gpeSgdb ?? {}), open: (o: SgdbOpen) => openSgdbBrowser(o), close: () => closeSgdbBrowser(), stylizer: (o: SgdbOpen) => openStylizer(o) };
 
 export function openSgdbBrowser(o: SgdbOpen) {
 	const doc = getLibraryDocument();

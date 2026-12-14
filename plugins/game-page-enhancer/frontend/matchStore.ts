@@ -144,21 +144,68 @@ export type AppInfo = {
 
 const infoCache = new Map<number, Promise<AppInfo>>();
 
-/** Store-page facts for a real Steam AppID (cached; backend caches too). Never rejects -- `{ ok: false }` on any failure. */
+// The facts of every matched game seen, kept between Steam starts: the store answers in ~1-2 s through the backend (which serves one
+// call at a time), so a page used to show its links row and About panel only after that. Now a game seen before shows them at once
+// from this copy, and the copy is refreshed quietly in the background (at most once a day per game).
+const INFO_KEY = 'gpe-appinfo-v1';
+const INFO_MAX = 250;
+const INFO_FRESH_MS = 24 * 3600_000;
+type Saved = Record<string, { at: number; info: AppInfo }>;
+let saved: Saved | undefined;
+function savedInfo(): Saved {
+	if (saved) return saved;
+	try {
+		const raw = JSON.parse(localStorage.getItem(INFO_KEY) ?? '{}');
+		saved = raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		saved = {};
+	}
+	return saved!;
+}
+let infoSave: ReturnType<typeof setTimeout> | undefined;
+function keepInfo(appid: number, info: AppInfo) {
+	const all = savedInfo();
+	all[String(appid)] = { at: Date.now(), info };
+	const keys = Object.keys(all);
+	if (keys.length > INFO_MAX) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - INFO_MAX).forEach((k) => delete all[k]);
+	clearTimeout(infoSave);
+	infoSave = setTimeout(() => {
+		try {
+			localStorage.setItem(INFO_KEY, JSON.stringify(all));
+		} catch {
+			/* a convenience copy */
+		}
+	}, 1500);
+}
+
+function askInfo(appid: number): Promise<AppInfo> {
+	return backend
+		.get_app_info(appid)
+		.then(asJson<AppInfo>)
+		.catch((e: unknown) => {
+			console.warn('[GamePageEnhancer] get_app_info failed: ' + String(e));
+			return { ok: false } as AppInfo;
+		})
+		.then((r) => {
+			if (r?.ok) keepInfo(appid, r);
+			return r;
+		});
+}
+
+/** Store-page facts for a real Steam AppID (cached; kept between starts; backend caches too). Never rejects -- `{ ok: false }` on any failure. */
 export function getAppInfo(appid: number): Promise<AppInfo> {
 	let p = infoCache.get(appid);
 	if (!p) {
-		p = backend
-			.get_app_info(appid)
-			.then(asJson<AppInfo>)
-			.catch((e: unknown) => {
-				console.warn('[GamePageEnhancer] get_app_info failed: ' + String(e));
-				return { ok: false } as AppInfo;
-			})
-			.then((r) => {
+		const kept = savedInfo()[String(appid)];
+		if (kept?.info?.ok) {
+			p = Promise.resolve(kept.info);
+			if (Date.now() - kept.at > INFO_FRESH_MS) void askInfo(appid); // refreshed for next time; this page keeps what it showed
+		} else {
+			p = askInfo(appid).then((r) => {
 				if (!r.ok) infoCache.delete(appid); // a failure (backend restarting) must not stick for the session
 				return r;
 			});
+		}
 		infoCache.set(appid, p);
 	}
 	return p;

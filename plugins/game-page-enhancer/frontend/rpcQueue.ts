@@ -1,6 +1,6 @@
 /**
  * Every frontend → backend call waits here. Millennium's Lua host serves one call at a time, so without a queue the page
- * the user just opened waits behind whatever a background pass sent first. Lanes: view > normal > background.
+ * the user just opened waits behind whatever a background pass sent first. Lanes: view > normal > network (one at a time) > background.
  * (Idea from Steam Cartridges' ports/transport.ts, MIT; written for our `backend` object.)
  *
  * The build emits `backend` as one plain object of call stubs, so replacing its members routes every `backend.x()` through
@@ -12,21 +12,19 @@
  * running after STALL_MS stops counting; a background call that waited AGE_MS is treated as normal so it cannot starve.
  */
 
-export type Lane = 'view' | 'normal' | 'background';
-const LANES: Lane[] = ['view', 'normal', 'background'];
+export type Lane = 'view' | 'normal' | 'network' | 'background';
+const LANES: Lane[] = ['view', 'normal', 'network', 'background'];
 const SLOTS = 2;
 const STALL_MS = 8_000;
 const AGE_MS = 60_000;
 const HISTORY = 100;
+const NET_QUIET_MS = 300;
+const NET_MAX_WAIT_MS = 4_000;
 
 /** Default lane by method name; anything not listed is `normal`. `get_achievements` stays there: the notifier prefetches with it too. */
 const DEFAULTS: Record<string, Lane> = {};
 for (const n of [
-	'get_steam_stats',
-	'get_player_count',
-	'get_app_news',
 	'get_game_version',
-	'get_latest_build',
 	'get_save_status',
 	'get_shortcut_install_status',
 	'guess_appid_for_shortcut',
@@ -35,6 +33,12 @@ for (const n of [
 	'art_state',
 ])
 	DEFAULTS[n] = 'view';
+// Calls that wait on a web service (~0.5-2 s each when not cached). The backend answers one call at a time, so while one of these runs every
+// quick local call of the page (emulator scan, achievements, install check) waits behind it: measured 2.8 s on a non-Steam game's first open.
+// Queue order alone does not help (a local call sent while one of these runs still waits inside the backend), so they go one at a time and
+// only once the page's other calls have been quiet for NET_QUIET_MS; what they fill in (news, players, newest build, store info) arrives a
+// moment later, the page's own widgets first.
+for (const n of ['get_steam_stats', 'get_player_count', 'get_app_news', 'get_latest_build', 'get_app_info']) DEFAULTS[n] = 'network';
 for (const n of ['remember_achievements', 'free_games_scan', 'art_backup_scan', 'art_backup_copy', 'art_backup_finish', 'size_measure']) DEFAULTS[n] = 'background';
 
 interface Job {
@@ -57,15 +61,35 @@ interface Done {
 	ok: boolean;
 }
 
-const queues: Record<Lane, Job[]> = { view: [], normal: [], background: [] };
+const queues: Record<Lane, Job[]> = { view: [], normal: [], network: [], background: [] };
 const running = new Set<Running>();
 const recent: Done[] = [];
 const totals: Record<Lane, { calls: number; maxWaitMs: number }> = {
 	view: { calls: 0, maxWaitMs: 0 },
 	normal: { calls: 0, maxWaitMs: 0 },
+	network: { calls: 0, maxWaitMs: 0 },
 	background: { calls: 0, maxWaitMs: 0 },
 };
 let wrapped = 0;
+/** last time a non-network call was queued or answered */
+let lastLocal = 0;
+let netTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A network call may start: none running, no other call out or waiting, and the others quiet for a moment (else a pump is planned for then). */
+function netMayGo(): boolean {
+	const live = [...running].filter((r) => !r.stalled);
+	if (live.some((r) => r.lane === 'network')) return false;
+	if (Date.now() - queues.network[0].queuedAt > NET_MAX_WAIT_MS) return true; // a page that never goes quiet still gets its news
+	if (live.length || queues.view.length || queues.normal.length) return false;
+	const wait = lastLocal + NET_QUIET_MS - Date.now();
+	if (wait <= 0) return true;
+	if (!netTimer)
+		netTimer = setTimeout(() => {
+			netTimer = undefined;
+			pump();
+		}, wait + 5);
+	return false;
+}
 
 function nextJob(): Job | undefined {
 	const busy = [...running].filter((r) => !r.stalled).length;
@@ -74,6 +98,8 @@ function nextJob(): Job | undefined {
 	const old = queues.background[0] && Date.now() - queues.background[0].queuedAt > AGE_MS;
 	if (old) return queues.background.shift();
 	if (queues.normal.length) return queues.normal.shift();
+	if (queues.network.length && netMayGo()) return queues.network.shift();
+	if (queues.network.length) return undefined; // background waits behind network calls
 	return busy === 0 ? queues.background.shift() : undefined;
 }
 
@@ -95,6 +121,7 @@ function enqueue(name: string, call: () => unknown): Promise<unknown> {
 			const finish = (ok: boolean) => {
 				clearTimeout(stall);
 				running.delete(r);
+				if (lane !== 'network') lastLocal = Date.now();
 				const waitMs = r.startedAt - queuedAt;
 				totals[lane].calls++;
 				totals[lane].maxWaitMs = Math.max(totals[lane].maxWaitMs, waitMs);
@@ -113,6 +140,7 @@ function enqueue(name: string, call: () => unknown): Promise<unknown> {
 				},
 			);
 		};
+		if (lane !== 'network') lastLocal = queuedAt;
 		queues[lane].push({ name, lane, queuedAt, run });
 		pump();
 	});

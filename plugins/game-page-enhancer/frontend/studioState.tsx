@@ -526,6 +526,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const poolIds = useMemo(() => (poolEdited ? pool.filter((id) => bases.some((b) => b.id === id)) : defaultPool), [poolEdited, pool, bases, defaultPool]);
 	const poolBases = useMemo(() => poolIds.map((id) => bases.find((b) => b.id === id)!), [poolIds, bases]);
 	const spareBases = useMemo(() => bases.filter((b) => !poolIds.includes(b.id)), [bases, poolIds]);
+	// the engine's first look at a picture is slow (~10 s): it is done now, while the user picks settings, not when Generate is pressed
+	const warmSig = poolBases.map((b) => `${b.id}|${b.url ?? ''}|${b.thumb ?? ''}`).join(',');
+	useEffect(() => {
+		if (!installed || !poolBases.length || !cfg || !opts) return undefined;
+		const t = setTimeout((): void => void sess.prewarm(ctx, poolBases, cfg, opts), 600); // after the window has settled (a quick pool change starts over)
+		return (): void => clearTimeout(t);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [installed, ctx.appid, warmSig, !!cfg, !!opts]);
 	const setPool = (ids: string[]) => {
 		setPoolList(ids);
 		setPoolEdited(true);
@@ -562,13 +570,26 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	};
 	// nothing is made by opening the window: the first covers come with the first press of Generate (a run takes the processor for a good while)
 	/** The one button of the workspace: makes the covers for the settings as they are now; with nothing changed it makes a fresh set. */
+	// Generate pressed while the window is still loading (options, settings, pictures: a second or two): kept and run once it is ready, for up to 6 s,
+	// instead of being ignored
+	const earlyPress = useRef(0);
 	const generate = () => {
-		if (!cfg) return;
+		if (!cfg || !opts || !installed || !poolBases.length) {
+			earlyPress.current = Date.now();
+			return;
+		}
+		earlyPress.current = 0;
 		if (ran === null || dirty || stopped) return runWith(cfg, seed);
 		const sd = seed + 12;
 		setSeed(sd);
 		runWith(cfg, sd);
 	};
+	useEffect(() => {
+		if (!earlyPress.current || !cfg || !opts || !installed || !poolBases.length) return;
+		if (Date.now() - earlyPress.current < 6000) generate();
+		earlyPress.current = 0;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [cfg, opts, installed, poolBases.length]);
 	/** A seed typed by the user (someone shared one): the first new cover gets exactly that seed. */
 	const runSeed = (v: number) => {
 		if (!cfg || !Number.isFinite(v) || v < 0) return;

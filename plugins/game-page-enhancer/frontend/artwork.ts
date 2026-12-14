@@ -268,16 +268,67 @@ export async function fetchOfficial(slot: SlotInfo, real: number): Promise<Pictu
 export type ApplyResult = 'applied' | 'missing' | 'failed' | 'locked';
 
 /**
+ * Steam's custom-image URLs carry `?v=<rt_custom_image_mtime>`, in whole SECONDS and shared by every slot of a game. Two writes
+ * inside one second (Apply all writes four) keep one URL: the page loads the header after the FIRST write, still the old file, and
+ * keeps that picture under the URL even when the new file lands (seen: Apply all leaving the old header until a page change). So
+ * whenever writes collide, the last picture is written once more in a fresh second: every URL changes and the page loads the final
+ * files.
+ */
+const lastSet = new Map<number, { at: number; slot: SlotInfo; b64: string; ext: string }>();
+const touchTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const lastAnyWrite = new Map<number, number>();
+function noteWrite(target: number, set?: { slot: SlotInfo; b64: string; ext: string }, cleared?: SlotInfo) {
+	const now = Date.now();
+	const prev = lastSet.get(target);
+	const prevAt = lastAnyWrite.get(target) ?? 0;
+	lastAnyWrite.set(target, now);
+	if (set) lastSet.set(target, { at: now, ...set });
+	else if (cleared && prev?.slot.slot === cleared.slot) lastSet.delete(target); // never write back a picture that was just removed
+	if (now - prevAt > 1100) {
+		// no collision: nothing to write again later, so the picture is not kept in memory
+		if (!touchTimers.has(target)) lastSet.delete(target);
+		return;
+	}
+	clearTimeout(touchTimers.get(target));
+	touchTimers.set(
+		target,
+		setTimeout(() => {
+			touchTimers.delete(target);
+			const last = lastSet.get(target);
+			lastSet.delete(target);
+			if (last) void sc().Apps.SetCustomArtworkForApp(target, last.b64, last.ext, last.slot.type).catch((): void => undefined);
+		}, 1150),
+	);
+}
+
+/**
+ * Writes one slot's custom art. Set alone overwrites a file of the same type, so the old file is cleared only when the extension
+ * changes (Steam prefers a .jpg over a .png of the same slot, both would stay).
+ */
+export async function writeArt(target: number, slot: SlotInfo, b64: string, ext: string, replacing: boolean, current?: string): Promise<void> {
+	if (replacing) {
+		const want = ext.toLowerCase() === 'jpeg' ? 'jpg' : ext.toLowerCase();
+		// the caller usually knows the file already (the artwork panel holds the slot list): no extra backend call then
+		const cur = current ?? (await getArtState(target))?.[slot.slot];
+		if (!cur || cur.split('.').pop()?.toLowerCase() !== want) {
+			await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
+			noteWrite(target, undefined, slot);
+		}
+	}
+	await sc().Apps.SetCustomArtworkForApp(target, b64, ext, slot.type);
+	noteWrite(target, { slot, b64, ext });
+}
+
+/**
  * Sets the official artwork of Steam game `real` as the custom artwork of `target`. The old custom file is cleared first
  * only when the caller says the slot is being replaced, so a failed download never costs the user their art.
  */
-export async function applyOfficial(slot: SlotInfo, target: number, real: number, replacing: boolean): Promise<ApplyResult> {
+export async function applyOfficial(slot: SlotInfo, target: number, real: number, replacing: boolean, current?: string): Promise<ApplyResult> {
 	if (slot.slot === 'icon') return applyIcon(target, real);
 	const pic = await fetchOfficial(slot, real);
 	if (!pic) return 'missing';
 	try {
-		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
-		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext, slot.type);
+		await writeArt(target, slot, pic.b64, pic.ext, replacing, current);
 		markApplied(target, slot.slot, { sig: sigOf(pic.b64), ext: pic.ext === 'png' ? 'png' : 'jpg', real, at: Date.now() });
 		return 'applied';
 	} catch (e) {
@@ -325,10 +376,9 @@ export async function applySgdbPicture(slot: SlotInfo, target: number, url: stri
 	const dbg = ((globalThis as any).__gpeArtLast = { url, got: !!pic, ext: pic?.ext, size: pic?.b64.length, error: '' }); // debug aid (CDP)
 	if (!pic) return 'failed';
 	try {
-		if (replacing) await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
 		// Steam's own server (`steamloopback.host/customimages`) only serves .png / .jpg names as pictures: a .webp file is kept but answered as a
 		// 40-byte placeholder. An animated webp is therefore stored under the name `.png` (the browser decodes by content, so it still plays).
-		await sc().Apps.SetCustomArtworkForApp(target, pic.b64, pic.ext === 'webp' || pic.ext === 'gif' ? 'png' : pic.ext, slot.type);
+		await writeArt(target, slot, pic.b64, pic.ext === 'webp' || pic.ext === 'gif' ? 'png' : pic.ext, replacing);
 		unmarkApplied(target, slot.slot);
 		window.dispatchEvent(new Event('gpe-art-changed'));
 		return 'applied';
@@ -370,6 +420,7 @@ export async function clearArtwork(slot: SlotInfo, target: number): Promise<bool
 	unmarkApplied(target, slot.slot);
 	try {
 		await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
+		noteWrite(target, undefined, slot);
 		return true;
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not clear ' + slot.slot + ' artwork: ' + String(e));
