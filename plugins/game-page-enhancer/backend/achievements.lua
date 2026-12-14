@@ -1213,6 +1213,50 @@ end
 
 -- --------------------------------------------------------------------------
 
+--- Forgets the unlocks the plugin keeps for a game, on the user's explicit word. Its files go to achievement_data/trash/ (never
+--- deleted); the game's own save is not touched, so what it still lists is copied again at the next read.
+---@return table { ok, kept, only_here, error? }
+function M.forget_saved(appid, opts, dry)
+	local id = string.format("%d", appid)
+	local saved = load_saved_progress(id)
+	local kept, only_here = 0, 0
+	if saved then
+		local live = load_progress(id, opts or {})
+		local there = {}
+		for k, v in pairs(live and live.state or {}) do
+			if v ~= false then
+				there[tostring(k):lower()] = true
+			end
+		end
+		for k, v in pairs(saved.state) do
+			if v ~= false then
+				kept = kept + 1
+				only_here = only_here + (there[tostring(k):lower()] and 0 or 1)
+			end
+		end
+	end
+	if dry then
+		return { ok = true, kept = kept, only_here = only_here }
+	end
+	ensure_data_dir()
+	local trash = DATA_DIR .. "/trash/" .. id .. "-" .. os.date("%Y%m%d-%H%M%S")
+	local made = pcall(fs.create_directories, trash)
+	if not made then
+		return { ok = false, error = "could not create the trash folder" }
+	end
+	local main = progress_path(id)
+	for _, path in ipairs({ main, main .. ".bak", main .. ".tmp", main .. ".bad", stats_copy_dir(id) }) do
+		if fs.exists(path) then
+			local moved = os.rename(path, trash .. "/" .. path:match("[^/]*$"))
+			if not moved then
+				return { ok = false, error = "could not move " .. path:match("[^/]*$") }
+			end
+		end
+	end
+	M.forget()
+	return { ok = true, kept = kept, only_here = only_here }
+end
+
 --- @param appid number real Steam AppID
 --- @param opts table|nil { custom?: string, folders?: string[], game_dirs?: string[] }
 --- @return table { ok, found, source?, path?, total?, earned?, partial?, list?: table[] }

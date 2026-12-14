@@ -348,8 +348,8 @@ export const GamesTab = () => {
 	const pick = (entry: ShortcutEntry, c: GuessCandidate) => {
 		if (entry.appid === undefined) return;
 		const sid = entry.appid;
-		backend.set_guessed_appid(sid, c.appid, c.confidence, c.name).then(() => {
-			patch(sid, { appid: c.appid, name: c.name, source: 'guessed', confidence: c.confidence });
+		backend.set_override(sid, c.appid, c.name).then(() => { // clicked: the user's own choice
+			patch(sid, { appid: c.appid, name: c.name, source: 'manual', confidence: undefined });
 			applyChange();
 		});
 	};

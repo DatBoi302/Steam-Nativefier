@@ -1,6 +1,7 @@
 import './rpcQueue'; // FIRST: routes every backend call through the priority queue
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
+import { startAchievementLists } from './achievementLists';
 import { definePlugin } from 'millennium';
 import { startNativeAchievements } from './nativeAchievements';
 import { startLaunchFix } from './launchFix';
@@ -94,6 +95,7 @@ async function initializePlugin() {
 		run('achievementNotifications', startAchievementNotifications);
 		run('achievementMemory', startAchievementMemory, { heavy: true }); // once a day: every matched game's achievement list into the permanent memory
 		run('nativeAchievements', startNativeAchievements); // Steam's own achievements section / play bar stat for non-Steam games
+		run('achievementLists', startAchievementLists, { heavy: true }); // a matched game's emulator gets its achievement list; a corrected match gets the right one
 		run('launchFix', startLaunchFix);
 run('artBackupAuto', startArtBackupAuto, { heavy: true });
 run('settingsBackupAuto', startSettingsBackupAuto);

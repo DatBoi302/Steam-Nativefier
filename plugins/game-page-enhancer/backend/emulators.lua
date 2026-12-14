@@ -135,6 +135,8 @@ local function dll_name(path)
 	return n == "steam_api.dll" or n == "steam_api64.dll"
 end
 
+local content_mark -- defined with the list code below
+
 --- `<game>/steam_settings/achievements.json` that this module itself wrote (recorded in the manifest): only Undo may touch it.
 local function created_json(path)
 	local p = norm(path)
@@ -1423,6 +1425,9 @@ function M.restore(path)
 			return { ok = false, error = "could not read the backup" }
 		end
 		local good, werr = write_bytes(path, bytes)
+		if good and basename(path):lower() == "achievements.json" then
+			manifest:delete(norm(path)) -- the restored list is not this module's
+		end
 		return { ok = good, error = (not good) and werr or nil }
 	end
 	if type(rec) == "table" and rec.created and exists(path) then
@@ -1512,11 +1517,144 @@ function M.put_file(path, bytes)
 	return write_bytes(path, bytes)
 end
 
+-- --------------------------------------------------------------------------------------------------------------------------
+-- the achievement list after a match was corrected
+-- --------------------------------------------------------------------------------------------------------------------------
+
+--- Tells "still the file this module wrote" from one edited or replaced since.
+content_mark = function(bytes)
+	local h = 5381
+	for i = 1, #bytes do
+		h = (h * 33 + bytes:byte(i)) % 4294967296
+	end
+	return #bytes .. ":" .. h
+end
+
+local function settings_folder(settings_dir)
+	local dir = norm(settings_dir):gsub("/+$", "")
+	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" or not exists(dir) then
+		return nil
+	end
+	return dir
+end
+
+--- Keeps the file as it is now beside it: `<name>.gpe-bak`, or `<name>.2.gpe-bak` when the first one already holds an older one.
+local function keep_old(path)
+	local bak, n = path .. BAK, 2
+	while exists(bak) do
+		bak, n = path .. "." .. n .. BAK, n + 1
+	end
+	local bytes = read_bytes(path)
+	return bytes ~= nil and write_bytes(bak, bytes) and true or false
+end
+
+--- What is in an install's steam_settings, seen from the game it is matched to. `matches` is nil when it cannot be told.
+---@return table|nil { has, ours, matches?, appid_files: { path, value, ours }[] }
+function M.list_state(settings_dir, appid, entries)
+	local dir = settings_folder(settings_dir)
+	if not dir then
+		return nil
+	end
+	appid = string.format("%d", tonumber(appid) or 0)
+	local out = { has = false, ours = false, appid_files = {} }
+	local path = dir .. "/achievements.json"
+	if exists(path) then
+		out.has = true
+		local bytes = read_bytes(path)
+		local rec = manifest:get(path, nil)
+		out.ours = type(rec) == "table" and rec.created == true and (rec.mark == nil or (bytes ~= nil and rec.mark == content_mark(bytes))) or false
+		if out.ours and rec.appid then
+			out.matches = string.format("%d", rec.appid) == appid
+		else
+			-- an update only adds achievements, so the same game's list stays mostly inside Steam's; another game's does not
+			local ok, list = pcall(json.decode, bytes and bytes:gsub("^\239\187\191", "") or "")
+			local steam = {}
+			for _, e in ipairs(entries or {}) do
+				steam[tostring(e.id):lower()] = true
+			end
+			local total, hit = 0, 0
+			for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+				if type(e) == "table" and e.name then
+					total = total + 1
+					hit = hit + (steam[tostring(e.name):lower()] and 1 or 0)
+				end
+			end
+			if total > 0 and next(steam) then
+				out.matches = hit * 2 >= total
+			end
+		end
+	end
+	for _, p in ipairs({ dir .. "/steam_appid.txt", (dir:match("^(.*)/[^/]*$") or dir) .. "/steam_appid.txt" }) do
+		local text = read_bytes(p)
+		local value = text and text:match("^[%s\239\187\191]*(%d+)")
+		if value and value ~= appid then
+			out.appid_files[#out.appid_files + 1] = { path = p, value = value, ours = manifest:get(p, nil) ~= nil }
+		end
+	end
+	return out
+end
+
+--- Makes the install's list the one of the game it is matched to. `mode`: "fill" adds a missing list and touches nothing else;
+--- "correct" (the match was changed) also replaces what this module wrote for the other game; "force" (the user confirmed) replaces
+--- whatever is there. Every replaced file is kept beside the new one as .gpe-bak.
+---@return table { ok, action: "added"|"replaced"|"present"|"no_list"|"other", appid_fixed?, count?, icons?, error? }
+function M.sync_list(settings_dir, appid, entries, mode)
+	local state = M.list_state(settings_dir, appid, entries)
+	if not state then
+		return { ok = false, error = "not a steam_settings folder" }
+	end
+	local dir = settings_folder(settings_dir)
+	local path = dir .. "/achievements.json"
+	local have = entries and #entries > 0
+	local out = { ok = true, action = "present" }
+	local function write_list()
+		local good, werr, count, icons = M.put_achievements(dir, entries, appid)
+		out.ok, out.count, out.icons, out.error = good and true or false, count, icons, (not good) and tostring(werr) or nil
+		return good
+	end
+	if not state.has then
+		out.action = "no_list"
+		if have and write_list() then
+			out.action = "added"
+		end
+	elseif state.matches == false then
+		out.action = "other"
+		if have and (mode == "force" or (mode == "correct" and state.ours)) then
+			local rec = manifest:get(path, nil)
+			if not keep_old(path) then
+				return { ok = false, error = "could not back up achievements.json" }
+			end
+			os.remove(path)
+			if write_list() then
+				out.action = "replaced"
+				local new = manifest:get(path, nil)
+				if type(rec) == "table" and type(new) == "table" then
+					new.images = rec.images -- the old pictures stay removable by Undo
+					manifest:set(path, new)
+				end
+			end
+		end
+	end
+	for _, f in ipairs(state.appid_files) do
+		if mode == "force" or (mode == "correct" and f.ours) then
+			if keep_old(f.path) then
+				if not manifest:get(f.path, nil) then
+					manifest:set(f.path, { at = os.time(), size = 0, created = false })
+				end
+				if write_bytes(f.path, string.format("%d", tonumber(appid))) then
+					out.appid_fixed = true
+				end
+			end
+		end
+	end
+	return out
+end
+
 --- Writes `steam_settings/achievements.json` (the list gbe_fork unlocks against) for an install that has none. Never overwrites an
 --- existing one. Recorded as created, so Undo removes it again.
 ---@param settings_dir string the install's steam_settings folder
 ---@param entries table[] { id, name, desc, hidden, icon, icongray }
-function M.put_achievements(settings_dir, entries)
+function M.put_achievements(settings_dir, entries, appid)
 	local dir = norm(settings_dir):gsub("/+$", "")
 	if dir:find("..", 1, true) or basename(dir):lower() ~= "steam_settings" or not exists(dir) then
 		return false, "not a steam_settings folder"
@@ -1542,8 +1680,11 @@ function M.put_achievements(settings_dir, entries)
 		return false, "no achievements to write"
 	end
 	note_created(path)
-	local good, werr = write_bytes(path, json.encode(out))
-	if not good then
+	local text = json.encode(out)
+	local good, werr = write_bytes(path, text)
+	if good then
+		manifest:set(path, { at = os.time(), size = #text, created = true, appid = tonumber(appid), mark = content_mark(text) })
+	else
 		manifest:delete(norm(path))
 	end
 	local icons, seen = {}, {}

@@ -17,6 +17,7 @@ import { StatsControl } from './statsControl';
 import { isPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
+import { ForgetUnlocks, ListNotice } from './achievementListUi';
 import { IssueIcon } from './emulatorBits';
 
 /**
@@ -339,6 +340,10 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 					))}
 				</div>
 			)}
+			{!!realId &&
+				installs
+					.filter((i) => i.family === 'gbe' && i.settings && i.live !== false && !i.shadowed)
+					.map((i) => <ListNotice key={i.settings} appid={appid} real={realId} install={i} refreshKey={inst} onMsg={setMsg} onDone={after} />)}
 			<StubCard inst={installs.find((i) => i.stub) ?? inst} onMsg={setMsg} onDone={after} />
 			{setup && <SnapshotLines appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
 			{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
@@ -473,6 +478,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 				<Collapse open={editing}>
 					<div className="gpe-emu-editor">
 						<EmulatorEditor appid={appid} dir={inst.dir} family={inst.family} layout="inline" onSaved={refreshBackups} />
+						{!!realId && <ForgetUnlocks appid={appid} real={realId} />}
 					</div>
 				</Collapse>
 			)}

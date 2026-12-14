@@ -395,11 +395,11 @@ export async function testSteamKey(key: string, file: string): Promise<{ ok: boo
 }
 
 /** Downloads achievement pictures into steam_settings/images: big batches while the backend can fetch in parallel (system curl), else 2 at a time (~0.5 s a picture) so one call never holds Steam up for long. */
-export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: number }> {
+export async function addIcons(settingsDir: string, urls: string[], onProgress?: (done: number, total: number) => void, quiet = false): Promise<{ done: number; failed: number }> {
 	let done = 0;
 	let failed = 0;
-	let batch = 40; // one curl run (it opens a console window for a moment: few, big runs)
-	let sequential = false;
+	let batch = quiet ? 2 : 40; // one curl run (it opens a console window for a moment: few, big runs)
+	let sequential = quiet;
 	for (let i = 0; i < urls.length; ) {
 		const r = asJson<{ ok: boolean; done?: number; failed?: number; fast?: boolean; handled?: number }>(await backend.emu_add_icons(settingsDir, JSON.stringify(urls.slice(i, i + batch)), sequential));
 		if (!r.ok) {

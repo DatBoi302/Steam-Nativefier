@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { asJson } from './bridge';
 import { getRow, scanGame } from './emulators';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { getOverride, isShortcutApp, shortcutOfLaunch } from './matchStore';
+import { getOverride, isShortcutApp, onMatchesChanged, shortcutOfLaunch } from './matchStore';
 
 /**
  * Background launch fix for gbe_fork games that quit right after starting (backend: launcher.lua).
@@ -19,7 +19,7 @@ const QUICK_MS = 60_000;
 const TRIED = 'gpe-launchfix-tried'; // { [shortcut]: 'applied' | 'applied-quick' | 'kept' | 'undone' | 'failed' }
 const NAME = 'gpe_launch.exe';
 
-type Fixed = { exe: string; dir: string; appid: number; at: number; wrapped?: boolean };
+type Fixed = { exe: string; dir: string; game_dir?: string; appid: number; at: number; wrapped?: boolean };
 let fixed: Record<string, Fixed> = {};
 const starts = new Map<number, number>();
 const log: string[] = [];
@@ -113,6 +113,20 @@ async function apply(shortcut: number) {
 	toast(d?.strDisplayName ?? (globalThis as any).appStore?.GetAppOverviewByAppID?.(shortcut)?.display_name ?? 'Game');
 }
 
+/** The launcher carries the AppID it was made with, and that wins over the emulator's own file: a corrected match rewrites it. */
+async function followMatch() {
+	await refresh();
+	let changed = false;
+	for (const [id, f] of Object.entries(fixed)) {
+		const real = getOverride(Number(id));
+		if (!f.wrapped || !real || real === f.appid) continue;
+		const r = asJson<{ ok: boolean; error?: string }>(await backend.launch_fix_apply(real, Number(id), f.exe, f.game_dir ?? f.dir));
+		note(`${id}: AppID ${f.appid} -> ${real}${r.ok ? '' : ` failed: ${r.error ?? '?'}`}`);
+		changed = true;
+	}
+	if (changed) await refresh();
+}
+
 async function undo(shortcut: number) {
 	const r = asJson<{ ok: boolean; exe?: string }>(await backend.launch_fix_undo(shortcut));
 	if (r.ok && r.exe) sc()?.Apps?.SetShortcutExe?.(shortcut, `"${r.exe.replace(/\//g, '\\')}"`);
@@ -160,7 +174,8 @@ export function startLaunchFix() {
 	} catch {
 		/* nothing to stop */
 	}
-	void refresh();
+	void followMatch().catch((e): void => note('match check threw: ' + String(e)));
+	onMatchesChanged(() => void followMatch().catch((e): void => note('match check threw: ' + String(e))));
 	try {
 		const reg = sc()?.GameSessions?.RegisterForAppLifetimeNotifications?.((n: { unAppID: number; bRunning: boolean }): void => void onLifetime(n).catch((e): void => note('lifetime threw: ' + String(e))));
 		g.__gpeLaunchFixStop = () => reg?.unregister?.();

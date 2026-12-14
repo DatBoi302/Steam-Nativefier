@@ -684,6 +684,7 @@ local ach_prefs = Store.new(paths.data("achievement_paths.json"))
 
 -- Shortcuts started through gpe_launch.exe (launcher.lua): { [shortcut id] = { exe, dir, appid, at } }
 local launch_fix = Store.new(paths.data("launch_fix.json"))
+local ach_lists = Store.new(paths.data("achievement_lists.json"))
 
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
@@ -1562,11 +1563,65 @@ function emu_add_achievements(appid, settings_dir)
 	if not list or #list == 0 then
 		return json.encode({ ok = false, error = "Steam lists no achievements for this AppID (or they could not be fetched while offline)" })
 	end
-	local ok2, good, err, count, icons = pcall(emulators.put_achievements, settings_dir, list)
+	local ok2, good, err, count, icons = pcall(emulators.put_achievements, settings_dir, list, appid)
 	if not ok2 then
 		return json.encode({ ok = false, error = tostring(good) })
 	end
 	return json.encode({ ok = good and true or false, count = count, source = source, icons = icons, error = (not good) and tostring(err) or nil })
+end
+
+--- The achievement list of one install against the game it is matched to (emulators.sync_list; "check" only looks).
+---@ffi
+---@param appid number the game's real Steam AppID
+---@param settings_dir string the install's steam_settings folder
+---@param mode string "check" | "fill" | "correct" | "force"
+---@return string json
+function emu_sync_list(appid, settings_dir, mode)
+	local ok, r = pcall(function()
+		local entries = achievements.schema_entries(appid)
+		if mode == "check" then
+			local state = emulators.list_state(settings_dir, appid, entries)
+			if not state then
+				return { ok = false }
+			end
+			state.ok, state.count = true, entries and #entries or 0
+			return state
+		end
+		return emulators.sync_list(settings_dir, appid, entries or {}, tostring(mode))
+	end)
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- Which games the automatic list pass has dealt with: { [shortcut id] = { appid, status, at } }.
+---@ffi
+---@return string json
+function ach_list_marks()
+	return json.encode({ marks = ach_lists:get("marks", {}) })
+end
+
+---@ffi
+---@param shortcut_appid number
+---@param appid number
+---@param status string
+---@return boolean
+function ach_list_mark(shortcut_appid, appid, status)
+	local all = ach_lists:get("marks", {})
+	all[string.format("%d", shortcut_appid)] = { appid = appid, status = tostring(status), at = os.time() }
+	return ach_lists:set("marks", all)
+end
+
+--- "Forget saved unlocks": moves the plugin's own copy to its trash folder (`dry`: only counts). Game saves are not touched.
+---@ffi
+---@param appid number
+---@param shortcut_appid number
+---@param steamid3 string
+---@param dry boolean
+---@return string json { ok, kept, only_here, error? }
+function forget_saved_unlocks(appid, shortcut_appid, steamid3, dry)
+	local ok, r = pcall(function()
+		return achievements.forget_saved(appid, ach_options(appid, shortcut_appid, steamid3), dry)
+	end)
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
 --- Is the Steam Web API key (typed in the settings, or read from the key file) accepted by Steam? The key is never returned.

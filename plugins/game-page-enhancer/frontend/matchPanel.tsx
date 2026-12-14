@@ -119,7 +119,7 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 	const [touched, setTouched] = useState(false);
 	const live = useLiveSearch(query, touched || !current);
 
-	const pick = (c: GuessCandidate) => backend.set_guessed_appid(appid, c.appid, c.confidence, c.name).then(changed);
+	const pick = (c: GuessCandidate) => backend.set_override(appid, c.appid, c.name).then(changed); // clicked: the user's own choice
 
 	const storeSearch = makeLinkHandlers({
 		label: 'Search the Steam store',

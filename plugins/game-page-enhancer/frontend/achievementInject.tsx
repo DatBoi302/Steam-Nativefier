@@ -8,7 +8,7 @@ import { ADD_ACHIEVEMENTS_TIP } from './tipText';
  * (`steam_settings/achievements.json`). This writes that list from Steam's public achievement list of the game, with the pictures
  * the emulator's own pop-ups use (always: without them every pop-up shows a blank square). Shown under the Achievements widget while the game has no unlocks yet (the button is faded,
  * with the reason on hover, when the game's emulator cannot take a list), and in the Emulator widget. Undo (Emulator widget) removes
- * the file and the pictures again. Nothing is written without a click.
+ * the file and the pictures again. A game with a sure match also gets its list by itself (achievementLists.ts).
  */
 
 /** True the first time (per game) the "already has its list" note is shown; the widget keeps it until the page is left. */
