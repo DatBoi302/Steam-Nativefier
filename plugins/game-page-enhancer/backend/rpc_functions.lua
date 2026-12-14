@@ -613,6 +613,15 @@ function get_app_info(appid)
 	return json.encode(news.app_info(appid))
 end
 
+--- The store's user-review summary alone (the page reads the other store facts itself, see frontend/webFetch.ts).
+---@ffi
+---@param appid number
+---@return string json { ok: boolean, reviews?: { desc: string, positive: number, total: number, percent: number } }
+function get_app_reviews(appid)
+	local ok, r = pcall(news.reviews, appid)
+	return json.encode({ ok = ok, reviews = ok and r or nil })
+end
+
 --- The game's real Nexus Mods domain name (e.g. "helldivers2"), from Nexus's
 --- public game list; "" when unknown (caller falls back to a compacted name).
 ---@ffi

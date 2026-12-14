@@ -1,4 +1,5 @@
 import { findClassModule } from 'millennium';
+import { latestBuildWeb } from './webFetch';
 import { realShortcutExe } from './launchFix';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
@@ -65,7 +66,7 @@ type Latest = { ok: boolean; buildid?: string; updated?: number };
 async function latestBuild(appid: number): Promise<Latest | null> {
 	if (!getVersionOnline()) return null;
 	try {
-		const r = asJson<Latest>(await backend.get_latest_build(appid));
+		const r = (await latestBuildWeb(appid)) ?? asJson<Latest>(await backend.get_latest_build(appid)); // the page asks the service itself; the backend when it can't
 		return r.ok ? r : null;
 	} catch {
 		return null;

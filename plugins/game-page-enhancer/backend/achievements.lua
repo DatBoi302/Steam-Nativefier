@@ -986,6 +986,12 @@ function M.remember_game(appid, opts)
 	local own = game_schema(id, opts or {})
 	remember(id, schema)
 	remember(id, own)
+	-- the unlocks too: a game played but whose page was never opened afterwards would otherwise lose them when it is uninstalled
+	-- (its save often lives in the game folder). Only rewritten when the set of unlocks changed.
+	local ok_p, progress = pcall(load_progress, id, opts or {})
+	if ok_p and progress then
+		pcall(save_progress, id, progress)
+	end
 	local n = 0
 	for _ in pairs(load_known(id)) do
 		n = n + 1

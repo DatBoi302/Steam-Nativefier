@@ -419,6 +419,36 @@ local function ids_of(list)
 	return out
 end
 
+local reviews_cache = {}
+
+--- The store's user-review summary { desc, positive, total, percent } (nil when it has none or did not answer). Its own call because
+--- the page reads the store's other facts itself (the review service does not allow the page to read it), see frontend/webFetch.ts.
+function M.reviews(appid)
+	local hit = reviews_cache[appid]
+	if hit and (os.time() - hit.at) < INFO_TTL_SECONDS then
+		return hit.reviews
+	end
+	if not ok_http or not http then
+		return nil
+	end
+	local reviews
+	local rok, rres = pcall(http.request, "https://store.steampowered.com/appreviews/" .. tostring(appid) .. "?json=1&num_per_page=0&language=all&purchase_type=all", { method = "GET", timeout = 8 })
+	if rok and rres and rres.status == 200 then
+		local dok, rdata = pcall(json.decode, rres.body)
+		local q = dok and type(rdata) == "table" and rdata.query_summary
+		if type(q) == "table" and (q.total_reviews or 0) > 0 then
+			reviews = {
+				desc = q.review_score_desc,
+				positive = q.total_positive,
+				total = q.total_reviews,
+				percent = math.floor(100 * (q.total_positive or 0) / q.total_reviews + 0.5),
+			}
+		end
+		reviews_cache[appid] = { at = os.time(), reviews = reviews }
+	end
+	return reviews
+end
+
 --- @param appid number real Steam AppID
 --- @return table { ok, name?, dlc_count?, short_description?, developers?, publishers?, release_date?, genres?, error? }
 function M.app_info(appid)
@@ -455,20 +485,7 @@ function M.app_info(appid)
 	end
 
 	-- user-review summary (public, no key); best-effort, never blocks the rest
-	local reviews
-	local rok, rres = pcall(http.request, "https://store.steampowered.com/appreviews/" .. tostring(appid) .. "?json=1&num_per_page=0&language=all&purchase_type=all", { method = "GET", timeout = 8 })
-	if rok and rres and rres.status == 200 then
-		local dok, rdata = pcall(json.decode, rres.body)
-		local q = dok and type(rdata) == "table" and rdata.query_summary
-		if type(q) == "table" and (q.total_reviews or 0) > 0 then
-			reviews = {
-				desc = q.review_score_desc,
-				positive = q.total_positive,
-				total = q.total_reviews,
-				percent = math.floor(100 * (q.total_positive or 0) / q.total_reviews + 0.5),
-			}
-		end
-	end
+	local reviews = M.reviews(appid)
 
 	local payload = {
 		ok = true,

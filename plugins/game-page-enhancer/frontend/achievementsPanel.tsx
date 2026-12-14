@@ -7,6 +7,7 @@ import { getNativeHeaderClass, getSectionClasses, sectionClass } from './dom';
 import type { Achievement, AchievementData } from './matchStore';
 import { nat } from './nativeClasses';
 import { InjectControls } from './achievementInject';
+import { getMissingShortcuts } from './libraryList';
 import { Muted } from './ui';
 
 /**
@@ -68,6 +69,8 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 	// Steam's own rule (AppDetails achievements section): exactly 2 unlocked -> both featured with their description, otherwise 1
 	const featured = unlocked.slice(0, unlocked.length === 2 ? 2 : 1);
 	const allDone = !partial && total > 0 && earned >= total;
+	/** the game's exe is gone (uninstalled): nothing can be added to it, and the note says why the list is what it is */
+	const gone = getMissingShortcuts().has(shortcutAppid);
 	// Steam's own page with our data first (follows every Steam redesign by itself); our copy when that can't work
 	const open = (): void =>
 		void openNativeAchievements(shortcutAppid, data, resolved).then((ok): void => {
@@ -115,7 +118,11 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						</div>
 					)}
 					<Muted style={{ marginTop: 8 }}>
-						{data.pending ? (
+						{data.pending && gone ? (
+							<span>Not installed, and no unlocks were saved from when it was: every achievement shows as locked.</span>
+						) : data.source === 'saved copy' && gone ? (
+							<span title={data.path}>Not installed: your unlocks from the last time they were read.</span>
+						) : data.pending ? (
 							<span>No unlocks yet: your first one shows up here (and as a toast) while you play.</span>
 						) : data.source === 'saved copy' ? (
 							<span title={data.path}>No save found. Showing the copy from your last read.</span>
@@ -124,7 +131,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						)}
 						{partial && ' Steam’s full list couldn’t be loaded, so only unlocked achievements are shown.'}
 					</Muted>
-					{data.pending && (
+					{data.pending && !gone && (
 						<div style={{ margin: '8px 0 10px' }}>
 							<InjectControls appid={shortcutAppid} resolved={resolved} onDone={onDone} />
 						</div>

@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { storeFacts } from './webFetch';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -178,10 +179,25 @@ function keepInfo(appid: number, info: AppInfo) {
 	}, 1500);
 }
 
+/** The page reads the store itself (fast, frees the backend) and the backend adds the review summary; the backend's full call when the page can't. */
+async function askInfoWeb(appid: number): Promise<AppInfo | null> {
+	const reviews = backend
+		.get_app_reviews(appid)
+		.then((r) => asJson<{ ok: boolean; reviews?: AppInfo['reviews'] }>(r)?.reviews)
+		.catch((): undefined => undefined);
+	const facts = await storeFacts(appid);
+	if (!facts) return null;
+	const out = facts as AppInfo;
+	if (out.ok) {
+		const r = await reviews;
+		if (r) out.reviews = r;
+	}
+	return out;
+}
+
 function askInfo(appid: number): Promise<AppInfo> {
-	return backend
-		.get_app_info(appid)
-		.then(asJson<AppInfo>)
+	return askInfoWeb(appid)
+		.then((web) => web ?? backend.get_app_info(appid).then(asJson<AppInfo>))
 		.catch((e: unknown) => {
 			console.warn('[GamePageEnhancer] get_app_info failed: ' + String(e));
 			return { ok: false } as AppInfo;
@@ -313,6 +329,8 @@ export function clearAchievementCache() {
 }
 
 // debugging aid (CDP): `await __gpeMatch.set(shortcutAppid, steamAppid, name)` matches a shortcut, `await __gpeMatch.clear(shortcutAppid)` removes the match
+// debugging aid (CDP): `await __gpeInfoCheck(appid)` compares the page-built store facts with the backend's (they must be identical)
+(globalThis as any).__gpeInfoCheck = async (appid: number) => ({ web: await askInfoWeb(appid), backend: asJson<AppInfo>(await backend.get_app_info(appid)) });
 (globalThis as any).__gpeMatch = {
 	set: async (shortcut: number, appid: number, name: string) => {
 		await backend.set_override(shortcut, appid, name);
