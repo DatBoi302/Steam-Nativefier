@@ -55,7 +55,11 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 	// the line always says where unlocks go and what is there; the amber dot (and the checklist behind the info dot) carries the warnings the card
 	// already lists above it
 	const inside = st.inside_game && !st.target.bogus ? ' (inside the game folder)' : '';
-	const text = st.target.bogus ? (
+	const text = st.blocked ? (
+		<>
+			Unlocks cannot be recorded: {st.blocked === 'no_list' ? 'the achievement list is missing from steam_settings' : 'the emulator’s DLL is not in place'}
+		</>
+	) : st.target.bogus ? (
 		<>
 			Unlocks would be saved inside the game folder, in {where}
 		</>
@@ -63,6 +67,10 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 		<>
 			Unlocks are saved to {where}
 			{inside} · {st.earned} unlocked
+		</>
+	) : st.elsewhere?.source === 'saved copy' ? (
+		<>
+			{st.elsewhere.earned} unlocks kept from before; this emulator saves to {where}
 		</>
 	) : st.elsewhere ? (
 		<>
@@ -75,7 +83,7 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 		</>
 	);
 	// an old emulator's unlocks can be copied into the save file this one reads (only when that file does not exist, the old one stays)
-	const canCarry = st.family === 'gbe' && !!st.elsewhere && !st.target.bogus && st.earned === undefined;
+	const canCarry = st.family === 'gbe' && !!st.elsewhere && !st.target.bogus && !st.blocked && st.earned === undefined;
 	const carry = async () => {
 		const dir = getRow(shortcut)?.dir;
 		if (!dir) return;
