@@ -13,6 +13,9 @@ type GameState = { preset_overrides?: Record<string, boolean>; slug_override?: s
 let presetCache: Preset[] = [];
 let gameStateCache: Record<string, GameState> = {};
 
+/** What a preset is called on screen. The stored name stays the key (saved choices and the back-end migration match on it). */
+export const presetLabel = (name: string): string => (name === 'CS.RIN.RU' ? 'Community forum' : name);
+
 export function getPresetCache(): Preset[] {
 	return presetCache;
 }
@@ -152,7 +155,7 @@ export function getLinksForApp(appid: number, displayName: string): LinkDescript
 		if (!isPresetEnabledFor(appid, p)) continue;
 		if (unmatchedShortcut && p.url_template.includes('{appid}')) continue;
 		const httpUrl = applyTemplate(p.url_template, realAppid, nameForTemplate);
-		if (httpUrl) links.push({ label: p.name, httpUrl });
+		if (httpUrl) links.push({ label: presetLabel(p.name), httpUrl });
 	}
 	return links;
 }

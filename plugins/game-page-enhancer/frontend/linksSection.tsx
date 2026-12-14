@@ -12,7 +12,7 @@ import { getAchievementColumn, getAchievementsEnabled, getAchNotifyEnabled, getG
 import { refreshCurrentPage } from './pageWatcher';
 import { originalName, renamedTo, setRename } from './renamer';
 import { refreshAchievementsSection } from './libraryLinks';
-import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, setPresetForGame, TOKEN_PATTERN } from './presetStore';
+import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, presetLabel, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { LaunchOptions } from './launchOptionsPanel';
 import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
 
@@ -226,7 +226,7 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 					const on = isPresetEnabledFor(appid, p);
 					return (
 						<button key={p.name} type="button" className={`gpe-toggle ${on ? 'on' : ''}`} onClick={() => apply(setPresetForGame(appid, p.name, !on))}>
-							{p.name}
+							{presetLabel(p.name)}
 						</button>
 					);
 				})}

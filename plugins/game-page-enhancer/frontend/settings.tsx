@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
-import { applyTemplate, getPresetCache, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
+import { applyTemplate, getPresetCache, presetLabel, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getSizeFeed,
 	setSizeFeed,
@@ -634,7 +634,7 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 				>
 					<span
 						role="button"
-						aria-label={`Drag to move ${p.name}`}
+						aria-label={`Drag to move ${presetLabel(p.name)}`}
 						title="Drag to re-order"
 						onPointerDown={startDrag(p.name)}
 						style={{ cursor: dragging ? 'grabbing' : 'grab', opacity: 0.55, padding: '0 4px', userSelect: 'none', touchAction: 'none', letterSpacing: -2, fontSize: 16, lineHeight: 1 }}
@@ -643,7 +643,7 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 					</span>
 					<div style={{ flex: 1, minWidth: 0 }}>
 						<div style={{ fontWeight: 600 }}>
-							{p.name} {p.default && <Badge kind="info">built-in</Badge>}
+							{presetLabel(p.name)} {p.default && <Badge kind="info">built-in</Badge>}
 						</div>
 						<div style={{ ...smallMuted, fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
 							{p.url_template}
@@ -658,7 +658,7 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 						Test
 					</Btn>
 					<Switch
-						label={`Show ${p.name}`}
+						label={`Show ${presetLabel(p.name)}`}
 						checked={p.enabled_by_default ?? false}
 						onChange={(checked) => backend.save_preset(p.name, p.url_template, checked).then(reload)}
 					/>
