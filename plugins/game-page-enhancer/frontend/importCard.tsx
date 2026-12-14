@@ -123,8 +123,10 @@ export function ImportList() {
 		if (tabOf(x) === 'steam' && !(await ui.ask({ title: 'Add it anyway?', text: `You own ${x.title} on Steam too. Add the ${STORE_NAMES[x.store]} copy as a second game in your library?`, ok: 'Add anyway' }))) return;
 		await add([x]);
 	};
+	// only games whose Steam check is done: one still being checked might be owned on Steam
+	const ready = list.filter((x) => x.steam !== undefined);
 	const addAll = async () => {
-		const items = list.slice();
+		const items = ready.slice();
 		if (!items.length) return;
 		const what = tab === 'notinst' ? 'They show as not installed, and Install opens Epic’s installer.' : 'Each is matched to its Steam game.';
 		if (!(await ui.ask({ title: `Add ${items.length} games?`, text: `${items.length} games go into your Steam library. ${what} You can remove them here again.`, ok: `Add ${items.length}` }))) return;
@@ -180,9 +182,10 @@ export function ImportList() {
 					</button>
 				)}
 				<span style={{ flex: 1 }} />
-				{(tab === 'add' || tab === 'notinst') && list.length > 1 && (
-					<button type="button" className="gs-btn sm pri" disabled={busy || checking} onClick={() => void addAll()}>
-						Add all {list.length}
+				{(tab === 'add' || tab === 'notinst') && ready.length > 1 && (
+					<button type="button" className="gs-btn sm pri" disabled={busy} onClick={() => void addAll()}>
+						Add all {ready.length}
+						{ready.length < list.length ? ' checked so far' : ''}
 					</button>
 				)}
 			</div>

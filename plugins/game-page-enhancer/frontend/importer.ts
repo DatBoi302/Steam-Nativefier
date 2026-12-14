@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { applyOfficial, clearArtwork, getArtState, SLOTS } from './artwork';
 import { asJson } from './bridge';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
@@ -190,9 +191,19 @@ export async function addGame(x: ImportGame): Promise<number> {
 	x.shortcut = appid;
 	x.shortcut_name = x.title;
 	x.imported = true;
-	// match it to its Steam game now, so it looks native at once
+	// match it to its Steam game now and give it that game's artwork, so it looks native at once (a shortcut the importer just made has no
+	// artwork of the user's to keep; a slot that somehow has a file is left alone)
 	await wait(800);
-	void identifyStore(appid, true).then(() => matchByStoreId(appid, x.title)).catch(() => null);
+	void identifyStore(appid, true)
+		.then(() => matchByStoreId(appid, x.title))
+		.then(async (m) => {
+			if (!m) return;
+			const state = await getArtState(appid);
+			if (!state) return;
+			for (const s of SLOTS) if (s.slot === 'icon' || !state[s.slot]) await applyOfficial(s, appid, m.appid, false);
+			window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
+		})
+		.catch(() => null);
 	applyInstallStates();
 	emit();
 	return appid;
@@ -204,6 +215,11 @@ export async function undoImport(appids: number[]) {
 		const rec = records[String(id >>> 0)];
 		if (!rec?.made) continue;
 		await removeFromCollection(id, rec);
+		// the artwork it was given (Steam's grid folder keeps files of removed shortcuts otherwise)
+		for (const s of SLOTS) {
+			if (s.slot === 'icon') continue;
+			await clearArtwork(s, id >>> 0).catch(() => false);
+		}
 		try {
 			sc().Apps.RemoveShortcut(id);
 		} catch {
