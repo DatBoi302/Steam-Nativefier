@@ -506,6 +506,16 @@ local function save_progress(id, p)
 			os.rename(path, path .. ".bad")
 		end
 		write_file(path, json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = state, progress = progress }), true)
+	else
+		-- the spare is one write behind; it catches up on the next read with nothing new, so a damaged main file loses nothing
+		local path = progress_path(id)
+		local spare = read_copy(path .. ".bak")
+		if not spare or signature(spare) ~= signature(old) then
+			local text = read_file(path)
+			if text then
+				write_file(path .. ".bak", text, false)
+			end
+		end
 	end
 	return out
 end
