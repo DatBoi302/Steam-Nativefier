@@ -5,6 +5,8 @@ import type { AppInfo } from './matchStore';
 import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
 import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
+import { makeLinkHandlers } from './openLink';
+import { onStoreOrigin, storeDetails, storeLink, storeOrigin, type StoreDetails } from './storeOrigin';
 
 /**
  * Steam's own Game Info drawer (the `info` section) on a matched non-Steam page. The facts from the matched game's store page are put
@@ -297,20 +299,75 @@ function setPortrait(box: Element, appid: number, resolved: number) {
 	})();
 }
 
+// ---- the store line ("Store: GOG") -------------------------------------------------------------------------------------------------------
+
+const STORE_ROW = 'data-gpe-store';
+const storeInfo = new Map<number, StoreDetails>();
+let storeOff: (() => void) | undefined;
+
+/**
+ * "Store: GOG" under Developer / Publisher, for a copy whose store is known (storeOrigin.ts): a copy of Steam's own association row, so
+ * it is themed the same; its name opens the store's page (right click: the link menu). Taken off when the store is no longer known.
+ */
+function setStoreRow(box: Element, appid: number): void {
+	const o = storeOrigin(appid);
+	const have = box.querySelector(`[${STORE_ROW}]`);
+	const key = o?.store && o.sure !== false && o.store !== 'steam' ? `${o.store}:${o.id ?? ''}` : '';
+	if (!key || !o) {
+		have?.remove();
+		return;
+	}
+	if (have?.getAttribute(STORE_ROW) === key) return;
+	const lists = Array.from(box.querySelectorAll('.AssociationList')).filter((l) => !l.hasAttribute(STORE_ROW));
+	const model = lists[lists.length - 1];
+	if (!model) return;
+	const row = model.cloneNode(true) as HTMLElement;
+	row.setAttribute(STORE_ROW, key);
+	const label = row.querySelector('.Label');
+	if (label) label.textContent = 'Store:';
+	Array.from(row.querySelectorAll('.Association')).slice(1).forEach((a) => a.remove());
+	const name = row.querySelector('.Name') as HTMLElement | null;
+	if (!name) return;
+	name.textContent = o.name ?? o.store ?? '';
+	name.removeAttribute('href');
+	if (o.reason) name.title = `Recognised from: ${o.reason}`;
+	if (!storeInfo.has(appid)) void storeDetails(o).then((d) => storeInfo.set(appid, d));
+	const link = () => storeLink(appid, storeOrigin(appid), storeInfo.get(appid));
+	name.addEventListener('click', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		const l = link();
+		if (l) makeLinkHandlers(l, 'native').onClick(e as any);
+	});
+	name.addEventListener('contextmenu', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		const l = link();
+		if (l) makeLinkHandlers(l, 'native').onContextMenu(e as any);
+	});
+	have?.remove();
+	model.after(row);
+}
+
 function stopPortrait() {
 	portraitObs?.disconnect();
 	portraitObs = undefined;
+	storeOff?.();
+	storeOff = undefined;
 }
 
 /** Steam may draw the drawer again (an overview update): the cover is put back each time. */
 function keepPortrait(doc: Document, appid: number, box: Element, resolved: number) {
 	stopPortrait();
 	setPortrait(box, appid, resolved);
+	setStoreRow(box, appid);
+	storeOff = onStoreOrigin(() => box.isConnected && getCurrentAppid() === appid && setStoreRow(box, appid));
 	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
 	if (!View) return;
 	portraitObs = new View(() => {
 		if (!box.isConnected || getCurrentAppid() !== appid) return stopPortrait();
 		setPortrait(box, appid, resolved);
+		setStoreRow(box, appid);
 	});
 	portraitObs.observe(box, { childList: true, subtree: true });
 }

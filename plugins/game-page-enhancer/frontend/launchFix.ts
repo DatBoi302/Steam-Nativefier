@@ -3,6 +3,7 @@ import { asJson } from './bridge';
 import { getRow, scanGame } from './emulators';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getOverride, isShortcutApp, onMatchesChanged, shortcutOfLaunch } from './matchStore';
+import { isStubExe, storeOrigin } from './storeOrigin';
 
 /**
  * Background launch fix for gbe_fork games that quit right after starting (backend: launcher.lua).
@@ -41,8 +42,13 @@ const setTried = (id: number, v: string) => localStorage.setItem(TRIED, JSON.str
 
 export const isLauncherExe = (exe?: string) => unq(exe).replace(/\//g, '\\').toLowerCase().endsWith('\\' + NAME);
 
-/** The game's own exe for a shortcut that may point at our launcher (version, display); `exe` unchanged otherwise. */
+/**
+ * The game's own exe for a shortcut that may point at our launcher (version, display). A shortcut that starts the game through another
+ * program (conhost, explorer, a store launcher: storeOrigin.ts) gives the game's exe when the store's records name it, else '' -- never
+ * conhost.exe as "the game". `exe` unchanged otherwise.
+ */
 export function realShortcutExe(appid: number, exe?: string): string {
+	if (isStubExe(exe)) return storeOrigin(appid)?.exe ?? '';
 	if (!isLauncherExe(exe)) return unq(exe);
 	const f = fixed[String(appid >>> 0)];
 	return f?.exe ? f.exe.replace(/\//g, '\\') : unq(exe);

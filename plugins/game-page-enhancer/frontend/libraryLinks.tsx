@@ -13,6 +13,7 @@ import { asJson } from './bridge';
 import { getAboutClasses, getLibraryDocument, getSectionClasses, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
 import { closeAchievementsOverlay } from './achievementsOverlay';
 import { LinksRow } from './linksRow';
+import { useStoreLink } from './storeOrigin';
 import {
 	autoGuessOutcome,
 	getAchievements,
@@ -64,13 +65,14 @@ const HUB_MARKER = 'data-gpe-hub';
  * https form in the OS browser. Optional entries need the store lookup to have
  * succeeded; without it the row simply omits them.
  */
-function buildLinks(id: number, info: AppInfo | undefined): LinkDescriptor[] {
+function buildLinks(id: number, info: AppInfo | undefined, store?: LinkDescriptor | null): LinkDescriptor[] {
 	const known = !!info?.ok;
 	const dlc = `https://store.steampowered.com/dlc/${id}/`;
 	const points = `https://store.steampowered.com/points/shop/app/${id}`;
 	const support = `https://help.steampowered.com/en/wizard/HelpWithGame/?appid=${id}`;
 	const entries: Array<LinkDescriptor | false> = [
 		{ label: 'Store Page', httpUrl: `https://store.steampowered.com/app/${id}`, steamUrl: `steam://url/StoreAppPage/${id}` },
+		!!store && store, // the store this copy came from (GOG, Epic...: storeOrigin.ts)
 		known && (info?.dlc_count ?? 0) > 0 && { label: 'DLC', httpUrl: dlc, steamUrl: `steam://openurl/${dlc}` },
 		{ label: 'Community Hub', httpUrl: `https://steamcommunity.com/app/${id}`, steamUrl: `steam://url/GameHub/${id}` },
 		known && !!info?.has_cards && { label: 'Points Shop', httpUrl: points, steamUrl: `steam://openurl/${points}` },
@@ -97,8 +99,9 @@ function mountLinksRow(appid: number, render: () => React.ReactNode) {
 }
 
 /** Mounted before the store facts are in, so the row (and the page-menu button in it) has its place from the start; the links show all at once. */
-function MatchedLinks({ resolved }: { resolved: number }) {
+function MatchedLinks({ appid, resolved }: { appid: number; resolved: number }) {
 	const [info, setInfo] = useState<AppInfo | null>(null);
+	const store = useStoreLink(appid);
 	useEffect(() => {
 		let dead = false;
 		void getAppInfo(resolved).then((i) => !dead && setInfo(i));
@@ -106,12 +109,16 @@ function MatchedLinks({ resolved }: { resolved: number }) {
 			dead = true;
 		};
 	}, [resolved]);
-	return <LinksRow links={buildLinks(resolved, info ?? undefined)} hidden={!info} />;
+	return <LinksRow links={buildLinks(resolved, info ?? undefined, store)} hidden={!info} />;
 }
 
-/** A non-Steam game without a match has no links, but keeps the (empty) row: the page-menu button sits where it does on every other page. */
-function EmptyLinksRow() {
-	return <LinksRow links={buildLinks(0, undefined)} hidden />;
+/**
+ * A non-Steam game without a match keeps the row (the page-menu button sits where it does on every other page): empty, or with the page of
+ * the store the copy came from.
+ */
+function EmptyLinksRow({ appid }: { appid: number }) {
+	const store = useStoreLink(appid);
+	return store ? <LinksRow links={[store]} /> : <LinksRow links={buildLinks(0, undefined)} hidden />;
 }
 
 /** Keeps the About host's open/closed class + height in sync with the toggle in the links row (they live in separate React roots). */
@@ -223,7 +230,7 @@ function injectMatched(appid: number, resolved: number) {
 
 	mountInfoButton(doc, appid);
 
-	mountLinksRow(appid, () => <MatchedLinks resolved={resolved} />);
+	mountLinksRow(appid, () => <MatchedLinks appid={appid} resolved={resolved} />);
 	// the lookup is cached and fast, and on failure the row just omits DLC
 	void getAppInfo(resolved).then((info) => injectAbout(appid, resolved, info));
 
@@ -313,7 +320,7 @@ export function startLibraryLinksFeature() {
 			injectMatched(appid, resolved);
 			return;
 		}
-		mountLinksRow(appid, () => <EmptyLinksRow />);
+		mountLinksRow(appid, () => <EmptyLinksRow appid={appid} />);
 		if (isExcluded(appid)) return; // excluded from matching in settings: no guessing, no "find this game" panel
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;

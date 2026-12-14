@@ -7,6 +7,8 @@ import { getDisplayName, getOverride, isExcluded, isShortcutApp, onMatchesChange
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { openSgdbBrowser } from './sgdbBrowser';
+import { makeLinkHandlers } from './openLink';
+import { onStoreOrigin, storeDetails, storeLink, storeOrigin, type StoreDetails } from './storeOrigin';
 import { Btn, Section } from './ui';
 
 /**
@@ -27,29 +29,59 @@ const day = (t: number) => {
 	return d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 };
 
-type Facts = { exe: string; folder: string; options: string };
+type Raw = { exe?: string; dir?: string; options?: string };
+
+/** A start folder inside Windows (System32 for a shortcut started through conhost) is never the game's folder. */
+const systemDir = (p: string) => /^[a-z]:\\?$/i.test(p) || /^[a-z]:\\windows(\\|$)/i.test(p);
 
 function NotOnSteamCard({ appid }: { appid: number }) {
-	const [facts, setFacts] = useState<Facts | null>(null);
+	const [raw, setRaw] = useState<Raw | null>(null);
+	const [det, setDet] = useState<StoreDetails | null>(null);
 	const [, bump] = useState(0);
 	useEffect(() => onMatchesChanged(() => bump((n) => n + 1)), []);
+	useEffect(() => onStoreOrigin(() => bump((n) => n + 1)), []);
 	useEffect(() => {
 		let live = true;
 		void readDetails(appid).then((d) => {
-			if (!live || !d) return;
-			const exe = realShortcutExe(appid, d.strShortcutExe);
-			setFacts({ exe, folder: unq(d.strShortcutStartDir) || exe.replace(/[\\/][^\\/]*$/, ''), options: d.strShortcutLaunchOptions ?? '' });
+			if (live && d) setRaw({ exe: d.strShortcutExe, dir: d.strShortcutStartDir, options: d.strShortcutLaunchOptions });
 		});
 		return () => {
 			live = false;
 		};
 	}, [appid]);
+	const origin = storeOrigin(appid);
+	useEffect(() => {
+		let live = true;
+		void storeDetails(origin).then((d) => live && setDet(d));
+		return () => {
+			live = false;
+		};
+	}, [origin?.store, origin?.id]);
+	const facts = (() => {
+		if (!raw) return null;
+		const exe = realShortcutExe(appid, raw.exe); // the game's exe; '' when a launcher starts it and no record names it
+		const dir = unq(raw.dir).replace(/[\\/]+$/, '');
+		const folder = (dir && !systemDir(dir) ? dir : '') || origin?.folder || exe.replace(/[\\/][^\\/]*$/, '');
+		return { exe, folder, options: raw.options ?? '' };
+	})();
+	const link = storeLink(appid, origin, det ?? undefined);
 	if (getOverride(appid)) return null; // matched meanwhile: the page fills itself
 	const ov = (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
 	const mins: number = ov?.minutes_playtime_forever ?? 0;
 	const last: number = ov?.rt_last_time_played ?? 0;
 	const excluded = isExcluded(appid);
 	const rows: Array<[string, React.ReactNode]> = [];
+	if (origin?.store && origin.sure !== false)
+		rows.push([
+			'Store',
+			<span className="gpe-nos-path">
+				<span title={origin.reason ? `Recognised from: ${origin.reason}` : undefined}>
+					{origin.name ?? origin.store}
+					{origin.stub && origin.launcher ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
+				</span>
+				{link && <Btn {...makeLinkHandlers(link, 'native')}>Store page</Btn>}
+			</span>,
+		]);
 	if (mins > 0) rows.push(['Play time', hours(mins)]);
 	if (last > 0) rows.push(['Last played', day(last)]);
 	if (facts?.folder)

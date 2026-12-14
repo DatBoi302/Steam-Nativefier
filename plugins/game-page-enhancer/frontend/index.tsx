@@ -26,6 +26,7 @@ import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
 import { startGameInfoSection } from './gameInfoMount';
 import { startNotOnSteamCard } from './notOnSteamCard';
+import { startStoreOrigin } from './storeOrigin';
 import { startNativeAbout } from './nativeAbout';
 import { startPageBurger } from './pageBurger';
 import { startNativeNewsChip } from './nativeNewsChip';
@@ -83,6 +84,7 @@ async function initializePlugin() {
 	// this one bridge can't be a normal import.
 	window.__notesEnhancerRenderPreview = renderNotePreview;
 
+	run('storeOrigin', startStoreOrigin); // which store each non-Steam shortcut came from (store line + link)
 	run('libraryLinksFeature', startLibraryLinksFeature);
 	run('linkButtonsFeature', startLinkButtonsFeature);
 	run('libraryListFeature', startLibraryListFeature);

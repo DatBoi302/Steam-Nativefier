@@ -3,6 +3,7 @@ import { resolveStoreUrls } from './artwork';
 import { getAboutClasses } from './dom';
 import { gridPortrait } from './nativeGameInfo';
 import { getAppInfo, type AppInfo } from './matchStore';
+import { storeOrigin, useStoreLink } from './storeOrigin';
 import { makeLinkHandlers } from './openLink';
 
 /**
@@ -81,6 +82,23 @@ function Portrait({ appid, resolved }: { appid: number; resolved: number }) {
 	return <img alt="" src={urls[at]} onError={next} style={{ width: '100%', display: 'block', borderRadius: 2 }} />;
 }
 
+/** "Store: GOG" for a copy whose store is known (storeOrigin.ts); the name opens the store's page. Same line as in Steam's own drawer. */
+function StoreLine({ appid, c }: { appid: number; c: ReturnType<typeof getAboutClasses> }) {
+	const link = useStoreLink(appid);
+	const o = storeOrigin(appid);
+	if (!o?.store || o.sure === false || o.store === 'steam') return null;
+	return (
+		<div className={c.AssociationList}>
+			<div className={c.Label}>Store:</div>
+			<div className={c.Association}>
+				<span className={c.Name} title={o.reason ? `Recognised from: ${o.reason}` : undefined} {...(link ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' }, ...makeLinkHandlers(link, 'native') } : {})}>
+					{o.name ?? o.store}
+				</span>
+			</div>
+		</div>
+	);
+}
+
 /**
  * Content of the About panel. The HOST element (see libraryLinks.tsx) is the
  * native `AppGameInfoContainer ... Glassy` node itself -- a direct child of the
@@ -119,6 +137,7 @@ export function AboutPanel({ appid, resolved }: { appid: number; resolved: numbe
 						<Association label="Developer:" values={info?.developers} c={c} kind="developer" />
 						<Association label="Publisher:" values={info?.publishers} c={c} kind="publisher" />
 						<Association label="Genre:" values={info?.genres} c={c} kind="genre" />
+						<StoreLine appid={appid} c={c} />
 						{info?.reviews && (
 							<div className={c.AssociationList}>
 								<div className={c.Label}>Reviews:</div>

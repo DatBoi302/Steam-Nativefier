@@ -37,6 +37,7 @@ Both settings have a "Get a key" button that opens the right page.
 - **The real page layout.** Store Page, DLC, Community Hub, Points Shop, Discussions, Guides, Workshop, Market and Support buttons. The About panel can use Steam's own Game Info drawer.
 - **News and updates** in Steam's Activity style. Click a post to open Steam's own article view, with comments and likes. New posts get a NEW chip.
 - **Community Content** widget (screenshots, artwork, guides) from the matched game.
+- **Knows where each copy came from.** GOG, Epic, Xbox, Ubisoft, Battle.net, EA, Amazon, itch.io: read from how the game is started, its folder and the store's own records, also for copies made without the store's installer. The game page shows "Store: GOG" in Game Info and a link to the game on that store. A game started through a launcher no longer shows the launcher as the game.
 - **Steam's tags and features**, so your non-Steam games show up when you filter the library by genre, controller support and so on.
 - **Play time and last played** are tracked and shown in Steam's own boxes. If you used the Non-Steam Playtimes plugin before, you can import those hours, and you can set a game's total by hand.
 - **Post-game summary**: Steam's screenshots-and-clips recap from your last session.

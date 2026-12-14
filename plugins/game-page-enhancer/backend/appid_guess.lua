@@ -181,6 +181,10 @@ local GENERIC_ALT_NAMES = {
 	setup = true, install = true, bin = true, win64 = true, win32 = true, x64 = true,
 	app = true, client = true, shipping = true, binaries = true, release = true,
 	steam = true, stub = true, bootstrap = true,
+	-- programs a shortcut starts the game through (stores.lua): their name is not the game's
+	conhost = true, explorer = true, cmd = true, powershell = true, pwsh = true, rundll32 = true, system32 = true, windows = true,
+	legendary = true, heroic = true, epicgameslauncher = true, galaxyclient = true, upc = true, uplay = true, ubisoftconnect = true,
+	eadesktop = true, origin = true, itch = true,
 }
 
 --- Extra search names derived from the shortcut's own exe / folder -- the

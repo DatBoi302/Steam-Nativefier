@@ -1327,6 +1327,52 @@ function get_game_version(exe, folder)
 end
 
 -- --------------------------------------------------------------------------
+-- Which store a non-Steam shortcut came from (see stores.lua)
+-- --------------------------------------------------------------------------
+
+local stores = require("stores")
+
+--- Which store a shortcut came from; cached per shortcut and read again when the shortcut or its folder changes.
+---@ffi
+---@param appid number the shortcut's appid
+---@param exe string the shortcut's exe as Steam has it
+---@param dir string its start folder
+---@param options string its launch options
+---@param force boolean read the files again whatever the cache says
+---@return string json { ok: boolean, r?: { store?, name?, id?, title?, folder?, exe?, via?, sure?, reason?, stub?, launcher?, url? } }
+function store_identify(appid, exe, dir, options, force)
+	local ok, r = pcall(stores.identify, tostring(appid), tostring(exe or ""), tostring(dir or ""), tostring(options or ""), force == true)
+	return json.encode({ ok = ok and not (type(r) == "table" and r.error), r = ok and r or nil })
+end
+
+--- Every cached store result, by shortcut appid.
+---@ffi
+---@return string json { ok: boolean, games: { [appid]: result } }
+function store_cache()
+	local ok, r = pcall(stores.all)
+	return json.encode({ ok = ok, games = ok and r or {} })
+end
+
+--- Forgets the cached store results of shortcuts that are gone.
+---@ffi
+---@param ids string appids, comma separated
+---@return string json { ok: boolean, removed: number }
+function store_forget(ids)
+	local ok, n = pcall(stores.forget, tostring(ids or ""))
+	return json.encode({ ok = ok, removed = ok and n or 0 })
+end
+
+--- Title, store page and linked Steam appids for a GOG id or Epic app name (GOG's games database, api.gog.com), cached.
+---@ffi
+---@param store string "gog" | "epic"
+---@param id string the store's id
+---@return string json { ok: boolean, title?: string, url?: string, steam?: number[] }
+function store_details(store, id)
+	local ok, r = pcall(stores.details, tostring(store or ""), tostring(id or ""))
+	return json.encode(ok and r or { ok = false })
+end
+
+-- --------------------------------------------------------------------------
 -- Achievement emulators (see emulators.lua)
 -- --------------------------------------------------------------------------
 
