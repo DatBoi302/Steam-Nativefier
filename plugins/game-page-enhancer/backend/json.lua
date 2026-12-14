@@ -26,6 +26,10 @@ local escape_map = {
 
 local function encode_string(s)
 	local out = s:gsub('[%c"\\]', function(c)
+		-- bytes of UTF-8 text are never escaped one by one (a C library whose locale calls 0x80-0x9F "control" would split characters)
+		if c:byte() >= 128 then
+			return c
+		end
 		return escape_map[c] or string.format("\\u%04x", string.byte(c))
 	end)
 	return '"' .. out .. '"'
