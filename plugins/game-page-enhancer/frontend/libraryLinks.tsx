@@ -34,6 +34,7 @@ import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
 import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
+import { getStorePage, pagePicture, type StorePage } from './storePage';
 
 /**
  * Non-Steam entries: the native-style Store/DLC/Community/Discussions/Guides/
@@ -205,9 +206,12 @@ export function refreshAchievementsSection() {
 	injectAchievements(appid, resolved);
 }
 
-/** Steam's own Game Info drawer for the matched game, or our panel when it is switched off or does not appear. */
-async function injectAbout(appid: number, resolved: number, info: AppInfo) {
-	if (await showNativeGameInfo(appid, resolved, info)) return;
+/**
+ * Steam's own Game Info drawer for the matched game, or our panel when it is switched off or does not appear. `resolved` 0 + `page` = a game
+ * with no Steam match, shown from its store page.
+ */
+async function injectAbout(appid: number, resolved: number, info: AppInfo, page?: StorePage) {
+	if (await showNativeGameInfo(appid, resolved, info, page ? () => pagePicture(page, 'cover') : undefined)) return;
 	const doc = getLibraryDocument();
 	if (getCurrentAppid() !== appid) return;
 	// directly under the play bar, above the links row -- same order as a native game's page
@@ -218,8 +222,19 @@ async function injectAbout(appid: number, resolved: number, info: AppInfo) {
 		order: -1,
 		hostClass: `${getAboutClasses().AppGameInfoContainer} ${getAboutClasses().Glassy}`,
 		onHost: (host) => bindAboutHost(host, appid),
-		render: () => <AboutPanel appid={appid} resolved={resolved} />,
+		render: () => <AboutPanel appid={appid} resolved={resolved} page={page} />,
 	});
+}
+
+/**
+ * A game with no Steam match gets the About drawer (and its info button) from its store page: the store's facts and cover, by store id for
+ * a proven GOG / Epic copy, else by title. Nothing when no source knows the game. A match set meanwhile wins (its page is drawn instead).
+ */
+async function injectStorePage(appid: number, displayName: string) {
+	const page = await getStorePage(appid, displayName);
+	if (!page || getCurrentAppid() !== appid || getOverride(appid)) return;
+	mountInfoButton(getLibraryDocument(), appid);
+	await injectAbout(appid, 0, page, page);
 }
 
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
@@ -300,6 +315,7 @@ function guessByName(appid: number, displayName: string) {
 		.catch((e: unknown) => {
 			console.warn('[GamePageEnhancer] tryAutoGuess RPC error: ' + String(e));
 			autoGuessOutcome.set(appid, { done: true, candidates: [] });
+			if (getCurrentAppid() === appid) refreshCurrentPage();
 		});
 }
 
@@ -336,5 +352,7 @@ export function startLibraryLinksFeature() {
 		if (!displayName) return;
 		injectUnmatched(appid, displayName);
 		tryAutoGuess(appid, displayName);
+		// only once matching has ended without a match (it redraws the page when it ends): no store page fetched for a game matched a moment later
+		if (autoGuessOutcome.get(appid)?.done) void injectStorePage(appid, displayName);
 	});
 }

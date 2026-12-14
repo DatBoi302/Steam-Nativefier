@@ -267,24 +267,28 @@ function loads(url: string): Promise<boolean> {
  * keep theirs in a hash folder, where the fixed path 404s) and the fixed paths after them. A candidate is swapped in only once it has
  * loaded, so Steam's img never sees a failed address (that showed its blue placeholder square).
  */
-function setPortrait(box: Element, appid: number, resolved: number) {
+function setPortrait(box: Element, appid: number, resolved: number, cover?: () => Promise<string | null>) {
 	const img = box.querySelector('[class*="PortraitImage"] img') as HTMLImageElement | null;
 	if (!img) return;
-	if (img.dataset.gpePortrait === String(resolved)) {
+	const mark = String(resolved || 'page');
+	if (img.dataset.gpePortrait === mark) {
 		// already decided; Steam re-rendering the img with its own address again gets the chosen cover back
 		const chosen = img.dataset.gpeSrc;
 		if (chosen && img.getAttribute('src') !== chosen && img.getAttribute('src') === img.dataset.gpeOwn) img.setAttribute('src', chosen);
 		return;
 	}
-	img.dataset.gpePortrait = String(resolved);
+	img.dataset.gpePortrait = mark;
 	delete img.dataset.gpeSrc;
 	const own = img.getAttribute('src') ?? '';
 	img.dataset.gpeOwn = own;
 	const changed = () => !img.isConnected || (img.getAttribute('src') ?? '') !== own;
 	void (async () => {
-		if (own && (await loads(own))) return;
-		const listed = [...gridPortrait(appid), ...((await resolveStoreUrls(resolved)).capsule ?? [])];
-		const fixed = ['library_600x900_2x.jpg', 'library_600x900.jpg'].map((f) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/${f}`);
+		// Steam's own placeholder (a drawn svg) is not a portrait: the cover replaces it
+		if (own && !own.startsWith('data:image/svg') && (await loads(own))) return;
+		// a game with no Steam match: the store's cover (storePage.ts) instead of a Steam game's
+		const store = resolved ? [] : [(await cover?.()) ?? ''].filter(Boolean);
+		const listed = [...gridPortrait(appid), ...(resolved ? ((await resolveStoreUrls(resolved)).capsule ?? []) : store)];
+		const fixed = resolved ? ['library_600x900_2x.jpg', 'library_600x900.jpg'].map((f) => `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/${f}`) : [];
 		for (const url of [...new Set([...listed, ...fixed])]) {
 			if (changed()) break;
 			if (await loads(url)) {
@@ -357,16 +361,16 @@ function stopPortrait() {
 }
 
 /** Steam may draw the drawer again (an overview update): the cover is put back each time. */
-function keepPortrait(doc: Document, appid: number, box: Element, resolved: number) {
+function keepPortrait(doc: Document, appid: number, box: Element, resolved: number, cover?: () => Promise<string | null>) {
 	stopPortrait();
-	setPortrait(box, appid, resolved);
+	setPortrait(box, appid, resolved, cover);
 	setStoreRow(box, appid);
 	storeOff = onStoreOrigin(() => box.isConnected && getCurrentAppid() === appid && setStoreRow(box, appid));
 	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
 	if (!View) return;
 	portraitObs = new View(() => {
 		if (!box.isConnected || getCurrentAppid() !== appid) return stopPortrait();
-		setPortrait(box, appid, resolved);
+		setPortrait(box, appid, resolved, cover);
 		setStoreRow(box, appid);
 	});
 	portraitObs.observe(box, { childList: true, subtree: true });
@@ -397,9 +401,9 @@ let slow = 0;
 
 /**
  * Hands the page's Game Info to Steam and checks that Steam drew our text. False (and nothing left changed) when it can't: the caller
- * then mounts our own panel.
+ * then mounts our own panel. `resolved` 0 = a game with no Steam match (facts from its store page, `cover` = its store cover).
  */
-export async function showNativeGameInfo(appid: number, resolved: number, info: AppInfo): Promise<boolean> {
+export async function showNativeGameInfo(appid: number, resolved: number, info: AppInfo, cover?: () => Promise<string | null>): Promise<boolean> {
 	const probe = (info.short_description || info.developers?.[0] || '').slice(0, 30).trim();
 	if (broken || !getNativeGameInfo() || appid < SHORTCUT_MIN || !info.ok || !probe) {
 		hideNativeGameInfo(appid);
@@ -413,7 +417,7 @@ export async function showNativeGameInfo(appid: number, resolved: number, info: 
 			hideNativeGameInfo(appid);
 			await new Promise((r) => setTimeout(r, 100));
 		}
-		const sf = await storeFacts(resolved);
+		const sf = resolved ? await storeFacts(resolved) : {};
 		if (getCurrentAppid() !== appid) return true;
 		if (!patchSections() || !patchContainer() || !seed(appid, info, resolved, sf)) throw new Error('Steam’s drawer or stores were not found');
 		if (!subscribed) {
@@ -430,7 +434,7 @@ export async function showNativeGameInfo(appid: number, resolved: number, info: 
 			const box = drawer(doc);
 			if (box) {
 				if (box.textContent?.includes(probe)) {
-					keepPortrait(doc, appid, box, resolved);
+					keepPortrait(doc, appid, box, resolved, cover);
 					slow = 0;
 					return true;
 				}

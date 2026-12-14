@@ -13,6 +13,8 @@ import { makeLinkHandlers } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { SuggestionList, useLiveSearch } from './liveSearch';
 import { Btn, Muted, Section, TextInput } from './ui';
+import { SLOTS, unmarkApplied, writeArt, type ArtSlot } from './artwork';
+import { getStorePage, keptPicture, type StorePage } from './storePage';
 
 /**
  * Matching a non-Steam game to its Steam page. This is the plugin's core
@@ -181,6 +183,62 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 }
 
 /** Shown (in the spot of Steam's own useless "unavailable" box) on a non-Steam page with no match. */
+const PICS: Array<{ kind: 'cover' | 'background' | 'logo'; slot: ArtSlot; label: string; what: string }> = [
+	{ kind: 'cover', slot: 'capsule', label: 'Cover', what: 'cover' },
+	{ kind: 'background', slot: 'hero', label: 'Page header', what: 'page header' },
+	{ kind: 'logo', slot: 'logo', label: 'Logo', what: 'logo' },
+];
+
+/**
+ * The store page's pictures (kept on disk by the backend), offered as this game's artwork. Only on a click: nothing is set by itself.
+ */
+function StoreArtOffer({ appid, displayName }: { appid: number; displayName: string }) {
+	const [page, setPage] = useState<StorePage | null>(null);
+	const [msg, setMsg] = useState('');
+	const [busy, setBusy] = useState(false);
+	useEffect(() => {
+		let live = true;
+		void getStorePage(appid, displayName).then((p) => live && setPage(p));
+		return () => {
+			live = false;
+		};
+	}, [appid, displayName]);
+	const offered = PICS.filter((p) => page?.files?.[p.kind]);
+	if (!page || !offered.length) return null;
+	const use = async (p: (typeof PICS)[number]) => {
+		const slot = SLOTS.find((s) => s.slot === p.slot);
+		if (!slot) return;
+		setBusy(true);
+		setMsg('');
+		try {
+			const pic = await keptPicture(page.files?.[p.kind]);
+			if (!pic) throw new Error('the picture is no longer on this PC');
+			// Steam's custom-image server answers only .png / .jpg names as pictures
+			await writeArt(appid, slot, pic.b64, pic.ext === 'webp' ? 'png' : pic.ext, true);
+			unmarkApplied(appid, slot.slot);
+			window.dispatchEvent(new Event('gpe-art-changed'));
+			setMsg(`Set as this game's ${p.what}.`);
+		} catch (e) {
+			setMsg(`Could not set it: ${String(e instanceof Error ? e.message : e)}`);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<div style={{ marginTop: 10 }}>
+			<Muted style={{ marginBottom: 6 }}>Use the store's pictures for this game (replaces your own for that slot):</Muted>
+			<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+				{offered.map((p) => (
+					<Btn key={p.kind} disabled={busy} title={`Set the store's ${p.what} as this game's ${p.what}`} onClick={() => void use(p)}>
+						{p.label}
+					</Btn>
+				))}
+				{msg && <Muted>{msg}</Muted>}
+			</div>
+		</div>
+	);
+}
+
 export function UnmatchedPanel({ appid, displayName }: { appid: number; displayName: string }) {
 	const outcome = autoGuessOutcome.get(appid);
 	return (
@@ -191,6 +249,7 @@ export function UnmatchedPanel({ appid, displayName }: { appid: number; displayN
 					: `No confident match for “${displayName}”. Pick the right game or paste its store link to get Store/Community links, About and News here.`}
 			</Muted>
 			<MatchEditor appid={appid} displayName={displayName} />
+			{outcome?.done && <StoreArtOffer appid={appid} displayName={displayName} />}
 		</Section>
 	);
 }

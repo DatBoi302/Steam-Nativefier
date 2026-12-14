@@ -1399,6 +1399,35 @@ function store_match(shortcut_appid, store, id, name, online)
 	return json.encode({ ok = true, applied = true, appid = m.appid, name = m.name })
 end
 
+local storepage = require("storepage")
+
+--- Page facts for a game with no Steam match (description, developers, publishers, genres, release date, store pictures), kept on disk.
+---@ffi
+---@param store string "gog" | "epic" with an id; anything else = by title alone
+---@param id string the store's id ("" for none)
+---@param title string the game's title (PCGamingWiki is asked by it)
+---@param online boolean false: only what is kept (the user switched the lookup off)
+---@return string json { ok: boolean, name?, short_description?, developers?, publishers?, genres?, release_date?, images?, files?, sources?, url? }
+function store_page(store, id, title, online)
+	local ok, p = pcall(storepage.get, tostring(store or ""), tostring(id or ""), tostring(title or ""), online ~= false)
+	if not ok then
+		logger:warn("store_page failed: " .. tostring(p))
+	end
+	return json.encode(ok and p or { ok = false })
+end
+
+--- A kept store picture as base64, to set as the game's artwork when the user asks.
+---@ffi
+---@param path string a file from store_page's `files`
+---@return string json { ok: boolean, b64?: string, ext?: string, error?: string }
+function store_page_picture(path)
+	local ok, r, err = pcall(storepage.picture, tostring(path or ""))
+	if not ok or not r then
+		return json.encode({ ok = false, error = ok and err or "Could not read the picture." })
+	end
+	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
+end
+
 -- --------------------------------------------------------------------------
 -- Achievement emulators (see emulators.lua)
 -- --------------------------------------------------------------------------

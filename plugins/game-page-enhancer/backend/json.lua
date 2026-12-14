@@ -112,6 +112,18 @@ end
 
 local decode_value
 
+--- UTF-8 bytes for a code point (this Lua build has no `utf8` library: without this, "\u0022" stayed in the text as written).
+local function utf8_of(cp)
+	if cp < 0x80 then
+		return string.char(cp)
+	elseif cp < 0x800 then
+		return string.char(0xC0 + math.floor(cp / 0x40), 0x80 + cp % 0x40)
+	elseif cp < 0x10000 then
+		return string.char(0xE0 + math.floor(cp / 0x1000), 0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+	end
+	return string.char(0xF0 + math.floor(cp / 0x40000), 0x80 + math.floor(cp / 0x1000) % 0x40, 0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+end
+
 local function decode_string(d)
 	d.pos = d.pos + 1 -- skip opening quote
 	local start = d.pos
@@ -127,14 +139,25 @@ local function decode_string(d)
 		elseif c == "\\" then
 			table.insert(buf, d.s:sub(start, d.pos - 1))
 			local nxt = d.s:sub(d.pos + 1, d.pos + 1)
-			local simple = { n = "\n", r = "\r", t = "\t", ['"'] = '"', ["\\"] = "\\", ["/"] = "/" }
+			local simple = { n = "\n", r = "\r", t = "\t", b = "\b", f = "\f", ['"'] = '"', ["\\"] = "\\", ["/"] = "/" }
 			if simple[nxt] then
 				table.insert(buf, simple[nxt])
 				d.pos = d.pos + 2
 			elseif nxt == "u" then
 				local hex = d.s:sub(d.pos + 2, d.pos + 5)
-				table.insert(buf, utf8 and utf8.char(tonumber(hex, 16)) or ("\\u" .. hex))
+				local cp = hex:match("^%x%x%x%x$") and tonumber(hex, 16)
 				d.pos = d.pos + 6
+				if not cp then
+					table.insert(buf, "\\u" .. hex)
+				else
+					-- a surrogate pair (\uD83D\uDE00) is one code point
+					local lo = cp >= 0xD800 and cp <= 0xDBFF and d.s:match("^\\u([dD][c-fC-F]%x%x)", d.pos)
+					if lo then
+						cp = 0x10000 + (cp - 0xD800) * 0x400 + (tonumber(lo, 16) - 0xDC00)
+						d.pos = d.pos + 6
+					end
+					table.insert(buf, (cp >= 0xD800 and cp <= 0xDFFF) and "\239\191\189" or utf8_of(cp))
+				end
 			else
 				d.pos = d.pos + 2
 			end

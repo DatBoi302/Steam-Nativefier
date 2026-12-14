@@ -5,6 +5,7 @@ import { gridPortrait } from './nativeGameInfo';
 import { getAppInfo, type AppInfo } from './matchStore';
 import { storeLabel, storeOrigin, storeShown, useStoreLink } from './storeOrigin';
 import { makeLinkHandlers } from './openLink';
+import { keptPicture, pageSources, type StorePage } from './storePage';
 
 /**
  * The expandable "about this game" panel under the play bar -- what the info
@@ -12,7 +13,8 @@ import { makeLinkHandlers } from './openLink';
  * release date, features). It sizes itself like the native one (a height that
  * animates between 0 and 196px, inside the same container markup) and is
  * toggled by the "About" entry in the links row. Facts come from the store's
- * appdetails for the matched Steam game (`get_app_info`).
+ * appdetails for the matched Steam game (`get_app_info`), or for a game with no
+ * Steam match from its store page (`page`, storePage.ts).
  */
 
 export const ABOUT_OPEN_HEIGHT = 196;
@@ -55,22 +57,31 @@ function cleanLabel(raw: string): string {
 	return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** The user's own grid portrait first, then the matched game's cover: the fixed path, then the paths Steam lists for it (newer games keep theirs in a hash folder, where the fixed path 404s). */
-function Portrait({ appid, resolved }: { appid: number; resolved: number }) {
+/**
+ * The user's own grid portrait first, then the matched game's cover: the fixed path, then the paths Steam lists for it (newer games keep
+ * theirs in a hash folder, where the fixed path 404s). A game with no Steam match: its store cover, then the copy kept on disk.
+ */
+function Portrait({ appid, resolved, page }: { appid: number; resolved: number; page?: StorePage }) {
 	const [urls, setUrls] = useState<string[]>([]);
 	const [at, setAt] = useState(0);
 	const [asked, setAsked] = useState(false);
 	useEffect(() => {
 		setAsked(false);
-		setUrls([...gridPortrait(appid), `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/library_600x900.jpg`]);
+		const own = resolved ? [`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${resolved}/library_600x900.jpg`] : page?.images?.cover ? [page.images.cover] : [];
+		setUrls([...gridPortrait(appid), ...own]);
 		setAt(0);
-	}, [appid, resolved]);
+	}, [appid, resolved, page?.key]);
+	const more = async (): Promise<string[]> => {
+		if (resolved) return (await resolveStoreUrls(resolved)).capsule ?? [];
+		const pic = await keptPicture(page?.files?.cover);
+		return pic ? [`data:image/${pic.ext === 'jpg' ? 'jpeg' : pic.ext};base64,${pic.b64}`] : [];
+	};
 	const next = () => {
 		if (at + 1 < urls.length) return setAt(at + 1);
 		if (!asked) {
 			setAsked(true);
-			void resolveStoreUrls(resolved).then((u) => {
-				const more = (u.capsule ?? []).filter((x) => !urls.includes(x));
+			void more().then((found) => {
+				const more = found.filter((x) => !urls.includes(x));
 				if (more.length) {
 					setUrls([...urls, ...more]);
 					setAt(urls.length);
@@ -107,11 +118,14 @@ function StoreLine({ appid, c }: { appid: number; c: ReturnType<typeof getAboutC
  * inside it. The open/closed class + height are applied to the host from
  * outside React.
  */
-export function AboutPanel({ appid, resolved }: { appid: number; resolved: number }) {
-	const [info, setInfo] = useState<AppInfo | undefined>();
+export function AboutPanel({ appid, resolved, page }: { appid: number; resolved: number; page?: StorePage }) {
+	const [fetched, setInfo] = useState<AppInfo | undefined>();
 	const c = getAboutClasses();
+	const info = page ?? fetched;
+	const kind = page ? undefined : (k: 'developer' | 'publisher' | 'genre') => k; // a store page's names are not Steam's: no Steam store links
 
 	useEffect(() => {
+		if (!resolved) return undefined;
 		let cancelled = false;
 		getAppInfo(resolved).then((i) => !cancelled && setInfo(i));
 		return () => {
@@ -125,18 +139,18 @@ export function AboutPanel({ appid, resolved }: { appid: number; resolved: numbe
 				<div className={c.InnerContainer}>
 					<div className={c.Portrait}>
 						<div className={c.PortraitImage}>
-							<Portrait appid={appid} resolved={resolved} />
+							<Portrait appid={appid} resolved={resolved} page={page} />
 						</div>
 					</div>
 					<div className={`${c.Description} ${c.SectionContainer}`}>
-						<div className={c.GameDescription}>
+						<div className={c.GameDescription} title={page ? `From ${pageSources(page)}` : undefined}>
 							{info?.ok ? info.short_description || 'No description available.' : info ? 'Details unavailable for this game.' : 'Loading…'}
 						</div>
 					</div>
 					<div className={`${c.Stats} ${c.SectionContainer}`}>
-						<Association label="Developer:" values={info?.developers} c={c} kind="developer" />
-						<Association label="Publisher:" values={info?.publishers} c={c} kind="publisher" />
-						<Association label="Genre:" values={info?.genres} c={c} kind="genre" />
+						<Association label="Developer:" values={info?.developers} c={c} kind={kind?.('developer')} />
+						<Association label="Publisher:" values={info?.publishers} c={c} kind={kind?.('publisher')} />
+						<Association label="Genre:" values={info?.genres} c={c} kind={kind?.('genre')} />
 						<StoreLine appid={appid} c={c} />
 						{info?.reviews && (
 							<div className={c.AssociationList}>

@@ -32,7 +32,7 @@ local ok_http, http = pcall(require, "http")
 local M = {}
 
 local DAY = 86400
-local VERSION = 3 -- raise when the rules change: every cached result is read again
+local VERSION = 4 -- raise when the rules change: every cached result is read again
 local RECORDS_TTL = 600 -- the stores' own records are read again after 10 minutes
 
 local cache -- Store, opened on first use
