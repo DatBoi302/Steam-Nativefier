@@ -1,8 +1,10 @@
 /**
- * Built-in notification sounds: small original effects synthesised with the Web Audio API (no audio files shipped, so there is
- * nothing to license and nothing to download). Each one is rendered once with an OfflineAudioContext, normalised, encoded as a
- * 16-bit WAV and kept as a blob URL. They appear in the sound list as `builtin:<id>`.
+ * Built-in notification sounds: small original effects synthesised with the Web Audio API, rendered once with an
+ * OfflineAudioContext, normalised, encoded as a 16-bit WAV and kept as a blob URL; plus a few short recordings shipped as base64
+ * inside the bundle (`builtinSoundFiles.ts`, nothing to download). They appear in the sound list as `builtin:<id>`.
  */
+
+import { XBOX360_MP3 } from './builtinSoundFiles';
 
 type Voice = { freq: number; at: number; dur: number; type?: OscillatorType; gain?: number; to?: number; attack?: number; filter?: number; partials?: number[] };
 
@@ -37,9 +39,11 @@ function voice(ctx: OfflineAudioContext, v: Voice) {
 
 const BELL = [1, 2.76, 5.4]; // an inharmonic stack: reads as a struck bell
 
-export type BuiltinSound = { id: string; label: string; seconds: number; build: (ctx: OfflineAudioContext) => void };
+/** Either synthesised (`build`, rendered for `seconds`) or a recording shipped in the bundle (`mp3`, base64). */
+export type BuiltinSound = { id: string; label: string; seconds: number; build?: (ctx: OfflineAudioContext) => void; mp3?: string };
 
 export const BUILTIN_SOUNDS: BuiltinSound[] = [
+	{ id: 'xbox360', label: 'Xbox 360', seconds: 0, mp3: XBOX360_MP3 },
 	{
 		id: 'chime',
 		label: 'Chime',
@@ -203,8 +207,13 @@ export async function builtinSoundUrl(path: string): Promise<string | undefined>
 	const hit = urls.get(path);
 	if (hit) return hit;
 	const def = BUILTIN_SOUNDS.find((s) => `builtin:${s.id}` === path);
+	if (def?.mp3) {
+		const url = `data:audio/mpeg;base64,${def.mp3}`;
+		urls.set(path, url);
+		return url;
+	}
 	const Offline = (globalThis as any).OfflineAudioContext as typeof OfflineAudioContext | undefined;
-	if (!def || !Offline) return undefined;
+	if (!def?.build || !Offline) return undefined;
 	const ctx = new Offline(1, Math.ceil(RATE * def.seconds), RATE);
 	def.build(ctx);
 	const rendered = await ctx.startRendering();

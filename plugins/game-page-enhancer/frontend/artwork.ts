@@ -1,6 +1,6 @@
 import { refreshShortcutIcon } from './appOverviewRefresh';
 import { asJson } from './bridge';
-import { forgetIcon, getMissingShortcuts, rememberAppliedIcon } from './libraryList';
+import { forgetIcon, rememberNewIcon } from './libraryList';
 import { isIconLocked } from './prefs';
 import { setSteamIcon } from './steamIcon';
 import { resolveSteamId3 } from './steamUser';
@@ -339,14 +339,37 @@ export async function applyOfficial(slot: SlotInfo, target: number, real: number
 
 const SHORTCUT_MIN = 0x80000000; // shortcut app ids have the high bit set
 
-/** After SetShortcutIcon: Steam only reads the new picture at its next start, so the library gets it from us now. */
-async function showShortcutIcon(target: number, url: string) {
-	const pic = await viaBackend(url);
-	if (!pic) return;
-	const dataUrl = `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`;
-	refreshShortcutIcon(target, dataUrl);
-	// Steam draws a placeholder for a game whose exe is gone, whatever its icon says: show the new picture from our own copy
-	if (getMissingShortcuts().has(target)) await rememberAppliedIcon(target, dataUrl);
+/** The picture file we just handed to SetShortcutIcon, read back from disk (no second download). */
+async function viaFile(path: string): Promise<Picture | null> {
+	try {
+		const r = asJson<{ ok: boolean; mime?: string; b64?: string }>(await backend.read_picture_file(path));
+		return r.ok && r.b64 ? { b64: r.b64, ext: r.mime === 'image/png' ? 'png' : 'jpg' } : null;
+	} catch {
+		return null; // backend busy or restarting: the caller tries again
+	}
+}
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * After SetShortcutIcon: Steam only reads the new picture at its next start, so the library gets it from us now. The picture comes from the
+ * file on disk first (the web copy only as a fallback) and is tried three times, so a busy backend or a slow network no longer leaves the old
+ * icon (or Steam's placeholder for an uninstalled game) until Steam restarts. Resolves false when every try failed.
+ */
+async function showShortcutIcon(target: number, file: string | undefined, url: string): Promise<boolean> {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const pic = (file ? await viaFile(file) : null) ?? (url ? await viaBackend(url) : null);
+		if (pic) {
+			const dataUrl = `data:image/${pic.ext === 'png' ? 'png' : 'jpeg'};base64,${pic.b64}`;
+			refreshShortcutIcon(target, dataUrl);
+			// Steam draws a placeholder for a game whose exe is gone, whatever its icon says: the list shows our own copy there
+			if (await rememberNewIcon(target, dataUrl)) return true;
+		}
+		await pause(1500 * (attempt + 1));
+	}
+	forgetIcon(target); // the kept copy is of the old icon: better remembered again from what Steam draws than shown wrong
+	console.warn('[GamePageEnhancer] the new icon of ' + target + ' could not be shown before Steam restarts');
+	return false;
 }
 
 /** Sets the official icon of Steam game `real` as the list icon of shortcut `target` (Steam converts and keeps it as `<id>_icon.jpg`). */
@@ -358,8 +381,7 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 		if (!r.ok || !r.path) return /has no icon on record/i.test(r.error ?? '') ? 'missing' : 'failed';
 		await sc().Apps.SetShortcutIcon(target, r.path);
 		markApplied(target, 'icon', { sig: '', ext: 'ico', real, at: Date.now() });
-		forgetIcon(target); // the copy kept for the list is of the old icon: it is remembered again from the new one
-		await showShortcutIcon(target, (await getIconUrls(real))?.fetch ?? '');
+		await showShortcutIcon(target, r.path, (await getIconUrls(real))?.fetch ?? '');
 		return 'applied';
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not set the icon: ' + String(e));
@@ -404,8 +426,7 @@ export async function applySgdbIcon(target: number, url: string, download: () =>
 		if (!r.ok || !r.path) return 'failed';
 		await sc().Apps.SetShortcutIcon(target, r.path);
 		unmarkApplied(target, 'icon');
-		forgetIcon(target);
-		await showShortcutIcon(target, url);
+		await showShortcutIcon(target, r.path, url);
 		window.dispatchEvent(new Event('gpe-art-changed'));
 		return 'applied';
 	} catch (e) {

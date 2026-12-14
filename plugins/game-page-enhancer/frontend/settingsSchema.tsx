@@ -442,6 +442,7 @@ const menus: Card = {
 		{ id: 'mStore', t: 'sw', label: 'Plugins, Themes and Free Games in the Store menu', tip: 'Three extra entries in the Store tab’s drop-down, and a one-click Install button in the address bar on each plugin’s or theme’s page.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
+		{ id: 'devRestart', t: 'sw', child: true, enabled: () => P.getSteamMenuItems(), label: 'Restart in developer mode', tip: '“Restart Steam in Developer Mode” in the Steam menu: restarts Steam with -dev (developer tools, F12). If Steam doesn’t come back, start it yourself.', bind: val(P.getDevRestartMenu, P.setDevRestartMenu, true, applyMenuItems) },
 		{ id: 'mRandom', t: 'sw', label: 'Random game in the Library menu', tip: 'Opens the page of a random installed game.', bind: val(P.getRandomMenu, P.setRandomMenu, true, applyMenuItems) },
 		{
 			id: 'mFrom',
@@ -546,7 +547,6 @@ const advanced: Card = {
 	fold: true,
 	shut: true,
 	rows: [
-		{ id: 'devRestart', t: 'sw', label: 'Restart in developer mode', tip: 'Restarts Steam with -dev. This is untested, so if Steam doesn’t come back, start it yourself.', bind: val(P.getDevRestartMenu, P.setDevRestartMenu, false, applyMenuItems) },
 		{ id: 'valve', t: 'sw', label: 'Valve internal menu', tip: 'Shows Steam’s hidden developer menu. Turning it off needs “Reload UI”.', bind: val(P.getValveInternal, P.setValveInternal, false, () => setValveFlags(P.getValveInternal())) },
 	],
 };

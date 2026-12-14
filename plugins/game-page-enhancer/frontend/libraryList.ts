@@ -188,6 +188,17 @@ export async function rememberAppliedIcon(appid: number, dataUrl: string): Promi
 	return true;
 }
 
+/**
+ * A shortcut just got a new icon from the artwork panel: keep it as the remembered list icon when the game is missing, or whenever
+ * "Remember Game Icons" is on (the game may have been uninstalled since the last install scan, and Steam draws only a placeholder
+ * once it is marked missing). Otherwise the old copy is dropped and remembered again from what Steam draws.
+ */
+export async function rememberNewIcon(appid: number, dataUrl: string): Promise<boolean> {
+	if (missing.has(appid) || getKeepIcons()) return rememberAppliedIcon(appid, dataUrl);
+	forgetIcon(appid);
+	return true;
+}
+
 /** Throws away the remembered icon of one game (it is remembered again from what Steam draws, unless the game is missing). */
 export function forgetIcon(appid: number) {
 	delete icons()[String(appid)];

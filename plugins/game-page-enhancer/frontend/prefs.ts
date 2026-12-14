@@ -518,8 +518,8 @@ export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String
 export const getNativefierMenu = (): boolean => read('gpe-nativefier-menu') !== 'false';
 export const setNativefierMenu = (on: boolean) => write('gpe-nativefier-menu', String(on));
 
-/** "Restart Steam in Developer Mode" in the Steam menu (default off until it has been tried once: it closes Steam and a helper starts it again with -dev). */
-export const getDevRestartMenu = (): boolean => read('gpe-devrestart-menu') === 'true';
+/** "Restart Steam in Developer Mode" in the Steam menu (default on: it closes Steam and a helper outside Steam's process tree starts it again with -dev). */
+export const getDevRestartMenu = (): boolean => read('gpe-devrestart-menu') !== 'false';
 export const setDevRestartMenu = (on: boolean) => write('gpe-devrestart-menu', String(on));
 
 /** Steam's hidden Valve Internal menu (default off). */
