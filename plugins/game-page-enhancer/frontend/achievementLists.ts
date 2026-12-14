@@ -20,7 +20,7 @@ const RETRY_MS = 24 * 60 * 60_000; // no emulator there yet, or no list to be ha
 
 type Mark = { appid: number; status: string; at: number };
 export type SyncResult = { ok: boolean; action?: 'added' | 'replaced' | 'present' | 'no_list' | 'other'; appid_fixed?: boolean; count?: number; icons?: string[]; error?: string };
-export type ListState = { ok: boolean; has?: boolean; matches?: boolean; appid_files?: Array<{ path: string; value: string }>; count?: number };
+export type ListState = { ok: boolean; has?: boolean; matches?: boolean; pictures_missing?: number; appid_files?: Array<{ path: string; value: string }>; count?: number };
 
 const log: string[] = [];
 const note = (s: string) => {
@@ -79,7 +79,8 @@ async function one(shortcut: number, real: number, correct: boolean, dry = false
 	for (const i of installs) {
 		const s = await listState(real, i.settings!); // most games need nothing: only a look, then
 		const seen = !s.has ? (s.count ? 'would_add' : 'no_list') : s.matches === false ? 'other' : 'present';
-		if (dry || !(seen === 'would_add' || (correct && (seen === 'other' || !!s.appid_files?.[0])))) {
+		// pictures: a download cut short (Steam closed, the plugin reloaded) is picked up again
+		if (dry || !(seen === 'would_add' || !!s.pictures_missing || (correct && (seen === 'other' || !!s.appid_files?.[0])))) {
 			done.push(seen);
 			continue;
 		}

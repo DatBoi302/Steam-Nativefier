@@ -1548,6 +1548,21 @@ local function keep_old(path)
 	return bytes ~= nil and write_bytes(bak, bytes) and true or false
 end
 
+--- The addresses of the pictures a list this module wrote names but the folder does not have (a download cut short by a reload).
+local function missing_pictures(dir, entries)
+	local out, seen = {}, {}
+	for _, e in ipairs(entries or {}) do
+		for _, u in ipairs({ e.icon or "", e.icongray or "" }) do
+			local name = u:match("([^/]+)$")
+			if name and not seen[u] and not exists(dir .. "/images/" .. name) then
+				seen[u] = true
+				out[#out + 1] = u
+			end
+		end
+	end
+	return out
+end
+
 --- What is in an install's steam_settings, seen from the game it is matched to. `matches` is nil when it cannot be told.
 ---@return table|nil { has, ours, matches?, appid_files: { path, value, ours }[] }
 function M.list_state(settings_dir, appid, entries)
@@ -1583,6 +1598,9 @@ function M.list_state(settings_dir, appid, entries)
 				out.matches = hit * 2 >= total
 			end
 		end
+	end
+	if out.ours and out.matches then
+		out.pictures_missing = #missing_pictures(dir, entries)
 	end
 	for _, p in ipairs({ dir .. "/steam_appid.txt", (dir:match("^(.*)/[^/]*$") or dir) .. "/steam_appid.txt" }) do
 		local text = read_bytes(p)
@@ -1634,6 +1652,9 @@ function M.sync_list(settings_dir, appid, entries, mode)
 				end
 			end
 		end
+	end
+	if out.action == "present" and (state.pictures_missing or 0) > 0 then
+		out.icons = missing_pictures(dir, entries)
 	end
 	for _, f in ipairs(state.appid_files) do
 		if mode == "force" or (mode == "correct" and f.ours) then
