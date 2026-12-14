@@ -704,11 +704,12 @@ local function ach_options(appid, shortcut_appid, steamid3)
 	if sc then
 		local exe = tostring(sc.Exe or sc.exe or ""):gsub('^"', ""):gsub('"$', "")
 		local dir = exe:match("^(.*)[/\\][^/\\]*$")
-		if dir and dir ~= "" then
+		-- a launcher stub (conhost, explorer, cmd) is not the game: its folder would be System32
+		if dir and dir ~= "" and not paths.is_system_dir(dir) then
 			table.insert(opts.game_dirs, dir)
 		end
 		local start = tostring(sc.StartDir or ""):gsub('^"', ""):gsub('"$', "")
-		if start ~= "" and start ~= dir then
+		if start ~= "" and start ~= dir and not paths.is_system_dir(start) then
 			table.insert(opts.game_dirs, start)
 		end
 	end

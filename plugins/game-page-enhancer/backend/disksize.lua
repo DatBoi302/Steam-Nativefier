@@ -8,6 +8,7 @@
 ]]
 
 local ok_fs, fs = pcall(require, "fs")
+local paths = require("paths")
 
 local M = {}
 
@@ -15,7 +16,8 @@ local BUDGET = 4000
 local walks = {} -- path -> { pending = {dirs}, total, files, nodes }
 
 local function valid(path)
-	return type(path) == "string" and path:match("^%a:[/\\]") ~= nil and not path:find("..", 1, true)
+	-- never a drive root or a system folder: a shortcut started through conhost / explorer has System32 as its "game folder"
+	return type(path) == "string" and path:match("^%a:[/\\]") ~= nil and not path:find("..", 1, true) and not paths.is_system_dir(path)
 end
 
 --- The folder's own last write time (nil when it is not a folder).

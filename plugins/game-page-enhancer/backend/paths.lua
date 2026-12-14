@@ -47,4 +47,21 @@ function paths.pretend_fresh()
 	return false
 end
 
+--- True for a folder that is never a game's own folder: a drive root, the Windows folder or anything inside it (a shortcut that
+--- starts its game through conhost / explorer / cmd has its "game folder" in System32), and the bare roots of Program Files,
+--- ProgramData and Users. Measuring or searching such a folder would walk the whole system.
+function paths.is_system_dir(dir)
+	local d = tostring(dir or ""):gsub('^"', ""):gsub('"$', ""):gsub("/", "\\"):gsub("\\+$", ""):lower()
+	if d == "" or d:match("^%a:$") then
+		return true
+	end
+	local win = (os.getenv("SystemRoot") or "C:\\Windows"):gsub("/", "\\"):gsub("\\+$", ""):lower()
+	if d == win or d:sub(1, #win + 1) == win .. "\\" then
+		return true
+	end
+	local tail = d:match("^%a:\\(.+)$")
+	local roots = { ["program files"] = true, ["program files (x86)"] = true, ["programdata"] = true, ["users"] = true }
+	return tail ~= nil and roots[tail] == true
+end
+
 return paths
