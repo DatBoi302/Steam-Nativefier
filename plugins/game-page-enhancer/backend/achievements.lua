@@ -211,7 +211,7 @@ local function suffixes(id)
 end
 
 --- `ids`: the AppID(s) a folder may be keyed by -- the matched Steam AppID, and (opts.launch_id) the shortcut's own id, see `candidates`.
-local function add_root(cands, root, ids, source)
+local function add_root(cands, root, ids, source, keyed_only)
 	root = norm(root):gsub("/+$", "")
 	cands.roots_seen = cands.roots_seen or {}
 	local lower = root:lower()
@@ -222,9 +222,10 @@ local function add_root(cands, root, ids, source)
 	cands.paths_seen = cands.paths_seen or {}
 	for _, id in ipairs(type(ids) == "table" and ids or { ids }) do
 		for _, suffix in ipairs(suffixes(id)) do
+			local use = not keyed_only or suffix:find(id, 1, true) ~= nil
 			for _, name in ipairs(FILE_NAMES) do
 				local path = root .. "/" .. suffix .. name
-				if not cands.paths_seen[path] then
+				if use and not cands.paths_seen[path] then
 					cands.paths_seen[path] = true
 					table.insert(cands, { path = path, source = source })
 				end
@@ -299,7 +300,12 @@ local function candidates(id, opts)
 		add_root(c, root, ids, "Added folder")
 	end
 	for _, root in ipairs(aw_roots()) do
-		add_root(c, root, ids, "Achievement Watcher folder")
+		local r, inside = norm(root):lower() .. "/", false
+		for _, dir in ipairs(opts.game_dirs or {}) do
+			local d = (norm(dir):gsub("/+$", "")):lower() .. "/"
+			inside = inside or r:sub(1, #d) == d
+		end
+		add_root(c, root, ids, "Achievement Watcher folder", not inside)
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
 		add_root(c, dir, ids, "Game folder")
@@ -394,8 +400,10 @@ local function progress_path(id)
 	return DATA_DIR .. "/progress_" .. id .. ".json"
 end
 
---- Writes beside the target first, so Steam closing mid-write never leaves half a file where the only copy was.
-local function write_file(path, text)
+--- Writes beside the target first, so Steam closing mid-write never leaves half a file where the only copy was. `keep`: the file
+--- being replaced stays as `<path>.bak`, so there is always one whole generation behind the newest (a power cut can leave the
+--- newest one empty).
+local function write_file(path, text, keep)
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "wb")
 	if not f then
@@ -406,7 +414,16 @@ local function write_file(path, text)
 		os.remove(tmp)
 		return false
 	end
-	os.remove(path)
+	local there = io.open(path, "rb")
+	if there then
+		there:close()
+		if keep then
+			os.remove(path .. ".bak")
+			os.rename(path, path .. ".bak") -- if this fails the rename below fails too, and the old file stays
+		else
+			os.remove(path)
+		end
+	end
 	return os.rename(tmp, path) and true or false
 end
 
@@ -420,11 +437,13 @@ local function read_copy(path)
 end
 
 local function load_saved_progress(id)
-	local data = read_copy(progress_path(id)) or read_copy(progress_path(id) .. ".tmp")
+	local path = progress_path(id)
+	local main = read_copy(path)
+	local data = main or read_copy(path .. ".tmp") or read_copy(path .. ".bak")
 	if not data then
 		return nil
 	end
-	local p = { state = data.state, progress = data.progress or {}, source = "saved copy", path = progress_path(id) }
+	local p = { state = data.state, progress = data.progress or {}, source = "saved copy", path = path, whole = main ~= nil }
 	p.earned = count_earned(p)
 	return p
 end
@@ -445,42 +464,75 @@ end
 
 --- Adds what a save says to the plugin's copy and returns the two as one. An unlock once seen is never dropped (as on Steam): a
 --- reinstalled game starts with an empty save, and that must not replace everything earned before. Written only when something is new.
+--- Ids are matched without regard to case (as Steam does); the live save's spelling wins, the earliest unlock time wins.
 local function save_progress(id, p)
 	local old = load_saved_progress(id)
 	local state, progress, spelled = {}, {}, {}
-	for k, v in pairs(p.state) do
-		state[k] = v
-		spelled[tostring(k):lower()] = k
+	local function key_of(k)
+		local l = tostring(k):lower()
+		spelled[l] = spelled[l] or k
+		return spelled[l]
 	end
-	for k, v in pairs(p.progress or {}) do
-		progress[k] = v
-	end
-	for k, v in pairs(old and old.state or {}) do
-		local key = spelled[tostring(k):lower()] or k
-		local cur = state[key]
-		if v ~= false then
-			if cur == nil or cur == false then
-				state[key] = v
-			elseif type(v) == "number" and v > 0 and (cur == 0 or type(cur) ~= "number" or v < cur) then
+	local function add(from)
+		for k, v in pairs(from.state) do
+			local key = key_of(k)
+			local cur = state[key]
+			if v == false then
+				if cur == nil then
+					state[key] = false
+				end
+			elseif not cur or (type(v) == "number" and v > 0 and (type(cur) ~= "number" or cur == 0 or v < cur)) then
 				state[key] = v
 			end
-		elseif cur == nil then
-			state[key] = false
+		end
+		for k, pr in pairs(from.progress or {}) do
+			local key = key_of(k)
+			if not progress[key] or (pr.cur or 0) > (progress[key].cur or 0) then
+				progress[key] = pr
+			end
 		end
 	end
-	for k, pr in pairs(old and old.progress or {}) do
-		local key = spelled[tostring(k):lower()] or k
-		if not progress[key] or (pr.cur or 0) > (progress[key].cur or 0) then
-			progress[key] = pr
-		end
+	add(p)
+	if old then
+		add(old)
 	end
 	local out = { state = state, progress = progress, source = p.source, path = p.path, paths = p.paths }
 	out.earned = count_earned(out)
-	if not old or signature(old) ~= signature(out) then
+	if not old or not old.whole or signature(old) ~= signature(out) then -- also repairs a copy read from .tmp / .bak
 		ensure_data_dir()
-		write_file(progress_path(id), json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = state, progress = progress }))
+		local path = progress_path(id)
+		if read_file(path) and not read_copy(path) then
+			os.remove(path .. ".bad") -- a copy that cannot be read is set aside, never simply written over
+			os.rename(path, path .. ".bad")
+		end
+		write_file(path, json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = state, progress = progress }), true)
 	end
 	return out
+end
+
+--- True when `live` holds everything `kept` does: the same playthrough, or further along. A fresh install is not.
+local function at_least(live, kept)
+	local have, counts = {}, {}
+	for k, v in pairs(live.state) do
+		if v ~= false then
+			have[tostring(k):lower()] = true
+		end
+	end
+	for k, pr in pairs(live.progress or {}) do
+		counts[tostring(k):lower()] = pr.cur or 0
+	end
+	for k, v in pairs(kept.state) do
+		if v ~= false and not have[tostring(k):lower()] then
+			return false
+		end
+	end
+	for k, pr in pairs(kept.progress or {}) do
+		local l = tostring(k):lower()
+		if not have[l] and (counts[l] or 0) < (pr.cur or 0) then
+			return false
+		end
+	end
+	return true
 end
 
 local function stats_copy_dir(id)
@@ -502,19 +554,26 @@ local function copy_files(from, to)
 		end
 	end)
 	for _, e in ipairs(entries) do
-		local f = not e.is_directory and io.open(from .. "/" .. tostring(e.name), "rb")
+		local name = tostring(e.name)
+		local f = not e.is_directory and not name:match("%.tmp$") and io.open(from .. "/" .. name, "rb")
 		if f then
-			local bytes = f:read("*a")
+			-- the size first: a folder that only happens to be called stats may hold anything
+			local bytes = (f:seek("end") or math.huge) <= 1048576 and f:seek("set") and f:read("*a")
 			f:close()
-			if bytes and #bytes <= 1048576 then
-				write_file(to .. "/" .. tostring(e.name), bytes)
+			if bytes then
+				write_file(to .. "/" .. name, bytes)
 			end
 		end
 	end
 end
 
 --- A save kept inside the game folder goes away with the game, so its stats are copied too (the unlocks are in progress_<id>.json).
+--- Only while the save is at least as far as the kept copy, so a reinstall's zeroed counters never replace the old ones.
 local function backup_game_stats(id, p, game_dirs)
+	local kept = load_saved_progress(id)
+	if kept and not at_least(p, kept) then
+		return
+	end
 	for _, loc in ipairs(p.paths or { { path = p.path } }) do
 		local file = norm(loc.path)
 		for _, dir in ipairs(game_dirs or {}) do
@@ -844,12 +903,16 @@ function M.carry_over(game_dir, appid, opts)
 	if not made then
 		return { ok = false, error = "Could not create the folder: " .. tostring(merr) }
 	end
-	local f = io.open(st.target.file, "wb")
+	local tmp = st.target.file .. ".gpe-tmp"
+	local f = io.open(tmp, "wb")
 	if not f then
 		return { ok = false, error = "Could not write " .. st.target.file }
 	end
-	f:write(json.encode(out))
-	f:close()
+	local written = f:write(json.encode(out))
+	if not (f:close() and written and os.rename(tmp, st.target.file)) then
+		os.remove(tmp)
+		return { ok = false, error = "Could not write " .. st.target.file }
+	end
 	if from_copy and ok_fs and not select(2, pcall(fs.exists, st.target.dir .. "/stats")) then
 		pcall(copy_files, stats_copy_dir(copy_id), st.target.dir .. "/stats")
 	end
@@ -928,13 +991,18 @@ local function remember(id, list)
 	end
 end
 
+local offline_until = 0
+
 --- Normalised schema list: { { id, name, desc, hidden, icon, icongray, percent } } or nil
 local function fetch_schema(id)
-	if not ok_http or not http then
+	if not ok_http or not http or os.time() < offline_until then
 		return nil
 	end
 	local url = "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=" .. id .. "&language=english"
 	local call_ok, res = pcall(http.request, url, { method = "GET", timeout = 12 })
+	if not call_ok or not res then
+		offline_until = os.time() + 300 -- the backend serves one call at a time: a pass offline must not wait out the timeout per game
+	end
 	if not call_ok or not res or res.status ~= 200 then
 		logger:warn("achievements: schema fetch failed for " .. id .. ": " .. tostring(call_ok and res and res.status or res))
 		return nil
@@ -1094,17 +1162,17 @@ end
 --- known_<id>.json holds every achievement before a game update or a deleted Steam entry can take one away. Returns counts.
 function M.remember_game(appid, opts)
 	local id = string.format("%d", appid)
+	-- the unlocks first (a game just closed, maybe with Steam closing next, must not wait for a web request): a game played but
+	-- whose page was never opened afterwards would otherwise lose them when it is uninstalled (its save often lives in the game folder)
+	local ok_p, progress = pcall(load_progress, id, opts or {})
+	if ok_p and progress then
+		pcall(backup_game_stats, id, progress, (opts or {}).game_dirs) -- before the copy is brought up to date: it compares the two
+		pcall(save_progress, id, progress)
+	end
 	local schema = load_schema(id)
 	local own = game_schema(id, opts or {})
 	remember(id, schema)
 	remember(id, own)
-	-- the unlocks too: a game played but whose page was never opened afterwards would otherwise lose them when it is uninstalled
-	-- (its save often lives in the game folder). Only rewritten when the set of unlocks changed.
-	local ok_p, progress = pcall(load_progress, id, opts or {})
-	if ok_p and progress then
-		pcall(save_progress, id, progress)
-		pcall(backup_game_stats, id, progress, (opts or {}).game_dirs)
-	end
 	local n = 0
 	for _ in pairs(load_known(id)) do
 		n = n + 1

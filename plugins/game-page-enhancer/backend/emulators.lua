@@ -1591,6 +1591,17 @@ function M.put_image(settings_dir, name, bytes)
 	return write_bytes(path, bytes)
 end
 
+--- The folder the old (pre-fork) emulator saves to when `local_save.txt` sits beside its DLL, else nil.
+local function local_save_txt(dir)
+	local text = read_bytes(norm(dir) .. "/local_save.txt")
+	local name = text and trim((text:gsub("^\239\187\191", ""):match("^[^\r\n]*")))
+	if not name or name == "" then
+		return nil
+	end
+	name = norm(name):gsub("^%./", ""):gsub("/+$", "")
+	return (name:match("^%a:") and name) or (norm(dir) .. "/" .. name)
+end
+
 --- Where this game's gbe_fork install keeps its saves when the folder name was changed: `<AppData>/<saves_folder_name>` (and a local
 --- save path, relative to the DLL). Used by the achievement reader, so a unified save folder is still found.
 function M.saves_roots(game_dir, appdata)
@@ -1601,6 +1612,10 @@ function M.saves_roots(game_dir, appdata)
 	end
 	for _, inst in ipairs(found) do
 		if inst.family == "gbe" then
+			local old = local_save_txt(inst.dir)
+			if old then
+				out[#out + 1] = old -- read even when the DLL has since been replaced: the unlocks made before are there
+			end
 			local f = find_file(inst, "user")
 			local doc = f and load_ini(f.path)
 			if doc then
@@ -2482,6 +2497,10 @@ function M.save_target(sum, appid, launch_id)
 		local via = launch_id and tostring(launch_id) ~= "" and tostring(launch_id) ~= id and tostring(launch_id) or nil
 		local gid = via or id
 		local extra = { appid_dir = gid, via_shortcut = via ~= nil, file_appid = id }
+		local old = sum.dll and sum.dll.variant == "goldberg" and local_save_txt(sum.dir)
+		if old then
+			return target(old .. "/" .. gid, "achievements.json", "local_save.txt", extra)
+		end
 		if lp and trim(lp) ~= "" then
 			lp = trim(lp)
 			local base = (lp:match("^%a:") or lp:match("^//")) and norm(lp) or (norm(sum.dir) .. "/" .. norm(lp):gsub("^%./", ""))
