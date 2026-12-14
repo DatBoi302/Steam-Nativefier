@@ -2858,3 +2858,78 @@ function updates_plugin_finish(mode)
 	local ok, r = pcall(updates.plugin_finish, tostring(mode or "check"))
 	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
+
+-- ---- importer: games from other stores ----------------------------------------------------------------------------------------------------
+
+local importer = require("importer")
+
+--- Every GOG / Epic game found on this PC or in the user's Epic library, with the shortcut that already starts it. Read only.
+---@ffi
+---@param steamid3 string the logged-in user's SteamID3
+---@return string json { ok, stores, games: { store, id, title, installed, folder?, exe?, app?, ns?, item?, cover?, shortcut?, shortcut_name?, imported? }[], error? }
+function import_scan(steamid3)
+	local ok, r = pcall(importer.scan, tostring(steamid3 or ""))
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- Remembers (or with an empty `rec`, forgets) a shortcut the importer made or linked.
+---@ffi
+---@param appid number the shortcut's appid
+---@param rec string json { store, id, made, collection?, installed? } or ""
+---@return string json { ok }
+function import_remember(appid, rec)
+	local ok, v = pcall(json.decode, tostring(rec or ""))
+	local ok2 = pcall(importer.remember, tostring(appid), ok and type(v) == "table" and v or nil)
+	return json.encode({ ok = ok2 })
+end
+
+--- What the importer made: { [shortcut appid] = record }.
+---@ffi
+---@return string json { ok, records }
+function import_records()
+	local ok, r = pcall(importer.all)
+	return json.encode({ ok = ok, records = ok and r or {} })
+end
+
+--- The store launcher (gpe_store.exe) for launcher-store games, compiled on first use.
+---@ffi
+---@return string json { ok, path?, error? }
+function import_launcher()
+	local ok, path, err = pcall(importer.launcher)
+	return json.encode({ ok = ok and path ~= nil, path = ok and path or nil, error = ok and err or tostring(path) })
+end
+
+--- Opens the store's install dialog for an owned game that is not installed.
+---@ffi
+---@param store string "epic"
+---@param app string the store's app name
+---@param ns string the catalog namespace
+---@param item string the catalog item id
+---@return string json { ok, error? }
+function import_install(store, app, ns, item)
+	local ok, r, err = pcall(importer.install, tostring(store or ""), tostring(app or ""), tostring(ns or ""), tostring(item or ""))
+	return json.encode({ ok = ok and r == true, error = ok and err or tostring(r) })
+end
+
+--- Forgets what other features kept about a shortcut the importer removed again (its date added, its measured size).
+---@ffi
+---@param appid number the removed shortcut's appid
+---@return string json { ok }
+function import_forget_traces(appid)
+	local id = tostring(appid or "")
+	if not id:match("^%d+$") then
+		return json.encode({ ok = false })
+	end
+	local ok = pcall(function()
+		local ids = date_added:get("ids", {})
+		if ids[id] ~= nil then
+			ids[id] = nil
+			date_added.data.ids = ids
+			date_added:save()
+		end
+		if sizes_store.data[id] ~= nil then
+			sizes_store:delete(id)
+		end
+	end)
+	return json.encode({ ok = ok })
+end

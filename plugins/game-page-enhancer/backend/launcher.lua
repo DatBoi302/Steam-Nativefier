@@ -111,6 +111,9 @@ local function csc()
 	return nil
 end
 
+--- The .NET Framework C# compiler every Windows 10/11 has, or nil (the importer's store launcher is built with it too).
+M.csc = csc
+
 --- The compiled launcher in the plugin folder (built on first use). Returns path or nil, error.
 function M.build()
 	local out = BIN .. "/gpe_launch_v" .. VERSION .. ".exe"

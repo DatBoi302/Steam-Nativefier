@@ -4,6 +4,7 @@ import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setStat } from './playbarHost';
 import { resolveSteamId3 } from './steamUser';
+import { identifyStore, isStubExe, storeOrigin } from './storeOrigin';
 
 /**
  * "Size on disk" in the play bar.
@@ -104,8 +105,12 @@ async function shortcutDir(appid: number): Promise<string | undefined> {
 	const d = await appDetails(appid);
 	const strip = (s?: string) => (s ?? '').replace(/^"|"$/g, '');
 	const start = strip(d?.strShortcutStartDir);
-	if (/^[A-Za-z]:[\\/]/.test(start)) return start;
 	const exe = strip(d?.strShortcutExe);
+	// a program that only starts the game (a store launcher, conhost...) with no folder of the game's own: the store's record knows the
+	// game's folder (none for an owned game that is not installed: then there is nothing to measure)
+	const exeDir = exe.replace(/[\\/][^\\/]+$/, '').toLowerCase();
+	if (isStubExe(exe) && (!start || start.replace(/[\\/]+$/, '').toLowerCase() === exeDir)) return (storeOrigin(appid) ?? (await identifyStore(appid)))?.folder;
+	if (/^[A-Za-z]:[\\/]/.test(start)) return start;
 	if (/^[A-Za-z]:[\\/]/.test(exe)) return exe.replace(/[\\/][^\\/]+$/, '');
 	if (!shortcutDirs) {
 		shortcutDirs = new Map();

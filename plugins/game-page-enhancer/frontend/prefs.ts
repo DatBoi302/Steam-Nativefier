@@ -285,6 +285,26 @@ export function setStoreLookup(on: boolean) {
 	write(KEY_STORE_LOOKUP, String(on));
 }
 
+/** Importer: games it adds go into a collection per store ("GOG", "Epic Games"). On by default. */
+export const getImportCollections = () => read('gpe-import-collections') !== 'false';
+export const setImportCollections = (on: boolean) => write('gpe-import-collections', String(on));
+/** Importer watcher: tell the user about games installed from another store that are not in Steam yet. On by default. */
+export const getImportNotify = () => read('gpe-import-notify') !== 'false';
+export const setImportNotify = (on: boolean) => write('gpe-import-notify', String(on));
+/** Importer watcher: add such games by itself (games also owned on Steam are never added by themselves). Off by default. */
+export const getImportAuto = () => read('gpe-import-auto') === 'true';
+export const setImportAuto = (on: boolean) => write('gpe-import-auto', String(on));
+/** Importer watcher: the store games already told about ("store:id" -> when). */
+export const getImportSeen = (): Record<string, number> => {
+	try {
+		const v = JSON.parse(read('gpe-import-seen') ?? '{}');
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+};
+export const setImportSeen = (v: Record<string, number>) => write('gpe-import-seen', JSON.stringify(v));
+
 const KEY_NATIVE_INFO = 'gpe-native-gameinfo';
 
 /** Steam's own Game Info drawer on matched non-Steam pages (ours is used when this is off or Steam's does not appear). */

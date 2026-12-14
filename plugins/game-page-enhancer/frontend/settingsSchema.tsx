@@ -20,6 +20,7 @@ import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
+import { ImportList } from './importCard';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { getSteamKey, setSteamKey } from './steamKey';
@@ -47,6 +48,7 @@ export const ICONS: Record<string, string> = {
 	trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>',
 	chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
 	lib: '<path d="M4 4v16M9 4v16M14 6l5 14"/>',
+	plus: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
 	steam: '<path d="M4 6h16M4 12h16M4 18h10"/>',
 	shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
 };
@@ -585,6 +587,17 @@ const about: Card = {
 
 // ---- pages ----------------------------------------------------------------------------------------------------------------------------
 
+const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
+const importOpts: Card = {
+	id: 'importopts',
+	title: 'When games are added',
+	rows: [
+		{ id: 'importCol', t: 'sw', label: 'Put added games in a collection per store', tip: 'Games added from GOG go into a “GOG” collection, from Epic into “Epic Games”. The collection is made when it is missing.', bind: val(P.getImportCollections, P.setImportCollections, true) },
+		{ id: 'importNotify', t: 'sw', label: 'Tell me about new games from other stores', tip: 'When a game is installed from GOG or Epic and is not in Steam yet, a notification says so. Click it to add the game. Checked every 15 minutes.', bind: val(P.getImportNotify, P.setImportNotify, true) },
+		{ id: 'importAuto', t: 'sw', label: 'Add new games by themselves', tip: 'Games newly installed from GOG or Epic are added to Steam without asking. Games you also own on Steam are never added by themselves.', bind: val(P.getImportAuto, P.setImportAuto, false) },
+	],
+};
+
 export const AREAS: Area[] = [
 	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.tilesCard, C.attnCard, C.healthCard, C.changedCard, C.backupsCard] },
 	{ id: 'layout', title: 'Page layout', icon: 'page', group: 'Game pages', cards: [headerLogo, widgets] },
@@ -593,6 +606,7 @@ export const AREAS: Area[] = [
 	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
+	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importList, importOpts] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
 	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
 ];

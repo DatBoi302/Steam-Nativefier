@@ -169,7 +169,7 @@ local STUBS = {
 }
 -- store programs, and the store they belong to
 local LAUNCHERS = {
-	["epicgameslauncher.exe"] = "epic", ["legendary.exe"] = "epic", ["heroic.exe"] = false, ["galaxyclient.exe"] = "gog",
+	["epicgameslauncher.exe"] = "epic", ["legendary.exe"] = "epic", ["gpe_store.exe"] = "epic", ["heroic.exe"] = false, ["galaxyclient.exe"] = "gog",
 	["upc.exe"] = "ubisoft", ["uplay.exe"] = "ubisoft", ["ubisoftconnect.exe"] = "ubisoft", ["battle.net.exe"] = "battlenet",
 	["battle.net launcher.exe"] = "battlenet", ["eadesktop.exe"] = "ea", ["origin.exe"] = "ea", ["amazon games.exe"] = "amazon",
 	["itch.exe"] = "itch", ["riotclientservices.exe"] = "riot", ["launcher.exe"] = false, ["steam.exe"] = "steam",
@@ -352,6 +352,11 @@ local function from_command(cmd)
 			parts[#parts + 1] = p
 		end
 		return { store = "epic", ns = #parts == 3 and parts[1] or nil, item = #parts == 3 and parts[2] or nil, app = parts[#parts], via = "launcher", reason = "Epic launcher link" }
+	end
+	-- the importer's own store launcher: gpe_store.exe epic <AppName> launch <namespace> <item>
+	app = lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+epic%s+([^%s\"]+)")
+	if app then
+		return { store = "epic", app = app, via = "launcher", reason = "started through the Epic launcher", launcher = "gpe_store.exe" }
 	end
 	app = c:match("[Ll]egendary[%w%.]*\"?%s+launch%s+\"([^\"]+)\"") or c:match("[Ll]egendary[%w%.]*\"?%s+launch%s+([^%s\"]+)")
 	if app then
@@ -744,5 +749,7 @@ end
 
 --- Debug: the stores' records as read now (counts and folders).
 M.records = load_records
+--- The store a command line starts (launcher link, legendary, ...), or nil. Used by the importer to spot shortcuts it would duplicate.
+M.from_command = from_command
 
 return M

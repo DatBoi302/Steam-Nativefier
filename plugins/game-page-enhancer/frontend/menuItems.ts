@@ -84,6 +84,22 @@ const MENUS: Menu[] = [
 		place: aboveExit,
 	},
 	{
+		// Steam's Games menu: right under its own "Add a Non-Steam Game to My Library..."
+		title: 'Games Root Menu',
+		enabled: () => true,
+		entries: [
+			{
+				label: 'Add Games from Other Stores...',
+				after: 'Add a Non-Steam Game to My Library...',
+				run: (doc) => {
+					closeSteamMenus(doc);
+					(globalThis as any).__gpeSettings?.open?.('import');
+				},
+			},
+		],
+		place: append,
+	},
+	{
 		title: 'Library Supernav',
 		enabled: () => true,
 		entries: [

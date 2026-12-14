@@ -60,7 +60,7 @@ const emit = () => listeners.forEach((f) => f());
 const unq = (s?: string) => (s ?? '').trim().replace(/^"|"$/g, '');
 
 /** Programs that only start something else (mirrors stores.lua `is_stub`, for the moment before the backend has answered). */
-const STUBS = /\\(conhost|explorer|cmd|powershell|pwsh|rundll32|wscript|cscript|epicgameslauncher|legendary|heroic|galaxyclient|upc|uplay|ubisoftconnect|battle\.net|battle\.net launcher|eadesktop|origin|amazon games|itch|riotclientservices)\.exe$/i;
+const STUBS = /\\(conhost|explorer|cmd|powershell|pwsh|rundll32|wscript|cscript|epicgameslauncher|legendary|gpe_store|heroic|galaxyclient|upc|uplay|ubisoftconnect|battle\.net|battle\.net launcher|eadesktop|origin|amazon games|itch|riotclientservices)\.exe$/i;
 export function isStubExe(exe?: string): boolean {
 	const e = unq(exe).replace(/\//g, '\\');
 	if (!e) return false;

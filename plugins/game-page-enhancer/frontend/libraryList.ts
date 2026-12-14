@@ -29,6 +29,20 @@ import { resolveSteamId3 } from './steamUser';
  */
 
 let missing = new Set<number>();
+/**
+ * Games the importer added that are owned but not installed (an Epic game not downloaded yet): shown like an uninstalled Steam game
+ * whatever the "treat missing games as uninstalled" setting says, and their Install button really installs, through the store.
+ * Kept apart from `missing` (exe gone: a dead "Not Installed" button).
+ */
+let storeOff = new Map<number, () => void>();
+
+/** The importer's owned-but-not-installed games and what their Install button does. */
+export function setStoreNotInstalled(next: Map<number, () => void>) {
+	storeOff = next;
+	scheduleOverviews();
+	schedule();
+}
+const dimmedNow = (id: number, enabled: boolean) => (enabled && missing.has(id)) || storeOff.has(id);
 let offlineDrives: string[] = [];
 let checkedAt = 0;
 let observer: MutationObserver | undefined;
@@ -367,14 +381,14 @@ function sync() {
 	const keep = getKeepIcons();
 	if (keep || Object.keys(getIconLocks()).length || Object.keys(appliedIcons()).length) syncIcons(doc, Array.from(rows), keep);
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely
-	if (missing.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
+	if (missing.size === 0 && storeOff.size === 0 && !doc.querySelector('[data-gpe-dim]')) return;
 	const enabled = getDimMissing();
 	const pair = getGameListStateClasses() ?? statePairFromDom(doc);
 	for (const row of Array.from(rows)) {
 		const container = row.parentElement;
 		if (!container) continue;
 		const dimmed = container.hasAttribute('data-gpe-dim');
-		const want = enabled && missing.has(rowAppId(row) ?? -1);
+		const want = dimmedNow(rowAppId(row) ?? -1, enabled);
 		if (want === dimmed) continue;
 		if (want && !pair) continue; // can't tell which classes make it look uninstalled -- leave the row alone
 		if (pair) setState(container, pair, want);
@@ -535,22 +549,22 @@ function applyOverviews() {
 	const store = appStoreOf();
 	if (!store?.GetAppOverviewByAppID) return;
 	const enabled = getDimMissing();
-	if (enabled) {
-		for (const id of missing) {
-			const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
-			if (!c0) continue;
-			if (!flipped.has(id)) {
-				// already flipped by an earlier load of this plugin (hot reload)? then the normal values are installed / ready to launch
-				// A shortcut is "installed / ready to launch" by nature. If it already reads uninstalled, we (an earlier load of this
-				// plugin) or another plugin (Steam Librarian's "check shortcuts exist") flipped it -- remember the natural values.
-				flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
-			}
-			if (c0.installed !== false) c0.installed = false;
-			if (c0.display_status !== 9) c0.display_status = 9;
+	const ids = new Set<number>(storeOff.keys());
+	if (enabled) for (const id of missing) ids.add(id);
+	for (const id of ids) {
+		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
+		if (!c0) continue;
+		if (!flipped.has(id)) {
+			// already flipped by an earlier load of this plugin (hot reload)? then the normal values are installed / ready to launch
+			// A shortcut is "installed / ready to launch" by nature. If it already reads uninstalled, we (an earlier load of this
+			// plugin) or another plugin (Steam Librarian's "check shortcuts exist") flipped it -- remember the natural values.
+			flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
 		}
+		if (c0.installed !== false) c0.installed = false;
+		if (c0.display_status !== 9) c0.display_status = 9;
 	}
 	for (const [id, orig] of Array.from(flipped)) {
-		if (enabled && missing.has(id)) continue;
+		if (dimmedNow(id, enabled)) continue;
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
 		if (c0) {
 			c0.installed = orig.installed;
@@ -607,7 +621,8 @@ function syncPlayButton(attempt = 0) {
 	Millennium.findElement(doc, '.PlayButtonContainer', 2500)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
-			const isMissing = getDimMissing() && missing.has(appid) && flipped.has(appid);
+			const install = flipped.has(appid) ? storeOff.get(appid) : undefined;
+			const isMissing = !install && getDimMissing() && missing.has(appid) && flipped.has(appid);
 			let relabelled = false;
 			nodes.forEach((container) => {
 				const text = container.querySelector('.ButtonText');
@@ -620,12 +635,17 @@ function syncPlayButton(attempt = 0) {
 							if (container.getAttribute('data-gpe-missing') === '1') {
 								e.stopPropagation();
 								e.preventDefault();
+							} else if (container.getAttribute('data-gpe-install') === '1') {
+								e.stopPropagation();
+								e.preventDefault();
+								storeOff.get(getCurrentAppid() ?? -1)?.();
 							}
 						},
 						true,
 					);
 				}
 				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
+				container.setAttribute('data-gpe-install', install ? '1' : '0');
 				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed');
 				else container.removeAttribute('data-gpe-tip');
 				swapPlayIcon(container, isMissing);
