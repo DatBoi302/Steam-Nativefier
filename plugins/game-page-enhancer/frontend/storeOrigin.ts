@@ -4,6 +4,7 @@ import { readDetails } from './launchOptions';
 import { getDisplayName, isShortcutApp } from './matchStore';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage } from './pageWatcher';
+import { getStoreLookup } from './prefs';
 
 /**
  * Which store a non-Steam shortcut came from (backend: stores.lua). The backend keeps one result per shortcut, with the exe / start folder /
@@ -32,7 +33,23 @@ export type StoreOrigin = {
 	launcher?: string;
 	url?: string;
 };
-export type StoreDetails = { ok: boolean; title?: string; url?: string; steam?: number[] };
+export type StoreDetails = { ok: boolean; title?: string; url?: string; steam?: number[]; offline?: boolean };
+
+/**
+ * How a store is shown: `sure` = proven by the launch form, the store's files or a checked record; `hedged` = only the store's registry
+ * names the folder (a copy put over a GOG install keeps its entry), shown as "GOG (registry only)"; null = not shown (other hints).
+ */
+export function storeShown(o?: StoreOrigin): 'sure' | 'hedged' | null {
+	if (!o?.store || o.store === 'steam') return null;
+	if (o.sure !== false) return 'sure';
+	return o.via === 'registry' ? 'hedged' : null;
+}
+
+/** The store's name as shown in Game Info: "GOG", or "GOG (registry only)" for a hedged one. */
+export function storeLabel(o?: StoreOrigin): string {
+	const name = o?.name ?? o?.store ?? '';
+	return storeShown(o) === 'hedged' ? `${name} (registry only)` : name;
+}
 
 const origins = new Map<number, StoreOrigin>();
 const details = new Map<string, Promise<StoreDetails>>();
@@ -85,11 +102,12 @@ export function identifyStore(appid: number, force = false): Promise<StoreOrigin
 
 /** Title, store page and Steam ids from GOG's games database (GOG and Epic only), cached by the backend. */
 export function storeDetails(o?: StoreOrigin): Promise<StoreDetails> {
-	if (!o?.store || !o.id || (o.store !== 'gog' && o.store !== 'epic')) return Promise.resolve({ ok: false });
-	const key = o.store + ':' + o.id;
+	if (!o?.store || !o.id || (o.store !== 'gog' && o.store !== 'epic') || o.sure === false) return Promise.resolve({ ok: false });
+	const online = getStoreLookup();
+	const key = o.store + ':' + o.id + ':' + online;
 	let p = details.get(key);
 	if (!p) {
-		p = Promise.resolve(backend.store_details(o.store, o.id))
+		p = Promise.resolve(backend.store_details(o.store, o.id, online))
 			.then((s) => asJson<StoreDetails>(s))
 			.catch(() => ({ ok: false }));
 		details.set(key, p);
@@ -97,14 +115,31 @@ export function storeDetails(o?: StoreOrigin): Promise<StoreDetails> {
 	return p;
 }
 
+/**
+ * A copy from GOG or Epic whose store is proven (launch form, store files, checked record) is matched by its store id before any guess by
+ * name: GOG's games database lists the Steam appids of the same game, and the backend keeps the one Steam calls a game (or the one with
+ * the store's title). Resolves the match it set, or null. Never for a hint, never over a match that exists (the backend checks).
+ */
+export async function matchByStoreId(appid: number, displayName: string): Promise<{ appid: number; name?: string } | null> {
+	const o = await identifyStore(appid);
+	if (!o?.id || o.sure === false || (o.store !== 'gog' && o.store !== 'epic')) return null;
+	const r = asJson<{ ok: boolean; applied?: boolean; appid?: number; name?: string; why?: string }>(await backend.store_match(appid >>> 0, o.store, o.id, displayName, getStoreLookup()));
+	console.log('[GamePageEnhancer] store id match ' + o.store + ':' + o.id + ' -> ' + (r.applied ? r.appid + ' ' + r.name : 'none (' + (r.why ?? 'error') + ')'));
+	return r.ok && r.applied && r.appid ? { appid: r.appid, name: r.name } : null;
+}
+
 const enc = encodeURIComponent;
 
-/** The store's page for the game: the exact page when one is known, else the store's own search for the title. Web pages only. */
+/**
+ * The store's page for the game: the exact page when one is known, else the store's own search for the title. Web pages only. A hedged
+ * store (registry only) gets the search: its record does not prove which game the folder holds.
+ */
 export function storeLink(appid: number, o: StoreOrigin | undefined, d?: StoreDetails): LinkDescriptor | null {
-	if (!o?.store || o.sure === false || o.store === 'steam') return null;
-	const title = d?.title || o.title || getDisplayName(appid) || '';
+	const shown = storeShown(o);
+	if (!o?.store || !shown) return null;
+	const title = (shown === 'sure' && d?.title) || o.title || getDisplayName(appid) || '';
 	const label = ({ xbox: 'Xbox Store' } as Record<string, string>)[o.store] ?? o.name ?? o.store;
-	const exact = [o.url, d?.url].find((u) => u && /^https:\/\//.test(u));
+	const exact = shown === 'sure' && [o.url, d?.url].find((u) => u && /^https:\/\//.test(u));
 	if (exact) return { label, httpUrl: exact };
 	if (!title) return null;
 	const search: Record<string, string> = {

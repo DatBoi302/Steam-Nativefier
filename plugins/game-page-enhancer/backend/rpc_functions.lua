@@ -1366,10 +1366,37 @@ end
 ---@ffi
 ---@param store string "gog" | "epic"
 ---@param id string the store's id
+---@param online boolean false: only what is cached (the user switched the lookup off)
 ---@return string json { ok: boolean, title?: string, url?: string, steam?: number[] }
-function store_details(store, id)
-	local ok, r = pcall(stores.details, tostring(store or ""), tostring(id or ""))
+function store_details(store, id, online)
+	local ok, r = pcall(stores.details, tostring(store or ""), tostring(id or ""), online ~= false)
 	return json.encode(ok and r or { ok = false })
+end
+
+--- Matches a shortcut to the Steam game its store id stands for (GOG id / Epic app name -> GOG's games database -> Steam appid), before
+--- any guessing by name. Only a shortcut without a match: a match the user set, one already made, or an excluded shortcut is never touched.
+---@ffi
+---@param shortcut_appid number
+---@param store string "gog" | "epic"
+---@param id string the store's id (sure results only: the frontend checks)
+---@param name string the shortcut's name (breaks a tie between several Steam games)
+---@param online boolean false: only cached store details
+---@return string json { ok: boolean, applied?: boolean, appid?: number, name?: string, why?: string }
+function store_match(shortcut_appid, store, id, name, online)
+	local key = tostring(shortcut_appid)
+	local existing = overrides:get(key, nil)
+	if type(existing) == "table" and (existing.appid or existing.source == "excluded" or existing.source == "manual") then
+		return json.encode({ ok = true, applied = false, why = "kept" })
+	end
+	local ok, m, why = pcall(stores.steam_match, tostring(store or ""), tostring(id or ""), tostring(name or ""), online ~= false)
+	if not ok then
+		return json.encode({ ok = false, why = tostring(m) })
+	end
+	if not m then
+		return json.encode({ ok = true, applied = false, why = why })
+	end
+	overrides:set(key, { appid = m.appid, source = "store id", confidence = 1, name = m.name, store = tostring(store) })
+	return json.encode({ ok = true, applied = true, appid = m.appid, name = m.name })
 end
 
 -- --------------------------------------------------------------------------

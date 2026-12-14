@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
+import { matchByStoreId } from './storeOrigin';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { applyTemplate, getPresetCache, presetLabel, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
@@ -102,7 +103,7 @@ type ShortcutEntry = {
 	Exe?: string;
 	override?: ShortcutOverride | null;
 };
-type GuessResult = { ok: boolean; results?: GuessCandidate[]; applied?: boolean; error?: string };
+type GuessResult = { ok: boolean; results?: GuessCandidate[]; applied?: boolean; error?: string; byId?: boolean };
 
 function ShortcutCard({
 	entry,
@@ -186,7 +187,7 @@ function ShortcutCard({
 					</div>
 					<div style={{ ...smallMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
 						{matchedId
-							? `→ ${name ?? 'Steam game'} · ${entry.override?.source === 'manual' ? 'set by you' : 'matched automatically'}`
+							? `→ ${name ?? 'Steam game'} · ${entry.override?.source === 'manual' ? 'set by you' : entry.override?.source === 'store id' ? 'matched by its store id' : 'matched automatically'}`
 							: excluded
 								? 'Excluded from matching'
 								: 'No Steam match yet'}
@@ -305,17 +306,23 @@ export const GamesTab = () => {
 	const guess = (entry: ShortcutEntry): Promise<boolean> => {
 		if (entry.appid === undefined || !entry.AppName) return Promise.resolve(false);
 		const sid = entry.appid;
+		const name = entry.AppName;
 		setBusy((b) => ({ ...b, [sid]: true }));
-		return backend
-			.guess_appid_for_shortcut(sid, entry.AppName, steamId3 ?? '', true)
-			.then(asJson<GuessResult>)
+		// a GOG / Epic copy is matched by its store id first (only when it has no match yet: the backend keeps any other)
+		return matchByStoreId(sid, name)
+			.catch(() => null)
+			.then((byId) =>
+				byId
+					? ({ ok: true, applied: true, results: [{ appid: byId.appid, name: byId.name ?? '', confidence: 1 }], byId: true } as GuessResult)
+					: backend.guess_appid_for_shortcut(sid, name, steamId3 ?? '', true).then(asJson<GuessResult>),
+			)
 			.then((result) => {
 				if (!result.ok) {
 					setStatus(`Guess failed for ${entry.AppName}: ${result.error}`);
 					return false;
 				}
 				if (result.applied && result.results?.[0]) {
-					patch(sid, { appid: result.results[0].appid, name: result.results[0].name, source: 'guessed', confidence: result.results[0].confidence });
+					patch(sid, { appid: result.results[0].appid, name: result.results[0].name, source: result.byId ? 'store id' : 'guessed', confidence: result.results[0].confidence });
 					return true;
 				}
 				setCandidates((prev) => ({ ...prev, [sid]: result.results ?? [] }));

@@ -6,7 +6,7 @@ import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } fro
 import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
 import { makeLinkHandlers } from './openLink';
-import { onStoreOrigin, storeDetails, storeLink, storeOrigin, type StoreDetails } from './storeOrigin';
+import { onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
 
 /**
  * Steam's own Game Info drawer (the `info` section) on a matched non-Steam page. The facts from the matched game's store page are put
@@ -312,7 +312,7 @@ let storeOff: (() => void) | undefined;
 function setStoreRow(box: Element, appid: number): void {
 	const o = storeOrigin(appid);
 	const have = box.querySelector(`[${STORE_ROW}]`);
-	const key = o?.store && o.sure !== false && o.store !== 'steam' ? `${o.store}:${o.id ?? ''}` : '';
+	const key = storeShown(o) ? `${o?.store}:${o?.id ?? ''}:${storeShown(o)}` : '';
 	if (!key || !o) {
 		have?.remove();
 		return;
@@ -328,7 +328,7 @@ function setStoreRow(box: Element, appid: number): void {
 	Array.from(row.querySelectorAll('.Association')).slice(1).forEach((a) => a.remove());
 	const name = row.querySelector('.Name') as HTMLElement | null;
 	if (!name) return;
-	name.textContent = o.name ?? o.store ?? '';
+	name.textContent = storeLabel(o);
 	name.removeAttribute('href');
 	if (o.reason) name.title = `Recognised from: ${o.reason}`;
 	if (!storeInfo.has(appid)) void storeDetails(o).then((d) => storeInfo.set(appid, d));

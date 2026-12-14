@@ -8,7 +8,7 @@ import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { openSgdbBrowser } from './sgdbBrowser';
 import { makeLinkHandlers } from './openLink';
-import { onStoreOrigin, storeDetails, storeLink, storeOrigin, type StoreDetails } from './storeOrigin';
+import { onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
 import { Btn, Section } from './ui';
 
 /**
@@ -71,13 +71,13 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 	const last: number = ov?.rt_last_time_played ?? 0;
 	const excluded = isExcluded(appid);
 	const rows: Array<[string, React.ReactNode]> = [];
-	if (origin?.store && origin.sure !== false)
+	if (storeShown(origin))
 		rows.push([
 			'Store',
 			<span className="gpe-nos-path">
-				<span title={origin.reason ? `Recognised from: ${origin.reason}` : undefined}>
-					{origin.name ?? origin.store}
-					{origin.stub && origin.launcher ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
+				<span title={origin?.reason ? `Recognised from: ${origin.reason}` : undefined}>
+					{storeLabel(origin)}
+					{origin?.stub && origin.launcher ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
 				</span>
 				{link && <Btn {...makeLinkHandlers(link, 'native')}>Store page</Btn>}
 			</span>,

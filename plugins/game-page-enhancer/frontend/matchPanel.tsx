@@ -140,7 +140,7 @@ export function MatchEditor({ appid, displayName }: { appid: number; displayName
 							{current.name ?? `AppID ${current.appid}`}
 						</div>
 						<Muted>
-							AppID {current.appid} · {current.source === 'manual' ? 'set by you' : `matched automatically${current.confidence ? ` (${Math.round(current.confidence * 100)}%)` : ''}`}
+							AppID {current.appid} · {current.source === 'manual' ? 'set by you' : current.source === 'store id' ? 'matched by its store id' : `matched automatically${current.confidence ? ` (${Math.round(current.confidence * 100)}%)` : ''}`}
 						</Muted>
 					</div>
 					<Btn onClick={() => backend.set_override(appid, null as unknown as number, '').then(changed)}>Remove</Btn>

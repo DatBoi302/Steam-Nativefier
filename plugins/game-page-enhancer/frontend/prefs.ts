@@ -274,6 +274,17 @@ export function setAboutOpenDefault(open: boolean) {
 	write(KEY_ABOUT_OPEN, String(open));
 }
 
+const KEY_STORE_LOOKUP = 'gpe-store-lookup';
+
+/** Look non-Steam games up online by their store id (GOG id / Epic app name, sent to GOG's games database and api.gog.com): Steam match, store page, page facts. */
+export function getStoreLookup(): boolean {
+	return read(KEY_STORE_LOOKUP) !== 'false';
+}
+
+export function setStoreLookup(on: boolean) {
+	write(KEY_STORE_LOOKUP, String(on));
+}
+
 const KEY_NATIVE_INFO = 'gpe-native-gameinfo';
 
 /** Steam's own Game Info drawer on matched non-Steam pages (ours is used when this is off or Steam's does not appear). */

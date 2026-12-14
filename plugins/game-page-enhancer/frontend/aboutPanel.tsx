@@ -3,7 +3,7 @@ import { resolveStoreUrls } from './artwork';
 import { getAboutClasses } from './dom';
 import { gridPortrait } from './nativeGameInfo';
 import { getAppInfo, type AppInfo } from './matchStore';
-import { storeOrigin, useStoreLink } from './storeOrigin';
+import { storeLabel, storeOrigin, storeShown, useStoreLink } from './storeOrigin';
 import { makeLinkHandlers } from './openLink';
 
 /**
@@ -86,13 +86,13 @@ function Portrait({ appid, resolved }: { appid: number; resolved: number }) {
 function StoreLine({ appid, c }: { appid: number; c: ReturnType<typeof getAboutClasses> }) {
 	const link = useStoreLink(appid);
 	const o = storeOrigin(appid);
-	if (!o?.store || o.sure === false || o.store === 'steam') return null;
+	if (!o || !storeShown(o)) return null;
 	return (
 		<div className={c.AssociationList}>
 			<div className={c.Label}>Store:</div>
 			<div className={c.Association}>
 				<span className={c.Name} title={o.reason ? `Recognised from: ${o.reason}` : undefined} {...(link ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' }, ...makeLinkHandlers(link, 'native') } : {})}>
-					{o.name ?? o.store}
+					{storeLabel(o)}
 				</span>
 			</div>
 		</div>

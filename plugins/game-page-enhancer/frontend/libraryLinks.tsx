@@ -13,7 +13,7 @@ import { asJson } from './bridge';
 import { getAboutClasses, getLibraryDocument, getSectionClasses, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
 import { closeAchievementsOverlay } from './achievementsOverlay';
 import { LinksRow } from './linksRow';
-import { useStoreLink } from './storeOrigin';
+import { matchByStoreId, useStoreLink } from './storeOrigin';
 import {
 	autoGuessOutcome,
 	getAchievements,
@@ -275,6 +275,16 @@ function tryAutoGuess(appid: number, displayName: string) {
 	autoGuessOutcome.set(appid, { done: false, candidates: [] });
 
 	console.log('[GamePageEnhancer] tryAutoGuess: no match for shortcut appid=' + appid + ' name=' + displayName);
+	void matchByStoreId(appid, displayName)
+		.catch(() => null)
+		.then((byId) => {
+			if (!byId) return guessByName(appid, displayName);
+			autoGuessOutcome.set(appid, { done: true, candidates: [] });
+			void refreshOverrideCache().then(refreshCurrentPage);
+		});
+}
+
+function guessByName(appid: number, displayName: string) {
 	resolveSteamId3()
 		.then((steamid3) => backend.guess_appid_for_shortcut(appid, displayName, steamid3 ?? '', false))
 		.then(asJson<{ ok: boolean; results?: GuessCandidate[]; applied?: boolean; error?: string }>)

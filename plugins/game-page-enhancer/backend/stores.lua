@@ -643,7 +643,8 @@ local function get_json(url)
 end
 
 --- Title, store page and the Steam appids GOG's games database links to a store id. gamesdb.gog.com takes GOG ids and Epic app names.
-function M.details(store, id)
+--- `online == false` (the user's switch "Look games up by their store id" is off): only what is already cached; nothing is sent.
+function M.details(store, id, online)
 	if (store ~= "gog" and store ~= "epic") or not id or id == "" then
 		return { ok = false }
 	end
@@ -652,6 +653,9 @@ function M.details(store, id)
 	local now = os.time()
 	if type(c) == "table" and (c.ok or now - (c.at or 0) < DAY) then
 		return c
+	end
+	if online == false then
+		return { ok = false, offline = true }
 	end
 	local out = { at = now, ok = false, steam = {} }
 	local g = get_json("https://gamesdb.gog.com/platforms/" .. store .. "/external_releases/" .. id)
@@ -675,6 +679,67 @@ function M.details(store, id)
 	db():set(key, out)
 	db():save()
 	return out
+end
+
+-- ---- the Steam game a store id stands for --------------------------------------------------------------------------------------------------
+
+local basic_cache = {} -- appid -> { type, name } or false (the store has no such app); not kept on disk, asked once per Steam session
+
+--- Steam's type and name for an appid (`appdetails`, basic fields only). nil when the store did not answer (asked again next time).
+local function steam_basic(appid)
+	local hit = basic_cache[appid]
+	if hit ~= nil then
+		return hit or nil
+	end
+	local g = get_json("https://store.steampowered.com/api/appdetails?appids=" .. tostring(appid) .. "&filters=basic&cc=us&l=english")
+	local e = g and g[tostring(appid)]
+	if type(e) ~= "table" then
+		return nil
+	end
+	local d = e.success and type(e.data) == "table" and e.data or nil
+	basic_cache[appid] = d and { type = d.type, name = d.name } or false
+	return basic_cache[appid] or nil
+end
+
+--- Comparable form of a title: lower case, letters and digits only (no spaces, punctuation, trademark signs).
+local function plain_title(s)
+	s = tostring(s or ""):lower():gsub("\226\132\162", ""):gsub("\194\174", ""):gsub("\194\169", "")
+	return (s:gsub("[^%w]", ""))
+end
+
+--- The one Steam game GOG's games database links to a store id, or nil and why. The ids it lists can be a game and its playtest, demo
+--- or soundtrack: only apps Steam calls a game count, and when several are left only the one whose title is the store's (or the shortcut's)
+--- title wins. Several with that title, or none: nil, so nothing is guessed from it.
+function M.steam_match(store, id, name, online)
+	local d = M.details(store, id, online)
+	if not d.ok or type(d.steam) ~= "table" or #d.steam == 0 then
+		return nil, d.offline and "lookup switched off" or "no Steam id for this store id"
+	end
+	local games = {}
+	for _, appid in ipairs(d.steam) do
+		local b = steam_basic(appid)
+		if b and b.type == "game" then
+			games[#games + 1] = { appid = appid, name = b.name }
+		end
+	end
+	if #games == 1 then
+		return games[1]
+	end
+	for _, want in ipairs({ d.title or "", name or "" }) do
+		local w = plain_title(want)
+		local hits = {}
+		if w ~= "" then
+			for _, g in ipairs(games) do
+				if plain_title(g.name) == w then
+					hits[#hits + 1] = g
+				end
+			end
+		end
+		if #hits == 1 then
+			return hits[1]
+		end
+	end
+	return nil, #games == 0 and "no game among the Steam ids" or "several Steam games and none has the store's title"
 end
 
 --- Debug: the stores' records as read now (counts and folders).

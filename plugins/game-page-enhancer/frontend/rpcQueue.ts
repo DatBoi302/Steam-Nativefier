@@ -28,6 +28,7 @@ for (const n of [
 	'get_save_status',
 	'get_shortcut_install_status',
 	'guess_appid_for_shortcut',
+	'store_match',
 	'detect_engine',
 	'size_stat',
 	'art_state',
@@ -38,7 +39,7 @@ for (const n of [
 // Queue order alone does not help (a local call sent while one of these runs still waits inside the backend), so they go one at a time and
 // only once the page's other calls have been quiet for NET_QUIET_MS; what they fill in (news, players, newest build, store info) arrives a
 // moment later, the page's own widgets first.
-for (const n of ['get_steam_stats', 'get_player_count', 'get_app_news', 'get_latest_build', 'get_app_info', 'get_app_reviews']) DEFAULTS[n] = 'network';
+for (const n of ['get_steam_stats', 'get_player_count', 'get_app_news', 'get_latest_build', 'get_app_info', 'get_app_reviews', 'store_details', 'store_page']) DEFAULTS[n] = 'network';
 for (const n of ['remember_achievements', 'free_games_scan', 'art_backup_scan', 'art_backup_copy', 'art_backup_finish', 'size_measure']) DEFAULTS[n] = 'background';
 
 interface Job {
