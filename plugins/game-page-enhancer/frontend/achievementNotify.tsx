@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { rememberGame } from './achievementMemory';
 import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
@@ -170,10 +171,18 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 	}
 }
 
+/** A few seconds after a matched game closes (its last write is done), the plugin's copy of its unlocks is brought up to date. */
+function keepUnlocks(shortcut: number) {
+	if (!isShortcutApp(shortcut) || isExcluded(shortcut)) return;
+	const resolved = getOverride(shortcut);
+	if (resolved) setTimeout((): void => void rememberGame(resolved, shortcut).catch((e: unknown): void => console.warn('[GamePageEnhancer] could not keep the unlocks: ' + String(e))), 3000);
+}
+
 function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 	const shortcut = shortcutOfLaunch(n.unAppID) || n.unAppID;
 	const prev = running.get(shortcut);
 	if (!n.bRunning) {
+		keepUnlocks(shortcut); // whatever the notification setting is: the game may be uninstalled next
 		if (prev) prev.stopped = true;
 		running.delete(shortcut);
 		releaseHeldForGame(shortcut); // toasts kept back until this game closes (game page menu > Achievements)

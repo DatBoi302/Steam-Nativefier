@@ -349,6 +349,8 @@ export type SaveStatus = {
 	earned?: number;
 	inside_game?: boolean;
 	elsewhere?: { path: string; source: string; earned: number };
+	/** set when the emulator is set up such that no unlock can be recorded */
+	blocked?: 'no_list' | 'dll';
 	checks?: SaveCheck[];
 	/** last write of the save file (unix seconds) */
 	saved_at?: number;

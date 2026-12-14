@@ -187,12 +187,12 @@ function gbeSteps(inst: Install, { appid, realId, keyed, statCount, status }: St
 			}
 		}
 	}
-	if (status?.elsewhere && status.family === 'gbe' && status.earned === undefined && realId) {
+	if (status?.elsewhere && status.family === 'gbe' && !status.blocked && status.earned === undefined && realId) {
 		const from = status.elsewhere.path.replace(/\\/g, '/').split('/').slice(-3).join('/');
 		out.push({
 			id: 'unlocks',
 			title: `Copy ${status.elsewhere.earned} unlocks over`,
-			detail: `from ${from}; the old file stays where it is`,
+			detail: status.elsewhere.source === 'saved copy' ? 'kept by the plugin from before' : `from ${from}; the old file stays where it is`,
 			run: async () => {
 				const dir = getRow(appid)?.dir;
 				const r = await carryUnlocks(realId, appid, dir ?? inst.dir);

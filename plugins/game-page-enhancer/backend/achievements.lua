@@ -17,7 +17,7 @@
 	  + every folder Achievement Watcher watches (%APPDATA%/Achievement Watcher/cfg/userdir.db),
 	    + folders the user added in the plugin's settings, + the game's own folder,
 	    + a per-game location the user set (a file or a folder).
-	The one thing written is `carry_over` (a button): it COPIES the unlocks an old emulator left in another folder into the save file the
+	The one save file written is by `carry_over` (a button): it COPIES the unlocks an old emulator (or the plugin's own copy) holds into the one the
 	live gbe emulator reads, only when that file does not exist yet. The old file is never touched.
 
 	SCHEMA (names, descriptions, icons, the REAL total, rarity) matters because
@@ -377,6 +377,158 @@ local function merge_progress(found)
 	return out
 end
 
+-- ---- the plugin's own copy of the unlocks ----------------------------------------------------------------------------------------
+local DATA_DIR = PLUGIN_DIR .. "/achievement_data"
+
+local function ensure_data_dir()
+	if ok_fs and fs then
+		pcall(function()
+			if not fs.exists(DATA_DIR) then
+				fs.create_directories(DATA_DIR)
+			end
+		end)
+	end
+end
+
+local function progress_path(id)
+	return DATA_DIR .. "/progress_" .. id .. ".json"
+end
+
+--- Writes beside the target first, so Steam closing mid-write never leaves half a file where the only copy was.
+local function write_file(path, text)
+	local tmp = path .. ".tmp"
+	local f = io.open(tmp, "wb")
+	if not f then
+		return false
+	end
+	local written = f:write(text)
+	if not (f:close() and written) then
+		os.remove(tmp)
+		return false
+	end
+	os.remove(path)
+	return os.rename(tmp, path) and true or false
+end
+
+local function read_copy(path)
+	local text = read_file(path)
+	if not text then
+		return nil
+	end
+	local ok, data = pcall(json.decode, text)
+	return ok and type(data) == "table" and type(data.state) == "table" and data or nil
+end
+
+local function load_saved_progress(id)
+	local data = read_copy(progress_path(id)) or read_copy(progress_path(id) .. ".tmp")
+	if not data then
+		return nil
+	end
+	local p = { state = data.state, progress = data.progress or {}, source = "saved copy", path = progress_path(id) }
+	p.earned = count_earned(p)
+	return p
+end
+
+local function signature(p)
+	local parts = {}
+	for k, v in pairs(p.state) do
+		if v ~= false then
+			parts[#parts + 1] = tostring(k):lower() .. "=" .. tostring(type(v) == "number" and v or 1)
+		end
+	end
+	for k, pr in pairs(p.progress or {}) do
+		parts[#parts + 1] = tostring(k):lower() .. "~" .. tostring(pr.cur or 0)
+	end
+	table.sort(parts)
+	return table.concat(parts, ";")
+end
+
+--- Adds what a save says to the plugin's copy and returns the two as one. An unlock once seen is never dropped (as on Steam): a
+--- reinstalled game starts with an empty save, and that must not replace everything earned before. Written only when something is new.
+local function save_progress(id, p)
+	local old = load_saved_progress(id)
+	local state, progress, spelled = {}, {}, {}
+	for k, v in pairs(p.state) do
+		state[k] = v
+		spelled[tostring(k):lower()] = k
+	end
+	for k, v in pairs(p.progress or {}) do
+		progress[k] = v
+	end
+	for k, v in pairs(old and old.state or {}) do
+		local key = spelled[tostring(k):lower()] or k
+		local cur = state[key]
+		if v ~= false then
+			if cur == nil or cur == false then
+				state[key] = v
+			elseif type(v) == "number" and v > 0 and (cur == 0 or type(cur) ~= "number" or v < cur) then
+				state[key] = v
+			end
+		elseif cur == nil then
+			state[key] = false
+		end
+	end
+	for k, pr in pairs(old and old.progress or {}) do
+		local key = spelled[tostring(k):lower()] or k
+		if not progress[key] or (pr.cur or 0) > (progress[key].cur or 0) then
+			progress[key] = pr
+		end
+	end
+	local out = { state = state, progress = progress, source = p.source, path = p.path, paths = p.paths }
+	out.earned = count_earned(out)
+	if not old or signature(old) ~= signature(out) then
+		ensure_data_dir()
+		write_file(progress_path(id), json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = state, progress = progress }))
+	end
+	return out
+end
+
+local function stats_copy_dir(id)
+	return DATA_DIR .. "/stats_" .. id
+end
+
+--- Copies the small files of one folder (an emulator's stats/: the counters behind "kill 50 enemies").
+local function copy_files(from, to)
+	if not (ok_fs and fs) then
+		return
+	end
+	local ok, entries = pcall(fs.list, from)
+	if not ok or type(entries) ~= "table" or #entries == 0 or #entries > 500 then
+		return
+	end
+	pcall(function()
+		if not fs.exists(to) then
+			fs.create_directories(to)
+		end
+	end)
+	for _, e in ipairs(entries) do
+		local f = not e.is_directory and io.open(from .. "/" .. tostring(e.name), "rb")
+		if f then
+			local bytes = f:read("*a")
+			f:close()
+			if bytes and #bytes <= 1048576 then
+				write_file(to .. "/" .. tostring(e.name), bytes)
+			end
+		end
+	end
+end
+
+--- A save kept inside the game folder goes away with the game, so its stats are copied too (the unlocks are in progress_<id>.json).
+local function backup_game_stats(id, p, game_dirs)
+	for _, loc in ipairs(p.paths or { { path = p.path } }) do
+		local file = norm(loc.path)
+		for _, dir in ipairs(game_dirs or {}) do
+			local root = (norm(dir):gsub("/+$", "")):lower() .. "/"
+			if file:lower():sub(1, #root) == root then
+				local folder = file:match("^(.*)/[^/]*$")
+				ensure_data_dir()
+				copy_files(folder .. "/stats", stats_copy_dir(id))
+				return
+			end
+		end
+	end
+end
+
 local REMEMBER_FOR = 30 -- seconds a remembered location is trusted before the whole search runs again (a second save can appear later)
 
 --- @param fast boolean|nil trust the remembered location whatever its age (the unlock watcher's poll)
@@ -435,6 +587,7 @@ function M.digest(appid, opts)
 	if not p then
 		return { found = false }
 	end
+	pcall(save_progress, id, p) -- kept at once: the game can be uninstalled before any page is opened
 	local ids = {}
 	for k, v in pairs(p.state) do
 		if v ~= false then
@@ -518,6 +671,7 @@ function M.save_status(game_dir, appid, opts)
 		if kind == "gbe" then
 			check("ok", pick.dll.variant == "goldberg" and "An older Goldberg DLL is in place (it saves to \"Goldberg SteamEmu Saves\")" or "gbe_fork's DLL is in place")
 		elseif kind then
+			out.blocked = kind == "steam" and "dll" or nil
 			check("warn", "The DLL beside steam_settings is not gbe_fork's, so the emulator is not active")
 		end
 		if pick.has_achievements then
@@ -525,6 +679,7 @@ function M.save_status(game_dir, appid, opts)
 		else
 			local oks, list = pcall(M.schema_entries, tonumber(real) or appid)
 			if oks and type(list) == "table" and #list > 0 then
+				out.blocked = out.blocked or "no_list"
 				check("warn", "No achievement list yet (steam_settings/achievements.json): nothing can unlock")
 			else
 				check("info", "No achievement list in steam_settings, and Steam lists none for this game (or they could not be fetched)")
@@ -588,6 +743,11 @@ function M.save_status(game_dir, appid, opts)
 				end
 			end
 		end
+		-- the plugin's own copy, when it holds more than any save on this PC (the game was uninstalled and set up again)
+		local saved = load_saved_progress(tostring(math.floor(tonumber(appid) or 0)))
+		if saved and saved.earned > 0 and (not out.elsewhere or saved.earned > out.elsewhere.earned) then
+			out.elsewhere = { path = saved.path, source = "saved copy", earned = saved.earned }
+		end
 		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. out.elsewhere.path) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
 	end
 	local warn = false
@@ -649,7 +809,14 @@ function M.carry_over(game_dir, appid, opts)
 	if not ok_fs or not fs or not norm(st.target.file):match("^%a:/.+/achievements%.json$") then
 		return { ok = false, error = "Cannot write there." }
 	end
-	local p = parse_file(st.elsewhere.path)
+	local from_copy = st.elsewhere.source == "saved copy"
+	local copy_id = tostring(math.floor(tonumber(appid) or 0))
+	local p
+	if from_copy then
+		p = load_saved_progress(copy_id)
+	else
+		p = parse_file(st.elsewhere.path)
+	end
 	if not p then
 		return { ok = false, error = "Could not read the old save file." }
 	end
@@ -683,6 +850,9 @@ function M.carry_over(game_dir, appid, opts)
 	end
 	f:write(json.encode(out))
 	f:close()
+	if from_copy and ok_fs and not select(2, pcall(fs.exists, st.target.dir .. "/stats")) then
+		pcall(copy_files, stats_copy_dir(copy_id), st.target.dir .. "/stats")
+	end
 	return { ok = true, count = n, target = st.target.file, source = st.elsewhere.path }
 end
 
@@ -693,18 +863,6 @@ end
 -- Everything about a game's achievements that this plugin keeps lives in <plugin>/achievement_data/: the list as Steam publishes it
 -- (schema_<id>.json) and a copy of the unlocks last read from the emulator's save (progress_<id>.json), so an uninstalled game
 -- (or one whose save moved) still shows its achievements.
-local DATA_DIR = PLUGIN_DIR .. "/achievement_data"
-
-local function ensure_data_dir()
-	if ok_fs and fs then
-		pcall(function()
-			if not fs.exists(DATA_DIR) then
-				fs.create_directories(DATA_DIR)
-			end
-		end)
-	end
-end
-
 local function schema_cache_path(id)
 	return DATA_DIR .. "/schema_" .. id .. ".json"
 end
@@ -715,30 +873,6 @@ end
 
 local function progress_path(id)
 	return DATA_DIR .. "/progress_" .. id .. ".json"
-end
-
-local saved_sig = {}
-
---- Keeps a copy of the unlocks just read (only rewritten when the set of unlocked ids changed).
-local function save_progress(id, p)
-	local ids = {}
-	for k, v in pairs(p.state) do
-		if v ~= false then
-			ids[#ids + 1] = k .. "=" .. tostring(type(v) == "number" and v or 1)
-		end
-	end
-	table.sort(ids)
-	local sig = table.concat(ids, ";")
-	if saved_sig[id] == sig then
-		return
-	end
-	saved_sig[id] = sig
-	ensure_data_dir()
-	local f = io.open(progress_path(id), "w")
-	if f then
-		f:write(json.encode({ v = 1, saved_at = os.time(), source = p.source, path = p.path, state = p.state, progress = p.progress }))
-		f:close()
-	end
 end
 
 -- ---- remembered entries ----------------------------------------------------------------------------------------------------------
@@ -790,30 +924,8 @@ local function remember(id, list)
 	end
 	if changed then
 		ensure_data_dir()
-		local f = io.open(known_path(id), "w")
-		if f then
-			f:write(json.encode({ v = 1, entries = map }))
-			f:close()
-		end
+		write_file(known_path(id), json.encode({ v = 1, entries = map }))
 	end
-end
-
-local function load_saved_progress(id)
-	local text = read_file(progress_path(id))
-	if not text then
-		return nil
-	end
-	local ok, data = pcall(json.decode, text)
-	if not ok or type(data) ~= "table" or type(data.state) ~= "table" then
-		return nil
-	end
-	local earned = 0
-	for _, v in pairs(data.state) do
-		if v ~= false then
-			earned = earned + 1
-		end
-	end
-	return { state = data.state, progress = data.progress or {}, earned = earned, source = "saved copy", path = progress_path(id) }
 end
 
 --- Normalised schema list: { { id, name, desc, hidden, icon, icongray, percent } } or nil
@@ -991,6 +1103,7 @@ function M.remember_game(appid, opts)
 	local ok_p, progress = pcall(load_progress, id, opts or {})
 	if ok_p and progress then
 		pcall(save_progress, id, progress)
+		pcall(backup_game_stats, id, progress, (opts or {}).game_dirs)
 	end
 	local n = 0
 	for _ in pairs(load_known(id)) do
@@ -1031,7 +1144,10 @@ function M.get(appid, opts)
 	local progress = load_progress(id, opts)
 	local pending = false
 	if progress then
-		pcall(save_progress, id, progress)
+		local ok_s, kept = pcall(save_progress, id, progress)
+		if ok_s and kept then
+			progress = kept
+		end
 	else
 		-- no save on this PC (uninstalled, or the first unlock is still to come): the copy kept from an earlier read, else -- when asked
 		-- and Steam lists achievements -- every achievement as locked, like a Steam game with nothing unlocked
