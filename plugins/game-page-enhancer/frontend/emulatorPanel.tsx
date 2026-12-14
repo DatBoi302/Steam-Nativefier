@@ -4,7 +4,8 @@ import { applyChanges, differences, FAMILY_NAMES, getRow, listBackups, avatarInf
 import { EmulatorEditor } from './emulatorEditor';
 import { familyNote } from './emulatorMeta';
 import { openEmulatorEditor } from './emulatorOverlay';
-import { getOverride } from './matchStore';
+import { clearAchievementCache, getOverride } from './matchStore';
+import { refreshAchievementsSection } from './libraryLinks';
 import { EmptyEmulator } from './emulatorEmpty';
 import { SnapshotLines, SnapshotUpdateButton } from './emulatorSnapshot';
 import { folderName, groupInstalls } from './emulatorGroup';
@@ -125,6 +126,12 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 	}, [inst.family, inst.settings]);
 	useEffect(loadPic, [loadPic, inst]);
 
+	// Set up / Add achievements write the list and the profile: the page's achievements were read (and cached) before, so read them again and
+	// re-mount the section, instead of waiting for the user to leave the page and come back
+	const refreshPageAchievements = () => {
+		clearAchievementCache();
+		refreshAchievementsSection();
+	};
 	const after = async () => {
 		await scanGame(appid);
 		refreshBackups();
@@ -357,6 +364,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 				onDone={async () => {
 					setPreview(null); // what it listed may have just been written
 					await after();
+					refreshPageAchievements();
 				}}
 				busy={busy}
 				setBusy={setBusy}
@@ -402,7 +410,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 					</Btn>
 				)}
 				{setup && <SnapshotUpdateButton appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
-				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after()} />}
+				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
 				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
 				{/* the icon rail keeps the same six slots on every card: what an emulator can't do stays in place, disabled */}

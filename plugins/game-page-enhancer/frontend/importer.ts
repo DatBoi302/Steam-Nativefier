@@ -153,6 +153,8 @@ async function removeFromCollection(appid: number, rec: ImportRecord) {
 
 // ---- add / undo ----------------------------------------------------------------------------------------------------------------------
 
+let nativeQueue: Promise<unknown> = Promise.resolve();
+
 /** Adds one game; resolves the new shortcut's appid. */
 export async function addGame(x: ImportGame): Promise<number> {
 	let exe = '';
@@ -193,14 +195,20 @@ export async function addGame(x: ImportGame): Promise<number> {
 	x.imported = true;
 	// match it to its Steam game now and give it that game's artwork, so it looks native at once (a shortcut the importer just made has no
 	// artwork of the user's to keep; a slot that somehow has a file is left alone)
+	// One game at a time ("Add all" on 100+ games must not start 100 matches and 500 downloads at once); a game removed meanwhile is skipped.
 	await wait(800);
-	void identifyStore(appid, true)
-		.then(() => matchByStoreId(appid, x.title))
-		.then(async (m) => {
-			if (!m) return;
+	nativeQueue = nativeQueue
+		.then(async () => {
+			if (!records[String(appid)]) return;
+			await identifyStore(appid, true);
+			const m = await matchByStoreId(appid, x.title);
+			if (!m || !records[String(appid)]) return;
 			const state = await getArtState(appid);
 			if (!state) return;
-			for (const s of SLOTS) if (s.slot === 'icon' || !state[s.slot]) await applyOfficial(s, appid, m.appid, false);
+			for (const s of SLOTS) {
+				if (!records[String(appid)]) return;
+				if (s.slot === 'icon' || !state[s.slot]) await applyOfficial(s, appid, m.appid, false);
+			}
 			window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
 		})
 		.catch(() => null);

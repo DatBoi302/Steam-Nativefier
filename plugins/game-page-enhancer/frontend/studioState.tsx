@@ -4,7 +4,7 @@ import { applyOfficial, candidateUrls, customArtUrl, getArtState, getIconUrls, i
 import { pickFailed, pickSaveFile } from './backupFolder';
 import { currentIconSrc } from './libraryList';
 import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilters, searchGames, SGDB_SPEC, type SgdbFilters, type SgdbGame, type SgdbItem, type SgdbTarget } from './sgdb';
-import { applyCover, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
+import { applyCover, baseFile, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { fallbackNote, famName, valueName } from './stylizer';
 import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, useSavedCover, type SavedItem } from './studioSaved';
@@ -54,6 +54,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const [sel, setSel] = useState<SgdbItem | null>(null);
 	const [hold, setHold] = useState<number | null>(null);
 	const [point, setPoint] = useState<SgdbItem | null>(null);
+	/** the pool / base picture under the mouse in Stylize: the big preview shows it while pointed at */
+	const [hoverBase, setHoverBase] = useState<BaseRef | null>(null);
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [stamp, setStamp] = useState(() => Date.now());
 	const [own, setOwn] = useState<string | null>(null);
@@ -225,9 +227,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const togglePick = (it: SgdbItem, from?: Element | null) => {
 		let cur = picks;
 		if (!ms) {
+			// the click that turns Select several on always ends with the clicked picture selected (it used to toggle the shown one back out)
 			setMs(true);
 			setOwnSel(false);
-			cur = sel ? [sel] : [];
+			cur = sel && sel.id !== it.id ? [sel] : [];
 		}
 		const at = cur.findIndex((p) => p.id === it.id);
 		if (at >= 0) setPicks(cur.filter((p) => p.id !== it.id));
@@ -242,6 +245,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			setMs(false);
 			if (picks.length) setSel(picks[picks.length - 1]);
 			setPicks([]);
+			setSavedSel((c) => c.slice(-1)); // back to one card at a time in the Saved library too
 		} else {
 			setMs(true);
 			setOwnSel(false);
@@ -745,7 +749,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			let cur = csel;
 			if (!cms) {
 				setCms(true);
-				cur = selKey ? [selKey] : [];
+				cur = selKey && selKey !== rec.key ? [selKey] : [];
 			}
 			if (cur.includes(rec.key)) setCsel(cur.filter((k) => k !== rec.key));
 			else {
@@ -954,6 +958,43 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		} else if (!quiet) showToast('Saved: find it under Saved');
 		return err;
 	};
+	// a picture that is already in the slot ("Applied now", applied by hand or from elsewhere) can be bookmarked too: its file is copied into Saved
+	// like a made cover. Which picture was saved is remembered by its address (it changes whenever the slot gets another picture).
+	const KEY_CUR = 'gpe-saved-cur-v1';
+	const curKey = (b: BaseRef) => `${appid}|${b.thumb ?? ''}`;
+	const [curSaved, setCurSaved] = useState<Record<string, string>>(() => {
+		try {
+			const v = JSON.parse(localStorage.getItem(KEY_CUR) ?? '{}');
+			return v && typeof v === 'object' ? v : {};
+		} catch {
+			return {};
+		}
+	});
+	const isBaseSaved = (b: BaseRef) => (b.item ? isPicSaved(b.item) : saved.some((x) => x.id === curSaved[curKey(b)]));
+	const toggleSaveBase = async (b: BaseRef) => {
+		if (b.item) return toggleSavePic(b.item);
+		const had = curSaved[curKey(b)];
+		if (had && saved.some((x) => x.id === had)) {
+			void dropSaved(had);
+			return showToast('Removed from Saved');
+		}
+		const file = await baseFile(ctx, b);
+		if (!file) return showToast('Could not read that picture');
+		const id = newCoverId();
+		const item: SavedItem = { id, kind: 'cover', slot: 'capsule', at: Date.now(), label: b.id === 'styled' ? 'Styled cover' : 'Applied artwork', cover: { family: '', seed: 0 } };
+		setSaved((c) => [item, ...c]);
+		const err = await putSaved(appid, item, file);
+		if (err) {
+			setSaved((c) => c.filter((x) => x.id !== id));
+			return showToast(err);
+		}
+		setCurSaved((c) => {
+			const next = { ...c, [curKey(b)]: id };
+			localStorage.setItem(KEY_CUR, JSON.stringify(next));
+			return next;
+		});
+		showToast('Saved: find it under Saved');
+	};
 	const toggleSaveCover = async (rec: CoverRec) => {
 		const had = coverIds.current.get(rec.sig);
 		if (had) {
@@ -999,16 +1040,23 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 
 	// the selection in the Saved library (click a card to pick it, click again to let go)
 	const [savedSel, setSavedSel] = useState<string[]>([]);
-	useEffect(() => setSavedSel([]), [savedOpen, slot, mode, ms]);
+	useEffect(() => setSavedSel([]), [savedOpen, slot, mode]);
 	/** One card at a time until "Select several" is on (Browse: the SGDB toggle `ms`; Stylize: the covers' `cms`), then cards add up. The card
 	 *  picked last shows in the big preview (`savedShown`). `add` (Ctrl/Shift-click or the card's check circle) turns Stylize's Select several on,
 	 *  the same way it does on a cover. */
 	const toggleSavedSel = (id: string, add = false) => {
 		const several = mode === 'browse' ? ms : cms;
-		if (mode === 'style' && !several && add) {
-			setCms(true);
-			setCsel(selKey ? [selKey] : []);
-			setSavedSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+		if (!several && add) {
+			// Ctrl/Shift-click or the check circle turns Select several on AND selects this card in the same click
+			if (mode === 'browse') {
+				setMs(true);
+				setOwnSel(false);
+				setPicks(sel ? [sel] : []);
+			} else {
+				setCms(true);
+				setCsel(selKey ? [selKey] : []);
+			}
+			setSavedSel((c) => (c.includes(id) ? c : [...c, id]));
 			return;
 		}
 		if (!several) {
@@ -1100,7 +1148,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, runSeed, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		cmpLocked, lockCompare,
-		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
+		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, isBaseSaved, toggleSaveBase, hoverBase, setHoverBase, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }
 

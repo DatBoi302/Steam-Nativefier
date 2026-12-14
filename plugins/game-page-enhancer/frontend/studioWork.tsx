@@ -5,7 +5,7 @@ import { FAN_COVERS } from './presetArt';
 import { Btn } from './ui';
 import { Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
-import { useStudio } from './studioState';
+import { useStudio, type SizeKey } from './studioState';
 import { CAPSULE_ONLY, CHOOSE_STYLIZER_ZIP } from './tipText';
 
 /** The middle of the studio in Stylize mode: header, tools, the generated covers (they "develop" as they arrive), and the download card when the add-on is not there yet. */
@@ -180,12 +180,22 @@ export function WorkLayer() {
 		ro.observe(el);
 		return () => ro.disconnect();
 	}, []);
-	const cw = k > 1 && s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
+	// S / M / L like the SteamGridDB half: M fits the covers to the box (as before), S and L are fixed sizes and the grid scrolls
+	const [csize, setCsize] = useState<SizeKey>(() => {
+		const v = localStorage.getItem('gpe-stylizer-size');
+		return v === 'S' || v === 'L' ? v : 'M';
+	});
+	const pickSize = (v: SizeKey) => {
+		setCsize(v);
+		localStorage.setItem('gpe-stylizer-size', v);
+	};
+	const cw0 = k > 1 && s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
+	const cw = csize === 'M' ? cw0 : s.view === 'pic' && k > 1 ? Math.round(cw0 * (csize === 'S' ? 0.72 : 1.5)) : csize === 'S' ? 112 : 260;
 	const nSel = s.cms ? s.csel.length : 0;
 	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
 	const total = k * s.n;
-	const fit = byPic ? null : fitCovers(recs.length || total, box.w, box.h);
+	const fit = byPic || csize !== 'M' ? null : fitCovers(recs.length || total, box.w, box.h);
 	const ready = recs.filter((r) => r.state === 'ready').length;
 	const statusText = !s.installed
 		? ''
@@ -251,6 +261,9 @@ export function WorkLayer() {
 						{s.cms && nSel > 0 && <span className="gst-cnt">{nSel}</span>}
 					</span>
 				</Btn>
+				<span className="grp" style={{ marginLeft: 8 }}>
+					<Seg<SizeKey> value={csize} items={[{ v: 'S', label: 'S' }, { v: 'M', label: 'M' }, { v: 'L', label: 'L' }]} onChange={pickSize} />
+				</span>
 				<span className="grp" style={{ marginLeft: 8 }} title={k > 1 ? '' : 'Add more pictures to compare them'}>
 					Show <Seg<'look' | 'pic'> value={s.view} items={[{ v: 'look', label: 'By look' }, { v: 'pic', label: 'By picture', disabled: k < 2 }]} onChange={s.setView} />
 				</span>
@@ -259,7 +272,7 @@ export function WorkLayer() {
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
 			{s.savedOpen && <SavedGrid half="style" />}
-			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ...(s.savedOpen ? { display: 'none' } : {}), ['--cw' as any]: cw + 'px', ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
+			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ...(s.savedOpen ? { display: 'none' } : {}), ['--cw' as any]: cw + 'px', ...(!fit && !byPic && csize !== 'M' ? { gridTemplateColumns: `repeat(auto-fill, ${cw}px)`, justifyContent: 'center' } : {}), ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
 				{rows}
 				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk idle" />)}
 			</div>

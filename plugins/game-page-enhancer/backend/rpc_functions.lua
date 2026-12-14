@@ -2930,6 +2930,7 @@ function import_forget_traces(appid)
 		if sizes_store.data[id] ~= nil then
 			sizes_store:delete(id)
 		end
+		playtime.forget(id)
 	end)
 	return json.encode({ ok = ok })
 end

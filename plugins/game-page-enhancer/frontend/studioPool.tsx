@@ -120,7 +120,12 @@ export function PictureLists() {
 
 				className={`gst-pt ${zone === 'pool' ? 'in' : ''} ${dragging ? 'dragging' : ''} ${mark && mark.zone === zone && mark.before === b.id ? 'ins-b' : ''} ${mark && mark.zone === zone && mark.before === null && k === last ? 'ins-a' : ''}`}
 				aria-label={`${b.label}: ${zone === 'pool' ? 'in the generation pool' : 'a base picture'}`}
-				onPointerDown={(e) => down(b, zone, e)}
+				onPointerDown={(e) => {
+					s.setHoverBase(null);
+					down(b, zone, e);
+				}}
+				onPointerEnter={() => !drag.current && s.setHoverBase(b)}
+				onPointerLeave={() => s.setHoverBase(null)}
 				onPointerMove={(e) => move(b, e)}
 				onPointerUp={(e) => end(b, e)}
 				onPointerCancel={(e) => end(b, e, true)}
@@ -130,7 +135,7 @@ export function PictureLists() {
 				<span className="lb">{b.label}</span>
 				{zone === 'pool' && s.pool.length > 1 && <span className="no">{k + 1}</span>}
 				{(b.url ?? b.thumb) && <ZoomBtn className="sm" src={(b.url ?? b.thumb)!} fb={b.thumb} info={[b.label]} />}
-				{b.item && <SaveBtn className="sm" on={s.isPicSaved(b.item)} onToggle={() => void s.toggleSavePic(b.item!)} />}
+				{(b.item || b.kind === 'cur') && <SaveBtn className="sm" on={s.isBaseSaved(b)} onToggle={() => void s.toggleSaveBase(b)} />}
 				{b.kind === 'sgdb' && (
 					<span
 						className="rm"

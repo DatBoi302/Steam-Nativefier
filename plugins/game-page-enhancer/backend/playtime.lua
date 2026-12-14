@@ -205,6 +205,19 @@ function M.event(appid, kind, iid)
 	return save()
 end
 
+--- Drops everything kept for a shortcut that no longer exists (the importer's Remove).
+function M.forget(appid)
+	if not valid_id(appid) then
+		return false
+	end
+	load()
+	if data[tostring(appid)] == nil then
+		return true
+	end
+	data[tostring(appid)] = nil
+	return save()
+end
+
 --- Sets the total to `minutes` (lowering it below what the sessions add up to forgets the dated sessions).
 function M.set(appid, minutes)
 	minutes = tonumber(minutes)

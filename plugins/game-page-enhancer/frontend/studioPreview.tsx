@@ -98,9 +98,10 @@ export function PreviewCol() {
 		: s.picks.map((p) => ({ id: String(p.id), src: p.thumb, label: `${pretty(p.style)}${p.author?.name ? ' · by ' + p.author.name : ''}` }));
 	const busy = style && !sv && !!s.sess.busy && !cover?.url;
 	const orig = s.bases.find((b) => b.id === (cover?.base ?? s.poolIds[0]));
-	const baseUrl = orig?.url ?? orig?.thumb ?? null;
+	const hb = style && !sv ? s.hoverBase : null; // a pool / base picture under the mouse shows here while pointed at
+	const baseUrl = hb ? hb.url ?? hb.thumb ?? null : orig?.url ?? orig?.thumb ?? null;
 	const lastCaption = sv ? sv.label : style ? (multiStyle ? '' : cover?.style ? `${famName(cover.style.family ?? '')} · seed ${cover.seed}` : cover ? `seed ${cover.seed}` : '') : s.ms ? '' : s.ownSel ? 'Steam’s own' : s.big?.item ? `${pretty(s.big.item.style)} · ${s.big.item.width}×${s.big.item.height}` : '';
-	const label = sv ? 'Selected' : style ? (multiStyle ? `${nCs} selected` : s.applied ? 'Applied' : 'Selected') : s.point ? 'Under the mouse' : s.ms ? (nPick ? `${nPick} selected` : 'Nothing selected yet') : s.ownSel ? 'Selected: default' : s.big ? s.big.caption : '';
+	const label = sv ? 'Selected' : hb ? 'Under the mouse' : style ? (multiStyle ? `${nCs} selected` : s.applied ? 'Applied' : 'Selected') : s.point ? 'Under the mouse' : s.ms ? (nPick ? `${nPick} selected` : 'Nothing selected yet') : s.ownSel ? 'Selected: default' : s.big ? s.big.caption : '';
 	const title = style ? s.name : s.browsedName;
 	const nameKey = useRef(title);
 	const [anim, setAnim] = useState(0);
@@ -165,8 +166,8 @@ export function PreviewCol() {
 				>
 					{style && !sv ? (
 						<>
-							<Pic url={baseUrl} fallback={orig?.thumb} hid={!!cover?.url && !compare} empty={s.poolIds.length ? undefined : 'Pick a picture below, or add one from SteamGridDB'} />
-							{cover?.url && <Pic url={cover.url} hid={compare} settle />}
+							<Pic url={baseUrl} fallback={hb ? hb.thumb : orig?.thumb} hid={!hb && !!cover?.url && !compare} empty={s.poolIds.length ? undefined : 'Pick a picture below, or add one from SteamGridDB'} />
+							{cover?.url && <Pic url={cover.url} hid={!!hb || compare} settle />}
 						</>
 					) : (
 						<Pic url={s.big?.url ?? null} fallback={s.big?.fallback} empty={sv ? undefined : 'Point at a picture to see it here'} />
