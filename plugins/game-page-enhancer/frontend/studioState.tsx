@@ -408,6 +408,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const [userPresets, setUserPresets] = useState<UserPreset[]>(getUserPresets);
 	const [, tick] = useState(0);
 	const sess = useMemo(() => new Session(), []);
+	useEffect(() => (): void => void sess.cancel(), [sess]); // the window closed: its covers run and any warm-up end with it
 	useEffect(() => sess.subscribe(() => tick((x) => x + 1)), [sess]);
 	useEffect(() => () => sess.dispose(), [sess]);
 	// a run just ended: say so when the engine could not do what was asked (a cover type that does not suit the picture, a missing piece)

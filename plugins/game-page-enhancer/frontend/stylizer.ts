@@ -592,6 +592,20 @@ function warmNote(key: string) {
 const warming = new Map<string, Promise<void>>();
 let warmEpoch = 0;
 let warmRuns = 0; // debug (CDP): __gpeStylizer.warmRuns()
+/** warm-up processes running now (their batch ids): the window closing (or leaving the Stylizer) stops them, see `stopWarm` */
+const warmBatches = new Set<string>();
+
+/** Stops every warm-up: none more start, and a running one is ended (a ~0.5 GB process must not run on after the window is gone). */
+async function stopWarm(): Promise<void> {
+	warmEpoch++;
+	if (!warmBatches.size) return;
+	warmBatches.clear();
+	try {
+		await backend.vhs_render_cancel(); // ends every Stylizer process: only called when no run of covers is going
+	} catch {
+		/* already gone */
+	}
+}
 
 /** One throwaway cover of picture `b`, so the engine's caches hold it. Shared by everyone asking for the same picture. */
 function warmBase(g: GameCtx, b: BaseRef, extra: { meta: CoverMeta; assets: AssetSet['names'] }): Promise<void> {
@@ -606,16 +620,24 @@ function warmBase(g: GameCtx, b: BaseRef, extra: { meta: CoverMeta; assets: Asse
 		const out = `warm_${hash(key)}`;
 		const start = await rpc<{ ok: boolean; batch?: string }>(backend.vhs_render_start(JSON.stringify([{ id: 'warm', capsule: file, out: out + '.png', seed: 1, meta: extra.meta, assets: extra.assets, style: 'auto' }])), 40_000);
 		if (!start.ok || !start.batch) return;
-		for (const t0 = Date.now(); Date.now() - t0 < 120_000; ) {
-			await sleep(800);
-			const r = await rpc<{ ok: boolean; finished?: boolean; results?: Array<{ ok: boolean }> }>(backend.vhs_render_poll(start.batch));
-			if (!r.ok) return;
-			if (r.finished) {
-				if (r.results?.[0]?.ok) warmNote(key);
-				break;
+		const batch = start.batch;
+		warmBatches.add(batch);
+		try {
+			for (const t0 = Date.now(); Date.now() - t0 < 120_000 && warmBatches.has(batch); ) {
+				await sleep(800);
+				if (!warmBatches.has(batch)) break; // stopped (window closed)
+				const r = await rpc<{ ok: boolean; finished?: boolean; results?: Array<{ ok: boolean }> }>(backend.vhs_render_poll(batch));
+				if (!r.ok) return;
+				if (r.finished) {
+					if (r.results?.[0]?.ok) warmNote(key);
+					break;
+				}
 			}
+		} finally {
+			warmBatches.delete(batch);
+			void backend.vhs_clean(out).catch((): void => undefined);
+			void backend.vhs_clean(batch + '_').catch((): void => undefined); // a stopped batch leaves its job / progress files
 		}
-		await backend.vhs_clean(out);
 	})()
 		.catch((e: unknown) => console.warn('[GamePageEnhancer] Stylizer warm-up failed: ' + String(e)))
 		.finally(() => warming.delete(key));
@@ -825,6 +847,7 @@ export class Session {
 		this.gen++;
 		this.busy = false;
 		await this.killRender();
+		await stopWarm();
 	}
 
 	/** Ends the run now: the covers already made stay, the ones still waiting go. */
