@@ -111,7 +111,7 @@ function Attn() {
 	if (!loading && n('nomatch'))
 		rows.push(<Status key="nm" k="w" title="No Steam match" text="Non-Steam games without a store page linked: no Store links, news or achievements." n={n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />);
 	if (scanned && n('older'))
-		rows.push(<Status key="old" k="i" title="Older emulator build" text="Built before the newest gbe_fork release." n={n('older')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Emulator updates')}>Open</button>} />);
+		rows.push(<Status key="old" k="i" title="Older emulator build" text="Built before the newest emulator release." n={n('older')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Emulator updates')}>Open</button>} />);
 	if (free) rows.push(<Status key="free" k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />);
 	if (!rows.length)
 		return (

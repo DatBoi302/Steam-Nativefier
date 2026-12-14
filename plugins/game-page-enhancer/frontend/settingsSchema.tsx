@@ -555,7 +555,7 @@ const about: Card = {
 	id: 'about',
 	title: 'About',
 	rows: [
-		{ id: 'ver', t: 'info', label: 'Steam Nativefier', sub: () => `Version ${P.PLUGIN_VERSION}${cachedRelease() ? ' · gbe_fork ' + (cachedRelease() as any).tag : ''}` },
+		{ id: 'ver', t: 'info', label: 'Steam Nativefier', sub: () => `Version ${P.PLUGIN_VERSION}${cachedRelease() ? ' · emulator ' + (cachedRelease() as any).tag : ''}` },
 		{ id: 'spotlight', t: 'sw', label: 'Pointer spotlight', tip: 'A soft light that follows the pointer in this window and the emulator profile window.', bind: val(P.getSpotlight, P.setSpotlight, false) },
 		{
 			id: 'reset',

@@ -50,12 +50,12 @@ export type Change = { path: string; name: string; label: string; setting: strin
 export type PlanItem = { family: Family; label: string; rel: string; changes: Change[] };
 
 export const FAMILY_NAMES: Record<Family, string> = {
-	gbe: 'gbe_fork / Goldberg',
-	codex: 'CODEX / RUNE',
-	ali213: 'ALI213 / 3DM',
-	skidrow: 'SKIDROW',
-	onlinefix: 'OnlineFix',
-	cream: 'CreamAPI',
+	gbe: 'steam_settings',
+	codex: 'steam_emu.ini',
+	ali213: 'SteamConfig.ini',
+	skidrow: 'steam_api.ini',
+	onlinefix: 'Online patch',
+	cream: 'DLC unlocker',
 };
 
 /** Steam's own language names (what every emulator expects) with the label shown in the picker. */

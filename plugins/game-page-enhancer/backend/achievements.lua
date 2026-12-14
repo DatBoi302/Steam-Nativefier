@@ -280,20 +280,20 @@ local function candidates(id, opts)
 
 	for _, id in ipairs(ids) do
 		if a then
-			table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "Goldberg" })
-			table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "GSE" })
-			table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
-			table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
-			table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
-			table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
+			table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "emulator" })
+			table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "emulator" })
+			table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "emulator" })
+			table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "emulator" })
+			table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "emulator" })
+			table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
 		end
-		table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "CODEX" })
-		table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "RUNE" })
-		table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "OnlineFix" })
-		table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "EMPRESS" })
-		table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "SKIDROW" })
-		table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "RLD!" })
-		table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "Steam emulator" })
+		table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "emulator" })
+		table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "emulator" })
+		table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "emulator" })
+		table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "emulator" })
+		table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
+		table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "emulator" })
+		table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "emulator" })
 	end
 
 	for _, root in ipairs(opts.folders or {}) do
@@ -738,10 +738,10 @@ function M.save_status(game_dir, appid, opts)
 	local kind = pick.dll and pick.dll.kind
 	if pick.family == "gbe" then
 		if kind == "gbe" then
-			check("ok", pick.dll.variant == "goldberg" and "An older Goldberg DLL is in place (it saves to \"Goldberg SteamEmu Saves\")" or "gbe_fork's DLL is in place")
+			check("ok", pick.dll.variant == "goldberg" and "An older emulator DLL is in place (it saves to the older save folder)" or "The emulator's DLL is in place")
 		elseif kind then
 			out.blocked = kind == "steam" and "dll" or nil
-			check("warn", "The DLL beside steam_settings is not gbe_fork's, so the emulator is not active")
+			check("warn", "The DLL beside steam_settings is not the plugin's emulator, so the emulator is not active")
 		end
 		if pick.has_achievements then
 			check("ok", "The achievement list (steam_settings/achievements.json) is there")
@@ -780,7 +780,7 @@ function M.save_status(game_dir, appid, opts)
 		check("ok", "Unlocks are saved to " .. target.dir .. ", outside the game folder")
 	end
 	if target.via_shortcut then
-		check("info", "Started from Steam, gbe_fork names the save folder after this shortcut (" .. tostring(target.appid_dir) .. "), not after the AppID in steam_appid.txt (" .. tostring(target.file_appid) .. ")")
+		check("info", "Started from Steam, the emulator names the save folder after this shortcut (" .. tostring(target.appid_dir) .. "), not after the AppID in steam_appid.txt (" .. tostring(target.file_appid) .. ")")
 	end
 	local there = file_exists(target.file)
 	local p = there and parse_file(target.file) or nil
@@ -864,7 +864,7 @@ end
 function M.carry_over(game_dir, appid, opts)
 	local st = M.save_status(game_dir, appid, opts)
 	if not (st.ok and st.found and st.family == "gbe" and st.target) then
-		return { ok = false, error = "No gbe_fork emulator found for this game." }
+		return { ok = false, error = "No supported emulator found for this game." }
 	end
 	if st.target.bogus then
 		return { ok = false, error = "Fix the save path first (the template's example path is still in configs.user.ini)." }

@@ -38,8 +38,8 @@ type Case = 'gbe' | 'valve' | 'other' | 'store' | 'none';
 function classify(p: Probe): { kind: Case; title: string; text: string } {
 	const bare = p.dlls.filter((d) => d.kind === 'gbe' && !d.settings);
 	const valve = p.dlls.filter((d) => d.kind === 'steam');
-	if (bare.length) return { kind: 'gbe', title: 'gbe_fork is in this game, but not set up', text: 'This game has the emulator’s DLL but no steam_settings folder, so no achievements are tracked. One click creates the folder, then Set up fills it.' };
-	if (valve.length) return { kind: 'valve', title: 'Steam’s own steam_api DLL, no emulator', text: 'Steam records nothing for this game. Replacing its DLL with gbe_fork’s lets achievements be tracked (original backed up, Undo restores it). Games with Steam DRM or anti-cheat may refuse to start.' };
+	if (bare.length) return { kind: 'gbe', title: 'The emulator is in this game, but not set up', text: 'This game has the emulator’s DLL but no steam_settings folder, so no achievements are tracked. One click creates the folder, then Set up fills it.' };
+	if (valve.length) return { kind: 'valve', title: 'Steam’s own steam_api DLL, no emulator', text: 'Steam records nothing for this game. Replacing its DLL with an emulator’s lets achievements be tracked (original backed up, Undo restores it). Games with Steam DRM or anti-cheat may refuse to start.' };
 	if (p.dlls.length) return { kind: 'other', title: 'Another emulator’s DLL', text: 'This steam_api DLL belongs to another emulator and has no config file beside it, so there’s nothing to read or write.' };
 	const m = p.marks;
 	if (m.gog || m.galaxy) return { kind: 'store', title: 'A GOG build: no Steam API', text: 'This build talks to GOG Galaxy, never to Steam, so there is no Steam achievement system in it to hook. Its achievements live on GOG’s servers.' };
@@ -97,22 +97,22 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 			return;
 		}
 		setBusy(true);
-		setMsg('Getting gbe_fork…');
+		setMsg('Getting the emulator…');
 		let rel = cachedRelease();
 		if (!rel?.downloaded) {
 			await checkRelease();
 			const d = await downloadRelease();
-			if (!d.ok) return void (await done(d.error ?? 'Could not download gbe_fork.'));
+			if (!d.ok) return void (await done(d.error ?? 'Could not download the emulator.'));
 			rel = cachedRelease();
 		}
-		if (!rel?.tag || !rel.downloaded) return void (await done('gbe_fork is not downloaded yet.'));
+		if (!rel?.tag || !rel.downloaded) return void (await done('The emulator is not downloaded yet.'));
 		for (const d of valve) {
 			const r = await replaceDll(d.path, rel.tag);
 			if (!r.ok) return void (await done(r.error ?? 'Could not replace the DLL.'));
 		}
 		const back = hasSnap && !fresh ? await snapshotRestoreAll(snap!.keys, dir) : null;
 		const r = back?.ok ? { ok: true as boolean, error: undefined as string | undefined } : await createSettings(valve[0].path, realId);
-		await done(r.ok ? `Replaced the DLL with gbe_fork ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored} file(s) back from the snapshot${back.error ? ` (not everything: ${back.error})` : ''}` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
+		await done(r.ok ? `Replaced the DLL with the emulator ${rel.tag} (the original is kept as .gpe-bak)${back?.ok ? ` and brought ${back.restored} file(s) back from the snapshot${back.error ? ` (not everything: ${back.error})` : ''}` : ''}. The Set up card that appears finishes the job.` : r.error ?? 'Replaced the DLL, but could not create steam_settings.');
 	};
 	return (
 		<div className="gpe-emu-card gpe-emu-empty">
@@ -125,7 +125,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 					{probe.dlls.map((d) => (
 						<span key={d.path} className={`gpe-emu-dll ${d.kind}`} title={d.path}>
 							<b>{`${d.rel === '.' ? '' : d.rel + '/'}${d.path.split('/').pop()}`}</b>
-							<i>{`${d.kind === 'gbe' ? 'gbe_fork' : d.kind === 'steam' ? 'Steam’s original' : 'other'}${d.bits ? ' · ' + d.bits + '-bit' : ''}`}</i>
+							<i>{`${d.kind === 'gbe' ? 'the plugin’s emulator' : d.kind === 'steam' ? 'Steam’s original' : 'other'}${d.bits ? ' · ' + d.bits + '-bit' : ''}`}</i>
 						</span>
 					))}
 				</div>
@@ -138,7 +138,7 @@ export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {
 						</Btn>
 					) : (
 						<Btn variant="primary" tone="accent" disabled={busy || !realId} onClick={() => void swap()} title={realId ? 'Keeps the original as a backup. Undo restores it' : 'Match this game to its Steam page first'}>
-							{armed === 'restore' ? 'Replace? Click again' : hasSnap ? 'Replace with gbe_fork and restore' : 'Replace with gbe_fork'}
+							{armed === 'restore' ? 'Replace? Click again' : hasSnap ? 'Replace the DLL and restore' : 'Replace the DLL'}
 						</Btn>
 					)}
 					{hasSnap && (

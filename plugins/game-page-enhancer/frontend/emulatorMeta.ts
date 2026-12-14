@@ -27,7 +27,7 @@ const META: Record<string, FieldMeta> = {
 	account_steamid: f('SteamID64', 'text', 'The 17-digit Steam ID the game sees. 7656119796… is the emulator’s default.', ['@mySteamId', ['76561197960287930', 'Stock ID']]),
 	language: f('Language', 'language', 'Language the game starts in.'),
 	ip_country: f('Country', 'text', 'Two-letter country code the game sees (US, DE, ...).', ['US', 'GB', 'DE', 'FR', 'JP']),
-	saves_folder_name: f('Saves folder name', 'text', 'Folder under %AppData% that holds this game’s saves and achievements.', ['@profileSaves', 'GSE Saves', ['Goldberg SteamEmu Saves', 'Goldberg']]),
+	saves_folder_name: f('Saves folder name', 'text', 'Folder under %AppData% that holds this game’s saves and achievements.', ['@profileSaves', 'GSE Saves', ['Goldberg SteamEmu Saves', 'Older builds']]),
 	local_save_path: f('Local save path', 'text', 'Keep saves next to the game instead (a path relative to the DLL).', ['./saves']),
 	// gbe: main
 	new_app_ticket: f('New app ticket', 'bool'),

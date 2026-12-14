@@ -121,7 +121,7 @@ export function Profile() {
 				<Segmented label="Achievement popups" options={KEEP_ON_OFF} value={p.popups} onChange={(v) => set({ popups: v })} />
 				{always('popups')}
 			</SettingRow>
-			<SettingRow label="Account Avatar" description="The picture gbe_fork games show for you. Keep each game’s, use your Steam picture, or a PNG / JPEG file (up to 2 MB).">
+			<SettingRow label="Account Avatar" description="The picture steam_settings games show for you. Keep each game’s, use your Steam picture, or a PNG / JPEG file (up to 2 MB).">
 				<Segmented<EmuProfile['avatarMode']>
 					label="Account avatar"
 					options={[
@@ -240,8 +240,8 @@ export function Releases({ embedded }: { embedded?: boolean } = {}) {
 		: `Newest: ${rel.name && rel.name !== rel.tag ? `${rel.name} (${rel.tag})` : rel.tag}${rel.published ? `, published ${dateOf(rel.published)}` : ''}. ${
 				installs.length && scanned
 					? older
-						? `${older} of ${installs.length} gbe_fork installs in your library carry a DLL built more than two weeks before it.`
-						: `All ${installs.length} gbe_fork installs in your library are as new as that release.`
+						? `${older} of ${installs.length} steam_settings installs in your library carry a DLL built more than two weeks before it.`
+						: `All ${installs.length} steam_settings installs in your library are as new as that release.`
 					: 'Scan your library (below) to compare your installs.'
 			}${err ? ` (${err})` : ''}`;
 	const download = async () => {
@@ -252,7 +252,7 @@ export function Releases({ embedded }: { embedded?: boolean } = {}) {
 		setBusy(false);
 		if (r.ok) {
 			setRel(cachedRelease());
-			setNote(`Saved in the plugin folder (gbe_fork/${cachedRelease()?.tag ?? ''}).`);
+			setNote(`Saved in the plugin folder (${cachedRelease()?.tag ?? 'latest release'}).`);
 		} else setErr(r.error ?? 'Download failed.');
 	};
 	const outdated = getRows().flatMap((r) => r.installs.filter((i) => !!i.dll && isOlderBuild(i, rel)));
@@ -299,11 +299,11 @@ export function Releases({ embedded }: { embedded?: boolean } = {}) {
 			</div>
 		);
 		const relText = !rel ? err || 'Not checked yet' : `${rel.name && rel.name !== rel.tag ? rel.name : rel.tag}${rel.published ? ` · published ${dateOf(rel.published)}` : ''}${rel.downloaded ? ' · downloaded' : ''}`;
-		const instText = !scanned || !installs.length ? 'Scan your games (Games with an emulator, above) to compare' : older ? `${older} of ${installs.length} Goldberg installs are older than it` : `All ${installs.length} Goldberg installs are as new as it`;
+		const instText = !scanned || !installs.length ? 'Scan your games (Games with an emulator, above) to compare' : older ? `${older} of ${installs.length} steam_settings installs are older than it` : `All ${installs.length} steam_settings installs are as new as it`;
 		return (
 			<>
 				{row(
-					'Newest gbe_fork release',
+					'Newest emulator release',
 					relText,
 					<>
 						{gb('Release page', (e) => rel?.url && openInBrowser(e, rel.url), { off: !rel?.url, gh: true })}
@@ -322,7 +322,7 @@ export function Releases({ embedded }: { embedded?: boolean } = {}) {
 	return (
 		<>
 			<SectionTitle>Emulator Updates</SectionTitle>
-			<SettingRow label="gbe_fork Releases" description={note ? `${summary} ${note}` : summary}>
+			<SettingRow label="Emulator releases" description={note ? `${summary} ${note}` : summary}>
 				<Btn disabled={busy} onClick={() => void check()}>
 					{busy ? 'Checking…' : 'Check Now'}
 				</Btn>

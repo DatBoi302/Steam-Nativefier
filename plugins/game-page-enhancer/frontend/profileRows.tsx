@@ -45,7 +45,7 @@ export interface PGroup {
 	note?: string;
 }
 
-export const SHORT: Record<Family, string> = { gbe: 'Goldberg', codex: 'CODEX / RUNE', ali213: 'ALI213', skidrow: 'SKIDROW', onlinefix: 'OnlineFix', cream: 'CreamAPI' };
+export const SHORT: Record<Family, string> = { gbe: 'steam_settings', codex: 'steam_emu.ini', ali213: 'SteamConfig.ini', skidrow: 'steam_api.ini', onlinefix: 'Online patch', cream: 'DLC unlocker' };
 const SUPPORT: Record<string, Family[]> = {
 	username: ['gbe', 'codex', 'ali213', 'skidrow'],
 	steamid: ['gbe', 'skidrow'],
@@ -138,7 +138,7 @@ const OWN: PRow[] = [
 		id: 'avatar',
 		field: 'avatar',
 		label: 'Account avatar',
-		tip: 'The picture Goldberg games show for you: your Steam picture, or a PNG / JPEG file up to 2 MB.',
+		tip: 'The picture steam_settings games show for you: your Steam picture, or a PNG / JPEG file up to 2 MB.',
 		applies: appliesTo(SUPPORT.avatar),
 		set: (p) => p.avatarMode !== 'keep',
 		show: (p) => (p.avatarMode === 'steam' ? 'Your Steam picture' : p.avatarFile ? p.avatarFile.split(/[\\/]/).pop() ?? 'A file' : 'A file, not chosen yet'),

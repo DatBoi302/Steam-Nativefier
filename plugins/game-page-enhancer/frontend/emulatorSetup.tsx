@@ -207,7 +207,7 @@ function gbeSteps(inst: Install, { appid, realId, keyed, statCount, status }: St
 		out.push({
 			id: 'dll',
 			title: 'Newer emulator DLL',
-			detail: `gbe_fork ${rel.tag}; replaces the DLL file (the old one is kept, Undo puts it back)`,
+			detail: `Emulator ${rel.tag}; replaces the DLL file (the old one is kept, Undo puts it back)`,
 			optional: true,
 			run: async () => {
 				const r = await replaceDll(dll.path, rel.tag!);

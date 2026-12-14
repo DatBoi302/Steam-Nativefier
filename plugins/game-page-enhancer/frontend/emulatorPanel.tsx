@@ -49,7 +49,7 @@ function Value({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /** Short names for the card title (the full name and what the emulator keeps sit in the ⓘ beside it). */
-const SHORT_NAMES: Record<Install['family'], string> = { gbe: 'Goldberg', codex: 'RUNE / CODEX', ali213: 'ALI213', skidrow: 'SKIDROW', onlinefix: 'OnlineFix', cream: 'CreamAPI' };
+const SHORT_NAMES: Record<Install['family'], string> = { gbe: 'steam_settings', codex: 'steam_emu.ini', ali213: 'SteamConfig.ini', skidrow: 'steam_api.ini', onlinefix: 'Online patch', cream: 'DLC unlocker' };
 
 /** The settings a plan would change, once each (one setting can live in several files). */
 const SETTING_LABEL: Record<string, string> = { username: 'name', steamid: 'SteamID', saves: 'save folder' };
@@ -198,7 +198,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 		}
 		setBusy(false);
 		const what = paths.length > 1 ? `${paths.length} DLLs` : paths[0].split(/[\\/]/).pop();
-		setMsg(errors.length ? errors.join(' ') : `Replaced ${what} with gbe_fork ${rel.tag}. The original is kept as .gpe-bak; Undo restores it.`);
+		setMsg(errors.length ? errors.join(' ') : `Replaced ${what} with the emulator ${rel.tag}. The original is kept as .gpe-bak; Undo restores it.`);
 		await after();
 	});
 	const tidy = guarded(async () => {
@@ -402,7 +402,7 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 				<span className="gpe-emu-spacer" />
 				{/* the icon rail keeps the same six slots on every card: what an emulator can't do stays in place, disabled */}
 				{inst.family !== 'gbe' && (
-					<Btn className="gpe-emu-ib" disabled aria-label="Avatar" title={`${SHORT_NAMES[inst.family]} has no avatar setting (gbe_fork has)`}>
+					<Btn className="gpe-emu-ib" disabled aria-label="Avatar" title={`${SHORT_NAMES[inst.family]} has no avatar setting (steam_settings installs have)`}>
 						<Icon name="user" />
 					</Btn>
 				)}
@@ -420,10 +420,10 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 						canReplaceDll
 							? `Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)`
 							: inst.family !== 'gbe'
-								? 'Re-inject is for gbe_fork DLLs'
+								? 'Re-inject is for steam_settings installs'
 								: inst.dll?.loader
 									? 'This install starts through a loader; its DLL is not replaced'
-									: 'The gbe_fork release is not downloaded yet (Emulators tab)'
+									: 'The emulator release is not downloaded yet (Emulators tab)'
 					}
 					onClick={() => void updateDll(replaceable)}
 				>

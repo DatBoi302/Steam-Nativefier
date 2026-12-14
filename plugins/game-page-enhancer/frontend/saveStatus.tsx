@@ -26,7 +26,7 @@ const short = (p: string) => {
 	return parts.length > 3 ? '…\\' + parts.slice(-3).join('\\') : parts.join('\\');
 };
 
-const FAMILY_LABEL = 'CODEX / RUNE';
+const FAMILY_LABEL = 'The steam_emu.ini emulator';
 const MARK: Record<string, string> = { ok: '✓', warn: '!', todo: '○', info: '·' };
 
 export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { real: number; shortcut: number; family?: Family; rel?: string; refreshKey?: unknown }) {
@@ -113,20 +113,20 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 		}
 		setArmed(false);
 		setBusy(true);
-		setMsg('Getting gbe_fork…');
+		setMsg('Getting the emulator…');
 		try {
 			let r = cachedRelease();
 			if (!r?.downloaded) {
 				await checkRelease();
 				const d = await downloadRelease();
-				if (!d.ok) throw new Error(d.error ?? 'could not download gbe_fork');
+				if (!d.ok) throw new Error(d.error ?? 'could not download the emulator');
 				r = cachedRelease();
 			}
-			if (!r?.tag || !r.downloaded) throw new Error('gbe_fork is not downloaded yet');
+			if (!r?.tag || !r.downloaded) throw new Error('the emulator is not downloaded yet');
 			const rep = await replaceDll(dll.path, r.tag);
 			if (!rep.ok) throw new Error(rep.error ?? 'could not replace the DLL');
 			const cs = await createSettings(dll.path, real);
-			setMsg(cs.ok ? `Replaced with gbe_fork ${r.tag} (the old DLL is kept as .gpe-bak). The Set up card that appears finishes the job.` : `Replaced the DLL, but could not create steam_settings: ${cs.error ?? ''}`);
+			setMsg(cs.ok ? `Replaced with the emulator ${r.tag} (the old DLL is kept as .gpe-bak). The Set up card that appears finishes the job.` : `Replaced the DLL, but could not create steam_settings: ${cs.error ?? ''}`);
 			await scanGame(shortcut);
 			notifyEmulatorData();
 		} catch (e) {
@@ -158,11 +158,11 @@ export function SaveStatusLine({ real, shortcut, family, rel, refreshKey }: { re
 			<div className="gpe-emu-issue warn">
 				<IssueIcon sev="warn" />
 				<span>
-					{FAMILY_LABEL} has not recorded a single unlock since it first started on {day(st.saved_at!)}, though the game was last played on {day(played)}. If you earned achievements since, this emulator is not saving them for this game; gbe_fork usually does.
+					{FAMILY_LABEL} has not recorded a single unlock since it first started on {day(st.saved_at!)}, though the game was last played on {day(played)}. If you earned achievements since, this emulator is not saving them for this game; the plugin's emulator usually does.
 				</span>
 				{dll && (
-					<Btn className="gpe-emu-fix" variant="primary" tone="accent" disabled={busy} onClick={() => void toGbe()} title="Swaps the DLL for gbe_fork's and creates steam_settings. The old DLL is kept as .gpe-bak; Undo puts it back. Games with Steam DRM or anti-cheat may refuse to start.">
-						{armed ? 'Replace? Click again' : 'Replace with gbe_fork'}
+					<Btn className="gpe-emu-fix" variant="primary" tone="accent" disabled={busy} onClick={() => void toGbe()} title="Swaps the DLL for the plugin's emulator and creates steam_settings. The old DLL is kept as .gpe-bak; Undo puts it back. Games with Steam DRM or anti-cheat may refuse to start.">
+						{armed ? 'Replace? Click again' : 'Replace the DLL'}
 					</Btn>
 				)}
 			</div>

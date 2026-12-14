@@ -398,7 +398,7 @@ const CARD_NOTES: Record<string, string> = {
 	profile: 'The player details your emulators use.',
 	emugames: 'Games whose emulator files were found.',
 	emuauto: 'What happens without you asking.',
-	emuupd: 'New gbe_fork builds.',
+	emuupd: 'New emulator builds.',
 	statskey: 'Needed to fetch stat lists.',
 	match: 'Which Steam game each non-Steam game is.',
 	liblist: 'How non-Steam games look in the library.',

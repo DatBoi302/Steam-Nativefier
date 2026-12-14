@@ -31,7 +31,7 @@ export function blockersOf(row: Row): Blocker[] {
 	if (inst.dll?.kind === 'steam') {
 		out.push({ id: 'dll', text: 'Steam’s own DLL is still in place, so the emulator is not running and nothing unlocks', fixable: inst.family === 'gbe' && !!inst.settings && !inst.dll.loader });
 	} else if (inst.family === 'gbe' && inst.dll?.kind === 'other') {
-		out.push({ id: 'dll', text: 'The DLL beside steam_settings is not gbe_fork’s, so the emulator is not running', fixable: false });
+		out.push({ id: 'dll', text: 'The DLL beside steam_settings is not the plugin’s emulator, so the emulator is not running', fixable: false });
 	}
 	if (fixesOf(inst, (l) => PATH_FIXES.has(l)).length) out.push({ id: 'path', text: 'The config still holds the template’s example save path: unlocks would be saved inside the game folder', fixable: true });
 	if (inst.family === 'gbe' && inst.settings && !inst.has_achievements) {
@@ -41,8 +41,8 @@ export function blockersOf(row: Row): Blocker[] {
 }
 
 const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }> = {
-	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace with gbe_fork' },
-	list: { title: 'No achievement list', hint: 'gbe_fork only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add the lists' },
+	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace the DLL' },
+	list: { title: 'No achievement list', hint: 'The emulator only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add the lists' },
 	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix the save paths' },
 	stub: { title: 'Wrapped in Steam’s copy protection', hint: 'Open the game’s page: its Emulator widget can unpack the exe.' },
 };
@@ -89,15 +89,15 @@ async function runAddLists(rows: Row[], onProgress: (m: string) => void): Promis
 
 async function runReplaceDlls(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
 	const res: Result = { done: 0, failed: [] };
-	onProgress('Getting gbe_fork…');
+	onProgress('Getting the emulator…');
 	let rel = cachedRelease();
 	if (!rel?.downloaded) {
 		await checkRelease();
 		const d = await downloadRelease();
-		if (!d.ok) return { done: 0, failed: [d.error ?? 'Could not download gbe_fork.'] };
+		if (!d.ok) return { done: 0, failed: [d.error ?? 'Could not download the emulator.'] };
 		rel = cachedRelease();
 	}
-	if (!rel?.tag || !rel.downloaded) return { done: 0, failed: ['gbe_fork is not downloaded yet.'] };
+	if (!rel?.tag || !rel.downloaded) return { done: 0, failed: ['The emulator is not downloaded yet.'] };
 	for (let i = 0; i < rows.length; i++) {
 		onProgress(`DLLs: ${i + 1} of ${rows.length} (${rows[i].name})…`);
 		const inst = liveInstall(rows[i]);

@@ -418,7 +418,7 @@ local function walk(root)
 end
 
 local FAMILY_LABEL = {
-	gbe = "gbe_fork / Goldberg", codex = "CODEX / RUNE", ali213 = "ALI213 / 3DM", skidrow = "SKIDROW", onlinefix = "OnlineFix", cream = "CreamAPI",
+	gbe = "steam_settings", codex = "steam_emu.ini", ali213 = "SteamConfig.ini", skidrow = "steam_api.ini", onlinefix = "Online patch", cream = "DLC unlocker",
 }
 
 local LOOSE = {
@@ -774,7 +774,7 @@ local function dll_kind(path)
 	return kind, variant
 end
 
-local KIND_LABEL = { gbe = "gbe_fork", steam = "Steam's original", other = "another emulator's" }
+local KIND_LABEL = { gbe = "the plugin's emulator", steam = "Steam's original", other = "another emulator's" }
 
 local PLACEHOLDER = { "path/relative/to/dll", "folder_where_steam_api_is" }
 
@@ -1010,20 +1010,20 @@ local function classify(list)
 				s.live = s.family == "gbe"
 				if not s.live then
 					if has_gbe then
-						s.shadowed = "the DLL beside it is gbe_fork's: it reads steam_settings, never " .. file
+						s.shadowed = "the DLL beside it is the plugin's emulator: it reads steam_settings, never " .. file
 					else
-						s.issues[#s.issues + 1] = { sev = "warn", text = "The DLL beside " .. file .. " is gbe_fork's, which does not read it." }
+						s.issues[#s.issues + 1] = { sev = "warn", text = "The DLL beside " .. file .. " is the plugin's emulator, which does not read it." }
 					end
 				end
 			elseif kind == "steam" then
 				s.live = false
-				s.issues[#s.issues + 1] = { sev = s.family == "gbe" and "warn" or "info", text = "The DLL beside it is Steam's original, so this emulator is probably not active" .. (s.family == "gbe" and " (Update DLL puts gbe_fork in its place)." or ".") }
+				s.issues[#s.issues + 1] = { sev = s.family == "gbe" and "warn" or "info", text = "The DLL beside it is Steam's original, so this emulator is probably not active" .. (s.family == "gbe" and " (Update DLL puts the plugin's emulator in its place)." or ".") }
 			elseif s.family == "gbe" then
 				s.live = false
 				if has_other then
 					s.shadowed = "the DLL beside it is another emulator's, which does not read steam_settings"
 				else
-					s.issues[#s.issues + 1] = { sev = "warn", text = "steam_settings is here, but the DLL beside it is not gbe_fork's (Update DLL puts it in place)." }
+					s.issues[#s.issues + 1] = { sev = "warn", text = "steam_settings is here, but the DLL beside it is not the plugin's emulator (Update DLL puts it in place)." }
 				end
 			end
 		end
@@ -2313,7 +2313,7 @@ function M.create_settings(dll_path, appid)
 	end
 	local okk, kind = pcall(dll_kind, p)
 	if not okk or kind ~= "gbe" then
-		return false, "That DLL is not gbe_fork's."
+		return false, "That DLL is not the plugin's emulator."
 	end
 	local id = tostring(appid or ""):match("^%d+$")
 	if not id or id == "0" then
