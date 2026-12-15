@@ -931,6 +931,11 @@ function M.saved_remove(appid, id)
 		end
 	end
 	pcall(os.remove, dir .. "/" .. id .. ".png")
+	if #out == 0 and tostring(appid):match("^g%d+$") then
+		-- the last bookmark of a game not in the library: nothing left to carry over
+		hidden_cmd('rmdir /s /q "' .. win(dir) .. '" 2>nul', 15000)
+		return true
+	end
 	local _, name = saved_items(dir)
 	return saved_write(dir, out, name)
 end

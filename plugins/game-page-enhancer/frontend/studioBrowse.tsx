@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
 import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem } from './sgdb';
 import { Btn, TextInput } from './ui';
@@ -129,6 +129,8 @@ function useResultThumbs(games: SgdbGame[] | null) {
 function SearchPop() {
 	const s = useStudio();
 	useResultThumbs(s.searchOpen ? s.results : null);
+	// one library scan per result list, not one per render (each thumbnail and keystroke renders again)
+	const inLib = useMemo(() => new Set(s.free ? (s.results ?? []).filter((g) => findInLibrary(g.name)).map((g) => g.id) : []), [s.results, s.free]);
 	const th = (g: SgdbGame) => {
 		const u = thumbs.get(g.id);
 		return u ? (
@@ -169,7 +171,7 @@ function SearchPop() {
 							)}
 							{year ? <span className="gst-mut gst-tiny" style={{ display: 'block' }}>{year}</span> : null}
 						</span>
-						{s.free && findInLibrary(g.name) ? <span className="gst-lib in">In library</span> : null}
+						{inLib.has(g.id) ? <span className="gst-lib in">In library</span> : null}
 						{g.verified ? (
 							<span className="vf" title="Verified on SteamGridDB">
 								<Ico n="verified" />
@@ -279,7 +281,7 @@ export function BrowseLayer() {
 					<Ico n="grid" />
 					SteamGridDB
 				</span>
-				{s.free && s.game && (
+				{s.free && (s.game || !s.unbound) && (
 					<span className={`gst-lib ${s.unbound ? '' : 'in'}`} title={s.unbound ? NOT_IN_LIBRARY : `Apply and Stylize act on ${s.name}`}>
 						{s.unbound ? 'Not in your library' : 'In your library'}
 					</span>
