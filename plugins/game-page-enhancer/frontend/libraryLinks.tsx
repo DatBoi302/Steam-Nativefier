@@ -34,7 +34,7 @@ import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
 import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
-import { getStorePage, pagePicture, type StorePage } from './storePage';
+import { getStorePage, itchPageOf, pagePicture, type StorePage } from './storePage';
 
 /**
  * Non-Steam entries: the native-style Store/DLC/Community/Discussions/Guides/
@@ -351,7 +351,8 @@ export function startLibraryLinksFeature() {
 		if (isExcluded(appid)) return; // excluded from matching in settings: no guessing, no "find this game" panel
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;
-		injectUnmatched(appid, displayName);
+		// an itch.io game is hardly ever on Steam: its page shows the game, and "Match on Steam…" stays in the About card
+		if (!itchPageOf(appid)) injectUnmatched(appid, displayName);
 		tryAutoGuess(appid, displayName);
 		// only once matching has ended without a match (it redraws the page when it ends): no store page fetched for a game matched a moment later
 		if (autoGuessOutcome.get(appid)?.done) void injectStorePage(appid, displayName);

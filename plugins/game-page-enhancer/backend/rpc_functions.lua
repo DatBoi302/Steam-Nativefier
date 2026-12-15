@@ -3035,6 +3035,14 @@ function accounts_web_url(store, url)
 	return acct(accounts.web_url, tostring(store or ""), tostring(url or ""))
 end
 
+--- The short-lived GOG access token, for the one request that signs GOG's website in in Steam's own browser.
+---@ffi
+---@param store string "gog"
+---@return string json { ok, value? }
+function accounts_web_session(store)
+	return acct(accounts.web_session, tostring(store or ""))
+end
+
 --- Renews the sign-ins that are due (force: all of them).
 ---@ffi
 ---@param force boolean
@@ -3112,7 +3120,15 @@ local function itch_call(name, ...)
 	return json.encode(r)
 end
 
---- The files of an owned itch.io game that can run on Windows.
+--- What an itch.io game page is.
+---@ffi
+---@param url string the game's page
+---@return string json { ok, id?, title?, cover?, free? }
+function itch_page(url)
+	return itch_call("page", tostring(url or ""))
+end
+
+--- The files of an itch.io game this account may download (its own, or free for everyone) that can run on Windows.
 ---@ffi
 ---@param game string itch.io game id
 ---@return string json { ok, reason?, uploads?: { id, name, size, demo }[] }

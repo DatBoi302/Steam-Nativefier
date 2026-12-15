@@ -508,7 +508,7 @@ export function Tip({ layer }: { layer: HTMLElement }) {
 		};
 	}, [layer]);
 	return (
-		<div ref={el} className={`gs-tip ${on && text ? 'on' : ''}`} role="tooltip">
+		<div ref={el} className={`gs-tip ${on && text ? 'on' : ''}`} role="tooltip" style={{ width: 'max-content', whiteSpace: text.length <= 36 ? 'nowrap' : undefined }}>
 			{text}
 		</div>
 	);

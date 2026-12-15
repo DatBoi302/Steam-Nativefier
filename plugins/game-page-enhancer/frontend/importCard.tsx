@@ -26,7 +26,7 @@ const EYE_OFF = EYE + '<path d="M4 4l16 16"/>';
 
 function Ic({ d, label, pri, disabled, onClick }: { d: string; label: string; pri?: boolean; disabled?: boolean; onClick: (e: any) => void }) {
 	return (
-		<button type="button" className={`gs-btn sm ic ${pri ? 'pri' : ''}`} title={label} aria-label={label} disabled={disabled} onClick={onClick} style={{ width: 30, minWidth: 30, padding: 0 }}>
+		<button type="button" className={`gs-btn sm ic ${pri ? 'pri' : ''}`} data-tip={label} aria-label={label} disabled={disabled} onClick={onClick} style={{ width: 30, minWidth: 30, padding: 0 }}>
 			<Svg d={d} />
 		</button>
 	);
@@ -75,13 +75,13 @@ function Row({ x, t, twin, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: 
 			<Pic x={x} />
 			<div>
 				<b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.title}</b>
-				<small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={x.folder}>
+				<small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} data-tip={x.folder}>
 					{sub}
 				</small>
 			</div>
 			<span className="gs-badge">{STORE_NAMES[x.store] ?? x.store}</span>
 			<span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-				{folderGame && t !== 'in' && <Ic d={t === 'hidden' ? EYE : EYE_OFF} label={t === 'hidden' ? 'List it again' : 'Hide: not a game, leave it out of this list and of the new-game notices'} disabled={busy} onClick={() => onHide(x, t !== 'hidden')} />}
+				{folderGame && t !== 'in' && <Ic d={t === 'hidden' ? EYE : EYE_OFF} label={t === 'hidden' ? 'Show it in the list again' : 'Not a game? Hide it (it moves to the Hidden tab)'} disabled={busy} onClick={() => onHide(x, t !== 'hidden')} />}
 				{page && <Ic d={BAG} label="Store page" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x.store as StoreId, page))} />}
 				{job ? (
 					<button type="button" className="gs-btn sm" onClick={() => void cancelDownload(x.shortcut!)}>
@@ -119,6 +119,7 @@ export function ImportList() {
 	const [note, setNote] = useState('');
 	const [, tick] = useState(0);
 	const bump = () => tick((n) => n + 1);
+	const [undo, setUndo] = useState<ImportGame | null>(null);
 	const [hiddenList, setHiddenList] = useState(getImportHidden);
 	const hidden = new Set(hiddenList);
 	const hide = (x: ImportGame, on: boolean) => {
@@ -126,6 +127,7 @@ export function ImportList() {
 		const next = on ? [...hiddenList.filter((y) => y !== k), k] : hiddenList.filter((y) => y !== k);
 		setHiddenList(next);
 		setImportHidden(next);
+		setUndo(on ? x : null);
 	};
 
 	const refresh = async () => {
@@ -282,6 +284,14 @@ export function ImportList() {
 					{note || (reading ? 'Reading your store libraries…' : 'Checking which games you own on Steam…')}
 				</div>
 			)}
+			{undo && (
+				<div className="gs-empty" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', textAlign: 'left' }}>
+					<span>{undo.title} is hidden. The Hidden tab above keeps it.</span>
+					<button type="button" className="gs-btn sm" onClick={() => hide(undo, false)}>
+						Undo
+					</button>
+				</div>
+			)}
 			{!list.length && !loading && (
 				<div className="gs-empty">{query ? 'No game matches the search.' : tab === 'add' ? 'Every installed game from another store is already in Steam.' : tab === 'hidden' ? 'Nothing hidden.' : tab === 'notinst' ? 'No other games in your libraries. Sign in under Store accounts to list what you own.' : tab === 'steam' ? 'None of these games is also yours on Steam.' : 'None yet.'}</div>
 			)}
@@ -320,7 +330,7 @@ export function DownloadLocation() {
 			</div>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
 				<b style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{chosen || auto || 'No folder yet'}</b>
-				{!chosen && !!auto && <span className="gs-badge" title="The game folder that holds most of your games">Automatic</span>}
+				{!chosen && !!auto && <span className="gs-badge" data-tip="The game folder that holds most of your games">Automatic</span>}
 				<span style={{ flex: 1 }} />
 				{!!chosen && (
 					<button type="button" className="gs-btn sm gh" onClick={() => set('')}>
@@ -380,12 +390,12 @@ export function ImportFolders() {
 			</div>
 			<div className="gs-chips" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
 				{folders.map((f) => (
-					<button key={f} type="button" className="gs-chip" aria-pressed title="Click to stop looking in this folder" onClick={() => toggle(f)}>
+					<button key={f} type="button" className="gs-chip" aria-pressed data-tip="Click to stop looking in this folder" onClick={() => toggle(f)}>
 						{f}
 					</button>
 				))}
 				{offers.map((r) => (
-					<button key={r.path} type="button" className="gs-chip" aria-pressed={false} title={`${r.games} of your Steam shortcuts are games in this folder: click to look for the others`} onClick={() => toggle(r.path)}>
+					<button key={r.path} type="button" className="gs-chip" aria-pressed={false} data-tip={`${r.games} of your Steam shortcuts are games in this folder: click to look for the others`} onClick={() => toggle(r.path)}>
 						{r.path} <small style={{ opacity: 0.6 }}>· {r.games} in Steam</small>
 					</button>
 				))}

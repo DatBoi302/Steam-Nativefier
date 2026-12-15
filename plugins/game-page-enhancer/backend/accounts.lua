@@ -2,7 +2,7 @@
 	Store sign-ins (Epic, GOG, itch.io). The frontend shows the store's own login page and hands the one-time code here; this module
 	exchanges it, keeps the tokens encrypted (Windows DPAPI, current user) in <data>/accounts/<store>.dat, and keeps them alive.
 	A sign-in is kept until the store itself refuses it (owner decision): network trouble never signs anyone out.
-	Tokens and codes are never logged and never returned to the frontend.
+	Tokens and codes are never logged and never returned to the frontend (one exception: web_session).
 
 	Epic and GOG have no sign-up for third parties: these are their launchers' own public client ids. itch.io is our own OAuth app.
 ]]
@@ -446,6 +446,14 @@ function M.web_url(store, url)
 		return { ok = false }
 	end
 	return { ok = true, url = "https://www.epicgames.com/id/exchange?exchangeCode=" .. enc(body.code) .. "&redirectUrl=" .. enc(url) }
+end
+
+--- What signs GOG's website in: its site answers a request that carries the launcher sign-in with its normal login cookie. Steam's browser
+--- makes that one request itself (http.request keeps only the last of several cookies), so the short-lived access token goes to the frontend
+--- for it: the one exception to "never returned". -> { ok, value? }
+function M.web_session(store)
+	local token = store == "gog" and M.access_token("gog")
+	return { ok = token and true or false, value = token or nil }
 end
 
 --- The background pass (Steam start, then every few hours): renews what is due.

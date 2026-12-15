@@ -356,10 +356,11 @@ function M.uploads(game)
 		return { ok = false, reason = "signedOut" }
 	end
 	local key, why = key_of(token, game)
-	if not key then
+	if not key and why ~= "notOwned" then
 		return { ok = false, reason = why }
 	end
-	local body = api(token, "https://api.itch.io/games/" .. game .. "/uploads?download_key_id=" .. key)
+	-- not bought or claimed: itch.io then lists just the files anyone may download (all of an always-free game, the demo of a paid one)
+	local body = api(token, "https://api.itch.io/games/" .. game .. "/uploads" .. (key and ("?download_key_id=" .. key) or ""))
 	if not body then
 		return { ok = false, reason = "offline" }
 	end
@@ -372,6 +373,8 @@ function M.uploads(game)
 			windows = windows or t == "p_windows"
 			other = other or t == "p_osx" or t == "p_linux" or t == "p_android"
 		end
+		-- many authors set no system: then the file's name tells
+		other = other or low:find("linux", 1, true) ~= nil or low:find("macos", 1, true) ~= nil or low:find("osx", 1, true) ~= nil or low:find("android", 1, true) ~= nil or low:find("[%W_]mac[%W_]") ~= nil
 		local kind = false
 		for _, p in ipairs(KINDS) do
 			kind = kind or low:match(p) ~= nil
@@ -398,7 +401,23 @@ function M.uploads(game)
 	if #out > 0 then
 		helper()
 	end
-	return { ok = true, key = key, uploads = out }
+	return { ok = true, key = key, owned = key ~= nil, uploads = out }
+end
+
+--- What an itch.io game page is: { ok, id, title, cover, free }.
+function M.page(url)
+	url = tostring(url or ""):match("^https://[%w%-_]+%.itch%.io/[%w%-_]+")
+	if not url then
+		return { ok = false }
+	end
+	local ok, res = pcall(http.request, url .. "/data.json", { timeout = 15, headers = { ["User-Agent"] = "SteamNativefier" } })
+	local okj, t = pcall(json.decode, ok and type(res) == "table" and tonumber(res.status) == 200 and res.body or "null")
+	if not okj or type(t) ~= "table" or not tonumber(t.id) then
+		return { ok = false }
+	end
+	local cover = type(t.cover_image) == "string" and t.cover_image or nil
+	local price = tostring(t.price or "")
+	return { ok = true, id = string.format("%.0f", tonumber(t.id)), title = tostring(t.title or ""), cover = cover, free = price == "" or not price:find("[1-9]") }
 end
 
 local function safe_name(s, game)
@@ -456,7 +475,7 @@ function M.start(appid, game, upload, title, root)
 	os.remove(file_of(appid, "cancel"))
 	local title_safe = safe_name(title, game)
 	local job = table.concat({
-		"url=https://api.itch.io/uploads/" .. pick.id .. "/download?download_key_id=" .. list.key,
+		"url=https://api.itch.io/uploads/" .. pick.id .. "/download" .. (list.key and ("?download_key_id=" .. list.key) or ""),
 		"token=" .. token,
 		"root=" .. root .. "\\",
 		"name=" .. title_safe,

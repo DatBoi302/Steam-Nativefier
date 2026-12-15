@@ -1,6 +1,7 @@
 import { asJson } from './bridge';
 import type { AppInfo } from './matchStore';
 import { getStoreLookup } from './prefs';
+import { importRecords } from './importer';
 import { identifyStore } from './storeOrigin';
 
 /**
@@ -13,6 +14,11 @@ import { identifyStore } from './storeOrigin';
 export type StorePics = { cover?: string; background?: string; logo?: string };
 export type StorePage = AppInfo & {
 	key?: string;
+	/** itch.io: the page's own text, tags, state ("In development") and rating */
+	about?: string;
+	tags?: string[];
+	status?: string;
+	rating?: { stars: number; count: number };
 	store?: string;
 	id?: string;
 	url?: string;
@@ -27,12 +33,19 @@ export type StorePage = AppInfo & {
 
 const pages = new Map<string, Promise<StorePage>>();
 
+/** The itch.io page of a game added from there, or undefined. */
+export function itchPageOf(appid: number): string | undefined {
+	const r = importRecords()[String(appid >>> 0)];
+	return r?.store === 'itch' ? r.page?.match(/^https:\/\/[\w-]+\.itch\.io\/[\w-]+/)?.[0] : undefined;
+}
+
 /** The page for a shortcut, or null when no source knows the game. */
 export async function getStorePage(appid: number, title: string): Promise<StorePage | null> {
 	const o = await identifyStore(appid);
+	const itch = itchPageOf(appid);
 	const byId = !!o?.id && o.sure !== false && (o.store === 'gog' || o.store === 'epic');
-	const store = byId ? (o?.store ?? '') : '';
-	const id = byId ? (o?.id ?? '') : '';
+	const store = itch ? 'itch' : byId ? (o?.store ?? '') : '';
+	const id = itch ?? (byId ? (o?.id ?? '') : '');
 	const t = (byId && o?.title) || title;
 	if (!id && !t) return null;
 	const online = getStoreLookup();

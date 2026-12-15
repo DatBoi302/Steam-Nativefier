@@ -242,6 +242,9 @@ export function openItchInstall(g: ItchGame) {
 	root.render(<Dialog g={g} />);
 }
 
-onNavigate(() => closeItchInstall());
+// not on a replay of the open page: that happens by itself when the match of a game just added comes in
+onNavigate((_appid, { refresh }) => {
+	if (!refresh) closeItchInstall();
+});
 
 (globalThis as any).__gpeItch = { open: openItchInstall, close: closeItchInstall, jobs: () => [...jobs], poll };

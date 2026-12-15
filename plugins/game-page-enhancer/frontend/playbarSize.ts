@@ -4,7 +4,7 @@ import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setStat } from './playbarHost';
 import { resolveSteamId3 } from './steamUser';
-import { identifyStore, isStubExe, storeOrigin } from './storeOrigin';
+import { identifyStore, isHelperDir, isStubExe, storeOrigin } from './storeOrigin';
 
 /**
  * "Size on disk" in the play bar.
@@ -110,6 +110,7 @@ async function shortcutDir(appid: number): Promise<string | undefined> {
 	// game's folder (none for an owned game that is not installed: then there is nothing to measure)
 	const exeDir = exe.replace(/[\\/][^\\/]+$/, '').toLowerCase();
 	if (isStubExe(exe) && (!start || start.replace(/[\\/]+$/, '').toLowerCase() === exeDir)) return (storeOrigin(appid) ?? (await identifyStore(appid)))?.folder;
+	if (isHelperDir(start)) return undefined; // added, not downloaded yet
 	if (/^[A-Za-z]:[\\/]/.test(start)) return start;
 	if (/^[A-Za-z]:[\\/]/.test(exe)) return exe.replace(/[\\/][^\\/]+$/, '');
 	if (!shortcutDirs) {
@@ -169,6 +170,7 @@ async function compute(appid: number): Promise<Data | null> {
 	}
 	const rec = all[String(appid)];
 	const folder = await shortcutDir(appid);
+	if (isHelperDir(folder) || (!folder && isHelperDir(rec?.folder))) return null; // our helper's own folder, measured before this was checked
 	if (!folder) return rec ? { appid, bytes: rec.bytes, files: rec.files, installed: false, steam: false, at: rec.at, folder: rec.folder } : null;
 	let lwt: number | null = null;
 	try {

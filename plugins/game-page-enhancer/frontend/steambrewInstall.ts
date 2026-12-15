@@ -254,10 +254,18 @@ async function click(): Promise<void> {
 	}
 }
 
+/** For the other button of the address bar (storeAdd.ts): the same look, and a call whenever the bar or the address may have changed. */
+export const BAR_STYLE = STYLE;
+export const BAR_ICON = ICON;
+export const barTextClass = () => barClasses().text;
+const others = new Set<(doc: Document, bar: Element | null) => void>();
+export const onStoreBar = (f: (doc: Document, bar: Element | null) => void): void => void others.add(f);
+
 /** Puts the button in the address bar for the page shown now (or takes it out). */
 function sync() {
 	const doc = getLibraryDocument();
 	const bar = findBar(doc);
+	others.forEach((f) => f(doc, bar));
 	const t = getStoreMenuLinks() && coreFn('Core_FindAllPlugins') ? target() : null;
 	if (!t || !bar) {
 		doc.querySelectorAll(`[${MARK}]`).forEach((n) => n.remove());

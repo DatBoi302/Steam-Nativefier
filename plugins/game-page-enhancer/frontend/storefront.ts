@@ -1,16 +1,15 @@
 import { asJson } from './bridge';
 import { accountsNow, type StoreId } from './accounts';
-import { hasStoreSession } from './storeSignIn';
+import { hasStoreSession, setGogSession } from './storeSignIn';
 
 /**
  * The other stores' own shops inside Steam's store view (Store menu, Add games, free games). Steam's browser keeps each store's login, so a
- * shop stays signed in once it was. The plugin's own sign-in is a launcher sign-in, which a website does not know: Epic has a one-time
- * hand-over for that (its launcher uses it too); GOG and itch.io have none, so there the first visit opens the store's login page.
+ * shop stays signed in once it was. The plugin's own sign-in is handed over on the first visit: Epic by a one-time code (its launcher does the
+ * same), GOG by the login cookie its site gives for a launcher sign-in. itch.io has no such way and its login page did not get past the bot
+ * check in Steam's browser, so its shop opens signed out; "Add to Steam" (storeAdd.ts) works there through the plugin's own sign-in.
  */
 
 const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
-const LOGIN: Partial<Record<StoreId, string>> = { gog: 'https://www.gog.com/en/##openlogin', itch: 'https://itch.io/login' };
-const asked = new Set<StoreId>(); // the login page is offered once per Steam start
 
 const show = (url: string) => {
 	try {
@@ -25,15 +24,13 @@ export async function openStorefront(store: StoreId, page?: string) {
 	const url = page ?? HOME[store];
 	try {
 		const account = (await accountsNow())?.[store];
-		if (account?.signedIn && !(await hasStoreSession(store))) {
+		if (store !== 'itch' && account?.signedIn && !(await hasStoreSession(store))) {
 			if (store === 'epic') {
 				const r = asJson<{ ok: boolean; url?: string }>(await backend.accounts_web_url(store, url));
 				return show(r.ok && r.url ? r.url : url);
 			}
-			if (!page && !asked.has(store)) {
-				asked.add(store);
-				return show(LOGIN[store] ?? url);
-			}
+			const r = asJson<{ ok: boolean; value?: string }>(await backend.accounts_web_session(store));
+			if (r.ok && r.value) await setGogSession(r.value);
 		}
 	} catch (e) {
 		console.warn('[GamePageEnhancer] store sign-in hand-over failed: ' + String(e));

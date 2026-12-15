@@ -27,7 +27,7 @@ local M = {}
 
 local DAY = 86400
 local KEEP = 30 * DAY
-local VERSION = 2 -- raise when the record's shape or the sources change: every kept page is read again
+local VERSION = 3 -- raise when the record's shape or the sources change: every kept page is read again
 local DIR = paths.data("store_pages")
 local MAX_PICTURE = 8 * 1024 * 1024
 
@@ -70,6 +70,20 @@ local function url_encode(s)
 end
 
 --- Plain text from HTML or wiki text, cut at a word near `max` characters.
+-- a character number as UTF-8
+local function utf8_of(n)
+	if not n or n < 32 or n > 0x10FFFF then
+		return ""
+	elseif n < 0x80 then
+		return string.char(n)
+	elseif n < 0x800 then
+		return string.char(0xC0 + math.floor(n / 64), 0x80 + n % 64)
+	elseif n < 0x10000 then
+		return string.char(0xE0 + math.floor(n / 4096), 0x80 + math.floor(n / 64) % 64, 0x80 + n % 64)
+	end
+	return string.char(0xF0 + math.floor(n / 262144), 0x80 + math.floor(n / 4096) % 64, 0x80 + math.floor(n / 64) % 64, 0x80 + n % 64)
+end
+
 local function plain(text, max)
 	if type(text) ~= "string" then
 		return nil
@@ -77,9 +91,10 @@ local function plain(text, max)
 	local s = text:gsub("\r", "")
 	s = s:gsub("<[bB][rR]%s*/?>", "\n"):gsub("</[pP]>", "\n\n"):gsub("</?[hH]%d[^>]*>", "\n"):gsub("<li[^>]*>", "\n- "):gsub("<[^>]->", "")
 	s = s:gsub("%[%[[^%]|]-|([^%]]-)%]%]", "%1"):gsub("%[%[([^%]]-)%]%]", "%1"):gsub("'''?", "") -- wiki links and bold / italics
-	s = s:gsub("&nbsp;", " "):gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&#(%d+);", function(n)
-		n = tonumber(n)
-		return n and n < 128 and string.char(n) or ""
+	s = s:gsub("&nbsp;", " "):gsub("&quot;", '"'):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&#[xX](%x+);", function(n)
+		return utf8_of(tonumber(n, 16))
+	end):gsub("&#(%d+);", function(n)
+		return utf8_of(tonumber(n))
 	end):gsub("&amp;", "&")
 	s = s:gsub("[ \t]+", " "):gsub(" *\n *", "\n"):gsub("\n\n+", "\n\n"):gsub("^%s+", ""):gsub("%s+$", "")
 	if s == "" then
@@ -184,6 +199,65 @@ local function from_gog(p, id)
 	local bg = type(im.background) == "string" and im.background:gsub("^//", "https://") or nil
 	pic(p, "background", bg)
 	p.sources[#p.sources + 1] = "GOG"
+end
+
+--- itch.io has no public API for this: the game's own page (its description, the "More information" table, the screenshots).
+local function from_itch(p, url)
+	local h = get(url, "text/html")
+	if not h then
+		return
+	end
+	local function meta(name)
+		return h:match('<meta content="([^"]*)" property="' .. name .. '"') or h:match('<meta property="' .. name .. '" content="([^"]*)"')
+	end
+	fill(p, "name", plain(h:match('<h1[^>]*class="game_title"[^>]*>(.-)</h1>')))
+	fill(p, "short_description", plain(meta("og:description"), 700))
+	local at = h:find('class="formatted_description', 1, true)
+	local from = at and h:find(">", at, true)
+	if from then
+		-- ends where the next part of the page begins
+		local to = #h
+		for _, mark in ipairs({ 'class="more_information_toggle', 'class="game_info_panel_widget', 'id="purchase"', 'class="uploads', 'id="download"', 'class="game_comments_widget', 'class="screenshot_list' }) do
+			local m = h:find(mark, from, true)
+			to = m and math.min(to, m) or to
+		end
+		p.about = plain(h:sub(from + 1, to - 1):gsub("<[^<>]*$", ""), 1800)
+	end
+	fill(p, "short_description", p.about and plain(p.about, 700))
+	local info = {}
+	for k, v in h:gmatch("<tr><td>([^<]+)</td><td>(.-)</td></tr>") do
+		info[k] = v
+	end
+	local function list(v)
+		local out = {}
+		for n in tostring(v or ""):gmatch("<a [^>]*>(.-)</a>") do
+			if #out < 10 then
+				out[#out + 1] = plain(n)
+			end
+		end
+		return out
+	end
+	fill(p, "developers", list(info.Author or info.Authors))
+	fill(p, "genres", list(info.Genre))
+	fill(p, "tags", list(info.Tags))
+	p.status = plain(info.Status)
+	local d, mon, y = tostring(info.Published or info["Release date"] or ""):match('title="(%d+) (%a+) (%d%d%d%d)')
+	fill(p, "release_date", d and (tonumber(d) .. " " .. mon:sub(1, 3) .. ", " .. y) or nil)
+	local stars = tostring(info.Rating or ""):match('content="([%d%.]+)"')
+	local count = tostring(info.Rating or ""):match('from ([%d,]+) total')
+	if stars and count then
+		p.rating = { stars = tonumber(stars), count = tonumber((count:gsub(",", ""))) }
+	end
+	local shots = {}
+	for u in h:gmatch('href="(https://img%.itch%.zone/[^"]+)" data%-image_lightbox') do
+		if #shots < 8 then
+			shots[#shots + 1] = u
+		end
+	end
+	fill(p, "screenshots", shots)
+	pic(p, "cover", meta("og:image"))
+	p.url = url
+	p.sources[#p.sources + 1] = "itch.io"
 end
 
 local epic_items -- the Epic launcher's catalog, read once per Steam session
@@ -362,8 +436,10 @@ function M.get(store, id, title, online)
 	store = tostring(store or "")
 	id = tostring(id or "")
 	title = tostring(title or "")
+	-- itch.io: the id is the address of the game's page
+	local itch = store == "itch" and id:match("^https://[%w%-_]+%.itch%.io/[%w%-_]+$")
 	local by_id = (store == "gog" or store == "epic") and id ~= ""
-	local key = by_id and (store .. "-" .. id:gsub("[^%w%-_]", "")) or ("title-" .. plain_key(title))
+	local key = itch and ("itch-" .. id:gsub("^https://", ""):gsub("%.itch%.io/", "-")) or by_id and (store .. "-" .. id:gsub("[^%w%-_]", "")) or ("title-" .. plain_key(title))
 	if key == "title-" then
 		return { ok = false }
 	end
@@ -387,7 +463,16 @@ function M.get(store, id, title, online)
 	if by_id and store == "epic" then
 		pcall(from_epic, p, id)
 	end
-	if online ~= false and (not p.developers or not p.short_description) then
+	if itch then
+		p.store = "itch"
+		if online ~= false then
+			local ok, err = pcall(from_itch, p, id)
+			if not ok then
+				logger:warn("storepage: itch.io: " .. tostring(err):sub(1, 160))
+			end
+		end
+	end
+	if not itch and online ~= false and (not p.developers or not p.short_description) then
 		pcall(from_pcgw, p, p.name or title)
 	end
 	p.ok = (p.short_description ~= nil or (p.developers and #p.developers > 0)) and true or false

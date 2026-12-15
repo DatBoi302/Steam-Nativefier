@@ -3,12 +3,13 @@ import { realShortcutExe } from './launchFix';
 import { openFolder } from './backupFolder';
 import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
 import { readDetails } from './launchOptions';
-import { getDisplayName, getOverride, isExcluded, isShortcutApp, onMatchesChanged } from './matchStore';
+import { autoGuessOutcome, getDisplayName, getOverride, isExcluded, isShortcutApp, onMatchesChanged } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { openSgdbBrowser } from './sgdbBrowser';
 import { makeLinkHandlers } from './openLink';
-import { onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
+import { isHelperDir, onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
+import { getStorePage, itchPageOf, type StorePage } from './storePage';
 import { Btn, Section } from './ui';
 
 /**
@@ -34,6 +35,50 @@ type Raw = { exe?: string; dir?: string; options?: string };
 /** A start folder inside Windows (System32 for a shortcut started through conhost) is never the game's folder. */
 const systemDir = (p: string) => /^[a-z]:\\?$/i.test(p) || /^[a-z]:\\windows(\\|$)/i.test(p);
 
+/** The game as its store shows it: text, pictures, tags (a game with no Steam match has none of Steam's). */
+function StoreText({ page }: { page: StorePage }) {
+	const [big, setBig] = useState(0);
+	const [all, setAll] = useState(false);
+	const shots = page.screenshots ?? [];
+	const text = page.about ?? page.short_description ?? '';
+	const long = text.length > 520;
+	const chips = [page.status, ...(page.genres ?? []), ...(page.tags ?? [])].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
+	if (!shots.length && !page.about) return null;
+	return (
+		<div className={`gpe-nos-store ${shots.length ? '' : 'one'}`}>
+			{shots.length > 0 && (
+				<div className="gpe-nos-shots">
+					<img src={shots[big] ?? shots[0]} alt="" />
+					{shots.length > 1 && (
+						<div>
+							{shots.map((s, i) => (
+								<button key={s} type="button" aria-label={`Picture ${i + 1}`} aria-pressed={i === big} onClick={() => setBig(i)}>
+									<img src={s} alt="" loading="lazy" />
+								</button>
+							))}
+						</div>
+					)}
+				</div>
+			)}
+			<div className="gpe-nos-text">
+				{chips.length > 0 && (
+					<div className="gpe-nos-chips">
+						{chips.map((t) => (
+							<span key={t}>{t}</span>
+						))}
+					</div>
+				)}
+				<p>{long && !all ? text.slice(0, 480).replace(/\s+\S*$/, '') + '…' : text}</p>
+				{long && (
+					<Btn variant="ghost" onClick={() => setAll(!all)}>
+						{all ? 'Show less' : 'Read more'}
+					</Btn>
+				)}
+			</div>
+		</div>
+	);
+}
+
 function NotOnSteamCard({ appid }: { appid: number }) {
 	const [raw, setRaw] = useState<Raw | null>(null);
 	const [det, setDet] = useState<StoreDetails | null>(null);
@@ -50,6 +95,16 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 		};
 	}, [appid]);
 	const origin = storeOrigin(appid);
+	const itch = itchPageOf(appid);
+	const [page, setPage] = useState<StorePage | null>(null);
+	useEffect(() => {
+		let live = true;
+		// once matching has ended (a game matched a moment later shows Steam's page instead)
+		if (itch || isExcluded(appid) || autoGuessOutcome.get(appid)?.done) void getStorePage(appid, getDisplayName(appid) ?? '').then((p) => live && setPage(p));
+		return () => {
+			live = false;
+		};
+	}, [appid]);
 	useEffect(() => {
 		let live = true;
 		void storeDetails(origin).then((d) => live && setDet(d));
@@ -61,6 +116,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 		if (!raw) return null;
 		const exe = realShortcutExe(appid, raw.exe); // the game's exe; '' when a launcher starts it and no record names it
 		const dir = unq(raw.dir).replace(/[\\/]+$/, '');
+		if (isHelperDir(dir)) return { exe: '', folder: '', options: '' }; // not downloaded yet: the shortcut holds only our helper
 		const folder = (dir && !systemDir(dir) ? dir : '') || origin?.folder || exe.replace(/[\\/][^\\/]*$/, '');
 		return { exe, folder, options: raw.options ?? '' };
 	})();
@@ -77,11 +133,14 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 			<span className="gpe-nos-path">
 				<span title={origin?.reason ? `Recognised from: ${origin.reason}` : undefined}>
 					{storeLabel(origin)}
-					{origin?.stub && origin.launcher ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
+					{origin?.stub && origin.launcher && !itch ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
 				</span>
 				{link && <Btn {...makeLinkHandlers(link, 'native')}>Store page</Btn>}
 			</span>,
 		]);
+	if (page?.developers?.length && page.store === 'itch') rows.push(['Made by', page.developers.join(', ')]);
+	if (page?.rating) rows.push(['Rating', `${page.rating.stars} of 5 (${page.rating.count.toLocaleString()})`]);
+	if (page?.release_date && page.store === 'itch') rows.push(['Published', page.release_date]);
 	if (mins > 0) rows.push(['Play time', hours(mins)]);
 	if (last > 0) rows.push(['Last played', day(last)]);
 	if (facts?.folder)
@@ -97,6 +156,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 	return (
 		<Section title="About this game">
 			<div className="gpe-nos">
+				{page && <StoreText key={page.key} page={page} />}
 				{rows.length > 0 && (
 					<dl className="gpe-nos-facts">
 						{rows.map(([k, v]) => (
@@ -110,7 +170,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 				<div className="gpe-nos-strip">
 					<div>
 						<b>{excluded ? 'Not on Steam' : 'No Steam match'}</b>
-						<span>{excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
+						<span>{excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : itch ? 'From itch.io. If it is on Steam too, match it to get its links, news and achievements.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
 					</div>
 					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match anyway…' : 'Match on Steam…'}</Btn>
 					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false })}>

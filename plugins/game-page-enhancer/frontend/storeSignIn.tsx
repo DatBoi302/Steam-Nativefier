@@ -118,6 +118,34 @@ export async function hasStoreSession(store: StoreId): Promise<boolean> {
 	}
 }
 
+/**
+ * Signs GOG's website in in Steam's browser: a hidden page asks GOG's site who is signed in, with the launcher sign-in on the request, and GOG
+ * answers with its normal login cookie. The header lives only in this page's DevTools session and goes to that one address.
+ */
+export async function setGogSession(token: string): Promise<void> {
+	let bv: any;
+	const marker = 'about:blank#gpe-gog-session';
+	try {
+		bv = makeView('gpe-gog-session');
+		bv.LoadURL(marker);
+		await sleep(500);
+		await withPage(marker, async (session) => {
+			await ChromeDevToolsProtocol.send('Network.enable', undefined, session);
+			await ChromeDevToolsProtocol.send('Network.setExtraHTTPHeaders', { headers: { Authorization: `Bearer ${token}` } }, session);
+			await ChromeDevToolsProtocol.send('Page.navigate', { url: 'https://www.gog.com/userData.json' }, session);
+			for (let i = 0; i < 20; i++) {
+				await sleep(300);
+				const { cookies } = await ChromeDevToolsProtocol.send('Network.getAllCookies', undefined, session);
+				if (cookies.some((c: { name: string; domain: string }) => SESSION_COOKIES.gog.test(c.name) && c.domain.endsWith('gog.com'))) break;
+			}
+		});
+	} catch {
+		note('gog session: could not be set'); // never the token
+	} finally {
+		if (bv) sc().BrowserView.Destroy(bv);
+	}
+}
+
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(48)));
 
