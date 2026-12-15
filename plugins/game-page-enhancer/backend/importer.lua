@@ -353,14 +353,24 @@ local function folder_games(folders, add, gog_ids, list_sc)
 	local cache = scan_cache()
 	local dirty = false
 	local stat = { kids = 0, free = 0, read = 0 }
+	local roots, seen = {}, {}
 	for _, root in ipairs(folders or {}) do
-		root = tostring(root or ""):gsub("/", "\\"):gsub("\\+$", "")
-		if root ~= "" and not paths.is_system_dir(root) then
+		roots[#roots + 1] = root
+	end
+	-- the list grows: an "Itch.io" folder (where our downloads go) inside a game folder is a game folder of its own
+	local at = 0
+	while at < #roots do
+		at = at + 1
+		local root = tostring(roots[at] or ""):gsub("/", "\\"):gsub("\\+$", "")
+		if root ~= "" and not seen[root:lower()] and not paths.is_system_dir(root) then
+			seen[root:lower()] = true
 			for _, child in ipairs(list(root)) do
 				local name = child.path and base(child.path) or ""
 				local low = name:lower()
 				stat.kids = stat.kids + 1
-				if child.is_directory and not child.is_symlink and name ~= "" and not low:match("^[%.%$]") and low ~= "steamlibrary" and low ~= "steamapps" then
+				if child.is_directory and not child.is_symlink and low == "itch.io" then
+					roots[#roots + 1] = root .. "\\" .. name
+				elseif child.is_directory and not child.is_symlink and name ~= "" and not low:match("^[%.%$]") and low ~= "steamlibrary" and low ~= "steamapps" then
 					-- `name` / `child.path` are in the Windows ANSI code page (they open files); `folder` / `title` are UTF-8 (they are compared with
 					-- the shortcuts, which Steam keeps in UTF-8, and go to the frontend)
 					local fs_folder = child.path:gsub("/", "\\")

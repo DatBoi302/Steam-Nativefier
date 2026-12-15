@@ -5,7 +5,7 @@ import { fillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
-import { openItchInstall, startItchDownloads, type ItchResult } from './itchInstall';
+import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, setImportSeen } from './prefs';
 import { getOverride, refreshOverrideCache } from './matchStore';
 import { onAppPage } from './pageWatcher';
@@ -441,6 +441,91 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	toast('Ready to play', title, r.folder, undefined, open);
 }
 
+// ---- itch.io: uninstalling, and games whose files were removed by hand --------------------------------------------------------------------
+
+/** A game this plugin downloaded from itch.io (a folder game has its path as id, and nothing to download it from again). */
+const downloaded = (rec?: ImportRecord): boolean => !!rec && rec.store === 'itch' && rec.made && !rec.remote && !!rec.page && /^\d+$/.test(rec.id);
+export const canUninstall = (appid: number) => downloaded(records[String(appid >>> 0)]) && !downloadOf(appid);
+
+function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | null> {
+	return new Promise((resolve) => {
+		const bare = (s?: string) => (s ?? '').trim().replace(/^"|"$/g, '');
+		let h: { unregister?: () => void } | undefined;
+		let done = false;
+		const end = (v: { exe: string; dir: string } | null) => {
+			if (done) return;
+			done = true;
+			clearTimeout(t);
+			setTimeout(() => h?.unregister?.(), 0);
+			resolve(v);
+		};
+		const t = setTimeout(() => end(null), 4000);
+		h = sc().Apps.RegisterForAppDetails(appid, (d: { strShortcutExe?: string; strShortcutStartDir?: string }) => d && end({ exe: bare(d.strShortcutExe), dir: bare(d.strShortcutStartDir).replace(/[\\/]+$/, '') }));
+	});
+}
+
+/** The shortcut gets the stand-in of a game that is not downloaded: its page shows Install again. */
+async function standIn(appid: number, rec: ImportRecord) {
+	const l = asJson<{ ok: boolean; path?: string; error?: string }>(await backend.import_launcher());
+	if (!l.ok || !l.path) throw new Error(l.error ?? 'The store launcher helper could not be made.');
+	sc().Apps.SetShortcutExe(appid, quote(l.path));
+	sc().Apps.SetShortcutStartDir?.(appid, quote(l.path.replace(/[\\/][^\\/]+$/, '')));
+	sc().Apps.SetShortcutLaunchOptions(appid, `itch ${safe(rec.id)} launch${pageArg(rec.page)}`);
+	rec.remote = true;
+	fresh.delete(appid);
+	for (const y of listed('itch', rec.id)) y.installed = false;
+	await backend.import_remember(appid, JSON.stringify(rec));
+	applyInstallStates();
+	emit();
+}
+
+/** Whether an itch.io game from here has its files. One whose program is gone (deleted by hand) becomes "not installed". */
+export async function itchInstalled(appid: number): Promise<boolean> {
+	const rec = records[String(appid >>> 0)];
+	if (!rec) return true;
+	if (!downloaded(rec)) return !rec.remote;
+	const p = await shortcutPaths(appid);
+	if (!p?.exe) return true;
+	const r = asJson<{ state: string }>(await backend.itch_file_state(p.exe));
+	if (r.state !== 'gone' || !downloaded(records[String(appid >>> 0)]) || downloadOf(appid)) return true;
+	await standIn(appid, rec);
+	return false;
+}
+
+export async function uninstallItch(appid: number) {
+	const rec = records[String(appid >>> 0)];
+	if (!downloaded(rec)) return;
+	const title = rec.title ?? 'itch.io game';
+	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', undefined, null);
+	const p = await shortcutPaths(appid);
+	if (!p?.exe || !p.dir || !p.exe.toLowerCase().startsWith(p.dir.toLowerCase() + '\\')) return toast('Cannot uninstall', title, 'Its shortcut no longer points into its download folder', undefined, null);
+	openItchRemoval({
+		title,
+		folder: p.dir,
+		run: async () => {
+			if ((g().SteamUIStore?.RunningApps ?? []).some((a: any) => a.appid >>> 0 === appid >>> 0)) return 'the game is running';
+			// never a folder that holds another game of the library
+			const inside = p.dir.toLowerCase() + '\\';
+			const sid = await resolveSteamId3();
+			const all = sid ? asJson<{ ok: boolean; games?: { appid: number; dir: string }[] }>(await backend.emu_game_dirs(sid)) : undefined;
+			if (!all?.ok) return 'your other shortcuts could not be checked';
+			if ((all.games ?? []).some((y) => y.appid >>> 0 !== appid >>> 0 && (y.dir ?? '').replace(/\//g, '\\').toLowerCase().concat('\\').startsWith(inside))) return 'another game in your library uses this folder';
+			const r = asJson<{ ok: boolean; error?: string }>(await backend.itch_uninstall(p.dir, p.exe));
+			if (!r.ok) return r.error ?? 'the helper did not start';
+			for (let i = 0; i < 600; i++) {
+				await wait(300);
+				const s = asJson<{ done: boolean; ok?: boolean; error?: string }>(await backend.itch_uninstall_state());
+				if (!s.done) continue;
+				if (!s.ok) return s.error ?? 'Windows refused';
+				await standIn(appid, rec);
+				toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);
+				return undefined;
+			}
+			return 'Windows did not answer';
+		},
+	});
+}
+
 export async function loadImportRecords() {
 	try {
 		records = asJson<{ ok: boolean; records: Record<string, ImportRecord> }>(await backend.import_records()).records ?? {};
@@ -537,6 +622,7 @@ export async function startImporter() {
 	let asked = 0;
 	onAppPage((appid) => {
 		const rec = records[String(appid >>> 0)];
+		if (downloaded(rec)) void itchInstalled(appid).catch(() => null);
 		if (!rec || !missing(rec) || Date.now() - asked < 20_000) return;
 		asked = Date.now();
 		void scanImport()
@@ -558,5 +644,7 @@ export async function startImporter() {
 	undo: undoImport,
 	checkSteam,
 	apply: applyInstallStates,
+	uninstall: uninstallItch,
+	installed: itchInstalled,
 	check: checkNewInstalls,
 };

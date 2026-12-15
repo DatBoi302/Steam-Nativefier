@@ -1,4 +1,5 @@
 import { MenuItem } from 'millennium';
+import { canUninstall, uninstallItch } from './importer';
 import { gameLabel, getOverride, isShortcutApp } from './matchStore';
 import { menuSlot, openSaveLocationFor, openWorkshopFor, saveMenuOn, workshopMenuOn } from './saveLocation';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
@@ -26,6 +27,7 @@ function items(apps: Array<{ appid: number }>) {
 		if (workshopMenuOn(appid)) entries.push({ key: 'workshop', label: 'Open Workshop folder', run: () => void openWorkshopFor(appid) });
 		entries.push({ key: 'sgdb', label: 'Browse SteamGridDB…', run: () => openSgdbBrowser({ ...game, slot: menuSlot(appid) }) });
 		entries.push({ key: 'stylize', label: 'Stylize capsule…', run: () => openStylizer(game) });
+		if (canUninstall(appid)) entries.push({ key: 'uninstall', label: 'Uninstall…', run: () => void uninstallItch(appid) });
 		return entries.map((e) => (
 			<MenuItem key={'gpe-' + e.key} onSelected={() => void setTimeout(e.run, 60)}>
 				<span data-gpe-native-menu={e.key}>{e.label}</span>

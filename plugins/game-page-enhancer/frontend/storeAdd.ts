@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
-import { addGame, importRecords, lastImportScan, scanImport, syncOwned, type ImportGame } from './importer';
-import { openItchInstall } from './itchInstall';
+import { addGame, importRecords, itchInstalled, lastImportScan, onImportChange, scanImport, syncOwned, type ImportGame } from './importer';
+import { downloadOf, openItchInstall } from './itchInstall';
 import { getStorefrontMenu } from './prefs';
 import { BAR_ICON, BAR_STYLE, barTextClass, onStoreBar } from './steambrewInstall';
 
@@ -52,7 +52,11 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 		const p = asJson<{ ok: boolean; id?: string; title?: string; cover?: string; free?: boolean }>(await backend.itch_page(t.url));
 		if (!p.ok || !p.id) return no('', false); // not a game's page
 		const have = added('itch', p.id);
-		if (have) return { url: t.url, phase: 'in', text: 'In your library · Open', appid: have };
+		if (have) {
+			// the shortcut alone is not the game: its files decide
+			if (downloadOf(have) || (await itchInstalled(have))) return { url: t.url, phase: 'in', text: 'In your library · Open', appid: have };
+			return { url: t.url, phase: 'ready', text: 'Install', appid: have, game: { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, page: t.url } };
+		}
 		const r = asJson<{ ok: boolean; reason?: string; owned?: boolean; uploads?: Array<{ demo: boolean }> }>(await backend.itch_uploads(p.id));
 		if (r.reason === 'signedOut') return { url: t.url, phase: 'signin', text: 'Sign in to itch.io to add it' };
 		if (!r.ok) return no('itch.io did not answer');
@@ -123,9 +127,9 @@ async function click(): Promise<void> {
 	}
 	if (s.phase === 'no') return void (s.retry && look(t, true));
 	const game = s.game!;
-	put({ ...s, phase: 'busy', text: `Adding ${game.title}…` });
+	put({ ...s, phase: 'busy', text: s.appid ? 'Opening…' : `Adding ${game.title}…` });
 	try {
-		const appid = await addGame(game);
+		const appid = s.appid ?? (await addGame(game));
 		const stayed = target()?.url === s.url;
 		put({ url: s.url, phase: 'in', text: 'In your library · Open', appid });
 		if (!stayed) return; // the user browsed on: leave them there
@@ -164,6 +168,10 @@ function sync(doc: Document, bar: Element | null) {
 }
 
 export function startStoreAdd() {
+	// installed, uninstalled or removed meanwhile: looked up again the next time the page shows
+	onImportChange(() => {
+		if (state && (state.phase === 'in' || state.phase === 'ready') && /\.itch\.io\//.test(state.url)) state = null;
+	});
 	onStoreBar(sync);
 }
 

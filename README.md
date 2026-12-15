@@ -115,7 +115,7 @@ For non-Steam games that run on a Steam emulator:
 These replace a handful of small plugins, which you can then turn off:
 
 - **Random game** from the Library menu.
-- **Epic Games, GOG and itch.io in the Store menu**: browse the other shops inside Steam. Epic and GOG open signed in when you signed in under Store accounts (itch.io opens signed out). A game's page gets an **Add to Steam** button in the address bar; on itch.io that includes games that are always free, and it goes on to ask which file to download and where to put it.
+- **Epic Games, GOG and itch.io in the Store menu**: browse the other shops inside Steam. Epic and GOG open signed in when you signed in under Store accounts (itch.io opens signed out). A game's page gets an **Add to Steam** button in the address bar; on itch.io that includes games that are always free, and it goes on to ask which file to download and where to put it. Downloads go into an `Itch.io` folder; **Uninstall…** in the game's menu moves the game to the Recycle Bin and keeps it in your library, ready to install again.
 - **Plugins and Themes browser**, plus **Free Games** in the Store menu. Free-game alerts tell you once about each game that's 100% off right now, on Steam, Epic and GOG; itch.io's free games are listed in Settings > Steam. Fair warning: they don't fire as often as I'd like yet.
 - **Restart Steam**, **Reload UI** and **Restart in Dev Mode** in the Steam menu.
 - **Pause and resume all downloads** from the Library menu.

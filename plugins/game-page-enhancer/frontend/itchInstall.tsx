@@ -99,6 +99,13 @@ const WHY: Record<string, string> = {
 	offline: 'itch.io could not be reached.',
 };
 
+/** The folder a download goes to, as the backend makes it (itch.lua `start` and `safe_name`). */
+function targetOf(root: string, title: string): string {
+	const r = root.replace(/[\\/]+$/, '');
+	const name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+/, '').slice(0, 80).replace(/[\s.]+$/, '');
+	return `${/\\itch\.io$/i.test(r) ? r : r + '\\Itch.io'}\\${name}`;
+}
+
 function Dialog({ g }: { g: ItchGame }) {
 	const [uploads, setUploads] = useState<Upload[] | null>(null);
 	const [why, setWhy] = useState('');
@@ -173,7 +180,7 @@ function Dialog({ g }: { g: ItchGame }) {
 						))}
 						{ready && (
 							<div className="gpe-itch-folder">
-								<span title={folder}>{folder ? `Into ${folder}\\` : 'No folder chosen'}</span>
+								<span title={folder && targetOf(folder, g.title)}>{folder ? `Into ${targetOf(folder, g.title)}` : 'No folder chosen'}</span>
 								<Btn variant="ghost" onClick={() => void change()}>
 									Change…
 								</Btn>
@@ -199,6 +206,48 @@ function Dialog({ g }: { g: ItchGame }) {
 	);
 }
 
+export type ItchRemoval = { title: string; folder: string; run: () => Promise<string | undefined> };
+
+function Remove({ r }: { r: ItchRemoval }) {
+	const [busy, setBusy] = useState(false);
+	const [why, setWhy] = useState('');
+	const go = async () => {
+		setBusy(true);
+		setWhy('');
+		const bad = await r.run().catch((e) => String(e));
+		setBusy(false);
+		if (bad) setWhy(`Not uninstalled: ${bad}.`);
+		else closeItchInstall();
+	};
+	return (
+		<div className="gpe-signin fit" role="dialog" aria-label={`Uninstall ${r.title}`}>
+			<div className="gpe-signin-top">
+				<div className="gpe-signin-title">
+					<b>Uninstall {r.title}</b>
+					<span>Downloaded from itch.io</span>
+				</div>
+				<Btn variant="ghost" onClick={closeItchInstall}>
+					✕
+				</Btn>
+			</div>
+			<div className="gpe-signin-body">
+				<div>This folder goes to the Recycle Bin, along with any saves in it:</div>
+				<div style={{ overflowWrap: 'anywhere', opacity: 0.8 }}>{r.folder}</div>
+				<div>The game stays in your library, ready to install again.</div>
+				{why && <div role="alert">{why}</div>}
+				<div className="gpe-signin-row">
+					<Btn variant="primary" disabled={busy} onClick={() => void go()}>
+						{busy ? 'Uninstalling…' : 'Uninstall'}
+					</Btn>
+					<Btn variant="ghost" disabled={busy} onClick={closeItchInstall}>
+						Cancel
+					</Btn>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
@@ -219,7 +268,10 @@ export function closeItchInstall() {
 	h.remove();
 }
 
-export function openItchInstall(g: ItchGame) {
+export const openItchInstall = (g: ItchGame): void => open(<Dialog g={g} />);
+export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
+
+function open(dialog: React.ReactElement) {
 	closeItchInstall();
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
@@ -239,7 +291,7 @@ export function openItchInstall(g: ItchGame) {
 	};
 	doc.addEventListener('keydown', keys, true);
 	root = createRoot(h);
-	root.render(<Dialog g={g} />);
+	root.render(dialog);
 }
 
 // not on a replay of the open page: that happens by itself when the match of a game just added comes in

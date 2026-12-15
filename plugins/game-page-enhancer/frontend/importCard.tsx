@@ -81,7 +81,7 @@ function Row({ x, t, twin, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: 
 			</div>
 			<span className="gs-badge">{STORE_NAMES[x.store] ?? x.store}</span>
 			<span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-				{folderGame && t !== 'in' && <Ic d={t === 'hidden' ? EYE : EYE_OFF} label={t === 'hidden' ? 'Show it in the list again' : 'Not a game? Hide it (it moves to the Hidden tab)'} disabled={busy} onClick={() => onHide(x, t !== 'hidden')} />}
+				{t !== 'in' && <Ic d={t === 'hidden' ? EYE : EYE_OFF} label={t === 'hidden' ? 'Show it in the list again' : 'Hide it (it moves to the Hidden tab)'} disabled={busy} onClick={() => onHide(x, t !== 'hidden')} />}
 				{page && <Ic d={BAG} label="Store page" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x.store as StoreId, page))} />}
 				{job ? (
 					<button type="button" className="gs-btn sm" onClick={() => void cancelDownload(x.shortcut!)}>
@@ -246,7 +246,7 @@ export function ImportList() {
 		{ v: 'notinst', l: `Not installed ${count('notinst')}` },
 		{ v: 'steam', l: `Also on Steam ${count('steam')}` },
 		{ v: 'in', l: `In Steam ${count('in')}` },
-		...(count('hidden') || tab === 'hidden' ? [{ v: 'hidden', l: `Hidden ${count('hidden')}` }] : []),
+		{ v: 'hidden', l: `Hidden ${count('hidden')}` },
 	];
 	return (
 		<>
@@ -326,7 +326,7 @@ export function DownloadLocation() {
 	return (
 		<>
 			<div className="gs-empty" style={{ textAlign: 'left', padding: '0 0 10px' }}>
-				Games downloaded here (itch.io) each get their own folder inside this one. You can pick another one when you install a game. Epic and GOG Galaxy use their own launcher’s location.
+				itch.io games go into an “Itch.io” folder in here, each in a folder of its own. You can pick another one when you install a game. Epic and GOG Galaxy use their own launcher’s location.
 			</div>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
 				<b style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{chosen || auto || 'No folder yet'}</b>

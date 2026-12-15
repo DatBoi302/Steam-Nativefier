@@ -3147,6 +3147,29 @@ function itch_download(appid, game, upload, title, root)
 	return itch_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(upload or ""), tostring(title or ""), tostring(root or ""))
 end
 
+--- Is the program of a downloaded game still there?
+---@ffi
+---@param exe string
+---@return string json { state: "here" | "gone" | "unknown" }
+function itch_file_state(exe)
+	return itch_call("file_state", tostring(exe or ""))
+end
+
+--- Moves a downloaded game's folder to the Recycle Bin.
+---@ffi
+---@param folder string
+---@param exe string the program in it that the shortcut starts
+---@return string json { ok, error? }
+function itch_uninstall(folder, exe)
+	return itch_call("uninstall", tostring(folder or ""), tostring(exe or ""))
+end
+
+---@ffi
+---@return string json { done, ok?, error? }
+function itch_uninstall_state()
+	return itch_call("uninstall_state")
+end
+
 ---@ffi
 ---@return string json { [appid]: { state, done, total, title, game, folder?, exe?, error? } }
 function itch_status()

@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "2"
+local VERSION = "3"
 
 local SOURCE = [==[
 using System;
@@ -205,9 +205,61 @@ static class GpeFetch
 		state = "done";
 	}
 
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	struct FileOp
+	{
+		public IntPtr hwnd;
+		public uint func;
+		public string from, to;
+		public ushort flags;
+		public bool aborted;
+		public IntPtr map;
+		public string title;
+	}
+	[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	static extern int SHFileOperation(ref FileOp op);
+
+	// Moves one game folder to the Recycle Bin. The job file holds the folder and the program in it that the shortcut started.
+	static string Recycle(string dir, string exe)
+	{
+		dir = Path.GetFullPath(dir).TrimEnd('\\');
+		if (!Directory.Exists(dir)) return "ok"; // already gone
+		DirectoryInfo d = new DirectoryInfo(dir);
+		if (d.Parent == null) return "that is a whole drive";
+		if ((d.Attributes & FileAttributes.ReparsePoint) != 0) return "that folder is a link to another one";
+		if (!Path.GetFullPath(exe).StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) return "the game does not start from that folder";
+		if (Directory.Exists(dir + "\\steamapps") || Directory.Exists(dir + "\\.egstore")) return "that folder belongs to another store";
+		foreach (Environment.SpecialFolder s in Enum.GetValues(typeof(Environment.SpecialFolder)))
+		{
+			string p = Environment.GetFolderPath(s);
+			if (p != "" && (p + "\\").StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) return "that is a Windows folder";
+		}
+		FileOp op = new FileOp();
+		op.func = 3; // delete
+		op.from = dir + "\0";
+		// undo allowed (= Recycle Bin), no progress or question, but Windows still asks before it deletes something too big for the bin
+		op.flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000;
+		int code = SHFileOperation(ref op);
+		if (op.aborted) return "cancelled";
+		return code == 0 && !Directory.Exists(dir) ? "ok" : "some files are in use. Close the game and try again";
+	}
+
 	static int Main(string[] args)
 	{
 		if (args.Length < 1) return 2;
+		if (args.Length == 2 && args[0] == "--recycle")
+		{
+			string result;
+			try
+			{
+				string[] l = File.ReadAllLines(args[1], Encoding.UTF8);
+				File.Delete(args[1]);
+				result = Recycle(l[0], l[1]);
+			}
+			catch (Exception e) { result = e.Message; }
+			File.WriteAllText(args[1] + ".done", result, new UTF8Encoding(false));
+			return result == "ok" ? 0 : 1;
+		}
 		Dictionary<string, string> job = new Dictionary<string, string>();
 		try
 		{
@@ -465,10 +517,13 @@ function M.start(appid, game, upload, title, root)
 	if not exe or not token then
 		return { ok = false, error = "the download helper could not be made" }
 	end
+	-- all itch.io games together, the way Epic's and GOG's launchers keep theirs (the dialog shows the same path)
+	if not root:lower():match("\\itch%.io$") then
+		root = root .. "\\Itch.io"
+	end
 	local ok_fs, fs = pcall(require, "fs")
 	if ok_fs then
 		pcall(fs.create_directories, paths.data("downloads"))
-		-- a drive root ("D:") is a folder of its own already
 		pcall(fs.create_directories, root .. "\\")
 	end
 	os.remove(file_of(appid, "status"))
@@ -527,6 +582,58 @@ function M.cancel(appid)
 		write(file_of(appid, "cancel"), "1")
 	end
 	return { ok = true }
+end
+
+--- Is the program a shortcut starts still there? { state = "here" | "gone" | "unknown" } (unknown: its drive is not connected, or a path
+--- this cannot read safely).
+function M.file_state(exe)
+	exe = tostring(exe or ""):gsub('"', ""):gsub("/", "\\")
+	local drive = exe:match("^(%a:\\)")
+	if not drive or exe:find("[\128-\255]") then
+		return { state = "unknown" }
+	end
+	local f = io.open(exe, "rb")
+	if f then
+		f:close()
+		return { state = "here" }
+	end
+	local ok_fs, fs = pcall(require, "fs")
+	local ok, there = pcall(function() return ok_fs and fs.exists(drive) end)
+	return { state = ok and there == true and "gone" or "unknown" }
+end
+
+--- Moves a downloaded game's folder to the Recycle Bin (in the helper; `uninstall_state` tells how it went).
+function M.uninstall(folder, exe)
+	folder, exe = tostring(folder or ""):gsub("/", "\\"), tostring(exe or ""):gsub("/", "\\")
+	if not folder:match("^%a:\\[^\\]") or folder:find('[<>"|%?%*%c]') or exe:find("%c") or paths.is_system_dir(folder) then
+		return { ok = false, error = "that folder cannot be removed" }
+	end
+	local tool = helper()
+	local ok_fs, fs = pcall(require, "fs")
+	if ok_fs then
+		pcall(fs.create_directories, paths.data("downloads"))
+	end
+	local job = file_of("uninstall", "txt")
+	os.remove(job .. ".done")
+	if not tool or not write(job, folder .. "\n" .. exe .. "\n") then
+		return { ok = false, error = "the helper could not be made" }
+	end
+	if not require("proc").spawn_hidden('"' .. tool:gsub("/", "\\") .. '" --recycle "' .. job .. '"') then
+		os.remove(job)
+		return { ok = false, error = "the helper did not start" }
+	end
+	return { ok = true }
+end
+
+--- { done, ok?, error? } of the last `uninstall`.
+function M.uninstall_state()
+	local p = file_of("uninstall", "txt") .. ".done"
+	local r = read(p)
+	if not r or r == "" then
+		return { done = false }
+	end
+	os.remove(p)
+	return { done = true, ok = r == "ok", error = r ~= "ok" and r or nil }
 end
 
 --- The frontend has dealt with a finished (or failed) download.
