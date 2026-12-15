@@ -102,7 +102,9 @@ async function publicApi<T>(op: 'autocomplete' | 'assets' | 'steam', arg: string
 
 export async function searchGames(term: string): Promise<Api<SgdbGame[]>> {
 	if (!mock && !getSgdbKey()) return publicApi<SgdbGame[]>('autocomplete', term.trim());
-	return api<SgdbGame[]>(`search/autocomplete/${encodeURIComponent(term.trim())}`);
+	// ' ! ( ) * stay as they are in encodeURIComponent, and the backend lets no such character through ("Alan's Attitude" failed)
+	const q = encodeURIComponent(term.trim()).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+	return api<SgdbGame[]>(`search/autocomplete/${q}`);
 }
 
 const PUBLIC_TYPE = { grids: 'grid', heroes: 'hero', logos: 'logo', icons: 'icon' } as const;

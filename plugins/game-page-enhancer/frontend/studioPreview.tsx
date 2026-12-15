@@ -225,11 +225,18 @@ export function PreviewCol() {
 								<span className="gst-mut">{`▲ ${s.big.item.upvotes} · ▼ ${s.big.item.downvotes}`}</span>
 							</div>
 						) : null}
-						<div className="gst-frames">
-							<Frame label="Applied now" url={s.current} slotRatio={RATIO[s.slot]} checker={checker} empty={s.slot === 'icon' ? 'From the exe' : 'Nothing set'} onHover={s.hoverCompare} />
-							<Frame label="Steam’s own" url={s.own} slotRatio={RATIO[s.slot]} checker={checker} empty={s.real ? 'Steam has none' : 'No Steam match'} onHover={s.hoverCompare} />
-						</div>
-						<div className="gpe-sgdb-hint">Click to select. Point at the big picture, “Applied now” or “Steam’s own” to compare. The corner icon enlarges a picture.</div>
+						{s.unbound ? (
+							// a game not in the library: nothing applied, nothing of Steam's to compare with
+							<div className="gpe-sgdb-hint">{s.game ? 'Click to select. Save… keeps the file; the bookmark keeps it under Saved for when you add the game. The corner icon enlarges a picture.' : 'Pick a game in the search above.'}</div>
+						) : (
+							<>
+								<div className="gst-frames">
+									<Frame label="Applied now" url={s.current} slotRatio={RATIO[s.slot]} checker={checker} empty={s.slot === 'icon' ? 'From the exe' : 'Nothing set'} onHover={s.hoverCompare} />
+									<Frame label="Steam’s own" url={s.own} slotRatio={RATIO[s.slot]} checker={checker} empty={s.real ? 'Steam has none' : 'No Steam match'} onHover={s.hoverCompare} />
+								</div>
+								<div className="gpe-sgdb-hint">Click to select. Point at the big picture, “Applied now” or “Steam’s own” to compare. The corner icon enlarges a picture.</div>
+							</>
+						)}
 					</div>
 					<div className="gst-low s">
 						<div className="gst-acts">

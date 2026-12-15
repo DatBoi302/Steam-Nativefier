@@ -766,7 +766,9 @@ end
 
 -- --------------------------------------------------------------------------------------------------------------------------------------
 -- saved pictures and covers (the art studio's "Saved" view): kept per game in <plugin>/studio_saved/<appid>/
---   index.json  : { v = 1, items = [ the entries the UI made: id, kind ("pic" | "cover"), slot, label, at, ... ] }
+--   index.json  : { v = 1, items = [ the entries the UI made: id, kind ("pic" | "cover"), slot, label, at, ... ], name? }
+--   A game browsed in "Browse SteamGridDB" that is not in the library keeps its bookmarks under g<SteamGridDB game id>/ with the game's `name`;
+--   they move to the game's own folder when the studio is opened for it later (saved_adopt). The g prefix keeps them apart from appids.
 --   <id>.png    : for a cover, the PNG itself (a downloaded SteamGridDB picture is only remembered by its address)
 -- --------------------------------------------------------------------------------------------------------------------------------------
 
@@ -774,17 +776,29 @@ local SAVED = paths.data("studio_saved")
 local SAVED_MAX = 300
 
 local function saved_dir(appid)
-	local a = tostring(appid or ""):match("^%d+$")
+	local s = tostring(appid or "")
+	local a = s:match("^%d+$") or s:match("^g%d+$")
 	return a and (SAVED .. "/" .. a) or nil
 end
 
 local function saved_items(dir)
 	local idx = read_json(dir .. "/index.json")
-	return (idx and type(idx.items) == "table") and idx.items or {}
+	return (idx and type(idx.items) == "table") and idx.items or {}, idx and type(idx.name) == "string" and idx.name or nil
 end
 
-local function saved_write(dir, items)
-	return write_file(dir .. "/index.json", json.encode({ v = 1, items = items }))
+local function saved_write(dir, items, name)
+	return write_file(dir .. "/index.json", json.encode({ v = 1, items = items, name = name }))
+end
+
+--- A title compared loosely: case, marks (TM, R), punctuation, "&" / "and" and Roman / Arabic numbers ("II" / "2") do not count.
+local ROMAN = { ii = "2", iii = "3", iv = "4", v = "5", vi = "6", vii = "7", viii = "8", ix = "9", x = "10" }
+local function flat_title(s)
+	s = " " .. tostring(s or ""):lower():gsub("&", " and ") .. " "
+	-- explicit ranges, not %w: a locale may count the bytes of UTF-8 letters as letters
+	s = s:gsub("([^a-z0-9])([a-z]+)(%f[^a-z0-9])", function(pre, w, _)
+		return pre .. (ROMAN[w] or w)
+	end)
+	return (s:gsub("[^a-z0-9]", ""))
 end
 
 --- Every saved entry of a game, newest first.
@@ -822,7 +836,12 @@ function M.saved_put(appid, entry, work_file)
 			return nil, "Could not write the file."
 		end
 	end
-	local items, out = saved_items(dir), {}
+	local items, name = saved_items(dir)
+	local out = {}
+	if type(entry.forGame) == "string" and entry.forGame ~= "" then
+		name = entry.forGame:sub(1, 200)
+	end
+	entry.forGame = nil
 	for _, it in ipairs(items) do
 		if type(it) == "table" and it.id ~= entry.id then
 			out[#out + 1] = it
@@ -841,10 +860,63 @@ function M.saved_put(appid, entry, work_file)
 			pcall(os.remove, dir .. "/" .. gone.id .. ".png")
 		end
 	end
-	if not saved_write(dir, out) then
+	if not saved_write(dir, out, name) then
 		return nil, "Could not write the list."
 	end
 	return #out
+end
+
+--- Moves the bookmarks made for a game before it was in the library (g<id>/ folders whose name matches one of `names`) into the game's
+--- own folder. Returns how many entries moved.
+function M.saved_adopt(appid, names)
+	local dir = saved_dir(appid)
+	if not dir or not tostring(appid):match("^%d+$") or not ok_fs or type(names) ~= "table" then
+		return 0
+	end
+	local want = {}
+	for _, n in ipairs(names) do
+		local f = flat_title(n)
+		if f ~= "" then
+			want[f] = true
+		end
+	end
+	local ok, list = pcall(fs.list, SAVED)
+	if not ok or type(list) ~= "table" then
+		return 0
+	end
+	local moved = 0
+	for _, e in ipairs(list) do
+		local key = tostring(e.name or ""):match("^(g%d+)$")
+		if key then
+			local from = SAVED .. "/" .. key
+			local items, name = saved_items(from)
+			if name and want[flat_title(name)] then
+				mkdir(dir)
+				local mine, mname = saved_items(dir)
+				local have = {}
+				for _, it in ipairs(mine) do
+					have[it.id] = true
+				end
+				for _, it in ipairs(items) do
+					if type(it) == "table" and safe_name(it.id) and not have[it.id] then
+						local fine = true
+						if it.kind == "cover" then
+							local data = read_file(from .. "/" .. it.id .. ".png")
+							fine = data and #data > 0 and write_file(dir .. "/" .. it.id .. ".png", data) or false
+						end
+						if fine then
+							mine[#mine + 1] = it
+							moved = moved + 1
+						end
+					end
+				end
+				if saved_write(dir, mine, mname) then
+					hidden_cmd('rmdir /s /q "' .. win(from) .. '" 2>nul', 15000)
+				end
+			end
+		end
+	end
+	return moved
 end
 
 function M.saved_remove(appid, id)
@@ -859,7 +931,8 @@ function M.saved_remove(appid, id)
 		end
 	end
 	pcall(os.remove, dir .. "/" .. id .. ".png")
-	return saved_write(dir, out)
+	local _, name = saved_items(dir)
+	return saved_write(dir, out, name)
 end
 
 --- Copies a saved cover into the work folder (so the normal cover calls can read / apply it) and returns its work name.

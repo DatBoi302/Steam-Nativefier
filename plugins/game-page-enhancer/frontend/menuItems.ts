@@ -11,6 +11,8 @@ import { closeSteamMenus } from './saveLocation';
  *   Steam menu      : "Steam Nativefier" (opens this plugin's settings; right under Millennium's "Millennium Library Manager", switch in Settings);
  *                     "Restart Steam", "Reload UI", "Restart Steam in Developer Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
  *   Library menu    : "Random Game" (opens a random installed game's page), "Pause Downloads" / "Resume Downloads" (off unless switched on).
+ *   Games menu      : "Add Games from Other Stores..." (Settings > Add games), right under "Add a Non-Steam Game to My Library...".
+ *   Community menu  : "Browse SteamGridDB" (the art studio with no game: search any game, apply when it is in the library).
  *
  * An entry another plugin already added (same text) is not added twice. Steam may rebuild a menu's list, so a watcher puts missing entries back.
  */
@@ -100,6 +102,21 @@ const MENUS: Menu[] = [
 		place: append,
 	},
 	{
+		// "Browse SteamGridDB": the art studio with no game, for any game on SteamGridDB (one in the library can be applied)
+		title: 'Community Supernav',
+		enabled: () => true,
+		entries: [
+			{
+				label: 'Browse SteamGridDB',
+				run: (doc) => {
+					closeSteamMenus(doc);
+					(globalThis as any).__gpeSgdb?.browse?.();
+				},
+			},
+		],
+		place: append,
+	},
+	{
 		title: 'Library Supernav',
 		enabled: () => true,
 		entries: [
@@ -132,21 +149,24 @@ const ICONS: Record<string, string> = {
 	'Random Game': svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>'),
 	'Pause Downloads': svg('<path d="M8 5v14M16 5v14"/>'),
 	'Resume Downloads': svg('<path d="M7 4l13 8-13 8z"/>'),
+	'Browse SteamGridDB': svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3"/><path d="m21 21-1.4-1.4"/>'),
+	'Add Games from Other Stores...': svg('<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>'),
 };
 
 const STYLE_ID = 'gpe-menu-icons';
 
 function iconStyle(doc: Document) {
-	if (doc.getElementById(STYLE_ID)) return;
-	const st = doc.createElement('style');
+	// the menu windows outlive a plugin reload: an older build's style is brought up to date
+	const st = (doc.getElementById(STYLE_ID) as HTMLStyleElement | null) ?? doc.createElement('style');
 	st.id = STYLE_ID;
 	const per = Object.entries(ICONS)
-		.map(([label, url]) => `.contextMenuItem[${MARK}="${label.replace(/"/g, '')}"][data-gpe-icon]::before{-webkit-mask-image:${url} !important;mask-image:${url} !important;}`)
+		.map(([label, url]) => `.contextMenuItem.contextMenuItem.contextMenuItem[${MARK}="${label.replace(/"/g, '')}"][data-gpe-icon]::before{-webkit-mask-image:${url} !important;mask-image:${url} !important;}`)
 		.join('\n');
-	st.textContent = `.contextMenuItem[data-gpe-icon]::before{content:"" !important;display:inline-flex !important;width:16px !important;height:16px !important;margin-right:8px !important;vertical-align:middle;background-color:var(--gpe-ic,#dcdedf) !important;-webkit-mask-size:16px 16px !important;mask-size:16px 16px !important;-webkit-mask-repeat:no-repeat !important;mask-repeat:no-repeat !important;-webkit-mask-position:center !important;mask-position:center !important;transition:.2s ease !important;}
+	const css = `.contextMenuItem[data-gpe-icon]::before{content:"" !important;display:inline-flex !important;width:16px !important;height:16px !important;margin-right:8px !important;vertical-align:middle;background-color:var(--gpe-ic,#dcdedf) !important;-webkit-mask-size:16px 16px !important;mask-size:16px 16px !important;-webkit-mask-repeat:no-repeat !important;mask-repeat:no-repeat !important;-webkit-mask-position:center !important;mask-position:center !important;transition:.2s ease !important;}
 .contextMenuItem[data-gpe-icon]:hover::before{background-color:var(--minimal_dark_color,var(--gpe-ic,#dcdedf)) !important;}
 ${per}`;
-	(doc.head ?? doc.documentElement).appendChild(st);
+	if (st.textContent !== css) st.textContent = css;
+	if (!st.isConnected) (doc.head ?? doc.documentElement).appendChild(st);
 }
 
 /** Does the menu's own first item carry a skin icon? Returns its colour when it does. */
@@ -201,6 +221,7 @@ function decorate(doc: Document, menu: Menu) {
 		return;
 	}
 	for (const e of menu.entries) ours(e.label)?.remove(); // put them back together, in order
+	const skin = snapshotSkinIcons(doc, list);
 	const els = want.map((e) => {
 		const el = first.cloneNode(true) as HTMLElement;
 		el.setAttribute(MARK, e.label);
@@ -221,8 +242,43 @@ function decorate(doc: Document, menu: Menu) {
 		else loose.push(els[i]);
 	});
 	if (loose.length) menu.place(list, first, loose);
+	pinSkinIcons(doc, skin);
 	decorateIcons(doc, list, first);
 	fitSoon(doc);
+}
+
+/**
+ * A skin that draws its icons by POSITION (`:nth-child`) would hand the icon of every item below an added one to the item above it: the menu's
+ * own "Add a Non-Steam Game..." lost its icon to ours. So each item's icon is noted before ours go in and pinned to that item afterwards.
+ */
+const SKIN = 'data-gpe-skin';
+const SKIN_STYLE = 'gpe-menu-skin';
+
+function maskOf(doc: Document, el: HTMLElement): string {
+	const b = doc.defaultView?.getComputedStyle(el, '::before');
+	return (b && ((b as any).webkitMaskImage || b.maskImage)) || 'none';
+}
+
+function snapshotSkinIcons(doc: Document, list: HTMLElement): Map<HTMLElement, string> {
+	const items = Array.from(list.querySelectorAll<HTMLElement>('.contextMenuItem:not([' + MARK + '])'));
+	items.forEach((el) => el.removeAttribute(SKIN));
+	doc.getElementById(SKIN_STYLE)?.remove();
+	return new Map(items.map((el) => [el, maskOf(doc, el)]));
+}
+
+function pinSkinIcons(doc: Document, before: Map<HTMLElement, string>) {
+	const rules: string[] = [];
+	let n = 0;
+	before.forEach((mask, el) => {
+		if (mask === 'none' || maskOf(doc, el) === mask) return;
+		el.setAttribute(SKIN, String(++n));
+		rules.push(`.contextMenuItem.contextMenuItem.contextMenuItem[${SKIN}="${n}"]::before{-webkit-mask-image:${mask} !important;mask-image:${mask} !important;}`);
+	});
+	if (!rules.length) return;
+	const st = doc.createElement('style');
+	st.id = SKIN_STYLE;
+	st.textContent = rules.join('\n');
+	(doc.head ?? doc.documentElement).appendChild(st);
 }
 
 /** The menu's own item with this text; failing that (Steam / Millennium in another language), the first one naming Millennium. */

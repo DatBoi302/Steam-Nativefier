@@ -22,9 +22,12 @@ export type SavedItem = {
 	cover?: { family: string; seed: number; wear?: string; look?: Look };
 };
 
+/** A library appid, or `g<SteamGridDB game id>` for a game browsed that is not in the library (0: none yet). */
+export type SavedKey = number | string;
+
 const rpc = <T>(p: Promise<unknown>): Promise<T> => Promise.resolve(p).then((v) => asJson<T>(v as string));
 
-export async function loadSaved(appid: number): Promise<SavedItem[]> {
+export async function loadSaved(appid: SavedKey): Promise<SavedItem[]> {
 	try {
 		const r = await rpc<{ ok: boolean; items?: SavedItem[] }>((backend as any).studio_saved_list(appid));
 		return r.ok && Array.isArray(r.items) ? r.items.filter((x) => x && typeof x.id === 'string') : [];
@@ -34,7 +37,7 @@ export async function loadSaved(appid: number): Promise<SavedItem[]> {
 }
 
 /** Adds an entry (a cover also names its PNG in the work folder). Resolves to an error text, or '' when it worked. */
-export async function putSaved(appid: number, item: SavedItem, workFile = ''): Promise<string> {
+export async function putSaved(appid: SavedKey, item: SavedItem, workFile = ''): Promise<string> {
 	try {
 		const r = await rpc<{ ok: boolean; error?: string }>((backend as any).studio_saved_put(appid, JSON.stringify(item), workFile));
 		return r.ok ? '' : r.error ?? 'Could not save it';
@@ -43,7 +46,16 @@ export async function putSaved(appid: number, item: SavedItem, workFile = ''): P
 	}
 }
 
-export async function removeSaved(appid: number, id: string): Promise<boolean> {
+/** Moves bookmarks made before the game was in the library (by its titles) into its own list. */
+export async function adoptSaved(appid: number, names: string[]): Promise<number> {
+	try {
+		return (await rpc<{ ok: boolean; moved: number }>((backend as any).studio_saved_adopt(appid, JSON.stringify(names.filter(Boolean))))).moved ?? 0;
+	} catch {
+		return 0;
+	}
+}
+
+export async function removeSaved(appid: SavedKey, id: string): Promise<boolean> {
 	try {
 		return !!(await rpc<{ ok: boolean }>((backend as any).studio_saved_remove(appid, id))).ok;
 	} catch {
@@ -52,7 +64,7 @@ export async function removeSaved(appid: number, id: string): Promise<boolean> {
 }
 
 /** Copies a saved cover into the work folder and returns its work name (so the cover calls can read / apply it). */
-export async function openSavedCover(appid: number, id: string): Promise<string | null> {
+export async function openSavedCover(appid: SavedKey, id: string): Promise<string | null> {
 	try {
 		const r = await rpc<{ ok: boolean; name?: string }>((backend as any).studio_saved_open(appid, id));
 		return r.ok && r.name ? r.name : null;
@@ -68,7 +80,7 @@ const coverUrls = new Map<string, string>(); // saved cover id -> picture URL (v
 onCoversReleased(() => coverUrls.clear());
 
 /** The picture URL of a saved cover (null while it loads, and for anything that is not a saved cover). */
-export function useSavedCover(appid: number, sv: SavedItem | undefined): string | null {
+export function useSavedCover(appid: SavedKey, sv: SavedItem | undefined): string | null {
 	const id = sv?.kind === 'cover' ? sv.id : null;
 	const [, setLoaded] = useState(0);
 	useEffect(() => {

@@ -7,12 +7,43 @@ import { applySgdb, canAnimate, getSgdbKey, loadFilters, loadPictures, saveFilte
 import { applyCover, baseFile, cfgFromPreset, cleanDrafts, defaultCfg, deleteUserPreset, DEFAULT_LOOK, fetchToWork, getLook, getStatus, getUserPresets, installStart, installState, keptPictureUrl, loadCardIndex, loadCards, loadOptions, lookOf, normCfg, presetFromCfg, styleOfFams, resetCover, saveFiles, saveUserPreset, Session, type BaseRef, type CardIndex, type Cfg, type CoverRec, type GameCtx, type InstallState, type Look, type LookSel, type Opts, type Preset, type Status, type UserPreset } from './stylizer';
 import { AR, flyTo, PREV_W, useToast } from './studioParts';
 import { fallbackNote, famName, valueName } from './stylizer';
-import { loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, useSavedCover, type SavedItem } from './studioSaved';
+import { adoptSaved, loadSaved, newCoverId, openSavedCover, picId, putSaved, removeSaved, useSavedCover, type SavedItem, type SavedKey } from './studioSaved';
+import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
 import { openFolder } from './backupFolder';
 import { NO_STEAM_PIC } from './tipText';
 
 /** Where the covers of a fresh start begin: random every time (never the appid or a remembered cover's seed, which made the same pool on every visit). Only a typed seed repeats a set. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999_000);
+
+const ROMAN: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+
+/** The library's own game of this title (Steam's copy before a shortcut of it), for "Browse SteamGridDB": a game found there can be applied to. */
+export function findInLibrary(title: string): GameCtx | null {
+	const flat = (s: string) =>
+		s
+			.toLowerCase()
+			.replace(/&/g, ' and ')
+			.replace(/\b(ii|iii|iv|v|vi|vii|viii|ix|x)\b/g, (r) => String(ROMAN[r])) // "Alan Wake II" is "Alan Wake 2" on SteamGridDB
+			.replace(/[^a-z0-9]+/g, '');
+	const want = flat(title);
+	if (!want) return null;
+	let hit: any = null;
+	for (const a of ((globalThis as any).appStore?.allApps ?? []) as any[]) {
+		if (![1, 8, 1073741824].includes(a.app_type) || flat(String(a.display_name ?? '')) !== want) continue;
+		if (a.app_type !== 1073741824) {
+			hit = a;
+			break;
+		}
+		hit ??= a;
+	}
+	if (!hit) return null;
+	const appid = hit.appid >>> 0;
+	const shortcut = isShortcutApp(appid);
+	return { appid, real: shortcut ? getOverride(appid) ?? 0 : appid, name: getDisplayName(appid) ?? String(hit.display_name), native: !shortcut };
+}
+
+/** What a dimmed Apply says while the browsed game is not in the library. */
+export const NOT_IN_LIBRARY = 'Not in your library: save it or bookmark it. Bookmarks move to the game when you add it.';
 
 /**
  * All the state and actions of the art studio window. One hook, shared with the layers (preview column, browser, workspace, settings column) through a
@@ -76,6 +107,12 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const target: SgdbTarget | null = game ? { by: 'game', id: game.id } : real ? { by: 'steam', id: real } : null;
 	const targetKey = target ? `${target.by}:${target.id}` : '';
 	const browsedName = game ? game.name : name;
+	/** Opened from "Browse SteamGridDB" (no game yet): a search picks the game, and the window binds to it when it is in the library. */
+	const free = useRef(!o.appid).current;
+	/** No library game: pictures can be saved and bookmarked, not applied. */
+	const unbound = !appid;
+	/** Where bookmarks go: the game's own list, or (a game not in the library) the SteamGridDB game's, moved over once the game is added. */
+	const savedKey: SavedKey = appid || (game ? `g${game.id}` : 0);
 
 	const appRef = useRef(appid);
 	appRef.current = appid;
@@ -258,6 +295,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	/** Sets a SteamGridDB picture (null: Steam's own) as the slot's artwork. Over custom art the first click only asks ("Replace?"). */
 	const applyPicture = async (it: SgdbItem | null) => {
 		if (busy) return;
+		if (unbound) return setStatus({ text: NOT_IN_LIBRARY, tone: 'bad' });
 		const key = it ? String(it.id) : 'own';
 		if (custom && armed !== key) {
 			setArmed(key);
@@ -779,6 +817,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (savedShown) return applySaved(savedShown); // Apply under the settings applies what the preview shows
 		const rec = selCover;
 		if (!rec || rec.state !== 'ready' || applying || !cfg) return;
+		if (unbound) return showToast(NOT_IN_LIBRARY);
 		const b = baseOf(rec.base);
 		if (!b) return showToast('The picture that cover was made from is gone. Generate again.');
 		setApplying(true);
@@ -801,6 +840,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		await refreshArt();
 	};
 	const resetStyle = async () => {
+		if (unbound) return;
 		const ok = await resetCover(ctx);
 		setApplied(false);
 		showToast(ok ? 'The picture from before is back' : 'Could not put it back');
@@ -849,9 +889,8 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	}, [opts]);
 
 	// follow the library: another game picked in the list
-	const follow = useCallback((c: GameCtx) => {
+	const rebind = (c: GameCtx) => {
 		setCtx(c);
-		setGame(null);
 		setSel(null);
 		setPicks([]);
 		setMs(false);
@@ -873,6 +912,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setResults(null);
 		setStatus(null);
 		void sess.reset();
+	};
+	const follow = useCallback((c: GameCtx) => {
+		rebind(c);
+		setGame(null);
 		showToast(`Following the library: ${c.name}`);
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => {
@@ -887,6 +930,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setQuery('');
 		setResults(null);
 		setSearchOpen(false);
+		if (free) {
+			// the window binds to the game when the library has it; otherwise it browses, saves and bookmarks only
+			const lib = findInLibrary(g.name);
+			rebind(lib ?? { appid: 0, real: 0, name: g.name, native: false });
+			setGame(g);
+			showToast(lib ? `${lib.name} is in your library: Apply and Stylize act on it.` : `${g.name} isn’t in your library: save or bookmark pictures. Bookmarks move to the game when you add it.`);
+			return;
+		}
 		if (g.id) showToast(`Browsing ${g.name}’s pictures. Apply and Stylize still act on ${name}.`);
 	};
 	const unGame = () => setGame(null);
@@ -898,18 +949,27 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	const coverIds = useRef<Map<string, string>>(new Map()); // a cover on screen (its content signature: a re-roll in the same place is another cover) -> its id in Saved
 	useEffect(() => {
 		let dead = false;
-		void loadSaved(appid).then((l) => !dead && setSaved(l));
+		setSaved([]);
+		if (!savedKey) return undefined;
+		void (async () => {
+			// bookmarks made for this game while it was not in the library come over first
+			if (appid) await adoptSaved(appid, [name, game?.name ?? '']);
+			const l = await loadSaved(savedKey);
+			if (!dead) setSaved(l);
+		})();
 		return () => {
 			dead = true;
 		};
-	}, [appid]);
+	}, [savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	/** Adds an entry to Saved; one for a game not in the library carries the game's title (what moves it over later). */
+	const put = (item: SavedItem, file = '') => putSaved(savedKey, unbound ? ({ ...item, forGame: browsedName } as SavedItem) : item, file);
 	useEffect(() => setSavedOpen(false), [mode]); // each half of the window starts on its live view
 	const isPicSaved = (it: SgdbItem) => saved.some((x) => x.id === picId(it, slot));
 	const isCoverSaved = (rec: CoverRec) => coverIds.current.has(rec.sig) && saved.some((x) => x.id === coverIds.current.get(rec.sig));
 	const dropSaved = async (id: string) => {
 		setSaved((c) => c.filter((x) => x.id !== id));
 		for (const [k, v] of coverIds.current) if (v === id) coverIds.current.delete(k);
-		await removeSaved(appid, id);
+		await removeSaved(savedKey, id);
 	};
 	/** Bookmarks a SteamGridDB picture (quiet: no toast, for the bookmark Apply makes by itself). Resolves to an error text, or ''. */
 	const savePic = async (it: SgdbItem, quiet = false): Promise<string> => {
@@ -917,7 +977,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		if (saved.some((x) => x.id === id)) return '';
 		const item: SavedItem = { id, kind: 'pic', slot, at: Date.now(), label: `${pretty(it.style)} · ${it.width}×${it.height}${it.author?.name ? ' · by ' + it.author.name : ''}`, pic: it };
 		setSaved((c) => [item, ...c.filter((x) => x.id !== id)]);
-		const err = await putSaved(appid, item);
+		const err = await put(item);
 		if (err) {
 			setSaved((c) => c.filter((x) => x.id !== id));
 			if (!quiet) showToast(err);
@@ -950,7 +1010,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 			cover: { family: rec.style?.family ?? '', seed: rec.seed, wear: rec.style?.profile ? valueName('profile', rec.style.profile) : undefined, look },
 		};
 		setSaved((c) => [item, ...c]);
-		const err = await putSaved(appid, item, rec.file);
+		const err = await put(item, rec.file);
 		if (err) {
 			coverIds.current.delete(rec.sig);
 			setSaved((c) => c.filter((x) => x.id !== id));
@@ -983,7 +1043,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const id = newCoverId();
 		const item: SavedItem = { id, kind: 'cover', slot: 'capsule', at: Date.now(), label: b.id === 'styled' ? 'Styled cover' : 'Applied artwork', cover: { family: '', seed: 0 } };
 		setSaved((c) => [item, ...c]);
-		const err = await putSaved(appid, item, file);
+		const err = await put(item, file);
 		if (err) {
 			setSaved((c) => c.filter((x) => x.id !== id));
 			return showToast(err);
@@ -1006,13 +1066,14 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	/** A saved cover becomes the game's capsule (the look it was made with is recorded, so Edit look opens it again). */
 	const applySavedCover = async (sv: SavedItem) => {
 		if (applying || sv.kind !== 'cover') return;
+		if (unbound) return showToast(NOT_IN_LIBRARY);
 		const base = cfg ?? (opts ? defaultCfg(opts) : null);
 		// the PNG is what counts: a saved cover applies even when no look was recorded (or its look no longer draws the same after an update)
 		const look: Look | undefined = sv.cover?.look ?? (base ? { seed: sv.cover?.seed ?? 0, i: 0, n: 1, cfg: base, base: { id: 'saved', label: 'Saved cover', kind: 'cur' }, at: Date.now() } : undefined);
 		if (!look) return showToast('The Stylizer is still loading: try again in a moment');
 		setApplying(true);
 		try {
-			const file = await openSavedCover(appid, sv.id);
+			const file = await openSavedCover(savedKey, sv.id);
 			if (!file) return showToast('The saved file is gone');
 			const r = await applyCover(ctx, { key: sv.id, base: look.base.id, i: look.i, seed: look.seed, state: 'ready', file } as CoverRec, { ...look, at: Date.now() }, art);
 			setApplied(r === 'applied');
@@ -1099,7 +1160,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		}
 		const entries: Array<{ file: string; as: string }> = [];
 		for (const sv of items) {
-			const file = await openSavedCover(appid, sv.id);
+			const file = await openSavedCover(savedKey, sv.id);
 			if (file) entries.push({ file, as: one && pick ? pick.stem : `${name} ${sv.label}` });
 		}
 		if (!entries.length) return showToast('The saved files are gone');
@@ -1116,7 +1177,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	// what the big preview and the buttons act on: the card picked last under Saved while that view is open, else the browser's own selection
 	const lastSaved = savedOpen ? savedSel[savedSel.length - 1] : undefined;
 	const savedShown = lastSaved ? saved.find((x) => x.id === lastSaved && x.slot === slot) : undefined;
-	const savedCoverUrl = useSavedCover(appid, savedShown);
+	const savedCoverUrl = useSavedCover(savedKey, savedShown);
 	const ownShown = ownSel && !savedShown;
 	const oneSel = savedShown ? savedShown.pic ?? null : ms ? (picks.length === 1 ? picks[0] : null) : sel;
 	/** Two or more pictures selected: the left column shows their fan and stays put when the mouse passes over the others. */
@@ -1137,7 +1198,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 					: null;
 
 	return {
-		root, toast, showToast, close, ctx, name, appid, real, mode, slot, setSlot, info, spec, ar: AR[slot], pw: PREV_W[slot],
+		root, toast, showToast, close, ctx, name, appid, real, free, unbound, mode, slot, setSlot, info, spec, ar: AR[slot], pw: PREV_W[slot],
 		// browse
 		game, browsedName, filters, setF, toggleIn, styleList, dimList, changed, filtersOpen, setFiltersOpen, searchOpen, setSearchOpen, items, more, loading, error, page, fetchPage, target,
 		sel, setSel, hold, setHold, point, setPoint, art, own, current, flipUrl, query, setQuery, results, setResults, searchMsg, status, setStatus, busy, armed, ownSel: ownShown, selectOwn,

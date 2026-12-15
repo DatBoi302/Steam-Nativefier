@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { famName, steered, wearTuned, busyTuned } from './stylizer';
 import { openCar, openFly, type CarItem, type FlyItem } from './studioFly';
 import { PiecesPanel } from './studioPieces';
-import { useStudio, type Tab } from './studioState';
+import { NOT_IN_LIBRARY, useStudio, type Tab } from './studioState';
 import { TunePanel } from './studioTune';
 import { BUSY_TEXT, FanStack, flyParts, GROUP_SHORT, I, WEAR_TEXT } from './studioV2Parts';
 
@@ -310,10 +310,10 @@ function Footer() {
 				</span>
 			</div>
 			<div className="row acts">
-				<button type="button" className={`btn pri ctr ${(s.savedShown ? s.busy : multi || !ready) || s.applying ? 'dis' : ''}`} style={{ flex: 2 }} onClick={() => void s.applyStyle()} title={multi ? 'Select one cover to apply' : `Apply the selected cover to ${s.name}`}>
+				<button type="button" className={`btn pri ctr ${(s.savedShown ? s.busy : multi || !ready) || s.applying || s.unbound ? 'dis' : ''}`} style={{ flex: 2 }} onClick={() => void s.applyStyle()} title={s.unbound ? NOT_IN_LIBRARY : multi ? 'Select one cover to apply' : `Apply the selected cover to ${s.name}`}>
 					{s.savedShown ? s.applyLabel(s.savedShown) : s.applying ? 'Applying…' : s.applied ? '✓ Applied' : 'Apply'}
 				</button>
-				<button type="button" className="btn ctr" style={{ flex: 1 }} onClick={() => void s.resetStyle()} title="Put the previous picture back">
+				<button type="button" className={`btn ctr ${s.unbound ? 'dis' : ''}`} style={{ flex: 1 }} onClick={() => void s.resetStyle()} title={s.unbound ? NOT_IN_LIBRARY : 'Put the previous picture back'}>
 					Reset
 				</button>
 				<button type="button" className={`btn ctr ${(s.savedShown ? s.savedShown.kind === 'cover' : ready) ? '' : 'dis'}`} style={{ flex: 1 }} onClick={() => void (s.savedShown ? s.saveSavedCovers([s.savedShown.id]) : s.saveCovers())} title={nSave > 1 ? `Save ${nSave} covers as a zip` : 'Save as a 600×900 PNG'}>

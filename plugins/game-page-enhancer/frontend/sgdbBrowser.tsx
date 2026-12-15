@@ -17,6 +17,8 @@ const MARKER = 'data-gpe-sgdb';
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 let currentApp = 0;
+/** opened from "Browse SteamGridDB" (no game): it stays open across the library's pages, only Esc or the X closes it */
+let free = false;
 
 export type { SgdbOpen };
 
@@ -27,6 +29,7 @@ export function closeSgdbBrowser() {
 	host = null;
 	root = null;
 	currentApp = 0;
+	free = false;
 	if (h) {
 		h.classList.add('leaving');
 		setTimeout(() => {
@@ -40,21 +43,29 @@ export function closeSgdbBrowser() {
 	}
 }
 
-(globalThis as any).__gpeSgdb = { ...((globalThis as any).__gpeSgdb ?? {}), open: (o: SgdbOpen) => openSgdbBrowser(o), close: () => closeSgdbBrowser(), stylizer: (o: SgdbOpen) => openStylizer(o) };
+(globalThis as any).__gpeSgdb = { ...((globalThis as any).__gpeSgdb ?? {}), open: (o: SgdbOpen) => openSgdbBrowser(o), close: () => closeSgdbBrowser(), stylizer: (o: SgdbOpen) => openStylizer(o), browse: () => browseSgdb() };
 
 export function openSgdbBrowser(o: SgdbOpen) {
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	if (host) closeSgdbBrowser();
-	const parent = doc.querySelector('.AppDetailsMain') ?? doc.body;
+	// a game's window sits on its page; the free one on the library's main panel, which every library page shares
+	const parent = (o.appid ? doc.querySelector('.AppDetailsMain') : doc.querySelector('.MainPanel') ?? doc.querySelector('.AppDetailsMain')) ?? doc.body;
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(o.appid));
 	h.className = 'gpe-emu-page-host';
 	parent.appendChild(h);
 	host = h;
 	currentApp = o.appid;
+	free = !o.appid;
 	root = createRoot(h);
 	root.render(<Studio open={o} onClose={closeSgdbBrowser} />);
+}
+
+/** "Browse SteamGridDB" (Community menu): the window with no game, on its search box. Opened from the store or community view, the library comes first. */
+export function browseSgdb() {
+	if (!getCurrentPath().startsWith('/library')) (globalThis as any).SteamUIStore?.Navigate?.('/library/home');
+	setTimeout(() => openSgdbBrowser({ appid: 0, real: 0, name: '', native: false, slot: 'capsule', mode: 'browse' }), getCurrentPath().startsWith('/library') ? 0 : 600);
 }
 
 /** Opens the window straight on Stylize (menus, the Game Artwork rows). */
@@ -64,7 +75,7 @@ export const openStylizer = (o: Omit<SgdbOpen, 'mode' | 'slot'>) => openSgdbBrow
 // mounted on a page that no longer exists, holding the old game. The store view is the exception: the window's own "Open on SteamGridDB"
 // links can open there, and the window is still waiting under it when the user comes back.
 onNavigate((appid) => {
-	if (host && appid === null && !getCurrentPath().startsWith('/browser')) closeSgdbBrowser();
+	if (host && !free && appid === null && !getCurrentPath().startsWith('/browser')) closeSgdbBrowser();
 });
 
 // the library list as a game picker: the page behind navigates, the window follows it
@@ -78,7 +89,7 @@ onAppPage((appid) => {
 	// a new page may have a new container: take the window along
 	setTimeout(() => {
 		const doc = getLibraryDocument();
-		const parent = doc.querySelector('.AppDetailsMain');
+		const parent = free ? doc.querySelector('.MainPanel') : doc.querySelector('.AppDetailsMain');
 		if (host && parent && host.parentElement !== parent) parent.appendChild(host);
 	}, 400);
 });

@@ -1,7 +1,7 @@
 import { Btn } from './ui';
 import { AR, Ico, ZoomBtn } from './studioParts';
 import { useSavedCover } from './studioSaved';
-import { sizeCell, useStudio } from './studioState';
+import { NOT_IN_LIBRARY, sizeCell, useStudio } from './studioState';
 import type { SavedItem } from './studioSaved';
 
 /** The bookmark on a picture / cover, the "Saved" toggle of the headers and the library view itself (the grid of what was saved for this game). */
@@ -90,7 +90,7 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 					{sv.label}
 					{wear ? ` · ${wear}` : ''}
 				</span>
-				<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying || s.busy} onClick={() => void s.applySaved(sv)}>
+				<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying || s.busy || s.unbound} title={s.unbound ? NOT_IN_LIBRARY : undefined} onClick={() => void s.applySaved(sv)}>
 					{s.applyLabel(sv)}
 				</Btn>
 				{sv.kind === 'pic' && (
@@ -121,7 +121,7 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 							<b>{sel.length} selected</b>
 							<span className="sp" />
 							{sel.length === 1 && (
-								<Btn variant="primary" tone="accent" className="sm" disabled={s.applying || s.busy} onClick={() => void s.applySaved(sel[0])}>
+								<Btn variant="primary" tone="accent" className="sm" disabled={s.applying || s.busy || s.unbound} title={s.unbound ? NOT_IN_LIBRARY : undefined} onClick={() => void s.applySaved(sel[0])}>
 									{s.applyLabel(sel[0])}
 								</Btn>
 							)}

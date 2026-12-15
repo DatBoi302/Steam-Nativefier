@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
-import { canAnimate, getSgdbKey, sgdbGameUrl, sgdbPageUrl, type SgdbItem } from './sgdb';
+import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem } from './sgdb';
 import { Btn, TextInput } from './ui';
 import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
-import { pretty, sizeCell, useStudio, type SizeKey } from './studioState';
+import { findInLibrary, NOT_IN_LIBRARY, pretty, sizeCell, useStudio, type SizeKey } from './studioState';
 import { SLOTS, type ArtSlot } from './artwork';
 import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 
@@ -106,9 +106,41 @@ function Tile({ item }: { item: SgdbItem }) {
 	);
 }
 
+/** Each search result's top capsule (null: SteamGridDB has none). Asked one game at a time (the plugin's web requests run one after another anyway),
+ *  newest search first, and kept for the session. */
+const thumbs = new Map<number, string | null>();
+let thumbRun = 0;
+function useResultThumbs(games: SgdbGame[] | null) {
+	const [, bump] = useState(0);
+	useEffect(() => {
+		const run = ++thumbRun;
+		void (async () => {
+			for (const g of games ?? []) {
+				if (run !== thumbRun) return; // typed on: the new results come first
+				if (thumbs.has(g.id)) continue;
+				const r = await loadPictures('capsule', { by: 'game', id: g.id }, loadFilters(), 0).catch(() => null);
+				thumbs.set(g.id, r && !('error' in r) ? r.data.find((x: SgdbItem) => !x.nsfw)?.thumb ?? null : null);
+				bump((n) => n + 1);
+			}
+		})();
+	}, [games]);
+}
+
 function SearchPop() {
 	const s = useStudio();
-	const th = (n: string) => <span className="th" style={{ background: `hsl(${(n.charCodeAt(0) * 53 + n.length * 17) % 360} 35% 28%)` }}>{n[0]}</span>;
+	useResultThumbs(s.searchOpen ? s.results : null);
+	const th = (g: SgdbGame) => {
+		const u = thumbs.get(g.id);
+		return u ? (
+			<span className="th">
+				<img src={u} alt="" loading="lazy" />
+			</span>
+		) : (
+			<span className={`th ${thumbs.has(g.id) ? '' : 'wait'}`} style={{ background: `hsl(${(g.name.charCodeAt(0) * 53 + g.name.length * 17) % 360} 35% 28%)` }}>
+				{g.name[0]}
+			</span>
+		);
+	};
 	const q = s.query.trim().toLowerCase();
 	const on = s.searchOpen && (!!s.results || !!s.searchMsg);
 	return (
@@ -124,7 +156,7 @@ function SearchPop() {
 				const year = (g as any).release_date ? new Date((g as any).release_date * 1000).getFullYear() : null;
 				return (
 					<button key={g.id} type="button" className={`gst-sr ${i === 0 ? 'hi' : ''}`} onClick={() => s.pickGame(g)}>
-						{th(g.name)}
+						{th(g)}
 						<span className="nm">
 							{at >= 0 ? (
 								<>
@@ -137,6 +169,7 @@ function SearchPop() {
 							)}
 							{year ? <span className="gst-mut gst-tiny" style={{ display: 'block' }}>{year}</span> : null}
 						</span>
+						{s.free && findInLibrary(g.name) ? <span className="gst-lib in">In library</span> : null}
 						{g.verified ? (
 							<span className="vf" title="Verified on SteamGridDB">
 								<Ico n="verified" />
@@ -233,6 +266,12 @@ export function BrowseLayer() {
 	}, [s.searchOpen, s.filtersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 	const cell = sizeCell(slot, s.size);
 	const dis = (c: boolean) => (c ? ' dis' : '');
+	// opened from "Browse SteamGridDB": the search box is where it starts
+	useEffect(() => {
+		if (!s.free || s.game) return undefined;
+		const t = setTimeout(() => searchBox.current?.querySelector('input')?.focus(), 350);
+		return () => clearTimeout(t);
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	return (
 		<>
 			<div className="gst-hd">
@@ -240,7 +279,12 @@ export function BrowseLayer() {
 					<Ico n="grid" />
 					SteamGridDB
 				</span>
-				{s.game && (
+				{s.free && s.game && (
+					<span className={`gst-lib ${s.unbound ? '' : 'in'}`} title={s.unbound ? NOT_IN_LIBRARY : `Apply and Stylize act on ${s.name}`}>
+						{s.unbound ? 'Not in your library' : 'In your library'}
+					</span>
+				)}
+				{s.game && !s.free && (
 					<button type="button" className="gst-back" onClick={s.unGame} title="Back to the matched game">
 						<Ico n="back" />
 						{s.real ? 'back to ' + s.name : 'clear'}
@@ -253,7 +297,7 @@ export function BrowseLayer() {
 						onChange={(e) => (s.setQuery(e.target.value), s.setSearchOpen(true), s.setFiltersOpen(false))}
 						onFocus={() => (s.setSearchOpen(true), s.setFiltersOpen(false))}
 						onClear={() => (s.setQuery(''), s.setResults(null))}
-						placeholder="Search another game"
+						placeholder={s.free ? 'Search any game' : 'Search another game'}
 					/>
 				</div>
 				<button type="button" className={`gpe-btn gst-fbtn ${s.filtersOpen ? 'tone-accent' : ''}`} aria-expanded={s.filtersOpen} onClick={() => (s.setFiltersOpen(!s.filtersOpen), s.setSearchOpen(false))}>
@@ -316,6 +360,11 @@ export function BrowseLayer() {
 								{s.error.noKey ? 'Open the plugin settings' : 'Add an API key (optional)'}
 							</Btn>
 						)}
+					</div>
+				) : !s.target && s.free ? (
+					<div className="gpe-sgdb-msg">
+						<div>Search SteamGridDB for any game above.</div>
+						<div className="gst-mut gst-tiny">A game in your library can be applied and stylized. Any other can be saved and bookmarked; its bookmarks move to it when you add it.</div>
 					</div>
 				) : !s.target ? (
 					<div className="gpe-sgdb-msg">SteamGridDB found no game by this name. Search for it above (try a shorter or the original name).</div>
@@ -397,7 +446,7 @@ export function BrowseLayer() {
 						{ms && n > 0 && <span className="gst-cnt">{n}</span>}
 					</span>
 				</Btn>
-				<Btn variant="primary" tone="accent" className={dis(s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={ms && n !== 1 ? 'Select one picture to apply' : armed ? 'Click again to replace current' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
+				<Btn variant="primary" tone="accent" className={dis(s.unbound || s.busy || (ms ? n !== 1 : !one && !s.ownSel))} onClick={() => void s.apply()} style={{ minWidth: 104 }} title={s.unbound ? NOT_IN_LIBRARY : ms && n !== 1 ? 'Select one picture to apply' : armed ? 'Click again to replace current' : `Apply the selected picture as the ${s.info.label.toLowerCase()}`}>
 					{armed ? 'Replace?' : s.busy ? 'Applying…' : 'Apply'}
 				</Btn>
 			</div>

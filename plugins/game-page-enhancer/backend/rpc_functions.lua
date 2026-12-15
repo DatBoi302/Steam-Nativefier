@@ -2112,6 +2112,19 @@ end
 
 ---@ffi
 ---@param appid number
+---@param names string JSON array of the game's titles
+---@return string json { ok: boolean, moved: number }
+function studio_saved_adopt(appid, names)
+	local okd, list = pcall(json.decode, tostring(names or "[]"))
+	if not okd or type(list) ~= "table" then
+		return json.encode({ ok = false, moved = 0 })
+	end
+	local ok, n = pcall(vhs.saved_adopt, appid, list)
+	return json.encode({ ok = ok, moved = ok and n or 0 })
+end
+
+---@ffi
+---@param appid number
 ---@param id string
 ---@return string json { ok: boolean }
 function studio_saved_remove(appid, id)
