@@ -1,12 +1,12 @@
 import { createElement } from 'react';
-import { applyOfficial, clearArtwork, getArtState, SLOTS } from './artwork';
+import { applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
-import { fillArt, fillIcon } from './fillerArt';
+import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
 import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
-import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, setImportSeen } from './prefs';
+import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen } from './prefs';
 import { getOverride, refreshOverrideCache } from './matchStore';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
@@ -270,6 +270,23 @@ async function itchIcon(appid: number, exe = ''): Promise<void> {
 	if (!from || !records[String(appid)]) return;
 	rec.icon = from;
 	await backend.import_remember(appid, JSON.stringify(rec));
+}
+
+/** Whether the art panel can offer the store's pictures: an itch.io game this plugin added (asked only for a game with no Steam match). */
+export const hasStoreArt = (appid: number): boolean => {
+	const rec = records[String(appid >>> 0)];
+	return !!rec?.made && rec.store === 'itch' && !!rec.page;
+};
+
+/** Puts one picture of such a game back to the one it got when it was added. */
+export async function applyStoreArt(appid: number, slot: ArtSlot): Promise<ApplyResult> {
+	const rec = records[String(appid >>> 0)];
+	if (!rec?.page) return 'missing';
+	if (slot === 'icon' && isIconLocked(appid)) return 'locked';
+	const p = asJson<{ ok: boolean; cover?: string }>(await backend.itch_page(rec.page));
+	if (slot !== 'icon') return refillArt(appid, rec.title ?? '', slot, p.cover);
+	const exe = rec.remote ? undefined : (await shortcutPaths(appid))?.exe;
+	return (await fillIcon(appid, exe, p.cover)) ? 'applied' : 'failed';
 }
 
 async function matchByName(appid: number, title: string): Promise<{ appid: number } | null> {

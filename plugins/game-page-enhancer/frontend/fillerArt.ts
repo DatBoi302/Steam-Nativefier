@@ -1,4 +1,4 @@
-import { applyIconFile, getArtState, markFiller, SLOTS, viaBackend, viaBackendParts, writeArt, type ArtSlot } from './artwork';
+import { type ApplyResult, applyIconFile, getArtState, markFiller, SLOTS, viaBackend, viaBackendParts, writeArt, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
 import { DEFAULT_FILTERS, loadPictures, searchGames } from './sgdb';
 
@@ -74,11 +74,20 @@ export async function fillIcon(appid: number, exe?: string, coverUrl?: string): 
 	return r.ok && r.path && (await applyIconFile(appid, r.path)) ? 'cover' : '';
 }
 
-/** False when something could not be fetched: worth another try later. */
-export async function fillArt(appid: number, title: string, coverUrl?: string): Promise<boolean> {
+/** Puts one picture back to what `fillArt` gives the game, over whatever is there now. */
+export async function refillArt(appid: number, title: string, slot: ArtSlot, coverUrl?: string): Promise<ApplyResult> {
+	const before = filledSlots;
+	const ok = await fillArt(appid, title, coverUrl, slot);
+	return filledSlots > before ? 'applied' : ok ? 'missing' : 'failed';
+}
+
+let filledSlots = 0;
+
+/** False when something could not be fetched: worth another try later. `only`: that slot alone, also when it has a picture. */
+export async function fillArt(appid: number, title: string, coverUrl?: string, only?: ArtSlot): Promise<boolean> {
 	const state = await getArtState(appid);
 	if (!state) return false;
-	const empty = SLOTS.filter((s) => s.slot !== 'icon' && !state[s.slot]);
+	const empty = SLOTS.filter((s) => (only ? s.slot === only : s.slot !== 'icon' && !state[s.slot]));
 	if (!empty.length) return true;
 	const game = await sgdbGame(title);
 	let ok = game !== null;
@@ -101,8 +110,9 @@ export async function fillArt(appid: number, title: string, coverUrl?: string): 
 		if (!pic) continue;
 		// Steam only serves .png / .jpg names as pictures (the browser reads the content, whatever the name says)
 		const ext = pic.ext === 'png' || pic.ext === 'jpg' ? pic.ext : 'png';
-		await writeArt(appid, slot, pic.b64, ext, false);
+		await writeArt(appid, slot, pic.b64, ext, !!state[slot.slot], state[slot.slot]);
 		markFiller(appid, slot.slot, ext);
+		filledSlots++;
 	}
 	return ok;
 }

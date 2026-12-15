@@ -6,6 +6,7 @@ import { getLook } from './stylizer';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
+import { applyStoreArt, hasStoreArt } from './importer';
 import { isIconLocked, setIconLocked } from './prefs';
 import { resetSteamIcon, setSteamIcon, steamIconChanged } from './steamIcon';
 import { Btn, Muted, Switch } from './ui';
@@ -65,6 +66,8 @@ function Preview({ info, url, getCurrent, native, bare, onMissing, current }: { 
 export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** buttons for the row of Browse SteamGridDB, after a | */ trailing?: React.ReactNode }) {
 	/** A non-Steam game with no Steam match: Steam has no official pictures for it, so only the user's own art (SteamGridDB by name, the Stylizer) applies. */
 	const bare = !native && !real;
+	/** ...unless its store page has a picture: an itch.io game gets that art when it is added, and can get it back here */
+	const fromStore = bare && hasStoreArt(appid);
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
 	const [busy, setBusy] = useState(false);
@@ -190,7 +193,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 			mark(info.slot, ok ? { text: 'Restored', tone: 'ok' } : { text: 'Could not restore', tone: 'bad' });
 			return ok ? 'applied' : 'failed';
 		}
-		const r = await applyOfficial(info, appid, real, replacing, art?.[info.slot]);
+		const r = fromStore ? await applyStoreArt(appid, info.slot).catch((): ApplyResult => 'failed') : await applyOfficial(info, appid, real, replacing, art?.[info.slot]);
 		mark(
 			info.slot,
 			r === 'applied'
@@ -198,7 +201,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				: r === 'locked'
 					? { text: 'Icon is locked: unlock it to replace it', tone: 'bad' }
 					: r === 'missing'
-						? { text: 'Steam has none for this game', tone: 'bad' }
+						? { text: fromStore ? 'None found for this game' : 'Steam has none for this game', tone: 'bad' }
 						: { text: 'Could not apply', tone: 'bad' },
 		);
 		return r;
@@ -244,7 +247,8 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 
 	return (
 		<div className={`gpe-art ${bare ? '' : 'dual'}`}>
-			{bare && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
+			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so these come from SteamGridDB or the game’s itch.io cover. Replace puts that picture back over one you changed.</Muted>}
+			{bare && !fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
 			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
 			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
 			{!bare && (
@@ -340,10 +344,10 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								<Ico n="wand" />
 							</Btn>
 						</div>
-						{(native && !custom) || bare ? (
+						{(native && !custom) || (bare && !fromStore) ? (
 							<span style={{ width: bare ? 0 : 78, flex: 'none' }} />
 						) : (
-							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !!missing[info.slot])} title={!native && missing[info.slot] ? NO_STEAM_PIC : undefined} onClick={() => void one(info)}>
+							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !fromStore && !!missing[info.slot])} title={!native && !fromStore && missing[info.slot] ? NO_STEAM_PIC : undefined} onClick={() => void one(info)}>
 								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
 							</Btn>
 						)}
