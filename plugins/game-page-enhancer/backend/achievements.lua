@@ -727,7 +727,8 @@ function M.locations(appid, opts)
 						earned = earned + 1
 					end
 				end
-				table.insert(out, { path = cand.path, source = cand.source, earned = earned })
+				-- GOG Galaxy's unlocks are rows in its database: show that file, not the internal "galaxy:<id>" key
+				table.insert(out, { path = cand.path:match("^galaxy:") and galaxy.db_file() or cand.path, source = cand.source, earned = earned })
 			end
 		end
 	end
@@ -862,7 +863,7 @@ function M.save_status(game_dir, appid, opts)
 		if saved and saved.earned > 0 and (not out.elsewhere or saved.earned > out.elsewhere.earned) then
 			out.elsewhere = { path = saved.path, source = "saved copy", earned = saved.earned }
 		end
-		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. out.elsewhere.path) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
+		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. (out.elsewhere.path:match("^galaxy:") and "GOG Galaxy" or out.elsewhere.path)) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
 	end
 	local warn = false
 	for _, c in ipairs(out.checks) do

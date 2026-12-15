@@ -67,6 +67,9 @@ local function exists(p)
 	return false
 end
 
+--- GOG Galaxy's database file (shown to the user as where GOG unlocks come from).
+M.db_file = db_path
+
 --- True when GOG Galaxy's database exists on this PC.
 function M.present()
 	return exists(db_path())
