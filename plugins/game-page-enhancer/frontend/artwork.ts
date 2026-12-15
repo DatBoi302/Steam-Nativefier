@@ -392,6 +392,15 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 	}
 }
 
+/** Sets a picture file as the list icon of shortcut `target`. */
+export async function applyIconFile(target: number, path: string): Promise<boolean> {
+	if (isIconLocked(target)) return false;
+	await sc().Apps.SetShortcutIcon(target, path);
+	const shown = await showShortcutIcon(target, path, '');
+	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid: target } }));
+	return shown;
+}
+
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 export const customArtUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 

@@ -413,6 +413,12 @@ function M.finish(store, code, verifier)
 end
 
 --- A usable access token for other modules (never sent to the frontend). -> token, account id | nil, "revoked" | "offline" | "signedOut"
+--- The account's own id at the store (Epic asks for it next to the token), or nil when signed out.
+function M.account_id(store)
+	local t = load_tokens(store)
+	return type(t) == "table" and type(t.account) == "string" and t.account or nil
+end
+
 function M.access_token(store)
 	local t = load_tokens(store)
 	if not t then

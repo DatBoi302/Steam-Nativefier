@@ -32,6 +32,7 @@
 local json       = require("json")
 local emulators  = require("emulators")
 local galaxy     = require("galaxy")
+local epicach    = require("epicach")
 local logger     = require("logger")
 local millennium = require("millennium")
 
@@ -172,6 +173,19 @@ local function parse_ini_progress(text)
 end
 
 local function parse_file(path)
+	local epic_ns = path:match("^epic:([%w_%-]+)$")
+	if epic_ns then
+		-- an Epic game: what the signed-in account has unlocked, as read last (epicach.lua)
+		local r = epicach.progress(epic_ns)
+		if not r then
+			return nil
+		end
+		local st, count = {}, 0
+		for k, v in pairs(r.state) do
+			st[k], count = v, count + 1
+		end
+		return { state = st, count = count, progress = {} }
+	end
 	local gog_id = path:match("^galaxy:(%d+)$")
 	if gog_id then
 		-- GOG Galaxy's database: the unlocks of a GOG game (its api keys are the Steam api names)
@@ -337,6 +351,9 @@ local function candidates(id, opts)
 		table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "emulator" })
 	end
 
+	if opts.epic then
+		table.insert(c, { path = "epic:" .. opts.epic, source = "Epic Games" })
+	end
 	for _, root in ipairs(opts.folders or {}) do
 		add_root(c, root, ids, "Added folder")
 	end
@@ -728,7 +745,7 @@ function M.locations(appid, opts)
 					end
 				end
 				-- GOG Galaxy's unlocks are rows in its database: show that file, not the internal "galaxy:<id>" key
-				table.insert(out, { path = cand.path:match("^galaxy:") and galaxy.db_file() or cand.path, source = cand.source, earned = earned })
+				table.insert(out, { path = cand.path:match("^galaxy:") and galaxy.db_file() or cand.path:match("^epic:") and "your Epic account" or cand.path, source = cand.source, earned = earned })
 			end
 		end
 	end
@@ -863,7 +880,7 @@ function M.save_status(game_dir, appid, opts)
 		if saved and saved.earned > 0 and (not out.elsewhere or saved.earned > out.elsewhere.earned) then
 			out.elsewhere = { path = saved.path, source = "saved copy", earned = saved.earned }
 		end
-		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. (out.elsewhere.path:match("^galaxy:") and "GOG Galaxy" or out.elsewhere.path)) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
+		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. (out.elsewhere.path:match("^galaxy:") and "GOG Galaxy" or out.elsewhere.path:match("^epic:") and "your Epic account" or out.elsewhere.path)) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
 	end
 	local warn = false
 	for _, c in ipairs(out.checks) do

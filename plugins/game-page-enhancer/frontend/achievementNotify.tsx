@@ -3,6 +3,7 @@ import { rememberGame } from './achievementMemory';
 import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
+import { refreshEpicAchievements } from './epicAchievements';
 import { clearAchievementCache, getAchievements, getOverride, isExcluded, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, releaseHeldForGame, showOverTrackedGame } from './fullscreenToasts';
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile, playSteamDefault } from './notifySound';
@@ -126,9 +127,14 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 	// while the game runs can list everything earned in earlier sessions at once, and that must not play the sound or raise toasts.
 	// (Some emulators stamp LOCAL time as if it were UTC: up to 14 h early, so anything younger than that counts as this session.)
 	const isOld = (t?: number) => !!t && unlockSeconds(t) < startedAt - 90 - 15 * 3600;
+	let epicAt = 0;
 	while (!token.stopped) {
 		let delay = POLL_MS;
 		try {
+			if (Date.now() - epicAt > 60_000) {
+				epicAt = Date.now();
+				await refreshEpicAchievements(resolved, shortcut).catch(() => false); // an Epic game: its unlocks come from the account
+			}
 			const d = asJson<Digest>(await backend.get_achievement_digest(resolved, shortcut, id3));
 			if (token.stopped) return;
 			if (d.ok && d.found) {
@@ -175,7 +181,7 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 function keepUnlocks(shortcut: number) {
 	if (!isShortcutApp(shortcut) || isExcluded(shortcut)) return;
 	const resolved = getOverride(shortcut);
-	if (resolved) setTimeout((): void => void rememberGame(resolved, shortcut).catch((e: unknown): void => console.warn('[GamePageEnhancer] could not keep the unlocks: ' + String(e))), 3000);
+	if (resolved) setTimeout((): void => void refreshEpicAchievements(resolved, shortcut, true).catch(() => false).then((news) => (news && (clearAchievementCache(), refreshAchievementsSection()), rememberGame(resolved, shortcut))).catch((e: unknown): void => console.warn('[GamePageEnhancer] could not keep the unlocks: ' + String(e))), 3000);
 }
 
 function onLifetime(n: { unAppID: number; bRunning: boolean }) {

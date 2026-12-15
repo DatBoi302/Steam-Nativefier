@@ -713,6 +713,12 @@ local function ach_options(appid, shortcut_appid, steamid3)
 		if start ~= "" and start ~= dir and not paths.is_system_dir(start) then
 			table.insert(opts.game_dirs, start)
 		end
+		local ok_s, origin = pcall(require("stores").identify, opts.launch_id or tostring(shortcut_appid), exe, start, sc.LaunchOptions)
+		if ok_s and type(origin) == "table" and origin.store == "epic" then
+			-- not installed: Epic's files say nothing, but a shortcut this plugin made carries it (epic <app> launch <namespace> <item>)
+			local ns = origin.ns or tostring(sc.LaunchOptions or ""):match("^epic%s+%S+%s+%a+%s+([%w_%-]+)")
+			opts.epic = ns and ns ~= "-" and tostring(ns):match("^[%w_%-]+$") or nil
+		end
 	end
 	return opts
 end
@@ -737,6 +743,34 @@ function get_achievements(appid, shortcut_appid, steamid3, pending)
 		result.custom = opts.custom
 	end
 	return json.encode(result)
+end
+
+--- Asks Epic for the unlocks of an Epic game (signed in under Store accounts); the pages read the copy this keeps.
+---@ffi
+---@param appid number the real Steam AppID
+---@param shortcut_appid number
+---@param steamid3 string|nil
+---@param force boolean also right after the last look
+---@return string json { ok, epic, changed?, reason? }
+function epic_achievements(appid, shortcut_appid, steamid3, force)
+	local ok, r = pcall(function()
+		local opts = ach_options(appid, shortcut_appid, steamid3)
+		if not opts.epic then
+			return { ok = true, epic = false }
+		end
+		local res = require("epicach").refresh(opts.epic, function()
+			return achievements.schema_entries(appid)
+		end, force == true)
+		if res.changed then
+			achievements.forget() -- the unlocks may come from a place that was empty at the last look
+		end
+		return res
+	end)
+	if not ok then
+		logger:warn("epic_achievements " .. tostring(appid) .. ": " .. tostring(r))
+		return json.encode({ ok = false, epic = true })
+	end
+	return json.encode(r)
 end
 
 --- Background pass: remembers every achievement description of a matched game (see achievements.remember_game).
@@ -3145,6 +3179,36 @@ end
 ---@return string json { ok, error? }
 function itch_download(appid, game, upload, title, root)
 	return itch_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(upload or ""), tostring(title or ""), tostring(root or ""))
+end
+
+--- The Windows installers GOG offers for an owned game (to install it without GOG Galaxy).
+---@ffi
+---@param game string
+---@return string json { ok, reason?, uploads? = [{ id, name, size }] }
+function gog_installers(game)
+	return itch_call("gog_installers", tostring(game or ""))
+end
+
+---@ffi
+---@param appid number the shortcut the game belongs to
+---@param game string
+---@param installer string
+---@param title string names the game's new folder
+---@param root string the folder it is made in
+---@return string json { ok, error? }
+function gog_download(appid, game, installer, title, root)
+	return itch_call("gog_start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(installer or ""), tostring(title or ""), tostring(root or ""))
+end
+
+--- The list icon of an itch.io game: the one in its program, else the given picture (a PNG made from its cover). Kept as a file, which is
+--- what Steam takes.
+---@ffi
+---@param appid number
+---@param exe string "" when the game is not downloaded
+---@param b64 string "" or a PNG
+---@return string json { ok, path? }
+function itch_icon(appid, exe, b64)
+	return itch_call("icon", string.format("%.0f", tonumber(appid) or 0), tostring(exe or ""), tostring(b64 or ""))
 end
 
 --- Is the program of a downloaded game still there?

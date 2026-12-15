@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "3"
+local VERSION = "5"
 
 local SOURCE = [==[
 using System;
@@ -55,18 +55,19 @@ static class GpeFetch
 		if (File.Exists(cancelFile)) throw new OperationCanceledException();
 	}
 
-	// where the file may be asked for: itch.io's API (or this PC, for testing); where it may be sent on to: https only
+	// where the file may be asked for: the store's API (or this PC, for testing); where it may be sent on to: https only
 	static bool Allowed(Uri u, bool first)
 	{
 		if (u.Scheme == "http" && u.Host == "127.0.0.1") return true;
 		if (u.Scheme != "https") return false;
-		return !first || u.Host == "api.itch.io";
+		return !first || u.Host == "api.itch.io" || u.Host == "api.gog.com";
 	}
 
+	// token null: a file host's address that the store's API gave
 	static HttpWebResponse Ask(string url, string token)
 	{
 		Uri u = new Uri(url);
-		bool first = true;
+		bool first = token != null;
 		for (int hop = 0; hop < 8; hop++)
 		{
 			if (!Allowed(u, first)) throw new Exception("refused address");
@@ -75,7 +76,7 @@ static class GpeFetch
 			req.UserAgent = "SteamNativefier";
 			req.Timeout = 60000;
 			req.ReadWriteTimeout = 60000;
-			// the sign-in goes to itch.io's API only, never on to the file host
+			// the sign-in goes to the store's API only, never on to the file host
 			if (first) req.Headers["Authorization"] = "Bearer " + token;
 			HttpWebResponse res = (HttpWebResponse)req.GetResponse();
 			int code = (int)res.StatusCode;
@@ -86,7 +87,7 @@ static class GpeFetch
 				first = false;
 				continue;
 			}
-			if (code != 200) throw new Exception("itch.io answered " + code);
+			if (code != 200) throw new Exception("the store answered " + code);
 			return res;
 		}
 		throw new Exception("too many redirects");
@@ -142,21 +143,112 @@ static class GpeFetch
 		Directory.Delete(inner);
 	}
 
+	static string Text(string url, string token)
+	{
+		using (HttpWebResponse res = Ask(url, token))
+		using (StreamReader r = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
+	}
+
+	// GOG: its own offline installer (one or more files), checked, then run without questions into the game's folder
+	static void RunGog(Dictionary<string, string> job)
+	{
+		string setup = Path.Combine(dest, "gpe-setup");
+		Directory.CreateDirectory(setup);
+		List<string> links = new List<string>(), sums = new List<string>(), files = new List<string>();
+		string program = null;
+		// all addresses first: the sign-in may run out during a long download
+		for (int n = 1; job.ContainsKey("url" + n); n++)
+		{
+			string answer = Text(job["url" + n], job["token"]);
+			string link = Field(answer, "downlink"), sum = Field(answer, "checksum");
+			if (link == null) throw new Exception("GOG gave no address for the installer");
+			string name = Path.GetFileName(Uri.UnescapeDataString(new Uri(link).AbsolutePath));
+			if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new Exception("refused file name");
+			if (program == null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) program = Path.Combine(setup, name);
+			string md5 = "";
+			if (sum != null)
+			{
+				try { md5 = System.Text.RegularExpressions.Regex.Match(Text(sum, null), "\\smd5=\"([0-9a-fA-F]{32})\"").Groups[1].Value; }
+				catch (WebException) { }
+			}
+			links.Add(link); sums.Add(md5); files.Add(Path.Combine(setup, name));
+			CheckCancel();
+		}
+		if (program == null) throw new Exception("GOG offers no Windows installer for it");
+		long.TryParse(job["size"], out total);
+		DriveInfo drive = new DriveInfo(Path.GetPathRoot(dest));
+		if (total > 0 && drive.AvailableFreeSpace < total * 2) throw new InvalidDataException("not enough free space on " + drive.Name);
+		for (int n = 0; n < links.Count; n++)
+		{
+			long got = 0, length;
+			using (HttpWebResponse res = Ask(links[n], null))
+			using (Stream from = res.GetResponseStream())
+			using (FileStream to = File.Create(files[n]))
+			{
+				length = res.ContentLength;
+				byte[] buf = new byte[1 << 17];
+				int some;
+				while ((some = from.Read(buf, 0, buf.Length)) > 0)
+				{
+					to.Write(buf, 0, some);
+					got += some;
+					done += some;
+					if (done > total) total = done;
+					CheckCancel();
+				}
+			}
+			if (length > 0 && got < length) throw new Exception("the download stopped early");
+			if (sums[n].Length == 32)
+				using (MD5 h = MD5.Create())
+				using (FileStream f = File.OpenRead(files[n]))
+					if (!string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), sums[n], StringComparison.OrdinalIgnoreCase))
+						throw new Exception("the installer arrived damaged");
+		}
+		CheckCancel();
+		state = "installing";
+		Report();
+		// GOG's installers ask for administrator rights: Windows shows its own question
+		ProcessStartInfo si = new ProcessStartInfo(program, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=\"!desktopicon\" /DIR=\"" + dest + "\"");
+		si.UseShellExecute = true;
+		si.Verb = "runas";
+		int code;
+		try
+		{
+			using (Process p = Process.Start(si)) { p.WaitForExit(); code = p.ExitCode; }
+		}
+		catch (System.ComponentModel.Win32Exception e)
+		{
+			if (e.NativeErrorCode == 1223) throw new Exception("Windows was not allowed to run the installer");
+			throw;
+		}
+		if (code != 0) throw new Exception("GOG's installer ended with error " + code);
+		if (Directory.GetFiles(dest, "goggame-*").Length == 0) throw new Exception("GOG's installer did not install the game");
+		try { Directory.Delete(setup, true); } catch { }
+		state = "done";
+	}
+
+	static string Field(string json, string name)
+	{
+		System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(json, "\"" + name + "\"\\s*:\\s*\"([^\"]+)\"");
+		return m.Success ? m.Groups[1].Value.Replace("\\/", "/").Replace("\\u0026", "&") : null;
+	}
+
 	static void Run(Dictionary<string, string> job)
 	{
-		string root = job["root"], name = job["name"], file = Path.GetFileName(job["file"]);
+		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
 		if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
 		// never into a folder that already holds something
 		dest = Path.Combine(root, name);
 		for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0; n++)
-			dest = Path.Combine(root, name + (n == 1 ? " (itch.io)" : " (itch.io " + n + ")"));
+			dest = Path.Combine(root, name + (n == 1 ? " (" + tag + ")" : " (" + tag + " " + n + ")"));
 		dest = Path.GetFullPath(dest).TrimEnd('\\');
 		created = !Directory.Exists(dest);
 		Directory.CreateDirectory(dest);
 		folder = dest;
 
-		string part = Path.Combine(dest, "gpe-download-" + file);
 		ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+		if (tag == "GOG") { RunGog(job); return; }
+		string file = Path.GetFileName(job["file"]), part = Path.Combine(dest, "gpe-download-" + file);
 		long length = 0;
 		using (HttpWebResponse res = Ask(job["url"], job["token"]))
 		{
@@ -244,9 +336,28 @@ static class GpeFetch
 		return code == 0 && !Directory.Exists(dir) ? "ok" : "some files are in use. Close the game and try again";
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, uint[] ids, uint count, uint flags);
+
+	// The first icon in a program as a PNG; 1 when it has none
+	static int SaveIcon(string exe, string png)
+	{
+		IntPtr[] h = new IntPtr[1];
+		uint n = PrivateExtractIcons(exe, 0, 256, 256, h, new uint[1], 1, 0);
+		if (n == 0 || n == 0xFFFFFFFF || h[0] == IntPtr.Zero) return 1;
+		using (System.Drawing.Icon i = System.Drawing.Icon.FromHandle(h[0]))
+		using (System.Drawing.Bitmap b = i.ToBitmap())
+			b.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+		return 0;
+	}
+
 	static int Main(string[] args)
 	{
 		if (args.Length < 1) return 2;
+		if (args.Length == 3 && args[0] == "--icon")
+		{
+			try { return SaveIcon(args[1], args[2]); } catch { return 1; }
+		}
 		if (args.Length == 2 && args[0] == "--recycle")
 		{
 			string result;
@@ -337,7 +448,7 @@ local function helper()
 	end
 	os.remove(tmp)
 	require("proc").run_wait(
-		'"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.IO.Compression.dll '
+		'"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Drawing.dll /r:System.IO.Compression.dll '
 			.. '/r:System.IO.Compression.FileSystem.dll /out:"' .. tmp .. '" "' .. src .. '"',
 		60000
 	)
@@ -486,7 +597,7 @@ local function status_of(appid)
 end
 
 local function running(s)
-	return s and (s.state == "downloading" or s.state == "unpacking") and os.time() - (tonumber(s.at) or 0) < 30
+	return s and (s.state == "downloading" or s.state == "unpacking" or s.state == "installing") and os.time() - (tonumber(s.at) or 0) < 30
 end
 
 --- Starts the download of `upload` for the shortcut `appid` into a new folder under `root`.
@@ -553,21 +664,119 @@ function M.start(appid, game, upload, title, root)
 	return { ok = true }
 end
 
+--- GOG: the Windows installers of a game the signed-in account owns, English first. Same answer as uploads().
+function M.gog_installers(game)
+	game = tostring(game or "")
+	local token = require("accounts").access_token("gog")
+	if not token then
+		return { ok = false, reason = "signedOut" }
+	end
+	if not game:match("^%d+$") then
+		return { ok = false, reason = "notOwned" }
+	end
+	local p = api(token, "https://api.gog.com/products/" .. game .. "?expand=downloads")
+	if not p then
+		return { ok = false, reason = "offline" }
+	end
+	local out = {}
+	local list = type(p.downloads) == "table" and type(p.downloads.installers) == "table" and p.downloads.installers or {}
+	for _, i in ipairs(list) do
+		if i.os == "windows" and type(i.files) == "table" and #i.files > 0 then
+			local urls = {}
+			for _, f in ipairs(i.files) do
+				if type(f.downlink) == "string" and f.downlink:match("^https://api%.gog%.com/") then
+					urls[#urls + 1] = f.downlink
+				end
+			end
+			if #urls == #i.files then
+				local label = tostring(i.language_full or i.language or "Installer")
+				if type(i.version) == "string" and i.version ~= "" then
+					label = label .. " · " .. i.version
+				end
+				table.insert(out, i.language == "en" and 1 or #out + 1, { id = tostring(i.id), name = label, size = tonumber(i.total_size) or 0, demo = false, urls = urls })
+			end
+		end
+	end
+	return { ok = true, uploads = out }
+end
+
+--- Downloads a GOG game's own installer and runs it: no GOG Galaxy. Progress, cancelling and the end are those of the itch.io downloads.
+function M.gog_start(appid, game, installer, title, root)
+	appid, game = tostring(appid or ""), tostring(game or "")
+	root = tostring(root or ""):gsub("/", "\\"):gsub("\\+$", "")
+	if not appid:match("^%d+$") or not root:match("^%a:") or root:find('[<>"|%?%*%c]') then
+		return { ok = false, error = "choose a folder on this PC" }
+	end
+	if running(status_of(appid)) then
+		return { ok = true }
+	end
+	local list = M.gog_installers(game)
+	if not list.ok then
+		return { ok = false, error = list.reason }
+	end
+	local pick
+	for _, u in ipairs(list.uploads) do
+		if u.id == tostring(installer or "") then
+			pick = u
+		end
+	end
+	if not pick then
+		return { ok = false, error = "that installer is no longer offered" }
+	end
+	local token, exe = require("accounts").access_token("gog"), helper()
+	if not exe or not token then
+		return { ok = false, error = "the download helper could not be made" }
+	end
+	if not root:lower():match("\\gog$") then
+		root = root .. "\\GOG"
+	end
+	local ok_fs, fs = pcall(require, "fs")
+	if ok_fs then
+		pcall(fs.create_directories, paths.data("downloads"))
+		pcall(fs.create_directories, root .. "\\")
+	end
+	os.remove(file_of(appid, "status"))
+	os.remove(file_of(appid, "cancel"))
+	local name = safe_name(title, game)
+	local job = {
+		"token=" .. token,
+		"root=" .. root .. "\\",
+		"name=" .. name,
+		"size=" .. string.format("%.0f", pick.size),
+		"status=" .. file_of(appid, "status"),
+		"cancel=" .. file_of(appid, "cancel"),
+	}
+	for n, u in ipairs(pick.urls) do
+		job[#job + 1] = "url" .. n .. "=" .. u
+	end
+	local sealed = require("accounts").seal(table.concat(job, "\n"))
+	if not sealed or not write(file_of(appid, "job"), sealed) then
+		return { ok = false, error = "could not prepare the download" }
+	end
+	jobs():set(appid, { game = game, title = name, at = os.time(), store = "gog" })
+	if not require("proc").spawn_hidden('"' .. exe:gsub("/", "\\") .. '" "' .. file_of(appid, "job") .. '"') then
+		os.remove(file_of(appid, "job"))
+		jobs():delete(appid)
+		return { ok = false, error = "the download helper did not start" }
+	end
+	return { ok = true }
+end
+
 --- Every download not yet cleared: { [appid] = { state, done, total, folder, exe?, error? } }.
 function M.status()
 	local out = {}
 	for appid, job in pairs(jobs().data or {}) do
 		local s = status_of(appid)
-		local e = { state = "downloading", done = 0, total = 0, title = job.title, game = job.game }
+		local e = { state = "downloading", done = 0, total = 0, title = job.title, game = job.game, store = job.store }
 		if s then
 			e.state, e.done, e.total = s.state, tonumber(s.done) or 0, tonumber(s.total) or 0
 			e.folder, e.error = s.folder ~= "" and s.folder or nil, s.error ~= "" and s.error or nil
 		end
 		-- a helper that stopped reporting (PC shut down, process ended)
-		if (e.state == "downloading" or e.state == "unpacking") and os.time() - (s and tonumber(s.at) or job.at or 0) > 30 then
+		if (e.state == "downloading" or e.state == "unpacking" or e.state == "installing") and os.time() - (s and tonumber(s.at) or job.at or 0) > 30 then
 			e.state, e.error = "error", "the download was interrupted"
 		end
-		if e.state == "done" and e.folder then
+		if e.state == "done" and e.folder and job.store ~= "gog" then
 			local ok, exe = pcall(require("importer").main_exe, e.folder, job.title)
 			e.exe = ok and exe or nil
 		end
@@ -582,6 +791,36 @@ function M.cancel(appid)
 		write(file_of(appid, "cancel"), "1")
 	end
 	return { ok = true }
+end
+
+--- { ok, path } of the game's list icon as a PNG file: from its program, else the picture given.
+function M.icon(appid, exe, b64)
+	if not appid:match("^%d+$") then
+		return { ok = false }
+	end
+	local ok_fs, fs = pcall(require, "fs")
+	if ok_fs then
+		pcall(fs.create_directories, paths.data("icons"))
+	end
+	local png = (paths.data("icons") .. "\\itch_" .. appid .. ".png"):gsub("/", "\\")
+	if exe ~= "" then
+		local tool = helper()
+		if not tool or exe:find('["%c]') then
+			return { ok = false }
+		end
+		os.remove(png .. ".new")
+		require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --icon "' .. exe:gsub("/", "\\") .. '" "' .. png .. '.new"', 10000)
+		if not read(png .. ".new") then
+			return { ok = false }
+		end
+		os.remove(png)
+		return { ok = os.rename(png .. ".new", png) and true or false, path = png }
+	end
+	local data = b64 ~= "" and require("base64").decode(b64)
+	if type(data) ~= "string" or data:sub(2, 4) ~= "PNG" then
+		return { ok = false }
+	end
+	return { ok = write(png, data), path = png }
 end
 
 --- Is the program a shortcut starts still there? { state = "here" | "gone" | "unknown" } (unknown: its drive is not connected, or a path

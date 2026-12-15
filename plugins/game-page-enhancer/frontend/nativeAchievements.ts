@@ -1,7 +1,7 @@
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
-import type { Achievement, AchievementData } from './matchStore';
+import { sourceLine, type Achievement, type AchievementData } from './matchStore';
 import { TROPHY_IMG } from './achievementParts';
 import { greyOf, prepareGrey } from './greyIcons';
 import { patchSections, provideSection, rerenderPage } from './nativeSections';
@@ -392,7 +392,7 @@ export async function showNativeSection(appid: number, data: AchievementData, re
 	if (!was) rerenderPage(appid);
 	for (let i = 0; i < 30; i++) {
 		if (nativeSectionEl(doc, data)) {
-			const src = data.source && data.source !== 'saved copy' ? `From ${data.source} save files on this PC.` : '';
+			const src = data.source && data.source !== 'saved copy' ? sourceLine(data.source) : '';
 			setSourceNote(doc, appid, src, data.path ?? '');
 			return true;
 		}

@@ -323,6 +323,9 @@ export function getAchievements(appid: number, shortcutAppid?: number, pending =
 	return p;
 }
 
+/** Where a game's unlocks were read, as a sentence. */
+export const sourceLine = (source: string) => (source === 'Epic Games' ? 'From your Epic Games account.' : `From ${source} save files on this PC.`);
+
 /** Forget cached achievement results (after the save location changed, or to re-read the save files). */
 export function clearAchievementCache() {
 	achievementCache.clear();

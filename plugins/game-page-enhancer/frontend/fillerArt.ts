@@ -1,4 +1,5 @@
-import { getArtState, markFiller, SLOTS, viaBackend, viaBackendParts, writeArt, type ArtSlot } from './artwork';
+import { applyIconFile, getArtState, markFiller, SLOTS, viaBackend, viaBackendParts, writeArt, type ArtSlot } from './artwork';
+import { asJson } from './bridge';
 import { DEFAULT_FILTERS, loadPictures, searchGames } from './sgdb';
 
 /**
@@ -50,6 +51,27 @@ async function loadCover(url: string): Promise<HTMLImageElement | null> {
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * The list icon of an itch.io game with no Steam match: the one inside its program, else the middle of its itch.io cover (a game not
+ * downloaded yet would show our helper's). Returns where it came from.
+ */
+export async function fillIcon(appid: number, exe?: string, coverUrl?: string): Promise<'exe' | 'cover' | ''> {
+	type R = { ok: boolean; path?: string };
+	if (exe) {
+		const r = asJson<R>(await backend.itch_icon(appid, exe, ''));
+		if (r.ok && r.path) return (await applyIconFile(appid, r.path)) ? 'exe' : '';
+	}
+	const img = coverUrl ? await loadCover(coverUrl) : null;
+	const c = document.createElement('canvas');
+	c.width = c.height = 256;
+	const ctx = c.getContext('2d');
+	if (!img || !ctx) return '';
+	const side = Math.min(img.width, img.height);
+	ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+	const r = asJson<R>(await backend.itch_icon(appid, '', c.toDataURL('image/png').split(',')[1]));
+	return r.ok && r.path && (await applyIconFile(appid, r.path)) ? 'cover' : '';
 }
 
 /** False when something could not be fetched: worth another try later. */

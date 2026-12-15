@@ -9,11 +9,13 @@ import { BAR_ICON, BAR_STYLE, barTextClass, onStoreBar } from './steambrewInstal
  * does for that game and then shows its library page; an itch.io game goes straight on to its download dialog (which file, which folder).
  * itch.io: any game with files this account may download, so always-free games too, which itch.io never lists as owned. Epic and GOG: games in
  * the account's library (claimed or bought first).
+ * itch.io's login page never accepts its bot check in Steam's browser: it leads back to the shop, and what has to be bought or claimed first
+ * opens in the user's own browser. The plugin's own sign-in sees the game afterwards.
  */
 
 type Store = 'epic' | 'gog' | 'itch';
 type Target = { store: Store; url: string; slug: string };
-type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin'; text: string; retry?: boolean; game?: ImportGame; appid?: number };
+type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number };
 
 const MARK = 'data-gpe-store-add';
 const g = globalThis as any;
@@ -46,6 +48,8 @@ function inLibrary(t: Target, games: ImportGame[]): ImportGame | undefined {
 	return hits.find((x) => !x.shortcut) ?? hits[0]; // a bundle's page stands for several games: the next one not added yet
 }
 
+const ITCH_LOGIN = /^https:\/\/itch\.io\/(login|register)\b/;
+
 async function lookUp(t: Target, again: boolean): Promise<State> {
 	const no = (text: string, retry = true): State => ({ url: t.url, phase: 'no', text: retry ? `${text} · Check again` : text, retry });
 	if (t.store === 'itch') {
@@ -61,7 +65,7 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 		if (r.reason === 'signedOut') return { url: t.url, phase: 'signin', text: 'Sign in to itch.io to add it' };
 		if (!r.ok) return no('itch.io did not answer');
 		const files = Array.isArray(r.uploads) ? r.uploads : [];
-		if (!files.length) return p.free || r.owned ? no('No Windows download here', false) : no('Buy or claim it first');
+		if (!files.length) return p.free || r.owned ? no('No Windows download here', false) : { url: t.url, phase: 'claim', text: 'Buy or claim it in your browser' };
 		const game: ImportGame = { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, cover: p.cover, page: t.url, owned: r.owned };
 		return { url: t.url, phase: 'ready', text: files.every((f) => f.demo) ? 'Add the demo to Steam' : 'Add to Steam', game };
 	}
@@ -81,7 +85,7 @@ function paint() {
 	if (!btn || !state) return;
 	const s = state;
 	const chip = s.phase === 'look' || s.phase === 'busy' || (s.phase === 'no' && !s.retry);
-	const filled = s.phase === 'ready' || s.phase === 'signin';
+	const filled = s.phase === 'ready' || s.phase === 'signin' || s.phase === 'claim';
 	const icon = s.phase === 'look' || s.phase === 'busy' ? BAR_ICON.busy : s.phase === 'in' ? BAR_ICON.ok : s.phase === 'no' ? BAR_ICON.err : BAR_ICON.get;
 	btn.style.display = s.text ? 'inline-flex' : 'none';
 	btn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block">${icon}</svg><span></span>`;
@@ -115,6 +119,10 @@ async function click(): Promise<void> {
 	const s = state;
 	const t = target();
 	if (!s || !t || s.url !== t.url || s.phase === 'look' || s.phase === 'busy') return;
+	if (s.phase === 'claim') {
+		g.SteamClient?.System?.OpenInSystemBrowser?.(s.url);
+		return put({ url: s.url, phase: 'no', text: 'Claimed it? Check again', retry: true });
+	}
 	if (s.phase === 'signin') {
 		await look(t, true); // signed in meanwhile?
 		if (state?.phase === 'signin') g.__gpeSettings?.open?.('import');
@@ -144,7 +152,8 @@ async function click(): Promise<void> {
 	}
 }
 
-function sync(doc: Document, bar: Element | null) {
+function sync(doc: Document, bar: Element | null): void {
+	if (getStorefrontMenu() && ITCH_LOGIN.test(String(g.MainWindowBrowserManager?.m_URL ?? ''))) return void g.MainWindowBrowserManager.ShowURL('https://itch.io/', 'store');
 	const t = getStorefrontMenu() ? target() : null;
 	if (!t || !bar) {
 		doc.querySelectorAll(`[${MARK}]`).forEach((n) => n.remove());

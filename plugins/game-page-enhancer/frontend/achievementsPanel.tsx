@@ -4,7 +4,7 @@ import { openAchievementsOverlay } from './achievementsOverlay';
 import { openNativeAchievements, refreshNativeAchievements } from './nativeAchievements';
 import { AchIcon, isSecret } from './achievementParts';
 import { getNativeHeaderClass, getSectionClasses, sectionClass } from './dom';
-import type { Achievement, AchievementData } from './matchStore';
+import { sourceLine, type Achievement, type AchievementData } from './matchStore';
 import { nat } from './nativeClasses';
 import { InjectControls } from './achievementInject';
 import { getMissingShortcuts } from './libraryList';
@@ -127,7 +127,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						) : data.source === 'saved copy' ? (
 							<span title={data.path}>No save found. Showing the copy from your last read.</span>
 						) : (
-							<span title={data.path}>From {data.source} save files on this PC.</span>
+							<span title={data.path}>{sourceLine(data.source)}</span>
 						)}
 						{partial && ' Steam’s full list couldn’t be loaded, so only unlocked achievements are shown.'}
 					</Muted>

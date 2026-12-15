@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { applyOfficial, clearArtwork, getArtState, SLOTS } from './artwork';
 import { asJson } from './bridge';
-import { fillArt } from './fillerArt';
+import { fillArt, fillIcon } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
@@ -62,7 +62,7 @@ export type ImportGame = {
 	ownedOnSteam?: boolean;
 };
 export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
-export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean };
+export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder' };
 /** "from GOG", "from your game folders" */
@@ -252,11 +252,24 @@ let nativeQueue: Promise<unknown> = Promise.resolve();
 /** itch.io games with no Steam match get stand-in art, once (again at a later scan when something could not be fetched). */
 async function fill(x: ImportGame, appid: number) {
 	const rec = records[String(appid)];
-	if (x.store !== 'itch' || !rec?.made || rec.filled || getOverride(appid)) return;
+	if (x.store !== 'itch' || !rec?.made || getOverride(appid)) return;
+	await itchIcon(appid).catch(() => null);
+	if (rec.filled) return;
 	if (!(await fillArt(appid, x.title, x.cover)) || !records[String(appid)]) return;
 	rec.filled = true;
 	await backend.import_remember(appid, JSON.stringify(rec));
 	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
+}
+
+/** An itch.io game's list icon (a game matched to Steam has that game's). Once from its cover, once more from its program when that is there. */
+async function itchIcon(appid: number, exe = ''): Promise<void> {
+	const rec = records[String(appid)];
+	if (!rec?.made || rec.store !== 'itch' || !rec.page || getOverride(appid) || rec.icon === 'exe' || (rec.icon && !exe)) return;
+	const p = rec.icon ? undefined : asJson<{ ok: boolean; cover?: string }>(await backend.itch_page(rec.page));
+	const from = await fillIcon(appid, exe, p?.cover);
+	if (!from || !records[String(appid)]) return;
+	rec.icon = from;
+	await backend.import_remember(appid, JSON.stringify(rec));
 }
 
 async function matchByName(appid: number, title: string): Promise<{ appid: number } | null> {
@@ -398,6 +411,12 @@ function install(rec: ImportRecord, appid: number) {
 		openItchInstall({ appid, game: rec.id, title, page: rec.page });
 		return;
 	}
+	const launcher = () => openLauncher(rec, title);
+	if (rec.store === 'gog') return openItchInstall({ appid, game: rec.id, title, store: 'gog', launcher: { name: last?.stores?.gog?.galaxy ? 'GOG Galaxy' : 'GOG’s website', run: launcher } });
+	launcher();
+}
+
+function openLauncher(rec: ImportRecord, title: string) {
 	// a store's launcher can take half a minute to start when it is closed: say something is happening
 	if (rec.store === 'gog') toast(last?.stores?.gog?.galaxy ? 'Opening GOG Galaxy' : 'Opening GOG', title, 'Install it there; Play appears here when it is done', undefined, null);
 	else toast('Opening Epic Games', title, 'Epic’s installer opens in a moment', undefined, null);
@@ -416,14 +435,21 @@ export function applyInstallStates() {
 	setStoreNotInstalled(off);
 }
 
-/** An itch.io download ended: the shortcut starts the game from now on. */
+/** A download ended: the shortcut starts the game from now on. */
 async function itchDownloaded(appid: number, r: ItchResult) {
 	const rec = records[String(appid)];
 	if (!rec) return;
 	const title = rec.title ?? 'itch.io game';
 	const open = () => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', undefined, null);
-	if (r.state !== 'done' || !r.folder) return toast('Download failed', title, r.error ?? 'Try Install again', undefined, open);
+	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' ? 'Not installed' : 'Download failed', title, r.error ?? 'Try Install again', undefined, open);
+	if (r.store === 'gog') {
+		// its installer registered it: the shortcut finds the game that way
+		await scanImport();
+		applyInstallStates();
+		emit();
+		return toast('Ready to play', title, r.folder, undefined, open);
+	}
 	if (!r.exe) {
 		toast('Downloaded', title, 'No program to start was found: the folder is open', undefined, null);
 		sc().System.OpenLocalDirectoryInSystemExplorer?.(r.folder);
@@ -432,7 +458,8 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	sc().Apps.SetShortcutExe(appid, quote(r.exe));
 	sc().Apps.SetShortcutStartDir?.(appid, quote(r.folder));
 	sc().Apps.SetShortcutLaunchOptions(appid, '');
-	sc().Apps.SetShortcutIcon?.(appid, r.exe);
+	if (!rec.icon) sc().Apps.SetShortcutIcon?.(appid, r.exe);
+	void itchIcon(appid, r.exe).catch(() => null);
 	rec.remote = undefined;
 	fresh.add(appid);
 	await backend.import_remember(appid, JSON.stringify(rec));
@@ -618,6 +645,14 @@ export async function startImporter() {
 	if (watching) return;
 	watching = true;
 	startItchDownloads(itchDownloaded);
+	// games added before their icons were looked after
+	void (async () => {
+		for (const [k, rec] of Object.entries(records)) {
+			if (rec.store !== 'itch' || !rec.page || rec.icon) continue;
+			const p = rec.remote ? null : await shortcutPaths(Number(k) >>> 0);
+			await itchIcon(Number(k) >>> 0, p?.exe).catch(() => null);
+		}
+	})();
 	// an imported game installed meanwhile: its page asks again (at most every 20 s), so Install turns into Play at once
 	let asked = 0;
 	onAppPage((appid) => {

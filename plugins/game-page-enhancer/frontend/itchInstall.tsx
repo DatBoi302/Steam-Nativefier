@@ -12,13 +12,14 @@ import { Btn } from './ui';
 
 /**
  * Install for an itch.io game that is not on this PC: which file, into which folder, then the download (backend itch.lua runs it in a
- * helper of its own). While it runs, the game shows Steam's own "Downloading" state; its button opens this dialog again (to cancel).
+ * helper of its own). A GOG game installs the same way from GOG's own installer, or through its launcher: the dialog asks which and says
+ * what the difference is. While it runs, the game shows Steam's own "Downloading" state; its button opens this dialog again (to cancel).
  */
 
-export type ItchGame = { appid: number; game: string; title: string; page?: string };
-export type ItchResult = { state: 'done' | 'error' | 'cancelled'; folder?: string; exe?: string; error?: string };
+export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog'; launcher?: { name: string; run: () => void } };
+export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-type Job = { state: string; done: number; total: number; title?: string; game?: string; folder?: string; exe?: string; error?: string };
+type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; folder?: string; exe?: string; error?: string };
 
 const jobs = new Map<number, Job>();
 const listeners = new Set<() => void>();
@@ -27,7 +28,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 export const downloadOf = (appid?: number) => (appid ? jobs.get(appid >>> 0) : undefined);
 export const downloadText = (j: Job) =>
-	j.state === 'unpacking' ? 'Unpacking…' : j.total ? `Downloading ${Math.floor((j.done / j.total) * 100)}%` : 'Downloading…';
+	j.state === 'installing' ? 'Installing… Windows may ask for permission' : j.state === 'unpacking' ? 'Unpacking…' : j.total ? `Downloading ${Math.floor((j.done / j.total) * 100)}%` : 'Downloading…';
 export function onDownloads(f: () => void) {
 	listeners.add(f);
 	return (): void => void listeners.delete(f);
@@ -48,13 +49,13 @@ async function poll() {
 		for (const [k, j] of Object.entries(all)) {
 			if (!j || typeof j !== 'object') continue;
 			const id = Number(k) >>> 0;
-			if (j.state === 'downloading' || j.state === 'unpacking') jobs.set(id, j);
+			if (j.state === 'downloading' || j.state === 'unpacking' || j.state === 'installing') jobs.set(id, j);
 			else finished.push([id, j]);
 		}
 		setStoreDownloads(new Map([...jobs].map(([id, j]) => [id, j.total ? Math.floor((j.done / j.total) * 100) : 0])));
 		for (const [id, j] of finished) {
 			await backend.itch_clear(id);
-			await onResult(id, { state: j.state as ItchResult['state'], folder: j.folder, exe: j.exe, error: j.error });
+			await onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error });
 		}
 		listeners.forEach((f) => f());
 		if (!jobs.size && timer !== undefined) {
@@ -93,20 +94,46 @@ export async function autoDownloadFolder(): Promise<string> {
 // ---- the dialog ----------------------------------------------------------------------------------------------------------------------
 
 const size = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n >= 1 << 20 ? `${Math.round(n / (1 << 20))} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const WHY: Record<string, string> = {
-	signedOut: 'Sign in to itch.io under Settings > Add games first.',
-	notOwned: 'This itch.io account does not own the game.',
-	offline: 'itch.io could not be reached.',
-};
+const why_ = (store: string): Record<string, string> => ({
+	signedOut: `Sign in to ${store} under Settings > Add games first.`,
+	notOwned: `This ${store} account does not own the game.`,
+	offline: `${store} could not be reached.`,
+});
 
-/** The folder a download goes to, as the backend makes it (itch.lua `start` and `safe_name`). */
-function targetOf(root: string, title: string): string {
+/** The folder a download goes to, as the backend makes it (itch.lua `start`, `gog_start` and `safe_name`). */
+function targetOf(root: string, title: string, gog: boolean): string {
 	const r = root.replace(/[\\/]+$/, '');
 	const name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+/, '').slice(0, 80).replace(/[\s.]+$/, '');
+	if (gog) return `${/\\gog$/i.test(r) ? r : r + '\\GOG'}\\${name}`;
 	return `${/\\itch\.io$/i.test(r) ? r : r + '\\Itch.io'}\\${name}`;
 }
 
+/** Through the store's launcher, or without it: what each means. */
+function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolean) => void }) {
+	const name = g.launcher!.name;
+	const row = (v: boolean, title: string, text: string) => (
+		<label className="gpe-itch-file" style={{ alignItems: 'flex-start' }}>
+			<input type="radio" name="gpe-how" checked={direct === v} onChange={() => set(v)} />
+			<span style={{ whiteSpace: 'normal' }}>
+				<b>{title}</b>
+				<br />
+				{text}
+			</span>
+		</label>
+	);
+	return (
+		<>
+			{row(false, `With ${name}`, 'It installs the game and keeps it updated, with cloud saves and achievements.')}
+			{row(true, `Without ${name}`, 'GOG’s own installer, downloaded and run from here. No updates by itself, no cloud saves, no GOG achievements.')}
+		</>
+	);
+}
+
 function Dialog({ g }: { g: ItchGame }) {
+	const gog = g.store === 'gog';
+	const from = gog ? 'GOG' : 'itch.io';
+	const WHY = why_(from);
+	const [direct, setDirect] = useState(!g.launcher);
 	const [uploads, setUploads] = useState<Upload[] | null>(null);
 	const [why, setWhy] = useState('');
 	const [pick, setPick] = useState('');
@@ -119,11 +146,12 @@ function Dialog({ g }: { g: ItchGame }) {
 	useEffect(() => onDownloads(() => tick((n) => n + 1)), []);
 	useEffect(() => {
 		void (async () => {
-			const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await backend.itch_uploads(g.game));
+			const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
 			const list = Array.isArray(r.uploads) ? r.uploads : [];
 			setUploads(list);
 			setPick(list[0]?.id ?? '');
-			if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? 'itch.io did not list the files.');
+			if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? `${from} did not list the files.`);
+			else if (!list.length && gog) setWhy('GOG offers no Windows installer for this game.');
 			else if (!list.length) setWhy('itch.io offers no Windows download for this game here (browser game, other systems, or hosted elsewhere).');
 		})();
 		if (!getDownloadFolder()) void autoDownloadFolder().then((p) => setFolder((f) => f || p));
@@ -132,7 +160,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	const download = async () => {
 		setBusy(true);
 		setWhy('');
-		const r = asJson<{ ok: boolean; error?: string }>(await backend.itch_download(g.appid, g.game, pick, g.title, folder));
+		const r = asJson<{ ok: boolean; error?: string }>(await (gog ? backend.gog_download(g.appid, g.game, pick, g.title, folder) : backend.itch_download(g.appid, g.game, pick, g.title, folder)));
 		setBusy(false);
 		if (!r.ok) return setWhy(r.error ? (WHY[r.error] ?? r.error) : 'The download did not start.');
 		watch();
@@ -149,7 +177,7 @@ function Dialog({ g }: { g: ItchGame }) {
 			<div className="gpe-signin-top">
 				<div className="gpe-signin-title">
 					<b>{g.title}</b>
-					<span>Download from itch.io</span>
+					<span>{gog ? 'Install from GOG' : 'Download from itch.io'}</span>
 				</div>
 				<Btn variant="ghost" onClick={closeItchInstall}>
 					✕
@@ -159,16 +187,26 @@ function Dialog({ g }: { g: ItchGame }) {
 				{job ? (
 					<>
 						<div>{downloadText(job)}</div>
-						<Btn onClick={() => void cancelDownload(g.appid).then(closeItchInstall)}>Cancel download</Btn>
+						{job.state !== 'installing' && <Btn onClick={() => void cancelDownload(g.appid).then(closeItchInstall)}>Cancel download</Btn>}
+					</>
+				) : g.launcher && !direct ? (
+					<>
+						<How g={g} direct={direct} set={setDirect} />
+						<div className="gpe-signin-row">
+							<Btn variant="primary" onClick={() => (closeItchInstall(), g.launcher!.run())}>
+								Open {g.launcher.name}
+							</Btn>
+						</div>
 					</>
 				) : !uploads ? (
 					<>
 						<div className="gpe-signin-ring" />
-						<div>Asking itch.io…</div>
+						<div>Asking {from}…</div>
 					</>
 				) : (
 					<>
-						{uploads.map((u) => (
+						{g.launcher && <How g={g} direct={direct} set={setDirect} />}
+						{(!gog || uploads.length > 1) && uploads.map((u) => (
 							<label key={u.id} className="gpe-itch-file">
 								<input type="radio" name="gpe-itch-file" checked={pick === u.id} onChange={() => setPick(u.id)} />
 								<span>{u.name}</span>
@@ -180,7 +218,7 @@ function Dialog({ g }: { g: ItchGame }) {
 						))}
 						{ready && (
 							<div className="gpe-itch-folder">
-								<span title={folder && targetOf(folder, g.title)}>{folder ? `Into ${targetOf(folder, g.title)}` : 'No folder chosen'}</span>
+								<span title={folder && targetOf(folder, g.title, gog)}>{folder ? `Into ${targetOf(folder, g.title, gog)}` : 'No folder chosen'}</span>
 								<Btn variant="ghost" onClick={() => void change()}>
 									Change…
 								</Btn>
@@ -190,7 +228,7 @@ function Dialog({ g }: { g: ItchGame }) {
 						<div className="gpe-signin-row">
 							{ready && (
 								<Btn variant="primary" disabled={!folder || !pick || busy} onClick={() => void download()}>
-									{busy ? 'Starting…' : 'Download'}
+									{busy ? 'Starting…' : gog ? `Install (${size(uploads.find((u) => u.id === pick)?.size ?? 0)})` : 'Download'}
 								</Btn>
 							)}
 							{g.page && (

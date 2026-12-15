@@ -9,8 +9,8 @@ import { Btn } from './ui';
  */
 
 const ROWS: Array<{ id: StoreId; letter: string; gives: string }> = [
-	{ id: 'epic', letter: 'E', gives: 'Lists the games you own in Add games. Achievement unlocks and installing without the Epic launcher are coming in the next updates.' },
-	{ id: 'gog', letter: 'G', gives: 'Lists the games you own in Add games. Downloading them without GOG Galaxy is coming in the next updates.' },
+	{ id: 'epic', letter: 'E', gives: 'Lists the games you own in Add games and shows your Epic achievements on their pages.' },
+	{ id: 'gog', letter: 'G', gives: 'Lists the games you own in Add games and installs them without GOG Galaxy if you like.' },
 	{ id: 'itch', letter: 'i', gives: 'Lists the games you own in Add games and downloads them when you press Install.' },
 ];
 
