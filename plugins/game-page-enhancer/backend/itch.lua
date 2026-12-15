@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "5"
+local VERSION = "6"
 
 local SOURCE = [==[
 using System;
@@ -208,7 +208,9 @@ static class GpeFetch
 		state = "installing";
 		Report();
 		// GOG's installers ask for administrator rights: Windows shows its own question
-		ProcessStartInfo si = new ProcessStartInfo(program, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=\"!desktopicon\" /DIR=\"" + dest + "\"");
+		string log = Path.Combine(Path.GetDirectoryName(statusFile), "gog-setup.log");
+		try { File.Delete(log); } catch { }
+		ProcessStartInfo si = new ProcessStartInfo(program, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=\"!desktopicon\" /LOG=\"" + log + "\" /DIR=\"" + dest + "\"");
 		si.UseShellExecute = true;
 		si.Verb = "runas";
 		int code;
@@ -221,10 +223,21 @@ static class GpeFetch
 			if (e.NativeErrorCode == 1223) throw new Exception("Windows was not allowed to run the installer");
 			throw;
 		}
-		if (code != 0) throw new Exception("GOG's installer ended with error " + code);
+		// some of these installers crash while closing, after everything is in place: their log decides, not the exit code
+		if (code != 0 && !Succeeded(log)) throw new Exception("GOG's installer ended with error " + code);
 		if (Directory.GetFiles(dest, "goggame-*").Length == 0) throw new Exception("GOG's installer did not install the game");
 		try { Directory.Delete(setup, true); } catch { }
 		state = "done";
+	}
+
+	static bool Succeeded(string log)
+	{
+		try
+		{
+			using (StreamReader r = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+				return r.ReadToEnd().Contains("Installation process succeeded.");
+		}
+		catch (IOException) { return false; }
 	}
 
 	static string Field(string json, string name)
@@ -779,6 +792,9 @@ function M.status()
 		if e.state == "done" and e.folder and job.store ~= "gog" then
 			local ok, exe = pcall(require("importer").main_exe, e.folder, job.title)
 			e.exe = ok and exe or nil
+		end
+		if e.state == "error" then
+			logger:warn("[download] " .. tostring(job.store or "itch") .. " " .. tostring(job.title) .. ": " .. tostring(e.error))
 		end
 		out[appid] = e
 	end

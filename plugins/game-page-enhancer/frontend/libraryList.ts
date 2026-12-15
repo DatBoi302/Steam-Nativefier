@@ -1,3 +1,4 @@
+import { redrawApp } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { Millennium } from 'millennium';
 import { getGameListStateClasses, getLibraryDocument } from './dom';
@@ -560,6 +561,8 @@ function applyOverviews() {
 	const enabled = getDimMissing();
 	const ids = new Set<number>(storeOff.keys());
 	if (enabled) for (const id of missing) ids.add(id);
+	const shown = getCurrentAppid();
+	let stale = false; // the open page was drawn from the state before this pass (Steam resets it several times while a game is being added)
 	for (const id of ids) {
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
 		if (!c0) continue;
@@ -569,6 +572,7 @@ function applyOverviews() {
 			// plugin) or another plugin (Steam Librarian's "check shortcuts exist") flipped it -- remember the natural values.
 			flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
 		}
+		if (id === shown && c0.installed !== false) stale = true;
 		if (c0.installed !== false) c0.installed = false;
 		const pct = downloading.get(id);
 		const status = pct === undefined ? 9 : 7;
@@ -579,12 +583,14 @@ function applyOverviews() {
 		if (dimmedNow(id, enabled)) continue;
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
 		if (c0) {
+			if (id === shown) stale = true;
 			c0.installed = orig.installed;
 			c0.display_status = orig.status;
 			if (c0.status_percentage) c0.status_percentage = 0; // left by a download
 		}
 		flipped.delete(id);
 	}
+	if (stale && shown) redrawApp(shown);
 	syncPlayButton();
 }
 

@@ -67,6 +67,9 @@ function refresh(appid: number, changes: Changes): boolean {
 	}
 }
 
+/** Makes Steam draw everything about a game again (after a change to values it does not watch, such as its install state). */
+export const redrawApp = (appid: number): boolean => refresh(appid, {});
+
 /** A shortcut's new icon, as a `data:image/...;base64,` URL. */
 export function refreshShortcutIcon(appid: number, dataUrl: string): boolean {
 	const m = /^data:image\/([\w+-]+);base64,(.+)$/.exec(dataUrl);
