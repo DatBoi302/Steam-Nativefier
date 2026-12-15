@@ -756,6 +756,9 @@ function epic_achievements(appid, shortcut_appid, steamid3, force)
 	local ok, r = pcall(function()
 		local opts = ach_options(appid, shortcut_appid, steamid3)
 		if not opts.epic then
+			if not find_shortcut(steamid3, shortcut_appid) then
+				return { ok = false } -- just added, not on disk yet: no answer, so it is asked again
+			end
 			return { ok = true, epic = false }
 		end
 		local res = require("epicach").refresh(opts.epic, function()
