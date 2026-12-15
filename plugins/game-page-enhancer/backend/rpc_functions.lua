@@ -3231,6 +3231,14 @@ function itch_uninstall(folder, exe)
 	return itch_call("uninstall", tostring(folder or ""), tostring(exe or ""))
 end
 
+--- Uninstalls a GOG game with GOG's own uninstaller; `itch_uninstall_state` tells how it went.
+---@ffi
+---@param game string GOG product id
+---@return string json { ok, error? }
+function gog_uninstall(game)
+	return itch_call("gog_uninstall", tostring(game or ""))
+end
+
 ---@ffi
 ---@return string json { done, ok?, error? }
 function itch_uninstall_state()

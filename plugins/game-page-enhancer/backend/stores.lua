@@ -249,7 +249,7 @@ local function load_records(max_age)
 	-- GOG: one key per installed product; DLC have `dependsOn`
 	for id, v in pairs(reg_export("HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games")) do
 		if id:match("^%d+$") and (v.dependson or "") == "" and v.path and is_dir(v.path) then
-			r.gog[#r.gog + 1] = { id = id, title = v.gamename, folder = win(v.path), exe = v.exe and exists(v.exe) and win(v.exe) or nil }
+			r.gog[#r.gog + 1] = { id = id, title = v.gamename, folder = win(v.path), exe = v.exe and exists(v.exe) and win(v.exe) or nil, uninstaller = v.uninstallcommand }
 		end
 	end
 	-- Ubisoft: Installs\<id>\InstallDir

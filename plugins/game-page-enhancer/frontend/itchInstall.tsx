@@ -244,7 +244,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	);
 }
 
-export type ItchRemoval = { title: string; folder: string; run: () => Promise<string | undefined> };
+export type ItchRemoval = { title: string; folder: string; gog?: boolean; run: () => Promise<string | undefined> };
 
 function Remove({ r }: { r: ItchRemoval }) {
 	const [busy, setBusy] = useState(false);
@@ -262,14 +262,14 @@ function Remove({ r }: { r: ItchRemoval }) {
 			<div className="gpe-signin-top">
 				<div className="gpe-signin-title">
 					<b>Uninstall {r.title}</b>
-					<span>Downloaded from itch.io</span>
+					<span>{r.gog ? 'Installed from GOG' : 'Downloaded from itch.io'}</span>
 				</div>
 				<Btn variant="ghost" onClick={closeItchInstall}>
 					✕
 				</Btn>
 			</div>
 			<div className="gpe-signin-body">
-				<div>This folder goes to the Recycle Bin, along with any saves in it:</div>
+				<div>{r.gog ? 'GOG’s own uninstaller deletes the game from this folder and keeps your saved games:' : 'This folder goes to the Recycle Bin, along with any saves in it:'}</div>
 				<div style={{ overflowWrap: 'anywhere', opacity: 0.8 }}>{r.folder}</div>
 				<div>The game stays in your library, ready to install again.</div>
 				{why && <div role="alert">{why}</div>}

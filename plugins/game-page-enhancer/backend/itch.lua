@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "6"
+local VERSION = "10"
 
 local SOURCE = [==[
 using System;
@@ -227,8 +227,93 @@ static class GpeFetch
 		if (code != 0 && !Succeeded(log)) throw new Exception("GOG's installer ended with error " + code);
 		if (Directory.GetFiles(dest, "goggame-*").Length == 0) throw new Exception("GOG's installer did not install the game");
 		try { Directory.Delete(setup, true); } catch { }
+		try { File.Delete(Path.Combine(dest, Leftover)); } catch { }
 		state = "done";
 	}
+
+	// Runs GOG's own uninstaller of one game; saved games stay where they are. Administrator rights are needed, also to answer its question,
+	// so this program starts itself again with them.
+	static string GogRemove(string exe, string info, string log)
+	{
+		if (!File.Exists(exe)) return "GOG's uninstaller is not in the game's folder";
+		ProcessStartInfo si = new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--gog-run \"" + exe + "\" \"" + info + "\" \"" + log + "\"");
+		si.UseShellExecute = true;
+		si.Verb = "runas";
+		si.WindowStyle = ProcessWindowStyle.Hidden;
+		try { using (Process p = Process.Start(si)) { p.WaitForExit(); return p.ExitCode == 0 ? "ok" : "GOG's uninstaller stopped before it was done"; } }
+		catch (System.ComponentModel.Win32Exception e)
+		{
+			if (e.NativeErrorCode == 1223) return "Windows was not allowed to run GOG's uninstaller";
+			throw;
+		}
+	}
+
+	const string Leftover = "gpe-uninstalled.txt";
+
+	static int GogRun(string exe, string info, string log)
+	{
+		try { File.Delete(log); } catch { }
+		ProcessStartInfo si = new ProcessStartInfo(exe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"" + log + "\"");
+		si.UseShellExecute = false;
+		using (Process.Start(si)) { }
+		// it carries on from a copy of itself in the temp folder and deletes its own program last
+		for (int tick = 0, quiet = 0; quiet < 10; tick++, Thread.Sleep(10))
+		{
+			EnumWindows(delegate(IntPtr h, IntPtr x) { KeepSaves(h, log); return true; }, IntPtr.Zero);
+			if (tick % 50 != 0) continue;
+			if (!File.Exists(exe) && !File.Exists(info))
+			{
+				// what stays (saved games) is found again by the next install
+				string left = Path.GetDirectoryName(exe);
+				try { if (Directory.Exists(left)) File.WriteAllText(Path.Combine(left, Leftover), "Steam Nativefier uninstalled this GOG game and kept its saved games here. Installing it again uses this folder."); } catch { }
+				return 0;
+			}
+			bool busy = false;
+			foreach (Process p in Process.GetProcesses())
+				using (p) if (IsUninstaller(p.ProcessName)) busy = true;
+			quiet = busy ? 0 : quiet + 1;
+		}
+		return 1;
+	}
+
+	static bool IsUninstaller(string name)
+	{
+		return name.StartsWith("_iu", StringComparison.OrdinalIgnoreCase) || name.StartsWith("unins", StringComparison.OrdinalIgnoreCase) || name.StartsWith("_unins", StringComparison.OrdinalIgnoreCase);
+	}
+
+	// "Do you want to keep all saved games?" comes even in its silent mode: always Yes. Any other question is left for the user.
+	static void KeepSaves(IntPtr h, string log)
+	{
+		StringBuilder cls = new StringBuilder(32);
+		if (!IsWindowVisible(h) || GetClassName(h, cls, 32) == 0 || cls.ToString() != "#32770") return;
+		uint id;
+		GetWindowThreadProcessId(h, out id);
+		try
+		{
+			using (Process p = Process.GetProcessById((int)id)) if (!IsUninstaller(p.ProcessName)) return;
+			string said;
+			using (StreamReader r = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))) said = r.ReadToEnd();
+			int at = said.LastIndexOf("Message box (Yes/No):");
+			if (at < 0 || !System.Text.RegularExpressions.Regex.IsMatch(said.Substring(at), "want to keep .*save", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return;
+		}
+		catch (Exception) { return; }
+		if (GetDlgItem(h, 6) != IntPtr.Zero) PostMessage(h, 0x111, (IntPtr)6, GetDlgItem(h, 6)); // a message box: its Yes button
+		else PostMessage(h, 0x466, (IntPtr)6, IntPtr.Zero); // a task dialog: click Yes
+	}
+
+	delegate bool WindowSeen(IntPtr h, IntPtr x);
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern bool EnumWindows(WindowSeen f, IntPtr x);
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern bool IsWindowVisible(IntPtr h);
+	[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	static extern int GetClassName(IntPtr h, StringBuilder s, int max);
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern IntPtr GetDlgItem(IntPtr h, int id);
+	[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 
 	static bool Succeeded(string log)
 	{
@@ -252,7 +337,7 @@ static class GpeFetch
 		if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
 		// never into a folder that already holds something
 		dest = Path.Combine(root, name);
-		for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0; n++)
+		for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0 && !(tag == "GOG" && File.Exists(Path.Combine(dest, Leftover))); n++)
 			dest = Path.Combine(root, name + (n == 1 ? " (" + tag + ")" : " (" + tag + " " + n + ")"));
 		dest = Path.GetFullPath(dest).TrimEnd('\\');
 		created = !Directory.Exists(dest);
@@ -371,14 +456,18 @@ static class GpeFetch
 		{
 			try { return SaveIcon(args[1], args[2]); } catch { return 1; }
 		}
-		if (args.Length == 2 && args[0] == "--recycle")
+		if (args.Length == 4 && args[0] == "--gog-run")
+		{
+			try { return GogRun(args[1], args[2], args[3]); } catch { return 1; }
+		}
+		if (args.Length == 2 && (args[0] == "--recycle" || args[0] == "--gog-remove"))
 		{
 			string result;
 			try
 			{
 				string[] l = File.ReadAllLines(args[1], Encoding.UTF8);
 				File.Delete(args[1]);
-				result = Recycle(l[0], l[1]);
+				result = args[0] == "--recycle" ? Recycle(l[0], l[1]) : GogRemove(l[0], l[1], Path.Combine(Path.GetDirectoryName(args[1]), "gog-uninstall.log"));
 			}
 			catch (Exception e) { result = e.Message; }
 			File.WriteAllText(args[1] + ".done", result, new UTF8Encoding(false));
@@ -408,7 +497,12 @@ static class GpeFetch
 		if (state != "done")
 		{
 			// only what this download made
-			try { if (created && dest != null) Directory.Delete(dest, true); } catch { }
+			try
+			{
+				if (created && dest != null) Directory.Delete(dest, true);
+				else if (dest != null && Directory.Exists(Path.Combine(dest, "gpe-setup"))) Directory.Delete(Path.Combine(dest, "gpe-setup"), true);
+			}
+			catch { }
 			folder = "";
 		}
 		Report();
@@ -857,12 +951,8 @@ function M.file_state(exe)
 	return { state = ok and there == true and "gone" or "unknown" }
 end
 
---- Moves a downloaded game's folder to the Recycle Bin (in the helper; `uninstall_state` tells how it went).
-function M.uninstall(folder, exe)
-	folder, exe = tostring(folder or ""):gsub("/", "\\"), tostring(exe or ""):gsub("/", "\\")
-	if not folder:match("^%a:\\[^\\]") or folder:find('[<>"|%?%*%c]') or exe:find("%c") or paths.is_system_dir(folder) then
-		return { ok = false, error = "that folder cannot be removed" }
-	end
+--- Starts the helper on one removal; its answer comes through `uninstall_state`.
+local function remove_job(verb, first, second)
 	local tool = helper()
 	local ok_fs, fs = pcall(require, "fs")
 	if ok_fs then
@@ -870,14 +960,41 @@ function M.uninstall(folder, exe)
 	end
 	local job = file_of("uninstall", "txt")
 	os.remove(job .. ".done")
-	if not tool or not write(job, folder .. "\n" .. exe .. "\n") then
+	if not tool or not write(job, first .. "\n" .. second .. "\n") then
 		return { ok = false, error = "the helper could not be made" }
 	end
-	if not require("proc").spawn_hidden('"' .. tool:gsub("/", "\\") .. '" --recycle "' .. job .. '"') then
+	if not require("proc").spawn_hidden('"' .. tool:gsub("/", "\\") .. '" ' .. verb .. ' "' .. job .. '"') then
 		os.remove(job)
 		return { ok = false, error = "the helper did not start" }
 	end
 	return { ok = true }
+end
+
+--- Moves a downloaded game's folder to the Recycle Bin (in the helper; `uninstall_state` tells how it went).
+function M.uninstall(folder, exe)
+	folder, exe = tostring(folder or ""):gsub("/", "\\"), tostring(exe or ""):gsub("/", "\\")
+	if not folder:match("^%a:\\[^\\]") or folder:find('[<>"|%?%*%c]') or exe:find("%c") or paths.is_system_dir(folder) then
+		return { ok = false, error = "that folder cannot be removed" }
+	end
+	return remove_job("--recycle", folder, exe)
+end
+
+--- Uninstalls a GOG game with the uninstaller GOG put in its folder (registry: only where that install really is; a copied folder's
+--- uninstaller would remove the original). `uninstall_state` tells how it went.
+function M.gog_uninstall(game)
+	game = tostring(game or "")
+	for _, r in ipairs(require("stores").records(0).gog or {}) do
+		if tostring(r.id) == game then
+			local exe = tostring(r.uninstaller or ""):gsub('"', ""):gsub("/", "\\")
+			local dir, name = exe:match("^(.*)\\([^\\]+)$")
+			local info = r.folder .. "\\goggame-" .. game .. ".info"
+			if not dir or dir:lower() ~= r.folder:lower() or not name:lower():match("^unins%d+%.exe$") or exe:find("%c") or not read(info) then
+				return { ok = false, error = "GOG's uninstaller is not in the game's folder" }
+			end
+			return remove_job("--gog-remove", exe, info)
+		end
+	end
+	return { ok = false, error = "GOG has no record of this install" }
 end
 
 --- { done, ok?, error? } of the last `uninstall`.
@@ -888,6 +1005,7 @@ function M.uninstall_state()
 		return { done = false }
 	end
 	os.remove(p)
+	pcall(require("stores").records, 0) -- the stores' install records changed just now
 	return { done = true, ok = r == "ok", error = r ~= "ok" and r or nil }
 end
 

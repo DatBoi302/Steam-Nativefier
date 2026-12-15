@@ -485,11 +485,18 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	toast('Ready to play', title, r.folder, undefined, open);
 }
 
-// ---- itch.io: uninstalling, and games whose files were removed by hand --------------------------------------------------------------------
+// ---- uninstalling (itch.io, GOG), and itch.io games whose files were removed by hand --------------------------------------------------------------------
 
 /** A game this plugin downloaded from itch.io (a folder game has its path as id, and nothing to download it from again). */
 const downloaded = (rec?: ImportRecord): boolean => !!rec && rec.store === 'itch' && rec.made && !rec.remote && !!rec.page && /^\d+$/.test(rec.id);
-export const canUninstall = (appid: number) => downloaded(records[String(appid >>> 0)]) && !downloadOf(appid);
+/** Where the last scan found this game installed. */
+const folderOf = (rec?: ImportRecord) => (rec ? listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder)?.folder : undefined);
+export const gameFolder = (appid: number) => folderOf(records[String(appid >>> 0)]);
+const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? folderOf(rec) : undefined);
+export const canUninstall = (appid: number) => {
+	const rec = records[String(appid >>> 0)];
+	return (downloaded(rec) || !!gogFolder(rec)) && !downloadOf(appid);
+};
 
 function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | null> {
 	return new Promise((resolve) => {
@@ -536,8 +543,54 @@ export async function itchInstalled(appid: number): Promise<boolean> {
 	return false;
 }
 
-export async function uninstallItch(appid: number) {
+/** Why this game's folder must not be removed now, or undefined. */
+async function inUse(appid: number, folder: string): Promise<string | undefined> {
+	if ((g().SteamUIStore?.RunningApps ?? []).some((a: any) => a.appid >>> 0 === appid >>> 0)) return 'the game is running';
+	// never a folder that holds another game of the library
+	const inside = folder.toLowerCase() + '\\';
+	const sid = await resolveSteamId3();
+	const all = sid ? asJson<{ ok: boolean; games?: { appid: number; dir: string }[] }>(await backend.emu_game_dirs(sid)) : undefined;
+	if (!all?.ok) return 'your other shortcuts could not be checked';
+	if ((all.games ?? []).some((y) => y.appid >>> 0 !== appid >>> 0 && (y.dir ?? '').replace(/\//g, '\\').toLowerCase().concat('\\').startsWith(inside))) return 'another game in your library uses this folder';
+	return undefined;
+}
+
+/** Waits for the removal the helper was just asked for; its reason when it failed. */
+async function removal(answer: string, minutes: number): Promise<string | undefined> {
+	const r = asJson<{ ok: boolean; error?: string }>(answer);
+	if (!r.ok) return r.error ?? 'the helper did not start';
+	for (const end = Date.now() + minutes * 60_000; Date.now() < end; ) {
+		await wait(300);
+		const s = asJson<{ done: boolean; ok?: boolean; error?: string }>(await backend.itch_uninstall_state());
+		if (s.done) return s.ok ? undefined : (s.error ?? 'Windows refused');
+	}
+	return 'Windows did not answer';
+}
+
+function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
+	const title = rec.title ?? 'GOG game';
+	openItchRemoval({
+		title,
+		folder,
+		gog: true,
+		run: async () => {
+			const bad = (await inUse(appid, folder)) ?? (await removal(await backend.gog_uninstall(rec.id), 20));
+			if (bad) return bad;
+			rec.remote = true; // in the library without its files: Install from now on
+			await backend.import_remember(appid, JSON.stringify(rec));
+			await scanImport();
+			applyInstallStates();
+			emit();
+			toast('Uninstalled', title, 'Install gets it again', undefined, null);
+			return undefined;
+		},
+	});
+}
+
+export async function uninstallGame(appid: number) {
 	const rec = records[String(appid >>> 0)];
+	const gog = gogFolder(rec);
+	if (gog) return uninstallGog(appid, rec, gog);
 	if (!downloaded(rec)) return;
 	const title = rec.title ?? 'itch.io game';
 	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', undefined, null);
@@ -547,25 +600,11 @@ export async function uninstallItch(appid: number) {
 		title,
 		folder: p.dir,
 		run: async () => {
-			if ((g().SteamUIStore?.RunningApps ?? []).some((a: any) => a.appid >>> 0 === appid >>> 0)) return 'the game is running';
-			// never a folder that holds another game of the library
-			const inside = p.dir.toLowerCase() + '\\';
-			const sid = await resolveSteamId3();
-			const all = sid ? asJson<{ ok: boolean; games?: { appid: number; dir: string }[] }>(await backend.emu_game_dirs(sid)) : undefined;
-			if (!all?.ok) return 'your other shortcuts could not be checked';
-			if ((all.games ?? []).some((y) => y.appid >>> 0 !== appid >>> 0 && (y.dir ?? '').replace(/\//g, '\\').toLowerCase().concat('\\').startsWith(inside))) return 'another game in your library uses this folder';
-			const r = asJson<{ ok: boolean; error?: string }>(await backend.itch_uninstall(p.dir, p.exe));
-			if (!r.ok) return r.error ?? 'the helper did not start';
-			for (let i = 0; i < 600; i++) {
-				await wait(300);
-				const s = asJson<{ done: boolean; ok?: boolean; error?: string }>(await backend.itch_uninstall_state());
-				if (!s.done) continue;
-				if (!s.ok) return s.error ?? 'Windows refused';
-				await standIn(appid, rec);
-				toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);
-				return undefined;
-			}
-			return 'Windows did not answer';
+			const bad = (await inUse(appid, p.dir)) ?? (await removal(await backend.itch_uninstall(p.dir, p.exe), 5));
+			if (bad) return bad;
+			await standIn(appid, rec);
+			toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);
+			return undefined;
 		},
 	});
 }
@@ -705,7 +744,7 @@ export async function startImporter() {
 	undo: undoImport,
 	checkSteam,
 	apply: applyInstallStates,
-	uninstall: uninstallItch,
+	uninstall: uninstallGame,
 	installed: itchInstalled,
 	check: checkNewInstalls,
 };
