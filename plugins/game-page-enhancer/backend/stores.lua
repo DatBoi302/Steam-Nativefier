@@ -353,8 +353,13 @@ local function from_command(cmd)
 		end
 		return { store = "epic", ns = #parts == 3 and parts[1] or nil, item = #parts == 3 and parts[2] or nil, app = parts[#parts], via = "launcher", reason = "Epic launcher link" }
 	end
+	-- the importer's own store launcher, GOG games installed through Galaxy: gpe_store.exe gog <id> launch "<folder>"
+	local gid = lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+gog%s+(%d+)")
+	if gid then
+		return { store = "gog", id = gid, via = "launcher", reason = "started through GOG Galaxy", launcher = "gpe_store.exe" }
+	end
 	-- the importer's own store launcher: gpe_store.exe epic <AppName> launch <namespace> <item>
-	app = lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+epic%s+([^%s\"]+)")
+	app =lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+epic%s+([^%s\"]+)")
 	if app then
 		return { store = "epic", app = app, via = "launcher", reason = "started through the Epic launcher", launcher = "gpe_store.exe" }
 	end

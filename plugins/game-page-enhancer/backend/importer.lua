@@ -479,6 +479,10 @@ function M.scan(steamid3, folders)
 			g.shortcut, g.shortcut_name = s.appid, s.name
 			local rec = made[tostring(s.appid)]
 			g.imported = type(rec) == "table" and rec.made == true or nil
+			-- a GOG game the importer added before it started Galaxy games through Galaxy: the shortcut is moved over (frontend)
+			if g.galaxy and g.imported and not (s.how and s.how.store == "gog" and s.how.launcher == "gpe_store.exe") then
+				g.relaunch = true
+			end
 		end
 		games[#games + 1] = g
 	end
@@ -487,6 +491,8 @@ function M.scan(steamid3, folders)
 	-- a registry entry counts only when the game is really there: its exe, or GOG's own file for this id in the folder (21 of 44 entries on
 	-- the owner's PC pointed at empty folders or at another game copied over the install)
 	local gog_n = 0
+	local ok_gx, galaxy = pcall(require, "galaxy")
+	local via_galaxy = ok_gx and galaxy.present() and galaxy.installed_all() or {}
 	local gog_ids = {}
 	for _, r in ipairs(recs.gog or {}) do
 		gog_ids[tostring(r.id)] = true
@@ -500,6 +506,10 @@ function M.scan(steamid3, folders)
 			local task = gog_task(info_path, r.folder)
 			if task then
 				g.exe, g.args, g.workdir = task.exe, task.args, task.dir
+			end
+			-- installed through GOG Galaxy: started through Galaxy (its GOG SDK needs the client; it also records play time and achievements)
+			if via_galaxy[tostring(r.id)] then
+				g.galaxy = true
 			end
 			add(g)
 		end
@@ -566,7 +576,7 @@ end
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "1"
+local LAUNCH_VERSION = "2"
 local LAUNCH_SOURCE = [==[
 using System;
 using System.Diagnostics;
@@ -575,6 +585,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Microsoft.Win32;
 
 // gpe_store (Steam Nativefier): starts a store game through its launcher and waits while the game runs, so Steam tracks it.
 static class GpeStore
@@ -640,9 +651,95 @@ static class GpeStore
 		return false;
 	}
 
+	// GOG Galaxy's client exe, or null when Galaxy is not installed
+	static string GalaxyExe()
+	{
+		foreach (string key in new string[] { "SOFTWARE\\WOW6432Node\\GOG.com\\GalaxyClient", "SOFTWARE\\GOG.com\\GalaxyClient" })
+		{
+			try
+			{
+				using (RegistryKey k = Registry.LocalMachine.OpenSubKey(key))
+				{
+					if (k == null) continue;
+					string exe = k.GetValue("clientExecutable") as string;
+					using (RegistryKey p = k.OpenSubKey("paths"))
+					{
+						string dir = p != null ? p.GetValue("client") as string : null;
+						if (dir != null && exe != null && File.Exists(Path.Combine(dir, exe))) return Path.Combine(dir, exe);
+					}
+				}
+			}
+			catch { }
+		}
+		return null;
+	}
+
+	// the primary play task of a GOG game folder (goggame-<id>.info): { exe, arguments, working folder } or null
+	static string[] GogTask(string dir, string id)
+	{
+		string f = Path.Combine(dir, "goggame-" + id + ".info");
+		if (!File.Exists(f)) return null;
+		string j;
+		try { j = File.ReadAllText(f); } catch { return null; }
+		foreach (Match t in Regex.Matches(j, "\\{[^{}]*\\}"))
+		{
+			string o = t.Value;
+			if (!Regex.IsMatch(o, "\"isPrimary\"\\s*:\\s*true") || Field(o, "path") == null) continue;
+			string exe = Path.Combine(dir, Field(o, "path").Replace('/', '\\'));
+			string wd = Field(o, "workingDir");
+			return new string[] { exe, Field(o, "arguments") ?? "", string.IsNullOrEmpty(wd) ? Path.GetDirectoryName(exe) : Path.Combine(dir, wd) };
+		}
+		return null;
+	}
+
+	// gog <id> launch|install <folder>: games installed through GOG Galaxy start through Galaxy (their GOG SDK needs it: Shadow Warrior 2
+	// crashes in GalaxyPeer64.dll when started directly, also outside Steam), then this waits while a program from the folder runs.
+	// Without Galaxy the game's own primary play task starts directly.
+	static int Gog(string[] args)
+	{
+		string id = args[1];
+		string mode = args.Length > 2 ? args[2] : "launch";
+		string dir = args.Length > 3 ? args[3].Trim('"') : null;
+		string galaxy = GalaxyExe();
+		if (mode == "install" || dir == null || !Directory.Exists(dir))
+		{
+			Open("goggalaxy://openGameView/" + id);
+			return 0;
+		}
+		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+		if (galaxy != null)
+		{
+			ProcessStartInfo psi = new ProcessStartInfo(galaxy, "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"");
+			psi.UseShellExecute = false;
+			psi.WorkingDirectory = Path.GetDirectoryName(galaxy);
+			Process.Start(psi).Dispose();
+		}
+		else
+		{
+			string[] t = GogTask(dir, id);
+			if (t == null || !File.Exists(t[0])) return 3;
+			ProcessStartInfo psi = new ProcessStartInfo(t[0], t[1]);
+			psi.UseShellExecute = false;
+			psi.WorkingDirectory = t[2];
+			Process.Start(psi).Dispose();
+		}
+		// Galaxy may need a while to start (cold start ~15 s measured): wait up to 3 minutes, then while any of the game's programs runs
+		DateTime until = DateTime.Now.AddMinutes(3);
+		bool seen = false;
+		int quiet = 0;
+		while (true)
+		{
+			if (Running(root)) { seen = true; quiet = 0; }
+			else if (seen) { if (++quiet >= 5) return 0; }
+			else if (DateTime.Now > until) return 1;
+			Thread.Sleep(1000);
+		}
+	}
+
 	[STAThread]
 	static int Main(string[] args)
 	{
+		if (args.Length >= 2 && args[0] == "gog") return Gog(args);
 		if (args.Length < 2 || args[0] != "epic") return 2;
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
@@ -695,6 +792,7 @@ function M.launcher()
 	if have == LAUNCH_VERSION and file_exists(exe) then
 		return exe
 	end
+	logger:info("importer: building the store launcher v" .. LAUNCH_VERSION .. " (have '" .. tostring(have) .. "')")
 	local launcher = require("launcher")
 	local ok_proc, proc = pcall(require, "proc")
 	local csc = launcher.csc and launcher.csc()
@@ -716,6 +814,7 @@ function M.launcher()
 	os.remove(tmp)
 	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /out:"' .. tmp .. '" "' .. src .. '"', 60000)
 	if not file_exists(tmp) then
+		logger:warn("importer: the store launcher did not compile")
 		return file_exists(exe) and exe or nil, "the store launcher did not compile"
 	end
 	os.remove(exe) -- fails while a game started through it runs: the old one is kept until next time

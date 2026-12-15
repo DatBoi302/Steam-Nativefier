@@ -19,7 +19,8 @@ import { identifyStore, matchByStoreId } from './storeOrigin';
  * be undone and an owned Epic game that is not installed keeps its Install button between Steam sessions.
  *
  * Epic games start through gpe_store.exe (backend): it opens Epic's launch link and waits while the game runs, so Steam tracks it; a game
- * that is not installed opens Epic's Install dialog instead.
+ * that is not installed opens Epic's Install dialog instead. GOG games installed through GOG Galaxy start through Galaxy the same way
+ * (their GOG SDK crashes without the client: Shadow Warrior 2), which also gives Galaxy their achievements and play time.
  */
 
 export type ImportGame = {
@@ -38,6 +39,10 @@ export type ImportGame = {
 	cover?: string;
 	/** a GOG game found by the folder scan (no registry entry: copied or extracted without GOG's installer) */
 	copy?: boolean;
+	/** GOG: installed through GOG Galaxy, so it starts through Galaxy (gpe_store.exe gog ...) */
+	galaxy?: boolean;
+	/** GOG: the importer's shortcut still starts the exe directly and is moved over to Galaxy */
+	relaunch?: boolean;
 	/** the shortcut that already starts it */
 	shortcut?: number;
 	shortcut_name?: string;
@@ -88,8 +93,29 @@ export async function scanImport(): Promise<ImportScan> {
 		}
 	}
 	last = r;
+	for (const x of r.games) if (x.relaunch && x.shortcut) await toGalaxy(x).catch(() => undefined);
 	emit();
 	return r;
+}
+
+/** The shortcut form of a GOG game started through GOG Galaxy: { exe, dir, args }. */
+async function galaxyForm(x: ImportGame) {
+	const l = asJson<{ ok: boolean; path?: string; error?: string }>(await backend.import_launcher());
+	if (!l.ok || !l.path || !x.folder) throw new Error(l.error ?? 'The store launcher helper could not be made.');
+	return { exe: l.path, dir: x.folder, args: `gog ${safe(x.id)} launch "${x.folder}"` };
+}
+
+/** Moves a GOG shortcut the importer made (started the exe directly) over to starting through GOG Galaxy. */
+async function toGalaxy(x: ImportGame) {
+	const id = x.shortcut! >>> 0;
+	const f = await galaxyForm(x);
+	sc().Apps.SetShortcutExe?.(id, quote(f.exe));
+	sc().Apps.SetShortcutStartDir?.(id, quote(f.dir));
+	sc().Apps.SetShortcutLaunchOptions(id, f.args);
+	if (x.exe) sc().Apps.SetShortcutIcon?.(id, x.exe);
+	x.relaunch = undefined;
+	await identifyStore(id, true).catch(() => undefined);
+	console.log('[GamePageEnhancer] importer: ' + x.title + ' now starts through GOG Galaxy');
 }
 
 /** True when this Steam account owns the game on Steam itself. */
@@ -190,7 +216,9 @@ export async function addGame(x: ImportGame): Promise<number> {
 	let exe = '';
 	let dir = '';
 	let args = '';
-	if (x.store !== 'epic') {
+	if (x.store === 'gog' && x.galaxy && x.folder) {
+		({ exe, dir, args } = await galaxyForm(x));
+	} else if (x.store !== 'epic') {
 		if (!x.exe) throw new Error('No game exe found for ' + x.title);
 		exe = x.exe;
 		dir = x.workdir ?? x.folder ?? '';
@@ -208,7 +236,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 	sc().Apps.SetShortcutName(appid, x.title);
 	if (dir) sc().Apps.SetShortcutStartDir?.(appid, quote(dir));
 	if (args) sc().Apps.SetShortcutLaunchOptions(appid, args);
-	if (x.store === 'epic' && x.exe) sc().Apps.SetShortcutIcon?.(appid, x.exe);
+	if ((x.store === 'epic' || x.galaxy) && x.exe) sc().Apps.SetShortcutIcon?.(appid, x.exe);
 	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, at: Math.floor(Date.now() / 1000) };
 	if (getImportCollections() && x.store !== 'folder') {
 		const col = await addToCollection(appid, STORE_NAMES[x.store] ?? x.store);
@@ -296,7 +324,11 @@ export function applyInstallStates() {
 	if (last) {
 		for (const [k, rec] of Object.entries(records)) {
 			if (rec.store !== 'epic' || epicInstalled(rec.app ?? rec.id)) continue;
-			off.set(Number(k) >>> 0, () => void backend.import_install('epic', rec.app ?? rec.id, rec.ns ?? '', rec.item ?? ''));
+			off.set(Number(k) >>> 0, () => {
+				// Epic's launcher can take half a minute to start when it is closed: say something is happening
+				toast('Opening Epic Games', rec.title ?? 'Install', 'Epic’s installer opens in a moment', undefined, null);
+				void backend.import_install('epic', rec.app ?? rec.id, rec.ns ?? '', rec.item ?? '');
+			});
 		}
 	}
 	setStoreNotInstalled(off);
@@ -318,7 +350,7 @@ const WATCH_MS = 15 * 60_000;
 let watching = false;
 
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
-function toast(title: string, body: string, subtext: string, cover?: string) {
+function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('import')) {
 	const show = () =>
 		((globalThis as any).__TOASTER_INSTANCE as Toaster | undefined)?.toast({
 			title,
@@ -327,7 +359,7 @@ function toast(title: string, body: string, subtext: string, cover?: string) {
 			...(cover ? { logo: createElement('img', { src: cover, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) } : {}),
 			duration: 10000,
 			showNewIndicator: false,
-			onClick: () => (globalThis as any).__gpeSettings?.open?.('import'),
+			...(onClick ? { onClick } : {}),
 			[OWN_TOAST_KEY]: true,
 		});
 	void holdWhileFullscreen({ name: title, later: show }).then((held) => !held && show());

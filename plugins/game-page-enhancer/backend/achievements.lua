@@ -31,6 +31,7 @@
 
 local json       = require("json")
 local emulators  = require("emulators")
+local galaxy     = require("galaxy")
 local logger     = require("logger")
 local millennium = require("millennium")
 
@@ -171,6 +172,22 @@ local function parse_ini_progress(text)
 end
 
 local function parse_file(path)
+	local gog_id = path:match("^galaxy:(%d+)$")
+	if gog_id then
+		-- GOG Galaxy's database: the unlocks of a GOG game (its api keys are the Steam api names)
+		local ok_g, st = pcall(galaxy.achievements, gog_id)
+		if not ok_g or type(st) ~= "table" then
+			return nil
+		end
+		local count = 0
+		for k, v in pairs(st) do
+			count = count + 1
+			if v == true then
+				st[k] = 0
+			end
+		end
+		return count > 0 and { state = st, count = count, progress = {} } or nil
+	end
 	local text = read_file(path)
 	if not text or text == "" then
 		return nil
@@ -235,6 +252,30 @@ local function add_root(cands, root, ids, source, keyed_only)
 end
 
 local aw_roots_cache
+
+--- The GOG ids of the base game(s) in a game folder (its goggame-<id>.info files whose gameId is the rootGameId), when Galaxy is here.
+local function gog_ids(dir)
+	local out = {}
+	if not ok_fs or not galaxy.present() then
+		return out
+	end
+	local ok, entries = pcall(fs.list, dir)
+	if not ok or type(entries) ~= "table" then
+		return out
+	end
+	for _, e in ipairs(entries) do
+		local p = type(e) == "table" and tostring(e.path or "") or tostring(e)
+		local gid = p:lower():match("goggame%-(%d+)%.info$")
+		if gid then
+			local okj, info = pcall(json.decode, read_file(p) or "")
+			local root = okj and type(info) == "table" and tostring(info.rootGameId or gid) or gid
+			if root == gid then
+				out[#out + 1] = gid
+			end
+		end
+	end
+	return out
+end
 
 --- Folders Achievement Watcher is configured to watch.
 local function aw_roots()
@@ -308,6 +349,10 @@ local function candidates(id, opts)
 		add_root(c, root, ids, "Achievement Watcher folder", not inside)
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
+		-- a GOG game: GOG Galaxy keeps its unlocks (only while it is started through Galaxy, see galaxy.lua)
+		for _, gid in ipairs(gog_ids(dir)) do
+			table.insert(c, { path = "galaxy:" .. gid, source = "GOG Galaxy" })
+		end
 		add_root(c, dir, ids, "Game folder")
 		-- a gbe_fork install whose save folder was renamed (Settings -> Emulators -> Save Folder Name)
 		local ok, roots = pcall(emulators.saves_roots, dir, a)

@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { pickFolder } from './backupFolder';
 import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, undoImport, type ImportGame, type ImportScan } from './importer';
 import { getImportFolders, getImportHidden, setImportFolders, setImportHidden } from './prefs';
-import { Seg, useUi } from './settingsKit';
+import { Seg, Sel, useUi } from './settingsKit';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -88,6 +88,7 @@ export function ImportList() {
 	const [busy, setBusy] = useState(false);
 	const [tab, setTab] = useState<Tab>('add');
 	const [q, setQ] = useState('');
+	const [store, setStore] = useState<string>('all');
 	const [shown, setShown] = useState(PAGE);
 	const [note, setNote] = useState('');
 	const [, tick] = useState(0);
@@ -132,7 +133,10 @@ export function ImportList() {
 		void refresh();
 	}, []);
 
-	const games = scan?.games ?? [];
+	const all = scan?.games ?? [];
+	// the stores found, for the store filter (shown once games of two or more stores are listed)
+	const storesFound = Array.from(new Set(all.map((x) => x.store))).sort((a, b) => (STORE_NAMES[a] ?? a).localeCompare(STORE_NAMES[b] ?? b));
+	const games = store === 'all' ? all : all.filter((x) => x.store === store);
 	const count = (t: Tab) => games.filter((x) => tabOf(x, hidden) === t).length;
 	const query = q.trim().toLowerCase();
 	const list = games.filter((x) => tabOf(x, hidden) === tab && (!query || x.title.toLowerCase().includes(query))).sort((a, b) => a.title.localeCompare(b.title));
@@ -189,13 +193,30 @@ export function ImportList() {
 		<>
 			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
 				<Seg opts={tabs} value={tab} onChange={(v) => (setTab(v as Tab), setShown(PAGE))} label="Which games" />
-				<span style={{ flex: 1 }} />
+			</div>
+			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
 				<div className="gs-search" style={{ width: 200 }}>
 					<input value={q} placeholder="Search" onChange={(e) => (setQ(e.target.value), setShown(PAGE))} style={{ paddingLeft: 12 }} />
 				</div>
+				{(storesFound.length > 1 || store !== 'all') && (
+					<Sel
+						label="Store"
+						value={store}
+						opts={[{ v: 'all', l: 'All stores' }, ...storesFound.map((s) => ({ v: s, l: `${STORE_NAMES[s] ?? s} ${all.filter((x) => x.store === s).length}` }))]}
+						onChange={(v) => (setStore(String(v)), setShown(PAGE))}
+					/>
+				)}
 				<button type="button" className="gs-btn sm" disabled={loading || busy} onClick={() => void refresh()}>
 					{loading ? 'Looking…' : 'Look again'}
 				</button>
+				<span style={{ flex: 1 }} />
+				{(tab === 'add' || tab === 'notinst') && ready.length > 1 && (
+					// right edge in line with the rows' Add buttons
+					<button type="button" className="gs-btn sm pri" disabled={busy} onClick={() => void addAll()} style={{ marginRight: 18 }}>
+						Add all {ready.length}
+						{ready.length < list.length ? ' checked so far' : ''}
+					</button>
+				)}
 			</div>
 			{scan && !scan.ok && <div className="gs-empty">{scan.error ?? 'Could not read the games of other stores.'}</div>}
 			{epic && !epic.ok && <div className="gs-empty">{epic.reason ?? 'Epic’s library could not be read.'}</div>}
@@ -216,13 +237,6 @@ export function ImportList() {
 				{list.length > shown && (
 					<button type="button" className="gs-btn sm" onClick={() => setShown(shown + PAGE)}>
 						Show more ({list.length - shown})
-					</button>
-				)}
-				<span style={{ flex: 1 }} />
-				{(tab === 'add' || tab === 'notinst') && ready.length > 1 && (
-					<button type="button" className="gs-btn sm pri" disabled={busy} onClick={() => void addAll()}>
-						Add all {ready.length}
-						{ready.length < list.length ? ' checked so far' : ''}
 					</button>
 				)}
 			</div>

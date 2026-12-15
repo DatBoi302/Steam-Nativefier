@@ -559,7 +559,7 @@ export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String
 export const getAutoAchLists = (): boolean => read('gpe-auto-ach-lists') !== 'false';
 export const setAutoAchLists = (on: boolean) => write('gpe-auto-ach-lists', String(on));
 
-/** "Restart Steam", "Reload UI" and "Restart Steam in Developer Mode" in the Steam menu (default on). */
+/** "Restart Steam", "Reload UI" and "Restart in Dev Mode" in the Steam menu (default on). */
 export const getSteamMenuItems = (): boolean => read('gpe-steam-menu') !== 'false';
 export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String(on));
 
@@ -567,7 +567,7 @@ export const setSteamMenuItems = (on: boolean) => write('gpe-steam-menu', String
 export const getNativefierMenu = (): boolean => read('gpe-nativefier-menu') !== 'false';
 export const setNativefierMenu = (on: boolean) => write('gpe-nativefier-menu', String(on));
 
-/** "Restart Steam in Developer Mode" in the Steam menu (default on: it closes Steam and a helper outside Steam's process tree starts it again with -dev). */
+/** "Restart in Dev Mode" in the Steam menu (default on: it closes Steam and a helper outside Steam's process tree starts it again with -dev). */
 export const getDevRestartMenu = (): boolean => read('gpe-devrestart-menu') !== 'false';
 export const setDevRestartMenu = (on: boolean) => write('gpe-devrestart-menu', String(on));
 

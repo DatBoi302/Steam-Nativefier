@@ -9,7 +9,7 @@ import { closeSteamMenus } from './saveLocation';
  *   Store drop-down : "Plugins" / "Themes" open Millennium's plugin / theme directory (steambrew.app) in Steam's store view; "Free Games" opens the
  *                     store's list of games that are free to keep right now.
  *   Steam menu      : "Steam Nativefier" (opens this plugin's settings; right under Millennium's "Millennium Library Manager", switch in Settings);
- *                     "Restart Steam", "Reload UI", "Restart Steam in Developer Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
+ *                     "Restart Steam", "Reload UI", "Restart in Dev Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
  *   Library menu    : "Random Game" (opens a random installed game's page), "Pause Downloads" / "Resume Downloads" (off unless switched on).
  *   Games menu      : "Add Games from Other Stores..." (Settings > Add games), right under "Add a Non-Steam Game to My Library...".
  *   Community menu  : "Browse SteamGridDB" (the art studio with no game: search any game, apply when it is in the library).
@@ -81,7 +81,7 @@ const MENUS: Menu[] = [
 			},
 			{ label: 'Restart Steam', run: () => sc()?.User?.StartRestart?.(true), enabled: getSteamMenuItems },
 			{ label: 'Reload UI', run: () => window.location.reload(), enabled: getSteamMenuItems },
-			{ label: 'Restart Steam in Developer Mode', run: () => void restartDev(), enabled: () => getSteamMenuItems() && getDevRestartMenu() },
+			{ label: 'Restart in Dev Mode', run: () => void restartDev(), enabled: () => getSteamMenuItems() && getDevRestartMenu() },
 		],
 		place: aboveExit,
 	},
@@ -145,7 +145,7 @@ const ICONS: Record<string, string> = {
 	'Steam Nativefier': svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
 	'Restart Steam': svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
 	'Reload UI': svg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'),
-	'Restart Steam in Developer Mode': svg('<path d="M4 17l6-6-6-6M12 19h8"/>'),
+	'Restart in Dev Mode': svg('<path d="M4 17l6-6-6-6M12 19h8"/>'),
 	'Random Game': svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>'),
 	'Pause Downloads': svg('<path d="M8 5v14M16 5v14"/>'),
 	'Resume Downloads': svg('<path d="M7 4l13 8-13 8z"/>'),
