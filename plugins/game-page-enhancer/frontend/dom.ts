@@ -830,6 +830,40 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }
 .gpe-sgdb-hoverable { cursor: zoom-in; }
 .gpe-setup-host { position: fixed; z-index: 9000; }
+.gpe-signin-host { position: fixed; z-index: 9500; }
+.gpe-signin { width: min(520px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; border-radius: 10px; background: rgb(20,20,20); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+.gpe-signin-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.gpe-signin-top > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; opacity: .7; }
+.gpe-signin-title { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.gpe-signin-title span { font-size: 12px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-signin-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; font-size: 13px; }
+.gpe-signin-dim { opacity: .55; font-size: 12px; }
+.gpe-signin.fit { width: min(480px, 100%); height: auto; max-height: 100%; }
+.gpe-signin.fit .gpe-signin-body { overflow-y: auto; }
+.gpe-itch-file { display: flex; align-items: center; gap: 8px; align-self: stretch; text-align: left; cursor: pointer; }
+.gpe-itch-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-itch-file small { opacity: .6; }
+.gpe-itch-folder { display: flex; align-items: center; justify-content: space-between; gap: 10px; align-self: stretch; }
+.gpe-itch-folder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
+.gpe-signin-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; }
+.gpe-signin-foot span { opacity: .6; }
+.gpe-signin-steps { margin: 0; padding-left: 20px; text-align: left; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; }
+.gpe-signin-paste { box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.35); color: inherit; font: inherit; }
+.gpe-signin-paste:focus { outline: none; border-color: var(--gpe-accent); }
+.gpe-signin-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.gpe-signin-ring { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--gpe-accent); animation: gpe-signin-spin 1s linear infinite; }
+@keyframes gpe-signin-spin { to { transform: rotate(360deg); } }
+.gpe-signin-tick { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; color: #59bf40; background: rgba(89,191,64,.15); }
+.gpe-acct { display: flex; flex-direction: column; }
+.gpe-acct-row { display: flex; align-items: center; gap: 14px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.gpe-acct-logo { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 6px; font-weight: 700; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
+.gpe-acct-text { flex: 1; min-width: 0; }
+.gpe-acct-name { font-size: 13px; font-weight: 500; }
+.gpe-acct-name em { font-style: normal; font-size: 12px; margin-left: 8px; }
+.gpe-acct-name em.ok { color: #59bf40; }
+.gpe-acct-name em.warn { color: #e5b449; }
+.gpe-acct-help { font-size: 12px; opacity: .6; line-height: 1.35; margin-top: 1px; }
+.gpe-acct-note { font-size: 12px; opacity: .55; line-height: 1.4; padding: 9px 12px; }
 .gpe-setup { width: min(780px, 100%); height: min(88vh, 900px); }
 .gpe-setup-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .gpe-setup-brand { font-weight: 600; font-size: 15px; }

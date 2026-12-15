@@ -1,10 +1,13 @@
 import { createElement } from 'react';
 import { asJson } from './bridge';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, setFreeSeen } from './prefs';
+import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, getFreeStores, setFreeSeen } from './prefs';
 import { playChoice } from './notifySound';
 import { bringSteamToFront } from './windowFront';
 import { afterFirstRun } from './firstRun';
+import type { StoreId } from './accounts';
+import { lastImportScan } from './importer';
+import { openStorefront } from './storefront';
 
 /**
  * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
@@ -12,7 +15,10 @@ import { afterFirstRun } from './firstRun';
  * (or "Open Store Page" in Settings > Steam) opens the store page, where "Add to Account" is one click. Nothing is claimed by itself.
  */
 
-export type FreeItem = { appid: number; name: string; type?: string; owned: boolean; img?: string };
+export type FreeItem = { appid: number; name: string; type?: string; owned: boolean; img?: string; store?: StoreId; url?: string; id?: string; ends?: string };
+/** What a game is remembered by: its AppID on Steam, "epic:…" / "gog:…" / "itch:…" elsewhere. */
+const seenKey = (i: FreeItem) => i.id ?? String(i.appid);
+export const FREE_STORES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
 export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string };
 
 const EVENT = 'gpe-free-changed';
@@ -40,6 +46,31 @@ export function openStorePage(appid: number) {
 		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(storeUrl(appid), 'store');
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not open the store page: ' + String(e));
+	}
+}
+
+/** The page where the game is claimed, in Steam. */
+export function openFree(i: FreeItem) {
+	if (!i.store) return openStorePage(i.appid);
+	bringSteamToFront();
+	(globalThis as any).__gpeSettings?.close?.();
+	void openStorefront(i.store, i.url);
+}
+
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** What Epic, GOG and itch.io give away; "owned" from the store libraries the importer knows. */
+async function otherStores(force: boolean): Promise<FreeItem[]> {
+	if (!getFreeStores()) return [];
+	try {
+		const r = asJson<{ ok: boolean; items?: Array<{ store: StoreId; id: string; name: string; url: string; img?: string; ends?: string }> }>(await backend.free_games_other(force));
+		const games = lastImportScan()?.games ?? [];
+		return (r.items ?? [])
+			.map((i) => ({ ...i, appid: 0, type: 'game', owned: games.some((g) => g.store === i.store && plain(g.title) === plain(i.name)) }))
+			.sort((a, b) => a.store.localeCompare(b.store) || a.name.localeCompare(b.name));
+	} catch (e) {
+		console.warn('[GamePageEnhancer] free games of the other stores: ' + String(e));
+		return [];
 	}
 }
 
@@ -90,13 +121,13 @@ function toastFor(item: FreeItem) {
 	if (sound !== 'native') void playChoice(sound);
 	toaster.toast({
 		...(sound !== 'native' ? { sound: 0 } : {}),
-		title: 'Free on Steam',
+		title: `Free on ${item.store ? FREE_STORES[item.store] : 'Steam'}`,
 		body: item.name,
 		subtext: item.type === 'dlc' ? 'Free DLC · click to open the store page' : 'Free to keep · click to open the store page',
-		logo: createElement('img', { src: capsuleUrl(item.appid, item.img), alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }),
+		logo: createElement('img', { src: item.store ? item.img : capsuleUrl(item.appid, item.img), alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }),
 		duration: 10000,
 		showNewIndicator: false,
-		onClick: () => openStorePage(item.appid),
+		onClick: () => openFree(item),
 		[OWN_TOAST_KEY]: true,
 	});
 }
@@ -110,22 +141,23 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 		const wantedItems = (r.items ?? []).filter((i) => wanted(i.type));
 		const items: FreeItem[] = [];
 		for (const i of wantedItems) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
-		last = { ok: !!r.ok, items, at: Date.now(), error: r.error };
-		if (r.ok && notify) {
+		items.push(...(await otherStores(force)));
+		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error };
+		if (last.ok && notify) {
 			const seen = getFreeSeen();
 			const month = Date.now() - 30 * 24 * 3600_000;
 			for (const k of Object.keys(seen)) if (seen[k] < month) delete seen[k];
-			const fresh = items.filter((i) => !i.owned && !seen[i.appid]);
+			const fresh = items.filter((i) => !i.owned && i.store !== 'itch' && !seen[seenKey(i)]);
 			fresh.slice(0, 3).forEach((i) => void holdWhileFullscreen({ name: i.name, later: () => toastFor(i) }).then((held) => !held && toastFor(i)));
 			if (fresh.length > 3) {
 				const more = () => {
 					const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
-					toaster?.toast({ title: 'Free on Steam', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
+					toaster?.toast({ title: 'Free games', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
 				};
 				// held back over a fullscreen game like the three before it
 				void holdWhileFullscreen({ name: 'More free games', later: more }).then((held) => !held && more());
 			}
-			for (const i of items) seen[i.appid] = seen[i.appid] ?? Date.now();
+			for (const i of items) seen[seenKey(i)] = seen[seenKey(i)] ?? Date.now();
 			setFreeSeen(seen);
 		}
 		window.dispatchEvent(new Event(EVENT));

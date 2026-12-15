@@ -8,6 +8,7 @@ import { changeSnapshotFolder } from './emulatorSnapshot';
 import { getEmuRoot } from './prefs';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { scanFreeGames } from './freeGames';
+import { StoreAccounts } from './storeAccounts';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import {
 	getArtBackupAuto,
@@ -91,7 +92,7 @@ function mountSetup() {
 	doc.body.appendChild(h);
 	host = h;
 	keys = (e) => {
-		if (e.key === 'Escape' && !doc.querySelector('.gpe-select-list')) {
+		if (e.key === 'Escape' && !doc.querySelector('.gpe-select-list, .gpe-signin-host')) {
 			e.stopPropagation();
 			closeSetupWindow();
 		}
@@ -375,6 +376,10 @@ function Setup() {
 							/>
 						</div>
 					</Row>
+				</Block>
+
+				<Block title="Games from other stores" hint="Optional. Sign in now or later in Settings, under Add games.">
+					<StoreAccounts />
 				</Block>
 
 				<Block title="API keys" hint="Optional. Each key stays on this PC and is only sent to its own service.">

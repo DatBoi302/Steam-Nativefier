@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import { capsuleUrl, getLastFreeScan, onFreeChanged, openStorePage, scanFreeGames } from './freeGames';
+import { capsuleUrl, FREE_STORES, getLastFreeScan, onFreeChanged, openFree, scanFreeGames, type FreeItem } from './freeGames';
 import { getFreeDlc, getFreeGames } from './prefs';
+
+const until = (i: FreeItem) => {
+	const d = i.ends ? new Date(i.ends) : null;
+	return d && !isNaN(+d) ? ` · until ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '';
+};
 
 /** Settings > Steam: what is free right now (under the Free games card), each with a button to its store page. Nothing is claimed by itself. */
 export function FreeOffers() {
@@ -17,13 +22,13 @@ export function FreeOffers() {
 	return (
 		<div className="gs-fo">
 			{scan.items.map((i) => (
-				<div className="gs-fo-i" key={i.appid}>
-					<img src={capsuleUrl(i.appid, i.img)} alt="" />
+				<div className="gs-fo-i" key={i.id ?? i.appid}>
+					{i.store && !i.img ? <span /> : <img src={i.store ? i.img : capsuleUrl(i.appid, i.img)} alt="" />}
 					<div>
 						<b>{i.name}</b>
-						<small>{`${i.type === 'dlc' ? 'DLC' : i.type === 'software' ? 'Software' : 'Game'} · ${i.owned ? 'already in your library' : 'not in your library yet'}`}</small>
+						<small>{`${i.store ? FREE_STORES[i.store] + ' · ' : ''}${i.type === 'dlc' ? 'DLC' : i.type === 'software' ? 'Software' : 'Game'} · ${i.owned ? 'already in your library' : 'not in your library yet'}${until(i)}`}</small>
 					</div>
-					<button type="button" className={`gs-btn sm ${i.owned ? '' : 'pri'}`} onClick={() => openStorePage(i.appid)}>
+					<button type="button" className={`gs-btn sm ${i.owned ? '' : 'pri'}`} onClick={() => openFree(i)}>
 						Store page
 					</button>
 				</div>

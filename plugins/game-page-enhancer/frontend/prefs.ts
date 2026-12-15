@@ -315,6 +315,15 @@ const readList = (key: string): string[] => {
 /** Importer: folders whose sub-folders are games (itch.io downloads, DRM-free copies...). None by default. */
 export const getImportFolders = () => readList('gpe-import-folders');
 export const setImportFolders = (v: string[]) => write('gpe-import-folders', JSON.stringify(v));
+/** The folder downloaded games go into (each in its own sub-folder); '' = automatic (the game folder with the most games). */
+export const getDownloadFolder = () => {
+	try {
+		return localStorage.getItem('gpe-download-folder') ?? '';
+	} catch {
+		return '';
+	}
+};
+export const setDownloadFolder = (v: string) => write('gpe-download-folder', v);
 /** Importer: entries the user hid ("store:id"): a folder that is not a game. */
 export const getImportHidden = () => readList('gpe-import-hidden');
 export const setImportHidden = (v: string[]) => write('gpe-import-hidden', JSON.stringify(v));
@@ -553,6 +562,9 @@ export function profileOnly(p: EmuProfile, fields: EmuField[]): EmuProfile {
 
 /** "Plugins" and "Themes" entries in Steam's Store menu (default on). */
 export const getStoreMenuLinks = (): boolean => read('gpe-store-menu') !== 'false';
+/** "Epic Games Store", "GOG" and "itch.io" in the Store menu. */
+export const getStorefrontMenu = (): boolean => read('gpe-storefront-menu') !== 'false';
+export const setStorefrontMenu = (on: boolean) => write('gpe-storefront-menu', String(on));
 export const setStoreMenuLinks = (on: boolean) => write('gpe-store-menu', String(on));
 
 /** Missing achievement lists added (and lists for a corrected match replaced) by themselves, for sure matches only (default on). */
@@ -611,6 +623,9 @@ export const getFreeGames = (): boolean => read('gpe-free-on') === 'true';
 export const setFreeGames = (on: boolean) => write('gpe-free-on', String(on));
 export const getFreeDlc = (): boolean => read('gpe-free-dlc') === 'true';
 export const setFreeDlc = (on: boolean) => write('gpe-free-dlc', String(on));
+/** Epic, GOG and itch.io give-aways too. */
+export const getFreeStores = (): boolean => read('gpe-free-stores') !== 'false';
+export const setFreeStores = (on: boolean) => write('gpe-free-stores', String(on));
 export const getFreeSeen = (): Record<string, number> => {
 	try {
 		const v = JSON.parse(read('gpe-free-seen') ?? '{}');

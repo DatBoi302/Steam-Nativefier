@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { pickFolder } from './backupFolder';
-import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, undoImport, type ImportGame, type ImportScan } from './importer';
-import { getImportFolders, getImportHidden, setImportFolders, setImportHidden } from './prefs';
-import { Seg, Sel, useUi } from './settingsKit';
+import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
+import { getDownloadFolder, getImportFolders, getImportHidden, setDownloadFolder, setImportFolders, setImportHidden } from './prefs';
+import { Seg, Sel, Svg, useUi } from './settingsKit';
+import { autoDownloadFolder, cancelDownload, downloadOf, downloadText, onDownloads } from './itchInstall';
+import { gameStorePage, openStorefront } from './storefront';
 import { resolveSteamId3 } from './steamUser';
 
 /**
- * Settings > Add games: every game from another store found on this PC (GOG, Epic) or in the Epic library, sorted into
- * ready to add / owned but not installed / also owned on Steam / already in Steam. Adding one makes a Steam shortcut that is matched to its
+ * Settings > Add games: every game from another store found on this PC (GOG, Epic), in the Epic launcher's library or owned by a
+ * signed-in store account, sorted into ready to add / owned but not installed / also owned on Steam / already in Steam. Adding one makes a Steam shortcut that is matched to its
  * Steam game at once (so it looks native) and goes into the store's collection. Games the importer added can be removed again here.
  */
 
@@ -16,21 +19,41 @@ type Tab = 'add' | 'notinst' | 'steam' | 'in' | 'hidden';
 const tabOf = (x: ImportGame, hidden: Set<string>): Tab => (x.shortcut ? 'in' : hidden.has(hiddenKey(x)) ? 'hidden' : x.ownedOnSteam ? 'steam' : x.installed ? 'add' : 'notinst');
 const capsule = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;
 
+const PLUS = '<path d="M12 5v14M5 12h14"/>';
+const BAG = '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>';
+const EYE = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>';
+const EYE_OFF = EYE + '<path d="M4 4l16 16"/>';
+
+function Ic({ d, label, pri, disabled, onClick }: { d: string; label: string; pri?: boolean; disabled?: boolean; onClick: (e: any) => void }) {
+	return (
+		<button type="button" className={`gs-btn sm ic ${pri ? 'pri' : ''}`} title={label} aria-label={label} disabled={disabled} onClick={onClick} style={{ width: 30, minWidth: 30, padding: 0 }}>
+			<Svg d={d} />
+		</button>
+	);
+}
+
 function Pic({ x }: { x: ImportGame }) {
-	const [bad, setBad] = useState(false);
-	const src = x.steam ? capsule(x.steam) : x.cover;
+	// Steam's capsule first; the store's own picture when there is none
+	const srcs = [x.steam ? capsule(x.steam) : '', x.cover ?? ''].filter(Boolean);
+	const [failed, setFailed] = useState<string[]>([]);
+	const src = srcs.find((s) => !failed.includes(s));
 	return (
 		<div style={{ flex: 'none', width: 92, height: 43, borderRadius: 3, background: 'rgba(255,255,255,.05)', overflow: 'hidden' }}>
-			{src && !bad && <img alt="" src={src} onError={() => setBad(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+			{src && <img alt="" key={src} src={src} onError={() => setFailed((f) => [...f, src])} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
 		</div>
 	);
 }
 
-function Row({ x, t, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; busy: boolean; onAdd: (x: ImportGame) => void; onRemove: (x: ImportGame) => void; onHide: (x: ImportGame, hide: boolean) => void }) {
+function Row({ x, t, twin, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; twin: boolean; busy: boolean; onAdd: (x: ImportGame) => void; onRemove: (x: ImportGame) => void; onHide: (x: ImportGame, hide: boolean) => void }) {
 	const folderGame = x.store === 'folder' || x.store === 'itch';
 	const made = !!x.shortcut && !!importRecords()[String(x.shortcut)]?.made;
-	const sub =
-		t === 'in'
+	const page = gameStorePage(x.store, x.title, x.page);
+	const job = downloadOf(x.shortcut);
+	const sub = job
+		? downloadText(job)
+		: twin
+			? 'A shortcut with this name is already in your library'
+			: t === 'in'
 			? x.shortcut_name && x.shortcut_name !== x.title
 				? `In Steam as “${x.shortcut_name}”`
 				: made
@@ -38,15 +61,17 @@ function Row({ x, t, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; b
 					: 'Already in your Steam library'
 			: t === 'steam'
 				? 'You own this game on Steam too'
-				: t === 'notinst'
-					? 'In your library, not installed'
+				: t === 'notinst' || !x.installed
+					? x.owned
+						? `In your ${STORE_NAMES[x.store]} library`
+						: 'In your library, not installed'
 					: folderGame && x.exe
 						? x.exe
 						: x.copy
 							? `${x.folder ?? ''} · a GOG copy`
 							: x.folder ?? '';
 	return (
-		<div className="gs-st" style={{ gridTemplateColumns: `92px minmax(0, 1fr) auto${folderGame && t !== 'in' ? ' auto' : ''} auto` }}>
+		<div className="gs-st" style={{ gridTemplateColumns: '92px minmax(0, 1fr) auto auto' }}>
 			<Pic x={x} />
 			<div>
 				<b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.title}</b>
@@ -55,26 +80,27 @@ function Row({ x, t, busy, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; b
 				</small>
 			</div>
 			<span className="gs-badge">{STORE_NAMES[x.store] ?? x.store}</span>
-			{folderGame && t !== 'in' && (
-				<button type="button" className="gs-btn sm" disabled={busy} onClick={() => onHide(x, t !== 'hidden')} title={t === 'hidden' ? 'List it again' : 'Not a game: leave it out of this list and of the new-game notices'}>
-					{t === 'hidden' ? 'Show' : 'Hide'}
-				</button>
-			)}
-			{t === 'in' ? (
-				made ? (
-					<button type="button" className="gs-btn sm" disabled={busy} onClick={() => onRemove(x)}>
-						Remove
+			<span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+				{folderGame && t !== 'in' && <Ic d={t === 'hidden' ? EYE : EYE_OFF} label={t === 'hidden' ? 'List it again' : 'Hide: not a game, leave it out of this list and of the new-game notices'} disabled={busy} onClick={() => onHide(x, t !== 'hidden')} />}
+				{page && <Ic d={BAG} label="Store page" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x.store as StoreId, page))} />}
+				{job ? (
+					<button type="button" className="gs-btn sm" onClick={() => void cancelDownload(x.shortcut!)}>
+						Cancel
 					</button>
+				) : t === 'in' ? (
+					made ? (
+						<button type="button" className="gs-btn sm" disabled={busy} onClick={() => onRemove(x)}>
+							Remove
+						</button>
+					) : (
+						<button type="button" className="gs-btn sm" onClick={() => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${x.shortcut}`)}>
+							Open
+						</button>
+					)
 				) : (
-					<button type="button" className="gs-btn sm" onClick={() => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${x.shortcut}`)}>
-						Open
-					</button>
-				)
-			) : (
-				<button type="button" className={`gs-btn sm ${t === 'steam' ? '' : 'pri'}`} disabled={busy} onClick={() => onAdd(x)}>
-					{t === 'steam' ? 'Add anyway' : 'Add'}
-				</button>
-			)}
+					<Ic d={PLUS} label={t === 'steam' ? 'Add anyway' : 'Add to Steam'} pri={t !== 'steam'} disabled={busy} onClick={() => onAdd(x)} />
+				)}
+			</span>
 		</div>
 	);
 }
@@ -108,11 +134,38 @@ export function ImportList() {
 			const r = await scanImport();
 			setScan(r);
 			setLoading(false);
-			await checkSteam(r.games.filter((x) => !x.shortcut), bump);
+			await checkSteam(r.games, bump);
 		} finally {
 			setLoading(false);
 		}
 	};
+	// the signed-in accounts' libraries: read when the page opens, and again when a store is signed in or out
+	const [reading, setReading] = useState(false);
+	const signedIn = () => Object.entries(getAccounts() ?? {})
+		.filter(([, a]: [string, any]) => a?.signedIn)
+		.map(([id]) => id)
+		.join();
+	const readOwned = async (force: boolean, always = false) => {
+		setReading(true);
+		try {
+			if ((await syncOwned(force)) || always) await refresh();
+		} catch (e) {
+			console.warn('[GamePageEnhancer] owned games: ' + String(e));
+		} finally {
+			setReading(false);
+		}
+	};
+	useEffect(() => {
+		let was = signedIn();
+		void readOwned(false);
+		return onAccounts(() => {
+			const now = signedIn();
+			if (now === was) return;
+			was = now;
+			void readOwned(false, true);
+		});
+	}, []);
+	useEffect(() => onDownloads(bump), []);
 	// a scan started elsewhere (the folder list below, the watcher) shows here too
 	useEffect(
 		() =>
@@ -121,7 +174,7 @@ export function ImportList() {
 				if (l) {
 					setScan((cur) => {
 						// a new scan: games it found that were never checked are checked now
-						if (cur !== l) void checkSteam(l.games.filter((x) => !x.shortcut), bump);
+						if (cur !== l) void checkSteam(l.games, bump);
 						return l;
 					});
 				}
@@ -140,6 +193,10 @@ export function ImportList() {
 	const count = (t: Tab) => games.filter((x) => tabOf(x, hidden) === t).length;
 	const query = q.trim().toLowerCase();
 	const list = games.filter((x) => tabOf(x, hidden) === tab && (!query || x.title.toLowerCase().includes(query))).sort((a, b) => a.title.localeCompare(b.title));
+	// shortcuts are never linked to a game by name, but a second one of the same name is not made in bulk
+	const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+	const shortcutNames = useMemo(() => new Set<string>(((globalThis as any).appStore?.allApps ?? []).filter((a: any) => a.app_type === 1073741824).map((a: any) => squash(String(a.display_name)))), [scan]);
+	const twin = (x: ImportGame) => !x.shortcut && !x.installed && shortcutNames.has(squash(x.title));
 	const checking = games.some((x) => !x.shortcut && x.steam === undefined);
 
 	const add = async (items: ImportGame[]) => {
@@ -164,11 +221,11 @@ export function ImportList() {
 		await add([x]);
 	};
 	// only games whose Steam check is done: one still being checked might be owned on Steam
-	const ready = list.filter((x) => x.steam !== undefined);
+	const ready = list.filter((x) => x.steam !== undefined && !twin(x));
 	const addAll = async () => {
 		const items = ready.slice();
 		if (!items.length) return;
-		const what = tab === 'notinst' ? 'They show as not installed, and Install opens Epic’s installer.' : 'Each is matched to its Steam game.';
+		const what = tab === 'notinst' ? 'They show as not installed; Install opens each game’s own store.' : 'Each is matched to its Steam game.';
 		if (!(await ui.ask({ title: `Add ${items.length} games?`, text: `${items.length} games go into your Steam library. ${what} You can remove them here again.`, ok: `Add ${items.length}` }))) return;
 		await add(items);
 	};
@@ -206,7 +263,7 @@ export function ImportList() {
 						onChange={(v) => (setStore(String(v)), setShown(PAGE))}
 					/>
 				)}
-				<button type="button" className="gs-btn sm" disabled={loading || busy} onClick={() => void refresh()}>
+				<button type="button" className="gs-btn sm" disabled={loading || busy} onClick={() => void refresh().then(() => readOwned(true))}>
 					{loading ? 'Looking…' : 'Look again'}
 				</button>
 				<span style={{ flex: 1 }} />
@@ -214,23 +271,23 @@ export function ImportList() {
 					// right edge in line with the rows' Add buttons
 					<button type="button" className="gs-btn sm pri" disabled={busy} onClick={() => void addAll()} style={{ marginRight: 18 }}>
 						Add all {ready.length}
-						{ready.length < list.length ? ' checked so far' : ''}
+						{list.some((x) => x.steam === undefined) ? ' checked so far' : ''}
 					</button>
 				)}
 			</div>
 			{scan && !scan.ok && <div className="gs-empty">{scan.error ?? 'Could not read the games of other stores.'}</div>}
 			{epic && !epic.ok && <div className="gs-empty">{epic.reason ?? 'Epic’s library could not be read.'}</div>}
-			{(note || checking) && (
+			{(note || checking || reading) && (
 				<div className="gs-empty" style={{ textAlign: 'left' }}>
-					{note || 'Checking which games you own on Steam…'}
+					{note || (reading ? 'Reading your store libraries…' : 'Checking which games you own on Steam…')}
 				</div>
 			)}
 			{!list.length && !loading && (
-				<div className="gs-empty">{query ? 'No game matches the search.' : tab === 'add' ? 'Every installed game from another store is already in Steam.' : tab === 'hidden' ? 'Nothing hidden.' : tab === 'notinst' ? 'No other games in your Epic library.' : tab === 'steam' ? 'None of these games is also yours on Steam.' : 'None yet.'}</div>
+				<div className="gs-empty">{query ? 'No game matches the search.' : tab === 'add' ? 'Every installed game from another store is already in Steam.' : tab === 'hidden' ? 'Nothing hidden.' : tab === 'notinst' ? 'No other games in your libraries. Sign in under Store accounts to list what you own.' : tab === 'steam' ? 'None of these games is also yours on Steam.' : 'None yet.'}</div>
 			)}
 			<div className="gs-card-b gs-flush">
 				{list.slice(0, shown).map((x) => (
-					<Row key={x.store + ':' + x.id} x={x} t={tabOf(x, hidden)} busy={busy} onAdd={(y) => void addOne(y)} onRemove={(y) => void remove(y)} onHide={hide} />
+					<Row key={x.store + ':' + x.id} x={x} t={tabOf(x, hidden)} twin={twin(x)} busy={busy} onAdd={(y) => void addOne(y)} onRemove={(y) => void remove(y)} onHide={hide} />
 				))}
 			</div>
 			<div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
@@ -239,6 +296,40 @@ export function ImportList() {
 						Show more ({list.length - shown})
 					</button>
 				)}
+			</div>
+		</>
+	);
+}
+
+/** Settings > Add games > Download location: what Install preselects (changeable there for one game). */
+export function DownloadLocation() {
+	const [chosen, setChosen] = useState(getDownloadFolder);
+	const [auto, setAuto] = useState('');
+	useEffect(() => {
+		void autoDownloadFolder().then(setAuto);
+	}, []);
+	const set = (p: string) => (setDownloadFolder(p), setChosen(p));
+	const change = async () => {
+		const p = await pickFolder('Where games are downloaded', chosen || auto);
+		if (p) set(p.replace(/[\\/]+$/, ''));
+	};
+	return (
+		<>
+			<div className="gs-empty" style={{ textAlign: 'left', padding: '0 0 10px' }}>
+				Games downloaded here (itch.io) each get their own folder inside this one. You can pick another one when you install a game. Epic and GOG Galaxy use their own launcher’s location.
+			</div>
+			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+				<b style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{chosen || auto || 'No folder yet'}</b>
+				{!chosen && !!auto && <span className="gs-badge" title="The game folder that holds most of your games">Automatic</span>}
+				<span style={{ flex: 1 }} />
+				{!!chosen && (
+					<button type="button" className="gs-btn sm gh" onClick={() => set('')}>
+						Use automatic
+					</button>
+				)}
+				<button type="button" className="gs-btn sm" onClick={() => void change()}>
+					Change…
+				</button>
 			</div>
 		</>
 	);

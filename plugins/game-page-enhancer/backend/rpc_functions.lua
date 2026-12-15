@@ -2631,6 +2631,25 @@ function free_games_scan(force)
 	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
 end
 
+--- What Epic, GOG and itch.io give away right now. `force` skips the cache.
+---@ffi
+---@param force boolean
+---@return string json { ok, items: { store, id, name, url, img?, ends? }[] }
+function free_games_other(force)
+	local ok, res = pcall(freegames.scan_other, force and true or false)
+	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
+end
+
+--- The Workshop (or mods) folders of a game that exist on this PC.
+---@ffi
+---@param appid number the game's Steam AppID (0: unknown)
+---@param dir string its install folder
+---@return string json { ok, items: { path, kind, source }[] }
+function find_workshop(appid, dir)
+	local ok, res = pcall(require("workshop").find, tonumber(appid) or 0, tostring(dir or ""))
+	return json.encode({ ok = ok, items = ok and res or {} })
+end
+
 -- ---- windows and monitors (open a game on a monitor, hold notifications back while a game fills the screen) ----------------------------
 
 --- The window that has the focus: program path, rectangle, monitor, whether it covers the whole monitor.
@@ -2880,7 +2899,7 @@ local importer = require("importer")
 ---@ffi
 ---@param steamid3 string the logged-in user's SteamID3
 ---@param folders string json array of folders whose sub-folders are games (Settings > Add games), or ""
----@return string json { ok, stores, games: { store, id, title, installed, folder?, exe?, app?, ns?, item?, cover?, shortcut?, shortcut_name?, imported? }[], error? }
+---@return string json { ok, stores, games: { store, id, title, installed, owned?, page?, folder?, exe?, app?, ns?, item?, cover?, shortcut?, shortcut_name?, imported? }[], error? }
 function import_scan(steamid3, folders)
 	local list = {}
 	if type(folders) == "string" and folders ~= "" then
@@ -2967,4 +2986,167 @@ function import_forget_traces(appid)
 		playtime.forget(id)
 	end)
 	return json.encode({ ok = ok })
+end
+
+local accounts = require("accounts")
+
+local function acct(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if not ok then
+		logger:warn("[accounts] a request failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, error = "Something went wrong. Try again." })
+	end
+	return json.encode(r)
+end
+
+--- Which stores are signed in (never any token).
+---@ffi
+---@return string json { [store]: { signedIn, needsSignIn, available, name?, since? } }
+function accounts_status()
+	return acct(accounts.status)
+end
+
+--- Where the sign-in window starts.
+---@ffi
+---@param store string "epic" | "gog" | "itch"
+---@param challenge string PKCE challenge (itch)
+---@param state string anti-forgery value (itch)
+---@return string json { ok, url?, redirect?, error? }
+function accounts_auth_url(store, challenge, state)
+	return acct(accounts.auth_url, tostring(store or ""), tostring(challenge or ""), tostring(state or ""))
+end
+
+--- Exchanges the code the sign-in window caught and keeps the sign-in.
+---@ffi
+---@param store string "epic" | "gog" | "itch"
+---@param code string the one-time code
+---@param verifier string PKCE verifier (itch)
+---@return string json { ok, name?, error? }
+function accounts_finish(store, code, verifier)
+	return acct(accounts.finish, tostring(store or ""), tostring(code or ""), tostring(verifier or ""))
+end
+
+--- The address that opens a page of the store's website already signed in (Epic only; a one-time code, never a token).
+---@ffi
+---@param store string "epic"
+---@param url string the page to open
+---@return string json { ok, url? }
+function accounts_web_url(store, url)
+	return acct(accounts.web_url, tostring(store or ""), tostring(url or ""))
+end
+
+--- Renews the sign-ins that are due (force: all of them).
+---@ffi
+---@param force boolean
+---@return string json the same as accounts_status
+function accounts_refresh(force)
+	return acct(accounts.refresh, force == true)
+end
+
+--- Ends a sign-in and forgets its tokens.
+---@ffi
+---@param store string "epic" | "gog" | "itch"
+---@return string json the same as accounts_status
+function accounts_sign_out(store)
+	pcall(function()
+		require("owned").forget(tostring(store or ""))
+	end)
+	return acct(accounts.sign_out, tostring(store or ""))
+end
+
+--- For tests until the itch.io client id is built in.
+---@ffi
+---@param id string
+---@return string json { ok }
+function accounts_set_itch_client(id)
+	return acct(function()
+		return { ok = accounts.set_itch_client(tostring(id or "")) }
+	end)
+end
+
+--- "Use my browser": starts waiting for the store's answer in the system browser.
+---@ffi
+---@param store string "epic" | "gog" | "itch"
+---@return string json { ok }
+function accounts_browser_watch(store)
+	return acct(require("signinwatch").start, tostring(store or ""))
+end
+
+---@ffi
+---@return string json { ready, answer? }
+function accounts_browser_poll()
+	return acct(require("signinwatch").poll, accounts.unseal)
+end
+
+---@ffi
+---@return string json { ok }
+function accounts_browser_stop()
+	return acct(require("signinwatch").stop)
+end
+
+--- Reads the signed-in accounts' libraries, a few requests per call: call again while `more`.
+---@ffi
+---@param first boolean starts a round: stores that failed are asked again
+---@param force boolean refetch lists that are still fresh
+---@return string json { more, changed, errors }
+function owned_sync(first, force)
+	local ok, r = pcall(function()
+		return require("owned").sync(first == true, force == true, importer.launcher_titles())
+	end)
+	if not ok then
+		logger:warn("[owned] sync failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ more = false, changed = false, errors = { all = "failed" } })
+	end
+	return json.encode(r)
+end
+
+local function itch_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("itch")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[itch] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false })
+	end
+	return json.encode(r)
+end
+
+--- The files of an owned itch.io game that can run on Windows.
+---@ffi
+---@param game string itch.io game id
+---@return string json { ok, reason?, uploads?: { id, name, size, demo }[] }
+function itch_uploads(game)
+	return itch_call("uploads", tostring(game or ""))
+end
+
+---@ffi
+---@param appid number the shortcut the game belongs to
+---@param game string
+---@param upload string
+---@param title string names the game's new folder
+---@param root string the folder it is made in
+---@return string json { ok, error? }
+function itch_download(appid, game, upload, title, root)
+	return itch_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(upload or ""), tostring(title or ""), tostring(root or ""))
+end
+
+---@ffi
+---@return string json { [appid]: { state, done, total, title, game, folder?, exe?, error? } }
+function itch_status()
+	return itch_call("status")
+end
+
+---@ffi
+---@param appid number
+---@return string json { ok }
+function itch_cancel(appid)
+	return itch_call("cancel", string.format("%.0f", tonumber(appid) or 0))
+end
+
+---@ffi
+---@param appid number
+---@return string json { ok }
+function itch_clear(appid)
+	return itch_call("clear", string.format("%.0f", tonumber(appid) or 0))
 end

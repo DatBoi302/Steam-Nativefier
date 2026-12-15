@@ -28,6 +28,7 @@ import { startGameInfoSection } from './gameInfoMount';
 import { startNotOnSteamCard } from './notOnSteamCard';
 import { startStoreOrigin } from './storeOrigin';
 import { startImporter } from './importer';
+import { startAccounts } from './accounts';
 import { startNativeAbout } from './nativeAbout';
 import { startPageBurger } from './pageBurger';
 import { startNativeNewsChip } from './nativeNewsChip';
@@ -86,6 +87,7 @@ async function initializePlugin() {
 	window.__notesEnhancerRenderPreview = renderNotePreview;
 
 	run('storeOrigin', startStoreOrigin); // which store each non-Steam shortcut came from (store line + link)
+	run('accounts', startAccounts); // store sign-ins: renewed at start and every few hours so they last
 	run('importer', startImporter); // games from other stores: install state of imported ones, then a watcher for new installs (every 15 min)
 	run('libraryLinksFeature', startLibraryLinksFeature);
 	run('linkButtonsFeature', startLinkButtonsFeature);

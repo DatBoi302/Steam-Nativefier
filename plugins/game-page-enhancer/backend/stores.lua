@@ -358,6 +358,11 @@ local function from_command(cmd)
 	if gid then
 		return { store = "gog", id = gid, via = "launcher", reason = "started through GOG Galaxy", launcher = "gpe_store.exe" }
 	end
+	-- the importer's own store launcher, an itch.io game added before it was downloaded: gpe_store.exe itch <id> ...
+	local iid = lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+itch%s+(%d+)")
+	if iid then
+		return { store = "itch", id = iid, via = "launcher", reason = "added from your itch.io library", launcher = "gpe_store.exe" }
+	end
 	-- the importer's own store launcher: gpe_store.exe epic <AppName> launch <namespace> <item>
 	app =lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+epic%s+([^%s\"]+)")
 	if app then
@@ -661,17 +666,22 @@ function M.details(store, id, online)
 	local key = "meta:" .. store .. ":" .. id
 	local c = db():get(key)
 	local now = os.time()
-	if type(c) == "table" and (c.ok or now - (c.at or 0) < DAY) then
+	-- v2 added the cover: older answers are asked again when the lookup is allowed
+	if type(c) == "table" and ((c.ok and (c.v == 2 or online == false)) or (not c.ok and now - (c.at or 0) < DAY)) then
 		return c
 	end
 	if online == false then
 		return { ok = false, offline = true }
 	end
-	local out = { at = now, ok = false, steam = {} }
+	local out = { at = now, v = 2, ok = false, steam = {} }
 	local g = get_json("https://gamesdb.gog.com/platforms/" .. store .. "/external_releases/" .. id)
 	if g then
 		out.ok = true
 		out.title = type(g.title) == "table" and (g.title["en-US"] or g.title["*"]) or nil
+		local tall = type(g.game) == "table" and type(g.game.vertical_cover) == "table" and g.game.vertical_cover.url_format
+		if type(tall) == "string" and tall:match("^https://") then
+			out.cover = (tall:gsub("{formatter}", "_glx_vertical_cover"):gsub("{ext}", "webp"))
+		end
 		for _, rel in ipairs(type(g.game) == "table" and type(g.game.releases) == "table" and g.game.releases or {}) do
 			if rel.platform_id == "steam" and tostring(rel.external_id or ""):match("^%d+$") then
 				out.steam[#out.steam + 1] = tonumber(rel.external_id)

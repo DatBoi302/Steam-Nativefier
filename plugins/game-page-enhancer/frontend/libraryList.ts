@@ -37,6 +37,15 @@ let missing = new Set<number>();
 let storeOff = new Map<number, () => void>();
 
 /** The importer's owned-but-not-installed games and what their Install button does. */
+const downloading = new Map<number, number>();
+
+/** Store games being downloaded (appid -> percent): Steam's own "Downloading" state instead of the uninstalled one. */
+export function setStoreDownloads(next: Map<number, number>) {
+	downloading.clear();
+	for (const [id, pct] of next) downloading.set(id, pct);
+	scheduleOverviews();
+}
+
 export function setStoreNotInstalled(next: Map<number, () => void>) {
 	storeOff = next;
 	scheduleOverviews();
@@ -561,7 +570,10 @@ function applyOverviews() {
 			flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
 		}
 		if (c0.installed !== false) c0.installed = false;
-		if (c0.display_status !== 9) c0.display_status = 9;
+		const pct = downloading.get(id);
+		const status = pct === undefined ? 9 : 7;
+		if (c0.display_status !== status) c0.display_status = status;
+		if (pct !== undefined) c0.status_percentage = pct;
 	}
 	for (const [id, orig] of Array.from(flipped)) {
 		if (dimmedNow(id, enabled)) continue;
@@ -569,6 +581,7 @@ function applyOverviews() {
 		if (c0) {
 			c0.installed = orig.installed;
 			c0.display_status = orig.status;
+			if (c0.status_percentage) c0.status_percentage = 0; // left by a download
 		}
 		flipped.delete(id);
 	}

@@ -164,7 +164,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const doc = layer.ownerDocument;
 		keys = (e) => {
 			if (e.key === 'Escape') {
-				if (doc.querySelector('.gs-menu') || doc.querySelector('.ep-host')) return; // the menu and the profile window close themselves
+				if (doc.querySelector('.gs-menu') || doc.querySelector('.ep-host') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
 				e.stopPropagation();
 				if (cf) return cf.done(false), setCf(null);
 				if (q) return setQ('');

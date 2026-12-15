@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { autoUpdateOfficial } from './artwork';
+import { autoUpdateOfficial, replaceFiller } from './artwork';
 import { AchievementsPanel } from './achievementsPanel';
 import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
 import { scanGame } from './emulators';
@@ -239,6 +239,7 @@ async function injectStorePage(appid: number, displayName: string) {
 
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
 function injectMatched(appid: number, resolved: number) {
+	void replaceFiller(appid, resolved);
 	if (getArtAutoUpdate()) void autoUpdateOfficial(appid, resolved);
 	const doc = getLibraryDocument();
 	console.log('[GamePageEnhancer] injectMatched: page appid=' + appid + ' resolved=' + resolved);

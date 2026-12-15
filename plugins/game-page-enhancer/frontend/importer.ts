@@ -1,9 +1,11 @@
 import { createElement } from 'react';
 import { applyOfficial, clearArtwork, getArtState, SLOTS } from './artwork';
 import { asJson } from './bridge';
+import { fillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
+import { openItchInstall, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, setImportSeen } from './prefs';
 import { getOverride, refreshOverrideCache } from './matchStore';
 import { onAppPage } from './pageWatcher';
@@ -11,7 +13,9 @@ import { resolveSteamId3 } from './steamUser';
 import { identifyStore, matchByStoreId } from './storeOrigin';
 
 /**
- * The importer: games from other stores (GOG installs, Epic installs and the Epic library) that can be added to the Steam library.
+ * The importer: games from other stores (GOG and Epic installs, the Epic library, and what the signed-in GOG / Epic / itch.io accounts
+ * own) that can be added to the Steam library. A game that is not installed is added with Steam's uninstalled look: Install opens Epic's
+ * installer or GOG Galaxy's page of the game; for itch.io it downloads the game here (itchInstall.tsx).
  *
  * The backend lists them and says which are already shortcuts (importer.lua: by install folder, exe or the store's launch link, never by
  * name). Adding uses Steam's own shortcut calls, then: the game's store id is matched to its Steam game (so it looks native at once), the
@@ -37,6 +41,12 @@ export type ImportGame = {
 	ns?: string;
 	item?: string;
 	cover?: string;
+	/** owned by a signed-in GOG / itch.io account and not found installed */
+	owned?: boolean;
+	/** that game's store page */
+	page?: string;
+	/** GOG: the Steam appids Galaxy's own database gives for it */
+	steams?: number[];
 	/** a GOG game found by the folder scan (no registry entry: copied or extracted without GOG's installer) */
 	copy?: boolean;
 	/** GOG: installed through GOG Galaxy, so it starts through Galaxy (gpe_store.exe gog ...) */
@@ -51,8 +61,8 @@ export type ImportGame = {
 	steam?: number;
 	ownedOnSteam?: boolean;
 };
-export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string }>; games: ImportGame[] };
-export type ImportRecord = { store: string; id: string; made: boolean; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number };
+export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
+export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder' };
 /** "from GOG", "from your game folders" */
@@ -83,7 +93,10 @@ export async function scanImport(): Promise<ImportScan> {
 	// folder games have no store id to look up: nothing to check on Steam. The others keep what an earlier scan found out.
 	const before = new Map((last?.games ?? []).map((x) => [hiddenKey(x), x]));
 	for (const x of r.games) {
-		if (isFolderGame(x)) x.steam = 0;
+		if (x.steams?.length) {
+			x.steam = x.steams[0];
+			x.ownedOnSteam = x.steams.some(ownsOnSteam);
+		} else if (isFolderGame(x)) x.steam = 0;
 		else {
 			const b = before.get(hiddenKey(x));
 			if (b && b.steam !== undefined) {
@@ -93,10 +106,32 @@ export async function scanImport(): Promise<ImportScan> {
 		}
 	}
 	last = r;
+	for (const x of r.games) if (x.store === 'itch' && x.shortcut) nativeQueue = nativeQueue.then(() => fill(x, x.shortcut! >>> 0)).catch(() => null);
 	for (const x of r.games) if (x.relaunch && x.shortcut) await toGalaxy(x).catch(() => undefined);
 	emit();
 	return r;
 }
+
+let syncing: Promise<unknown> = Promise.resolve();
+/** Reads the signed-in accounts' libraries (a few requests per backend call); true when a list changed. */
+export function syncOwned(force = false): Promise<boolean> {
+	const run = async () => {
+		let changed = false;
+		for (let i = 0, more = true; more && i < 600; i++) {
+			const r = asJson<{ more: boolean; changed: boolean }>(await backend.owned_sync(i === 0, force && i === 0));
+			changed = changed || r.changed;
+			more = r.more;
+			if (more) await wait(50);
+		}
+		return changed;
+	};
+	const next = syncing.then(run, run);
+	syncing = next.catch(() => false);
+	return next;
+}
+
+/** An itch.io page as a launch option, or nothing when it is not one. */
+const pageArg = (url?: string) => (url && /^https:\/\/[\w.-]+\.itch\.io\/[\w./-]*$/.test(url) ? ` "${url}"` : '');
 
 /** The shortcut form of a GOG game started through GOG Galaxy: { exe, dir, args }. */
 async function galaxyForm(x: ImportGame) {
@@ -132,9 +167,16 @@ export function ownsOnSteam(appid: number): boolean {
 export async function checkSteam(games: ImportGame[], onEach?: () => void) {
 	const online = getStoreLookup();
 	for (const x of games) {
-		if (x.shortcut || x.steam !== undefined || isFolderGame(x)) continue;
+		// a GOG game with no picture yet: GOG's games database has its cover
+		const needsCover = x.store === 'gog' && !x.cover && !x.steam;
+		if (!needsCover && (x.shortcut || x.steam !== undefined || isFolderGame(x))) continue;
 		try {
-			const d = asJson<{ ok: boolean; steam?: number[] }>(await backend.store_details(x.store, x.id, online));
+			const d = asJson<{ ok: boolean; steam?: number[]; cover?: string }>(await backend.store_details(x.store, x.id, online));
+			if (needsCover && d.cover) x.cover = d.cover;
+			if (x.shortcut || x.steam !== undefined) {
+				onEach?.();
+				continue;
+			}
 			const ids = d.ok ? d.steam ?? [] : [];
 			x.steam = ids[0] ?? 0;
 			x.ownedOnSteam = ids.some(ownsOnSteam);
@@ -169,7 +211,12 @@ async function collectionFor(name: string): Promise<{ c: any; made: boolean } | 
 async function addToCollection(appid: number, name: string): Promise<{ id: string; made: boolean } | undefined> {
 	try {
 		const r = await collectionFor(name);
-		const ov = g().appStore?.GetAppOverviewByAppID?.(appid);
+		// Steam lists a just-added shortcut a moment later; a new collection's own wait used to hide that
+		let ov = g().appStore?.GetAppOverviewByAppID?.(appid);
+		for (let i = 0; !ov && i < 20; i++) {
+			await wait(150);
+			ov = g().appStore?.GetAppOverviewByAppID?.(appid);
+		}
 		if (!r || !ov) return undefined;
 		r.c.AsDragDropCollection().AddApps([ov]);
 		await r.c.Save();
@@ -202,6 +249,16 @@ async function removeFromCollection(appid: number, rec: ImportRecord) {
 
 let nativeQueue: Promise<unknown> = Promise.resolve();
 
+/** itch.io games with no Steam match get stand-in art, once (again at a later scan when something could not be fetched). */
+async function fill(x: ImportGame, appid: number) {
+	const rec = records[String(appid)];
+	if (x.store !== 'itch' || !rec?.made || rec.filled || getOverride(appid)) return;
+	if (!(await fillArt(appid, x.title, x.cover)) || !records[String(appid)]) return;
+	rec.filled = true;
+	await backend.import_remember(appid, JSON.stringify(rec));
+	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
+}
+
 async function matchByName(appid: number, title: string): Promise<{ appid: number } | null> {
 	const sid = await resolveSteamId3();
 	const r = asJson<{ ok: boolean; applied?: boolean }>(await backend.guess_appid_for_shortcut(appid, title, sid ?? '', false));
@@ -216,7 +273,14 @@ export async function addGame(x: ImportGame): Promise<number> {
 	let exe = '';
 	let dir = '';
 	let args = '';
-	if (x.store === 'gog' && x.galaxy && x.folder) {
+	// not installed: the store launcher stands in until the game is there
+	const remote = !x.installed && (x.store === 'gog' || x.store === 'itch');
+	if (remote) {
+		const l = asJson<{ ok: boolean; path?: string; error?: string }>(await backend.import_launcher());
+		if (!l.ok || !l.path) throw new Error(l.error ?? 'The store launcher helper could not be made.');
+		exe = l.path;
+		args = `${x.store} ${safe(x.id)} launch${x.store === 'itch' ? pageArg(x.page) : ''}`;
+	} else if (x.store === 'gog' && x.galaxy && x.folder) {
 		({ exe, dir, args } = await galaxyForm(x));
 	} else if (x.store !== 'epic') {
 		if (!x.exe) throw new Error('No game exe found for ' + x.title);
@@ -237,7 +301,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 	if (dir) sc().Apps.SetShortcutStartDir?.(appid, quote(dir));
 	if (args) sc().Apps.SetShortcutLaunchOptions(appid, args);
 	if ((x.store === 'epic' || x.galaxy) && x.exe) sc().Apps.SetShortcutIcon?.(appid, x.exe);
-	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, at: Math.floor(Date.now() / 1000) };
+	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, at: Math.floor(Date.now() / 1000), remote: remote || undefined, page: x.page };
 	if (getImportCollections() && x.store !== 'folder') {
 		const col = await addToCollection(appid, STORE_NAMES[x.store] ?? x.store);
 		if (col) {
@@ -261,7 +325,8 @@ export async function addGame(x: ImportGame): Promise<number> {
 			await identifyStore(appid, true);
 			// a store id first; a game with none (a folder game) by its name, only when the match is sure (the same rule as a page visit)
 			const m = (await matchByStoreId(appid, x.title)) ?? (isFolderGame(x) ? await matchByName(appid, x.title) : null);
-			if (!m || !records[String(appid)]) return;
+			if (!records[String(appid)]) return;
+			if (!m) return fill(x, appid);
 			const state = await getArtState(appid);
 			if (!state) return;
 			for (const s of SLOTS) {
@@ -314,24 +379,66 @@ export async function undoImport(appids: number[]) {
 
 // ---- not installed: Steam's uninstalled look with a working Install button -------------------------------------------------------------
 
-function epicInstalled(app?: string): boolean {
-	return !!app && !!last?.games.some((y) => y.store === 'epic' && y.installed && (y.app ?? y.id).toLowerCase() === app.toLowerCase());
+const listed = (store: string, id: string) => (last?.games ?? []).filter((y) => y.store === store && (y.app ?? y.id).toLowerCase() === id.toLowerCase());
+
+const fresh = new Set<number>(); // downloaded just now: Steam writes the shortcut's new program to disk a little later
+
+/** True when this imported game should look uninstalled: the last scan did not find it installed. A GOG or itch.io game that was added
+ * from disk is only marked when the scan says so outright (its folder may just have left the list of game folders). */
+function missing(rec: ImportRecord): boolean {
+	if (rec.store !== 'epic' && rec.store !== 'gog' && rec.store !== 'itch') return false;
+	const hits = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id);
+	if (hits.some((y) => y.installed)) return false;
+	return rec.store === 'epic' || !!rec.remote || hits.length > 0;
 }
 
-/** Marks every imported Epic game that is not installed as uninstalled in Steam (list, filter, page), its Install opening Epic. */
+function install(rec: ImportRecord, appid: number) {
+	const title = rec.title ?? 'Install';
+	if (rec.store === 'itch') {
+		openItchInstall({ appid, game: rec.id, title, page: rec.page });
+		return;
+	}
+	// a store's launcher can take half a minute to start when it is closed: say something is happening
+	if (rec.store === 'gog') toast(last?.stores?.gog?.galaxy ? 'Opening GOG Galaxy' : 'Opening GOG', title, 'Install it there; Play appears here when it is done', undefined, null);
+	else toast('Opening Epic Games', title, 'Epic’s installer opens in a moment', undefined, null);
+	void backend.import_install(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id, rec.ns ?? '', rec.item ?? '');
+}
+
+/** Marks every imported game that is not installed as uninstalled in Steam (list, filter, page), its Install opening its store. */
 export function applyInstallStates() {
 	const off = new Map<number, () => void>();
 	if (last) {
 		for (const [k, rec] of Object.entries(records)) {
-			if (rec.store !== 'epic' || epicInstalled(rec.app ?? rec.id)) continue;
-			off.set(Number(k) >>> 0, () => {
-				// Epic's launcher can take half a minute to start when it is closed: say something is happening
-				toast('Opening Epic Games', rec.title ?? 'Install', 'Epic’s installer opens in a moment', undefined, null);
-				void backend.import_install('epic', rec.app ?? rec.id, rec.ns ?? '', rec.item ?? '');
-			});
+			const id = Number(k) >>> 0;
+			if (!fresh.has(id) && missing(rec)) off.set(id, () => install(rec, id));
 		}
 	}
 	setStoreNotInstalled(off);
+}
+
+/** An itch.io download ended: the shortcut starts the game from now on. */
+async function itchDownloaded(appid: number, r: ItchResult) {
+	const rec = records[String(appid)];
+	if (!rec) return;
+	const title = rec.title ?? 'itch.io game';
+	const open = () => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
+	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', undefined, null);
+	if (r.state !== 'done' || !r.folder) return toast('Download failed', title, r.error ?? 'Try Install again', undefined, open);
+	if (!r.exe) {
+		toast('Downloaded', title, 'No program to start was found: the folder is open', undefined, null);
+		sc().System.OpenLocalDirectoryInSystemExplorer?.(r.folder);
+		return;
+	}
+	sc().Apps.SetShortcutExe(appid, quote(r.exe));
+	sc().Apps.SetShortcutStartDir?.(appid, quote(r.folder));
+	sc().Apps.SetShortcutLaunchOptions(appid, '');
+	sc().Apps.SetShortcutIcon?.(appid, r.exe);
+	rec.remote = undefined;
+	fresh.add(appid);
+	await backend.import_remember(appid, JSON.stringify(rec));
+	applyInstallStates();
+	emit();
+	toast('Ready to play', title, r.folder, undefined, open);
 }
 
 export async function loadImportRecords() {
@@ -416,18 +523,21 @@ export async function startImporter() {
 			void backend.import_remember(Number(k), '');
 		}
 	}
-	// imported Epic games that are not installed: their uninstalled look should not wait for the watcher
-	if (Object.values(records).some((x) => x.store === 'epic')) {
+	// imported games that are not installed: their uninstalled look should not wait for the watcher
+	if (Object.values(records).some((x) => x.store === 'epic' || x.store === 'gog' || x.remote)) {
+		// the shortcuts start a helper outside the plugin: an updated plugin brings its helper up to date now, not at the next added game
+		await backend.import_launcher().catch(() => null);
 		await scanImport().catch(() => null);
 		applyInstallStates();
 	}
 	if (watching) return;
 	watching = true;
-	// an imported Epic game installed meanwhile: its page asks again (at most every 20 s), so Install turns into Play at once
+	startItchDownloads(itchDownloaded);
+	// an imported game installed meanwhile: its page asks again (at most every 20 s), so Install turns into Play at once
 	let asked = 0;
 	onAppPage((appid) => {
 		const rec = records[String(appid >>> 0)];
-		if (rec?.store !== 'epic' || epicInstalled(rec.app ?? rec.id) || Date.now() - asked < 20_000) return;
+		if (!rec || !missing(rec) || Date.now() - asked < 20_000) return;
 		asked = Date.now();
 		void scanImport()
 			.then(applyInstallStates)

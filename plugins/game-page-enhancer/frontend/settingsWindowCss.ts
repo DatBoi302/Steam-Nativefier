@@ -173,6 +173,8 @@ export const SETTINGS_WINDOW_CSS = `
 .gs-btn.dn.solid:hover{ background: #e5594e; }
 .gs-btn.bulk{ border-style: dashed; }
 .gs-btn.sm{ height: 28px; padding: 0 10px; font-size: 12px; }
+.gs-btn.ic{ width: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.gs-btn.ic svg{ width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .gs-play{ width: 32px; padding: 0; display: grid; place-items: center; }
 .gs-play svg{ width: 14px; height: 14px; fill: currentColor; }
 .gs-btn:disabled{ opacity: .4; pointer-events: none; }

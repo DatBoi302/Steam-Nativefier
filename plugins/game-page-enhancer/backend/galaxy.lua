@@ -2,7 +2,8 @@
 	GOG Galaxy's own database (%ProgramData%\GOG.com\Galaxy\storage\galaxy-2.0.db, SQLite in WAL mode), read-only through Windows' own
 	SQLite (winsqlite3.dll, part of Windows 10+) and Millennium's ffi. Nothing is written, nothing leaves the PC.
 
-	  installed(id)      the folder Galaxy installed a GOG game to (InstalledBaseProducts), or nil
+	  library()          the GOG games in Galaxy's library, with title, cover and Steam appids: the owned list without a sign-in
+  installed(id)      the folder Galaxy installed a GOG game to (InstalledBaseProducts), or nil
 	  achievements(id)   { [apikey] = unlock time (UTC seconds) | false } from UserAchievements / Achievements, or nil
 
 	GOG achievement api keys are the Steam api names for most games (Shadow Warrior 2: 64 of 64), so the unlocks go on Steam's list.
@@ -169,6 +170,66 @@ function M.installed_all()
 		end
 	end)
 	return out
+end
+
+--- Galaxy's library, no sign-in needed: { games = { { id, title, cover?, steam? } }, info = { [id] = { title?, cover?, steam? } },
+--- dlc = { [id] = true } }, or nil without Galaxy. `games` are the base games Galaxy shows; `info` covers every GOG release it knows.
+function M.library()
+	if not M.present() then
+		return nil
+	end
+	local json = require("json")
+	local info, dlc, games = {}, {}, {}
+	local ok = query(
+		"SELECT p.releaseKey, t.type, p.value FROM GamePieces p JOIN GamePieceTypes t ON t.id = p.gamePieceTypeId "
+			.. "WHERE p.releaseKey LIKE 'gog_%' AND t.type IN ('title', 'originalTitle', 'originalImages', 'allGameReleases')",
+		{},
+		function(get)
+			local id = (get(0) or ""):match("^gog_(%d+)$")
+			local okj, v = pcall(json.decode, get(2) or "")
+			if not id or not okj or type(v) ~= "table" then
+				return
+			end
+			local i = info[id] or {}
+			info[id] = i
+			local kind = get(1)
+			if (kind == "title" or (kind == "originalTitle" and not i.title)) and type(v.title) == "string" then
+				i.title = v.title
+			elseif kind == "originalImages" and type(v.verticalCover) == "string" and v.verticalCover:match("^https://") then
+				i.cover = v.verticalCover
+			elseif kind == "allGameReleases" then
+				for _, r in ipairs(type(v.releases) == "table" and v.releases or {}) do
+					local appid = tostring(r):match("^steam_(%d+)$")
+					if appid then
+						i.steam = i.steam or {}
+						i.steam[#i.steam + 1] = tonumber(appid)
+					end
+				end
+			end
+		end
+	)
+	if not ok then
+		return nil
+	end
+	query("SELECT releaseKey FROM ReleaseProperties WHERE isDlc = 1", {}, function(get)
+		local id = (get(0) or ""):match("^gog_(%d+)$")
+		if id then
+			dlc[id] = true
+		end
+	end)
+	query(
+		"SELECT DISTINCT l.releaseKey FROM LibraryReleases l JOIN ReleaseProperties r ON r.releaseKey = l.releaseKey "
+			.. "WHERE l.releaseKey LIKE 'gog_%' AND r.isDlc = 0 AND r.isVisibleInLibrary = 1",
+		{},
+		function(get)
+			local id = (get(0) or ""):match("^gog_(%d+)$")
+			local i = id and info[id]
+			if i and i.title then
+				games[#games + 1] = { id = id, title = i.title, cover = i.cover, steam = i.steam }
+			end
+		end
+	)
+	return { games = games, info = info, dlc = dlc }
 end
 
 --- { [apikey] = unlock time | false } for GOG game `id` (every Galaxy user on this PC merged), or nil when Galaxy knows no achievements.

@@ -113,6 +113,45 @@ export function closeSteamMenus(doc: Document) {
 	for (const target of [doc, doc.body, doc.querySelector('.LibraryContextMenu'), doc.querySelector('.contextMenuContents')]) target?.dispatchEvent(new View('keydown', init));
 }
 
+const workshops = new Map<number, { at: number; promise: Promise<Location[]>; found?: Location[] }>();
+
+/** The Workshop / mods folders of a game on this PC (its own AppID, or the matched game's for a non-Steam one). */
+export function getWorkshopFolders(appid: number): Promise<Location[]> {
+	const hit = workshops.get(appid);
+	if (hit && Date.now() - hit.at < RESULT_TTL) return hit.promise;
+	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
+	const entry: { at: number; promise: Promise<Location[]>; found?: Location[] } = {
+		at: Date.now(),
+		promise: (async () => {
+			const info = await gameInfoOf(appid);
+			return (entry.found = asJson<{ items?: Location[] }>(await backend.find_workshop(real, info.dir)).items ?? []);
+		})().catch(() => []),
+	};
+	workshops.set(appid, entry);
+	return entry.promise;
+}
+
+/** Offered when a folder was found, or when the game has a Workshop (store category 30). */
+export function workshopMenuOn(appid: number): boolean {
+	if (workshops.get(appid)?.found?.length) return true;
+	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
+	return !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(real)?.BHasStoreCategory?.(30);
+}
+
+/** "Open Workshop folder": the folder, or a pick list when there are several. */
+export async function openWorkshopFor(appid: number) {
+	const doc = installedDoc ?? getLibraryDocument();
+	const at = { clientX: target?.x ?? 200, clientY: target?.y ?? 200, currentTarget: doc.body };
+	const found = await getWorkshopFolders(appid);
+	if (found.length === 1) return openFolder(found[0].path, found[0].kind);
+	showCursorMenu(
+		at,
+		found.length
+			? found.map((l) => ({ label: l.path.replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'), tag: l.source === 'Guess' ? 'Guess' : undefined, onSelect: () => openFolder(l.path, l.kind) }))
+			: [{ label: 'Nothing from the Workshop is downloaded for this game', onSelect: () => undefined as void }],
+	);
+}
+
 async function choose(e: MouseEvent, appid: number, doc: Document) {
 	const locations = await getSaveLocations(appid);
 	if (locations.length === 1) {
@@ -260,6 +299,7 @@ function install(doc: Document) {
 		if (id !== null && id !== undefined) {
 			const grid = row || (capsule && !fromGear) ? (capsuleIsWide(capsule) ? 'wide' : 'capsule') : undefined;
 			target = { appid: id, at: Date.now(), fromGear, x: e.clientX, y: e.clientY, grid };
+			void getWorkshopFolders(id);
 			if (saveMenuOn(id)) void getSaveLocations(id); // start the lookup now: the menu item then already knows its answer
 		}
 		watchMenus(doc);
@@ -297,3 +337,4 @@ export function startSaveLocationMenu() {
 
 // debugging aid (CDP): `await __gpeSaves(appid)` lists what the "Open save location" item would offer
 (globalThis as any).__gpeSaves = getSaveLocations;
+(globalThis as any).__gpeWorkshop = getWorkshopFolders;

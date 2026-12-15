@@ -113,10 +113,13 @@ export const getApplied = (target: number): Record<string, AppliedRec> => applie
  */
 export function isOurOfficial(target: number, slot: string, file?: string): boolean {
 	const rec = getApplied(target)[slot];
-	if (!rec || !file) return false;
+	if (!rec?.real || !file) return false; // real 0 is filler (below), not official art
 	if (slot === 'icon') return true;
 	return file.toLowerCase().endsWith('.' + rec.ext);
 }
+
+/** A stand-in picture for a game with no Steam match (fillerArt.ts): official art replaces it once the game is matched. */
+export const markFiller = (target: number, slot: string, ext: string) => markApplied(target, slot, { sig: '', ext, real: 0, at: Date.now() });
 
 const sc = () => (globalThis as any).SteamClient;
 
@@ -451,6 +454,21 @@ export async function clearArtwork(slot: SlotInfo, target: number): Promise<bool
 
 // debugging aid (CDP): `await __gpeArt.getArtState(appid)`, `__gpeArt.applyOfficial(__gpeArt.SLOTS[1], target, real, false)` ...
 (globalThis as any).__gpeArt = { SLOTS, resolveStoreUrls, candidateUrls, getArtState, fetchOfficial, applyOfficial, clearArtwork, getIconUrls };
+
+/** A game that had stand-in art has a Steam match now: official art takes those slots (once per session for the ones Steam has no picture for). */
+const unfilled = new Set<string>();
+export async function replaceFiller(target: number, real: number) {
+	const applied = getApplied(target);
+	const slots = SLOTS.filter((s) => applied[s.slot]?.real === 0);
+	if (!slots.length || unfilled.has(target + ':' + real)) return;
+	unfilled.add(target + ':' + real);
+	const state = await getArtState(target);
+	for (const info of slots) {
+		// another file type than the stand-in's: the user's own picture since
+		if (state?.[info.slot]?.toLowerCase().endsWith('.' + applied[info.slot].ext)) await applyOfficial(info, target, real, true);
+	}
+	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid: target } }));
+}
 
 /** Refreshes the slots holding official art this plugin applied when Steam's picture changed; at most once per game per 12 hours. */
 const autoChecked = new Map<number, number>();

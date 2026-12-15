@@ -103,15 +103,15 @@ local CACHE_DIR = paths.data("art_cache")
 
 local function host_allowed(url)
 	local host = url:match("^https://([%w%.%-]+)/")
-	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com")
+	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com" or host == "img.itch.zone")
 end
 
---- Downloads `url` (Steam's own image servers only) to `path` and returns the picture's type ("jpg" / "png" / "webp" / "gif": the
+--- Downloads `url` (Steam's, SteamGridDB's and itch.io's image servers only) to `path` and returns the picture's type ("jpg" / "png" / "webp" / "gif": the
 --- last two are animated SteamGridDB pictures, found by their file signature, never by the name), or nil + a reason.
 --- `http.request` cannot be used for binary files: its body is cut at the first NUL byte, `http.download` writes the file itself.
 local function download(url, path, max_bytes)
 	if type(url) ~= "string" or not host_allowed(url) then
-		return nil, "Only Steam's own image servers are allowed."
+		return nil, "That image server is not allowed."
 	end
 	if not ok_http or not http or not http.download then
 		return nil, "No network access."

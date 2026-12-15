@@ -40,7 +40,7 @@ for (const n of [
 // only once the page's other calls have been quiet for NET_QUIET_MS; what they fill in (news, players, newest build, store info) arrives a
 // moment later, the page's own widgets first.
 for (const n of ['get_steam_stats', 'get_player_count', 'get_app_news', 'get_latest_build', 'get_app_info', 'get_app_reviews', 'store_details', 'store_page']) DEFAULTS[n] = 'network';
-for (const n of ['remember_achievements', 'free_games_scan', 'art_backup_scan', 'art_backup_copy', 'art_backup_finish', 'size_measure']) DEFAULTS[n] = 'background';
+for (const n of ['remember_achievements', 'free_games_scan', 'free_games_other', 'art_backup_scan', 'art_backup_copy', 'art_backup_finish', 'size_measure']) DEFAULTS[n] = 'background';
 
 interface Job {
 	name: string;

@@ -134,6 +134,15 @@ local function epic_owned()
 	return out
 end
 
+--- The Epic app names (lower case) whose title the launcher's catalog file already has.
+function M.launcher_titles()
+	local out = {}
+	for _, o in ipairs(epic_owned() or {}) do
+		out[o.app:lower()] = true
+	end
+	return out
+end
+
 local function file_exists(p)
 	local f = p and io.open(p, "rb")
 	if f then
@@ -181,6 +190,9 @@ local function existing(list, g)
 	for _, s in ipairs(list) do
 		local how = s.how
 		if how and how.store == g.store and g.store == "epic" and how.app and g.app and how.app:lower() == g.app:lower() then
+			return s
+		end
+		if how and how.store == g.store and how.launcher == "gpe_store.exe" and how.id and how.id == tostring(g.id) then
 			return s
 		end
 		if exe ~= "" and s.exe == exe then
@@ -284,6 +296,8 @@ local function main_exe(folder, folder_name)
 	end
 	return best
 end
+
+M.main_exe = main_exe
 
 local function marker(entries, test)
 	for _, e in ipairs(entries) do
@@ -472,9 +486,17 @@ function M.scan(steamid3, folders)
 	end
 	local recs = stores.records()
 	local made = imports().data or {}
+	-- the shortcuts the importer made, by store and id: they stay this game's wherever they point
+	local by_record = {}
+	for _, s in ipairs(list) do
+		local rec = made[tostring(s.appid)]
+		if type(rec) == "table" and rec.made == true and rec.store and rec.id then
+			by_record[rec.store .. ":" .. tostring(rec.id)] = s
+		end
+	end
 	local games, status = {}, {}
 	local function add(g)
-		local s = existing(list, g)
+		local s = by_record[g.store .. ":" .. tostring(g.id)] or existing(list, g)
 		if s then
 			g.shortcut, g.shortcut_name = s.appid, s.name
 			local rec = made[tostring(s.appid)]
@@ -487,11 +509,17 @@ function M.scan(steamid3, folders)
 		games[#games + 1] = g
 	end
 
-	-- GOG: installed only (the owned list needs Galaxy or a sign-in)
+	-- what the signed-in accounts own (owned.lua's cache; no requests here)
+	local ok_ow, owned_mod = pcall(require, "owned")
+	local lib = ok_ow and owned_mod.cached() or { titles = {} }
+
+	local ok_gx, galaxy = pcall(require, "galaxy")
+	local gx = ok_gx and galaxy.library() or nil
+
+	-- GOG: installed (registry) here; owned and not installed below
 	-- a registry entry counts only when the game is really there: its exe, or GOG's own file for this id in the folder (21 of 44 entries on
 	-- the owner's PC pointed at empty folders or at another game copied over the install)
 	local gog_n = 0
-	local ok_gx, galaxy = pcall(require, "galaxy")
 	local via_galaxy = ok_gx and galaxy.present() and galaxy.installed_all() or {}
 	local gog_ids = {}
 	for _, r in ipairs(recs.gog or {}) do
@@ -524,6 +552,22 @@ function M.scan(steamid3, folders)
 		end
 	end
 	local owned = epic_owned()
+	-- Epic games the account owns that the launcher's catalog file does not list (bought since, or no launcher on this PC)
+	if lib.epic then
+		local listed, merged = {}, {}
+		for _, o in ipairs(owned or {}) do
+			listed[o.app:lower()] = true
+			merged[#merged + 1] = o
+		end
+		for _, r in ipairs(lib.epic) do
+			local t = lib.titles[r.item]
+			if not listed[r.app:lower()] and t and t.game then
+				listed[r.app:lower()] = true
+				merged[#merged + 1] = { app = r.app, ns = r.ns, item = r.item, title = t.title, cover = t.cover }
+			end
+		end
+		owned = merged
+	end
 	local seen = {}
 	for _, o in ipairs(owned or {}) do
 		local r = by_app[o.app:lower()]
@@ -546,6 +590,70 @@ function M.scan(steamid3, folders)
 		local ok, n = pcall(folder_games, folders, add, gog_ids, list)
 		status.folder = { ok = ok, installed = ok and n or 0, reason = not ok and tostring(n) or nil }
 	end
+
+	-- GOG and itch.io games owned and not found installed above. A shortcut is theirs only by the store id the plugin identified it as.
+	local by_id, names = {}, {}
+	for _, s in ipairs(list) do
+		names[tostring(s.appid)] = s.name
+	end
+	for appid, r in pairs(stores.all() or {}) do
+		if type(r) == "table" and r.store and r.id and names[tostring(appid)] then
+			by_id[r.store .. ":" .. tostring(r.id)] = tonumber(appid)
+		end
+	end
+	local have = {}
+	for _, g in ipairs(games) do
+		have[g.store .. ":" .. tostring(g.id)] = true
+	end
+	local by_appid = {}
+	for _, s in ipairs(list) do
+		by_appid[s.appid] = s
+	end
+	-- signed in: the account's own list; else what GOG Galaxy's library shows
+	local own = { gog = lib.gog or (gx and gx.games) or {}, itch = lib.itch or {} }
+	for _, store in ipairs({ "gog", "itch" }) do
+		for _, o in ipairs(own[store]) do
+			local key = store .. ":" .. o.id
+			if not have[key] and not (store == "gog" and gx and gx.dlc[o.id]) then
+				have[key] = true
+				local g = { store = store, id = o.id, title = o.title, cover = o.cover, page = o.page, installed = false, owned = true }
+				local s = by_record[key] or existing(list, g)
+				if not s and by_id[key] then
+					s = by_appid[by_id[key]]
+				end
+				-- a shortcut that runs a program of its own that is there: installed somewhere the store's records do not know
+				if s and not (s.how and s.how.launcher == "gpe_store.exe") and s.exe ~= "" and file_exists(s.exe) then
+					g.installed = true
+				end
+				if s then
+					g.shortcut, g.shortcut_name = s.appid, s.name
+					local rec = made[tostring(s.appid)]
+					g.imported = type(rec) == "table" and rec.made == true or nil
+					-- one row per shortcut: the owned game replaces the folder entry the same shortcut has
+					for i = #games, 1, -1 do
+						if games[i].shortcut == s.appid and games[i].store ~= store then
+							table.remove(games, i)
+						end
+					end
+				end
+				games[#games + 1] = g
+			end
+		end
+	end
+
+	-- GOG rows: Galaxy's 2:3 cover and Steam appids, for installed games and copies too
+	local api_cover = {}
+	for _, o in ipairs(lib.gog or {}) do
+		api_cover[o.id] = o.cover
+	end
+	for _, g in ipairs(games) do
+		if g.store == "gog" then
+			local i = gx and gx.info[tostring(g.id)]
+			g.cover = (i and i.cover) or g.cover or api_cover[tostring(g.id)]
+			g.steams = i and i.steam or nil
+		end
+	end
+	status.gog.galaxy = gx ~= nil
 
 	return { ok = true, stores = status, games = games }
 end
@@ -576,11 +684,13 @@ end
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "2"
+local LAUNCH_VERSION = "4"
 local LAUNCH_SOURCE = [==[
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -631,25 +741,110 @@ static class GpeStore
 		return null;
 	}
 
+	// Starts a store's launcher through Windows (WMI), not as a child of this program. As a child it would get Steam's overlay and pass it on to
+	// the game, where it fights the store's own overlay (Shadow Warrior 2: stack overflow), and Steam would count the launcher as the game.
+	static bool Detached(string commandLine, string folder)
+	{
+		try
+		{
+			using (ManagementClass c = new ManagementClass("Win32_Process"))
+			using (ManagementBaseObject p = c.GetMethodParameters("Create"))
+			{
+				p["CommandLine"] = commandLine;
+				p["CurrentDirectory"] = folder;
+				using (ManagementBaseObject r = c.InvokeMethod("Create", p, null)) return Convert.ToUInt32(r["returnValue"]) == 0;
+			}
+		}
+		catch { return false; }
+	}
+
+	// opens a store link with the program Windows has registered for it
 	static void Open(string uri)
 	{
+		try
+		{
+			using (RegistryKey k = Registry.ClassesRoot.OpenSubKey(uri.Substring(0, uri.IndexOf(':')) + "\\shell\\open\\command"))
+			{
+				string cmd = k != null ? k.GetValue("") as string : null;
+				Match m = cmd != null ? Regex.Match(cmd, "^\\s*\"([^\"]+)\"") : Match.Empty;
+				if (m.Success && File.Exists(m.Groups[1].Value)
+					&& Detached(cmd.Contains("%1") ? cmd.Replace("%1", uri) : cmd + " \"" + uri + "\"", Path.GetDirectoryName(m.Groups[1].Value))) return;
+			}
+		}
+		catch { }
 		ProcessStartInfo psi = new ProcessStartInfo(uri);
 		psi.UseShellExecute = true;
 		Process p = Process.Start(psi);
 		if (p != null) p.Dispose();
 	}
 
+	// Steam's Stop button ends this program, not the game: the game's processes are put in a job that Windows closes together with this program.
+	// Programs the game starts elsewhere (a browser) stay out of it.
+	[StructLayout(LayoutKind.Sequential)]
+	struct JobLimits
+	{
+		public long PerProcessTime, PerJobTime; public uint Flags; public UIntPtr MinSet, MaxSet; public uint ActiveProcesses; public UIntPtr Affinity;
+		public uint Priority, Scheduling; public ulong IoA, IoB, IoC, IoD, IoE, IoF; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob;
+	}
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr sec, string name);
+	[DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int cls, ref JobLimits info, int size);
+	[DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+	static IntPtr job = IntPtr.Zero;
+	static readonly HashSet<int> inJob = new HashSet<int>();
+
+	static void Limit(uint flags)
+	{
+		JobLimits l = new JobLimits();
+		l.Flags = flags;
+		SetInformationJobObject(job, 9, ref l, Marshal.SizeOf(typeof(JobLimits)));
+	}
+
+	static void Tie(int pid)
+	{
+		if (!inJob.Add(pid)) return;
+		if (job == IntPtr.Zero)
+		{
+			job = CreateJobObject(IntPtr.Zero, null);
+			Limit(0x2000 | 0x1000); // KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK
+		}
+		IntPtr h = OpenProcess(0x0101, false, pid); // PROCESS_SET_QUOTA | PROCESS_TERMINATE; refused for elevated or protected games: they are left alone
+		if (h == IntPtr.Zero) return;
+		AssignProcessToJobObject(job, h);
+		CloseHandle(h);
+	}
+
+	// waits for the game to start (at most `minutes`: the launcher may have to start or update first), then while any program from its folder runs
+	// (5 s grace for restarts)
+	static int Wait(string root, int minutes)
+	{
+		DateTime until = DateTime.Now.AddMinutes(minutes);
+		bool seen = false;
+		int quiet = 0;
+		while (true)
+		{
+			if (Running(root)) { seen = true; quiet = 0; }
+			else if (seen) { if (++quiet >= 5) { if (job != IntPtr.Zero) Limit(0); return 0; } }
+			else if (DateTime.Now > until) return 1;
+			Thread.Sleep(1000);
+		}
+	}
+
 	static bool Running(string root)
 	{
+		bool any = false;
 		foreach (Process p in Process.GetProcesses())
 		{
+			int pid = p.Id;
 			string path = null;
-			try { path = PathOf(p.Id); } catch { }
+			try { path = PathOf(pid); } catch { }
 			p.Dispose();
-			if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return true;
+			if (path == null || !path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+			any = true;
+			Tie(pid);
 		}
-		return false;
+		return any;
 	}
+
 
 	// GOG Galaxy's client exe, or null when Galaxy is not installed
 	static string GalaxyExe()
@@ -692,6 +887,32 @@ static class GpeStore
 		return null;
 	}
 
+	// where the registry says GOG game `id` is, when its own info file is really there (stale entries point at empty folders)
+	static string GogFolder(string id)
+	{
+		foreach (string key in new string[] { "SOFTWARE\\WOW6432Node\\GOG.com\\Games\\", "SOFTWARE\\GOG.com\\Games\\" })
+		{
+			try
+			{
+				using (RegistryKey k = Registry.LocalMachine.OpenSubKey(key + id))
+				{
+					string dir = k != null ? k.GetValue("path") as string : null;
+					if (dir != null && File.Exists(Path.Combine(dir, "goggame-" + id + ".info"))) return dir;
+				}
+			}
+			catch { }
+		}
+		return null;
+	}
+
+	// itch <id> launch|install <page>: not downloaded yet, so the game's page opens
+	static int Itch(string[] args)
+	{
+		string page = args.Length > 3 ? args[3].Trim('"') : "";
+		Open(Regex.IsMatch(page, "^https://[A-Za-z0-9._-]+\\.itch\\.io/[A-Za-z0-9._/-]*$") ? page : "https://itch.io/my-purchases");
+		return 0;
+	}
+
 	// gog <id> launch|install <folder>: games installed through GOG Galaxy start through Galaxy (their GOG SDK needs it: Shadow Warrior 2
 	// crashes in GalaxyPeer64.dll when started directly, also outside Steam), then this waits while a program from the folder runs.
 	// Without Galaxy the game's own primary play task starts directly.
@@ -701,18 +922,24 @@ static class GpeStore
 		string mode = args.Length > 2 ? args[2] : "launch";
 		string dir = args.Length > 3 ? args[3].Trim('"') : null;
 		string galaxy = GalaxyExe();
-		if (mode == "install" || dir == null || !Directory.Exists(dir))
+		// added before it was installed (or moved since): the folder GOG's installer or Galaxy wrote to the registry
+		if (mode != "install" && (dir == null || !Directory.Exists(dir))) dir = GogFolder(id);
+		if (mode == "install" || dir == null)
 		{
-			Open("goggalaxy://openGameView/" + id);
+			Open(galaxy != null ? "goggalaxy://openGameView/" + id : "https://www.gog.com/en/account");
 			return 0;
 		}
 		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
 		if (galaxy != null)
 		{
-			ProcessStartInfo psi = new ProcessStartInfo(galaxy, "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"");
-			psi.UseShellExecute = false;
-			psi.WorkingDirectory = Path.GetDirectoryName(galaxy);
-			Process.Start(psi).Dispose();
+			string run = "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"";
+			if (!Detached("\"" + galaxy + "\" " + run, Path.GetDirectoryName(galaxy)))
+			{
+				ProcessStartInfo psi = new ProcessStartInfo(galaxy, run);
+				psi.UseShellExecute = false;
+				psi.WorkingDirectory = Path.GetDirectoryName(galaxy);
+				Process.Start(psi).Dispose();
+			}
 		}
 		else
 		{
@@ -723,23 +950,14 @@ static class GpeStore
 			psi.WorkingDirectory = t[2];
 			Process.Start(psi).Dispose();
 		}
-		// Galaxy may need a while to start (cold start ~15 s measured): wait up to 3 minutes, then while any of the game's programs runs
-		DateTime until = DateTime.Now.AddMinutes(3);
-		bool seen = false;
-		int quiet = 0;
-		while (true)
-		{
-			if (Running(root)) { seen = true; quiet = 0; }
-			else if (seen) { if (++quiet >= 5) return 0; }
-			else if (DateTime.Now > until) return 1;
-			Thread.Sleep(1000);
-		}
+		return Wait(root, 10);
 	}
 
 	[STAThread]
 	static int Main(string[] args)
 	{
 		if (args.Length >= 2 && args[0] == "gog") return Gog(args);
+		if (args.Length >= 2 && args[0] == "itch") return Itch(args);
 		if (args.Length < 2 || args[0] != "epic") return 2;
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
@@ -756,17 +974,7 @@ static class GpeStore
 		}
 		string root = Path.GetFullPath(m[0]).TrimEnd('\\') + "\\";
 		Open("com.epicgames.launcher://apps/" + id + "?action=launch&silent=true");
-		// the launcher may update the game first: wait up to 5 minutes for it, then while any of its programs runs (5 s grace for restarts)
-		DateTime until = DateTime.Now.AddMinutes(5);
-		bool seen = false;
-		int quiet = 0;
-		while (true)
-		{
-			if (Running(root)) { seen = true; quiet = 0; }
-			else if (seen) { if (++quiet >= 5) return 0; }
-			else if (DateTime.Now > until) return 1;
-			Thread.Sleep(1000);
-		}
+		return Wait(root, 10);
 	}
 }
 ]==]
@@ -812,7 +1020,7 @@ function M.launcher()
 	o:close()
 	local tmp = dir .. "\\gpe_store.new.exe"
 	os.remove(tmp)
-	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /out:"' .. tmp .. '" "' .. src .. '"', 60000)
+	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Management.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
 	if not file_exists(tmp) then
 		logger:warn("importer: the store launcher did not compile")
 		return file_exists(exe) and exe or nil, "the store launcher did not compile"
@@ -832,7 +1040,7 @@ end
 
 --- Opens the store's install page for an owned game (Epic: the launcher's Install dialog).
 function M.install(store, app, ns, item)
-	if store ~= "epic" or not tostring(app or ""):match("^[%w%-_%.]+$") then
+	if (store ~= "epic" and store ~= "gog") or not tostring(app or ""):match("^[%w%-_%.]+$") then
 		return false, "unsupported"
 	end
 	local exe, err = M.launcher()
@@ -847,7 +1055,8 @@ function M.install(store, app, ns, item)
 	if not ok then
 		return false, "cannot start programs"
 	end
-	return proc.spawn_detached('"' .. exe .. '" epic ' .. app .. " install " .. arg(ns) .. " " .. arg(item)) and true or false
+	local args = store == "gog" and ("gog " .. app .. " install") or ("epic " .. app .. " install " .. arg(ns) .. " " .. arg(item))
+	return proc.spawn_detached('"' .. exe .. '" ' .. args) and true or false
 end
 
 return M

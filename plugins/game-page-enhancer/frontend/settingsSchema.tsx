@@ -20,7 +20,8 @@ import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
-import { ImportFolders, ImportList } from './importCard';
+import { DownloadLocation, ImportFolders, ImportList } from './importCard';
+import { StoreAccounts } from './storeAccounts';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { getSteamKey, setSteamKey } from './steamKey';
@@ -451,6 +452,7 @@ const menus: Card = {
 	title: 'Menus',
 	rows: [
 		{ id: 'mStore', t: 'sw', label: 'Plugins, Themes and Free Games in the Store menu', tip: 'Three extra entries in the Store tab’s drop-down, and a one-click Install button in the address bar on each plugin’s or theme’s page.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
+		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG and itch.io in the Store menu', tip: 'Opens each store inside Steam. A store you signed in to here opens signed in where it can; GOG and itch.io ask once more on their own page.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
 		{ id: 'devRestart', t: 'sw', child: true, enabled: () => P.getSteamMenuItems(), label: 'Restart in Dev Mode', tip: '“Restart in Dev Mode” in the Steam menu: restarts Steam with -dev (developer tools, F12). If Steam doesn’t come back, start it yourself.', bind: val(P.getDevRestartMenu, P.setDevRestartMenu, true, applyMenuItems) },
@@ -515,6 +517,7 @@ const freeGames: Card = {
 			opts: (_k, cur) => soundOpts([{ v: 'native', l: 'Steam’s own' }, { v: 'same', l: 'Same as achievements' }], cur),
 			bind: val<string | number>(P.getFreeSound, (v) => P.setFreeSound(String(v)), 'native'),
 		},
+		{ id: 'freeStores', t: 'sw', label: 'Other stores too', tip: 'What Epic Games, GOG and itch.io give away. itch.io’s are only listed, without a notification: there are many.', enabled: () => P.getFreeGames(), bind: val(P.getFreeStores, P.setFreeStores, true, () => void scanFreeGames(true, false)) },
 		{ id: 'freeDlc', t: 'sw', label: 'Include DLC and software', tip: 'When off, you only hear about games.', enabled: () => P.getFreeGames(), bind: val(P.getFreeDlc, P.setFreeDlc, false, () => void scanFreeGames(true, false)) },
 	],
 };
@@ -587,12 +590,24 @@ const about: Card = {
 
 // ---- pages ----------------------------------------------------------------------------------------------------------------------------
 
+const importAccounts: Card = {
+	id: 'accounts',
+	title: 'Store accounts',
+	custom: () => <StoreAccounts />,
+	keywords: 'sign in log in login account epic gog itch itch.io store token sign out',
+};
 const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
 const importFolders: Card = {
 	id: 'importfolders',
 	title: 'Game folders',
 	custom: () => <ImportFolders />,
 	keywords: 'folder folders itch itch.io drm free scan games directory add',
+};
+const importDownloads: Card = {
+	id: 'importdownloads',
+	title: 'Download location',
+	custom: () => <DownloadLocation />,
+	keywords: 'download location folder install path directory drive where games go',
 };
 const importOpts: Card = {
 	id: 'importopts',
@@ -612,7 +627,7 @@ export const AREAS: Area[] = [
 	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
 	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
-	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importList, importFolders, importOpts] },
+	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importAccounts, importList, importFolders, importDownloads, importOpts] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
 	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about] },
 ];

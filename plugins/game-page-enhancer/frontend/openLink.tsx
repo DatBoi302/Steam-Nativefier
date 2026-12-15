@@ -3,7 +3,7 @@ import { showCursorMenu } from './cursorMenu';
 /**
  * Shared link-opening logic for every button in this plugin.
  *
- * History (see dev notes): `BrowserView.Create`/`CreatePopup` never worked;
+ * History (see dev notes): opening links through `BrowserView`/`CreatePopup` was dropped (storeSignIn.tsx shows a working view);
  * `SteamClient.URL.ExecuteSteamURL("steam://...")` does (in-window nav), and
  * `window.open(url, ...)` from the library window opens a tab in the MAIN
  * Steam window (log: `pathname -> /browser/`) -- that is what "open in Steam"
