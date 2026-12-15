@@ -4,7 +4,7 @@ import { DEFAULT_FILTERS, loadPictures, searchGames } from './sgdb';
 
 /**
  * Art for a shortcut with no Steam game behind it: SteamGridDB's top picture when one game there surely has this name, else the
- * store's cover, framed to the slot's shape. Only empty slots are written, and each is tagged as filler, so official art replaces it
+ * store's cover, framed to the slot's shape (the logo: its title, drawn). Only empty slots are written, and each is tagged as filler, so official art replaces it
  * once the game is matched to Steam (artwork the user picks themselves is never touched).
  */
 
@@ -38,6 +38,37 @@ function framed(img: HTMLImageElement, [w, h]: [number, number]): { b64: string;
 	ctx.filter = 'none';
 	draw(Math.min(w / img.width, h / img.height));
 	return { b64: c.toDataURL('image/jpeg', 0.92).split(',')[1], ext: 'jpg' };
+}
+
+/** The title as a logo (transparent, white on a soft shadow), for a game nobody made one for. At most three lines, as even as they get. */
+function titleLogo(title: string): { b64: string; ext: string } | null {
+	const words = title.trim().split(/\s+/).filter(Boolean);
+	const c = document.createElement('canvas');
+	const ctx = c.getContext('2d');
+	if (!ctx || !words.length) return null;
+	const size = 150;
+	const font = `800 ${size}px "Bahnschrift", "Segoe UI Black", "Arial Black", sans-serif`;
+	ctx.font = font;
+	const width = (s: string) => ctx.measureText(s).width;
+	const longest = Math.max(...words.map(width));
+	const count = Math.min(3, words.length, Math.ceil(width(words.join(' ')) / 1000));
+	// the narrowest width that still fits into that many lines
+	const wrap = (max: number) => words.reduce<string[]>((l, w) => (l.length && width(`${l[l.length - 1]} ${w}`) <= max ? [...l.slice(0, -1), `${l[l.length - 1]} ${w}`] : [...l, w]), []);
+	let max = longest;
+	while (wrap(max).length > count) max += 20;
+	const lines = wrap(max);
+	const pad = 36;
+	const step = size * 1.02;
+	c.width = Math.ceil(Math.max(...lines.map(width)) + pad * 2);
+	c.height = Math.ceil(step * lines.length + pad * 2);
+	ctx.font = font; // a new size resets the context
+	ctx.textBaseline = 'middle';
+	ctx.fillStyle = '#fff';
+	ctx.shadowColor = 'rgba(0,0,0,.75)';
+	ctx.shadowBlur = 22;
+	ctx.shadowOffsetY = 5;
+	lines.forEach((l, i) => ctx.fillText(l, pad, pad + step * (i + 0.5)));
+	return { b64: c.toDataURL('image/png').split(',')[1], ext: 'png' };
 }
 
 async function loadCover(url: string): Promise<HTMLImageElement | null> {
@@ -107,6 +138,7 @@ export async function fillArt(appid: number, title: string, coverUrl?: string, o
 			if (cover) pic = framed(cover, frame);
 			else ok = false;
 		}
+		if (!pic && slot.slot === 'logo' && ok) pic = titleLogo(title);
 		if (!pic) continue;
 		// Steam only serves .png / .jpg names as pictures (the browser reads the content, whatever the name says)
 		const ext = pic.ext === 'png' || pic.ext === 'jpg' ? pic.ext : 'png';

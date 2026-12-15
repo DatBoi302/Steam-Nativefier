@@ -238,9 +238,10 @@ local function reg_export(key)
 	return keys
 end
 
-local function load_records()
+--- `max_age`: seconds the last read may be old (a scan for games passes a few: one installed a minute ago must count)
+local function load_records(max_age)
 	local now = os.time()
-	if records.at > now - RECORDS_TTL then
+	if records.at > now - (max_age or RECORDS_TTL) then
 		return records
 	end
 	local r = { at = now, gog = {}, ubisoft = {}, epic = {}, epic_dirs = {} }

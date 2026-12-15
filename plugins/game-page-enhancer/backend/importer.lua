@@ -494,7 +494,7 @@ function M.scan(steamid3, folders)
 	if not list then
 		return { ok = false, error = "could not read the Steam shortcuts of this account" }
 	end
-	local recs = stores.records()
+	local recs = stores.records(5)
 	local made = imports().data or {}
 	-- the shortcuts the importer made, by store and id: they stay this game's wherever they point
 	local by_record = {}

@@ -62,7 +62,7 @@ export type ImportGame = {
 	ownedOnSteam?: boolean;
 };
 export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
-export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string };
+export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder' };
 /** "from GOG", "from your game folders" */
@@ -256,7 +256,7 @@ async function fill(x: ImportGame, appid: number) {
 	await itchIcon(appid).catch(() => null);
 	if (rec.filled) return;
 	if (!(await fillArt(appid, x.title, x.cover)) || !records[String(appid)]) return;
-	rec.filled = true;
+	rec.filled = rec.logo = true;
 	await backend.import_remember(appid, JSON.stringify(rec));
 	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
 }
@@ -662,9 +662,18 @@ export async function startImporter() {
 	if (watching) return;
 	watching = true;
 	startItchDownloads(itchDownloaded);
-	// games added before their icons were looked after
+	// games added before their icons and logos were looked after
 	void (async () => {
 		for (const [k, rec] of Object.entries(records)) {
+			const id = Number(k) >>> 0;
+			if (rec.store === 'itch' && rec.made && rec.filled && !rec.logo && !getOverride(id)) {
+				const state = await getArtState(id);
+				const r = !state ? 'failed' : state.logo ? 'applied' : await refillArt(id, rec.title ?? '', 'logo').catch(() => 'failed');
+				if (r === 'applied' && records[k]) {
+					rec.logo = true;
+					await backend.import_remember(id, JSON.stringify(rec));
+				}
+			}
 			if (rec.store !== 'itch' || !rec.page || rec.icon) continue;
 			const p = rec.remote ? null : await shortcutPaths(Number(k) >>> 0);
 			await itchIcon(Number(k) >>> 0, p?.exe).catch(() => null);

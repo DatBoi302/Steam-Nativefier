@@ -247,7 +247,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 
 	return (
 		<div className={`gpe-art ${bare ? '' : 'dual'}`}>
-			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so these come from SteamGridDB or the game’s itch.io cover. Replace puts that picture back over one you changed.</Muted>}
+			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so these come from SteamGridDB, the game’s itch.io cover, or its title (logo). Replace puts that picture back over one you changed.</Muted>}
 			{bare && !fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
 			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
 			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
