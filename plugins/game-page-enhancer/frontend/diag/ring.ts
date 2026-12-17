@@ -52,6 +52,30 @@ if (!g.__gpeRingOn) {
 	}
 }
 
+// The plugin's own warnings and errors. Millennium shows them on its Logs page but keeps them in memory only (no file), so a run could
+// never read them: a feature that quietly stopped working (Steam's 2026-12 update hid the Community Content box) left one line there
+// and nothing in the report. Wrapped once per context; the original is always called first.
+try {
+	const con = g.console;
+	if (con && !con.__gpeRingWrapped) {
+		con.__gpeRingWrapped = true;
+		for (const level of ['warn', 'error'] as const) {
+			const orig = con[level];
+			con[level] = function (this: unknown, ...args: unknown[]) {
+				orig.apply(this, args);
+				try {
+					const text = args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? a.message : String(a))).join(' ');
+					if (text.includes('[GamePageEnhancer]')) g.__gpeRingPush?.(level, text.replace(/^.*?\[GamePageEnhancer\]\s*/, ''));
+				} catch {
+					/* never break a log call */
+				}
+			};
+		}
+	}
+} catch {
+	/* no console */
+}
+
 // Every backend call of OURS (the bridge is shared by all plugins) that fails (or answers something the bridge cannot read) is a failed action: record which one.
 try {
 	const M = g.Millennium;

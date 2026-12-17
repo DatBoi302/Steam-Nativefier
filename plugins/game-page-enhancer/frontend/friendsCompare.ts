@@ -1,4 +1,5 @@
 import { resolveSteamId3 } from './steamUser';
+import { steamPart } from './steamParts';
 
 /**
  * Achievement comparison with Steam friends, like the native "Compare to..."
@@ -23,12 +24,25 @@ type Services = { svc: any; Request: any; Init: any; transport: any };
 
 let services: Services | null | undefined;
 
+const FEATURE = 'friends in the achievements comparison';
+const friendSvc = steamPart('friends gameplay service', FEATURE, (v) => v && typeof v.GetFriendsGameplayInfo === 'function');
+const friendReq = steamPart('friends gameplay request', FEATURE, (v) => typeof v === 'function' && typeof v.prototype?.getClassName === 'function' && new v().getClassName() === 'CPlayer_GetFriendsGameplayInfo_Request');
+const friendInit = steamPart('service message builder', FEATURE, (v) => v && typeof v.Init === 'function' && typeof v.InitFromPacket === 'function');
+
 function findServices(): Services | null {
 	if (services !== undefined) return services;
 	services = null;
 	try {
-		const chunks = (globalThis as any).webpackChunksteamui;
 		const transport = (globalThis as any).cm?.GetServiceTransport?.();
+		const chunks = (globalThis as any).webpackChunksteamui;
+		if (transport && !chunks) {
+			// Steam 2026-12 (no webpack): the same three exports through Millennium
+			const svc = friendSvc();
+			const Request = friendReq();
+			const Init = friendInit();
+			if (svc && Request && Init) services = { svc, Request, Init, transport };
+			return services;
+		}
 		if (!chunks || !transport) return services;
 		let req: any;
 		chunks.push([[Symbol('gpe-friends')], {}, (r: any) => (req = r)]);

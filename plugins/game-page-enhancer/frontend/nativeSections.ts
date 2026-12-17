@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { steamPart } from './steamParts';
 
 /**
  * Steam's right/left column sections on a game page come from the page class's `GetSections()` (a class method; its name is not
@@ -23,11 +24,11 @@ export function provideSection(name: string, wanted: Provider) {
 	providers.set(name, wanted);
 }
 
+const pagePart = steamPart('game page sections', 'sections the plugin adds to game pages (achievements, game info, summary)', (e) => typeof e?.prototype?.GetSections === 'function' && typeof e.prototype.render === 'function');
 export function patchSections(): boolean {
 	if (broken) return false;
 	try {
-		const api = (window as any).MILLENNIUM_API;
-		const Page = api?.findModuleExport?.((e: any) => typeof e?.prototype?.GetSections === 'function' && typeof e.prototype.render === 'function');
+		const Page = pagePart();
 		const proto = Page?.prototype;
 		if (!proto) {
 			broken = 'no GetSections on the app page';

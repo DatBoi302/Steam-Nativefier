@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { steamPart } from './steamParts';
 import { steamSel } from './steamSelectors';
 import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
@@ -39,11 +40,11 @@ const note = (s: string) => {
 	if (log.length > 50) log.shift();
 };
 
+const qcPart = steamPart('query client', "Steam's own achievements section and play bar figures", (e) => e && typeof e.getQueryCache === 'function' && typeof e.setQueryData === 'function' && typeof e.invalidateQueries === 'function');
 function queryClient(): any {
 	if (qcCache) return qcCache;
 	try {
-		const api = (window as any).MILLENNIUM_API;
-		qcCache = api?.findModuleExport?.((e: any) => e && typeof e.getQueryCache === 'function' && typeof e.setQueryData === 'function' && typeof e.invalidateQueries === 'function');
+		qcCache = qcPart();
 	} catch (e) {
 		note('findModuleExport threw: ' + String(e));
 	}

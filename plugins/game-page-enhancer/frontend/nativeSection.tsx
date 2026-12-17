@@ -1,4 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { registerSteamPart } from './steamParts';
 import { createPortal } from 'react-dom';
 import { steamSel } from './steamSelectors';
 
@@ -60,6 +61,7 @@ function partsOf(m: any): NativeSectionParts | null {
 	return Body && comps.length === 1 ? { Section: comps[0], Body, Highlight } : null;
 }
 
+registerSteamPart('right-column section', 'achievements and links boxes drawn as Steam sections', () => search(), 'not exported since Steam 2026-12: the boxes use a copy of its markup');
 function search(): NativeSectionParts | null {
 	let req: any;
 	try {

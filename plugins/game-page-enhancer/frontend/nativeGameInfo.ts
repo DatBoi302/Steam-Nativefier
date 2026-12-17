@@ -1,4 +1,5 @@
 import { isAboutOpen, subscribeAbout } from './aboutStore';
+import { steamPart } from './steamParts';
 import { resolveStoreUrls } from './artwork';
 import { getAboutClasses, getLibraryDocument } from './dom';
 import type { AppInfo } from './matchStore';
@@ -56,10 +57,10 @@ function proxyOf(overview: any): any {
 }
 
 /** Hooks the drawer's container class once: its `props` carry the copy for the shortcuts we fill, and are Steam's own for everything else. */
+const collapsePart = steamPart('collapsible section', 'Game Info section on non-Steam pages', (e) => ['onCollapseStarted', 'onCollapseComplete', 'setBoxHeight'].every((m) => typeof e?.prototype?.[m] === 'function'));
 function patchContainer(): boolean {
 	if (Container) return true;
-	const api = (window as any).MILLENNIUM_API;
-	const C = api?.findModuleExport?.((e: any) => ['onCollapseStarted', 'onCollapseComplete', 'setBoxHeight'].every((m) => typeof e?.prototype?.[m] === 'function'));
+	const C = collapsePart();
 	if (!C) return false;
 	const proto = C.prototype;
 	// a hot reload wraps Steam's own descriptor (if it ever has one) again, never our previous one

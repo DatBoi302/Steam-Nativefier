@@ -1,6 +1,7 @@
 import { bagKeys, getSteamBag, selectorStatus, type BagId } from '../../steamSelectors';
 import { getLibraryDocument } from '../../dom';
 import { register } from '../runner';
+import { probeSteamParts } from '../../steamParts';
 import { F, I, P, S, W } from '../types';
 
 const g = (): any => globalThis as any;
@@ -31,6 +32,27 @@ register(
 			const data = { total: ids.length, failed, fallback, how: Object.fromEntries(ids.map((i) => [i, st[i].how ?? 'none'])) };
 			if (failed.length) return F(`${failed.length} of ${ids.length} class groups did not resolve: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}`, 'frontend/steamSelectors.ts SPECS (the keys each group is found by); real class names are in data/selectors.json', data);
 			return fallback.length ? W(`${fallback.length} group(s) found only by the loose rule: ${fallback.join(', ')}`, 'frontend/steamSelectors.ts SPECS: the strict key set no longer matches', data) : P(`all ${ids.length} resolve`, data);
+		},
+	},
+	{
+		id: 'steam.parts',
+		group: 'selectors',
+		title: "Steam's own components the features borrow",
+		run: () => {
+			// every part is looked up NOW, whatever page is open: a feature whose part is gone stops showing without any other sign
+			const list = probeSteamParts();
+			const missing = list.filter((p) => !p.ok && !p.fallback);
+			const covered = list.filter((p) => !p.ok && p.fallback);
+			const data = { total: list.length, parts: list };
+			if (!list.length) return F('no parts were declared (the plugin did not load its page features)', 'frontend/steamParts.ts');
+			if (missing.length)
+				return F(
+					`${missing.length} of ${list.length} not found: ${missing.map((p) => `${p.name} (${p.feature})`).join('; ')}`,
+					'frontend/steamParts.ts: the test given to steamPart() at the place the part is declared no longer matches Steam\'s code; data lists every part',
+					data,
+				);
+			if (covered.length) return I(`${list.length - covered.length} of ${list.length} found; ${covered.map((p) => `${p.name}: ${p.fallback}`).join('; ')}`, data);
+			return P(`all ${list.length} found`, data);
 		},
 	},
 	{

@@ -1,4 +1,5 @@
 import { patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
+import { steamPart } from './steamParts';
 import { getNativeSummary } from './prefs';
 
 /**
@@ -19,9 +20,10 @@ const spotlight = () => (globalThis as any).appSpotlightStore;
 
 provideSection(SECTION, (appid) => wanted.has(appid));
 
+const clipsPart = steamPart('game recording service', 'post-game summary', (e) => typeof e?.GetClips === 'function' && typeof e?.GetAndTrimPostGameHighlights === 'function');
 async function clipsOf(appid: number, since: number): Promise<any[]> {
 	const gameid = (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.m_gameid;
-	const service = (window as any).MILLENNIUM_API?.findModuleExport?.((e: any) => typeof e?.GetClips === 'function' && typeof e?.GetAndTrimPostGameHighlights === 'function');
+	const service = clipsPart();
 	if (!gameid || !service) return [];
 	const response = await service.GetClips({ game_id: String(gameid), created_after: since });
 	return (response?.Body?.().clip?.() ?? []).map((c: any) => c.toObject());

@@ -1,5 +1,6 @@
-import { Component, createElement, type ComponentType, type ReactNode } from 'react';
+import { Component, createElement, useId, type ComponentType, type ReactNode } from 'react';
 import { ContextBridge } from './contextBridge';
+import { steamPart } from './steamParts';
 
 /**
  * The "Community Content" widget (screenshots, videos, artwork and guides from the Steam community hub) that real
@@ -11,32 +12,11 @@ import { ContextBridge } from './contextBridge';
  * simply not shown.
  */
 
-type Props = { appid: number };
-let cached: ComponentType<Props> | null | undefined;
-
-export function getNativeCommunityContent(): ComponentType<Props> | null {
-	if (cached !== undefined) return cached;
-	cached = null;
-	try {
-		const chunks = (globalThis as any).webpackChunksteamui;
-		let req: any;
-		chunks.push([[Symbol('gpe-community')], {}, (r: any) => (req = r)]);
-		for (const id of Object.keys(req.m)) {
-			const src = String(req.m[id]);
-			if (!src.includes('AppDetails_SectionTitle_Community') || !src.includes('LoadAdditionalContent')) continue;
-			const exports = req(id);
-			for (const fn of Object.values(exports ?? {})) {
-				if (typeof fn === 'function' && /useId\(\)/.test(String(fn)) && /labelId/.test(String(fn))) {
-					cached = fn as ComponentType<Props>;
-					return cached;
-				}
-			}
-		}
-	} catch (e) {
-		console.warn('[GamePageEnhancer] could not find Steam\'s community content component: ' + String(e));
-	}
-	return cached;
-}
+// Until Steam 2026-12 the component was found through the webpack module holding 'LoadAdditionalContent'. Steam now ships ES modules:
+// its small wrapper is not exported (and has the same shape as an exported context-menu wrapper: never pick a component by that shape),
+// but the class it wraps is, once Steam has loaded it (the first game page opened). Steam's wrapper only adds `labelId`.
+const communityContent = steamPart<ComponentType<any>>('community content', 'Community Content box on matched game pages', (e) => typeof e === 'function' && typeof e.prototype?.AutoLoadAdditionalContent === 'function' && typeof e.prototype?.BindInnerContainer === 'function');
+export const getNativeCommunityContent = (): ComponentType<any> | null => communityContent();
 
 /** A failing native component must never take the page down with it. */
 class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -53,9 +33,14 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 	}
 }
 
+function Labelled({ Native, appid }: { Native: ComponentType<any>; appid: number }) {
+	const labelId = useId();
+	return createElement(Native, { appid, labelId });
+}
+
 export function CommunityHub({ appid }: { appid: number }) {
 	const Native = getNativeCommunityContent();
 	if (!Native) return null;
 	// Steam's own contexts are handed over (opening a video needs the service transport one, which only exists in Steam's tree)
-	return (<Guard><ContextBridge>{createElement(Native, { appid })}</ContextBridge></Guard>);
+	return (<Guard><ContextBridge><Labelled Native={Native} appid={appid} /></ContextBridge></Guard>);
 }
