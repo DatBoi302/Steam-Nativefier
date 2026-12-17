@@ -1,0 +1,224 @@
+import { asJson } from '../../bridge';
+import { register } from '../runner';
+import { restorePage } from '../sandbox';
+import { F, I, P, S, W, type Check } from '../types';
+
+declare const backend: any;
+const g = (): any => globalThis as any;
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const lib = (): any => g().g_PopupManager?.GetExistingPopup?.('SP Desktop_uid0')?.window;
+
+// ---- the leak check: observers, timers and our own nodes before and after the page visits -------------------------------------------------
+// Only counts. The hooks live for the run (the runner removes them in `finish`, whatever happened).
+
+type Gauge = { observers: number; intervals: number; nodes: number };
+/** Only observers and timers started from this plugin's own code count (the stack says where): other plugins' are not ours to judge. */
+const mine = (): boolean => /gamepageenhancer/i.test((new Error().stack ?? '').split('\n').slice(3).join('\n')); // lines 0-2: the message, this function, the hook itself (our own frames)
+const watch = { observers: new Set<any>(), intervals: new Set<any>(), undo: [] as Array<() => void> };
+const ourNodes = (): number => (lib()?.document?.querySelectorAll?.('[data-gpe-pb],[data-gpe-links],[data-clb-links],[data-gpe-gameinfo],[data-gpe-news],[data-gpe-ach],[data-gpe-emu],[data-gpe-info],[data-gpe-burger],[data-gpe-about],[data-gpe-match]').length as number) ?? 0;
+const gauge = (): Gauge => ({ observers: watch.observers.size, intervals: watch.intervals.size, nodes: ourNodes() });
+
+function hook(w: any): void {
+	if (!w || w.__gpeLeakHooked) return;
+	w.__gpeLeakHooked = true;
+	const P_ = w.MutationObserver?.prototype;
+	if (P_) {
+		const { observe, disconnect } = P_;
+		P_.observe = function (this: any, ...a: unknown[]) {
+			if (mine()) watch.observers.add(this);
+			return observe.apply(this, a);
+		};
+		P_.disconnect = function (this: any) {
+			watch.observers.delete(this);
+			return disconnect.call(this);
+		};
+		watch.undo.push(() => ((P_.observe = observe), (P_.disconnect = disconnect)));
+	}
+	const { setInterval: si, clearInterval: ci } = w;
+	w.setInterval = (...a: any[]) => {
+		const h = si.apply(w, a);
+		if (mine()) watch.intervals.add(h);
+		return h;
+	};
+	w.clearInterval = (h: any) => {
+		watch.intervals.delete(h);
+		return ci.call(w, h);
+	};
+	watch.undo.push(() => ((w.setInterval = si), (w.clearInterval = ci), (w.__gpeLeakHooked = false)));
+}
+
+const cleanupList = (): Array<() => void> => (g().__gpeDiagCleanup ??= []);
+
+export const leakBefore: Check = {
+		id: 'leak.before',
+		group: 'leaks',
+		title: 'Observers and timers: starting point',
+		run: (c) => {
+			hook(window);
+			hook(lib());
+			cleanupList().push(() => {
+				watch.undo.splice(0).forEach((f) => f());
+				watch.observers.clear();
+				watch.intervals.clear();
+			});
+			c.shared.leak0 = gauge();
+			return I('counted from now on (observers and timers made after this point)', { start: c.shared.leak0 });
+		},
+};
+
+// Put first and last in the list by checks/index.ts: the two ends of the page-visit cycle.
+export const leakAfter: Check = {
+	id: 'leak.after',
+	group: 'leaks',
+	title: 'Observers, timers and page parts left behind',
+	limitMs: 15_000,
+	run: async (c) => {
+		const before = c.shared.leak0 as Gauge | undefined;
+		if (!before) return S('the starting point was not taken');
+		await restorePage(String(c.shared.startPath ?? '')); // the page the run started on: our parts must leave the game pages
+		await wait(1500);
+		const after = gauge();
+		const grew = { observers: after.observers - before.observers, intervals: after.intervals - before.intervals, nodes: after.nodes - before.nodes };
+		const data = { before, after, grew };
+		const bad = [grew.nodes > 0 && `${grew.nodes} of the plugin's page parts stay on a page that is not a game page`, grew.intervals > 5 && `${grew.intervals} more timers keep running`, grew.observers > 20 && `${grew.observers} more observers are still watching`].filter(Boolean);
+		return bad.length ? W(bad.join('; '), 'a feature that mounts on a game page must remove its observer, timer and nodes when the page closes (frontend/dom.ts mount*, the feature file); see frontend/diag/checks/extra.ts', data) : P(`nothing left behind (observers ${grew.observers >= 0 ? '+' : ''}${grew.observers}, timers ${grew.intervals >= 0 ? '+' : ''}${grew.intervals}, page parts +${Math.max(0, grew.nodes)})`, data);
+	},
+};
+
+// ---- settings snapshot, library counts, storage -----------------------------------------------------------------------------------------
+
+const SKIP = /path|folder|dir|key|token|name|account|user|url|file|root|sound|password|secret/i;
+
+register(
+	{
+		id: 'set.snapshot',
+		group: 'settings',
+		title: 'Which features are on, and their modes',
+		limitMs: 15_000,
+		run: async () => {
+			const { AREAS } = await import('../../settingsSchema');
+			const values: Record<string, unknown> = {};
+			const changed: string[] = [];
+			const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+			for (const a of AREAS)
+				for (const card of a.cards) {
+					const binds: Array<{ id: string; b: any; t?: string }> = [...(card.rows ?? []).filter((r: any) => 'bind' in r && ['sw', 'seg', 'sel', 'rng', 'chips'].includes(r.t)).map((r: any) => ({ id: r.id, b: r.bind, t: r.t })), ...(card.master ? [{ id: card.master.id, b: card.master.bind }] : [])];
+					for (const { id, b } of binds) {
+						if (SKIP.test(id)) continue;
+						for (const kind of b.perKind ? (['steam', 'ns'] as const) : (['steam'] as const)) {
+							try {
+								const v = b.get(kind);
+								if (typeof v === 'string' && v.length > 40) continue; // free text is never copied
+								const k = b.perKind ? `${id}.${kind}` : id;
+								values[k] = v;
+								if (!same(v, kind === 'ns' && b.defNs !== undefined ? b.defNs : b.def)) changed.push(k);
+							} catch {
+								/* set.schema reports unreadable rows */
+							}
+						}
+					}
+				}
+			const on = Object.values(values).filter((v) => v === true).length;
+			const off = Object.values(values).filter((v) => v === false).length;
+			return { ...I(`${Object.keys(values).length} settings (${on} on, ${off} off), ${changed.length} differ from the default`, { settings: Object.keys(values).length, on, off, changed_from_default: changed }), files: { 'data/settings.json': JSON.stringify({ values, changed_from_default: changed }, null, 1) } };
+		},
+	},
+	{
+		id: 'lib.counts',
+		group: 'environment',
+		title: 'Library size (counts only)',
+		run: async (c) => {
+			const apps: any[] = g().appStore?.allApps ?? [];
+			const shortcuts = apps.filter((a) => a.BIsModOrShortcut?.() && !String(a.display_name ?? '').startsWith('__gpe_diag__')).length;
+			const steam = apps.filter((a) => a.app_type === 1 && !a.BIsModOrShortcut?.()).length;
+			const rec = asJson<any>(await backend.import_records())?.records ?? {};
+			const by: Record<string, number> = {};
+			for (const r of Object.values<any>(rec)) by[String(r?.store)] = (by[String(r?.store)] ?? 0) + 1;
+			const data = { steam_games: steam, non_steam: shortcuts, from_stores: by, apps_total: apps.length };
+			c.shared.libCounts = data;
+			return apps.length > 6000 ? I(`${apps.length} entries: a very large library, so page and list work is slower`, data) : I(`${steam} Steam, ${shortcuts} non-Steam (${Object.entries(by).map(([k, v]) => `${k} ${v}`).join(', ') || 'none from stores'})`, data);
+		},
+	},
+	{
+		id: 'env.storage',
+		group: 'environment',
+		title: 'Saved-settings space (localStorage)',
+		run: () => {
+			const sizes: Array<[string, number]> = [];
+			try {
+				for (let i = 0; i < localStorage.length; i++) {
+					const k = localStorage.key(i) ?? '';
+					sizes.push([k, k.length + (localStorage.getItem(k) ?? '').length]);
+				}
+			} catch (e) {
+				return F('localStorage cannot be read: ' + String(e), 'frontend/prefs.ts');
+			}
+			// Chromium allows about 5.2 million characters per origin; the whole Steam UI shares it
+			const quota = 5242880;
+			const all = sizes.reduce((x, y) => x + y[1], 0);
+			const ours = sizes.filter(([k]) => /^gpe/i.test(k)).reduce((x, y) => x + y[1], 0);
+			const top = sizes.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k.replace(/\d{5,}/g, '#').slice(0, 40)} ${Math.round(n / 1024)}K`);
+			const data = { chars_used: all, chars_ours: ours, quota_chars: quota, percent: Math.round((all / quota) * 100), biggest: top };
+			const hint = 'the biggest key is the one to cap or move to a file in the plugin data folder (frontend/libraryList.ts keeps list icons as data URLs in one key)';
+			if (all > quota * 0.95) return F(`saved settings are ${data.percent}% full: the next save of anything may fail (biggest: ${top[0]})`, hint, data);
+			return all > quota * 0.7 ? W(`saved settings are ${data.percent}% full (biggest: ${top[0]})`, hint, data) : P(`${data.percent}% of the space is used`, data);
+		},
+	},
+	{
+		id: 'art.heavy',
+		group: 'artwork',
+		title: 'Very large custom pictures',
+		run: async (c) => {
+			const a = (await c.env()).art;
+			if (!a) return S('no Steam account folder was found');
+			const h = a.heavy_over_15mb ?? {};
+			const total = Object.values<number>(h).reduce((x, y) => x + y, 0);
+			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, biggest_mb: a.biggest_mb };
+			return total
+				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the biggest is ${a.biggest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: use a smaller or still picture (frontend/artwork.ts)', data)
+				: P(`all ${a.files} custom pictures are under 15 MB (biggest ${a.biggest_mb} MB)`, data);
+		},
+	},
+	{
+		id: 'perf.startup',
+		group: 'performance',
+		title: 'Start-up time',
+		run: async (c) => {
+			const e = await c.env();
+			const t0 = Number(e.os?.steam_started_ms);
+			if (!t0) return S('Windows did not give the Steam start time');
+			const sec = (ms: number): number => Math.round((ms - t0) / 100) / 10;
+			const ui = sec(performance.timeOrigin);
+			if (ui > 300) return I('Steam\u2019s UI was reloaded after Steam started (a plugin update or a reload), so this run cannot time a real start-up', { steam_to_ui_s: ui });
+			const ready = sec(Number(g().__gpeBootAt));
+			const back = e.backend_loaded_at ? sec(Number(e.backend_loaded_at) * 1000) : null;
+			const data = { steam_to_ui_s: ui, steam_to_plugin_ui_s: ready, steam_to_backend_s: back, plugin_ui_after_ui_s: Math.round((ready - ui) * 10) / 10 };
+			return ready - ui > 20 ? W(`the plugin's UI half loaded ${data.plugin_ui_after_ui_s} s after Steam's UI: something is holding Steam's start-up`, 'other plugins that scan the library at start (see their logs in log/other-plugins.log); frontend/index.tsx start-up steps', data) : P(`Steam's UI after ${ui} s, plugin ready after ${ready} s${back !== null ? `, backend loaded after ${back} s` : ''}`, data);
+		},
+	},
+	{
+		id: 'rpc.sweep',
+		group: 'helpers',
+		title: 'Every cheap read-only call answers',
+		limitMs: 25_000,
+		run: async () => {
+			const calls: Array<[string, unknown[]]> = [['list_presets', []], ['get_override_map', []], ['get_excluded', []], ['get_achievement_config', []], ['dateadded_get', []], ['modules_list', []], ['vhs_status', []], ['steamless_status', []], ['firstrun_pending', []], ['accounts_status', []], ['itch_status', []], ['import_records', []], ['store_cache', []], ['debug_memory', []], ['diag_last', []]];
+			const threw: string[] = [];
+			const notOk: string[] = [];
+			let slow = 0;
+			for (const [name, args] of calls) {
+				const t0 = Date.now();
+				try {
+					const r = asJson<any>(await backend[name](...args));
+					if (r && r.ok === false) notOk.push(name);
+				} catch (e) {
+					threw.push(`${name}: ${String((e as any)?.message ?? e).slice(0, 60)}`);
+				}
+				if (Date.now() - t0 > 1500) slow++;
+			}
+			const data = { calls: calls.length, threw, not_ok: notOk, slow_over_1500_ms: slow };
+			if (threw.length) return F(`${threw.length} backend call(s) failed outright: ${threw.slice(0, 3).join('; ')}`, 'backend/rpc_functions.lua: that function (a Lua error under an RPC)', data);
+			return notOk.length ? W(`${notOk.length} call(s) answered "not ok": ${notOk.join(', ')}`, 'backend/rpc_functions.lua, the module behind each call', data) : P(`${calls.length} calls answered${slow ? `, ${slow} slowly` : ''}`, data);
+		},
+	},
+);

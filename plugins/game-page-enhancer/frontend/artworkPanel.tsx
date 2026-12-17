@@ -3,8 +3,9 @@ import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { Ico } from './studioParts';
 import { getLook } from './stylizer';
-import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
+import { SLIM_FROM } from './slimArt';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { refillPreview } from './fillerArt';
 import { applyStoreArt, hasStoreArt, storeReplaceSource } from './importer';
@@ -73,6 +74,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const [art, setArt] = useState<ArtState | null>(null);
 	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
 	const [busy, setBusy] = useState(false);
+	const [sizes, setSizes] = useState<Partial<Record<ArtSlot, number>>>({});
 	const [armed, setArmed] = useState<ArtSlot | 'all' | null>(null);
 	const [replaceAll, setReplaceAll] = useState(false);
 	const [summary, setSummary] = useState('');
@@ -180,6 +182,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 		}
 		setArt(state);
 		setStamp(Date.now());
+		setSizes(await getArtSizes(appid));
 	}, [appid]);
 	refreshRef.current = refresh;
 	useEffect(() => {
@@ -296,6 +299,28 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}
 							</div>
+							{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > SLIM_FROM && (
+								<div className="gpe-art-extra">
+									<button
+										type="button"
+										className="gpe-toggle"
+										disabled={busy}
+										title="Save this picture as a lighter WebP that looks the same, so the page opens fast. The original is kept in the plugin’s art_originals folder."
+										onClick={async () => {
+											const file = art?.[info.slot];
+											if (!file) return;
+											setBusy(true);
+											const was = sizes[info.slot] ?? 0;
+											const r = await lightenArt(appid, info, file, (d, t) => mark(info.slot, { text: `Making it lighter… ${Math.round((100 * d) / t)} %` }));
+											await refresh();
+											setBusy(false);
+											mark(info.slot, r === 'done' ? { text: `Made lighter (was ${Math.round(was / 1048576)} MB). The original is in the plugin’s art_originals folder.`, tone: 'ok' } : r === 'small' ? { text: 'This picture cannot get much smaller.' } : { text: 'Could not make it lighter. Nothing was changed.', tone: 'bad' });
+										}}
+									>
+										Make lighter · {Math.round((sizes[info.slot] ?? 0) / 1048576)} MB
+									</button>
+								</div>
+							)}
 							{info.slot === 'icon' && native && (
 								<div className="gpe-art-extra">
 									<label className="gpe-toggle" title="Use your own picture as this game’s icon. Steam’s file is backed up first.">

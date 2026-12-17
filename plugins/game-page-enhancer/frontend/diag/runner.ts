@@ -117,7 +117,7 @@ export async function runDiagnostics(onProgress: (p: Progress) => void): Promise
 				from: async (off: number, max = 400) => (asJson<any>(await backend.diag_log_from(off, max))?.lines as string[] | undefined) ?? [],
 			},
 			results: new Map(),
-			shared: { runStartedAt: startedAt },
+			shared: { runStartedAt: startedAt, startPath },
 			cancelled: () => control.cancel || Date.now() - startedAt > TOTAL_BUDGET_MS,
 		};
 		ctx.shared.logOff = logOff;
@@ -142,6 +142,14 @@ export async function runDiagnostics(onProgress: (p: Progress) => void): Promise
 		if (throwaway) {
 			if (!(await removeThrowaway(throwaway))) left.push(`the test shortcut “${THROWAWAY} ${runid}” (remove it from your library by hand)`);
 		}
+		for (const f of (g().__gpeDiagCleanup ?? []) as Array<() => void>) {
+			try {
+				f();
+			} catch {
+				/* a hook that cannot be undone twice */
+			}
+		}
+		g().__gpeDiagCleanup = [];
 		await restorePage(startPath);
 		try {
 			const r = asJson<any>(await backend.diag_cleanup(true));
@@ -159,12 +167,7 @@ export async function runDiagnostics(onProgress: (p: Progress) => void): Promise
 		files['summary.md'] = summary(meta, out);
 		files['report.json'] = reportJson(meta, out, null);
 		files['log/run.log'] = out.map((x) => `${x.id}\t${x.status}\t${x.ms} ms\t${x.detail ?? ''}`).join('\n');
-		try {
-			files['log/plugin.log'] = ((asJson<any>(await backend.diag_log_from(logOff, 400))?.lines as string[]) ?? []).join('\n');
-		} catch {
-			/* no log file */
-		}
-		files['log/frontend.log'] = ringLines().map((l) => `${new Date(l.t).toISOString()} ${l.kind} ${l.text}`).join('\n');
+		files['log/frontend.log'] = ringLines().map((l) => `${new Date(l.t).toISOString()} ${l.kind} ${l.text}`).join('\n') || 'none (no error or failed action was seen in Steam\'s UI since the plugin started)';
 		if (env?.health) files['data/data-folder.json'] = JSON.stringify(env.health, null, 1);
 		let res: RunResult = { ...early, cancelled: control.cancel, out, counts: count(out) };
 		if (!early.error) {

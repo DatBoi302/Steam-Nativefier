@@ -433,6 +433,7 @@ const artwork: Card = {
 	id: 'artwork',
 	title: 'Artwork',
 	rows: [
+		{ id: 'slimArt', t: 'sw', label: 'Make big artwork lighter', tip: 'Pictures over 8 MB (big animated heroes) are saved as a lighter WebP that looks the same, so game pages open fast. The artwork panel can also do this for pictures you already have.', bind: val(P.getSlimArt, P.setSlimArt, true) },
 		{ id: 'keepArt', t: 'sw', label: 'Keep official artwork current', tip: 'When a page opens, swaps in Steam’s newer official pictures. Your own artwork is never touched.', bind: val(P.getArtAutoUpdate, P.setArtAutoUpdate, false) },
 		{
 			id: 'keySgdb',
@@ -629,7 +630,7 @@ export const AREAS: Area[] = [
 	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
 	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importAccounts, importList, importFolders, importDownloads, importOpts] },
 	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
-	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.diagnosticsCard, C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about, C.devToolsCard] },
+	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about, C.devToolsCard] },
 ];
 
 // the Overview is derived from AREAS (it lists changed rows), so it needs them first

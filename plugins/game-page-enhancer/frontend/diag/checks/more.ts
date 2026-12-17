@@ -331,11 +331,12 @@ register(
 			if (!dirs.length) return I('no game folder is known yet', { not_covered: ['no install folders on this PC'] });
 			const r = asJson<any>(await backend.diag_writable(JSON.stringify(dirs)));
 			const d: any[] = r?.dirs ?? [];
-			const missing = d.filter((x) => !x.exists).length;
+			const missingList = dirs.filter((_, i) => !d[i]?.exists);
+			const missing = missingList.length;
 			const ro = d.filter((x) => x.exists && !x.writable).length;
-			const data = { folders: d.length, missing, read_only: ro, with_accents: d.filter((x) => x.accents).length, with_spaces: d.filter((x) => x.spaces).length };
+			const data = { folders: d.length, missing, missing_folders: missingList, read_only: ro, with_accents: d.filter((x) => x.accents).length, with_spaces: d.filter((x) => x.spaces).length };
 			if (ro) return F(`${ro} of ${d.length} game folder(s) cannot be written: installs there would fail`, 'backend/itch.lua / gog download start; folder permissions or a read-only drive', data);
-			return missing ? I(`${missing} of ${d.length} game folder(s) do not exist right now (a drive that is not plugged in?)`, data) : P(`${d.length} folder(s) writable`, data);
+			return missing ? I(`${missing} of ${d.length} game folder(s) do not exist right now: ${missingList.slice(0, 3).join(', ')} (drive ${[...new Set(missingList.map((p) => p.slice(0, 2).toUpperCase()))].join(', ')} not plugged in?)`, data) : P(`${d.length} folder(s) writable`, data);
 		},
 	},
 	{

@@ -247,16 +247,24 @@ export async function pinCurrentIcon(appid: number): Promise<boolean> {
 	return true;
 }
 
-/** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG: ~1 KB instead of ~6 KB. */
+/** List icons are drawn at 16-32 px; 64 keeps them sharp at 200 % scale. A full-size icon (256 px, ~190 KB as a data URL) once filled the saved-settings store. */
+const ICON_MAX = 64;
+
+/** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG of at most ICON_MAX px: ~1-4 KB instead of ~6-190 KB. */
 function toPng(doc: Document, src: string): Promise<string | undefined> {
 	return new Promise((resolve) => {
 		const img = new (doc.defaultView as any).Image() as HTMLImageElement;
 		img.onload = () => {
 			try {
 				const c = doc.createElement('canvas');
-				c.width = img.naturalWidth || 32;
-				c.height = img.naturalHeight || 32;
-				c.getContext('2d')!.drawImage(img, 0, 0);
+				const w = img.naturalWidth || 32;
+				const h = img.naturalHeight || 32;
+				const s = Math.min(1, ICON_MAX / Math.max(w, h));
+				c.width = Math.max(1, Math.round(w * s));
+				c.height = Math.max(1, Math.round(h * s));
+				const g = c.getContext('2d')!;
+				g.imageSmoothingQuality = 'high';
+				g.drawImage(img, 0, 0, c.width, c.height);
 				resolve(c.toDataURL('image/png'));
 			} catch {
 				resolve(undefined);
@@ -274,7 +282,29 @@ const converting = new Set<number>();
  * icon of installed ones. Steam fills `overview.icon_data` only for rows it has drawn (`RequestIconDataForApp` for apps that
  * were never on screen does nothing), so the cache grows as games scroll past; "Capture Now" scrolls the list once to do all.
  */
+let shrunk = false;
+/** Once per start: icons remembered before ICON_MAX existed are made small again (same picture, a fraction of the space). */
+async function shrinkBigIcons(doc: Document): Promise<void> {
+	if (shrunk) return;
+	shrunk = true;
+	const cache = icons();
+	let changed = 0;
+	for (const [k, v] of Object.entries(cache)) {
+		if (typeof v !== 'string' || v.length < 12000) continue;
+		const png = await toPng(doc, v);
+		if (png && png.length < v.length && cache[k] === v) {
+			cache[k] = png;
+			changed++;
+		}
+	}
+	if (changed) {
+		saveIcons();
+		console.log(`[GamePageEnhancer] made ${changed} remembered list icon(s) smaller`);
+	}
+}
+
 function syncIcons(doc: Document, rows: Element[], keep = true) {
+	void shrinkBigIcons(doc);
 	const cache = icons();
 	const locks = getIconLocks();
 	const applied = appliedIcons();

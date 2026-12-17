@@ -1,7 +1,8 @@
 import { refreshShortcutIcon } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { forgetIcon, rememberNewIcon } from './libraryList';
-import { isIconLocked } from './prefs';
+import { getSlimArt, isIconLocked } from './prefs';
+import { SLIM_FROM, slimPicture } from './slimArt';
 import { setSteamIcon } from './steamIcon';
 import { resolveSteamId3 } from './steamUser';
 
@@ -48,6 +49,43 @@ export const SLOTS: SlotInfo[] = [
 export type ArtState = Partial<Record<ArtSlot, string>>;
 
 /** Which slots of `appid` hold custom artwork right now (file names), read from Steam's grid folder. */
+/** Byte sizes of a game's custom art files, by slot ({} when unknown). */
+export async function getArtSizes(appid: number): Promise<Partial<Record<ArtSlot, number>>> {
+	try {
+		const id3 = await resolveSteamId3();
+		if (!id3) return {};
+		return asJson<{ sizes?: Partial<Record<ArtSlot, number>> }>(await backend.art_sizes(id3, appid)).sizes ?? {};
+	} catch {
+		return {};
+	}
+}
+
+/**
+ * Replaces a big custom art file the game already has with a lighter copy (same file name). The original is copied to the plugin's
+ * `art_originals` folder first; nothing is written when that copy fails or the picture would not get smaller.
+ */
+export async function lightenArt(target: number, slot: SlotInfo, file: string, onProgress?: (done: number, total: number) => void): Promise<'done' | 'small' | 'failed'> {
+	try {
+		const name = file.replace(/^.*[\\/]/, '');
+		const res = await fetch(`https://steamloopback.host/customimages/${name}?t=${Date.now()}`);
+		if (!res.ok) return 'failed';
+		const a = new Uint8Array(await res.arrayBuffer());
+		let bin = '';
+		for (let i = 0; i < a.length; i += 0x8000) bin += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000) as unknown as number[]);
+		const s = await slimPicture(btoa(bin), onProgress);
+		if (!s) return 'small';
+		const id3 = await resolveSteamId3();
+		if (!id3 || !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, name)).ok) return 'failed';
+		const ext = name.split('.').pop() ?? 'png';
+		await sc().Apps.SetCustomArtworkForApp(target, s.b64, ext, slot.type);
+		noteWrite(target, { slot, b64: s.b64, ext });
+		return 'done';
+	} catch (e) {
+		console.warn('[GamePageEnhancer] could not make ' + slot.slot + ' lighter: ' + String(e));
+		return 'failed';
+	}
+}
+
 export async function getArtState(appid: number): Promise<ArtState | null> {
 	// null = unknown (no account folder, backend not answering): NEVER the same as {} ("no custom art"), or a failed read would let "Apply all" overwrite custom artwork without asking
 	try {
@@ -308,7 +346,14 @@ function noteWrite(target: number, set?: { slot: SlotInfo; b64: string; ext: str
  * Writes one slot's custom art. Set alone overwrites a file of the same type, so the old file is cleared only when the extension
  * changes (Steam prefers a .jpg over a .png of the same slot, both would stay).
  */
-export async function writeArt(target: number, slot: SlotInfo, b64: string, ext: string, replacing: boolean, current?: string): Promise<void> {
+export async function writeArt(target: number, slot: SlotInfo, b64: string, ext: string, replacing: boolean, current?: string, onSlim?: (done: number, total: number) => void): Promise<void> {
+	if (slot.slot !== 'icon' && b64.length > (SLIM_FROM * 4) / 3 && getSlimArt()) {
+		const s = await slimPicture(b64, onSlim);
+		if (s) {
+			console.log(`[GamePageEnhancer] ${slot.slot} of ${target} made lighter: ${Math.round(s.before / 1048576)} MB -> ${Math.round(s.after / 1048576)} MB (${s.frames} frames)`);
+			b64 = s.b64;
+		}
+	}
 	if (replacing) {
 		const want = ext.toLowerCase() === 'jpeg' ? 'jpg' : ext.toLowerCase();
 		// the caller usually knows the file already (the artwork panel holds the slot list): no extra backend call then

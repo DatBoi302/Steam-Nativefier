@@ -35,7 +35,7 @@ export function summary(m: Meta, o: Out[]): string {
 	const c = count(o);
 	const bad = o.filter((x) => x.status === 'F' || x.status === 'W').sort((a, b) => (a.status === b.status ? 0 : a.status === 'F' ? -1 : 1));
 	const L: string[] = [
-		`GPE diagnostics v${SCHEMA} | plugin ${m.plugin} | Steam ${m.steam} | ${m.windows} | ${m.lang} | scale ${m.dpr} | fingerprint ${m.fingerprint} | run ${m.runid}`,
+		`Steam Nativefier diagnostics v${SCHEMA} | plugin ${m.plugin} | Steam ${m.steam} | ${m.windows} | ${m.lang} | scale ${m.dpr} | fingerprint ${m.fingerprint} | run ${m.runid}`,
 		`VERDICT: ${c.F} FAIL, ${c.W} WARN, ${c.P} PASS, ${c.I} INFO, ${c.S} SKIP${m.cancelled ? ' (cancelled: not every check ran)' : ''}`,
 		`Cleanup: ${m.cleanup.ok ? 'ok' : 'NOT DONE: ' + m.cleanup.left.join('; ')}`,
 		'',

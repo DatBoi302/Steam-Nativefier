@@ -9,18 +9,7 @@ import { openDiagWindow } from './diagWindow';
 
 declare const backend: any;
 
-/** Settings → Modules & backup → Diagnostics: the one button. */
-export function DiagnosticsCard() {
-	return (
-		<SettingRow label="Run diagnostics" description="Tries every feature once, in the background, and saves one file you can send when something does not work. It changes nothing of yours and uploads nothing.">
-			<Btn variant="primary" onClick={() => void openDiagWindow()}>
-				Run diagnostics
-			</Btn>
-		</SettingRow>
-	);
-}
-
-/** Closed at the end of the page: switches for testing the plugin itself. */
+/** Closed card at the very end of Modules & backup: the diagnostics run (last row) and switches for testing the plugin itself. */
 export function DevToolsCard() {
 	const [fresh, setFresh] = useState<boolean | null>(null);
 	const [sel, setSel] = useState(breaks.selectors);
@@ -70,6 +59,11 @@ export function DevToolsCard() {
 					}
 				>
 					Open
+				</Btn>
+			</SettingRow>
+			<SettingRow label="Run diagnostics" description="Tries every feature once, in the background (about 30 seconds), and saves one file you can send when something does not work. It changes nothing of yours and uploads nothing.">
+				<Btn variant="primary" onClick={() => void openDiagWindow()}>
+					Run diagnostics
 				</Btn>
 			</SettingRow>
 			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}

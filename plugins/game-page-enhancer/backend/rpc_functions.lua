@@ -1148,6 +1148,26 @@ function art_state(steamid3, appid)
 	return json.encode({ ok = ok, slots = slots })
 end
 
+--- Sizes of a game's custom art files, by slot.
+---@ffi
+---@param steamid3 string
+---@param appid number
+---@return string json { ok: boolean, sizes: { capsule?: number, wide?: number, hero?: number, logo?: number, icon?: number } }
+function art_sizes(steamid3, appid)
+	local ok, sizes = pcall(artwork.sizes, steamid3, appid)
+	return json.encode({ ok = ok, sizes = ok and sizes or {} })
+end
+
+--- Keeps a copy of a custom art file in the plugin folder (art_originals) before it is replaced by a lighter copy.
+---@ffi
+---@param steamid3 string
+---@param name string the file name in the grid folder
+---@return string json { ok: boolean, path?: string }
+function art_keep_original(steamid3, name)
+	local ok, path = pcall(artwork.keep_original, steamid3, name)
+	return json.encode({ ok = ok and path ~= nil, path = ok and path or nil })
+end
+
 --- The official icon of a Steam game: where to fetch it and where Steam's browser can show it.
 ---@ffi
 ---@param appid number the real Steam AppID
@@ -2612,6 +2632,19 @@ end
 function diag_writable(dirs)
 	local ok, a = pcall(json.decode, tostring(dirs or "[]"))
 	return diag(diagnostics.writable_dirs, ok and a or {})
+end
+
+---@ffi
+---@param dest string where to copy the newest report (a .zip path)
+---@return string json { ok, error? }
+function diag_copy(dest)
+	return diag(diagnostics.copy_last, tostring(dest or ""))
+end
+
+---@ffi
+---@return string json { ok, offset_s? } this PC's clock minus a server's
+function diag_clock()
+	return diag(diagnostics.clock)
 end
 
 ---@ffi

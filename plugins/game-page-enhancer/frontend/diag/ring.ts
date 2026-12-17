@@ -10,6 +10,7 @@ export interface Line {
 	text: string;
 }
 const g = globalThis as any;
+g.__gpeBootAt ??= Date.now(); // when the plugin's UI half first loaded in this Steam start (perf.startup)
 // one array for the whole context: a plugin restart loads this module again, and the old wrappers (still installed) must write where the new one reads
 const lines: Line[] = (g.__gpeRingLines ??= []);
 const push = (kind: Line['kind'], text: string): void => {

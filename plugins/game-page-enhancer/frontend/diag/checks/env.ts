@@ -1,3 +1,4 @@
+import { asJson } from '../../bridge';
 import { PLUGIN_VERSION } from '../../appversion';
 import { register } from '../runner';
 import { F, I, P, S, W } from '../types';
@@ -8,6 +9,17 @@ const steamUa = (): { beta: string; build: string } => {
 	return { beta: m?.[1] ?? '', build: m?.[2] ?? '' };
 };
 const gb = (mb: number): string => (mb / 1024).toFixed(1) + ' GB';
+
+declare const backend: any;
+const OUR_ID = 'dev.hudock.gamepageenhancer';
+/** The oldest Millennium this plugin was built and tried on (one place to change it). */
+const MIN_MILLENNIUM = '3.0.0';
+/** Enabled plugins that do part of what this one does: harmless alone, but two of them on one page fight over the same spot. */
+const OVERLAP: Record<string, string> = {
+	'steam-librarian': 'collections and library tools', 'steam-collections-plus': 'collections', 'non-steam-linker': 'links non-Steam games to Steam pages', 'non-steam-playtimes': 'play time of non-Steam games',
+	'size-on-disk': 'size on disk', 'playercount-badge': 'players online', 'date-added': 'date added', 'steam-logo-pos': 'logo position', 'steam-easygrid': 'artwork browser', steamgriddb: 'artwork browser', 'steam-cartridges': 'library covers',
+	'dev.hudock.notesenhancer': 'note previews (the same patch)', 'global_launch_options': 'launch options', 'adamraichu.auto-accept-custom-launch-args': 'launch options prompt', 'fullscreen-notifications-fix': 'toasts in fullscreen', 'epic-games': 'Epic games in the library', 'auto-claim': 'free games',
+};
 
 register(
 	{
@@ -49,11 +61,81 @@ register(
 	{
 		id: 'env.plugins',
 		group: 'environment',
-		title: 'Other plugins',
+		title: 'Plugins Millennium loads',
 		run: async (c) => {
 			const e = await c.env();
-			const others = (e.plugins ?? []).filter((n: string) => !/gamepageenhancer/i.test(n));
-			return I(`${others.length} other plugin folder(s): ${others.slice(0, 12).join(', ') || 'none'}`, { others });
+			const all: any[] = e.plugin_list ?? [];
+			const on = all.filter((p) => p.enabled);
+			const ours = all.filter((p) => p.id === OUR_ID);
+			const data = { installed: all.length, enabled: on.map((p) => (p.version ? `${p.id} ${p.version}` : p.id)).sort(), copies_of_ours: ours.map((p) => `${p.kind}${p.version ? ' ' + p.version : ''}`) };
+			if (ours.length > 1) return W(`Steam Nativefier is installed ${ours.length} times (${data.copies_of_ours.join(' + ')}): Millennium loads one of them, and which one is not obvious`, 'remove the extra copy from steam/millennium/plugins (a .star file and a folder with its own plugin.json are two copies)', data);
+			return I(`${on.length} other plugin(s) enabled: ${data.enabled.filter((n: string) => !n.startsWith(OUR_ID)).slice(0, 14).join(', ') || 'none'} (${all.length} installed)`, data);
+		},
+	},
+	{
+		id: 'env.conflicts',
+		group: 'environment',
+		title: 'Plugins that overlap with this one',
+		run: async (c) => {
+			const e = await c.env();
+			const on = new Set<string>((e.plugin_list ?? []).filter((p: any) => p.enabled).map((p: any) => String(p.id)));
+			const hit = Object.entries(OVERLAP).filter(([id]) => on.has(id)).map(([id, what]) => `${id} (${what})`);
+			return hit.length ? I(`${hit.length} enabled plugin(s) cover the same ground: ${hit.join('; ')}`, { overlapping: hit }) : P('no known overlapping plugin is enabled');
+		},
+	},
+	{
+		id: 'env.install',
+		group: 'environment',
+		title: 'How the plugin is installed',
+		run: async (c) => {
+			const e = await c.env();
+			const i = e.install ?? {};
+			const h = e.helper ?? { missing: [], present: [] };
+			const how = i.star && i.folder_with_manifest ? 'a .star file and a manifest folder' : i.star ? 'a .star file' : i.folder_with_manifest ? 'a folder with a manifest' : 'loaded from elsewhere (a development build)';
+			const data = { version: PLUGIN_VERSION, how, star_ok: i.star_ok, star_kb: i.star_kb, helpers_present: h.present, helpers_missing: h.missing, shortcuts_use_launcher: h.shortcuts_use_launcher };
+			if (i.star && i.star_ok === false) return F(`the plugin file is damaged or cut short (${i.star_kb} KB, no Millennium header)`, 'reinstall Steam Nativefier (a download that stopped half way, or an antivirus that cut the file)', data);
+			if (h.missing.length) return W(`${h.missing.join(', ')} is missing although its source is there: an antivirus most likely removed it${h.shortcuts_use_launcher ? ', and games in your library start through it' : ''}`, 'add the plugin folder to the antivirus exclusions; the plugin rebuilds the helper the next time it is needed (backend/launcher.lua)', data);
+			return P(`version ${PLUGIN_VERSION}, ${how}`, data);
+		},
+	},
+	{
+		id: 'env.millennium',
+		group: 'environment',
+		title: 'Millennium is new enough',
+		run: async (c) => {
+			const e = await c.env();
+			const v = String(e.millennium ?? '');
+			const n = (x: string): number[] => (x.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+			const a = n(v);
+			const b = n(MIN_MILLENNIUM);
+			if (!a.length) return S('Millennium did not say its version');
+			const old = a[0] < b[0] || (a[0] === b[0] && (a[1] ?? 0) < (b[1] ?? 0));
+			return old ? W(`Millennium ${v} is older than ${MIN_MILLENNIUM}, which this plugin was built for`, 'update Millennium', { millennium: v, minimum: MIN_MILLENNIUM }) : P(`Millennium ${v}`, { millennium: v, minimum: MIN_MILLENNIUM });
+		},
+	},
+	{
+		id: 'env.flags',
+		group: 'environment',
+		title: 'Steam start flags and Windows path length',
+		run: async (c) => {
+			const e = await c.env();
+			const flags: string[] = e.os?.steam_flags ?? [];
+			const gpuOff = flags.some((f) => /disable-gpu/i.test(f));
+			const data = { flags, long_paths: e.os?.long_paths ?? null, dev: flags.includes('-dev') };
+			const bits = [gpuOff && 'the UI is drawn without the graphics card (heavy artwork loads slowly)', e.os?.long_paths === 0 && 'Windows long paths are off (paths over 260 characters fail)'].filter(Boolean);
+			return bits.length ? I(bits.join('; '), data) : P(`${flags.length} start flag(s)`, data);
+		},
+	},
+	{
+		id: 'env.clock',
+		group: 'environment',
+		title: "This PC's clock against a server's",
+		run: async () => {
+			const r = asJson<any>(await backend.diag_clock());
+			if (!r?.ok) return S('could not compare: ' + (r?.error ?? 'no answer'));
+			const off = Math.abs(Number(r.offset_s));
+			const data = { offset_s: r.offset_s };
+			return off > 120 ? W(`the clock is ${Math.round(off / 60)} minutes off: store sign-ins and token expiry will misbehave`, 'Windows: Settings > Time & language > sync now', data) : P(`within ${Math.max(1, Math.round(off))} s`, data);
 		},
 	},
 	{

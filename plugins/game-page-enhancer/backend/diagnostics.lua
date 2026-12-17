@@ -70,13 +70,13 @@ end
 
 local counter = 0
 --- Runs a program hidden and returns what it printed (stdout + stderr), or nil. Output goes through a file inside our own folder.
-local function capture(cmd, wait_ms)
+local function capture(cmd, wait_ms, max)
 	mkdirs(TMP)
 	counter = counter + 1
 	local out = TMP .. "/cap_" .. counter .. ".txt"
 	pcall(os.remove, out)
 	local ok = pcall(proc.run_wait, '"' .. comspec() .. '" /c "' .. cmd .. ' > "' .. win(out) .. '" 2>&1"', wait_ms or 10000, win(TMP))
-	local s = ok and read_all(out, 20000) or nil
+	local s = ok and read_all(out, max or 20000) or nil
 	pcall(os.remove, out)
 	return s
 end
@@ -300,11 +300,108 @@ try { $r.admin = ([Security.Principal.WindowsPrincipal][Security.Principal.Windo
 try { $r.proxy = @{ user = [int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction Stop).ProxyEnable; env = [bool]($env:HTTPS_PROXY -or $env:HTTP_PROXY -or $env:ALL_PROXY) } } catch { $r.proxy = @{ user = 0; env = $false } }
 try { $w = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections' -ErrorAction Stop).WinHttpSettings; $r.proxy.winhttp = [int]$w[8] -band 2 } catch { $r.proxy.winhttp = 0 }
 try { $r.drives = @(Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2, 3, 4 } | ForEach-Object { @{ letter = $_.DeviceID; type = $_.DriveType; free_mb = [int]($_.FreeSpace / 1MB); size_mb = [int]($_.Size / 1MB) } }) } catch {}
+try { $p = Get-Process -Name steam -ErrorAction Stop | Sort-Object StartTime | Select-Object -First 1; $r.steam_started_ms = [int64]([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() } catch {}
+try { $cl = (Get-CimInstance Win32_Process -Filter "Name='steam.exe'" | Select-Object -First 1).CommandLine; $r.steam_flags = @([regex]::Matches([string]$cl, '(?<=\s)-{1,2}[A-Za-z][A-Za-z0-9_-]*(?=\s|$)') | ForEach-Object { $_.Value }) } catch {}
+try { $r.long_paths = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction Stop).LongPathsEnabled } catch {}
 $r.ps = $PSVersionTable.PSVersion.ToString()
 $r.tools = @{}
 foreach ($t in 'curl.exe', 'tar.exe') { try { $r.tools[$t] = (& $t --version 2>&1 | Select-Object -First 1).ToString() } catch { $r.tools[$t] = $null } }
 [IO.File]::WriteAllText($Out, ($r | ConvertTo-Json -Depth 5 -Compress), (New-Object Text.UTF8Encoding $false))
 ]==]
+
+local LOADED_AT = os.time() -- when this backend was loaded: with Steam's start time it gives the backend's start-up time
+
+-- ---- plugins installed, and how ours was installed -------------------------------------------------------------------------------------------
+
+--- The plugins Millennium has: name, version when known, kind (folder / star), and whether it is enabled (the list in Millennium's own settings;
+--- nothing else of those settings is read).
+local function plugin_facts()
+	local base = millennium.steam_path() .. "/millennium/plugins"
+	local cfg = decode(read_all(millennium.steam_path() .. "/millennium/config/config.json", 200000))
+	local enabled = {}
+	local en = cfg and type(cfg.plugins) == "table" and cfg.plugins.enabledPlugins
+	for _, n in ipairs(type(en) == "table" and en or {}) do
+		enabled[tostring(n)] = true
+	end
+	local out, by = {}, {}
+	for _, e in ipairs(list(base)) do
+		local n = tostring(e.name)
+		local rec
+		if e.is_directory then
+			local pj = decode(read_all(base .. "/" .. n .. "/plugin.json", 20000))
+			if pj then
+				rec = { id = tostring(pj.name or n), folder = n, version = pj.version and tostring(pj.version) or nil, kind = "folder" }
+			end
+		elseif n:match("%.star$") then
+			rec = { id = n:gsub("%.star$", ""), folder = n, kind = "star", bytes = tonumber(e.size) }
+		end
+		if rec then
+			rec.enabled = enabled[rec.id] == true
+			out[#out + 1] = rec
+			by[rec.id] = (by[rec.id] or 0) + 1
+		end
+	end
+	return out, by, enabled
+end
+
+local function install_facts(by)
+	local base = millennium.steam_path() .. "/millennium/plugins"
+	local star = base .. "/" .. paths.ID .. ".star"
+	local r = { star = exists(star), folder_with_manifest = exists(base .. "/" .. paths.ID .. "/plugin.json"), copies = by[paths.ID] or 0 }
+	if r.star then
+		-- the packed file is Millennium's own container: its text header must be there and the file must not be cut short (a stopped download)
+		local f = io.open(star, "rb")
+		local head, size = "", 0
+		if f then
+			size = f:seek("end")
+			f:seek("set", 0)
+			head = f:read(120) or ""
+			f:close()
+		end
+		r.star_ok, r.star_kb = head:find("MILLENNIUM_DECOMPRESS", 1, true) ~= nil and size > 200000, math.floor(size / 1024)
+	end
+	return r
+end
+
+--- Helper programs the plugin compiles (bin/*.cs) next to their .exe: a source with no program means something removed the program.
+local function helper_facts()
+	local bin = paths.tool("bin")
+	local names, cs = {}, {}
+	for _, e in ipairs(list(bin)) do
+		local n = tostring(e.name)
+		names[#names + 1] = n:lower()
+		if n:match("%.cs$") then
+			cs[#cs + 1] = n:gsub("%.cs$", "")
+		end
+	end
+	local r = { missing = {}, present = {} }
+	for _, stem in ipairs(cs) do
+		local found -- the program may carry a version tag (gpe_launch_v1.exe for gpe_launch.cs)
+		for _, n in ipairs(names) do
+			if n:sub(1, #stem) == stem:lower() and n:match("%.exe$") then
+				found = n
+			end
+		end
+		if found then
+			r.present[#r.present + 1] = found
+		else
+			r.missing[#r.missing + 1] = stem .. ".exe"
+		end
+	end
+	-- shortcuts that start through our launcher
+	local vdf
+	for _, e in ipairs(list(millennium.steam_path() .. "/userdata")) do
+		if tostring(e.name):match("^%d+$") then
+			local t = read_all(millennium.steam_path() .. "/userdata/" .. e.name .. "/config/shortcuts.vdf", 8000000)
+			if t and t:find("gpe_launch", 1, true) then
+				vdf = true
+			end
+		end
+	end
+	r.shortcuts_use_launcher = vdf == true
+	return r
+end
+
 
 local function dir_facts(dir)
 	local d = norm(dir)
@@ -372,9 +469,14 @@ function M.env()
 	r.beta = (read_all(steam .. "/package/beta", 60) or ""):gsub("%s+$", "")
 	local manifest = read_all(steam .. "/package/steam_client_win64.manifest", 4000) or read_all(steam .. "/package/steam_client_win32.manifest", 4000) or ""
 	r.steam_version = manifest:match('"version"%s+"(%d+)"')
-	r.plugins = {}
-	for _, e in ipairs(list(steam .. "/millennium/plugins")) do
-		r.plugins[#r.plugins + 1] = tostring(e.name):gsub("%.star$", "")
+	local pl, by, enabled = plugin_facts()
+	r.plugin_list, r.plugin_copies = pl, by
+	r.install = install_facts(by)
+	r.helper = helper_facts()
+	r.backend_loaded_at = LOADED_AT
+	r.enabled_count = 0
+	for _ in pairs(enabled) do
+		r.enabled_count = r.enabled_count + 1
 	end
 	r.themes = {}
 	for _, e in ipairs(list(steam .. "/steamui/skins")) do
@@ -393,6 +495,18 @@ function M.env()
 		local grid = steam .. "/userdata/" .. id3 .. "/config/grid"
 		r.grid = { exists = exists(grid) }
 		r.grid.writable = r.grid.exists and writable(grid) or false
+		-- custom pictures that are very large (animated art): counts by kind and the biggest, never names
+		local heavy, files, bytes, biggest = { hero = 0, logo = 0, capsule = 0, wide = 0, icon = 0 }, 0, 0, 0
+		for _, e in ipairs(list(grid)) do
+			local n, size = tostring(e.name), tonumber(e.size) or 0
+			files, bytes = files + 1, bytes + size
+			biggest = math.max(biggest, size)
+			if size > 15 * 1048576 then
+				local kind = n:match("^%d+_hero%.") and "hero" or n:match("^%d+_logo%.") and "logo" or n:match("^%d+p%.") and "capsule" or n:match("^%d+_icon%.") and "icon" or "wide"
+				heavy[kind] = heavy[kind] + 1
+			end
+		end
+		r.art = { files = files, mb = math.floor(bytes / 1048576), heavy_over_15mb = heavy, biggest_mb = math.floor(biggest / 1048576) }
 	end
 	local script, out = TMP .. "/env.ps1", TMP .. "/env.json"
 	mkdirs(TMP)
@@ -408,6 +522,170 @@ function M.env()
 		r.ps = false
 	end
 	return r
+end
+
+-- ---- logs -------------------------------------------------------------------------------------------------------------------------------------
+
+local LOG_DIR = millennium.steam_path() .. "/millennium/logs"
+
+--- The newest `max` lines of a text file (last `bytes` bytes read), each cut to 400 characters; `keep` filters lines.
+local function tail_lines(path, bytes, max, keep)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local size = f:seek("end")
+	f:seek("set", math.max(0, size - bytes))
+	local text = f:read("*a") or ""
+	f:close()
+	local lines = {}
+	for line in text:gmatch("[^\r\n]+") do
+		line = line:gsub("^%S+ ", "", 1)
+		if not line:match("^%-%-%-%-") and (not keep or keep(line)) then
+			lines[#lines + 1] = line:sub(1, 400)
+		end
+	end
+	while #lines > max do
+		table.remove(lines, 1)
+	end
+	return lines, size
+end
+
+local ERROR_WORDS = { "error", "exception", "traceback", "fatal", "crash", "failed", "panic", "denied" }
+local function looks_bad(line)
+	local l = line:lower()
+	for _, w in ipairs(ERROR_WORDS) do
+		if l:find(w, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+--- Everything the report carries from log files, as { ["log/x.log"] = text }. An empty section says "none" (never an empty file).
+local function collect_logs()
+	local out = {}
+	local function put(name, lines, note)
+		out[name] = (lines and #lines > 0) and table.concat(lines, "\n") or ("none (" .. note .. ")")
+	end
+	-- our own log: the newest lines, whenever they were written (this Steam start, before the run too)
+	local mine = tail_lines(LOG, 700000, 400, function(l)
+		return not l:match("^store: ") and not l:match("^Frontend ready")
+	end)
+	put("log/plugin.log", mine, "the plugin wrote nothing")
+	-- Millennium itself keeps no log file of its own on this install: its crash notes and its settings (only what matters) stand in
+	local m = {}
+	local crashes = {}
+	for _, e in ipairs(list(millennium.steam_path() .. "/millennium/crashes")) do
+		if e.is_directory and tostring(e.name):match("^millennium%-") then
+			crashes[#crashes + 1] = tostring(e.name)
+		end
+	end
+	table.sort(crashes)
+	for i = math.max(1, #crashes - 2), #crashes do
+		local t = read_all(millennium.steam_path() .. "/millennium/crashes/" .. crashes[i] .. "/crash.log", 1500)
+		if t then
+			m[#m + 1] = "== crash " .. crashes[i]:gsub("^millennium%-", "")
+			for line in t:gmatch("[^\r\n]+") do
+				if not line:match("^PID") and not line:match("^Faulting Thread") then
+					m[#m + 1] = line
+				end
+			end
+		end
+	end
+	local cfg = decode(read_all(millennium.steam_path() .. "/millennium/config/config.json", 200000))
+	if cfg then
+		local g = type(cfg.general) == "table" and cfg.general or {}
+		m[#m + 1] = ("== settings: update channel=%s, inject css=%s, inject js=%s"):format(tostring(g.millenniumUpdateChannel), tostring(g.injectCSS), tostring(g.injectJavascript))
+	end
+	put("log/millennium.log", m, "Millennium has no log file; no crash notes")
+	-- the error lines of the other plugins' logs
+	local others = {}
+	local files = {}
+	for _, e in ipairs(list(LOG_DIR)) do
+		local n = tostring(e.name)
+		if not e.is_directory and n:match("_log%.log$") and n ~= paths.ID .. "_log.log" then
+			files[#files + 1] = n
+		end
+	end
+	table.sort(files)
+	for i, n in ipairs(files) do
+		if i > 40 then
+			break
+		end
+		local lines = tail_lines(LOG_DIR .. "/" .. n, 400000, 20, looks_bad)
+		if lines and #lines > 0 then
+			others[#others + 1] = "== " .. n:gsub("_log%.log$", "")
+			for _, l in ipairs(lines) do
+				others[#others + 1] = l
+			end
+		end
+	end
+	put("log/other-plugins.log", others, "no error lines in the other plugins' logs")
+	for name, text in pairs(out) do
+		if #text > 120000 then
+			out[name] = text:sub(-120000)
+		end
+	end
+	return out
+end
+
+--- Report folders: only the newest `keep` stay (the index records the order; anything not in it is older than all of it).
+local INDEX = paths.data("diag_reports.json")
+local function prune_reports(newest, keep)
+	local idx = decode(read_all(INDEX)) or {}
+	local order = {}
+	for _, n in ipairs(idx.names or {}) do
+		if n ~= newest and exists(OUT .. "/" .. n) then
+			order[#order + 1] = n
+		end
+	end
+	order[#order + 1] = newest
+	while #order > keep do
+		table.remove(order, 1)
+	end
+	local keepset = {}
+	for _, n in ipairs(order) do
+		keepset[n] = true
+	end
+	local removed = 0
+	for _, e in ipairs(list(OUT)) do
+		local n = tostring(e.name)
+		if (n:match("^GPE%-diagnostics%-") or n:match("^Steam_Nativefier%-diagnostics%-")) and not keepset[n] then
+			if e.is_directory then
+				rmtree(OUT .. "/" .. n)
+			else
+				pcall(os.remove, OUT .. "/" .. n)
+			end
+			removed = removed + 1
+		end
+	end
+	write_all(INDEX, json.encode({ names = order }))
+	return removed
+end
+
+--- Copies the newest report to a place the user chose (a .zip path whose folder exists). Returns { ok, error? }.
+function M.copy_last(dest)
+	local l = M.last()
+	dest = win(tostring(dest or ""))
+	if not l or l.folder then
+		return { ok = false, error = "There is no report file to copy." }
+	end
+	if not dest:match("^%a:\\") and not dest:match("^\\\\") then
+		return { ok = false, error = "That is not a file path." }
+	end
+	if not dest:lower():match("%.zip$") then
+		dest = dest .. ".zip"
+	end
+	local parent = dest:match("^(.*)\\[^\\]+$")
+	if not parent or not exists(norm(parent)) then
+		return { ok = false, error = "That folder does not exist." }
+	end
+	local body = read_all(l.path)
+	if not body or not write_all(norm(dest), body) then
+		return { ok = false, error = "The file could not be written there." }
+	end
+	return { ok = true, bytes = #body }
 end
 
 -- ---- the report ----------------------------------------------------------------------------------------------------------------------------
@@ -434,6 +712,10 @@ function M.write(files, version, games)
 	local stage = TMP .. "/" .. runid .. "/stage"
 	mkdirs(stage)
 	local total, dropped, written, manifest = {}, {}, {}, {}
+	files = files or {}
+	for name, text in pairs(collect_logs()) do
+		files[name] = text -- the backend's own copy of the logs wins over anything the caller sent
+	end
 	for name, text in pairs(files) do
 		if name:match("^[%w%._/%-]+$") and not name:find("..", 1, true) then
 			local r, c = redact.redact(tostring(text), ctx)
@@ -464,7 +746,7 @@ function M.write(files, version, games)
 		write_all(stage .. "/files-left-out.md", note)
 	end
 	mkdirs(OUT)
-	local name = "GPE-diagnostics-" .. tostring(version or "x"):gsub("[^%w%.%-]", "") .. "-" .. runid .. ".zip"
+	local name = "Steam_Nativefier-diagnostics-" .. tostring(version or "x"):gsub("[^%w%.%-]", "") .. "-" .. runid .. ".zip"
 	local zip = OUT .. "/" .. name
 	pcall(os.remove, zip)
 	local tar = (os.getenv("SystemRoot") or "C:\\Windows") .. "\\System32\\tar.exe"
@@ -478,11 +760,15 @@ function M.write(files, version, games)
 	if size > 0 then
 		res.path, res.name, res.bytes = norm(zip), name, size
 		write_all(LAST, json.encode({ path = res.path, name = name, bytes = size, at = os.time() }))
+		res.removed_old = prune_reports(name, 3)
 	else
 		-- no tar.exe: the same files as a folder
 		local folder = OUT .. "/" .. name:gsub("%.zip$", "")
 		pcall(proc.run_wait, '"' .. comspec() .. '" /c xcopy "' .. win(stage) .. '" "' .. win(folder) .. '\\" /e /i /q /y', 30000, win(OUT))
 		res.ok, res.path, res.folder = exists(folder), norm(folder), true
+		if res.ok then
+			res.removed_old = prune_reports((name:gsub("%.zip$", "")), 3)
+		end
 		res.error = "tar.exe is missing: the files were saved as a folder"
 	end
 	logger:info("diagnostics: report written (" .. counts_text(total) .. ")")
@@ -584,6 +870,29 @@ function M.writable_dirs(dirs)
 		end
 	end
 	return { ok = true, dirs = res }
+end
+
+local MONTHS = { Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 }
+--- How far this PC's clock is from a server's (the Date header of one HEAD request): token expiry and sign-in break when it is minutes off.
+function M.clock()
+	local t = capture('curl.exe -sI -m 6 https://store.steampowered.com/', 9000) or ""
+	local d, mo, y, hh, mm, ss = t:match("[Dd]ate:%s*%a+,%s*(%d+)%s+(%a+)%s+(%d+)%s+(%d+):(%d+):(%d+)")
+	if not d then
+		return { ok = false, error = "no Date header (offline?)" }
+	end
+	y, mo, d = tonumber(y), MONTHS[mo], tonumber(d)
+	if not mo then
+		return { ok = false, error = "unreadable Date header" }
+	end
+	-- days since 1970-01-01 (civil-from-days, no os.time: that would apply the local time zone)
+	local yy = mo <= 2 and y - 1 or y
+	local era = math.floor(yy / 400)
+	local yoe = yy - era * 400
+	local doy = math.floor((153 * (mo + (mo > 2 and -3 or 9)) + 2) / 5) + d - 1
+	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+	local days = era * 146097 + doe - 719468
+	local server = days * 86400 + tonumber(hh) * 3600 + tonumber(mm) * 60 + tonumber(ss)
+	return { ok = true, offset_s = os.time() - server }
 end
 
 function M.last()

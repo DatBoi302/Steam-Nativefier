@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { openFolder } from '../backupFolder';
+import { asJson } from '../bridge';
+import { openFolder, pickFailed, pickSaveFile } from '../backupFolder';
 import { ensureStyles, getLibraryDocument } from '../dom';
 import { ensureLibraryShown } from '../pageWatcher';
 import { Btn } from '../ui';
 import { control, runDiagnostics, type Progress, type RunResult } from './runner';
 import { THROWAWAY, janitor } from './sandbox';
 import type { Out } from './types';
+
+declare const backend: any;
 
 /**
  * "Run diagnostics": one window, one click. Ready -> Running (progress, Cancel) -> Cleaning up -> Done. Closing the window while it runs cancels:
@@ -69,8 +72,11 @@ const WHAT_IS_INSIDE: Array<[string, string]> = [
 	['report.json', 'every check with its status, timing and small facts'],
 	['manifest.json', 'the file list and which parts were scrubbed (counts only)'],
 	['log/run.log', 'one line per check'],
-	['log/plugin.log', 'the plugin\'s own log lines during the run'],
-	['log/frontend.log', 'errors and failed actions seen in Steam\'s UI'],
+	['log/plugin.log', 'the plugin\'s own log (the newest 400 lines, from before the run too)'],
+	['log/millennium.log', 'Millennium\'s crash notes and the few settings that matter (it keeps no log file of its own)'],
+	['log/other-plugins.log', 'the error lines of your other plugins\' logs (last 20 each)'],
+	['log/frontend.log', 'errors and failed actions seen in Steam\'s UI since the plugin started'],
+	['data/settings.json', 'which features are on or off and their modes (no paths, names or keys)'],
 	['data/*.json', 'page structure without text, class names, the plugin data folder’s file sizes'],
 ];
 const LEFT_OUT = 'Left out: your Windows name, Steam ID, account names, e-mail, tokens and keys, game names and any text from game pages. Nothing is uploaded.';
@@ -107,6 +113,13 @@ function DiagWindow() {
 			}
 		});
 	};
+	const saveAs = async (): Promise<void> => {
+		if (!res?.zip) return;
+		const dest = await pickSaveFile('Save the report', '', res.zip.name.replace(/\.zip$/i, ''), 'zip', 'Zip files');
+		if (!dest) return setNote(pickFailed || 'Not saved.');
+		const r = asJson<any>(await backend.diag_copy(dest.dir.replace(/[\\/]+$/, '') + '\\' + dest.stem + '.zip'));
+		setNote(r?.ok ? 'Saved a copy there.' : (r?.error ?? 'It could not be saved there.'));
+	};
 	const copy = (): void => {
 		const doc = getLibraryDocument();
 		const ta = doc.createElement('textarea');
@@ -138,7 +151,7 @@ function DiagWindow() {
 				{phase === 'ready' && (
 					<>
 						<p className="gpe-setup-intro">This tries every feature once, in the background, and saves one file you can send. It changes nothing of yours.</p>
-						<p className="gpe-setup-intro" style={{ opacity: 0.8 }}>Don’t start a game or use Steam for about 2 minutes. Steam may flip through a few game pages. A game, a download or a cover render that is going stops it from starting.</p>
+						<p className="gpe-setup-intro" style={{ opacity: 0.8 }}>Don’t start a game or use Steam for about 30 seconds. Steam may flip through a few game pages. A game, a download or a cover render that is going stops it from starting.</p>
 						<div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
 							<Btn variant="primary" onClick={start}>Start</Btn>
 							<Btn onClick={closeDiagWindow}>Close</Btn>
@@ -188,6 +201,7 @@ function DiagWindow() {
 								)}
 								<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 									<Btn variant="primary" onClick={() => res.zip && openFolder(res.zip.path.replace(/[^/\\]+$/, ''))}>Show file</Btn>
+										{res.zip && !res.zip.folder && <Btn onClick={() => void saveAs()}>Save as…</Btn>}
 									<Btn onClick={() => res.issue && getLibraryDocument().defaultView?.open(res.issue)}>Open an issue</Btn>
 									<Btn onClick={copy}>Copy summary</Btn>
 									<Btn onClick={() => setInside(!inside)}>What is inside</Btn>

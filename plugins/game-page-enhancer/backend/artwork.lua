@@ -62,6 +62,68 @@ function M.state(steamid3, appid)
 	return out
 end
 
+--- Byte sizes of a game's custom art files, by slot (the artwork panel offers "Make lighter" for big ones).
+function M.sizes(steamid3, appid)
+	local out = {}
+	if not ok_fs or not tostring(steamid3 or ""):match("^%d+$") then
+		return out
+	end
+	local dir = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid"
+	local names = M.state(steamid3, appid)
+	local ok, entries = pcall(fs.list, dir)
+	if not ok or type(entries) ~= "table" then
+		return out
+	end
+	local by_name = {}
+	for slot, name in pairs(names) do
+		by_name[tostring(name):lower()] = slot
+	end
+	for _, e in ipairs(entries) do
+		local slot = by_name[tostring(e.name):lower()]
+		if slot then
+			out[slot] = tonumber(e.size) or 0
+		end
+	end
+	return out
+end
+
+--- Copies a custom art file into <data>/art_originals/ before it is replaced by a lighter copy. An existing copy is kept (the first
+--- original wins). Returns the copy's path, or nil.
+function M.keep_original(steamid3, name)
+	name = tostring(name or "")
+	if not tostring(steamid3 or ""):match("^%d+$") or not name:match("^[%w_%-]+%.%w+$") then
+		return nil
+	end
+	local src = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid/" .. name
+	local dir = require("paths").data("art_originals") -- `paths` is declared further down this file
+	pcall(fs.create_directories, dir)
+	local dst = dir .. "/" .. name
+	local f = io.open(dst, "rb")
+	if f then
+		f:close()
+		return dst
+	end
+	local i = io.open(src, "rb")
+	if not i then
+		return nil
+	end
+	local o = io.open(dst, "wb")
+	if not o then
+		i:close()
+		return nil
+	end
+	while true do
+		local block = i:read(1048576)
+		if not block then
+			break
+		end
+		o:write(block)
+	end
+	i:close()
+	o:close()
+	return dst
+end
+
 --- The official icon URL of a Steam game, or nil. Both CDN forms are returned: the first one fetches from here, the second
 --- is what Steam's embedded browser can show in an <img>.
 local icon_cache = {} -- appid -> { urls, at }; the answer of Steam's GetApps does not change, and one failed call must not decide the outcome
