@@ -86,6 +86,9 @@ function Store:load()
 end
 
 function Store:save()
+	if rawget(_G, "__gpe_fresh") == true then
+		return true
+	end
 	-- encode BEFORE opening: opening with "w" empties the file, so a value the encoder refuses would lose the whole store
 	local ok, body = pcall(json.encode, self.data)
 	if not ok then
@@ -117,8 +120,13 @@ function Store:save()
 	return true
 end
 
+-- Run diagnostics "fresh user" mode (diagnostics.fresh_call): reads see an empty store, writes go nowhere. Set and cleared inside one call.
+local function fresh()
+	return rawget(_G, "__gpe_fresh") == true
+end
+
 function Store:get(key, default)
-	local v = self.data[key]
+	local v = (not fresh()) and self.data[key] or nil
 	if v == nil then
 		return default
 	end
@@ -126,11 +134,17 @@ function Store:get(key, default)
 end
 
 function Store:set(key, value)
+	if fresh() then
+		return true
+	end
 	self.data[key] = value
 	return self:save()
 end
 
 function Store:delete(key)
+	if fresh() then
+		return true
+	end
 	self.data[key] = nil
 	return self:save()
 end

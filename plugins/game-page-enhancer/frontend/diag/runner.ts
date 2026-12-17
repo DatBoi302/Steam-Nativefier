@@ -1,3 +1,4 @@
+import { breaks } from './breaks';
 import { asJson } from '../bridge';
 import { PLUGIN_VERSION } from '../appversion';
 import { getCurrentPath } from '../pageWatcher';
@@ -41,7 +42,7 @@ const TOTAL_BUDGET_MS = 4 * 60_000;
 /** Why a run must not start now, or null. */
 export async function refuseReason(): Promise<string | null> {
 	if (isRunActive()) return 'A run is already going.';
-	if ((g().SteamUIStore?.RunningApps ?? []).length > 0) return 'A game is running. Close it first: the run flips through game pages.';
+	if (breaks.fake === 'game' || (g().SteamUIStore?.RunningApps ?? []).length > 0) return 'A game is running. Close it first: the run flips through game pages.';
 	try {
 		const dl = await new Promise<any>((res) => {
 			let u: any;
@@ -49,13 +50,14 @@ export async function refuseReason(): Promise<string | null> {
 			u = g().SteamClient?.Downloads?.RegisterForDownloadOverview?.((ov: any) => (clearTimeout(t), u?.unregister?.(), res(ov)));
 			if (!u) (clearTimeout(t), res(null));
 		});
+		if (breaks.fake === 'download') return 'Steam is downloading or updating. Try again when it is done.';
 		if (dl && ((dl.update_state && dl.update_state !== 'None') || dl.update_network_bytes_per_second > 0)) return 'Steam is downloading or updating. Try again when it is done.';
 	} catch {
 		/* cannot tell: not a reason to refuse */
 	}
 	try {
 		const r = asJson<any>(await backend.vhs_render_poll());
-		if (r && r.total > 0 && !r.finished) return 'A cover render is going. Try again when it is done.';
+		if (breaks.fake === 'render' || (r && r.total > 0 && !r.finished)) return 'A cover render is going. Try again when it is done.';
 	} catch {
 		/* no Stylizer */
 	}
@@ -197,14 +199,19 @@ async function pickSamples(ctx: Ctx): Promise<Record<string, number | undefined>
 	const mine = (await ctx.throwaway()) ?? -1;
 	const isShortcut = (a: any): boolean => !!a.BIsModOrShortcut?.() && a.appid !== mine && !String(a.display_name ?? '').startsWith(THROWAWAY);
 	const nonSteam = apps.find((a) => isShortcut(a) && a.app_type === 1073741824);
-	let store: number | undefined;
+	const byStore: Record<string, number | undefined> = {};
+	let anyStore: number | undefined;
 	try {
 		const rec = asJson<any>(await backend.import_records());
-		const ids = Object.keys(rec?.records ?? rec ?? {}).map(Number);
-		store = ids.find((id) => apps.some((a) => a.appid === id));
+		for (const [id, r] of Object.entries<any>(rec?.records ?? {})) {
+			const n = Number(id);
+			if (!apps.some((a) => a.appid === n)) continue;
+			byStore[String(r?.store)] ??= n;
+			anyStore ??= n;
+		}
 	} catch {
 		/* no records */
 	}
 	const steam = apps.find((a) => a.app_type === 1 && !a.BIsModOrShortcut?.() && a.installed);
-	return { B: nonSteam?.appid, C: store, F: steam?.appid };
+	return { B: nonSteam?.appid, C: byStore.gog ?? undefined, D: byStore.epic, E: byStore.itch, F: steam?.appid, any: anyStore };
 }

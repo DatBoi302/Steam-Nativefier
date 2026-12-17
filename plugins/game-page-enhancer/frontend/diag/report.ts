@@ -44,7 +44,17 @@ export function summary(m: Meta, o: Out[]): string {
 		L.push('## Failures and warnings', '', '| status | id | what was seen | where to look |', '|---|---|---|---|');
 		for (const x of bad) L.push(`| ${x.status} | ${x.id} | ${cell(x.detail)} | ${cell(x.hint)} |`);
 	} else L.push('## Failures and warnings', '', 'None.');
-	const skipped = o.filter((x) => x.status === 'S');
+	// what this PC could not show: a kind of game it does not have, a store not signed in, a part the user switched off
+	const gaps: string[] = [];
+	for (const x of o) {
+		if (x.status === 'S' && /^not covered/.test(x.detail ?? '')) gaps.push(`${x.id}: ${cell(x.detail).replace(/^not covered on this PC: /, '')}`);
+		for (const k of ['not_expected', 'not_covered'] as const) {
+			const v = x.data?.[k];
+			if (Array.isArray(v) && v.length) gaps.push(`${x.id}: ${v.map(cell).join('; ')}`);
+		}
+	}
+	if (gaps.length) L.push('', '## Not covered on this PC (nothing is wrong, it just was not tried)', '', ...gaps.map((g) => `- ${g}`));
+	const skipped = o.filter((x) => x.status === 'S' && !/^not covered/.test(x.detail ?? ''));
 	if (skipped.length) {
 		L.push('', '## Skipped (NOT proven)', '');
 		for (const x of skipped) L.push(`- ${x.id}: ${cell(x.detail)}`);

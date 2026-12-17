@@ -2590,6 +2590,31 @@ function diag_close_window(title, wait_ms)
 end
 
 ---@ffi
+---@param name string a read-only RPC from the allowed list
+---@param args string json list of its arguments
+---@return string json { ok, bytes, keys, result? }
+function diag_fresh_call(name, args)
+	local ok, a = pcall(json.decode, tostring(args or "[]"))
+	return diag(diagnostics.fresh_call, tostring(name or ""), ok and a or {})
+end
+
+---@ffi
+---@param urls string json list of https addresses
+---@return string json { ok, results: { url, code, ms, exit }[] }
+function diag_net(urls)
+	local ok, a = pcall(json.decode, tostring(urls or "[]"))
+	return diag(diagnostics.net, ok and a or {})
+end
+
+---@ffi
+---@param dirs string json list of folders
+---@return string json { ok, dirs: { exists, writable }[] }
+function diag_writable(dirs)
+	local ok, a = pcall(json.decode, tostring(dirs or "[]"))
+	return diag(diagnostics.writable_dirs, ok and a or {})
+end
+
+---@ffi
 ---@return string json facts about this PC
 function diag_env()
 	return diag(diagnostics.env)

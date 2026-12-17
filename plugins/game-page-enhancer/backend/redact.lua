@@ -68,6 +68,9 @@ local function ips(s, repl)
 	return out, n
 end
 
+local SHARED_PROFILES = { public = true, default = true, ["default user"] = true, ["all users"] = true, ["%user%"] = true }
+local COMMON = { user = true, users = true, steam = true, data = true, admin = true, administrator = true, game = true, games = true, test = true, guest = true, root = true, owner = true, main = true, home = true, pc = true, name = true }
+
 --- The text with everything personal replaced, and a table of counts per kind (never the values).
 function M.redact(s, ctx)
 	s = tostring(s or "")
@@ -78,12 +81,17 @@ function M.redact(s, ctx)
 			c[k] = (c[k] or 0) + m
 		end
 	end
-	if ctx.user and #ctx.user >= 3 then
+	-- Whatever follows \Users\ in a path always goes, whatever its length or spelling (shared profiles stay).
+	s, n = s:gsub("([Uu][Ss][Ee][Rr][Ss][\\/]+)([^\\/\r\n\"'<>|:*?]+)", function(pre, name)
+		if name == "%USER%" or SHARED_PROFILES[name:lower()] then
+			return nil
+		end
+		return pre .. "%USER%"
+	end)
+	bump("user", n)
+	-- The user name on its own (no path): only when it is long and not a common word, or it would damage ordinary text and JSON keys.
+	if ctx.user and not ctx.nouser and #ctx.user >= 4 and not COMMON[ctx.user:lower()] then
 		for _, form in ipairs({ ctx.user, urlenc(ctx.user), (urlenc(ctx.user):gsub("%%20", "+")) }) do
-			s, n = replace_ci(s, "Users\\" .. form, "Users\\%USER%")
-			bump("user", n)
-			s, n = replace_ci(s, "Users/" .. form, "Users/%USER%")
-			bump("user", n)
 			s, n = replace_ci(s, form, "%USER%")
 			bump("user", n)
 		end
@@ -153,7 +161,7 @@ function M.redact_deep(v, ctx, counts)
 		for k, x in pairs(v) do
 			local nk = k
 			if type(k) == "string" then
-				local r, c = M.redact(k, ctx)
+				local r, c = M.redact(k, setmetatable({ nouser = true }, { __index = ctx }))
 				add(c)
 				nk = r
 			end
@@ -173,8 +181,13 @@ function M.scan(s, ctx)
 	local function has(needle)
 		return needle and #needle >= 3 and low:find(needle:lower(), 1, true) ~= nil
 	end
-	if has(ctx.user) then
+	if ctx.user and #ctx.user >= 4 and not COMMON[ctx.user:lower()] and has(ctx.user) then
 		found.user = true
+	end
+	for name in low:gmatch("users[\\/]+([^\\/\r\n\"'<>|:*?]+)") do
+		if name ~= "%user%" and not SHARED_PROFILES[name] then
+			found.user = true
+		end
 	end
 	if has(ctx.machine) then
 		found.machine = true

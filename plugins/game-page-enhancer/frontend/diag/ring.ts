@@ -51,17 +51,34 @@ if (!g.__gpeRingOn) {
 	}
 }
 
-// Every backend call that fails (or answers something the bridge cannot read) is a failed action: record which one.
+// Every backend call of OURS (the bridge is shared by all plugins) that fails (or answers something the bridge cannot read) is a failed action: record which one.
 try {
 	const M = g.Millennium;
 	if (M?.callServerMethod && !M.__gpeRingWrapped) {
 		M.__gpeRingWrapped = true;
 		const orig = M.callServerMethod.bind(M);
-		M.callServerMethod = (plugin: string, name: string, ...rest: unknown[]): Promise<unknown> =>
-			Promise.resolve(orig(plugin, name, ...rest)).catch((e: unknown) => {
-				push('action', `backend ${name}() failed: ${String((e as any)?.message ?? e)}`);
-				throw e;
-			});
+		M.callServerMethod = (plugin: string, name: string, ...rest: unknown[]): Promise<unknown> => {
+			const call = orig(plugin, name, ...rest);
+			if (!/gamepageenhancer/i.test(String(plugin))) return call;
+			return Promise.resolve(call).then(
+				(r: unknown) => {
+					// an answer that carries an error text is what the user sees as "it did not work": keep the text
+					if (typeof r === 'string' && r.length < 4000 && r.includes('"error"') && r.startsWith('{')) {
+						try {
+							const o = JSON.parse(r);
+							if (o && typeof o.error === 'string' && o.error) push('action', `backend ${name}() said: ${o.error}`);
+						} catch {
+							/* not JSON */
+						}
+					}
+					return r;
+				},
+				(e: unknown) => {
+					push('action', `backend ${name}() failed: ${String((e as any)?.message ?? e)}`);
+					throw e;
+				},
+			);
+		};
 	}
 } catch {
 	/* Millennium not there */

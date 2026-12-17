@@ -69,7 +69,8 @@ const WHAT_IS_INSIDE: Array<[string, string]> = [
 	['report.json', 'every check with its status, timing and small facts'],
 	['manifest.json', 'the file list and which parts were scrubbed (counts only)'],
 	['log/run.log', 'one line per check'],
-	['log/frontend.log', 'what the plugin logged (warnings, errors)'],
+	['log/plugin.log', 'the plugin\'s own log lines during the run'],
+	['log/frontend.log', 'errors and failed actions seen in Steam\'s UI'],
 	['data/*.json', 'page structure without text, class names, the plugin data folder’s file sizes'],
 ];
 const LEFT_OUT = 'Left out: your Windows name, Steam ID, account names, e-mail, tokens and keys, game names and any text from game pages. Nothing is uploaded.';

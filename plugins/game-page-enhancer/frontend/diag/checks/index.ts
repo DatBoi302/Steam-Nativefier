@@ -2,6 +2,7 @@
 import './env';
 import './selectors';
 import './misc';
+import './more';
 import './pages';
 import './dialogs';
 export { CHECKS, runDiagnostics, control, refuseReason } from '../runner';

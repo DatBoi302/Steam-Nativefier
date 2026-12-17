@@ -172,15 +172,16 @@ end
 local function get_patches()
 	return {
 		{
+			-- (Steam 2026-12 writes the key in a backtick template string: `...`)
 			-- Anchored on the locale key, which is a stable string, not a
 			-- generated identifier -- `\w+` covers the single-letter
 			-- minified var names (`m`, `t`, etc.) which may shift between
 			-- Steam client builds.
-			find = [[#UserGameNotes_Untitled["']?\)\s*:\s*\w+\.title]],
+			find = [[#UserGameNotes_Untitled["'`]?\)\s*:\s*\w+\.title]],
 			file = [[chunk~[0-9a-f]+\.js]],
 			transforms = {
 				{
-					match = [[(#UserGameNotes_Untitled["']?\)\s*:\s*)(\w+)\.title]],
+					match = [[(#UserGameNotes_Untitled["'`]?\)\s*:\s*)(\w+)\.title]],
 					replace = [[\1(window.__notesEnhancerRenderPreview?window.__notesEnhancerRenderPreview(\2):\2.title)]],
 				},
 			},

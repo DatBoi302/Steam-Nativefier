@@ -178,6 +178,10 @@ function M.cleanup(keep_staging)
 			end
 		end
 	end
+	-- the icon the artwork check fetched of a public test game (the plugin's own cache: fetched again when needed)
+	if not keep_staging then
+		pcall(os.remove, paths.data("art_cache/220_icon.jpg"))
+	end
 	for _, e in ipairs(list(TMP)) do
 		local n = tostring(e.name)
 		if e.is_directory and safe_run_id(n) and not (keep_staging and a and a.runid == n) then
@@ -292,7 +296,9 @@ try { $r.locale = @{ culture = (Get-Culture).Name; ui = (Get-UICulture).Name; an
 try { $r.av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction Stop | ForEach-Object { $_.displayName }) } catch { $r.av_error = 'unavailable' }
 try { $r.defender_realtime = (Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch {}
 try { $r.admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch {}
-try { $r.proxy = (netsh winhttp show proxy | Out-String).Trim() } catch {}
+# proxy facts from the registry, never from translated tool output
+try { $r.proxy = @{ user = [int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction Stop).ProxyEnable; env = [bool]($env:HTTPS_PROXY -or $env:HTTP_PROXY -or $env:ALL_PROXY) } } catch { $r.proxy = @{ user = 0; env = $false } }
+try { $w = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections' -ErrorAction Stop).WinHttpSettings; $r.proxy.winhttp = [int]$w[8] -band 2 } catch { $r.proxy.winhttp = 0 }
 try { $r.drives = @(Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -in 2, 3, 4 } | ForEach-Object { @{ letter = $_.DeviceID; type = $_.DriveType; free_mb = [int]($_.FreeSpace / 1MB); size_mb = [int]($_.Size / 1MB) } }) } catch {}
 $r.ps = $PSVersionTable.PSVersion.ToString()
 $r.tools = @{}
@@ -483,6 +489,103 @@ function M.write(files, version, games)
 	return res
 end
 
+-- ---- fresh user, reachability, folders ---------------------------------------------------------------------------------------------------------
+
+-- Read-only RPCs that may run while "fresh user" mode is on (store.lua, paths.lua and accounts.lua check the flag: reads see nothing, writes go nowhere).
+local FRESH_OK = {
+	modules_list = true, vhs_status = true, steamless_status = true, firstrun_pending = true, accounts_status = true, import_roots = true,
+	import_records = true, list_presets = true, get_override_map = true, get_excluded = true, get_achievement_config = true, dateadded_get = true,
+	disk_places = true, itch_status = true, store_cache = true,
+}
+
+--- Calls one of the read-only RPCs as if the plugin had just been installed. The flag is set and cleared inside this one call.
+function M.fresh_call(name, args)
+	local fn = FRESH_OK[name] and rawget(_G, name)
+	if type(fn) ~= "function" then
+		return { ok = false, error = "not allowed: " .. tostring(name) }
+	end
+	rawset(_G, "__gpe_fresh", true)
+	local ok, r = pcall(fn, unpack(type(args) == "table" and args or {}))
+	rawset(_G, "__gpe_fresh", nil)
+	if not ok then
+		return { ok = false, error = tostring(r) }
+	end
+	local d = type(r) == "string" and decode(r) or r
+	local keys = {}
+	if type(d) == "table" then
+		for k in pairs(d) do
+			if #keys < 30 then
+				keys[#keys + 1] = tostring(k)
+			end
+		end
+		table.sort(keys)
+	end
+	local text = type(r) == "string" and r or json.encode(r)
+	return { ok = true, bytes = #text, keys = keys, result = #text < 6000 and d or nil }
+end
+
+local PS_NET = [==[
+param([string]$UrlFile, [string]$Out)
+$urls = @(Get-Content -LiteralPath $UrlFile)
+$a = @('--parallel', '--parallel-max', '24')
+$first = $true
+foreach ($u in $urls) {
+  if (-not $first) { $a += '--next' }
+  $first = $false
+  $a += @('-s', '-m', '6', '--connect-timeout', '5', '-L', '--max-redirs', '3', '-o', 'NUL', '-A', 'Mozilla/5.0', '-w', 'RES|%{url}|%{http_code}|%{time_total}|%{exitcode}\n', $u)
+}
+$o = & curl.exe @a 2>$null
+[IO.File]::WriteAllText($Out, (($o | Out-String)), (New-Object Text.UTF8Encoding $false))
+]==]
+
+--- Which addresses answer, all at once (curl --parallel, 6 s each, no headers beyond the user agent, no sign-in). Any HTTP answer counts as reached.
+function M.net(urls)
+	mkdirs(TMP)
+	local list, rid = {}, tostring(os.time()) .. tostring(math.random(1000, 9999))
+	for _, u in ipairs(type(urls) == "table" and urls or {}) do
+		if type(u) == "string" and u:match("^https://[%w%.%-]+/?[^%s]*$") and #list < 40 then
+			list[#list + 1] = u
+		end
+	end
+	local uf, sf, out = TMP .. "/net_" .. rid .. ".txt", TMP .. "/net_" .. rid .. ".ps1", TMP .. "/net_" .. rid .. ".out"
+	write_all(uf, table.concat(list, "\n"))
+	write_all(sf, PS_NET)
+	local ok = pcall(proc.run_wait, 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' .. win(sf) .. '" -UrlFile "' .. win(uf) .. '" -Out "' .. win(out) .. '"', 20000, win(TMP))
+	local body = ok and read_all(out) or nil
+	for _, f in ipairs({ uf, sf, out }) do
+		pcall(os.remove, f)
+	end
+	if not body then
+		return { ok = false, error = "curl did not answer (missing or blocked)" }
+	end
+	local res = {}
+	for line in body:gmatch("[^\r\n]+") do
+		local url, code, secs, exit = line:match("^RES|(.-)|(%d+)|([%d%.]+)|(%-?%d+)")
+		if url then
+			res[#res + 1] = { url = url, code = tonumber(code), ms = math.floor((tonumber(secs) or 0) * 1000), exit = tonumber(exit) }
+		end
+	end
+	return { ok = true, results = res }
+end
+
+--- Which of these folders exist and take a file. Writes (and removes) one tiny file, only in a folder that already exists. Paths are not returned.
+function M.writable_dirs(dirs)
+	local res = {}
+	for i, d in ipairs(type(dirs) == "table" and dirs or {}) do
+		if i > 20 then
+			break
+		end
+		local dir = type(d) == "string" and norm(d) or ""
+		if dir == "" then
+			res[i] = { exists = false }
+		else
+			local ex = exists(dir)
+			res[i] = { exists = ex, writable = ex and writable(dir) or false, accents = dir:find("[\128-\255]") ~= nil, spaces = dir:find(" ", 1, true) ~= nil }
+		end
+	end
+	return { ok = true, dirs = res }
+end
+
 function M.last()
 	local l = decode(read_all(LAST))
 	if l and l.path and exists(l.path) then
@@ -515,6 +618,9 @@ function M.selftest()
 		{ "game", "opened Secret Game page", "Secret Game" },
 		{ "ip", "peer 192.168.1.77 answered", "192.168.1.77" },
 		{ "mac", "adapter 00-1A-2B-3C-4D-5E up", "00-1A-2B-3C-4D-5E" },
+		{ "short_user", "C:\\Users\\Al\\AppData\\x", "Users\\Al\\" },
+		{ "short_user_json", '{"p":"C:\\\\Users\\\\Bo\\\\AppData"}', "Bo" },
+		{ "accent_user", "C:\\Users\\José Ñandú\\Desktop", "Ñandú" },
 		{ "mixed", "C:\\Users\\Jane Doe\\x mail jane@x.io id 76561198000000001 token=abcdef", "jane@x.io" },
 	}
 	local failed = {}
@@ -522,6 +628,36 @@ function M.selftest()
 		local r = redact.redact(c[2], ctx)
 		if r:lower():find(c[3]:lower(), 1, true) or next(redact.scan(r, ctx)) then
 			failed[#failed + 1] = c[1]
+		end
+	end
+	-- a user name that is a common word: paths are covered, keys and ordinary text stay
+	for _, word in ipairs({ "user", "steam", "data", "admin", "Al" }) do
+		local c2 = { user = word }
+		local r = redact.redact("C:\\Users\\" .. word .. "\\x", c2)
+		if r:lower():find("users\\" .. word:lower(), 1, true) or next(redact.scan(r, c2)) then
+			failed[#failed + 1] = "common_user:" .. word
+		end
+		local doc = { data = { user = "ok", steam = "ok" }, path = "C:\\Users\\" .. word .. "\\x" }
+		local out = json.decode(json.encode((redact.redact_deep(doc, c2))))
+		if not (out and out.data and out.data.user == "ok" and out.data.steam == "ok" and out.path and not out.path:lower():find("users\\" .. word:lower(), 1, true)) then
+			failed[#failed + 1] = "keys:" .. word
+		end
+	end
+	-- a folder and file with accents and spaces must be written, listed, read and removed (non-English Windows)
+	do
+		local d = TMP .. "/selftest/Juegos ñ é"
+		mkdirs(d)
+		local okw = write_all(d .. "/título ü.json", '{"n":"ñé"}')
+		local seen = false
+		for _, e in ipairs(list(d)) do
+			seen = seen or tostring(e.name) == "título ü.json"
+		end
+		local back = read_all(d .. "/título ü.json") == '{"n":"ñé"}'
+		rmtree(TMP .. "/selftest")
+		if not (okw and seen and back) then
+			failed[#failed + 1] = "accents:" .. tostring(okw) .. tostring(seen) .. tostring(back)
+		elseif exists(TMP .. "/selftest") then
+			failed[#failed + 1] = "accents:remove"
 		end
 	end
 	-- things that must survive

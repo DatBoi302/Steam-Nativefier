@@ -39,6 +39,9 @@ end
 --- plugin looks as it does for someone who just installed it. Nothing is moved or deleted. See modules.lua.
 paths.FRESH_MARKER = paths.data("dev_pretend_fresh")
 function paths.pretend_fresh()
+	if rawget(_G, "__gpe_fresh") == true then
+		return true
+	end
 	local f = io.open(paths.FRESH_MARKER, "rb")
 	if f then
 		f:close()

@@ -1,3 +1,4 @@
+import { noteAction } from './diag/ring';
 import { createElement } from 'react';
 import { applyIconFile, applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
@@ -671,6 +672,7 @@ let watching = false;
 
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
 function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('import')) {
+	if (/fail|not installed|could not|error|cancel/i.test(title)) noteAction('toast', `${title} | ${body} | ${subtext}`); // kept for Run diagnostics
 	const show = () =>
 		((globalThis as any).__TOASTER_INSTANCE as Toaster | undefined)?.toast({
 			title,

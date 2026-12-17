@@ -119,6 +119,9 @@ local function file_of(store)
 end
 
 local function read(path)
+	if rawget(_G, "__gpe_fresh") == true then
+		return nil -- Run diagnostics: pretend nobody is signed in
+	end
 	local f = io.open(path, "rb")
 	if not f then
 		return nil

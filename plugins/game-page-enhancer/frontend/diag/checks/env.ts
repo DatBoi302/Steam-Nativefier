@@ -128,9 +128,10 @@ register(
 		title: 'Proxy',
 		run: async (c) => {
 			const e = await c.env();
-			const txt = String(e.os?.proxy ?? '');
-			if (!txt) return S('Windows did not say');
-			return /direct access/i.test(txt) ? P('no system proxy') : I('a system proxy is set (value not recorded)');
+			const x = e.os?.proxy;
+			if (!x) return S('Windows did not say');
+			const on = [x.user ? 'Windows setting' : '', x.winhttp ? 'WinHTTP' : '', x.env ? 'environment variable' : ''].filter(Boolean);
+			return on.length ? I('a proxy is set (' + on.join(', ') + '; the address is not recorded)') : P('no proxy');
 		},
 	},
 );

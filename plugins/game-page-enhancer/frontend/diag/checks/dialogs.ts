@@ -1,9 +1,10 @@
 import { asJson } from '../../bridge';
-import { pickFailed, pickFolder } from '../../backupFolder';
+import { pickFailed, pickFolder, pickSaveFile } from '../../backupFolder';
 import { register } from '../runner';
 import { F, P, S, W, type Ctx, type Result } from '../types';
 
 declare const backend: any;
+const g = (): any => globalThis as any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -37,5 +38,33 @@ register(
 		title: 'Folder window opens with a start folder',
 		limitMs: 25_000,
 		run: async (c) => folderWindow(c, 'set', String((await c.env()).data_path ?? '').replace(/\//g, '\\')),
+	},
+	{
+		id: 'dlg.file.open',
+		group: 'dialogs',
+		title: 'File window opens (with a file-type filter)',
+		limitMs: 25_000,
+		run: async (c) => {
+			const title = `gpe diag ${c.runid} file`;
+			const dlg = g().SteamClient?.System?.OpenFileDialog;
+			if (typeof dlg !== 'function') return F("Steam's file window is not available", 'frontend/profileRows.tsx: SteamClient.System.OpenFileDialog');
+			void Promise.resolve(dlg.call(g().SteamClient.System, { strTitle: title, rgFilters: [{ strFileTypeName: 'Pictures', rgExtensions: ['png', 'jpg', 'jpeg'] }] })).catch(() => undefined);
+			const helper = asJson<any>(await backend.diag_close_window(title, 7000));
+			if (!helper?.ok) return S('the window helper could not run: ' + (helper?.error ?? 'no answer'));
+			return helper.seen && helper.closed ? P('opened and was closed by the helper') : F('Steam did not open its file window', 'frontend/profileRows.tsx, stylizerSettings.tsx: OpenFileDialog with rgFilters', { seen: !!helper.seen });
+		},
+	},
+	{
+		id: 'dlg.save',
+		group: 'dialogs',
+		title: 'Save window opens',
+		limitMs: 25_000,
+		run: async (c) => {
+			const title = `gpe diag ${c.runid} save`;
+			void pickSaveFile(title, '', 'gpe diag', 'txt', 'Text').catch(() => undefined);
+			const helper = asJson<any>(await backend.diag_close_window(title, 7000));
+			if (!helper?.ok) return S('the window helper could not run: ' + (helper?.error ?? 'no answer'));
+			return helper.seen && helper.closed ? P('opened and was closed by the helper') : F('Steam did not open its save window', 'frontend/backupFolder.tsx pickSaveFile', { seen: !!helper.seen, why: pickFailed || null });
+		},
 	},
 );
