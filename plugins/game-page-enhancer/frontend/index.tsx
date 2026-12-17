@@ -1,4 +1,6 @@
 import './rpcQueue'; // FIRST: routes every backend call through the priority queue
+import './diag'; // Run diagnostics: starts the log ring buffer at load and exposes __gpeDiag
+import { startDiagJanitor } from './diag/sandbox';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
 import { startAchievementLists } from './achievementLists';
@@ -89,6 +91,7 @@ async function initializePlugin() {
 	// this one bridge can't be a normal import.
 	window.__notesEnhancerRenderPreview = renderNotePreview;
 
+	run('diagJanitor', startDiagJanitor); // a diagnostics run that did not finish (Steam closed mid-run): removes its test shortcut and folder
 	run('storeOrigin', startStoreOrigin); // which store each non-Steam shortcut came from (store line + link)
 	run('accounts', startAccounts); // store sign-ins: renewed at start and every few hours so they last
 	run('importer', startImporter); // games from other stores: install state of imported ones, then a watcher for new installs (every 15 min)

@@ -115,13 +115,6 @@ export function ModulesCard() {
 		});
 	};
 
-	const pretend = (on: boolean): void => {
-		void run('fresh', async () => {
-			const r = asJson<{ ok: boolean; on: boolean }>(await backend.modules_pretend_fresh(on));
-			return r.on ? 'Every module now shows as not installed. Nothing was deleted.' : 'Modules show as they really are again.';
-		});
-	};
-
 	if (list && !list.ok) return <div style={{ fontSize: 12, color: '#f09a96' }}>{list.error}</div>;
 	const fresh = !!list?.pretend_fresh;
 	const updButtons = (id: UpdId) => {
@@ -185,7 +178,7 @@ export function ModulesCard() {
 						<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 							<span style={{ fontSize: 12, opacity: 0.8 }}>{state}</span>
 							{!busy && !m.installed && (
-								<Btn variant="primary" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” first' : undefined} onClick={() => install(m)}>
+								<Btn variant="primary" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” (Developer tools) first' : undefined} onClick={() => install(m)}>
 									Install
 								</Btn>
 							)}
@@ -199,11 +192,6 @@ export function ModulesCard() {
 					</SettingRow>
 				);
 			})}
-			<SettingRow label="Pretend no modules are installed" description="For testing: the plugin acts as if it was just installed. Nothing is moved or deleted. Reopen a game page to see it.">
-				<Btn disabled={!!busy || !list} onClick={() => pretend(!fresh)}>
-					{fresh ? 'Turn off' : 'Turn on'}
-				</Btn>
-			</SettingRow>
 			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
 		</>
 	);

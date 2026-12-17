@@ -1,4 +1,5 @@
 import { findClassModule } from 'millennium';
+import { breaks } from './diag/breaks';
 
 /**
  * Self-healing CSS-module class & selector resolver for Steam's UI.
@@ -58,6 +59,8 @@ const SPECS = {
 } as const satisfies Record<string, BagSpec>;
 
 export type BagId = keyof typeof SPECS;
+/** The CSS-module key names a bag is looked up by (Run diagnostics lists the near misses). */
+export const bagKeys = (id: BagId): readonly string[] => SPECS[id].keys;
 
 type Resolution = {
 	bag: Bag;
@@ -147,6 +150,7 @@ export function steamPair(value: string | undefined, name: string): string {
 }
 
 function resolve(id: BagId): Bag | undefined {
+	if (breaks.selectors) return undefined; // Developer tools: "break it on purpose" (diag/breaks.ts)
 	const hit = resolved.get(id);
 	if (hit && (hit.until === undefined || Date.now() < hit.until)) return hit.bag;
 	const lastFail = failedAt.get(id);
@@ -239,7 +243,7 @@ export function selectorStatus() {
 	const out: Record<string, { ok: boolean; how?: string; candidates?: number; sample?: string }> = {};
 	for (const id of Object.keys(SPECS) as BagId[]) {
 		resolve(id);
-		const r = resolved.get(id);
+		const r = breaks.selectors ? undefined : resolved.get(id);
 		const primary = SPECS[id].keys[0];
 		out[id] = r ? { ok: true, how: r.how, candidates: r.candidates, sample: r.bag[primary] } : { ok: false };
 	}

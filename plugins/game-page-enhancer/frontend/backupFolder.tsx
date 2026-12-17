@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { breaks } from './diag/breaks';
 import { Btn, TextInput } from './ui';
 
 /**
@@ -38,7 +39,7 @@ export async function pickFolder(title: string, initial: string): Promise<string
 		try {
 			// The start folder is left out when there is none: Steam does nothing at all (no window, no promise) for `strInitialFile: undefined`,
 			// which is what everybody without a game folder yet got.
-			const pending = dialog.call(sc().System, { strTitle: title, ...(start ? { strInitialFile: start } : {}), bChooseDirectory: true });
+			const pending = dialog.call(sc().System, { strTitle: title, ...(start ? { strInitialFile: start } : breaks.folder ? { strInitialFile: undefined } : {}), bChooseDirectory: true });
 			if (!pending) {
 				pickFailed = 'Steam did not open its folder window';
 				continue;

@@ -2533,6 +2533,107 @@ function debug_memory()
 	return json.encode({ before_kb = before, after_kb = collectgarbage("count") })
 end
 
+-- ---- "Run diagnostics" (Docs/Diagnostics.md; logic in diagnostics.lua) ------------------------------------------------------------------
+
+local diagnostics = require("diagnostics")
+
+--- Calls a diagnostics function and answers with its table (or the error text): nothing in here may throw.
+local function diag(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	if type(r) ~= "table" then
+		r = { ok = r and true or false }
+	end
+	return json.encode(r)
+end
+
+---@ffi
+---@param runid string
+---@param id3 string
+---@return string json { ok, busy?, stale?, dir, exe }
+function diag_begin(runid, id3)
+	return diag(diagnostics.begin, tostring(runid or ""), id3)
+end
+
+---@ffi
+---@param appids string json list of the throwaway shortcut's appid(s)
+---@return string json { ok }
+function diag_mark(appids)
+	return diag(function()
+		return diagnostics.mark(json.decode(appids))
+	end)
+end
+
+---@ffi
+---@return string json the marker of a run that did not finish, or { ok = false }
+function diag_stale()
+	return diag(function()
+		return diagnostics.stale() or { ok = false }
+	end)
+end
+
+---@ffi
+---@param keep boolean keep the staged files (the report is written after this)
+---@return string json { ok, left }
+function diag_cleanup(keep)
+	return diag(diagnostics.cleanup, keep == true or keep == "true")
+end
+
+---@ffi
+---@param title string
+---@param wait_ms number
+---@return string json { ok, seen, closed }
+function diag_close_window(title, wait_ms)
+	return diag(diagnostics.close_window, tostring(title or ""), tonumber(wait_ms))
+end
+
+---@ffi
+---@return string json facts about this PC
+function diag_env()
+	return diag(diagnostics.env)
+end
+
+---@ffi
+---@param files string json { name: text }
+---@param version string
+---@param games string json list of game names to scrub
+---@return string json { ok, path, bytes, files, dropped, redacted }
+function diag_write(files, version, games)
+	return diag(function()
+		return diagnostics.write(json.decode(files), version, json.decode(games or "[]"))
+	end)
+end
+
+---@ffi
+---@return string json { ok, path?, name?, bytes?, at? } the newest report
+function diag_last()
+	return diag(function()
+		return diagnostics.last() or { ok = false }
+	end)
+end
+
+---@ffi
+---@return string json { ok, offset } the plugin log's size now
+function diag_log_mark()
+	return diag(diagnostics.log_mark)
+end
+
+---@ffi
+---@param offset number from this byte (negative: that many bytes from the end)
+---@param max number at most this many lines
+---@return string json { ok, lines, offset }
+function diag_log_from(offset, max)
+	return diag(diagnostics.log_from, tonumber(offset), tonumber(max))
+end
+
+---@ffi
+---@return string json { ok, cases, failed }
+function diag_selftest()
+	return diag(diagnostics.selftest)
+end
+
 -- Wrap every RPC defined above so it ends with a full garbage collection (cheap: the live heap is tiny).
 local function collect_after(...)
 	collectgarbage("collect")

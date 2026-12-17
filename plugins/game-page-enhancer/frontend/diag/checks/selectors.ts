@@ -1,0 +1,91 @@
+import { bagKeys, getSteamBag, selectorStatus, type BagId } from '../../steamSelectors';
+import { getLibraryDocument } from '../../dom';
+import { register } from '../runner';
+import { F, I, P, S, W } from '../types';
+
+const g = (): any => globalThis as any;
+
+/** The most used class tokens on the library window (names only, never text), so a broken selector can be repaired from the report. */
+function classTokens(max: number): Array<{ cls: string; n: number }> {
+	const seen = new Map<string, number>();
+	try {
+		const els = getLibraryDocument().querySelectorAll('[class]');
+		for (let i = 0; i < Math.min(els.length, 4000); i++) for (const t of String((els[i] as Element).getAttribute('class')).split(/\s+/)) if (t && t.length < 40) seen.set(t, (seen.get(t) ?? 0) + 1);
+	} catch {
+		/* no document */
+	}
+	return [...seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([cls, n]) => ({ cls, n }));
+}
+
+register(
+	{
+		id: 'sel.bags',
+		group: 'selectors',
+		title: "Steam's CSS class names resolve",
+		run: (c) => {
+			const st = selectorStatus();
+			const ids = Object.keys(st);
+			const failed = ids.filter((i) => !st[i].ok);
+			const fallback = ids.filter((i) => st[i].ok && st[i].how === 'fallback');
+			c.shared.failedBags = failed;
+			const data = { total: ids.length, failed, fallback, how: Object.fromEntries(ids.map((i) => [i, st[i].how ?? 'none'])) };
+			if (failed.length) return F(`${failed.length} of ${ids.length} class groups did not resolve: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}`, 'frontend/steamSelectors.ts SPECS (the keys each group is found by); real class names are in data/selectors.json', data);
+			return fallback.length ? W(`${fallback.length} group(s) found only by the loose rule: ${fallback.join(', ')}`, 'frontend/steamSelectors.ts SPECS: the strict key set no longer matches', data) : P(`all ${ids.length} resolve`, data);
+		},
+	},
+	{
+		id: 'sel.classmap',
+		group: 'selectors',
+		title: 'What Steam really has (attached to failures)',
+		run: (c) => {
+			const list: Array<Record<string, string>> = g().MILLENNIUM_API?.classMapList ?? [];
+			const failed: string[] = c.shared.failedBags ?? [];
+			const near = failed.slice(0, 12).map((id) => {
+				const want = bagKeys(id as BagId);
+				const best = list
+					.map((m) => ({ have: want.filter((k) => typeof m?.[k] === 'string' && m[k]), size: Object.keys(m ?? {}).length }))
+					.sort((a, b) => b.have.length - a.have.length)
+					.slice(0, 3);
+				return { id, wanted: want, best: best.map((b) => ({ has_keys: b.have, of: want.length, map_keys: b.size })) };
+			});
+			const files = { 'data/selectors.json': JSON.stringify({ class_maps: list.length, failed_groups: near, live_class_tokens: classTokens(40), resolved: selectorStatus() }, null, 1) };
+			return { ...I(`${list.length} class maps in Millennium's list; ${failed.length} group(s) unresolved`, { class_maps: list.length, failed: failed.length }), files };
+		},
+	},
+	{
+		id: 'menu.context',
+		group: 'selectors',
+		title: 'Context-menu classes',
+		run: () => (getSteamBag('ctxMenu') ? P('the context-menu class group resolves') : F('the context-menu class group does not resolve: our entries in Steam’s game menu cannot be styled', 'frontend/nativeMenu.tsx, steamSelectors SPECS.ctxMenu')),
+	},
+	{
+		id: 'dlg.api',
+		group: 'selectors',
+		title: 'Steam window functions exist',
+		run: () => {
+			const s = g().SteamClient;
+			const need: Record<string, unknown> = { 'System.OpenFileDialog': s?.System?.OpenFileDialog, 'System.OpenLocalDirectoryInSystemExplorer': s?.System?.OpenLocalDirectoryInSystemExplorer, 'Apps.AddShortcut': s?.Apps?.AddShortcut, 'Apps.RemoveShortcut': s?.Apps?.RemoveShortcut, 'Apps.SetShortcutName': s?.Apps?.SetShortcutName, 'URL.ExecuteSteamURL': s?.URL?.ExecuteSteamURL };
+			const missing = Object.keys(need).filter((k) => typeof need[k] !== 'function');
+			return missing.length ? F('missing in this Steam: ' + missing.join(', '), 'Steam removed or renamed a SteamClient function; callers: backupFolder.tsx, importer.ts', { missing }) : P('all present', { checked: Object.keys(need).length });
+		},
+	},
+	{
+		id: 'loc.labels',
+		group: 'selectors',
+		title: 'Steam text tokens resolve in this language',
+		run: () => {
+			const loc = g().LocalizationManager;
+			if (typeof loc?.LocalizeString !== 'function') return S('LocalizationManager is not there');
+			const tokens = ['#AppProperties_Dlc_DateAdded', '#AppOverlay_Toolbar_Achievements', '#GameAction_BrowseLocalFiles', '#GameAction_CreateDesktopShortcut', '#GameAction_AddToHidden', '#LaunchApp_ShowGameArgs_Title', '#AppDetails_Links_Store'];
+			const bad = tokens.filter((t) => {
+				try {
+					const v = loc.LocalizeString(t);
+					return typeof v !== 'string' || !v || v.startsWith('#');
+				} catch {
+					return true;
+				}
+			});
+			return bad.length ? F('no text for: ' + bad.join(', '), 'Steam renamed a localisation token; users of the plugin see the English fallback or a raw token', { bad, checked: tokens.length }) : P(`${tokens.length} tokens resolve`, { checked: tokens.length });
+		},
+	},
+);
