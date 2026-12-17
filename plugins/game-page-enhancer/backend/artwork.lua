@@ -181,7 +181,7 @@ end
 --- Big pictures (animated art is 5 to 30 MB; an RPC answer is capped at 8 MiB by Millennium): the file is downloaded once (part 0) and handed
 --- over in 3 MiB parts. 3 MiB is a multiple of 3, so the base64 pieces join into one valid base64 string. The cache file goes after the last part.
 local PART_BYTES = 3 * 1024 * 1024
-local PART_MAX = 40 * 1024 * 1024
+local PART_MAX = 100 * 1024 * 1024 -- animated art seen: up to ~45 MB; Steam itself took a 43 MB hero in one call
 
 local function part_path(url)
 	local h = 5381

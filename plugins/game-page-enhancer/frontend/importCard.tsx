@@ -188,7 +188,8 @@ export function ImportList() {
 		void refresh();
 	}, []);
 
-	const all = scan?.games ?? [];
+	// a GOG game some other shortcut already starts (a copy from elsewhere) is not a GOG game of ours: not listed as one
+	const all = (scan?.games ?? []).filter((x) => x.store !== 'gog' || !x.shortcut || !!importRecords()[String(x.shortcut >>> 0)]);
 	// the stores found, for the store filter (shown once games of two or more stores are listed)
 	const storesFound = Array.from(new Set(all.map((x) => x.store))).sort((a, b) => (STORE_NAMES[a] ?? a).localeCompare(STORE_NAMES[b] ?? b));
 	const games = store === 'all' ? all : all.filter((x) => x.store === store);

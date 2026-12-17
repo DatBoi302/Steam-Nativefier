@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
+import { applyIconFile, applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
 import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
@@ -140,6 +140,21 @@ async function galaxyForm(x: ImportGame) {
 	return { exe: l.path, dir: x.folder, args: `gog ${safe(x.id)} launch "${x.folder}"` };
 }
 
+/**
+ * A store game's icon, from its program, kept as a picture of the plugin (icons\): a shortcut whose icon is the exe in the game folder loses
+ * it when the folder is removed. Falls back to the exe itself when the picture cannot be made. A locked icon is left alone.
+ */
+async function iconOutside(appid: number, exe?: string): Promise<void> {
+	if (!exe || isIconLocked(appid)) return;
+	try {
+		const r = asJson<{ ok: boolean; path?: string }>(await backend.itch_icon(appid, exe, ''));
+		if (r.ok && r.path && (await applyIconFile(appid, r.path))) return;
+	} catch {
+		/* the exe itself then */
+	}
+	sc().Apps.SetShortcutIcon?.(appid, exe);
+}
+
 /** Moves a GOG shortcut the importer made (started the exe directly) over to starting through GOG Galaxy. */
 async function toGalaxy(x: ImportGame) {
 	const id = x.shortcut! >>> 0;
@@ -147,7 +162,7 @@ async function toGalaxy(x: ImportGame) {
 	sc().Apps.SetShortcutExe?.(id, quote(f.exe));
 	sc().Apps.SetShortcutStartDir?.(id, quote(f.dir));
 	sc().Apps.SetShortcutLaunchOptions(id, f.args);
-	if (x.exe) sc().Apps.SetShortcutIcon?.(id, x.exe);
+	await iconOutside(id, x.exe);
 	x.relaunch = undefined;
 	await identifyStore(id, true).catch(() => undefined);
 	console.log('[GamePageEnhancer] importer: ' + x.title + ' now starts through GOG Galaxy');
@@ -339,7 +354,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 	sc().Apps.SetShortcutName(appid, x.title);
 	if (dir) sc().Apps.SetShortcutStartDir?.(appid, quote(dir));
 	if (args) sc().Apps.SetShortcutLaunchOptions(appid, args);
-	if ((x.store === 'epic' || x.galaxy) && x.exe) sc().Apps.SetShortcutIcon?.(appid, x.exe);
+	if (x.store === 'epic' || x.galaxy) await iconOutside(appid, x.exe);
 	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, at: Math.floor(Date.now() / 1000), remote: remote || undefined, page: x.page };
 	if (getImportCollections() && x.store !== 'folder') {
 		const col = await addToCollection(appid, STORE_NAMES[x.store] ?? x.store);
@@ -564,6 +579,22 @@ async function inUse(appid: number, folder: string): Promise<string | undefined>
 	return undefined;
 }
 
+/** Before a game's folder goes: an icon that lives inside it (or none, so Steam takes the exe's) moves to a file of the plugin. */
+async function keepIconBeforeRemoval(appid: number, folder: string, exe?: string): Promise<void> {
+	try {
+		const sid = await resolveSteamId3();
+		const all = sid ? asJson<{ ok: boolean; games?: { appid: number; icon?: string }[] }>(await backend.emu_game_dirs(sid)) : undefined;
+		const mine = all?.games?.find((y) => y.appid >>> 0 === appid >>> 0);
+		if (!mine) return;
+		const icon = (mine.icon ?? '').replace(/\//g, '\\');
+		const inside = folder.replace(/\//g, '\\').toLowerCase() + '\\';
+		if (icon && !icon.toLowerCase().startsWith(inside)) return; // the user's own picture, or one already outside
+		await iconOutside(appid, icon || exe);
+	} catch {
+		/* the icon is a nicety: the removal goes on */
+	}
+}
+
 /** Waits for the removal the helper was just asked for; its reason when it failed. */
 async function removal(answer: string, minutes: number): Promise<string | undefined> {
 	const r = asJson<{ ok: boolean; error?: string }>(answer);
@@ -583,8 +614,11 @@ function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 		folder,
 		gog: true,
 		run: async () => {
-			const bad = (await inUse(appid, folder)) ?? (await removal(await backend.gog_uninstall(rec.id), 20));
+			const bad = await inUse(appid, folder);
 			if (bad) return bad;
+			await keepIconBeforeRemoval(appid, folder, listed('gog', rec.id).find((y) => y.installed && y.exe)?.exe);
+			const gone = await removal(await backend.gog_uninstall(rec.id), 20);
+			if (gone) return gone;
 			rec.remote = true; // in the library without its files: Install from now on
 			await backend.import_remember(appid, JSON.stringify(rec));
 			await scanImport();
@@ -609,7 +643,7 @@ export async function uninstallGame(appid: number) {
 		title,
 		folder: p.dir,
 		run: async () => {
-			const bad = (await inUse(appid, p.dir)) ?? (await removal(await backend.itch_uninstall(p.dir, p.exe), 5));
+			const bad = (await inUse(appid, p.dir)) ?? (await keepIconBeforeRemoval(appid, p.dir, p.exe).then(async () => removal(await backend.itch_uninstall(p.dir, p.exe), 5)));
 			if (bad) return bad;
 			await standIn(appid, rec);
 			toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);

@@ -310,7 +310,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		setBusy(false);
 		if (r === 'applied') setOwnSel(false);
 		if (r === 'applied' && it) void savePic(it, true); // an applied picture is also bookmarked under Saved
-		const done: { text: string; tone: 'ok' | 'bad' } = r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 40 MB.', tone: 'bad' };
+		const done: { text: string; tone: 'ok' | 'bad' } = r === 'missing' ? { text: NO_STEAM_PIC, tone: 'bad' } : r === 'applied' ? { text: `Applied as the ${info.label.toLowerCase()}`, tone: 'ok' } : r === 'locked' ? { text: 'The icon is locked: unlock it to replace it', tone: 'bad' } : { text: 'Couldn’t apply it: the download failed or the file is over 100 MB.', tone: 'bad' };
 		setStatus(done);
 		if (savedOpen) showToast(done.text); // the status line is in the browser's footer, which Stylize does not have
 		await refreshArt();
@@ -687,7 +687,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 	};
 	const goBrowse = () => {
 		if (mode === 'browse') return;
-		void sess.cancel();
+		void sess.cancel(true); // a warm-up carries on: the pictures are the same in both halves
 		setModeRaw('browse');
 		setStyleReady(false);
 	};

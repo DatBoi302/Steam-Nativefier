@@ -607,7 +607,7 @@ function M.scan(steamid3, folders)
 		names[tostring(s.appid)] = s.name
 	end
 	for appid, r in pairs(stores.all() or {}) do
-		if type(r) == "table" and r.store and r.id and names[tostring(appid)] then
+		if type(r) == "table" and r.store and r.id and r.sure ~= false and names[tostring(appid)] then
 			by_id[r.store .. ":" .. tostring(r.id)] = tonumber(appid)
 		end
 	end

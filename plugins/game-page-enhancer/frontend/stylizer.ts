@@ -842,12 +842,16 @@ export class Session {
 		}
 	}
 
-	/** Ends the current run: nothing more is started (the run itself notices at its next check). */
-	async cancel() {
+	/**
+	 * Ends the current run: nothing more is started (the run itself notices at its next check). `keepWarm`: a warm-up that is only getting the
+	 * engine's caches ready (no run of covers going) carries on, so going from Stylize back to SteamGridDB does not throw its work away.
+	 */
+	async cancel(keepWarm = false) {
 		this.gen++;
+		const hadRun = this.busy || this.rendering;
 		this.busy = false;
 		await this.killRender();
-		await stopWarm();
+		if (!keepWarm || hadRun) await stopWarm();
 	}
 
 	/** Ends the run now: the covers already made stay, the ones still waiting go. */

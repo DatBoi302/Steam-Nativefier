@@ -1476,7 +1476,7 @@ end
 --- Every non-Steam shortcut with the folder to look in for emulator files.
 ---@ffi
 ---@param steamid3 string
----@return string json { ok: boolean, games?: { appid: number, name: string, dir: string, exe: string }[] }
+---@return string json { ok: boolean, games?: { appid: number, name: string, dir: string, exe: string, icon: string }[] }
 function emu_game_dirs(steamid3)
 	local path = millennium.steam_path() .. "/userdata/" .. tostring(steamid3) .. "/config/shortcuts.vdf"
 	local f = io.open(path, "rb")
@@ -1494,7 +1494,7 @@ function emu_game_dirs(steamid3)
 		if dir == "" then
 			dir = (exe:gsub("\\", "/"):match("^(.*)/[^/]*$")) or ""
 		end
-		games[#games + 1] = { appid = e.appid, name = e.AppName or e.appname or "", dir = dir, exe = exe }
+		games[#games + 1] = { appid = e.appid, name = e.AppName or e.appname or "", dir = dir, exe = exe, icon = unquote(e.icon or e.Icon) }
 	end
 	return json.encode({ ok = true, games = games })
 end

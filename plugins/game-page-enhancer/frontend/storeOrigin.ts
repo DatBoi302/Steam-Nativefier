@@ -27,6 +27,8 @@ export type StoreOrigin = {
 	/** launcher = the shortcut is a store link or store program; files = marker files in the folder; registry = the store's records; hint */
 	via?: string;
 	sure?: boolean;
+	/** a store file left in the folder, not proof the shortcut is the store's: only used to find the Steam match */
+	marker?: boolean;
 	reason?: string;
 	/** the shortcut starts the game through another program (conhost, explorer, a store launcher): its exe / start folder are not the game's */
 	stub?: boolean;
@@ -124,7 +126,7 @@ export function storeDetails(o?: StoreOrigin): Promise<StoreDetails> {
  */
 export async function matchByStoreId(appid: number, displayName: string): Promise<{ appid: number; name?: string } | null> {
 	const o = await identifyStore(appid);
-	if (!o?.id || o.sure === false || (o.store !== 'gog' && o.store !== 'epic')) return null;
+	if (!o?.id || (o.sure === false && !o.marker) || (o.store !== 'gog' && o.store !== 'epic')) return null;
 	const r = asJson<{ ok: boolean; applied?: boolean; appid?: number; name?: string; why?: string }>(await backend.store_match(appid >>> 0, o.store, o.id, displayName, getStoreLookup()));
 	console.log('[GamePageEnhancer] store id match ' + o.store + ':' + o.id + ' -> ' + (r.applied ? r.appid + ' ' + r.name : 'none (' + (r.why ?? 'error') + ')'));
 	return r.ok && r.applied && r.appid ? { appid: r.appid, name: r.name } : null;

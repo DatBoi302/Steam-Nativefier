@@ -11,6 +11,9 @@
 	     say GOG without an id. These also work for copies made without the store's installer.
 	  3. the stores' own records, each checked against files on disk: GOG and Ubisoft registry keys, Epic launcher manifests (old launcher
 	     and the Preview launcher's `installations.jsonl`), legendary's `installed.json`
+	     For GOG, Epic and itch these files alone are NOT proof (repacked copies keep them): the shortcut must be one the importer made, start
+	     through a store link / our helper, or (Epic) lie in a folder the launcher's own install record names; else it is a hint
+	     (`marker = true`). GOG's registry entry is no proof either: repacks made with GOG's offline installer write the same one.
 	  4. hints only (`sure = false`): a GOG Galaxy DLL in the folder; a GOG / Epic record for a folder that holds none of that store's
 	     files (a copy put over a store's install keeps its registry entry: 7 such folders on the owner's PC). Never shown as fact.
 
@@ -32,7 +35,7 @@ local ok_http, http = pcall(require, "http")
 local M = {}
 
 local DAY = 86400
-local VERSION = 4 -- raise when the rules change: every cached result is read again
+local VERSION = 6 -- raise when the rules change: every cached result is read again
 local RECORDS_TTL = 600 -- the stores' own records are read again after 10 minutes
 
 local cache -- Store, opened on first use
@@ -520,8 +523,32 @@ local function complete(r)
 	return r
 end
 
---- Reads which store a shortcut came from. `exe`, `dir`, `options` as Steam stores them (quotes allowed).
-function M.detect(exe, dir, options)
+-- Stores whose files in a folder prove nothing alone: repacked and copied games keep `goggame-<id>.info`, `.egstore`, `.itch`, `gog.ico`.
+-- A shortcut counts as theirs only when it is `ours` (the importer made it: imports.json), starts through a store link or our helper
+-- (the launch form), or the Epic launcher's own install record names the same folder. GOG's registry record does not count: its offline
+-- installer writes it, and repacked copies are often that installer. Anything else keeps the id for finding the Steam match
+-- (`marker = true`) but is a hint: not linked, not badged, no Install / Uninstall.
+local MARKER_STORES = { gog = true, epic = true, itch = true }
+
+local function demote_marker(r, ours)
+	if ours or not r then
+		return r
+	end
+	if not (r.via == "files" and MARKER_STORES[r.store]) and not (r.via == "registry" and r.store == "gog") then
+		return r
+	end
+	if r.store == "epic" and r.folder and by_folder(load_records().epic, r.folder) then
+		return r
+	end
+	r.sure = false
+	r.via = "hint"
+	r.marker = true
+	r.reason = tostring(r.reason) .. " (not proof, not linked)"
+	return r
+end
+
+--- Reads which store a shortcut came from. `exe`, `dir`, `options` as Steam stores them (quotes allowed). `ours`: the importer made it.
+function M.detect(exe, dir, options, ours)
 	exe, dir, options = unq(exe), unq(dir), tostring(options or "")
 	local stub = M.is_stub(exe)
 	local base, lstore = launcher_of(exe)
@@ -571,6 +598,7 @@ function M.detect(exe, dir, options)
 	if not r then
 		return { stub = stub, launcher = (stub and base ~= "") and base or nil }
 	end
+	r = demote_marker(r, ours)
 	r = complete(r)
 	if r.sure == nil then
 		r.sure = true
@@ -594,11 +622,21 @@ function M.detect(exe, dir, options)
 	return r
 end
 
+-- Results written under the previous rules (versions 4 and 5) are moved to the current ones in place, without reading the shortcut again.
+local function migrated(key, c, made)
+	if type(c) == "table" and (c.v == 4 or c.v == 5) and type(c.r) == "table" then
+		c.r = demote_marker(c.r, type(made) == "table" and made[key] ~= nil)
+		c.v = VERSION
+	end
+	return c
+end
+
 --- `detect` through the per-shortcut cache. `force` reads again whatever the cache says.
 function M.identify(appid, exe, dir, options, force)
 	local key = tostring(appid)
 	local sig = unq(exe) .. "|" .. unq(dir) .. "|" .. tostring(options or "")
-	local c = db():get(key)
+	local made = read_json(paths.data("imports.json"))
+	local c = migrated(key, db():get(key), made)
 	local now = os.time()
 	if not force and type(c) == "table" and c.v == VERSION and c.sig == sig and type(c.r) == "table" then
 		local r = c.r
@@ -608,7 +646,7 @@ function M.identify(appid, exe, dir, options, force)
 			return r
 		end
 	end
-	local ok, r = pcall(M.detect, exe, dir, options)
+	local ok, r = pcall(M.detect, exe, dir, options, type(made) == "table" and made[key] ~= nil)
 	if not ok then
 		logger:warn("stores: detect failed for " .. key .. ": " .. tostring(r))
 		return { error = true }
@@ -636,9 +674,13 @@ end
 --- Every cached result: { [appid] = result }, for the frontend's synchronous lookups at start-up.
 function M.all()
 	local out = {}
+	local made = read_json(paths.data("imports.json"))
 	for k, v in pairs(db().data or {}) do
-		if type(v) == "table" and v.v == VERSION and type(v.r) == "table" and k:match("^%d+$") then
-			out[k] = v.r
+		if type(v) == "table" and k:match("^%d+$") then
+			v = migrated(k, v, made)
+			if v.v == VERSION and type(v.r) == "table" then
+				out[k] = v.r
+			end
 		end
 	end
 	return out
