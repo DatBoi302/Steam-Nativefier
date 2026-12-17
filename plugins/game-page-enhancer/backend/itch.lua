@@ -807,9 +807,65 @@ function M.gog_installers(game)
 	return { ok = true, uploads = out }
 end
 
+local MARKER = "gpe-uninstalled.txt" -- what the helper leaves in a GOG game's folder after an uninstall that kept the saved games
+
+--- Where games can go: the drive of each folder in `roots_json` (a json list), and for a GOG game the folder it had before an uninstall
+--- (`hint`, or found by its name in one of the folders): that one keeps the saved games, and installing there again reuses it.
+--- { ok, places = { path, present, free?, total? }[], kept? = { path, present, free?, total? } }
+function M.places(roots_json, title, game, hint, store)
+	local ok, list = pcall(json.decode, tostring(roots_json or "[]"))
+	local disks = require("disks")
+	local out = { ok = true, places = {} }
+	local roots = {}
+	for _, r in ipairs(ok and type(list) == "table" and list or {}) do
+		if type(r) == "string" and r:match("^%a:") and not r:find('[<>"|%?%*%c]') then
+			roots[#roots + 1] = r
+			out.places[#out.places + 1] = disks.info(r)
+		end
+	end
+	if store == "gog" then
+		local function marked(dir)
+			return dir:match("^%a:\\") and not dir:find('[<>"|%?%*%c]') and read(dir .. "\\" .. MARKER) ~= nil
+		end
+		local found
+		hint = tostring(hint or ""):gsub("/", "\\"):gsub("\\+$", "")
+		if hint ~= "" and marked(hint) then
+			found = hint
+		end
+		local name = safe_name(title, game)
+		for _, r in ipairs(roots) do
+			r = r:gsub("/", "\\"):gsub("\\+$", "")
+			local base = r:lower():match("\\gog$") and r or (r .. "\\GOG")
+			for _, v in ipairs({ name, name .. " (GOG)", name .. " (GOG 2)", name .. " (GOG 3)" }) do
+				if not found and marked(base .. "\\" .. v) then
+					found = base .. "\\" .. v
+				end
+			end
+		end
+		-- a hint on a drive that is not connected cannot be checked: it is kept and shown as unavailable
+		if not found and hint ~= "" and not disks.info(hint).present then
+			found = hint
+		end
+		if found then
+			out.kept = disks.info(found)
+		end
+	end
+	return out
+end
+
 --- Downloads a GOG game's own installer and runs it: no GOG Galaxy. Progress, cancelling and the end are those of the itch.io downloads.
-function M.gog_start(appid, game, installer, title, root)
+--- `kept`: the folder an earlier uninstall left (see `places`); the game goes back into it.
+function M.gog_start(appid, game, installer, title, root, kept)
 	appid, game = tostring(appid or ""), tostring(game or "")
+	kept = tostring(kept or ""):gsub("/", "\\"):gsub("\\+$", "")
+	local keep_name
+	if kept ~= "" then
+		local parent, leaf = kept:match("^(%a:\\.+)\\([^\\]+)$")
+		if not parent or kept:find('[<>"|%?%*%c]') or not read(kept .. "\\" .. MARKER) then
+			return { ok = false, error = "its earlier folder is not available" }
+		end
+		root, keep_name = parent, leaf
+	end
 	root = tostring(root or ""):gsub("/", "\\"):gsub("\\+$", "")
 	if not appid:match("^%d+$") or not root:match("^%a:") or root:find('[<>"|%?%*%c]') then
 		return { ok = false, error = "choose a folder on this PC" }
@@ -834,7 +890,7 @@ function M.gog_start(appid, game, installer, title, root)
 	if not exe or not token then
 		return { ok = false, error = "the download helper could not be made" }
 	end
-	if not root:lower():match("\\gog$") then
+	if not keep_name and not root:lower():match("\\gog$") then
 		root = root .. "\\GOG"
 	end
 	local ok_fs, fs = pcall(require, "fs")
@@ -844,7 +900,7 @@ function M.gog_start(appid, game, installer, title, root)
 	end
 	os.remove(file_of(appid, "status"))
 	os.remove(file_of(appid, "cancel"))
-	local name = safe_name(title, game)
+	local name = keep_name or safe_name(title, game)
 	local job = {
 		"token=" .. token,
 		"root=" .. root .. "\\",

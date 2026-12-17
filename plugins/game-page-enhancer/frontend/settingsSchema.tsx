@@ -605,7 +605,7 @@ const importFolders: Card = {
 };
 const importDownloads: Card = {
 	id: 'importdownloads',
-	title: 'Download location',
+	title: 'Install locations',
 	custom: () => <DownloadLocation />,
 	keywords: 'download location folder install path directory drive where games go',
 };

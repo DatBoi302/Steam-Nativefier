@@ -6,7 +6,8 @@ import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled } from './libraryList';
 import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
-import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen } from './prefs';
+import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
+import { refreshPlaytime } from './playtime';
 import { getOverride, refreshOverrideCache } from './matchStore';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
@@ -619,6 +620,7 @@ function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 			await keepIconBeforeRemoval(appid, folder, listed('gog', rec.id).find((y) => y.installed && y.exe)?.exe);
 			const gone = await removal(await backend.gog_uninstall(rec.id), 20);
 			if (gone) return gone;
+			setKeptFolder('gog:' + rec.id, folder); // the saved games stay there: Install goes back into it
 			rec.remote = true; // in the library without its files: Install from now on
 			await backend.import_remember(appid, JSON.stringify(rec));
 			await scanImport();
@@ -774,6 +776,11 @@ export async function startImporter() {
 	});
 	await new Promise<void>((done) => afterFirstRun(done));
 	await wait(60_000); // after Steam's own start-up work and the plugin's other start-up passes
+	// play time starts from what GOG Galaxy / Epic counted, when that is more than here (once per start)
+	void backend
+		.pt_inherit()
+		.then((r) => (asJson<{ raised?: number }>(r).raised ? refreshPlaytime() : undefined))
+		.catch(() => null);
 	const run = (): void => void checkNewInstalls().catch((e): void => console.warn('[GamePageEnhancer] import watcher: ' + String(e)));
 	run();
 	setInterval(run, WATCH_MS);

@@ -1305,6 +1305,21 @@ function pt_all()
 	return json.encode({ ok = true, apps = apps })
 end
 
+--- Raises the play time of imported GOG / Epic games to the store's own figure (Galaxy's database, Epic's playtime service) where higher.
+---@ffi
+---@return string json { ok, gog?, epic?, raised?, epic_why? } figures each store gave, games raised
+function pt_inherit()
+	local ok, r = pcall(function()
+		return require("storetime").inherit()
+	end)
+	if not ok then
+		logger:warn("pt_inherit failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false })
+	end
+	r.ok = true
+	return json.encode(r)
+end
+
 --- A game started / is still running / quit (`kind` = launch | heartbeat | quit; `iid` = this run).
 ---@ffi
 ---@param appid string shortcut appid (digits)
@@ -3198,9 +3213,30 @@ end
 ---@param installer string
 ---@param title string names the game's new folder
 ---@param root string the folder it is made in
+---@param kept string "" or the folder an earlier uninstall kept the saved games in (the game goes back into it; `root` is then unused)
 ---@return string json { ok, error? }
-function gog_download(appid, game, installer, title, root)
-	return itch_call("gog_start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(installer or ""), tostring(title or ""), tostring(root or ""))
+function gog_download(appid, game, installer, title, root, kept)
+	return itch_call("gog_start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(installer or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""))
+end
+
+--- Free space and drive size of each install location, and (GOG) the folder the game had before an uninstall. Read only.
+---@ffi
+---@param roots string json list of folders
+---@param title string the game's title
+---@param game string the store's id of the game
+---@param hint string "" or the folder remembered from the uninstall
+---@param store string "gog", "itch"
+---@return string json { ok, places: { path, present, free?, total? }[], kept?: same }
+function install_places(roots, title, game, hint, store)
+	return itch_call("places", tostring(roots or "[]"), tostring(title or ""), tostring(game or ""), tostring(hint or ""), tostring(store or ""))
+end
+
+--- Free space and drive size for plain folders (Settings > Add games > Install locations).
+---@ffi
+---@param roots string json list of folders
+---@return string json { ok, places: { path, present, free?, total? }[] }
+function disk_places(roots)
+	return itch_call("places", tostring(roots or "[]"), "", "", "", "")
 end
 
 --- The list icon of an itch.io game: the one in its program, else the given picture (a PNG made from its cover). Kept as a file, which is

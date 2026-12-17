@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { pickFolder } from './backupFolder';
+import { pickFailed, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setStoreDownloads } from './libraryList';
 import { openInBrowser } from './openLink';
 import { onNavigate } from './pageWatcher';
-import { getDownloadFolder, getImportFolders } from './prefs';
+import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } from './installPlaces';
+import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 import { Btn } from './ui';
 
@@ -137,8 +138,16 @@ function Dialog({ g }: { g: ItchGame }) {
 	const [uploads, setUploads] = useState<Upload[] | null>(null);
 	const [why, setWhy] = useState('');
 	const [pick, setPick] = useState('');
-	// preselected from Settings > Add games; a change here is for this install only
-	const [folder, setFolder] = useState(getDownloadFolder);
+	// the default location of Settings > Add games is preselected; the others are one click away. KEPT = the folder this game had before an
+	// uninstall (its saved games are there, GOG's installer goes back into it), also when that is in another location than the default.
+	const KEPT = '\0kept';
+	const [places, setPlaces] = useState<Place[] | null>(null);
+	const [kept, setKept] = useState<Place | undefined>();
+	const [dflt, setDflt] = useState('');
+	const [sel, setSel] = useState('');
+	const [once, setOnce] = useState<Place | undefined>(); // a folder browsed for this install only
+	const [keepOnce, setKeepOnce] = useState(false);
+	const [problem, setProblem] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [, tick] = useState(0);
 	const job = downloadOf(g.appid);
@@ -154,21 +163,52 @@ function Dialog({ g }: { g: ItchGame }) {
 			else if (!list.length && gog) setWhy('GOG offers no Windows installer for this game.');
 			else if (!list.length) setWhy('itch.io offers no Windows download for this game here (browser game, other systems, or hosted elsewhere).');
 		})();
-		if (!getDownloadFolder()) void autoDownloadFolder().then((p) => setFolder((f) => f || p));
+		void (async () => {
+			const d = getDownloadFolder() || (await autoDownloadFolder()) || getInstallLocations()[0] || '';
+			const uniq = (l: string[]) => l.filter((p, i, all) => !!p && all.findIndex((q) => samePlace(q, p)) === i);
+			const roots = uniq([d, ...getInstallLocations()]);
+			// the automatic folder and the game folders are only searched for the folder this game had (an uninstall before locations existed)
+			const search = uniq([...roots, await autoDownloadFolder(), ...getImportFolders()]);
+			const r = await readPlaces(search, gog ? { title: g.title, id: g.game, store: 'gog', hint: getKeptFolder('gog:' + g.game) } : undefined);
+			setDflt(d);
+			setPlaces(r.places.filter((p) => roots.some((q) => samePlace(q, p.path))));
+			setKept(r.kept);
+			setSel(r.kept ? KEPT : d);
+		})();
 	}, []);
+
+	const shown = [...(places ?? []), ...(once && !(places ?? []).some((p) => samePlace(p.path, once.path)) ? [once] : [])];
+	const target = sel === KEPT ? kept : shown.find((p) => samePlace(p.path, sel));
+	const folder = target?.path ?? '';
+	const want = uploads?.find((u) => u.id === pick)?.size ?? 0;
+	const noRoom = lacksRoom(target, want);
+	const gone = !!target && !target.present;
 
 	const download = async () => {
 		setBusy(true);
 		setWhy('');
-		const r = asJson<{ ok: boolean; error?: string }>(await (gog ? backend.gog_download(g.appid, g.game, pick, g.title, folder) : backend.itch_download(g.appid, g.game, pick, g.title, folder)));
+		const useKept = sel === KEPT && !!kept;
+		const r = asJson<{ ok: boolean; error?: string }>(
+			await (gog ? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '') : backend.itch_download(g.appid, g.game, pick, g.title, folder)),
+		);
 		setBusy(false);
 		if (!r.ok) return setWhy(r.error ? (WHY[r.error] ?? r.error) : 'The download did not start.');
+		if (useKept) setKeptFolder('gog:' + g.game, '');
+		else if (once && keepOnce && samePlace(once.path, folder)) addInstallLocation(once.path);
 		watch();
 		closeItchInstall();
 	};
 	const change = async () => {
-		const p = await pickFolder('Where this game is downloaded', folder);
-		if (p) setFolder(p.replace(/[\\/]+$/, ''));
+		const p = await pickFolder('Where this game is downloaded', folder || dflt);
+		setProblem(p ? '' : pickFailed);
+		if (!p) return;
+		const path = p.replace(/[\\/]+$/, '');
+		const known = (places ?? []).find((x) => samePlace(x.path, path));
+		if (known) return setSel(known.path);
+		const r = await readPlaces([path]);
+		setOnce(r.places[0] ?? { path, present: true });
+		setKeepOnce(false);
+		setSel(path);
 	};
 	const ready = !job && !!uploads?.length;
 
@@ -216,18 +256,57 @@ function Dialog({ g }: { g: ItchGame }) {
 								</small>
 							</label>
 						))}
-						{ready && (
-							<div className="gpe-itch-folder">
-								<span title={folder && targetOf(folder, g.title, gog)}>{folder ? `Into ${targetOf(folder, g.title, gog)}` : 'No folder chosen'}</span>
-								<Btn variant="ghost" onClick={() => void change()}>
-									Change…
-								</Btn>
-							</div>
+						{ready && places && (
+							<>
+								<b style={{ alignSelf: 'stretch', textAlign: 'left', marginTop: 6 }}>Install location</b>
+								{kept && (
+									<label className="gpe-itch-file" style={{ alignItems: 'flex-start' }}>
+										<input type="radio" name="gpe-itch-where" checked={sel === KEPT} disabled={!kept.present} onChange={() => setSel(KEPT)} />
+										<span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+											<b>Its earlier folder</b> · keeps your saved games
+											<br />
+											{kept.path}
+										</span>
+										<small>{spaceText(kept)}</small>
+									</label>
+								)}
+								{shown.map((p) => (
+									<label key={p.path} className="gpe-itch-file" style={{ alignItems: 'flex-start' }}>
+										<input type="radio" name="gpe-itch-where" checked={sel !== KEPT && samePlace(sel, p.path)} disabled={!p.present} onChange={() => setSel(p.path)} />
+										<span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+											{p.path}
+											{samePlace(p.path, dflt) ? ' · default' : once && samePlace(p.path, once.path) && !places.some((x) => samePlace(x.path, p.path)) ? ' · this time only' : ''}
+										</span>
+										<small>{spaceText(p)}</small>
+									</label>
+								))}
+								<div className="gpe-itch-folder">
+									<span title={folder} style={{ overflowWrap: 'anywhere' }}>
+										{folder ? `Into ${sel === KEPT ? folder : targetOf(folder, g.title, gog)}` : 'No folder yet: choose one, or add install locations under Settings > Add games.'}
+									</span>
+									<Btn variant="ghost" onClick={() => void change()}>
+										Another folder…
+									</Btn>
+								</div>
+								{once && sel === once.path && !places.some((x) => samePlace(x.path, once.path)) && (
+									<label className="gpe-itch-file">
+										<input type="checkbox" checked={keepOnce} onChange={(e) => setKeepOnce(e.target.checked)} />
+										<span>Keep it as an install location</span>
+									</label>
+								)}
+								{gone && <div role="alert">That drive is not connected. Connect it, or choose another folder.</div>}
+								{!gone && noRoom && (
+									<div role="alert">
+										Not enough room here: about {size(roomNeeded(want))} is needed (the download and the installed game), {size(target?.free ?? 0)} free. Choose another folder.
+									</div>
+								)}
+								{problem && <div role="alert">{problem}</div>}
+							</>
 						)}
 						{why && <div role="alert">{why}</div>}
 						<div className="gpe-signin-row">
 							{ready && (
-								<Btn variant="primary" disabled={!folder || !pick || busy} onClick={() => void download()}>
+								<Btn variant="primary" disabled={!folder || !pick || busy || gone || noRoom || !places} onClick={() => void download()}>
 									{busy ? 'Starting…' : gog ? `Install (${size(uploads.find((u) => u.id === pick)?.size ?? 0)})` : 'Download'}
 								</Btn>
 							)}

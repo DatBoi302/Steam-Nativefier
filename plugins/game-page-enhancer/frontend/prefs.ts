@@ -324,6 +324,48 @@ export const getDownloadFolder = () => {
 	}
 };
 export const setDownloadFolder = (v: string) => write('gpe-download-folder', v);
+const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
+/**
+ * Install locations the user added (Settings > Add games). The default one (`getDownloadFolder`, '' = automatic) is always among them, so a
+ * folder chosen before this list existed carries over by itself.
+ */
+export const getInstallLocations = (): string[] => {
+	const out = readList('gpe-install-locations');
+	const d = getDownloadFolder();
+	if (d && !out.some((p) => samePath(p, d))) out.unshift(d);
+	return out;
+};
+export const addInstallLocation = (p: string) => {
+	const path = p.replace(/[\\/]+$/, '');
+	const cur = getInstallLocations();
+	if (path && !cur.some((x) => samePath(x, path))) write('gpe-install-locations', JSON.stringify([...cur, path]));
+};
+/** Takes a location off the list only; files are never touched. Removing the default falls back to the automatic folder. */
+export const removeInstallLocation = (p: string) => {
+	write('gpe-install-locations', JSON.stringify(getInstallLocations().filter((x) => !samePath(x, p))));
+	if (samePath(getDownloadFolder(), p)) setDownloadFolder('');
+};
+/** The folder a GOG game was in when it was uninstalled (its saved games stay there; installing again goes back into it): "gog:id" -> folder. */
+export const getKeptFolder = (key: string): string => {
+	try {
+		const v = JSON.parse(read('gpe-kept-folders') ?? '{}');
+		return v && typeof v === 'object' && typeof v[key] === 'string' ? v[key] : '';
+	} catch {
+		return '';
+	}
+};
+export const setKeptFolder = (key: string, folder: string) => {
+	let v: Record<string, string> = {};
+	try {
+		const p = JSON.parse(read('gpe-kept-folders') ?? '{}');
+		if (p && typeof p === 'object' && !Array.isArray(p)) v = p;
+	} catch {
+		/* start again */
+	}
+	if (folder) v[key] = folder;
+	else delete v[key];
+	write('gpe-kept-folders', JSON.stringify(v));
+};
 /** Importer: entries the user hid ("store:id"): a folder that is not a game. */
 export const getImportHidden = () => readList('gpe-import-hidden');
 export const setImportHidden = (v: string[]) => write('gpe-import-hidden', JSON.stringify(v));

@@ -239,6 +239,25 @@ function M.set(appid, minutes)
 	return save()
 end
 
+--- Raises the total to what a store counted, once per store figure: a total the user lowered by hand stays until the store counted more.
+function M.raise(appid, minutes)
+	minutes = math.floor(tonumber(minutes) or 0)
+	if not valid_id(appid) or minutes <= 0 then
+		return false
+	end
+	load()
+	local a = app(appid)
+	if (tonumber(a.store) or 0) >= minutes then
+		return false
+	end
+	a.store = minutes
+	if totals(a, os.time()) >= minutes * 60 then
+		save()
+		return false
+	end
+	return M.set(appid, minutes)
+end
+
 -- ---- import from the "Non-Steam Playtimes" plugin ------------------------------------------------------------------------------
 
 --- { name = number of sessions } of that plugin's sessions.json, or nil when it is not there.

@@ -842,7 +842,8 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-signin.fit .gpe-signin-body { overflow-y: auto; }
 .gpe-itch-file { display: flex; align-items: center; gap: 8px; align-self: stretch; text-align: left; cursor: pointer; }
 .gpe-itch-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gpe-itch-file small { opacity: .6; }
+.gpe-itch-file input { margin: 2px 0 0; flex: none; accent-color: var(--gpe-accent, #d9822b); }
+.gpe-itch-file small { opacity: .6; white-space: nowrap; }
 .gpe-itch-folder { display: flex; align-items: center; justify-content: space-between; gap: 10px; align-self: stretch; }
 .gpe-itch-folder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
 .gpe-signin-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; }

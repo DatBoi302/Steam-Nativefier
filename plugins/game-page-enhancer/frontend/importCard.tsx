@@ -3,7 +3,8 @@ import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { pickFailed, pickFolder } from './backupFolder';
 import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
-import { getDownloadFolder, getImportFolders, getImportHidden, setDownloadFolder, setImportFolders, setImportHidden } from './prefs';
+import { addInstallLocation, getDownloadFolder, getImportFolders, getImportHidden, getInstallLocations, removeInstallLocation, setDownloadFolder, setImportFolders, setImportHidden } from './prefs';
+import { readPlaces, samePlace, spaceText, type Place } from './installPlaces';
 import { Seg, Sel, Svg, useUi } from './settingsKit';
 import { autoDownloadFolder, cancelDownload, downloadOf, downloadText, onDownloads } from './itchInstall';
 import { gameStorePage, openStorefront } from './storefront';
@@ -312,37 +313,82 @@ export function ImportList() {
 	);
 }
 
-/** Settings > Add games > Download location: what Install preselects (changeable there for one game). */
+/**
+ * Settings > Add games > Install locations: the folders games can be installed into (like Steam's storage folders), each with its free space,
+ * and which one Install preselects. Removing one only takes it off this list. With no choice made the automatic folder stays the default.
+ */
 export function DownloadLocation() {
 	const [chosen, setChosen] = useState(getDownloadFolder);
+	const [locs, setLocs] = useState(getInstallLocations);
 	const [auto, setAuto] = useState('');
+	const [info, setInfo] = useState<Place[]>([]);
 	const [problem, setProblem] = useState('');
 	useEffect(() => {
 		void autoDownloadFolder().then(setAuto);
 	}, []);
-	const set = (p: string) => (setDownloadFolder(p), setChosen(p));
-	const change = async () => {
-		const p = await pickFolder('Where games are downloaded', chosen || auto);
+	const rows = [...locs, ...(auto && !locs.some((p) => samePlace(p, auto)) ? [auto] : [])];
+	const dflt = chosen || auto || locs[0] || '';
+	const key = rows.join('\n');
+	useEffect(() => {
+		let live = true;
+		if (rows.length) void readPlaces(rows).then((r) => live && setInfo(r.places));
+		return () => {
+			live = false;
+		};
+	}, [key]);
+	const sync = () => (setChosen(getDownloadFolder()), setLocs(getInstallLocations()));
+	const add = async () => {
+		const p = await pickFolder('A folder games can be installed into', dflt);
 		setProblem(p ? '' : pickFailed);
-		if (p) set(p.replace(/[\\/]+$/, ''));
+		if (!p) return;
+		addInstallLocation(p);
+		sync();
 	};
 	return (
 		<>
 			<div className="gs-empty" style={{ textAlign: 'left', padding: '0 0 10px' }}>
-				itch.io games go into an “Itch.io” folder in here, each in a folder of its own. You can pick another one when you install a game. Epic and GOG Galaxy use their own launcher’s location.
+				Where Install puts a game from itch.io or GOG: the default one is preselected, the others are one click away in the Install window. Removing a folder here only takes it off this list; nothing on the disk is touched.
 			</div>
-			<div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-				<b style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{chosen || auto || 'No folder yet'}</b>
-				{!chosen && !!auto && <span className="gs-badge" data-tip="The game folder that holds most of your games">Automatic</span>}
-				<span style={{ flex: 1 }} />
+			{!rows.length && (
+				<div className="gs-empty" style={{ textAlign: 'left', padding: '0 0 10px' }}>
+					No folder yet. Add one, and it becomes the default.
+				</div>
+			)}
+			{rows.map((p) => {
+				const d = info.find((x) => samePlace(x.path, p));
+				const isAuto = !locs.some((x) => samePlace(x, p));
+				const isDefault = samePlace(p, dflt);
+				return (
+					<div key={p} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '5px 0', minWidth: 0 }}>
+						<span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} data-tip={p}>
+							<b>{p}</b>
+							<small style={{ opacity: 0.65, marginLeft: 8 }}>{spaceText(d)}</small>
+						</span>
+						{isAuto && <span className="gs-badge" data-tip="The game folder that holds most of your games">Automatic</span>}
+						{isDefault ? (
+							<span className="gs-badge pri">Default</span>
+						) : (
+							<button type="button" className="gs-btn sm" onClick={() => (setDownloadFolder(isAuto && samePlace(p, auto) ? '' : p), sync())}>
+								Make default
+							</button>
+						)}
+						{!isAuto && (
+							<button type="button" className="gs-btn sm gh" onClick={() => (removeInstallLocation(p), sync())}>
+								Remove
+							</button>
+						)}
+					</div>
+				);
+			})}
+			<div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6 }}>
+				<button type="button" className="gs-btn sm" onClick={() => void add()}>
+					Add folder…
+				</button>
 				{!!chosen && (
-					<button type="button" className="gs-btn sm gh" onClick={() => set('')}>
-						Use automatic
+					<button type="button" className="gs-btn sm gh" onClick={() => (setDownloadFolder(''), sync())}>
+						Use automatic as default
 					</button>
 				)}
-				<button type="button" className="gs-btn sm" onClick={() => void change()}>
-					Change…
-				</button>
 			</div>
 			{problem && (
 				<div className="gs-empty" style={{ textAlign: 'left', marginTop: 8 }}>

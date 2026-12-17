@@ -160,6 +160,18 @@ function M.installed(id)
 	return ok and found or nil
 end
 
+--- { [id] = minutes played } of every GOG game Galaxy timed (the most of any Galaxy user on this PC), {} without Galaxy.
+function M.playtimes()
+	local out = {}
+	query("SELECT releaseKey, MAX(minutesInGame) FROM GameTimes WHERE releaseKey LIKE 'gog_%' GROUP BY releaseKey", {}, function(get)
+		local id, m = (get(0) or ""):match("^gog_(%d+)$"), tonumber(get(1))
+		if id and m and m > 0 then
+			out[id] = m
+		end
+	end)
+	return out
+end
+
 --- { [id] = folder } of every game installed through Galaxy (one database read), {} without Galaxy.
 function M.installed_all()
 	local out = {}
