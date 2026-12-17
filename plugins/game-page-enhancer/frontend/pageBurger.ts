@@ -1,6 +1,7 @@
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, togglePageSettings } from './pageSettingsStore';
+import { steamSel } from './steamSelectors';
 
 /**
  * The page-settings button: an animated hamburger at the right end of the tab row (Store Page / Community Hub / ...), on every game's
@@ -99,8 +100,9 @@ function make(doc: Document): HTMLElement {
 function ensure(doc: Document, appid: number): boolean {
 	if (getCurrentAppid() !== appid) return false;
 	let rows = 0;
-	doc.querySelectorAll('.LinksSectionBody').forEach((body) => {
-		if (body.closest('.ColumnContainer')) return; // the tab row only (the columns have link widgets of their own)
+	const colSel = steamSel('columns', 'ColumnContainer');
+	doc.querySelectorAll(steamSel('links', 'LinksSectionBody')).forEach((body) => {
+		if (body.closest(colSel)) return; // the tab row only (the columns have link widgets of their own)
 		rows++;
 		if (body.querySelector(`[${MARK}]`)) return;
 		body.setAttribute(HOST, '1');
@@ -118,7 +120,7 @@ function ensure(doc: Document, appid: number): boolean {
  */
 function ensureInline(doc: Document, appid: number) {
 	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
-	doc.querySelectorAll('.AppButtonsContainer').forEach((box) => {
+	doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')).forEach((box) => {
 		if (box.querySelector(`[${MARK}]`)) return;
 		const b = make(doc);
 		b.classList.add('inline');

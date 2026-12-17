@@ -33,6 +33,7 @@ import { startImporter } from './importer';
 import { startAccounts } from './accounts';
 import { startNativeAbout } from './nativeAbout';
 import { startPageBurger } from './pageBurger';
+import { startNativeLinkMenu } from './nativeLinkMenu';
 import { startNativeNewsChip } from './nativeNewsChip';
 import { startPageButtons } from './pageButtons';
 import { startPostTransition } from './postTransition';
@@ -126,6 +127,7 @@ run('firstRun', startFirstRun, { heavy: true }); // installs the modules the ins
 		run('widgetCollapse', startWidgetCollapse);
 		run('pageButtons', startPageButtons);
 		run('pageBurger', startPageBurger);
+		run('nativeLinkMenu', startNativeLinkMenu);
 		run('nativeNewsChip', startNativeNewsChip);
 		run('nativeAbout', startNativeAbout);
 		run('emulatorSection', startEmulatorSection);

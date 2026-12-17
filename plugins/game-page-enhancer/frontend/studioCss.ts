@@ -225,14 +225,22 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-acts .gst-inbar.gst-inbar svg { width: 13px; height: 13px; }
 .gpe-st .gst-acts .gst-sv.gst-inbar.on { color: var(--gpe-accent); border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); }
 .gpe-st .gst-acts .gst-inbar.dis { opacity: .35; pointer-events: none; }
-.gpe-st .gst-sec.spare { flex: 1 1 auto; }
-.gpe-st .gst-lists { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 0 -4px; padding: 0 4px 2px; }
-.gpe-st .gst-sec { container-type: inline-size; flex: none; border: 1px solid var(--st-line); border-radius: 8px; padding: 9px 10px 10px; background: rgba(0,0,0,.18); transition: border-color .18s, background-color .18s, box-shadow .22s; }
+.gpe-st .gst-lists { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: hidden; margin: 0 -4px; padding: 0 4px; }
+.gpe-st .gst-sec { container-type: inline-size; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--st-line); border-radius: 8px; padding: 7px 8px 8px; background: rgba(0,0,0,.18); transition: border-color .18s, background-color .18s, box-shadow .22s; }
 .gpe-st .gst-sec.pool { border-color: color-mix(in srgb, var(--gpe-accent) 42%, transparent); background: color-mix(in srgb, var(--gpe-accent) 7%, rgba(0,0,0,.18)); }
 .gpe-st .gst-sec.over { border-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent), 0 0 24px color-mix(in srgb, var(--gpe-accent) 26%, transparent); }
-.gpe-st .gst-sech { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 10.5px; color: var(--st-mut); white-space: nowrap; }
+.gpe-st .gst-xfer { display: flex; justify-content: center; align-items: flex-start; gap: 8px; height: 0; margin: -6px 0; position: relative; z-index: 4; overflow: visible; }
+.gpe-st .gst-xfer button { position: relative; top: -10px; width: 34px; height: 20px; border: 1px solid var(--st-line2); border-radius: 11px; background: #161616; color: var(--st-mut); display: grid; place-items: center; padding: 0; cursor: pointer; }
+.gpe-st .gst-xfer button:hover:not(:disabled) { color: #fff; border-color: var(--gpe-accent, #1a9fff); }
+.gpe-st .gst-xfer button:disabled { opacity: .28; cursor: default; }
+.gpe-st .gst-xfer svg { width: 14px; height: 14px; }
+.gpe-st .gst-xfer .dn svg { transform: rotate(90deg); }
+.gpe-st .gst-xfer .up svg { transform: rotate(-90deg); }
+.gst-flight { position: fixed; z-index: 80; border-radius: 4px; background-size: cover; background-position: center; pointer-events: none; border: 2px solid transparent; box-sizing: border-box; }
+.gpe-st .gst-pt.gone { opacity: 0 !important; }
+.gpe-st .gst-sech { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10.5px; color: var(--st-mut); white-space: nowrap; }
 .gpe-st .gst-sech b { color: #fff; font-weight: 600; font-size: 11.5px; letter-spacing: .2px; }
-.gpe-st .gst-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.gpe-st .gst-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; align-content: start; flex: 1; min-height: 0; }
 .gpe-st .gst-pt { position: relative; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; border: 2px solid transparent; background: #000; cursor: grab; padding: 0; user-select: none; touch-action: none; transition: border-color .15s, transform .18s var(--st-ease), opacity .15s, box-shadow .2s; }
 .gpe-st .gst-pt:hover { transform: translateY(-2px); }
 .gpe-st .gst-pt:active { cursor: grabbing; }

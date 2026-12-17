@@ -2,6 +2,10 @@ import { getDevRestartMenu, getDownloadMenu, getNativefierMenu, getRandomMenu, g
 import { openStorefront } from './storefront';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
 import { closeSteamMenus } from './saveLocation';
+import { hasSteamClass, steamSel } from './steamSelectors';
+
+const itemSel = () => steamSel('ctxMenu', 'contextMenuItem');
+const isItem = (el: Element | null | undefined) => hasSteamClass(el, 'ctxMenu', 'contextMenuItem');
 
 /**
  * Entries this plugin adds to Steam's own menus. Each menu is a popup window of Steam ("Store Supernav", "Steam Root Menu", ...) created when
@@ -48,11 +52,11 @@ const append: Menu['place'] = (list, _first, els) => els.forEach((el) => list.ap
 
 /** Above "Exit" (and the spacer in front of it, when there is one). */
 const aboveExit: Menu['place'] = (list, _first, els) => {
-	const items = Array.from(list.children).filter((c) => c.classList.contains('contextMenuItem') && !c.hasAttribute(MARK));
+	const items = Array.from(list.children).filter((c) => isItem(c) && !c.hasAttribute(MARK));
 	const exit = items[items.length - 1] as HTMLElement | undefined;
 	let anchor: Element | null = exit ?? null;
 	const prev = exit?.previousElementSibling;
-	if (prev && !prev.classList.contains('contextMenuItem') && !prev.classList.contains('Separator')) anchor = prev;
+	if (prev && !isItem(prev) && !prev.classList.contains('Separator')) anchor = prev;
 	for (const el of els) list.insertBefore(el, anchor);
 };
 
@@ -167,11 +171,12 @@ function iconStyle(doc: Document) {
 	// the menu windows outlive a plugin reload: an older build's style is brought up to date
 	const st = (doc.getElementById(STYLE_ID) as HTMLStyleElement | null) ?? doc.createElement('style');
 	st.id = STYLE_ID;
+	const it = itemSel();
 	const per = Object.entries(ICONS)
-		.map(([label, url]) => `.contextMenuItem.contextMenuItem.contextMenuItem[${MARK}="${label.replace(/"/g, '')}"][data-gpe-icon]::before{-webkit-mask-image:${url} !important;mask-image:${url} !important;}`)
+		.map(([label, url]) => `${it}${it}${it}[${MARK}="${label.replace(/"/g, '')}"][data-gpe-icon]::before{-webkit-mask-image:${url} !important;mask-image:${url} !important;}`)
 		.join('\n');
-	const css = `.contextMenuItem[data-gpe-icon]::before{content:"" !important;display:inline-flex !important;width:16px !important;height:16px !important;margin-right:8px !important;vertical-align:middle;background-color:var(--gpe-ic,#dcdedf) !important;-webkit-mask-size:16px 16px !important;mask-size:16px 16px !important;-webkit-mask-repeat:no-repeat !important;mask-repeat:no-repeat !important;-webkit-mask-position:center !important;mask-position:center !important;transition:.2s ease !important;}
-.contextMenuItem[data-gpe-icon]:hover::before{background-color:var(--minimal_dark_color,var(--gpe-ic,#dcdedf)) !important;}
+	const css = `${it}[data-gpe-icon]::before{content:"" !important;display:inline-flex !important;width:16px !important;height:16px !important;margin-right:8px !important;vertical-align:middle;background-color:var(--gpe-ic,#dcdedf) !important;-webkit-mask-size:16px 16px !important;mask-size:16px 16px !important;-webkit-mask-repeat:no-repeat !important;mask-repeat:no-repeat !important;-webkit-mask-position:center !important;mask-position:center !important;transition:.2s ease !important;}
+${it}[data-gpe-icon]:hover::before{background-color:var(--minimal_dark_color,var(--gpe-ic,#dcdedf)) !important;}
 ${per}`;
 	if (st.textContent !== css) st.textContent = css;
 	if (!st.isConnected) (doc.head ?? doc.documentElement).appendChild(st);
@@ -191,7 +196,7 @@ function skinIconColor(doc: Document, first: HTMLElement): string | null {
 function fit(doc: Document) {
 	try {
 		const w = doc.defaultView as any;
-		const c = doc.querySelector('.contextMenuContents') as HTMLElement | null;
+		const c = doc.querySelector(steamSel('ctxMenu', 'contextMenuContents')) as HTMLElement | null;
 		if (!w || !c || w.outerHeight < 20) return; // a hidden popup reports 0
 		const dh = c.offsetHeight - w.innerHeight;
 		const dw = c.offsetWidth - w.innerWidth;
@@ -203,11 +208,11 @@ function fit(doc: Document) {
 }
 
 function decorate(doc: Document, menu: Menu) {
-	const first = doc.querySelector('div.contextMenuItem:not([' + MARK + '])') as HTMLElement | null;
+	const first = doc.querySelector('div' + itemSel() + ':not([' + MARK + '])') as HTMLElement | null;
 	const list = first?.parentElement;
 	if (!first || !list) return;
 	const ours = (label: string) => list.querySelector(`[${MARK}="${label}"]`);
-	const have = Array.from(list.querySelectorAll('.contextMenuItem:not([' + MARK + '])')).map((i) => (i.textContent ?? '').trim());
+	const have = Array.from(list.querySelectorAll(itemSel() + ':not([' + MARK + '])')).map((i) => (i.textContent ?? '').trim());
 	// what should be there: the entries that are switched on and that another plugin has not added already
 	const want = menu.enabled() ? menu.entries.filter((e) => (e.enabled?.() ?? true) && !have.includes(e.label)) : [];
 	let drop = false;
@@ -268,7 +273,7 @@ function maskOf(doc: Document, el: HTMLElement): string {
 }
 
 function snapshotSkinIcons(doc: Document, list: HTMLElement): Map<HTMLElement, string> {
-	const items = Array.from(list.querySelectorAll<HTMLElement>('.contextMenuItem:not([' + MARK + '])'));
+	const items = Array.from(list.querySelectorAll<HTMLElement>(itemSel() + ':not([' + MARK + '])'));
 	items.forEach((el) => el.removeAttribute(SKIN));
 	doc.getElementById(SKIN_STYLE)?.remove();
 	return new Map(items.map((el) => [el, maskOf(doc, el)]));
@@ -280,7 +285,8 @@ function pinSkinIcons(doc: Document, before: Map<HTMLElement, string>) {
 	before.forEach((mask, el) => {
 		if (mask === 'none' || maskOf(doc, el) === mask) return;
 		el.setAttribute(SKIN, String(++n));
-		rules.push(`.contextMenuItem.contextMenuItem.contextMenuItem[${SKIN}="${n}"]::before{-webkit-mask-image:${mask} !important;mask-image:${mask} !important;}`);
+		const it = itemSel();
+		rules.push(`${it}${it}${it}[${SKIN}="${n}"]::before{-webkit-mask-image:${mask} !important;mask-image:${mask} !important;}`);
 	});
 	if (!rules.length) return;
 	const st = doc.createElement('style');
@@ -291,7 +297,7 @@ function pinSkinIcons(doc: Document, before: Map<HTMLElement, string>) {
 
 /** The menu's own item with this text; failing that (Steam / Millennium in another language), the first one naming Millennium. */
 function nativeItem(list: HTMLElement, text: string): HTMLElement | null {
-	const items = Array.from(list.querySelectorAll<HTMLElement>('.contextMenuItem:not([' + MARK + '])'));
+	const items = Array.from(list.querySelectorAll<HTMLElement>(itemSel() + ':not([' + MARK + '])'));
 	const t = (i: HTMLElement) => (i.textContent ?? '').trim();
 	return items.find((i) => t(i) === text) ?? items.find((i) => /millennium/i.test(t(i))) ?? null;
 }

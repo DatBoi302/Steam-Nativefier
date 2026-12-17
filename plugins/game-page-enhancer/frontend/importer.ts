@@ -278,6 +278,15 @@ export const hasStoreArt = (appid: number): boolean => {
 	return !!rec?.made && rec.store === 'itch' && !!rec.page;
 };
 
+/** The store cover and title Replace starts from (itch.io, no Steam match). The cover may be missing when the page could not be read. */
+export async function storeReplaceSource(appid: number): Promise<{ cover: string | null; title: string }> {
+	const rec = records[String(appid >>> 0)];
+	const title = rec?.title ?? '';
+	if (!rec?.page) return { cover: null, title };
+	const p = asJson<{ ok: boolean; cover?: string }>(await backend.itch_page(rec.page));
+	return { cover: p?.cover || null, title };
+}
+
 /** Puts one picture of such a game back to the one it got when it was added. */
 export async function applyStoreArt(appid: number, slot: ArtSlot): Promise<ApplyResult> {
 	const rec = records[String(appid >>> 0)];

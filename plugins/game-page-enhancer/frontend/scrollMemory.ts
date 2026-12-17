@@ -1,5 +1,6 @@
 import { getLibraryDocument } from './dom';
 import { onNavigate } from './pageWatcher';
+import { steamSel } from './steamSelectors';
 
 /**
  * Remembers how far a game page was scrolled when the user left it, and puts the page back there when they return to it:
@@ -16,7 +17,7 @@ const saved = new Map<number, { y: number; at: number }>();
 
 function scrollerOf(doc: Document): HTMLElement | null {
 	const view = doc.defaultView;
-	let el: Element | null = doc.querySelector('.ColumnContainer');
+	let el: Element | null = doc.querySelector(steamSel('columns', 'ColumnContainer'));
 	while (el && el !== doc.body && view) {
 		const overflow = view.getComputedStyle(el).overflowY;
 		if (/(auto|scroll)/.test(overflow) && el.scrollHeight > el.clientHeight + 5) return el as HTMLElement;

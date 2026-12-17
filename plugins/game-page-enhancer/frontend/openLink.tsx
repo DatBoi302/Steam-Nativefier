@@ -137,6 +137,11 @@ export function openInBrowser(e: ClickLike, httpUrl: string) {
 	resolveWindow(e).open(httpUrl, '_blank');
 }
 
+/** The same right-click menu our own link buttons use, opened from a native Steam button. */
+export function showLinkMenuFor(e: { clientX: number; clientY: number }, anchor: HTMLElement, link: LinkDescriptor, kind: LinkKind = 'native') {
+	showLinkMenu({ clientX: e.clientX, clientY: e.clientY, currentTarget: anchor }, link, kind);
+}
+
 /** Copies text from any of the plugin's windows: the async clipboard API, else the old textarea + execCommand way (Steam's popups do not always grant the first). */
 export async function copyText(text: string, win: any = window): Promise<boolean> {
 	try {
@@ -170,7 +175,7 @@ function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) 
 	else openInBrowser(e, link.httpUrl);
 }
 
-function showLinkMenu(e: React.MouseEvent, link: LinkDescriptor, kind: LinkKind) {
+function showLinkMenu(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }, link: LinkDescriptor, kind: LinkKind) {
 	const preferred = getPreferredOpenMethod(kind);
 	showCursorMenu(e, [
 		{ label: 'Open in Steam', tag: preferred === 'steam' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'steam', link) },

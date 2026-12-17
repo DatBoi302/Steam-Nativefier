@@ -12,6 +12,7 @@
 
 import { guard } from './safety';
 import { getLibraryDocument } from './dom';
+import { steamSel } from './steamSelectors';
 
 type AppPageHandler = (appid: number) => void;
 /** `from` = the path the user came from, `action` = the router's own word for how (POP = back / forward, PUSH / REPLACE otherwise; unknown when only the poll noticed). */
@@ -123,11 +124,12 @@ function runAppHandlers(appid: number) {
  */
 function scheduleAppHandlers(appid: number) {
 	const doc = getLibraryDocument();
-	const before = doc.querySelector('.ColumnContainer');
+	const colSel = steamSel('columns', 'ColumnContainer');
+	const before = doc.querySelector(colSel);
 	const started = Date.now();
 	const wait = () => {
 		if (currentAppid !== appid) return; // moved on already
-		const now = doc.querySelector('.ColumnContainer');
+		const now = doc.querySelector(colSel);
 		if ((now && now !== before) || Date.now() - started > 450) {
 			runAppHandlers(appid);
 			setTimeout(() => {

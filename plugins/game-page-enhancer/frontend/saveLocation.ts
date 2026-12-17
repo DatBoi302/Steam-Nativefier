@@ -6,6 +6,12 @@ import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
+import { steamSel } from './steamSelectors';
+
+const libMenuSel = () => steamSel('ctxOuter', 'LibraryContextMenu');
+const menuItemSel = () => steamSel('ctxMenu', 'contextMenuItem');
+const menuBoxSel = () => steamSel('ctxMenu', 'contextMenuContents');
+const gearSel = () => `${steamSel('playbar', 'MenuButton')}, ${steamSel('playbar', 'MenuButtonContainer')}`;
 import { getSaveMenuEnabled, inScope } from './prefs';
 
 /** The "Open save location" menu item is on for this game (switch + Steam / Non-Steam scope). */
@@ -110,7 +116,7 @@ function openFolder(path: string, kind: string) {
 export function closeSteamMenus(doc: Document) {
 	const View = (doc.defaultView as any).KeyboardEvent as typeof KeyboardEvent;
 	const init = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true } as KeyboardEventInit;
-	for (const target of [doc, doc.body, doc.querySelector('.LibraryContextMenu'), doc.querySelector('.contextMenuContents')]) target?.dispatchEvent(new View('keydown', init));
+	for (const target of [doc, doc.body, doc.querySelector(libMenuSel()), doc.querySelector(menuBoxSel())]) target?.dispatchEvent(new View('keydown', init));
 }
 
 const workshops = new Map<number, { at: number; promise: Promise<Location[]>; found?: Location[] }>();
@@ -176,7 +182,7 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
  */
 function decorate(menu: Element, appid: number, doc: Document) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
-	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
+	const items = Array.from(menu.querySelectorAll(menuItemSel()));
 	const find = (token: string, fallback: string) => {
 		const label = localized(token, fallback);
 		return items.find((i) => i.textContent?.trim() === label);
@@ -202,7 +208,7 @@ function decorate(menu: Element, appid: number, doc: Document) {
 /** A non-Steam game whose exe is gone cannot be installed: Steam still offers "Install" in its menu, shown here as blocked (the way the game page shows it). */
 function blockInstall(menu: Element, appid: number) {
 	if (!isShortcutApp(appid) || !getMissingShortcuts().has(appid)) return;
-	for (const el of Array.from(menu.querySelectorAll('.contextMenuItem'))) {
+	for (const el of Array.from(menu.querySelectorAll(menuItemSel()))) {
 		const item = el as HTMLElement;
 		if (item.hasAttribute('data-gpe-blocked') || !/^install$/i.test((item.textContent ?? '').trim())) continue;
 		item.setAttribute('data-gpe-blocked', '1');
@@ -227,9 +233,9 @@ let menuObserver: MutationObserver | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scan(doc: Document) {
-	const menus = Array.from(doc.querySelectorAll('.LibraryContextMenu'));
+	const menus = Array.from(doc.querySelectorAll(libMenuSel()));
 	// Steam's right-click menu on the page header (logo / hero) is a plain context menu, not a LibraryContextMenu
-	const art = Array.from(doc.querySelectorAll('.contextMenuContents')).filter((m) => /clear custom (background|logo)|adjust logo position/i.test(m.textContent ?? ''));
+	const art = Array.from(doc.querySelectorAll(menuBoxSel())).filter((m) => /clear custom (background|logo)|adjust logo position/i.test(m.textContent ?? ''));
 	if (!menus.length && !art.length) return;
 	const fresh = target && Date.now() - target.at < 30_000 ? target : undefined;
 	const appid = fresh ? fresh.appid : getCurrentAppid();
@@ -269,7 +275,7 @@ function watchMenus(doc: Document) {
 	clearTimeout(stopTimer);
 	// stop once no menu has been on screen for a while
 	const tick = () => {
-		if (doc.querySelector('.LibraryContextMenu')) idle = 0;
+		if (doc.querySelector(libMenuSel())) idle = 0;
 		else if (++idle >= 3) {
 			menuObserver?.disconnect();
 			menuObserver = undefined;
@@ -284,7 +290,8 @@ let installedDoc: Document | undefined;
 
 /** Only the newest game of "Recent Games" is drawn landscape (the wide capsule); every other capsule of that row is a vertical one, so look at the shape. */
 function capsuleIsWide(capsule: Element | null | undefined): boolean {
-	const box = (capsule?.matches?.('.LibraryItemBox') ? capsule : capsule?.querySelector?.('.LibraryItemBox')) ?? capsule;
+	const boxSel = steamSel('libraryItem', 'LibraryItemBox');
+	const box = (capsule?.matches?.(boxSel) ? capsule : capsule?.querySelector?.(boxSel)) ?? capsule;
 	const r = box?.getBoundingClientRect();
 	return !!r && r.width > r.height * 1.1;
 }
@@ -293,8 +300,8 @@ function install(doc: Document) {
 	installedDoc = doc;
 	const note = (e: MouseEvent, fromGear = false) => {
 		const el = e.target as Element | null;
-		const row = el?.closest?.('.GameListEntryContainer');
-		const capsule = row ? null : el?.closest?.('.RecentGame, .LibraryItemBox');
+		const row = el?.closest?.(steamSel('gameList', 'GameListEntryContainer'));
+		const capsule = row ? null : el?.closest?.(`${steamSel('recentGame', 'RecentGame')}, ${steamSel('libraryItem', 'LibraryItemBox')}`);
 		const id = row ? rowAppId(row) : capsule ? capsuleAppId(capsule) : getCurrentAppid();
 		if (id !== null && id !== undefined) {
 			const grid = row || (capsule && !fromGear) ? (capsuleIsWide(capsule) ? 'wide' : 'capsule') : undefined;
@@ -311,7 +318,7 @@ function install(doc: Document) {
 		'keydown',
 		(e) => {
 			if (e.key !== 'Enter' && e.key !== ' ') return;
-			const hit = (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer');
+			const hit = (e.target as Element | null)?.closest?.(gearSel());
 			if (hit && !hit.hasAttribute('data-gpe-collapse-all') && !hit.hasAttribute('data-gpe-info')) note(e as unknown as MouseEvent, true);
 		},
 		true,
@@ -319,7 +326,7 @@ function install(doc: Document) {
 	doc.addEventListener(
 		'mousedown',
 		(e) => {
-			const hit = (e.target as Element | null)?.closest?.('.MenuButton, .MenuButtonContainer');
+			const hit = (e.target as Element | null)?.closest?.(gearSel());
 				if (e.button === 0 && hit && !hit.hasAttribute('data-gpe-collapse-all') && !hit.hasAttribute('data-gpe-info')) note(e, true); // not our own buttons
 		},
 		true,

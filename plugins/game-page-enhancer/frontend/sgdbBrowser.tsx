@@ -6,6 +6,10 @@ import { getCurrentPath, onAppPage, onNavigate } from './pageWatcher';
 import { Studio } from './studio';
 import type { SgdbOpen } from './studioState';
 import type { GameCtx } from './stylizer';
+import { steamSel } from './steamSelectors';
+
+const pageNode = (doc: Document, free: boolean) =>
+	free ? doc.querySelector(steamSel('appMain', 'MainPanel')) ?? doc.querySelector(steamSel('appMain', 'AppDetailsMain')) : doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
 
 /**
  * The art studio's door: SteamGridDB (community artwork for a game, one slot at a time) and the Stylizer (worn VHS tape box covers) in ONE window of
@@ -50,7 +54,7 @@ export function openSgdbBrowser(o: SgdbOpen) {
 	ensureStyles(doc);
 	if (host) closeSgdbBrowser();
 	// a game's window sits on its page; the free one on the library's main panel, which every library page shares
-	const parent = (o.appid ? doc.querySelector('.AppDetailsMain') : doc.querySelector('.MainPanel') ?? doc.querySelector('.AppDetailsMain')) ?? doc.body;
+	const parent = pageNode(doc, !o.appid) ?? doc.body;
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(o.appid));
 	h.className = 'gpe-emu-page-host';
@@ -89,7 +93,7 @@ onAppPage((appid) => {
 	// a new page may have a new container: take the window along
 	setTimeout(() => {
 		const doc = getLibraryDocument();
-		const parent = free ? doc.querySelector('.MainPanel') : doc.querySelector('.AppDetailsMain');
+		const parent = pageNode(doc, free);
 		if (host && parent && host.parentElement !== parent) parent.appendChild(host);
 	}, 400);
 });

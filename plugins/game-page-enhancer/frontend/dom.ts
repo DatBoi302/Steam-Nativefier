@@ -1,7 +1,8 @@
-import { Millennium, findClassModule } from 'millennium';
+import { Millennium } from 'millennium';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { getCurrentAppid } from './pageWatcher';
+import { getSteamBag, steamClass, steamPair, steamSel, steamSelectorEpoch, type Bag } from './steamSelectors';
 import { STUDIO_CSS, STUDIO_V2_EXTRA } from './studioCss';
 import { STUDIO_V2_BASE } from './studioV2Css';
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss';
@@ -25,8 +26,6 @@ import { SETTINGS_WINDOW_CSS } from './settingsWindowCss';
  * markup exactly.
  */
 
-type ClassBag = Record<string, string>;
-
 /**
  * Document of the visible Library window. Never trust the ambient `document`
  * (see dev notes): this plugin's module may run in a different realm than the
@@ -38,31 +37,11 @@ export function getLibraryDocument(): Document {
 	return popup?.window?.document ?? document;
 }
 
-const moduleCache = new Map<string, ClassBag>();
-
-/**
- * Resolve a CSS-module class bag by the keys it exports (hashes change every
- * Steam build, key names don't). Only successful lookups are cached, so a
- * lookup that ran before the module loaded is retried next time.
- */
-const failedLookups = new Map<string, number>();
-
-function findBag(id: string, keys: string[]): ClassBag | undefined {
-	const cached = moduleCache.get(id);
-	if (cached) return cached;
-	// a scan walks every CSS module; don't repeat a failed one on every render (the module may just not be loaded yet -> retry after a pause)
-	const failedAt = failedLookups.get(id);
-	if (failedAt !== undefined && Date.now() - failedAt < 3000) return undefined;
-	const bag = findClassModule((m: Record<string, string>) => keys.every((k) => m?.[k])) as ClassBag | undefined;
-	if (bag) moduleCache.set(id, bag);
-	else failedLookups.set(id, Date.now());
-	return bag;
-}
-
 /** `hash literalName` pair, exactly like native markup; literal-only if the hash couldn't be resolved. */
-function pair(bags: Array<ClassBag | undefined>, name: string): string {
+function pair(bags: Array<Bag | undefined>, name: string): string {
 	for (const b of bags) {
-		if (b?.[name]) return `${b[name]} ${name}`;
+		const paired = steamPair(b?.[name], name);
+		if (paired !== name) return paired;
 	}
 	return name;
 }
@@ -92,11 +71,10 @@ export type SectionClasses = {
 };
 
 export function getSectionClasses(): SectionClasses {
-	const section = findBag('section', ['AppDetailsSection', 'AppDetailsSectionContainer', 'RightColumnSection', 'Body']);
-	const links = findBag('links', ['LinksSection', 'LinksSectionBody', 'Anchor']);
-	const header = findBag('header', ['SectionHeader', 'LabelText']);
-	const button = findBag('button', ['AppDetailsButton']);
-	const dialog = findBag('dialog', ['DialogButton', '_DialogLayout']);
+	const section = getSteamBag('section');
+	const links = getSteamBag('links');
+	const header = getSteamBag('header');
+	const button = getSteamBag('appBtn');
 	const bags = [section, links, header];
 	const out: SectionClasses = {
 		AppDetailsSection: pair(bags, 'AppDetailsSection'),
@@ -117,12 +95,7 @@ export function getSectionClasses(): SectionClasses {
 		Anchor: pair([links], 'Anchor'),
 		Link: pair([links], 'Link'),
 		Text: pair([links], 'Text'),
-		Button: [
-			pair([button], 'AppDetailsButton'),
-			pair([dialog], 'DialogButton'),
-			pair([dialog], '_DialogLayout'),
-			pair([dialog], 'Second'),
-		].join(' '),
+		Button: `${pair([button], 'AppDetailsButton')} DialogButton _DialogLayout Second`,
 	};
 	if (!loggedClasses && section && links) {
 		loggedClasses = true;
@@ -130,7 +103,7 @@ export function getSectionClasses(): SectionClasses {
 		// hashes the installed theme targets (e.g. Anchor `DY4_wSF8...`, Link `_1b6LYW...`).
 		console.log(
 			'[GamePageEnhancer] resolved classes: ' +
-				JSON.stringify({ section: !!section, links: !!links, header: !!header, button: !!button, dialog: !!dialog, ...out }),
+				JSON.stringify({ section: !!section, links: !!links, header: !!header, button: !!button, ...out }),
 		);
 	}
 	return out;
@@ -138,7 +111,7 @@ export function getSectionClasses(): SectionClasses {
 
 /** A class from the same CSS module as `AppDetailsSection` (e.g. `Highlight`, the tinted block above a section's body), as `hash name`. */
 export function sectionClass(name: string): string {
-	return pair([findBag('section', ['AppDetailsSection', 'AppDetailsSectionContainer', 'RightColumnSection', 'Body'])], name);
+	return steamClass('section', name);
 }
 
 const roots = new WeakMap<Element, Root>();
@@ -187,7 +160,7 @@ type MountOptions = {
 export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostClass, onHost }: MountOptions) {
 	sweepDetached();
 	ensureStyles(doc);
-	Millennium.findElement(doc, '.ColumnContainer', 5000)
+	Millennium.findElement(doc, steamSel('columns', 'ColumnContainer'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return; // user already navigated elsewhere
 			nodes.forEach((col) => {
@@ -221,7 +194,7 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
 	sweepDetached();
 	ensureStyles(doc);
-	Millennium.findElement(doc, '.LeftColumn', 5000)
+	Millennium.findElement(doc, steamSel('columns', 'LeftColumn'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
 			nodes.forEach((col) => {
@@ -260,15 +233,31 @@ export function ensureStyles(doc: Document) {
 		style.id = 'gpe-styles';
 		doc.head.appendChild(style);
 	}
-	// rewritten only when the CSS changed (after a plugin hot-reload the document survives with the old build's CSS); a rewrite restyles the whole window, so never on every mount
-	if (style.getAttribute('data-gpe-v') === STYLE_VERSION) return;
-	style.setAttribute('data-gpe-v', STYLE_VERSION);
-	style.textContent = STYLE_CSS;
+	const base = buildBaseCss();
+	const version = `${STATIC_STYLE_VERSION}:${steamSelectorEpoch()}`;
+	// rewritten only when the CSS or resolved Steam hashes changed (a rewrite restyles the whole window, so never on every mount)
+	if (style.getAttribute('data-gpe-v') === version) return;
+	style.setAttribute('data-gpe-v', version);
+	style.textContent = base + STATIC_CSS;
 }
 
-const BASE_CSS = `
+function buildBaseCss(): string {
+	const leftCol = steamSel('columns', 'LeftColumn');
+	const appSec = steamSel('section', 'AppDetailsSection');
+	const topCap = steamSel('topCap', 'TopCapsule');
+	const boxContainer = steamSel('topCap', 'BoxSizerContainer');
+	const boxSizer = steamSel('topCap', 'BoxSizer');
+	const titleLogo = steamSel('topCap', 'TitleLogo');
+	const bottomLeft = steamSel('topCap', 'BottomLeft');
+	const upperLeft = steamSel('topCap', 'UpperLeft');
+	const upperCenter = steamSel('topCap', 'UpperCenter');
+	const centerCenter = steamSel('topCap', 'CenterCenter');
+	const playBtnCtn = steamSel('playBtn', 'PlayButtonContainer');
+	const playBtn = steamSel('playBtn', 'PlayButton');
+	const streamingSel = steamSel('playBtn', 'StreamingSelector');
+	return `
 		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff)); }
-		html[data-gpe-hide-notice] .LeftColumn > .AppDetailsSection { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
+		html[data-gpe-hide-notice] ${leftCol} > ${appSec} { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
@@ -398,16 +387,16 @@ const BASE_CSS = `
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
 		@keyframes gpe-check-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
 		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-check-pop .22s ease-out; }
-		html[data-gpe-hdr] .TopCapsule { --gpe-hdr-h: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)); height: var(--gpe-hdr-h) !important; }
+		html[data-gpe-hdr] ${topCap} { --gpe-hdr-h: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)); height: var(--gpe-hdr-h) !important; }
 		/* the logo's box is the header minus 16px top and bottom and the logo is sized in % of it: left alone it would grow with the taller header. Keep it the size it had (24vw header), still 16px above the bottom, unless the user wants it to scale */
-		html[data-gpe-hdr]:not([data-gpe-logo-scale]) .TopCapsule .BoxSizerContainer { top: auto !important; bottom: 16px !important; height: min(calc(24vw - 32px), calc(var(--gpe-hdr-h) - 32px)) !important; }
+		html[data-gpe-hdr]:not([data-gpe-logo-scale]) ${topCap} ${boxContainer} { top: auto !important; bottom: 16px !important; height: min(calc(24vw - 32px), calc(var(--gpe-hdr-h) - 32px)) !important; }
 		/* a non-Steam game whose exe is gone: a muted red, no-hover, not-allowed Play button (Steam's own hover / focus glow removed) */
-		html[data-gpe-missing-page] .PlayButtonContainer, html[data-gpe-missing-page] .PlayButtonContainer * { cursor: not-allowed !important; }
-		html[data-gpe-missing-page] .PlayButtonContainer .PlayButton, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:hover, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:active, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton:focus { background: rgba(170,52,52,0.16) !important; box-shadow: inset 0 0 0 1px rgba(214,84,84,0.5) !important; border-color: rgba(214,84,84,0.5) !important; color: #e56a64 !important; filter: none !important; }
-		html[data-gpe-missing-page] .PlayButtonContainer .PlayButton > *, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton::before, html[data-gpe-missing-page] .PlayButtonContainer .PlayButton::after { animation: none !important; }
-		html[data-gpe-missing-page] .PlayButtonContainer svg.SVGIcon_Button:not(.gpe-play-missing) { visibility: hidden; } /* Steam's download arrow, until it is swapped for ours */
-		html[data-gpe-missing-page] .PlayButtonContainer .StreamingSelector { display: none !important; }
-		.PlayButtonContainer svg.gpe-play-missing { color: #e56a64; }
+		html[data-gpe-missing-page] ${playBtnCtn}, html[data-gpe-missing-page] ${playBtnCtn} * { cursor: not-allowed !important; }
+		html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:hover, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:active, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:focus { background: rgba(170,52,52,0.16) !important; box-shadow: inset 0 0 0 1px rgba(214,84,84,0.5) !important; border-color: rgba(214,84,84,0.5) !important; color: #e56a64 !important; filter: none !important; }
+		html[data-gpe-missing-page] ${playBtnCtn} ${playBtn} > *, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}::before, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}::after { animation: none !important; }
+		html[data-gpe-missing-page] ${playBtnCtn} svg.SVGIcon_Button:not(.gpe-play-missing) { visibility: hidden; } /* Steam's download arrow, until it is swapped for ours */
+		html[data-gpe-missing-page] ${playBtnCtn} ${streamingSel} { display: none !important; }
+		${playBtnCtn} svg.gpe-play-missing { color: #e56a64; }
 		.gpe-card { position: relative; }
 		.gpe-card-hit { position: absolute; inset: 0; z-index: 5; cursor: pointer; border-radius: inherit; }
 		.gpe-card.selectable { transition: background-color .12s, border-color .12s; }
@@ -613,13 +602,13 @@ const BASE_CSS = `
 .gpe-emu-ffile { opacity: .4; font-family: monospace; font-size: 10px; }
 .gpe-emu-ro { opacity: .65; font-size: 12px; }
 .gpe-emu-fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-html[data-gpe-logo-pos] .BoxSizerContainer .BoxSizer { left: var(--gpe-logo-l) !important; top: var(--gpe-logo-t) !important; width: var(--gpe-logo-w) !important; height: var(--gpe-logo-h) !important; }
-html[data-gpe-logo-pos] .BoxSizerContainer .TitleLogo { object-position: 50% 50% !important; }
-html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer:has(img.TitleLogo[src*="customimages"]) { transform: scale(var(--gpe-logo-k)); transform-origin: center bottom; }
-html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.BottomLeft:has(img.TitleLogo[src*="customimages"]) { transform-origin: left bottom; }
-html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.UpperLeft:has(img.TitleLogo[src*="customimages"]) { transform-origin: left top; }
-html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.UpperCenter:has(img.TitleLogo[src*="customimages"]) { transform-origin: center top; }
-html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLogo[src*="customimages"]) { transform-origin: center center; }
+html[data-gpe-logo-pos] ${boxContainer} ${boxSizer} { left: var(--gpe-logo-l) !important; top: var(--gpe-logo-t) !important; width: var(--gpe-logo-w) !important; height: var(--gpe-logo-h) !important; }
+html[data-gpe-logo-pos] ${boxContainer} ${titleLogo} { object-position: 50% 50% !important; }
+html[data-gpe-logo-k] ${boxContainer} ${boxSizer}:has(img${titleLogo}[src*="customimages"]) { transform: scale(var(--gpe-logo-k)); transform-origin: center bottom; }
+html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${bottomLeft}:has(img${titleLogo}[src*="customimages"]) { transform-origin: left bottom; }
+html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${upperLeft}:has(img${titleLogo}[src*="customimages"]) { transform-origin: left top; }
+html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${upperCenter}:has(img${titleLogo}[src*="customimages"]) { transform-origin: center top; }
+html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleLogo}[src*="customimages"]) { transform-origin: center center; }
 .gpe-logoed { position: fixed; z-index: 70; pointer-events: none; }
 .gpe-logoed-box { position: absolute; border: 1.5px dashed #fff; background: rgba(0,0,0,.14); box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: auto; cursor: move; touch-action: none; }
 .gpe-logoed-box.drag { background: rgba(0,0,0,.22); }
@@ -918,12 +907,13 @@ html[data-gpe-logo-k] .BoxSizerContainer .BoxSizer.CenterCenter:has(img.TitleLog
 .gpe-loadmore-left { opacity: .6; margin-inline-start: 4px; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .gpe-rise, .gpe-fall { animation: none; } }
 `;
-const STYLE_CSS = BASE_CSS + STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA + SETTINGS_WINDOW_CSS;
+}
+const STATIC_CSS = STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA + SETTINGS_WINDOW_CSS;
 
-// cheap content hash so an unchanged stylesheet is never rewritten
-const STYLE_VERSION = (() => {
+// cheap content hash so an unchanged static stylesheet part is hashed once
+const STATIC_STYLE_VERSION = (() => {
 	let h = 5381;
-	for (let i = 0; i < STYLE_CSS.length; i++) h = ((h << 5) + h + STYLE_CSS.charCodeAt(i)) | 0;
+	for (let i = 0; i < STATIC_CSS.length; i++) h = ((h << 5) + h + STATIC_CSS.charCodeAt(i)) | 0;
 	return String(h);
 })();
 
@@ -936,7 +926,7 @@ const STYLE_VERSION = (() => {
 export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
 	sweepDetached();
 	ensureStyles(doc);
-	Millennium.findElement(doc, '.RightColumn', 5000)
+	Millennium.findElement(doc, steamSel('columns', 'RightColumn'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
 			nodes.forEach((col) => {
@@ -976,7 +966,7 @@ export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Om
  */
 export function getNativeHeaderClass(): string | null {
 	const doc = getLibraryDocument();
-	const headers = Array.from(doc.querySelectorAll('h2.SectionHeader'));
+	const headers = Array.from(doc.querySelectorAll('h2' + steamSel('header', 'SectionHeader')));
 	const native = headers.find((h) => !h.closest('.gpe-host'));
 	return native ? native.className : null;
 }
@@ -1014,9 +1004,10 @@ export type AboutClasses = Record<
 >;
 
 export function getAboutClasses(): AboutClasses {
-	const inner = findBag('about-inner', ['GameDescription', 'Portrait', 'Stats', 'FeaturesList']);
-	const outer = findBag('about-outer', ['AppGameInfoContainer', 'AppDetailsExpanded']);
-	const bags = [inner, outer];
+	const inner = getSteamBag('gameInfoInner');
+	const outer = getSteamBag('gameInfoOuter');
+	const gimg = getSteamBag('gimg');
+	const bags = [inner, outer, gimg];
 	const names: Array<keyof AboutClasses> = [
 		'AppGameInfoContainer',
 		'AppDetailsExpanded',
@@ -1050,6 +1041,6 @@ export function getAboutClasses(): AboutClasses {
  * callers then fall back to reading them off a live row).
  */
 export function getGameListStateClasses(): { Installed: string; Uninstalled: string } | null {
-	const bag = findBag('gamelist-state', ['Installed', 'Uninstalled']);
-	return bag ? { Installed: bag.Installed, Uninstalled: bag.Uninstalled } : null;
+	const bag = getSteamBag('gameList');
+	return bag?.Installed && bag?.Uninstalled ? { Installed: bag.Installed, Uninstalled: bag.Uninstalled } : null;
 }

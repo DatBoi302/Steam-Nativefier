@@ -588,6 +588,10 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		const k = at == null ? rest.length : Math.max(0, Math.min(at, rest.length));
 		setPool([...rest.slice(0, k), id, ...rest.slice(k)]);
 	};
+	/** Every picture into the pool, or every picture out of it. Order already in the pool stays. */
+	const moveAll = (intoPool: boolean) => {
+		setPool(intoPool ? [...poolIds, ...spareBases.map((b) => b.id)] : []);
+	};
 	/** Takes a SteamGridDB picture out of the Stylizer altogether. */
 	const dropPicture = (id: string) => {
 		setSrc((cur) => cur.filter((x) => 's' + x.id !== id));
@@ -1207,7 +1211,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		// style
 		stylizer, installed, inst, installing, install, opts, cfg, setCfgSafe, setCfg, tab, setTab, preset, pickPreset, allRandom, surprise, find, setFind, openAcc, setOpenAcc,
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
-		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, dropPicture, dirty, ran, stopped, generate, runSeed, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
+		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, moveAll, dropPicture, dirty, ran, stopped, generate, runSeed, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		cmpLocked, lockCompare,
 		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, isBaseSaved, toggleSaveBase, hoverBase, setHoverBase, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};

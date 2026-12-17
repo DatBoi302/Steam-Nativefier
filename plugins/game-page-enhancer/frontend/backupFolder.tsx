@@ -36,7 +36,14 @@ export async function pickFolder(title: string, initial: string): Promise<string
 	for (const start of initial ? [initial, ''] : ['']) {
 		const t0 = Date.now();
 		try {
-			const r = await dialog.call(sc().System, { strTitle: title, strInitialFile: start || undefined, bChooseDirectory: true });
+			// The start folder is left out when there is none: Steam does nothing at all (no window, no promise) for `strInitialFile: undefined`,
+			// which is what everybody without a game folder yet got.
+			const pending = dialog.call(sc().System, { strTitle: title, ...(start ? { strInitialFile: start } : {}), bChooseDirectory: true });
+			if (!pending) {
+				pickFailed = 'Steam did not open its folder window';
+				continue;
+			}
+			const r = await pending;
 			const p = asPath(r);
 			if (p) return p;
 			pickFailed = r ? 'Steam’s folder window returned something unexpected' : '';
@@ -69,12 +76,17 @@ export async function pickSaveFile(title: string, startDir: string, fileName: st
 	for (const dir of startDir ? [startDir, ''] : ['']) {
 		const t0 = Date.now();
 		try {
-			const r = await dialog.call(sc().System, {
+			const pending = dialog.call(sc().System, {
 				strTitle: title,
 				bSaveMode: true,
 				strInitialFile: dir ? dir.replace(/[\\/]+$/, '') + '\\' + name : name,
 				rgFilters: [{ rFilePatterns: ['*.' + ext], strFileTypeName: typeName, bUseAsDefault: true }],
 			});
+			if (!pending) {
+				pickFailed = 'Steam did not open its save window';
+				continue;
+			}
+			const r = await pending;
 			const p = asPath(r).replace(/\//g, '\\');
 			if (!p) {
 				pickFailed = r ? 'Steam’s save window returned something unexpected' : '';

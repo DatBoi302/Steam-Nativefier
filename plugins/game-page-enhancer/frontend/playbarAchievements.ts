@@ -1,6 +1,12 @@
 import { findClassModule } from 'millennium';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setStat } from './playbarHost';
+import { steamClass, steamPair } from './steamSelectors';
+
+const ICON =
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M9.64304 9.49988L6.39294 12.8055L9.64304 16.1112V20.8333H14.2858L18.0001 24.6111L21.7143 20.8333H26.3573V16.111L29.6072 12.8055L26.3573 9.50012V4.77777H21.7143L18.0001 1L14.2858 4.77777H9.64304V9.49988ZM22.6432 12.8056C22.6432 15.4136 20.5645 17.5278 18.0004 17.5278C15.4362 17.5278 13.3575 15.4136 13.3575 12.8056C13.3575 10.1976 15.4362 8.08334 18.0004 8.08334C20.5645 8.08334 22.6432 10.1976 22.6432 12.8056Z"></path><path fill="currentColor" d="M5 30.2778L8.25 24.6111H12.4286L15.6786 27.9167L11.5 35L9.17857 30.2778H5Z"></path><path fill="currentColor" d="M30.9999 30.2778L27.7499 24.6111H23.5713L20.3213 27.9167L24.4999 35L26.8213 30.2778H30.9999Z"></path></svg>';
+
+let barBag: Record<string, string> | undefined;
 
 /**
  * The "Achievements 14/32 ▬▬▬" stat in the play bar, next to Last played / Play time, for non-Steam games whose
@@ -13,28 +19,25 @@ import { registerStat, setStat } from './playbarHost';
  *     div.GameStatRight > div.PlayBarLabel + div.AchievementProgressRow > (div.PlayBarDetailLabel.AchievementCountLabel + div.DetailsProgressContainer > div.DetailsProgressBar)
  */
 
-type Bag = Record<string, string>;
-
-const ICON =
-	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M9.64304 9.49988L6.39294 12.8055L9.64304 16.1112V20.8333H14.2858L18.0001 24.6111L21.7143 20.8333H26.3573V16.111L29.6072 12.8055L26.3573 9.50012V4.77777H21.7143L18.0001 1L14.2858 4.77777H9.64304V9.49988ZM22.6432 12.8056C22.6432 15.4136 20.5645 17.5278 18.0004 17.5278C15.4362 17.5278 13.3575 15.4136 13.3575 12.8056C13.3575 10.1976 15.4362 8.08334 18.0004 8.08334C20.5645 8.08334 22.6432 10.1976 22.6432 12.8056Z"></path><path fill="currentColor" d="M5 30.2778L8.25 24.6111H12.4286L15.6786 27.9167L11.5 35L9.17857 30.2778H5Z"></path><path fill="currentColor" d="M30.9999 30.2778L27.7499 24.6111H23.5713L20.3213 27.9167L24.4999 35L26.8213 30.2778H30.9999Z"></path></svg>';
-
-const pair = (bag: Bag | undefined, name: string) => (bag?.[name] ? `${bag[name]} ${name}` : name);
-
 type Progress = { earned: number; total: number };
 function build(doc: Document, { earned, total }: Progress): HTMLElement {
-	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
-	const bar = findClassModule((m: Bag) => !!m?.DetailsProgressContainer) as Bag | undefined;
+	const cls = (name: string) => {
+		const play = steamClass('playbar', name);
+		if (play !== name) return play;
+		barBag ??= findClassModule((m: Record<string, string>) => !!m?.DetailsProgressContainer) as Record<string, string> | undefined;
+		return steamPair(barBag?.[name], name);
+	};
 	const pct = total > 0 ? Math.round((100 * earned) / total) : 0;
 	const el = doc.createElement('div');
-	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'MiniAchievements')}`;
+	el.className = `${cls('GameStat')} ${cls('MiniAchievements')}`;
 	el.style.cursor = 'pointer';
 	el.innerHTML =
-		`<div class="${pair(stat, 'GameStatIcon')} ${pair(stat, 'AchievementSVG')}">${ICON}</div>` +
-		`<div class="${pair(stat, 'GameStatRight')}">` +
-		`<div class="${pair(stat, 'PlayBarLabel')}">Achievements</div>` +
-		`<div class="${pair(stat, 'AchievementProgressRow')}">` +
-		`<div class="${pair(stat, 'PlayBarDetailLabel')} ${pair(stat, 'AchievementCountLabel')}">${earned}/${total}</div>` +
-		`<div role="progressbar" aria-valuenow="${pct}" class="${pair(bar, 'DetailsProgressContainer')}"><div class="${pair(bar, 'DetailsProgressBar')}" style="width: ${pct}%;"></div></div>` +
+		`<div class="${cls('GameStatIcon')} ${cls('AchievementSVG')}">${ICON}</div>` +
+		`<div class="${cls('GameStatRight')}">` +
+		`<div class="${cls('PlayBarLabel')}">Achievements</div>` +
+		`<div class="${cls('AchievementProgressRow')}">` +
+		`<div class="${cls('PlayBarDetailLabel')} ${cls('AchievementCountLabel')}">${earned}/${total}</div>` +
+		`<div role="progressbar" aria-valuenow="${pct}" class="${cls('DetailsProgressContainer')}"><div class="${cls('DetailsProgressBar')}" style="width: ${pct}%;"></div></div>` +
 		`</div></div>`;
 	el.addEventListener('click', () => {
 		const target = doc.querySelector('[data-gpe-ach]');

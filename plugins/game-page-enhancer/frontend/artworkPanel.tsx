@@ -6,7 +6,8 @@ import { getLook } from './stylizer';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtState, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
-import { applyStoreArt, hasStoreArt } from './importer';
+import { refillPreview } from './fillerArt';
+import { applyStoreArt, hasStoreArt, storeReplaceSource } from './importer';
 import { isIconLocked, setIconLocked } from './prefs';
 import { resetSteamIcon, setSteamIcon, steamIconChanged } from './steamIcon';
 import { Btn, Muted, Switch } from './ui';
@@ -21,6 +22,7 @@ import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
  *  - Native Steam game: nothing to apply (Steam already shows its own art), but a slot with custom art can be restored to
  *    the official picture (two clicks again).
  *  - Both kinds show two thumbnails per slot, Steam's own picture and what is shown now; hovering either opens the same large preview.
+ *  - An itch.io game with no Steam match uses the same two columns: Default (what Replace writes) and Current.
  */
 
 type Status = { text: string; tone?: 'ok' | 'bad' };
@@ -28,7 +30,7 @@ type Status = { text: string; tone?: 'ok' | 'bad' };
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
-function Preview({ info, url, getCurrent, native, bare, onMissing, current }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; /** the small "Current" thumbnail beside Steam's picture (undefined: no second column) */ current?: string | null; /** no Steam match: `url` is the picture set now, there is no official one to compare with */ bare?: boolean; onMissing: (missing: boolean) => void }) {
+function Preview({ info, url, getCurrent, native, bare, onMissing, current, sideLabel }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; /** the small "Current" thumbnail beside the default picture (undefined: no second column) */ current?: string | null; /** no Steam match and no store picture: `url` is the picture set now */ bare?: boolean; onMissing: (missing: boolean) => void; /** label of the left picture in the hover (Steam games say Official) */ sideLabel?: string }) {
 	const [ok, setOk] = useState(true);
 	useEffect(() => setOk(true), [url]);
 	// Steam has no picture for this slot (none listed, or the one listed does not load): the Apply button is faded
@@ -44,7 +46,7 @@ function Preview({ info, url, getCurrent, native, bare, onMissing, current }: { 
 				fit: info.peek,
 				cards: [
 					{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
-					...(bare ? [] : [{ label: native ? 'Official (Restore)' : 'Official', kind: 'official' as const, url, empty: 'Steam has none for this game' }]),
+					...(bare ? [] : [{ label: sideLabel ?? (native ? 'Official (Restore)' : 'Official'), kind: 'official' as const, url, empty: sideLabel ? 'None found for this game' : 'Steam has none for this game' }]),
 				],
 			}),
 		onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
@@ -113,6 +115,21 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const [upd, setUpd] = useState<Partial<Record<ArtSlot, boolean>>>({});
 	// the preview shows the picture Steam really lists (newer games keep theirs in a hash folder, the fixed path 404s)
 	const [previews, setPreviews] = useState<Partial<Record<ArtSlot, string>>>({});
+	/** What Replace would write for an itch.io game with no Steam match (SteamGridDB, else its cover). */
+	const [replaceWith, setReplaceWith] = useState<Partial<Record<ArtSlot, string>>>({});
+	useEffect(() => {
+		let dead = false;
+		setReplaceWith({});
+		if (!fromStore) return undefined;
+		void (async () => {
+			const src = await storeReplaceSource(appid).catch(() => ({ cover: null as string | null, title: '' }));
+			const pics = await refillPreview(src.title || gameLabel(appid, real), src.cover ?? undefined).catch(() => ({}));
+			if (!dead) setReplaceWith(pics);
+		})();
+		return () => {
+			dead = true;
+		};
+	}, [fromStore, appid, real]);
 	useEffect(() => {
 		let dead = false;
 		setPreviews({});
@@ -246,28 +263,31 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	return (
-		<div className={`gpe-art ${bare ? '' : 'dual'}`}>
-			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so these come from SteamGridDB, the game’s itch.io cover, or its title (logo). Replace puts that picture back over one you changed.</Muted>}
+		<div className={`gpe-art ${bare && !fromStore ? '' : 'dual'}`}>
+			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match. Default is the picture this game was given (SteamGridDB, its itch.io cover, or its title). Current is what it shows now. Replace puts Default back.</Muted>}
 			{bare && !fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
 			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
 			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
-			{!bare && (
+			{(!bare || fromStore) && (
 				<div className="gpe-art-cols" aria-hidden="true">
-					<span>Steam</span>
+					<span>{fromStore ? 'Default' : 'Steam'}</span>
 					<span>Current</span>
 				</div>
 			)}
 			{SLOTS.map((info) => {
 				const custom = isCustom(info);
 				const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
-				const url = bare ? (info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : custom ? customUrl(art?.[info.slot], stamp) : null) : info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
+				const steamUrl = info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
+				// The list icon Current shows is the one taken from the game's program. Default uses that same picture. The scaled itch.io cover is only the stand-in when no icon was found.
+				const foundIcon = fromStore && info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : null;
+				const url = fromStore ? (foundIcon ?? replaceWith[info.slot] ?? null) : bare ? (info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : custom ? customUrl(art?.[info.slot], stamp) : null) : steamUrl;
 				// what the game shows now: the file in the grid folder (custom or the official art we applied), else Steam's own picture for a Steam game
 				const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native ? url : null;
 				const st = status[info.slot];
 				const confirming = armed === info.slot;
 				return (
 					<div key={info.slot} className="gpe-art-row">
-						<Preview bare={bare} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined ? '' : url} current={!bare ? shown : undefined} getCurrent={() => shown} native={native} />
+						<Preview bare={bare && !fromStore} sideLabel={fromStore ? 'Default' : undefined} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined && !fromStore ? '' : url} current={!bare || fromStore ? shown : undefined} getCurrent={() => shown} native={native} />
 						<div className="gpe-art-text">
 							<div className="gpe-art-name">
 								{info.label}

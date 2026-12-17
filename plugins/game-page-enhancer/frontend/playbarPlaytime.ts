@@ -1,7 +1,7 @@
-import { findClassModule } from 'millennium';
 import { isShortcutApp } from './matchStore';
 import { registerStat } from './playbarHost';
 import { playtimeSummary } from './playtime';
+import { steamClass } from './steamSelectors';
 
 /**
  * "Play time" and "Last played" for non-Steam games whose numbers Steam's own boxes do not show.
@@ -12,9 +12,6 @@ import { playtimeSummary } from './playtime';
  * Here the boxes are drawn from our record, but only when Steam shows none itself (details say 0), so a game never gets two. Placed,
  * ordered and hidden through the same play bar settings as Steam's own (ids `playtime` / `lastplayed`).
  */
-
-type Bag = Record<string, string>;
-const pair = (bag: Bag | undefined, name: string) => (bag?.[name] ? `${bag[name]} ${name}` : name);
 
 const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 const CAL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
@@ -40,11 +37,11 @@ export function formatLastPlayed(epoch: number, now = new Date()): string {
 }
 
 export function box(doc: Document, label: string, icon: string, info: Info): HTMLElement {
-	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
+	const cls = (name: string) => steamClass('playbar', name);
 	const el = doc.createElement('div');
-	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'ClickablePlayBarItem')}`; // not `LastPlayed` / `Playtime`: other plugins hide unmarked boxes that carry them
+	el.className = `${cls('GameStat')} ${cls('ClickablePlayBarItem')}`; // not `LastPlayed` / `Playtime`: other plugins hide unmarked boxes that carry them
 	el.title = info.tip;
-	el.innerHTML = `<div class="${pair(stat, 'GameStatIcon')}">${icon}</div><div class="${pair(stat, 'GameStatRight')}"><div class="${pair(stat, 'PlayBarLabel')}">${label}</div><div class="${pair(stat, 'PlayBarDetailLabel')}">${info.text.replace(/</g, '&lt;')}</div></div>`;
+	el.innerHTML = `<div class="${cls('GameStatIcon')}">${icon}</div><div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">${label}</div><div class="${cls('PlayBarDetailLabel')}">${info.text.replace(/</g, '&lt;')}</div></div>`;
 	return el;
 }
 

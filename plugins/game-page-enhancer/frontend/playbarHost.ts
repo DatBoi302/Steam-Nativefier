@@ -3,6 +3,7 @@ import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { getPlaybarHidden, getPlaybarOrder, type StatScope } from './prefs';
+import { hasSteamClass, steamSel, steamSelectorEpoch } from './steamSelectors';
 
 /**
  * The play bar (the row of stats in line with the Play button): ONE host for every stat we add, and the order / visibility of ALL stats,
@@ -55,7 +56,7 @@ const MARK = 'data-gpe-pb';
 const HIDE = 'data-gpe-pb-hide';
 const APP = 'data-gpe-pb-app';
 const STYLE_ID = 'gpe-pb-style';
-const SECTION = '[class*="GameStatsSection"]';
+const sectionSel = () => steamSel('playbar', 'GameStatsSection');
 
 const defs = new Map<string, StatDef<any>>();
 type PageState = { appid: number; data: Map<string, unknown>; asked: Set<string>; shown: Set<string> };
@@ -140,10 +141,10 @@ function classify(el: Element): string | null {
 	const has = (sel: string) => el.matches(sel) || !!el.querySelector(sel);
 	if (has('[data-size-on-disk]')) return 'size';
 	if (has('#playercount-badge')) return 'players';
-	if (has('.MiniAchievements')) return 'achievements';
-	if (has('.CloudIconSVG')) return 'cloud';
-	if (has('.Playtime, .PlaytimeIcon')) return 'playtime';
-	if (has('.LastPlayed')) return 'lastplayed';
+	if (has(steamSel('playbar', 'MiniAchievements'))) return 'achievements';
+	if (has(steamSel('playbar', 'CloudIconSVG'))) return 'cloud';
+	if (has(`${steamSel('playbar', 'Playtime')}, ${steamSel('playbar', 'PlaytimeIcon')}`)) return 'playtime';
+	if (has(steamSel('playbar', 'LastPlayed'))) return 'lastplayed';
 	return null;
 }
 
@@ -157,27 +158,34 @@ const steamShows = (section: Element, id: string): boolean => {
 	if (!STEAM_OWN.has(id)) return false;
 	// the page has two play bars (in the page, and the sticky header that scrolls in); Steam draws its achievements box only in the in-page one,
 	// so a game page with Steam's box anywhere gets ours in neither (what a Steam game looks like)
-	const row = section.closest('.AppDetailsMain') ?? section.parentElement ?? section;
-	return Array.from(row.querySelectorAll(SECTION)).some((sec) => itemsOf(sec).some((i) => !i.hasAttribute(MARK) && classify(i) === id));
+	const row = section.closest(steamSel('appMain', 'AppDetailsMain')) ?? section.parentElement ?? section;
+	return Array.from(row.querySelectorAll(sectionSel())).some((sec) => itemsOf(sec).some((i) => !i.hasAttribute(MARK) && classify(i) === id));
 };
 
 /** The flex items of one stats section: its direct children (a wrapper around a stat, like the one Steam puts the Cloud status in, is one item; it is classified by what it contains). */
 const itemsOf = (section: Element): Element[] => Array.from(section.children);
 
 function ensureStyle(doc: Document) {
-	if (doc.getElementById(STYLE_ID)) return;
-	const st = doc.createElement('style');
-	st.id = STYLE_ID;
+	let st = doc.getElementById(STYLE_ID) as HTMLStyleElement | null;
+	if (!st) {
+		st = doc.createElement('style');
+		st.id = STYLE_ID;
+		doc.head.appendChild(st);
+	}
+	const iconSel = steamSel('playbar', 'GameStatIcon');
 	// themes that draw the stat icons as a white plate with a mask picked by the SVG's class (Zehn): our SVGs have no such class, so they would be white squares
-	st.textContent = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; } [data-gpe-pbmask] [${MARK}] .GameStatIcon > svg { background: none !important; -webkit-mask: none !important; mask: none !important; color: var(--gpe-pb-ink, #fff) !important; width: 16px !important; height: 16px !important; min-width: 16px; flex: none; } [data-gpe-pbmask] [${MARK}] .GameStatIcon > svg > * { display: inline !important; }`;
-	doc.head.appendChild(st);
+	const css = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg { background: none !important; -webkit-mask: none !important; mask: none !important; color: var(--gpe-pb-ink, #fff) !important; width: 16px !important; height: 16px !important; min-width: 16px; flex: none; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg > * { display: inline !important; }`;
+	const ver = String(steamSelectorEpoch());
+	if (st.getAttribute('data-v') === ver) return;
+	st.setAttribute('data-v', ver);
+	st.textContent = css;
 }
 
 const maskChecked = new WeakSet<Document>();
 /** Does the theme paint Steam's own stat icons as a coloured plate with a mask? Then ours (an outline in currentColor) gets that colour instead. */
 function checkMaskedIcons(doc: Document) {
 	if (maskChecked.has(doc)) return;
-	const native = doc.querySelector(`.GameStat:not([${MARK}]) .GameStatIcon > svg`);
+	const native = doc.querySelector(`${steamSel('playbar', 'GameStat')}:not([${MARK}]) ${steamSel('playbar', 'GameStatIcon')} > svg`);
 	if (!native) return; // nothing of Steam's to look at yet: try again on the next pass
 	maskChecked.add(doc);
 	const cs = (doc.defaultView as any).getComputedStyle(native);
@@ -196,7 +204,7 @@ function ensure(doc: Document) {
 	if (!appid || page.appid !== appid) return;
 	const scope = scopeOf(appid);
 	const { order, hidden } = getPlaybarLayout(scope);
-	const sections = Array.from(doc.querySelectorAll(SECTION));
+	const sections = Array.from(doc.querySelectorAll(sectionSel()));
 	if (!sections.length) return;
 	ensureStyle(doc);
 	checkMaskedIcons(doc);
@@ -271,12 +279,13 @@ function ask(appid: number) {
 function watch(doc: Document) {
 	timers.forEach(clearTimeout);
 	observer?.disconnect();
-	const root = doc.querySelector('.PlayBar')?.parentElement ?? doc.body;
+	const root = doc.querySelector(steamSel('playbar', 'PlayBar'))?.parentElement ?? doc.body;
+	const secSel = sectionSel();
 	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
 	// While a game runs, other plugins and Steam itself rewrite this row every few seconds. An observer callback runs before the next paint,
 	// so putting our boxes back (and re-applying the order) right here leaves no frame without them.
 	observer = new View((records) => {
-		if (records.some((r) => !!(r.target as Element).closest?.(SECTION) || Array.from(r.addedNodes).some((n) => n.nodeType === 1 && String((n as Element).className).includes('GameStat')))) ensure(doc);
+		if (records.some((r) => !!(r.target as Element).closest?.(secSel) || Array.from(r.addedNodes).some((n) => n.nodeType === 1 && hasSteamClass(n as Element, 'playbar', 'GameStat')))) ensure(doc);
 	});
 	observer.observe(root, { childList: true, subtree: true });
 	timers = [400, 1200, 3000, 6000].map((ms) => setTimeout(() => ensure(doc), ms));

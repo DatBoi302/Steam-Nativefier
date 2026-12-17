@@ -1,5 +1,6 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { steamSel } from './steamSelectors';
 
 /**
  * Our game-page sections (Links, Page Settings, Emulator, News, Game Info, ...) drawn by STEAM'S OWN section component, not a copy of its markup.
@@ -67,7 +68,17 @@ function search(): NativeSectionParts | null {
 		note('webpack hook threw: ' + String(e));
 	}
 	if (!req) {
-		note('no webpack require');
+		// Vite / ESM Steam runtime: scan MILLENNIUM_API exports in case the section component is exported
+		const api = (globalThis as any).MILLENNIUM_API;
+		const mods: any[] = api?.findAllModules?.(() => true) ?? [];
+		for (const mod of mods) {
+			const p = partsOf(mod);
+			if (p) {
+				note('found in MILLENNIUM_API modules');
+				return p;
+			}
+		}
+		note('section component not exported');
 		return null;
 	}
 	// 1. modules already loaded, when the runtime exposes its cache (Steam's 2026-12 runtime does not: step 2 then, 4-40 ms once)
@@ -175,8 +186,8 @@ export function NativeSection({
 	// after EVERY commit (cheap): Steam's component may also stop drawing later, not only on the first render
 	useLayoutEffect(() => {
 		const el = probe.current;
-		const container = el?.closest('.AppDetailsSectionContainer');
-		const section = container?.parentElement?.closest('.AppDetailsSection');
+		const container = el?.closest(steamSel('section', 'AppDetailsSectionContainer'));
+		const section = container?.parentElement?.closest(steamSel('section', 'AppDetailsSection'));
 		const h2 = section ? (Array.from(section.children).find((k) => k.tagName === 'H2') as HTMLElement | undefined) : undefined;
 		if (!el) markSectionBroken('rendered nothing');
 		else if (!container || !section || !h2) markSectionBroken('unexpected markup');

@@ -105,6 +105,49 @@ export async function fillIcon(appid: number, exe?: string, coverUrl?: string): 
 	return r.ok && r.path && (await applyIconFile(appid, r.path)) ? 'cover' : '';
 }
 
+const asDataUrl = (pic: { b64: string; ext: string }) => `data:image/${pic.ext === 'jpg' ? 'jpeg' : 'png'};base64,${pic.b64}`;
+
+/** The icon Replace writes when the store cover is all there is: the same centre crop `fillIcon` sends. */
+function squareCover(img: HTMLImageElement): { b64: string; ext: string } | null {
+	const c = document.createElement('canvas');
+	c.width = c.height = 256;
+	const ctx = c.getContext('2d');
+	if (!ctx) return null;
+	const side = Math.min(img.width, img.height);
+	ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+	return { b64: c.toDataURL('image/png').split(',')[1], ext: 'png' };
+}
+
+/**
+ * The pictures Replace would write for a store game with no Steam match, without writing them.
+ * Same choice as `fillArt`: SteamGridDB's top picture for this name, else the store cover framed to the slot (the logo: the title).
+ */
+export async function refillPreview(title: string, coverUrl?: string): Promise<Partial<Record<ArtSlot, string>>> {
+	const game = await sgdbGame(title);
+	const out: Partial<Record<ArtSlot, string>> = {};
+	let cover: HTMLImageElement | null | undefined;
+	for (const slot of SLOTS) {
+		let pic: { b64: string; ext: string } | null = null;
+		// The icon is the one from the game's program (shown by the panel). This preview only supplies the cover crop, for when that icon was not found.
+		if (game && slot.slot !== 'icon') {
+			const r = await loadPictures(slot.slot, { by: 'game', id: game }, { ...DEFAULT_FILTERS, humor: false, animatedArt: false }, 0);
+			if (r.ok && r.data[0]) pic = await viaBackendParts(r.data[0].url);
+		}
+		const frame = FRAMES[slot.slot];
+		if (!pic && frame && coverUrl) {
+			if (cover === undefined) cover = await loadCover(coverUrl);
+			if (cover) pic = framed(cover, frame);
+		}
+		if (!pic && slot.slot === 'icon' && coverUrl) {
+			if (cover === undefined) cover = await loadCover(coverUrl);
+			if (cover) pic = squareCover(cover);
+		}
+		if (!pic && slot.slot === 'logo') pic = titleLogo(title);
+		if (pic) out[slot.slot] = asDataUrl(pic);
+	}
+	return out;
+}
+
 /** Puts one picture back to what `fillArt` gives the game, over whatever is there now. */
 export async function refillArt(appid: number, title: string, slot: ArtSlot, coverUrl?: string): Promise<ApplyResult> {
 	const before = filledSlots;

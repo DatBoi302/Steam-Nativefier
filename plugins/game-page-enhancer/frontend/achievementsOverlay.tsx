@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { AchievementLocator } from './achievementLocator';
 import { AchIcon, fmtCount, fmtDate, fmtPercent, getRareColor, isRare, isSecret, SteamAvatar } from './achievementParts';
 import { getLibraryDocument } from './dom';
+import { steamSel } from './steamSelectors';
 import { friendAvatar, getFriendAchievements, getFriendsWhoOwn, getMyAvatar, type Friend, type FriendAch } from './friendsCompare';
 import { getListIconSrc } from './libraryList';
 import type { Achievement, AchievementData } from './matchStore';
@@ -68,7 +69,7 @@ type Props = { data: AchievementData; resolved: number; shortcutAppid: number; g
 export function openAchievementsOverlay(props: Props) {
 	const doc = getLibraryDocument();
 	closeAchievementsOverlay();
-	const parent = doc.querySelector('.AppDetailsMain') ?? doc.body;
+	const parent = doc.querySelector(steamSel('appMain', 'AppDetailsMain')) ?? doc.body;
 	host = doc.createElement('div');
 	host.setAttribute(OVERLAY_MARKER, String(getCurrentAppid() ?? ''));
 	host.className = `${nc('overlay', 'AchievementsOverlayContainer')} ${nat('OverlayAppDetailsTransitionEntered')} gpe-ach gpe-ach-overlay`;
@@ -161,7 +162,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 	const [revealed, setRevealed] = useState<Set<string>>(new Set());
 	const doc = getLibraryDocument();
 	const heroSrc = useMemo(() => {
-		const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>('.AppDetailsMain img.Image')).filter((i) => i.naturalWidth > 800 && i.src && !i.closest('[data-gpe-achoverlay]'));
+		const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>(`${steamSel('appMain', 'AppDetailsMain')} img.Image, ${steamSel('appMain', 'AppDetailsMain')} img`)).filter((i) => i.naturalWidth > 800 && i.src && !i.closest('[data-gpe-achoverlay]'));
 		return imgs[0]?.src || `https://cdn.cloudflare.steamstatic.com/steam/apps/${resolved}/library_hero.jpg`;
 	}, [doc, resolved]);
 	const iconSrc = useMemo(() => getListIconSrc(shortcutAppid), [shortcutAppid]);

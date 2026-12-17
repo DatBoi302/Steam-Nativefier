@@ -6,6 +6,7 @@ import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } fro
 import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
 import { makeLinkHandlers } from './openLink';
+import { steamSel } from './steamSelectors';
 import { onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
 
 /**
@@ -322,15 +323,15 @@ function setStoreRow(box: Element, appid: number): void {
 		return;
 	}
 	if (have?.getAttribute(STORE_ROW) === key) return;
-	const lists = Array.from(box.querySelectorAll('.AssociationList')).filter((l) => !l.hasAttribute(STORE_ROW));
+	const lists = Array.from(box.querySelectorAll(steamSel('assoc', 'AssociationList'))).filter((l) => !l.hasAttribute(STORE_ROW));
 	const model = lists[lists.length - 1];
 	if (!model) return;
 	const row = model.cloneNode(true) as HTMLElement;
 	row.setAttribute(STORE_ROW, key);
-	const label = row.querySelector('.Label');
+	const label = row.querySelector(steamSel('assoc', 'Label'));
 	if (label) label.textContent = 'Store:';
-	Array.from(row.querySelectorAll('.Association')).slice(1).forEach((a) => a.remove());
-	const name = row.querySelector('.Name') as HTMLElement | null;
+	Array.from(row.querySelectorAll(steamSel('assoc', 'Association'))).slice(1).forEach((a) => a.remove());
+	const name = row.querySelector(steamSel('assoc', 'Name')) as HTMLElement | null;
 	if (!name) return;
 	name.textContent = storeLabel(o);
 	name.removeAttribute('href');

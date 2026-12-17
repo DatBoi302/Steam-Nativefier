@@ -5,6 +5,7 @@ import { getGameListStateClasses, getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { getDimMissing, getIconLocks, getKeepIcons } from './prefs';
 import { resolveSteamId3 } from './steamUser';
+import { steamSel } from './steamSelectors';
 
 /**
  * Greys out non-Steam games in the library's left-hand list when their exe is
@@ -100,7 +101,7 @@ export function capsuleAppId(el: Element): number | null {
 /** The list icon (the 32px game icon) of an app's row, if that row is currently rendered. */
 export function getListIconSrc(appid: number): string | undefined {
 	const doc = getLibraryDocument();
-	for (const row of Array.from(doc.querySelectorAll('.GameListEntryContainer'))) {
+	for (const row of Array.from(doc.querySelectorAll(steamSel('gameList', 'GameListEntryContainer')))) {
 		if (rowAppId(row) === appid) return row.querySelector('img')?.getAttribute('src') ?? undefined;
 	}
 	return undefined;
@@ -318,17 +319,18 @@ function quickIcons(muts: MutationRecord[]) {
 	const locks = getIconLocks();
 	if (missing.size === 0 && Object.keys(locks).length === 0) return;
 	// only the rows these mutations touched (a reused row gets a new img src; a new row is added), not the whole list
+	const rowSel = steamSel('gameList', 'GameListEntryContainer');
 	const rows = new Set<Element>();
 	for (const m of muts) {
 		const t = m.target as Element;
-		const row = t.nodeType === 1 ? t.closest('.GameListEntryContainer') : null;
+		const row = t.nodeType === 1 ? t.closest(rowSel) : null;
 		if (row) rows.add(row);
 		else
 			m.addedNodes.forEach((n) => {
 				if (n.nodeType !== 1) return;
 				const el = n as Element;
-				if (el.matches('.GameListEntryContainer')) rows.add(el);
-				else el.querySelectorAll('.GameListEntryContainer').forEach((r) => rows.add(r));
+				if (el.matches(rowSel)) rows.add(el);
+				else el.querySelectorAll(rowSel).forEach((r) => rows.add(r));
 			});
 	}
 	if (rows.size === 0) return;
@@ -363,7 +365,7 @@ export function captureIconsNow(): Promise<number> {
 			for (let y = 0; y < root.scrollHeight + step; y += step) {
 				root.scrollTop = y;
 				await sleep(350);
-				syncIcons(doc, Array.from(doc.querySelectorAll('.GameListEntryContainer')));
+				syncIcons(doc, Array.from(doc.querySelectorAll(steamSel('gameList', 'GameListEntryContainer'))));
 			}
 			await sleep(600);
 		} finally {
@@ -386,7 +388,7 @@ export function captureIconsNow(): Promise<number> {
 function sync() {
 	pending = undefined;
 	const doc = getLibraryDocument();
-	const rows = doc.querySelectorAll('.GameListEntryContainer');
+	const rows = doc.querySelectorAll(steamSel('gameList', 'GameListEntryContainer'));
 	if (rows.length === 0) return;
 	const keep = getKeepIcons();
 	if (keep || Object.keys(getIconLocks()).length || Object.keys(appliedIcons()).length) syncIcons(doc, Array.from(rows), keep);
@@ -412,7 +414,7 @@ function schedule() {
 
 /** The scrollable element holding the game rows (the observer only needs to watch that, not all of Steam's UI). */
 function findListRoot(doc: Document): Element | null {
-	const first = doc.querySelector('.GameListEntryContainer');
+	const first = doc.querySelector(steamSel('gameList', 'GameListEntryContainer'));
 	const view = doc.defaultView;
 	for (let el = first?.parentElement ?? null; el && view; el = el.parentElement) {
 		if (/(auto|scroll)/.test(view.getComputedStyle(el).overflowY)) return el;
@@ -637,14 +639,15 @@ function syncPlayButton(attempt = 0) {
 	const appid = getCurrentAppid();
 	if (!appid) return;
 	const doc = getLibraryDocument();
-	Millennium.findElement(doc, '.PlayButtonContainer', 2500)
+	Millennium.findElement(doc, steamSel('playBtn', 'PlayButtonContainer'), 2500)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
 			const install = flipped.has(appid) ? storeOff.get(appid) : undefined;
 			const isMissing = !install && getDimMissing() && missing.has(appid) && flipped.has(appid);
 			let relabelled = false;
+			const btnTextSel = steamSel('playBtn', 'ButtonText');
 			nodes.forEach((container) => {
-				const text = container.querySelector('.ButtonText');
+				const text = container.querySelector(btnTextSel);
 				const node = text?.firstChild;
 				if (!container.hasAttribute('data-gpe-play')) {
 					container.setAttribute('data-gpe-play', '1');

@@ -9,6 +9,7 @@ import { isShortcutApp } from './matchStore';
 import { getTidyButtons, inScope } from './prefs';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { gameLabel, getOverride } from './matchStore';
+import { steamSel, steamSelectorEpoch } from './steamSelectors';
 
 /**
  * The button row on a game page (right of the play bar): our fold-all and About buttons, the heart, Steam's Manage gear and
@@ -23,7 +24,6 @@ import { gameLabel, getOverride } from './matchStore';
 const STYLE_ID = 'gpe-tidy-styles';
 const STYLE_VERSION = '4';
 const ATTR = 'data-gpe-tidy';
-const ROW = 'html[' + ATTR + '] .AppButtonsContainer';
 
 type Tucked = { selector: string; label: string; order: number };
 
@@ -32,47 +32,67 @@ const TUCKED: Tucked[] = [
 	{ selector: '.coll-plus-app-button', label: 'Collections+…', order: 3 },
 ];
 
-const CSS = `
-${ROW} > [data-gpe-collapse-all] { order: -4; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
-${ROW} > [data-gpe-info], ${ROW} > .MenuButton:has(.SVGIcon_Information, .InfoIcon) { order: -3; margin-inline-end: var(--gpe-info-gap, 0px) !important; }
-${ROW} > .FavoriteButton { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
-${ROW} > .MenuButtonContainer { order: 1; }
-${TUCKED.map((t) => `${ROW} > ${t.selector}`).join(',\n')} { flex: 0 0 0 !important; width: 0 !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }
-${TUCKED.map((t) => `${ROW} > ${t.selector} { order: ${t.order}; }`).join('\n')}
+const infoSel = () => `${steamSel('playbar', 'MenuButton')}:has(.SVGIcon_Information, ${steamSel('playbar', 'InfoIcon')})`;
+
+function buildTidyCss(): string {
+	const row = `html[${ATTR}] ${steamSel('playbar', 'AppButtonsContainer')}`;
+	const fav = steamSel('playbar', 'FavoriteButton');
+	const gear = steamSel('playbar', 'MenuButtonContainer');
+	return `
+${row} > [data-gpe-collapse-all] { order: -4; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
+${row} > [data-gpe-info], ${row} > ${infoSel()} { order: -3; margin-inline-end: var(--gpe-info-gap, 0px) !important; }
+${row} > ${fav} { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
+${row} > ${gear} { order: 1; }
+${TUCKED.map((t) => `${row} > ${t.selector}`).join(',\n')} { flex: 0 0 0 !important; width: 0 !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+${TUCKED.map((t) => `${row} > ${t.selector} { order: ${t.order}; }`).join('\n')}
 `;
+}
 
 /**
  * Hover life for the page's round buttons (any page, independent of the tidy layout): the Manage gear turns and swells, the
- * favourite heart beats, the About "i" does a vertical flip. Selectors use the literal class names / our own markers, not
- * the hashed ones, so they survive Steam updates.
+ * favourite heart beats, the About "i" does a vertical flip. Selectors resolve Steam's CSS modules at runtime with literal fallbacks.
  */
 const HOVER_ID = 'gpe-button-hover-6';
-const HOVER_CSS = `
-.AppButtonsContainer .MenuButtonContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: transform .3s ease-in-out; }
-.AppButtonsContainer .MenuButtonContainer .MenuButton:hover > svg { transform: scale(1.15) rotate(50deg); }
+function buildHoverCss(): string {
+	const ctn = steamSel('playbar', 'AppButtonsContainer');
+	const gear = steamSel('playbar', 'MenuButtonContainer');
+	const btn = steamSel('playbar', 'MenuButton');
+	const fav = steamSel('playbar', 'FavoriteButton');
+	const faved = steamSel('playbar', 'Favorited');
+	const info = infoSel();
+	return `
+${ctn} ${gear} ${btn} > svg, ${ctn} ${fav} > svg { transition: transform .3s ease-in-out; }
+${ctn} ${gear} ${btn}:hover > svg { transform: scale(1.15) rotate(50deg); }
 @keyframes gpeHeartbeat { 0% { transform: scale(1); } 25% { transform: scale(1.2); } 45% { transform: scale(1.3); } 65% { transform: scale(1.2); } 85% { transform: scale(1.1); } 100% { transform: scale(1); } }
-.AppButtonsContainer .FavoriteButton:hover > svg { animation: gpeHeartbeat 1s infinite; }
-.AppButtonsContainer [data-gpe-info] svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information, .InfoIcon) svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
-.AppButtonsContainer [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
-.AppButtonsContainer[data-gpe-glyph] > [data-gpe-collapse-all]::before { content: none !important; }
-.AppButtonsContainer[data-gpe-glyph] > [data-gpe-info]::before { content: "\\e8f2" !important; }
-.AppButtonsContainer[data-gpe-glyph] > .FavoriteButton::before { content: "\\ee69" !important; }
-.AppButtonsContainer[data-gpe-glyph] > .FavoriteButton.Favorited::before { content: "\\ee68" !important; color: #67b3ff; }
-.AppButtonsContainer [data-gpe-info] svg > circle:not(.I) { fill: none !important; } /* a theme that fills every svg shape turns the outline ring into a grey disc */ /* some themes swap the icons of the round buttons for a font and hide every svg in them */
-.AppButtonsContainer [data-gpe-info]:hover svg, .AppButtonsContainer .MenuButton:has(.SVGIcon_Information, .InfoIcon):hover svg { transform: rotateX(360deg); }
+${ctn} ${fav}:hover > svg { animation: gpeHeartbeat 1s infinite; }
+${ctn} [data-gpe-info] svg, ${ctn} ${info} svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+${ctn} [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
+${ctn}[data-gpe-glyph] > [data-gpe-collapse-all]::before { content: none !important; }
+${ctn}[data-gpe-glyph] > [data-gpe-info]::before { content: "\\e8f2" !important; }
+${ctn}[data-gpe-glyph] > ${fav}::before { content: "\\ee69" !important; }
+${ctn}[data-gpe-glyph] > ${fav}${faved}::before { content: "\\ee68" !important; color: #67b3ff; }
+${ctn} [data-gpe-info] svg > circle:not(.I) { fill: none !important; } /* a theme that fills every svg shape turns the outline ring into a grey disc */ /* some themes swap the icons of the round buttons for a font and hide every svg in them */
+${ctn} [data-gpe-info]:hover svg, ${ctn} ${info}:hover svg { transform: rotateX(360deg); }
 /* themes that swap the icons for a font glyph on ::before (the svg is hidden): the same life on the glyph; a ::before without content does nothing on the others */
-.AppButtonsContainer .MenuButtonContainer .MenuButton::before, .AppButtonsContainer .FavoriteButton::before { transition: transform .3s ease-in-out; }
-.AppButtonsContainer .MenuButtonContainer .MenuButton:hover::before { transform: scale(1.15) rotate(50deg); }
-.AppButtonsContainer .FavoriteButton:hover::before { animation: gpeHeartbeat 1s infinite; }
-@media (prefers-reduced-motion: reduce) { .AppButtonsContainer .MenuButton > svg, .AppButtonsContainer .FavoriteButton > svg { transition: none; transform: none !important; animation: none !important; } }
+${ctn} ${gear} ${btn}::before, ${ctn} ${fav}::before { transition: transform .3s ease-in-out; }
+${ctn} ${gear} ${btn}:hover::before { transform: scale(1.15) rotate(50deg); }
+${ctn} ${fav}:hover::before { animation: gpeHeartbeat 1s infinite; }
+@media (prefers-reduced-motion: reduce) { ${ctn} ${btn} > svg, ${ctn} ${fav} > svg { transition: none; transform: none !important; animation: none !important; } }
 `;
+}
 
 function ensureHoverStyle(doc: Document) {
-	if (doc.getElementById(HOVER_ID)) return;
-	const style = doc.createElement('style');
-	style.id = HOVER_ID;
-	style.textContent = HOVER_CSS;
-	doc.head.appendChild(style);
+	let style = doc.getElementById(HOVER_ID) as HTMLStyleElement | null;
+	if (!style) {
+		style = doc.createElement('style');
+		style.id = HOVER_ID;
+		doc.head.appendChild(style);
+	}
+	const css = buildHoverCss();
+	const ver = String(steamSelectorEpoch());
+	if (style.getAttribute('data-v') === ver) return;
+	style.setAttribute('data-v', ver);
+	style.textContent = css;
 }
 
 /** The tidy layout is on and applies to the kind of page that is open (Steam game / non-Steam game). */
@@ -86,7 +106,8 @@ function tidyActive(): boolean {
 function fixInk(doc: Document) {
 	const root = doc.documentElement;
 	root.style.removeProperty('--gpe-btn-ink');
-	const btn = Array.from(doc.querySelectorAll('.AppButtonsContainer .FavoriteButton, .AppButtonsContainer .MenuButton')).find((b) => b.getBoundingClientRect().width > 0 && !b.hasAttribute('data-gpe-collapse-all'));
+	const ctn = steamSel('playbar', 'AppButtonsContainer');
+	const btn = Array.from(doc.querySelectorAll(`${ctn} ${steamSel('playbar', 'FavoriteButton')}, ${ctn} ${steamSel('playbar', 'MenuButton')}`)).find((b) => b.getBoundingClientRect().width > 0 && !b.hasAttribute('data-gpe-collapse-all'));
 	if (!btn) return;
 	const cs = doc.defaultView?.getComputedStyle(btn);
 	const bg = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(cs?.backgroundColor ?? '');
@@ -106,10 +127,10 @@ function fixHeartGap(doc: Document) {
 	root.style.removeProperty('--gpe-fold-gap');
 	root.style.removeProperty('--gpe-info-gap');
 	if (!tidyActive()) return;
-	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
-		const info = row.querySelector('[data-gpe-info], .MenuButton:has(.SVGIcon_Information, .InfoIcon)');
-		const heart = row.querySelector('.FavoriteButton');
-		const gear = row.querySelector('.MenuButtonContainer');
+	for (const row of Array.from(doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')))) {
+		const info = row.querySelector(`[data-gpe-info], ${infoSel()}`);
+		const heart = row.querySelector(steamSel('playbar', 'FavoriteButton'));
+		const gear = row.querySelector(steamSel('playbar', 'MenuButtonContainer'));
 		if (!info || !heart || !gear) continue;
 		const a = info.getBoundingClientRect();
 		const h = heart.getBoundingClientRect();
@@ -137,8 +158,8 @@ function fixHeartGap(doc: Document) {
  * by name instead of by position (code points from the theme's own rules).
  */
 function fixGlyphThemes(doc: Document) {
-	for (const row of Array.from(doc.querySelectorAll('.AppButtonsContainer'))) {
-		const heart = row.querySelector('.FavoriteButton');
+	for (const row of Array.from(doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')))) {
+		const heart = row.querySelector(steamSel('playbar', 'FavoriteButton'));
 		const svg = heart?.querySelector('svg');
 		if (!heart || !svg) continue;
 		const glyphs = /FluentSystemIcons/i.test(doc.defaultView?.getComputedStyle(heart).fontFamily ?? '') && doc.defaultView?.getComputedStyle(svg).display === 'none';
@@ -165,9 +186,11 @@ export function applyTidyButtons() {
 			style.id = STYLE_ID;
 			doc.head.appendChild(style);
 		}
-		if (style.getAttribute('data-v') !== STYLE_VERSION) {
-			style.setAttribute('data-v', STYLE_VERSION);
-			style.textContent = CSS;
+		const css = buildTidyCss();
+		const ver = `${STYLE_VERSION}:${steamSelectorEpoch()}`;
+		if (style.getAttribute('data-v') !== ver) {
+			style.setAttribute('data-v', ver);
+			style.textContent = css;
 		}
 		doc.documentElement.setAttribute(ATTR, '1');
 	} else {
@@ -193,7 +216,7 @@ const ITEM_ATTR = 'data-gpe-tucked';
  */
 export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
-	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
+	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
 	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
 	// only the Manage sub-menu has those: the top-level menu and the Add to / Remove from sub-menus are left alone
 	if (!anchor) return;
@@ -232,7 +255,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(sty);
 		anchor = sty;
 	}
-	if (appid && doc.querySelector('.BoxSizerValidRegion')) {
+	if (appid && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
 		logo.textContent = 'Adjust Logo…';
@@ -254,15 +277,16 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(emu);
 		anchor = emu;
 	}
+	const ctnSel = steamSel('playbar', 'AppButtonsContainer');
 	for (const t of tidyActive() ? TUCKED : []) {
-		if (!doc.querySelector(`.AppButtonsContainer > ${t.selector}`)) continue;
+		if (!doc.querySelector(`${ctnSel} > ${t.selector}`)) continue;
 		const item = anchor.cloneNode(false) as HTMLElement;
 		item.setAttribute(ITEM_ATTR, t.selector);
 		item.textContent = t.label;
 		item.addEventListener('click', () => {
 			closeMenu();
 			// the menu has to be gone first: SteamGridDB's own menu is anchored to its (hidden) button
-			setTimeout(() => (doc.querySelector(`.AppButtonsContainer > ${t.selector}`) as HTMLElement | null)?.click(), 60);
+			setTimeout(() => (doc.querySelector(`${ctnSel} > ${t.selector}`) as HTMLElement | null)?.click(), 60);
 		});
 		anchor.after(item);
 		anchor = item;
@@ -276,7 +300,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
  */
 export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; y?: number }, closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
-	const list = Array.from(menu.querySelectorAll('.contextMenuItem')) as HTMLElement[];
+	const list = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem'))) as HTMLElement[];
 	// a click on the logo also offers Steam's "Adjust Logo Position"; one on the hero only the two "Clear Custom ..." items
 	const native = list.find((i) => /adjust logo position/i.test(i.textContent ?? ''));
 	const base = native ?? list[list.length - 1];
@@ -284,7 +308,8 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	if (!base || !appid || !list.some((i) => /(clear|set) custom/i.test(i.textContent ?? ''))) return; // a game without custom art offers "Set Custom ..." instead of "Clear Custom ..."
 	const shortcut = isShortcutApp(appid);
 	const real = (shortcut ? getOverride(appid) : appid) ?? 0;
-	const logoImg = doc.querySelector('.BoxSizerValidRegion img.TitleLogo, .BoxSizerValidRegion .BoxSizer img') as HTMLElement | null;
+	const regionSel = steamSel('topCap', 'BoxSizerValidRegion');
+	const logoImg = doc.querySelector(`${regionSel} img${steamSel('topCap', 'TitleLogo')}, ${regionSel} ${steamSel('topCap', 'BoxSizer')} img`) as HTMLElement | null;
 	let anchor: HTMLElement = base;
 	const add = (key: string, label: string, run: () => void) => {
 		const item = base.cloneNode(false) as HTMLElement;
@@ -317,7 +342,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
  */
 export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' | 'wide', closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}="grid-sgdb"]`)) return;
-	const items = Array.from(menu.querySelectorAll('.contextMenuItem'));
+	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
 	// only the Manage sub-menu has these: the top-level menu is left alone
 	const anchor = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
 	if (!anchor) return;

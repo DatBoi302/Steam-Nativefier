@@ -5,6 +5,7 @@ import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
 import { isShortcutApp } from './matchStore';
 import { getCollapsedSections, getFoldStyle, inScope, pagePersists, setCollapsedSections } from './prefs';
+import { hasSteamClass, steamClass, steamSel, steamSelectorEpoch, stripSteamClasses } from './steamSelectors';
 
 /**
  * Collapsible widgets: every titled section on a game page (native ones and ours) folds down to its header.
@@ -25,7 +26,7 @@ const MOVING = 'data-gpe-moving'; // while the animation runs
 const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
 const STYLE_ID = 'gpe-collapse-styles';
 const STYLE_VERSION = '12';
-const SECTION = '.AppDetailsSection';
+const sectionSel = () => steamSel('section', 'AppDetailsSection');
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
 const ALL_FOLDED = 'data-gpe-all-folded';
@@ -35,7 +36,11 @@ const DURATION = 440;
 const TALL_BODY = 4000;
 const EASE = 'cubic-bezier(.45,.05,.2,1)';
 
-const CSS = `${CHEVRON_CSS}
+function buildCss(): string {
+	const container = steamSel('section', 'AppDetailsSectionContainer');
+	const labelText = steamSel('header', 'LabelText');
+	const headerStyles = steamSel('comm', 'HeaderStyles');
+	return `${CHEVRON_CSS}
 [${COLL}] > h2 { cursor: pointer; user-select: none; -webkit-user-select: none; position: relative; }
 [${COLL}] > h2 .gpe-chev { display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; margin-inline-start: 8px; vertical-align: 0; position: relative; top: -1px;
 	opacity: 0; transform: translateX(-4px); transition: opacity .2s ease, transform .4s cubic-bezier(.3,.9,.3,1); color: inherit; flex: none; pointer-events: auto; }
@@ -47,12 +52,12 @@ const CSS = `${CHEVRON_CSS}
 [${COLL}][${MOVING}] > h2 .gpe-chev { color: var(--gpe-accent, inherit); animation: gpeChevPop .7s cubic-bezier(.3,.9,.3,1) both; }
 @keyframes gpeChevPop { 0% { transform: scale(1); } 30% { transform: scale(1.45); } 100% { transform: scale(1); } }
 [${COLL}] > h2 .gpe-chev:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 3px; }
-[${FOLDED}] > .AppDetailsSectionContainer { display: none !important; }
-[${COLL}] > h2 .LabelText { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
-[${FOLDED}] > h2 .LabelText { opacity: .68; letter-spacing: .04em; }
-[${FOLDED}] > h2:hover .LabelText { opacity: 1; }
+[${FOLDED}] > ${container} { display: none !important; }
+[${COLL}] > h2 ${labelText} { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
+[${FOLDED}] > h2 ${labelText} { opacity: .68; letter-spacing: .04em; }
+[${FOLDED}] > h2:hover ${labelText} { opacity: 1; }
 /* the native Community Content header paints its own accent line along its TOP edge (a 2px gradient): it showed as a stray bar between News and Community Content, so only our title line (under the title) remains */
-[${COLL}] > h2.HeaderStyles { background-image: none !important; }
+[${COLL}] > h2${headerStyles} { background-image: none !important; }
 /* title line: a small accent nub grows on hover; the full line draws under the title once the section has fully closed, and is gone the moment it opens again */
 [${COLL}] > h2::before { content: ''; position: absolute; left: 0; bottom: 0; width: 0; height: 2px; border-radius: 1px; pointer-events: none; opacity: 0; background: var(--gpe-accent, currentColor);
 	transition: width .32s cubic-bezier(.3,.9,.3,1), opacity .2s ease; }
@@ -79,8 +84,9 @@ const CSS = `${CHEVRON_CSS}
 @keyframes gpeFaA { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(3.4px) scaleX(.82); } 70% { transform: translateY(-.6px) scaleX(1.06); } }
 @keyframes gpeFaB { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(-3.4px) scaleX(.82); } 70% { transform: translateY(.6px) scaleX(1.06); } }
 [${COLLAPSE_ALL_MARKER}]:active .gpe-fa { transform: scale(.86); }
-@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 .LabelText { transition: none; animation: none !important; } [${COLL}] > h2::after, [${COLL}] > h2::before { transition: none; } [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 ${labelText} { transition: none; animation: none !important; } [${COLL}] > h2::after, [${COLL}] > h2::before { transition: none; } [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { animation: none !important; } }
 `;
+}
 
 function ensureStyle(doc: Document) {
 	let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null;
@@ -89,9 +95,11 @@ function ensureStyle(doc: Document) {
 		style.id = STYLE_ID;
 		doc.head.appendChild(style);
 	}
-	if (style.getAttribute('data-v') === STYLE_VERSION) return;
-	style.setAttribute('data-v', STYLE_VERSION);
-	style.textContent = CSS;
+	const css = buildCss();
+	const ver = `${STYLE_VERSION}:${steamSelectorEpoch()}`;
+	if (style.getAttribute('data-v') === ver) return;
+	style.setAttribute('data-v', ver);
+	style.textContent = css;
 }
 
 // ---- state ------------------------------------------------------------------------------------------------------------
@@ -118,14 +126,14 @@ function partsOf(sec: Element): Parts | null {
 	let body: HTMLElement | null = null;
 	for (const kid of Array.from(sec.children)) {
 		if (kid.tagName === 'H2') head ??= kid as HTMLElement;
-		else if (kid.classList.contains('AppDetailsSectionContainer')) body ??= kid as HTMLElement;
+		else if (hasSteamClass(kid, 'section', 'AppDetailsSectionContainer')) body ??= kid as HTMLElement;
 	}
 	return head && body ? { sec: sec as HTMLElement, head, body } : null;
 }
 
 /** Stable key of a section: its title (without our NEW chip); news / updates share one. */
 function keyOf(head: HTMLElement): string {
-	const label = head.querySelector('.LabelText');
+	const label = head.querySelector(steamSel('header', 'LabelText'));
 	const text = (label?.firstChild?.textContent ?? label?.textContent ?? head.textContent ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 	return text === 'updates' ? 'news' : text;
 }
@@ -281,11 +289,11 @@ function decorate(sec: Element, appid: number) {
 	chev.tabIndex = 0;
 	chev.setAttribute('aria-label', 'Fold or unfold this section');
 	chev.innerHTML = chevronHTML();
-	(p.head.querySelector('.Label') ?? p.head).appendChild(chev);
+	(p.head.querySelector(steamSel('header', 'Label')) ?? p.head).appendChild(chev);
 	p.head.addEventListener('click', (e) => {
 		const t = e.target as Element;
 		// clicks on the header's own controls (gear, "All plugin settings", the ? tooltip, our NEW chip) are theirs
-		if (t.closest('button, a, input, .gpe-gear, .gpe-btn, .MoreInfoIcon, .gpe-news-chip')) return;
+		if (t.closest(`button, a, input, .gpe-gear, .gpe-btn, ${steamSel('moreInfo', 'MoreInfoIcon')}, .gpe-news-chip`)) return;
 		if (!inScope('fold', isShortcutApp(appid), appid)) return; // the scope was changed after this page was decorated
 		toggleSection(p, appid);
 	});
@@ -377,16 +385,19 @@ function syncAllButton(doc: Document, forceFolded?: boolean) {
 const ALL_ICON = `<div class="gpe-fa">${chevronHTML('a')}${chevronHTML('b')}</div>`;
 
 function mountAllButton(doc: Document, appid: number) {
-	Millennium.findElement(doc, '.AppButtonsContainer', 5000)
+	Millennium.findElement(doc, steamSel('playbar', 'AppButtonsContainer'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
+			const menuSel = steamSel('playbar', 'MenuButton');
+			const favSel = steamSel('playbar', 'FavoriteButton');
+			const favedSel = steamSel('playbar', 'Favorited');
 			nodes.forEach((container) => {
 				if (container.querySelector(`[${COLLAPSE_ALL_MARKER}]`)) return;
-				const reference = container.querySelector('.MenuButton:not(.FavoriteButton):not(.Favorited)') ?? container.querySelector('.MenuButton');
+				const reference = container.querySelector(`${menuSel}:not(${favSel}):not(${favedSel})`) ?? container.querySelector(menuSel);
 				const button = doc.createElement('div');
 				button.setAttribute(COLLAPSE_ALL_MARKER, 'true');
 				// borrow the classes of a neighbouring native button so it sizes (and gets the hover background) like one
-				button.className = (reference?.className ?? 'MenuButton').replace(/\b(MenuActive|FavoriteButton|Favorited)\b/g, '').trim();
+				button.className = stripSteamClasses(reference?.className ?? steamClass('playbar', 'MenuButton'), 'playbar', 'MenuActive', 'FavoriteButton', 'Favorited');
 				button.tabIndex = 0;
 				button.setAttribute('role', 'button');
 				button.innerHTML = ALL_ICON;
@@ -397,7 +408,7 @@ function mountAllButton(doc: Document, appid: number) {
 						toggleAllSections();
 					}
 				});
-				container.insertBefore(button, container.querySelector('.FavoriteButton'));
+				container.insertBefore(button, container.querySelector(favSel));
 				syncAllButton(doc);
 			});
 		})
@@ -411,7 +422,7 @@ let observedRoot: Element | undefined;
 
 function scan(root: Element, appid: number) {
 	if (getCurrentAppid() !== appid) return;
-	root.querySelectorAll(SECTION).forEach((s) => decorate(s, appid));
+	root.querySelectorAll(sectionSel()).forEach((s) => decorate(s, appid));
 	// The native Community Content header sits 10px inside its section (side margins), so its title line came out shorter than every other widget's:
 	// move the margins into padding, the header then spans the section and the line reaches its edges.
 	root.querySelectorAll(`[${COLL}] > h2`).forEach((node) => {
@@ -428,7 +439,7 @@ function scan(root: Element, appid: number) {
 }
 
 function watchColumns(doc: Document, appid: number) {
-	Millennium.findElement(doc, '.ColumnContainer', 5000)
+	Millennium.findElement(doc, steamSel('columns', 'ColumnContainer'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
 			const root = nodes[0];

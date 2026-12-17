@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getLogoBox, setLogoBox, showLogoBox, type LogoBox, type Rect } from './logoPosition';
 import { onNavigate } from './pageWatcher';
+import { steamSel } from './steamSelectors';
 import { Btn, Icon } from './ui';
 
 /**
@@ -13,7 +14,7 @@ import { Btn, Icon } from './ui';
  * times as far), Enter keeps, Esc cancels. The page shows the result live (`logoPosition.ts`); Reset goes back to Steam's own position.
  */
 
-const REGION = '.BoxSizerValidRegion';
+const REGION = () => steamSel('topCap', 'BoxSizerValidRegion');
 const MARGIN = 4; // % of the header between a snapped box and the edge
 const SNAP_PX = 14;
 const MIN_PCT = 4;
@@ -124,8 +125,8 @@ export async function openLogoEditor(appid: number): Promise<boolean> {
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	if (host) closeLogoEditor();
-	const region = doc.querySelector(REGION) as HTMLElement | null;
-	const img = region?.querySelector('.BoxSizer img') as HTMLImageElement | null;
+	const region = doc.querySelector(REGION()) as HTMLElement | null;
+	const img = region?.querySelector(`${steamSel('topCap', 'BoxSizer')} img`) as HTMLImageElement | null;
 	if (!region || !img || !img.naturalWidth) return false;
 	const ink = await inkOf(img);
 	if (!region.isConnected) return false; // the page changed while the picture was measured
@@ -183,7 +184,7 @@ function LogoEditor({ appid, initial, ink }: { appid: number; initial: Rect; ink
 	useEffect(() => {
 		let raf = 0;
 		const tick = () => {
-			const r = getLibraryDocument().querySelector(REGION)?.getBoundingClientRect();
+			const r = getLibraryDocument().querySelector(REGION())?.getBoundingClientRect();
 			if (r) {
 				const cur = rectRef.current;
 				if (!cur || Math.abs(cur.l - r.left) > 0.5 || Math.abs(cur.t - r.top) > 0.5 || Math.abs(cur.w - r.width) > 0.5 || Math.abs(cur.h - r.height) > 0.5) setRect({ l: r.left, t: r.top, w: r.width, h: r.height });

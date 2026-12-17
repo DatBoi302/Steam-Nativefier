@@ -3,6 +3,7 @@ import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { ensureLibraryShown } from './pageWatcher';
 import { getBrowserHistory, getBrowserHistoryClick, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
+import { steamSel } from './steamSelectors';
 
 /**
  * History of the pages opened in Steam's own browser (the store, community, anything opened with "Open in Steam"). Steam's browser does not
@@ -91,8 +92,8 @@ function fitHistoryPopup() {
 		for (const p of g.g_PopupManager?.GetPopups?.() ?? []) {
 			const w = p?.window ?? p?.m_popup;
 			const d: Document | undefined = w?.document;
-			if (!d || p?.m_strTitle !== 'Menu' || !Array.from(d.querySelectorAll('.contextMenuItem')).some((i) => (i.textContent ?? '').trim() === mark)) continue;
-			const c = d.querySelector('.contextMenuContents') as HTMLElement | null;
+			if (!d || p?.m_strTitle !== 'Menu' || !Array.from(d.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem'))).some((i) => (i.textContent ?? '').trim() === mark)) continue;
+			const c = d.querySelector(steamSel('ctxMenu', 'contextMenuContents')) as HTMLElement | null;
 			if (!c) continue;
 			const maxH = (w.screen?.availHeight ?? 1000) - 40;
 			const h = Math.min(c.scrollHeight + 4, maxH);
@@ -176,7 +177,7 @@ export function startBrowserHistory() {
 				if (g[GEN] !== gen || !getBrowserHistory() || !(e.ctrlKey && e.shiftKey && e.code === 'KeyH')) return;
 				if (!String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '').startsWith('/browser')) return;
 				e.preventDefault();
-				const anchor = doc.querySelector('.BrowserWrapper') ?? doc.body;
+				const anchor = doc.querySelector(steamSel('browser', 'BrowserWrapper')) ?? doc.body;
 				const r = anchor.getBoundingClientRect();
 				showHistoryMenu(anchor, r.left + 40, r.top + 40);
 			};

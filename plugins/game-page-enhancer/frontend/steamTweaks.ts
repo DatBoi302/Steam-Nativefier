@@ -1,3 +1,4 @@
+import { steamSel } from './steamSelectors';
 import { getAutoAcceptArgs, getValveInternal } from './prefs';
 
 /**
@@ -32,10 +33,10 @@ export function setValveFlags(on: boolean) {
 	valveFlags(on);
 }
 
-const ARGS_DIALOG = '.ModalPosition .DialogContent form';
+const argsDialog = () => `${steamSel('modal', 'ModalPosition')} ${steamSel('dialogContent', 'DialogContent')} form`;
 
 function acceptArgsDialog(doc: Document): boolean {
-	const form = doc.querySelector(ARGS_DIALOG);
+	const form = doc.querySelector(argsDialog());
 	if (!form) return false;
 	const title = (globalThis as any).LocalizationManager?.LocalizeString?.('#LaunchApp_ShowGameArgs_Title');
 	const header = form.querySelector('.DialogHeader')?.textContent ?? '';

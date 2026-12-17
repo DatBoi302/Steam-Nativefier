@@ -103,8 +103,12 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 	);
 }
 
-/** The saved library of this game for the picture type that is open (covers only exist for the capsule). */
-export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
+/**
+ * The saved library of this game for the picture type that is open (covers only exist for the capsule).
+ * SteamGridDB uses the S/M/L on studio state. The Stylizer passes `cell`: a fixed card width, because its
+ * workspace is too narrow for the SteamGridDB sizes to change how many cards fit.
+ */
+export function SavedGrid({ half, cell }: { half: 'browse' | 'style'; cell?: number }) {
 	const s = useStudio();
 	if (s.mode !== half) return null; // both halves of the window are mounted at once: only the one on screen draws (and loads) the cards
 	const list = s.saved.filter((x) => x.slot === s.slot);
@@ -163,7 +167,7 @@ export function SavedGrid({ half }: { half: 'browse' | 'style' }) {
 					<Btn onClick={() => s.setSavedOpen(false)}>Back to the pictures</Btn>
 				</div>
 			) : (
-				<div className="gst-saved" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${sizeCell(s.slot, 'M') + 40}px, 1fr))` }}>
+				<div className="gst-saved" style={cell ? { gridTemplateColumns: `repeat(auto-fill, ${cell}px)`, justifyContent: 'center' } : { gridTemplateColumns: `repeat(auto-fill, minmax(${sizeCell(s.slot, s.size) + 40}px, 1fr))` }}>
 					{list.map((sv) => (
 						<SavedCard key={sv.id} sv={sv} />
 					))}

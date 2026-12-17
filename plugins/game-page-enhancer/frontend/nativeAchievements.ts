@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { steamSel } from './steamSelectors';
 import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
 import { sourceLine, type Achievement, type AchievementData } from './matchStore';
@@ -261,7 +262,7 @@ export function refreshNativeAchievements(appid: number, data: AchievementData, 
 	if (seeded.has(appid)) seedNativeAchievements(appid, data, real);
 }
 
-const overlayEl = (doc: Document) => doc.querySelector('.AchievementsOverlayContainer') as HTMLElement | null;
+const overlayEl = (doc: Document) => doc.querySelector(steamSel('appMain', 'AchievementsOverlayContainer')) as HTMLElement | null;
 
 /**
  * Seeds the cache, opens Steam's page and checks that our list is on it. Resolves false (and closes what it opened) when anything fails: the
@@ -293,7 +294,7 @@ export async function openNativeAchievements(appid: number, data: AchievementDat
 	broken = "Steam's page did not show the list";
 	note(broken + ' (' + appid + ')');
 	try {
-		(overlayEl(doc)?.querySelector('[class*="CloseButton"]') as HTMLElement | null)?.click();
+		(overlayEl(doc)?.querySelector(steamSel('appMain', 'CloseButton')) as HTMLElement | null)?.click();
 	} catch {
 		/* gone */
 	}
@@ -328,8 +329,8 @@ function nativeSectionEl(doc: Document, data: AchievementData): Element | null {
 	}
 	for (const img of Array.from(doc.querySelectorAll('img'))) {
 		if (!icons.has(img.getAttribute('src') ?? '')) continue;
-		if (img.closest('.gpe-ach, [data-gpe-pb], .AchievementsOverlayContainer, [class*="gpe-"]')) continue; // ours (panel, play bar, hover card, overlay)
-		return img.closest('[class*="AppDetailsSectionContainer"]') ?? img;
+		if (img.closest('.gpe-ach, [data-gpe-pb], [class*="gpe-"]') || img.closest(steamSel('appMain', 'AchievementsOverlayContainer'))) continue; // ours (panel, play bar, hover card, overlay)
+		return img.closest(steamSel('section', 'AppDetailsSectionContainer')) ?? img;
 	}
 	return null;
 }
@@ -343,7 +344,7 @@ let noteFor: { appid: number; text: string; title: string } | undefined;
 function placeNote(doc: Document) {
 	if (!noteFor) return;
 	const sec = seeded.get(noteFor.appid) ? nativeSectionEl(doc, { ok: true, found: true, list: seeded.get(noteFor.appid)!.list } as AchievementData) : null;
-	const body = sec?.querySelector('[class*="Body"]');
+	const body = sec?.querySelector(steamSel('section', 'Body'));
 	if (!body) return;
 	const have = body.querySelector(':scope > .' + NOTE);
 	if (have && have.textContent === noteFor.text) return;
@@ -366,7 +367,7 @@ function setSourceNote(doc: Document, appid: number, text: string, title: string
 	noteFor = text ? { appid, text, title } : undefined;
 	if (!noteFor) return;
 	placeNote(doc);
-	const col = doc.querySelector('.RightColumn');
+	const col = doc.querySelector(steamSel('columns', 'RightColumn'));
 	const View = (doc.defaultView as any)?.MutationObserver as typeof MutationObserver | undefined;
 	if (!col || !View) return;
 	noteObs = new View(() => {

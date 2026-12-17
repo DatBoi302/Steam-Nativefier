@@ -1,10 +1,10 @@
-import { findClassModule } from 'millennium';
 import { latestBuildWeb } from './webFetch';
 import { realShortcutExe } from './launchFix';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
 import { getManualVersion, getVersionLong, getVersionNote, getVersionOnline, getVersionPrefix } from './prefs';
 import { registerStat } from './playbarHost';
+import { steamClass } from './steamSelectors';
 
 /**
  * The "Version" stat in the play bar, next to Last played / Play time / Size on Disk, on every game page.
@@ -16,9 +16,6 @@ import { registerStat } from './playbarHost';
  * Built from the classes of Steam's own stat boxes (resolved at run time) so it takes the skin's look. Placed, ordered and put back after a
  * re-render by `playbarHost.ts`.
  */
-
-type Bag = Record<string, string>;
-const pair = (bag: Bag | undefined, name: string) => (bag?.[name] ? `${bag[name]} ${name}` : name);
 
 const ICON =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>';
@@ -32,17 +29,17 @@ const fmtDate = (s: number) => {
 };
 
 function build(doc: Document, info: Info): HTMLElement {
-	const stat = findClassModule((m: Bag) => !!(m?.MiniAchievements && m?.GameStatRight)) as Bag | undefined;
+	const cls = (name: string) => steamClass('playbar', name);
 	const el = doc.createElement('div');
-	el.className = `${pair(stat, 'GameStat')} ${pair(stat, 'ClickablePlayBarItem')}`; // not `LastPlayed`: Non-Steam Playtimes hides unmarked boxes that carry it
+	el.className = `${cls('GameStat')} ${cls('ClickablePlayBarItem')}`; // not `LastPlayed`: Non-Steam Playtimes hides unmarked boxes that carry it
 	el.title = info.tip;
 	const shown = `${info.prefix && getVersionPrefix() ? info.prefix + ' ' : ''}${info.text}${info.note && getVersionNote() ? ' · ' + info.note : ''}`;
 	// a long value used to push the boxes after it to the right: it wraps (or is cut) inside a box of its own width
 	const long = getVersionLong() === 'cut' ? 'max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' : 'max-width:170px;white-space:normal;line-height:1.2;overflow-wrap:anywhere;';
 	el.innerHTML =
-		`<div class="${pair(stat, 'GameStatIcon')}">${ICON}</div>` +
-		`<div class="${pair(stat, 'GameStatRight')}"><div class="${pair(stat, 'PlayBarLabel')}">Version</div>` +
-		`<div class="${pair(stat, 'PlayBarDetailLabel')}" style="${long}${info.tone === 'update' ? 'color:#f0b45a' : info.tone === 'ok' ? 'color:#8fd48f' : ''}">${shown.replace(/</g, '&lt;')}</div></div>`;
+		`<div class="${cls('GameStatIcon')}">${ICON}</div>` +
+		`<div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">Version</div>` +
+		`<div class="${cls('PlayBarDetailLabel')}" style="${long}${info.tone === 'update' ? 'color:#f0b45a' : info.tone === 'ok' ? 'color:#8fd48f' : ''}">${shown.replace(/</g, '&lt;')}</div></div>`;
 	return el;
 }
 

@@ -1,4 +1,5 @@
 import { findClassModule } from 'millennium';
+import { steamPair, steamSel } from './steamSelectors';
 
 /**
  * Class names of Steam's own Achievements section (right column of a real game)
@@ -65,7 +66,8 @@ function resolveNat(name: string, prefer?: string): string {
 	const order = prefer ? [prefer, ...ANCHORS] : ANCHORS;
 	for (const a of order) {
 		const hash = bagFor(a)?.[name];
-		if (hash) return `${hash} ${name}`;
+		const paired = steamPair(hash, name);
+		if (paired !== name) return paired;
 	}
 	if (!resolvedLog.has(name)) {
 		resolvedLog.add(name);
@@ -111,7 +113,7 @@ const GROUPS: Record<string, (m: Bag) => boolean> = {
 	prog: (m) => !!(m?.Indeterminate && m?.Percent && m?.ProgressBar && !m?.GlobalAchievementListItem),
 	tabs: (m) => !!(m?.GamepadTabbedPage && m?.TabRowTabs),
 	wrap: (m) => !!(m?.ContentWrapper && m?.TransitionGroup && Object.keys(m).length < 8),
-	overlay: (m) => !!(m?.AchievementsOverlayContainer && m?.AchievementsPageContainer),
+	overlay: (m) => !!(m?.AchievementsOverlayContainer && (m?.AchievementsPageContainer || m?.CloseButton)),
 	gp: (m) => !!(m?.GamepadPage && m?.Flexed && m?.OverflowHidden && Object.keys(m).length < 60),
 	scroll: (m) => !!(m?.ScrollPanel && m?.ScrollY && Object.keys(m).length < 10),
 	gimg: (m) => !!(m?.GreyBackground && m?.Visibility && m?.Visible && m?.Container),
@@ -140,8 +142,8 @@ function groupBag(group: string): Bag | undefined {
 
 /** `hash name` of `name` from the module identified by `group` (literal name alone if it can't be resolved). */
 export function nc(group: string, name: string): string {
-	const hash = groupBag(group)?.[name];
-	if (hash) return `${hash} ${name}`;
+	const paired = steamPair(groupBag(group)?.[name], name);
+	if (paired !== name) return paired;
 	const key = `${group}.${name}`;
 	if (!resolvedLog.has(key)) {
 		resolvedLog.add(key);
@@ -167,7 +169,7 @@ function readPopupMenuLook(): MenuLook | undefined {
 		let found: MenuLook | undefined;
 		(globalThis as any).g_PopupManager?.m_mapPopups?.forEach((p: any, k: string) => {
 			if (found || !String(k).startsWith('contextmenu')) return;
-			const c = p?.window?.document?.querySelector?.('.contextMenuContents');
+			const c = p?.window?.document?.querySelector?.(steamSel('ctxMenu', 'contextMenuContents'));
 			if (!c) return;
 			const cs = p.window.getComputedStyle(c);
 			if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') found = { bg: cs.backgroundColor, border: cs.border, radius: cs.borderRadius };

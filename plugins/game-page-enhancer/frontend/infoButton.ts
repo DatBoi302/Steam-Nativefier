@@ -1,7 +1,8 @@
-import { Millennium, findClassModule } from 'millennium';
+import { Millennium } from 'millennium';
 import { isAboutOpen, subscribeAbout, toggleAbout } from './aboutStore';
 import { ensureStyles } from './dom';
 import { getCurrentAppid } from './pageWatcher';
+import { steamClass, steamSel } from './steamSelectors';
 
 /**
  * The native-style "i in a circle" details button, injected into the play
@@ -23,30 +24,23 @@ const INFO_SVG =
 	'<circle class="I" cx="128.47" cy="67.607" r="25.517"></circle>' +
 	'<circle fill="none" stroke="#000000" stroke-width="14" stroke-miterlimit="10" cx="128" cy="128" r="116.833"></circle></svg>';
 
-/** hashed class + literal name, like native markup (falls back to the literal alone). */
-function pairOf(bag: Record<string, string> | undefined, name: string): string {
-	return bag?.[name] ? `${bag[name]} ${name}` : name;
-}
-
 export function mountInfoButton(doc: Document, appid: number) {
 	ensureStyles(doc);
-	Millennium.findElement(doc, '.AppButtonsContainer', 5000)
+	Millennium.findElement(doc, steamSel('playbar', 'AppButtonsContainer'), 5000)
 		.then((nodes) => {
 			if (getCurrentAppid() !== appid) return;
 			nodes.forEach((container) => {
 				if (container.querySelector(`[${INFO_MARKER}]`)) return;
-				const favourite = container.querySelector('.FavoriteButton');
-				const menuBag = findClassModule((m: Record<string, string>) => !!(m?.MenuButton && m?.FavoriteButton)) as Record<string, string> | undefined;
-				const dotsBag = findClassModule((m: Record<string, string>) => !!m?.DotDotDot) as Record<string, string> | undefined;
+				const favourite = container.querySelector(steamSel('playbar', 'FavoriteButton'));
 
 				const button = doc.createElement('div');
 				button.setAttribute(INFO_MARKER, 'true');
-				button.className = `${pairOf(menuBag, 'MenuButton')} Focusable`;
+				button.className = `${steamClass('playbar', 'MenuButton')} Focusable`;
 				button.tabIndex = 0;
 				button.setAttribute('role', 'button');
 				button.setAttribute('aria-label', 'About this game');
 				button.title = 'About this game';
-				button.innerHTML = `<div class="${pairOf(dotsBag, 'DotDotDot')}">${INFO_SVG}</div>`;
+				button.innerHTML = `<div class="${steamClass('playbar', 'DotDotDot')}">${INFO_SVG}</div>`;
 
 				const sync = () => button.classList.toggle('gpe-on', isAboutOpen(appid));
 				sync();

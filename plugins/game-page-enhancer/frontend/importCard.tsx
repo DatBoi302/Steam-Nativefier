@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { asJson } from './bridge';
-import { pickFolder } from './backupFolder';
+import { pickFailed, pickFolder } from './backupFolder';
 import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
 import { getDownloadFolder, getImportFolders, getImportHidden, setDownloadFolder, setImportFolders, setImportHidden } from './prefs';
 import { Seg, Sel, Svg, useUi } from './settingsKit';
@@ -315,12 +315,14 @@ export function ImportList() {
 export function DownloadLocation() {
 	const [chosen, setChosen] = useState(getDownloadFolder);
 	const [auto, setAuto] = useState('');
+	const [problem, setProblem] = useState('');
 	useEffect(() => {
 		void autoDownloadFolder().then(setAuto);
 	}, []);
 	const set = (p: string) => (setDownloadFolder(p), setChosen(p));
 	const change = async () => {
 		const p = await pickFolder('Where games are downloaded', chosen || auto);
+		setProblem(p ? '' : pickFailed);
 		if (p) set(p.replace(/[\\/]+$/, ''));
 	};
 	return (
@@ -341,6 +343,11 @@ export function DownloadLocation() {
 					Change…
 				</button>
 			</div>
+			{problem && (
+				<div className="gs-empty" style={{ textAlign: 'left', marginTop: 8 }}>
+					{problem}
+				</div>
+			)}
 		</>
 	);
 }
@@ -380,6 +387,7 @@ export function ImportFolders() {
 	};
 	const browse = async () => {
 		const p = await pickFolder('A folder whose sub-folders are games', folders[0] ?? roots[0]?.path ?? '');
+		if (!p) setMsg(pickFailed);
 		if (p && !folders.some((f) => norm(f) === norm(p))) void save([...folders, p.replace(/[\\/]+$/, '')]);
 	};
 	const offers = roots.filter((r) => !folders.some((f) => norm(f) === norm(r.path)));

@@ -191,6 +191,8 @@ export function WorkLayer() {
 	};
 	const cw0 = k > 1 && s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
 	const cw = csize === 'M' ? cw0 : s.view === 'pic' && k > 1 ? Math.round(cw0 * (csize === 'S' ? 0.72 : 1.5)) : csize === 'S' ? 112 : 260;
+	// Bookmarks scroll, so M is a fixed middle size (the cover grid's M fits the box instead). S and L match the cover grid.
+	const savedCell = csize === 'S' ? 112 : csize === 'L' ? 260 : 176;
 	const nSel = s.cms ? s.csel.length : 0;
 	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
@@ -271,7 +273,7 @@ export function WorkLayer() {
 			<div className="gst-prog">
 				<i style={{ width: sess.busy ? pct + '%' : '0%' }} />
 			</div>
-			{s.savedOpen && <SavedGrid half="style" />}
+			{s.savedOpen && <SavedGrid half="style" cell={savedCell} />}
 			<div ref={gridEl} className={`gst-ogrid ${s.dirty && !sess.busy ? 'stale' : ''}`} style={{ ...(s.savedOpen ? { display: 'none' } : {}), ['--cw' as any]: cw + 'px', ...(!fit && !byPic && csize !== 'M' ? { gridTemplateColumns: `repeat(auto-fill, ${cw}px)`, justifyContent: 'center' } : {}), ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, ${fit.w}px)`, justifyContent: 'center', alignContent: 'center', columnGap: fit.gx, rowGap: fit.gy } : {}) }}>
 				{rows}
 				{idle && !noPic && Array.from({ length: Math.min(total, 36) }, (_, q) => <div key={'sk' + q} className="gst-cv sk idle" />)}

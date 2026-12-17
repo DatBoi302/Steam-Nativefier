@@ -4,6 +4,7 @@ import { asJson } from './bridge';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { getSizeFeed } from './prefs';
 import { resolveSteamId3 } from './steamUser';
+import { steamSel } from './steamSelectors';
 
 /**
  * Plays nicely with two other plugins on non-Steam game pages.
@@ -38,7 +39,7 @@ function keepSizeBox(root: Element) {
 	}
 	if (lastSize?.appid !== appid) return;
 	if (root.querySelector('[data-gpe-pb="size"]')) return; // our own Size on disk stat is showing: playbarHost.ts hides the other plugin's box, no reason to keep it alive
-	const section = root.querySelector('[class*="GameStatsSection"]');
+	const section = root.querySelector(steamSel('playbar', 'GameStatsSection'));
 	if (section && !lastSize.node.isConnected) section.appendChild(lastSize.node);
 }
 
@@ -56,7 +57,7 @@ function watch() {
 	const doc = getLibraryDocument();
 	observer?.disconnect();
 	observer = undefined;
-	const root = doc.querySelector('.PlayBar')?.parentElement;
+	const root = doc.querySelector(steamSel('playbar', 'PlayBar'))?.parentElement;
 	if (!root) return;
 	const View = (doc.defaultView as any).MutationObserver as typeof MutationObserver;
 	observer = new View((records) => {

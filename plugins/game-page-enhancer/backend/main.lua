@@ -189,11 +189,13 @@ local function get_patches()
 		-- menu (frontend/nativeMenu.tsx). If Steam's code changes and this stops matching, the DOM injection (saveLocation.ts)
 		-- adds the entries as before. Idea from SteamGridDB-Millennium; the code is our own.
 		{
-			find = [[![\w$]+\.[\w$]+\.BKioskModeLocked\(\)&&this\.BuildManageSubmenu\([\w$]+,[\w$]+,[\w$]+\),]],
-			file = [[sp\.js]],
+			-- Steam 2026-12 moved this out of sp.js into a Vite chunk, and the kiosk check shrank from
+			-- `!obj.prop.BKioskModeLocked()` to `!XF.BKioskModeLocked()`. The optional extra `.ident` keeps the old form working.
+			find = [[!(?:[\w$]+\.)?[\w$]+\.BKioskModeLocked\(\)&&this\.BuildManageSubmenu\([\w$]+,[\w$]+,[\w$]+\),]],
+			file = [[sp\.js|chunk~[0-9a-f]+\.js]],
 			transforms = {
 				{
-					match = [[(![\w$]+\.[\w$]+\.BKioskModeLocked\(\))&&this\.BuildManageSubmenu\(([\w$]+),([\w$]+),([\w$]+)\),]],
+					match = [[(!(?:[\w$]+\.)?[\w$]+\.BKioskModeLocked\(\))&&this\.BuildManageSubmenu\(([\w$]+),([\w$]+),([\w$]+)\),]],
 					replace = [[\1&&this.BuildManageSubmenu(\2,\3,\4),\1&&window.__gpeLibraryMenuItems?.(\2),]],
 				},
 			},
@@ -201,11 +203,11 @@ local function get_patches()
 		-- The overlay's Game Overview window returns nothing for a non-Steam game; let it draw for those we have
 		-- achievements for (frontend/overlayAchievements.ts).
 		{
-			find = [[[\w$]+\?\.BIsShortcut\(\)\?null:\(0,[\w$]+\.jsxs\)\([\w$]+\.[\w$]+,\{strName:"GameOverview"]],
-			file = [[sp\.js]],
+			find = [[[\w$]+\?\.BIsShortcut\(\)\?null:\(0,[\w$]+\.jsxs\)\((?:[\w$]+\.)?[\w$]+,\{strName:[`"']GameOverview]],
+			file = [[sp\.js|chunk~[0-9a-f]+\.js]],
 			transforms = {
 				{
-					match = [[([\w$]+)\?\.BIsShortcut\(\)\?null:(\(0,[\w$]+\.jsxs\)\([\w$]+\.[\w$]+,\{strName:"GameOverview")]],
+					match = [[([\w$]+)\?\.BIsShortcut\(\)\?null:(\(0,[\w$]+\.jsxs\)\((?:[\w$]+\.)?[\w$]+,\{strName:[`"']GameOverview)]],
 					replace = [[\1?.BIsShortcut()&&!window.__gpeOverlayOverview?.(\1.appid)?null:\2]],
 				},
 			},

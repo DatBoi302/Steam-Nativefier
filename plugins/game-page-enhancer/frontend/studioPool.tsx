@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { BaseRef } from './stylizer';
 import { Ico, ZoomBtn } from './studioParts';
 import { useStudio } from './studioState';
@@ -19,6 +19,12 @@ function useFlip(root: RefObject<HTMLElement | null>, key: string) {
 		const el = root.current;
 		if (!el) return;
 		const now = new Map<string, DOMRect>();
+		if (el.dataset.noflip) {
+			delete el.dataset.noflip;
+			el.querySelectorAll<HTMLElement>('[data-pid]').forEach((t) => now.set(t.dataset.pid!, t.getBoundingClientRect()));
+			prev.current = now;
+			return;
+		}
 		el.querySelectorAll<HTMLElement>('[data-pid]').forEach((t) => {
 			const id = t.dataset.pid!;
 			const r = t.getBoundingClientRect();
@@ -41,6 +47,88 @@ export function PictureLists() {
 	const [mark, setMark] = useState<{ id: string; zone: Zone | null; before: string | null } | null>(null);
 	const poolIds = s.pool.map((b) => b.id);
 	useFlip(root, poolIds.join('|') + '#' + s.spare.map((b) => b.id).join('|'));
+	const flying = useRef(false);
+	const ghosts = useRef<HTMLElement[]>([]);
+	const [xfer, setXfer] = useState(false);
+	useEffect(() => () => ghosts.current.forEach((g) => g.remove()), []);
+
+	/** Each card travels from its own slot to the slot it will land in, starting a beat after the one before it. */
+	const flyAll = (intoPool: boolean) => {
+		const host = root.current;
+		const from: Zone = intoPool ? 'spare' : 'pool';
+		const to: Zone = intoPool ? 'pool' : 'spare';
+		const tiles = [...(host?.querySelectorAll<HTMLElement>(`[data-zone="${from}"] [data-pid]`) ?? [])];
+		if (!host || !tiles.length || flying.current) return;
+		const doc = host.ownerDocument;
+		const reduce = !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		const dest = host.querySelector<HTMLElement>(`[data-zone="${to}"] .gst-tiles`);
+		if (reduce || !dest) return s.moveAll(intoPool);
+		flying.current = true;
+		setXfer(true);
+		const gap = 9;
+		const already = intoPool ? s.pool.length : s.spare.length;
+		const sized = dest.querySelector<HTMLElement>('.gst-pt') ?? tiles[0];
+		const cw = sized.getBoundingClientRect().width;
+		const ch = sized.getBoundingClientRect().height;
+		const origin = dest.getBoundingClientRect();
+		const accent = 'var(--gpe-accent, #1a9fff)';
+		const made = tiles.map((t, i) => {
+			const r = t.getBoundingClientRect();
+			const k = already + i;
+			const x = origin.left + (k % 4) * (cw + gap);
+			const y = origin.top + Math.floor(k / 4) * (ch + gap);
+			const dx = x - r.left;
+			const dy = y - r.top;
+			const len = Math.hypot(dx, dy) || 1;
+			const arc = 16;
+			return { t, r, dx, dy, ox: (-dy / len) * arc, oy: (dx / len) * arc };
+		});
+		const step = 78;
+		const dur = 460;
+		void Promise.all(
+			made.map(
+				(f, i) =>
+					new Promise<void>((resolve) => {
+						setTimeout(() => {
+							const g = doc.createElement('div');
+							g.className = 'gst-flight';
+							const img = f.t.querySelector('img');
+							g.style.backgroundImage = img?.getAttribute('src') ? `url("${img.getAttribute('src')}")` : 'none';
+							g.style.backgroundColor = img ? '#000' : '#1a2027';
+							g.style.left = `${f.r.left}px`;
+							g.style.top = `${f.r.top}px`;
+							g.style.width = `${f.r.width}px`;
+							g.style.height = `${f.r.height}px`;
+							g.style.borderColor = intoPool ? 'transparent' : accent;
+							doc.body.appendChild(g);
+							ghosts.current.push(g);
+							f.t.classList.add('gone');
+							const anim = g.animate(
+								[
+									{ transform: 'translate(0px, 0px) scale(1)', boxShadow: '0 4px 10px rgba(0,0,0,.35)', borderColor: intoPool ? 'transparent' : accent },
+									{ transform: `translate(${f.dx * 0.5 + f.ox}px, ${f.dy * 0.5 + f.oy}px) scale(1.035)`, boxShadow: '0 18px 32px rgba(0,0,0,.5)', offset: 0.45 },
+									{ transform: `translate(${f.dx}px, ${f.dy}px) scale(1)`, boxShadow: '0 2px 6px rgba(0,0,0,.35)', borderColor: intoPool ? accent : 'transparent' },
+								],
+								{ duration: dur, easing: 'cubic-bezier(.22, .9, .28, 1)', fill: 'forwards' },
+							);
+							anim.onfinish = () => resolve();
+							anim.oncancel = () => resolve();
+						}, i * step);
+					}),
+			),
+		).then(() => {
+			if (root.current) root.current.dataset.noflip = '1';
+			s.moveAll(intoPool);
+			const drop = () => {
+				made.forEach((f) => f.t.classList.remove('gone'));
+				ghosts.current.forEach((g) => g.remove());
+				ghosts.current = [];
+				flying.current = false;
+				setXfer(false);
+			};
+			doc.defaultView?.requestAnimationFrame(() => doc.defaultView?.requestAnimationFrame(drop));
+		});
+	};
 
 	const zoneAt = (x: number, y: number): Zone | null => {
 		const doc = root.current?.ownerDocument;
@@ -175,6 +263,14 @@ export function PictureLists() {
 					{s.pool.map((b, k) => tile(b, 'pool', k))}
 					{!s.pool.length && <div className="gst-empty">Nothing chosen yet. Click the pictures below (or drag them up here) to choose which ones the covers are made from.</div>}
 				</div>
+			</div>
+			<div className="gst-xfer">
+				<button type="button" className="dn" disabled={xfer || !s.pool.length} title="Move all into Base pictures" aria-label="Move all into Base pictures" onClick={() => flyAll(false)}>
+					<Ico n="chev" />
+				</button>
+				<button type="button" className="up" disabled={xfer || !s.spare.length} title="Move all into the generation pool" aria-label="Move all into the generation pool" onClick={() => flyAll(true)}>
+					<Ico n="chev" />
+				</button>
 			</div>
 			<div className={`gst-sec spare ${over('spare') ? 'over' : ''}`} data-zone="spare">
 				<div className="gst-sech">
