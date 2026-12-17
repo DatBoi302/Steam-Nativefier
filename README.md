@@ -1,3 +1,5 @@
+<img src="assets/steam-nativefier.svg" width="96" alt="" align="right">
+
 # Steam Nativefier
 
 A [Millennium](https://steambrew.app) plugin that makes your non-Steam games feel like they actually belong in your Steam library.

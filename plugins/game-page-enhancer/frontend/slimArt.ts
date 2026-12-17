@@ -8,6 +8,8 @@
 
 /** Pictures above this are worth the work (a typical hero is 0.5-3 MB). */
 export const SLIM_FROM = 8 * 1024 * 1024;
+/** "Make lighter" is offered for files above this: an 8-15 MB file is usually one this plugin made lighter already. */
+export const LIGHTEN_FROM = 15 * 1024 * 1024;
 const QUALITY = 0.75;
 /** Never wider than this (Steam shows the hero at most ~2560 px wide on a 4K screen at 150 %); height follows. */
 const MAX_W = 2560;

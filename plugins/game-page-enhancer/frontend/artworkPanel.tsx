@@ -5,7 +5,7 @@ import { Ico } from './studioParts';
 import { getLook } from './stylizer';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
-import { SLIM_FROM } from './slimArt';
+import { LIGHTEN_FROM } from './slimArt';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
 import { refillPreview } from './fillerArt';
 import { applyStoreArt, hasStoreArt, storeReplaceSource } from './importer';
@@ -299,7 +299,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
 								{st?.text ?? info.hint}
 							</div>
-							{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > SLIM_FROM && (
+							{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > LIGHTEN_FROM && (
 								<div className="gpe-art-extra">
 									<button
 										type="button"

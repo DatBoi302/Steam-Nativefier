@@ -1,4 +1,5 @@
 import './rpcQueue'; // FIRST: routes every backend call through the priority queue
+import { BrandGlyph } from './brandIcon';
 import './diag'; // Run diagnostics: starts the log ring buffer at load and exposes __gpeDiag
 import { startDiagJanitor } from './diag/sandbox';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
@@ -72,11 +73,7 @@ import { SettingsStub } from './settingsStub';
  * console.warns and silently never mounts the plugin's settings panel at
  * all. Simple inline SVG, no icon asset pipeline needed.
  */
-const PluginIcon = () => (
-	<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-		<path d="M3.9 12a5 5 0 0 1 5-5h4v2h-4a3 3 0 1 0 0 6h4v2h-4a5 5 0 0 1-5-5zm7-1h6v2h-6v-2zm3-4h4a5 5 0 0 1 0 10h-4v-2h4a3 3 0 1 0 0-6h-4V7z" />
-	</svg>
-);
+const PluginIcon = BrandGlyph;
 
 /**
  * What this plugin does and where each piece lives: see README.md (module map). One shared route watcher

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BrandLogo } from './brandIcon';
 import { createRoot, type Root } from 'react-dom/client';
 import { EmulatorEditor } from './emulatorEditor';
 import { getRow, onEmulatorData, type Family } from './emulators';
@@ -122,7 +123,7 @@ export function EditorWindow(p: {
 			<div className="ep" role="dialog" aria-label="Emulator settings">
 				<div className="ep-top">
 					<div className="ep-top-l">
-						<div className="gs-logo">N</div>
+						<BrandLogo />
 						<div style={{ minWidth: 0 }}>
 							<h1 style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</h1>
 							<div className="gs-mut" style={{ fontSize: 12 }} data-tip={p.subTip}>

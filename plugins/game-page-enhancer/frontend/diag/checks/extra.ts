@@ -175,7 +175,7 @@ register(
 			const total = Object.values<number>(h).reduce((x, y) => x + y, 0);
 			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, biggest_mb: a.biggest_mb };
 			return total
-				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the biggest is ${a.biggest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: use a smaller or still picture (frontend/artwork.ts)', data)
+				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the biggest is ${a.biggest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: the artwork panel of that game has "Make lighter" next to it (frontend/slimArt.ts)', data)
 				: P(`all ${a.files} custom pictures are under 15 MB (biggest ${a.biggest_mb} MB)`, data);
 		},
 	},

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BrandLogo } from './brandIcon';
 import { asJson } from './bridge';
 import { applyChanges, differences, FAMILY_NAMES, getRows, isScanning, lastScan, mySteamIds, onEmulatorData, planFor, scanGame, scanLibrary, type Change, type Family, type PlanItem, type Row } from './emulators';
 import { AchievementCheck } from './emulatorHealth';
@@ -217,7 +218,7 @@ export function EmulatorProfileWindow({ tab: tab0, onClose }: { tab: Tab; onClos
 			<div ref={root} className={`ep ${tab !== 'profile' ? 'chk' : ''} ${sum ? 'sum' : ''}`} role="dialog" aria-label="Emulator profile">
 				<div className="ep-top">
 					<div className="ep-top-l">
-						<div className="gs-logo">N</div>
+						<BrandLogo />
 						<h1>Emulator profile</h1>
 					</div>
 					<Seg

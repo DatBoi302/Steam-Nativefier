@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { BrandLogo } from './brandIcon';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getRows, lastScan } from './emulators';
 import { usePrefTick } from './prefBus';
@@ -23,7 +24,7 @@ export const SettingsStub = () => {
 	return (
 		<div className="ms" style={{ position: 'static', width: 'auto', maxWidth: 560, background: 'none', border: 0, padding: '20px 4px', overflow: 'visible', ['--gpe-accent' as string]: 'var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff))' }}>
 			<div className="ms-hero">
-				<div className="gs-logo">N</div>
+				<BrandLogo />
 				<div>
 					<h1>Steam Nativefier</h1>
 					<span>Version {PLUGIN_VERSION}</span>

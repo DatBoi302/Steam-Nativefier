@@ -1,4 +1,5 @@
 import { SafetyNotice } from './safetyNotice';
+import { BrandLogo } from './brandIcon';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
@@ -221,7 +222,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 				<div className={`gs ${query ? 'gs-searching' : ''} ${query && !total ? 'gs-empty' : ''}`} role="dialog" aria-label="Steam Nativefier settings">
 					<aside className="gs-side">
 						<div className="gs-brand">
-							<div className="gs-logo">N</div>
+							<BrandLogo />
 							<div>
 								<b>Steam Nativefier</b>
 								<small>Settings</small>
