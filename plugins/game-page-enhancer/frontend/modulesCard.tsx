@@ -151,12 +151,6 @@ export function ModulesCard() {
 	const pluginItem = upd.items.plugin;
 	return (
 		<>
-			<SettingRow label={UPD_NAMES.plugin} description={pluginItem?.update && pluginItem.notes ? pluginItem.notes : 'This plugin. An update replaces only the plugin file; your settings, covers and downloads stay.'}>
-				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-					<span style={{ fontSize: 12, opacity: 0.8 }}>{busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || ''}`.trim())}</span>
-					{updButtons('plugin')}
-				</div>
-			</SettingRow>
 			<SettingRow label="Check for updates" description="Looks for newer versions of the plugin and the modules below, at start and every 6 hours. Nothing is installed without your click.">
 				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 					<Sw
@@ -172,6 +166,18 @@ export function ModulesCard() {
 					</Btn>
 				</div>
 			</SettingRow>
+			<SettingRow label={UPD_NAMES.plugin} description="This plugin. An update replaces only the plugin file; your settings, covers and downloads stay.">
+				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+					<span style={{ fontSize: 12, opacity: 0.8 }}>{busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || ''}`.trim())}</span>
+					{updButtons('plugin')}
+				</div>
+			</SettingRow>
+			{pluginItem?.update && pluginItem.notes && (
+				<div className="gpe-upd-notes" style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.45, margin: '-4px 0 10px', padding: '8px 10px', borderRadius: 4, background: 'rgba(255,255,255,0.04)' }}>
+					<span style={{ fontWeight: 600 }}>What’s new in {pluginItem.latest}: </span>
+					{pluginItem.notes}
+				</div>
+			)}
 			{(list?.modules ?? []).map((m) => {
 				const i = INFO[m.id];
 				if (!i) return null;
