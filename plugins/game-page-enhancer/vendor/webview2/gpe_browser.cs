@@ -47,6 +47,7 @@ static class Native
 	[DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
 	[DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int cmd);
 	[DllImport("user32")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+	[DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
 	[DllImport("kernel32")] public static extern IntPtr CreateJobObject(IntPtr a, string name);
 	[DllImport("kernel32")] public static extern bool SetInformationJobObject(IntPtr job, int cls, IntPtr info, int len);
 	[DllImport("kernel32")] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr proc);
@@ -70,6 +71,10 @@ static class Browser
 	static CoreWebView2Environment env;
 	static IntPtr owner = IntPtr.Zero;
 	static Rectangle rel = Rectangle.Empty; // the panel's content area, in physical pixels of Steam's window client area
+	static int panelW, panelH; // the size of Steam's window client area as the PANEL counts it (innerWidth x devicePixelRatio): 0 = not told
+	static Rectangle placed = Rectangle.Empty; // where our window was last put (screen pixels)
+	static double placedScale = 1;
+	static string sim = ""; // debug switch of the fallback paths ("noRuntime"): see backend/storebrowser.lua start
 	static bool wantShow, quitting;
 	static readonly Stopwatch clock = Stopwatch.StartNew();
 	static long lastSeen = 0;
@@ -121,6 +126,7 @@ static class Browser
 		try { if (File.Exists(logFile) && new FileInfo(logFile).Length > 200000) File.Delete(logFile); } catch { }
 		Log("start pid " + Process.GetCurrentProcess().Id);
 		try { File.Delete(stateFile); } catch { }
+		if (a.Length > 4) sim = a[4];
 		var bad = BadPins(a[3]);
 		if (bad.Count > 0) return Fail("pin mismatch: " + string.Join(", ", bad.ToArray()));
 		try { Job(); } catch (Exception e) { Log("job: " + e.Message); }
@@ -129,6 +135,7 @@ static class Browser
 		Application.ThreadException += (s, e) => { Log("ui exception: " + e.Exception); Quit(); };
 		Application.EnableVisualStyles();
 		string rt;
+		if (sim == "noRuntime") return Fail("the WebView2 runtime is missing (simulated)"); // debug switch: the same answer the two checks below give
 		try
 		{
 			Native.LoadLibrary(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Loader.dll"));
@@ -300,14 +307,25 @@ static class Browser
 		if (!wantShow || rel.Width < 2 || rel.Height < 2 || Native.IsIconic(owner)) { if (form.Visible) form.Hide(); return; }
 		var p = new Native.POINT { X = 0, Y = 0 };
 		Native.ClientToScreen(owner, ref p);
-		if (Covered(new Rectangle(p.X + rel.X, p.Y + rel.Y, rel.Width, rel.Height)))
+		// the panel counts in the pixels Steam's page has; when Steam's window is scaled differently from our own view of it (another monitor's
+		// scale, a window Windows scales for Steam) the area is stretched by the ratio of the two client sizes
+		Native.RECT cr; double k = 1;
+		if (Native.GetClientRect(owner, out cr) && panelW > 0 && panelH > 0)
+		{
+			double kx = (double)(cr.Right - cr.Left) / panelW, ky = (double)(cr.Bottom - cr.Top) / panelH;
+			if (kx > 0.2 && kx < 5 && Math.Abs(kx - 1) > 0.015 && Math.Abs(kx - ky) < 0.05) k = kx;
+		}
+		placedScale = k;
+		var area = new Rectangle(p.X + (int)Math.Round(rel.X * k), p.Y + (int)Math.Round(rel.Y * k), (int)Math.Round(rel.Width * k), (int)Math.Round(rel.Height * k));
+		if (Covered(area))
 		{
 			if (form.Visible && !snapping) SnapThenHide();
 			return;
 		}
 		if (!form.Visible && wasCovered) { wasCovered = false; Send(new Dictionary<string, object> { { "t", "uncovered" } }); }
 		const uint NOACTIVATE = 0x10, SHOW = 0x40;
-		Native.SetWindowPos(form.Handle, IntPtr.Zero, p.X + rel.X, p.Y + rel.Y, rel.Width, rel.Height, NOACTIVATE | SHOW);
+		placed = area;
+		Native.SetWindowPos(form.Handle, IntPtr.Zero, area.X, area.Y, area.Width, area.Height, NOACTIVATE | SHOW);
 		if (!form.Visible) form.Show();
 	}
 
@@ -423,7 +441,19 @@ static class Browser
 			switch (S(m, "t"))
 			{
 				case "ping": break;
-				case "rect": rel = new Rectangle(I(m, "x"), I(m, "y"), I(m, "w"), I(m, "h")); Place(); break;
+				case "rect": rel = new Rectangle(I(m, "x"), I(m, "y"), I(m, "w"), I(m, "h")); panelW = I(m, "cw"); panelH = I(m, "ch"); Place(); break;
+				case "where": // for Run diagnostics: where our window really is, against Steam's window
+				{
+					Native.RECT cr; Native.POINT o = new Native.POINT();
+					Native.GetClientRect(owner, out cr); Native.ClientToScreen(owner, ref o);
+					Native.RECT fr; Native.GetWindowRect(form.Handle, out fr);
+					uint dpi = 0; try { dpi = Native.GetDpiForWindow(owner); } catch { }
+					Send(new Dictionary<string, object> { { "t", "where" }, { "id", id }, { "visible", form.Visible }, { "scale", placedScale }, { "dpi", (int)dpi },
+						{ "ownerX", o.X }, { "ownerY", o.Y }, { "ownerW", cr.Right - cr.Left }, { "ownerH", cr.Bottom - cr.Top },
+						{ "x", fr.Left }, { "y", fr.Top }, { "w", fr.Right - fr.Left }, { "h", fr.Bottom - fr.Top },
+						{ "relX", rel.X }, { "relY", rel.Y }, { "relW", rel.Width }, { "relH", rel.Height } });
+					break;
+				}
 				case "show": wantShow = true; Place(); break;
 				case "hide": wantShow = false; Place(); break;
 				case "nav": { string u = S(m, "url"); if (u.StartsWith("https://") || u.StartsWith("http://")) c.Navigate(u); break; }

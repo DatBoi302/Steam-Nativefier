@@ -1,4 +1,5 @@
 import { getLibraryDocument } from './dom';
+import { findByLabel } from './steamText';
 import { openLogoEditor } from './logoEditor';
 import { onAppPage } from './pageWatcher';
 import { getRow } from './emulators';
@@ -217,7 +218,7 @@ const ITEM_ATTR = 'data-gpe-tucked';
 export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () => void) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
 	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
-	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
+	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut');
 	// only the Manage sub-menu has those: the top-level menu and the Add to / Remove from sub-menus are left alone
 	if (!anchor) return;
 	if (doc.querySelector('[data-gpe-burger]')) {
@@ -302,10 +303,10 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
 	const list = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem'))) as HTMLElement[];
 	// a click on the logo also offers Steam's "Adjust Logo Position"; one on the hero only the two "Clear Custom ..." items
-	const native = list.find((i) => /adjust logo position/i.test(i.textContent ?? ''));
+	const native = findByLabel(list, 'adjustLogo');
 	const base = native ?? list[list.length - 1];
 	const appid = getCurrentAppid();
-	if (!base || !appid || !list.some((i) => /(clear|set) custom/i.test(i.textContent ?? ''))) return; // a game without custom art offers "Set Custom ..." instead of "Clear Custom ..."
+	if (!base || !appid || !findByLabel(list, 'clearBackground', 'clearLogo', 'setBackground', 'setLogo')) return; // a game without custom art offers "Set Custom ..." instead of "Clear Custom ..."
 	const shortcut = isShortcutApp(appid);
 	const real = (shortcut ? getOverride(appid) : appid) ?? 0;
 	const regionSel = steamSel('topCap', 'BoxSizerValidRegion');
@@ -344,7 +345,7 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 	if (menu.querySelector(`[${ITEM_ATTR}="grid-sgdb"]`)) return;
 	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
 	// only the Manage sub-menu has these: the top-level menu is left alone
-	const anchor = menu.querySelector('[data-gpe-savemenu]') ?? items.find((i) => /browse local files/i.test(i.textContent ?? '')) ?? items.find((i) => /add desktop shortcut/i.test(i.textContent ?? ''));
+	const anchor = menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut');
 	if (!anchor) return;
 	const shortcut = isShortcutApp(appid);
 	const real = (shortcut ? getOverride(appid) : appid) ?? 0;

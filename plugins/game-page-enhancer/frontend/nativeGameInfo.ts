@@ -271,7 +271,7 @@ function loads(url: string): Promise<boolean> {
  * loaded, so Steam's img never sees a failed address (that showed its blue placeholder square).
  */
 function setPortrait(box: Element, appid: number, resolved: number, cover?: () => Promise<string | null>) {
-	const img = box.querySelector('[class*="PortraitImage"] img') as HTMLImageElement | null;
+	const img = box.querySelector(`${steamSel('libraryItem', 'PortraitImage')} img`) as HTMLImageElement | null;
 	if (!img) return;
 	const mark = String(resolved || 'page');
 	if (img.dataset.gpePortrait === mark) {

@@ -1,6 +1,6 @@
-import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { onNavigate } from './pageWatcher';
+import { steamSel } from './steamSelectors';
 import { getStoreMenuLinks } from './prefs';
 
 /**
@@ -37,21 +37,9 @@ const parse = (v: unknown) => {
 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The store view's address bar: Steam's hashed class (always there), the readable one as a fallback. */
-let classes: { bar: string; text: string } | null = null;
-function barClasses(): { bar: string; text: string } {
-	if (classes) return classes;
-	try {
-		const m = findClassModule((x: Record<string, string>) => typeof x?.URLBar === 'string' && !!x.URLBarText && !!x.BrowserWrapper && !!x.URLBarReplacement) as Record<string, string> | undefined;
-		const bar = m?.URLBar?.split(' ')[0],
-			text = m?.URLBarText?.split(' ')[0];
-		if (bar && text && /^[\w-]+$/.test(bar) && /^[\w-]+$/.test(text)) return (classes = { bar: `.${bar}`, text: `.${text}` });
-	} catch {
-		/* the literal names below */
-	}
-	return { bar: '.URLBar', text: '.URLBarText' };
-}
-const findBar = (doc: Document) => doc.querySelector(barClasses().bar) ?? doc.querySelector('.URLBar');
+/** The store view's address bar, by Steam's own class names (`steamSelectors.ts` bag `browser`: hashed and readable both match). */
+const barClasses = (): { bar: string; text: string } => ({ bar: steamSel('browser', 'URLBar'), text: steamSel('browser', 'URLBarText') });
+const findBar = (doc: Document) => doc.querySelector(barClasses().bar);
 
 function target(): Target | null {
 	const m = String(g.MainWindowBrowserManager?.m_URL ?? '').match(PAGE);
@@ -282,7 +270,7 @@ function sync() {
 		btn.addEventListener('click', () => void click());
 		btn.addEventListener('mouseenter', () => btn && btn.style.cursor === 'pointer' && (btn.style.filter = 'brightness(1.12)'));
 		btn.addEventListener('mouseleave', () => btn && (btn.style.filter = ''));
-		const text = bar.querySelector(`:scope > ${barClasses().text}`) ?? bar.querySelector(':scope > .URLBarText');
+		const text = bar.querySelector(`:scope > ${barClasses().text}`);
 		bar.insertBefore(btn, text?.nextSibling ?? null);
 	}
 	if (state?.t.id !== t.id || state.t.kind !== t.kind) void look(t);
@@ -322,7 +310,7 @@ function stopWatching() {
 }
 
 export function startSteambrewInstall() {
-	onNavigate(() => {
+	const onRoute = () => {
 		const path = String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 		if (!path.startsWith('/browser')) {
 			stopWatching();
@@ -344,5 +332,7 @@ export function startSteambrewInstall() {
 				}
 			}, 700);
 		}
-	});
+	};
+	onNavigate(onRoute);
+	onRoute(); // the plugin may load while the store view is already open (a reload): no route change will come to start the watch
 }

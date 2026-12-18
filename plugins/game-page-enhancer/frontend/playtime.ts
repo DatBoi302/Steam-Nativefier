@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { registered } from './steamParts';
 import { isShortcutApp, shortcutOfLaunch } from './matchStore';
 import { originalName } from './renamer';
 
@@ -202,7 +203,7 @@ export function startPlaytime() {
 	}
 	try {
 		G.__gpePtReg?.unregister?.();
-		G.__gpePtReg = G.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((e: { unAppID: number; bRunning: boolean }) => {
+		G.__gpePtReg = registered('play time: game starts and stops', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
 			// the last events Steam sent (debug: __gpeLifetime), to see under which id a game is reported
 			(G.__gpeLifetime ??= []).push({ id: e.unAppID, running: e.bRunning, at: Date.now() });
 			if (G.__gpeLifetime.length > 20) G.__gpeLifetime.shift();

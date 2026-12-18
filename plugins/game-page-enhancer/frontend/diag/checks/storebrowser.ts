@@ -1,8 +1,9 @@
 import { asJson } from '../../bridge';
-import { askBrowser, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeBrowserNav, storeBrowserState } from '../../storeBrowser';
+import { askBrowser, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
 import { getLibraryDocument } from '../../dom';
 import { getAccounts } from '../../accounts';
 import { SESSION_COOKIES } from '../../storeSignIn';
+import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
 import { register } from '../runner';
 import { F, I, P, S, W, type Result } from '../types';
 
@@ -100,7 +101,8 @@ register({
 		const s = await status();
 		const mb = Math.round(((s.probe?.profileBytes ?? 0) / 1048576) * 10) / 10;
 		const data = { profile_mb: mb, last_error: s.last_error };
-		if (s.last_error) return W(`the helper logged a problem: ${s.last_error}`, '<data>/store_browser/browser.log', data);
+		// a failure the fallback check simulated on purpose is not a problem of this PC
+		if (s.last_error && !/\(simulated\)/.test(s.last_error)) return W(`the helper logged a problem: ${s.last_error}`, '<data>/store_browser/browser.log', data);
 		return I(s.installed ? `profile ${mb} MB (cookies of the shops, kept for the next visit)` : 'no profile yet', data);
 	},
 });
@@ -140,5 +142,128 @@ register({
 			layer?.remove();
 			closeStoreBrowser();
 		}
+	},
+});
+
+register({
+	id: 'sb.fallbacks',
+	group: 'store browser',
+	title: 'When the store browser cannot start, the shop opens in Steam’s own view with one line why',
+	limitMs: 60_000,
+	run: async (): Promise<Result> => {
+		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
+		const sb = (globalThis as any).__gpeStoreBrowser;
+		if (typeof sb?.force !== 'function') return F('the debug switch __gpeStoreBrowser.force is missing', 'frontend/storeBrowser.tsx');
+		// each case is made to fail through the helper's real branch: no compiler (backend install), no WebView2 runtime (the helper's own start-up check), a helper that cannot be started
+		const cases: Array<[string, RegExp]> = [['noCsc', /csc\.exe|compiler/i], ['noRuntime', /runtime is missing/i], ['startFail', /could not be started/i]];
+		const g = globalThis as any;
+		const seen: Record<string, unknown> = {};
+		const bad: string[] = [];
+		if (typeof g.MainWindowBrowserManager?.ShowURL !== 'function') return F('MainWindowBrowserManager.ShowURL is missing', 'frontend/storefront.ts show()');
+		try {
+			for (const [mode, expect] of cases) {
+				sb.force(mode);
+				const before = lastStorefrontFallback()?.at ?? 0;
+				await openStorefront('itch', 'https://itch.io/');
+				const fb = lastStorefrontFallback();
+				// the address handed to Steam's own view for THIS case (a page left over from an earlier case cannot pass for it), then that view really there
+				const sh = lastStorefrontShow();
+				const url = sh && sh.at >= before && sh.url.includes('itch.io') ? sh.url : '';
+				let live = '';
+				for (let i = 0; i < 20 && !live.includes('itch.io'); i++) {
+					await wait(250);
+					live = String(g.MainWindowBrowserManager?.m_URL ?? '');
+				}
+				const row = { reason: fb && fb.at > before ? fb.why : null, steam_view_url: url, view_now: live, panel_open: isStoreBrowserOpen() };
+				seen[mode] = row;
+				if (!row.reason) bad.push(`${mode}: the browser did not fail (no fallback line)`);
+				else if (!expect.test(row.reason)) bad.push(`${mode}: the line says "${row.reason}"`);
+				if (row.reason && !url) bad.push(`${mode}: the shop was not handed to Steam's own view`);
+				else if (row.reason && !live.includes('itch.io')) bad.push(`${mode}: Steam's own view does not show the shop`);
+				if (row.panel_open) bad.push(`${mode}: the panel was left open`);
+				if (isStoreBrowserOpen()) closeStoreBrowser();
+			}
+		} finally {
+			sb.force('');
+			if (isStoreBrowserOpen()) closeStoreBrowser();
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/storeBrowser.tsx openStoreBrowser, frontend/storefront.ts openStorefront, backend/storebrowser.lua start (the sim switch)', seen) : P('no compiler, no runtime and a helper that cannot start each opened Steam’s own view with one line why', seen);
+	},
+});
+
+register({
+	id: 'sb.placement',
+	group: 'store browser',
+	title: 'The store view sits exactly over its panel (also with Steam’s own zoom)',
+	limitMs: 60_000,
+	run: async (): Promise<Result> => {
+		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
+		const s0 = await status();
+		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
+		const r = await openStoreBrowser('itch', 'https://itch.io/');
+		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
+		try {
+			let w: Record<string, number | boolean> | null = null;
+			for (let i = 0; i < 20; i++) {
+				await wait(250);
+				w = await storeBrowserWhere();
+				if (w?.visible) break;
+			}
+			if (!w) return W('the helper did not say where its window is', 'vendor/webview2/gpe_browser.cs "where"');
+			if (!w.visible) return W('the view was not shown, so its place cannot be checked', 'gpe_browser.cs Place', { where: w });
+			const panel = storeBrowserRect();
+			if (!panel) return W('the panel has no area', 'frontend/storeBrowser.tsx rectOf');
+			const k = Number(w.scale) || 1;
+			// the helper puts its window at Steam's client origin + the panel's rectangle (times its correction); allow 2 px for rounding
+			const want = { x: Number(w.ownerX) + Math.round(panel.x * k), y: Number(w.ownerY) + Math.round(panel.y * k), w: Math.round(panel.w * k), h: Math.round(panel.h * k) };
+			const off = { x: Number(w.x) - want.x, y: Number(w.y) - want.y, w: Number(w.w) - want.w, h: Number(w.h) - want.h };
+			const data = { where: w, want, off, panel };
+			const inside = Number(w.x) >= Number(w.ownerX) - 2 && Number(w.y) >= Number(w.ownerY) - 2 && Number(w.x) + Number(w.w) <= Number(w.ownerX) + Number(w.ownerW) + 2 && Number(w.y) + Number(w.h) <= Number(w.ownerY) + Number(w.ownerH) + 2;
+			if (Object.values(off).some((d) => Math.abs(d) > 2)) return F(`the store view is off its panel by ${off.x}, ${off.y} (position) and ${off.w}, ${off.h} (size) pixels`, 'vendor/webview2/gpe_browser.cs PlaceInner (the scale), frontend/storeBrowser.tsx rectOf', data);
+			if (!inside) return F('the store view reaches outside Steam’s window', 'vendor/webview2/gpe_browser.cs PlaceInner', data);
+			return P(`over its panel to within 2 px (Steam's window is ${w.ownerW} x ${w.ownerH} px at ${w.dpi} dpi, correction x${k})`, data);
+		} finally {
+			closeStoreBrowser();
+		}
+	},
+});
+
+register({
+	id: 'sb.steambrew',
+	group: 'store browser',
+	title: 'The one-click install button on steambrew.app pages',
+	limitMs: 40_000,
+	run: async (): Promise<Result> => {
+		const g = globalThis as any;
+		const ffi = g.MILLENNIUM_API?.ffi;
+		if (typeof ffi !== 'function') return F('Millennium offers no ffi to the plugin', 'frontend/steambrewInstall.ts coreFn');
+		const names = ['Core_InstallTheme', 'Core_InstallPlugin', 'Core_UninstallTheme', 'Core_UninstallPlugin', 'Core_FindAllThemes', 'Core_FindAllPlugins', 'Core_ChangePluginStatus'];
+		const missing = names.filter((n) => {
+			try {
+				return typeof ffi('core', n) !== 'function';
+			} catch {
+				return true;
+			}
+		});
+		if (missing.length) return F(`Millennium has no: ${missing.join(', ')}`, 'frontend/steambrewInstall.ts: Millennium renamed its core functions', { missing });
+		const list = await ffi('core', 'Core_FindAllThemes')();
+		const plugins = await ffi('core', 'Core_FindAllPlugins')();
+		const arr = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v);
+		if (!Array.isArray(arr(list)) || !Array.isArray(arr(plugins))) return F('Core_FindAllThemes / Core_FindAllPlugins no longer answer a list', 'frontend/steambrewInstall.ts installedThemes / installedPlugins');
+		// the button itself: open a steambrew page in Steam's store view and wait for it to mount in the address bar (nothing is installed)
+		const mgr = g.MainWindowBrowserManager;
+		if (typeof mgr?.ShowURL !== 'function') return S('Steam’s store view cannot be opened here');
+		mgr.ShowURL('https://steambrew.app/theme/1QgVoMSH9za4WsTvcNLT', 'store');
+		const doc = getLibraryDocument();
+		let btn: Element | null = null;
+		for (let i = 0; i < 36 && !btn; i++) {
+			await wait(500);
+			btn = doc.querySelector('[data-gpe-sb-install]');
+		}
+		for (let i = 0; i < 20 && /Checking/.test(btn?.textContent ?? ''); i++) await wait(500); // the page's details are asked for first
+		const data = { functions: names.length, themes: (arr(list) as unknown[]).length, plugins: (arr(plugins) as unknown[]).length, button: btn?.textContent ?? null };
+		if (!btn) return F('the install button did not appear in the store view address bar', 'frontend/steambrewInstall.ts sync / barClasses (steamSelectors bag "browser"); sel.bags says whether the bar class resolves', data);
+		if (/could not|failed/i.test(btn.textContent ?? '')) return W(`the button shows: ${btn.textContent}`, 'frontend/steambrewInstall.ts lookUp (steambrew.app API)', data);
+		return P(`the button shows "${btn.textContent}"; ${names.length} Millennium install functions are there`, data);
 	},
 });

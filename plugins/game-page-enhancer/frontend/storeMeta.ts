@@ -1,4 +1,5 @@
 import { getAllMatches, onMatchesChanged } from './matchStore';
+import { registered } from './steamParts';
 import { getStoreMetaEnabled } from './prefs';
 
 /**
@@ -193,10 +194,15 @@ export function startStoreMeta() {
 	try {
 		const g = globalThis as any;
 		g.__gpeStoreReg?.unregister?.();
-		g.__gpeStoreReg = g.SteamClient?.Apps?.RegisterForAppOverviewChanges?.(() => {
-			load();
-			if (getStoreMetaEnabled()) schedule(800);
-		});
+		g.__gpeStoreReg = registered(
+			'store tags: app overview changes',
+			g.SteamClient?.Apps,
+			'RegisterForAppOverviewChanges',
+			() => {
+				load();
+				if (getStoreMetaEnabled()) schedule(800);
+			},
+		);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not watch app overview changes (tags): ' + String(e));
 	}

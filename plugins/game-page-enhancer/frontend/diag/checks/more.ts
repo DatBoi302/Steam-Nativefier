@@ -104,12 +104,24 @@ register(
 
 // ---- the two served-code patches, read from the code Steam loaded ---------------------------------------------------------------------
 
-type PatchSpec = { id: string; label: string; put: string; find: RegExp; key: RegExp; hint: string };
+/** What each served-code patch is called in the report. The `find` pattern itself is NOT kept here: it is read from the backend's own list (backend/patch_specs.lua), the one Millennium applies. */
+type PatchSpec = { id: string; label: string; put: string; key: RegExp; hint: string };
 const PATCHES: PatchSpec[] = [
-	{ id: 'menu', label: 'game context menu', put: '__gpeLibraryMenuItems', find: /!(?:[\w$]+\.)?[\w$]+\.BKioskModeLocked\(\)&&this\.BuildManageSubmenu\([\w$]+,[\w$]+,[\w$]+\),(?!!)/, key: /BuildManageSubmenu/, hint: 'backend/main.lua get_patches (menu); keep the pattern in step' },
-	{ id: 'overview', label: 'Game Overview window', put: '__gpeOverlayOverview', find: /[\w$]+\?\.BIsShortcut\(\)\?null:\(0,[\w$]+\.jsxs\)\((?:[\w$]+\.)?[\w$]+,\{strName:[`"']GameOverview/, key: /strName:[`"']GameOverview/, hint: 'backend/main.lua get_patches (overview)' },
-	{ id: 'notes', label: 'note previews', put: '__notesEnhancerRenderPreview', find: /#UserGameNotes_Untitled["'`]?\)\s*:\s*\w+\.title/, key: /#UserGameNotes_Untitled["'`]\)/, hint: 'backend/main.lua get_patches (notes)' },
+	{ id: 'menu', label: 'game context menu', put: '__gpeLibraryMenuItems', key: /BuildManageSubmenu/, hint: 'backend/patch_specs.lua (menu)' },
+	{ id: 'overview', label: 'Game Overview window', put: '__gpeOverlayOverview', key: /strName:[`"']GameOverview/, hint: 'backend/patch_specs.lua (overview)' },
+	{ id: 'notes', label: 'note previews', put: '__notesEnhancerRenderPreview', key: /#UserGameNotes_Untitled["'`]\)/, hint: 'backend/patch_specs.lua (notes)' },
 ];
+
+/** The pattern the backend applies for a patch, as a RegExp (null when the backend did not give one or it does not compile). */
+async function patternOf(id: string): Promise<RegExp | null> {
+	try {
+		const r = asJson<{ ok: boolean; patterns?: Record<string, string> }>(await backend.patch_patterns());
+		const src = r?.ok ? r.patterns?.[id] : undefined;
+		return src ? new RegExp(src) : null;
+	} catch {
+		return null;
+	}
+}
 
 /** The text of every script Steam's library window loaded (they are served through Millennium, so a patched one carries our call). */
 async function chunks(c: Ctx): Promise<string[]> {
@@ -132,7 +144,9 @@ register(
 				if (!all.length) return S('no script of Steam was readable');
 				const put = all.filter((t) => t.includes(p.put)).length;
 				if (put) return P(`our call is in ${put} loaded script(s)`, { patched: put });
-				const todo = all.filter((t) => p.find.test(t)).length;
+				const find = await patternOf(p.id);
+				if (!find) return F(`the backend gave no pattern for the ${p.label} patch`, 'backend/rpc_functions.lua patch_patterns, backend/patch_specs.lua');
+				const todo = all.filter((t) => find.test(t)).length;
 				if (todo) return F(`Steam's code matches our pattern but our call is not in it: the patch was not applied`, p.hint, { unpatched: todo });
 				return all.some((t) => p.key.test(t)) ? F(`Steam's code for the ${p.label} changed: our pattern no longer matches`, p.hint, { anchor_present: true }) : S(`the ${p.label} code is not in a script loaded yet (open that window once)`);
 			},

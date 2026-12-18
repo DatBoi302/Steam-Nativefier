@@ -1,7 +1,9 @@
 import { bagKeys, getSteamBag, selectorStatus, type BagId } from '../../steamSelectors';
 import { getLibraryDocument } from '../../dom';
 import { register } from '../runner';
-import { probeSteamParts } from '../../steamParts';
+import { probeSteamParts, registrationStatus } from '../../steamParts';
+import { ncStatus } from '../../nativeClasses';
+import { STEAM_LABELS } from '../../steamText';
 import { F, I, P, S, W } from '../types';
 
 const g = (): any => globalThis as any;
@@ -25,12 +27,19 @@ register(
 		title: "Steam's CSS class names resolve",
 		run: (c) => {
 			const st = selectorStatus();
-			const ids = Object.keys(st);
-			const failed = ids.filter((i) => !st[i].ok);
-			const fallback = ids.filter((i) => st[i].ok && st[i].how === 'fallback');
-			c.shared.failedBags = failed;
-			const data = { total: ids.length, failed, fallback, how: Object.fromEntries(ids.map((i) => [i, st[i].how ?? 'none'])) };
-			if (failed.length) return F(`${failed.length} of ${ids.length} class groups did not resolve: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}`, 'frontend/steamSelectors.ts SPECS (the keys each group is found by); real class names are in data/selectors.json', data);
+			const nc = ncStatus(); // the achievements UI looks its classes up by shape (nativeClasses.ts GROUPS / ANCHORS): a second kind of group
+			const ids = [...Object.keys(st), ...Object.keys(nc.groups).map((g) => `nc:${g}`)];
+			const failed = [...Object.keys(st).filter((i) => !st[i].ok), ...Object.keys(nc.groups).filter((g) => !nc.groups[g]).map((g) => `nc:${g}`)];
+			const anchorsGone = Object.keys(nc.anchors).filter((a) => !nc.anchors[a]);
+			const fallback = Object.keys(st).filter((i) => st[i].ok && st[i].how === 'fallback');
+			c.shared.failedBags = failed.filter((f) => !f.startsWith('nc:'));
+			const data = { total: ids.length, failed, anchorsGone, fallback, how: Object.fromEntries(Object.keys(st).map((i) => [i, st[i].how ?? 'none'])) };
+			if (failed.length || anchorsGone.length)
+				return F(
+					`${failed.length} of ${ids.length} class groups did not resolve: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}${anchorsGone.length ? `; ${anchorsGone.length} class anchor(s) gone: ${anchorsGone.slice(0, 6).join(', ')}` : ''}`,
+					'frontend/steamSelectors.ts SPECS (the keys each group is found by) or frontend/nativeClasses.ts GROUPS / ANCHORS (the "nc:" ones); real class names are in data/selectors.json',
+					data,
+				);
 			return fallback.length ? W(`${fallback.length} group(s) found only by the loose rule: ${fallback.join(', ')}`, 'frontend/steamSelectors.ts SPECS: the strict key set no longer matches', data) : P(`all ${ids.length} resolve`, data);
 		},
 	},
@@ -53,6 +62,21 @@ register(
 				);
 			if (covered.length) return I(`${list.length - covered.length} of ${list.length} found; ${covered.map((p) => `${p.name}: ${p.fallback}`).join('; ')}`, data);
 			return P(`all ${list.length} found`, data);
+		},
+	},
+	{
+		id: 'steam.register',
+		group: 'selectors',
+		title: "Steam's live-update registrations gave a handle",
+		run: () => {
+			// SteamClient.*.Register* answers undefined when Steam removed the function; the feature then silently gets no live updates
+			const list = registrationStatus();
+			const missing = list.filter((r) => r.state === 'missing').map((r) => r.name);
+			const nohandle = list.filter((r) => r.state === 'nohandle').map((r) => r.name);
+			const data = { total: list.length, missing, nohandle, names: list.map((r) => `${r.name}: ${r.state}`) };
+			if (!list.length) return S('no registration was made yet');
+			if (missing.length) return F(`${missing.length} of ${list.length} registrations: Steam has no such function: ${missing.join('; ')}`, 'frontend/steamParts.ts registered(); search the plugin for the name: Steam renamed or removed that SteamClient function', data);
+			return nohandle.length ? I(`${list.length} registrations work; ${nohandle.length} give no handle back so they cannot be unregistered (a plugin reload adds another listener): ${nohandle.join('; ')}`, data) : P(`${list.length} registrations gave a handle`, data);
 		},
 	},
 	{
@@ -142,7 +166,7 @@ register(
 		run: () => {
 			const loc = g().LocalizationManager;
 			if (typeof loc?.LocalizeString !== 'function') return S('LocalizationManager is not there');
-			const tokens = ['#AppProperties_Dlc_DateAdded', '#AppOverlay_Toolbar_Achievements', '#GameAction_BrowseLocalFiles', '#GameAction_CreateDesktopShortcut', '#GameAction_AddToHidden', '#LaunchApp_ShowGameArgs_Title', '#AppDetails_Links_Store'];
+			const tokens = [...new Set(['#AppProperties_Dlc_DateAdded', '#AppOverlay_Toolbar_Achievements', '#GameAction_BrowseLocalFiles', '#GameAction_CreateDesktopShortcut', '#GameAction_AddToHidden', '#LaunchApp_ShowGameArgs_Title', '#AppDetails_Links_Store', ...Object.values(STEAM_LABELS).map((l) => l[0])])];
 			const bad = tokens.filter((t) => {
 				try {
 					const v = loc.LocalizeString(t);

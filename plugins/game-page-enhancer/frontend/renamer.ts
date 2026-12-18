@@ -9,6 +9,8 @@
  * user's own sort name is remembered and restored on reset.
  */
 
+import { registered } from './steamParts';
+
 const KEY = 'gpe-renames';
 const KEY_SORT = 'gpe-rename-sort';
 const MARK = '__gpeOrig';
@@ -139,7 +141,7 @@ export function startRenamer() {
 	setTimeout(() => clearInterval(wait), 120_000);
 	try {
 		w.__gpeRenameReg?.unregister?.();
-		w.__gpeRenameReg = w.SteamClient?.Apps?.RegisterForAppOverviewChanges?.(later);
+		w.__gpeRenameReg = registered('library names: app overview changes', w.SteamClient?.Apps, 'RegisterForAppOverviewChanges', later);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not watch app changes for the library names: ' + String(e));
 	}

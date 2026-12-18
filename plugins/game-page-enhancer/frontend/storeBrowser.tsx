@@ -44,6 +44,13 @@ export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: 
 let nav: BrowserNav = { url: '', title: '', loading: false, canBack: false, canForward: false };
 let lastFacts: PageFacts | null = null;
 let startingUrl = '';
+/** Debug switch (`__gpeStoreBrowser.force(mode)`): the next start fails the way a missing runtime / compiler / a helper that cannot start does. */
+export type ForceMode = 'noRuntime' | 'noCsc' | 'startFail';
+let forced: ForceMode | '' = '';
+export const forceStoreBrowserFailure = (mode: ForceMode | '' | null | undefined) => {
+	forced = mode === 'noRuntime' || mode === 'noCsc' || mode === 'startFail' ? mode : '';
+	return forced;
+};
 let banner = '';
 /** A line that replaces the page title in the bar ("Signing in to …"); '' puts the title back. */
 export function setStoreBanner(text: string) {
@@ -103,12 +110,14 @@ export const browserGo = (url: string) => sendToBrowser({ t: 'nav', url });
 const pageNode = (doc: Document) => doc.querySelector(steamSel('appMain', 'MainPanel')) ?? doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
 
 /** The helper's rectangle: the content area in pixels of Steam's window (CSS pixels x the window's pixel ratio). */
-function rectOf(): { x: number; y: number; w: number; h: number } | null {
+function rectOf(): { x: number; y: number; w: number; h: number; cw: number; ch: number } | null {
 	if (!view || !host?.isConnected) return null;
 	const r = view.getBoundingClientRect();
 	if (r.width < 2 || r.height < 2) return null;
 	const k = view.ownerDocument.defaultView?.devicePixelRatio || 1;
-	return { x: Math.round(r.left * k), y: Math.round(r.top * k), w: Math.round(r.width * k), h: Math.round(r.height * k) };
+	const win = view.ownerDocument.defaultView;
+	// cw / ch: Steam's window as this page counts it, so the helper can tell when its own view of Steam's window is scaled differently (another monitor's scale)
+	return { x: Math.round(r.left * k), y: Math.round(r.top * k), w: Math.round(r.width * k), h: Math.round(r.height * k), cw: Math.round((win?.innerWidth ?? 0) * k), ch: Math.round((win?.innerHeight ?? 0) * k) };
 }
 /** Something of ours (a dialog, the sign-in card) is open over the panel: the helper's window would sit on top of it. */
 function covered(): boolean {
@@ -129,7 +138,7 @@ function sync(force = false) {
 	const r = rectOf();
 	const want = !!r && !covered() && getCurrentPath().startsWith('/library') && !host!.ownerDocument.hidden;
 	if (r) {
-		const key = `${r.x},${r.y},${r.w},${r.h}`;
+		const key = `${r.x},${r.y},${r.w},${r.h},${r.cw},${r.ch}`;
 		if (force || key !== sent) {
 			sent = key;
 			sendToBrowser({ t: 'rect', ...r });
@@ -218,6 +227,7 @@ function onMessage(m: any) {
 			pending.get('gog')?.(m);
 			pending.delete('gog');
 			break;
+		case 'where':
 		case 'text':
 		case 'cookies':
 		case 'done':
@@ -304,11 +314,11 @@ export async function openStoreBrowser(store: StoreId, url?: string, prepare?: P
 	root = createRoot(h);
 	root.render(<Panel store={store} />);
 	changed();
-	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false));
+	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false, forced));
 	let connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
 	if (r.ok && !connected) {
 		// a stale helper (crashed, or from before a Steam restart): start a fresh one
-		r = asJson(await backend.storebrowser_start(true));
+		r = asJson(await backend.storebrowser_start(true, forced));
 		connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
 	}
 	if (!host || host !== h) return { ok: false, reason: 'closed' }; // closed while starting
@@ -409,4 +419,10 @@ function reopen(store: StoreId) {
 	return openStoreBrowser(store, url);
 }
 
-g.__gpeStoreBrowser = { open: openStoreBrowser, close: closeStoreBrowser, nav: () => nav, facts: () => lastFacts, phase: () => phase, send: sendToBrowser, ask: askBrowser, rect: rectOf };
+/** Where the helper's window really is, against Steam's window (for Run diagnostics and by hand); null when it does not answer. */
+export async function storeBrowserWhere(): Promise<null | Record<string, number | boolean>> {
+	const r = await askBrowser({ t: 'where' });
+	return r && r.t === 'where' ? r : null;
+}
+export { rectOf as storeBrowserRect };
+g.__gpeStoreBrowser = { force: forceStoreBrowserFailure, where: storeBrowserWhere, open: openStoreBrowser, close: closeStoreBrowser, nav: () => nav, facts: () => lastFacts, phase: () => phase, send: sendToBrowser, ask: askBrowser, rect: rectOf };

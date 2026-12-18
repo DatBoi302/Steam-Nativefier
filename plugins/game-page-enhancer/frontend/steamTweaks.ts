@@ -40,7 +40,7 @@ function acceptArgsDialog(doc: Document): boolean {
 	const form = doc.querySelector(argsDialog());
 	if (!form) return false;
 	const title = (globalThis as any).LocalizationManager?.LocalizeString?.('#LaunchApp_ShowGameArgs_Title');
-	const header = form.querySelector('.DialogHeader')?.textContent ?? '';
+	const header = form.querySelector(steamSel('dialogHeader', 'DialogHeader'))?.textContent ?? '';
 	if (!title || !header.includes(title)) return false;
 	const button = form.querySelector("button[type='submit']") as HTMLButtonElement | null;
 	if (!button || form.hasAttribute('data-gpe-accepted')) return false;

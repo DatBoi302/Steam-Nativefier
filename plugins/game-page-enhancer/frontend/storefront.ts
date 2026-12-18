@@ -16,7 +16,12 @@ import { COOKIE_DOMAINS, hasStoreSession, SESSION_COOKIES, setGogSession } from 
 
 const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
 
+/** The last address handed to Steam's own store view, and when (for Run diagnostics). */
+let lastShown: { at: number; url: string } | null = null;
+export const lastStorefrontShow = () => lastShown;
+
 const show = (url: string) => {
+	lastShown = { at: Date.now(), url };
 	try {
 		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(url, 'store');
 	} catch (e) {
@@ -72,6 +77,10 @@ async function openInSteam(store: StoreId, url: string) {
 	show(url);
 }
 
+/** The last time the shop went to Steam's own browser instead (and the one line that said why): for Run diagnostics. */
+let lastFallback: { at: number; store: StoreId; url: string; why: string } | null = null;
+export const lastStorefrontFallback = () => lastFallback;
+
 /** Opens a store's shop (or one page of it), signed in when the plugin is. */
 export async function openStorefront(store: StoreId, page?: string) {
 	const url = page ?? HOME[store];
@@ -85,6 +94,7 @@ export async function openStorefront(store: StoreId, page?: string) {
 	const why = r.reason ?? 'it did not start';
 	if (why === 'closed') return;
 	console.warn('[GamePageEnhancer] store browser not used: ' + why);
+	lastFallback = { at: Date.now(), store, url, why };
 	reasonToast(why);
 	await openInSteam(store, url);
 }

@@ -1,4 +1,5 @@
 import { getAchievements, getOverride, isExcluded, isShortcutApp } from './matchStore';
+import { registered } from './steamParts';
 import { seededAchievements, seedNativeAchievements } from './nativeAchievements';
 import { getAchievementsEnabled } from './prefs';
 import { registerSteamPart } from './steamParts';
@@ -146,7 +147,7 @@ export function startOverlayAchievements() {
 	g.__gpeOverlayStop = stopOverlayAchievements;
 	g.__gpeOverlayOverview = (appid: number) => !!shown(Number(appid));
 	try {
-		const reg = g.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((n: { unAppID: number; bRunning: boolean }) => {
+		const reg = registered('overlay achievements: game starts and stops', g.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (n: { unAppID: number; bRunning: boolean }) => {
 			if (!isShortcutApp(n.unAppID)) return;
 			note(`${n.unAppID} ${n.bRunning ? 'started' : 'stopped'}`);
 			if (n.bRunning) {

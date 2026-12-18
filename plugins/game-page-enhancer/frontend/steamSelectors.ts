@@ -56,6 +56,10 @@ const SPECS = {
 	tip: { keys: ['TextToolTip', 'ToolTipCustom', 'ToolTipTitle'], fallbackKeys: ['TextToolTip'] },
 	dialogContent: { keys: ['DialogTitle', 'DialogContent'], fallbackKeys: ['DialogContent'] },
 	modal: { keys: ['GamepadDialogContent', 'ModalPosition'], fallbackKeys: ['ModalPosition'] },
+	// the heading of a Steam dialog (the "launch with arguments" question); several modules carry the name, the one with the most hashed keys wins
+	dialogHeader: { keys: ['DialogHeader'], probeKey: 'DialogHeader' },
+	// Steam's SVG icon class: a global literal today, a hashed name if the module is ever built differently
+	svgIcon: { keys: ['SVGIcon_Button', 'PortraitImage'], fallbackKeys: ['SVGIcon_Button'], probeKey: 'SVGIcon_Button' },
 } as const satisfies Record<string, BagSpec>;
 
 export type BagId = keyof typeof SPECS;

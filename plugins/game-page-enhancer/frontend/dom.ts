@@ -395,7 +395,7 @@ function buildBaseCss(): string {
 		html[data-gpe-missing-page] ${playBtnCtn}, html[data-gpe-missing-page] ${playBtnCtn} * { cursor: not-allowed !important; }
 		html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:hover, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:active, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:focus { background: rgba(170,52,52,0.16) !important; box-shadow: inset 0 0 0 1px rgba(214,84,84,0.5) !important; border-color: rgba(214,84,84,0.5) !important; color: #e56a64 !important; filter: none !important; }
 		html[data-gpe-missing-page] ${playBtnCtn} ${playBtn} > *, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}::before, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}::after { animation: none !important; }
-		html[data-gpe-missing-page] ${playBtnCtn} svg.SVGIcon_Button:not(.gpe-play-missing) { visibility: hidden; } /* Steam's download arrow, until it is swapped for ours */
+		html[data-gpe-missing-page] ${playBtnCtn} svg${steamSel('svgIcon', 'SVGIcon_Button')}:not(.gpe-play-missing) { visibility: hidden; } /* Steam's download arrow, until it is swapped for ours */
 		html[data-gpe-missing-page] ${playBtnCtn} ${streamingSel} { display: none !important; }
 		${playBtnCtn} svg.gpe-play-missing { color: #e56a64; }
 		.gpe-card { position: relative; }

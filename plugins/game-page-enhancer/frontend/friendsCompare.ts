@@ -7,9 +7,9 @@ import { registerSteamPart, steamPart } from './steamParts';
  *
  *  - Friends who own / played the game: Steam's own `Player.GetFriendsGameplayInfo`
  *    service call, made through the client's service transport. That call lives in
- *    a webpack module, so it is FOUND AT RUNTIME (scan module sources for the
- *    method name, then pick the exports by shape) instead of by module id -- ids
- *    and minified export names change with every Steam build.
+ *    Steam's bundle, so it is FOUND AT RUNTIME (`steamPart`, by the shape of the
+ *    exports) instead of by module id -- ids and minified export names change
+ *    with every Steam build.
  *  - A friend's achievements: `SteamClient.Apps.GetFriendAchievementsForApp(appid, steamid64)`
  *    (what Steam's own page uses), keyed by the API achievement name.
  *
@@ -26,7 +26,7 @@ let services: Services | null | undefined;
 
 const FEATURE = 'friends in the achievements comparison';
 const friendSvc = steamPart('friends gameplay service', FEATURE, (v) => v && typeof v.GetFriendsGameplayInfo === 'function');
-const friendReq = steamPart('friends gameplay request', FEATURE, (v) => typeof v === 'function' && typeof v.prototype?.getClassName === 'function' && new v().getClassName() === 'CPlayer_GetFriendsGameplayInfo_Request');
+const friendReq = steamPart('friends gameplay request', FEATURE, (v) => typeof v === 'function' && typeof v.prototype?.getClassName === 'function' && String(v.prototype.getClassName).includes('CPlayer_GetFriendsGameplayInfo_Request') && new v().getClassName() === 'CPlayer_GetFriendsGameplayInfo_Request'); // the cheap source check first: a message class is only built when its name is in its own getClassName()
 const friendInit = steamPart('service message builder', FEATURE, (v) => v && typeof v.Init === 'function' && typeof v.InitFromPacket === 'function');
 
 function findServices(): Services | null {
@@ -34,43 +34,10 @@ function findServices(): Services | null {
 	services = null;
 	try {
 		const transport = (globalThis as any).cm?.GetServiceTransport?.();
-		const chunks = (globalThis as any).webpackChunksteamui;
-		if (transport && !chunks) {
-			// Steam 2026-12 (no webpack): the same three exports through Millennium
-			const svc = friendSvc();
-			const Request = friendReq();
-			const Init = friendInit();
-			if (svc && Request && Init) services = { svc, Request, Init, transport };
-			return services;
-		}
-		if (!chunks || !transport) return services;
-		let req: any;
-		chunks.push([[Symbol('gpe-friends')], {}, (r: any) => (req = r)]);
-		if (!req?.m) return services;
-		const ids = Object.keys(req.m);
-		const source = (id: string): string => {
-			try {
-				return req.m[id].toString();
-			} catch {
-				return '';
-			}
-		};
-		const svcId = ids.find((id) => source(id).includes('Player.GetFriendsGameplayInfo#1'));
-		const initId = ids.find((id) => {
-			const s = source(id);
-			return s.includes('m_bValid') && s.includes('InitHeaderFromPacket');
-		});
-		if (!svcId || !initId) return services;
-		const svcMod = req(svcId);
-		const svc = Object.values<any>(svcMod).find((v) => v && typeof v.GetFriendsGameplayInfo === 'function');
-		const Request = Object.values<any>(svcMod).find((v) => {
-			try {
-				return typeof v === 'function' && new v().getClassName() === 'CPlayer_GetFriendsGameplayInfo_Request';
-			} catch {
-				return false;
-			}
-		});
-		const Init = Object.values<any>(req(initId)).find((v) => v && typeof v.Init === 'function');
+		if (!transport) return services;
+		const svc = friendSvc();
+		const Request = friendReq();
+		const Init = friendInit();
 		if (svc && Request && Init) services = { svc, Request, Init, transport };
 	} catch (e) {
 		console.warn('[GamePageEnhancer] friends comparison unavailable: ' + String(e));

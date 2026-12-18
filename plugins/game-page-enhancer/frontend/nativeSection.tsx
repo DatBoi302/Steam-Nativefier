@@ -63,49 +63,17 @@ function partsOf(m: any): NativeSectionParts | null {
 
 registerSteamPart('right-column section', 'achievements and links boxes drawn as Steam sections', () => search(), 'not exported since Steam 2026-12: the boxes use a copy of its markup');
 function search(): NativeSectionParts | null {
-	let req: any;
-	try {
-		(globalThis as any).webpackChunksteamui?.push([[Symbol('gpe-sec')], {}, (r: any) => (req = r)]);
-	} catch (e) {
-		note('webpack hook threw: ' + String(e));
-	}
-	if (!req) {
-		// Vite / ESM Steam runtime: scan MILLENNIUM_API exports in case the section component is exported
-		const api = (globalThis as any).MILLENNIUM_API;
-		const mods: any[] = api?.findAllModules?.(() => true) ?? [];
-		for (const mod of mods) {
-			const p = partsOf(mod);
-			if (p) {
-				note('found in MILLENNIUM_API modules');
-				return p;
-			}
-		}
-		note('section component not exported');
-		return null;
-	}
-	// 1. modules already loaded, when the runtime exposes its cache (Steam's 2026-12 runtime does not: step 2 then, 4-40 ms once)
-	for (const mod of Object.values<any>(req.c ?? {})) {
-		const p = partsOf(mod?.exports);
+	// Steam's ES-module runtime: scan the exports Millennium lists, in case the section component is exported
+	const api = (globalThis as any).MILLENNIUM_API;
+	const mods: any[] = api?.findAllModules?.(() => true) ?? [];
+	for (const mod of mods) {
+		const p = partsOf(mod);
 		if (p) {
-			note('found in loaded modules');
+			note('found in MILLENNIUM_API modules');
 			return p;
 		}
 	}
-	// 2. not loaded yet: find the factory by the names its source uses, load only that one
-	for (const id of Object.keys(req.m ?? {})) {
-		const s = src(req.m[id]);
-		if (!s.includes('BodyGutter') || !s.includes('rightColumnSection') || !s.includes('AppDetailsSectionContainer')) continue;
-		try {
-			const p = partsOf(req(id));
-			if (p) {
-				note('found by factory source');
-				return p;
-			}
-		} catch (e) {
-			note('load threw: ' + String(e));
-		}
-	}
-	note('not found');
+	note('section component not exported');
 	return null;
 }
 

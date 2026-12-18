@@ -202,7 +202,7 @@ register(
 		title: 'Every cheap read-only call answers',
 		limitMs: 25_000,
 		run: async () => {
-			const calls: Array<[string, unknown[]]> = [['list_presets', []], ['get_override_map', []], ['get_excluded', []], ['get_achievement_config', []], ['dateadded_get', []], ['modules_list', []], ['vhs_status', []], ['steamless_status', []], ['firstrun_pending', []], ['accounts_status', []], ['itch_status', []], ['storebrowser_status', []], ['epic_module', []], ['epic_audit', []], ['import_records', []], ['store_cache', []], ['debug_memory', []], ['diag_last', []]];
+			const calls: Array<[string, unknown[]]> = [['list_presets', []], ['get_override_map', []], ['get_excluded', []], ['get_achievement_config', []], ['dateadded_get', []], ['modules_list', []], ['vhs_status', []], ['steamless_status', []], ['firstrun_pending', []], ['accounts_status', []], ['itch_status', []], ['storebrowser_status', []], ['epic_module', []], ['epic_audit', []], ['patch_patterns', []], ['import_records', []], ['store_cache', []], ['debug_memory', []], ['diag_last', []]];
 			const threw: string[] = [];
 			const notOk: string[] = [];
 			let slow = 0;

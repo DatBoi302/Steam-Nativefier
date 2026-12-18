@@ -48,30 +48,6 @@ function queryClient(): any {
 	} catch (e) {
 		note('findModuleExport threw: ' + String(e));
 	}
-	if (!qcCache) {
-		// same search without Millennium's helper
-		try {
-			let req: any;
-			(globalThis as any).webpackChunksteamui?.push([[Symbol('gpe-qc')], {}, (r: any) => (req = r)]);
-			for (const id of Object.keys(req?.m ?? {})) {
-				let m: any;
-				try {
-					m = req(id);
-				} catch {
-					continue;
-				}
-				for (const v of Object.values<any>(m && typeof m === 'object' ? m : {})) {
-					if (v && typeof v.getQueryCache === 'function' && typeof v.setQueryData === 'function') {
-						qcCache = v;
-						break;
-					}
-				}
-				if (qcCache) break;
-			}
-		} catch (e) {
-			note('webpack search threw: ' + String(e));
-		}
-	}
 	return qcCache;
 }
 

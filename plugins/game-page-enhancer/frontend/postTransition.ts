@@ -33,7 +33,7 @@ function waitFor(doc: Document, selector: string, ms: number): Promise<HTMLEleme
 const cardOf = (page: Element) => {
 	const pe = steamSel('partner', 'PartnerEvent');
 	const ilv = steamSel('partnerItem', 'InLibraryView');
-	return page.querySelector(`${pe}${ilv}, ${ilv}, [class*="InLibraryView"]`) as HTMLElement | null;
+	return page.querySelector(`${pe}${ilv}, ${ilv}`) as HTMLElement | null;
 };
 
 /** Keeps the popover invisible from the moment the router opens it until its animation has taken over (otherwise it shows for a frame). */
@@ -75,7 +75,7 @@ function exit(doc: Document) {
 	const ghost = blur.cloneNode(true) as HTMLElement;
 	ghost.setAttribute('aria-hidden', 'true');
 	ghost.style.cssText += ';position:absolute;inset:0;pointer-events:none;z-index:50';
-	const bodySel = `${steamSel('partner', 'AppPartnerEventsBody')}, [class*="AppPartnerEventsBody"]`;
+	const bodySel = steamSel('partner', 'AppPartnerEventsBody');
 	const live = page.querySelector(bodySel) ?? page.parentElement?.querySelector(bodySel);
 	group.appendChild(ghost);
 	const ghostBody = ghost.querySelector(bodySel) as HTMLElement | null;

@@ -98,17 +98,18 @@ function M.cleanup()
 end
 
 --- Unpacks the DLLs and builds the helper when this build's version is not installed yet. Returns true, or nil and a one-line reason.
-function M.install()
+--- `sim` = "noCsc" is the debug switch (frontend `__gpeStoreBrowser.force`): the compiler is treated as missing, the real branch below answers.
+function M.install(sim)
 	local ok, blob = pcall(require, "webview2_blob")
 	if not ok or type(blob) ~= "table" then
 		return nil, "the browser files are missing from this build"
 	end
 	local stamp = blob.version .. "/" .. blob.src_sha
-	if (read(STAMP) or "") == stamp and exists(EXE) then
+	if sim ~= "noCsc" and (read(STAMP) or "") == stamp and exists(EXE) then
 		return true
 	end
 	local launcher = require("launcher")
-	local csc = launcher.csc and launcher.csc()
+	local csc = sim ~= "noCsc" and launcher.csc and launcher.csc()
 	if not csc then
 		return nil, "the .NET Framework C# compiler (csc.exe) was not found"
 	end
@@ -154,23 +155,28 @@ function M.install()
 end
 
 --- Starts the helper (or finds the running one) and returns { ok, port, secret, runtime } or { ok = false, reason }.
-function M.start(force)
+--- `sim` is the debug switch of the fallback paths (`__gpeStoreBrowser.force`): "noCsc" (no compiler), "noRuntime" (the helper is told the WebView2
+--- runtime is missing and fails the way it does without one), "startFail" (the helper cannot be started). Each takes the real branch's own answer.
+function M.start(force, sim)
+	if sim ~= "noCsc" and sim ~= "noRuntime" and sim ~= "startFail" then
+		sim = nil
+	end
 	local okb, blob = pcall(require, "webview2_blob")
 	if not okb then
 		return { ok = false, reason = "the browser files are missing from this build" }
 	end
 	local st = state()
-	if st and st.port and not force and proc.alive(st.pid) then
+	if st and st.port and not force and not sim and proc.alive(st.pid) then
 		return { ok = true, port = st.port, secret = st.secret, runtime = st.runtime, pid = st.pid }
 	end
-	local installed, err = M.install()
+	local installed, err = M.install(sim)
 	if not installed then
 		return { ok = false, reason = err }
 	end
 	M.stop()
 	mkdir(DATA)
-	local cmd = '"' .. w(EXE) .. '" run "' .. w(DATA) .. '" ' .. tostring(proc.self_pid()) .. ' "' .. pins(blob) .. '"'
-	if not proc.spawn_hidden(cmd, w(TOOLS)) then
+	local cmd = '"' .. w(EXE) .. '" run "' .. w(DATA) .. '" ' .. tostring(proc.self_pid()) .. ' "' .. pins(blob) .. '"' .. (sim == "noRuntime" and " noRuntime" or "")
+	if sim == "startFail" or not proc.spawn_hidden(cmd, w(TOOLS)) then
 		return { ok = false, reason = "the browser could not be started" }
 	end
 	for _ = 1, 100 do -- up to 20 s: the first start sets the profile up

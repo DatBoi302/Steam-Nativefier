@@ -102,7 +102,6 @@ export const natAll = (...names: string[]) => names.map((n) => nat(n)).join(' ')
  *   hover   hover card + section   (Hover, TopSection, TopSectionAchievementIcon, Unlocked, RareLabel, ...)
  *   ahover  blurred-art hover base (AppDetailsHover, Background, BlurContainer)
  *   menu    context menu           (contextMenu, contextMenuContents, contextMenuItem)
- *   dialog  text input / dropdown  (DialogInput, DialogInputPlaceholder, DialogDropDown...)
  *   tip     native tooltip         (TextToolTip: accent text, 60% acrylic bg, 13px; Steam shows it inside HoverPosition)
  *   avatar  friend avatar          (avatarHolder, avatarStatus, avatar; `Small` / `no-drag` are plain global classes)
  */
@@ -121,7 +120,6 @@ const GROUPS: Record<string, (m: Bag) => boolean> = {
 	hover: (m) => !!(m?.Hover && m?.TopSection && m?.RareLabel),
 	ahover: (m) => !!(m?.AppDetailsHover && m?.BlurContainer),
 	menu: (m) => !!(m?.contextMenuContents && m?.contextMenuItem && m?.ForceDesktop && m?.ContextMenuPosition), // the desktop menu module (the gamepad one has the same key names)
-	dialog: (m) => !!(m?.DialogInput && m?.DialogInputPlaceholder),
 	tip: (m) => !!(m?.TextToolTip && m?.ToolTipCustom && m?.ToolTipTitle),
 	avatar: (m) => !!(m?.avatarHolder && m?.avatarStatus && m?.avatar && Object.keys(m).length < 12),
 };
@@ -150,6 +148,24 @@ export function nc(group: string, name: string): string {
 		console.log('[GamePageEnhancer] native class not resolved (using literal): ' + key);
 	}
 	return name;
+}
+
+/**
+ * For Run diagnostics (`sel.bags`): does every `nc()` group still find its CSS module, and every `nat()` anchor? Looks them up now,
+ * ignoring the 5 s miss memory, so the answer is what Steam has at this moment.
+ */
+export function ncStatus(): { groups: Record<string, boolean>; anchors: Record<string, boolean> } {
+	const groups: Record<string, boolean> = {};
+	for (const g of Object.keys(GROUPS)) {
+		groupFailed.delete(g);
+		groups[g] = !!groupBag(g);
+	}
+	const anchors: Record<string, boolean> = {};
+	for (const a of ANCHORS) {
+		failedAnchors.delete(a);
+		anchors[a] = !!bagFor(a);
+	}
+	return { groups, anchors };
 }
 
 /** Several classes of one group joined: `ncAll('list', 'A', 'B')`. */

@@ -2,6 +2,8 @@ import { loadNews } from './activityFeed';
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { steamSel } from './steamSelectors';
+import { isLabel } from './steamText';
 import { getNewsBadge, getNewsSeen, setNewsSeen } from './prefs';
 
 /**
@@ -28,7 +30,7 @@ async function newestPost(appid: number): Promise<number> {
 }
 
 function findHeading(doc: Document): HTMLElement | null {
-	for (const el of doc.querySelectorAll<HTMLElement>('.LabelText')) if (/^activity$/i.test(el.textContent?.trim() ?? '')) return el;
+	for (const el of doc.querySelectorAll<HTMLElement>(steamSel('header', 'LabelText'))) if (isLabel(el, 'activity')) return el;
 	return null;
 }
 

@@ -7,6 +7,7 @@ import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
 import { steamSel } from './steamSelectors';
+import { findByLabel, isLabel, textHasLabel } from './steamText';
 
 const libMenuSel = () => steamSel('ctxOuter', 'LibraryContextMenu');
 const menuItemSel = () => steamSel('ctxMenu', 'contextMenuItem');
@@ -28,20 +29,11 @@ import { resolveSteamId3 } from './steamUser';
 
 type Location = { path: string; kind: 'folder' | 'file'; source: string };
 
-const BROWSE_FALLBACK = 'Browse local files';
 const ITEM_ATTR = 'data-gpe-savemenu';
 
 const results = new Map<number, { at: number; promise: Promise<Location[]> }>();
 const RESULT_TTL = 5 * 60 * 1000;
 
-function localized(token: string, fallback: string): string {
-	try {
-		const t = (window as any).LocalizationManager?.LocalizeString?.(token);
-		return typeof t === 'string' && t && !t.startsWith('#') ? t : fallback;
-	} catch {
-		return fallback;
-	}
-}
 
 type GameInfo = { dir: string; exe: string };
 
@@ -183,12 +175,8 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
 function decorate(menu: Element, appid: number, doc: Document) {
 	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
 	const items = Array.from(menu.querySelectorAll(menuItemSel()));
-	const find = (token: string, fallback: string) => {
-		const label = localized(token, fallback);
-		return items.find((i) => i.textContent?.trim() === label);
-	};
-	const after = find('#GameAction_BrowseLocalFiles', BROWSE_FALLBACK) ?? find('#GameAction_CreateDesktopShortcut', 'Add desktop shortcut');
-	const before = after ? undefined : find('#GameAction_AddToHidden', 'Hide this game');
+	const after = findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut');
+	const before = after ? undefined : findByLabel(items, 'hideGame');
 	const anchor = after ?? before;
 	if (!anchor) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
@@ -210,7 +198,7 @@ function blockInstall(menu: Element, appid: number) {
 	if (!isShortcutApp(appid) || !getMissingShortcuts().has(appid)) return;
 	for (const el of Array.from(menu.querySelectorAll(menuItemSel()))) {
 		const item = el as HTMLElement;
-		if (item.hasAttribute('data-gpe-blocked') || !/^install$/i.test((item.textContent ?? '').trim())) continue;
+		if (item.hasAttribute('data-gpe-blocked') || !isLabel(item, 'install')) continue;
 		item.setAttribute('data-gpe-blocked', '1');
 		item.style.setProperty('color', '#e87d6d', 'important');
 		item.style.setProperty('-webkit-text-fill-color', '#e87d6d', 'important');
@@ -235,7 +223,7 @@ let stopTimer: ReturnType<typeof setTimeout> | undefined;
 function scan(doc: Document) {
 	const menus = Array.from(doc.querySelectorAll(libMenuSel()));
 	// Steam's right-click menu on the page header (logo / hero) is a plain context menu, not a LibraryContextMenu
-	const art = Array.from(doc.querySelectorAll(menuBoxSel())).filter((m) => /clear custom (background|logo)|adjust logo position/i.test(m.textContent ?? ''));
+	const art = Array.from(doc.querySelectorAll(menuBoxSel())).filter((m) => textHasLabel(m, 'clearBackground', 'clearLogo', 'adjustLogo'));
 	if (!menus.length && !art.length) return;
 	const fresh = target && Date.now() - target.at < 30_000 ? target : undefined;
 	const appid = fresh ? fresh.appid : getCurrentAppid();

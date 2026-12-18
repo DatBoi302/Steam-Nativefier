@@ -1,5 +1,6 @@
 import { getLibraryDocument } from './dom';
 import { steamPart } from './steamParts';
+import { steamSel } from './steamSelectors';
 
 /**
  * Steam's right/left column sections on a game page come from the page class's `GetSections()` (a class method; its name is not
@@ -81,7 +82,7 @@ export function pageOf(appid: number): any {
 	const known = pages.get(appid);
 	if (known && Number(known.props?.overview?.appid) === appid) return known;
 	const doc = getLibraryDocument();
-	for (const el of Array.from(doc.querySelectorAll('[class*="AppDetails"], [class*="PlayBar"]')).slice(0, 40)) {
+	for (const el of Array.from(doc.querySelectorAll(`${steamSel('appMain', 'AppDetailsMain')}, ${steamSel('overview', 'AppDetailsOverviewPanel')}, ${steamSel('overview', 'PlayBar')}`)).slice(0, 40)) {
 		const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
 		let f = key ? (el as any)[key] : null;
 		for (let i = 0; f && i < 80; i++, f = f.return) {

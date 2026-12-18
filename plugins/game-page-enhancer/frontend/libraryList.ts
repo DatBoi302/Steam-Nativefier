@@ -1,4 +1,5 @@
 import { redrawApp } from './appOverviewRefresh';
+import { registered } from './steamParts';
 import { asJson } from './bridge';
 import { Millennium } from 'millennium';
 import { getGameListStateClasses, getLibraryDocument } from './dom';
@@ -639,7 +640,7 @@ const MISSING_ICON = '<circle cx="128" cy="128" r="78" fill="none" stroke="curre
  * Only the svg's attributes/children change -- the node itself stays, so React can still replace it.
  */
 function swapPlayIcon(container: Element, isMissing: boolean) {
-	const svg = container.querySelector('svg.SVGIcon_Button');
+	const svg = container.querySelector(`svg${steamSel('svgIcon', 'SVGIcon_Button')}`);
 	if (!svg) return;
 	if (isMissing && !svg.classList.contains('gpe-play-missing')) {
 		svg.setAttribute('data-gpe-orig', JSON.stringify({ c: svg.getAttribute('class'), v: svg.getAttribute('viewBox'), h: svg.innerHTML }));
@@ -723,7 +724,7 @@ function watchOverviewChanges() {
 	try {
 		const g = globalThis as any;
 		g.__gpeOverviewReg?.unregister?.();
-		g.__gpeOverviewReg = g.SteamClient?.Apps?.RegisterForAppOverviewChanges?.(() => scheduleOverviews());
+		g.__gpeOverviewReg = registered('library list: app overview changes', g.SteamClient?.Apps, 'RegisterForAppOverviewChanges', () => scheduleOverviews());
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not watch app overview changes: ' + String(e));
 	}

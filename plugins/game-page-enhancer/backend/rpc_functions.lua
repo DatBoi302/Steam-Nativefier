@@ -3341,9 +3341,10 @@ end
 --- Starts the store browser's helper (or finds the running one): the panel then connects to it. Slow the first time (it is built then).
 ---@ffi
 ---@param force boolean end a running helper first
+---@param sim string debug only: "noCsc", "noRuntime" or "startFail" make the start fail the way that case does ("" = normal)
 ---@return string json { ok, port?, secret?, runtime?, reason? }
-function storebrowser_start(force)
-	return storebrowser_call("start", force and true or false)
+function storebrowser_start(force, sim)
+	return storebrowser_call("start", force and true or false, type(sim) == "string" and sim ~= "" and sim or nil)
 end
 --- Ends the store browser's helper at once (and every WebView2 process of its own).
 ---@ffi
@@ -3356,6 +3357,17 @@ end
 ---@return string json
 function storebrowser_status()
 	return storebrowser_call("status")
+end
+
+--- The `find` pattern of each served-code patch, from the one list Millennium also uses (backend/patch_specs.lua). For Run diagnostics (read-only).
+---@ffi
+---@return string json { ok: boolean, patterns: table<string, string> }
+function patch_patterns()
+	local ok, specs = pcall(require, "patch_specs")
+	if not ok then
+		return json.encode({ ok = false, error = tostring(specs) })
+	end
+	return json.encode({ ok = true, patterns = specs.finds() })
 end
 local function itch_call(name, ...)
 	local args = { ... }
