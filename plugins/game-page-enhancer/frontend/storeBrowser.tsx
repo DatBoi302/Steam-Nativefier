@@ -1,0 +1,412 @@
+import { useEffect, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { STORE_NAMES, type StoreId } from './accounts';
+import { asJson } from './bridge';
+import { ensureStyles, getLibraryDocument } from './dom';
+import { openInBrowser } from './openLink';
+import { getCurrentPath } from './pageWatcher';
+import { steamSel } from './steamSelectors';
+/**
+ * The shops of the other stores (GOG, itch.io, Epic) in an embedded Microsoft Edge WebView2 window that is laid over this panel's content area
+ * (Docs/Store-Browser-Design.md). Steam's own browser is too old for those shops' bot checks. This file draws the bar and the empty content area
+ * inside Steam's library window, keeps the helper's window on that area (rect, show / hide) and holds the connection to the helper
+ * (backend/storebrowser.lua starts it; the panel talks to it over a local WebSocket). Steam's own store never comes here.
+ */
+export type BrowserNav = { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
+export type PageFacts = { url: string; facts: { itchPath?: string; ogTitle?: string; ogImage?: string; canonical?: string } };
+type Phase = 'starting' | 'ready' | 'lost';
+const MARK = 'data-gpe-store-panel';
+const g = globalThis as any;
+const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
+const STORE_OF = (url: string): StoreId | null => {
+	try {
+		const h = new URL(url).hostname;
+		if (h.endsWith('epicgames.com')) return 'epic';
+		if (h.endsWith('gog.com')) return 'gog';
+		if (h.endsWith('itch.io')) return 'itch';
+	} catch {
+		/* not a URL */
+	}
+	return null;
+};
+let host: HTMLElement | null = null;
+let root: Root | null = null;
+let view: HTMLElement | null = null;
+let ws: WebSocket | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+let watch: MutationObserver | null = null;
+let ticks = 0;
+let sent = '';
+let shown = false;
+let phase: Phase = 'starting';
+let helperVisible = false;
+export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: covered() });
+let nav: BrowserNav = { url: '', title: '', loading: false, canBack: false, canForward: false };
+let lastFacts: PageFacts | null = null;
+let startingUrl = '';
+let banner = '';
+/** A line that replaces the page title in the bar ("Signing in to …"); '' puts the title back. */
+export function setStoreBanner(text: string) {
+	banner = text;
+	changed();
+}
+const pending = new Map<string, (m: any) => void>();
+const listeners = new Set<() => void>();
+const pageListeners = new Set<(f: PageFacts) => void>();
+const redirectListeners = new Set<(url: string) => void>();
+let seq = 0;
+const changed = () => listeners.forEach((l) => l());
+
+export const isStoreBrowserOpen = () => !!host;
+export const storeBrowserNav = () => nav;
+export const storeBrowserFacts = () => lastFacts;
+export const onStoreBrowser = (cb: () => void): (() => void) => {
+	listeners.add(cb);
+	return () => void listeners.delete(cb);
+};
+export const onStorePage = (cb: (f: PageFacts) => void): (() => void) => {
+	pageListeners.add(cb);
+	return () => void pageListeners.delete(cb);
+};
+/** itch.io's OAuth answer (the address the helper caught before it loaded): { url } with the access token in its fragment. */
+export const onStoreRedirect = (cb: (url: string) => void): (() => void) => {
+	redirectListeners.add(cb);
+	return () => void redirectListeners.delete(cb);
+};
+
+export function sendToBrowser(m: Record<string, unknown>) {
+	if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+}
+/** A command whose answer matters (cookies): resolves with the helper's reply, or null after 5 s. */
+export function askBrowser(m: Record<string, unknown>): Promise<any> {
+	return new Promise((resolve) => {
+		const id = String(++seq);
+		pending.set(id, resolve);
+		sendToBrowser({ ...m, id });
+		setTimeout(() => {
+			if (pending.delete(id)) resolve(null);
+		}, 5000);
+	});
+}
+/** Waits for the helper's answer to the GOG hand-over (it sends `gogdone` once GOG's login cookie is set). */
+export function browserGog(token: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		pending.set('gog', () => resolve(true));
+		sendToBrowser({ t: 'gog', token, then: '' });
+		setTimeout(() => {
+			if (pending.delete('gog')) resolve(false);
+		}, 8000);
+	});
+}
+export const browserGo = (url: string) => sendToBrowser({ t: 'nav', url });
+
+const pageNode = (doc: Document) => doc.querySelector(steamSel('appMain', 'MainPanel')) ?? doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
+
+/** The helper's rectangle: the content area in pixels of Steam's window (CSS pixels x the window's pixel ratio). */
+function rectOf(): { x: number; y: number; w: number; h: number } | null {
+	if (!view || !host?.isConnected) return null;
+	const r = view.getBoundingClientRect();
+	if (r.width < 2 || r.height < 2) return null;
+	const k = view.ownerDocument.defaultView?.devicePixelRatio || 1;
+	return { x: Math.round(r.left * k), y: Math.round(r.top * k), w: Math.round(r.width * k), h: Math.round(r.height * k) };
+}
+/** Something of ours (a dialog, the sign-in card) is open over the panel: the helper's window would sit on top of it. */
+function covered(): boolean {
+	const doc = host?.ownerDocument;
+	if (!doc) return false;
+	// any dialog or window of ours (settings, setup, the art studio, sign-in cards) is a big fixed layer on the page: the helper's window would sit on top of it
+	for (const n of Array.from(doc.body.children)) {
+		if (n === host || !(n instanceof (doc.defaultView as any).HTMLElement)) continue;
+		const cs = doc.defaultView!.getComputedStyle(n);
+		if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+		const r = n.getBoundingClientRect();
+		if (r.width > 120 && r.height > 120) return true;
+	}
+	return !!doc.querySelector('.gpe-emu-page-host, .gpe-signin-host');
+}
+function sync(force = false) {
+	if (phase !== 'ready') return;
+	const r = rectOf();
+	const want = !!r && !covered() && getCurrentPath().startsWith('/library') && !host!.ownerDocument.hidden;
+	if (r) {
+		const key = `${r.x},${r.y},${r.w},${r.h}`;
+		if (force || key !== sent) {
+			sent = key;
+			sendToBrowser({ t: 'rect', ...r });
+		}
+	}
+	if (force || want !== shown) {
+		shown = want;
+		sendToBrowser({ t: want ? 'show' : 'hide' });
+	}
+}
+/** Covers the whole library window under Steam's top bar (the game list too), like Steam's own store view: from the top of the main panel to the window's edges. */
+function place(doc: Document) {
+	if (!host) return;
+	if (host.parentElement !== doc.body) doc.body.appendChild(host);
+	const top = Math.round(pageNode(doc)?.getBoundingClientRect().top ?? 0);
+	if (host.style.top !== `${top}px`) host.style.top = `${top}px`;
+}
+function tick() {
+	const doc = host?.ownerDocument;
+	if (!host || !doc) return;
+	place(doc);
+	if (++ticks % 4 === 0) sendToBrowser({ t: 'ping' });
+	sync();
+}
+
+function teardown() {
+	banner = '';
+	if (timer) clearInterval(timer);
+	timer = null;
+	watch?.disconnect();
+	watch = null;
+	helperVisible = false;
+	const w = ws;
+	ws = null;
+	try {
+		w?.close();
+	} catch {
+		/* gone */
+	}
+	const h = host;
+	const r = root;
+	host = null;
+	root = null;
+	view = null;
+	shown = false;
+	sent = '';
+	pending.forEach((p) => p(null));
+	pending.clear();
+	try {
+		r?.unmount();
+	} catch {
+		/* already gone */
+	}
+	h?.remove();
+	changed();
+}
+/** Closes the panel and the helper (the helper also ends by itself when the pings stop). */
+export function closeStoreBrowser() {
+	sendToBrowser({ t: 'close' });
+	teardown();
+}
+
+function onMessage(m: any) {
+	switch (m?.t) {
+		case 'nav':
+			nav = { url: m.url ?? nav.url, title: m.title ?? '', loading: m.loading ?? nav.loading, canBack: !!m.canBack, canForward: !!m.canForward };
+			changed();
+			break;
+		case 'page':
+			lastFacts = { url: m.url, facts: m.facts ?? {} };
+			pageListeners.forEach((l) => l(lastFacts!));
+			break;
+		case 'vis':
+			helperVisible = !!m.v;
+			break;
+		case 'snap':
+			if (view) view.style.backgroundImage = `url(data:image/jpeg;base64,${m.data})`;
+			break;
+		case 'uncovered':
+			if (view) view.style.backgroundImage = '';
+			break;
+		case 'redirect':
+			redirectListeners.forEach((l) => l(String(m.url)));
+			break;
+		case 'gogdone':
+			pending.get('gog')?.(m);
+			pending.delete('gog');
+			break;
+		case 'text':
+		case 'cookies':
+		case 'done':
+			pending.get(m.id)?.(m);
+			pending.delete(m.id);
+			break;
+		case 'error':
+			console.warn('[GamePageEnhancer] store browser: ' + String(m.msg));
+			break;
+	}
+}
+
+async function connect(port: number, secret: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		let done = false;
+		const w = new WebSocket(`ws://127.0.0.1:${port}/?s=${encodeURIComponent(secret)}`);
+		const fail = () => {
+			if (!done) {
+				done = true;
+				resolve(false);
+			}
+		};
+		const t = setTimeout(fail, 6000);
+		w.onmessage = (e) => {
+			let m: any;
+			try {
+				m = JSON.parse(String(e.data));
+			} catch {
+				return;
+			}
+			if (m.t === 'hello' && !done) {
+				done = true;
+				clearTimeout(t);
+				ws = w;
+				resolve(true);
+			} else onMessage(m);
+		};
+		w.onerror = fail;
+		w.onclose = () => {
+			clearTimeout(t);
+			fail();
+			if (ws === w) {
+				ws = null;
+				if (host) {
+					phase = 'lost';
+					changed();
+				}
+			}
+		};
+	});
+}
+
+const reasonText = (r: string) => (r || 'it could not start').replace(/\.$/, '');
+/** Runs once the helper answers and before the first page: carries a store sign-in over and returns the address to open (or nothing: the asked one). */
+export type Prepare = (target: string) => Promise<string | undefined>;
+export type StoreBrowserResult = { ok: boolean; reason?: string };
+/**
+ * Opens a store's shop (or one page of it) in the panel. Resolves { ok: false, reason } when the browser cannot be used (runtime or compiler
+ * missing, helper did not start): the caller then falls back to Steam's own browser and shows the reason.
+ */
+export async function openStoreBrowser(store: StoreId, url?: string, prepare?: Prepare): Promise<StoreBrowserResult> {
+	const target = url ?? HOME[store];
+	if (host && ws) {
+		sendToBrowser({ t: 'nav', url: (await prepare?.(target)) ?? target });
+		return { ok: true };
+	}
+	if (!getCurrentPath().startsWith('/library')) {
+		g.SteamUIStore?.Navigate?.('/library/home');
+		await new Promise((r) => setTimeout(r, 700));
+	}
+	const doc = getLibraryDocument();
+	if (!pageNode(doc)) return { ok: false, reason: 'the library page has no room for it' };
+	ensureStyles(doc);
+	teardown();
+	phase = 'starting';
+	startingUrl = target;
+	nav = { url: target, title: '', loading: true, canBack: false, canForward: false };
+	const h = doc.createElement('div');
+	h.setAttribute(MARK, store);
+	h.className = 'gpe-store-host';
+	doc.body.appendChild(h);
+	host = h;
+	place(doc);
+	root = createRoot(h);
+	root.render(<Panel store={store} />);
+	changed();
+	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false));
+	let connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
+	if (r.ok && !connected) {
+		// a stale helper (crashed, or from before a Steam restart): start a fresh one
+		r = asJson(await backend.storebrowser_start(true));
+		connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
+	}
+	if (!host || host !== h) return { ok: false, reason: 'closed' }; // closed while starting
+	if (!connected) {
+		const reason = reasonText(r.reason ?? 'it did not answer');
+		teardown();
+		return { ok: false, reason };
+	}
+	let first: string | undefined;
+	try {
+		first = await prepare?.(startingUrl);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] store sign-in hand-over failed: ' + String(e));
+	}
+	if (host !== h) return { ok: false, reason: 'closed' };
+	phase = 'ready';
+	timer = setInterval(tick, 500);
+	watch?.disconnect();
+	watch = new (doc.defaultView as any).MutationObserver(() => sync());
+	watch.observe(doc.body, { childList: true });
+	view = h.querySelector('.gpe-store-view');
+	sync(true);
+	sendToBrowser({ t: 'nav', url: first ?? startingUrl });
+	changed();
+	return { ok: true };
+}
+
+const IC = {
+	back: 'M15 18l-6-6 6-6',
+	fwd: 'M9 6l6 6-6 6',
+	reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
+	stop: 'M6 6l12 12M18 6L6 18',
+	close: 'M6 6l12 12M18 6L6 18',
+	ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+};
+function Btn({ d, label, disabled, onClick }: { d: string; label: string; disabled?: boolean; onClick: () => void }) {
+	return (
+		<button className="gpe-store-btn" title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+			<svg viewBox="0 0 24 24">
+				<path d={d} />
+			</svg>
+		</button>
+	);
+}
+export const storeBarExtras: { render: (nav: BrowserNav) => any }[] = [];
+function Panel({ store }: { store: StoreId }) {
+	const [, bump] = useState(0);
+	useEffect(() => onStoreBrowser(() => bump((n) => n + 1)), []);
+	const now = STORE_OF(nav.url) ?? store;
+	let where = '';
+	try {
+		where = new URL(nav.url).host;
+	} catch {
+		/* blank */
+	}
+	return (
+		<div className="gpe-store-panel">
+			<div className="gpe-store-bar">
+				<Btn d={IC.back} label="Back" disabled={!nav.canBack || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'back' })} />
+				<Btn d={IC.fwd} label="Forward" disabled={!nav.canForward || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'forward' })} />
+				<Btn d={nav.loading ? IC.stop : IC.reload} label={nav.loading ? 'Stop' : 'Reload'} disabled={phase !== 'ready'} onClick={() => sendToBrowser({ t: nav.loading ? 'stop' : 'reload' })} />
+				<div className="gpe-store-where" title={nav.url}>
+					<b>{banner || nav.title || STORE_NAMES[now]}</b>
+					<span>{banner ? 'Sign-in' : where}</span>
+				</div>
+				{storeBarExtras.map((x, i) => (
+					<span key={i} className="gpe-store-extra">
+						{x.render(nav)}
+					</span>
+				))}
+				<div className="gpe-store-seg">
+					{(Object.keys(STORE_NAMES) as StoreId[]).map((id) => (
+						<button key={id} className={id === now ? 'on' : ''} disabled={phase !== 'ready'} onClick={() => browserGo(HOME[id])}>
+							{STORE_NAMES[id]}
+						</button>
+					))}
+				</div>
+				<Btn d={IC.ext} label="Open in browser" disabled={!nav.url} onClick={() => openInBrowser({}, nav.url)} />
+				<Btn d={IC.close} label="Close" onClick={closeStoreBrowser} />
+			</div>
+			<div className="gpe-store-view">
+				{phase === 'starting' && <span className="gpe-store-note">Starting the store browser…</span>}
+				{phase === 'lost' && (
+					<span className="gpe-store-note">
+						The store browser stopped.{' '}
+						<button className="gpe-store-link" onClick={() => void reopen(store)}>
+							Open it again
+						</button>
+					</span>
+				)}
+			</div>
+		</div>
+	);
+}
+function reopen(store: StoreId) {
+	const url = nav.url || HOME[store];
+	teardown();
+	return openStoreBrowser(store, url);
+}
+
+g.__gpeStoreBrowser = { open: openStoreBrowser, close: closeStoreBrowser, nav: () => nav, facts: () => lastFacts, phase: () => phase, send: sendToBrowser, ask: askBrowser, rect: rectOf };

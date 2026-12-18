@@ -62,6 +62,7 @@ try {
 		$tmp = Join-Path ([IO.Path]::GetTempPath()) "snf-release-$Version"
 		Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 		New-Item -ItemType Directory -Force $tmp | Out-Null
+		& node scripts/pack-webview2.mjs; if ($LASTEXITCODE) { throw 'pack-webview2 failed (a WebView2 file does not match its pin?)' }
 		& .\node_modules\.bin\starlight.exe pack --release --of $tmp; if ($LASTEXITCODE) { throw 'starlight pack failed' }
 		$star = Join-Path $tmp "$id.star"
 		if (-not (Test-Path $star)) { throw "No $star after the build" }

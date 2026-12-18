@@ -56,6 +56,50 @@ register(
 		},
 	},
 	{
+		id: 'steam.globals',
+		group: 'selectors',
+		title: "Steam's stores and client functions the plugin calls",
+		run: () => {
+			// Most calls into Steam are optional chains: if Steam renames one of these, the feature quietly turns off. Each is looked up here.
+			const G = g();
+			const fn = (o: any, k: string) => typeof o?.[k] === 'function';
+			const has: Record<string, boolean> = {
+				'MainWindowBrowserManager.m_lastLocation (every page feature)': typeof G.MainWindowBrowserManager?.m_lastLocation?.pathname === 'string',
+				'MainWindowBrowserManager.m_history.listen (page changes)': fn(G.MainWindowBrowserManager?.m_history, 'listen'),
+				'MainWindowBrowserManager.ShowURL (shops, links)': fn(G.MainWindowBrowserManager, 'ShowURL'),
+				'g_PopupManager.GetExistingPopup (the library window)': fn(G.g_PopupManager, 'GetExistingPopup'),
+				'SteamUIStore.Navigate': fn(G.SteamUIStore, 'Navigate'),
+				'SteamUIStore.RunningApps (play time)': Array.isArray(G.SteamUIStore?.RunningApps),
+				'appStore.GetAppOverviewByAppID': fn(G.appStore, 'GetAppOverviewByAppID'),
+				'appDetailsStore.GetAppDetails': fn(G.appDetailsStore, 'GetAppDetails'),
+				'collectionStore (collections, game list)': !!G.collectionStore?.allAppsCollection,
+				'friendStore (friends comparison)': !!G.friendStore,
+			};
+			const client: Record<string, string[]> = {
+				Apps: ['AddShortcut', 'RemoveShortcut', 'SetShortcutName', 'SetShortcutExe', 'SetShortcutStartDir', 'SetShortcutLaunchOptions', 'SetShortcutIcon', 'SetAppLaunchOptions', 'SetCustomArtworkForApp', 'ClearCustomArtworkForApp', 'RegisterForAppDetails', 'RegisterForAppOverviewChanges', 'RegisterForGameActionUserRequest', 'RegisterForGameActionEnd', 'GetAchievementsInTimeRange', 'GetFriendAchievementsForApp'],
+				System: ['OpenFileDialog', 'OpenInSystemBrowser', 'OpenLocalDirectoryInSystemExplorer', 'CopyToClipboard'],
+				Window: ['BringToFront', 'ResizeTo', 'DefaultMonitorHasFullscreenWindow'],
+				Browser: ['GetBrowserID'],
+				BrowserView: ['Create', 'Destroy'],
+				User: ['GetSteamID', 'GetLoginUsers', 'StartRestart'],
+				URL: ['ExecuteSteamURL'],
+				Downloads: ['RegisterForDownloadOverview', 'EnableAllDownloads'],
+				GameSessions: ['RegisterForAppLifetimeNotifications'],
+				InstallFolder: ['GetInstallFolders'],
+				Settings: ['GetCurrentLanguage'],
+			};
+			for (const [ns, list] of Object.entries(client)) for (const k of list) has[`SteamClient.${ns}.${k}`] = fn(G.SteamClient?.[ns], k);
+			// used only with a fallback of the plugin's own (the clipboard API, the backend reading loginusers.vdf): missing = information
+			const OPTIONAL = new Set(['SteamClient.System.CopyToClipboard', 'SteamClient.User.GetSteamID']);
+			const missing = Object.keys(has).filter((k) => !has[k] && !OPTIONAL.has(k));
+			const spare = Object.keys(has).filter((k) => !has[k] && OPTIONAL.has(k));
+			const data = { checked: Object.keys(has).length, missing, spare };
+			if (missing.length) return F(`${missing.length} of ${data.checked} missing: ${missing.join('; ')}`, 'Steam renamed or removed these; search the plugin for each name (frontend/**) and update the call', data);
+			if (spare.length) return I(`${data.checked - spare.length} of ${data.checked} present; gone but covered by the plugin's own fallback: ${spare.join('; ')}`, data);
+			return P(`all ${data.checked} present`, data);
+		},
+	},
+	{
 		id: 'sel.classmap',
 		group: 'selectors',
 		title: 'What Steam really has (attached to failures)',

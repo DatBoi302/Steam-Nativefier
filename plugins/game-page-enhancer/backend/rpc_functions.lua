@@ -3327,6 +3327,36 @@ function owned_sync(first, force)
 	return json.encode(r)
 end
 
+local function storebrowser_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("storebrowser")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[storebrowser] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, reason = "the store browser failed" })
+	end
+	return json.encode(r == nil and { ok = true } or r)
+end
+--- Starts the store browser's helper (or finds the running one): the panel then connects to it. Slow the first time (it is built then).
+---@ffi
+---@param force boolean end a running helper first
+---@return string json { ok, port?, secret?, runtime?, reason? }
+function storebrowser_start(force)
+	return storebrowser_call("start", force and true or false)
+end
+--- Ends the store browser's helper at once (and every WebView2 process of its own).
+---@ffi
+---@return string json { ok }
+function storebrowser_stop()
+	return storebrowser_call("stop")
+end
+--- What the store browser is made of, for Run diagnostics (read-only).
+---@ffi
+---@return string json
+function storebrowser_status()
+	return storebrowser_call("status")
+end
 local function itch_call(name, ...)
 	local args = { ... }
 	local ok, r = pcall(function()

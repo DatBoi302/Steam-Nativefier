@@ -1,5 +1,5 @@
 import { ChromeDevToolsProtocol } from 'millennium';
-import { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { loadAccounts, STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
@@ -7,6 +7,7 @@ import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
 import { onNavigate } from './pageWatcher';
 import { Btn } from './ui';
+import { askBrowser, browserGo, isStoreBrowserOpen, onStoreBrowser, onStoreRedirect, openStoreBrowser, setStoreBanner, storeBrowserNav } from './storeBrowser';
 
 /**
  * The sign-in window: the store's OWN login page in a Steam browser view laid over our card, the header showing the page's real host.
@@ -22,7 +23,7 @@ type Phase = 'loading' | 'page' | 'browser' | 'key' | 'working' | 'done' | 'erro
 
 const GOG_DONE = 'https://embed.gog.com/on_login_success';
 const EPIC_DONE = 'https://www.epicgames.com/id/api/redirect';
-const COOKIE_DOMAINS: Record<StoreId, string> = { epic: 'epicgames.com', gog: 'gog.com', itch: 'itch.io' };
+export const COOKIE_DOMAINS: Record<StoreId, string> = { epic: 'epicgames.com', gog: 'gog.com', itch: 'itch.io' };
 
 const log: string[] = [];
 const note = (s: string) => {
@@ -91,7 +92,7 @@ export async function dropStoreCookies(store: StoreId): Promise<number> {
 }
 
 /** The cookie a store's website keeps for a signed-in visitor. */
-const SESSION_COOKIES: Record<StoreId, RegExp> = { epic: /^EPIC_(SSO|BEARER_TOKEN|EG1)$/, gog: /^gog-al$/, itch: /^itchio$/ };
+export const SESSION_COOKIES: Record<StoreId, RegExp> = { epic: /^EPIC_(SSO|BEARER_TOKEN|EG1)$/, gog: /^gog-al$/, itch: /^itchio$/ };
 
 /** Whether the store's website is signed in in Steam's browser (looks at cookie names only). */
 export async function hasStoreSession(store: StoreId): Promise<boolean> {
@@ -581,7 +582,90 @@ export function closeSignIn() {
 	h.remove();
 }
 
+/**
+ * Signs a store in INSIDE the store browser (storeBrowser.tsx): the user signs in on the store's own page once and that session stays in the
+ * browser's profile, so the shop is signed in as well. The same authorisation as the card below (PKCE: verifier and state stay here); the answer
+ * is caught from the address (itch.io: the helper stops the loopback redirect and passes it on; GOG: the success page; Epic: a JSON page read
+ * through the helper). Resolves false when the browser cannot be used (the card takes over).
+ */
+async function signInInBrowser(store: StoreId): Promise<boolean> {
+	const verifier = random();
+	const state = random();
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+	const r = asJson<{ ok: boolean; url?: string }>(await backend.accounts_auth_url(store, b64url(new Uint8Array(digest)), state));
+	if (!r.ok || !r.url) return false;
+	let done = false;
+	let off: Array<() => void> = [];
+	const end = () => {
+		done = true;
+		off.forEach((f) => f());
+		off = [];
+		setStoreBanner('');
+	};
+	const finish = async (code: string) => {
+		if (done) return;
+		end();
+		setStoreBanner('Finishing the sign-in…');
+		browserGo(`https://${store === 'epic' ? 'store.epicgames.com/en-US/' : store === 'gog' ? 'www.gog.com/en/' : 'itch.io/'}`); // leave the answer's address at once
+		const a = asJson<{ ok: boolean; name?: string; error?: string }>(await backend.accounts_finish(store, code, verifier));
+		await loadAccounts();
+		setStoreBanner('');
+		note(a.ok ? 'signed in (store browser)' : 'sign-in failed (store browser)');
+		toastLine(a.ok ? `Signed in to ${STORE_NAMES[store]}${a.name ? ` as ${a.name}` : ''}.` : (a.error ?? 'The sign-in did not work.'));
+	};
+	const look = async () => {
+		if (done) return;
+		if (!isStoreBrowserOpen()) return end(); // closed: the sign-in is over
+		const u = parse(storeBrowserNav().url);
+		if (!u) return;
+		const at = u.origin + u.pathname;
+		if (store === 'gog' && at === GOG_DONE) {
+			const code = u.searchParams.get('code');
+			if (code) void finish(code);
+		} else if (store === 'epic' && at === EPIC_DONE && !storeBrowserNav().loading) {
+			const t = await askBrowser({ t: 'text' });
+			try {
+				const code = JSON.parse(t?.text ?? '').authorizationCode;
+				if (typeof code === 'string' && code) void finish(code);
+			} catch {
+				/* not the answer yet */
+			}
+		}
+	};
+	off.push(onStoreBrowser(() => void look()));
+	off.push(
+		onStoreRedirect((url) => {
+			const u = parse(url);
+			if (done || !u || store !== 'itch' || u.host !== '127.0.0.1:17854' || u.pathname !== '/itch') return;
+			if (u.searchParams.get('error')) {
+				end();
+				return toastLine('itch.io was not given access. Nothing was changed.');
+			}
+			const code = u.searchParams.get('code');
+			if (code && u.searchParams.get('state') === state) void finish(code);
+		})
+	);
+	const opened = await openStoreBrowser(store, r.url);
+	if (!opened.ok) {
+		end();
+		return false;
+	}
+	setStoreBanner(`Sign in to ${STORE_NAMES[store]}`);
+	return true;
+}
+function toastLine(text: string) {
+	((globalThis as any).__TOASTER_INSTANCE as { toast: (d: Record<string, unknown>) => unknown } | undefined)?.toast({ title: 'Steam Nativefier', body: createElement('span', null, text), duration: 6000, showNewIndicator: false });
+}
 export function openSignIn(store: StoreId, startWith?: 'key') {
+	if (startWith !== 'key') {
+		void signInInBrowser(store)
+			.then((ok) => ok || openCard(store, startWith))
+			.catch(() => openCard(store, startWith));
+		return;
+	}
+	openCard(store, startWith);
+}
+function openCard(store: StoreId, startWith?: 'key') {
 	closeSignIn();
 	const doc = getLibraryDocument();
 	ensureStyles(doc);

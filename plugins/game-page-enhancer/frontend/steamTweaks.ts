@@ -1,5 +1,6 @@
 import { steamSel } from './steamSelectors';
 import { getAutoAcceptArgs, getValveInternal } from './prefs';
+import { registerSteamPart } from './steamParts';
 
 /**
  * Small switches for Steam's own client that need no UI of their own.
@@ -77,3 +78,5 @@ export function startSteamTweaks() {
 		console.warn('[GamePageEnhancer] could not watch for new windows: ' + String(e));
 	}
 }
+
+registerSteamPart('client settings', 'Valve Internal option (Settings > Steam tweaks)', () => (globalThis as any).MILLENNIUM_API?.findModuleExport?.((e: any) => { try { return !!e?.m_Settings; } catch { return false; } }) ?? null, 'not found since Steam 2026-12: the Valve Internal option has no effect');

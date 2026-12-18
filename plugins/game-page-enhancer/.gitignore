@@ -3,3 +3,4 @@ node_modules/
 .millennium/lsp/
 
 custom_sounds/
+backend/webview2_blob.lua

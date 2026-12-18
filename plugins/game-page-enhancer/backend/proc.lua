@@ -36,6 +36,9 @@ local function load_ffi()
 		BOOL GetExitCodeProcess(HANDLE h, DWORD* code);
 		BOOL CloseHandle(HANDLE h);
 		int MultiByteToWideChar(unsigned int cp, DWORD flags, const char* s, int n, wchar_t* out, int outn);
+		HANDLE OpenProcess(DWORD access, BOOL inherit, DWORD pid);
+		void Sleep(DWORD ms);
+		DWORD GetCurrentProcessId(void);
 	]]
 	)
 	local okk, k32 = pcall(ffi.load, "kernel32")
@@ -102,6 +105,43 @@ function M.spawn_background(cmdline, cwd)
 	return (create(cmdline, 0x08000000 + 0x00004000, nil, cwd)) or (create(cmdline, 0x08000000, nil, cwd))
 end
 
+--- True while the process `pid` runs (OpenProcess + exit code STILL_ACTIVE).
+function M.alive(pid)
+	local s = load_ffi()
+	pid = tonumber(pid)
+	if not s or not pid or pid <= 0 then
+		return false
+	end
+	local ok, res = pcall(function()
+		local h = s.k32.OpenProcess(0x1000, 0, pid) -- PROCESS_QUERY_LIMITED_INFORMATION
+		if h == nil then
+			return false
+		end
+		local code = s.ffi.new("DWORD[1]")
+		local got = s.k32.GetExitCodeProcess(h, code) ~= 0
+		s.k32.CloseHandle(h)
+		return got and tonumber(code[0]) == 259
+	end)
+	return ok and res or false
+end
+--- This process's id (the Lua backend runs inside Steam, so: Steam's).
+function M.self_pid()
+	local s = load_ffi()
+	if not s then
+		return 0
+	end
+	local ok, v = pcall(function()
+		return tonumber(s.k32.GetCurrentProcessId())
+	end)
+	return ok and v or 0
+end
+--- Sleeps `ms` milliseconds (blocks the backend thread: for short waits on a program that is starting).
+function M.sleep(ms)
+	local s = load_ffi()
+	if s then
+		pcall(s.k32.Sleep, ms)
+	end
+end
 --- Runs a program without a window and waits for it (at most `wait_ms`). Returns true when it ran.
 function M.run_wait(cmdline, wait_ms, cwd)
 	return create(cmdline, 0x08000000, wait_ms or 10000, cwd)

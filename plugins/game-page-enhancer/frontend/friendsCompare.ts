@@ -1,5 +1,5 @@
 import { resolveSteamId3 } from './steamUser';
-import { steamPart } from './steamParts';
+import { registerSteamPart, steamPart } from './steamParts';
 
 /**
  * Achievement comparison with Steam friends, like the native "Compare to..."
@@ -166,3 +166,5 @@ export async function getFriendAchievements(appid: number, steamId: string): Pro
 	}
 	return out;
 }
+
+registerSteamPart('service transport', 'friends in the achievements comparison', () => (globalThis as any).cm?.GetServiceTransport?.() ?? null);

@@ -1,6 +1,7 @@
 import './rpcQueue'; // FIRST: routes every backend call through the priority queue
 import { BrandGlyph } from './brandIcon';
 import './diag'; // Run diagnostics: starts the log ring buffer at load and exposes __gpeDiag
+import './storeBrowser'; // the store browser panel (GOG, itch.io, Epic): __gpeStoreBrowser
 import { startDiagJanitor } from './diag/sandbox';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';

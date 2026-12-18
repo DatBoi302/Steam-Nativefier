@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { getCurrentAppid } from './pageWatcher';
 import { getSteamBag, steamClass, steamPair, steamSel, steamSelectorEpoch, type Bag } from './steamSelectors';
+import { STORE_BROWSER_CSS } from './storeBrowserCss';
 import { STUDIO_CSS, STUDIO_V2_EXTRA } from './studioCss';
 import { STUDIO_V2_BASE } from './studioV2Css';
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss';
@@ -909,7 +910,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 @media (prefers-reduced-motion: reduce) { .gpe-rise, .gpe-fall { animation: none; } }
 `;
 }
-const STATIC_CSS = STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA + SETTINGS_WINDOW_CSS;
+const STATIC_CSS = STUDIO_CSS + STUDIO_V2_BASE + STUDIO_V2_EXTRA + SETTINGS_WINDOW_CSS + STORE_BROWSER_CSS;
 
 // cheap content hash so an unchanged static stylesheet part is hashed once
 const STATIC_STYLE_VERSION = (() => {

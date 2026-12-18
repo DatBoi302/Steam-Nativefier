@@ -8,6 +8,7 @@ import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
 import { makeLinkHandlers } from './openLink';
 import { steamSel } from './steamSelectors';
+import { registerSteamPart } from './steamParts';
 import { onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
 
 /**
@@ -480,3 +481,5 @@ export function hideNativeGameInfo(appid: number) {
 		broken = '';
 	},
 };
+
+registerSteamPart('store item cache', 'Franchise row and developer / publisher links in Game info', () => (globalThis as any).MILLENNIUM_API?.findModuleExport?.((e: any) => { try { return typeof e?.Get === 'function' && typeof e.Get()?.QueueAppRequest === 'function'; } catch { return false; } }) ?? null, 'Game info shows developer and publisher without links or Franchise');

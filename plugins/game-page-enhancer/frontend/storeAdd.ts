@@ -3,6 +3,9 @@ import { openInBrowser } from './openLink';
 import { addGame, importRecords, itchInstalled, lastImportScan, onImportChange, scanImport, syncOwned, type ImportGame } from './importer';
 import { downloadOf, openItchInstall } from './itchInstall';
 import { getStorefrontMenu } from './prefs';
+import { createElement, useEffect, useState } from 'react';
+import { closeStoreBrowser, isStoreBrowserOpen, onStoreBrowser, storeBarExtras, storeBrowserNav } from './storeBrowser';
+import { getLibraryDocument } from './dom';
 import { BAR_ICON, BAR_STYLE, barTextClass, onStoreBar } from './steambrewInstall';
 
 /**
@@ -23,8 +26,10 @@ const g = globalThis as any;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const plain = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, '');
 
+/** The address of the shop page on show: the store browser's when its panel is open, else Steam's own browser's. */
+const hereUrl = (): string => (isStoreBrowserOpen() ? storeBrowserNav().url : String(g.MainWindowBrowserManager?.m_URL ?? ''));
 function target(): Target | null {
-	const u = String(g.MainWindowBrowserManager?.m_URL ?? '').split(/[?#]/)[0];
+	const u = hereUrl().split(/[?#]/)[0];
 	let m = u.match(/^https:\/\/([\w-]+)\.itch\.io\/([\w-]+)\/?$/);
 	if (m && m[1] !== 'www') return { store: 'itch', url: `https://${m[1]}.itch.io/${m[2]}`, slug: m[2] };
 	m = u.match(/^https:\/\/www\.gog\.com\/(?:[a-z]{2}(?:-[A-Za-z]+)?\/)?game\/(\w+)\/?$/);
@@ -82,7 +87,9 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 let state: State | null = null;
 let btn: HTMLElement | null = null;
 
+const addListeners = new Set<() => void>();
 function paint() {
+	addListeners.forEach((l) => l());
 	if (!btn || !state) return;
 	const s = state;
 	const chip = s.phase === 'look' || s.phase === 'busy' || (s.phase === 'no' && !s.retry);
@@ -130,7 +137,10 @@ async function click(): Promise<void> {
 		return;
 	}
 	if (s.phase === 'in') {
-		if (g.appStore?.GetAppOverviewByAppID?.(s.appid)) g.SteamUIStore?.Navigate?.(`/library/app/${s.appid}`);
+		if (g.appStore?.GetAppOverviewByAppID?.(s.appid)) {
+			if (isStoreBrowserOpen()) closeStoreBrowser();
+			g.SteamUIStore?.Navigate?.(`/library/app/${s.appid}`);
+		}
 		else void look(t, true); // removed from the library since
 		return;
 	}
@@ -142,6 +152,7 @@ async function click(): Promise<void> {
 		const stayed = target()?.url === s.url;
 		put({ url: s.url, phase: 'in', text: 'In your library · Open', appid });
 		if (!stayed) return; // the user browsed on: leave them there
+		if (isStoreBrowserOpen()) closeStoreBrowser(); // the shop covers the library: leave it for the game's page
 		g.SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 		if (game.store === 'itch') {
 			await wait(1200); // a page change closes the dialog, so it opens on the game's own page
@@ -173,7 +184,7 @@ export function cleanUrl(url: string): string {
 /** The optional "Open in browser" button on every itch.io page: the user's own browser passes the check this one may not. */
 function syncBrowser(doc: Document, bar: Element | null): void {
 	const here = String(g.MainWindowBrowserManager?.m_URL ?? '');
-	if (!getStorefrontMenu() || !bar || !ITCH_PAGE.test(here)) {
+	if (!getStorefrontMenu() || !bar || !ITCH_PAGE.test(here) || bar.classList.contains('gpe-store-bar')) {
 		doc.querySelectorAll(`[${MARK_B}]`).forEach((n) => n.remove());
 		bbtn = null;
 		return;
@@ -188,7 +199,7 @@ function syncBrowser(doc: Document, bar: Element | null): void {
 		b.addEventListener('click', () => openInBrowser({ currentTarget: null } as any, cleanUrl(String(g.MainWindowBrowserManager?.m_URL ?? ''))));
 		b.addEventListener('mouseenter', () => (b.style.filter = 'brightness(1.3)'));
 		b.addEventListener('mouseleave', () => (b.style.filter = ''));
-		bar.insertBefore(b, bar.querySelector(`:scope > ${barTextClass()}`)?.nextSibling ?? null);
+		insertInBar(bar, b);
 	}
 	const login = ITCH_LOGIN.test(here);
 	bbtn.textContent = login ? 'Login not loading? Open this page in your browser' : 'Open in browser';
@@ -197,7 +208,24 @@ function syncBrowser(doc: Document, bar: Element | null): void {
 		: 'Opens this page in your own browser (for example to sign in, buy or claim a game). Nothing is changed in Steam.';
 }
 
+/** Steam's address bar: after its text; the store browser's own bar: after the store switch. */
+function insertInBar(bar: Element, node: HTMLElement) {
+	const own = bar.classList.contains('gpe-store-bar');
+	bar.insertBefore(node, own ? bar.querySelector(':scope > .gpe-store-seg')?.nextSibling ?? null : bar.querySelector(`:scope > ${barTextClass()}`)?.nextSibling ?? null);
+}
 function sync(doc: Document, bar: Element | null): void {
+	const own = !!bar?.classList.contains('gpe-store-bar');
+	if (isStoreBrowserOpen() && !own) return; // Steam's address bar is not what shows the shop now: the store browser's own bar calls this
+	if (own || !isStoreBrowserOpen()) {
+		// the store browser's own bar draws the button itself (AddButton below); this only keeps the lookup for the page on show
+		if (own) {
+			const t = getStorefrontMenu() ? target() : null;
+			if (!t) state = null;
+			else if (state?.url !== t.url) void look(t);
+			paint();
+			return;
+		}
+	}
 	syncBrowser(doc, bar);
 	const t = getStorefrontMenu() ? target() : null;
 	if (!t || !bar) {
@@ -215,7 +243,7 @@ function sync(doc: Document, bar: Element | null): void {
 		btn.addEventListener('click', () => void click());
 		btn.addEventListener('mouseenter', () => btn && btn.style.cursor === 'pointer' && (btn.style.filter = 'brightness(1.12)'));
 		btn.addEventListener('mouseleave', () => btn && (btn.style.filter = ''));
-		bar.insertBefore(btn, bar.querySelector(`:scope > ${barTextClass()}`)?.nextSibling ?? null);
+		insertInBar(bar, btn);
 		paint();
 	}
 	if (state?.url !== t.url) void look(t);
@@ -227,6 +255,12 @@ export function startStoreAdd() {
 		if (state && (state.phase === 'in' || state.phase === 'ready') && /\.itch\.io\//.test(state.url)) state = null;
 	});
 	onStoreBar(sync);
+	// the store browser's own bar (storeBrowser.tsx): the same button, on every change of its page
+	const own = () => {
+		const doc = getLibraryDocument();
+		sync(doc, isStoreBrowserOpen() ? doc.querySelector('.gpe-store-bar') : null);
+	};
+	onStoreBrowser(own);
 }
 
 // debugging aid (CDP)
@@ -234,3 +268,33 @@ export function startStoreAdd() {
 export const isItchLogin = (url: string): boolean => ITCH_LOGIN.test(url);
 
 (globalThis as any).__gpeStoreAdd = { target, state: () => state, click, isItchLogin, cleanUrl };
+
+/** The store browser's own bar: the same button as Steam's address bar had, drawn by React from the same state. */
+function AddButton() {
+	const [, bump] = useState(0);
+	useEffect(() => {
+		const l = () => bump((n) => n + 1);
+		addListeners.add(l);
+		return () => void addListeners.delete(l);
+	}, []);
+	const s = state;
+	if (!s || !s.text || !getStorefrontMenu()) return null;
+	const chip = s.phase === 'look' || s.phase === 'busy' || (s.phase === 'no' && !s.retry);
+	const filled = s.phase === 'ready' || s.phase === 'signin' || s.phase === 'claim';
+	const icon = s.phase === 'look' || s.phase === 'busy' ? BAR_ICON.busy : s.phase === 'in' ? BAR_ICON.ok : s.phase === 'no' ? BAR_ICON.err : BAR_ICON.get;
+	const style: Record<string, string> = {
+		...(BAR_STYLE as Record<string, string>),
+		position: 'relative', left: 'auto', top: 'auto', transform: 'none', margin: '0 4px',
+		cursor: chip ? 'default' : 'pointer',
+		background: filled ? BAR_STYLE.background! : 'transparent',
+		boxShadow: filled ? BAR_STYLE.boxShadow! : 'none',
+		color: filled ? BAR_STYLE.color! : s.phase === 'in' ? '#8fbf4a' : 'rgba(255,255,255,.6)',
+	};
+	return createElement(
+		'div',
+		{ role: 'button', 'aria-disabled': chip ? 'true' : 'false', style, onClick: () => void click() },
+		createElement('span', { style: { display: 'inline-flex' }, dangerouslySetInnerHTML: { __html: `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block">${icon}</svg>` } }),
+		createElement('span', null, s.text)
+	);
+}
+storeBarExtras.push({ render: () => createElement(AddButton) });

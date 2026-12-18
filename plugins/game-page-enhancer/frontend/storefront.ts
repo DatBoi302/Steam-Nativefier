@@ -1,12 +1,17 @@
+import { createElement } from 'react';
 import { asJson } from './bridge';
-import { accountsNow, type StoreId } from './accounts';
-import { hasStoreSession, setGogSession } from './storeSignIn';
+import { accountsNow, STORE_NAMES, type StoreId } from './accounts';
+import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
+import { askBrowser, browserGog, openStoreBrowser, type Prepare, type StoreBrowserResult } from './storeBrowser';
+import { COOKIE_DOMAINS, hasStoreSession, SESSION_COOKIES, setGogSession } from './storeSignIn';
 
 /**
- * The other stores' own shops inside Steam's store view (Store menu, Add games, free games). Steam's browser keeps each store's login, so a
- * shop stays signed in once it was. The plugin's own sign-in is handed over on the first visit: Epic by a one-time code (its launcher does the
- * same), GOG by the login cookie its site gives for a launcher sign-in. itch.io has no such way and its login page did not get past the bot
- * check in Steam's browser, so its shop opens signed out; "Add to Steam" (storeAdd.ts) works there through the plugin's own sign-in.
+ * The other stores' own shops (Store menu, Add games, free games). They open in the store browser (storeBrowser.tsx: an embedded Microsoft Edge
+ * WebView2 laid over a panel in Steam's library), because Steam's own browser is too old for itch.io's and Epic's bot checks
+ * (Docs/Itch-Findings.md). The plugin's own sign-in is handed over on the first visit when the shop is not signed in: Epic by a one-time code (its
+ * launcher does the same), GOG by the login cookie its site gives for a launcher sign-in. itch.io has no such way: its Sign in runs in this
+ * browser (storeSignIn.tsx). When the store browser cannot be used (WebView2 runtime or compiler missing), the shop opens in Steam's store view
+ * as before and one line says why.
  */
 
 const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
@@ -19,9 +24,38 @@ const show = (url: string) => {
 	}
 };
 
-/** Opens a store's shop (or one page of it) in Steam, signed in when the plugin is. */
-export async function openStorefront(store: StoreId, page?: string) {
-	const url = page ?? HOME[store];
+const reasonToast = (why: string) => {
+	const t = () =>
+		((globalThis as any).__TOASTER_INSTANCE as { toast: (d: Record<string, unknown>) => unknown } | undefined)?.toast({
+			title: 'Store browser not used',
+			body: createElement('span', null, `Opened in Steam's own browser: ${why}.`),
+			duration: 8000,
+			showNewIndicator: false,
+			[OWN_TOAST_KEY]: true,
+		});
+	void holdWhileFullscreen({ name: 'store browser', later: t }).then((held) => !held && t());
+};
+
+/** Whether the shop in the store browser has a signed-in visitor (cookie names only). */
+async function shopSignedIn(store: StoreId): Promise<boolean> {
+	const r = await askBrowser({ t: 'cookies', url: `https://${store === 'epic' ? 'store.epicgames.com' : 'www.' + COOKIE_DOMAINS[store]}/` });
+	return !!r?.names?.some((n: string) => SESSION_COOKIES[store].test(n));
+}
+const handOver = (store: StoreId): Prepare => async (target) => {
+	if (store === 'itch') return undefined;
+	const account = (await accountsNow())?.[store];
+	if (!account?.signedIn || (await shopSignedIn(store))) return undefined;
+	if (store === 'epic') {
+		const r = asJson<{ ok: boolean; url?: string }>(await backend.accounts_web_url(store, target));
+		return r.ok && r.url ? r.url : undefined;
+	}
+	const r = asJson<{ ok: boolean; value?: string }>(await backend.accounts_web_session(store));
+	if (r.ok && r.value) await browserGog(r.value);
+	return undefined;
+};
+
+/** The old way: Steam's store view, signed in when the plugin is. */
+async function openInSteam(store: StoreId, url: string) {
 	try {
 		const account = (await accountsNow())?.[store];
 		if (store !== 'itch' && account?.signedIn && !(await hasStoreSession(store))) {
@@ -38,6 +72,23 @@ export async function openStorefront(store: StoreId, page?: string) {
 	show(url);
 }
 
+/** Opens a store's shop (or one page of it), signed in when the plugin is. */
+export async function openStorefront(store: StoreId, page?: string) {
+	const url = page ?? HOME[store];
+	let r: StoreBrowserResult;
+	try {
+		r = await openStoreBrowser(store, url, handOver(store));
+	} catch (e) {
+		r = { ok: false, reason: String(e) };
+	}
+	if (r.ok) return;
+	const why = r.reason ?? 'it did not start';
+	if (why === 'closed') return;
+	console.warn('[GamePageEnhancer] store browser not used: ' + why);
+	reasonToast(why);
+	await openInSteam(store, url);
+}
+
 /** A game's page in its store: the known one, else the store's own search for its name. */
 export function gameStorePage(store: string, title: string, page?: string): string | undefined {
 	if (page) return page;
@@ -49,4 +100,4 @@ export function gameStorePage(store: string, title: string, page?: string): stri
 }
 
 // debugging aid (CDP)
-(globalThis as any).__gpeStorefront = { open: openStorefront, session: hasStoreSession };
+(globalThis as any).__gpeStorefront = { open: openStorefront, session: hasStoreSession, names: STORE_NAMES };

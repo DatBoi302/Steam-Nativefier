@@ -6,6 +6,9 @@ require("firstrun") -- the installer's install_request.json (see firstrun.lua)
 
 local function on_load()
 	logger:info("Steam Nativefier loaded (Millennium " .. millennium.version() .. ")")
+	pcall(function()
+		require("storebrowser").cleanup() -- a store browser helper left over from before is ended
+	end)
 	millennium.ready()
 end
 

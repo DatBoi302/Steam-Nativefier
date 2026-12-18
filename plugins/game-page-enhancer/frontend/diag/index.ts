@@ -8,6 +8,12 @@ import { CHECKS, control, runDiagnostics } from './checks';
 	cancel: () => (control.cancel = true),
 	ring: () => ringLines(),
 	ids: () => CHECKS.map((c) => c.id),
+	/** runs the checks whose id starts with `prefix` (no sandbox, no throwaway shortcut: for the ones that need neither) */
+	only: async (prefix: string) => {
+		const out: Record<string, unknown> = {};
+		for (const c of CHECKS.filter((x) => x.id.startsWith(prefix))) out[c.id] = await c.run({ runid: 'dev', results: new Map(), shared: {}, cancelled: () => false } as any);
+		return out;
+	},
 	progress: null,
 };
 export { CHECKS, control, runDiagnostics };

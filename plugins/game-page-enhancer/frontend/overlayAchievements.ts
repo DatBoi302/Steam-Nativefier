@@ -1,6 +1,7 @@
 import { getAchievements, getOverride, isExcluded, isShortcutApp } from './matchStore';
 import { seededAchievements, seedNativeAchievements } from './nativeAchievements';
 import { getAchievementsEnabled } from './prefs';
+import { registerSteamPart } from './steamParts';
 
 /**
  * Steam's overlay (Shift+Tab) Achievements and Game Overview for non-Steam games that have achievements.
@@ -182,3 +183,5 @@ g.__gpeOverlay = {
 	},
 	stopped: (appid: number) => running.delete(appid),
 };
+
+registerSteamPart('overlay achievements view', 'achievements in the in-game overlay', () => (globalThis as any).MILLENNIUM_API?.findModuleExport?.((e: any) => { try { return isResolver(e); } catch { return false; } }) ?? null, 'the overlay keeps Steam\'s own view (no list for non-Steam games)');
