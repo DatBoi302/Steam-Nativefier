@@ -332,6 +332,7 @@ function M.status()
 			signedIn = t ~= nil and not t.revoked,
 			needsSignIn = t ~= nil and t.revoked == true,
 			name = t and t.name or nil,
+			byKey = (t and t.by_key) and true or nil,
 			since = t and t.since or nil,
 			available = store ~= "itch" or itch_client() ~= "",
 		}
@@ -412,6 +413,28 @@ function M.finish(store, code, verifier)
 		return { ok = false, error = "The sign-in could not be saved on this PC." }
 	end
 	logger:info("[accounts] signed in to " .. store)
+	return { ok = true, name = t.name }
+end
+
+--- Optional sign-in with an API key the user made on itch.io (Settings > API keys). Only kept when itch.io accepts it.
+function M.itch_key(key)
+	key = tostring(key or ""):gsub("%s+", "")
+	if #key < 20 or #key > 200 or key:find("[^%w_%-]") then
+		return { ok = false, error = "That does not look like an itch.io API key." }
+	end
+	local t = { since = os.time(), access = key, by_key = true }
+	local name, status = name_of("itch", t)
+	if status == 0 then
+		return { ok = false, error = "itch.io did not answer. Check the connection and try again." }
+	end
+	if not name then
+		return { ok = false, error = "itch.io did not accept that key." }
+	end
+	t.name, t.refreshed = name, os.time()
+	if not save_tokens("itch", t) then
+		return { ok = false, error = "The sign-in could not be saved on this PC." }
+	end
+	logger:info("[accounts] signed in to itch with an API key")
 	return { ok = true, name = t.name }
 end
 
@@ -508,7 +531,7 @@ function M.sign_out(store)
 				opts.method = "DELETE"
 				call(EPIC.api .. "sessions/kill/" .. enc(t.access), opts)
 			end
-		elseif store == "itch" then
+		elseif store == "itch" and not t.by_key then -- a key the user made is theirs to remove on itch.io
 			call("https://api.itch.io/oauth/revoke", {
 				method = "POST",
 				headers = { ["Content-Type"] = "application/x-www-form-urlencoded" },

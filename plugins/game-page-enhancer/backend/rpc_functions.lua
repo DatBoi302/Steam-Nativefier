@@ -3237,6 +3237,14 @@ function accounts_finish(store, code, verifier)
 	return acct(accounts.finish, tostring(store or ""), tostring(code or ""), tostring(verifier or ""))
 end
 
+--- Optional itch.io sign-in with an API key the user made on itch.io. The key is checked, then kept encrypted; never returned.
+---@ffi
+---@param key string
+---@return string json { ok, name?, error? }
+function accounts_itch_key(key)
+	return acct(accounts.itch_key, tostring(key or ""))
+end
+
 --- The address that opens a page of the store's website already signed in (Epic only; a one-time code, never a token).
 ---@ffi
 ---@param store string "epic"

@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { openInBrowser } from './openLink';
 import { addGame, importRecords, itchInstalled, lastImportScan, onImportChange, scanImport, syncOwned, type ImportGame } from './importer';
 import { downloadOf, openItchInstall } from './itchInstall';
 import { getStorefrontMenu } from './prefs';
@@ -9,8 +10,8 @@ import { BAR_ICON, BAR_STYLE, barTextClass, onStoreBar } from './steambrewInstal
  * does for that game and then shows its library page; an itch.io game goes straight on to its download dialog (which file, which folder).
  * itch.io: any game with files this account may download, so always-free games too, which itch.io never lists as owned. Epic and GOG: games in
  * the account's library (claimed or bought first).
- * itch.io's login page never accepts its bot check in Steam's browser: it leads back to the shop, and what has to be bought or claimed first
- * opens in the user's own browser. The plugin's own sign-in sees the game afterwards.
+ * itch.io's login page does not get past its bot check in Steam's browser (see Docs/Itch-Findings.md). Every itch.io page therefore shows an
+ * optional "Open in browser" button (nothing opens by itself); the plugin's own sign-in or API key sees the game afterwards.
  */
 
 type Store = 'epic' | 'gog' | 'itch';
@@ -152,8 +153,52 @@ async function click(): Promise<void> {
 	}
 }
 
+
+const MARK_B = 'data-gpe-store-browser';
+let bbtn: HTMLElement | null = null;
+const ITCH_PAGE = /^https:\/\/([\w-]+\.)?itch\.io\//;
+
+/** An address for another browser: Cloudflare's own check tokens and the fragment stay behind. */
+export function cleanUrl(url: string): string {
+	try {
+		const u = new URL(url);
+		[...u.searchParams.keys()].filter((k) => k.startsWith('__cf_')).forEach((k) => u.searchParams.delete(k));
+		u.hash = '';
+		return u.toString();
+	} catch {
+		return url;
+	}
+}
+
+/** The optional "Open in browser" button on every itch.io page: the user's own browser passes the check this one may not. */
+function syncBrowser(doc: Document, bar: Element | null): void {
+	const here = String(g.MainWindowBrowserManager?.m_URL ?? '');
+	if (!getStorefrontMenu() || !bar || !ITCH_PAGE.test(here)) {
+		doc.querySelectorAll(`[${MARK_B}]`).forEach((n) => n.remove());
+		bbtn = null;
+		return;
+	}
+	if (!bbtn?.isConnected || bbtn.parentElement !== bar) {
+		doc.querySelectorAll(`[${MARK_B}]`).forEach((n) => n.remove());
+		const b = doc.createElement('div');
+		bbtn = b;
+		b.setAttribute(MARK_B, '');
+		b.setAttribute('role', 'button');
+		Object.assign(b.style, BAR_STYLE, { background: 'transparent', boxShadow: 'none', color: 'rgba(255,255,255,.7)', cursor: 'pointer' });
+		b.addEventListener('click', () => openInBrowser({ currentTarget: null } as any, cleanUrl(String(g.MainWindowBrowserManager?.m_URL ?? ''))));
+		b.addEventListener('mouseenter', () => (b.style.filter = 'brightness(1.3)'));
+		b.addEventListener('mouseleave', () => (b.style.filter = ''));
+		bar.insertBefore(b, bar.querySelector(`:scope > ${barTextClass()}`)?.nextSibling ?? null);
+	}
+	const login = ITCH_LOGIN.test(here);
+	bbtn.textContent = login ? 'Login not loading? Open this page in your browser' : 'Open in browser';
+	bbtn.title = login
+		? 'itch.io’s security check does not always pass inside Steam. Your own browser opens the same page. To use itch.io games in this plugin, sign in under Settings > Add games.'
+		: 'Opens this page in your own browser (for example to sign in, buy or claim a game). Nothing is changed in Steam.';
+}
+
 function sync(doc: Document, bar: Element | null): void {
-	if (getStorefrontMenu() && ITCH_LOGIN.test(String(g.MainWindowBrowserManager?.m_URL ?? ''))) return void g.MainWindowBrowserManager.ShowURL('https://itch.io/', 'store');
+	syncBrowser(doc, bar);
 	const t = getStorefrontMenu() ? target() : null;
 	if (!t || !bar) {
 		doc.querySelectorAll(`[${MARK}]`).forEach((n) => n.remove());
@@ -185,4 +230,7 @@ export function startStoreAdd() {
 }
 
 // debugging aid (CDP)
-(globalThis as any).__gpeStoreAdd = { target, state: () => state, click };
+/** Whether an address is itch.io's login or register page (those open in the system browser, see sync). */
+export const isItchLogin = (url: string): boolean => ITCH_LOGIN.test(url);
+
+(globalThis as any).__gpeStoreAdd = { target, state: () => state, click, isItchLogin, cleanUrl };

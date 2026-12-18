@@ -9,7 +9,7 @@ import { dropStoreCookies } from './storeSignIn';
  */
 
 export type StoreId = 'epic' | 'gog' | 'itch';
-export type AccountState = { signedIn: boolean; needsSignIn: boolean; available: boolean; name?: string; since?: number };
+export type AccountState = { signedIn: boolean; needsSignIn: boolean; available: boolean; name?: string; since?: number; byKey?: boolean };
 export type Accounts = Record<StoreId, AccountState>;
 
 export const STORE_NAMES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };

@@ -89,7 +89,7 @@ export function StylizerCard() {
 			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
 			{st?.installed && (
 				<>
-					<SettingRow label="Drafts" description="Unapplied covers are deleted when the window closes. Their downloaded pictures are kept.">
+					<SettingRow label="Drafts" description="Unapplied covers and the pictures downloaded for them are deleted when the window closes. Anything left here is from a window that did not close normally.">
 						<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
 							<span style={{ fontSize: 12, opacity: 0.7 }}>{mb(drafts) || '0 MB'}</span>
 							<Btn

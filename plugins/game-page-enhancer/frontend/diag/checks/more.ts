@@ -1,4 +1,6 @@
+import { ChromeDevToolsProtocol } from 'millennium';
 import { asJson } from '../../bridge';
+import { cleanUrl, isItchLogin } from '../../storeAdd';
 import { getArtState, viaBackend, viaBackendParts } from '../../artwork';
 import { readPlaces } from '../../installPlaces';
 import { getOverride } from '../../matchStore';
@@ -365,6 +367,58 @@ register(
 			const none = rows.filter((x) => !x.signed_in && !x.needs_sign_in_again).map((x) => x.store);
 			const data = { stores: rows, not_covered: none.length ? [`not signed in to ${none.join(', ')}: sign-in dependent checks could not run`] : [] };
 			return need.length ? W(`${need.join(', ')}: the saved sign-in no longer works, sign in again under Settings > Add games`, 'backend/accounts.lua (revoked flag after a failed refresh)', data) : I(`signed in: ${rows.filter((x) => x.signed_in).map((x) => x.store).join(', ') || 'none'}`, data);
+		},
+	},
+);
+
+register(
+	{
+		id: 'itch.key',
+		group: 'stores',
+		title: 'itch.io API key: a bad key is refused and changes nothing',
+		run: async () => {
+			const before = (await rpc('accounts_status'))?.itch;
+			const r = await rpc('accounts_itch_key', 'x');
+			const after = (await rpc('accounts_status'))?.itch;
+			if (r?.ok) return F('a key of one character was accepted', 'backend/accounts.lua itch_key (shape check)');
+			if (!/does not look like/.test(String(r?.error ?? ''))) return F('a bad key was not refused by the shape check: ' + String(r?.error ?? 'no answer'), 'backend/accounts.lua itch_key');
+			if (!!before?.signedIn !== !!after?.signedIn) return F('refusing a key changed the itch.io sign-in', 'backend/accounts.lua itch_key');
+			return P('refused before any request, the sign-in is as it was');
+		},
+	},
+	{
+		id: 'itch.login-route',
+		group: 'stores',
+		title: 'itch.io login pages are recognised and an address handed to the browser is clean',
+		run: async () => {
+			const yes = ['https://itch.io/login', 'https://itch.io/register', 'https://itch.io/login?return_to=%2F'];
+			const no = ['https://itch.io/', 'https://itch.io/games', 'https://example.com/login'];
+			const bad = [...yes.filter((u) => !isItchLogin(u)), ...no.filter((u) => isItchLogin(u))];
+			if (bad.length) return F('the login test is wrong for: ' + bad.join(', '), 'frontend/storeAdd.ts ITCH_LOGIN');
+			const got = cleanUrl('https://itch.io/login?__cf_chl_rt_tk=SECRET&next=1#top');
+			return got === 'https://itch.io/login?next=1' ? P('login and register pages are caught, shop pages are not; Cloudflare tokens are cut from an address') : F('the address for the browser still carries more than it should: ' + got.replace(/SECRET/, '…'), 'frontend/storeAdd.ts cleanUrl');
+		},
+	},
+	{
+		id: 'itch.view',
+		group: 'stores',
+		title: 'itch.io shop view: how Steam’s browser presents itself, and whether it stays signed in',
+		run: async () => {
+			const { targetInfos } = await ChromeDevToolsProtocol.send('Target.getTargets');
+			const t = targetInfos.find((x: { type: string; url: string }) => x.type === 'page' && /^https:\/\/([^/]+\.)?itch\.io\//.test(x.url));
+			if (!t) return S('no itch.io page is open in Steam: open it from the Store menu and run this again');
+			const { sessionId } = await ChromeDevToolsProtocol.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
+			try {
+				const ev = async (expression: string): Promise<any> => (await ChromeDevToolsProtocol.send('Runtime.evaluate', { expression, returnByValue: true }, sessionId)).result?.value;
+				const ua = String(await ev('navigator.userAgent'));
+				const hints = Number(await ev('(navigator.userAgentData && navigator.userAgentData.brands.length) || 0'));
+				const cookies = await ChromeDevToolsProtocol.send('Network.getCookies', { urls: ['https://itch.io/'] }, sessionId);
+				const names: string[] = (cookies.cookies ?? []).map((c: { name: string }) => c.name); // names only, never values
+				const data = { valve_token_in_user_agent: /Valve Steam Client/.test(ua), client_hints_sent: hints > 0, itch_session_cookie_present: names.includes('itchio'), cloudflare_clearance: names.includes('cf_clearance'), challenge_page: /Just a moment/.test(String(await ev('document.title'))) };
+				return data.challenge_page ? W('the shop view is showing Cloudflare’s check: it does not pass in Steam’s browser, use the system browser', 'Steam’s built-in Chromium (see Docs/Itch-Findings.md)', data) : I('shop view readable', data);
+			} finally {
+				void ChromeDevToolsProtocol.send('Target.detachFromTarget', { sessionId }).catch(() => undefined);
+			}
 		},
 	},
 );

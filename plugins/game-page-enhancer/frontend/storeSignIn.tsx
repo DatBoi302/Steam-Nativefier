@@ -18,7 +18,7 @@ import { Btn } from './ui';
  * The view draws above all HTML, so it is hidden whenever the card shows something of its own.
  */
 
-type Phase = 'loading' | 'page' | 'browser' | 'working' | 'done' | 'error';
+type Phase = 'loading' | 'page' | 'browser' | 'key' | 'working' | 'done' | 'error';
 
 const GOG_DONE = 'https://embed.gog.com/on_login_success';
 const EPIC_DONE = 'https://www.epicgames.com/id/api/redirect';
@@ -175,7 +175,7 @@ const PASTE_HELP: Record<StoreId, string> = {
 	itch: 'Copy the address of the page you end on (Ctrl+L, Ctrl+C).',
 };
 
-function SignIn({ store }: { store: StoreId }) {
+function SignIn({ store, startWith }: { store: StoreId; startWith?: 'key' }) {
 	const [phase, setPhase] = useState<Phase>('loading');
 	const [host, setHost] = useState('');
 	const [text, setText] = useState('');
@@ -189,6 +189,23 @@ function SignIn({ store }: { store: StoreId }) {
 	const act = useRef<{ browser: () => void; paste: (text: string) => void } | null>(null);
 	const body = useRef<HTMLDivElement | null>(null);
 	const view = useRef<any>(null);
+	/** itch.io only: an API key the user made on itch.io, the optional way in */
+	const [keyText, setKeyText] = useState('');
+	const useKey = async () => {
+		const key = keyText;
+		setKeyText('');
+		setProblem('');
+		setPhase('working');
+		const r = asJson<{ ok: boolean; name?: string; error?: string }>(await backend.accounts_itch_key(key));
+		await loadAccounts();
+		if (!r.ok) {
+			setProblem(r.error ?? 'The key did not work.');
+			return setPhase('key');
+		}
+		setText(r.name ?? '');
+		setPhase('done');
+		setTimeout(() => closeSignIn(), 2500);
+	};
 	const name = STORE_NAMES[store];
 	current.phase = phase;
 	current.host = host;
@@ -201,12 +218,13 @@ function SignIn({ store }: { store: StoreId }) {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const verifier = random();
 		const state = random();
-		setPhase('loading');
 		setText('');
 		setHost('');
 		setReady(false);
 		setProblem('');
 		setPaste('');
+		if (startWith === 'key' && store === 'itch' && attempt === 0) return void setPhase('key'); // the key card needs no page
+		setPhase('loading');
 		let address = '';
 		/** counts the trips to the browser: a newer one ends the wait of the one before */
 		let round = 0;
@@ -471,6 +489,35 @@ function SignIn({ store }: { store: StoreId }) {
 						</div>
 					</>
 				)}
+				{phase === 'key' && (
+					<>
+						<div>Make a key on itch.io (Settings, API keys) in your browser, copy it and paste it here. The plugin keeps it encrypted on this PC.</div>
+						<div className="gpe-signin-dim">A key is not limited: itch.io gives it the same access as you have. The plugin only reads your name, the games you own and their downloads. Keep it private; you can delete it on itch.io whenever you like. Signing in with the button instead gives the plugin only that access and is removed under itch.io’s Authorized applications.</div>
+						<input
+							className="gpe-signin-paste"
+							type="password"
+							autoComplete="off"
+							spellCheck={false}
+							aria-label="itch.io API key"
+							placeholder="Ctrl+V"
+							value={keyText}
+							onChange={(e) => setKeyText(e.target.value)}
+							onKeyDown={(e) => e.key === 'Enter' && keyText.trim() && void useKey()}
+						/>
+						{problem && <div role="alert">{problem}</div>}
+						<div className="gpe-signin-row">
+							<Btn variant="primary" disabled={!keyText.trim()} onClick={() => void useKey()}>
+								Continue
+							</Btn>
+							<Btn variant="ghost" onClick={() => openInBrowser({ currentTarget: null } as any, 'https://itch.io/user/settings/api-keys')}>
+								Open itch.io’s key page
+							</Btn>
+							<Btn variant="ghost" onClick={() => setAttempt((n) => n + 1)}>
+								Back
+							</Btn>
+						</div>
+					</>
+				)}
 				{(phase === 'loading' || phase === 'working') && (
 					<>
 						<div className="gpe-signin-ring" />
@@ -502,6 +549,9 @@ function SignIn({ store }: { store: StoreId }) {
 					<Btn disabled={!ready} onClick={() => act.current?.browser()}>
 						Use my browser
 					</Btn>
+					{store === 'itch' && (
+						<Btn onClick={() => (setProblem(''), setPhase('key'))}>Use an API key</Btn>
+					)}
 				</div>
 			)}
 		</div>
@@ -531,7 +581,7 @@ export function closeSignIn() {
 	h.remove();
 }
 
-export function openSignIn(store: StoreId) {
+export function openSignIn(store: StoreId, startWith?: 'key') {
 	closeSignIn();
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
@@ -548,7 +598,7 @@ export function openSignIn(store: StoreId) {
 	};
 	doc.addEventListener('keydown', keys, true);
 	root = createRoot(h);
-	root.render(<SignIn store={store} />);
+	root.render(<SignIn store={store} startWith={startWith} />);
 }
 
 // Steam's own navigation (a top-bar click) would leave the view floating over the next page

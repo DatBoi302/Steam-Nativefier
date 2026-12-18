@@ -878,7 +878,7 @@ export class Session {
 		for (const r of this.cache.values()) if (r.url) URL.revokeObjectURL(r.url);
 		this.cache.clear();
 		this.recs = [];
-		void cleanDrafts('c_');
+		void cleanDrafts(''); // the window is gone: unapplied covers, warm-up output and downloaded pictures are of no use any more (options.json stays)
 		void releaseAllCovers();
 	}
 

@@ -19,7 +19,7 @@ const since = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefin
 function help(a: AccountState | undefined, gives: string, name: string): string {
 	if (!a) return 'Reading…';
 	if (a.needsSignIn) return `${name} ended the sign-in. Nothing was removed.`;
-	if (a.signedIn) return `Stays signed in${a.since ? ` since ${since(a.since)}` : ''}. ${gives}`;
+	if (a.signedIn) return `${a.byKey ? 'Signed in with an API key. ' : ''}Stays signed in${a.since ? ` since ${since(a.since)}` : ''}. ${gives}`;
 	if (!a.available) return 'Not available yet: the plugin’s itch.io app is still to be registered.';
 	return gives;
 }
@@ -51,6 +51,13 @@ export function StoreAccounts() {
 								{a?.needsSignIn && <em className="warn">● Sign in again</em>}
 							</div>
 							<div className="gpe-acct-help">{help(a, r.gives, name)}</div>
+							{r.id === 'itch' && !a?.signedIn && (
+								<div className="gpe-acct-help">
+									Sign in: one click on itch.io’s own page. The plugin gets only your name, your owned games and their downloads, and you can remove it under
+									itch.io’s Authorized applications. API key: you make a key on itch.io and paste it. Use it if Sign in does not work. A key gives the plugin
+									the same access you have, so keep it private.
+								</div>
+							)}
 						</div>
 						{a?.signedIn ? (
 							<Btn
@@ -64,9 +71,16 @@ export function StoreAccounts() {
 								{busy === r.id ? 'Signing out…' : 'Sign out'}
 							</Btn>
 						) : (
-							<Btn variant="primary" disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
-								Sign in
-							</Btn>
+							<>
+								{r.id === 'itch' && (
+									<Btn variant="ghost" disabled={!a} onClick={() => openSignIn('itch', 'key')}>
+										Use an API key
+									</Btn>
+								)}
+								<Btn variant="primary" disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
+									Sign in
+								</Btn>
+							</>
 						)}
 					</div>
 				);
