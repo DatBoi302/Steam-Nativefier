@@ -228,7 +228,7 @@ end
 -- --------------------------------------------------------------------------
 
 local function exists(path)
-	local ok, r = pcall(fs.exists, path)
+	local ok, r = pcall(fs.exists, require("text").to_acp(path))
 	return ok and r and true or false
 end
 
@@ -256,7 +256,7 @@ local function match_paths(path, limit)
 				break
 			end
 			if seg:find("[%*%?]") then
-				local ok, entries = pcall(fs.list, base)
+				local ok, entries = pcall(fs.list, require("text").to_acp(base))
 				if ok and entries then
 					local pat = wild_to_pattern(seg:lower())
 					for _, e in ipairs(entries) do
@@ -431,7 +431,7 @@ local function match_score(child, vars, exe)
 end
 
 local function list_dirs(path)
-	local ok, entries = pcall(fs.list, path)
+	local ok, entries = pcall(fs.list, require("text").to_acp(path))
 	local out = {}
 	if ok and entries then
 		for _, e in ipairs(entries) do
@@ -565,7 +565,7 @@ function M.find(appid, ctx)
 		local p = expand(raw, ctx)
 		if p then
 			for _, found in ipairs(match_paths(p, 4)) do
-				local ok, dir = pcall(fs.is_directory, found)
+				local ok, dir = pcall(fs.is_directory, require("text").to_acp(found))
 				push(found, (ok and dir) and "folder" or "file", "PCGamingWiki")
 			end
 		end

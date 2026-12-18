@@ -20,7 +20,7 @@ local function mtime(path)
 	if not ok_fs then
 		return nil
 	end
-	local ok, t = pcall(fs.last_write_time, path)
+	local ok, t = pcall(fs.last_write_time, require("text").to_acp(path))
 	t = ok and tonumber(t) or nil
 	return t and t > 0 and t or nil
 end
@@ -38,7 +38,7 @@ local function norm(p)
 end
 
 local function read_head(path, n)
-	local f = io.open(path, "rb")
+	local f = io.open(require("text").to_acp(path), "rb")
 	if not f then
 		return nil
 	end
@@ -79,7 +79,7 @@ end
 
 --- { fixed = "a.b.c.d" | nil, product_version, company, product } read from the exe's version resource.
 local function exe_info(path)
-	local f = io.open(path, "rb")
+	local f = io.open(require("text").to_acp(path), "rb")
 	if not f then
 		return nil
 	end

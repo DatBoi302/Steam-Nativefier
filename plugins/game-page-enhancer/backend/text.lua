@@ -83,6 +83,8 @@ local function ffi_conv()
 	end
 	-- each declaration on its own: one another module made already is refused, the others still go in
 	pcall(ffi.cdef, "int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n, wchar_t* out, int outn);")
+	pcall(ffi.cdef, "unsigned int GetFileAttributesW(const wchar_t* path);")
+	pcall(ffi.cdef, "int MoveFileW(const wchar_t* from, const wchar_t* to);")
 	pcall(ffi.cdef, "int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* s, int n, char* out, int outn, const char* def, int* used);")
 	local okk, k32 = pcall(ffi.load, "kernel32")
 	if okk then
@@ -158,6 +160,47 @@ function M.to_acp(s)
 		return out
 	end
 	return s
+end
+
+--- `path` (UTF-8 or ANSI) as the zero-ended wide string Windows' own file functions take. Raises without FFI.
+local function wide(path)
+	local f = ffi_conv()
+	path = M.to_utf8(tostring(path or "")):gsub("/", "\\")
+	local n = f.k32.MultiByteToWideChar(65001, 0, path, #path, nil, 0)
+	local w = f.ffi.new("wchar_t[?]", n + 1) -- zero-filled: the last one ends the string
+	f.k32.MultiByteToWideChar(65001, 0, path, #path, w, n)
+	return w, f.k32
+end
+
+--- Renames a file whose old or new name may have any letters (Run diagnostics' made-up game). True when it worked.
+function M.rename(from, to)
+	local ok, r = pcall(function()
+		local a, k32 = wide(from)
+		return k32.MoveFileW(a, (wide(to)))
+	end)
+	return ok and r ~= 0
+end
+
+--- Is there a file (not a folder) at `path`? true / false, or nil when that cannot be told. Asks Windows with the wide path, so every
+--- letter works, also those outside the ANSI code page. A path Lua cannot open is NOT proof that the file is gone: judge "missing" with this.
+function M.file_here(path)
+	path = tostring(path or "")
+	local ok, attr = pcall(function()
+		local w, k32 = wide(path)
+		return tonumber(k32.GetFileAttributesW(w)) % 4294967296
+	end)
+	if ok and attr then
+		return attr ~= 4294967295 and math.floor(attr / 16) % 2 == 0
+	end
+	local h = io.open(M.to_acp(path), "rb")
+	if h then
+		h:close()
+		return true
+	end
+	if path:find("[\128-\255]") then
+		return nil
+	end
+	return false
 end
 
 return M

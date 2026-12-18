@@ -402,6 +402,20 @@ register(
 		},
 	},
 	{
+		id: 'install.names',
+		group: 'stores',
+		title: 'A game with accents or Japanese in its path keeps its Play button (not shown as uninstalled)',
+		run: async () => {
+			const r = await rpc('install_probe_names');
+			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/rpc_functions.lua install_probe_names', r ?? {});
+			const bad: string[] = [];
+			if (!r.there) bad.push(`“${r.name}” is on the disk but counts as uninstalled`);
+			if (r.state !== 'here') bad.push(`the store side says “${r.state}” for it`);
+			if (!r.gone) bad.push('after it was removed it still counts as installed');
+			return bad.length ? F(bad.join('; '), 'backend/text.lua file_here, backend/rpc_functions.lua exe_missing', r) : P('installed while its program is there, uninstalled once it is gone', r);
+		},
+	},
+	{
 		id: 'links.plain',
 		group: 'game pages',
 		title: 'My links: a plain address works as well as one with {tokens}',

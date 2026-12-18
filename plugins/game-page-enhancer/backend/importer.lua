@@ -144,12 +144,7 @@ function M.launcher_titles()
 end
 
 local function file_exists(p)
-	local f = p and io.open(p, "rb")
-	if f then
-		f:close()
-		return true
-	end
-	return false
+	return p ~= nil and text.file_here(p) == true
 end
 
 --- The primary play task of a GOG game (`goggame-<id>.info`): { exe, args, dir } with absolute paths, or nil.

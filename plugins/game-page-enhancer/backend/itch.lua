@@ -1236,13 +1236,12 @@ end
 function M.file_state(exe)
 	exe = tostring(exe or ""):gsub('"', ""):gsub("/", "\\")
 	local drive = exe:match("^(%a:\\)")
-	if not drive or exe:find("[\128-\255]") then
+	if not drive then
 		return { state = "unknown" }
 	end
-	local f = io.open(exe, "rb")
-	if f then
-		f:close()
-		return { state = "here" }
+	local here = require("text").file_here(exe)
+	if here ~= false then
+		return { state = here and "here" or "unknown" }
 	end
 	local ok_fs, fs = pcall(require, "fs")
 	local ok, there = pcall(function() return ok_fs and fs.exists(drive) end)

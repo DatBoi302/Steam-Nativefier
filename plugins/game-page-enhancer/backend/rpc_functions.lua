@@ -981,12 +981,7 @@ local function exe_missing(exe, drives, offline)
 		offline[letter] = true
 		return false
 	end
-	local f = io.open(path, "rb")
-	if f then
-		f:close()
-		return false
-	end
-	return true
+	return require("text").file_here(path) == false -- not io.open: it cannot open a path with accented letters
 end
 
 --- Shortcut appids (unsigned, as the library uses them) whose exe no longer exists -- ONE SLICE at a time.
@@ -1042,6 +1037,35 @@ function check_shortcut_install(steamid3, shortcut_appid)
 	end
 	local offline = {}
 	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
+end
+
+--- Run diagnostics: a made-up program with letters of several alphabets in its name is judged like a real shortcut's, there and then gone.
+---@ffi
+---@return string json { ok: boolean, name?: string, there?: boolean, gone?: boolean, state?: string, error?: string }
+function install_probe_names()
+	local text = require("text")
+	local plain, name = paths.data("probe-install.tmp"), "Acci\195\179n \227\130\178\227\131\188\227\131\160.exe"
+	local exe = paths.data(name)
+	text.rename(exe, plain) -- left over from a run that was cut off
+	local f = io.open(plain, "wb")
+	if not f then
+		return json.encode({ ok = false, error = "could not write in the plugin's data folder" })
+	end
+	f:write("probe")
+	f:close()
+	if not text.rename(plain, exe) then
+		os.remove(plain)
+		return json.encode({ ok = false, error = "the test file could not be given its name" })
+	end
+	local ok, there, state = pcall(function()
+		return not exe_missing('"' .. exe .. '"', {}, {}), require("itch").file_state(exe).state
+	end)
+	local back = text.rename(exe, plain)
+	os.remove(plain)
+	if not ok or not back then
+		return json.encode({ ok = false, error = ok and "the test file could not be removed" or text.to_utf8(tostring(there)) })
+	end
+	return json.encode({ ok = true, name = name, there = there, state = state, gone = exe_missing('"' .. exe .. '"', {}, {}) })
 end
 
 local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down
