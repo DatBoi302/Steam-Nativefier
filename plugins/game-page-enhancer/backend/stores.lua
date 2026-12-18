@@ -308,6 +308,20 @@ local function load_records(max_age)
 			end
 		end
 	end
+	-- the same, for the games this plugin installed through its own copy of legendary (epic.lua keeps its config apart from the user's)
+	local own = read_json(paths.data("legendary_config"):gsub("/", "\\") .. "\\installed.json")
+	if own then
+		for app, v in pairs(own) do
+			-- the launcher's own install of the same game wins: it is not ours to uninstall
+			local dup = false
+			for _, e in ipairs(r.epic) do
+				dup = dup or (e.app ~= nil and e.app:lower() == app:lower())
+			end
+			if type(v) == "table" and v.install_path and not v.is_dlc and not dup then
+				add_epic({ app = app, title = v.title, folder = win(v.install_path), exe = v.executable and join(v.install_path, v.executable) or nil, own = true })
+			end
+		end
+	end
 	records = r
 	return r
 end

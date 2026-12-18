@@ -10,6 +10,8 @@ import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } f
 import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 import { Btn } from './ui';
+import { bytesText } from './installPlaces';
+import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epicModule';
 
 /**
  * Install for an itch.io game that is not on this PC: which file, into which folder, then the download (backend itch.lua runs it in a
@@ -17,7 +19,7 @@ import { Btn } from './ui';
  * what the difference is. While it runs, the game shows Steam's own "Downloading" state; its button opens this dialog again (to cancel).
  */
 
-export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog'; launcher?: { name: string; run: () => void } };
+export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void } };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
 type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; folder?: string; exe?: string; error?: string };
@@ -97,21 +99,24 @@ export async function autoDownloadFolder(): Promise<string> {
 const size = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n >= 1 << 20 ? `${Math.round(n / (1 << 20))} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const why_ = (store: string): Record<string, string> => ({
 	signedOut: `Sign in to ${store} under Settings > Add games first.`,
+	refused: `${store} did not accept the sign-in. Sign in again under Settings > Add games.`,
 	notOwned: `This ${store} account does not own the game.`,
 	offline: `${store} could not be reached.`,
 });
 
 /** The folder a download goes to, as the backend makes it (itch.lua `start`, `gog_start` and `safe_name`). */
-function targetOf(root: string, title: string, gog: boolean): string {
+function targetOf(root: string, title: string, store: string): string {
 	const r = root.replace(/[\\/]+$/, '');
 	const name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+/, '').slice(0, 80).replace(/[\s.]+$/, '');
-	if (gog) return `${/\\gog$/i.test(r) ? r : r + '\\GOG'}\\${name}`;
+	if (store === 'gog') return `${/\\gog$/i.test(r) ? r : r + '\\GOG'}\\${name}`;
+	if (store === 'epic') return `${/\\epic games$/i.test(r) ? r : r + '\\Epic Games'}\\${name}`;
 	return `${/\\itch\.io$/i.test(r) ? r : r + '\\Itch.io'}\\${name}`;
 }
 
 /** Through the store's launcher, or without it: what each means. */
 function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolean) => void }) {
 	const name = g.launcher!.name;
+	const epic = g.store === 'epic';
 	const row = (v: boolean, title: string, text: string) => (
 		<label className="gpe-itch-file" style={{ alignItems: 'flex-start' }}>
 			<input type="radio" name="gpe-how" checked={direct === v} onChange={() => set(v)} />
@@ -125,16 +130,19 @@ function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolea
 	return (
 		<>
 			{row(false, `With ${name}`, 'It installs the game and keeps it updated, with cloud saves and achievements.')}
-			{row(true, `Without ${name}`, 'GOG’s own installer, downloaded and run from here. No updates by itself, no cloud saves, no GOG achievements.')}
+			{row(true, `Without ${name}`, epic ? 'Installed from here by legendary, a separate program. No updates by itself, no cloud saves.' : 'GOG’s own installer, downloaded and run from here. No updates by itself, no cloud saves, no GOG achievements.')}
 		</>
 	);
 }
 
 function Dialog({ g }: { g: ItchGame }) {
 	const gog = g.store === 'gog';
-	const from = gog ? 'GOG' : 'itch.io';
+	const epic = g.store === 'epic';
+	const from = gog ? 'GOG' : epic ? 'Epic Games' : 'itch.io';
 	const WHY = why_(from);
-	const [direct, setDirect] = useState(!g.launcher);
+	const [direct, setDirect] = useState(!g.launcher || epic);
+	const [mod, setMod] = useState<EpicModule | null>(null); // Epic: legendary, the program that does the installing
+	const [modPct, setModPct] = useState<number | null>(null);
 	const [uploads, setUploads] = useState<Upload[] | null>(null);
 	const [why, setWhy] = useState('');
 	const [pick, setPick] = useState('');
@@ -153,8 +161,39 @@ function Dialog({ g }: { g: ItchGame }) {
 	const job = downloadOf(g.appid);
 
 	useEffect(() => onDownloads(() => tick((n) => n + 1)), []);
+	// Epic: what the game needs (legendary asks Epic), once the program is there
+	const loadEpic = async () => {
+		const r = await epicInfo(g.game);
+		const list: Upload[] = r.ok ? [{ id: g.game, name: g.title, size: r.disk ?? 0, demo: false }] : [];
+		setUploads(list);
+		setPick(list[0]?.id ?? '');
+		if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? 'Epic Games did not answer.');
+	};
+	const getModule = async () => {
+		setBusy(true);
+		setWhy('');
+		setModPct(0);
+		const r = await downloadLegendary(setModPct);
+		setModPct(null);
+		setBusy(false);
+		if (!r.ok) return setWhy(`legendary was not downloaded: ${r.error ?? 'unknown reason'}`);
+		setMod(await epicModule());
+		setUploads(null);
+		await loadEpic();
+	};
 	useEffect(() => {
 		void (async () => {
+			if (epic) {
+				const m = await epicModule();
+				setMod(m);
+				setUploads([]);
+				if (!m.signedIn) setWhy(WHY.signedOut);
+				else if (m.present) {
+					setUploads(null);
+					await loadEpic();
+				}
+				return;
+			}
 			const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
 			const list = Array.isArray(r.uploads) ? r.uploads : [];
 			setUploads(list);
@@ -169,7 +208,8 @@ function Dialog({ g }: { g: ItchGame }) {
 			const roots = uniq([d, ...getInstallLocations()]);
 			// the automatic folder and the game folders are only searched for the folder this game had (an uninstall before locations existed)
 			const search = uniq([...roots, await autoDownloadFolder(), ...getImportFolders()]);
-			const r = await readPlaces(search, gog ? { title: g.title, id: g.game, store: 'gog', hint: getKeptFolder('gog:' + g.game) } : undefined);
+			const keptKey = (gog ? 'gog:' : 'epic:') + g.game;
+				const r = await readPlaces(search, gog || epic ? { title: g.title, id: g.game, store: gog ? 'gog' : 'epic', hint: getKeptFolder(keptKey) } : undefined);
 			setDflt(d);
 			setPlaces(r.places.filter((p) => roots.some((q) => samePlace(q, p.path))));
 			setKept(r.kept);
@@ -181,7 +221,8 @@ function Dialog({ g }: { g: ItchGame }) {
 	const target = sel === KEPT ? kept : shown.find((p) => samePlace(p.path, sel));
 	const folder = target?.path ?? '';
 	const want = uploads?.find((u) => u.id === pick)?.size ?? 0;
-	const noRoom = lacksRoom(target, want);
+	const roomFactor = epic ? 1.2 : 2;
+	const noRoom = lacksRoom(target, want, roomFactor);
 	const gone = !!target && !target.present;
 
 	const download = async () => {
@@ -189,11 +230,15 @@ function Dialog({ g }: { g: ItchGame }) {
 		setWhy('');
 		const useKept = sel === KEPT && !!kept;
 		const r = asJson<{ ok: boolean; error?: string }>(
-			await (gog ? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '') : backend.itch_download(g.appid, g.game, pick, g.title, folder)),
+			await (gog
+					? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '')
+					: epic
+						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '')
+						: backend.itch_download(g.appid, g.game, pick, g.title, folder)),
 		);
 		setBusy(false);
 		if (!r.ok) return setWhy(r.error ? (WHY[r.error] ?? r.error) : 'The download did not start.');
-		if (useKept) setKeptFolder('gog:' + g.game, '');
+		if (useKept) setKeptFolder((gog ? 'gog:' : 'epic:') + g.game, '');
 		else if (once && keepOnce && samePlace(once.path, folder)) addInstallLocation(once.path);
 		watch();
 		closeItchInstall();
@@ -217,7 +262,7 @@ function Dialog({ g }: { g: ItchGame }) {
 			<div className="gpe-signin-top">
 				<div className="gpe-signin-title">
 					<b>{g.title}</b>
-					<span>{gog ? 'Install from GOG' : 'Download from itch.io'}</span>
+					<span>{gog ? 'Install from GOG' : epic ? 'Install from Epic Games' : 'Download from itch.io'}</span>
 				</div>
 				<Btn variant="ghost" onClick={closeItchInstall}>
 					✕
@@ -246,7 +291,7 @@ function Dialog({ g }: { g: ItchGame }) {
 				) : (
 					<>
 						{g.launcher && <How g={g} direct={direct} set={setDirect} />}
-						{(!gog || uploads.length > 1) && uploads.map((u) => (
+						{!epic && (!gog || uploads.length > 1) && uploads.map((u) => (
 							<label key={u.id} className="gpe-itch-file">
 								<input type="radio" name="gpe-itch-file" checked={pick === u.id} onChange={() => setPick(u.id)} />
 								<span>{u.name}</span>
@@ -282,7 +327,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								))}
 								<div className="gpe-itch-folder">
 									<span title={folder} style={{ overflowWrap: 'anywhere' }}>
-										{folder ? `Into ${sel === KEPT ? folder : targetOf(folder, g.title, gog)}` : 'No folder yet: choose one, or add install locations under Settings > Add games.'}
+										{folder ? `Into ${sel === KEPT ? folder : targetOf(folder, g.title, g.store ?? 'itch')}` : 'No folder yet: choose one, or add install locations under Settings > Add games.'}
 									</span>
 									<Btn variant="ghost" onClick={() => void change()}>
 										Another folder…
@@ -297,17 +342,30 @@ function Dialog({ g }: { g: ItchGame }) {
 								{gone && <div role="alert">That drive is not connected. Connect it, or choose another folder.</div>}
 								{!gone && noRoom && (
 									<div role="alert">
-										Not enough room here: about {size(roomNeeded(want))} is needed (the download and the installed game), {size(target?.free ?? 0)} free. Choose another folder.
+										Not enough room here: about {size(roomNeeded(want, roomFactor))} is needed{epic ? '' : ' (the download and the installed game)'}, {size(target?.free ?? 0)} free. Choose another folder.
 									</div>
 								)}
 								{problem && <div role="alert">{problem}</div>}
+							</>
+						)}
+						{epic && mod && mod.signedIn && !mod.present && (
+							<>
+								<div>
+									Downloads legendary ({bytesText(mod.size)}, {mod.license}) first
+								</div>
+								<small style={{ opacity: 0.8 }}>A separate free program that installs Epic games. It comes from its official release page and is checked before it is used.</small>
+								<div className="gpe-signin-row">
+									<Btn variant="primary" disabled={busy} onClick={() => void getModule()}>
+										{modPct !== null ? `Downloading ${modPct}%` : 'Download and continue'}
+									</Btn>
+								</div>
 							</>
 						)}
 						{why && <div role="alert">{why}</div>}
 						<div className="gpe-signin-row">
 							{ready && (
 								<Btn variant="primary" disabled={!folder || !pick || busy || gone || noRoom || !places} onClick={() => void download()}>
-									{busy ? 'Starting…' : gog ? `Install (${size(uploads.find((u) => u.id === pick)?.size ?? 0)})` : 'Download'}
+									{busy ? 'Starting…' : gog || epic ? `Install (${size(uploads.find((u) => u.id === pick)?.size ?? 0)})` : 'Download'}
 								</Btn>
 							)}
 							{g.page && (
@@ -323,7 +381,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	);
 }
 
-export type ItchRemoval = { title: string; folder: string; gog?: boolean; run: () => Promise<string | undefined> };
+export type ItchRemoval = { title: string; folder: string; gog?: boolean; epic?: boolean; run: () => Promise<string | undefined> };
 
 function Remove({ r }: { r: ItchRemoval }) {
 	const [busy, setBusy] = useState(false);
@@ -341,14 +399,14 @@ function Remove({ r }: { r: ItchRemoval }) {
 			<div className="gpe-signin-top">
 				<div className="gpe-signin-title">
 					<b>Uninstall {r.title}</b>
-					<span>{r.gog ? 'Installed from GOG' : 'Downloaded from itch.io'}</span>
+					<span>{r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : 'Downloaded from itch.io'}</span>
 				</div>
 				<Btn variant="ghost" onClick={closeItchInstall}>
 					✕
 				</Btn>
 			</div>
 			<div className="gpe-signin-body">
-				<div>{r.gog ? 'GOG’s own uninstaller deletes the game from this folder and keeps your saved games:' : 'This folder goes to the Recycle Bin, along with any saves in it:'}</div>
+				<div>{r.gog ? 'GOG’s own uninstaller deletes the game from this folder and keeps your saved games:' : r.epic ? 'The game’s own files are deleted from this folder. Anything else in it, such as saved games, stays:' : 'This folder goes to the Recycle Bin, along with any saves in it:'}</div>
 				<div style={{ overflowWrap: 'anywhere', opacity: 0.8 }}>{r.folder}</div>
 				<div>The game stays in your library, ready to install again.</div>
 				{why && <div role="alert">{why}</div>}

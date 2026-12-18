@@ -584,13 +584,13 @@ function M.scan(steamid3, folders)
 		seen[o.app:lower()] = true
 		add({
 			store = "epic", id = o.app, app = o.app, ns = o.ns, item = o.item, title = o.title, cover = o.cover, installed = r ~= nil,
-			folder = r and r.folder or nil, exe = r and r.exe or nil,
+			folder = r and r.folder or nil, exe = r and r.exe or nil, own = r and r.own or nil,
 		})
 	end
 	-- installed but not in the catalog file (a launcher that has not written it yet)
 	for app, r in pairs(by_app) do
 		if not seen[app] then
-			add({ store = "epic", id = r.app, app = r.app, ns = r.ns, item = r.item, title = r.title or r.app, installed = true, folder = r.folder, exe = r.exe })
+			add({ store = "epic", id = r.app, app = r.app, ns = r.ns, item = r.item, title = r.title or r.app, installed = true, folder = r.folder, exe = r.exe, own = r.own })
 		end
 	end
 	status.epic = { ok = owned ~= nil, owned = owned and #owned or 0, installed = #(recs.epic or {}), reason = owned == nil and "Epic's library file was not found" or nil }
@@ -694,7 +694,7 @@ end
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "4"
+local LAUNCH_VERSION = "6"
 local LAUNCH_SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -749,6 +749,36 @@ static class GpeStore
 			return new string[] { loc, Field(j, "CatalogNamespace"), Field(j, "CatalogItemId") };
 		}
 		return null;
+	}
+
+	// A game this plugin installed through its own legendary (backend/epic.lua): { program, config folder, install folder } or null. The plugin
+	// leaves legendary.ini beside this program (exe=, config=) so the shortcut keeps working without the plugin being asked.
+	static string[] OwnLegendary(string app)
+	{
+		try
+		{
+			string ini = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "legendary.ini");
+			if (!File.Exists(ini)) return null;
+			string exe = null, cfg = null;
+			foreach (string line in File.ReadAllLines(ini))
+			{
+				if (line.StartsWith("exe=")) exe = line.Substring(4).Trim();
+				else if (line.StartsWith("config=")) cfg = line.Substring(7).Trim();
+			}
+			if (exe == null || cfg == null || !File.Exists(exe)) return null;
+			string json = File.ReadAllText(Path.Combine(cfg, "installed.json"));
+			Match m = Regex.Match(json, "\"" + Regex.Escape(app) + "\"\\s*:\\s*\\{");
+			if (!m.Success) return null;
+			string loc = Field(json.Substring(m.Index), "install_path");
+			if (string.IsNullOrEmpty(loc) || !Directory.Exists(loc)) return null;
+			string block = json.Substring(m.Index);
+			int next = block.IndexOf("\n  \"", 5);
+			if (next > 0) block = block.Substring(0, next);
+			string run = Field(block, "executable") ?? "";
+			string prm = Field(block, "launch_parameters") ?? "";
+			return new string[] { exe, cfg, loc, run, prm };
+		}
+		catch { return null; }
 	}
 
 	// Starts a store's launcher through Windows (WMI), not as a child of this program. As a child it would get Steam's overlay and pass it on to
@@ -972,6 +1002,18 @@ static class GpeStore
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
 		string[] m = Epic(app);
+		string[] own = m == null && mode != "install" && Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") ? OwnLegendary(app) : null;
+		if (own != null)
+		{
+			// no Epic launcher: the game's own program from legendary's list (its offline launch needs a signed-in user, which is not kept)
+			string gameExe = Path.GetFullPath(Path.Combine(own[2], own[3].Replace('/', '\\')));
+			if (own[3].Length == 0 || !File.Exists(gameExe) || !gameExe.StartsWith(Path.GetFullPath(own[2]), StringComparison.OrdinalIgnoreCase)) return 3;
+			ProcessStartInfo lp = new ProcessStartInfo(gameExe, own[4]);
+			lp.UseShellExecute = false;
+			lp.WorkingDirectory = Path.GetDirectoryName(gameExe);
+			Process.Start(lp).Dispose();
+			return Wait(Path.GetFullPath(own[2]).TrimEnd('\\') + "\\", 10);
+		}
 		string ns = m != null && m[1] != null ? m[1] : (args.Length > 3 ? args[3] : null);
 		string item = m != null && m[2] != null ? m[2] : (args.Length > 4 ? args[4] : null);
 		if (ns == "-") ns = null;

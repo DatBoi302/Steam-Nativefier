@@ -3459,3 +3459,82 @@ end
 function itch_clear(appid)
 	return itch_call("clear", string.format("%.0f", tonumber(appid) or 0))
 end
+
+local function epic_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("epic")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[epic] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false })
+	end
+	return json.encode(r)
+end
+
+--- legendary, the optional program that installs Epic games without the Epic launcher: is it downloaded, and what the download is.
+---@ffi
+---@return string json { present, version, size, license }
+function epic_module()
+	return epic_call("module")
+end
+
+--- Downloads legendary (pinned version, size and SHA-256).
+---@ffi
+---@return string json { ok, error? }
+function epic_module_get()
+	return epic_call("module_start")
+end
+
+---@ffi
+---@return string json { state, done, total, error? }
+function epic_module_state()
+	return epic_call("module_state")
+end
+
+---@ffi
+---@return string json { ok }
+function epic_module_cancel()
+	return epic_call("module_cancel")
+end
+
+--- Size of an Epic game before it is installed.
+---@ffi
+---@param app string Epic's app name
+---@return string json { ok, reason?, title?, download?, disk? }
+function epic_info(app)
+	return epic_call("info", tostring(app or ""))
+end
+
+---@ffi
+---@param appid number the shortcut the game belongs to
+---@param app string Epic's app name
+---@param title string names the game's new folder
+---@param root string the folder it is made in
+---@param kept string "" or the folder an earlier uninstall kept (the game goes back into it)
+---@return string json { ok, error? }
+function epic_download(appid, app, title, root, kept)
+	return epic_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(app or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""))
+end
+
+--- For Run diagnostics: the module and its config folder.
+---@ffi
+---@return string json { present, version, config, writable, runs?, games }
+function epic_check()
+	return epic_call("check")
+end
+
+--- For Run diagnostics, read only: legendary's checksum, leftover sign-in files, its installed games, leftover jobs.
+---@ffi
+---@return string json { sha, user_files, installed, records, markers, stale_jobs, stale_files }
+function epic_audit()
+	return epic_call("audit")
+end
+
+--- Uninstalls an Epic game this plugin installed; `itch_uninstall_state` tells how it went.
+---@ffi
+---@param app string Epic's app name
+---@return string json { ok, error?, folder? }
+function epic_uninstall(app)
+	return epic_call("uninstall", tostring(app or ""))
+end

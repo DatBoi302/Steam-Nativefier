@@ -26,6 +26,7 @@ local M = {}
 local OWN = {
 	gbe = { "gbe_fork" },
 	steamless = { "steamless" },
+	legendary = { "legendary" }, -- the program only: its config folder (which games it installed) is the user's data and stays
 }
 
 local function win(p)
@@ -87,6 +88,7 @@ function M.list()
 	local fresh = paths.pretend_fresh()
 	local st = vhs.status()
 	local tag = gbe_tag()
+	local epic_mod = require("epic").module()
 	return {
 		pretend_fresh = fresh,
 		modules = {
@@ -106,6 +108,13 @@ function M.list()
 				bytes = tag and size_of(paths.tool("gbe_fork")) or nil,
 				-- the archive of the newest release, when an update check already asked GitHub (never a network call here)
 				download = gbe_dl(),
+			},
+			{
+				id = "legendary",
+				installed = epic_mod.present,
+				version = epic_mod.present and epic_mod.version or nil,
+				bytes = epic_mod.present and epic_mod.size or nil,
+				download = epic_mod.size,
 			},
 			{
 				id = "steamless",

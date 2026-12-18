@@ -781,7 +781,7 @@ end
 local FRESH_OK = {
 	modules_list = true, vhs_status = true, steamless_status = true, firstrun_pending = true, accounts_status = true, import_roots = true,
 	import_records = true, list_presets = true, get_override_map = true, get_excluded = true, get_achievement_config = true, dateadded_get = true,
-	disk_places = true, itch_status = true, store_cache = true,
+	disk_places = true, itch_status = true, store_cache = true, epic_module = true, epic_audit = true,
 }
 
 --- Calls one of the read-only RPCs as if the plugin had just been installed. The flag is set and cleared inside this one call.

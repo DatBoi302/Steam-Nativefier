@@ -216,7 +216,7 @@ export function startPlaytime() {
 	void (async () => {
 		await refreshPlaytime();
 		// games already running (the plugin was reloaded mid-game)
-		for (const a of (G.uiStore?.RunningApps ?? []) as Array<{ appid: number }>) {
+		for (const a of (G.SteamUIStore?.RunningApps ?? []) as Array<{ appid: number }>) {
 			const id = shortcutOfLaunch(a.appid);
 			if (id) void launch(id);
 		}

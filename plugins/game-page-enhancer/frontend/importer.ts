@@ -39,6 +39,8 @@ export type ImportGame = {
 	/** GOG: the arguments and working folder of the game's primary play task */
 	args?: string;
 	workdir?: string;
+	/** Epic: installed by this plugin through its own legendary (so it can be uninstalled from here) */
+	own?: boolean;
 	app?: string;
 	ns?: string;
 	item?: string;
@@ -456,6 +458,7 @@ function install(rec: ImportRecord, appid: number) {
 	}
 	const launcher = () => openLauncher(rec, title);
 	if (rec.store === 'gog') return openItchInstall({ appid, game: rec.id, title, store: 'gog', launcher: { name: last?.stores?.gog?.galaxy ? 'GOG Galaxy' : 'GOG’s website', run: launcher } });
+	if (rec.store === 'epic') return openItchInstall({ appid, game: rec.app ?? rec.id, title, store: 'epic', launcher: { name: 'Epic Games', run: launcher } });
 	launcher();
 }
 
@@ -485,9 +488,9 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	const title = rec.title ?? 'itch.io game';
 	const open = () => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', undefined, null);
-	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' ? 'Not installed' : 'Download failed', title, r.error ?? 'Try Install again', undefined, open);
-	if (r.store === 'gog') {
-		// its installer registered it: the shortcut finds the game that way
+	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' || r.store === 'epic' ? 'Not installed' : 'Download failed', title, r.error ?? 'Try Install again', undefined, open);
+	if (r.store === 'gog' || r.store === 'epic') {
+		// its installer registered it (Epic: legendary's list of installed games): the shortcut finds the game that way
 		await scanImport();
 		applyInstallStates();
 		emit();
@@ -519,9 +522,11 @@ const downloaded = (rec?: ImportRecord): boolean => !!rec && rec.store === 'itch
 const folderOf = (rec?: ImportRecord) => (rec ? listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder)?.folder : undefined);
 export const gameFolder = (appid: number) => folderOf(records[String(appid >>> 0)]);
 const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? folderOf(rec) : undefined);
+/** An Epic game this plugin installed through its own legendary: only those can be uninstalled from here, never one the Epic launcher or the user's own legendary installed. */
+const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
 export const canUninstall = (appid: number) => {
 	const rec = records[String(appid >>> 0)];
-	return (downloaded(rec) || !!gogFolder(rec)) && !downloadOf(appid);
+	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid);
 };
 
 function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | null> {
@@ -633,10 +638,36 @@ function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 	});
 }
 
+function uninstallEpic(appid: number, rec: ImportRecord, folder: string) {
+	const title = rec.title ?? 'Epic game';
+	const app = rec.app ?? rec.id;
+	openItchRemoval({
+		title,
+		folder,
+		epic: true,
+		run: async () => {
+			const bad = await inUse(appid, folder);
+			if (bad) return bad;
+			await keepIconBeforeRemoval(appid, folder, listed('epic', app).find((y) => y.installed && y.exe)?.exe);
+			const gone = await removal(await backend.epic_uninstall(app), 20);
+			if (gone) return gone;
+			setKeptFolder('epic:' + app, folder); // what is left (saved games) stays there: Install goes back into it
+			await backend.import_remember(appid, JSON.stringify(rec));
+			await scanImport();
+			applyInstallStates();
+			emit();
+			toast('Uninstalled', title, 'Install gets it again', undefined, null);
+			return undefined;
+		},
+	});
+}
+
 export async function uninstallGame(appid: number) {
 	const rec = records[String(appid >>> 0)];
 	const gog = gogFolder(rec);
 	if (gog) return uninstallGog(appid, rec, gog);
+	const epic = epicFolder(rec);
+	if (epic) return uninstallEpic(appid, rec, epic);
 	if (!downloaded(rec)) return;
 	const title = rec.title ?? 'itch.io game';
 	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', undefined, null);

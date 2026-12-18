@@ -5,6 +5,8 @@
  */
 
 export type ModuleId = 'stylizer' | 'gbe' | 'steamless';
+/** legendary has its own download path (epicModule.ts) and no update check, so it is not a ModuleId of the update rows */
+export const LEGENDARY_NAME = 'Epic installs: legendary';
 
 export const MODULE_NAMES: Record<ModuleId, string> = {
 	stylizer: 'VHS Stylizer',

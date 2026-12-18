@@ -6,7 +6,8 @@ import { Sw, useNav, useUi } from './settingsKit';
 import { getUpdateChecks, setUpdateChecks } from './prefs';
 import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
 import { Btn } from './ui';
-import { MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
+import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
+import { downloadLegendary } from './epicModule';
 
 /**
  * Settings → Backup & about → Modules: the optional downloads in one place (install / remove). Remove deletes only that
@@ -14,10 +15,10 @@ import { MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
  * sounds are never touched. "Pretend no modules" makes every module report "not installed" to see the plugin as a new user does.
  */
 
-type Mod = { id: ModuleId; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
+type Mod = { id: ModuleId | 'legendary'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
 type List = { ok: boolean; pretend_fresh?: boolean; modules?: Mod[]; error?: string };
 
-const INFO: Record<ModuleId, { name: string; text: string; keeps: string }> = {
+const INFO: Record<ModuleId | 'legendary', { name: string; text: string; keeps: string }> = {
 	stylizer: {
 		name: MODULE_NAMES.stylizer,
 		text: 'Makes VHS tape box covers from any picture.',
@@ -27,6 +28,11 @@ const INFO: Record<ModuleId, { name: string; text: string; keeps: string }> = {
 		name: MODULE_NAMES.gbe,
 		text: 'Lets non-Steam games use Steam features such as achievements: “Replace DLL” copies it into a game.',
 		keeps: 'Games that already use it keep working, and their backups and Undo stay.',
+	},
+	legendary: {
+		name: LEGENDARY_NAME,
+		text: 'Installs Epic games from inside Steam, without the Epic launcher. A separate free program (GPL-3.0), downloaded from its official project and checked before it is used.',
+		keeps: 'Games it installed, and your saved games, stay.',
 	},
 	steamless: {
 		name: MODULE_NAMES.steamless,
@@ -85,7 +91,7 @@ export function ModulesCard() {
 	const install = (m: Mod) => {
 		if (m.id === 'stylizer') return nav.go('lib', 'stylizer'); // its own card has the download, the zip picker and the progress
 		void run(m.id, async () => {
-			const r = m.id === 'gbe' ? await downloadRelease() : await steamlessDownload();
+			const r = m.id === 'legendary' ? await downloadLegendary((p) => setMsg(`Downloading ${p}%`)) : m.id === 'gbe' ? await downloadRelease() : await steamlessDownload();
 			return r.ok ? `${INFO[m.id].name} installed.` : r.error ?? 'Download failed.';
 		});
 	};
@@ -170,7 +176,7 @@ export function ModulesCard() {
 				const i = INFO[m.id];
 				if (!i) return null;
 				const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
-				const state = busy === m.id ? 'Working…' : m.installed ? updText(upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : 'Not installed';
+				const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : 'Not installed';
 				// the package's own sizes from its live release data (on disk only before install: once installed the measured size shows)
 				const sizes = m.id === 'steamless' ? 'Under 1 MB.' : sizeLine(m.download, m.installed ? undefined : m.unpacked);
 				return (
@@ -182,7 +188,7 @@ export function ModulesCard() {
 									Install
 								</Btn>
 							)}
-							{m.installed && updButtons(m.id)}
+							{m.installed && m.id !== 'legendary' && updButtons(m.id)}
 							{!busy && m.installed && (
 								<Btn tone="red" onClick={() => void remove(m)} title={i.keeps}>
 									Remove

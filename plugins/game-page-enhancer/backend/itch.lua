@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "10"
+local VERSION = "13"
 
 local SOURCE = [==[
 using System;
@@ -331,8 +331,155 @@ static class GpeFetch
 		return m.Success ? m.Groups[1].Value.Replace("\\/", "/").Replace("\\u0026", "&") : null;
 	}
 
+	// ---- legendary (Epic), a separate program the user downloaded on request -----------------------------------------------------------------
+	static string lastError = "";
+
+	// Runs legendary with its own config folder and reports its "Progress: 12.3%" lines. The cancel file ends it and everything it started.
+	static int Leg(string exe, string config, string args, bool progress, string secret)
+	{
+		ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+		psi.UseShellExecute = false;
+		psi.CreateNoWindow = true;
+		psi.RedirectStandardOutput = true;
+		psi.RedirectStandardError = true;
+		psi.StandardOutputEncoding = Encoding.UTF8;
+		psi.StandardErrorEncoding = Encoding.UTF8;
+		psi.EnvironmentVariables["LEGENDARY_CONFIG_PATH"] = config;
+		psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+		psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+		DataReceivedEventHandler on = delegate(object s, DataReceivedEventArgs e)
+		{
+			if (e.Data == null) return;
+			string line = e.Data;
+			if (progress)
+			{
+				System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(line, "Progress:\\s*([0-9]+(?:\\.[0-9]+)?)%");
+				if (m.Success) { double p; if (double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out p)) { total = 10000; done = (long)(p * 100); } }
+			}
+			if (line.IndexOf("ERROR", StringComparison.Ordinal) >= 0 || line.IndexOf("CRITICAL", StringComparison.Ordinal) >= 0 || line.IndexOf("Traceback", StringComparison.Ordinal) >= 0)
+			{
+				string t = line;
+				int i = t.IndexOf(": ", StringComparison.Ordinal);
+				if (i >= 0 && i < 40) t = t.Substring(i + 2);
+				if (secret.Length > 0) t = t.Replace(secret, "");
+				lastError = System.Text.RegularExpressions.Regex.Replace(t, "[0-9a-fA-F]{24,}", "").Trim();
+				if (lastError.Length > 160) lastError = lastError.Substring(0, 160);
+			}
+		};
+		using (Process p = Process.Start(psi))
+		{
+			p.OutputDataReceived += on;
+			p.ErrorDataReceived += on;
+			p.BeginOutputReadLine();
+			p.BeginErrorReadLine();
+			while (!p.WaitForExit(300))
+			{
+				if (File.Exists(cancelFile))
+				{
+					try { using (Process k = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id) { CreateNoWindow = true, UseShellExecute = false })) k.WaitForExit(5000); } catch { }
+					try { p.Kill(); } catch { }
+					throw new OperationCanceledException();
+				}
+			}
+			p.WaitForExit();
+			return p.ExitCode;
+		}
+	}
+
+	static void RunLegendary(Dictionary<string, string> job)
+	{
+		string exe = job["exe"], config = job["config"], app = job["app"], root = job["root"], code = job["code"];
+		if (!File.Exists(exe)) throw new Exception("legendary is not downloaded");
+		if (!System.Text.RegularExpressions.Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") || !System.Text.RegularExpressions.Regex.IsMatch(code, "^[0-9a-fA-F]+$")) throw new Exception("refused name");
+		Directory.CreateDirectory(config);
+		string user = Path.Combine(config, "user.json");
+		string keep;
+		if (job.TryGetValue("keep", out keep) && keep.Length > 0) { dest = Path.GetFullPath(keep).TrimEnd('\\'); created = !Directory.Exists(dest); }
+		else
+		{
+			if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
+			dest = Path.Combine(root, job["name"]);
+			for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0; n++) dest = Path.Combine(root, job["name"] + (n == 1 ? " (Epic)" : " (Epic " + n + ")"));
+			dest = Path.GetFullPath(dest).TrimEnd('\\');
+			created = !Directory.Exists(dest);
+		}
+		Directory.CreateDirectory(dest);
+		folder = dest;
+		total = 10000;
+		try
+		{
+			// its own sign-in from the one-time code: it never sees (or rotates) the stored one
+			lastError = "";
+			Leg(exe, config, "auth --token " + code, false, code);
+			if (!File.Exists(user)) throw new Exception(lastError.Length > 0 ? lastError : "Epic did not accept the sign-in");
+			lastError = "";
+			int rc = Leg(exe, config, "-y install " + app + " --game-folder \"" + dest + "\" --skip-sdl --skip-dlcs", true, "");
+			string said = lastError;
+			string installed = Path.Combine(config, "installed.json");
+			if (rc != 0 || !File.Exists(installed) || File.ReadAllText(installed).IndexOf("\"" + app + "\"", StringComparison.Ordinal) < 0)
+				throw new Exception(said.Length > 0 ? said : "Epic's installer ended with error " + rc);
+			done = total;
+			try { File.Delete(Path.Combine(dest, Leftover)); } catch { }
+			state = "done";
+		}
+		finally
+		{
+			try { Leg(exe, config, "auth --delete", false, ""); } catch { }
+			try { File.Delete(user); } catch { }
+			if (state != "done")
+			{
+				// stopped or failed: legendary's record of it goes too (its files are removed with the folder this job made, or here)
+				try { Leg(exe, config, "-y uninstall " + app + " --skip-uninstaller", false, ""); } catch { }
+				// a half-way download must not be "resumed" over a folder that is gone
+				try { foreach (string f in Directory.GetFiles(Path.Combine(config, "tmp"), app + ".*")) File.Delete(f); } catch { }
+			}
+		}
+	}
+
+	// a downloadable program (https, any host the first address redirects to): size and SHA-256 checked before it is put in place
+	static void RunModule(Dictionary<string, string> job)
+	{
+		string to = job["file"], want = job["sha256"];
+		long.TryParse(job["size"], out total);
+		Directory.CreateDirectory(Path.GetDirectoryName(to));
+		string part = to + ".part";
+		using (HttpWebResponse res = Ask(job["url"], null))
+		{
+			if (res.ContentLength > 0) total = res.ContentLength;
+			using (Stream from = res.GetResponseStream())
+			using (FileStream f = File.Create(part))
+			{
+				byte[] buf = new byte[1 << 17];
+				int got;
+				while ((got = from.Read(buf, 0, buf.Length)) > 0) { f.Write(buf, 0, got); done += got; CheckCancel(); }
+			}
+		}
+		long wantSize;
+		long.TryParse(job["size"], out wantSize);
+		try
+		{
+			if (new FileInfo(part).Length != wantSize) throw new Exception("the download is not the size it should be");
+			using (SHA256 h = SHA256.Create())
+			using (FileStream f = File.OpenRead(part))
+				if (!string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), want, StringComparison.OrdinalIgnoreCase))
+					throw new Exception("the download does not match its known checksum, so it was discarded");
+			if (File.Exists(to)) File.Delete(to);
+			File.Move(part, to);
+		}
+		catch { try { File.Delete(part); } catch { } throw; }
+		File.WriteAllText(to + ".sha256", want, new UTF8Encoding(false));
+		state = "done";
+	}
+
 	static void Run(Dictionary<string, string> job)
 	{
+		ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+		string kind;
+		if (job.TryGetValue("kind", out kind))
+		{
+			if (kind == "module") { RunModule(job); return; }
+			if (kind == "legendary") { RunLegendary(job); return; }
+		}
 		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
 		if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
 		// never into a folder that already holds something
@@ -823,7 +970,7 @@ function M.places(roots_json, title, game, hint, store)
 			out.places[#out.places + 1] = disks.info(r)
 		end
 	end
-	if store == "gog" then
+	if store == "gog" or store == "epic" then
 		local function marked(dir)
 			return dir:match("^%a:\\") and not dir:find('[<>"|%?%*%c]') and read(dir .. "\\" .. MARKER) ~= nil
 		end
@@ -835,8 +982,10 @@ function M.places(roots_json, title, game, hint, store)
 		local name = safe_name(title, game)
 		for _, r in ipairs(roots) do
 			r = r:gsub("/", "\\"):gsub("\\+$", "")
-			local base = r:lower():match("\\gog$") and r or (r .. "\\GOG")
-			for _, v in ipairs({ name, name .. " (GOG)", name .. " (GOG 2)", name .. " (GOG 3)" }) do
+			local sub = store == "gog" and "GOG" or "Epic Games"
+			local base = r:lower():match("\\" .. sub:lower() .. "$") and r or (r .. "\\" .. sub)
+			local tag = store == "gog" and "GOG" or "Epic"
+			for _, v in ipairs({ name, name .. " (" .. tag .. ")", name .. " (" .. tag .. " 2)", name .. " (" .. tag .. " 3)" }) do
 				if not found and marked(base .. "\\" .. v) then
 					found = base .. "\\" .. v
 				end
@@ -939,9 +1088,12 @@ function M.status()
 		if (e.state == "downloading" or e.state == "unpacking" or e.state == "installing") and os.time() - (s and tonumber(s.at) or job.at or 0) > 30 then
 			e.state, e.error = "error", "the download was interrupted"
 		end
-		if e.state == "done" and e.folder and job.store ~= "gog" then
+		if e.state == "done" and e.folder and job.store ~= "gog" and job.store ~= "epic" then
 			local ok, exe = pcall(require("importer").main_exe, e.folder, job.title)
 			e.exe = ok and exe or nil
+		end
+		if e.state == "done" and job.store == "epic" then
+			pcall(require("stores").records, 0) -- legendary's list of installed games changed just now
 		end
 		if e.state == "error" then
 			logger:warn("[download] " .. tostring(job.store or "itch") .. " " .. tostring(job.title) .. ": " .. tostring(e.error))
@@ -1056,8 +1208,8 @@ end
 --- { done, ok?, error? } of the last `uninstall`.
 function M.uninstall_state()
 	local p = file_of("uninstall", "txt") .. ".done"
-	local r = read(p)
-	if not r or r == "" then
+	local r = (read(p) or ""):gsub("%s+$", "")
+	if r == "" then
 		return { done = false }
 	end
 	os.remove(p)
@@ -1076,5 +1228,8 @@ function M.clear(appid)
 	end
 	return { ok = true }
 end
+
+--- What epic.lua shares: the same helper, job list and status files, so an Epic install shows and cancels like the others.
+M.shared = { helper = helper, jobs = jobs, file_of = file_of, status_of = status_of, running = running, safe_name = safe_name, read = read, write = write }
 
 return M

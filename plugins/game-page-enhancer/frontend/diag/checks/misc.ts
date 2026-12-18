@@ -1,4 +1,5 @@
 import { asJson } from '../../bridge';
+import { importRecords, lastImportScan } from '../../importer';
 import { normalise, ringLines } from '../ring';
 import { register } from '../runner';
 import { F, I, P, S, W } from '../types';
@@ -130,6 +131,97 @@ register(
 			const data = { pretend_fresh: !!r.pretend_fresh, modules: mods.map((m) => ({ id: m.id, installed: !!m.installed, version: m.version, mb: m.bytes ? Math.round(m.bytes / 1048576) : 0 })) };
 			if (r.pretend_fresh) return I('“Pretend no modules” is ON: every module shows as not installed', data);
 			return P(mods.filter((m) => m.installed).map((m) => m.id).join(', ') || 'none installed', data);
+		},
+	},
+	{
+		id: 'module.legendary',
+		group: 'helpers',
+		title: 'Epic installs: legendary (optional module)',
+		run: async () => {
+			const r = asJson<any>(await backend.epic_check());
+			if (!r || r.ok === false) return F('epic_check failed', 'backend/epic.lua check');
+			const data = { present: !!r.present, version: r.version, config_writable: !!r.writable, games_installed: r.games ?? 0, runs: r.runs ?? null, signed_in: !!r.signedIn };
+			if (!r.writable) return F("legendary's config folder cannot be written", 'backend/epic.lua config_dir (<data>/legendary_config)', data);
+			if (!r.present) return I('not downloaded (Install on an Epic game offers it); the config folder is writable', data);
+			if (!r.runs) return W('legendary is there but did not report its version', 'backend/epic.lua run; is the file blocked by Windows Security?', data);
+			return P(`legendary ${r.version} runs; ${r.games ?? 0} game(s) installed through it`, data);
+		},
+	},
+	{
+		id: 'module.legendary.sha',
+		group: 'helpers',
+		title: 'legendary matches its pinned checksum',
+		limitMs: 30_000,
+		run: async () => {
+			const r = asJson<any>(await backend.epic_audit());
+			if (r.sha === 'missing') return I('legendary is not downloaded');
+			return r.sha === 'ok' ? P('the program is the pinned release', { sha: r.sha }) : F('the legendary program does not match the pinned checksum (changed or damaged)', 'backend/epic.lua MODULE.sha256; remove it under Settings > Modules and download again', { sha: r.sha });
+		},
+	},
+	{
+		id: 'module.legendary.signin',
+		group: 'helpers',
+		title: 'No sign-in file left by legendary',
+		run: async () => {
+			const r = asJson<any>(await backend.epic_audit());
+			return r.user_files > 0 ? F(`${r.user_files} legendary sign-in file(s) are left in its config folder (they are deleted after every job)`, 'backend/itch.lua RunLegendary finally block; frontend: none', { user_files: r.user_files }) : P('no sign-in file is kept', { user_files: 0 });
+		},
+	},
+	{
+		id: 'module.legendary.installed',
+		group: 'helpers',
+		title: 'Games installed through legendary are whole',
+		run: async () => {
+			const r = asJson<any>(await backend.epic_audit());
+			if (r.installed === 'none') return I('legendary has installed nothing yet');
+			if (r.installed === 'bad') return F('legendary\'s list of installed games (installed.json) cannot be read', 'backend/epic.lua installed; <data>/legendary_config/installed.json', { installed: r.installed });
+			const recs: { app: string; folder: boolean; exe: boolean }[] = r.records ?? [];
+			const mine = Object.values(importRecords()).filter((x) => x.store === 'epic');
+			const noFolder = recs.filter((x) => !x.folder).length;
+			const noExe = recs.filter((x) => x.folder && !x.exe).length;
+			const noShortcut = recs.filter((x) => !mine.some((m) => (m.app ?? m.id).toLowerCase() === x.app.toLowerCase())).length;
+			const data = { games: recs.length, folder_missing: noFolder, program_missing: noExe, without_shortcut: noShortcut };
+			if (noFolder || noExe) return W(`${noFolder} game folder(s) and ${noExe} program(s) listed by legendary are gone`, 'a folder deleted by hand; the list entry stays until Install or Uninstall', data);
+			return noShortcut ? I(`${recs.length} game(s) installed; ${noShortcut} have no shortcut in the library`, data) : P(`${recs.length} game(s) installed, each with its folder, program and a shortcut`, data);
+		},
+	},
+	{
+		id: 'module.legendary.leftovers',
+		group: 'helpers',
+		title: 'No leftover Epic install files',
+		run: async () => {
+			const r = asJson<any>(await backend.epic_audit());
+			const data = { reinstall_markers_on_installed_games: r.markers, jobs_not_cleared: r.stale_jobs, stale_job_files: r.stale_files };
+			const n = (r.markers ?? 0) + (r.stale_jobs ?? 0) + (r.stale_files ?? 0);
+			return n ? W(`${r.markers} reinstall marker(s) in installed games, ${r.stale_jobs} job(s) never cleared, ${r.stale_files} stale download file(s)`, 'backend/itch.lua status/clear, backend/epic.lua uninstall marker', data) : P('nothing left over', data);
+		},
+	},
+	{
+		id: 'module.legendary.routes',
+		group: 'helpers',
+		title: 'Every Epic shortcut has a launch route',
+		run: async () => {
+			const r = asJson<any>(await backend.epic_audit());
+			const ours = new Set<string>(((r.records ?? []) as { app: string; folder: boolean; exe: boolean }[]).filter((x) => x.folder && x.exe).map((x) => x.app.toLowerCase()));
+			const scan = lastImportScan();
+			let viaLegendary = 0;
+			let viaLauncher = 0;
+			let notInstalled = 0;
+			let lost = 0;
+			for (const rec of Object.values(importRecords()).filter((x) => x.store === 'epic')) {
+				const app = String(rec.app ?? rec.id ?? '').toLowerCase();
+				if (!/^[a-z0-9]+$/.test(app)) {
+					lost++; // gpe_store cannot name the game: it would pass an empty or odd id on its command line
+					continue;
+				}
+				const hit = (scan?.games ?? []).some((y) => y.store === 'epic' && (y.app ?? y.id).toLowerCase() === app && y.installed);
+				if (ours.has(app)) viaLegendary++;
+				else if (hit) viaLauncher++;
+				else notInstalled++;
+			}
+			const data = { via_legendary: viaLegendary, via_epic_launcher: viaLauncher, not_installed: notInstalled, unresolved: lost };
+			if (!scan) return S('no scan of installed games yet');
+			return lost ? W(`${lost} Epic shortcut(s) have no usable game id`, 'frontend/importer.ts add(); the record kept for the shortcut', data) : P(`${viaLegendary} through legendary, ${viaLauncher} through the Epic launcher, ${notInstalled} not installed`, data);
 		},
 	},
 	{

@@ -9,9 +9,10 @@ export const bytesText = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFix
 export const spaceText = (p?: Place) => (!p ? '' : !p.present ? 'Drive not connected' : p.free === undefined ? '' : `${bytesText(p.free)} free${p.total ? ' of ' + bytesText(p.total) : ''}`);
 
 /** An installer needs room for its download and for the installed game: the download helper refuses a drive with less than twice the size. */
-export const roomNeeded = (size: number) => size * 2;
+/** `factor`: 2 for a download that is unpacked or installed afterwards; legendary writes the game straight into its folder (a little over its size). */
+export const roomNeeded = (size: number, factor = 2) => size * factor;
 
-export const lacksRoom = (p: Place | undefined, size: number) => !!p && p.present && p.free !== undefined && size > 0 && p.free < roomNeeded(size);
+export const lacksRoom = (p: Place | undefined, size: number, factor = 2) => !!p && p.present && p.free !== undefined && size > 0 && p.free < roomNeeded(size, factor);
 
 export const samePlace = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
 

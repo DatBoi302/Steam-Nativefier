@@ -439,6 +439,21 @@ function M.access_token(store)
 	return t.access, t.account
 end
 
+--- A one-time Epic exchange code (valid for minutes, used up by its first use): what a separate program (legendary) signs in with, as its
+--- OWN session. The stored refresh token itself never leaves this module. Backend use only. -> code | nil, reason
+function M.exchange_code()
+	local token, why = M.access_token("epic")
+	if not token then
+		return nil, why
+	end
+	local status, body = call(EPIC.api .. "exchange", bearer(token))
+	if status ~= 200 or type(body.code) ~= "string" or not body.code:match("^%x+$") then
+		logger:warn("[accounts] epic gave no exchange code (HTTP " .. status .. ")")
+		return nil, status == 0 and "offline" or "refused"
+	end
+	return body.code
+end
+
 --- The address that opens `url` in a store's website signed in as this account (Epic's one-time exchange code: valid for minutes, used up by
 --- opening it). Only Epic has this.
 function M.web_url(store, url)
