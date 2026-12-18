@@ -24,6 +24,7 @@
 	exe or store file (`proof`) that has gone, or a result without a sure store older than a day is read again, so nothing wrong or unknown sticks.
 ]]
 
+local text = require("text")
 local json   = require("json")
 local paths  = require("paths")
 local Store  = require("store")
@@ -66,7 +67,7 @@ local function exists(p)
 	if not ok_fs or not p or p == "" then
 		return false
 	end
-	local ok, r = pcall(fs.exists, p)
+	local ok, r = pcall(fs.exists, text.to_acp(p))
 	return ok and r == true
 end
 
@@ -74,7 +75,7 @@ local function is_dir(p)
 	if not ok_fs or not p or p == "" then
 		return false
 	end
-	local ok, r = pcall(fs.is_directory, p)
+	local ok, r = pcall(fs.is_directory, text.to_acp(p))
 	return ok and r == true
 end
 
@@ -83,7 +84,7 @@ local function list(dir) -- { lower name = real name }, folders included
 	if not ok_fs then
 		return out
 	end
-	local ok, entries = pcall(fs.list, dir)
+	local ok, entries = pcall(fs.list, text.to_acp(dir))
 	if ok and type(entries) == "table" then
 		for _, e in ipairs(entries) do
 			local name = e.name or (tostring(e.path or ""):match("([^/\\]+)[/\\]?$"))

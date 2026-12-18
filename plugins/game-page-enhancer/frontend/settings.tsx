@@ -4,7 +4,7 @@ import { getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
 import { matchByStoreId } from './storeOrigin';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
-import { applyTemplate, getPresetCache, presetLabel, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
+import { applyTemplate, getPresetCache, presetLabel, readLink, refreshPresetCache, TOKEN_PATTERN } from './presetStore';
 import {
 	getSizeFeed,
 	setSizeFeed,
@@ -599,16 +599,16 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 
 	const add = () => {
 		const name = newName.trim();
-		const template = newTemplate.trim();
+		const template = readLink(newTemplate);
 		if (!name) return setMessage('Give the link a name.');
-		if (!TOKEN_PATTERN.test(template)) return setMessage('The URL needs a {token} — click one above to insert it.');
+		if (!template) return setMessage('That is not a web address. Paste one like https://example.com/page.');
 		backend
 			.save_preset(name, template, true)
 			.then(reload)
 			.then(() => {
 				setNewName('');
 				setNewTemplate('');
-				setMessage(`Added “${name}”.`);
+				setMessage(TOKEN_PATTERN.test(template) ? `Added “${name}”.` : `Added “${name}”: the same page on every game. To show it on one game only, switch it off here and on from that game’s page gear.`);
 			});
 	};
 
@@ -683,7 +683,7 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 						<div className="gs-lab-l">
 							<span className="t">Add a link</span>
 						</div>
-						<span className="gs-sub">Click a {'{token}'} to put it in the address; it is filled in per game. “Test” opens a link for the sample game “Elden Ring”.</span>
+						<span className="gs-sub">Paste any address. Optional: click a {'{token}'} to put it in, it is filled in per game. “Test” opens a link for the sample game “Elden Ring”.</span>
 					</div>
 				</div>
 				{addForm}
@@ -693,7 +693,7 @@ export const LinkButtonsTab = ({ embedded }: { embedded?: boolean } = {}) => {
 
 	return (
 		<div>
-			<SectionTitle hint="Click a {token} to put it in the URL — it’s filled in per game. “Test” on any link opens it for the sample game “Elden Ring”.">
+			<SectionTitle hint="Paste any address. Optional: click a {token} to put it in, it’s filled in per game. “Test” on any link opens it for the sample game “Elden Ring”.">
 				Add a Link
 			</SectionTitle>
 			{addForm}

@@ -3503,6 +3503,13 @@ function itch_cancel(appid)
 	return itch_call("cancel", string.format("%.0f", tonumber(appid) or 0))
 end
 
+--- Run diagnostics: is the program of a game with special letters in its name found after a download?
+---@ffi
+---@return string json { ok, name?, picked?, listed?, error? }
+function itch_probe_names()
+	return itch_call("probe_names")
+end
+
 ---@ffi
 ---@param appid number
 ---@return string json { ok }

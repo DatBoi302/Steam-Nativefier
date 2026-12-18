@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "13"
+local VERSION = "14"
 
 local SOURCE = [==[
 using System;
@@ -29,7 +29,7 @@ using System.Threading;
 // gpe_fetch (Steam Nativefier): downloads one itch.io file, unpacks it and reports progress. gpe_fetch.exe <job file>
 static class GpeFetch
 {
-	static string statusFile, cancelFile, dest, state = "downloading", error = "", folder = "";
+	static string statusFile, cancelFile, dest, state = "downloading", error = "", folder = "", programs = "";
 	static long done, total;
 	static bool created;
 	static readonly object gate = new object();
@@ -40,7 +40,7 @@ static class GpeFetch
 		{
 			try
 			{
-				string s = "state=" + state + "\ndone=" + done + "\ntotal=" + total + "\nfolder=" + folder + "\nerror=" + error
+				string s = "state=" + state + "\ndone=" + done + "\ntotal=" + total + "\nfolder=" + folder + "\nprograms=" + programs + "\nerror=" + error
 					+ "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n";
 				File.WriteAllText(statusFile + ".tmp", s, new UTF8Encoding(false));
 				if (File.Exists(statusFile)) File.Delete(statusFile);
@@ -93,6 +93,13 @@ static class GpeFetch
 		throw new Exception("too many redirects");
 	}
 
+	// the folder all games of a store go into, made when it is new (here and not in the backend, which cannot write every alphabet)
+	static void MakeRoot(string root)
+	{
+		try { Directory.CreateDirectory(root); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+		if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
+	}
+
 	static string Inside(string root, string name)
 	{
 		string full = Path.GetFullPath(Path.Combine(root, name.Replace('/', '\\')));
@@ -141,6 +148,56 @@ static class GpeFetch
 		foreach (string d in Directory.GetDirectories(inner)) Directory.Move(d, Path.Combine(dest, Path.GetFileName(d)));
 		foreach (string f in Directory.GetFiles(inner)) File.Move(f, Path.Combine(dest, Path.GetFileName(f)));
 		Directory.Delete(inner);
+	}
+
+	// the programs in a folder as "path*size|..." (neither sign can be in a file name), nearest first; the backend picks the game among them
+	// (it cannot list them itself: Lua only sees names the Windows code page has)
+	static string Programs(string root)
+	{
+		StringBuilder all = new StringBuilder();
+		Queue<KeyValuePair<string, int>> todo = new Queue<KeyValuePair<string, int>>();
+		todo.Enqueue(new KeyValuePair<string, int>(root, 0));
+		for (int folders = 0, n = 0; todo.Count > 0 && folders < 400 && n < 80; folders++)
+		{
+			KeyValuePair<string, int> at = todo.Dequeue();
+			try
+			{
+				foreach (FileInfo f in new DirectoryInfo(at.Key).GetFiles("*.exe"))
+				{
+					if (!f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || n++ >= 80) continue;
+					if (all.Length > 0) all.Append('|');
+					all.Append(f.FullName.Substring(root.Length).TrimStart('\\')).Append('*').Append(f.Length);
+				}
+				if (at.Value < 4) foreach (string d in Directory.GetDirectories(at.Key)) todo.Enqueue(new KeyValuePair<string, int>(d, at.Value + 1));
+			}
+			catch (UnauthorizedAccessException) { }
+			catch (IOException) { }
+		}
+		return all.ToString();
+	}
+
+	// Run diagnostics: a made-up game with letters of several alphabets goes the way a download goes (zip, unpack, list), then away again
+	static void Probe(string work, string answer)
+	{
+		dest = Path.GetFullPath(work).TrimEnd('\\');
+		cancelFile = answer + ".cancel";
+		string name = "Acci\u00f3n \u30b2\u30fc\u30e0", zip = dest + ".zip";
+		if (Directory.Exists(dest) || File.Exists(zip)) throw new Exception("left over from an earlier run");
+		try
+		{
+			using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
+				foreach (string n in new string[] { name + ".exe", "UnityCrashHandler64.exe", "readme.txt" })
+					using (Stream s = z.CreateEntry(name + "/" + n).Open()) s.Write(new byte[n[0] == 'U' ? 90 : 60], 0, n[0] == 'U' ? 90 : 60);
+			Directory.CreateDirectory(dest);
+			Unzip(zip);
+			Flatten();
+			File.WriteAllText(answer, name + "\n" + Programs(dest) + "\n", new UTF8Encoding(false));
+		}
+		finally
+		{
+			if (File.Exists(zip)) File.Delete(zip);
+			if (Directory.Exists(dest)) Directory.Delete(dest, true);
+		}
 	}
 
 	static string Text(string url, string token)
@@ -397,7 +454,7 @@ static class GpeFetch
 		if (job.TryGetValue("keep", out keep) && keep.Length > 0) { dest = Path.GetFullPath(keep).TrimEnd('\\'); created = !Directory.Exists(dest); }
 		else
 		{
-			if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
+			MakeRoot(root);
 			dest = Path.Combine(root, job["name"]);
 			for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0; n++) dest = Path.Combine(root, job["name"] + (n == 1 ? " (Epic)" : " (Epic " + n + ")"));
 			dest = Path.GetFullPath(dest).TrimEnd('\\');
@@ -481,7 +538,7 @@ static class GpeFetch
 			if (kind == "legendary") { RunLegendary(job); return; }
 		}
 		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
-		if (!Directory.Exists(root)) throw new Exception("the folder " + root + " is not there");
+		MakeRoot(root);
 		// never into a folder that already holds something
 		dest = Path.Combine(root, name);
 		for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0 && !(tag == "GOG" && File.Exists(Path.Combine(dest, Leftover))); n++)
@@ -539,6 +596,7 @@ static class GpeFetch
 		else if (low.EndsWith(".7z") || low.EndsWith(".rar") || low.EndsWith(".tar.gz") || low.EndsWith(".tar")) Untar(part);
 		else { File.Move(part, Path.Combine(dest, file)); part = null; }
 		if (part != null) { File.Delete(part); Flatten(); }
+		programs = Programs(dest);
 		state = "done";
 	}
 
@@ -602,6 +660,10 @@ static class GpeFetch
 		if (args.Length == 3 && args[0] == "--icon")
 		{
 			try { return SaveIcon(args[1], args[2]); } catch { return 1; }
+		}
+		if (args.Length == 3 && args[0] == "--probe")
+		{
+			try { Probe(args[1], args[2]); return 0; } catch { return 1; }
 		}
 		if (args.Length == 4 && args[0] == "--gog-run")
 		{
@@ -838,7 +900,9 @@ function M.page(url)
 end
 
 local function safe_name(s, game)
-	s = tostring(s or ""):gsub('[<>:"/\\|%?%*%c]', " "):gsub("%s+", " "):gsub("^[%s%.]+", ""):sub(1, 80):gsub("[%s%.]+$", "")
+	s = tostring(s or ""):gsub('[<>:"/\\|%?%*%c]', " "):gsub("%s+", " "):gsub("^[%s%.]+", ""):sub(1, 80):gsub("[\194-\244][\128-\191]*$", function(l)
+		return #l == (l:byte() >= 240 and 4 or l:byte() >= 224 and 3 or 2) and l or "" -- a letter cut in half
+	end):gsub("[%s%.]+$", "")
 	return s ~= "" and s or ("itch.io game " .. game)
 end
 
@@ -889,7 +953,6 @@ function M.start(appid, game, upload, title, root)
 	local ok_fs, fs = pcall(require, "fs")
 	if ok_fs then
 		pcall(fs.create_directories, paths.data("downloads"))
-		pcall(fs.create_directories, root .. "\\")
 	end
 	os.remove(file_of(appid, "status"))
 	os.remove(file_of(appid, "cancel"))
@@ -1045,7 +1108,6 @@ function M.gog_start(appid, game, installer, title, root, kept)
 	local ok_fs, fs = pcall(require, "fs")
 	if ok_fs then
 		pcall(fs.create_directories, paths.data("downloads"))
-		pcall(fs.create_directories, root .. "\\")
 	end
 	os.remove(file_of(appid, "status"))
 	os.remove(file_of(appid, "cancel"))
@@ -1089,8 +1151,14 @@ function M.status()
 			e.state, e.error = "error", "the download was interrupted"
 		end
 		if e.state == "done" and e.folder and job.store ~= "gog" and job.store ~= "epic" then
-			local ok, exe = pcall(require("importer").main_exe, e.folder, job.title)
+			local ok, exe = pcall(require("importer").pick_program, s and s.programs, e.folder, job.title)
+			if not ok or not exe then
+				ok, exe = pcall(require("importer").main_exe, e.folder, job.title) -- a download an older helper finished
+			end
 			e.exe = ok and exe or nil
+			if not e.exe then
+				logger:warn("[download] itch " .. tostring(job.title) .. ": no program to start among: " .. tostring(s and s.programs):sub(1, 300))
+			end
 		end
 		if e.state == "done" and job.store == "epic" then
 			pcall(require("stores").records, 0) -- legendary's list of installed games changed just now
@@ -1139,6 +1207,28 @@ function M.icon(appid, exe, b64)
 		return { ok = false }
 	end
 	return { ok = write(png, data), path = png }
+end
+
+--- Run diagnostics: the helper packs, unpacks and lists a made-up game whose name has letters of several alphabets, and the program to start is
+--- picked from its list like after a real download. { ok, name?, picked?, listed?, error? }
+function M.probe_names()
+	local tool = helper()
+	if not tool then
+		return { ok = false, error = "the download helper could not be made" }
+	end
+	local ok_fs, fs = pcall(require, "fs")
+	if ok_fs then
+		pcall(fs.create_directories, paths.data("downloads"))
+	end
+	local dir, answer = file_of("probe", "dir"), file_of("probe", "txt")
+	os.remove(answer)
+	require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --probe "' .. dir .. '" "' .. answer .. '"', 15000)
+	local name, listed = (read(answer) or ""):match("^([^\n]+)\n([^\n]*)\n")
+	os.remove(answer)
+	if not name then
+		return { ok = false, error = "the helper gave no answer" }
+	end
+	return { ok = true, name = name, listed = listed, picked = require("importer").pick_program(listed, dir, name) }
 end
 
 --- Is the program a shortcut starts still there? { state = "here" | "gone" | "unknown" } (unknown: its drive is not connected, or a path

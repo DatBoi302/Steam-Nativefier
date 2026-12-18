@@ -20,7 +20,7 @@ const PAGE = /^https:\/\/steambrew\.app\/(plugin|theme)(?:\/([A-Za-z0-9]+)|\?id=
 
 type Kind = 'plugin' | 'theme';
 type Target = { kind: Kind; id: string };
-type Info = { name: string; label: string; installed: boolean; enabled?: boolean; owner?: string; repo?: string; url?: string; size?: number; deps?: boolean };
+type Info = { name: string; label: string; installed: boolean; enabled?: boolean; /** themes: the folder Millennium knows it by, whether Steam wears it now, and plugins it needs that are missing */ native?: string; active?: boolean; needs?: string[]; owner?: string; repo?: string; url?: string; size?: number; deps?: boolean };
 
 const g = globalThis as any;
 const coreFn = (name: string) => {
@@ -50,9 +50,17 @@ async function installedPlugins(): Promise<{ name: string; enabled: boolean }[]>
 	const list = parse(await coreFn('Core_FindAllPlugins')?.());
 	return Array.isArray(list) ? list.map((p: any) => ({ name: String(p?.data?.name ?? ''), enabled: !!p?.enabled })) : [];
 }
-async function installedThemes(): Promise<{ owner: string; repo: string }[]> {
+async function installedThemes(): Promise<{ owner: string; repo: string; native: string }[]> {
 	const list = parse(await coreFn('Core_FindAllThemes')?.());
-	return Array.isArray(list) ? list.map((t: any) => ({ owner: String(t?.data?.github?.owner ?? '').toLowerCase(), repo: String(t?.data?.github?.repo_name ?? '').toLowerCase() })) : [];
+	return Array.isArray(list) ? list.map((t: any) => ({ owner: String(t?.data?.github?.owner ?? '').toLowerCase(), repo: String(t?.data?.github?.repo_name ?? '').toLowerCase(), native: String(t?.native ?? '') })) : [];
+}
+
+/** Where this theme stands on this PC: its folder, and whether it is the one in use. */
+async function themeHere(owner: string, repo: string): Promise<{ installed: boolean; native?: string; active?: boolean }> {
+	const native = (await installedThemes()).find((x) => x.owner === owner.toLowerCase() && x.repo === repo.toLowerCase())?.native;
+	if (!native) return { installed: false };
+	const now = String(parse(await coreFn('Core_GetActiveTheme')?.())?.native ?? '');
+	return { installed: true, native, active: now === native };
 }
 
 async function lookUp(t: Target): Promise<Info> {
@@ -73,8 +81,9 @@ async function lookUp(t: Target): Promise<Info> {
 		repo = String(d?.skin_data?.github?.repo_name ?? '');
 	if (!owner || !repo) throw new Error('Steambrew sent no source for this theme');
 	const deps = [d?.skin_data?.requires, d?.skin_data?.dependencies].some((x) => Array.isArray(x) && x.length > 0);
-	const installed = (await installedThemes()).some((x) => x.owner === owner.toLowerCase() && x.repo === repo.toLowerCase());
-	return { name: repo, label: String(d?.name ?? repo), installed, owner, repo, deps };
+	const wants = (Array.isArray(d?.skin_data?.requires) ? d.skin_data.requires : []).filter((x: unknown): x is string => typeof x === 'string');
+	const on = wants.length ? (await installedPlugins()).filter((p) => p.enabled).map((p) => p.name) : [];
+	return { name: repo, label: String(d?.name ?? repo), owner, repo, deps, needs: wants.filter((n: string) => !on.includes(n)), ...(await themeHere(owner, repo)) };
 }
 
 /** Waits until Millennium lists the new plugin / theme (the install runs in the background; 3 minutes at most). */
@@ -88,10 +97,9 @@ async function waitInstalled(t: Target, info: Info): Promise<boolean> {
 
 // ---------------------------------------------------------------------------------------------------------------- the button
 
-type State = { t: Target; info?: Info; phase: 'look' | 'ready' | 'confirm' | 'busy' | 'done' | 'error'; text?: string };
+type State = { t: Target; info?: Info; phase: 'look' | 'ready' | 'busy' | 'done' | 'error'; text?: string };
 let state: State | null = null;
 let btn: HTMLElement | null = null;
-let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 /** Installs still running, by page: leaving the page and coming back shows the running install, not a second Install button. */
 const running = new Map<string, State>();
 const keyOf = (t: Target) => `${t.kind}:${t.id}`;
@@ -130,6 +138,23 @@ const ICON = {
 	err: '<path d="M8 2.5v6.5M8 12.2v.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 };
 
+/**
+ * The icon and text of an address-bar button. The bar is watched for changes, so writing the same content again would set off the next
+ * repaint (it did: 140 times a second), and a press whose target is replaced before the release is no click: only the button's bare edge
+ * worked. Nothing is written when nothing changed, and the press always lands on the button itself, never on its icon or text.
+ */
+export function fillBarButton(b: HTMLElement, icon: string, text: string) {
+	const key = `${icon}|${text}`;
+	if ((b as any).__gpeFill === key && b.childElementCount === 2) return;
+	(b as any).__gpeFill = key;
+	b.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block;pointer-events:none">${icon}</svg><span style="pointer-events:none"></span>`;
+	(b.lastChild as HTMLElement).textContent = text;
+}
+
+/** Installed, with a step left: a plugin to turn on, a theme to put on. */
+const canEnable = (s: State): boolean => s.phase === 'done' && s.t.kind === 'plugin' && s.info?.enabled === false;
+const canApply = (s: State): boolean => s.phase === 'done' && s.t.kind === 'theme' && !!s.info?.native && !s.info.active && !s.info.needs?.length;
+
 function paint() {
 	if (!btn || !state) return;
 	const s = state;
@@ -141,27 +166,24 @@ function paint() {
 				? s.info?.deps
 					? 'Install with Millennium (ID copied)'
 					: `Install ${what}`
-				: s.phase === 'confirm'
-					? `Click again to install ${s.info?.label ?? what}`
-					: s.phase === 'busy'
-						? (s.text ?? 'Installing…')
-						: (s.text ?? '');
+				: s.phase === 'busy'
+					? (s.text ?? 'Installing…')
+					: (s.text ?? '');
 	// filled = something to click; a plain chip = a state (checking, installing, installed)
-	const enable = s.phase === 'done' && s.info?.enabled === false;
+	const enable = canEnable(s) || canApply(s);
 	const chip = !enable && (s.phase === 'done' || s.phase === 'look' || s.phase === 'busy');
 	const icon = s.phase === 'error' ? ICON.err : s.phase === 'done' ? (enable ? ICON.get : ICON.ok) : s.phase === 'look' || s.phase === 'busy' ? ICON.busy : ICON.get;
-	btn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block">${icon}</svg><span></span>`;
-	(btn.lastChild as HTMLElement).textContent = text;
+	fillBarButton(btn, icon, text);
 	btn.style.cursor = chip ? 'default' : 'pointer';
-	btn.style.background = chip ? 'transparent' : s.phase === 'error' ? 'linear-gradient(to right, #a8432f 5%, #7d2e20 95%)' : s.phase === 'confirm' ? 'linear-gradient(to right, #8ed629 5%, #6aa621 95%)' : GREEN;
+	btn.style.background = chip ? 'transparent' : s.phase === 'error' ? 'linear-gradient(to right, #a8432f 5%, #7d2e20 95%)' : GREEN;
 	btn.style.boxShadow = chip ? 'none' : STYLE.boxShadow!;
-	btn.style.color = chip ? (s.phase === 'done' ? '#8fbf4a' : 'rgba(255,255,255,.6)') : s.phase === 'error' ? '#ffd9d0' : s.phase === 'confirm' ? '#fff' : STYLE.color!;
+	btn.style.color = chip ? (s.phase === 'done' ? '#8fbf4a' : 'rgba(255,255,255,.6)') : s.phase === 'error' ? '#ffd9d0' : STYLE.color!;
 	btn.setAttribute('aria-disabled', chip ? 'true' : 'false');
 	btn.title =
 		s.phase === 'ready' && s.info?.deps
 			? `${s.info.label} needs other add-ons, which Millennium's own installer adds with it: Millennium → ${what === 'plugin' ? 'Plugins' : 'Themes'} → Install, then paste the ID (already copied).`
-			: s.phase === 'done' && s.t.kind === 'theme'
-				? 'Pick it in Millennium → Themes.'
+			: canApply(s)
+				? 'Steam’s window reloads to put the theme on.'
 				: s.phase === 'done' && s.info?.enabled
 					? 'If it does not show yet, restart Steam.'
 					: '';
@@ -173,7 +195,7 @@ function setState(next: State) {
 }
 
 function doneText(info: Info, kind: Kind): string {
-	if (kind === 'theme') return `${info.label} installed`;
+	if (kind === 'theme') return info.active ? `${info.label} in use` : info.needs?.length ? `${info.label} installed · needs ${info.needs.join(', ')}` : `${info.label} installed · Apply`;
 	return info.enabled === false ? `${info.label} installed · Enable` : `${info.label} installed`;
 }
 
@@ -193,11 +215,25 @@ async function look(t: Target) {
 async function click(): Promise<void> {
 	const s = state;
 	if (!s) return;
-	clearTimeout(confirmTimer);
 	if (s.phase === 'error') return void look(s.t);
 	if (!s.info) return;
 	const info = s.info;
-	if (s.phase === 'done' && s.t.kind === 'plugin' && info.enabled === false) {
+	if (canApply(s)) {
+		setState({ ...s, phase: 'busy', text: `Applying ${info.label}…` });
+		try {
+			// what Millennium's own theme list does: make it the active one, then reload Steam's window
+			const set = coreFn('Core_ChangeActiveTheme');
+			if (!set) throw new Error('Millennium did not offer it');
+			await set(info.native);
+			const here = await themeHere(info.owner!, info.repo!);
+			if (!here.active) throw new Error('Millennium kept the old theme');
+			g.SteamClient.Browser.RestartJSContext();
+		} catch (e) {
+			setState({ t: s.t, info, phase: 'error', text: `Could not apply it: ${(e as Error)?.message ?? e}. Click to retry` });
+		}
+		return;
+	}
+	if (canEnable(s)) {
 		setState({ ...s, phase: 'busy', text: 'Turning it on…' });
 		try {
 			await coreFn('Core_ChangePluginStatus')?.(JSON.stringify([{ plugin_name: info.name, enabled: true }]));
@@ -217,12 +253,7 @@ async function click(): Promise<void> {
 		}
 		return;
 	}
-	if (s.phase === 'ready') {
-		setState({ ...s, phase: 'confirm' });
-		confirmTimer = setTimeout(() => state?.phase === 'confirm' && state.t.id === s.t.id && setState({ ...s, phase: 'ready' }), 4000);
-		return;
-	}
-	if (s.phase !== 'confirm') return;
+	if (s.phase !== 'ready') return;
 	const busy: State = { ...s, phase: 'busy', text: `Installing ${info.label}…` };
 	running.set(keyOf(s.t), busy);
 	setState(busy);
@@ -233,7 +264,7 @@ async function click(): Promise<void> {
 		if (r && typeof r === 'object' && r.success === false) throw new Error(String(r.error ?? r.message ?? 'Millennium refused the install'));
 		if (s.t.kind === 'theme') void fetch(`${API}/api/bump/theme/${s.t.id}`).catch(() => {}); // the download count, as Millennium's own installer does
 		if (!(await waitInstalled(s.t, info))) throw new Error('it did not show up in Millennium');
-		const fresh = s.t.kind === 'plugin' ? { ...info, installed: true, enabled: (await installedPlugins()).find((p) => p.name === info.name)?.enabled } : { ...info, installed: true };
+		const fresh = s.t.kind === 'plugin' ? { ...info, installed: true, enabled: (await installedPlugins()).find((p) => p.name === info.name)?.enabled } : { ...info, ...(await themeHere(info.owner!, info.repo!)) };
 		if (state?.t.id === s.t.id) setState({ t: s.t, info: fresh, phase: 'done', text: doneText(fresh, s.t.kind) });
 	} catch (e) {
 		if (state?.t.id === s.t.id) setState({ t: s.t, info, phase: 'error', text: `Install failed: ${(e as Error)?.message ?? e}. Click to retry` });

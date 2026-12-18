@@ -90,7 +90,7 @@ This is the big one.
 ### On every game page
 
 - **Play bar stats** in line with the Play button: game version, achievements, size on disk and current player count, next to Steam's own stats. You can reorder or hide any of them, separately for Steam and non-Steam games. The version reading is best effort, since not every game stores its version somewhere readable.
-- **Links box** with buttons that take you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own links for every game with tokens like `{slug}`, `{query}` or `{appid}`, and pick which ones show per game.
+- **Links box** with buttons that take you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own: any address for one game (a manual, a map), or links for every game with tokens like `{slug}`, `{query}` or `{appid}`, and pick which ones show per game.
 - **Open save location**: Steam's game menu gets an entry that opens the save folder. It reads the emulator's files when it can, and otherwise uses PCGamingWiki and a few other sources to offer its best guesses.
 - **Open Workshop folder**: the same for a game's Workshop downloads, in any of your Steam libraries, or the mods folder of a copy from elsewhere.
 - **Launch options** with one-click chips for the flags the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game.

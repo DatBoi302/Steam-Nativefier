@@ -8,6 +8,7 @@ import { getDownloadFolder, getImportFolders } from '../../prefs';
 import { defFor, same } from '../../settingsModel';
 import { resolveSteamId3 } from '../../steamUser';
 import { withFreshStore } from '../fresh';
+import { applyTemplate, readLink } from '../../presetStore';
 import { register } from '../runner';
 import { F, I, P, S, W, type Ctx, type Result } from '../types';
 
@@ -386,6 +387,35 @@ register(
 );
 
 register(
+	{
+		id: 'itch.names',
+		group: 'stores',
+		title: 'A downloaded game with accents or Japanese in its name: its program is found',
+		limitMs: 40_000,
+		run: async () => {
+			const r = await rpc('itch_probe_names');
+			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/itch.lua probe_names, helper()', r ?? {});
+			const data = { name: r.name, listed: r.listed, picked: r.picked ?? null };
+			const got = String(r.picked ?? '').split('\\').pop();
+			if (got !== `${r.name}.exe`) return F(`the program of “${r.name}” was not found after unpacking (picked: ${got || 'nothing'}): such a game would only open its folder`, 'gpe_fetch Programs (backend/itch.lua), backend/importer.lua pick_program', data);
+			return P(`“${got}” picked, the crash handler next to it left alone`, data);
+		},
+	},
+	{
+		id: 'links.plain',
+		group: 'game pages',
+		title: 'My links: a plain address works as well as one with {tokens}',
+		run: () => {
+			const manual = 'https://www.nintendo.co.jp/clvs/manuals/common/pdf/CLV-P-SAAJE.pdf';
+			const bad: string[] = [];
+			if (readLink(manual) !== manual) bad.push('a plain address is refused');
+			if (applyTemplate(manual, 1, 'Elden Ring') !== manual || applyTemplate(manual, 1, '') !== manual) bad.push('a plain address does not come out unchanged');
+			if (readLink('example.com/page') !== 'https://example.com/page') bad.push('an address without https:// is refused');
+			if (applyTemplate(readLink('https://example.com/{slug}') ?? '', 1, 'Elden Ring') !== 'https://example.com/elden-ring') bad.push('a {slug} is not filled in');
+			if (['hello', 'javascript:alert(1)', '', 'file:///C:/x.txt'].some((x) => readLink(x) !== null)) bad.push('something that is no web address is accepted');
+			return bad.length ? F(bad.join('; '), 'frontend/presetStore.ts readLink, applyTemplate', { bad }) : P('plain addresses and {token} addresses both work', {});
+		},
+	},
 	{
 		id: 'itch.key',
 		group: 'stores',

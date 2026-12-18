@@ -31,8 +31,9 @@ register(
 			const e = await c.env();
 			const ua = steamUa();
 			const win = e.os?.win ? `Windows ${e.os.win.version}` : 'Windows ?';
-			const unknown = [!ua.build && 'Steam build', !e.os?.win && 'Windows build', !e.millennium && 'Millennium'].filter(Boolean);
-			const data = { plugin: PLUGIN_VERSION, millennium: e.millennium, steam: `${ua.beta || 'stable'} ${ua.build}`.trim(), steam_client: e.steam_version, beta_channel: e.beta || '(none)', windows: win, windows_caption: e.os?.win?.caption, arch: e.os?.win?.arch, ram_mb: e.os?.win?.ram_mb, powershell: e.os?.ps };
+			const build = ua.build || e.steam_version || ''; // some clients leave the build out of the browser's name: the package manifest has it too
+			const unknown = [!build && 'Steam build', !e.os?.win && 'Windows build', !e.millennium && 'Millennium'].filter(Boolean);
+			const data = { plugin: PLUGIN_VERSION, millennium: e.millennium, steam: `${ua.beta || 'stable'} ${build}`.trim(), steam_client: e.steam_version, beta_channel: e.beta || '(none)', windows: win, windows_caption: e.os?.win?.caption, arch: e.os?.win?.arch, ram_mb: e.os?.win?.ram_mb, powershell: e.os?.ps };
 			return unknown.length ? W('could not read: ' + unknown.join(', '), 'backend/diagnostics.lua M.env, frontend/diag/checks/env.ts', data) : P(`plugin ${PLUGIN_VERSION}, Millennium ${e.millennium}, Steam ${data.steam}, ${win}`, data);
 		},
 	},

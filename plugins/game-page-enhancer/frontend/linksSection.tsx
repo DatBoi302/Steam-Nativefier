@@ -12,7 +12,7 @@ import { getAchievementColumn, getAchievementsEnabled, getAchNotifyEnabled, getG
 import { refreshCurrentPage } from './pageWatcher';
 import { originalName, renamedTo, setRename } from './renamer';
 import { refreshAchievementsSection } from './libraryLinks';
-import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, presetLabel, setPresetForGame, TOKEN_PATTERN } from './presetStore';
+import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, presetLabel, readLink, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { LaunchOptions } from './launchOptionsPanel';
 import { Btn, Collapse, LinkPreview, Muted, Section, Segmented, TextInput, UrlTemplateField } from './ui';
 
@@ -198,13 +198,16 @@ function ManagePanel({ appid, displayName, columns, onChange }: { appid: number;
 
 	const add = () => {
 		const n = name.trim();
-		const t = template.trim();
+		const t = readLink(template);
 		if (!n) return setMessage('Give the link a name.');
-		if (!TOKEN_PATTERN.test(t) && !/^https?:\/\/\S+$/i.test(t)) return setMessage('Paste the link itself (https://…), or click a {token} above to build one.');
-		apply(addPreset(n, t, true, appid)).then(() => {
+		if (!t) return setMessage('That is not a web address. Paste one like https://example.com/page.');
+		// a plain address is about this game (a manual, a map); one with a {token} is filled in for every game
+		const everyGame = TOKEN_PATTERN.test(t);
+		if (!everyGame && getPresetCache().some((p) => p.name.toLowerCase() === n.toLowerCase())) return setMessage(`There is already a link called “${n}”. Give this one another name.`);
+		apply(addPreset(n, t, everyGame, appid)).then(() => {
 			setName('');
 			setTemplate('');
-			setMessage(`Added “${n}”.`);
+			setMessage(everyGame ? `Added “${n}” to every game.` : `Added “${n}” to this game.`);
 		});
 	};
 

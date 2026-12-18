@@ -210,7 +210,7 @@ register(
 				const t0 = Date.now();
 				try {
 					const r = asJson<any>(await backend[name](...args));
-					if (r && r.ok === false) notOk.push(name);
+					if (r && r.ok === false && name !== 'diag_last') notOk.push(name); // diag_last: no report was saved yet (everyone's first run)
 				} catch (e) {
 					threw.push(`${name}: ${String((e as any)?.message ?? e).slice(0, 60)}`);
 				}

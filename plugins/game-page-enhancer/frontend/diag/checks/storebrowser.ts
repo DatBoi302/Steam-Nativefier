@@ -13,6 +13,18 @@ declare const backend: any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const status = async (): Promise<any> => asJson<any>(await backend.storebrowser_status());
 
+/** Run diagnostics is started from Settings, whose window covers the panel: the view rightly stays hidden then. Out of the way for these checks. */
+async function withoutSettings<T>(f: () => Promise<T>): Promise<T> {
+	const open = Array.from(getLibraryDocument().querySelectorAll<HTMLElement>('body > .gpe-sw'));
+	const was = open.map((n) => n.style.display);
+	open.forEach((n) => (n.style.display = 'none'));
+	try {
+		return await f();
+	} finally {
+		open.forEach((n, i) => (n.style.display = was[i]));
+	}
+}
+
 /** The store browser (storeBrowser.tsx, backend/storebrowser.lua, vendor/webview2): what it is made of, that it opens and closes cleanly, what it leaves behind. */
 register({
 	id: 'sb.parts',
@@ -114,14 +126,14 @@ register({
 	group: 'store browser',
 	title: 'The store view steps aside for our dialogs and returns',
 	limitMs: 60_000,
-	run: async (): Promise<Result> => {
+	run: () => withoutSettings(async (): Promise<Result> => {
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
 		const r = await openStoreBrowser('itch', 'https://itch.io/');
 		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
 		const doc = getLibraryDocument();
-		const until = async (f: () => boolean, ms = 4000): Promise<boolean> => {
+		const until = async (f: () => boolean, ms = 8000): Promise<boolean> => {
 			for (let t = 0; t < ms && !f(); t += 200) await wait(200);
 			return f();
 		};
@@ -144,7 +156,7 @@ register({
 			layer?.remove();
 			closeStoreBrowser();
 		}
-	},
+	}),
 });
 
 register({
@@ -238,7 +250,7 @@ register({
 	group: 'store browser',
 	title: 'The store view sits exactly over its panel (also with Steam’s own zoom)',
 	limitMs: 60_000,
-	run: async (): Promise<Result> => {
+	run: () => withoutSettings(async (): Promise<Result> => {
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
@@ -267,7 +279,7 @@ register({
 		} finally {
 			closeStoreBrowser();
 		}
-	},
+	}),
 });
 
 register({
@@ -305,6 +317,14 @@ register({
 		for (let i = 0; i < 20 && /Checking/.test(btn?.textContent ?? ''); i++) await wait(500); // the page's details are asked for first
 		const data = { functions: names.length, themes: (arr(list) as unknown[]).length, plugins: (arr(plugins) as unknown[]).length, button: btn?.textContent ?? null };
 		if (!btn) return F('the install button did not appear in the store view address bar', 'frontend/steambrewInstall.ts sync / barClasses (steamSelectors bag "browser"); sel.bags says whether the bar class resolves', data);
+		// a press is a click only when its target is still there at the release: the button's content must stand still
+		let redrawn = 0;
+		const eye = new ((doc.defaultView as any)?.MutationObserver ?? MutationObserver)((m: MutationRecord[]) => (redrawn += m.length));
+		eye.observe(btn, { childList: true, subtree: true });
+		await wait(1000);
+		eye.disconnect();
+		Object.assign(data, { redrawn_in_1s: redrawn });
+		if (redrawn > 4) return F(`the button redraws itself all the time (${redrawn} changes in a second): clicks on it get lost`, 'frontend/steambrewInstall.ts fillBarButton / watch (the bar is observed: repainting must not write when nothing changed)', data);
 		if (/could not|failed/i.test(btn.textContent ?? '')) return W(`the button shows: ${btn.textContent}`, 'frontend/steambrewInstall.ts lookUp (steambrew.app API)', data);
 		return P(`the button shows "${btn.textContent}"; ${names.length} Millennium install functions are there`, data);
 	},

@@ -91,6 +91,7 @@ function compactName(name: string): string {
 }
 
 export function applyTemplate(template: string, appid: number, displayName: string): string | null {
+	if (!TOKEN_PATTERN.test(template)) return template; // a plain address: the same on every game
 	if (!displayName) return null; // never emit a broken "search for nothing" URL
 	return template
 		.split('{underscore}')
@@ -110,6 +111,13 @@ export function applyTemplate(template: string, appid: number, displayName: stri
 }
 
 export const TOKEN_PATTERN = /\{(query|plus|slug|underscore|compact|nexus|appid)\}/;
+
+/** What was typed as a link: an address with or without {tokens}; the https:// may be left out. Null when it is no web address. */
+export function readLink(typed: string): string | null {
+	const t = typed.trim();
+	const url = /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[\w.-]+:\d+(\/|$)/.test(t) ? t : `https://${t.replace(/^\/\//, '')}`;
+	return /^https?:\/\/[^\s/]*[^\s/.][^\s]*$/i.test(url) && /^https?:\/\/([^/?#]*\.[^/?#]+|localhost|[^/?#]*\{)/i.test(url) ? url : null;
+}
 
 /** Looks up (and caches) a game's Nexus Mods domain so `{nexus}` can be filled in synchronously afterwards. Never rejects. */
 export function ensureNexus(name: string): Promise<void> {

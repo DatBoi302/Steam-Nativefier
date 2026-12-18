@@ -127,4 +127,37 @@ function M.to_utf8(s)
 	return from_1252(s)
 end
 
+--- `s` (a path) in the Windows ANSI code page, as Millennium's `fs` and Lua's own `io` take it. Unchanged when it is not UTF-8 with special
+--- letters, or when a letter has no place in that code page (Japanese on a western Windows): those files only the C# helpers can reach.
+function M.to_acp(s)
+	if type(s) ~= "string" or not s:find("[\128-\255]") or not M.is_utf8(s) then
+		return s
+	end
+	local f = ffi_conv()
+	if not f then
+		return s
+	end
+	local ok, out = pcall(function()
+		local ffi, k32 = f.ffi, f.k32
+		local n = k32.MultiByteToWideChar(65001, 0, s, #s, nil, 0)
+		if n <= 0 then
+			return nil
+		end
+		local w = ffi.new("wchar_t[?]", n)
+		k32.MultiByteToWideChar(65001, 0, s, #s, w, n)
+		local m = k32.WideCharToMultiByte(0, 0, w, n, nil, 0, nil, nil)
+		if m <= 0 then
+			return nil
+		end
+		local buf = ffi.new("char[?]", m)
+		k32.WideCharToMultiByte(0, 0, w, n, buf, m, nil, nil)
+		return ffi.string(buf, m)
+	end)
+	-- a letter the code page lacks became "?" (or a look-alike): only an exact round trip is the same path
+	if ok and out and M.to_utf8(out) == s then
+		return out
+	end
+	return s
+end
+
 return M

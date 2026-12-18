@@ -211,7 +211,7 @@ local function list(dir)
 	if not ok_fs then
 		return {}
 	end
-	local ok, entries = pcall(fs.list, dir)
+	local ok, entries = pcall(fs.list, text.to_acp(dir)) -- a folder that came from the frontend or a store record is UTF-8
 	return (ok and type(entries) == "table") and entries or {}
 end
 
@@ -299,6 +299,40 @@ end
 
 M.main_exe = main_exe
 
+--- The program that starts a downloaded game, from the helper's own list of what it unpacked: "rel\\path.exe*size|..." (UTF-8, so names in any
+--- alphabet work; `main_exe` reads the disk through the ANSI code page). Same rules as `main_exe` first; a download holds only that game, so
+--- then any other folder counts too, and at last a program the rules rule out by name when it is called like the game ("Crash Course.exe").
+function M.pick_program(programs, folder, title)
+	local all, want = {}, squash(title)
+	for rel, size in tostring(programs or ""):gmatch("([^|*]+)%*(%d+)") do
+		local dirs, depth, skip, usual = rel:match("^(.*)\\[^\\]+$"), 0, false, true
+		for d in tostring(dirs or ""):gmatch("[^\\]+") do
+			local low, sq = d:lower(), squash(d)
+			depth = depth + 1
+			skip = skip or SKIP_DIR[low] or false
+			usual = usual and (DEEP[low] or (sq ~= "" and want ~= "" and (sq:find(want, 1, true) or want:find(sq, 1, true)))) and true or false
+		end
+		if not skip then
+			all[#all + 1] = { rel = rel, name = base(rel), size = tonumber(size) or 0, depth = depth, usual = usual }
+		end
+	end
+	local function best_of(test, score)
+		local best, best_d, best_s
+		for _, e in ipairs(all) do
+			local s = test(e) and score(e)
+			if s and (not best or e.depth < best_d or (e.depth == best_d and (s > best_s or (s == best_s and e.size > best.size)))) then
+				best, best_d, best_s = e, e.depth, s
+			end
+		end
+		return best
+	end
+	local by_rules = function(e) return exe_score(e.name, title, e.depth) end
+	local hit = best_of(function(e) return e.usual end, by_rules)
+		or best_of(function() return true end, by_rules)
+		or best_of(function(e) return want ~= "" and squash((e.name:gsub("%.[^.]+$", ""))) == want end, function() return 0 end)
+	return hit and (tostring(folder):gsub("[/\\]+$", "") .. "\\" .. hit.rel) or nil
+end
+
 local function marker(entries, test)
 	for _, e in ipairs(entries) do
 		if test(base(e.path), e) then
@@ -321,7 +355,7 @@ local function mtime(p)
 	if not ok_fs then
 		return 0
 	end
-	local ok, t = pcall(fs.last_write_time, p)
+	local ok, t = pcall(fs.last_write_time, text.to_acp(p))
 	return ok and tonumber(t) or 0
 end
 

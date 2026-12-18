@@ -6,7 +6,7 @@ import { getStorefrontMenu } from './prefs';
 import { createElement, useEffect, useState } from 'react';
 import { closeStoreBrowser, isStoreBrowserOpen, onStoreBrowser, storeBarExtras, storeBrowserNav } from './storeBrowser';
 import { getLibraryDocument } from './dom';
-import { BAR_ICON, BAR_STYLE, barTextClass, onStoreBar } from './steambrewInstall';
+import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './steambrewInstall';
 
 /**
  * "Add to Steam" in Steam's address bar on a game's page in the Epic, GOG and itch.io shops (Store menu). It does what Settings > Add games
@@ -96,8 +96,7 @@ function paint() {
 	const filled = s.phase === 'ready' || s.phase === 'signin' || s.phase === 'claim';
 	const icon = s.phase === 'look' || s.phase === 'busy' ? BAR_ICON.busy : s.phase === 'in' ? BAR_ICON.ok : s.phase === 'no' ? BAR_ICON.err : BAR_ICON.get;
 	btn.style.display = s.text ? 'inline-flex' : 'none';
-	btn.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" style="flex:none;display:block">${icon}</svg><span></span>`;
-	(btn.lastChild as HTMLElement).textContent = s.text;
+	fillBarButton(btn, icon, s.text);
 	btn.style.cursor = chip ? 'default' : 'pointer';
 	btn.style.background = filled ? BAR_STYLE.background! : 'transparent';
 	btn.style.boxShadow = filled ? BAR_STYLE.boxShadow! : 'none';
@@ -202,7 +201,8 @@ function syncBrowser(doc: Document, bar: Element | null): void {
 		insertInBar(bar, b);
 	}
 	const login = ITCH_LOGIN.test(here);
-	bbtn.textContent = login ? 'Login not loading? Open this page in your browser' : 'Open in browser';
+	const label = login ? 'Login not loading? Open this page in your browser' : 'Open in browser';
+	if (bbtn.textContent !== label) bbtn.textContent = label; // the bar is watched: writing the same text again would repaint forever
 	bbtn.title = login
 		? 'itch.io’s security check does not always pass inside Steam. Your own browser opens the same page. To use itch.io games in this plugin, sign in under Settings > Add games.'
 		: 'Opens this page in your own browser (for example to sign in, buy or claim a game). Nothing is changed in Steam.';
