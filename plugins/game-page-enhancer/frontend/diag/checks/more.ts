@@ -1,3 +1,4 @@
+import { lettersOf } from '../../plainText';
 import { ChromeDevToolsProtocol } from 'millennium';
 import { asJson } from '../../bridge';
 import { cleanUrl, isItchLogin } from '../../storeAdd';
@@ -413,6 +414,31 @@ register(
 			if (r.state !== 'here') bad.push(`the store side says “${r.state}” for it`);
 			if (!r.gone) bad.push('after it was removed it still counts as installed');
 			return bad.length ? F(bad.join('; '), 'backend/text.lua file_here, backend/rpc_functions.lua exe_missing', r) : P('installed while its program is there, uninstalled once it is gone', r);
+		},
+	},
+	{
+		id: 'backend.mistakes',
+		group: 'game pages',
+		title: 'A mistake in the backend is an error message, not a crash of the plugin',
+		run: async () => {
+			const r = await rpc('mistake_probe');
+			if (!r?.ok) return F('the backend did not survive or did not answer: ' + String(r?.error ?? 'no answer'), 'backend/safeerrors.lua', r ?? {});
+			if (!r.on) return F('the guard is off: a small mistake would end the backend (Millennium 3.7.0)', 'backend/safeerrors.lua, loaded first in backend/main.lua', r);
+			return r.missed?.length ? F('not caught: ' + r.missed.join(', '), 'backend/safeerrors.lua', r) : P('five kinds of mistakes were caught', r);
+		},
+	},
+	{
+		id: 'files.names',
+		group: 'game pages',
+		title: 'Folders and titles with accents or other alphabets: files are read and written, names compared',
+		run: async () => {
+			const r = await rpc('path_probe');
+			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/rpc_functions.lua path_probe', r ?? {});
+			const bad: string[] = [...(r.bad ?? [])];
+			const slug = applyTemplate('https://example.com/{slug}', 1, 'Civil\u00edzame Esta \u00d8re');
+			if (slug !== 'https://example.com/civilizame-esta-ore') bad.push(`link address (${slug})`);
+			if (lettersOf('POK\u00c9MON\u2122: \u30b2') !== 'pokemon' + '\u30b2'.normalize('NFC')) bad.push('compare titles in the window');
+			return bad.length ? F('did not work: ' + bad.join(', '), 'backend/widepaths.lua, backend/text.lua, frontend/plainText.ts', r) : P('write, read, list, rename, delete, titles and link addresses all work', r);
 		},
 	},
 	{

@@ -463,7 +463,7 @@ end
 ---@param name string
 ---@return string slug
 function guess_slug(name)
-	local slug = name:lower()
+	local slug = require("text").fold(name)
 	slug = slug:gsub("'", "")
 	slug = slug:gsub("[^%w]+", "-")
 	slug = slug:gsub("^-+", ""):gsub("-+$", "")
@@ -1066,6 +1066,124 @@ function install_probe_names()
 		return json.encode({ ok = false, error = ok and "the test file could not be removed" or text.to_utf8(tostring(there)) })
 	end
 	return json.encode({ ok = true, name = name, there = there, state = state, gone = exe_missing('"' .. exe .. '"', {}, {}) })
+end
+
+--- Run diagnostics: ordinary mistakes inside a pcall come back as errors (backend/safeerrors.lua). Without that guard they would end the
+--- backend, so then nothing is tried.
+---@ffi
+---@return string json { ok: boolean, on: boolean, missed?: string[] }
+function mistake_probe()
+	local guard = package.loaded.safeerrors -- as main.lua left it: not loaded here, that would switch it on
+	if not guard or not guard.on then
+		return json.encode({ ok = true, on = false })
+	end
+	local none, missed = nil, {}
+	for what, fn in pairs({
+		index = function() return none.x end,
+		call = function() return none() end,
+		join = function() return "a" .. none end,
+		add = function() return none + 1 end,
+		length = function() return #none end,
+	}) do
+		local ok, why = pcall(fn)
+		if ok or not tostring(why):find("attempt to", 1, true) then
+			missed[#missed + 1] = what
+		end
+	end
+	return json.encode({ ok = true, on = true, missed = #missed > 0 and missed or nil })
+end
+
+--- Run diagnostics: the ways the plugin's features reach files (write, read, list, rename, delete), tried in a folder with accented letters,
+--- then with a Japanese file name in it. `bad` names what did not work.
+---@ffi
+---@return string json { ok: boolean, bad?: string[], error?: string }
+function path_probe()
+	local text = require("text")
+	local okf, fs = pcall(require, "fs")
+	if not okf then
+		return json.encode({ ok = false, error = "no fs module" })
+	end
+	local dir = paths.data("probe-path \195\177\195\169")
+	local a, b, jp = dir .. "/Acci\195\179n.txt", dir .. "/\195\156ber.txt", dir .. "/\227\130\178\227\131\188\227\131\160.txt"
+	for _, p in ipairs({ a, b, jp }) do
+		text.remove(p) -- left over from a run that was cut off
+	end
+	local bad = {}
+	local function expect(what, fn)
+		local ok, r = pcall(fn)
+		if not ok or not r then
+			bad[#bad + 1] = what
+		end
+	end
+	local function content(p)
+		local f = io.open(p, "rb")
+		local s = f and f:read("*a")
+		if f then
+			f:close()
+		end
+		return s
+	end
+	local function listed(name)
+		for _, e in ipairs(fs.list(dir) or {}) do
+			if text.to_utf8(tostring(e.name)) == name then
+				return e
+			end
+		end
+	end
+	expect("make a folder", function()
+		fs.create_directories(dir)
+		return text.attributes(dir) and fs.is_directory(dir)
+	end)
+	expect("write", function()
+		local f = io.open(a, "wb")
+		f:write("probe")
+		f:close()
+		return text.file_here(a)
+	end)
+	expect("read", function() return content(a) == "probe" end)
+	expect("exists", function() return fs.exists(a) and not fs.exists(b) end)
+	expect("date", function() return (tonumber(fs.last_write_time(a)) or 0) > 0 end)
+	expect("read a listed file", function()
+		local e = listed("Acci\195\179n.txt")
+		return content(dir .. "/" .. e.name) == "probe" and content(e.path) == "probe"
+	end)
+	expect("rename", function() return os.rename(a, b) and text.file_here(b) and not text.file_here(a) end)
+	expect("list a folder with a Japanese name in it", function()
+		return text.rename(b, jp) and fs.exists(jp) and listed("\227\130\178\227\131\188\227\131\160.txt")
+	end)
+	expect("open a file with a Japanese name", function()
+		local f = io.open(jp, "rb")
+		local size, _, first, rest = f:seek("end"), f:seek("set", 0), f:read(2), f:read("*a")
+		f:close()
+		return size == 5 and first == "pr" and rest == "obe" and io.open(jp .. "x", "rb") == nil
+	end)
+	expect("write a file with a Japanese name", function()
+		local f = io.open(jp, "wb")
+		f:write("one\ntwo")
+		f:close()
+		f = io.open(jp, "rb")
+		local l1, l2, l3 = f:read("*l"), f:read("*l"), f:read("*l")
+		f:close()
+		return l1 == "one" and l2 == "two" and l3 == nil
+	end)
+	expect("date, rename back (Japanese name)", function()
+		return math.abs((tonumber(fs.last_write_time(jp)) or 0) - os.time()) < 600 and os.rename(jp, b) and text.file_here(b)
+	end)
+	text.rename(jp, b)
+	expect("delete", function()
+		os.remove(b)
+		return text.attributes(b) == false
+	end)
+	expect("compare titles", function()
+		return text.letters("Civil\195\173zame: Esta Jorge\226\132\162") == "civilizameestajorge" and text.letters("POK\195\137MON") == "pokemon"
+			and text.letters("\227\130\178") ~= ""
+	end)
+	os.remove(a)
+	text.remove_folder(dir)
+	if text.attributes(dir) then
+		bad[#bad + 1] = "remove the test folder"
+	end
+	return json.encode({ ok = true, bad = #bad > 0 and bad or nil })
 end
 
 local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down

@@ -1,6 +1,8 @@
 local logger     = require("logger")
 local millennium = require("millennium")
 
+require("safeerrors") -- first: a caught mistake must not end the backend
+require("widepaths") -- second: from here on every file access takes paths in any alphabet
 require("rpc_functions")
 require("firstrun") -- the installer's install_request.json (see firstrun.lua)
 

@@ -8,6 +8,7 @@ import { afterFirstRun } from './firstRun';
 import type { StoreId } from './accounts';
 import { lastImportScan } from './importer';
 import { openStorefront } from './storefront';
+import { lettersOf } from './plainText';
 
 /**
  * Free games of the Steam store (100 % off, "free to keep"): the backend reads the store's list of free promotions, this module keeps the
@@ -57,7 +58,7 @@ export function openFree(i: FreeItem) {
 	void openStorefront(i.store, i.url);
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const plain = lettersOf;
 
 /** What Epic, GOG and itch.io give away; "owned" from the store libraries the importer knows. */
 async function otherStores(force: boolean): Promise<FreeItem[]> {

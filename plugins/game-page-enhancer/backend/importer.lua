@@ -215,7 +215,7 @@ local function base(p)
 end
 
 local function squash(s)
-	return (tostring(s):lower():gsub("[^%w]", ""))
+	return text.letters(s)
 end
 
 -- exes that are never the game: installers, redistributables, crash reporters, anti-cheat services, helper processes

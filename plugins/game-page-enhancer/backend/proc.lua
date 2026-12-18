@@ -49,6 +49,8 @@ local function load_ffi()
 end
 
 local function create(cmdline, flags, wait_ms, cwd)
+	cmdline = require("text").to_utf8(cmdline) -- CreateProcessW below reads it as UTF-8
+	cwd = cwd and require("text").to_utf8(cwd)
 	local exit_code
 	local s = load_ffi()
 	if not s then

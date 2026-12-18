@@ -33,9 +33,7 @@ local by_key = nil
 local resolved = {} -- name -> domain | false
 
 local function compact(s)
-	s = (s or ""):lower()
-	s = s:gsub("[^%w]", "")
-	return s
+	return require("text").letters(s)
 end
 
 local function cache_path()

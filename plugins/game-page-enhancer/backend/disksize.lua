@@ -25,11 +25,11 @@ function M.stat(path)
 	if not ok_fs or not valid(path) then
 		return nil
 	end
-	local ok, is_dir = pcall(fs.is_directory, require("text").to_acp(path))
+	local ok, is_dir = pcall(fs.is_directory, path)
 	if not ok or not is_dir then
 		return nil
 	end
-	local okt, t = pcall(fs.last_write_time, require("text").to_acp(path))
+	local okt, t = pcall(fs.last_write_time, path)
 	return okt and tonumber(t) or 0
 end
 
@@ -52,7 +52,7 @@ function M.measure(path, restart)
 	local budget = BUDGET
 	while #w.pending > 0 and budget > 0 do
 		local current = table.remove(w.pending)
-		local ok, entries = pcall(fs.list, require("text").to_acp(current))
+		local ok, entries = pcall(fs.list, current)
 		if ok and type(entries) == "table" then
 			for _, e in ipairs(entries) do
 				budget = budget - 1

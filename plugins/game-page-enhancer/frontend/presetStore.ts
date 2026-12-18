@@ -1,6 +1,7 @@
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp, retryLoad } from './matchStore';
 import type { LinkDescriptor } from './openLink';
+import { foldAccents } from './plainText';
 
 /**
  * Link-button presets + per-game on/off state (module-level cache, loaded at
@@ -47,8 +48,7 @@ export function loadPresetsWithRetry(onRecovered?: () => void): Promise<void> {
 }
 
 function slugify(name: string): string {
-	return name
-		.toLowerCase()
+	return foldAccents(name)
 		.replace(/'/g, '')
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '');
@@ -87,7 +87,7 @@ function keepNexus() {
 }
 
 function compactName(name: string): string {
-	return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+	return foldAccents(name).replace(/[^a-z0-9]/g, '');
 }
 
 export function applyTemplate(template: string, appid: number, displayName: string): string | null {

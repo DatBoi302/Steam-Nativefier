@@ -12,12 +12,12 @@ local function norm(p)
 end
 
 local function exists(p)
-	local ok, r = pcall(fs.exists, require("text").to_acp(p))
+	local ok, r = pcall(fs.exists, p)
 	return ok and r and true or false
 end
 
 local function list(dir)
-	local ok, entries = pcall(fs.list, require("text").to_acp(dir))
+	local ok, entries = pcall(fs.list, dir)
 	local out = {}
 	if ok and type(entries) == "table" then
 		for _, e in ipairs(entries) do

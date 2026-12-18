@@ -11,6 +11,7 @@ import { adoptSaved, loadSaved, newCoverId, openSavedCover, picId, putSaved, rem
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
 import { openFolder } from './backupFolder';
 import { NO_STEAM_PIC } from './tipText';
+import { foldAccents, lettersOf } from './plainText';
 
 /** Where the covers of a fresh start begin: random every time (never the appid or a remembered cover's seed, which made the same pool on every visit). Only a typed seed repeats a set. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999_000);
@@ -20,11 +21,10 @@ const ROMAN: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 
 /** The library's own game of this title (Steam's copy before a shortcut of it), for "Browse SteamGridDB": a game found there can be applied to. */
 export function findInLibrary(title: string): GameCtx | null {
 	const flat = (s: string) =>
-		s
-			.toLowerCase()
+		foldAccents(s)
 			.replace(/&/g, ' and ')
 			.replace(/\b(ii|iii|iv|v|vi|vii|viii|ix|x)\b/g, (r) => String(ROMAN[r])) // "Alan Wake II" is "Alan Wake 2" on SteamGridDB
-			.replace(/[^a-z0-9]+/g, '');
+			.replace(/[^\p{L}\p{N}]+/gu, '');
 	const want = flat(title);
 	if (!want) return null;
 	let hit: any = null;
@@ -186,7 +186,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		void (async () => {
 			const r = await searchGames(name);
 			if (dead || 'error' in r || !r.data.length) return;
-			const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+			const flat = lettersOf;
 			const best = r.data.find((g) => flat(g.name) === flat(name)) ?? r.data[0];
 			setGame(best);
 			showToast(`SteamGridDB: ${best.name}. Not the right game? Search for it above.`);

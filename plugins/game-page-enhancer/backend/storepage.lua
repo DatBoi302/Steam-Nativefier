@@ -428,7 +428,7 @@ end
 -- ---- the page -------------------------------------------------------------------------------------------------------------------------------------
 
 local function plain_key(s)
-	return (tostring(s or ""):lower():gsub("[^%w]", ""))
+	return require("text").letters(s)
 end
 
 --- The page for a store id (`store` = "gog" / "epic" with `id`), or for a title alone (`store` = "" or any other store, `id` = "").
@@ -439,7 +439,7 @@ function M.get(store, id, title, online)
 	-- itch.io: the id is the address of the game's page
 	local itch = store == "itch" and id:match("^https://[%w%-_]+%.itch%.io/[%w%-_]+$")
 	local by_id = (store == "gog" or store == "epic") and id ~= ""
-	local key = itch and ("itch-" .. id:gsub("^https://", ""):gsub("%.itch%.io/", "-")) or by_id and (store .. "-" .. id:gsub("[^%w%-_]", "")) or ("title-" .. plain_key(title))
+	local key = itch and ("itch-" .. id:gsub("^https://", ""):gsub("%.itch%.io/", "-")) or by_id and (store .. "-" .. id:gsub("[^%w%-_]", "")) or ("title-" .. plain_key(title):gsub("[\128-\255]", function(c) return string.format("%02x", c:byte()) end):sub(1, 160)) -- (a file name)
 	if key == "title-" then
 		return { ok = false }
 	end

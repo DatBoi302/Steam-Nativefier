@@ -346,6 +346,7 @@ local function run_hidden(cmdline, timeout_ms)
 	if not hidden_ffi then
 		return false
 	end
+	cmdline = require("text").to_utf8(cmdline) -- CreateProcessW below reads it as UTF-8
 	local ffi, k32 = hidden_ffi.ffi, hidden_ffi.k32
 	local ran = pcall(function()
 		local n = k32.MultiByteToWideChar(65001, 0, cmdline, -1, nil, 0)

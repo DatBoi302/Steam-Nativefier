@@ -781,8 +781,7 @@ end
 
 --- Comparable form of a title: lower case, letters and digits only (no spaces, punctuation, trademark signs).
 local function plain_title(s)
-	s = tostring(s or ""):lower():gsub("\226\132\162", ""):gsub("\194\174", ""):gsub("\194\169", "")
-	return (s:gsub("[^%w]", ""))
+	return text.letters(s)
 end
 
 --- The one Steam game GOG's games database links to a store id, or nil and why. The ids it lists can be a game and its playtest, demo
