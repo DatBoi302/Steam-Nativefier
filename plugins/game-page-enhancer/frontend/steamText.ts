@@ -6,6 +6,7 @@
  */
 
 export const STEAM_LABELS = {
+	libraryTab: ['#Menu_Library', 'Library'],
 	browseLocalFiles: ['#GameAction_BrowseLocalFiles', 'Browse local files'],
 	desktopShortcut: ['#GameAction_CreateDesktopShortcut', 'Add desktop shortcut'],
 	hideGame: ['#GameAction_AddToHidden', 'Hide this game'],

@@ -4,6 +4,8 @@ import { getLibraryDocument } from '../../dom';
 import { getAccounts } from '../../accounts';
 import { SESSION_COOKIES } from '../../storeSignIn';
 import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
+import { getCurrentPath } from '../../pageWatcher';
+import { isLabel } from '../../steamText';
 import { register } from '../runner';
 import { F, I, P, S, W, type Result } from '../types';
 
@@ -141,6 +143,46 @@ register({
 		} finally {
 			layer?.remove();
 			closeStoreBrowser();
+		}
+	},
+});
+
+register({
+	id: 'sb.leave',
+	group: 'store browser',
+	title: 'The Library tab and other Steam pages close the store view',
+	limitMs: 90_000,
+	run: async (): Promise<Result> => {
+		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
+		const s0 = await status();
+		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
+		const gone = async (): Promise<boolean> => {
+			for (let t = 0; t < 3000 && isStoreBrowserOpen(); t += 100) await wait(100);
+			return !isStoreBrowserOpen();
+		};
+		const nav = (path: string) => (globalThis as any).SteamUIStore?.Navigate?.(path);
+		let from = '';
+		try {
+			const a = await openStoreBrowser('itch', 'https://itch.io/');
+			if (!a.ok) return W(`did not open: ${a.reason}`, 'backend/storebrowser.lua', { reason: a.reason });
+			from = getCurrentPath();
+			// the tab itself: the topmost leaf with Steam's word for Library (the panel and the game list are below it)
+			const tab = Array.from(getLibraryDocument().querySelectorAll('div'))
+				.filter((e) => !e.childElementCount && isLabel(e, 'libraryTab') && !e.closest('.gpe-store-host') && e.getBoundingClientRect().height > 0)
+				.sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
+			if (!tab) return F('Steam’s Library tab was not found, so a click on it cannot close the shop', 'frontend/steamText.ts libraryTab, frontend/storeBrowser.tsx onTabClick');
+			tab.click();
+			const byTab = await gone();
+			if (!byTab) return F('the store view stayed over the library after a click on Steam’s Library tab', 'frontend/storeBrowser.tsx onTabClick', { by_tab: byTab });
+			const b = await openStoreBrowser('itch', 'https://itch.io/');
+			if (!b.ok) return W(`did not open again: ${b.reason}`, 'backend/storebrowser.lua', { by_tab: byTab, reason: b.reason });
+			nav(from === '/library/collections' ? '/library/home' : '/library/collections');
+			const byRoute = await gone();
+			const data = { by_tab: byTab, by_route: byRoute };
+			return byRoute ? P('closed by the Library tab and by a page change', data) : F('the store view stayed over another Steam page', 'frontend/storeBrowser.tsx onLeave', data);
+		} finally {
+			if (isStoreBrowserOpen()) closeStoreBrowser();
+			if (from && getCurrentPath() !== from) nav(from);
 		}
 	},
 });

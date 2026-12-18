@@ -4,8 +4,9 @@ import { STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
-import { getCurrentPath } from './pageWatcher';
+import { getCurrentPath, onLocation, onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
+import { isLabel } from './steamText';
 /**
  * The shops of the other stores (GOG, itch.io, Epic) in an embedded Microsoft Edge WebView2 window that is laid over this panel's content area
  * (Docs/Store-Browser-Design.md). Steam's own browser is too old for those shops' bot checks. This file draws the bar and the empty content area
@@ -164,8 +165,25 @@ function tick() {
 	sync();
 }
 
+/**
+ * Steam's Library tab means "back to the library". With the library already showing under the panel Steam does nothing on that click (no route
+ * change, no event), so the click itself closes the shop. Captured on the document: the tab may hold an icon, so a few parents are looked at too.
+ */
+function onTabClick(e: Event) {
+	let n = e.target as Element | null;
+	if (!host || !n || host.contains(n)) return;
+	for (let i = 0; i < 4 && n; i++, n = n.parentElement) if (isLabel(n, 'libraryTab')) return closeStoreBrowser();
+}
+/** Steam went to another page (Store, Community, a game, Library > Home): the shop gives way, or its panel would lie over that page and Steam's top bar. */
+function onLeave() {
+	if (host && (phase === 'ready' || !getCurrentPath().startsWith('/library'))) closeStoreBrowser();
+}
+onNavigate((_appid, info) => void (!info.refresh && onLeave()));
+onLocation(onLeave);
+
 function teardown() {
 	banner = '';
+	host?.ownerDocument.removeEventListener('click', onTabClick, true);
 	if (timer) clearInterval(timer);
 	timer = null;
 	watch?.disconnect();
@@ -310,6 +328,7 @@ export async function openStoreBrowser(store: StoreId, url?: string, prepare?: P
 	h.className = 'gpe-store-host';
 	doc.body.appendChild(h);
 	host = h;
+	doc.addEventListener('click', onTabClick, true);
 	place(doc);
 	root = createRoot(h);
 	root.render(<Panel store={store} />);
