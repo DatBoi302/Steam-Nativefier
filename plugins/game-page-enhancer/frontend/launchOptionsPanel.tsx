@@ -6,7 +6,7 @@ import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
 import { getGameMonitor, setGameMonitor } from './prefs';
 import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, type Monitor } from './gameWindow';
-import { InfoDot, Muted, Select, TextInput } from './ui';
+import { InfoDot, Switch, TextInput } from './ui';
 
 /**
  * "Launch Options" in a game's Page Settings: the text Steam adds after the game's exe, with one-click chips for the flags the game's engine
@@ -70,11 +70,26 @@ export function LaunchOptions({ appid }: { appid: number }) {
 		writeLaunch(appid, next);
 		setSaved(next);
 	};
+	const [more, setMore] = useState(false);
+	const globalText = getLaunchGlobal().trim();
+	const flat = sets.flatMap((set) => set.chips.map((chip) => ({ set, chip })));
+	const QUICK = 4;
+	const vis = more ? flat : flat.slice(0, QUICK);
+	const [hero, setHero] = useState('');
+	useEffect(() => {
+		let on = true;
+		const tryUrl = (u: string) => new Promise<boolean>((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = u; });
+		void (async (): Promise<void> => {
+			const base = `https://steamloopback.host/customimages/${appid >>> 0}_hero`;
+			for (const u of [base + '.png', base + '.jpg', `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_hero.jpg`]) if (await tryUrl(u)) return void (on && setHero(u));
+		})();
+		return () => { on = false; };
+	}, [appid]);
 	return (
 		<div>
 			<TextInput
 				value={opts}
-				placeholder={loaded ? 'No launch options' : 'Reading…'}
+				placeholder={loaded ? 'Launch options, e.g. -windowed' : 'Reading…'}
 				spellCheck={false}
 				onChange={(e) => setOpts(e.target.value)}
 				onBlur={() => commit(opts.trim())}
@@ -83,52 +98,56 @@ export function LaunchOptions({ appid }: { appid: number }) {
 				}}
 				onClear={() => commit('')}
 			/>
-			{getLaunchGlobal().trim() !== '' && (
-				<div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-					<button
-						type="button"
-						className={`gpe-toggle ${off ? '' : 'on'}`}
-						title="Your global launch options, added while this game launches"
-						onClick={() => {
-							setGlobalOff(appid, !off);
-							setOff(!off);
-						}}
-					>
-						Add the Options for Every Game
-					</button>
-					<Muted>{getLaunchGlobalScope() === (isShortcutApp(appid) ? 'steam' : 'nonsteam') ? 'Set to apply to the other kind of game only.' : getLaunchGlobal()}</Muted>
+			{loaded && sets.length === 1 && sets[0].id === 'generic' && more && <EngineChips value={opts} onChange={commit} label="Engine not recognised; flags of" />}
+			{flat.length > 0 && (
+				<div className="gm-chips">
+					{vis.map(({ set, chip }) => (
+						<button key={set.id + chip.label} type="button" title={`${chip.hint ? chip.hint + ': ' : ''}${chip.words.join(' ')}`} className={`gm-chip${hasChip(opts, chip) ? ' on' : ''}`} aria-pressed={hasChip(opts, chip)} onClick={() => commit(toggleChip(opts, chip, set.chips))}>
+							{hasChip(opts, chip) ? '✓ ' : ''}
+							{chip.label}
+						</button>
+					))}
+					{flat.length > QUICK && (
+						<button type="button" className="gm-lk" onClick={() => setMore((m) => !m)}>
+							{more ? 'Fewer' : `More (${flat.length - QUICK})`}
+						</button>
+					)}
 				</div>
 			)}
-			{loaded && sets.length === 1 && sets[0].id === 'generic' && <EngineChips value={opts} onChange={commit} label="Engine not recognised; flags of" />}
-			{sets.map((set) => (
-				<div key={set.id} style={{ marginTop: 8 }}>
-					<Muted style={{ marginBottom: 4 }}>{set.id === 'generic' ? 'Common flags (the game’s engine was not recognised; not every game accepts these)' : `${set.name} flags`}</Muted>
-					<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start' }}>
-						{set.chips.map((chip) => (
-							<button key={chip.label} type="button" title={`${chip.hint ? chip.hint + ': ' : ''}${chip.words.join(' ')}`} className={`gpe-toggle ${hasChip(opts, chip) ? 'on' : ''}`} onClick={() => commit(toggleChip(opts, chip, set.chips))}>
-								{chip.label}
+			{monitors.length > 1 && (
+				<>
+					<p className="gm-mut" style={{ margin: '12px 0 0' }}>
+						Open on
+						<InfoDot text="A few seconds after the game starts, its window is moved to the monitor you pick. Works for windowed and borderless games; 'Windows decides' leaves it alone." />
+					</p>
+					<div className="gm-mons" role="radiogroup" aria-label="Open on monitor">
+						{[{ k: '', t: 'Windows decides' }, ...monitors.map((m) => ({ k: monitorKey(m), t: monitorLabel(m, monitors) }))].map((o, i) => (
+							<button
+								key={o.k || 'auto'}
+								type="button"
+								role="radio"
+								aria-checked={mon === o.k}
+								className={`gm-mon${mon === o.k ? ' on' : ''}`}
+								onClick={() => {
+									setGameMonitor(appid, o.k);
+									setMon(o.k);
+								}}
+							>
+								<span className="gm-scr" style={i === 0 && hero ? { backgroundImage: `url(${hero})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+									{i === 0 ? '' : i}
+								</span>
+								{o.t}
 							</button>
 						))}
 					</div>
-				</div>
-			))}
-			{monitors.length > 1 && (
-				<div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-					<Muted style={{ margin: 0, flex: 'none' }}>Open on monitor</Muted>
-					<InfoDot text="A few seconds after the game starts, its window is moved to the monitor you pick. Works for windowed and borderless games; 'Wherever Windows puts it' leaves it alone." />
-					<div style={{ width: 260, maxWidth: '100%' }}>
-						<Select<string>
-							label="Open on monitor"
-							options={[{ data: '', label: 'Wherever Windows puts it' }, ...monitors.map((m) => ({ data: monitorKey(m), label: monitorLabel(m, monitors) }))]}
-							value={mon}
-							onChange={(v) => {
-								setGameMonitor(appid, v);
-								setMon(v);
-							}}
-						/>
-					</div>
-				</div>
+				</>
 			)}
+			<div className="gm-sw" style={{ marginTop: 10 }}>
+				<span title="Your global launch options, added while this game launches">Add my options for every game</span>
+				{!globalText && <small>none set yet</small>}
+				<Switch label="Add my options for every game" checked={!off && !!globalText} disabled={!globalText} onChange={(v) => (setGlobalOff(appid, !v), setOff(!v))} />
+			</div>
+			{globalText && <p className="gm-mut" style={{ margin: '2px 0 0' }}>{getLaunchGlobalScope() === (isShortcutApp(appid) ? 'steam' : 'nonsteam') ? 'Set to apply to the other kind of game only.' : globalText}</p>}
 		</div>
 	);
 }

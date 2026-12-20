@@ -88,8 +88,6 @@ const KEY_ACH_SOUND = 'gpe-ach-notify-sound';
 /** Steam-style toast when a matched non-Steam game unlocks an achievement while it runs. On by default. */
 export const getAchNotifyEnabled = () => read(KEY_ACH_NOTIFY) !== 'false';
 export const setAchNotifyEnabled = (on: boolean) => write(KEY_ACH_NOTIFY, String(on));
-export const getAchNotifySound = () => read(KEY_ACH_SOUND) !== 'false';
-export const setAchNotifySound = (on: boolean) => write(KEY_ACH_SOUND, String(on));
 
 const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
 
@@ -114,7 +112,6 @@ export const setGameMonitor = (appid: number, key: string) => (key ? write('gpe-
 
 const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
-const KEY_ACH_SOUND_MODE = 'gpe-ach-sound-mode';
 const KEY_ACH_SOUND_CHOICE = 'gpe-ach-sound-choice';
 /** The folder the emulator snapshots (steam_settings copies) are kept in: empty = the plugin's own folder. */
 export const getEmuRoot = (): string => read('gpe-emu-snap-root') ?? '';
@@ -128,7 +125,6 @@ const KEY_NOTIF_SCOPE = 'gpe-notif-sound-scope';
 
 /** Path of a sound file typed in by hand (used when the source switch is on "File Path"). */
 export const getAchSoundFile = () => read(KEY_ACH_SOUND_FILE) ?? '';
-export const setAchSoundFile = (path: string) => write(KEY_ACH_SOUND_FILE, path.trim());
 /** Volume of a custom sound, 0-100 (default 70). Steam's own sound has no volume control. */
 export const getAchSoundVolume = () => {
 	const raw = read(KEY_ACH_SOUND_VOL);
@@ -137,14 +133,6 @@ export const getAchSoundVolume = () => {
 };
 export const setAchSoundVolume = (v: number) => write(KEY_ACH_SOUND_VOL, String(Math.round(v)));
 
-export type SoundMode = 'list' | 'path';
-/** Where the sound comes from: the list (Steam's own + the custom_sounds folder) or a typed file path. */
-export const getAchSoundMode = (): SoundMode => {
-	const m = read(KEY_ACH_SOUND_MODE);
-	if (m === 'list' || m === 'path') return m;
-	return getAchSoundFile() ? 'path' : 'list'; // a path set before the switch existed keeps working
-};
-export const setAchSoundMode = (m: SoundMode) => write(KEY_ACH_SOUND_MODE, m);
 
 /** 'native' (Steam's sound), 'none' (silent) or the file name of a sound in the custom_sounds folder. */
 export const getAchSoundChoice = (): string => read(KEY_ACH_SOUND_CHOICE) ?? (read(KEY_ACH_SOUND) === 'false' ? 'none' : 'native');
@@ -787,22 +775,12 @@ export function getPlaybarHidden(scope: StatScope): string[] {
 }
 export const setPlaybarHidden = (scope: StatScope, ids: string[]) => write(KEY_PB_HIDDEN(scope), JSON.stringify(ids));
 
-/** The Version stat in the play bar (on only when shown in both scopes; this switch sets both). */
-export const getVersionStat = (): boolean => (['steam', 'nonsteam'] as StatScope[]).every((s) => !getPlaybarHidden(s).includes('version'));
-export const setVersionStat = (v: boolean) => {
-	for (const s of ['steam', 'nonsteam'] as StatScope[]) {
-		const rest = getPlaybarHidden(s).filter((id) => id !== 'version');
-		setPlaybarHidden(s, v ? rest : [...rest, 'version']);
-	}
-};
 /** Ask api.steamcmd.net for the newest public build of a Steam game (only the AppID is sent). On by default. */
 export const getVersionOnline = (): boolean => read(KEY_VER_ONLINE) !== 'false';
-export const setVersionOnline = (v: boolean) => write(KEY_VER_ONLINE, String(v));
 
 // ---- the Version stat's looks ----------------------------------------------------------------------------------------------
 /** "Build 4710954" (on) or just "4710954". */
 export const getVersionPrefix = (): boolean => read('gpe-ver-prefix') !== 'false';
-export const setVersionPrefix = (v: boolean) => write('gpe-ver-prefix', String(v));
 
 /** The soft light that follows the pointer in the settings and profile windows. Off by default; a new key so
  *  everyone who had the old default-on value starts with it off. */
@@ -810,10 +788,8 @@ export const getSpotlight = (): boolean => read('gpe-spotlight-on') === 'true';
 export const setSpotlight = (v: boolean) => write('gpe-spotlight-on', String(v));
 /** The "latest" / "update" note after a Steam game's build number (on by default; its colour stays either way). */
 export const getVersionNote = (): boolean => read('gpe-ver-note') !== 'false';
-export const setVersionNote = (v: boolean) => write('gpe-ver-note', String(v));
 /** A long value wraps onto a second line (default) or is cut with an ellipsis (the full text stays in the tooltip). */
 export const getVersionLong = (): 'wrap' | 'cut' => (read('gpe-ver-long') === 'cut' ? 'cut' : 'wrap');
-export const setVersionLong = (v: 'wrap' | 'cut') => write('gpe-ver-long', v);
 
 /** A version the user typed for one non-Steam game (beats every detection). */
 export const getManualVersion = (appid: number): string => readJson<Record<string, string>>('gpe-ver-manual', {})[String(appid)] ?? '';
@@ -831,7 +807,6 @@ const SIZE_FEED_AVAILABLE = false;
 
 /** Hand the Size on Disk plugin the folder of every non-Steam game it does not know yet (so its size shows up reliably). Needs SIZE_FEED_AVAILABLE. */
 export const getSizeFeed = (): boolean => SIZE_FEED_AVAILABLE && read(KEY_SIZE_FEED) !== 'false';
-export const setSizeFeed = (v: boolean) => write(KEY_SIZE_FEED, String(v));
 
 const KEY_ART_AUTO = 'gpe-art-auto-update';
 

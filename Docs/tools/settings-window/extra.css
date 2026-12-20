@@ -133,8 +133,6 @@
 /* placeholders: the library window's own input rules can leave them invisible, so they are set explicitly */
 .gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim) !important; opacity: 1 !important; -webkit-text-fill-color: initial !important; font-style: normal !important; }
 
-/* ---- every page's column sits in the middle of the window (it used to hug the nav, leaving the right half empty) ---- */
-.gpe-sw .gs-pane { margin-inline: auto; max-width: 940px; }
 
 /* ---- Overview: the four tiles on top, the "all good" line, the capped changed list ---- */
 .gpe-sw .gs-ov-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 0 4px; }
@@ -151,4 +149,3 @@
 .gpe-sw .gs-fo-i img { width: 92px; height: 35px; border-radius: 3px; object-fit: cover; background: rgba(255,255,255,.05); }
 .gpe-sw .gs-fo-i b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-sw .gs-fo-i small { display: block; color: var(--mut); font-size: 12px; }
-.gpe-sw .gs-card[data-c="tiles"] { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; }

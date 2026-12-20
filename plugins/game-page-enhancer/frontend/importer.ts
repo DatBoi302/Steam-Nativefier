@@ -1,4 +1,5 @@
 import { noteAction } from './diag/ring';
+import { notifyKindsChanged, registerImportRecords } from './gameType';
 import { createElement } from 'react';
 import { applyIconFile, applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
@@ -617,6 +618,7 @@ async function removal(answer: string, minutes: number): Promise<string | undefi
 function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 	const title = rec.title ?? 'GOG game';
 	openItchRemoval({
+		appid,
 		title,
 		folder,
 		gog: true,
@@ -642,6 +644,7 @@ function uninstallEpic(appid: number, rec: ImportRecord, folder: string) {
 	const title = rec.title ?? 'Epic game';
 	const app = rec.app ?? rec.id;
 	openItchRemoval({
+		appid,
 		title,
 		folder,
 		epic: true,
@@ -674,6 +677,7 @@ export async function uninstallGame(appid: number) {
 	const p = await shortcutPaths(appid);
 	if (!p?.exe || !p.dir || !p.exe.toLowerCase().startsWith(p.dir.toLowerCase() + '\\')) return toast('Cannot uninstall', title, 'Its shortcut no longer points into its download folder', undefined, null);
 	openItchRemoval({
+		appid,
 		title,
 		folder: p.dir,
 		run: async () => {
@@ -692,9 +696,11 @@ export async function loadImportRecords() {
 	} catch {
 		records = {};
 	}
+	notifyKindsChanged();
 }
 
 export const importRecords = () => records;
+registerImportRecords(() => records);
 
 // ---- the watcher: new installs from other stores ----------------------------------------------------------------------------------------
 
@@ -702,7 +708,7 @@ const WATCH_MS = 15 * 60_000;
 let watching = false;
 
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
-function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('import')) {
+function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('stores.games')) {
 	if (/fail|not installed|could not|error|cancel/i.test(title)) noteAction('toast', `${title} | ${body} | ${subtext}`); // kept for Run diagnostics
 	const show = () =>
 		((globalThis as any).__TOASTER_INSTANCE as Toaster | undefined)?.toast({

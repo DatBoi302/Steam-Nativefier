@@ -79,9 +79,6 @@ export async function loadSound(path: string): Promise<{ ok: boolean; error?: st
 	return l.url ? { ok: true, url: l.url } : { ok: false, error: l.error };
 }
 
-/** Forget decoded files (a file on disk changed). */
-export const resetSounds = () => cache.clear();
-
 type SoundEvent = { at: string; what: string; detail?: string };
 /** The last sound decisions (CDP: `__gpeSoundLog`): which Steam toast asked for a sound, what was played for it. Handy when a sound seems to come from nowhere. */
 const soundLog: SoundEvent[] = [];
@@ -127,15 +124,6 @@ function playOnce(path: string) {
 	if (lastOnce.path === path && now - lastOnce.at < 1500) return;
 	lastOnce = { path, at: now };
 	void playFile(path);
-}
-
-/** Plays the sound set for Steam games' own achievement toasts (the Play button of that setting). */
-export async function playNativePlan() {
-	const c = getNativeAchSound();
-	if (c === 'native') return playSteamDefault();
-	if (c === 'none') return;
-	if (c === 'same') return playPlan();
-	await playFile(c);
 }
 
 /** Plays a sound choice of a setting: 'native' (Steam's), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */

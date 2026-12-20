@@ -1,5 +1,5 @@
 import { getLibraryDocument } from './dom';
-import { steamPart } from './steamParts';
+import { registerSteamPart, steamPart } from './steamParts';
 import { steamSel } from './steamSelectors';
 import { getCurrentAppid } from './pageWatcher';
 import { getFriendAchievements, getFriendsGameplayRaw } from './friendsCompare';
@@ -12,7 +12,7 @@ import { patchSections, provideSection, rerenderPage } from './nativeSections';
  * "View My Achievements" for a non-Steam game opens STEAM'S OWN achievements page, not a copy of it.
  *
  * Steam's page reads three entries of its react-query cache (module "achievements" queries, 2026-12):
- *   ['achievements', appid, 'schema']                       { appid, language, groups: [{ id, name, achievements: [...] }], schema_hash, schema_version }
+ *   ['achievements', appid, 'schema_v2']                    { appid, language, groups: [{ id, name, achievements: [...] }], schema_hash, schema_version }
  *   ['achievements', appid, 'globalpercentages']            { percentages: { [internal_key]: percent } }
  *   ['achievements', appid, 'user_achievements', steamid]   { appid, steamid, achievements: { [internal_key]: { unlocked, unlock_time } }, groups, schema_hash }
  * and derives everything else (summary, unlocked / locked split) from them. Filling them for the shortcut's appid and opening the route makes
@@ -22,6 +22,9 @@ import { patchSections, provideSection, rerenderPage } from './nativeSections';
  * caller falls back to our own page (achievementsOverlay.tsx) and this stays off until the next start. Only non-Steam shortcut ids are ever written,
  * so a real game's cache is never touched. Steam refetching an entry (stale, invalidated) would overwrite ours with an empty list: a cache
  * listener puts ours back.
+ *
+ * Steam renames these entries when it changes their shape (`schema` became `schema_v2` on 2026-12-16). The list is therefore written under every
+ * name that starts with "schema" that Steam has asked for (`schemaNames`, learned from the cache itself), not under one fixed name.
  *
  * Gotcha: `schema.groups` must be an ARRAY (Steam's select calls groups.map). An object makes the page render an empty frame.
  */
@@ -33,6 +36,8 @@ const SHORTCUT_MIN = 0x80000000; // non-Steam shortcut ids have the top bit set;
 const seeded = new Map<number, Seeded>();
 let qcCache: any;
 let broken = '';
+let misses = 0;
+let sectionMisses = 0;
 let unsub: (() => void) | undefined;
 const log: string[] = [];
 const note = (s: string) => {
@@ -51,13 +56,37 @@ function queryClient(): any {
 	return qcCache;
 }
 
+/**
+ * Since 2026-12-16 the list holds bare file names and Steam puts its own cache address in front of them (`<client>/achievements/<appid>/<name>`).
+ * Our pictures are whole addresses, so the function that builds the address hands those back untouched; everything else goes to Steam's.
+ */
+const iconUrls = (): any => {
+	const o = (globalThis as any).urlStore;
+	return typeof o?.BuildCachedAchievementIconURL === 'function' ? o : null;
+};
+registerSteamPart('achievement icon addresses', "Icons on Steam's achievements page of a non-Steam game", iconUrls);
+function patchIcons() {
+	const o = iconUrls();
+	const was = o?.BuildCachedAchievementIconURL;
+	if (!was || was.__gpe) return;
+	const ours = function (this: unknown, appid: number, name: unknown) {
+		return typeof name === 'string' && /^(https?:|data:|blob:|\/)/.test(name) ? name : was.call(this, appid, name);
+	};
+	(ours as any).__gpe = true;
+	o.BuildCachedAchievementIconURL = ours;
+}
+
 function viewerId(): string {
 	const g = globalThis as any;
 	return String(g.App?.m_CurrentUser?.strSteamID ?? g.App?.m_CurrentUser?.steamid ?? '');
 }
 
+/** Names Steam has used for the list; a new one is added the moment Steam's page asks for it (guard). */
+const schemaNames = new Set(['schema', 'schema_v2']);
+const isSchemaName = (v: unknown): v is string => typeof v === 'string' && /^schema/.test(v);
+
 const keys = (appid: number, steamid: string) => ({
-	schema: ['achievements', appid, 'schema'],
+	schemas: [...schemaNames].map((name) => ['achievements', appid, name]),
 	global: ['achievements', appid, 'globalpercentages'],
 	user: ['achievements', appid, 'user_achievements', steamid],
 });
@@ -94,6 +123,7 @@ function build(appid: number, steamid: string, list: Achievement[]): Seeded {
 					icon_achieved: a.icon || a.icongray || TROPHY_IMG, // no art (archived ids): our copy's trophy, not Steam's empty box
 					icon_unachieved: lockedArt(a) || TROPHY_IMG,
 					groupid: 0,
+					...(a.progress?.max ? { min_progress: 0, max_progress: a.progress.max } : {}),
 				})),
 			},
 		],
@@ -121,7 +151,7 @@ function write(appid: number, s: Seeded) {
 	const qc = queryClient();
 	const k = keys(appid, s.steamid);
 	const at = Date.now();
-	qc.setQueryData(k.schema, s.schema, { updatedAt: at });
+	for (const key of k.schemas) qc.setQueryData(key, s.schema, { updatedAt: at });
 	qc.setQueryData(k.global, s.global, { updatedAt: at });
 	qc.setQueryData(k.user, s.user, { updatedAt: at });
 }
@@ -159,8 +189,12 @@ function guard() {
 			}
 			return;
 		}
+		if (isSchemaName(k[2]) && !schemaNames.has(k[2])) {
+			schemaNames.add(k[2]);
+			note('Steam now reads the list as ' + k[2]);
+		}
 		if (ev?.type !== 'updated') return;
-		const mine = k[2] === 'schema' ? s.schema : k[2] === 'globalpercentages' ? s.global : k[2] === 'user_achievements' ? s.user : undefined;
+		const mine = isSchemaName(k[2]) ? s.schema : k[2] === 'globalpercentages' ? s.global : k[2] === 'user_achievements' ? s.user : undefined;
 		// our entries carry a marker field (the cache copies data structurally, so identity can't be compared); a refetched one lacks it
 		if (mine && q.state?.data?.[MARK] !== 1 && q.state?.fetchStatus === 'idle') {
 			note('restored ' + k[2] + ' of ' + k[1] + ' after a refetch');
@@ -202,10 +236,11 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 		return false;
 	}
 	try {
+		patchIcons();
 		const s = build(appid, steamid, data.list);
 		const old = seeded.get(appid);
-		const q = queryClient().getQueryData(keys(appid, steamid).schema);
-		if (old && old.sig === s.sig && old.steamid === steamid && q?.[MARK] === 1) return true; // already there
+		const there = keys(appid, steamid).schemas.every((key) => queryClient().getQueryData(key)?.[MARK] === 1);
+		if (old && old.sig === s.sig && old.steamid === steamid && there) return true; // already there
 		s.real = real ?? old?.real;
 		if (old?.steamid === steamid) {
 			s.gameplay = old.gameplay;
@@ -258,18 +293,23 @@ export async function openNativeAchievements(appid: number, data: AchievementDat
 		note(broken);
 		return false;
 	}
-	// our first achievement's name on Steam's page = Steam rendered our data
-	const probe = (data.list ?? []).map((a) => a.name).find(Boolean) ?? '';
-	for (let i = 0; i < 30; i++) {
+	// one of our achievements on Steam's page = Steam rendered our data (hidden ones are not named there; when all are hidden, their number is)
+	const list = data.list ?? [];
+	const named = list.filter((a) => a.name && (a.earned || !a.hidden)).map((a) => a.name);
+	const probes = named.length ? named : [String(list.length)];
+	for (let i = 0; i < 40; i++) {
 		await new Promise((r) => setTimeout(r, 100));
-		const el = overlayEl(doc);
-		if (el && probe && el.innerText.includes(probe)) {
+		const text = overlayEl(doc)?.textContent ?? '';
+		if (probes.some((p) => text.includes(p))) {
+			misses = 0;
 			note('opened ' + appid);
 			return true;
 		}
+		if (i > 5 && getCurrentAppid() !== appid) return true; // the user went elsewhere meanwhile: nothing to judge, nothing to open
 	}
-	broken = "Steam's page did not show the list";
-	note(broken + ' (' + appid + ')');
+	// one slow page says little: Steam's page is given up for the session only when it fails twice in a row
+	if (++misses >= 2) broken = "Steam's page did not show the list";
+	note("Steam's page did not show the list (" + appid + ')');
 	try {
 		(overlayEl(doc)?.querySelector(steamSel('appMain', 'CloseButton')) as HTMLElement | null)?.click();
 	} catch {
@@ -372,12 +412,14 @@ export async function showNativeSection(appid: number, data: AchievementData, re
 		if (nativeSectionEl(doc, data)) {
 			const src = data.source && data.source !== 'saved copy' ? sourceLine(data.source) : '';
 			setSourceNote(doc, appid, src, data.path ?? '');
+			sectionMisses = 0;
 			return true;
 		}
 		await new Promise((r) => setTimeout(r, 100));
 	}
-	sectionBroken = "Steam's section did not show the list";
-	note(sectionBroken + ' (' + appid + ')');
+	const here = getCurrentAppid() === appid; // left the page meanwhile: says nothing about Steam's section
+	if (here && ++sectionMisses >= 2) sectionBroken = "Steam's section did not show the list";
+	if (here) note("Steam's section did not show the list (" + appid + ')');
 	sectionWanted.delete(appid);
 	rerenderPage(appid);
 	return false;
@@ -397,7 +439,7 @@ export function clearNativeAchievements(appid: number) {
 	seeded.delete(appid);
 	try {
 		const k = keys(appid, s.steamid);
-		for (const key of [k.schema, k.global, k.user, ['FriendsGameplayInfo', s.steamid, appid, true]]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
+		for (const key of [...k.schemas, k.global, k.user, ['FriendsGameplayInfo', s.steamid, appid, true]]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
 		for (const f of s.friends.keys()) queryClient()?.removeQueries?.({ queryKey: ['achievements', appid, 'user_achievements', f], exact: true });
 	} catch {
 		/* cache gone */
@@ -407,10 +449,12 @@ export function clearNativeAchievements(appid: number) {
 
 // debugging aid (CDP): `__gpeNativeAch.status()`, `.log()`, `.reset()` (clears the "broken" flag so the next open tries Steam's page again)
 (globalThis as any).__gpeNativeAch = {
-	status: () => ({ broken, sectionBroken, seeded: [...seeded.keys()], sections: [...sectionWanted], client: !!qcCache, viewer: viewerId() }),
+	status: () => ({ broken, sectionBroken, misses, sectionMisses, schemaNames: [...schemaNames], seeded: [...seeded.keys()], sections: [...sectionWanted], client: !!qcCache, viewer: viewerId() }),
 	log: () => log.slice(),
 	reset: () => {
 		broken = '';
+		misses = 0;
+		sectionMisses = 0;
 		sectionBroken = '';
 	},
 	/** `force('off')` makes the next opens fail the way a future Steam might (tests the fallback to our own page); `force('')` undoes it */

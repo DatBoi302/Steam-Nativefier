@@ -26,31 +26,6 @@ export const rarityTier = (a: Achievement): 'ultra' | 'rare' | 'normal' => (a.pe
 /** A hidden achievement that hasn't been unlocked keeps its name, art and description secret, like on Steam. */
 export const isSecret = (a: Achievement) => !!a.hidden && !a.earned;
 
-let rareColor: string | undefined;
-
-/**
- * Steam's gold for rare achievements. Its rule only applies inside the hover card
- * (`.Hover .Unlocked .RareLabel`), so the colour is read from an off-screen probe built
- * the same way -- it then follows the user's skin -- and reused for list rows.
- */
-export function getRareColor(doc: Document): string {
-	if (rareColor) return rareColor;
-	const hover = doc.createElement('div');
-	hover.className = `${nat('Hover', 'RightAchievementSection')}`;
-	hover.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;';
-	const unlocked = doc.createElement('div');
-	unlocked.className = nat('Unlocked', 'RightAchievementSection');
-	const rare = doc.createElement('div');
-	rare.className = nat('RareLabel', 'RightAchievementSection');
-	unlocked.appendChild(rare);
-	hover.appendChild(unlocked);
-	doc.body.appendChild(hover);
-	const c = doc.defaultView?.getComputedStyle(rare).color;
-	hover.remove();
-	rareColor = c && c !== 'rgba(0, 0, 0, 0)' ? c : '#e4a74a';
-	return rareColor;
-}
-
 export const fmtCount = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: Number.isInteger(n) ? 0 : 1 });
 
 const TROPHY_PATH = 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3';
@@ -115,16 +90,6 @@ export function AchIcon({ a, size, bare, className }: { a: Achievement; size?: n
 					onError={() => (alt || !raw?.includes('shared.cloudflare') ? setFailed(true) : setAlt(true))}
 				/>
 			)}
-		</div>
-	);
-}
-
-/** Steam's own small avatar (friends-list markup, 28 px via the `Small` class) so sizes/rounding come from Steam's CSS. */
-export function SteamAvatar({ src }: { src?: string }) {
-	return (
-		<div className={`${nc('avatar', 'avatarHolder')} no-drag Small`}>
-			<div className={`${nc('avatar', 'avatarStatus')} none`} />
-			{src ? <img alt="" className={nc('avatar', 'avatar')} draggable={false} src={src} /> : null}
 		</div>
 	);
 }

@@ -35,7 +35,7 @@ import {
 	type ToastFsMode,
 } from './prefs';
 import { backupSettingsNow } from './settingsBackup';
-import { Btn, Muted, Segmented, Switch, TextInput } from './ui';
+import { Fold, Btn, Muted, Segmented, Switch, TextInput } from './ui';
 
 /**
  * The Setup window: one place to say how much the plugin may do by itself, where the safe copies go, and which keys to use. Nothing here is
@@ -282,13 +282,15 @@ function Setup() {
 							Fine-tune
 							<span className="gpe-setup-help">{FINE.filter((f) => f.get()).length} of {FINE.length} on</span>
 						</button>
-						{fine && (
-							<div className="gpe-setup-sub">
-								{FINE.map((f) => (
-									<Toggle key={f.label} label={f.label} help={f.help} checked={f.get()} onChange={f.set} />
-								))}
-							</div>
-						)}
+						<Fold>
+							{fine && (
+								<div className="gpe-setup-sub">
+									{FINE.map((f) => (
+										<Toggle key={f.label} label={f.label} help={f.help} checked={f.get()} onChange={f.set} />
+									))}
+								</div>
+							)}
+						</Fold>
 					</div>
 				</section>
 
@@ -300,45 +302,47 @@ function Setup() {
 						<Chev />
 						Advanced: a separate folder for each
 					</button>
-					{adv && (
-						<div className="gpe-setup-sub">
-							<Row label="Artwork copies" help="Your custom pictures (about 800 MB, then only changes).">
-								<FolderField
-									value={getArtBackupFolder()}
-									title="Folder for the artwork backup"
-									placeholder="Default folder"
-									onCommit={(v) => {
-										setArtBackupFolder(v);
-										notifyPrefChanged();
-									}}
-								/>
-							</Row>
-							<Row label="Settings copies" help="Your matches, links and preferences. API keys are never written into them.">
-								<FolderField
-									value={getSetBackupFolder()}
-									title="Folder for the settings backups"
-									placeholder="Default folder"
-									onCommit={(v) => {
-										setSetBackupFolder(v);
-										notifyPrefChanged();
-									}}
-								/>
-							</Row>
-							<Row label="Emulator file copies" help="The steam_settings copy of each game. Changing it copies the existing copies over.">
-								<FolderField
-									value={getEmuRoot()}
-									title="Folder for the emulator file copies"
-									placeholder="Default folder"
-									onCommit={(v) => {
-										void changeSnapshotFolder(v).then((t) => {
-											setMsg(t);
+					<Fold>
+						{adv && (
+							<div className="gpe-setup-sub">
+								<Row label="Artwork copies" help="Your custom pictures (about 800 MB, then only changes).">
+									<FolderField
+										value={getArtBackupFolder()}
+										title="Folder for the artwork backup"
+										placeholder="Default folder"
+										onCommit={(v) => {
+											setArtBackupFolder(v);
 											notifyPrefChanged();
-										});
-									}}
-								/>
-							</Row>
-						</div>
-					)}
+										}}
+									/>
+								</Row>
+								<Row label="Settings copies" help="Your matches, links and preferences. API keys are never written into them.">
+									<FolderField
+										value={getSetBackupFolder()}
+										title="Folder for the settings backups"
+										placeholder="Default folder"
+										onCommit={(v) => {
+											setSetBackupFolder(v);
+											notifyPrefChanged();
+										}}
+									/>
+								</Row>
+								<Row label="Emulator file copies" help="The steam_settings copy of each game. Changing it copies the existing copies over.">
+									<FolderField
+										value={getEmuRoot()}
+										title="Folder for the emulator file copies"
+										placeholder="Default folder"
+										onCommit={(v) => {
+											void changeSnapshotFolder(v).then((t) => {
+												setMsg(t);
+												notifyPrefChanged();
+											});
+										}}
+									/>
+								</Row>
+							</div>
+						)}
+					</Fold>
 				</Block>
 
 				<Block title="Notifications">

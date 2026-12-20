@@ -34,7 +34,7 @@ register(
 			const before = localStorage.length;
 			const { writes } = withFreshStore(() => {
 				for (const a of AREAS)
-					for (const card of a.cards) {
+					for (const card of a.tabs.flatMap((t) => t.cards)) {
 						const binds = [...(card.rows ?? []).filter((r: any) => 'bind' in r).map((r: any) => ({ id: r.id, b: r.bind })), ...(card.master ? [{ id: card.master.id, b: card.master.bind }] : [])];
 						for (const { id, b } of binds) {
 							rows++;

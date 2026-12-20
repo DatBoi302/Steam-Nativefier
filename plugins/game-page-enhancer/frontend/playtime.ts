@@ -48,8 +48,14 @@ function fill(ov: any) {
 	if (!s) return;
 	ov.minutes_playtime_forever = s.f;
 	ov.minutes_playtime_last_two_weeks = s.w;
-	ov.rt_last_time_played = s.l;
+	ov.rt_last_time_played = lastPlayed(s.l, ov);
 }
+
+/**
+ * The later of our last session and the start Steam noted on the entry (`rt_last_time_played_or_installed`, for a shortcut its LastPlayTime). A
+ * session we could not follow (counting switched off, a launch reported under another id) must never push a game back in "Last played".
+ */
+export const lastPlayed = (ours: number, ov: any): number => Math.max(ours || 0, Number(ov?.rt_last_time_played_or_installed) || 0);
 
 /** Writes the numbers into the overviews and tells Steam (list sort order, hover cards) they changed. */
 function push(appid?: number) {

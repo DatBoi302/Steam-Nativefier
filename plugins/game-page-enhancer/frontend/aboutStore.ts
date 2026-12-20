@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+
 import { getAboutOpenDefault } from './prefs';
 
 /** Open/closed state of the About panel per game page, shared between the toggle (in the links row) and the panel itself -- two separate React roots. */
@@ -12,16 +12,6 @@ export function isAboutOpen(appid: number): boolean {
 export function toggleAbout(appid: number) {
 	open.set(appid, !isAboutOpen(appid));
 	listeners.forEach((l) => l());
-}
-
-export function useAboutOpen(appid: number): boolean {
-	return useSyncExternalStore(
-		(cb) => {
-			listeners.add(cb);
-			return () => listeners.delete(cb);
-		},
-		() => isAboutOpen(appid),
-	);
 }
 
 export function subscribeAbout(cb: () => void): () => void {

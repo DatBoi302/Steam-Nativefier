@@ -320,37 +320,6 @@ export function Segmented<T extends string | number>({
 	);
 }
 
-/**
- * Tab strip with a sliding accent underline that squishes between tabs (jelly, like Segmented).
- */
-export function TabStrip<T extends string>({ tabs, value, onChange }: { tabs: Array<{ id: T; title: string }>; value: T; onChange: (v: T) => void }) {
-	const root = useRef<HTMLDivElement | null>(null);
-	const bar = useRef<HTMLSpanElement | null>(null);
-	const prev = useRef<{ left: number; width: number } | null>(null);
-	const idx = Math.max(
-		0,
-		tabs.findIndex((t) => t.id === value),
-	);
-	useLayoutEffect(() => {
-		const r = root.current;
-		const b = bar.current;
-		const btn = r?.querySelectorAll<HTMLElement>('.gpe-tabstrip-btn')[idx];
-		if (!b || !btn) return;
-		const to = { left: btn.offsetLeft, width: btn.offsetWidth };
-		jellyMove(b, prev.current, to);
-		prev.current = to;
-	}, [idx, tabs.length]);
-	return (
-		<div className="gpe-tabstrip" ref={root} role="tablist">
-			<span className="gpe-tabstrip-bar" ref={bar} />
-			{tabs.map((t) => (
-				<button key={t.id} type="button" role="tab" aria-selected={t.id === value} className={`gpe-btn gpe-tabstrip-btn ${t.id === value ? 'on' : ''}`} onClick={() => onChange(t.id)}>
-					{t.title}
-				</button>
-			))}
-		</div>
-	);
-}
 
 /**
  * Range slider in the plugin's look (Millennium's own SliderField renders as a collapsed box under some skins):
@@ -442,15 +411,6 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
 	);
 }
 
-/** Settings-cog icon (replaces a text glyph that read as a "sandspur"). Rotates when `open` (CSS). */
-export function GearIcon() {
-	return (
-		<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-			<circle cx="12" cy="12" r="3" />
-			<path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z" />
-		</svg>
-	);
-}
 
 /** Animated expand/collapse (grid-template-rows 0fr <-> 1fr; see `.gpe-collapse` CSS). Children stay mounted, so state survives closing. */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
@@ -476,6 +436,26 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
 			<div>{children}</div>
 		</div>
 	);
+}
+
+/**
+ * A part that comes and goes: `<Fold>{open && (...)}</Fold>` slides it open and, when the content goes, keeps the old content until it has slid shut.
+ * Use it for everything that opens under a button, so nothing ever jumps into place.
+ */
+export function Fold({ children }: { children: ReactNode }) {
+	const open = !!children;
+	const last = useRef<ReactNode>(null);
+	const [, drop] = useState(0);
+	if (open) last.current = children;
+	useEffect(() => {
+		if (open) return undefined;
+		const t = setTimeout(() => {
+			last.current = null; // fresh the next time it opens
+			drop((n) => n + 1);
+		}, 320);
+		return () => clearTimeout(t);
+	}, [open]);
+	return <Collapse open={open}>{last.current}</Collapse>;
 }
 
 export const URL_TOKENS: Array<[string, string]> = [

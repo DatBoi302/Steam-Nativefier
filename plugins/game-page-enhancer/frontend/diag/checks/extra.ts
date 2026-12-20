@@ -101,7 +101,7 @@ register(
 			const changed: string[] = [];
 			const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 			for (const a of AREAS)
-				for (const card of a.cards) {
+				for (const card of a.tabs.flatMap((t) => t.cards)) {
 					const binds: Array<{ id: string; b: any; t?: string }> = [...(card.rows ?? []).filter((r: any) => 'bind' in r && ['sw', 'seg', 'sel', 'rng', 'chips'].includes(r.t)).map((r: any) => ({ id: r.id, b: r.bind, t: r.t })), ...(card.master ? [{ id: card.master.id, b: card.master.bind }] : [])];
 					for (const { id, b } of binds) {
 						if (SKIP.test(id)) continue;

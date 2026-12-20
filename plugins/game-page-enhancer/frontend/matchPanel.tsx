@@ -48,7 +48,7 @@ function Thumb({ id }: { id: number }) {
 }
 
 /** Paste field: understands store links / bare AppIDs, previews the game it points at, applies on confirm. */
-function PasteMatch({ appid, initial }: { appid: number; initial?: string }) {
+export function PasteMatch({ appid, initial }: { appid: number; initial?: string }) {
 	const [text, setText] = useState(initial ?? '');
 	const [info, setInfo] = useState<AppInfo | undefined>();
 	const [message, setMessage] = useState('');

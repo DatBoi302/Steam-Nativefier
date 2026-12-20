@@ -499,6 +499,8 @@ function putLook(appid: number, slot: string, look: Look | null) {
 	}
 }
 export const looksCount = () => Object.keys(looksAll()).length;
+/** The shortcut appids that have a remembered look. */
+export const looksApps = (): number[] => Object.keys(looksAll()).map(Number).filter((n) => n > 0);
 export function forgetAllLooks() {
 	try {
 		localStorage.removeItem(KEY_LOOKS);
@@ -1152,6 +1154,25 @@ export class Session {
 export type ApplyOutcome = 'applied' | 'failed';
 const CAPSULE = () => SLOTS.find((s) => s.slot === 'capsule')!;
 
+/**
+ * A note inside the PNG itself (a text chunk no viewer shows): "this picture was made by the Stylizer". The backend never keeps a picture with this note as
+ * the user's original, also when our own record of the cover is gone (new PC, restored artwork, cleared settings).
+ */
+export function markMade(b64: string): string {
+	const bin = atob(b64);
+	if (!bin.startsWith('\x89PNG') || bin.includes(MADE)) return b64;
+	const body = 'tEXt' + MADE + '\0' + '1';
+	let crc = ~0;
+	for (let i = 0; i < body.length; i++) {
+		crc ^= body.charCodeAt(i);
+		for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+	}
+	const be = (n: number) => String.fromCharCode((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+	const at = 33; // behind the signature (8) and the header chunk (25), which must stay first
+	return btoa(bin.slice(0, at) + be(body.length - 4) + body + be(~crc) + bin.slice(at));
+}
+const MADE = 'gpe-stylized'; // also in backend/vhs.lua (M.stash)
+
 /** Sets the cover as the capsule of `game`. The picture it replaces is kept first (once), so "Reset" can put it back. */
 export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: ArtState | null): Promise<ApplyOutcome> {
 	if (!rec.file) return 'failed';
@@ -1161,7 +1182,7 @@ export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: 
 		if (id3 && had && !getLook(game.appid)) await backend.vhs_stash(id3, game.appid, 'capsule');
 		const r = await rpc<{ ok: boolean; b64?: string }>(backend.vhs_cover(rec.file));
 		if (!r.ok || !r.b64) return 'failed';
-		await writeArt(game.appid, CAPSULE(), r.b64, 'png', had, art?.capsule);
+		await writeArt(game.appid, CAPSULE(), markMade(r.b64), 'png', had, art?.capsule);
 		unmarkApplied(game.appid, 'capsule');
 		putLook(game.appid, 'capsule', look);
 		window.dispatchEvent(new Event('gpe-art-changed'));
@@ -1215,4 +1236,4 @@ export const isCapsuleOurs = (appid: number) => !!getLook(appid) || !!getApplied
 export { toWork as fetchToWork, hash as hashOf, blobUrl as workBlobUrl };
 
 // debugging aid (CDP): `__gpeStylizer.getStatus()`, `.loadOptions()` ...
-(globalThis as any).__gpeStylizer = { warmRuns: () => warmRuns, getStatus, loadOptions, installState, getLook, looksCount, defaultCfg, buildJob, cfgFromPreset, styleOfFams };
+(globalThis as any).__gpeStylizer = { markMade, warmRuns: () => warmRuns, getStatus, loadOptions, installState, getLook, looksCount, defaultCfg, buildJob, cfgFromPreset, styleOfFams };

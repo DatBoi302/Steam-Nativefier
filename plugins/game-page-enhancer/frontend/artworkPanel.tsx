@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
-import { Ico } from './studioParts';
 import { getLook } from './stylizer';
 import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
@@ -12,61 +11,34 @@ import { applyStoreArt, hasStoreArt, storeReplaceSource } from './importer';
 import { isIconLocked, setIconLocked } from './prefs';
 import { resetSteamIcon, setSteamIcon, steamIconChanged } from './steamIcon';
 import { Btn, Muted, Switch } from './ui';
-import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 
 /**
- * "Game Artwork" in a game page's gear panel: the five pictures of a game (library capsule, wide capsule, hero, logo, icon).
+ * The Artwork tab of the page menu: a game's five pictures (cover, wide cover, page header, logo, icon) large in a row, each with its state under it.
  *
- *  - Non-Steam game matched to a Steam game: each row shows the OFFICIAL picture and an Apply button; a slot that already
- *    holds custom art says so and needs a second click ("Replace?") before it is touched. "Apply all" fills only the empty
- *    slots unless "also replace" is switched on.
- *  - Native Steam game: nothing to apply (Steam already shows its own art), but a slot with custom art can be restored to
- *    the official picture (two clicks again).
- *  - Both kinds show two thumbnails per slot, Steam's own picture and what is shown now; hovering either opens the same large preview.
- *  - An itch.io game with no Steam match uses the same two columns: Default (what Replace writes) and Current.
+ *  - Pointing at one opens a large preview: what is shown now beside the official picture (or just the one when they are the same).
+ *  - "SGDB" picks another picture, "Official" puts Steam's back. A picture of the user's own needs a second click before it is replaced.
+ *  - "All official" fills only what is empty or official already, unless "Replace mine too" is on.
+ *  - Steam games: nothing to apply (Steam shows its own), but a slot with the user's picture can go back to the official one.
+ *  - An itch.io game with no Steam match has its store's pictures as the "official" ones; a game with neither only has the user's own.
  */
 
 type Status = { text: string; tone?: 'ok' | 'bad' };
 
+/** Where the large preview goes: centred over the page menu's width, above the row of pictures (so the buttons on the pictures stay free), or below it when there is more room. */
+function besideRow(tile: Element): DOMRect | undefined {
+	const view = tile.ownerDocument.defaultView;
+	const menu = tile.closest('.gm')?.getBoundingClientRect();
+	const t = tile.getBoundingClientRect();
+	if (!view || !menu) return undefined;
+	const above = t.top - 44; // the window's own bar stays free
+	const below = view.innerHeight - t.bottom - 8;
+	return above >= Math.min(below, 420) ? new DOMRect(menu.left, 40, menu.width, above) : new DOMRect(menu.left, t.bottom + 4, menu.width, below);
+}
+
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
-function Preview({ info, url, getCurrent, native, bare, onMissing, current, sideLabel }: { info: SlotInfo; url: string | null; getCurrent: () => string | null; native: boolean; /** the small "Current" thumbnail beside the default picture (undefined: no second column) */ current?: string | null; /** no Steam match and no store picture: `url` is the picture set now */ bare?: boolean; onMissing: (missing: boolean) => void; /** label of the left picture in the hover (Steam games say Official) */ sideLabel?: string }) {
-	const [ok, setOk] = useState(true);
-	useEffect(() => setOk(true), [url]);
-	// Steam has no picture for this slot (none listed, or the one listed does not load): the Apply button is faded
-	useEffect(() => onMissing(url === null || (!!url && !ok)), [url, ok]);
-	const [curOk, setCurOk] = useState(true);
-	useEffect(() => setCurOk(true), [current]);
-	const dual = current !== undefined;
-	/** the large preview card, the same one from either thumbnail of the row */
-	const peek = {
-		onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) =>
-			showPeek(e.currentTarget, {
-				title: info.label,
-				fit: info.peek,
-				cards: [
-					{ label: 'Current', kind: 'current', url: getCurrent(), empty: native ? 'Nothing set' : info.slot === 'icon' ? 'No icon drawn yet' : 'Nothing set: Steam shows its own fallback' },
-					...(bare ? [] : [{ label: sideLabel ?? (native ? 'Official (Restore)' : 'Official'), kind: 'official' as const, url, empty: sideLabel ? 'None found for this game' : 'Steam has none for this game' }]),
-				],
-			}),
-		onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
-	};
-	return (
-		<div className={`gpe-art-cell ${dual ? 'dual' : ''}`}>
-			<div className="gpe-art-thumb" style={{ width: info.preview.w, height: info.preview.h }} {...peek}>
-				{url && ok ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setOk(false)} /> : <span>{url === null ? '' : 'n/a'}</span>}
-			</div>
-			{dual && (
-				<div className="gpe-art-thumb cur" style={{ width: info.preview.w, height: info.preview.h }} {...peek}>
-					{current && curOk ? <img src={current} alt="" loading="lazy" draggable={false} onError={() => setCurOk(false)} /> : <span>—</span>}
-				</div>
-			)}
-		</div>
-	);
-}
-
-export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** buttons for the row of Browse SteamGridDB, after a | */ trailing?: React.ReactNode }) {
+export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** more buttons for the row under the pictures */ trailing?: React.ReactNode }) {
 	/** A non-Steam game with no Steam match: Steam has no official pictures for it, so only the user's own art (SteamGridDB by name, the Stylizer) applies. */
 	const bare = !native && !real;
 	/** ...unless its store page has a picture: an itch.io game gets that art when it is added, and can get it back here */
@@ -77,6 +49,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const [sizes, setSizes] = useState<Partial<Record<ArtSlot, number>>>({});
 	const [armed, setArmed] = useState<ArtSlot | 'all' | null>(null);
 	const [replaceAll, setReplaceAll] = useState(false);
+	const [armReset, setArmReset] = useState(false);
 	const [summary, setSummary] = useState('');
 	const [iconShow, setIconShow] = useState<string | null | undefined>(undefined);
 	const [locked, setLocked] = useState(isIconLocked(appid));
@@ -135,6 +108,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	useEffect(() => {
 		let dead = false;
 		setPreviews({});
+		setMissing({});
 		if (!real) return undefined;
 		void (async () => {
 			const out: Partial<Record<ArtSlot, string>> = {};
@@ -142,6 +116,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				if (info.slot === 'icon') continue;
 				const list = await candidateUrls(info, real);
 				if (list[0]) out[info.slot] = list[0];
+				else if (!dead) setMissing((m) => ({ ...m, [info.slot]: true }));
 			}
 			if (!dead) setPreviews(out);
 		})();
@@ -265,47 +240,84 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const emptyCount = SLOTS.length - customCount; // slots Apply all may fill: empty ones and the official art we applied
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
+	const RATIO: Record<string, number> = { capsule: 0.667, wide: 2.14, hero: 3.1, logo: 1.5, icon: 0.667 };
+	const resetAll = async () => {
+		if (!armReset) {
+			setArmReset(true);
+			setTimeout(() => setArmReset(false), 3500);
+			return;
+		}
+		setArmReset(false);
+		setBusy(true);
+		for (const info of SLOTS) if (isCustom(info)) await (info.slot === 'icon' ? resetSteamIcon(appid) : clearArtwork(info, appid));
+		setSummary('Your own pictures are removed.');
+		setBusy(false);
+		afterChange();
+	};
 	return (
-		<div className={`gpe-art ${bare && !fromStore ? '' : 'dual'}`}>
-			{fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match. Default is the picture this game was given (SteamGridDB, its itch.io cover, or its title). Current is what it shows now. Replace puts Default back.</Muted>}
-			{bare && !fromStore && <Muted style={{ margin: '0 0 8px' }}>No Steam match, so Steam has no pictures to offer. Browse SteamGridDB (searched by the game’s name) or make a cover with the Stylizer; art you set stays until you replace it.</Muted>}
-			{!native && !bare && <Muted style={{ margin: '0 0 8px' }}>Steam’s official pictures for the matched game. Art you already set is never touched unless you replace it.</Muted>}
-			{native && <Muted style={{ margin: '0 0 8px' }}>A slot with custom artwork says so and stays exactly as it is; every other slot shows Steam’s own picture. Restore puts Steam’s own picture back.</Muted>}
-			{(!bare || fromStore) && (
-				<div className="gpe-art-cols" aria-hidden="true">
-					<span>{fromStore ? 'Default' : 'Steam'}</span>
-					<span>Current</span>
-				</div>
-			)}
-			{SLOTS.map((info) => {
-				const custom = isCustom(info);
-				const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
-				const steamUrl = info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
-				// The list icon Current shows is the one taken from the game's program. Default uses that same picture. The scaled itch.io cover is only the stand-in when no icon was found.
-				const foundIcon = fromStore && info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : null;
-				const url = fromStore ? (foundIcon ?? replaceWith[info.slot] ?? null) : bare ? (info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : custom ? customUrl(art?.[info.slot], stamp) : null) : steamUrl;
-				// what the game shows now: the file in the grid folder (custom or the official art we applied), else Steam's own picture for a Steam game
-				const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native ? url : null;
-				const st = status[info.slot];
-				const confirming = armed === info.slot;
-				return (
-					<div key={info.slot} className="gpe-art-row">
-						<Preview bare={bare && !fromStore} sideLabel={fromStore ? 'Default' : undefined} onMissing={(m) => setMissing((x) => (x[info.slot] === m ? x : { ...x, [info.slot]: m }))} info={info} url={info.slot === 'icon' && iconShow === undefined && !fromStore ? '' : url} current={!bare || fromStore ? shown : undefined} getCurrent={() => shown} native={native} />
-						<div className="gpe-art-text">
-							<div className="gpe-art-name">
+		<div className="gm-art">
+			<div className="gm-arow">
+				{SLOTS.map((info) => {
+					const custom = isCustom(info);
+					const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
+					const steamUrl = fromStore ? (replaceWith[info.slot] ?? null) : info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
+					const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native || !bare ? steamUrl : null;
+					const st = status[info.slot];
+					const confirming = armed === info.slot;
+					const state = art === null ? '…' : info.slot === 'icon' && locked ? 'Locked' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? 'From exe' : 'Empty';
+					// the same picture twice says nothing: an official one is shown alone, and larger
+					const cards = !custom && shown && !bare ? [{ label: state, kind: 'official' as const, url: shown }] : [{ label: state, kind: 'current' as const, url: shown, empty: 'Nothing set' }, ...(steamUrl ? [{ label: fromStore ? 'From its store' : 'Official', kind: 'official' as const, url: steamUrl }] : [])];
+					const peek = {
+						onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) => {
+							const tile = e.currentTarget;
+							showPeek(tile, { title: info.label, fit: { ratio: info.peek.ratio, maxW: info.slot === 'icon' ? 160 : 1200 }, pad: 12, area: () => besideRow(tile), cards });
+						},
+						onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
+					};
+					const canReset = !((native && !custom) || (bare && !fromStore)) && !(!native && !fromStore && !!missing[info.slot]);
+					return (
+						<figure key={info.slot} style={{ flex: RATIO[info.slot] ?? 1 }}>
+							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} {...peek}>
+								{shown ? <img src={shown} alt="" draggable={false} loading="lazy" /> : <span className="gm-none">None</span>}
+								<div className="gm-ov">
+									{info.slot === 'icon' ? (
+										!native && (
+											<button
+												type="button"
+												className="gm-b"
+												onClick={() => {
+													const next = !locked;
+													setIconLocked(appid, next);
+													setLocked(next);
+													if (next) void pinCurrentIcon(appid);
+												}}
+											>
+												{locked ? 'Unlock' : 'Lock'}
+											</button>
+										)
+									) : (
+										<button type="button" className="gm-b" aria-label={`${info.label}: pick another picture on SteamGridDB`} disabled={busy} onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
+											SGDB
+										</button>
+									)}
+									{canReset && (
+										<button type="button" className="gm-b" aria-label={`${info.label}: use the official picture`} disabled={busy || art === null} onClick={() => void one(info)}>
+											{confirming ? 'Sure?' : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Official'}
+										</button>
+									)}
+								</div>
+							</div>
+							<figcaption>
 								{info.label}
-								<span className={`gpe-art-chip ${custom ? 'custom' : ''}`}>{art === null ? '…' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Official · update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? 'From exe' : 'Empty'}</span>
-							</div>
-							<div className="gpe-art-hint" style={st?.tone === 'bad' ? { color: '#e87d6d', opacity: 1 } : st?.tone === 'ok' ? { color: '#8fd48f', opacity: 1 } : undefined}>
-								{st?.text ?? info.hint}
-							</div>
-							{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > LIGHTEN_FROM && (
-								<div className="gpe-art-extra">
+								<small className={custom ? 'my' : ''}>{state}</small>
+							</figcaption>
+							{st && <p className={`gm-st ${st.tone ?? ''}`}>{st.text}</p>}
+							<div className="gm-ex">
+								{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > LIGHTEN_FROM && (
 									<button
 										type="button"
-										className="gpe-toggle"
+										className="gm-lk"
 										disabled={busy}
-										title="Save this picture as a lighter WebP that looks the same, so the page opens fast. The original is kept in the plugin’s art_originals folder."
 										onClick={async () => {
 											const file = art?.[info.slot];
 											if (!file) return;
@@ -314,56 +326,40 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 											const r = await lightenArt(appid, info, file, (d, t) => mark(info.slot, { text: `Making it lighter… ${Math.round((100 * d) / t)} %` }));
 											await refresh();
 											setBusy(false);
-											mark(info.slot, r === 'done' ? { text: `Made lighter (was ${Math.round(was / 1048576)} MB). The original is in the plugin’s art_originals folder.`, tone: 'ok' } : r === 'small' ? { text: 'This picture cannot get much smaller.' } : { text: 'Could not make it lighter. Nothing was changed.', tone: 'bad' });
+											mark(info.slot, r === 'done' ? { text: `Made lighter (was ${Math.round(was / 1048576)} MB).`, tone: 'ok' } : r === 'small' ? { text: 'This picture cannot get much smaller.' } : { text: 'Could not make it lighter. Nothing was changed.', tone: 'bad' });
 										}}
 									>
-										Make lighter · {Math.round((sizes[info.slot] ?? 0) / 1048576)} MB
+										Lighter · {Math.round((sizes[info.slot] ?? 0) / 1048576)} MB
 									</button>
-								</div>
-							)}
-							{info.slot === 'icon' && native && (
-								<div className="gpe-art-extra">
-									<label className="gpe-toggle" title="Use your own picture as this game’s icon. Steam’s file is backed up first.">
-										Choose picture…
-										<input
-											type="file"
-											accept="image/png,image/jpeg,image/webp,image/x-icon"
-											style={{ display: 'none' }}
-											disabled={busy}
-											onChange={(e) => {
-												const f = e.target.files?.[0];
-												e.target.value = '';
-												if (f) pickIcon(f);
-											}}
-										/>
-									</label>
-									{iconSwapped && !custom && (
-										<button type="button" className="gpe-toggle" disabled={busy} onClick={() => void restoreIcon()}>
-											Restore Steam’s icon
-										</button>
-									)}
-								</div>
-							)}
-							{info.slot === 'icon' && !native && (
-								<div className="gpe-art-extra">
-									<button
-										type="button"
-										className={`gpe-toggle ${locked ? 'on' : ''}`}
-										title="Lock this icon so it can’t be replaced"
-										onClick={() => {
-											const next = !locked;
-											setIconLocked(appid, next);
-											setLocked(next);
-											if (next) void pinCurrentIcon(appid);
-										}}
-									>
-										{locked ? 'Icon locked' : 'Lock icon'}
-									</button>
-									{saved ? (
+								)}
+								{info.slot === 'icon' && native && (
+									<>
+										<label className="gm-lk">
+											Choose picture…
+											<input
+												type="file"
+												accept="image/png,image/jpeg,image/webp,image/x-icon"
+												style={{ display: 'none' }}
+												disabled={busy}
+												onChange={(e) => {
+													const f = e.target.files?.[0];
+													e.target.value = '';
+													if (f) pickIcon(f);
+												}}
+											/>
+										</label>
+										{iconSwapped && !custom && (
+											<button type="button" className="gm-lk" disabled={busy} onClick={() => void restoreIcon()}>
+												Restore Steam’s icon
+											</button>
+										)}
+									</>
+								)}
+								{info.slot === 'icon' && !native &&
+									(saved ? (
 										<button
 											type="button"
-											className="gpe-toggle"
-											title="Throw away the copy of this icon kept for the game list (used while the game’s exe is missing)"
+											className="gm-lk"
 											onClick={() => {
 												forgetIcon(appid);
 												setSaved(false);
@@ -372,55 +368,37 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 											Forget saved icon
 										</button>
 									) : (
-										<button
-											type="button"
-											className="gpe-toggle"
-											title="Keep a copy of the icon Steam shows now, so the game list still has it while the game’s exe is missing"
-											onClick={() => void pinCurrentIcon(appid).then((ok) => ok && setSaved(true))}
-										>
+										<button type="button" className="gm-lk" onClick={() => void pinCurrentIcon(appid).then((ok) => ok && setSaved(true))}>
 											Remember icon
 										</button>
-									)}
-								</div>
-							)}
-						</div>
-						<div className="gpe-art-ico">
-							<Btn className={`sm ico ${info.slot === 'capsule' ? '' : 'dis'}`} title={info.slot === 'capsule' ? (stylized ? 'Edit this cover’s look' : 'Make a VHS cover from this picture') : CAPSULE_ONLY} onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>
-								<Ico n="wand" />
-							</Btn>
-						</div>
-						{(native && !custom) || (bare && !fromStore) ? (
-							<span style={{ width: bare ? 0 : 78, flex: 'none' }} />
-						) : (
-							<Btn tone={confirming ? 'amber' : undefined} disabled={busy || art === null || (!native && !fromStore && !!missing[info.slot])} title={!native && !fromStore && missing[info.slot] ? NO_STEAM_PIC : undefined} onClick={() => void one(info)}>
-								{native ? (confirming ? 'Restore?' : 'Restore') : custom ? (confirming ? 'Replace?' : 'Replace') : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Apply'}
-							</Btn>
-						)}
-					</div>
-				);
-			})}
-			<div className="gpe-art-footer" style={(native && customCount === 0) || bare ? { display: 'none' } : undefined}>
-				{!native && (
-					<label className="gpe-art-replace">
-						<Switch label="Also replace existing custom art" checked={replaceAll} onChange={setReplaceAll} />
-						<span>Also replace existing art</span>
+									))}
+							</div>
+						</figure>
+					);
+				})}
+			</div>
+			<div className="gm-act">
+				<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
+					Browse SteamGridDB
+				</Btn>
+				<Btn onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>Open in the Stylizer</Btn>
+				{trailing}
+				<span className="gm-sp" />
+				{!native && !bare && (
+					<label className="gm-rep">
+						<Switch label="All official also replaces my own pictures" checked={replaceAll} onChange={setReplaceAll} />
+						Replace mine too
 					</label>
 				)}
-				<Btn variant="primary" tone={armed === 'all' ? 'amber' : undefined} disabled={allDisabled} onClick={() => void all()}>
-					{native ? (armed === 'all' ? 'Restore all?' : 'Restore all') : armed === 'all' ? 'Replace existing art too?' : 'Apply all'}
-				</Btn>
-			</div>
-			<div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-				<Btn onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
-					Browse SteamGridDB…
-				</Btn>
-				{trailing && (
-					<>
-						<span className="gpe-bar-sep" aria-hidden="true">
-							|
-						</span>
-						{trailing}
-					</>
+				{!(bare && !fromStore) && !(native && customCount === 0) && (
+					<Btn variant="ghost" disabled={allDisabled} onClick={() => void all()}>
+						{armed === 'all' ? 'Sure? Click again' : 'All official'}
+					</Btn>
+				)}
+				{customCount > 0 && (
+					<Btn variant="ghost" disabled={busy || art === null} onClick={() => void resetAll()}>
+						{armReset ? 'Sure? Click again' : 'Remove mine'}
+					</Btn>
 				)}
 			</div>
 			{summary && <Muted style={{ marginTop: 6 }}>{summary}</Muted>}

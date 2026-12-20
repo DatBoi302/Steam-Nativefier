@@ -688,6 +688,10 @@ function M.stash(steamid3, appid, slot)
 	if not data or #data == 0 then
 		return false
 	end
+	-- a cover the Stylizer made carries this note (frontend/stylizer.ts markMade): it is never the user's original
+	if data:find("gpe-stylized", 1, true) then
+		return false
+	end
 	mkdir(ORIG)
 	return write_file(stem .. "." .. ext, data)
 end

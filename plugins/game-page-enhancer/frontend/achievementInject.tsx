@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addAchievements, addIcons, getRow, injectState, onEmulatorData, scanGame, type Install } from './emulators';
-import { Btn, Muted, Section } from './ui';
+import { Btn, Muted } from './ui';
 import { ADD_ACHIEVEMENTS_TIP } from './tipText';
 
 /**
@@ -103,22 +103,3 @@ export function InjectControls({ appid, resolved, onDone, compact, onMsg, instal
 	);
 }
 
-/** The Achievements widget of a matched game that has no unlock data yet but does have achievements on Steam. */
-export function AchievementsStub({ appid, resolved, count, rightColumn, onDone }: { appid: number; resolved: number; count: number; rightColumn: boolean; onDone?: () => void }) {
-	const [, bump] = useState(0);
-	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
-	useEffect(() => void scanGame(appid), [appid]);
-	const st = injectState(getRow(appid));
-	return (
-		<Section title="Achievements" rightColumn={rightColumn}>
-			<Muted>
-				{st.has
-					? `The emulator has this game’s list of ${count} achievements. Your unlocks show up here after you play.`
-					: `Steam lists ${count} achievements for this game, but none were found on this PC yet.`}
-			</Muted>
-			<div style={{ marginTop: 10 }}>
-				<InjectControls appid={appid} resolved={resolved} onDone={onDone} />
-			</div>
-		</Section>
-	);
-}

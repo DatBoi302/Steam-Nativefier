@@ -10,7 +10,7 @@ import { openDiagWindow } from './diagWindow';
 declare const backend: any;
 
 /** Closed card at the very end of Modules & backup: the diagnostics run (last row) and switches for testing the plugin itself. */
-export function DevToolsCard() {
+export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }) {
 	const [fresh, setFresh] = useState<boolean | null>(null);
 	const [sel, setSel] = useState(breaks.selectors);
 	const [fol, setFol] = useState(breaks.folder);
@@ -27,15 +27,12 @@ export function DevToolsCard() {
 	};
 	return (
 		<>
-			<SettingRow label="Not for everyday use" description="These switches make the plugin act strangely on purpose, to see whether Run diagnostics notices. Turn them off again afterwards.">
-				<span />
+			{part !== 'diag' && (
+				<>
+			<SettingRow label="Pretend no modules are installed" description="Nothing is moved or deleted.">
+				<Sw on={!!fresh} label="Pretend no modules are installed" onChange={() => (fresh === null ? undefined : pretend())} />
 			</SettingRow>
-			<SettingRow label="Pretend no modules are installed" description="The plugin acts as if it was just installed. Nothing is moved or deleted. Reopen a game page to see it.">
-				<Btn disabled={fresh === null} onClick={pretend}>
-					{fresh ? 'Turn off' : 'Turn on'}
-				</Btn>
-			</SettingRow>
-			<SettingRow label="Break it on purpose: Steam’s class names" description="Steam’s page structure stops resolving, as it did in December 2026. Game pages opened from now on stay empty. A UI reload clears it.">
+			<SettingRow label="Break Steam’s class names" description="Game pages stay empty until a UI reload.">
 				<Sw
 					on={sel}
 					label="Break Steam’s class names"
@@ -46,10 +43,19 @@ export function DevToolsCard() {
 					}}
 				/>
 			</SettingRow>
-			<SettingRow label="Break it on purpose: folder window" description="The folder window is opened with no start folder the way the old bug did it, so Steam shows nothing. A UI reload clears it.">
+			<SettingRow label="Break the folder window" description="Steam shows nothing until a UI reload.">
 				<Sw on={fol} label="Break the folder window" onChange={(v) => ((breaks.folder = v), setFol(v))} />
 			</SettingRow>
-			<SettingRow label="Open the last report folder" description="Where the newest diagnostics file was saved.">
+				</>
+			)}
+			{part !== 'odd' && (
+				<>
+			<SettingRow label="Run diagnostics" description="About 30 seconds. Uploads nothing; changes nothing of yours.">
+				<Btn variant="primary" onClick={() => void openDiagWindow()}>
+					Run diagnostics
+				</Btn>
+			</SettingRow>
+			<SettingRow label="Last report" description="The file to send when something does not work.">
 				<Btn
 					onClick={() =>
 						void backend.diag_last().then((x: any) => {
@@ -58,14 +64,11 @@ export function DevToolsCard() {
 						})
 					}
 				>
-					Open
+					Open folder
 				</Btn>
 			</SettingRow>
-			<SettingRow label="Run diagnostics" description="Tries every feature once, in the background (about 30 seconds), and saves one file you can send when something does not work. It changes nothing of yours and uploads nothing.">
-				<Btn variant="primary" onClick={() => void openDiagWindow()}>
-					Run diagnostics
-				</Btn>
-			</SettingRow>
+				</>
+			)}
 			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
 		</>
 	);

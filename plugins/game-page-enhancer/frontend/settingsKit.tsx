@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
+import { Fold } from './ui';
 
 /**
  * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
@@ -26,7 +27,7 @@ export const useUi = () => useContext(UiCtx);
 /** Jumps to a page and (optionally) lights up a row or a card by its id / title. `flash` is the target currently lit. */
 export interface NavApi {
 	go: (area: string, target?: string) => void;
-	/** Opens the emulator profile window on a tab. */
+	/** Opens the emulator profile page, or the games that differ from it / need a fix. */
 	profile: (tab: 'profile' | 'diff' | 'check') => void;
 	flash: string | null;
 }
@@ -146,6 +147,29 @@ export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opt
 				</button>
 			))}
 		</div>
+	);
+}
+
+/** A choice drawn as small pictures (how many columns, which side): same keys and roles as the segmented control. */
+export function Pick({ opts, value, onChange, label, kind }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; kind: 'cols' | 'side' }) {
+	const key = (e: React.KeyboardEvent) => {
+		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+		const i = opts.findIndex((o) => o.v === value);
+		const n = opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))];
+		if (n && n.v !== value) onChange(n.v);
+		e.preventDefault();
+	};
+	return (
+		<span className="gs-pk" role="radiogroup" aria-label={label} onKeyDown={key}>
+			{opts.map((o) => (
+				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} tabIndex={o.v === value ? 0 : -1} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>
+					<span className={`gs-th ${kind === 'cols' ? 'c' + o.v : o.v}`} aria-hidden="true">
+						{kind === 'cols' ? Array.from({ length: +o.v * 2 }, (_, i) => <i key={i} className="a" />) : [<i key="l" className={o.v === 'left' ? 'a' : ''} />, <i key="r" className={o.v === 'right' ? 'a' : ''} />]}
+					</span>
+					{o.l}
+				</button>
+			))}
+		</span>
 	);
 }
 
@@ -383,6 +407,7 @@ function useKinds(b: Bind<any> | undefined, scopeId: string | null, dflt: ScopeS
 
 export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boolean }) {
 	const ui = useUi();
+	const nav = useNav();
 	const isPerKind = 'bind' in r && !!(r.bind as Bind<any>).perKind;
 	const ownScope = isPerKind && !card.scope; // a per-kind row outside a scoped card carries its own control
 	const scopeId = isPerKind ? (card.scope ? card.id : 'r:' + r.id) : null;
@@ -415,7 +440,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 			control = (
 				<>
 					{ownScope && !r.stack && <ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
-					<Seg opts={r.opts} value={val} onChange={put} label={r.label} />
+					{r.pick ? <Pick opts={r.opts} value={val} onChange={put} label={r.label} kind={r.pick} /> : <Seg opts={r.opts} value={val} onChange={put} label={r.label} />}
 				</>
 			);
 			break;
@@ -461,6 +486,13 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 				</button>
 			);
 			break;
+		case 'go':
+			control = (
+				<button type="button" className="gs-btn sm" onClick={() => nav.go(r.go)}>
+					{r.goLabel ?? 'Open'}
+				</button>
+			);
+			break;
 		case 'custom': {
 			const C = r.render;
 			control = <C />;
@@ -471,7 +503,6 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 		return (
 			<div className={`gs-row ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''}`} data-r={r.id} style={{ flexWrap: 'wrap' }}>
 				<div className="gs-lab">
-					<i className="gs-dot" aria-hidden="true" />
 					<span className="t">{r.label}</span>
 					<InfoDot tip={r.tip} />
 				</div>
@@ -492,17 +523,22 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 			<div className={`gs-row ${r.child ? 'gs-child' : ''} ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''} ${r.t === 'inp' && (r.wide || r.browse) ? 'gs-rowwrap' : ''}`} data-r={r.id}>
 				<div className={`gs-lab ${stacked ? 'gs-stack' : ''}`}>
 					<div className="gs-lab-l">
-						<i className="gs-dot" aria-hidden="true" />
 						<span className="t">{r.label}</span>
-						<InfoDot tip={r.tip} />
 						{r.badge && <span className="gs-badge">{r.badge}</span>}
+						<InfoDot tip={r.tip && r.tip !== r.d ? r.tip : undefined} />
 						{differ && (
 							<span className="gs-diff" data-tip="Steam and non-Steam games differ here. Changing it sets both.">
 								≠
 							</span>
 						)}
 					</div>
-					{sub && <span className="gs-sub">{sub}</span>}
+					{(r.d || sub) && (
+							<p className="gs-dd">
+								{r.d}
+								{r.d && sub ? ' ' : ''}
+								{sub}
+							</p>
+						)}
 					{stacked && (
 						<div className="gs-lab-sc">
 							<ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />
@@ -514,16 +550,18 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 					{control}
 				</div>
 			</div>
-			{r.t === 'area' && open && (
-				<AreaBox
-					value={val ?? ''}
-					label={r.saveLabel ?? 'Save'}
-					onSave={(v) => {
-						put(v);
-						setOpen(false);
-					}}
-				/>
-			)}
+			<Fold>
+				{r.t === 'area' && open && (
+					<AreaBox
+						value={val ?? ''}
+						label={r.saveLabel ?? 'Save'}
+						onSave={(v) => {
+							put(v);
+							setOpen(false);
+						}}
+					/>
+				)}
+			</Fold>
 		</>
 	);
 }

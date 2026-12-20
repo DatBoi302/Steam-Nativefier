@@ -1,3 +1,8 @@
+import { YourGames } from './yourGames';
+import { ArtShowcase } from './artShowcase';
+import { AchAside, BarAside, EmuAside, LeftAside, LinksAside, NewsAside, PageAside, setRowReader } from './pictures';
+import { MyLinksAside } from './myLinks';
+import { AddedAside, AddrAside, DiagAside, LaunchAside, ListAside, MenusAside, SoundAside, ToastAside } from './pictures4';
 import { showTestAchievementToast } from './achievementNotify';
 import { asJson } from './bridge';
 import { openFolder, pickFolder } from './backupFolder';
@@ -5,8 +10,7 @@ import { changeSnapshotFolder } from './emulatorSnapshot';
 import { notifyPrefChanged } from './prefBus';
 import { clearBrowserHistory } from './browserHistory';
 import { BUILTIN_SOUNDS } from './builtinSounds';
-import { scanFreeGames, showSampleFreeToast } from './freeGames';
-import { FreeOffers } from './freeGamesPanel';
+import { scanFreeGames } from './freeGames';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { applyInstallDimming, captureIconsNow, getCachedIconCount, refreshInstallStatus } from './libraryList';
 import { collectionChoices, pauseAllDownloads, resumeAllDownloads } from './libraryTools';
@@ -20,12 +24,14 @@ import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
-import { DownloadLocation, ImportFolders, ImportList } from './importCard';
-import { StoreAccounts } from './storeAccounts';
+import { ImportList } from './importCard';
+import { FreeBoard } from './freeBoard';
+import { StoreAccountCards } from './storeAccounts';
+import { InstallPlaces, LookFolders } from './installLocations';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { getSteamKey, setSteamKey } from './steamKey';
-import { cachedRelease, testSteamKey } from './emulators';
+import { cachedRelease, getRows, lastScan, testSteamKey } from './emulators';
 import { setValveFlags } from './steamTweaks';
 import { syncStoreMeta } from './storeMeta';
 import { featureScope, ownScope, perKind, val } from './settingsBind';
@@ -52,6 +58,10 @@ export const ICONS: Record<string, string> = {
 	plus: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
 	steam: '<path d="M4 6h16M4 12h16M4 18h10"/>',
 	shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+	bag: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>',
+	bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>',
+	code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
 };
 
 // ---- dynamic option lists ---------------------------------------------------------------------------------------------------------------
@@ -181,6 +191,7 @@ const linksBox: Card = {
 			t: 'seg',
 			label: 'Columns',
 			tip: 'How many columns the Links box uses.',
+			pick: 'cols',
 			opts: [2, 3, 4].map((n) => ({ v: n, l: String(n) })),
 			bind: val<string | number>(P.getLinkColumns, (v) => P.setLinkColumns(+v), 3, refreshCurrentPage),
 		},
@@ -209,7 +220,7 @@ const news: Card = {
 			tip: '“Update history” shows patch notes and update-like official posts. With none, the latest official announcements show instead.',
 			enabled: () => P.getNewsEnabled(),
 			opts: [
-				{ v: 'all', l: 'Everything (incl. press & third-party)' },
+				{ v: 'all', l: 'Everything' },
 				{ v: 'news', l: 'Official posts only' },
 				{ v: 'updates', l: 'Update history' },
 			],
@@ -222,9 +233,9 @@ const news: Card = {
 			tip: 'Shows on the News header for posts from the last 14 days that you haven’t seen.',
 			enabled: () => P.getNewsEnabled(),
 			opts: [
-				{ v: 'viewed', l: 'Clear after I view the game' },
-				{ v: 'click', l: 'Clear when I click it' },
-				{ v: 'time', l: 'Last 14 days, never clear' },
+				{ v: 'viewed', l: 'Clear after I view it' },
+				{ v: 'click', l: 'Clear when I click' },
+				{ v: 'time', l: 'Never clear' },
 				{ v: 'off', l: 'Never show' },
 			],
 			bind: val<string | number>(P.getNewsBadge, (v) => P.setNewsBadge(v as P.NewsBadge), 'viewed', refreshCurrentPage),
@@ -244,6 +255,7 @@ const achMain: Card = {
 			label: 'Column',
 			tip: 'Puts the section in the right column, like Steam’s own, or in the left one. You can also change it from the page gear.',
 			enabled: () => P.getAchievementsEnabled(),
+			pick: 'side',
 			opts: [
 				{ v: 'left', l: 'Left' },
 				{ v: 'right', l: 'Right' },
@@ -523,17 +535,6 @@ const freeGames: Card = {
 	],
 };
 
-const freeList: Card = {
-	id: 'freelist',
-	title: 'Free right now',
-	custom: FreeOffers,
-	keywords: 'free games offers store claim giveaway check sample',
-	acts: [
-		{ label: 'Check now', run: async () => (await scanFreeGames(true, false), 'Checked') },
-		{ label: 'Show a sample', run: () => void showSampleFreeToast() },
-	],
-};
-
 const browser: Card = {
 	id: 'browser',
 	title: 'Store & community browser',
@@ -594,20 +595,20 @@ const about: Card = {
 const importAccounts: Card = {
 	id: 'accounts',
 	title: 'Store accounts',
-	custom: () => <StoreAccounts />,
+	custom: () => <StoreAccountCards />,
 	keywords: 'sign in log in login account epic gog itch itch.io store token sign out',
 };
 const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
 const importFolders: Card = {
 	id: 'importfolders',
 	title: 'Game folders',
-	custom: () => <ImportFolders />,
+	custom: () => <LookFolders />,
 	keywords: 'folder folders itch itch.io drm free scan games directory add',
 };
 const importDownloads: Card = {
 	id: 'importdownloads',
 	title: 'Install locations',
-	custom: () => <DownloadLocation />,
+	custom: () => <InstallPlaces />,
 	keywords: 'download location folder install path directory drive where games go',
 };
 const importOpts: Card = {
@@ -620,18 +621,290 @@ const importOpts: Card = {
 	],
 };
 
-export const AREAS: Area[] = [
-	{ id: 'home', title: 'Overview', icon: 'home', cards: [C.tilesCard, C.attnCard, C.healthCard, C.changedCard, C.backupsCard] },
-	{ id: 'layout', title: 'Page layout', icon: 'page', group: 'Game pages', cards: [headerLogo, widgets] },
-	{ id: 'playbar', title: 'Play bar', icon: 'clock', group: 'Game pages', cards: [C.playbarCard, playTime] },
-	{ id: 'links', title: 'Links & news', icon: 'link', group: 'Game pages', cards: [linksBox, whenIClick, C.myLinksCard, news] },
-	{ id: 'ach', title: 'Achievements', icon: 'trophy', group: 'Game pages', cards: [achMain, achNotify, achSounds] },
-	{ id: 'emu', title: 'Emulators', icon: 'chip', group: 'Your games', cards: [C.profileCard, C.emuGamesCard, emuAuto, C.emuUpdatesCard, statsKey] },
-	{ id: 'lib', title: 'Library & artwork', icon: 'lib', group: 'Your games', cards: [C.matchCard, libList, artwork, C.stylizerCard] },
-	{ id: 'import', title: 'Add games', icon: 'plus', group: 'Your games', cards: [importAccounts, importList, importFolders, importDownloads, importOpts] },
-	{ id: 'steam', title: 'Steam', icon: 'steam', group: 'Steam & this plugin', cards: [menus, launch, freeGames, freeList, browser, advanced] },
-	{ id: 'data', title: 'Modules & backup', icon: 'shield', group: 'Steam & this plugin', cards: [C.modulesCard, C.settingsBackupCard, C.artBackupCard, emuCopies, about, C.devToolsCard] },
+
+// ---- the v6 places: areas > tabs > groups -------------------------------------------------------------------------------------------------
+
+/** Every row above, by id: the pages below pick rows out of their old cards and put them in their new place. */
+const ROWS = new Map<string, Row>();
+for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achMain, achNotify, achSounds, emuAuto, emuCopies, statsKey, libList, artwork, menus, launch, freeGames, browser, advanced, about, importOpts])
+	for (const r of c.rows ?? []) ROWS.set(r.id, r);
+
+/** The concept's own words for a row: its label where it is shorter in its new group, and the one visible line under it. */
+const CX: Record<string, [string | null, string | null]> = {
+	tall: [null, 'The same height as Steam games get.'],
+	hdrH: ['Height', '100 matches a Steam game.'],
+	logoGrow: ['Logo grows with it', null],
+	logoSize: [null, 'Until you place one by hand.'],
+	fold: [null, 'Click a widget’s title to fold it.'],
+	foldAnim: ['Animation', null],
+	foldMem: ['Remember what I folded', 'Separately for each game.'],
+	community: ['Community content', null],
+	aboutOpen: ['Open About by default', null],
+	nativeInfo: ['Steam’s own Game Info panel', 'Ours is used if Steam’s does not open.'],
+	nativeSummary: ['Post-game summary', null],
+	ptTrack: ['Count it for non-Steam games', 'Steam keeps none for them.'],
+	ptImp: [null, 'Safe to run more than once.'],
+	lkShow: ['Show it on', null],
+	clkStore: [null, null],
+	newsOn: ['Show news on game pages', null],
+	newsContent: [null, 'Update history is patch notes only.'],
+	newsChip: [null, 'Posts of the last 14 days.'],
+	newsMax: [null, null],
+	achOn: ['Show achievements', 'On games with a Steam page.'],
+	achCol: [null, 'For every game.'],
+	achAutoLists: [null, 'Once a game’s Steam page is certain.'],
+	achDirs: [null, 'More places to look, for every game.'],
+	keySteam: [null, 'Optional, for achievements that count something.'],
+	toast: ['Achievement unlocked', 'Non-Steam games. Steam shows its own for the rest.'],
+	fs: ['Default behavior in fullscreen', 'Each game can have its own choice, in its page menu under Achievements.'],
+	steamFs: ['Show over fullscreen games', 'Borderless only. Some games minimise.'],
+	snd: ['Unlock', null],
+	sndRare: [null, 'Under 10 % of players.'],
+	sndUltra: [null, 'Under 2 % of players.'],
+	freeSnd: ['Free game', null],
+	otherSnd: ['Other Steam notifications', 'Friends, downloads.'],
+	sndScan: [null, null],
+	missing: ['Show missing games as uninstalled', null],
+	icons: [null, null],
+	sortNew: ['Sort renamed games by their new name', null],
+	storeLookup: [null, 'GOG’s database and PCGamingWiki, once per game.'],
+	tags: ['Steam tags and features', null],
+	slimArt: [null, 'Over 8 MB becomes a WebP that looks the same.'],
+	keepArt: [null, 'Never touches your own pictures.'],
+	keySgdb: ['Key', 'Optional. Lifts the rate limit.'],
+	importCol: ['A collection per store', null],
+	importNotify: [null, 'Checked every 15 minutes.'],
+	importAuto: [null, 'Never games you also own on Steam.'],
+	freeOn: ['Tell me about free games', null],
+	freeStores: [null, null],
+	emuApply: ['Apply the profile automatically', 'When a game’s page opens. Files are backed up first.'],
+	emuAuto: [null, 'Save path, achievements, stats, old unlocks.'],
+	emuWidget: ['Show the emulator widget', 'Off: only in the page menu.'],
+	emuSnap: ['Keep a copy for each game', 'Restores them when a game update removes them.'],
+	mStore: ['Plugins, Themes and Free Games', null],
+	mShops: ['Epic Games, GOG and itch.io', null],
+	mRandom: ['Random game', null],
+	mFrom: ['Pick it from', null],
+	saveMenu: ['Open save location', null],
+	mNativefier: ['Steam Nativefier', null],
+	mRestart: ['Restart and Reload', null],
+	devRestart: [null, 'Developer tools on F12.'],
+	mDl: [null, 'Every download at once.'],
+	bhOn: [null, 'Also on Ctrl+Shift+H.'],
+	bhKeep: [null, 'The 20 newest pages.'],
+	valve: [null, 'Steam’s hidden developer menu. Turning it off needs Reload UI.'],
+	spotlight: [null, 'A soft light that follows the pointer.'],
+};
+for (const [id, [l, d]] of Object.entries(CX)) {
+	const r = ROWS.get(id);
+	if (!r) continue;
+	if (l) r.label = l;
+	if (d) r.d = d;
+}
+// two small wording changes of the concept, and rows that a "Reset all" must never touch
+(achNotify.rows!.find((r) => r.id === 'fs') as any).opts = [
+	{ v: 'wait', l: 'Wait' },
+	{ v: 'now', l: 'Show right away' },
 ];
+for (const id of ['keySteam', 'keySgdb', 'emuDir']) ROWS.get(id)!.keep = true;
+(ROWS.get('lkCols') as any).pick = 'cols';
+(ROWS.get('achCol') as any).pick = 'side';
+(achNotify.rows!.find((r) => r.id === 'toast') as any).acts = achNotify.acts;
+
+const row = (id: string, extra?: Partial<Row>): Row => {
+	const r = ROWS.get(id);
+	if (!r) throw new Error('settings schema: no row ' + id);
+	return extra ? ({ ...r, ...extra } as Row) : r;
+};
+/** A group (a titled card) of rows picked by id. */
+const grp = (id: string, title: string | null, ids: Array<string | Row>, more?: Partial<Card>): Card => ({ id, title: title ?? '', headless: !title, rows: ids.map((i) => (typeof i === 'string' ? row(i) : i)), ...more });
+/** A card's master switch becomes the first row of its group, its other rows the children. */
+const masterRow = (c: Card, label: string, d?: string): Row => ({ id: c.master!.id, t: 'sw', label, d, tip: c.master!.tip, bind: c.master!.bind } as Row);
+const link = (id: string, label: string, d: string, go: string): Row => ({ id, t: 'go', label, d, go });
+
+const newsOnRow = masterRow(news, 'Show news on game pages');
+const achOnRow = masterRow(achMain, 'Show achievements', 'On games with a Steam page.');
+const freeOnRow = masterRow(freeGames, 'Tell me about free games');
+const kid = (id: string): Row => ({ ...row(id), child: true }) as Row;
+const swBind = (id: string) => (ROWS.get(id) as Extract<Row, { t: 'sw' }>).bind;
+/** Free games, one card per store. The rows stay on the card so search, "Changed from default" and reset find them. */
+const freeBoard: Card = {
+	id: 'freeboard',
+	title: 'Free games',
+	headless: true,
+	full: true,
+	custom: () => <FreeBoard on={(freeOnRow as Extract<Row, { t: 'sw' }>).bind} stores={swBind('freeStores')} dlc={swBind('freeDlc')} />,
+	rows: [freeOnRow, kid('freeStores'), kid('freeDlc')],
+	keywords: 'free games offers store claim giveaway check sample notify me include dlc software other stores epic gog itch',
+};
+
+setRowReader((id, kind = 'ns') => {
+	const r = (ROWS.get(id) ?? { newsOn: newsOnRow, achOn: achOnRow, freeOn: freeOnRow }[id]) as any;
+	try {
+		return r?.bind?.get(kind);
+	} catch {
+		return undefined;
+	}
+});
+
+const emuCount = () => (lastScan() > 0 ? getRows().filter((r) => r.installs.length).length : undefined);
+
+export const AREAS: Area[] = [
+	{ id: 'home', title: 'Overview', icon: 'home', tabs: [{ id: 'home', title: 'Overview', cards: [C.tilesCard, C.worthCard, C.changedCard] }] },
+	{
+		id: 'layout',
+		title: 'Page layout',
+		icon: 'page',
+		group: 'Game pages',
+		desc: 'How a game’s page looks.',
+		tabs: [
+			{ id: 'header', title: 'Header & logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo and notice', ['logoSize', 'hideNotice'])] },
+			{ id: 'playbar', title: 'Play bar', aside: BarAside, cards: [C.playbarCard, grp('ptime', 'Counting play time', ['ptTrack', 'ptImp'])] },
+			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On non-Steam pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary']), grp('wbtn', 'Buttons', ['tidy'])] },
+		],
+	},
+	{
+		id: 'links',
+		title: 'Links & news',
+		icon: 'link',
+		group: 'Game pages',
+		desc: 'The Links box and the news list on game pages.',
+		tabs: [
+			{ id: 'mylinks', title: 'My links', cards: [{ ...C.myLinksCard, headless: true }], aside: MyLinksAside },
+			{ id: 'linkbox', title: 'Links box', aside: LinksAside, cards: [grp('lkbox', 'The box', ['lkShow', 'lkCols']), grp('click', 'When I click', ['clkStore', 'clkLink', 'clkNews'])] },
+			{ id: 'news', title: 'News & updates', aside: NewsAside, cards: [grp('news', null, [newsOnRow, kid('newsContent'), kid('newsChip'), kid('newsMax')])] },
+		],
+	},
+	{
+		id: 'ach',
+		title: 'Achievements',
+		icon: 'trophy',
+		group: 'Game pages',
+		desc: 'Achievements on non-Steam games.',
+		tabs: [
+			{
+				id: 'ach',
+				title: 'Achievements',
+				aside: AchAside,
+				cards: [
+					grp('ach', 'On the page', [achOnRow, kid('achCol')]),
+					grp('achfind', 'Finding your unlocks', ['achAutoLists', 'achDirs', 'keySteam']),
+					grp('achnote', 'Pop-ups and sounds', [link('achGo', 'Unlock pop-ups and sounds', 'Live with the other notifications.', 'notif.toasts')]),
+				],
+			},
+		],
+	},
+	{
+		id: 'lib',
+		title: 'Library & artwork',
+		icon: 'lib',
+		group: 'Your games',
+		desc: 'Every game Steam did not install itself.',
+		tabs: [
+			{ id: 'games', title: 'Your games', cards: [{ id: 'yourgames', title: 'Your games', headless: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
+			{ id: 'list', title: 'Library list', aside: ListAside, cards: [grp('lbl', 'In Steam’s list', ['missing', 'icons', 'sortNew']), grp('lbl2', 'Details from online', ['storeLookup', 'tags'])] },
+			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('art', 'Looking after it', ['slimArt', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
+			{ id: 'sty', title: 'Stylizer', cards: [{ ...C.stylizerCard, headless: true }] },
+		],
+	},
+	{
+		id: 'stores',
+		title: 'Stores',
+		icon: 'bag',
+		desc: 'Epic Games, GOG and itch.io: your games, sign-ins and giveaways.',
+		tabs: [
+			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },
+			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
+			{ id: 'acc', title: 'Accounts', cards: [{ ...importAccounts, headless: true }] },
+			{ id: 'storage', title: 'Install locations', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }] },
+			{ id: 'rules', title: 'When games are added', aside: AddedAside, cards: [grp('rules', null, ['importCol', 'importNotify', 'importAuto'])] },
+		],
+	},
+	{
+		id: 'emu',
+		title: 'Emulators',
+		icon: 'chip',
+		group: 'Your games',
+		desc: 'Emulator files of your standalone games.',
+		tabs: [
+			{ id: 'egames', title: 'Games', n: emuCount, cards: [{ ...C.emuGamesCard, headless: true }] },
+			{ id: 'prof', title: 'Profile', cards: [{ ...C.profileCard, headless: true }] },
+			{
+				id: 'auto',
+				title: 'Automation',
+				aside: EmuAside,
+				cards: [
+					grp('emuauto', 'Without asking', ['emuApply', 'emuAuto']),
+					grp('emuwid', 'On the game page', ['emuWidget']),
+					grp('emuelse', 'Kept elsewhere', [link('emuGoUpd', 'Emulator updates', 'With the other modules.', 'data.mods'), link('emuGoBk', 'Copies of emulator files', 'With the other backups.', 'data.bk')]),
+				],
+			},
+		],
+	},
+	{
+		id: 'steam',
+		title: 'Steam',
+		icon: 'steam',
+		group: 'Steam & this plugin',
+		desc: 'Extras in Steam’s own menus, browser and game launches.',
+		tabs: [
+			{
+				id: 'menus',
+				title: 'Menus',
+				aside: MenusAside,
+				cards: [grp('mstore', 'Store menu', ['mStore', 'mShops']), grp('mlib', 'Library menu', ['mRandom', kid('mFrom'), 'saveMenu']), grp('msteam', 'Steam menu', ['mNativefier', 'mRestart', kid('devRestart'), 'mDl'])],
+			},
+			{ id: 'launch', title: 'Launch options', aside: LaunchAside, cards: [grp('launch', null, ['loOpts', 'loChips', 'loWhich']), grp('launch2', null, ['loAccept'])] },
+			{ id: 'browser', title: 'Store browser', aside: AddrAside, cards: [grp('browser', null, ['bhOn', kid('bhClick'), kid('bhKeep')])] },
+		],
+	},
+	{
+		id: 'notif',
+		title: 'Notifications',
+		icon: 'bell',
+		desc: 'Every pop-up and sound, in one place.',
+		tabs: [
+			{
+				id: 'toasts',
+				title: 'Pop-ups',
+				aside: ToastAside,
+				cards: [grp('tAch', 'Achievements', ['toast', 'fs']), grp('tSteam', 'Steam’s own pop-ups', ['steamFs'])],
+			},
+			{
+				id: 'sounds',
+				title: 'Sounds',
+				aside: SoundAside,
+				cards: [
+					grp('sAch', 'Achievements', ['snd', kid('sndRare'), kid('sndUltra')], { scope: 3, scopeDef: 'ns' }),
+					grp('sElse', 'Everything else', ['freeSnd', 'otherSnd']),
+					grp('sCustom', 'Custom sounds', ['vol', 'sndScan']),
+				],
+			},
+		],
+	},
+	{
+		id: 'data',
+		title: 'Modules & backup',
+		icon: 'shield',
+		group: 'Steam & this plugin',
+		desc: 'What is installed, and copies of everything that is yours.',
+		tabs: [
+			{ id: 'mods', title: 'Modules', cards: [{ ...C.modulesCard, headless: true }] },
+			{ id: 'bk', title: 'Backups', cards: [{ ...C.backupsCard, headless: true, full: true }] },
+		],
+	},
+	{ id: 'about', title: 'About', icon: 'info', sep: true, desc: 'This plugin, and how this window looks.', tabs: [{ id: 'about', title: 'About', cards: [{ ...C.aboutCard, headless: true, full: true }] }] },
+	{
+		id: 'dev',
+		title: 'Developer',
+		icon: 'code',
+		desc: 'For finding bugs. Nothing here is needed day to day.',
+		tabs: [{ id: 'dev', title: 'Developer', aside: DiagAside, cards: [C.devDiagCard, grp('devsteam', 'Steam', ['valve']), C.devOddCard] }],
+	},
+];
+
+/** Old area ids (links from menus, notes, other code) and where they live now: area or area.tab. */
+export const AREA_ALIAS: Record<string, string> = { import: 'stores', playbar: 'layout.playbar' };
 
 // the Overview is derived from AREAS (it lists changed rows), so it needs them first
 C.bindAreas(() => AREAS);

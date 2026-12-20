@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { checkRelease, downloadRelease, steamlessDownload } from './emulators';
-import { SettingRow } from './settings';
 import { Sw, useNav, useUi } from './settingsKit';
 import { getUpdateChecks, setUpdateChecks } from './prefs';
 import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
-import { Btn } from './ui';
+import { BrandLogo } from './brandIcon';
+import { openInBrowser } from './openLink';
+import { Releases } from './emulatorsTab';
+import { installStylizerZip } from './stylizerSettings';
 import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
+import { PLUGIN_VERSION } from './prefs';
 import { downloadLegendary } from './epicModule';
+import { Fold } from './ui';
+
+
+/** One line drawing per module (24 x 24): a tape, a chip, a download, an opened box. */
+const GLYPH: Record<string, string> = {
+	stylizer: 'M3 6h18v12H3zM7 15l1.5-3h7l1.5 3M9 9.5h.01M15 9.5h.01',
+	gbe: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+	legendary: 'M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14',
+	unpacker: 'M4 9l8-5 8 5v8l-8 4-8-4zM4 9l8 4 8-4M12 13v8',
+};
 
 /**
  * Settings → Backup & about → Modules: the optional downloads in one place (install / remove). Remove deletes only that
@@ -41,6 +54,15 @@ const INFO: Record<ModuleId | 'legendary', { name: string; text: string; keeps: 
 	},
 };
 
+/** The release page of each module (the same repositories the update check reads). */
+const RELEASES: Record<string, string> = {
+	plugin: 'https://github.com/DatBoi302/Steam-Nativefier/releases',
+	stylizer: 'https://github.com/DatBoi302/Steam-VHS/releases',
+	gbe: 'https://github.com/Detanup01/gbe_fork/releases',
+	legendary: 'https://github.com/legendary-gl/legendary/releases',
+	steamless: 'https://github.com/atom0s/Steamless/releases',
+};
+
 /** One line for the Modules card: what is installed, what is available. */
 function updText(it: UpdItem | undefined, installedLabel: string): string {
 	if (!it) return installedLabel;
@@ -55,6 +77,7 @@ function updText(it: UpdItem | undefined, installedLabel: string): string {
 export function ModulesCard() {
 	const ui = useUi();
 	const nav = useNav();
+	const [openId, setOpenId] = useState('');
 	const [list, setList] = useState<List | null>(null);
 	const [busy, setBusy] = useState('');
 	const [msg, setMsg] = useState('');
@@ -89,7 +112,7 @@ export function ModulesCard() {
 	};
 
 	const install = (m: Mod) => {
-		if (m.id === 'stylizer') return nav.go('lib', 'stylizer'); // its own card has the download, the zip picker and the progress
+		if (m.id === 'stylizer') return nav.go('lib.sty'); // the Stylizer's own page has the download progress
 		void run(m.id, async () => {
 			const r = m.id === 'legendary' ? await downloadLegendary((p) => setMsg(`Downloading ${p}%`)) : m.id === 'gbe' ? await downloadRelease() : await steamlessDownload();
 			return r.ok ? `${INFO[m.id].name} installed.` : r.error ?? 'Download failed.';
@@ -121,90 +144,164 @@ export function ModulesCard() {
 		});
 	};
 
-	if (list && !list.ok) return <div style={{ fontSize: 12, color: '#f09a96' }}>{list.error}</div>;
+	if (list && !list.ok) return <p className="gwm-err">{list.error}</p>;
 	const fresh = !!list?.pretend_fresh;
-	const updButtons = (id: UpdId) => {
-		const it = upd.items[id];
-		if (busy) return null;
-		if (it?.restart)
-			return (
-				<Btn variant="primary" onClick={restartSteam}>
-					Restart Steam
-				</Btn>
-			);
-		if (!it?.update) return null;
-		return it.skipped ? (
-			<Btn onClick={() => unskipUpdate(id)} title="Offer this version again">
-				Unskip
-			</Btn>
-		) : (
-			<>
-				<Btn variant="primary" className="gpe-upd-go" onClick={() => doUpdate(id)} title={it.notes || undefined}>
-					Update to {it.latest}
-				</Btn>
-				<Btn className="gpe-upd-skip" onClick={() => skipUpdate(id)} title="Do not offer this version again">
-					Skip this version
-				</Btn>
-			</>
-		);
-	};
+	const ids: UpdId[] = ['plugin', ...((list?.modules ?? []).map((m) => m.id).filter((x) => x !== 'legendary') as UpdId[])];
+	const pending = ids.filter((id) => upd.items[id]?.update && !upd.items[id]?.skipped && !upd.items[id]?.restart);
+	const restart = ids.some((id) => upd.items[id]?.restart);
+	const updateAll = (): void =>
+		void run('all', async () => {
+			let n = 0;
+			for (const id of pending) {
+				const r = await updateModule(id as Exclude<UpdId, 'plugin'>, setMsg).catch((): { ok: boolean } => ({ ok: false }));
+				if (r.ok) n++;
+			}
+			await checkUpdates(true, false);
+			return `${n} of ${pending.length} updated.`;
+		});
 	const pluginItem = upd.items.plugin;
+	const release = (id: string) => RELEASES[id];
+	const rows: Array<{ id: string; name: string; text: string; state: string; mod?: Mod; item?: UpdItem; keeps: string; notes?: string }> = [
+		{ id: 'plugin', name: UPD_NAMES.plugin, text: 'This plugin: game pages, stores, artwork and everything else in this window.', state: busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || PLUGIN_VERSION}`), item: pluginItem, keeps: 'An update replaces only the plugin file; your settings, covers and downloads stay.', notes: pluginItem?.update ? pluginItem.notes : undefined },
+		...(list?.modules ?? []).flatMap((m) => {
+			const i = INFO[m.id];
+			if (!i) return [];
+			const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
+			const sizes = m.id === 'steamless' ? 'under 1 MB' : sizeLine(m.download, m.installed ? undefined : m.unpacked).replace(/\.$/, '');
+			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
+			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' ? undefined : upd.items[m.id], keeps: i.keeps }];
+		}),
+	];
 	return (
-		<>
-			<SettingRow label="Check for updates" description="Looks for newer versions of the plugin and the modules below, at start and every 6 hours. Nothing is installed without your click.">
-				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-					<Sw
-						on={auto}
-						label="Check for updates automatically"
-						onChange={(v) => {
-							setAuto(v);
-							setUpdateChecks(v);
-						}}
-					/>
-					<Btn disabled={!!busy} onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
-						{busy === 'check' ? 'Checking…' : 'Check now'}
-					</Btn>
-				</div>
-			</SettingRow>
-			<SettingRow label={UPD_NAMES.plugin} description="This plugin. An update replaces only the plugin file; your settings, covers and downloads stay.">
-				<div className="gpe-upd-row" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-					<span style={{ fontSize: 12, opacity: 0.8 }}>{busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || ''}`.trim())}</span>
-					{updButtons('plugin')}
-				</div>
-			</SettingRow>
-			{pluginItem?.update && pluginItem.notes && (
-				<div className="gpe-upd-notes" style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.45, margin: '-4px 0 10px', padding: '8px 10px', borderRadius: 4, background: 'rgba(255,255,255,0.04)' }}>
-					<span style={{ fontWeight: 600 }}>What’s new in {pluginItem.latest}: </span>
-					{pluginItem.notes}
-				</div>
-			)}
-			{(list?.modules ?? []).map((m) => {
-				const i = INFO[m.id];
-				if (!i) return null;
-				const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
-				const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : 'Not installed';
-				// the package's own sizes from its live release data (on disk only before install: once installed the measured size shows)
-				const sizes = m.id === 'steamless' ? 'Under 1 MB.' : sizeLine(m.download, m.installed ? undefined : m.unpacked);
-				return (
-					<SettingRow key={m.id} label={i.name} description={`${i.text}${sizes ? ` ${sizes.replace(/\.?$/, '.')}` : ''}`}>
-						<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-							<span style={{ fontSize: 12, opacity: 0.8 }}>{state}</span>
-							{!busy && !m.installed && (
-								<Btn variant="primary" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” (Developer tools) first' : undefined} onClick={() => install(m)}>
-									Install
-								</Btn>
-							)}
-							{m.installed && m.id !== 'legendary' && updButtons(m.id)}
-							{!busy && m.installed && (
-								<Btn tone="red" onClick={() => void remove(m)} title={i.keeps}>
-									Remove
-								</Btn>
-							)}
+		<div className="gwm">
+			<div className="gwm-bar">
+				{pending.length > 0 && <b>{pending.length} update{pending.length === 1 ? '' : 's'}</b>}
+				{pending.length > 0 && (
+					<button type="button" className="gs-btn pri" disabled={!!busy} onClick={updateAll}>
+						Update all
+					</button>
+				)}
+				{restart && (
+					<button type="button" className="gs-btn pri" onClick={restartSteam}>
+						Restart Steam
+					</button>
+				)}
+				<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
+					{busy === 'check' ? 'Checking…' : 'Check now'}
+				</button>
+				<i className="gs-sp" />
+				<span className="gwm-auto">Check for updates automatically</span>
+				<Sw on={auto} label="Check for updates automatically" onChange={(v) => (setAuto(v), setUpdateChecks(v))} />
+			</div>
+			{msg && <p className="gwm-msg">{msg}</p>}
+			<div className="gwm-list">
+				{rows.map((r) => {
+					const it = r.item;
+					const open = openId === r.id;
+					const upBtn = !busy && it?.update && !it.skipped && !it.restart;
+					return (
+						<div key={r.id} className={`gw-sf gwm-m ${open ? 'open' : ''}`} data-r={`mod-${r.id}`}>
+							<div className="gwm-h">
+								<button type="button" className="gwm-tg" aria-expanded={open} onClick={() => setOpenId(open ? '' : r.id)}>
+									<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandLogo /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
+									<span className="gwm-tx">
+										<b>{r.name}</b>
+										<small>{r.state}</small>
+									</span>
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+								</button>
+								{!busy && r.mod && !r.mod.installed && (
+									<button type="button" className="gs-btn pri" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” (Developer) first' : undefined} onClick={() => install(r.mod!)}>
+										Install
+									</button>
+								)}
+								{upBtn && (
+									<button type="button" className="gs-btn pri" onClick={() => doUpdate(r.id as UpdId)} title={it?.notes || undefined}>
+										Update
+									</button>
+								)}
+								{!busy && it?.restart && (
+									<button type="button" className="gs-btn pri" onClick={restartSteam}>
+										Restart Steam
+									</button>
+								)}
+								{!busy && it?.update && it.skipped && (
+									<button type="button" className="gs-btn" onClick={() => unskipUpdate(r.id as UpdId)} title="Offer this version again">
+										Unskip
+									</button>
+								)}
+								{!busy && r.mod?.installed && (
+									<button type="button" className="gs-btn gh" onClick={() => void remove(r.mod!)} title={r.keeps}>
+										Remove…
+									</button>
+								)}
+							</div>
+							<Fold>
+								{open && (
+									<div className="gwm-d">
+										<section>
+											<h4>What it does</h4>
+											<p>{r.text}</p>
+											<h4>Removing it</h4>
+											<p>{r.mod ? r.keeps : 'The plugin itself cannot be removed from here.'}</p>
+											<div className="gwm-act">
+												{r.id === 'stylizer' && r.mod?.installed && (
+													<>
+														<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
+															Install from a file…
+														</button>
+														<button type="button" className="gs-btn gh" onClick={() => nav.go('lib.sty')}>
+															Manage the module
+														</button>
+													</>
+												)}
+												{r.id === 'stylizer' && !r.mod?.installed && (
+													<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
+														Install from a file…
+													</button>
+												)}
+												{!busy && it?.update && !it.skipped && (
+													<button type="button" className="gs-btn gh" onClick={() => skipUpdate(r.id as UpdId)} title="Do not offer this version again">
+														Skip this version
+													</button>
+												)}
+												{release(r.id) && (
+													<button type="button" className="gs-btn gh" onClick={(e) => openInBrowser(e as never, release(r.id)!)}>
+														Release page
+													</button>
+												)}
+											</div>
+										</section>
+										<section>
+											{r.notes ? (
+												<>
+													<h4>What’s new in {pluginItem?.latest}</h4>
+													<p>{r.notes}</p>
+												</>
+											) : it?.update && it.notes ? (
+												<>
+													<h4>What’s new in {it.latest}</h4>
+													<p>{it.notes}</p>
+												</>
+											) : r.id === 'gbe' ? (
+												<>
+													<h4>Newest release</h4>
+													<Releases detail />
+												</>
+											) : (
+												<>
+													<h4>Updates</h4>
+													<p>{r.state}.</p>
+												</>
+											)}
+										</section>
+									</div>
+								)}
+							</Fold>
 						</div>
-					</SettingRow>
-				);
-			})}
-			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
-		</>
+					);
+				})}
+			</div>
+		</div>
 	);
 }

@@ -78,7 +78,7 @@ function mergeIssues(installs: Install[]) {
 // ---- one emulator kind ------------------------------------------------------------------------------------------------
 
 /** `installs`: every copy of one emulator kind in the game, the primary one first. The card shows the primary's values; its actions run on all. */
-function InstallCard({ appid, installs }: { appid: number; installs: Install[] }) {
+function InstallCard({ appid, installs, inMenu = false }: { appid: number; installs: Install[]; inMenu?: boolean }) {
 	const inst = installs[0];
 	const profile = getEmuProfile();
 	const diffs = [...new Set(installs.flatMap((i) => differences(i, profile)))];
@@ -262,6 +262,207 @@ function InstallCard({ appid, installs }: { appid: number; installs: Install[] }
 	const outdated = replaceable.filter((i) => isOlderBuild(i));
 	const canReplaceDll = replaceable.length > 0;
 	const stale = installs.find((i) => isOlderBuild(i));
+	if (inMenu) {
+		const vals: Array<[string, string]> = [];
+		if (inst.dll?.built) vals.push(['Build', stale ? `${dateOf(stale.dll!.built!)}, update available` : dateOf(inst.dll.built)]);
+		vals.push(['Name', v.username || 'Not set']);
+		if (v.language !== undefined) vals.push(['Language', v.language]);
+		if (v.overlay !== undefined) vals.push(['Overlay', yesNo(v.overlay)]);
+		if (v.offline !== undefined) vals.push(['Offline', yesNo(v.offline)]);
+		if (inst.family === 'gbe' && v.popups !== undefined) vals.push(['Popups', yesNo(v.popups)]);
+		if (inst.family === 'gbe' && v.saves !== undefined) vals.push(['Saves', v.saves]);
+		const folderShort = inst.rel === '.' ? 'The game folder' : 'Inside the game folder';
+		return (
+			<div className="gm-grid">
+				<div className="gm-card">
+					<h3>
+						Steam API module
+						<InfoDot text={`${FAMILY_NAMES[inst.family]}${inst.dll?.built ? `, built ${dateOf(inst.dll.built)}` : ''}. ${familyNote(inst.family)}`} />
+						<span className={pendingNames.length ? 'gm-no' : 'gm-ok'} title={pendingNames.length ? `Differs from your profile: ${pendingNames.join(', ')}` : 'Every setting your profile sets is already the same here'}>
+							{pendingNames.length ? `${pendingNames.length} setting${pendingNames.length === 1 ? ' differs' : 's differ'}` : '✓ Matches your profile'}
+						</span>
+					</h3>
+					{vals.map(([l, x]) => (
+						<div key={l} className="gm-ln">
+							<span className="gm-lbl">{l}</span>
+							<b>{x}</b>
+						</div>
+					))}
+					{installs.length > 1 && <OtherFolders appid={appid} installs={installs} />}
+					<div className="gm-btns">
+						<button type="button" className="gm-btn2" disabled={busy} title="Your emulator profile: name, language, avatar and every other setting your games get" onClick={() => openEmulatorProfile('profile')}>
+							Open profile
+						</button>
+						<button
+							type="button"
+							className="gm-btn2"
+							aria-expanded={editing}
+							onClick={() => {
+								setEditorEver(true);
+								setEditing((e) => !e);
+							}}
+						>
+							{editing ? 'Hide this game’s settings' : 'This game’s settings'}
+						</button>
+						{canApply && (
+							<button type="button" className="gm-btn2" disabled={busy} title="Preview the changes before anything is written" onClick={() => void showPlan()}>
+								Apply profile ({pendingNames.length})
+							</button>
+						)}
+						{outdated.length > 0 && (
+							<button type="button" className="gm-btn2" disabled={busy} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`} onClick={() => void updateDll(outdated)}>
+								Update module
+							</button>
+						)}
+						{inst.family === 'gbe' && (
+							<button type="button" className="gm-lk" disabled={busy} aria-expanded={avatarOpen} onClick={() => setAvatarOpen((o) => !o)}>
+								Avatar
+							</button>
+						)}
+						<button type="button" className="gm-lk" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+							Open in a window
+						</button>
+					</div>
+					<Collapse open={!!preview}>
+						<div className="gpe-emu-preview">
+							{(preview ?? []).map((p) => (
+								<div key={p.rel}>
+									{installs.length > 1 && <Muted>in {p.rel === '.' ? 'the game folder' : p.rel}</Muted>}
+									{p.changes.map((c, k) => (
+										<div key={k} className="gpe-emu-change">
+											<span className="gpe-emu-cfile">{c.name}</span>
+											<span className="gpe-emu-ckey">{c.label}</span>
+											<span className="gpe-emu-cold">{c.old ?? '(not set)'}</span>
+											<span className="gpe-emu-arrow">→</span>
+											<span className="gpe-emu-cnew">{c.new}</span>
+										</div>
+									))}
+								</div>
+							))}
+							<div className="gpe-emu-bar">
+								<Btn variant="primary" disabled={busy} onClick={() => void apply()}>
+									Apply {preview?.reduce((n, p) => n + p.changes.length, 0)}
+								</Btn>
+								<Btn onClick={() => setPreview(null)}>Cancel</Btn>
+								<Muted style={{ flex: 1 }}>Each file is copied to .gpe-bak first.</Muted>
+							</div>
+						</div>
+					</Collapse>
+					<Collapse open={avatarOpen && inst.family === 'gbe'}>
+						<div className="gpe-emu-avatar">
+							<span className="gpe-emu-bigthumb">
+								{pic?.exists && pic.b64 ? <img src={`data:${pic.mime};base64,${pic.b64}`} alt="" onLoad={(e) => setPicDims(`${e.currentTarget.naturalWidth} x ${e.currentTarget.naturalHeight}`)} /> : <Icon name="user" size={22} />}
+							</span>
+							<div className="gpe-emu-avinfo">
+								<div style={{ fontWeight: 600 }}>{pic?.exists ? (pic.source === 'steam' ? 'Your Steam picture' : 'Your own picture') : 'No avatar yet'}</div>
+								<div className="gpe-emu-avsub">{pic?.exists ? `${pic.name}${picDims ? ' · ' + picDims : ''}` : 'The emulator shows its default picture.'}</div>
+							</div>
+							<Btn disabled={busy} onClick={() => void avatar('steam')}>
+								{pic?.exists && pic.source === 'steam' ? 'Refresh from Steam' : 'Use my Steam picture'}
+							</Btn>
+							<div style={{ flex: 1, minWidth: 160 }}>
+								<TextInput value={avatarPath} onChange={(e) => setAvatarPath(e.target.value)} onClear={() => setAvatarPath('')} placeholder="…or a .jpg / .png file on this PC" />
+							</div>
+							<Btn disabled={busy || !avatarPath.trim()} onClick={() => void avatar('path')}>
+								Use this file
+							</Btn>
+							<Btn disabled={busy || !pic?.exists} onClick={() => void dropAvatar()}>
+								Remove
+							</Btn>
+						</div>
+					</Collapse>
+					{editorEver && (
+						<Collapse open={editing}>
+							<div className="gpe-emu-editor">
+								<EmulatorEditor appid={appid} dir={inst.dir} family={inst.family} layout="inline" onSaved={refreshBackups} />
+								{!!realId && <ForgetUnlocks appid={appid} real={realId} />}
+							</div>
+						</Collapse>
+					)}
+				</div>
+				<div className="gm-card">
+					<h3>Setup</h3>
+					{issues.length > 0 && (
+						<div className="gpe-emu-issues">
+							{issues.map((i, k) => (
+								<div key={k} className={`gpe-emu-issue ${i.sev}`}>
+									<IssueIcon sev={i.sev} />
+									<span>
+										{i.text}
+										{installs.length > 1 && !i.folders.includes(folderName(inst)) && ` (in ${i.folders.join(', ')})`}
+									</span>
+									{i.fix && !setup && (
+										<Btn className="gpe-emu-fix" disabled={busy} onClick={() => void fix(i.fix!.changes)} title="The lines are backed up first; Undo puts them back">
+											{i.fix.label}
+										</Btn>
+									)}
+								</div>
+							))}
+						</div>
+					)}
+					{!!realId &&
+						installs
+							.filter((i) => i.family === 'gbe' && i.settings && i.live !== false && !i.shadowed)
+							.map((i) => <ListNotice key={i.settings} appid={appid} real={realId} install={i} refreshKey={inst} onMsg={setMsg} onDone={after} />)}
+					<StubCard inst={installs.find((i) => i.stub) ?? inst} onMsg={setMsg} onDone={after} />
+					{setup && <SnapshotLines appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
+					{inst.live !== false && !!realId && <SaveStatusLine real={realId} shortcut={appid} family={inst.family} rel={inst.rel} refreshKey={inst} />}
+					<SetupPanel
+						appid={appid}
+						installs={installs}
+						plans={plans}
+						realId={realId}
+						onMsg={setMsg}
+						onDone={async () => {
+							setPreview(null);
+							await after();
+							refreshPageAchievements();
+						}}
+						busy={busy}
+						setBusy={setBusy}
+					/>
+					<div className="gm-btns">
+						{setup && <SnapshotUpdateButton appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
+						{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
+						{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
+					</div>
+					{canInject && !realId && <p className="gm-mut">Match this game to its Steam page (Game tab) to add its achievements.</p>}
+					{msg && <p className="gm-mut">{msg}</p>}
+				</div>
+				<div className="gm-card">
+					<h3>Safety</h3>
+					<div className="gm-ln">
+						<span className="gm-lbl">Copy of the files</span>
+						<b>{backups.length ? `${backups.length} kept` : 'None yet'}</b>
+						<button type="button" className="gm-btn2 sm" disabled={busy || backups.length === 0} title={backups.length ? `Restore ${backups.map((b) => b.name).join(', ')}` : 'No backups yet'} onClick={() => void undo()}>
+							Undo
+						</button>
+					</div>
+					<div className="gm-ln">
+						<span className="gm-lbl">Game folder</span>
+						<b title={inst.dir}>{folderShort}</b>
+						<button type="button" className="gm-btn2 sm" disabled={busy} onClick={() => void rescan()}>
+							Scan again
+						</button>
+					</div>
+					<div className="gm-btns">
+						<button type="button" className="gm-btn2" onClick={() => openFolder(inst.dir)}>
+							Open folder
+						</button>
+						<button type="button" className="gm-btn2" disabled={busy || installs.every((i) => i.files.length === 0)} title="Remove comments and blank lines (backup kept)" onClick={() => void tidy()}>
+							Tidy files
+						</button>
+						<button type="button" className="gm-lk" disabled={busy || !canReplaceDll} title={canReplaceDll ? `Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)` : 'The module cannot be put back for this install'} onClick={() => void updateDll(replaceable)}>
+							Put the module back
+						</button>
+						<button type="button" className="gm-lk" title="Backup folders, automation, your name, API keys" onClick={openSetupWindow}>
+							Setup window
+						</button>
+					</div>
+				</div>
+			</div>
+		);
+	}
 	return (
 		<div className="gpe-emu-card">
 			<div className="gpe-emu-head">
@@ -601,14 +802,16 @@ function ShadowedInstall({ appid, inst }: { appid: number; inst: Install }) {
 
 // ---- the widget --------------------------------------------------------------------------------------------------------
 
-export function EmulatorSection({ appid }: { appid: number }) {
+/** `inMenu`: the cards inside the page menu's Emulator tab. Otherwise the widget on the page, which steps aside while the menu is open. */
+export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMenu?: boolean }) {
 	const [, bump] = useState(0);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 	useEffect(() => {
 		void scanGame(appid);
 	}, [appid]);
-	const [open, setOpen] = useState(isPageSettingsOpen());
+	const [menuOpen, setOpen] = useState(isPageSettingsOpen());
 	useEffect(() => subscribePageSettings(() => setOpen(isPageSettingsOpen())), []);
+	const open = inMenu || menuOpen;
 	// "Display Emulator Widget" changed in the page settings
 	useEffect(() => {
 		const on = () => bump((n) => n + 1);
@@ -629,9 +832,16 @@ export function EmulatorSection({ appid }: { appid: number }) {
 	// installs the live DLL never reads fold away; the rest become one card per emulator kind
 	const groups = useMemo(() => (exeDir === undefined ? [] : groupInstalls((row?.installs ?? []).filter((i) => !i.shadowed), exeDir)), [row, exeDir]);
 	if (!row) return null;
+	if (!inMenu && menuOpen) return null; // the menu shows the same cards
 	// no emulator in the folder: the card that says why (only while the page settings are open; nothing is looked up before)
 	if (!row.installs.length) {
 		if (!open || !row.dir) return null;
+		if (inMenu)
+			return (
+				<div className="gpe-emu-wrap">
+					<EmptyEmulator appid={appid} dir={row.dir} />
+				</div>
+			);
 		return (
 			<Collapse open={open}>
 				<Section title="Emulator">
@@ -644,6 +854,17 @@ export function EmulatorSection({ appid }: { appid: number }) {
 	}
 	const shadowed = row.installs.filter((i) => i.shadowed);
 	const shown = open || emuAlwaysShown(appid);
+	const cards = (
+		<div className="gpe-emu-wrap">
+			{groups.map((g) => (
+				<InstallCard key={g[0].dir + g[0].family} appid={appid} installs={g} inMenu={inMenu} />
+			))}
+			{shadowed.map((inst) => (
+				<ShadowedInstall key={inst.dir + inst.family} appid={appid} inst={inst} />
+			))}
+		</div>
+	);
+	if (inMenu) return cards;
 	return (
 		<Collapse open={shown}>
 			<Section title="Emulator">

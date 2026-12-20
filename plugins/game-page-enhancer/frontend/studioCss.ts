@@ -236,7 +236,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-xfer svg { width: 14px; height: 14px; }
 .gpe-st .gst-xfer .dn svg { transform: rotate(90deg); }
 .gpe-st .gst-xfer .up svg { transform: rotate(-90deg); }
-.gst-flight { position: fixed; z-index: 80; border-radius: 4px; background-size: cover; background-position: center; pointer-events: none; border: 2px solid transparent; box-sizing: border-box; }
+.gst-flight { position: fixed; z-index: 80; border-radius: 4px; transform-origin: 0 0; background-size: cover; background-position: center; pointer-events: none; border: 2px solid transparent; box-sizing: border-box; }
 .gpe-st .gst-pt.gone { opacity: 0 !important; }
 .gpe-st .gst-sech { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10.5px; color: var(--st-mut); white-space: nowrap; }
 .gpe-st .gst-sech b { color: #fff; font-weight: 600; font-size: 11.5px; letter-spacing: .2px; }
@@ -261,8 +261,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-pt.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; border: 1px dashed var(--st-line2); background: rgba(255,255,255,.03); color: var(--st-mut); font-size: 9px; text-align: center; line-height: 1.2; padding: 4px; }
 .gpe-st .gst-pt.add:hover { border-color: var(--gpe-accent); color: inherit; }
 .gpe-st .gst-pt.add svg { width: 16px; height: 16px; }
-.gpe-st .gst-tiles.dense { display: flex; gap: 0; padding: 8px 0 2px; }
-.gpe-st .gst-tiles.dense .gst-pt { --tw: 54px; flex: 0 0 var(--tw); width: var(--tw); margin-left: calc((100cqw - var(--tw)) / (var(--n) - 1) - var(--tw)); transition: border-color .15s, transform .22s var(--st-ease), box-shadow .2s, opacity .15s; }
+.gpe-st .gst-tiles.dense { display: flex; gap: 0; align-items: flex-start; padding: 8px 0 2px; }
+.gpe-st .gst-tiles.dense .gst-pt { flex: 0 0 var(--tw); width: var(--tw); margin-left: calc((100cqw - var(--tw)) / (var(--n) - 1) - var(--tw)); transition: border-color .15s, transform .22s var(--st-ease), box-shadow .2s, opacity .15s; }
 .gpe-st .gst-tiles.dense .gst-pt:first-child { margin-left: 0; }
 .gpe-st .gst-tiles.dense .gst-pt:hover { z-index: 6; transform: translateY(-9px) scale(1.12); box-shadow: 0 10px 22px rgba(0,0,0,.6); }
 .gpe-st .gst-tiles.dense .gst-pt .lb { display: none; }

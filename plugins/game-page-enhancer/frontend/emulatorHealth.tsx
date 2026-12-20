@@ -40,7 +40,7 @@ export function blockersOf(row: Row): Blocker[] {
 	return out;
 }
 
-const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }> = {
+export const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }> = {
 	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace the DLL' },
 	list: { title: 'No achievement list', hint: 'The emulator only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add the lists' },
 	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix the save paths' },
@@ -49,9 +49,9 @@ const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }
 
 const go = (appid: number) => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 
-type Result = { done: number; failed: string[] };
+export type Result = { done: number; failed: string[] };
 
-async function runFixPaths(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
+export async function runFixPaths(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
 	const res: Result = { done: 0, failed: [] };
 	for (let i = 0; i < rows.length; i++) {
 		onProgress(`Save paths: ${i + 1} of ${rows.length}…`);
@@ -65,7 +65,7 @@ async function runFixPaths(rows: Row[], onProgress: (m: string) => void): Promis
 	return res;
 }
 
-async function runAddLists(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
+export async function runAddLists(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
 	const res: Result = { done: 0, failed: [] };
 	for (let i = 0; i < rows.length; i++) {
 		onProgress(`Achievement lists: ${i + 1} of ${rows.length} (${rows[i].name})…`);
@@ -87,7 +87,7 @@ async function runAddLists(rows: Row[], onProgress: (m: string) => void): Promis
 	return res;
 }
 
-async function runReplaceDlls(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
+export async function runReplaceDlls(rows: Row[], onProgress: (m: string) => void): Promise<Result> {
 	const res: Result = { done: 0, failed: [] };
 	onProgress('Getting the emulator…');
 	let rel = cachedRelease();

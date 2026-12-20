@@ -171,11 +171,6 @@ export function ncStatus(): { groups: Record<string, boolean>; anchors: Record<s
 /** Several classes of one group joined: `ncAll('list', 'A', 'B')`. */
 export const ncAll = (group: string, ...names: string[]) => names.map((n) => nc(group, n)).join(' ');
 
-/** A raw CSS-module value (e.g. the `nAchievementGap` constant) from a group. */
-export function ncValue(group: string, name: string): string | undefined {
-	return groupBag(group)?.[name];
-}
-
 type MenuLook = { bg: string; border: string; radius: string };
 let menuLook: MenuLook | undefined;
 

@@ -132,7 +132,7 @@ async function click(): Promise<void> {
 	}
 	if (s.phase === 'signin') {
 		await look(t, true); // signed in meanwhile?
-		if (state?.phase === 'signin') g.__gpeSettings?.open?.('import');
+		if (state?.phase === 'signin') g.__gpeSettings?.open?.('stores.acc');
 		return;
 	}
 	if (s.phase === 'in') {

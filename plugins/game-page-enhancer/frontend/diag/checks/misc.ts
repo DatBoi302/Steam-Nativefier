@@ -48,7 +48,7 @@ register(
 			const threw: string[] = [];
 			const odd: string[] = [];
 			for (const a of AREAS) {
-				for (const card of a.cards) {
+				for (const card of a.tabs.flatMap((t) => t.cards)) {
 					for (const row of card.rows ?? []) {
 						if (!('bind' in row)) continue;
 						rows++;

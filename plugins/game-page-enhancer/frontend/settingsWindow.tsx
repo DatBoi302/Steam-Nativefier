@@ -1,16 +1,19 @@
 import { SafetyNotice } from './safetyNotice';
 import { BrandLogo } from './brandIcon';
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
 import { ensureStyles, getLibraryDocument } from './dom';
-import { EmulatorProfileWindow } from './emulatorProfileWindow';
+import { setGamesFilter, setProfileFocus } from './emuPages';
+import { choose as chooseExample } from './exampleGame';
 import { ensureLibraryShown } from './pageWatcher';
 import { usePrefTick } from './prefBus';
 import { PLUGIN_VERSION } from './prefs';
-import { CHEV, ActBtn, InfoDot, NavCtx, ScopeCtl, Sw, SettingRow, Svg, UiCtx, useNav, type Ui } from './settingsKit';
-import { masterChanged, rowChanged, searchText, type Area, type Card, type Confirm, type Row, type ScopeSel } from './settingsModel';
-import { AREAS, ICONS, loadDynamic } from './settingsSchema';
+import { ActBtn, NavCtx, ScopeCtl, SettingRow, Svg, UiCtx, useUi, type Ui } from './settingsKit';
+import { searchText, type Area, type Card, type Confirm, type ScopeSel, type Tab } from './settingsModel';
+import { onEmulatorData } from './emulators';
+import { GROUPS, ROWS as PROFILE_ROWS } from './profileRows';
+import { AREAS, AREA_ALIAS, ICONS, loadDynamic } from './settingsSchema';
 
 /**
  * The plugin's own settings window (replaces the Millennium settings page, which is now a stub with an "Open settings" button).
@@ -25,15 +28,12 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let onOpenGoto: ((a: string, x?: string) => void) | null = null;
-let onOpenProfile: ((t: 'profile' | 'diff' | 'check') => void) | null = null;
-let pendingProfile: 'profile' | 'diff' | 'check' | null = null;
 
 export function closeSettingsWindow() {
 	const doc = getLibraryDocument();
 	if (keys) doc.removeEventListener('keydown', keys, true);
 	keys = null;
 	onOpenGoto = null;
-	onOpenProfile = null;
 	const h = host;
 	const r = root;
 	host = null;
@@ -64,6 +64,8 @@ export function openSettingsWindow(area?: string, target?: string) {
 }
 
 function mountWindow(area?: string, target?: string) {
+	const from = Number(/\/library\/app\/(\d+)/.exec(String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? ''))?.[1] ?? 0) >>> 0;
+	void chooseExample(from);
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	void loadDynamic();
@@ -81,15 +83,11 @@ function mountWindow(area?: string, target?: string) {
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 
-/** Opens the emulator profile window (over the settings window, on its Emulators page): used by the Emulator widget on game pages. */
+/** Opens the emulator profile (the Emulators page, Profile tab: `profile`), the games that differ from it (`diff`) or the ones that need a fix (`check`). */
 export function openEmulatorProfile(tab: 'profile' | 'diff' | 'check' = 'profile') {
-	if (host && onOpenProfile) {
-		onOpenGoto?.('emu');
-		onOpenProfile(tab);
-		return;
-	}
-	pendingProfile = tab;
-	openSettingsWindow('emu');
+	if (tab === 'diff') setGamesFilter('differ');
+	else if (tab === 'check') setGamesFilter('fix');
+	openSettingsWindow(tab === 'profile' ? 'emu.prof' : 'emu.egames');
 }
 
 (globalThis as any).__gpeSettings = { open: openSettingsWindow, close: closeSettingsWindow, profile: openEmulatorProfile };
@@ -99,24 +97,56 @@ export function openEmulatorProfile(tab: 'profile' | 'diff' | 'check' = 'profile
 
 // ---- the app --------------------------------------------------------------------------------------------------------------------------
 
+/** "area", "area.tab" or an old area id -> the area and tab it means. */
+function resolve(spec: string): { a: Area; t: Tab } {
+	const [a0, t0] = (AREA_ALIAS[spec] ?? spec).split('.');
+	const a = AREAS.find((x) => x.id === a0) ?? AREAS[0];
+	const t = a.tabs.find((x) => x.id === t0) ?? a.tabs[0];
+	return { a, t };
+}
+
+interface Hit {
+	key: string;
+	label: string;
+	where: string;
+	spec: string;
+	target: string;
+	profile?: boolean;
+}
+
+/** A centred column keeps its top while something in it opens or grows (the page would otherwise slide back to the middle). */
+function hold(pane: HTMLElement | null) {
+	if (!pane || pane.dataset.held || !pane.classList.contains('gw-solo')) return;
+	const first = pane.firstElementChild as HTMLElement | null;
+	if (!first) return;
+	const top = first.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+	pane.dataset.held = '1';
+	pane.style.alignContent = 'start';
+	pane.style.paddingTop = top + 'px';
+}
+
 function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host: HTMLElement; area?: string; target?: string; bind: (f: (a: string, x?: string) => void) => void }) {
 	const tick = usePrefTick();
-	const [area, setArea] = useState(area0 && AREAS.some((a) => a.id === area0) ? area0 : 'home');
+	const start = resolve(area0 ?? 'home');
+	const [area, setArea] = useState(start.a.id);
+	const [tab, setTab] = useState(start.t.id);
+	const [dir, setDir] = useState(0);
 	const [q, setQ] = useState('');
 	const [flash, setFlash] = useState<string | null>(null);
 	const [scopes, setScopes] = useState<Record<string, ScopeSel>>({});
 	const [cf, setCf] = useState<(Confirm & { done: (ok: boolean) => void }) | null>(null);
-	const [ep, setEp] = useState<'profile' | 'diff' | 'check' | null>(() => {
-		const t = pendingProfile;
-		pendingProfile = null;
-		return t;
-	});
 	const [saved, setSaved] = useState(false);
 	const [savedMsg, setSavedMsg] = useState('Saved');
+	const [, bump] = useState(0);
 	const body = useRef<HTMLDivElement>(null);
 	const search = useRef<HTMLInputElement>(null);
 	const savedT = useRef<number>(0);
+	const now = useRef({ area, tab });
+	now.current = { area, tab };
 	const query = q.trim().toLowerCase();
+
+	useEffect(() => () => clearTimeout(savedT.current), []);
+	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
 
 	const ui: Ui = useMemo(
 		() => ({
@@ -134,28 +164,32 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		[scopes, layer],
 	);
 
-	const go = useCallback((a: string, target?: string) => {
+	const go = useCallback((spec: string, target?: string) => {
+		const { a, t } = resolve(spec);
+		const cur = now.current;
+		const ca = AREAS.find((x) => x.id === cur.area)!;
+		setDir(a.id === cur.area ? Math.sign(a.tabs.indexOf(t) - ca.tabs.findIndex((x) => x.id === cur.tab)) : 0);
 		setQ('');
-		setArea(a);
+		setArea(a.id);
+		setTab(t.id);
 		if (!target) {
 			requestAnimationFrame(() => body.current?.scrollTo({ top: 0 }));
 			return;
 		}
-		// wait for the page to render, then scroll to and light up the row (or the card with that title)
+		// wait for the page to render, then scroll to and light up the row (or the group with that title)
 		setTimeout(() => {
 			const b = body.current;
-			const el = b?.querySelector<HTMLElement>(`[data-r="${CSS.escape(target)}"]`) ?? [...(b?.querySelectorAll<HTMLElement>('.gs-card') ?? [])].find((c) => c.querySelector('h2')?.textContent === target);
+			const el = b?.querySelector<HTMLElement>(`[data-r="${CSS.escape(target)}"]`) ?? [...(b?.querySelectorAll<HTMLElement>('.gw-grp') ?? [])].find((c) => c.dataset.c === target || c.querySelector('h2')?.textContent === target);
 			if (!el) return;
 			el.scrollIntoView({ block: 'center' });
 			setFlash(target);
 			// focus the control itself, never the info dot (it would pop its tooltip) or the hidden reset arrow
-			el.querySelector<HTMLElement>('.gs-ctl .gs-sw, .gs-ctl .gs-seg button.on, .gs-ctl .gs-sel, .gs-ctl input, .gs-ctl .gs-btn:not(.gs-rst), .gs-card-h .gs-btn')?.focus({ preventScroll: true });
+			el.querySelector<HTMLElement>('.gs-ctl .gs-sw, .gs-ctl .gs-seg button.on, .gs-ctl .gs-pk button.on, .gs-ctl .gs-sel, .gs-ctl input, .gs-ctl .gs-btn:not(.gs-rst), h2 .gs-btn')?.focus({ preventScroll: true });
 			setTimeout(() => setFlash(null), 1600);
-		}, 60);
+		}, 80);
 	}, []);
 	useEffect(() => {
 		bind(go);
-		onOpenProfile = setEp;
 		if (target0) go(area0 ?? 'home', target0);
 		return () => bind(() => {});
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,7 +199,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const doc = layer.ownerDocument;
 		keys = (e) => {
 			if (e.key === 'Escape') {
-				if (doc.querySelector('.gs-menu') || doc.querySelector('.ep-host') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
+				if (doc.querySelector('.gs-menu') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
 				e.stopPropagation();
 				if (cf) return cf.done(false), setCf(null);
 				if (q) return setQ('');
@@ -184,73 +218,75 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		return () => doc.removeEventListener('keydown', keys!, true);
 	}, [layer, cf, q]);
 
-	// ---- search ---------------------------------------------------------------------------------------------------------------------
-	const hits = useMemo(() => {
+	// ---- search: every row of every tab, the hand-made cards by their words, and the emulator profile's own settings ----------------------
+	const hits = useMemo<Hit[] | null>(() => {
 		if (!query) return null;
-		const out: Array<{ a: Area; cards: Array<{ c: Card; rows: Row[] | null }> }> = [];
+		const out: Hit[] = [];
 		for (const a of AREAS) {
 			if (a.id === 'home') continue; // the Overview only repeats other pages
-			const cards: Array<{ c: Card; rows: Row[] | null }> = [];
-			for (const c of a.cards) {
-				const cm = `${c.title} ${a.title}`.toLowerCase().includes(query);
-				if (!c.rows) {
-					if (cm || (c.keywords ?? '').toLowerCase().includes(query)) cards.push({ c, rows: null });
-					continue;
+			for (const t of a.tabs) {
+				const where = a.tabs.length > 1 ? `${a.title}, ${t.title}` : a.title;
+				for (const c of t.cards) {
+					const cm = `${c.title} ${t.title} ${a.title}`.toLowerCase().includes(query);
+					if (!c.rows) {
+						if (cm || (c.keywords ?? '').toLowerCase().includes(query)) out.push({ key: `${a.id}.${t.id}.${c.id}`, label: c.title || t.title, where, spec: `${a.id}.${t.id}`, target: c.id });
+						continue;
+					}
+					for (const r of c.rows) if (cm || searchText(r, c).includes(query)) out.push({ key: `${a.id}.${t.id}.${r.id}`, label: r.label, where: c.title ? `${where}, ${c.title.toLowerCase()}` : where, spec: `${a.id}.${t.id}`, target: r.id });
 				}
-				const rows = cm ? c.rows : c.rows.filter((r) => searchText(r, c).includes(query));
-				if (rows.length) cards.push({ c, rows });
 			}
-			if (cards.length) out.push({ a, cards });
+		}
+		const gOf = new Map<string, string>();
+		for (const g of GROUPS) if (!g.emu) for (const id of g.rows) gOf.set(id, g.title);
+		let n = 0;
+		for (const r of Object.values(PROFILE_ROWS)) {
+			if (n >= 40) break;
+			if (!`${r.label} ${r.tip} ${gOf.get(r.id) ?? ''}`.toLowerCase().includes(query)) continue;
+			n++;
+			out.push({ key: 'ep.' + r.id, label: r.label, where: gOf.has(r.id) ? `Emulator profile, ${gOf.get(r.id)!.toLowerCase()}` : 'Emulator profile', spec: 'emu.prof', target: r.id, profile: true });
 		}
 		return out;
 	}, [query, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-	const total = hits?.reduce((n, h) => n + h.cards.length, 0) ?? 0;
-
-	// ---- per-area counts for the sidebar --------------------------------------------------------------------------------------------
-	const changedBy = useMemo(() => {
-		const m: Record<string, number> = {};
-		for (const a of AREAS) m[a.id] = a.cards.reduce((n, c) => n + (c.rows?.filter(rowChanged).length ?? 0) + (masterChanged(c) ? 1 : 0), 0);
-		return m;
-	}, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+	const total = hits?.length ?? 0;
+	const open = (h: Hit) => {
+		if (h.profile) setProfileFocus(h.target ?? '');
+		go(h.spec, h.target);
+	};
 
 	const cur = AREAS.find((a) => a.id === area) ?? AREAS[0];
-	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => setEp(t) }), [go, flash]);
+	const curTab = cur.tabs.find((t) => t.id === tab) ?? cur.tabs[0];
+	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => (t === 'diff' ? setGamesFilter('differ') : t === 'check' ? setGamesFilter('fix') : null, go(t === 'profile' ? 'emu.prof' : 'emu.egames')) }), [go, flash]);
+	// one custom card alone on its tab is a page of its own (a list): it starts at the top and fills down, it is not centred
+	const page = curTab.cards.length > 0 && curTab.cards.every((c) => !!c.custom);
 
 	return (
 		<UiCtx.Provider value={ui}>
 			<NavCtx.Provider value={nav}>
-				<div className={`gs ${query ? 'gs-searching' : ''} ${query && !total ? 'gs-empty' : ''}`} role="dialog" aria-label="Steam Nativefier settings">
-					<aside className="gs-side">
-						<div className="gs-brand">
+				<div className={`gs gw ${query ? 'gw-searching' : ''}`} role="dialog" aria-label="Steam Nativefier settings">
+					<aside className="gw-side">
+						<div className="gw-brand">
 							<BrandLogo />
-							<div>
-								<b>Steam Nativefier</b>
-								<small>Settings</small>
-							</div>
+							<b>Steam Nativefier</b>
 						</div>
-						<Sidebar area={area} onPick={(id) => go(id)} counts={changedBy} hits={hits} />
-						<div className="gs-side-foot">
-							<span>v{PLUGIN_VERSION}</span>
-							<span>
-															</span>
-						</div>
+						<Sidebar area={area} off={!!hits} onPick={(id) => go(id)} />
+						<div className="gw-foot">v{PLUGIN_VERSION}</div>
 					</aside>
-					<section className="gs-main">
-						<div className="gs-head">
-							<div>
-								<span className="gs-crumb">{query ? 'Search' : cur.group ?? ''}</span>
+					<section className="gw-main">
+						<div className="gw-head">
+							<div className="gw-ttl">
 								<h1>{query ? (total ? `Results for “${q.trim()}”` : 'No matches') : cur.title}</h1>
+								{!query && cur.desc && <p>{cur.desc}</p>}
 							</div>
-							<div className="gs-head-sp" />
-							<label className="gs-search">
+							<label className="gw-find">
 								<svg viewBox="0 0 24 24">
-									<circle cx="11" cy="11" r="7" />
-									<path d="M20 20l-3.5-3.5" />
+									<circle cx="11" cy="11" r="6" />
+									<path d="M20 20l-4.5-4.5" />
 								</svg>
 								<input
 									ref={search}
 									value={q}
 									placeholder="Search all settings"
+									aria-label="Search all settings"
 									spellCheck={false}
 									autoComplete="off"
 									onChange={(e) => setQ(e.target.value)}
@@ -258,45 +294,68 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 										if (e.key !== 'Enter' || !hits?.length) return;
 										// Enter: go to the first hit on its own page and light it up
 										e.preventDefault();
-										const h = hits[0];
-										const first = h.cards[0];
 										search.current?.blur();
-										go(h.a.id, first.rows?.[0]?.id ?? first.c.title);
+										open(hits[0]);
 									}}
 								/>
-								{query && hits?.length ? <span className="gs-qhint">Enter ↵</span> : null}
 								<kbd>/</kbd>
 							</label>
-							<button type="button" className="gs-x gpe-x" aria-label="Close" onClick={closeSettingsWindow}>
+							<button type="button" className="gw-x" aria-label="Close" onClick={closeSettingsWindow}>
 								<svg viewBox="0 0 24 24">
 									<path d="M6 6l12 12M18 6L6 18" />
 								</svg>
 							</button>
 						</div>
-						<div className="gs-body" ref={body}>
+						<Tabs area={cur} tab={curTab.id} off={!!hits} onPick={(t) => go(`${cur.id}.${t}`)} />
+						<div className="gw-body" ref={body} onPointerDownCapture={() => hold(body.current?.querySelector('.gw-pane') as HTMLElement | null)}>
 							<SafetyNotice />
 							{hits ? (
-								<>
-									{hits.map(({ a, cards }) => (
-										<div className="gs-pane" key={a.id}>
-											<h3 className="gs-res-h">{a.title}</h3>
-											{cards.map(({ c, rows }) => (
-												<CardView key={c.id} card={c} rows={rows ?? undefined} />
-											))}
-										</div>
-									))}
-									{!total && <div className="gs-none">Nothing matches that.</div>}
-								</>
+								<div className="gw-pane gw-solo gw-res" key="res">
+									{total ? (
+										<section className="gw-grp">
+											<h2>
+												<span>Settings</span>
+											</h2>
+											<div className="gw-sf">
+												{hits.map((h) => (
+													<div className="gs-row" key={h.key} data-hit={h.key}>
+														<div className="gs-lab">
+															<b className="t">{h.label}</b>
+															<p className="gs-dd">{h.where}</p>
+														</div>
+														<div className="gs-ctl">
+															<button type="button" className="gs-btn sm" onClick={() => open(h)}>
+																Show
+															</button>
+														</div>
+													</div>
+												))}
+											</div>
+										</section>
+									) : (
+										<p className="gw-none">No setting matches “{q.trim()}”. Try a shorter word.</p>
+									)}
+								</div>
 							) : (
-								<div className="gs-pane" key={cur.id}>
-									{cur.cards.map((c) => (
-										<CardView key={c.id} card={c} />
-									))}
+								<div className={`gw-pane ${curTab.aside ? 'gw-pv' : curTab.cols ? 'gw-page gw-c2' : page ? 'gw-page' : 'gw-solo'}`} key={cur.id + '.' + curTab.id} style={{ ['--dir' as string]: dir * 18 + 'px' }}>
+									{curTab.aside ? (
+										<>
+											<div className="gw-pvl">
+												{curTab.cards.map((c) => (
+													<Group key={c.id} card={c} flash={flash} />
+												))}
+											</div>
+											<aside className="gw-pva">
+												<curTab.aside />
+											</aside>
+										</>
+									) : (
+										curTab.cards.map((c) => <Group key={c.id} card={c} flash={flash} />)
+									)}
 								</div>
 							)}
 						</div>
 					</section>
-					{ep && <EmulatorProfileWindow tab={ep} onClose={() => setEp(null)} />}
 					<div className={`gs-saved ${saved ? 'on' : ''}`} role="status">{savedMsg}</div>
 					<div className={`gs-cf ${cf ? 'on' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="gs-cft" onMouseDown={(e) => e.target === e.currentTarget && (cf?.done(false), setCf(null))}>
 						{cf && (
@@ -331,42 +390,47 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 
 // ---- sidebar --------------------------------------------------------------------------------------------------------------------------
 
-function Sidebar({ area, onPick, counts, hits }: { area: string; onPick: (id: string) => void; counts: Record<string, number>; hits: Array<{ a: Area; cards: unknown[] }> | null }) {
+function Sidebar({ area, off, onPick }: { area: string; off: boolean; onPick: (id: string) => void }) {
 	const nav = useRef<HTMLElement>(null);
 	const ind = useRef<HTMLElement>(null);
 	useLayoutEffect(() => {
-		const on = nav.current?.querySelector<HTMLElement>('.gs-nav-i.on');
+		const on = nav.current?.querySelector<HTMLElement>('.gw-ni.on');
 		const i = ind.current;
 		if (!on || !i) return;
-		i.style.height = on.offsetHeight + 'px';
-		i.style.transform = `translateY(${on.offsetTop}px)`;
+		if (!i.dataset.init) {
+			// first position: no slide in from the top
+			i.dataset.init = '1';
+			i.style.transition = 'none';
+			i.style.translate = `0 ${on.offsetTop}px`;
+			void i.offsetWidth;
+			i.style.transition = '';
+			return;
+		}
+		i.style.translate = `0 ${on.offsetTop}px`;
 	});
 	let last = '';
 	return (
-		<nav className="gs-nav" ref={nav as any} role="tablist" aria-orientation="vertical" onKeyDown={(e) => navKey(e, onPick)}>
-			<i className="gs-nav-ind" ref={ind as any} />
-			{AREAS.map((a, i) => {
-				const lab = a.group && a.group !== last ? <div key={'g' + a.group} className="gs-nav-g">{a.group}</div> : null;
-				last = a.group ?? '';
-				const hit = hits?.find((h) => h.a.id === a.id)?.cards.length ?? 0;
-				const n = counts[a.id] ?? 0;
+		<nav className="gw-nav" ref={nav as any} role="tablist" aria-orientation="vertical" onKeyDown={(e) => navKey(e, onPick)}>
+			<i className={`gw-ind ${off ? 'off' : ''}`} ref={ind as any} />
+			{AREAS.map((a) => {
+				const lab = a.group && a.group !== last ? <p key={'g' + a.group}>{a.group}</p> : null;
+				if (a.group) last = a.group;
 				return (
-					<NavItem key={a.id} lab={lab} a={a} on={!hits && a.id === area} first={i === 0} hit={hit} n={n} onPick={onPick} />
+					<NavItem key={a.id} lab={lab} a={a} on={!off && a.id === area} onPick={onPick} />
 				);
 			})}
 		</nav>
 	);
 }
 
-function NavItem({ lab, a, on, hit, n, onPick }: { lab: ReactNode; a: Area; on: boolean; first: boolean; hit: number; n: number; onPick: (id: string) => void }) {
+function NavItem({ lab, a, on, onPick }: { lab: React.ReactNode; a: Area; on: boolean; onPick: (id: string) => void }) {
 	return (
 		<>
 			{lab}
-			<button type="button" role="tab" aria-selected={on} className={`gs-nav-i ${on ? 'on' : ''} ${hit ? 'hit' : ''}`} data-a={a.id} title={n ? `${n} changed from default` : undefined} style={!a.group ? { marginTop: 0 } : undefined} onClick={() => onPick(a.id)}>
+			{a.sep && <hr />}
+			<button type="button" role="tab" aria-selected={on} className={`gw-ni ${on ? 'on' : ''}`} data-a={a.id} onClick={() => onPick(a.id)}>
 				<Svg d={ICONS[a.icon] ?? ''} />
-				<span>{a.title}</span>
-				<em>{hit || ''}</em>
-				<i className="gs-nav-c">{n || ''}</i>
+				{a.title}
 			</button>
 		</>
 	);
@@ -374,7 +438,7 @@ function NavItem({ lab, a, on, hit, n, onPick }: { lab: ReactNode; a: Area; on: 
 
 function navKey(e: React.KeyboardEvent, onPick: (id: string) => void) {
 	if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-	const bs = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.gs-nav-i')];
+	const bs = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.gw-ni')];
 	const i = bs.indexOf(e.target as HTMLElement);
 	if (i < 0) return;
 	const n = bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
@@ -383,80 +447,100 @@ function navKey(e: React.KeyboardEvent, onPick: (id: string) => void) {
 	e.preventDefault();
 }
 
-/** The one-line explanation under each section title (the left gutter). */
-const CARD_NOTES: Record<string, string> = {
-	hdr: 'The picture and logo at the top of a game page.',
-	widgets: 'The page buttons and the boxes under them.',
-	pbitems: 'What the play bar shows, and in what order.',
-	ptime: 'Hours for non-Steam games.',
-	lkbox: 'Where the box of store and wiki links shows.',
-	click: 'Open links inside Steam or in your browser.',
-	mylinks: 'The buttons in the links box.',
-	news: 'The news feed on non-Steam pages.',
-	ach: 'The achievements box on game pages.',
-	notify: 'What pops up when you unlock something.',
-	sounds: 'What an unlock sounds like, by rarity.',
-	profile: 'The player details your emulators use.',
-	emugames: 'Games whose emulator files were found.',
-	emuauto: 'What happens without you asking.',
-	emuupd: 'New emulator builds.',
-	statskey: 'Needed to fetch stat lists.',
-	match: 'Which Steam game each non-Steam game is.',
-	liblist: 'How non-Steam games look in the library.',
-	artwork: 'Covers, heroes and logos.',
-	stylizer: 'The VHS cover add-on.',
-	menus: 'Extra entries in Steam menus.',
-	launch: 'Options added when a game starts.',
-	free: 'Alerts for free games.',
-	freelist: 'Offers you can claim today.',
-	browser: 'Inside Steam’s own web pages.',
-	adv: 'Rarely needed.',
-	setbk: 'Your settings and matches.',
-	artbk: 'Your custom pictures.',
-	emubk: 'Copies of games’ emulator files.',
-	about: 'This plugin and this window.',
-	attn: 'Things waiting on you.',
-	health: 'Your library at a glance.',
-	changed: 'What differs from a fresh install.',
-	homebk: 'When you last backed up.',
-};
+// ---- tabs: real tabs on the page panel, the active one slides ---------------------------------------------------------------------------
 
-// ---- a card ---------------------------------------------------------------------------------------------------------------------------
-
-function CardView({ card, rows }: { card: Card; rows?: Row[] }) {
-	const ui = useContext(UiCtx);
-	const nav = useNav();
-	const [shut, setShut] = useState(!!card.shut);
-	const list = rows ?? card.rows;
-	const Custom = card.custom;
-	const head = !card.headless;
+function Tabs({ area, tab, off, onPick }: { area: Area; tab: string; off: boolean; onPick: (t: string) => void }) {
+	const box = useRef<HTMLDivElement>(null);
+	const bar = useRef<HTMLElement>(null);
+	const place = useCallback(() => {
+		const b = box.current;
+		const p = bar.current;
+		const on = b?.querySelector<HTMLElement>('button.on');
+		if (!b || !p || !on || !on.offsetWidth) return;
+		if (!p.dataset.init) {
+			p.dataset.init = '1';
+			p.style.transition = 'none';
+			p.style.width = on.offsetWidth + 'px';
+			p.style.translate = `${on.offsetLeft}px 0`;
+			void p.offsetWidth;
+			p.style.transition = '';
+			return;
+		}
+		p.style.width = on.offsetWidth + 'px';
+		p.style.translate = `${on.offsetLeft}px 0`;
+	}, []);
+	useLayoutEffect(place);
+	useEffect(() => {
+		// fonts and counts settle after the first paint
+		const t = setTimeout(place, 80);
+		return () => clearTimeout(t);
+	}, [place, area.id]);
+	if (area.tabs.length < 2) return <div className="gw-tabs gw-one" />;
+	const key = (e: React.KeyboardEvent) => {
+		if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+		const bs = [...(box.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+		const i = bs.indexOf(e.target as HTMLElement);
+		if (i < 0) return;
+		const to = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : i + (e.key === 'ArrowRight' ? 1 : -1);
+		const n = bs[Math.max(0, Math.min(bs.length - 1, to))];
+		onPick(n.dataset.tab!);
+		n.focus();
+		e.preventDefault();
+	};
 	return (
-		<section className={`gs-card ${card.fold ? 'gs-fold' : ''} ${card.fold && shut ? 'shut' : ''}`} data-c={card.id}>
-			{head && (
-				<div className="gs-card-h" {...(card.fold ? { role: 'button', tabIndex: 0, onClick: () => setShut((s) => !s), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && setShut((s) => !s) } : {})}>
-					{card.fold && CHEV}
-					<h2>{card.title}</h2>
-					{CARD_NOTES[card.id] && <p className="gs-card-d">{CARD_NOTES[card.id]}</p>}
-					<span className="gs-sp" />
-					{card.scope && <ScopeCtl value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />}
+		<div className="gw-tabs" ref={box} role="tablist" onKeyDown={key} key={area.id}>
+			{area.tabs.map((t) => {
+				const on = !off && t.id === tab;
+				const n = t.n?.();
+				return (
+					<button key={t.id} type="button" role="tab" aria-selected={on} tabIndex={on || (off && t.id === tab) ? 0 : -1} className={on ? 'on' : ''} data-tab={t.id} onClick={() => onPick(t.id)}>
+						{t.title}
+						{n != null && <small>{n}</small>}
+					</button>
+				);
+			})}
+			<i className="gw-bar" ref={bar as any} style={off ? { opacity: 0 } : undefined} />
+		</div>
+	);
+}
+
+// ---- a group (a titled card of rows) --------------------------------------------------------------------------------------------------------
+
+function Group({ card, flash }: { card: Card; flash: string | null }) {
+	const ui = useUi();
+	const Custom = card.custom;
+	return (
+		<section className={`gw-grp ${Custom ? 'gw-cg' : ''} ${card.full ? 'gw-full' : ''}`} data-c={card.id}>
+			{!card.headless && (
+				<h2>
+					<span>{card.title}</span>
+					<i className="gs-sp" />
 					{card.acts?.map((a) => (
-						<ActBtn key={a.label} a={a} cls={`sm ${a.primary ? 'pri' : ''}`} />
+						<ActBtn key={a.label} a={a} cls={`sm ${a.primary ? 'pri' : 'gh'}`} />
 					))}
-					{card.master && (
-						<span onClick={(e) => e.stopPropagation()}>
-							<InfoDot tip={card.master.tip} />
-							<Sw on={!!card.master.bind.get('steam')} onChange={(v) => (card.master!.bind.set(v, 'steam'), ui.saved())} label={card.title} />
-						</span>
-					)}
-				</div>
+				</h2>
 			)}
-			{Custom ? (
-				<div className="gs-card-b">
+			<div className="gw-sf">
+				{Custom ? (
 					<Custom card={card} />
-				</div>
-			) : (
-				<div className="gs-card-b">{list?.map((r) => <SettingRow key={r.id} r={r} card={card} flash={nav.flash === r.id} />)}</div>
-			)}
+				) : (
+					<>
+						{card.scope && (
+							<div className="gs-row">
+								<div className="gs-lab">
+									<b className="t">For</b>
+								</div>
+								<div className="gs-ctl">
+									<ScopeCtl value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />
+								</div>
+							</div>
+						)}
+						{card.rows?.map((r) => (
+							<SettingRow key={r.id} r={r} card={card} flash={flash === r.id} />
+						))}
+					</>
+				)}
+			</div>
 		</section>
 	);
 }

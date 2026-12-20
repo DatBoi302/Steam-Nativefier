@@ -4,6 +4,7 @@ import { readDetails } from './launchOptions';
 import { getDisplayName, isShortcutApp } from './matchStore';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage } from './pageWatcher';
+import { isStoreGame, onKindsChanged } from './gameType';
 import { getStoreLookup } from './prefs';
 
 /**
@@ -53,6 +54,8 @@ export function storeLabel(o?: StoreOrigin): string {
 	return storeShown(o) === 'hedged' ? `${name} (registry only)` : name;
 }
 
+/** What the backend said, as it said it; `origins` is the same through the import-record rule. */
+const raw = new Map<number, StoreOrigin>();
 const origins = new Map<number, StoreOrigin>();
 const details = new Map<string, Promise<StoreDetails>>();
 const listeners = new Set<() => void>();
@@ -70,6 +73,28 @@ export function isStubExe(exe?: string): boolean {
 	if (!e) return false;
 	return STUBS.test(e) || /^[a-z]:\\windows(\\|$)/i.test(e);
 }
+
+/**
+ * A store counts only with an import record (gameType.ts). Without one, whatever the backend saw (launch form, files, registry) stays a
+ * hint: kept for finding the Steam match, never shown, linked or badged.
+ */
+export function strictOrigin(appid: number, o: StoreOrigin, has: (appid: number) => boolean = isStoreGame): StoreOrigin {
+	if (!o.store || o.store === 'steam' || o.sure === false || has(appid)) return o;
+	return { ...o, sure: false, via: 'hint', marker: true };
+}
+
+// the import records arrived (or changed) after a lookup: a hint can become sure again, a store can lose its record
+onKindsChanged(() => {
+	let any = false;
+	for (const [id, r] of raw) {
+		const o = strictOrigin(id, r);
+		if (!same(origins.get(id), o)) {
+			origins.set(id, o);
+			any = true;
+		}
+	}
+	if (any) emit();
+});
 
 /** What is known now, without waiting. */
 export function storeOrigin(appid: number): StoreOrigin | undefined {
@@ -93,10 +118,12 @@ export function identifyStore(appid: number, force = false): Promise<StoreOrigin
 		if (!d) return null;
 		const r = asJson<{ ok: boolean; r?: StoreOrigin }>(await backend.store_identify(id, unq(d.strShortcutExe), unq(d.strShortcutStartDir), d.strShortcutLaunchOptions ?? '', force));
 		if (!r.ok || !r.r) return null;
+		raw.set(id, r.r);
+		const o = strictOrigin(id, r.r);
 		const was = origins.get(id);
-		origins.set(id, r.r);
-		if (!same(was, r.r)) emit();
-		return r.r;
+		origins.set(id, o);
+		if (!same(was, o)) emit();
+		return o;
 	})()
 		.catch(() => null)
 		.finally(() => pending.delete(id));

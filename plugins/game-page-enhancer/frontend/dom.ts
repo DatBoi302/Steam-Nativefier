@@ -1,3 +1,4 @@
+import { watchFocusRing } from './focusRing';
 import { Millennium } from 'millennium';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
@@ -228,6 +229,7 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omi
  * the red Play button), so they apply from the first painted frame. The rest is layout for our own sections.
  */
 export function ensureStyles(doc: Document) {
+	watchFocusRing(doc);
 	let style = doc.getElementById('gpe-styles') as HTMLStyleElement | null;
 	if (!style) {
 		style = doc.createElement('style');
@@ -372,15 +374,6 @@ function buildBaseCss(): string {
 		.gpe-badge-btn:hover .n { visibility: hidden; }
 		.gpe-badge-btn:hover .h { visibility: visible; }
 		.gpe-badge-btn:active { transform: scale(.95); }
-		/* Steam's virtualised list: rows are 88px apart (75 + 13) on My Achievements, 76px apart (70 + 6) on Global; the flex gap is 8 */
-		.gpe-ach-overlay .AchievementList > .AchievementListItemBase + * { margin-top: 5px; }
-		.gpe-ach-overlay .AchievementList > .GlobalAchievementListItem + .GlobalAchievementListItem { margin-top: -2px; }
-		/* with a friend picked, Steam's rows are 88px tall and touch each other */
-		.gpe-ach-overlay .AchievementList.gpe-compare { row-gap: 0; }
-		.gpe-ach-overlay .AchievementList.gpe-compare > :first-child { margin-bottom: 8px; }
-		.gpe-ach-overlay .AchievementList.gpe-compare > .AchievementListItemBase { height: 88px !important; min-height: 0 !important; margin-top: 0; box-sizing: border-box; }
-		.gpe-ach-overlay .AchievementList.gpe-compare > .AchievementListItemBase > * { box-sizing: border-box; height: 100%; }
-		.gpe-ach-overlay .AchievementListItemBase .Content { min-width: 0; }
 		.gpe-ach .Avatar { overflow: hidden; }
 		.gpe-check { flex: none; position: relative; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,0.4); background: rgba(0,0,0,0.3); cursor: pointer; transition: background-color .12s, border-color .12s, transform .08s; }
 		.gpe-check:hover { border-color: var(--gpe-accent); }
@@ -826,7 +819,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-art-thumb { cursor: zoom-in; transition: border-color .15s ease, transform .15s ease; }
 .gpe-art-thumb:hover { border-color: var(--gpe-accent); transform: scale(1.06); }
 .gpe-peek { position: fixed; z-index: 9999; pointer-events: none; padding: 12px 14px 14px; border-radius: 8px; background: rgba(16,16,16,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4); color: #e2e2e2; font-size: 12px; }
-.gpe-peek-title { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity: .7; margin: 0 0 8px; }
+.gpe-peek-title { font-size: 14px; font-weight: 700; color: #fff; margin: 0 0 8px; }
 .gpe-peek-row { display: flex; gap: 14px; align-items: flex-start; }
 .gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }
 .gpe-sgdb-hoverable { cursor: zoom-in; }
@@ -897,10 +890,10 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 @keyframes gpe-setup-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .gpe-setup-sub { animation: none; } .gpe-setup-chev { transition: none; } }
 .gpe-setup-bottom { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid rgba(255,255,255,.08); }
-.gpe-peek-label { display: inline-block; font-size: 10px; letter-spacing: .8px; text-transform: uppercase; padding: 1px 8px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
+.gpe-peek-label { display: inline-block; font-size: 12px; padding: 1px 9px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
 .gpe-peek-card.official .gpe-peek-label { color: var(--gpe-accent); border-color: var(--gpe-accent); opacity: 1; }
 .gpe-peek-frame { display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.08); }
-.gpe-peek-frame img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.gpe-peek-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .gpe-peek-frame.empty { border-style: dashed; opacity: .7; }
 .gpe-peek-frame span { font-size: 11px; opacity: .75; padding: 6px; text-align: center; }
 .gpe-loadmore { display: flex; gap: 8px; justify-content: center; padding: 14px 0 4px; }

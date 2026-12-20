@@ -1,4 +1,3 @@
-import { resolveSteamId3 } from './steamUser';
 import { registerSteamPart, steamPart } from './steamParts';
 
 /**
@@ -17,7 +16,6 @@ import { registerSteamPart, steamPart } from './steamParts';
  * resolves to [] and the comparison UI simply doesn't appear. Read-only.
  */
 
-export type Friend = { accountId: number; steamId: string; name: string; avatar?: string };
 export type FriendAch = { achieved: boolean; time: number; cur: number; max: number };
 
 type Services = { svc: any; Request: any; Init: any; transport: any };
@@ -45,25 +43,7 @@ function findServices(): Services | null {
 	return services;
 }
 
-const toAccountId = (steamId64: string) => Number(BigInt(steamId64) & 0xffffffffn);
 
-export function friendAvatar(accountId: number): string | undefined {
-	try {
-		return (globalThis as any).friendStore?.GetFriendState?.(accountId)?.persona?.avatar_url_medium || undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/** The logged-in user's avatar URL. */
-export async function getMyAvatar(): Promise<string | undefined> {
-	const id3 = await resolveSteamId3();
-	return id3 ? friendAvatar(Number(id3)) : undefined;
-}
-
-const friendsCache = new Map<number, { at: number; promise: Promise<Friend[]> }>();
-
-/** Friends who own or have played the game (the people Steam offers in "Compare to..."), sorted by name. */
 /** Steam's raw `GetFriendsGameplayInfo` answer for a game ({ in_game, played_recently, played_ever, owns, in_wishlist, your_info }), or null. */
 export async function getFriendsGameplayRaw(appid: number): Promise<Record<string, any> | null> {
 	const s = findServices();
@@ -77,42 +57,6 @@ export async function getFriendsGameplayRaw(appid: number): Promise<Record<strin
 		console.warn('[GamePageEnhancer] GetFriendsGameplayInfo failed: ' + String(e));
 		return null;
 	}
-}
-
-export function getFriendsWhoOwn(appid: number): Promise<Friend[]> {
-	const hit = friendsCache.get(appid);
-	if (hit && Date.now() - hit.at < 10 * 60_000) return hit.promise;
-	const promise = (async () => {
-		const s = findServices();
-		if (!s) return [];
-		try {
-			const me = await resolveSteamId3();
-			const req = s.Init.Init(s.Request);
-			req.Body().set_appid(appid);
-			const res = await s.svc.GetFriendsGameplayInfo(s.transport, req);
-			if (!res.BSuccess()) return [];
-			const b = res.Body().toObject();
-			const all: Array<{ steamid: string }> = [...(b.in_game ?? []), ...(b.played_recently ?? []), ...(b.played_ever ?? []), ...(b.owns ?? [])];
-			const seen = new Set<string>();
-			const friends: Friend[] = [];
-			for (const e of all) {
-				if (seen.has(e.steamid)) continue;
-				seen.add(e.steamid);
-				const accountId = toAccountId(e.steamid);
-				if (me && String(accountId) === me) continue;
-				const state = (globalThis as any).friendStore?.GetFriendState?.(accountId);
-				const name = state?.display_name;
-				if (!name) continue;
-				friends.push({ accountId, steamId: e.steamid, name, avatar: friendAvatar(accountId) });
-			}
-			return friends.sort((a, b) => a.name.localeCompare(b.name));
-		} catch (e) {
-			console.warn('[GamePageEnhancer] GetFriendsGameplayInfo failed: ' + String(e));
-			return [];
-		}
-	})();
-	friendsCache.set(appid, { at: Date.now(), promise });
-	return promise;
 }
 
 /** A friend's achievements for a game, keyed by the API achievement name (lower-cased). */

@@ -52,7 +52,7 @@ function signInAgainToast(id: StoreId) {
 			body: createElement('span', null, `${STORE_NAMES[id]} ended the sign-in. Nothing was removed.`),
 			duration: 10000,
 			showNewIndicator: false,
-			onClick: () => (globalThis as any).__gpeSettings?.open?.('import'),
+			onClick: () => (globalThis as any).__gpeSettings?.open?.('stores.acc'),
 			[OWN_TOAST_KEY]: true,
 		});
 	void holdWhileFullscreen({ name: `${STORE_NAMES[id]} sign-in`, later: show }).then((held) => !held && show());

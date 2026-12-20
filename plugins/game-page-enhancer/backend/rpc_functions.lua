@@ -3550,6 +3550,63 @@ function itch_download(appid, game, upload, title, root)
 	return itch_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(game or ""), tostring(upload or ""), tostring(title or ""), tostring(root or ""))
 end
 
+--- Makes the desktop and / or start menu shortcut of an installed game (a .lnk to its exe, in the game's own folder as working directory).
+--- A hidden PowerShell with the Windows shell object does it; nothing is made when the exe does not exist.
+---@ffi
+---@param exe string the game's exe
+---@param title string the shortcut's name
+---@param desktop boolean
+---@param startmenu boolean
+---@param into string|nil a folder that gets every shortcut instead of the desktop / start menu (the diagnostics' throwaway test); "" = the real places
+---@return string json { ok, made = { "desktop", "startmenu" }, error? }
+function make_shortcuts(exe, title, desktop, startmenu, into)
+	exe = tostring(exe or "")
+	local name = tostring(title or ""):gsub('[<>:"/\\|?*%c]', " "):gsub("%s+", " "):gsub("^[%s.]+", ""):gsub("[%s.]+$", "")
+	if exe == "" or name == "" then return json.encode({ ok = false, error = "no program to point at" }) end
+	local f = io.open(exe, "rb")
+	if not f then return json.encode({ ok = false, error = "the game's program is not there" }) end
+	f:close()
+	local function q(x) return "'" .. tostring(x):gsub("'", "''") .. "'" end
+	local dir = exe:match("^(.*)[\\/][^\\/]*$") or ""
+	local script = "$s=New-Object -ComObject WScript.Shell;"
+	local made = {}
+	local function one(where, folder)
+		script = script .. string.format("$l=$s.CreateShortcut((Join-Path %s %s));$l.TargetPath=%s;$l.WorkingDirectory=%s;$l.IconLocation=%s;$l.Save();", folder, q(name .. ".lnk"), q(exe), q(dir), q(exe))
+		made[#made + 1] = where
+	end
+	into = tostring(into or "")
+	if desktop == true or desktop == "true" then one("desktop", into ~= "" and q(into) or "[Environment]::GetFolderPath('Desktop')") end
+	if startmenu == true or startmenu == "true" then one("startmenu", into ~= "" and q(into) or "[Environment]::GetFolderPath('Programs')") end
+	if #made == 0 then return json.encode({ ok = true, made = made }) end
+	proc.run_wait('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' .. script:gsub('"', '\\"') .. '"', 20000)
+	return json.encode({ ok = true, made = made })
+end
+
+--- Diagnostics: makes a throwaway file in a temp folder, puts a shortcut to it next to it, reads the shortcut's target back and deletes everything.
+---@ffi
+---@return string json { ok, target?, error? }
+function shortcut_selftest()
+	local base = (os.getenv("TEMP") or os.getenv("TMP") or "C:\\Windows\\Temp"):gsub("/", "\\"):gsub("\\+$", "")
+	local dir = base .. "\\gpe_shortcut_test_" .. tostring(os.time()) .. tostring(math.random(1000, 9999))
+	proc.run_wait('cmd.exe /c mkdir "' .. dir .. '"', 8000)
+	local exe = dir .. "\\gpe_test.exe"
+	local f = io.open(exe, "wb")
+	if not f then return json.encode({ ok = false, error = "could not make the temp file" }) end
+	f:write("MZ")
+	f:close()
+	local made = json.decode(make_shortcuts(exe, "gpe test", true, false, dir)) or {}
+	local out = dir .. "\\result.txt"
+	proc.run_wait('powershell.exe -NoProfile -NonInteractive -Command "$s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut(\'' .. dir .. '\\gpe test.lnk\'); Set-Content -LiteralPath \'' .. out .. '\' -Value $l.TargetPath -NoNewline"', 20000)
+	local r = io.open(out, "rb")
+	local target = r and r:read("*a") or nil
+	if r then r:close() end
+	proc.run_wait('cmd.exe /c rmdir /s /q "' .. dir .. '"', 8000)
+	local gone = io.open(exe, "rb")
+	if gone then gone:close() end
+	local function tail(p) return tostring(p or ""):lower():match("(gpe_shortcut_test_[^\\]*\\gpe_test%.exe)$") end
+	return json.encode({ ok = made.ok == true and tail(target) ~= nil and tail(target) == tail(exe) and not gone, target = target, expected = exe, left_behind = gone ~= nil })
+end
+
 --- The Windows installers GOG offers for an owned game (to install it without GOG Galaxy).
 ---@ffi
 ---@param game string

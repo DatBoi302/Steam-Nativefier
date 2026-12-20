@@ -1,23 +1,31 @@
-import { ArtBackupCard, SettingsBackupCard } from './settingsPanels';
 import { useEffect, useState, type ReactNode } from 'react';
-import { backupInfo } from './artBackup';
-import { getRows, isScanning, lastScan, onEmulatorData, rowDifferences, scanLibrary } from './emulators';
-import { blockersOf } from './emulatorHealth';
+import { isScanning, lastScan, onEmulatorData, scanLibrary } from './emulators';
 import { EngineChips } from './launchChips';
-import { ProfileAvatar } from './emulatorProfileWindow';
-import { Releases } from './emulatorsTab';
+import { EmuGamesPage, setGamesFilter } from './emuPages';
+import { EmuProfilePage } from './emuProfile';
+import { AboutPage } from './aboutPage';
+import { BackupsPage } from './backupsPage';
 import { getLastFreeScan, onFreeChanged } from './freeGames';
-import { LibraryHealth, useHealth } from './libraryHealth';
+import { useHealth } from './libraryHealth';
 import { PlaybarCard } from './playbarSettings';
 import * as P from './prefs';
 import { notifyPrefChanged } from './prefBus';
-import { backupSettingsNow } from './settingsBackup';
-import { GamesTab, LinkButtonsTab } from './settings';
+import { useExampleGame } from './exampleGame';
+import { backupSettingsNow, listSettingsBackups } from './settingsBackup';
+import { GamesTab } from './settings';
+import { MyLinks } from './myLinks';
+import { type GameKind, gameKind, KIND_NAMES } from './gameType';
+import { loadImportRecords } from './importer';
+import { needsMatch, needsMatchCount } from './needsMatch';
+import { coverOf, Fan } from './coverFan';
+import { getOverride, onMatchesChanged } from './matchStore';
 import { ActBtn, useNav, useUi } from './settingsKit';
-import { masterChanged, resetRow, rowChanged, type Area, type Card } from './settingsModel';
+import { Glyph, KIND_COLOR } from './storeGlyphs';
+import { resetRow, rowChanged, type Area, type Card } from './settingsModel';
 import { StylizerCard } from './stylizerSettings';
 import { ModulesCard } from './modulesCard';
 import { DevToolsCard } from './diag/devTools';
+import { Fold } from './ui';
 
 /**
  * The cards that are not a plain list of rows. Some are new (the Overview); the rest wrap the panels the Millennium settings page already
@@ -46,57 +54,154 @@ function Status({ k, title, text, n, act }: { k: '' | 'w' | 'i'; title: string; 
 	);
 }
 
-const when = (t: number) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never');
-
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------
+
+/** Up to four games that need a match, for the fan beside that row. */
+function needIds(): number[] {
+	const out: number[] = [];
+	try {
+		for (const a of (globalThis as any).appStore?.allApps ?? []) {
+			const id = a.appid >>> 0;
+			if (a.app_type === 1073741824 && a.custom_images_found && needsMatch(id)) out.push(id);
+			if (out.length >= 4) break;
+		}
+	} catch {
+		/* not ready */
+	}
+	return out;
+}
+const freeImgs = (): string[] => (getLastFreeScan()?.items ?? []).filter((i: any) => !i.owned && i.img).slice(0, 4).map((i: any) => i.img as string);
 
 const unowned = () => getLastFreeScan()?.items?.filter((i: any) => !i.owned).length ?? 0;
 
-/** The four numbers at the top of the Overview; each one opens where it is handled. */
-function Tiles() {
+/** The top of the Overview: how many non-Steam games there are, how they split by kind, how many have a page. */
+function Hero() {
 	const nav = useNav();
-	const { groups, loading } = useHealth();
-	const [free, setFree] = useState(unowned);
+	const ex = useExampleGame();
 	const [, tick] = useState(0);
-	useEffect(() => onFreeChanged(() => setFree(unowned())), []);
-	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
-	const scanned = lastScan() > 0;
-	const nomatch = groups.find((g) => g.id === 'nomatch')?.items.length ?? 0;
-	const last = P.getSetBackupLastRun();
-	const today = !!last && new Date(last).toDateString() === new Date().toDateString();
-	const tile = (n: ReactNode, label: string, go: () => void, warn = false) => (
-		<button type="button" className={`gs-tile ${warn ? 'w' : ''}`} onClick={go}>
-			<b>{n}</b>
-			<span>{label}</span>
-		</button>
-	);
+	useEffect(() => {
+		let dead = false;
+		void loadImportRecords().then(() => !dead && tick((n) => n + 1));
+		const off = onMatchesChanged(() => !dead && tick((n) => n + 1));
+		const t = setTimeout(() => !dead && tick((n) => n + 1), 1500);
+		return () => {
+			dead = true;
+			off();
+			clearTimeout(t);
+		};
+	}, []);
+	const games: number[] = [];
+	try {
+		for (const a of (globalThis as any).appStore?.allApps ?? []) if (a.app_type === 1073741824) games.push(a.appid >>> 0);
+	} catch {
+		/* the list is not ready: shown as none */
+	}
+	const by: Record<GameKind, number> = { standalone: 0, gog: 0, itch: 0, epic: 0 };
+	let linked = 0;
+	let own = 0;
+	for (const id of games) {
+		const k = gameKind(id);
+		by[k]++;
+		if (getOverride(id)) linked++;
+		else if (k !== 'standalone') own++;
+	}
+	const order: GameKind[] = ['standalone', 'gog', 'itch', 'epic'];
 	return (
-		<div className="gs-tiles gs-ov-tiles">
-			{tile(scanned ? getRows().filter((r) => r.installs.length).length : '—', scanned ? 'games with an emulator' : 'emulators not scanned', () => nav.go('emu', 'Games with an emulator'))}
-			{tile(loading ? '…' : nomatch, 'without a Steam match', () => nav.go('lib', 'Non-Steam games'), nomatch > 0)}
-			{tile(free, free === 1 ? 'free game to claim' : 'free games to claim', () => nav.go('steam', 'free'), free > 0)}
-			{tile(last ? (today ? 'Today' : new Date(last).toLocaleDateString([], { month: 'short', day: 'numeric' })) : 'Never', 'last settings backup', () => nav.go('data', 'Settings backup'), !last)}
+		<div className="gw-hero">
+			{ex ? <img className="gw-hero-bg" src={`https://steamloopback.host/customimages/${ex}_hero.png`} onError={(e) => ((e.currentTarget as HTMLImageElement).src = `https://steamloopback.host/customimages/${ex}_hero.jpg`)} alt="" draggable={false} /> : null}
+			<div className="gw-hero-t">
+				<h2>{games.length ? `${games.length} games beside your Steam ones` : 'No non-Steam games yet'}</h2>
+				{games.length > 0 && (
+					<p>
+						{linked} {linked === 1 ? 'has' : 'have'} {linked === 1 ? 'its' : 'their'} Steam page{own ? `, ${own} use${own === 1 ? 's' : ''} their store’s own` : ''}.
+					</p>
+				)}
+				{games.length > 0 && (
+					<>
+						<div className="gw-split" aria-hidden="true">
+							{order.filter((k) => by[k]).map((k) => (
+								<i key={k} style={{ ['--c' as string]: KIND_COLOR[k], flex: `${by[k]} 0 5px` }} />
+							))}
+						</div>
+						<div className="gw-legend">
+							{order.map((k) => (
+								<button key={k} type="button" className="gw-leg gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }} onClick={() => nav.go('lib.games')}>
+									<Glyph k={k} />
+									{KIND_NAMES[k]} <b>{by[k]}</b>
+								</button>
+							))}
+						</div>
+					</>
+				)}
+			</div>
 		</div>
 	);
 }
-export const tilesCard: Card = { id: 'tiles', title: 'At a glance', custom: Tiles, headless: true, keywords: 'overview numbers emulator match free backup' };
+export const tilesCard: Card = { id: 'tiles', title: 'Your games at a glance', custom: Hero, headless: true, keywords: 'overview games standalone gog itch epic kinds steam page' };
 
-/** Only what needs doing: a row with nothing to do is left out, and an unscanned library keeps its "Scan games" row. */
-function Attn() {
+/** One thing worth a look: a big number, what it is, and the button that handles it. */
+const TILE: Record<string, string> = {
+	cog: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 12l2-1.5-2-3.500-2.400.7a7 7 0 0 0-1.600-.9L14.500 4h-4l-.5 2.800a7 7 0 0 0-1.600.9L6 7 4 10.500 6 12a7 7 0 0 0 0 1.800L4 15.500 6 19l2.400-.7c.5.4 1 .7 1.600.9l.5 2.800h4l.5-2.800c.6-.2 1.100-.5 1.600-.9l2.400.7 2-3.500-2-1.500c.1-.6.1-1.200 0-1.800z',
+	page: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6',
+	link: 'M10 14a4 4 0 0 0 5.500.4l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.500-.4l-3 3a4 4 0 0 0 5.700 5.700l1-1',
+	gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-3-5-3-5-1s3 1 5 1zM12 7c2-3 5-3 5-1s-3 1-5 1z',
+};
+/** What a row without games shows on its left: small glyph tiles, as in the concept. */
+export function Tiles({ ids }: { ids: string[] }) {
+	return (
+		<span className="gwf gwf-ic" aria-hidden="true">
+			{ids.map((i) => (
+				<svg key={i} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+					<path d={TILE[i]} />
+				</svg>
+			))}
+		</span>
+	);
+}
+
+function Todo({ n, title, text, act, k, fan }: { n?: ReactNode; title: string; text: string; act: ReactNode; k?: 'w' | 'i'; fan?: ReactNode }) {
+	return (
+		<div className={`gw-todo ${k ?? ''}`}>
+			{fan ?? <span className="gwf" />}
+			<em>{n ?? ''}</em>
+			<div>
+				<b>{title}</b>
+				<small>{text}</small>
+			</div>
+			{act}
+		</div>
+	);
+}
+
+/** Only what needs doing: a thing with nothing to do is left out, and an unscanned library keeps its "Scan games" row. */
+function Worth() {
 	const nav = useNav();
-	const { groups, loading } = useHealth();
+	const { groups } = useHealth();
 	const [free, setFree] = useState(unowned);
 	const [, tick] = useState(0);
+	const [bk, setBk] = useState<{ n: number; at?: Date } | null>(null);
+	const loadBk = (): void =>
+		void listSettingsBackups().then((l) => {
+			const m = /(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(l.files[0]?.name ?? '');
+			setBk({ n: l.files.length, at: m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : undefined });
+		});
+	useEffect(loadBk, []);
 	useEffect(() => onFreeChanged(() => setFree(unowned())), []);
 	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
 	const n = (id: string) => groups.find((g) => g.id === id)?.items.length ?? 0;
 	const scanned = lastScan() > 0;
 	const scanning = isScanning();
+	const go = (label: string, to: string, target?: string, pri = false) => (
+		<button type="button" className={`gs-btn sm ${pri ? 'pri' : ''}`} onClick={() => nav.go(to, target)}>
+			{label}
+		</button>
+	);
 	const rows: ReactNode[] = [];
 	if (!scanned)
 		rows.push(
-			<Status
+			<Todo
 				key="scan"
+				fan={<Tiles ids={['cog']} />}
 				k="i"
 				title="Emulators not scanned yet"
 				text="A scan finds games whose emulator files look wrong and builds that can be updated."
@@ -108,67 +213,83 @@ function Attn() {
 			/>,
 		);
 	else if (n('issues'))
-		rows.push(<Status key="iss" k="w" title="Emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." n={n('issues')} act={<button type="button" className="gs-btn sm pri" onClick={() => nav.profile('check')}>Review and fix</button>} />);
-	if (!loading && n('nomatch'))
-		rows.push(<Status key="nm" k="w" title="No Steam match" text="Non-Steam games without a store page linked: no Store links, news or achievements." n={n('nomatch')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('lib', 'Non-Steam games')}>Open</button>} />);
-	if (scanned && n('older'))
-		rows.push(<Status key="old" k="i" title="Older emulator build" text="Built before the newest emulator release." n={n('older')} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('emu', 'Emulator updates')}>Open</button>} />);
-	if (free) rows.push(<Status key="free" k="i" title="Free right now" text="Store offers you can claim." n={free} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('steam', 'free')}>Open</button>} />);
+		rows.push(<Todo key="iss" k="w" fan={<Tiles ids={['cog']} />} n={n('issues')} title="Emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." act={<button type="button" className="gs-btn sm pri" onClick={() => (setGamesFilter('fix'), nav.go('emu.egames'))}>Review and fix</button>} />);
+	if (needsMatchCount()) rows.push(<Todo key="nm" k="w" n={needsMatchCount()} fan={<Fan srcs={needIds().map(coverOf)} />} title="Standalone games without a Steam match" text="No Store links, news or achievements yet." act={go('Match games', 'lib.games', 'Non-Steam games', true)} />);
+	if (scanned && n('older')) rows.push(<Todo key="old" k="i" fan={<Tiles ids={['cog']} />} n={n('older')} title="Older emulator build" text="Built before the newest emulator release." act={go('Open', 'data.mods', 'mod-gbe')} />);
+	if (free) rows.push(<Todo key="free" k="i" n={free} fan={<Fan srcs={freeImgs()} />} title={free === 1 ? 'Free game right now' : 'Free games right now'} text="Store offers you can claim." act={go('Open', 'stores.free')} />);
+	const old = bk?.at ? Date.now() - bk.at.getTime() > 30 * 86400_000 : false;
+	if (bk && (!bk.n || old))
+		rows.push(
+			<Todo
+				key="bk"
+				fan={<Tiles ids={['page', 'link', 'cog']} />}
+				title={bk.n ? 'Your last settings backup is old' : 'No settings backup yet'}
+				text={bk.n && bk.at ? `The newest copy is from ${bk.at.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'One file with every setting, link and match.'}
+				act={<ActBtn a={{ label: 'Back up', run: async () => ((await backupSettingsNow(false)), loadBk(), 'Settings backed up') }} />}
+			/>,
+		);
 	if (!rows.length)
 		return (
-			<div className="gs-ov-ok">
+			<div className="gw-ok">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M5 12.5l4.5 4.5L19 7.5" />
 				</svg>
 				All good: nothing needs a look.
 			</div>
 		);
-	return <div className="gs-card-b gs-flush">{rows}</div>;
+	return <div className="gw-todos">{rows}</div>;
 }
-export const attnCard: Card = { id: 'attn', title: 'Needs a look', custom: Attn, keywords: 'emulator problems no match older build free games' };
+export const worthCard: Card = { id: 'attn', title: 'Worth a look', custom: Worth, keywords: 'emulator problems no match older build free games backup scan' };
 
 const CHANGED_CAP = 5;
+
+type ChangedItem = { id: string; label: string; where: string; spec: string; undo: () => void };
+/** Every row that differs from its default, in page order (keys and folders are left out: a reset never touches them). */
+export function changedItems(): ChangedItem[] {
+	const items: ChangedItem[] = [];
+	for (const a of areas()) {
+		if (a.id === 'home') continue;
+		for (const t of a.tabs)
+			for (const c of t.cards)
+				for (const r of c.rows ?? []) if (!r.keep && rowChanged(r)) items.push({ id: r.id, label: r.label, where: a.tabs.length > 1 ? `${a.title}, ${t.title}` : a.title, spec: `${a.id}.${t.id}`, undo: () => resetRow(r) });
+	}
+	return items;
+}
 
 function Changed() {
 	const nav = useNav();
 	const ui = useUi();
 	const [, bump] = useState(0);
 	const [all, setAll] = useState(false);
-	const items: Array<{ id: string; label: string; area: Area; undo: () => void }> = [];
-	for (const a of areas()) {
-		if (a.id === 'home') continue;
-		for (const c of a.cards) {
-			if (c.master && masterChanged(c)) items.push({ id: c.title, label: c.title, area: a, undo: () => c.master!.bind.set(c.master!.bind.def, 'steam') });
-			for (const r of c.rows ?? []) if (rowChanged(r)) items.push({ id: r.id, label: r.label, area: a, undo: () => resetRow(r) });
-		}
-	}
-	if (!items.length) return <div className="gs-empty">Everything is on its default.</div>;
+	const items = changedItems();
+	if (!items.length) return <div className="gw-ok gw-ok-q">Everything is on its default.</div>;
 	const shown = all ? items : items.slice(0, CHANGED_CAP);
 	const resetAll = async () => {
-		if (!(await ui.ask({ title: `Reset ${items.length} settings?`, text: 'Every setting listed here goes back to its default. Your matches, links, notes and artwork are not touched.', ok: 'Reset all', danger: true }))) return;
+		if (!(await ui.ask({ title: `Reset ${items.length} settings?`, text: 'Every setting listed here goes back to its default. API keys, backup folders, your matches, links, notes and artwork are not touched.', ok: 'Reset all', danger: true }))) return;
 		for (const x of items) x.undo();
 		notifyPrefChanged();
 		bump((k) => k + 1);
 		ui.saved('Back to defaults');
 	};
 	return (
-		<div className="gs-card-b gs-flush">
+		<>
 			{shown.map((x) => (
-				<div className="gs-chl" key={x.area.id + x.id}>
-					<i className="gs-dot on" />
-					<div>
-						<b>{x.label}</b>
-						<small>{x.area.title}</small>
+				<div className="gs-row gw-chl" key={x.spec + x.id}>
+					<div className="gs-lab">
+						<b className="t">{x.label}</b>
+						<p className="gs-dd">{x.where}</p>
 					</div>
-					<button type="button" className="gs-btn sm gh" onClick={() => nav.go(x.area.id, x.id)}>
-						Show
-					</button>
-					<button type="button" className="gs-btn sm" onClick={() => (x.undo(), notifyPrefChanged(), bump((k) => k + 1))}>
-						Reset
-					</button>
+					<div className="gs-ctl">
+						<button type="button" className="gs-btn sm gh" onClick={() => nav.go(x.spec, x.id)}>
+							Show
+						</button>
+						<button type="button" className="gs-btn sm" onClick={() => (x.undo(), notifyPrefChanged(), bump((k) => k + 1))}>
+							Reset
+						</button>
+					</div>
 				</div>
 			))}
-			<div className="gs-ov-more">
+			<div className="gs-row gw-more">
 				{items.length > CHANGED_CAP ? (
 					<button type="button" className="gs-btn sm gh" aria-expanded={all} onClick={() => setAll(!all)}>
 						{all ? 'Show fewer' : `Show all ${items.length}`}
@@ -176,45 +297,28 @@ function Changed() {
 				) : (
 					<span />
 				)}
+				<span className="gs-sp" />
 				<button type="button" className="gs-btn sm gh" onClick={() => void resetAll()}>
 					Reset all…
 				</button>
 			</div>
-		</div>
+		</>
 	);
 }
 export const changedCard: Card = { id: 'changed', title: 'Changed from default', custom: Changed, keywords: 'changed default reset' };
-
-function Backups() {
-	const nav = useNav();
-	const [art, setArt] = useState('');
-	useEffect(() => {
-		void backupInfo(P.getArtBackupFolder())
-			.then((i: any) => setArt(i?.exists ? `${when(i.last)} · ${i.files} files` : 'No backup yet'))
-			.catch(() => setArt(''));
-	}, []);
-	return (
-		<div className="gs-card-b gs-flush">
-			<Status k="" title="Settings" text={`${when(P.getSetBackupLastRun())}${P.getSetBackupAuto() ? ' · automatic, daily' : ' · automatic backups are off'}`} act={<ActBtn a={{ label: 'Back up now', run: async () => (await backupSettingsNow(false), 'Settings backed up') }} />} />
-			<Status k="" title="Artwork" text={art || '…'} act={<button type="button" className="gs-btn sm" onClick={() => nav.go('data', 'Artwork backup')}>Open</button>} />
-		</div>
-	);
-}
-export const backupsCard: Card = { id: 'homebk', title: 'Backups', custom: Backups, keywords: 'backup restore' };
 
 // ---- wrapped panels ---------------------------------------------------------------------------------------------------------------------
 
 const wrap = (id: string, title: string, C: () => ReactNode, keywords: string): Card => ({ id, title, custom: () => <>{C()}</>, keywords });
 
 export const playbarCard: Card = wrap('pbitems', 'Play bar items', () => <PlaybarCard />, 'play bar items order cloud last played play time achievements version size players');
-export const myLinksCard: Card = wrap('mylinks', 'My links', () => <LinkButtonsTab embedded />, 'links steamdb pcgamingwiki add link test reorder');
-export const healthCard: Card = wrap('health', 'Library check', () => <LibraryHealth />, 'library check not installed no match excluded');
+export const myLinksCard: Card = wrap('mylinks', 'My links', () => <MyLinks />, 'links steamdb pcgamingwiki add link test reorder');
 export const stylizerCard: Card = wrap('stylizer', 'Stylizer', () => <StylizerCard />, 'stylizer vhs covers drafts install remove');
-export const devToolsCard: Card = { ...wrap('devtools', 'Developer tools', () => <DevToolsCard />, 'developer tools pretend fresh no modules break test diagnostics'), fold: true, shut: true };
+export const devDiagCard: Card = wrap('devdiag', 'Diagnostics', () => <DevToolsCard part="diag" />, 'diagnostics run report last send bug');
+export const devOddCard: Card = wrap('devodd', 'Act strangely on purpose', () => <DevToolsCard part="odd" />, 'pretend no modules break class names folder window test purpose');
 export const modulesCard: Card = wrap('modules', 'Modules', () => <ModulesCard />, 'modules add-ons downloads install remove uninstall stylizer emulator steamless pretend fresh test');
-export const settingsBackupCard: Card = wrap('setbk', 'Settings backup', () => <SettingsBackupCard />, 'settings backup restore folder automatic copy');
-export const artBackupCard: Card = wrap('artbk', 'Artwork backup', () => <ArtBackupCard />, 'artwork backup restore folder automatic pictures');
-export const emuUpdatesCard: Card = wrap('emuupd', 'Emulator updates', () => <Releases embedded />, 'emulator release download update dll');
+export const backupsCard: Card = wrap('backups', 'Backups', () => <BackupsPage />, 'backups settings artwork emulator copies restore folder automatic daily');
+export const aboutCard: Card = wrap('aboutpage', 'About', () => <AboutPage />, 'about version github release notes bug first setup artwork random example game');
 
 /** Counts first (the same ones as the Library check), the full match list opens under them. */
 function Match() {
@@ -232,70 +336,20 @@ function Match() {
 				<Status k={n('nomatch') ? 'w' : 'i'} title="No Steam match" text="Without a match a game has no Store links, news or achievements. Match it by name or by its store link." n={n('nomatch')} act={act} />
 				<Status k="" title="Not on Steam" text="Marked as not on Steam (itch.io, standalone): no guessing; artwork from SteamGridDB still works by name." n={n('excluded')} />
 			</div>
-			{open && (
-				<div style={{ paddingTop: 8 }}>
-					<GamesTab />
-				</div>
-			)}
+			<Fold>
+				{open && (
+					<div style={{ paddingTop: 8 }}>
+						<GamesTab />
+					</div>
+				)}
+			</Fold>
 		</>
 	);
 }
 export const matchCard: Card = wrap('match', 'Non-Steam games', () => <Match />, 'match list games steam store link guess exclude unmatch');
 
-function ProfileSummary() {
-	const nav = useNav();
-	const p = P.getEmuProfile();
-	const rows = getRows().filter((r) => r.installs.length);
-	const differ = rows.filter((r) => rowDifferences(r, p) > 0).length;
-	const scanned = lastScan() > 0;
-	const kv = (k: string, v: string) => (
-		<div>
-			<small>{k}</small>
-			<b>{v || 'Leave as is'}</b>
-		</div>
-	);
-	return (
-		<>
-			<div className="gs-prof">
-				<ProfileAvatar p={p} />
-				<div className="gs-prof-kv">
-					{kv('Name', p.username)}
-					{kv('Language', p.language === 'keep' ? '' : p.language)}
-					{kv('Overlay', p.overlay === 'keep' ? '' : p.overlay)}
-					{kv('Offline', p.offline === 'keep' ? '' : p.offline)}
-				</div>
-				<button type="button" className="gs-btn pri" onClick={() => nav.profile('profile')}>
-					Edit profile…
-				</button>
-			</div>
-			<div className="gs-card-b gs-flush">
-				<Status k={differ ? 'w' : 'i'} title="Games that differ" text="Their emulator files don’t match this profile." n={scanned ? differ : '—'} act={<button type="button" className="gs-btn sm" onClick={() => nav.profile('diff')}>Review</button>} />
-			</div>
-		</>
-	);
-}
-export const profileCard: Card = wrap('profile', 'Emulator profile', () => <ProfileSummary />, 'emulator profile name language overlay offline avatar steam id always replace');
-
-function EmuGames() {
-	const nav = useNav();
-	const [, tick] = useState(0);
-	const rows = getRows().filter((r) => r.installs.length);
-	const bad = rows.filter((r) => blockersOf(r).length > 0).length;
-	const scanned = lastScan() > 0;
-	useEffect(() => onEmulatorData(() => tick((n) => n + 1)), []);
-	return (
-		<>
-			{scanned && (
-				<div className="gs-head-card">
-					<b>{rows.length}</b>
-					<span>games with an emulator</span>
-				</div>
-			)}
-			<Status k={bad ? 'w' : 'i'} title={scanned ? 'Can’t save unlocks yet' : 'Not scanned yet'} text={scanned ? 'Steam’s DLL still in place, no achievement list, template save path, or a protected exe.' : 'A scan finds the games with an emulator and checks that each can save its unlocks.'} n={scanned ? bad : undefined} act={<button type="button" className="gs-btn sm pri" disabled={isScanning()} onClick={() => (scanned ? nav.profile('check') : void scanLibrary())}>{scanned ? 'Review and fix' : isScanning() ? 'Scanning…' : 'Scan games'}</button>} />
-		</>
-	);
-}
-export const emuGamesCard: Card = wrap('emugames', 'Games with an emulator', () => <EmuGames />, 'games with an emulator scan review fix cannot save unlocks older build update dll');
+export const profileCard: Card = wrap('profile', 'Emulator profile', () => <EmuProfilePage />, 'emulator profile name language overlay offline avatar steam id always replace popups save folder topic');
+export const emuGamesCard: Card = wrap('emugames', 'Games with an emulator', () => <EmuGamesPage />, 'games with an emulator scan review fix cannot save unlocks older build update dll differ profile apply');
 
 // ---- rows that need a component -----------------------------------------------------------------------------------------------------------
 

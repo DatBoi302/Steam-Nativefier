@@ -63,9 +63,6 @@ let pending: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
 export const getMissingShortcuts = (): ReadonlySet<number> => missing;
-export const getInstallCheckTime = () => checkedAt;
-/** Drives whose games were skipped because the drive itself isn't connected. */
-export const getOfflineDrives = (): readonly string[] => offlineDrives;
 
 export function onInstallStatus(cb: () => void): () => void {
 	listeners.add(cb);
@@ -474,10 +471,6 @@ function ensureObserver() {
 const CACHE_KEY = 'gpe-missing-cache';
 const SLICE = 8; // exes checked per backend call
 let scanning: Promise<void> | undefined;
-let scanProgress: { done: number; total: number } | undefined;
-
-/** Progress of a running full check (null when idle). */
-export const getScanProgress = () => scanProgress ?? null;
 
 function saveCache() {
 	try {
@@ -516,7 +509,6 @@ export function refreshInstallStatus(): Promise<void> {
 		const offline = new Set<string>();
 		let offset = 0;
 		let total = 0;
-		scanProgress = { done: 0, total: 0 };
 		while (true) {
 			const r = asJson<{ ok: boolean; total?: number; next?: number; missing?: number[]; offline?: string[] }>(await backend.get_shortcut_install_status(id3, offset, SLICE));
 			if (!r.ok) return;
@@ -525,7 +517,6 @@ export function refreshInstallStatus(): Promise<void> {
 			total = r.total ?? total;
 			if (r.next === undefined || r.next === null) break;
 			offset = r.next;
-			scanProgress = { done: offset, total };
 			listeners.forEach((cb) => cb());
 			await new Promise((res) => setTimeout(res, 40));
 		}
@@ -540,7 +531,6 @@ export function refreshInstallStatus(): Promise<void> {
 		.catch((e: unknown) => console.warn('[GamePageEnhancer] install status check failed: ' + String(e)))
 		.finally(() => {
 			scanning = undefined;
-			scanProgress = undefined;
 			listeners.forEach((cb) => cb());
 		});
 	return scanning;

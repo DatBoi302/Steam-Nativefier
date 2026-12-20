@@ -36,8 +36,9 @@ export function getAllMatches(): Array<[number, number]> {
 
 const matchListeners = new Set<() => void>();
 /** Called after the match cache was reloaded (a match was added / removed / changed). */
-export function onMatchesChanged(cb: () => void) {
+export function onMatchesChanged(cb: () => void): () => void {
 	matchListeners.add(cb);
+	return () => matchListeners.delete(cb);
 }
 
 /** Backoff for reloading a cache after the backend was not answering (it restarts for ~10 s after every build and can still be starting when Steam opens). */
@@ -99,11 +100,20 @@ export function isShortcutApp(appid: number): boolean {
  * been seen to report one (Over the Hill, after its emulator was swapped) under only the LOW 24 BITS of that id (3452878809 -> 13549529: the
  * game ran, the library entry never saw it). An id that no overview knows is therefore matched against the shortcuts' low 24 bits; only a
  * single match counts, and Steam's own games (which always have an overview) are never touched. Returns 0 when it is not a non-Steam game.
+ *
+ * A game that names its own AppID (a steam_appid.txt or an emulator next to it, e.g. Selaco) is reported under that REAL id instead, so an id
+ * the library does not know is also looked up among the matches. Several entries of one game (single player, multiplayer): the one Steam
+ * started last, as Steam notes the start on the entry itself.
  */
 export function shortcutOfLaunch(id: number): number {
 	if (isShortcutApp(id)) return id;
 	const store: any = window.appStore;
 	if (!id || id > 0xffffff || store?.GetAppOverviewByAppID?.(id)) return 0;
+	const started = (a: number): number => store?.GetAppOverviewByAppID?.(a)?.rt_last_time_played_or_installed ?? 0;
+	const matched = getAllMatches()
+		.filter(([a, real]) => real === id && isShortcutApp(a))
+		.sort(([a], [b]) => started(b) - started(a));
+	if (matched.length) return matched[0][0];
 	let hit = 0;
 	for (const [k, ov] of (store?.m_mapApps as Map<number, any> | undefined) ?? []) {
 		if (typeof ov?.BIsShortcut === 'function' && ov.BIsShortcut() && (k & 0xffffff) === id) {

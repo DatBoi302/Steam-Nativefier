@@ -24,6 +24,8 @@ export interface PRow {
 	tip: string;
 	/** Which emulators read it, as a short line under the label. */
 	applies: string;
+	/** The value the emulator uses when the key is absent (extras only; the live pictures draw it for a setting that is not set). */
+	def?: string;
 	/** Is the setting something other than "leave as is"? */
 	set: (p: EmuProfile) => boolean;
 	/** What a game will get, in words (only called when `set`). */
@@ -266,7 +268,7 @@ function extraRow(family: Family, file: string, k: CatalogKey): PRow {
 				/>
 			);
 	}
-	return { id, label: meta.label, tip, applies: '', set: (p) => val(p) !== undefined, show, control };
+	return { id, label: meta.label, tip, applies: '', def: k.def, set: (p) => val(p) !== undefined, show, control };
 }
 
 export const ROWS: Record<string, PRow> = {};

@@ -17,7 +17,6 @@ type Slice = { ok: boolean; done?: number; copied?: number; restored?: number; b
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let running = false;
-export const isBackupRunning = () => running;
 
 export async function backupInfo(extra: string): Promise<BackupInfo> {
 	try {

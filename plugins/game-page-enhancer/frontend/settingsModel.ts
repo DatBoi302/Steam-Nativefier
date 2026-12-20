@@ -72,13 +72,17 @@ interface RowBase {
 	applies?: Applies;
 	/** Extra words the search should match. */
 	keywords?: string;
+	/** The one short visible line under the label (the long `tip` stays in the info dot). */
+	d?: string;
+	/** A key, folder or other thing a "Reset all" must never touch (also left out of the changed list). */
+	keep?: boolean;
 	/** Buttons beside the control. */
 	acts?: Act[];
 }
 
 export type Row =
 	| (RowBase & { t: 'sw'; bind: Bind<boolean> })
-	| (RowBase & { t: 'seg'; bind: Bind<string | number>; opts: Opt[]; stack?: boolean })
+	| (RowBase & { t: 'seg'; bind: Bind<string | number>; opts: Opt[]; stack?: boolean; pick?: 'cols' | 'side' })
 	| (RowBase & { t: 'sel'; bind: Bind<string | number>; opts: Opt[] | ((kind: Kind, current: string | number) => Opt[]); play?: (v: string | number, kind: Kind) => void })
 	| (RowBase & { t: 'rng'; bind: Bind<number>; min: number; max: number; step?: number; fmt?: (v: number) => string })
 	| (RowBase & { t: 'inp'; bind: Bind<string>; ph?: string; pw?: boolean; wide?: boolean; browse?: () => void | Promise<unknown>; open?: () => void })
@@ -87,6 +91,7 @@ export type Row =
 	| (RowBase & { t: 'info' })
 	| (RowBase & { t: 'area'; bind: Bind<string>; btn: () => string; saveLabel?: string })
 	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean> }> })
+	| (RowBase & { t: 'go'; go: string; goLabel?: string })
 	| (RowBase & { t: 'custom'; render: ComponentType });
 
 export type RowType = Row['t'];
@@ -107,6 +112,8 @@ export interface Card {
 	scopeDef?: ScopeSel;
 	/** Only "Advanced" folds. */
 	fold?: boolean;
+	/** Takes the whole width on a two-column tab. */
+	full?: boolean;
 	shut?: boolean;
 	/** Hides the card header (a custom card draws its own). */
 	headless?: boolean;
@@ -114,12 +121,32 @@ export interface Card {
 	keywords?: string;
 }
 
+/** One tab of a page: its cards are drawn as titled groups on a surface. */
+export interface Tab {
+	id: string;
+	title: string;
+	/** A count shown in a pill beside the title (live; undefined hides it). */
+	n?: () => number | undefined;
+	cards: Card[];
+	/** Reserved: the live picture beside the settings (round 3 of the redesign). */
+	pv?: string;
+	/** A picture column beside the cards (the live preview of round 3 lands here); the cards keep the left column. */
+	aside?: ComponentType;
+	/** Lay the cards out in two columns (a `full` card spans both). */
+	cols?: 2;
+}
+
 export interface Area {
 	id: string;
 	title: string;
 	icon: string;
+	/** Sidebar heading above it (the first page of a heading starts it). */
 	group?: string;
-	cards: Card[];
+	/** A separator line goes above this entry. */
+	sep?: boolean;
+	/** The line under the page title. */
+	desc?: string;
+	tabs: Tab[];
 }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------------
@@ -160,7 +187,5 @@ export function masterChanged(c: Card): boolean {
 /** Everything a row can be found by in the search box. */
 export function searchText(r: Row, card: Card): string {
 	const sub = typeof r.sub === 'function' ? r.sub() : r.sub ?? '';
-	return `${r.label} ${r.tip ?? ''} ${sub} ${r.keywords ?? ''} ${r.badge ?? ''} ${card.title}`.toLowerCase();
+	return `${r.label} ${r.d ?? ''} ${r.tip ?? ''} ${sub} ${r.keywords ?? ''} ${r.badge ?? ''} ${card.title}`.toLowerCase();
 }
-
-export const allRows = (areas: Area[]) => areas.flatMap((a) => a.cards.flatMap((c) => (c.rows ?? []).map((r) => ({ r, c, a }))));

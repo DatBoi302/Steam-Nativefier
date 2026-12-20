@@ -28,9 +28,4 @@ export function requestPageSettings() {
 	requests.forEach((l) => l());
 }
 
-export function onPageSettingsRequest(cb: () => void): () => void {
-	requests.add(cb);
-	return () => requests.delete(cb);
-}
-
 (globalThis as any).__gpePageSettings = { open: setPageSettingsOpen, isOpen: isPageSettingsOpen };

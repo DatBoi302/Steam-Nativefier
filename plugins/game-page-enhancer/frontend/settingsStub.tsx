@@ -19,7 +19,7 @@ const when = (t: number) => (t ? new Date(t).toLocaleDateString([], { month: 'sh
 export const SettingsStub = () => {
 	const tick = usePrefTick();
 	useEffect(() => ensureStyles(getLibraryDocument()), []);
-	const changed = AREAS.reduce((n, a) => n + a.cards.reduce((m, c) => m + (c.rows?.filter(rowChanged).length ?? 0) + (masterChanged(c) ? 1 : 0), 0), 0);
+	const changed = AREAS.reduce((n, a) => n + a.tabs.flatMap((t) => t.cards).reduce((m, c) => m + (c.rows?.filter(rowChanged).length ?? 0) + (masterChanged(c) ? 1 : 0), 0), 0);
 	void tick;
 	return (
 		<div className="ms" style={{ position: 'static', width: 'auto', maxWidth: 560, background: 'none', border: 0, padding: '20px 4px', overflow: 'visible', ['--gpe-accent' as string]: 'var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff))' }}>

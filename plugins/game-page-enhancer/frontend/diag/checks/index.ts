@@ -7,6 +7,10 @@ import './pages';
 import './dialogs';
 import './extra';
 import './storebrowser';
+import './gametypes';
+import './settingspages';
+import './emuprofile';
+import './round5';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';
 

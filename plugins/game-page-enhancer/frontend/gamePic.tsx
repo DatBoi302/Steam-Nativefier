@@ -1,0 +1,27 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+
+/**
+ * One picture of a game, from the first source that loads: the user's own file (Steam serves it as .png or .jpg), then the official picture of the
+ * Steam game it is (matched to), then the shortcut's other pictures. Nothing that loads = nothing drawn, so a frame keeps its plain background.
+ */
+
+const KEY = { cover: 'p', wide: '', hero: '_hero' } as const;
+const OFFICIAL = { cover: ['library_600x900.jpg'], wide: ['header.jpg', 'capsule_616x353.jpg'], hero: ['library_hero.jpg'] } as const;
+export type PicKind = keyof typeof KEY;
+
+const own = (appid: number, kind: PicKind) => ['png', 'jpg'].map((ext) => `https://steamloopback.host/customimages/${appid}${KEY[kind]}.${ext}`);
+const official = (real: number, kind: PicKind) => (real > 0 ? OFFICIAL[kind].map((f) => `https://shared.steamstatic.com/store_item_assets/steam/apps/${real}/${f}`) : []);
+
+export function picSources(appid: number, real: number, kind: PicKind, first: string[] = []): string[] {
+	const other: PicKind[] = kind === 'cover' ? ['wide'] : kind === 'wide' ? ['hero', 'cover'] : ['wide'];
+	return [...first, ...(appid ? own(appid, kind) : []), ...official(real, kind), ...other.flatMap((k) => [...(appid ? own(appid, k) : []), ...official(real, k)])];
+}
+
+export function GamePic({ appid, real, kind, first, last, className, style }: { appid: number; real: number; kind: PicKind; /** tried before anything else (a store's own cover) */ first?: string[]; /** tried after everything else */ last?: string[]; className?: string; style?: CSSProperties }) {
+	const list = [...picSources(appid, real, kind, first), ...(last ?? [])];
+	const id = list.join('|');
+	const [n, setN] = useState(0);
+	useEffect(() => setN(0), [id]);
+	if (n >= list.length) return null;
+	return <img key={list[n]} src={list[n]} alt="" draggable={false} className={className} style={style} onError={() => setN((x) => x + 1)} />;
+}

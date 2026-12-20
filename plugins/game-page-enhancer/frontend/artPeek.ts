@@ -25,6 +25,8 @@ export type PeekOptions = {
 	/** Show the cards centred over this area (a window of the page) instead of to the left of the settings panel; `stack` lays them out left to right or top to bottom. */
 	area?: () => DOMRect | undefined;
 	stack?: 'row' | 'column';
+	/** Free space kept around the card inside `area` (px). */
+	pad?: number;
 };
 
 let el: HTMLElement | undefined;
@@ -104,7 +106,7 @@ export function showPeek(anchor: Element, o: PeekOptions, doc: Document = getLib
 		if (over) {
 			// over a window: the cards share its room, in a row or in a column, as large as fits
 			const gap = 14;
-			const pad = 44;
+			const pad = o.pad ?? 44;
 			const labelH = 28;
 			const availW = over.width - pad * 2;
 			const availH = over.height - pad * 2 - 30;

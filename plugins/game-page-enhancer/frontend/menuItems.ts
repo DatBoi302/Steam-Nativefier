@@ -104,7 +104,7 @@ const MENUS: Menu[] = [
 				after: 'Add a Non-Steam Game to My Library...',
 				run: (doc) => {
 					closeSteamMenus(doc);
-					(globalThis as any).__gpeSettings?.open?.('import');
+					(globalThis as any).__gpeSettings?.open?.('stores.games');
 				},
 			},
 		],

@@ -129,7 +129,7 @@ export function showUpdateToast(it: UpdItem) {
 		showNewIndicator: false,
 		onClick: () => {
 			bringSteamToFront(); // the toast may be clicked while Steam is minimised or behind a game
-			(globalThis as any).__gpeSettings?.open?.('data');
+			(globalThis as any).__gpeSettings?.open?.('data.mods');
 		},
 		[OWN_TOAST_KEY]: true,
 	});

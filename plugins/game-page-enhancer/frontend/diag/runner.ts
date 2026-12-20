@@ -36,6 +36,8 @@ export interface RunResult {
 	out?: Out[];
 }
 export const control = { cancel: false };
+/** The results of the newest run in this session (the same array fills while a run goes on). */
+export const lastRun: { out: Out[] } = { out: [] };
 
 const TOTAL_BUDGET_MS = 4 * 60_000;
 
@@ -87,6 +89,7 @@ export async function runDiagnostics(onProgress: (p: Progress) => void): Promise
 	const startedAt = Date.now();
 	const startPath = getCurrentPath() || String(g().MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	const out: Out[] = [];
+	lastRun.out = out; // the live picture beside Developer reads this while the run goes on
 	const extra: Record<string, string> = {};
 	let throwaway: number | null | undefined;
 	let sandbox: any = null;

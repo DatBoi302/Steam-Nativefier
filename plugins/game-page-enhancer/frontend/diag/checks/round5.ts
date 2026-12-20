@@ -1,0 +1,424 @@
+import { asJson } from '../../bridge';
+import { getLibraryDocument } from '../../dom';
+import { closeItchInstall, openItchInstall } from '../../itchInstall';
+import { hidePeek, showPeek } from '../../artPeek';
+import { searchText } from '../../settingsModel';
+import { AREAS } from '../../settingsSchema';
+import { roomFor } from '../../studioPool';
+import { markMade } from '../../stylizer';
+import { register } from '../runner';
+import { F, P, S } from '../types';
+
+/** Round 5: every piece of the redesign has a check that can fail. */
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const settings = () => (globalThis as any).__gpeSettings as { open: (s: string) => void; close?: () => void } | undefined;
+
+/** A window that is still closing from the check before would swallow the first open: wait until it is gone. */
+async function fresh(): Promise<void> {
+	settings()?.close?.();
+	await until(() => !getLibraryDocument().querySelector('.gw'), 3000);
+	await sleep(200);
+}
+
+async function until(test: () => boolean, ms = 2000): Promise<boolean> {
+	for (let t = 0; t < ms; t += 100) {
+		if (test()) return true;
+		await sleep(100);
+	}
+	return test();
+}
+
+register({
+	id: 'ach.native',
+	group: 'achievements',
+	title: "Steam's own achievements page and section take our lists",
+	run: () => {
+		const st = (globalThis as any).__gpeNativeAch?.status?.();
+		if (!st) return F('the achievements hand-over is not loaded', 'frontend/nativeAchievements.ts');
+		const data = { games: st.seeded.length, entries: st.schemaNames, page: st.broken, section: st.sectionBroken, misses: [st.misses, st.sectionMisses] };
+		const why = st.broken || st.sectionBroken;
+		if (why) return F(`${why}: our own copy of the page is used`, 'frontend/nativeAchievements.ts: Steam probably renamed or reshaped its "achievements" cache entries (compare schemaNames with the bundle)', data);
+		return st.seeded.length ? P(`${st.seeded.length} games handed over this session, no failure`, data) : S('no non-Steam game with achievements was opened in this session');
+	},
+});
+
+register({
+	id: 'playtime.last',
+	group: 'library',
+	title: 'Last played is never older than the last start',
+	run: () => {
+		const late: string[] = [];
+		let n = 0;
+		for (const ov of (globalThis as any).appStore?.m_mapApps?.values?.() ?? []) {
+			if (!ov?.BIsShortcut?.()) continue;
+			n++;
+			if ((ov.rt_last_time_played || 0) < (ov.rt_last_time_played_or_installed || 0) - 60) late.push(ov.display_name);
+		}
+		if (!n) return S('no non-Steam games');
+		return late.length ? F(`${late.length} games sort too low in "Last played"`, 'frontend/playtime.ts lastPlayed', { games: late.slice(0, 10) }) : P(`${n} games sort by their last start`);
+	},
+});
+
+register({
+	id: 'ui.rows',
+	limitMs: 120_000,
+	group: 'settings window',
+	title: 'Every schema row has a place on its page and is drawn',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		const missing: string[] = [];
+		const dup: string[] = [];
+		let n = 0;
+		try {
+			for (const a of AREAS) {
+				for (const t of a.tabs) {
+					const rows = t.cards.flatMap((c) => (c.rows ?? []).map((r) => ({ r, c })));
+					if (!rows.length) continue;
+					const seen = new Set<string>();
+					for (const { r } of rows) {
+						if (seen.has(r.id)) dup.push(`${a.id}.${t.id}.${r.id}`);
+						seen.add(r.id);
+					}
+					s.open(`${a.id}.${t.id}`);
+					const first = rows.find(({ r, c }) => r.t !== 'scopeonly' && !c.fold)?.r.id;
+					// the page is there when ITS first row is (a row of the page before may still be on screen for a moment)
+					await until(() => !!first && !!doc.querySelector(`[data-r="${CSS.escape(first)}"]`), 900);
+					await sleep(150);
+					if (!doc.querySelector('.gs-row[data-r]')) continue; // a hand-made page draws its own (ui.pages checks those)
+					for (const { r, c } of rows) {
+						if (r.t === 'scopeonly' || c.fold) continue; // drawn only inside a folded "Advanced" / per kind
+						n++;
+						if (!doc.querySelector(`[data-r="${CSS.escape(r.id)}"]`)) missing.push(`${a.id}.${t.id}.${r.id}`);
+					}
+				}
+			}
+		} finally {
+			s.close?.();
+		}
+		if (dup.length) return F(`rows with the same id on one tab: ${dup.slice(0, 6).join(', ')}`, 'frontend/settingsSchema.tsx', { dup });
+		return missing.length ? F(`${missing.length} of ${n} rows are not drawn: ${missing.slice(0, 8).join(', ')}`, 'frontend/settingsSchema.tsx, settingsKit.tsx', { missing }) : P(`${n} rows drawn`);
+	},
+});
+
+register({
+	id: 'ui.search',
+	limitMs: 120_000,
+	group: 'settings window',
+	title: 'The search box finds every row by its own name',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		s.open('layout.news');
+		try {
+			if (!(await until(() => !!doc.querySelector('.gw-find input')))) return F('the search box did not appear', 'frontend/settingsWindow.tsx');
+			const input = doc.querySelector<HTMLInputElement>('.gw-find input')!;
+			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+			const type = (v: string) => {
+				setter.call(input, v);
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+			};
+			const lost: string[] = [];
+			let n = 0;
+			for (const a of AREAS) {
+				if (a.id === 'home') continue;
+				for (const t of a.tabs)
+					for (const c of t.cards)
+						for (const r of c.rows ?? []) {
+							if (!r.label || r.t === 'scopeonly') continue;
+							// the data side first (cheap); the box itself for every fifth row, and always for the first of a tab
+							if (!searchText(r, c).includes(r.label.toLowerCase())) lost.push(`${a.id}.${t.id}.${r.id}`);
+							if (n++ % 5 === 0) {
+								type(r.label.toLowerCase());
+								const key = `${a.id}.${t.id}.${r.id}`;
+								if (!(await until(() => !!doc.querySelector(`[data-hit="${CSS.escape(key)}"]`), 800))) lost.push(key);
+							}
+						}
+			}
+			type('');
+			return lost.length ? F(`${lost.length} rows are not found by their own name: ${lost.slice(0, 6).join(', ')}`, 'frontend/settingsWindow.tsx (hits), settingsModel.ts (searchText)', { lost }) : P(`${n} rows searched by name`);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+register({
+	id: 'ui.pictures',
+	limitMs: 120_000,
+	group: 'settings window',
+	title: 'Every tab with a live picture draws it (both halves, with the lit frame ready)',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		const bad: string[] = [];
+		let n = 0;
+		try {
+			for (const a of AREAS)
+				for (const t of a.tabs) {
+					if (!t.aside) continue;
+					n++;
+					s.open(`${a.id}.${t.id}`);
+					await until(() => !!doc.querySelector('.gw-pva'), 1500);
+					await sleep(150);
+					const pva = doc.querySelector<HTMLElement>('.gw-pva');
+					const r = pva?.getBoundingClientRect();
+					if (!pva || !r || r.width < 100 || r.height < 60 || !pva.children.length) bad.push(`${a.id}.${t.id}`);
+				}
+		} finally {
+			s.close?.();
+		}
+		return bad.length ? F(`no picture on: ${bad.join(', ')}`, 'frontend/pictures*.tsx, settingsSchema.tsx (aside)', { bad }) : P(`${n} pictures drawn`);
+	},
+});
+
+register({
+	id: 'ui.pagemenu.tabs',
+	limitMs: 120_000,
+	group: 'page menu',
+	title: 'Every page menu tab opens and fills (on a game page)',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const burger = doc.querySelector<HTMLElement>('[data-gpe-burger], .gpe-burger');
+		const menu = () => doc.querySelector('.gm');
+		if (!burger && !menu()) return S('no game page is open');
+		if (!menu()) {
+			burger?.click();
+			await until(() => !!menu(), 2500);
+		}
+		if (!menu()) return F('the menu did not open from its button', 'frontend/pageMenu.tsx, pageBurger.ts');
+		const empty: string[] = [];
+		const tabs = [...doc.querySelectorAll<HTMLElement>('.gm-tabs button')];
+		for (const b of tabs) {
+			b.click();
+			await sleep(700);
+			const cards = doc.querySelectorAll('.gm-c .gm-card, .gm-c .gm-arow');
+			const h = (doc.querySelector('.gm-c') as HTMLElement | null)?.getBoundingClientRect().height ?? 0;
+			if (!cards.length || h < 80) empty.push(b.textContent?.trim() ?? '?');
+		}
+		tabs[0]?.click();
+		return empty.length || tabs.length < 3 ? F(`tabs that stay empty: ${empty.join(', ') || 'too few tabs'}`, 'frontend/pageMenu.tsx') : P(`${tabs.length} tabs filled`);
+	},
+});
+
+register({
+	id: 'ui.install',
+	group: 'install window',
+	title: 'The install window opens in the skin’s own colours, with the launcher choice and no fixed colours of ours',
+	run: async () => {
+		const doc = getLibraryDocument();
+		let ok = '';
+		try {
+			openItchInstall({ appid: 4090000001, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined } });
+			if (!(await until(() => !!doc.querySelector('.gi'), 2000))) return F('the window did not open', 'frontend/itchInstall.tsx');
+			const w = doc.querySelector<HTMLElement>('.gi')!;
+			const host = w.closest<HTMLElement>('.gpe-signin-host');
+			const bg = host?.style.getPropertyValue('--gi-bg') ?? '';
+			if (!bg) return F('the skin’s background colour was not read', 'frontend/installTheme.ts');
+			const painted = getComputedStyle(w).backgroundColor;
+			const probe = doc.createElement('i');
+			probe.style.backgroundColor = bg;
+			doc.body.appendChild(probe);
+			const want = getComputedStyle(probe).backgroundColor;
+			probe.remove();
+			if (painted !== want) return F(`the window is ${painted}, the skin's colour is ${want}`, 'frontend/installTheme.ts (INSTALL_CSS)');
+			if (!host?.style.getPropertyValue('--gi-fg')) return F('the skin’s text colour was not read', 'frontend/installTheme.ts');
+			const radios = doc.querySelectorAll('.gi input[name="gpe-how"]');
+			if (radios.length !== 2) return F(`the launcher choice shows ${radios.length} options, not 2`, 'frontend/itchInstall.tsx (How)');
+			const main = [...doc.querySelectorAll('.gi .gi-b.pri')].map((b) => b.textContent);
+			if (!main.some((t) => /Open GOG Galaxy/.test(t ?? ''))) return F(`with the launcher the main button says ${JSON.stringify(main)}`, 'frontend/itchInstall.tsx');
+			if (doc.querySelector('.gi .gi-ck')) return F('shortcut boxes show although the launcher installs the game', 'frontend/itchInstall.tsx');
+			const h = w.getBoundingClientRect().height;
+			if (h > doc.defaultView!.innerHeight) return F(`the window is ${Math.round(h)}px, taller than the screen`, 'frontend/installTheme.ts');
+			ok = `opens in the skin’s ${want}, launcher choice, main button, ${Math.round(h)}px high`;
+		} finally {
+			closeItchInstall();
+		}
+		await sleep(150);
+		return doc.querySelector('.gi') ? F('the window stayed open after closing', 'frontend/itchInstall.tsx') : P(ok);
+	},
+});
+
+register({
+	id: 'install.shortcut',
+	group: 'install window',
+	title: 'The shortcut function makes a real shortcut to a throwaway file, reads it back and cleans up',
+	run: async () => {
+		const r = asJson<any>(await backend.shortcut_selftest());
+		if (!r.ok) return F(`shortcut test failed: ${JSON.stringify(r)}`, 'backend/rpc_functions.lua (make_shortcuts)', r);
+		return P('made, read back (target equals the file) and deleted');
+	},
+});
+
+register({
+	id: 'ui.fold',
+	group: 'settings window',
+	title: 'A module slides open instead of jumping',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		if (doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return S('Windows is set to show no animations');
+		await fresh();
+		s.open('data.mods');
+		try {
+			if (!(await until(() => !!doc.querySelector('.gwm-tg')))) return F('the module list did not appear', 'frontend/modulesCard.tsx');
+			await sleep(400);
+			const row = doc.querySelector<HTMLElement>('.gwm-m')!;
+			const h = () => Math.round(row.getBoundingClientRect().height);
+			const heights = [h()];
+			row.querySelector<HTMLElement>('.gwm-tg')!.click();
+			for (let i = 0; i < 14; i++) {
+				await sleep(40);
+				heights.push(h());
+			}
+			const [from, to] = [heights[0], heights[heights.length - 1]];
+			if (to <= from + 20) return F('the module did not open', 'frontend/modulesCard.tsx', { heights });
+			return heights.some((x) => x > from + 4 && x < to - 4) ? P(`${from} to ${to} px in steps`, { heights }) : F('it jumped open', 'frontend/ui.tsx (Fold), frontend/dom.ts (.gpe-collapse)', { heights });
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+register({
+	id: 'ui.preview.still',
+	group: 'settings window',
+	title: 'The picture beside the settings stays while they scroll',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		s.open('layout.playbar');
+		try {
+			if (!(await until(() => !!doc.querySelector('.gw-pvl') && !!doc.querySelector('.gw-pva > *')))) return F('the Play bar page did not appear', 'frontend/settingsWindow.tsx');
+			const view = doc.defaultView!;
+			if (view.innerWidth <= 1180) return S('the window is too narrow for two columns');
+			const body = doc.querySelector<HTMLElement>('.gw-body')!;
+			body.style.maxHeight = '380px';
+			await sleep(200);
+			const left = doc.querySelector<HTMLElement>('.gw-pvl')!;
+			const top = () => Math.round(doc.querySelector('.gw-pva > *')!.getBoundingClientRect().top);
+			const before = top();
+			left.scrollTop = 9999;
+			body.scrollTop = 9999;
+			await sleep(150);
+			if (left.scrollTop < 20) return F('the settings column does not scroll by itself', 'Docs/tools/settings-window/source-v6.css (.gw-pvl)');
+			return top() === before ? P(`scrolled ${Math.round(left.scrollTop)} px, the picture did not move`) : F(`the picture moved ${before - top()} px`, 'Docs/tools/settings-window/source-v6.css (.gw-body:has(.gw-pv))');
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+register({
+	id: 'ui.focus',
+	group: 'settings window',
+	title: 'A key after a mouse click draws no focus ring, Tab does',
+	run: () => {
+		const doc = getLibraryDocument();
+		const root = doc.documentElement;
+		if (!doc.getElementById('gpe-focus-css')) return F('the focus style is missing', 'frontend/focusRing.ts');
+		const had = root.hasAttribute('data-gpe-mouse');
+		const view = doc.defaultView as unknown as typeof globalThis;
+		const key = (k: string) => root.dispatchEvent(new view.KeyboardEvent('keydown', { key: k, bubbles: true }));
+		try {
+			root.dispatchEvent(new view.PointerEvent('pointerdown', { bubbles: true }));
+			if (!root.hasAttribute('data-gpe-mouse')) return F('a click is not noticed', 'frontend/focusRing.ts');
+			key('Shift');
+			if (!root.hasAttribute('data-gpe-mouse')) return F('Shift brings the ring back', 'frontend/focusRing.ts');
+			key('Tab');
+			return root.hasAttribute('data-gpe-mouse') ? F('Tab does not bring the ring back', 'frontend/focusRing.ts') : P('the ring follows the keyboard only');
+		} finally {
+			root.toggleAttribute('data-gpe-mouse', had);
+		}
+	},
+});
+
+register({
+	id: 'ui.install.marks',
+	group: 'settings window',
+	title: 'The install window draws its own picture frame and marks, whatever the skin',
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('an install window is open');
+		try {
+			openItchInstall({ appid: 4090000001, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined } });
+			if (!(await until(() => !!doc.querySelector('.gi input:checked')))) return F('the window did not open', 'frontend/itchInstall.tsx');
+			await sleep(250);
+			const on = doc.querySelector<HTMLElement>('.gi input:checked')!;
+			const off = doc.querySelector<HTMLElement>('.gi input:not(:checked)')!;
+			const [a, b] = [getComputedStyle(on), getComputedStyle(off)];
+			const data = { on: [a.width, a.backgroundColor], off: [b.width, b.backgroundColor] };
+			if (parseFloat(a.width) < 16 || parseFloat(b.width) < 16) return F('a skin shrinks the marks', 'frontend/installTheme.ts (.gi-m)', data);
+			if (a.backgroundColor === b.backgroundColor) return F('a chosen mark looks like one that is not', 'frontend/installTheme.ts (.gi-m:checked)', data);
+			return doc.querySelector('.gi .gi-art') ? P('marks and picture frame are drawn', data) : F('the picture frame is missing', 'frontend/itchInstall.tsx (Head)');
+		} finally {
+			closeItchInstall();
+		}
+	},
+});
+
+register({
+	id: 'art.peek',
+	group: 'artwork',
+	title: 'The large artwork preview is centred and uses the room',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const view = doc.defaultView!;
+		const anchor = doc.body.appendChild(doc.createElement('i'));
+		const area = new DOMRect(view.innerWidth * 0.2, 40, view.innerWidth * 0.8, view.innerHeight * 0.5);
+		try {
+			showPeek(anchor, { title: 'Diagnostic', fit: { ratio: 3.1, maxW: 1200 }, pad: 12, area: () => area, cards: [{ label: 'Official', kind: 'official', url: null, empty: 'Nothing' }] }, doc);
+			if (!(await until(() => !!doc.querySelector('.gpe-peek')))) return F('no preview appeared', 'frontend/artPeek.ts');
+			await sleep(250);
+			const r = doc.querySelector('.gpe-peek')!.getBoundingClientRect();
+			const room = Math.min(1200, area.width - 24, (area.height - 100) * 3.1);
+			const off = Math.round(Math.abs(r.left + r.width / 2 - (area.left + area.width / 2)));
+			if (off > 12) return F(`the preview is ${off} px off the middle`, 'frontend/artPeek.ts');
+			return r.width >= room * 0.7 ? P(`${Math.round(r.width)} px wide, centred`) : F(`only ${Math.round(r.width)} of about ${Math.round(room)} px used`, 'frontend/artPeek.ts');
+		} finally {
+			hidePeek(anchor);
+			anchor.remove();
+		}
+	},
+});
+
+register({
+	id: 'stylizer.pool',
+	group: 'stylizer',
+	title: 'Many pictures in the Stylizer lists turn into one row',
+	run: () => {
+		const n = roomFor(600, 500);
+		const small = roomFor(600, 90);
+		if (!(n >= 1) || !Number.isFinite(n)) return F(`no room is counted in a 600 x 500 list (${n})`, 'frontend/studioPool.tsx (roomFor)');
+		return small < n ? P(`${n} tiles fit in a tall list, ${small} in a flat one`) : F('the height of the list is not used', 'frontend/studioPool.tsx (roomFor)', { n, small });
+	},
+});
+
+register({
+	id: 'stylizer.made',
+	group: 'stylizer',
+	title: 'A made cover carries its note and is still a picture',
+	run: async () => {
+		const tiny = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+		const made = markMade(tiny);
+		if (!atob(made).includes('gpe-stylized')) return F('the note is missing, a made cover could be kept as the original', 'frontend/stylizer.ts (markMade), backend/vhs.lua (M.stash)');
+		if (markMade(made) !== made) return F('the note is added twice', 'frontend/stylizer.ts (markMade)');
+		const img = new Image();
+		const ok = await new Promise<boolean>((r) => {
+			img.onload = () => r(img.naturalWidth === 1);
+			img.onerror = () => r(false);
+			img.src = 'data:image/png;base64,' + made;
+		});
+		return ok ? P('note added, the picture still loads') : F('the picture no longer loads', 'frontend/stylizer.ts (markMade)');
+	},
+});

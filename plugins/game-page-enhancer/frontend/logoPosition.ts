@@ -45,8 +45,6 @@ export function setLogoBox(appid: number, box: LogoBox | null) {
 	applyLogoBox(appid);
 }
 
-export const customLogoCount = (): number => Object.keys(all()).length;
-
 /** Puts a box on the open page (null: Steam's own position). Used live by the editor while dragging. */
 export function showLogoBox(box: LogoBox | null) {
 	const root = getLibraryDocument().documentElement;
