@@ -1,6 +1,6 @@
 import { asJson } from '../../bridge';
 import { iconIsOfficial, markFiller, unmarkApplied } from '../../artwork';
-import { freshMatches, slotsToFill } from '../../autoArt';
+import { artRules, freshMatches, type Held, heldIn, pickSgdb, planFor } from '../../autoArt';
 import { getLogoBox } from '../../logoPosition';
 import { getCurrentAppid } from '../../pageWatcher';
 import { getArtOnMatch, getOwnLogo } from '../../prefs';
@@ -658,18 +658,32 @@ register({
 register({
 	id: 'art.match',
 	group: 'artwork',
-	title: 'A fresh match fills empty artwork places only',
+	title: 'Automatic artwork only replaces what is switched on',
 	run: () => {
 		const bad: string[] = [];
-		const ours = (_s: string, f?: string) => !!f?.endsWith('.jpg');
-		const rec = (real: number) => ({ real, ext: 'jpg' });
-		const same = (what: string, got: string[], want: string[]): void => void (got.join() !== want.join() && bad.push(`${what}: ${got.join() || 'none'}`));
-		same('own pictures', slotsToFill({ capsule: 'a.png', wide: 'b.jpg', hero: 'c.jpg', logo: 'd.png' }, {}, 620, ours), []);
-		same('one empty place', slotsToFill({ capsule: 'a.png', wide: 'b.jpg', logo: 'd.png' }, {}, 620, ours), ['hero']);
-		same('wrong match corrected', slotsToFill({ capsule: 'a.jpg', wide: 'b.jpg', hero: 'c.jpg', logo: 'd.png' }, { capsule: rec(400), wide: rec(620), logo: rec(400) }, 620, ours), ['capsule']);
+		const same = (what: string, got: unknown, want: unknown): void => void (String(got) !== String(want) && bad.push(`${what}: ${String(got)}, not ${String(want)}`));
+		const rec = (real: number) => ({ real, ext: 'jpg', sig: '8:x' }); // 8 letters of base64: 4 to 6 bytes
+		same('an empty place', heldIn('hero', 620, undefined, undefined, undefined, undefined, undefined), 'empty');
+		same('the user’s own picture', heldIn('hero', 620, 'a.png', 5, undefined, undefined, undefined), 'custom');
+		same('our official picture', heldIn('hero', 620, 'a.jpg', 5, rec(620), undefined, undefined), 'official');
+		same('the user’s picture over our official one', heldIn('hero', 620, 'a.jpg', 900, rec(620), undefined, undefined), 'custom');
+		same('a wrong match corrected', heldIn('hero', 620, 'a.jpg', 5, rec(400), undefined, undefined), 'wrong');
+		same('our SteamGridDB picture', heldIn('hero', 620, 'a.png', 9, undefined, { real: 620, size: 9, ext: 'png' }, undefined), 'sgdb');
+		same('a stylized cover', heldIn('capsule', 620, 'a.png', 9, undefined, undefined, true), 'stylized');
+		same('an icon of the user’s', heldIn('icon', 620, undefined, undefined, undefined, undefined, undefined), 'custom');
+		const off = { sgdb: false, official: false, custom: false, stylized: false };
+		const kinds: Held[] = ['empty', 'wrong', 'official', 'sgdb', 'custom', 'stylized', 'unsure'];
+		const open = (r: Partial<typeof off>) => kinds.filter((k) => planFor(k, { ...off, ...r })).join('+');
+		same('all switches off', open({}), 'empty+wrong');
+		same('Replace official', open({ official: true }), 'empty+wrong+official');
+		same('Replace custom', open({ custom: true, sgdb: true }), 'empty+wrong+custom');
+		same('Replace stylized', open({ stylized: true }), 'empty+wrong+stylized');
+		const pic = (id: number, o: object) => ({ id, style: 'alternate', nsfw: false, humor: false, epilepsy: false, ...o }) as any;
+		same('the SteamGridDB pick', pickSgdb('capsule', [pic(1, { nsfw: true }), pic(2, { animated: true }), pic(3, { language: 'zh' }), pic(4, {}), pic(5, {})])?.id, 4);
 		const fresh = freshMatches(new Map([[1, 10], [2, 20]]), [[1, 10], [2, 21], [3, 30]]);
-		same('new matches', fresh.map(([id]) => String(id)), ['2', '3']);
-		return bad.length ? F(bad.join('; '), 'frontend/autoArt.ts slotsToFill / freshMatches') : P(`the user's pictures stay; the switch is ${getArtOnMatch() ? 'on' : 'off'}`);
+		same('new matches', fresh.map(([id]) => id).join(), '2,3');
+		const r = artRules();
+		return bad.length ? F(bad.join('; '), 'frontend/autoArt.ts heldIn / planFor / pickSgdb / freshMatches') : P(`on a match: ${getArtOnMatch() ? 'on' : 'off'}; first from ${r.sgdb ? 'SteamGridDB' : 'Steam'}; replaces ${[r.official && 'official', r.custom && 'custom', r.stylized && 'stylized'].filter(Boolean).join(', ') || 'nothing'}`);
 	},
 });
 

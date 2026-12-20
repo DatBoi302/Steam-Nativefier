@@ -819,6 +819,13 @@ const KEY_ART_MATCH = 'gpe-art-on-match';
 export const getArtOnMatch = (): boolean => read(KEY_ART_MATCH) === 'true';
 export const setArtOnMatch = (v: boolean) => write(KEY_ART_MATCH, String(v));
 
+/** Where artwork for many games comes from, and which pictures it may replace (autoArt.ts). All off: Steam's pictures, empty places only. */
+const artFlag = (key: string) => ({ get: (): boolean => read(key) === 'true', set: (v: boolean) => write(key, String(v)) });
+export const artPreferSgdb = artFlag('gpe-art-prefer-sgdb');
+export const artReplaceOfficial = artFlag('gpe-art-replace-official');
+export const artReplaceCustom = artFlag('gpe-art-replace-custom');
+export const artReplaceStylized = artFlag('gpe-art-replace-stylized');
+
 const KEY_LOGO_OURS = 'gpe-logo-ours';
 /** Our logo editor and the positions saved with it; off = Steam's own "Adjust Logo Position" (the saved positions are kept for later). */
 export const getOwnLogo = (): boolean => read(KEY_LOGO_OURS) !== 'false';

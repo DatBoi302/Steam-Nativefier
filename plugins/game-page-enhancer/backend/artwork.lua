@@ -89,7 +89,7 @@ end
 
 --- Copies a custom art file into <data>/art_originals/ before it is replaced by a lighter copy. An existing copy is kept (the first
 --- original wins). Returns the copy's path, or nil.
-function M.keep_original(steamid3, name)
+function M.keep_original(steamid3, name, every)
 	name = tostring(name or "")
 	if not tostring(steamid3 or ""):match("^%d+$") or not name:match("^[%w_%-]+%.%w+$") then
 		return nil
@@ -98,6 +98,10 @@ function M.keep_original(steamid3, name)
 	local dir = require("paths").data("art_originals") -- `paths` is declared further down this file
 	pcall(fs.create_directories, dir)
 	local dst = dir .. "/" .. name
+	if every then
+		-- a picture about to be replaced for good: always its own copy, whatever was kept before
+		dst = dir .. "/" .. name:gsub("(%.%w+)$", "-" .. os.date("%Y%m%d-%H%M%S") .. "%1")
+	end
 	local f = io.open(dst, "rb")
 	if f then
 		f:close()

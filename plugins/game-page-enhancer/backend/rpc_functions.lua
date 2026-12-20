@@ -1312,9 +1312,10 @@ end
 ---@ffi
 ---@param steamid3 string
 ---@param name string the file name in the grid folder
+---@param every boolean keep this one too when an older copy of the same name exists
 ---@return string json { ok: boolean, path?: string }
-function art_keep_original(steamid3, name)
-	local ok, path = pcall(artwork.keep_original, steamid3, name)
+function art_keep_original(steamid3, name, every)
+	local ok, path = pcall(artwork.keep_original, steamid3, name, every == true)
 	return json.encode({ ok = ok and path ~= nil, path = ok and path or nil })
 end
 
@@ -2290,6 +2291,16 @@ function vhs_unstash(appid, slot, drop)
 		return json.encode({ ok = false })
 	end
 	return json.encode({ ok = true, b64 = r.b64, ext = r.ext })
+end
+
+--- The stylized cover of a slot was replaced for good: what it had replaced moves to the kept originals.
+---@ffi
+---@param appid number
+---@param slot string
+---@return string json { ok: boolean }
+function vhs_retire(appid, slot)
+	local ok, r = pcall(vhs.stash_retire, appid, tostring(slot))
+	return json.encode({ ok = ok and r == true })
 end
 
 --- Copies the kept picture of a slot (what a stylized cover replaced) into the work folder.

@@ -75,7 +75,7 @@ export async function lightenArt(target: number, slot: SlotInfo, file: string, o
 		const s = await slimPicture(btoa(bin), onProgress);
 		if (!s) return 'small';
 		const id3 = await resolveSteamId3();
-		if (!id3 || !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, name)).ok) return 'failed';
+		if (!id3 || !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, name, false)).ok) return 'failed';
 		const ext = name.split('.').pop() ?? 'png';
 		await sc().Apps.SetCustomArtworkForApp(target, s.b64, ext, slot.type);
 		noteWrite(target, { slot, b64: s.b64, ext });

@@ -725,6 +725,32 @@ function M.unstash(appid, slot, drop)
 	return nil
 end
 
+--- A stylized cover was replaced for good: the picture kept for "Reset" moves to art_originals, so a later cover keeps the right one.
+function M.stash_retire(appid, slot)
+	if not ok_fs then
+		return false
+	end
+	local ok, list = pcall(fs.list, ORIG)
+	if not ok or type(list) ~= "table" then
+		return true -- nothing was ever kept
+	end
+	local prefix = orig_stem(appid, slot):match("([^/]+)$") .. "."
+	for _, e in ipairs(list) do
+		local n = tostring(e.name)
+		if n:sub(1, #prefix) == prefix then
+			local data = read_file(ORIG .. "/" .. n)
+			local dir = require("paths").data("art_originals")
+			mkdir(dir)
+			local to = dir .. "/stylizer-" .. n:gsub("(%.%w+)$", "-" .. os.date("%Y%m%d-%H%M%S") .. "%1")
+			if not data or #data == 0 or not write_file(to, data) then
+				return false
+			end
+			os.remove(ORIG .. "/" .. n)
+		end
+	end
+	return true
+end
+
 --- Copies the kept picture of a slot into the work folder under `name`: the picture a stylized cover was made from, when that was the user's own custom art.
 function M.stash_copy(appid, slot, name)
 	if not safe_name(name) then

@@ -1193,6 +1193,24 @@ export async function applyCover(game: GameCtx, rec: CoverRec, look: Look, art: 
 	}
 }
 
+/** True when the capsule file is a cover the Stylizer made, false when it is another picture, null when that can't be told (covers from before the note existed). */
+export async function isCoverFile(file: string): Promise<boolean | null> {
+	try {
+		if (!/\.png$/i.test(file)) return false;
+		const res = await fetch(`https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${Date.now()}`);
+		if (!res.ok) return null;
+		return new TextDecoder('latin1').decode(await res.arrayBuffer()).includes(MADE) || null;
+	} catch {
+		return null;
+	}
+}
+
+/** The cover was replaced by another picture for good: no look any more, and the picture kept for "Reset" goes to the kept originals. */
+export async function retireCover(appid: number): Promise<void> {
+	await rpc<{ ok: boolean }>(backend.vhs_retire(appid, 'capsule')).catch((): null => null);
+	putLook(appid, 'capsule', null);
+}
+
 /** Puts back what the capsule held before a cover was applied (or Steam's own when it held nothing). */
 export async function resetCover(game: GameCtx): Promise<boolean> {
 	try {

@@ -122,6 +122,7 @@ This is the big one.
 - **VHS cover art.** The optional Stylizer turns your artwork into worn VHS tape box covers. There's a pile of presets and settings, so the number of combinations is close to endless. Generate as many as you like, compare them side by side, apply the one you love, and keep the rest in your Saved library.
 - **Full SteamGridDB support.** Browse community art for every slot (capsule, wide capsule, hero, logo, icon) with filters, compare it with what you have, and apply it.
 - **Official art for matched games**: Steam's capsule, hero, logo and icon in one click. It never replaces art you set yourself without asking.
+- **Artwork for many games at once**: the moment a game is matched, or for every game you pick under Your games. Choose Steam or SteamGridDB first, and whether it may replace official, custom or stylized artwork. Pictures of yours are copied away before they're replaced.
 - **Logo editor**: drag and resize the logo on any game's header, with snap points. Right-click the logo to get to it.
 - **Artwork backup**: a mirror of Steam's artwork folder that keeps the pictures you replaced, so you can always go back.
 - **Remembered icons**, with a lock so Steam stops resetting them.

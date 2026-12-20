@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getArtworkFor } from './autoArt';
 import { asJson } from './bridge';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { loadImportRecords } from './importer';
@@ -179,6 +180,13 @@ export function YourGames() {
 		setBusy(`${ok} of ${targets.length} matched`);
 		setTimeout(() => setBusy(''), 3500);
 	};
+	const artFor = async (ids: number[]) => {
+		setBusy('Getting artwork…');
+		const r = await getArtworkFor(ids, (i, of) => setBusy(`Getting artwork… ${i} of ${of}`)).catch((): null => null);
+		const skipped = r?.unmatched ? `, ${r.unmatched} without a Steam match skipped` : '';
+		setBusy(!r ? 'That did not work.' : r.pictures ? `${r.pictures} pictures set for ${r.games} ${r.games === 1 ? 'game' : 'games'}${skipped}` : `Nothing to change${skipped}`);
+		setTimeout(() => setBusy(''), 5000);
+	};
 	const markOff = async (ids: number[]) => {
 		await backend.set_excluded(JSON.stringify(ids), true);
 		await changed();
@@ -257,6 +265,9 @@ export function YourGames() {
 								<div className="gwy-act">
 									<button type="button" className="gs-btn pri" onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid)).map((r) => r.g))}>
 										Find on Steam
+									</button>
+									<button type="button" className="gs-btn" title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
+										Get artwork
 									</button>
 									<button type="button" className="gs-btn" onClick={() => markOff(picked)}>
 										Not on Steam

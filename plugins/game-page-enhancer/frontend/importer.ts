@@ -1,7 +1,8 @@
 import { noteAction } from './diag/ring';
 import { notifyKindsChanged, registerImportRecords } from './gameType';
 import { createElement } from 'react';
-import { applyIconFile, applyOfficial, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
+import { fillAdded } from './autoArt';
+import { applyIconFile, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
 import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
@@ -386,13 +387,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 			const m = (await matchByStoreId(appid, x.title)) ?? (isFolderGame(x) ? await matchByName(appid, x.title) : null);
 			if (!records[String(appid)]) return;
 			if (!m) return fill(x, appid);
-			const state = await getArtState(appid);
-			if (!state) return;
-			for (const s of SLOTS) {
-				if (!records[String(appid)]) return;
-				if (s.slot === 'icon' || !state[s.slot]) await applyOfficial(s, appid, m.appid, false);
-			}
-			window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid } }));
+			await fillAdded(appid, m.appid, () => !!records[String(appid)]);
 		})
 		.catch(() => null);
 	applyInstallStates();
