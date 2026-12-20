@@ -173,7 +173,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 						<span>{excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : itch ? 'From itch.io. If it is on Steam too, match it to get its links, news and achievements.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
 					</div>
 					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match anyway…' : 'Match on Steam…'}</Btn>
-					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false })}>
+					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false, slot: 'capsule' })}>
 						Artwork from SteamGridDB…
 					</Btn>
 				</div>

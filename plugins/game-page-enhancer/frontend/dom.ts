@@ -890,10 +890,15 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 @keyframes gpe-setup-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .gpe-setup-sub { animation: none; } .gpe-setup-chev { transition: none; } }
 .gpe-setup-bottom { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid rgba(255,255,255,.08); }
-.gpe-peek-label { display: inline-block; font-size: 12px; padding: 1px 9px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
+.gpe-peek-label { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); opacity: .85; }
 .gpe-peek-card.official .gpe-peek-label { color: var(--gpe-accent); border-color: var(--gpe-accent); opacity: 1; }
-.gpe-peek-frame { display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.08); }
-.gpe-peek-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.gpe-peek-frame { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.08); }
+.gpe-peek-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; } /* pinned to the frame: in the grid a tall picture grew past it and was cut off */
+.gpe-peek-frame.bare { background: radial-gradient(120% 120% at 50% 40%, #2b2d33, #17181b); }
+.gpe-peek-frame.bare img { inset: 6%; width: 88%; height: 88%; }
+.gpe-peek-top { display: flex; align-items: center; gap: 8px; height: 22px; margin-bottom: 6px; white-space: nowrap; }
+.gpe-peek-top small { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; }
+.gpe-peek-top em { margin-left: auto; font-style: normal; font-size: 11.5px; opacity: .5; font-variant-numeric: tabular-nums; }
 .gpe-peek-frame.empty { border-style: dashed; opacity: .7; }
 .gpe-peek-frame span { font-size: 11px; opacity: .75; padding: 6px; text-align: center; }
 .gpe-loadmore { display: flex; gap: 8px; justify-content: center; padding: 14px 0 4px; }

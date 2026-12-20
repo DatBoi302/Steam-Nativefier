@@ -10,6 +10,8 @@ import { ensureStyles, getLibraryDocument } from './dom';
 
 export type PeekCard = {
 	label: string;
+	/** A few quiet words beside the label */
+	note?: string;
 	/** null: nothing to show (the dashed placeholder says `empty`) */
 	url: string | null;
 	empty?: string;
@@ -27,6 +29,8 @@ export type PeekOptions = {
 	stack?: 'row' | 'column';
 	/** Free space kept around the card inside `area` (px). */
 	pad?: number;
+	/** A see-through picture (a logo, an icon): it gets some air around it */
+	bare?: boolean;
 };
 
 let el: HTMLElement | undefined;
@@ -51,14 +55,21 @@ function build(doc: Document, o: PeekOptions, w: number, h: number): HTMLElement
 		const label = doc.createElement('div');
 		label.className = 'gpe-peek-label';
 		label.textContent = c.label;
+		const top = doc.createElement('div');
+		top.className = 'gpe-peek-top';
+		const note = doc.createElement('small');
+		note.textContent = c.note ?? '';
+		const dims = doc.createElement('em');
+		top.append(label, note, dims);
 		const frame = doc.createElement('div');
-		frame.className = 'gpe-peek-frame';
+		frame.className = `gpe-peek-frame${o.bare ? ' bare' : ''}`;
 		frame.style.width = `${w}px`;
 		frame.style.height = `${h}px`;
 		if (c.url) {
 			const img = doc.createElement('img');
 			img.alt = '';
 			img.draggable = false;
+			img.onload = () => void (dims.textContent = `${img.naturalWidth} × ${img.naturalHeight}`);
 			img.src = c.url;
 			img.onerror = () => {
 				img.remove();
@@ -73,7 +84,7 @@ function build(doc: Document, o: PeekOptions, w: number, h: number): HTMLElement
 			none.textContent = c.empty ?? 'Nothing set';
 			frame.appendChild(none);
 		}
-		card.append(label, frame);
+		card.append(top, frame);
 		row.appendChild(card);
 	}
 	root.append(head, row);

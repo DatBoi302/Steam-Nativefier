@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { forgetAllLooks, getStatus, installStart, installState, looksApps, looksCount, type InstallState, type Status } from './stylizer';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetAllLooks, getStatus, installStart, installState, getLook, looksApps, looksCount, type InstallState, type Status } from './stylizer';
 import { getOverride, gameLabel } from './matchStore';
 import { openStylizer } from './sgdbBrowser';
 import { useNav } from './settingsKit';
-import { StylizerSlider } from './pictures3';
+import { useDragStrip } from './dragStrip';
+import { coverOf, Img } from './coverFan';
+import { randomTape, StylizerSlider } from './pictures3';
 import { mb as mbSize, sizeLine } from './moduleNames';
 
 /** Settings → Artwork: the Stylizer add-on (an optional download that makes worn VHS tape box covers; opened from a game's artwork). */
@@ -36,9 +38,25 @@ export function StylizerCard() {
 	};
 	const state = busy ? ({ download: 'Downloading…', verify: 'Checking…', unpack: 'Unpacking…', install: 'Installing…' } as Record<string, string>)[inst.phase] : st?.installed ? `Installed · version ${st.version ?? ''}${st.bytes ? ' · ' + mbSize(st.bytes) + ' on disk' : ''}` : 'Not installed';
 	const sizes = sizeLine(st?.release?.size, st?.installed ? undefined : st?.release?.unpacked);
-	const library = looksApps().slice(0, 12);
-	const [pick, setPick] = useState(0);
-	const chosen = library.includes(pick) ? pick : library[0];
+	const library = looksApps().sort((a, b) => (getLook(b)?.at ?? 0) - (getLook(a)?.at ?? 0)); // the newest first, all of them
+	const [pick, setPick] = useState<number | undefined>(undefined);
+	const chosen = pick && library.includes(pick) ? pick : undefined;
+	const nameOf = (id: number) => gameLabel(id, getOverride(id) ?? 0);
+	const strip = useRef<HTMLDivElement | null>(null);
+	useDragStrip(strip, library.length > 0);
+	useEffect(() => {
+		let dead = false;
+		void randomTape().then((id) => !dead && setPick((p) => p ?? id)); // a cover clicked meanwhile wins
+		return () => void (dead = true);
+	}, []);
+	const shownOnce = useRef(false);
+	useEffect(() => {
+		const el = strip.current;
+		const b = el?.querySelector<HTMLElement>('button.on');
+		if (!el || !b || shownOnce.current) return;
+		shownOnce.current = true; // the cover chosen for the start is brought into view; after that the row stays where the user left it
+		el.scrollLeft = b.offsetLeft - el.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+	}, [chosen]);
 	const openIt = () => {
 		if (!chosen) return;
 		const real = getOverride(chosen) ?? 0;
@@ -52,7 +70,7 @@ export function StylizerCard() {
 					<p>Any picture becomes a worn rental tape.{sizes ? ` ${sizes}.` : ''}</p>
 					<div className="gws-b">
 						{!busy && st?.installed && (
-							<button type="button" className="gs-btn pri" disabled={!chosen} title={chosen ? '' : 'Stylize one game’s cover from its artwork first'} onClick={openIt}>
+							<button type="button" className="gs-btn pri" disabled={!chosen} title={chosen ? `Opens ${nameOf(chosen)}` : 'Stylize one game’s cover from its artwork first'} onClick={openIt}>
 								Open the Stylizer
 							</button>
 						)}
@@ -74,18 +92,21 @@ export function StylizerCard() {
 					{inst.phase === 'error' && <p className="gws-err">{inst.error}</p>}
 					{library.length > 0 && (
 						<>
-							<h3>From your library</h3>
-							<div className="gws-lib">
+							<h3>
+								Your tapes <small>{library.length}</small>
+							</h3>
+							<div className="gws-lib" ref={strip} role="group" aria-label="Your stylized covers">
 								{library.map((id) => (
-									<button key={id} type="button" className={id === chosen ? 'on' : ''} aria-pressed={id === chosen} title={gameLabel(id, getOverride(id) ?? 0)} onClick={() => setPick(id)}>
-										<img src={`https://steamloopback.host/customimages/${id}p.png`} alt="" loading="lazy" draggable={false} onError={(e) => ((e.currentTarget as HTMLImageElement).src = `https://steamloopback.host/customimages/${id}p.jpg`)} />
+									<button key={id} type="button" className={id === chosen ? 'on' : ''} aria-pressed={id === chosen} title={nameOf(id)} onClick={() => setPick(id)}>
+										<Img src={coverOf(id)} fallback={coverOf(id).replace(/p\.png$/, 'p.jpg')} />
 									</button>
 								))}
 							</div>
+							<p className="gws-st">Click one to see it before and after. Open the Stylizer then starts with that game.</p>
 						</>
 					)}
 				</div>
-				{st?.installed && <StylizerSlider />}
+				{st?.installed && <StylizerSlider appid={chosen} name={chosen ? nameOf(chosen) : undefined} />}
 			</div>
 			{st?.installed && (
 				<div className="gw-sf">

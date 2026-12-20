@@ -546,6 +546,11 @@ export const SETTINGS_WINDOW_CSS = `
 .gwl-box h3{ margin: 0 0 12px; font-size: 15px; }
 .gwl-btns{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .gwl-btns span{ padding: 9px 10px; border-radius: 4px; background: var(--card2); text-align: center; font-size: 13px; }
+.gwl-btns span,.gwl-chips span{ transition: background .14s linear, color .14s linear, box-shadow .14s linear; cursor: default; }
+.gwl-btns span.hot,.gwl-chips span.hot{ background: color-mix(in srgb, var(--acc) 20%, var(--card2)); color: #fff; box-shadow: inset 0 0 0 1.5px var(--acc); }
+.gwl-row{ transition: background .14s linear; }
+.gwl-row.hot{ background: rgba(255,255,255,.045); }
+.gwl-row.hot .gwl-tile{ background: var(--acc); color: var(--gpe-acc-fg, #fff); }
 .gwl-btns em{ grid-column: 1 / -1; color: var(--dim); }
 .gwl-more{ margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; }
 .gwl-more p{ margin: 0 0 10px; color: var(--mut) !important; font-size: 13px; }
@@ -557,7 +562,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gw-pvl{ display: grid; gap: 22px; min-width: 0; }
 .gw-pva{ position: sticky; top: 0; display: grid; align-self: center; }
 .gwp{ display: grid; gap: 14px; }
-.gw-sf:has(> .gwp){ background: none; box-shadow: none; }
+.gw-sf:has(.gw-sf){ background: none; box-shadow: none; }
 .gwp{ display: grid; gap: 12px; }
 .gwp-h{ display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .gwp-seg button{ min-width: 108px; justify-content: center; }
@@ -594,9 +599,15 @@ export const SETTINGS_WINDOW_CSS = `
 .gws-err{ color: #f09a96 !important; font-size: 12.5px; }
 .gws-b{ display: flex; flex-wrap: wrap; gap: 8px; }
 .gws-t h3{ margin: 24px 0 10px; font-size: 13px; font-weight: 600; color: var(--mut); }
-.gws-lib{ display: flex; flex-wrap: wrap; gap: 10px; }
-.gws-lib button{ width: 78px; padding: 0; border: 0; border-radius: 4px; background: var(--card); cursor: pointer; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; overflow: hidden; }
-.gws-lib button.on{ outline: 2px solid var(--acc); outline-offset: 2px; }
+.gws-lib{ display: flex; gap: 10px; overflow-x: auto; padding: 4px 24px 4px 4px; margin: 0 0 0 -4px; scrollbar-width: none; cursor: grab; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.gws-lib::-webkit-scrollbar{ display: none; }
+.gws-lib button{ flex: none; width: 92px; padding: 0; border: 0; border-radius: 4px; background: var(--card); cursor: pointer; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; overflow: hidden; opacity: .8; transition: opacity .15s linear, translate .18s cubic-bezier(.2,.7,.2,1); }
+.gws-lib button:hover,.gws-lib button.on{ opacity: 1; }
+.gws-lib button:hover{ translate: 0 -2px; }
+.gws-lib button.on{ box-shadow: 0 0 0 2px #17171a, 0 0 0 4px var(--acc); }
+.gws-t h3 small{ margin-left: 4px; font-weight: 400; opacity: .7; }
+.gwo-strip.dragging,.gws-lib.dragging{ cursor: grabbing; user-select: none; }
+.gwo-strip.dragging button,.gws-lib.dragging button{ pointer-events: none; }
 .gws-lib img{ display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
 .gws-hero + .gw-sf{ margin-top: 18px; }
 .gwy,.gwy-split,.gwy-det-w,.gwy-bar{ min-width: 0; }
@@ -948,11 +959,11 @@ export const SETTINGS_WINDOW_CSS = `
 .gwo-lg{ position: absolute; left: 4%; bottom: 10%; max-width: 32%; max-height: 52%; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(0,0,0,.6)); }
 .gwo-bar{ display: flex; align-items: center; gap: 12px; padding: 0 14px; }
 .gwo-note{ color: var(--mut); font-size: 13px; }
-.gwo-strip{ display: flex; gap: 8px; overflow-x: auto; padding: 2px 14px 4px; scrollbar-width: none; cursor: grab; -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+.gwo-strip{ display: flex; gap: 8px; overflow-x: auto; padding: 5px 14px; scrollbar-width: none; cursor: grab; -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
 .gwo-strip::-webkit-scrollbar{ display: none; }
 .gwo-strip button{ flex: none; width: 64px; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #26272c; cursor: pointer; opacity: .8; }
 .gwo-strip button:hover{ opacity: 1; }
-.gwo-strip button.on{ opacity: 1; outline: 2px solid var(--acc); outline-offset: 2px; }
+.gwo-strip button.on{ opacity: 1; box-shadow: 0 0 0 2px #17171a, 0 0 0 4px var(--acc); }
 .gwo-strip img{ width: 100%; height: 100%; object-fit: cover; display: block; }
 .gw-sf:has(> .gwm){ background: none; box-shadow: none; }
 .gwo-fx{ display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
@@ -968,7 +979,8 @@ export const SETTINGS_WINDOW_CSS = `
 .gwv{ padding: 14px; display: grid; gap: 10px; }
 .gwv-in{ position: relative; overflow: hidden; border-radius: 6px; background: #101114; }
 .gwv-cap{ margin: 0; color: var(--mut) !important; font-size: 12.5px; text-align: center; min-height: 2.6em; }
-.gwv-foc{ position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-radius: 6px; border: 2px solid var(--acc); box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 18px rgba(255,40,20,.35); opacity: 0; pointer-events: none; transition: translate .38s cubic-bezier(.16,1,.3,1), width .38s cubic-bezier(.16,1,.3,1), height .38s cubic-bezier(.16,1,.3,1), opacity .18s linear; z-index: 5; will-change: translate, width, height; }
+.gwv-focs{ display: contents; }
+.gwv-foc{ position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-radius: 7px; border: 1.5px solid var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); box-shadow: 0 0 0 1px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: translate .26s cubic-bezier(.2,.7,.2,1), width .26s cubic-bezier(.2,.7,.2,1), height .26s cubic-bezier(.2,.7,.2,1), opacity .14s linear; z-index: 5; }
 .gwv-foc.on{ opacity: 1; }
 @media (prefers-reduced-motion: reduce){.gwv-foc{ transition: opacity .1s linear; }}
 .gwv-page{ font-size: 11px; }

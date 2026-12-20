@@ -34,10 +34,27 @@ const DEFAULT_NOTE = 'This setting changes something you cannot see in this pict
 
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The frame around the lit place, plus the caption. `children` is the picture; elements carry data-f="rowId otherRowId". */
+/** Where the frames of a setting belong, in window pixels: never past the picture's own edge, where they would be cut off. */
+export function litBoxes(w: HTMLElement, id: string): DOMRect[] {
+	const all = [...w.querySelectorAll<HTMLElement>(`[data-f~="${CSS.escape(id)}"]`)].filter((e) => e.getClientRects().length);
+	const els = all.filter((e) => !all.some((o) => o !== e && o.contains(e))); // a part of something framed needs no frame of its own
+	const groups = new Map<Element | null, DOMRect[]>();
+	for (const e of els) groups.set(e.parentElement, [...(groups.get(e.parentElement) ?? []), e.getBoundingClientRect()]);
+	const q = w.getBoundingClientRect();
+	const g = 4;
+	return [...groups.values()].map((rs) => {
+		const l = Math.max(q.left + 2, Math.min(...rs.map((a) => a.left)) - g);
+		const t = Math.max(q.top + 2, Math.min(...rs.map((a) => a.top)) - g);
+		const r = Math.min(q.right - 2, Math.max(...rs.map((a) => a.right)) + g);
+		const b = Math.min(q.bottom - 2, Math.max(...rs.map((a) => a.bottom)) + g);
+		return new DOMRect(l, t, Math.max(0, r - l), Math.max(0, b - t));
+	});
+}
+
+/** The frames around the lit places, plus the caption. `children` is the picture; elements carry data-f="rowId otherRowId". */
 export function LitPane({ children, cap, k }: { children: ReactNode; cap: string; k: string }) {
 	const wrap = useRef<HTMLDivElement | null>(null);
-	const frame = useRef<HTMLElement | null>(null);
+	const pool = useRef<HTMLElement | null>(null);
 	const [lit, setLit] = useState('');
 	const [miss, setMiss] = useState(false);
 	const tick = usePrefTick();
@@ -74,41 +91,31 @@ export function LitPane({ children, cap, k }: { children: ReactNode; cap: string
 		};
 	}, []);
 
-	/** Put the frame on the union of everything the lit setting changes. Exact: both rects come from the same frame of the page. */
+	/** One frame around each thing the lit setting changes; pieces that sit together in one box (a list of posts) share a frame. */
 	const place = (): void => {
 		const w = wrap.current;
-		const f = frame.current;
-		if (!w || !f) return;
-		const els = lit ? [...w.querySelectorAll<HTMLElement>(`[data-f~="${CSS.escape(lit)}"]`)].filter((e) => e.getClientRects().length) : [];
-		if (!els.length) {
-			f.classList.remove('on');
-			setMiss((m) => (m === !!lit ? m : !!lit));
-			return;
-		}
-		setMiss((m) => (m ? false : m));
+		const p = pool.current;
+		if (!w || !p) return;
+		const boxes = lit ? litBoxes(w, lit) : [];
+		const some = boxes.length > 0;
+		setMiss((m) => (m === (!!lit && !some) ? m : !!lit && !some));
 		const q = w.getBoundingClientRect();
-		let l = Infinity;
-		let t = Infinity;
-		let r = -Infinity;
-		let b = -Infinity;
-		for (const e of els) {
-			const a = e.getBoundingClientRect();
-			l = Math.min(l, a.left);
-			t = Math.min(t, a.top);
-			r = Math.max(r, a.right);
-			b = Math.max(b, a.bottom);
-		}
-		const g = 4;
-		const fresh = !f.classList.contains('on');
-		if (fresh || reduced()) f.style.transition = 'none';
-		f.style.translate = `${l - q.left - w.clientLeft - g}px ${t - q.top - w.clientTop - g}px`;
-		f.style.width = `${r - l + g * 2}px`;
-		f.style.height = `${b - t + g * 2}px`;
-		if (fresh || reduced()) {
-			void f.offsetWidth;
-			f.style.transition = '';
-		}
-		f.classList.add('on');
+		while (p.children.length < boxes.length) p.appendChild(p.ownerDocument.createElement('i')).className = 'gwv-foc';
+		[...p.children].forEach((c, i) => {
+			const f = c as HTMLElement;
+			const a = boxes[i];
+			if (!a) return f.classList.remove('on');
+			const fresh = !f.classList.contains('on');
+			if (fresh || reduced()) f.style.transition = 'none';
+			f.style.translate = `${a.left - q.left - w.clientLeft}px ${a.top - q.top - w.clientTop}px`;
+			f.style.width = `${a.width}px`;
+			f.style.height = `${a.height}px`;
+			if (fresh || reduced()) {
+				void f.offsetWidth;
+				f.style.transition = '';
+			}
+			f.classList.add('on');
+		});
 	};
 	useLayoutEffect(place); // after every draw: the picture may have just changed under the frame
 	useEffect(() => {
@@ -124,9 +131,9 @@ export function LitPane({ children, cap, k }: { children: ReactNode; cap: string
 		<div className="gw-sf gwv" data-pv={k}>
 			<div className="gwv-in" ref={wrap}>
 				{children}
-				<i className="gwv-foc" ref={(e) => void (frame.current = e)} aria-hidden="true" />
+				<span className="gwv-focs" ref={(e) => void (pool.current = e)} aria-hidden="true" />
 			</div>
-			<p className="gwv-cap">{miss ? NOTE[lit] ?? DEFAULT_NOTE : cap}</p>
+			<p className="gwv-cap">{miss ? (lit.startsWith('pb-') ? 'This one is switched off, so the play bar leaves it out.' : NOTE[lit] ?? DEFAULT_NOTE) : cap}</p>
 		</div>
 	);
 }
@@ -153,14 +160,14 @@ const Mark = ({ browser }: { browser: boolean }) => (
 
 const Card = ({ title, f, k, children, chip, shut, z }: { title: string; f?: string; k: string; children: ReactNode; chip?: boolean; shut?: boolean; z?: boolean }) => (
 	<div className={`gwv-card${z ? ' z' : ''}`} data-z="" data-k={k} data-f={f}>
-		<b>
+		<b data-f="fold foldAnim foldMem">
 			{title}
 			{chip && (
 				<span className="gwv-new" data-f="newsChip">
 					NEW
 				</span>
 			)}
-			<svg viewBox="0 0 24 24" data-f="fold foldAnim" aria-hidden="true">
+			<svg viewBox="0 0 24 24" aria-hidden="true">
 				<path d="m6 9 6 6 6-6" />
 			</svg>
 		</b>
@@ -179,8 +186,8 @@ const POSTS: [string, 'u' | 'o' | 'p', string][] = [
 	['Update 1.0', 'u', 'Nov 2'],
 ];
 const POST_KIND = { u: 'Patch notes', o: 'Official post', p: 'Press' };
-const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date' };
-const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players online', cloud: 'Cloud' };
+const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date', dateadded: 'Dec 11' };
+const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players online', cloud: 'Cloud', dateadded: 'Added' };
 
 /** A crop of the game's own art, used for the shots, posts and community pictures. */
 const crop = (id: number | null, i: number, size = 260): CSSProperties => ({
@@ -269,7 +276,7 @@ export function PageBase({ hl = '' }: { hl?: '' | 'bar' | 'links' | 'news' | 'ac
 				<div className={`gwv-play${hl === 'bar' ? ' z' : ''}`} data-z="" data-f="playbar">
 					<span className="gwv-pl">PLAY</span>
 					{stats.map((x) => (
-						<div key={x.id} data-k={`pb${x.id}`}>
+						<div key={x.id} data-k={`pb${x.id}`} data-f={`pb-${x.id}${x.id === 'playtime' ? ' ptTrack ptImp' : ''}`}>
 							<small>{STAT_LABEL[x.id] ?? x.label}</small>
 							{STAT_VALUE[x.id]}
 						</div>

@@ -19,6 +19,19 @@ const domain = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0
 /** The list the left side edits, shared with the picture half (settings window: one tab, two halves). */
 let shared: Preset[] = [];
 const subs = new Set<() => void>();
+/** The link under the pointer (or the keyboard) in either half: both light it up. */
+let hot = '';
+const setHot = (name: string) => hot !== name && ((hot = name), subs.forEach((f) => f()));
+const hotOn = (name: string) => ({ onMouseEnter: () => setHot(name), onMouseLeave: () => setHot('') });
+function useHot(): string {
+	const [, n] = useState(0);
+	useEffect(() => {
+		const f = () => n((x) => x + 1);
+		subs.add(f);
+		return () => void subs.delete(f);
+	}, []);
+	return hot;
+}
 const share = (l: Preset[]) => ((shared = l), subs.forEach((f) => f()));
 
 export function MyLinksAside() {
@@ -37,7 +50,7 @@ export function MyLinksAside() {
 				<h3>Links</h3>
 				<div className="gwl-btns">
 					{E.map((p) => (
-						<span key={p.name}>{presetLabel(p.name)}</span>
+						<span key={p.name} data-link={p.name} className={hot === p.name ? 'hot' : ''} {...hotOn(p.name)}>{presetLabel(p.name)}</span>
 					))}
 					{E.length === 0 && <em>No links on every game.</em>}
 				</div>
@@ -45,7 +58,7 @@ export function MyLinksAside() {
 					<p>You can still add these from a game’s own menu:</p>
 					<div className="gwl-chips">
 						{P.map((p) => (
-							<span key={p.name}>{presetLabel(p.name)}</span>
+							<span key={p.name} data-link={p.name} className={hot === p.name ? 'hot' : ''} {...hotOn(p.name)}>{presetLabel(p.name)}</span>
 						))}
 						{P.length === 0 && <span>None left</span>}
 					</div>
@@ -237,8 +250,9 @@ function Row({ p, open, dragging, toggle, grip, keys, reg, regGrip, edit, setEve
 	const [url, setUrl] = useState(p.url_template);
 	useEffect(() => setUrl(p.url_template), [p.url_template]);
 	const on = p.enabled_by_default ?? false;
+	const lit = useHot() === p.name;
 	return (
-		<div className={`gwl-row ${open ? 'open' : ''} ${dragging ? 'drag' : ''}`} data-row ref={reg}>
+		<div {...hotOn(p.name)} onFocus={() => setHot(p.name)} onBlur={() => setHot('')} className={`gwl-row ${lit ? 'hot' : ''} ${open ? 'open' : ''} ${dragging ? 'drag' : ''}`} data-row ref={reg}>
 			<div className="gwl-top">
 				<button type="button" className="gwl-grip" ref={regGrip} aria-label={`Move ${label}: drag, or press Up or Down`} title="Drag to re-order, or press Up / Down" onPointerDown={grip} onKeyDown={keys}>
 					<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true" fill="currentColor">

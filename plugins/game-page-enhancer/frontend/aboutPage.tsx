@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { BrandLogo } from './brandIcon';
 import { coverOf } from './coverFan';
 import { choose, gamesWithPictures, getPick, setPick, useExampleGame } from './exampleGame';
 import { Img } from './coverFan';
+import { useDragStrip } from './dragStrip';
 import { cachedRelease } from './emulators';
 import { openInBrowser } from './openLink';
 import { PLUGIN_VERSION, getSpotlight, setSpotlight } from './prefs';
@@ -29,50 +30,7 @@ export function AboutPage() {
 	const name = all.find((g) => g.appid === id)?.name;
 	const emu = cachedRelease()?.tag;
 	const strip = useRef<HTMLDivElement | null>(null);
-	// the strip scrolls sideways with the wheel, arrow keys and a drag; it has no scroll bar
-	useEffect(() => {
-		const el = strip.current;
-		if (!el) return undefined;
-		const wheel = (e: WheelEvent) => {
-			if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-				el.scrollLeft += e.deltaY;
-				e.preventDefault();
-			}
-		};
-		let down = 0;
-		let from = 0;
-		let moved = false;
-		const md = (e: MouseEvent) => ((down = e.clientX), (from = el.scrollLeft), (moved = false));
-		const mm = (e: MouseEvent) => {
-			if (!down || !(e.buttons & 1)) return;
-			if (Math.abs(e.clientX - down) > 4) moved = true;
-			el.scrollLeft = from - (e.clientX - down);
-		};
-		const mu = () => (down = 0);
-		const click = (e: MouseEvent) => {
-			if (moved) (e.stopPropagation(), e.preventDefault(), (moved = false));
-		};
-		const key = (e: KeyboardEvent) => {
-			if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-				el.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 160;
-				e.preventDefault();
-			}
-		};
-		el.addEventListener('wheel', wheel, { passive: false });
-		el.addEventListener('mousedown', md);
-		el.addEventListener('keydown', key);
-		el.addEventListener('click', click, true);
-		window.addEventListener('mousemove', mm);
-		window.addEventListener('mouseup', mu);
-		return () => {
-			el.removeEventListener('wheel', wheel);
-			el.removeEventListener('mousedown', md);
-			el.removeEventListener('keydown', key);
-			el.removeEventListener('click', click, true);
-			window.removeEventListener('mousemove', mm);
-			window.removeEventListener('mouseup', mu);
-		};
-	}, []);
+	useDragStrip(strip);
 	const link = (u: string) => (e: React.MouseEvent) => openInBrowser(e as never, u);
 	return (
 		<div className="gwo">

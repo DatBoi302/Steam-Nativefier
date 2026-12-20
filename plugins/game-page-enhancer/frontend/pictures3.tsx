@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { coverOf, Img } from './coverFan';
-import { useExampleGame } from './exampleGame';
 import { builtinSoundUrl, isBuiltinSound } from './builtinSounds';
 import { candidateUrls, SLOTS } from './artwork';
 import { getOverride } from './matchStore';
@@ -26,16 +25,16 @@ const pix = (img: HTMLImageElement): Uint8ClampedArray | null => {
 		return null; // a picture the page may not read
 	}
 };
-const load = (src: string): Promise<HTMLImageElement | null> =>
+const load = (src: string, read = true): Promise<HTMLImageElement | null> =>
 	new Promise((ok) => {
 		const i = new Image();
-		i.crossOrigin = 'anonymous';
+		if (read) i.crossOrigin = 'anonymous'; // only needed to read the pixels; a server that does not allow that still shows its picture
 		i.onload = () => ok(i);
 		i.onerror = () => ok(null);
 		i.src = src;
 	});
 
-type Pair = { appid: number; before: string; now: string };
+type Pair = { appid: number; before: string; now: string; /** what `before` is */ was: 'Original' | 'Official' };
 const gap = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
 	let d = 0;
 	for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
@@ -69,8 +68,6 @@ const rim = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
 	return d / n / 3;
 };
 
-const pairCache: { v?: Pair | null } = {};
-
 /** A game whose kept original and today's tape differ clearly. Skips nearly identical pairs (the original is itself a tape, or nothing changed). */
 async function candidate(appid: number): Promise<(Pair & { score: number }) | null> {
 	try {
@@ -87,43 +84,69 @@ async function candidate(appid: number): Promise<(Pair & { score: number }) | nu
 		const o = await againstOfficial(appid, pa);
 		if (o === 'far' || o === 'unsure') return null; // a real original is close to the official cover (or the game has none); anything else may itself be a tape
 		const score = rim(pa, pb);
-		return score < 22 ? null : { appid, before, now: b.src, score }; // a tape has a visibly worn rim; without one this may be a plain cover
+		return score < 22 ? null : { appid, before, now: b.src, was: 'Original', score }; // a tape has a visibly worn rim; without one this may be a plain cover
 	} catch {
 		return null;
 	}
 }
 
-/** The kept original and today's tape that differ most clearly, looked for in a few games at once. */
-async function findPair(): Promise<Pair | null> {
-	const found = (await Promise.all(looksApps().slice(0, 12).map(candidate))).filter((x): x is Pair & { score: number } => !!x);
-	return found.sort((x, y) => y.score - x.score)[0] ?? null;
+let lastStart = 0;
+/** A stylized game to start the page with: another one every time, and one whose kept original shows the difference well when there is any. */
+export async function randomTape(): Promise<number | undefined> {
+	const apps = looksApps().filter((a) => a !== lastStart);
+	for (let i = apps.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[apps[i], apps[j]] = [apps[j], apps[i]];
+	}
+	let hit: number | undefined;
+	for (let i = 0; i < Math.min(apps.length, 24) && !hit; i += 6) hit = (await Promise.all(apps.slice(i, i + 6).map(candidate))).find((x) => !!x)?.appid;
+	lastStart = hit ?? apps[0] ?? looksApps()[0] ?? 0;
+	return lastStart || undefined;
 }
 
-export function StylizerSlider() {
-	const [pair, setPair] = useState<Pair | null | undefined>(pairCache.v);
+/** The before and after of one game: its kept original, else Steam's official cover; null when there is nothing to compare it with. */
+async function pairOf(appid: number): Promise<Pair | null> {
+	const good = await candidate(appid);
+	if (good) return good;
+	const now = coverOf(appid);
+	const b = (await load(now)) ?? (await load(now.replace(/p\.png$/, 'p.jpg')));
+	const real = getOverride(appid) ?? 0;
+	if (!b || !real) return null;
+	for (const u of (await candidateUrls(SLOTS.find((x) => x.slot === 'capsule')!, real).catch(() => [] as string[])).slice(0, 3)) if (await load(u, false)) return { appid, before: u, now: b.src, was: 'Official' };
+	return null;
+}
+
+/** The before and after slider of `appid` (undefined: still choosing one). */
+export function StylizerSlider({ appid, name }: { appid?: number; name?: string }) {
+	const [pair, setPair] = useState<Pair | null | undefined>(undefined);
 	const [at, setAt] = useState(50);
 	const box = useRef<HTMLDivElement | null>(null);
-	const ex = useExampleGame();
 	useEffect(() => {
+		if (!appid) return undefined;
 		let dead = false;
-		if (pairCache.v === undefined) void findPair().then((p) => ((pairCache.v = p), !dead && setPair(p)));
+		void pairOf(appid).then(
+			(p) => !dead && (setPair(p), setAt(50)),
+			() => !dead && setPair(null),
+		);
 		return () => void (dead = true);
-	}, []);
+	}, [appid]);
 	const move = (x: number) => {
 		const r = box.current?.getBoundingClientRect();
 		if (r) setAt(Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100)));
 	};
-	if (!pair) {
-		const src = looksApps()[0] ?? ex;
+	if (!appid) return <div className="gwv-sty"><div className="gwv-one" /></div>;
+	if (!pair || pair.appid !== appid) {
 		return (
-			<div className="gwv-sty">
-				<div className="gwv-one">{src ? <Img src={coverOf(src)} fallback={coverOf(src).replace(/p\.png$/, 'p.jpg')} /> : null}</div>
-				<p className="gwv-cap">{pair === undefined ? 'Looking for a game with a kept original…' : 'A cover made with the Stylizer. The before and after slider shows once a game has its original picture kept.'}</p>
+			<div className="gwv-sty" data-app={appid}>
+				<div className="gwv-one">
+					<Img src={coverOf(appid)} fallback={coverOf(appid).replace(/p\.png$/, 'p.jpg')} />
+				</div>
+				<p className="gwv-cap">{name}</p>
 			</div>
 		);
 	}
 	return (
-		<div className="gwv-sty">
+		<div className="gwv-sty" data-app={appid}>
 			<div
 				className="gwv-cmp"
 				ref={box}
@@ -133,10 +156,11 @@ export function StylizerSlider() {
 				<img src={pair.now} alt="" draggable={false} />
 				<img className="gwv-bef" src={pair.before} alt="" draggable={false} style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }} />
 				<i className="gwv-hd" style={{ left: `${at}%` }} />
-				<span className="gwv-lb l">Original</span>
+				<span className="gwv-lb l">{pair.was}</span>
 				<span className="gwv-lb r">Tape</span>
-				<input type="range" aria-label="Original and tape" min={0} max={100} value={Math.round(at)} onChange={(e) => setAt(+e.target.value)} className="gwv-rg" />
+				<input type="range" aria-label={`${pair.was} and tape`} min={0} max={100} value={Math.round(at)} onChange={(e) => setAt(+e.target.value)} className="gwv-rg" />
 			</div>
+			<p className="gwv-cap">{name}</p>
 		</div>
 	);
 }

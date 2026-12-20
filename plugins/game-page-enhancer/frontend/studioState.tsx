@@ -53,7 +53,7 @@ export const NOT_IN_LIBRARY = 'Not in your library: save it or bookmark it. Book
 
 export type Mode = 'browse' | 'style';
 export type Tab = 'look' | 'tune' | 'pieces';
-export type SgdbOpen = { appid: number; real?: number; name: string; native: boolean; slot?: ArtSlot; mode?: Mode };
+export type SgdbOpen = { appid: number; real?: number; name: string; native: boolean; /** the kind of picture to start on: always said, so no opener can fall back to covers by accident */ slot: ArtSlot; mode?: Mode };
 
 export const RATIO: Record<ArtSlot, string> = { capsule: '2 / 3', wide: '460 / 215', hero: '1920 / 620', logo: '16 / 9', icon: '1 / 1' };
 export const CELL: Record<ArtSlot, number> = { capsule: 124, wide: 200, hero: 280, logo: 190, icon: 96 };

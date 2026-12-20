@@ -1,6 +1,7 @@
 import { getLibraryDocument } from '../../dom';
 import { choose, exampleGame, gamesWithPictures, getPick, setPick } from '../../exampleGame';
 import { register } from '../runner';
+import { litBoxes } from '../../pictures';
 import { F, P, S } from '../types';
 import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
@@ -77,7 +78,10 @@ register({
 /** [page, a setting on it, the picture's name]: the picture must draw, show art, and its frame must land on what the setting changes. */
 const PICTURES: Array<[spec: string, row: string, what: string]> = [
 	['layout.header', 'tall', 'Header & logo'],
+	['layout.playbar', 'pb-playtime', 'Play bar'],
 	['layout.widgets', 'community', 'Widgets'],
+	['layout.widgets', 'nativeInfo', 'Widgets, two places at once'],
+	['layout.widgets', 'fold', 'Widgets, folding'],
 	['links.linkbox', 'lkCols', 'Links box'],
 	['links.news', 'newsMax', 'News'],
 	['ach.ach', 'achCol', 'Achievements'],
@@ -93,7 +97,7 @@ const PICTURES: Array<[spec: string, row: string, what: string]> = [
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 register({
-	id: 'ui.pictures',
+	id: 'ui.frames',
 	group: 'settings window',
 	title: 'The live pictures draw with art, and their frame lands on what a setting changes',
 	limitMs: 60_000,
@@ -129,18 +133,20 @@ register({
 				}
 				r.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 				await wait(650);
-				const f = pv.querySelector<HTMLElement>('.gwv-foc');
-				const els = [...pv.querySelectorAll<HTMLElement>(`[data-f~="${row}"]`)];
-				if (!els.length) continue; // a setting with no visible effect lights nothing, and the caption says so
-				if (!f?.classList.contains('on')) {
-					bad.push(`${what}: no frame`);
-					continue;
+				if (!pv.querySelector(`[data-f~="${row}"]`)) {
+					if (row.startsWith('pb-') || spec === 'layout.widgets') bad.push(`${what}: ${row} lights nothing`);
+					continue; // elsewhere a setting with no visible effect lights nothing, and the caption says so
 				}
-				const q = f.getBoundingClientRect();
-				const rects = els.map((e) => e.getBoundingClientRect());
-				const want = { l: Math.min(...rects.map((a) => a.left)) - 4, t: Math.min(...rects.map((a) => a.top)) - 4, r: Math.max(...rects.map((a) => a.right)) + 4, b: Math.max(...rects.map((a) => a.bottom)) + 4 };
-				const off = Math.max(Math.abs(q.left - want.l), Math.abs(q.top - want.t), Math.abs(q.right - want.r), Math.abs(q.bottom - want.b));
-				if (off > 2) bad.push(`${what}: frame is ${Math.round(off)} px off`);
+				const on = [...pv.querySelectorAll<HTMLElement>('.gwv-foc.on')].map((f) => f.getBoundingClientRect());
+				const want = litBoxes(pv, row);
+				if (on.length !== want.length) bad.push(`${what}: ${on.length} frames for ${want.length} places`);
+				else {
+					const off = Math.max(...want.map((a, i) => Math.max(Math.abs(on[i].left - a.left), Math.abs(on[i].top - a.top), Math.abs(on[i].right - a.right), Math.abs(on[i].bottom - a.bottom))));
+					if (off > 2) bad.push(`${what}: a frame is ${Math.round(off)} px off`);
+				}
+				// one frame across both columns covers things the setting does not change
+				const pic = pv.getBoundingClientRect();
+				if (spec === 'layout.widgets' && on.some((a) => a.width > pic.width * 0.8 && a.height > pic.height * 0.3)) bad.push(`${what}: one frame covers most of the picture`);
 				r.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
 			}
 		} finally {

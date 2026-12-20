@@ -253,10 +253,17 @@ function mergeSteps(perInstall: Array<{ inst: Install; steps: Step[] }>): Step[]
 	});
 }
 
+/** Are all the answers in that the steps depend on? (pure, so Run diagnostics can try every order the answers may come in) */
+export function setupReady(a: { plans: unknown; needsStatus: boolean; status: unknown; needsStats: boolean; statsAnswered: boolean }): boolean {
+	return a.plans !== null && (!a.needsStatus || !!a.status) && (!a.needsStats || a.statsAnswered);
+}
+
 /** `installs`: every copy on the card, primary first. `plans`: the card's profile plan (null until the backend has answered). */
 export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy, setBusy }: { appid: number; installs: Install[]; plans: PlanItem[] | null; realId?: number; onMsg: (m: string) => void; onDone: () => Promise<void> | void; busy: boolean; setBusy: (b: boolean) => void }) {
 	const [status, setStatus] = useState<SaveStatus | null>(null);
+	const [statusFailed, setStatusFailed] = useState(false);
 	const [statCount, setStatCount] = useState<number | null>(null);
+	const [statsAsked, setStatsAsked] = useState(0); // the AppID whose stats Steam has answered for (or failed to): until then a "Stats" step is a guess
 	const [choose, setChoose] = useState(false);
 	const [off, setOff] = useState<Record<string, boolean>>({});
 	const [dataTick, setDataTick] = useState(0);
@@ -270,7 +277,7 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 		let dead = false;
 		void saveStatus(realId, appid, dir)
 			.then((s) => !dead && setStatus(s))
-			.catch(() => undefined); // no status: the unlock step just does not show
+			.catch(() => !dead && setStatusFailed(true)); // no status: the unlock step just does not show
 		return () => {
 			dead = true;
 		};
@@ -282,12 +289,15 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 		let dead = false;
 		void getSteamStats(realId)
 			.then((r) => !dead && setStatCount(r.ok ? (r.count ?? 0) : null))
-			.catch(() => undefined);
+			.catch(() => undefined)
+			.finally(() => !dead && setStatsAsked(realId)); // a failed question is an answer too, or the notice would never show
 		return () => {
 			dead = true;
 		};
 	}, [needsStats, keyed, realId]);
 
+	/** Everything the steps are worked out from is in. Before that nothing is offered and nothing runs by itself: a step that a late answer takes back was never one. */
+	const ready = setupReady({ plans, needsStatus: !!primary && !!realId && !!getRow(appid)?.dir, status: status ?? statusFailed, needsStats: needsStats && keyed && !!realId, statsAnswered: statsAsked === realId });
 	const stepsOf = (list: Install[]) =>
 		mergeSteps(
 			list.map((inst) => ({
@@ -298,18 +308,18 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 				],
 			})),
 		);
-	const steps = useMemo<Step[]>(() => stepsOf(installs), [installs, realId, keyed, statCount, plans, status, appid]);
+	const steps = useMemo<Step[]>(() => (ready ? stepsOf(installs) : []), [ready, installs, realId, keyed, statCount, plans, status, appid]);
 
 	// "Set Up Automatically" (Emulators settings): once per game per ten minutes, when the plan and the save status are known; never the optional
 	// DLL step, and never a copy whose DLL does not read it
 	useEffect(() => {
-		if (!getEmuAutoSetup() || busy || plans === null || (primary && realId && status === null)) return;
+		if (!getEmuAutoSetup() || busy || !ready || (primary && realId && status === null)) return;
 		const list = stepsOf(installs.filter((i) => i.live !== false)).filter((s) => !s.optional);
 		if (!list.length || Date.now() - (autoSetupDone.get(appid) ?? 0) < 10 * 60_000) return;
 		autoSetupDone.set(appid, Date.now());
 		setBusy(true);
 		void runSteps(list, appid, onMsg, onDone).finally(() => setBusy(false));
-	}, [steps, plans, status, realId, appid, busy]);
+	}, [ready, steps, plans, status, realId, appid, busy]);
 
 	if (steps.length === 0) return null;
 

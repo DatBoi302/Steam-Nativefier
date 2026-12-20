@@ -242,7 +242,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		sg.textContent = 'Browse SteamGridDB…';
 		sg.addEventListener('click', () => {
 			closeMenu();
-			setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid) }), 60);
+			setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid), slot: 'capsule' }), 60);
 		});
 		anchor.after(sg);
 		anchor = sg;

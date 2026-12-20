@@ -2,11 +2,13 @@ import { asJson } from '../../bridge';
 import { getLibraryDocument } from '../../dom';
 import { closeItchInstall, openItchInstall } from '../../itchInstall';
 import { hidePeek, showPeek } from '../../artPeek';
+import { dragStrip } from '../../dragStrip';
+import { setupReady } from '../../emulatorSetup';
 import { searchText } from '../../settingsModel';
 import { AREAS } from '../../settingsSchema';
 import { roomFor } from '../../studioPool';
 import { markMade } from '../../stylizer';
-import { register } from '../runner';
+import { CHECKS, register } from '../runner';
 import { F, P, S } from '../types';
 
 /** Round 5: every piece of the redesign has a check that can fail. */
@@ -384,6 +386,15 @@ register({
 			const room = Math.min(1200, area.width - 24, (area.height - 100) * 3.1);
 			const off = Math.round(Math.abs(r.left + r.width / 2 - (area.left + area.width / 2)));
 			if (off > 12) return F(`the preview is ${off} px off the middle`, 'frontend/artPeek.ts');
+			// a picture taller than its frame must shrink into it, not be cut off
+			hidePeek(anchor);
+			await sleep(300);
+			const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="900"><rect width="400" height="900" fill="red"/></svg>')}`;
+			const two = (['current', 'official'] as const).map((kind) => ({ label: kind, kind, url: tall }));
+			showPeek(anchor, { title: 'Diagnostic', fit: { ratio: 1.78, maxW: 1200 }, pad: 12, area: () => area, cards: two }, doc);
+			if (!(await until(() => [...doc.querySelectorAll<HTMLImageElement>('.gpe-peek img')].filter((i) => i.naturalWidth > 0).length === 2))) return F('the two pictures did not load', 'frontend/artPeek.ts');
+			await sleep(350);
+			for (const i of doc.querySelectorAll<HTMLElement>('.gpe-peek img')) if (i.offsetHeight > i.parentElement!.clientHeight + 1) return F(`a picture is ${i.offsetHeight} px tall in a ${i.parentElement!.clientHeight} px frame: it is cut off`, 'frontend/dom.ts (.gpe-peek-frame img)');
 			return r.width >= room * 0.7 ? P(`${Math.round(r.width)} px wide, centred`) : F(`only ${Math.round(r.width)} of about ${Math.round(room)} px used`, 'frontend/artPeek.ts');
 		} finally {
 			hidePeek(anchor);
@@ -420,5 +431,118 @@ register({
 			img.src = 'data:image/png;base64,' + made;
 		});
 		return ok ? P('note added, the picture still loads') : F('the picture no longer loads', 'frontend/stylizer.ts (markMade)');
+	},
+});
+
+register({
+	id: 'emu.ready',
+	group: 'emulator',
+	title: 'Set up offers nothing before every answer is in',
+	run: () => {
+		const all = { plans: {}, needsStatus: true, status: {}, needsStats: true, statsAnswered: true };
+		if (!setupReady(all)) return F('with every answer in, it still waits', 'frontend/emulatorSetup.tsx (setupReady)');
+		if (!setupReady({ ...all, needsStats: false, statsAnswered: false })) return F('it waits for stats it does not need', 'frontend/emulatorSetup.tsx (setupReady)');
+		const early = [
+			['the profile plan', { plans: null }],
+			['the save status', { status: null }],
+			['the stats answer', { statsAnswered: false }],
+		].filter(([, miss]) => setupReady({ ...all, ...(miss as object) }));
+		return early.length ? F(`steps show before ${early.map((x) => x[0]).join(', ')}`, 'frontend/emulatorSetup.tsx (setupReady)') : P('waits for the plan, the save status and the stats');
+	},
+});
+
+register({
+	id: 'ui.strip',
+	group: 'settings window',
+	title: 'A row of pictures can be dragged, and a drag is not a click',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const view = doc.defaultView as any;
+		const row = doc.body.appendChild(doc.createElement('div'));
+		row.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:20px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
+		const inner = row.appendChild(doc.createElement('button'));
+		inner.style.cssText = 'display:block;width:2000px;height:20px';
+		let clicks = 0;
+		inner.addEventListener('click', () => clicks++);
+		const off = dragStrip(row);
+		const send = (t: string, x: number, buttons: number) => inner.dispatchEvent(new view.PointerEvent(t, { bubbles: true, pointerId: 77, pointerType: 'mouse', button: 0, buttons, clientX: x }));
+		try {
+			send('pointerdown', 150, 1);
+			send('pointermove', 100, 1);
+			send('pointermove', 50, 1);
+			const at = row.scrollLeft;
+			send('pointerup', 50, 0);
+			inner.click();
+			await sleep(30);
+			if (Math.abs(at - 100) > 2) return F(`dragging 100 px moved the row ${Math.round(at)} px`, 'frontend/dragStrip.ts');
+			if (clicks) return F('letting go after a drag also clicks', 'frontend/dragStrip.ts');
+			send('pointerdown', 50, 1);
+			send('pointerup', 50, 0);
+			inner.click();
+			return clicks === 1 ? P('drags, and a plain click still works') : F('a plain click does nothing', 'frontend/dragStrip.ts');
+		} finally {
+			off();
+			row.remove();
+		}
+	},
+});
+
+register({
+	id: 'ui.links.hover',
+	group: 'settings window',
+	title: 'Pointing at a link in My links lights it in the preview',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		await fresh();
+		try {
+			s.open('links.mylinks');
+			const doc = getLibraryDocument();
+			if (!(await until(() => !!doc.querySelector('.gwl-row') && !!doc.querySelector('[data-link]')))) return S('no links are set');
+			const row = doc.querySelector('.gwl-row')!;
+			const name = row.querySelector('.gwl-op b')?.textContent;
+			row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+			await sleep(80);
+			const lit = [...doc.querySelectorAll('[data-link].hot')].map((e) => e.textContent);
+			row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+			await sleep(80);
+			if (lit.length !== 1 || lit[0] !== name) return F(`pointing at ${name} lit ${lit.join(', ') || 'nothing'}`, 'frontend/myLinks.tsx');
+			return doc.querySelector('[data-link].hot') ? F('it stays lit after the pointer left', 'frontend/myLinks.tsx') : P(`${name} lights up and goes out again`);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+register({
+	id: 'sgdb.slot',
+	group: 'artwork',
+	title: 'SteamGridDB opens on the kind of picture that was asked for',
+	run: async () => {
+		const api = (globalThis as any).__gpeSgdb as { open: (o: object) => void; close: () => void } | undefined;
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gst-tabs')) return S('the SteamGridDB window is open: close it and run this again');
+		if (!api) return F('the SteamGridDB window is not available', 'frontend/sgdbBrowser.tsx');
+		const bad: string[] = [];
+		for (const [slot, name] of [['hero', 'Hero'], ['logo', 'Logo'], ['wide', 'Wide']]) {
+			api.open({ appid: 0, real: 0, name: '', native: false, slot, mode: 'browse' });
+			const tab = () => doc.querySelector('.gst-tabs [role=tab][aria-selected=true]')?.textContent?.trim();
+			await until(() => !!tab());
+			if (tab() !== name) bad.push(`${name} opened ${tab() ?? 'nothing'}`);
+			api.close();
+			await until(() => !doc.querySelector('.gst-tabs'));
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/studioState.tsx (slot)') : P('Hero, Logo and Wide each open on their own tab');
+	},
+});
+
+register({
+	id: 'diag.ids',
+	group: 'diagnostics',
+	title: 'Every check has a name of its own',
+	run: () => {
+		const seen = new Set<string>();
+		const twice = CHECKS.map((c) => c.id).filter((id) => seen.size === seen.add(id).size);
+		return twice.length ? F(`used twice, so one hides the other: ${twice.join(', ')}`, 'frontend/diag/checks') : P(`${seen.size} checks`);
 	},
 });

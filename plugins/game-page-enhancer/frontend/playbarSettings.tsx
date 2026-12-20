@@ -127,6 +127,7 @@ export function PlaybarCard() {
 					return (
 						<div
 							key={id}
+							data-r={`pb-${id}`}
 							className={`gs-row gwp-row ${dragging === id ? 'drag' : ''}`}
 							ref={(el) => {
 								if (el) rowRefs.current.set(id, el);

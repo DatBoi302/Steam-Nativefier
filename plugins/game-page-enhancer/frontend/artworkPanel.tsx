@@ -265,12 +265,20 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					const st = status[info.slot];
 					const confirming = armed === info.slot;
 					const state = art === null ? '…' : info.slot === 'icon' && locked ? 'Locked' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? 'From exe' : 'Empty';
-					// the same picture twice says nothing: an official one is shown alone, and larger
-					const cards = !custom && shown && !bare ? [{ label: state, kind: 'official' as const, url: shown }] : [{ label: state, kind: 'current' as const, url: shown, empty: 'Nothing set' }, ...(steamUrl ? [{ label: fromStore ? 'From its store' : 'Official', kind: 'official' as const, url: steamUrl }] : [])];
+					// always both, side by side: what is on the page now and Steam's own, so the sizes never jump and "is this mine?" is answered at a glance
+					const same = !custom && !!shown;
+					const cards = [
+						{ label: 'Now', note: state, kind: 'current' as const, url: shown, empty: 'Nothing set' },
+						...(steamUrl || same ? [{ label: fromStore ? 'From its store' : 'Official', note: same ? 'The same picture' : undefined, kind: 'official' as const, url: same ? shown : steamUrl }] : []),
+					];
 					const peek = {
 						onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) => {
 							const tile = e.currentTarget;
-							showPeek(tile, { title: info.label, fit: { ratio: info.peek.ratio, maxW: info.slot === 'icon' ? 160 : 1200 }, pad: 12, area: () => besideRow(tile), cards });
+							const img = tile.querySelector('img');
+							const own = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : 0;
+							// a logo can have any shape: its frame follows the picture
+							const ratio = info.slot === 'logo' && own ? Math.max(1, Math.min(3.2, own)) : info.peek.ratio;
+							showPeek(tile, { title: info.label, fit: { ratio, maxW: info.slot === 'icon' ? 220 : info.slot === 'logo' ? 620 : 1200 }, pad: 12, bare: info.slot === 'logo' || info.slot === 'icon', area: () => besideRow(tile), cards });
 						},
 						onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
 					};
@@ -296,7 +304,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 											</button>
 										)
 									) : (
-										<button type="button" className="gm-b" aria-label={`${info.label}: pick another picture on SteamGridDB`} disabled={busy} onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
+										<button type="button" className="gm-b" aria-label={`${info.label}: pick another picture on SteamGridDB`} disabled={busy} onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native, slot: info.slot })}>
 											SGDB
 										</button>
 									)}
@@ -378,7 +386,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				})}
 			</div>
 			<div className="gm-act">
-				<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native })}>
+				<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native, slot: 'capsule' })}>
 					Browse SteamGridDB
 				</Btn>
 				<Btn onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>Open in the Stylizer</Btn>
