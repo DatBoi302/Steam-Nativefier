@@ -31,7 +31,7 @@ export const getPick = (): number => Number(localStorage.getItem(KEY_PICK) ?? 0)
 export function setPick(id: number) {
 	if (id) localStorage.setItem(KEY_PICK, String(id));
 	else localStorage.removeItem(KEY_PICK);
-	void choose(0);
+	void choose();
 }
 
 /** Does this game have all four pictures? (loads each, png then jpg). */
@@ -66,14 +66,13 @@ export function storeGames(kind: string, n = 8): Array<{ appid: number; name: st
 	return gamesWithPictures().filter((g) => gameKind(g.appid) === kind).slice(0, n);
 }
 
-/** Picks the game for this opening of the window. `from` is the game whose page the window was opened from. */
-export async function choose(from: number) {
+/** Picks the game for this opening of the window: the owner's own choice, else another random one every time, wherever the window is opened from. */
+export async function choose() {
 	const my = ++epoch;
 	const pool = gamesWithPictures();
 	const pick = getPick();
 	let id = 0;
 	if (pick && pool.some((g) => g.appid === pick) && (await complete(pick))) id = pick;
-	else if (from && pool.some((g) => g.appid === from) && (await complete(from))) id = from;
 	if (!id) {
 		const last = recent();
 		const order = pool.map((g) => g.appid).filter((x) => !last.includes(x)).sort(() => Math.random() - 0.5);
@@ -100,7 +99,7 @@ export function useExampleGame(): number {
 	useEffect(() => {
 		const f = () => n((x) => x + 1);
 		subs.add(f);
-		if (!current && !epoch) void choose(0);
+		if (!current && !epoch) void choose();
 		return () => void subs.delete(f);
 	}, []);
 	return current;

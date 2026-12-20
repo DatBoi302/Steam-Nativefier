@@ -11,13 +11,15 @@ import { mb as mbSize, sizeLine } from './moduleNames';
 /** Settings → Artwork: the Stylizer add-on (an optional download that makes worn VHS tape box covers; opened from a game's artwork). */
 
 
+let lastStatus: Status | null = null;
+
 export function StylizerCard() {
 	const nav = useNav();
-	const [st, setSt] = useState<Status | null>(null);
+	const [st, setSt] = useState<Status | null>(lastStatus);
 	const [inst, setInst] = useState<InstallState>({ phase: 'idle' });
 	const [looks, setLooks] = useState(looksCount());
 	const refresh = useCallback(async () => {
-		setSt(await getStatus());
+		setSt((lastStatus = await getStatus()));
 		setLooks(looksCount());
 	}, []);
 	useEffect(() => void refresh(), [refresh]);
@@ -39,16 +41,11 @@ export function StylizerCard() {
 	const state = busy ? ({ download: 'Downloading…', verify: 'Checking…', unpack: 'Unpacking…', install: 'Installing…' } as Record<string, string>)[inst.phase] : st?.installed ? `Installed · version ${st.version ?? ''}${st.bytes ? ' · ' + mbSize(st.bytes) + ' on disk' : ''}` : 'Not installed';
 	const sizes = sizeLine(st?.release?.size, st?.installed ? undefined : st?.release?.unpacked);
 	const library = looksApps().sort((a, b) => (getLook(b)?.at ?? 0) - (getLook(a)?.at ?? 0)); // the newest first, all of them
-	const [pick, setPick] = useState<number | undefined>(undefined);
+	const [pick, setPick] = useState<number | undefined>(randomTape);
 	const chosen = pick && library.includes(pick) ? pick : undefined;
 	const nameOf = (id: number) => gameLabel(id, getOverride(id) ?? 0);
 	const strip = useRef<HTMLDivElement | null>(null);
 	useDragStrip(strip, library.length > 0);
-	useEffect(() => {
-		let dead = false;
-		void randomTape().then((id) => !dead && setPick((p) => p ?? id)); // a cover clicked meanwhile wins
-		return () => void (dead = true);
-	}, []);
 	const shownOnce = useRef(false);
 	useEffect(() => {
 		const el = strip.current;
@@ -57,6 +54,7 @@ export function StylizerCard() {
 		shownOnce.current = true; // the cover chosen for the start is brought into view; after that the row stays where the user left it
 		el.scrollLeft = b.offsetLeft - el.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
 	}, [chosen]);
+	const have = st ? !!st.installed : library.length > 0; // until the module has answered: tapes mean it is there, so the page does not grow a moment later
 	const openIt = () => {
 		if (!chosen) return;
 		const real = getOverride(chosen) ?? 0;
@@ -69,7 +67,7 @@ export function StylizerCard() {
 					<h2>VHS Stylizer</h2>
 					<p>Any picture becomes a worn rental tape.{sizes ? ` ${sizes}.` : ''}</p>
 					<div className="gws-b">
-						{!busy && st?.installed && (
+						{!busy && have && (
 							<button type="button" className="gs-btn pri" disabled={!chosen} title={chosen ? `Opens ${nameOf(chosen)}` : 'Stylize one game’s cover from its artwork first'} onClick={openIt}>
 								Open the Stylizer
 							</button>
@@ -106,9 +104,9 @@ export function StylizerCard() {
 						</>
 					)}
 				</div>
-				{st?.installed && <StylizerSlider appid={chosen} name={chosen ? nameOf(chosen) : undefined} />}
+				{have && <StylizerSlider appid={chosen} name={chosen ? nameOf(chosen) : undefined} />}
 			</div>
-			{st?.installed && (
+			{have && (
 				<div className="gw-sf">
 					<div className="gs-row">
 						<div className="gs-lab">

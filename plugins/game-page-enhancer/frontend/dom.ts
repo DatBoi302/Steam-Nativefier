@@ -720,7 +720,8 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-sgdb-msg { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; text-align: center; font-size: 13px; opacity: .9; }
 .gpe-sgdb-flabel { font-size: 11px; opacity: .65; margin-bottom: 3px; }
 .gpe-sgdb-fimg { position: relative; width: 100%; max-height: 132px; margin: 0 auto; border-radius: 4px; background: rgba(0,0,0,.35); display: grid; place-items: center; overflow: hidden; border: 1px dashed rgba(255,255,255,.1); }
-.gpe-sgdb-fimg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.gpe-sgdb-fimg { position: relative; }
+.gpe-sgdb-fimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .gpe-sgdb-fimg span { font-size: 11px; opacity: .5; padding: 6px; text-align: center; }
 .gpe-sgdb-hint { font-size: 11px; opacity: .5; line-height: 1.4; }
 .gpe-sgdb-bottom { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.2); }

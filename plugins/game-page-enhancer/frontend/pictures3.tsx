@@ -90,23 +90,33 @@ async function candidate(appid: number): Promise<(Pair & { score: number }) | nu
 	}
 }
 
-let lastStart = 0;
-/** A stylized game to start the page with: another one every time, and one whose kept original shows the difference well when there is any. */
-export async function randomTape(): Promise<number | undefined> {
-	const apps = looksApps().filter((a) => a !== lastStart);
-	for (let i = apps.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1));
-		[apps[i], apps[j]] = [apps[j], apps[i]];
+const KEY_PAIRS = 'gpe-tape-pairs'; // games whose before and after turned out to show well
+const goodPairs = (): number[] => {
+	try {
+		const a = JSON.parse(localStorage.getItem(KEY_PAIRS) ?? '[]');
+		return Array.isArray(a) ? a.filter((x) => typeof x === 'number') : [];
+	} catch {
+		return [];
 	}
-	let hit: number | undefined;
-	for (let i = 0; i < Math.min(apps.length, 24) && !hit; i += 6) hit = (await Promise.all(apps.slice(i, i + 6).map(candidate))).find((x) => !!x)?.appid;
-	lastStart = hit ?? apps[0] ?? looksApps()[0] ?? 0;
+};
+const notePair = (appid: number, good: boolean) => {
+	const a = goodPairs().filter((x) => x !== appid);
+	localStorage.setItem(KEY_PAIRS, JSON.stringify(good ? [appid, ...a].slice(0, 60) : a));
+};
+let lastStart = 0;
+/** The tape the page starts with: another one every time and known at once (nothing is searched, so nothing appears late). Games known to have a good before and after come first. */
+export function randomTape(): number | undefined {
+	const apps = looksApps();
+	const good = goodPairs().filter((a) => apps.includes(a));
+	const from = (good.length >= 4 ? good : apps).filter((a) => a !== lastStart);
+	lastStart = from[Math.floor(Math.random() * from.length)] ?? apps[0] ?? 0;
 	return lastStart || undefined;
 }
 
 /** The before and after of one game: its kept original, else Steam's official cover; null when there is nothing to compare it with. */
 async function pairOf(appid: number): Promise<Pair | null> {
 	const good = await candidate(appid);
+	notePair(appid, !!good);
 	if (good) return good;
 	const now = coverOf(appid);
 	const b = (await load(now)) ?? (await load(now.replace(/p\.png$/, 'p.jpg')));

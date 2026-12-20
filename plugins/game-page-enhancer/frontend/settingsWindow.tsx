@@ -64,8 +64,7 @@ export function openSettingsWindow(area?: string, target?: string) {
 }
 
 function mountWindow(area?: string, target?: string) {
-	const from = Number(/\/library\/app\/(\d+)/.exec(String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? ''))?.[1] ?? 0) >>> 0;
-	void chooseExample(from);
+	void chooseExample();
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	void loadDynamic();

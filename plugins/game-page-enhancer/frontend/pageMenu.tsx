@@ -3,7 +3,6 @@ import { GamePic } from './gamePic';
 import { getLibraryDocument } from './dom';
 import { getRow } from './emulators';
 import { EmulatorSection } from './emulatorPanel';
-import { choose } from './exampleGame';
 import { gameKind, KIND_NAMES, onKindsChanged } from './gameType';
 import { getAchievementsEnabled } from './prefs';
 import { DetailsCard, SteamPageCard } from './pageMenuGame';
@@ -63,7 +62,6 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	}, [tab]);
 	const cover = shortcut ? `https://steamloopback.host/customimages/${appid}p.png` : `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 	const allSettings = () => {
-		void choose(appid);
 		void import('./settingsWindow').then((m) => m.openSettingsWindow());
 	};
 	const content = useMemo(() => {

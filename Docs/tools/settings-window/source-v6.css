@@ -641,6 +641,9 @@ kbd { font-style: normal; font-weight: 600; font-size: 10px; line-height: 1; }
 .gwo-strip.dragging, .gws-lib.dragging { cursor: grabbing; user-select: none; }
 .gwo-strip.dragging button, .gws-lib.dragging button { pointer-events: none; }
 .gws-lib img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+.gws-hero .gwv-one, .gws-hero .gwv-cmp { width: 260px; max-width: 100%; aspect-ratio: 2 / 3; } /* the cover and its slider share one box: swapping them moves nothing */
+.gws-hero .gwv-cap { min-height: 1.4em; line-height: 1.4; }
+.gws-t > p.gws-st { min-height: 1.4em; }
 .gws-hero + .gw-sf { margin-top: 18px; }
 .gwy, .gwy-split, .gwy-det-w, .gwy-bar { min-width: 0; }
 @media (max-width: 1500px) { .gwy-bar { flex-wrap: wrap; } .gwy-q { flex: 1 1 110px; } .gwy-sp { display: none; } }

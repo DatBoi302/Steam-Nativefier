@@ -59,7 +59,7 @@ export function AboutPage() {
 						<span className="gwo-note">{mode === 'one' ? `Always ${(name ?? 'this game').replace(/\.+$/, '')}.` : 'A different game each time this window opens, the same on every page.'}</span>
 						<i className="gs-sp" />
 						<div className="gs-search gwe-q"><input value={q} placeholder="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
-						<button type="button" className="gs-btn gh" onClick={() => void choose(0)} disabled={mode === 'one'}>Another game</button>
+						<button type="button" className="gs-btn gh" onClick={() => void choose()} disabled={mode === 'one'}>Another game</button>
 					</div>
 					<div className="gwo-strip" ref={strip} role="listbox" aria-label="Games with pictures">
 						{list.map((g) => (

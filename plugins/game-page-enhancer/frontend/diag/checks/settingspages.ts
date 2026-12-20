@@ -62,11 +62,11 @@ register({
 		try {
 			const want = games[games.length - 1].appid;
 			setPick(want);
-			await choose(0);
+			await choose();
 			if (exampleGame() !== want) return F(`the pick ${want} was ignored (the window uses ${exampleGame()})`, 'frontend/exampleGame.ts: choose()');
 			const other = games[0].appid;
 			setPick(other);
-			await choose(0);
+			await choose();
 			if (exampleGame() !== other) return F(`changing the pick to ${other} was ignored (the window uses ${exampleGame()})`, 'frontend/exampleGame.ts: choose()');
 			return P('the pick wins, and a changed pick is followed');
 		} finally {

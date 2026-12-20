@@ -71,7 +71,7 @@ export function ArtShowcase() {
 		<>
 			<h2 className="gwa-h">
 				Every picture of {g.name}, kept in shape
-				<button type="button" className="gs-btn gh sm" onClick={() => void choose(0)}>
+				<button type="button" className="gs-btn gh sm" onClick={() => void choose()}>
 					Another game
 				</button>
 			</h2>

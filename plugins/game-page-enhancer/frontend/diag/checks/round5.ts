@@ -546,3 +546,49 @@ register({
 		return twice.length ? F(`used twice, so one hides the other: ${twice.join(', ')}`, 'frontend/diag/checks') : P(`${seen.size} checks`);
 	},
 });
+
+register({
+	id: 'stylizer.still',
+	group: 'stylizer',
+	title: 'The Stylizer page shows a tape at once and does not move while it loads',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		await fresh();
+		try {
+			s.open('lib.sty');
+			const doc = getLibraryDocument();
+			if (!(await until(() => !!doc.querySelector('.gws-hero')))) return F('the page did not open', 'frontend/stylizerSettings.tsx');
+			if (!doc.querySelector('.gws-lib button')) return S('no tape has been made yet');
+			await sleep(60);
+			const h = () => doc.querySelector<HTMLElement>('.gws-hero')!.offsetHeight;
+			const a = h();
+			if (!doc.querySelector('.gwv-sty[data-app]')) return F('no tape is chosen when the page opens', 'frontend/pictures3.tsx (randomTape)');
+			await sleep(3000);
+			return Math.abs(h() - a) > 2 ? F(`the card grew from ${a} to ${h()} px while loading`, 'frontend/stylizerSettings.tsx') : P(`${a} px from the start`);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+register({
+	id: 'sgdb.fit',
+	group: 'artwork',
+	title: 'The small pictures in the SteamGridDB window show the whole picture',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const box = doc.body.appendChild(doc.createElement('div'));
+		box.className = 'gpe-sgdb-fimg';
+		box.style.cssText = 'position:fixed;left:-999px;top:0;width:120px;height:68px';
+		const img = box.appendChild(doc.createElement('img'));
+		img.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="red"/></svg>')}`;
+		try {
+			await until(() => img.naturalWidth > 0);
+			const fit = doc.defaultView!.getComputedStyle(img).objectFit;
+			return img.offsetHeight > 70 || fit !== 'contain' ? F(`a picture is ${img.offsetHeight} px tall (${fit}) in a 68 px box: it is cut off`, 'frontend/dom.ts (.gpe-sgdb-fimg img)') : P('a square logo fits a wide box');
+		} finally {
+			box.remove();
+		}
+	},
+});

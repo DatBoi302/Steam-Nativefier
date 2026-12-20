@@ -609,6 +609,9 @@ export const SETTINGS_WINDOW_CSS = `
 .gwo-strip.dragging,.gws-lib.dragging{ cursor: grabbing; user-select: none; }
 .gwo-strip.dragging button,.gws-lib.dragging button{ pointer-events: none; }
 .gws-lib img{ display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+.gws-hero .gwv-one,.gws-hero .gwv-cmp{ width: 260px; max-width: 100%; aspect-ratio: 2 / 3; }
+.gws-hero .gwv-cap{ min-height: 1.4em; line-height: 1.4; }
+.gws-t > p.gws-st{ min-height: 1.4em; }
 .gws-hero + .gw-sf{ margin-top: 18px; }
 .gwy,.gwy-split,.gwy-det-w,.gwy-bar{ min-width: 0; }
 @media (max-width: 1500px){.gwy-bar{ flex-wrap: wrap; }
