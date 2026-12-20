@@ -33,6 +33,16 @@ function Run-Setup($steam, [string[]]$extra = @(), [string]$exe = $Setup) {
 	$p = Start-Process -FilePath $exe -ArgumentList $a -Wait -PassThru
 	[pscustomobject]@{ Code = $p.ExitCode; Log = $log }
 }
+
+# two copies: the release download put in the plugins folder by hand, next to the plugin file
+$s = New-FakeSteam 'twocopies'
+Set-Content "$s\millennium\plugins\$id-0.3.9.star" 'old copy'; Set-Content "$s\millennium\plugins\$id (1).star" 'browser copy'
+Set-Content "$s\millennium\plugins\other.star" 'someone else'
+$null = Run-Setup $s @("/STAR=$Star", '/OFFLINE')
+Check 'two copies: one plugin file is left' (@(Get-ChildItem "$s\millennium\plugins" -Filter "$id*.star" -File).Count -eq 1 -and (Hash "$s\millennium\plugins\$id.star") -eq (Hash $Star))
+Check 'two copies: the others are kept in old_copies' (@(Get-ChildItem "$s\millennium\plugins\$id\old_copies" -File -ErrorAction SilentlyContinue).Count -eq 2)
+Check 'two copies: other plugins are left alone' (Test-Path "$s\millennium\plugins\other.star")
+
 function Cfg($s) { [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$s\millennium\config\config.json")) }
 function Count($text, $needle) { ([regex]::Matches($text, [regex]::Escape($needle))).Count }
 

@@ -759,6 +759,40 @@ begin
   end;
 end;
 
+// Copies of the plugin file under another name (the release download put there by hand, a browser's "(1)") would load as a second plugin.
+// They move to Keep, or are deleted when Keep = '' (uninstall).
+procedure ClearCopies(Dir, Keep: String);
+var
+  rec: TFindRec;
+  names: TStringList;
+  i: Integer;
+  c: String;
+begin
+  names := TStringList.Create;
+  try
+    if FindFirst(Dir + '\' + PLUGIN_ID + '*.star', rec) then
+      try
+        repeat
+          c := Copy(rec.Name, Length(PLUGIN_ID) + 1, 1);
+          if ((rec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and (Pos(c, '-_ (') > 0) then names.Add(rec.Name);
+        until not FindNext(rec);
+      finally
+        FindClose(rec);
+      end;
+    if (Keep <> '') and (names.Count > 0) then ForceDirectories(Keep);
+    for i := 0 to names.Count - 1 do begin
+      if Keep = '' then DeleteFile(Dir + '\' + names[i])
+      else begin
+        DeleteFile(Keep + '\' + names[i]);
+        if RenameFile(Dir + '\' + names[i], Keep + '\' + names[i]) then Log('Moved a second copy away: ' + names[i])
+        else Log('WARNING: could not move a second copy: ' + names[i]);
+      end;
+    end;
+  finally
+    names.Free;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   tmp, req: String;
@@ -779,6 +813,7 @@ begin
   if not RenameFile(tmp, StarTarget) then
     RaiseException('Could not put the plugin file in place.');
   Log('Installed ' + StarTarget);
+  ClearCopies(PluginsDir, DataDir + '\old_copies');
 
   // turn it on (never fatal: the plugin file is already in place)
   warn := EnablePlugin;
@@ -822,6 +857,7 @@ begin
   dir := GetSteamDir('');
   if dir = '' then Exit;
   star := dir + '\millennium\plugins\' + PLUGIN_ID + '.star';
+  ClearCopies(dir + '\millennium\plugins', '');
   if FileExists(star) and not DeleteFile(star) and not UninstallSilent then
     MsgBox('The plugin file could not be removed. Close Steam and run the uninstaller again.', mbError, MB_OK);
 end;

@@ -1,4 +1,7 @@
 import { asJson } from '../../bridge';
+import { iconIsOfficial, markFiller, unmarkApplied } from '../../artwork';
+import { copyProblem, planCopies } from '../../copyCheck';
+import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
 import { closeItchInstall, openItchInstall } from '../../itchInstall';
 import { hidePeek, showPeek } from '../../artPeek';
@@ -589,6 +592,61 @@ register({
 			return img.offsetHeight > 70 || fit !== 'contain' ? F(`a picture is ${img.offsetHeight} px tall (${fit}) in a 68 px box: it is cut off`, 'frontend/dom.ts (.gpe-sgdb-fimg img)') : P('a square logo fits a wide box');
 		} finally {
 			box.remove();
+		}
+	},
+});
+
+register({
+	id: 'plugin.single',
+	group: 'environment',
+	title: 'Only one copy of the plugin is installed',
+	run: async () => {
+		// the plan itself: the newest copy is kept under the real name, and one copy alone is never touched
+		const dir = 'c:/steam/millennium/plugins/';
+		const main = { path: `${dir}dev.hudock.gamepageenhancer.star`, version: '0.4.0' };
+		const old = { path: `${dir}dev.hudock.gamepageenhancer-0.3.9.star`, version: '0.3.9' };
+		const fresh = { path: `${dir}dev.hudock.gamepageenhancer-0.4.10.star`, version: '0.4.10' };
+		if (planCopies([main]) || planCopies([old])?.away.length !== 0) return F('a single copy would be moved away', 'frontend/copyCheck.ts (planCopies)');
+		if (planCopies([old, main])?.keep !== main || planCopies([fresh, main])?.keep !== fresh) return F('the wrong copy would be kept', 'frontend/copyCheck.ts (planCopies)');
+		if (typeof (SteamClient as any).System.MoveFile !== 'function') return F("Steam's MoveFile is missing: a double install cannot repair itself", 'frontend/copyCheck.ts');
+		const why = await copyProblem();
+		return why ? F(`the plugin is installed twice: ${why}. Do not restart Steam before one is gone`, 'frontend/copyCheck.ts') : P('one plugin file');
+	},
+});
+
+register({
+	id: 'shortcut.names',
+	group: 'environment',
+	title: 'Non-Steam games keep their names, however the shortcuts file spells them',
+	run: async () => {
+		const r = asJson<{ ok: boolean; names?: string }>(await backend.shortcut_names_test());
+		return r.names === 'Test,Test,Test' ? P('3 spellings read') : F(`names read: ${r.names}`, 'backend/vdf.lua (canonical)');
+	},
+});
+
+register({
+	id: 'art.fresh',
+	group: 'artwork',
+	title: 'A changed picture is shown right away in the page menu',
+	run: async () => {
+		const s = getLibraryDocument().querySelector('.gm-cover img') as HTMLImageElement | null;
+		const urls = picSources(1, 0, 'cover');
+		if (!urls[0].includes(`?v=${artStamp(1)}`)) return F('own pictures keep one address, so an old one stays on screen', 'frontend/gamePic.tsx (artStamp)');
+		return P(s ? 'the open menu follows changes too' : 'addresses follow changes');
+	},
+});
+
+register({
+	id: 'art.icon.official',
+	group: 'artwork',
+	title: 'A game\u2019s own icon is never shown as the official one',
+	run: async () => {
+		const test = 1; // no such shortcut
+		try {
+			markFiller(test, 'icon', 'ico');
+			return iconIsOfficial(test, 620) ? F('an icon that is not from Steam counts as official', 'frontend/artwork.ts (iconIsOfficial)') : P('told apart');
+		} finally {
+			unmarkApplied(test, 'icon');
 		}
 	},
 });

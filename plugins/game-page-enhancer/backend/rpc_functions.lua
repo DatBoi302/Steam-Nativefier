@@ -3244,6 +3244,18 @@ function updates_plugin_finish(mode)
 	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
+--- Self-test of the shortcuts reader: a name is found however its key is spelled.
+---@ffi
+---@return string json { ok, names }
+function shortcut_names_test()
+	local names = {}
+	for _, key in ipairs({ "AppName", "appname", "APPNAME" }) do
+		local list = vdf.parse_shortcuts("\0shortcuts\0\0000\0\1" .. key .. "\0Test\0\8\8\8") or {}
+		names[#names + 1] = list[1] and list[1].AppName or ""
+	end
+	return json.encode({ ok = true, names = table.concat(names, ",") })
+end
+
 -- ---- importer: games from other stores ----------------------------------------------------------------------------------------------------
 
 local importer = require("importer")

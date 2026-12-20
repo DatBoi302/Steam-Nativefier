@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { getLook } from './stylizer';
-import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, iconIsOfficial, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { LIGHTEN_FROM } from './slimArt';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
@@ -264,12 +264,14 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native || !bare ? steamUrl : null;
 					const st = status[info.slot];
 					const confirming = armed === info.slot;
-					const state = art === null ? '…' : info.slot === 'icon' && locked ? 'Locked' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? 'From exe' : 'Empty';
+					const state = art === null ? '…' : info.slot === 'icon' && locked ? 'Locked' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? (iconIsOfficial(appid, real) ? 'Official' : 'Your icon') : 'Empty';
 					// always both, side by side: what is on the page now and Steam's own, so the sizes never jump and "is this mine?" is answered at a glance
-					const same = !custom && !!shown;
+					// an icon has no file of its own to look at: it is Steam's only when we put it there (or the game is a Steam game)
+					const iconOfficial = info.slot === 'icon' && (native || iconIsOfficial(appid, real));
+					const same = info.slot === 'icon' ? iconOfficial && !!shown : !custom && !!shown;
 					const cards = [
 						{ label: 'Now', note: state, kind: 'current' as const, url: shown, empty: 'Nothing set' },
-						...(steamUrl || same ? [{ label: fromStore ? 'From its store' : 'Official', note: same ? 'The same picture' : undefined, kind: 'official' as const, url: same ? shown : steamUrl }] : []),
+						...(steamUrl || same ? [{ label: fromStore ? 'From its store' : 'Official', note: same ? 'The same picture' : undefined, kind: 'official' as const, url: same && info.slot !== 'icon' ? shown : (steamUrl ?? shown) }] : []),
 					];
 					const peek = {
 						onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) => {

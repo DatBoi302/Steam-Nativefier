@@ -23,6 +23,7 @@ import { startLaunchGlobal } from './launchGlobal';
 import { startBrowserHistory } from './browserHistory';
 import { startFreeGames } from './freeGames';
 import { startUpdateChecks } from './updates';
+import { startCopyCheck } from './copyCheck';
 import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
 import { startSetupFirstRun } from './setupWindow';
@@ -117,6 +118,7 @@ run('steamTweaks', startSteamTweaks);
 run('launchGlobal', startLaunchGlobal);
 run('browserHistory', startBrowserHistory);
 run('freeGames', startFreeGames, { heavy: true });
+run('copyCheck', startCopyCheck);
 run('updateChecks', startUpdateChecks); // first look after 90 s, then every 6 h; toast + Settings > Modules & backup
 run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
 run('openOnMonitor', startOpenOnMonitor);

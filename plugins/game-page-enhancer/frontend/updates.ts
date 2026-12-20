@@ -1,3 +1,4 @@
+import { repairCopies } from './copyCheck';
 import { asJson } from './bridge';
 import { MODULE_NAMES } from './moduleNames';
 import { downloadRelease } from './emulators';
@@ -194,7 +195,10 @@ export async function updatePlugin(progress: Progress): Promise<{ ok: boolean; e
 		await wait(1000);
 		try {
 			const r = await call<{ ok: boolean; by?: string; version?: string }>(backend.updates_plugin_finish('check'), 20_000);
-			if (r.ok) return installed(r.version ?? prep.version, r.by);
+			if (r.ok) {
+				await repairCopies().catch(() => false); // a hand-placed copy beside the new file would hang the next Steam start
+				return installed(r.version ?? prep.version, r.by);
+			}
 		} catch {
 			/* the backend is reloading: ask again */
 		}
@@ -203,6 +207,7 @@ export async function updatePlugin(progress: Progress): Promise<{ ok: boolean; e
 	for (let i = 0; i < 6; i++) {
 		try {
 			const r = await call<{ ok: boolean; by?: string; version?: string; error?: string }>(backend.updates_plugin_finish('local'), 60_000);
+			if (r.ok) await repairCopies().catch(() => false);
 			return r.ok ? installed(r.version ?? prep.version, r.by) : { ok: false, error: r.error };
 		} catch {
 			await wait(1500);

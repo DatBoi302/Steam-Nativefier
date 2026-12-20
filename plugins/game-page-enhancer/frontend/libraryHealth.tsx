@@ -1,3 +1,4 @@
+import { withNames } from './shortcutNames';
 import { useEffect, useMemo, useState } from 'react';
 import { asJson } from './bridge';
 import { getRows, isOlderBuild, isScanning, lastScan, onEmulatorData, scanLibrary } from './emulators';
@@ -36,7 +37,7 @@ export function useHealth(): { groups: HealthGroup[]; loading: boolean; scanned:
 				const id3 = await resolveSteamId3();
 				if (!id3) return setEntries([]);
 				const r = asJson<{ ok: boolean; entries?: Entry[] }>(await backend.list_nonsteam_shortcuts(id3));
-				if (!dead) setEntries(r.ok ? r.entries ?? [] : []);
+				if (!dead) setEntries(r.ok ? withNames(r.entries ?? []) : []);
 			} catch {
 				if (!dead) setEntries([]);
 			}

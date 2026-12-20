@@ -156,6 +156,9 @@ export function isOurOfficial(target: number, slot: string, file?: string): bool
 	return file.toLowerCase().endsWith('.' + rec.ext);
 }
 
+/** An icon has no file of its own to look at: it is Steam's only while the last icon put there was the official one of this very game. */
+export const iconIsOfficial = (target: number, real: number): boolean => !!real && getApplied(target).icon?.real === real;
+
 /** A stand-in picture for a game with no Steam match (fillerArt.ts): official art replaces it once the game is matched. */
 export const markFiller = (target: number, slot: string, ext: string) => markApplied(target, slot, { sig: '', ext, real: 0, at: Date.now() });
 
@@ -441,6 +444,7 @@ async function applyIcon(target: number, real: number): Promise<ApplyResult> {
 export async function applyIconFile(target: number, path: string): Promise<boolean> {
 	if (isIconLocked(target)) return false;
 	await sc().Apps.SetShortcutIcon(target, path);
+	unmarkApplied(target, 'icon');
 	const shown = await showShortcutIcon(target, path, '');
 	window.dispatchEvent(new CustomEvent('gpe-art-changed', { detail: { appid: target } }));
 	return shown;

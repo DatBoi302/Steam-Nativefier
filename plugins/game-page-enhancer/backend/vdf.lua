@@ -110,15 +110,39 @@ end
 ---@param bytes string
 ---@return table[]|nil entries
 ---@return string|nil err
+-- VDF keys have no fixed case: Steam writes "AppName" and "exe", other tools (and older Steam versions) write "appname", "Exe", ... Every key
+-- the plugin reads is brought to one spelling here, so nothing downstream sees a game without a name because of a capital letter.
+local CANON = {}
+for _, k in ipairs({ "appid", "AppName", "exe", "StartDir", "icon", "ShortcutPath", "LaunchOptions", "IsHidden", "AllowDesktopConfig", "AllowOverlay", "openvr", "LastPlayTime", "tags" }) do
+	CANON[k:lower()] = k
+end
+
+local function canonical(entry)
+	local out = {}
+	for k, v in pairs(entry) do
+		local want = CANON[tostring(k):lower()] or k
+		if out[want] == nil or k == want then
+			out[want] = v
+		end
+	end
+	return out
+end
+
 local function parse_shortcuts(bytes)
 	local parsed, err = parse(bytes)
 	if not parsed then
 		return nil, err
 	end
-	local shortcuts = parsed.shortcuts or {}
+	local shortcuts = {}
+	for name, v in pairs(parsed) do
+		if name:lower() == "shortcuts" and type(v) == "table" then
+			shortcuts = v
+		end
+	end
 	local entries = {}
 	for key, entry in pairs(shortcuts) do
 		if type(entry) == "table" then
+			entry = canonical(entry)
 			entry.key = key
 			-- shortcuts.vdf stores appid as a SIGNED int32, but every client-side
 			-- API/URL (overview.appid, /library/app/<id>, etc.) uses the same bits

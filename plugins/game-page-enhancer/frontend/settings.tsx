@@ -1,3 +1,4 @@
+import { withNames } from './shortcutNames';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { getAppInfo, parseAppId, refreshOverrideCache } from './matchStore';
@@ -263,7 +264,7 @@ export const GamesTab = () => {
 			.then(asJson<{ ok: boolean; entries?: ShortcutEntry[]; error?: string }>)
 			.then((result) => {
 				if (!result.ok) return setStatus(`Failed to read your shortcuts list: ${result.error}`);
-				const list = (result.entries ?? []).slice().sort((a, b) => (a.AppName ?? '').localeCompare(b.AppName ?? ''));
+				const list = withNames(result.entries ?? []).sort((a, b) => (a.AppName ?? '').localeCompare(b.AppName ?? ''));
 				setEntries(list);
 				setStatus(list.length ? '' : 'No non-Steam games found.');
 			})
