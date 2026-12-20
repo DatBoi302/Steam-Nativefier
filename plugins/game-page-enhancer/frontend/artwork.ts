@@ -236,8 +236,8 @@ export async function viaBackend(url: string): Promise<Picture | null> {
 const STORE_ROOT = 'https://shared.fastly.steamstatic.com/store_item_assets/';
 const ASSET_KEYS: Partial<Record<ArtSlot, string[]>> = {
 	capsule: ['library_capsule_2x', 'library_capsule'],
-	wide: ['header'],
-	hero: ['library_hero'],
+	wide: ['header_2x', 'header'],
+	hero: ['library_hero_2x', 'library_hero'],
 	logo: ['library_logo'],
 };
 const storeUrlCache = new Map<number, { at: number; ok: boolean; urls: Promise<Partial<Record<ArtSlot, string[]>>> }>();
