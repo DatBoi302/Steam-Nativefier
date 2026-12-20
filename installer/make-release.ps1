@@ -23,7 +23,7 @@ if ($version -notmatch '^[0-9A-Za-z.+-]+$') { throw "Odd version string: $versio
 
 if (-not $OutDir) { $OutDir = Join-Path $here 'release' }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$file = "$id-$version.star"
+$file = "$id.star" # no version in the name: a hand-placed download then replaces the plugin file instead of sitting next to it as a second copy
 $dest = Join-Path $OutDir $file
 Copy-Item -LiteralPath $Star -Destination $dest -Force
 

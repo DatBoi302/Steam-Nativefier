@@ -440,10 +440,15 @@ for plain, letters in pairs({
 	end
 end
 
+local LOWER = {}
+for b = 65, 90 do
+	LOWER[string.char(b)] = string.char(b + 32)
+end
+
 --- `s` in lower case with accents taken off: "Civilízame" -> "civilizame". Other alphabets stay as they are.
 function M.fold(s)
 	s = M.to_utf8(tostring(s or "")):gsub("\204[\128-\191]", ""):gsub("\205[\128-\175]", "") -- accents written as a mark of their own
-	return (s:gsub("[\194-\244][\128-\191]+", FOLD):lower())
+	return (s:gsub("[\194-\244][\128-\191]+", FOLD):gsub("%u", LOWER)) -- a table, not lower(): that one can follow the language of Windows
 end
 
 --- A title for comparing: `fold`, then letters and digits only (of any alphabet; spaces, punctuation and trademark signs go).

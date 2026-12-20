@@ -431,7 +431,8 @@ begin
       Result := 'The release list has no valid version.';
       Exit;
     end;
-    if (fname <> PLUGIN_ID + '-' + ver + '.star') then begin
+    // releases up to 0.4.1 had the version in the file name
+    if (fname <> PLUGIN_ID + '.star') and (fname <> PLUGIN_ID + '-' + ver + '.star') then begin
       Result := 'The release list names an unexpected file.';
       Exit;
     end;
@@ -744,7 +745,7 @@ begin
       if StarPath = '' then begin
         Result := 'The plugin could not be downloaded. ' + why + #13#10#13#10 +
           'Check your internet connection and run the setup again. If a download page stays unreachable, ' +
-          'put the plugin file (dev.hudock.gamepageenhancer-<version>.star) next to this installer and run it again.';
+          'put the plugin file (dev.hudock.gamepageenhancer.star) next to this installer and run it again.';
         Exit;
       end;
     end;

@@ -1178,12 +1178,20 @@ function path_probe()
 		return text.letters("Civil\195\173zame: Esta Jorge\226\132\162") == "civilizameestajorge" and text.letters("POK\195\137MON") == "pokemon"
 			and text.letters("\227\130\178") ~= ""
 	end)
+	-- what came out, byte by byte: one PC (Spanish Windows 11) failed the check above and the report could not say why
+	local seen = {}
+	for _, t in ipairs({ "Civil\195\173zame: Esta Jorge\226\132\162", "POK\195\137MON", "\227\130\178" }) do
+		local ok, r = pcall(text.letters, t)
+		seen[#seen + 1] = (tostring(r):gsub("[^%w]", function(c)
+			return "<" .. c:byte() .. ">"
+		end))
+	end
 	os.remove(a)
 	text.remove_folder(dir)
 	if text.attributes(dir) then
 		bad[#bad + 1] = "remove the test folder"
 	end
-	return json.encode({ ok = true, bad = #bad > 0 and bad or nil })
+	return json.encode({ ok = true, bad = #bad > 0 and bad or nil, letters = seen })
 end
 
 local ok_fs, fs = pcall(require, "fs") -- a missing module must not take the whole backend down

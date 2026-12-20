@@ -122,6 +122,7 @@ const headerLogo: Card = {
 			bind: val(P.getHeaderBoost, P.setHeaderBoost, 100, updatePageFlags),
 		},
 		{ id: 'logoGrow', t: 'sw', label: 'Logo grows with the header', tip: 'Off keeps the logo at the size it had before the header grew.', child: true, enabled: () => P.getHeaderBoostEnabled(), bind: val(P.getLogoScale, P.setLogoScale, false, updatePageFlags) },
+		{ id: 'logoOurs', t: 'sw', label: 'Move logos freely', tip: 'Adds “Adjust Logo…”, which puts a logo anywhere at any size. Off brings back Steam’s own “Adjust Logo Position” and its positions. Yours are kept for when you turn this on again.', bind: val(P.getOwnLogo, P.setOwnLogo, true, updatePageFlags) },
 		{
 			id: 'logoSize',
 			t: 'seg',
@@ -446,6 +447,7 @@ const artwork: Card = {
 	title: 'Artwork',
 	rows: [
 		{ id: 'slimArt', t: 'sw', label: 'Make big artwork lighter', tip: 'Pictures over 8 MB (big animated heroes) are saved as a lighter WebP that looks the same, so game pages open fast. The artwork panel can also do this for pictures you already have.', bind: val(P.getSlimArt, P.setSlimArt, true) },
+		{ id: 'artMatch', t: 'sw', label: 'Get artwork when a game is matched', tip: 'As soon as a non-Steam game gets its Steam match, Steam’s official pictures fill the empty places. Your own artwork is never replaced, and games matched before stay as they are.', bind: val(P.getArtOnMatch, P.setArtOnMatch, false) },
 		{ id: 'keepArt', t: 'sw', label: 'Keep official artwork current', tip: 'When a page opens, swaps in Steam’s newer official pictures. Your own artwork is never touched.', bind: val(P.getArtAutoUpdate, P.setArtAutoUpdate, false) },
 		{
 			id: 'keySgdb',
@@ -634,6 +636,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	tall: [null, 'The same height as Steam games get.'],
 	hdrH: ['Height', '100 matches a Steam game.'],
 	logoGrow: ['Logo grows with it', null],
+	logoOurs: [null, 'Off: Steam’s own positions and menu item.'],
 	logoSize: [null, 'Until you place one by hand.'],
 	fold: [null, 'Click a widget’s title to fold it.'],
 	foldAnim: ['Animation', null],
@@ -670,6 +673,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	storeLookup: [null, 'GOG’s database and PCGamingWiki, once per game.'],
 	tags: ['Steam tags and features', null],
 	slimArt: [null, 'Over 8 MB becomes a WebP that looks the same.'],
+	artMatch: [null, 'Fills empty places only.'],
 	keepArt: [null, 'Never touches your own pictures.'],
 	keySgdb: ['Key', 'Optional. Lifts the rate limit.'],
 	importCol: ['A collection per store', null],
@@ -758,7 +762,7 @@ export const AREAS: Area[] = [
 		group: 'Game pages',
 		desc: 'How a game’s page looks.',
 		tabs: [
-			{ id: 'header', title: 'Header & logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo and notice', ['logoSize', 'hideNotice'])] },
+			{ id: 'header', title: 'Header & logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo and notice', ['logoOurs', 'logoSize', 'hideNotice'])] },
 			{ id: 'playbar', title: 'Play bar', aside: BarAside, cards: [C.playbarCard, grp('ptime', 'Counting play time', ['ptTrack', 'ptImp'])] },
 			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On non-Steam pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary']), grp('wbtn', 'Buttons', ['tidy'])] },
 		],
@@ -803,7 +807,7 @@ export const AREAS: Area[] = [
 		tabs: [
 			{ id: 'games', title: 'Your games', cards: [{ id: 'yourgames', title: 'Your games', headless: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
 			{ id: 'list', title: 'Library list', aside: ListAside, cards: [grp('lbl', 'In Steam’s list', ['missing', 'icons', 'sortNew']), grp('lbl2', 'Details from online', ['storeLookup', 'tags'])] },
-			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('art', 'Looking after it', ['slimArt', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
+			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('art', 'Looking after it', ['slimArt', 'artMatch', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
 			{ id: 'sty', title: 'Stylizer', cards: [{ ...C.stylizerCard, headless: true }] },
 		],
 	},

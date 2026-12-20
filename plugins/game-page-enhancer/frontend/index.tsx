@@ -23,6 +23,7 @@ import { startLaunchGlobal } from './launchGlobal';
 import { startBrowserHistory } from './browserHistory';
 import { startFreeGames } from './freeGames';
 import { startUpdateChecks } from './updates';
+import { startAutoArt } from './autoArt';
 import { startCopyCheck } from './copyCheck';
 import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
@@ -98,6 +99,7 @@ async function initializePlugin() {
 	run('linkButtonsFeature', startLinkButtonsFeature);
 	run('libraryListFeature', startLibraryListFeature);
 	run('tooltips', startTooltips);
+	run('autoArt', startAutoArt); // before the match list loads: the first list it hears of is what was matched already
 	// Start watching routes only once the caches the handlers read are loaded
 	// (otherwise an already-open game page could be treated as "no override
 	// yet" and trigger a pointless re-guess).

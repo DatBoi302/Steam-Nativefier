@@ -73,7 +73,7 @@ try {
 	& (Join-Path $PSScriptRoot 'make-release.ps1') -Star $star -Notes $first | Out-Null
 	& (Join-Path $PSScriptRoot 'build.ps1') -Bundle $star
 	$rel = Join-Path $PSScriptRoot 'release'
-	$assets = @((Join-Path $rel "$id-$Version.star"), (Join-Path $rel 'manifest.json'), (Join-Path $PSScriptRoot 'Output\SteamNativefierSetup.exe'))
+	$assets = @((Join-Path $rel "$id.star"), (Join-Path $rel 'manifest.json'), (Join-Path $PSScriptRoot 'Output\SteamNativefierSetup.exe'))
 	foreach ($a in $assets) { if (-not (Test-Path $a)) { throw "Missing asset $a" } }
 	Get-Content (Join-Path $rel 'manifest.json')
 

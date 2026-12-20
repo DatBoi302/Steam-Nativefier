@@ -1,5 +1,9 @@
 import { asJson } from '../../bridge';
 import { iconIsOfficial, markFiller, unmarkApplied } from '../../artwork';
+import { freshMatches, slotsToFill } from '../../autoArt';
+import { getLogoBox } from '../../logoPosition';
+import { getCurrentAppid } from '../../pageWatcher';
+import { getArtOnMatch, getOwnLogo } from '../../prefs';
 import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
@@ -648,5 +652,37 @@ register({
 		} finally {
 			unmarkApplied(test, 'icon');
 		}
+	},
+});
+
+register({
+	id: 'art.match',
+	group: 'artwork',
+	title: 'A fresh match fills empty artwork places only',
+	run: () => {
+		const bad: string[] = [];
+		const ours = (_s: string, f?: string) => !!f?.endsWith('.jpg');
+		const rec = (real: number) => ({ real, ext: 'jpg' });
+		const same = (what: string, got: string[], want: string[]): void => void (got.join() !== want.join() && bad.push(`${what}: ${got.join() || 'none'}`));
+		same('own pictures', slotsToFill({ capsule: 'a.png', wide: 'b.jpg', hero: 'c.jpg', logo: 'd.png' }, {}, 620, ours), []);
+		same('one empty place', slotsToFill({ capsule: 'a.png', wide: 'b.jpg', logo: 'd.png' }, {}, 620, ours), ['hero']);
+		same('wrong match corrected', slotsToFill({ capsule: 'a.jpg', wide: 'b.jpg', hero: 'c.jpg', logo: 'd.png' }, { capsule: rec(400), wide: rec(620), logo: rec(400) }, 620, ours), ['capsule']);
+		const fresh = freshMatches(new Map([[1, 10], [2, 20]]), [[1, 10], [2, 21], [3, 30]]);
+		same('new matches', fresh.map(([id]) => String(id)), ['2', '3']);
+		return bad.length ? F(bad.join('; '), 'frontend/autoArt.ts slotsToFill / freshMatches') : P(`the user's pictures stay; the switch is ${getArtOnMatch() ? 'on' : 'off'}`);
+	},
+});
+
+register({
+	id: 'logo.owner',
+	group: 'artwork',
+	title: 'Logo positions follow the "Move logos freely" switch',
+	run: () => {
+		const on = getOwnLogo();
+		const id = getCurrentAppid();
+		const drawn = getLibraryDocument().documentElement.hasAttribute('data-gpe-logo-pos');
+		if (!on && drawn) return F('switched off, but a saved position is still drawn over Steam’s', 'frontend/pageFlags.ts updatePageFlags');
+		if (!id || !getLogoBox(id)) return P(`the switch is ${on ? 'on' : 'off'}; no saved position on this page`);
+		return drawn === on ? P(on ? 'the saved position is drawn' : 'Steam’s own position is drawn') : F('the saved position of this page is not drawn', 'frontend/pageFlags.ts updatePageFlags');
 	},
 });

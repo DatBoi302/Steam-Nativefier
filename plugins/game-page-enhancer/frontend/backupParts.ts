@@ -1,3 +1,4 @@
+import { holdAutoArt } from './autoArt';
 import { asJson } from './bridge';
 import { refreshOverrideCache } from './matchStore';
 import { refreshPresetCache } from './presetStore';
@@ -71,7 +72,10 @@ export async function importParts(file: any, ids: PartId[]): Promise<string> {
 		if (id === 'matches') {
 			const r = asJson<{ ok: boolean; error?: string }>(await backend.import_overrides(JSON.stringify(body)));
 			if (!r.ok) notes.push(`matches: ${r.error ?? 'failed'}`);
-			else await refreshOverrideCache();
+			else {
+				holdAutoArt(true);
+				await refreshOverrideCache().finally(() => holdAutoArt(false));
+			}
 		} else if (id === 'links') {
 			const r = asJson<{ ok: boolean; error?: string }>(await backend.import_all(JSON.stringify(body)));
 			if (!r.ok) notes.push(`links: ${r.error ?? 'failed'}`);

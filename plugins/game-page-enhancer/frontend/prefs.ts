@@ -814,6 +814,16 @@ const KEY_ART_AUTO = 'gpe-art-auto-update';
 /** Big artwork (over 8 MB, mostly animated) is saved as a lighter WebP before Steam stores it: on unless switched off. */
 export const getSlimArt = (): boolean => read('gpe-art-slim') !== 'false';
 export const setSlimArt = (on: boolean) => write('gpe-art-slim', String(on));
+const KEY_ART_MATCH = 'gpe-art-on-match';
+/** Official artwork for the empty slots of a non-Steam game the moment it is matched (autoArt.ts). */
+export const getArtOnMatch = (): boolean => read(KEY_ART_MATCH) === 'true';
+export const setArtOnMatch = (v: boolean) => write(KEY_ART_MATCH, String(v));
+
+const KEY_LOGO_OURS = 'gpe-logo-ours';
+/** Our logo editor and the positions saved with it; off = Steam's own "Adjust Logo Position" (the saved positions are kept for later). */
+export const getOwnLogo = (): boolean => read(KEY_LOGO_OURS) !== 'false';
+export const setOwnLogo = (v: boolean) => write(KEY_LOGO_OURS, String(v));
+
 export const getArtAutoUpdate = (): boolean => read(KEY_ART_AUTO) === 'true';
 export const setArtAutoUpdate = (v: boolean) => write(KEY_ART_AUTO, String(v));
 

@@ -5,7 +5,7 @@ import { getSectionClasses } from './dom';
 import { getOverride, isShortcutApp } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { getRow } from './emulators';
-import { getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getPagePersist, scopeApplies, setEmuShow, setFeatureOverride, setPagePersist, type PagePersist, type ScopeFeature } from './prefs';
+import { getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getOwnLogo, getPagePersist, scopeApplies, setEmuShow, setFeatureOverride, setPagePersist, type PagePersist, type ScopeFeature } from './prefs';
 import { refreshCurrentPage } from './pageWatcher';
 import { addPreset, getLinksForApp, getPresetCache, isPresetEnabledFor, presetLabel, readLink, setPresetForGame, TOKEN_PATTERN } from './presetStore';
 import { Fold, Btn, LinkPreview, Muted, Section, Switch, TextInput, UrlTemplateField } from './ui';
@@ -96,6 +96,7 @@ function FeatureSwitch({ appid, feature, label }: { appid: number; feature: Scop
 export function LogoButtons({ appid }: { appid: number }) {
 	const [custom, setCustom] = useState(!!getLogoBox(appid));
 	const [msg, setMsg] = useState('');
+	if (!getOwnLogo()) return <Muted>To move the logo, right-click it on the page and choose Steam’s own item.</Muted>;
 	return (
 		<>
 			<Btn

@@ -7,7 +7,7 @@ import { showEmulatorSection } from './emulatorMount';
 import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { isShortcutApp } from './matchStore';
-import { getTidyButtons, inScope } from './prefs';
+import { getOwnLogo, getTidyButtons, inScope } from './prefs';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { gameLabel, getOverride } from './matchStore';
 import { steamSel, steamSelectorEpoch } from './steamSelectors';
@@ -256,7 +256,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(sty);
 		anchor = sty;
 	}
-	if (appid && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
+	if (appid && getOwnLogo() && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
 		logo.textContent = 'Adjust Logo…';
@@ -296,7 +296,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 
 /**
  * Steam's right-click menu on the page header (the logo and the hero share it): "Clear Custom Background / Clear Custom Logo / Adjust
- * Logo Position". Adds "Adjust Logo…" (our editor; Steam's own item only has five anchor positions, so it is tucked away while ours
+ * Logo Position". Adds "Adjust Logo…" (our editor, unless switched off; Steam's own item only has five anchor positions, so it is tucked away while ours
  * can run) and "Browse SteamGridDB…", opened on the Logo tab when the click was on the logo, else on Hero.
  */
 export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; y?: number }, closeMenu: () => void) {
@@ -324,7 +324,8 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 		anchor.after(item);
 		anchor = item;
 	};
-	if (logoImg) {
+	const ownLogo = getOwnLogo();
+	if (logoImg && ownLogo) {
 		add('art-logo', 'Adjust Logo…', () => void openLogoEditor(appid));
 	}
 	if (real || shortcut) {
@@ -333,7 +334,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 		add('art-sgdb', 'Browse SteamGridDB…', () => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
 	}
 	// hidden last: the clones above would inherit the inline style
-	if (logoImg && native) native.style.display = 'none';
+	if (logoImg && native && ownLogo) native.style.display = 'none';
 }
 
 /**

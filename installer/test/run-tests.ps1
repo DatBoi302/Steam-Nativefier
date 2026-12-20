@@ -120,7 +120,7 @@ try {
 
 	"== 6. download from a local server (manifest + sha + size)"
 	$web = Join-Path $root 'web'; New-Item -ItemType Directory "$web\latest", "$web\v1.2.3" | Out-Null
-	$fname = "$id-1.2.3.star"; Copy-Item $Star "$web\v1.2.3\$fname"
+	$fname = "$id.star"; Copy-Item $Star "$web\v1.2.3\$fname"
 	$sha = (Hash $Star).ToLower(); $size = (Get-Item $Star).Length
 	$mk = { param($sha, $size, $file) "{`"version`":`"1.2.3`",`"file`":`"$file`",`"size`":$size,`"sha256`":`"$sha`",`"notes`":`"x`"}" }
 	& $mk $sha $size $fname | Set-Content "$web\latest\manifest.json" -NoNewline

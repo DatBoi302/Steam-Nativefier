@@ -45,7 +45,11 @@ function overviews(): any[] {
 
 function fill(ov: any) {
 	const s = sums[String(ov.appid)];
-	if (!s) return;
+	if (!s) {
+		// no hours of ours (counting off, or never played since): Steam's own last start still has to count in "Last played"
+		ov.rt_last_time_played = lastPlayed(Number(ov.rt_last_time_played) || 0, ov);
+		return;
+	}
 	ov.minutes_playtime_forever = s.f;
 	ov.minutes_playtime_last_two_weeks = s.w;
 	ov.rt_last_time_played = lastPlayed(s.l, ov);
