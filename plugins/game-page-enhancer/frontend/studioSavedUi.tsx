@@ -90,14 +90,19 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 					{sv.label}
 					{wear ? ` · ${wear}` : ''}
 				</span>
-				<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying || s.busy || s.unbound} title={s.unbound ? NOT_IN_LIBRARY : undefined} onClick={() => void s.applySaved(sv)}>
-					{s.applyLabel(sv)}
-				</Btn>
-				{sv.kind === 'pic' && (
-					<Btn tone="accent" className="sm" onClick={() => s.useSavedPic(sv)}>
-						{s.mode === 'style' ? 'Use as base' : s.ms ? 'Add to selection' : 'Select'}
-					</Btn>
-				)}
+				{/* The buttons fold away until hover, whatever their count (a fixed slide showed half of the second one) */}
+				<div className="gst-sc-acts">
+					<div>
+						<Btn variant="primary" tone="accent" className="sm" disabled={!src || s.applying || s.busy || s.unbound} title={s.unbound ? NOT_IN_LIBRARY : undefined} onClick={() => void s.applySaved(sv)}>
+							{s.applyLabel(sv)}
+						</Btn>
+						{sv.kind === 'pic' && (
+							<Btn tone="accent" className="sm" onClick={() => s.useSavedPic(sv)}>
+								{s.mode === 'style' ? 'Use as base' : s.ms ? 'Add to selection' : 'Select'}
+							</Btn>
+						)}
+					</div>
+				</div>
 			</div>
 		</div>
 	);

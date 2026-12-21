@@ -145,7 +145,13 @@ function InstallCard() {
  * rows are all full when it costs under 5 % of the size; what is left over is shared out as larger gaps (up to +22 px) so no band of empty room stays
  * above, below or beside the covers. Null when even the smallest size does not fit (then the grid scrolls).
  */
-function fitCovers(count: number, w: number, h: number): { cols: number; w: number; gx: number; gy: number } | null {
+/** Cover width for S / M / L. `mw` = the width M really shows (fitted to the box), so S stays below it and L above it. */
+export function coverWidth(size: SizeKey, cw0: number, mw: number, byPic: boolean): number {
+	if (size === 'M') return cw0;
+	return size === 'S' ? Math.min(112, Math.round(mw * 0.72)) : Math.max(byPic ? 0 : 260, Math.round(mw * 1.5));
+}
+
+export function fitCovers(count: number, w: number, h: number): { cols: number; w: number; gx: number; gy: number } | null {
 	const gap = count > 20 ? 10 : 12;
 	const pad = 14;
 	const iw = w - pad * 2;
@@ -190,14 +196,17 @@ export function WorkLayer() {
 		localStorage.setItem('gpe-stylizer-size', v);
 	};
 	const cw0 = k > 1 && s.view === 'pic' ? 112 : s.n >= 12 ? 136 : s.n >= 9 ? 176 : 226;
-	const cw = csize === 'M' ? cw0 : s.view === 'pic' && k > 1 ? Math.round(cw0 * (csize === 'S' ? 0.72 : 1.5)) : csize === 'S' ? 112 : 260;
-	// Bookmarks scroll, so M is a fixed middle size (the cover grid's M fits the box instead). S and L match the cover grid.
-	const savedCell = csize === 'S' ? 112 : csize === 'L' ? 260 : 176;
 	const nSel = s.cms ? s.csel.length : 0;
 	const byPic = s.view === 'pic' && k > 1;
 	const pct = sess.total ? Math.min(100, (sess.done / sess.total) * 100) : 0;
 	const total = k * s.n;
-	const fit = byPic || csize !== 'M' ? null : fitCovers(recs.length || total, box.w, box.h);
+	// M fits the box, so its width changes with the cover count. S and L are measured from it, so S < M < L for any count
+	// (a fixed S of 112 px was larger than M once 36+ covers had to fit).
+	const fitM = byPic ? null : fitCovers(recs.length || total, box.w, box.h);
+	const cw = coverWidth(csize, cw0, fitM ? fitM.w : cw0, byPic);
+	// Bookmarks scroll, so M is a fixed middle size (the cover grid's M fits the box instead). S and L match the cover grid.
+	const savedCell = csize === 'S' ? 112 : csize === 'L' ? 260 : 176;
+	const fit = csize !== 'M' ? null : fitM;
 	const ready = recs.filter((r) => r.state === 'ready').length;
 	const statusText = !s.installed
 		? ''

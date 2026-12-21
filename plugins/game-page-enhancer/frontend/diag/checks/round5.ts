@@ -10,6 +10,7 @@ import { getLibraryDocument } from '../../dom';
 import { closeItchInstall, openItchInstall } from '../../itchInstall';
 import { hidePeek, showPeek } from '../../artPeek';
 import { dragStrip } from '../../dragStrip';
+import { coverWidth, fitCovers } from '../../studioWork';
 import { setupReady } from '../../emulatorSetup';
 import { searchText } from '../../settingsModel';
 import { AREAS } from '../../settingsSchema';
@@ -419,6 +420,23 @@ register({
 		const small = roomFor(600, 90);
 		if (!(n >= 1) || !Number.isFinite(n)) return F(`no room is counted in a 600 x 500 list (${n})`, 'frontend/studioPool.tsx (roomFor)');
 		return small < n ? P(`${n} tiles fit in a tall list, ${small} in a flat one`) : F('the height of the list is not used', 'frontend/studioPool.tsx (roomFor)', { n, small });
+	},
+});
+
+register({
+	id: 'stylizer.sizes',
+	group: 'stylizer',
+	title: 'Stylizer cover sizes S, M and L grow in that order for any cover count',
+	run: () => {
+		const bad: string[] = [];
+		for (const n of [6, 9, 12, 24, 36, 48, 72]) {
+			const fit = fitCovers(n, 820, 820);
+			const mw = fit ? fit.w : 136;
+			const s = coverWidth('S', 136, mw, false);
+			const l = coverWidth('L', 136, mw, false);
+			if (!(s < mw && mw < l)) bad.push(`${n} covers: S ${s}, M ${mw}, L ${l}`);
+		}
+		return bad.length ? F(`sizes out of order: ${bad.join('; ')}`, 'frontend/studioWork.tsx (coverWidth)') : P('S < M < L for 6 to 72 covers');
 	},
 });
 

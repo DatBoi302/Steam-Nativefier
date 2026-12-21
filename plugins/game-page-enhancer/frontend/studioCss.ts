@@ -457,8 +457,11 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-sc-x svg { width: 11px; height: 11px; stroke-width: 2.4; }
 .gpe-st .gst-sc-x:hover { background: #c0392b; }
 .gpe-st .gst-sc:hover .gst-sc-x, .gpe-st .gst-sc-x:focus-visible { opacity: 1; }
-.gpe-st .gst-sc-b { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 8px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(transparent, rgba(0,0,0,.9) 60%); transform: translateY(46%); transition: transform .22s var(--st-ease); }
-.gpe-st .gst-sc:hover .gst-sc-b, .gpe-st .gst-sc:focus-within .gst-sc-b { transform: none; }
+.gpe-st .gst-sc-b { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 8px; display: flex; flex-direction: column; background: linear-gradient(transparent, rgba(0,0,0,.9) 60%); }
+.gpe-st .gst-sc-acts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .22s var(--st-ease), opacity .18s; }
+.gpe-st .gst-sc-acts > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.gpe-st .gst-sc-acts > div > :first-child { margin-top: 6px; }
+.gpe-st .gst-sc:hover .gst-sc-acts, .gpe-st .gst-sc:focus-within .gst-sc-acts { grid-template-rows: 1fr; opacity: 1; }
 .gpe-st .gst-sc-t { font-size: 11px; line-height: 1.3; color: rgba(255,255,255,.88); text-transform: capitalize; }
 .gpe-st .gst-saved-empty { margin: auto; max-width: 340px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--st-mut); }
 .gpe-st .gst-saved-empty svg { width: 34px; height: 34px; opacity: .5; }
