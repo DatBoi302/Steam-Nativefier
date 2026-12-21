@@ -10,6 +10,8 @@ import { getLibraryDocument } from '../../dom';
 import { closeItchInstall, openItchInstall } from '../../itchInstall';
 import { hidePeek, showPeek } from '../../artPeek';
 import { dragStrip } from '../../dragStrip';
+import { isShortcutApp } from '../../matchStore';
+import { steamCanDraw } from '../../nativeAchievements';
 import { coverWidth, fitCovers } from '../../studioWork';
 import { setupReady } from '../../emulatorSetup';
 import { searchText } from '../../settingsModel';
@@ -716,5 +718,35 @@ register({
 		if (!on && drawn) return F('switched off, but a saved position is still drawn over Steam’s', 'frontend/pageFlags.ts updatePageFlags');
 		if (!id || !getLogoBox(id)) return P(`the switch is ${on ? 'on' : 'off'}; no saved position on this page`);
 		return drawn === on ? P(on ? 'the saved position is drawn' : 'Steam’s own position is drawn') : F('the saved position of this page is not drawn', 'frontend/pageFlags.ts updatePageFlags');
+	},
+});
+
+register({
+	id: 'playtime.wins',
+	group: 'library',
+	title: 'Our play time survives a theme or plugin writing its own number',
+	run: () => {
+		const G = globalThis as any;
+		const sums = G.__gpePlaytime?.sums?.() ?? {};
+		const all = Object.keys(sums).filter((id) => sums[id].f > 0 && isShortcutApp(Number(id))).map((id) => G.appStore?.m_mapApps?.get(Number(id))).filter(Boolean);
+		const bad = all.filter((ov) => {
+			const want = sums[String(ov.appid)].f;
+			ov.minutes_playtime_forever = want + 1; // both kinds: plain entries and the locked ones of games on screen
+			const lost = ov.minutes_playtime_forever !== want;
+			if (lost) ov.minutes_playtime_forever = want;
+			return lost;
+		});
+		return bad.length ? F(`a foreign write changed the play time of ${bad.length} games`, 'frontend/playtime.ts own()', { games: bad.slice(0, 10).map((o) => o.display_name) }) : P(`${all.length} games keep our number`);
+	},
+});
+
+register({
+	id: 'achievements.allhidden',
+	group: 'library',
+	title: 'A game with only hidden achievements uses our section',
+	run: () => {
+		const a = (hidden: boolean, earned: boolean) => ({ id: 'x', name: 'x', hidden, earned }) as any;
+		const ok = !steamCanDraw([a(true, false), a(true, false)]) && steamCanDraw([a(true, false), a(true, true)]) && steamCanDraw([a(false, false)]);
+		return ok ? P('only the all-hidden list is kept from Steam') : F('wrong section chosen', 'frontend/nativeAchievements.ts steamCanDraw');
 	},
 });

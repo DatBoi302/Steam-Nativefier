@@ -59,6 +59,7 @@ function refresh(appid: number, changes: Changes): boolean {
 		guard(store.m_mapApps);
 		const copy = Object.assign(Object.create(Object.getPrototypeOf(overview)), overview);
 		delete copy.InitFromProto; // an own wrapper copied from the old object: `keep` installs a fresh one
+		(globalThis as any).__gpePtApply?.([copy]); // the copy starts without playtime.ts' protection of our play time
 		store.m_mapApps.set(appid, copy);
 		return true;
 	} catch (e) {

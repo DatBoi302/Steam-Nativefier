@@ -11,6 +11,7 @@ import './gametypes';
 import './settingspages';
 import './emuprofile';
 import './round5';
+import './steamdl';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';
 

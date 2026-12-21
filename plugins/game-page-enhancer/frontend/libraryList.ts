@@ -585,6 +585,7 @@ function applyOverviews() {
 	const ids = new Set<number>(storeOff.keys());
 	if (enabled) for (const id of missing) ids.add(id);
 	const shown = getCurrentAppid();
+	const changed = new Set<number>(); // rows whose state moved: Steam does not watch these values, so each is redrawn (the list wheel / % followed only after a page visit)
 	let stale = false; // the open page was drawn from the state before this pass (Steam resets it several times while a game is being added)
 	for (const id of ids) {
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
@@ -596,24 +597,26 @@ function applyOverviews() {
 			flipped.set(id, c0.installed ? { installed: true, status: c0.display_status } : { installed: true, status: 11 });
 		}
 		if (id === shown && c0.installed !== false) stale = true;
-		if (c0.installed !== false) c0.installed = false;
+		if (c0.installed !== false) (c0.installed = false), changed.add(id);
 		const pct = downloading.get(id);
 		const status = pct === undefined ? 9 : 7;
-		if (c0.display_status !== status) c0.display_status = status;
-		if (pct !== undefined) c0.status_percentage = pct;
+		if (c0.display_status !== status) (c0.display_status = status), changed.add(id);
+		if (pct !== undefined && c0.status_percentage !== pct) (c0.status_percentage = pct), changed.add(id);
 	}
 	for (const [id, orig] of Array.from(flipped)) {
 		if (dimmedNow(id, enabled)) continue;
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
 		if (c0) {
 			if (id === shown) stale = true;
+			changed.add(id);
 			c0.installed = orig.installed;
 			c0.display_status = orig.status;
 			if (c0.status_percentage) c0.status_percentage = 0; // left by a download
 		}
 		flipped.delete(id);
 	}
-	if (stale && shown) redrawApp(shown);
+	if (stale && shown) changed.add(shown);
+	for (const id of changed) redrawApp(id);
 	syncPlayButton();
 }
 

@@ -43,6 +43,40 @@ function overviews(): any[] {
 	return m ? [...m.values()].filter((ov) => ov && isShortcutApp(ov.appid)) : [];
 }
 
+/** Our record of a game wins every read of its play time (a theme or plugin that writes Steam's partial count back would show that instead). */
+const OWNED: Array<[string, 'f' | 'w']> = [['minutes_playtime_forever', 'f'], ['minutes_playtime_last_two_weeks', 'w']];
+function own(ov: any) {
+	const done: WeakSet<object> = (G.__gpePtOwned2 ??= new WeakSet());
+	if (done.has(ov)) return;
+	done.add(ov);
+	for (const [key, k] of OWNED) {
+		const d = Object.getOwnPropertyDescriptor(ov, key);
+		if (d && !d.configurable) {
+			// games on screen: Steam makes the field a locked MobX value. Every write runs through its `enhancer`, so ours decides there
+			const sym = Object.getOwnPropertySymbols(ov).find((s) => String(s).includes('mobx'));
+			const box = sym && ov[sym]?.values_?.get?.(key);
+			if (typeof box?.enhancer === 'function') {
+				const orig = box.enhancer;
+				box.enhancer = (v: unknown, ...rest: unknown[]) => orig(G.__gpePtSum?.(ov.appid)?.[k] ?? v, ...rest);
+			}
+			continue; // no such value: the plain assignment in fill() still applies
+		}
+		let raw = d?.value;
+		Object.defineProperty(ov, key, {
+			configurable: true,
+			enumerable: true,
+			get() {
+				const theirs = d?.get ? d.get.call(this) : raw;
+				return G.__gpePtSum?.(ov.appid)?.[k] ?? theirs; // through the global: a hot reload answers with the newest module's numbers
+			},
+			set(v) {
+				if (d?.set) d.set.call(this, v);
+				else raw = v;
+			},
+		});
+	}
+}
+
 function fill(ov: any) {
 	const s = sums[String(ov.appid)];
 	if (!s) {
@@ -50,6 +84,7 @@ function fill(ov: any) {
 		ov.rt_last_time_played = lastPlayed(Number(ov.rt_last_time_played) || 0, ov);
 		return;
 	}
+	own(ov);
 	ov.minutes_playtime_forever = s.f;
 	ov.minutes_playtime_last_two_weeks = s.w;
 	ov.rt_last_time_played = lastPlayed(s.l, ov);
@@ -196,6 +231,7 @@ export async function importOtherPlaytimes(): Promise<ImportResult> {
 
 export function startPlaytime() {
 	// the newest module instance answers the wrapper: a hot reload must not stack another layer on Steam's method
+	G.__gpePtSum = (appid: number) => sums[String(appid)];
 	G.__gpePtApply = (list: any[]) => {
 		for (const ov of list ?? []) if (ov && isShortcutApp(ov.appid)) fill(ov);
 	};

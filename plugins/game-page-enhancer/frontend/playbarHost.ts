@@ -155,7 +155,7 @@ function classify(el: Element): string | null {
  */
 const STEAM_OWN = new Set(['achievements', 'playtime', 'lastplayed']);
 const steamShows = (section: Element, id: string): boolean => {
-	if (!STEAM_OWN.has(id)) return false;
+	if (!STEAM_OWN.has(id) || (page.data.get(id) as { over?: boolean } | undefined)?.over) return false; // `over`: ours replaces Steam's box
 	// the page has two play bars (in the page, and the sticky header that scrolls in); Steam draws its achievements box only in the in-page one,
 	// so a game page with Steam's box anywhere gets ours in neither (what a Steam game looks like)
 	const row = section.closest(steamSel('appMain', 'AppDetailsMain')) ?? section.parentElement ?? section;
@@ -237,7 +237,8 @@ function ensure(doc: Document) {
 			if (el.style.order !== want) el.style.order = want;
 			// another plugin's box for the same thing (Size on Disk, Player Count Badge) is dropped while ours shows it (two boxes for one number)
 			const duplicate = COMPAT_OTHER_PLUGINS && (id === 'size' || id === 'players') && !item.hasAttribute(MARK) && !!section.querySelector(`[${MARK}="${id}"]`);
-			const hide = duplicate || (!!id && hidden.has(id));
+			const replaced = !!id && STEAM_OWN.has(id) && !item.hasAttribute(MARK) && !!section.querySelector(`[${MARK}="${id}"]`);
+			const hide = duplicate || replaced || (!!id && hidden.has(id));
 			if (hide !== el.hasAttribute(HIDE)) el.toggleAttribute(HIDE, hide);
 		}
 		const cs = doc.defaultView?.getComputedStyle(section);

@@ -3,7 +3,6 @@ import { autoUpdateOfficial, replaceFiller } from './artwork';
 import { AchievementsPanel } from './achievementsPanel';
 import { clearNativeAchievements, hideNativeSection, seedNativeAchievements, showNativeSection } from './nativeAchievements';
 import { scanGame } from './emulators';
-import { getMissingShortcuts } from './libraryList';
 import { ABOUT_OPEN_HEIGHT, AboutPanel } from './aboutPanel';
 import { hideNativeGameInfo, leaveNativeGameInfo, showNativeGameInfo } from './nativeGameInfo';
 import { showPostGameSummary } from './nativeSummary';
@@ -140,15 +139,14 @@ function bindAboutHost(host: HTMLElement, appid: number) {
 }
 
 /**
- * A matched game with an achievement emulator (or an uninstalled one) but no unlocks found yet: the Achievements widget says so and offers "Add achievements"
+ * A matched game with no unlocks found yet: the Achievements widget shows the list as locked and, with an achievement emulator, offers "Add achievements"
  * (faded, with the reason, when the game's emulator cannot take a list). Only when Steam lists achievements for the game at all.
  */
 async function injectAchievementsPending(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	const row = await scanGame(appid);
 	if (getCurrentAppid() !== appid) return;
-	// an uninstalled game has no folder (so no emulator either) but still has Steam's list: shown all locked, like an unplayed Steam game
-	if (!row?.installs.length && !getMissingShortcuts().has(appid)) return removePlaybarAchievements(doc);
+	const noEmu = !row?.installs.length; // still shown, all locked, like an unplayed Steam game; the note then says why nothing will unlock
 	const data = await getAchievements(resolved, appid, true);
 	if (getCurrentAppid() !== appid) return;
 	if (data.ok && !data.found) return removePlaybarAchievements(doc); // nothing to show: drop the one remembered from last time
@@ -156,7 +154,7 @@ async function injectAchievementsPending(appid: number, resolved: number) {
 	mountPlaybarAchievements(doc, appid, { earned: data.earned ?? 0, total: data.total ?? data.list?.length ?? 0 });
 	const gameName = getDisplayName(appid) ?? `AppID ${resolved}`;
 	const right = getAchievementColumn() === 'right';
-	const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} rightColumn={right} onDone={refreshAchievementsSection} />;
+	const render = () => <AchievementsPanel data={data} resolved={resolved} shortcutAppid={appid} gameName={gameName} noEmu={noEmu} rightColumn={right} onDone={refreshAchievementsSection} />;
 	if (right) mountInRightColumn({ doc, marker: ACH_MARKER, appid, order: 1, render });
 	else mountInLeftColumn({ doc, marker: ACH_MARKER, appid, order: 10, render });
 }

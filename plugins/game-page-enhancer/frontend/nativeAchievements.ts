@@ -398,12 +398,15 @@ function setSourceNote(doc: Document, appid: number, text: string, title: string
 	noteObs.observe(col, { childList: true, subtree: true });
 }
 
+/** Steam's section draws no icon while every achievement is hidden and locked, so it can't be checked (and shows nothing): ours is used. */
+export const steamCanDraw = (list: Achievement[]): boolean => list.some((a) => a.earned || !a.hidden);
+
 /**
  * Hands the game page's Achievements section to Steam: seeds the cache, lets the page list the section, re-renders it and checks that Steam
  * drew our achievements. False (and nothing left changed) when it can't; the caller then mounts our own section.
  */
 export async function showNativeSection(appid: number, data: AchievementData, real?: number): Promise<boolean> {
-	if (!seedNativeAchievements(appid, data, real) || !patchSections()) return false;
+	if (!steamCanDraw(data.list ?? []) || !seedNativeAchievements(appid, data, real) || !patchSections()) return false;
 	const doc = getLibraryDocument();
 	const was = sectionWanted.has(appid);
 	sectionWanted.add(appid);

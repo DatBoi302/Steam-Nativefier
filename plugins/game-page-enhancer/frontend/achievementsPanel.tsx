@@ -55,7 +55,7 @@ function Strip({ items, achieved, onMore, hidden = 0 }: { items: Achievement[]; 
 	);
 }
 
-export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rightColumn, onDone }: { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string; rightColumn: boolean; onDone?: () => void }) {
+export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rightColumn, noEmu, onDone }: { data: AchievementData; resolved: number; shortcutAppid: number; gameName: string; rightColumn: boolean; noEmu?: boolean; onDone?: () => void }) {
 	const c = getSectionClasses();
 	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	const list = data.list ?? [];
@@ -122,6 +122,8 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 							<span>Not installed, and no unlocks were saved from when it was: every achievement shows as locked.</span>
 						) : data.source === 'saved copy' && gone ? (
 							<span title={data.path}>Not installed: your unlocks from the last time they were read.</span>
+						) : data.pending && noEmu ? (
+							<span>No unlocks found on this PC. This copy of the game doesn’t save achievements, so they stay locked.</span>
 						) : data.pending ? (
 							<span>No unlocks yet: your first one shows up here (and as a toast) while you play.</span>
 						) : data.source === 'saved copy' ? (
@@ -131,7 +133,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						)}
 						{partial && ' Steam’s full list couldn’t be loaded, so only unlocked achievements are shown.'}
 					</Muted>
-					{data.pending && !gone && (
+					{data.pending && !gone && !noEmu && (
 						<div style={{ margin: '8px 0 10px' }}>
 							<InjectControls appid={shortcutAppid} resolved={resolved} onDone={onDone} />
 						</div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { startSteamDownloads, noteDone } from './steamDownloads';
 import { createRoot, type Root } from 'react-dom/client';
 import { pickFailed, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
@@ -62,6 +63,7 @@ async function poll() {
 		}
 		setStoreDownloads(new Map([...jobs].map(([id, j]) => [id, j.total ? Math.floor((j.done / j.total) * 100) : 0])));
 		for (const [id, j] of finished) {
+			if (j.state === 'done') noteDone(id);
 			await backend.itch_clear(id);
 			const w = wishes.get(id);
 			if (w) {
@@ -90,6 +92,7 @@ function watch() {
 /** At start-up: what happens when a download ends, and picking up downloads that ran on while Steam was reloading. */
 export function startItchDownloads(result: typeof onResult) {
 	onResult = result;
+	startSteamDownloads({ jobs: () => jobs, cancel: cancelDownload, onChange: onDownloads });
 	watch();
 }
 

@@ -9,14 +9,15 @@ import { steamClass } from './steamSelectors';
  * Steam draws those two boxes from the game's app DETAILS (`nPlaytimeForever`), which only hold what Steam itself tracked for that exact
  * shortcut. Hours imported from another plugin, and sessions Steam credited to a different id (Over the Hill: the process was tracked under
  * the low 24 bits of the shortcut id), never reach them, so the page showed no box although this plugin has the numbers (`playtime.ts`).
- * Here the boxes are drawn from our record, but only when Steam shows none itself (details say 0), so a game never gets two. Placed,
+ * Here the boxes are drawn from our record when Steam shows none itself (details say 0) or counted less than we did; then ours takes the place
+ * of Steam's (`over`, playbarHost.ts hides the other), so a game never gets two. Placed,
  * ordered and hidden through the same play bar settings as Steam's own (ids `playtime` / `lastplayed`).
  */
 
 const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 const CAL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
 
-type Info = { text: string; tip: string };
+type Info = { text: string; tip: string; over?: boolean };
 
 /** "22 minutes", "1.5 hours", "134 hours" (the way Steam words it). */
 export function formatPlayTime(minutes: number): string {
@@ -45,27 +46,29 @@ export function box(doc: Document, label: string, icon: string, info: Info): HTM
 	return el;
 }
 
-/** What Steam knows for this shortcut: when it already shows its own boxes (it has play time), ours stay away. */
-function steamHasPlaytime(appid: number): Promise<boolean> {
+/** Minutes Steam itself counted for this shortcut (0 = it shows no box of its own). */
+function steamMinutes(appid: number): Promise<number> {
 	return new Promise((resolve) => {
 		const sc = (globalThis as any).SteamClient;
 		let done = false;
-		const t = setTimeout(() => !done && ((done = true), resolve(false)), 4000);
+		const t = setTimeout(() => !done && ((done = true), resolve(0)), 4000);
 		const h = sc?.Apps?.RegisterForAppDetails?.(appid, (d: { nPlaytimeForever?: number }) => {
 			if (done) return;
 			done = true;
 			clearTimeout(t);
 			h?.unregister?.();
-			resolve((d?.nPlaytimeForever ?? 0) > 0);
+			resolve(d?.nPlaytimeForever ?? 0);
 		});
 	});
 }
 
-async function ours(appid: number): Promise<{ f: number; w: number; l: number } | null> {
+async function ours(appid: number): Promise<{ f: number; w: number; l: number; steam: number } | null> {
 	if (!isShortcutApp(appid)) return null;
 	const s = playtimeSummary(appid);
 	if (!s || s.f <= 0) return null;
-	return (await steamHasPlaytime(appid)) ? null : s;
+	const steam = await steamMinutes(appid);
+	// Steam counted something, but less than we did (it only saw part of the sessions): ours wins and replaces Steam's box
+	return steam > 0 && s.f <= steam ? null : { ...s, steam };
 }
 
 registerStat<Info>({
@@ -76,7 +79,7 @@ registerStat<Info>({
 	build: (doc, info) => box(doc, 'Play Time', CLOCK, info),
 	compute: async (appid) => {
 		const s = await ours(appid);
-		return s ? { text: formatPlayTime(s.f), tip: s.w ? `${formatPlayTime(s.w)} in the last two weeks` : 'Counted by this plugin' } : null;
+		return s ? { text: formatPlayTime(s.f), tip: s.w ? `${formatPlayTime(s.w)} in the last two weeks` : 'Counted by this plugin', over: s.steam > 0 } : null;
 	},
 });
 
@@ -88,6 +91,6 @@ registerStat<Info>({
 	build: (doc, info) => box(doc, 'Last Played', CAL, info),
 	compute: async (appid) => {
 		const s = await ours(appid);
-		return s && s.l ? { text: formatLastPlayed(s.l), tip: new Date(s.l * 1000).toLocaleString() } : null;
+		return s && s.l ? { text: formatLastPlayed(s.l), tip: new Date(s.l * 1000).toLocaleString(), over: s.steam > 0 } : null;
 	},
 });
