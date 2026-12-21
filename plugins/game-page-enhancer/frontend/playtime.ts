@@ -1,3 +1,4 @@
+import { redrawApp } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { registered } from './steamParts';
 import { isShortcutApp, shortcutOfLaunch } from './matchStore';
@@ -96,6 +97,23 @@ function fill(ov: any) {
  */
 export const lastPlayed = (ours: number, ov: any): number => Math.max(ours || 0, Number(ov?.rt_last_time_played_or_installed) || 0);
 
+const drawn = new Map<number, string>();
+const REDRAW_MAX = 40; // the shelf of recent games holds far fewer
+
+/** Cards already on screen (Recent Games) do not watch these numbers: they kept "0 min" from before ours were loaded. Redraws the ones that changed. */
+function redrawChanged(list: any[]) {
+	const changed = list.filter((ov) => {
+		const s = sums[String(ov.appid)];
+		if (!s || running.has(ov.appid)) return false; // a running game changes every minute: redrawn when it quits
+		const now = `${s.f}/${s.w}`;
+		if (drawn.get(ov.appid) === now) return false;
+		drawn.set(ov.appid, now);
+		return true;
+	});
+	changed.sort((a, b) => (b.rt_last_time_played || 0) - (a.rt_last_time_played || 0));
+	for (const ov of changed.slice(0, REDRAW_MAX)) redrawApp(ov.appid);
+}
+
 /** Writes the numbers into the overviews and tells Steam (list sort order, hover cards) they changed. */
 function push(appid?: number) {
 	const list = appid ? overviews().filter((o) => o.appid === appid) : overviews();
@@ -106,6 +124,7 @@ function push(appid?: number) {
 		} catch (e) {
 			console.warn('[GamePageEnhancer] could not refresh the play times: ' + String(e));
 		}
+		redrawChanged(list);
 	}
 }
 
