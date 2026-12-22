@@ -318,7 +318,13 @@ register({
 			const text = doc.querySelector('.gi .gi-job')?.textContent ?? '';
 			if (!ok) return F(`43% is drawn as ${share()}%`, 'frontend/itchInstall.tsx (.gi-job)', { text });
 			if (!/43%/.test(text)) return F('the bar has no figure next to it', 'frontend/itchInstall.tsx (downloadText)', { text });
-			return P(`43% drawn as ${share()}%, with a cancel button`);
+			// paused: Resume and Cancel, with room below them
+			const feet = () => [...doc.querySelectorAll<HTMLElement>('.gi .gi-ft button')];
+			const paused = await until(() => (pretendDownload(id, { state: 'paused', done: 430, total: 1000 }), feet().some((b) => /^resume$/i.test(b.textContent?.trim() ?? ''))), 3000);
+			if (!paused) return F('a paused download offers no Resume', 'frontend/itchInstall.tsx (job.state paused)');
+			const room = Math.round(doc.querySelector('.gi')!.getBoundingClientRect().bottom - feet()[0].getBoundingClientRect().bottom);
+			if (room < 14) return F(`the buttons sit ${room} px above the edge of the window`, 'frontend/installTheme.ts (.gi-ft.in)', { room });
+			return P(`43% drawn as 43%; paused: Resume and Cancel, ${room} px of room below`);
 		} finally {
 			pretendDownload(id);
 			closeItchInstall();

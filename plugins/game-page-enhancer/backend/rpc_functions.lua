@@ -3583,6 +3583,19 @@ local function itch_call(name, ...)
 	return json.encode(r)
 end
 
+--- The download queue of all three stores (downloads.lua).
+local function dl_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("downloads")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[download] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false })
+	end
+	return json.encode(r)
+end
+
 --- What an itch.io game page is.
 ---@ffi
 ---@param url string the game's page
@@ -3750,16 +3763,49 @@ function itch_uninstall_state()
 end
 
 ---@ffi
----@return string json { [appid]: { state, done, total, title, game, folder?, exe?, error? } }
+---@return string json { [appid]: { state, done, total, title, game, order, folder?, exe?, error?, note?, part? } }
 function itch_status()
-	return itch_call("status")
+	return dl_call("status")
+end
+
+--- Stops a download so that it can go on later.
+---@ffi
+---@param appid number
+---@return string json { ok }
+function store_pause(appid)
+	return dl_call("pause", string.format("%.0f", tonumber(appid) or 0))
+end
+
+--- Goes on with a paused or waiting download now; the one that runs waits.
+---@ffi
+---@param appid number
+---@return string json { ok }
+function store_resume(appid)
+	return dl_call("resume", string.format("%.0f", tonumber(appid) or 0))
+end
+
+--- Pauses the whole queue, or lets it go on.
+---@ffi
+---@param on boolean
+---@return string json { ok }
+function store_hold(on)
+	return dl_call("hold", on == true or on == "true")
+end
+
+--- Moves a download in the queue (0 = the one that runs).
+---@ffi
+---@param appid number
+---@param place number
+---@return string json { ok }
+function store_move(appid, place)
+	return dl_call("move", string.format("%.0f", tonumber(appid) or 0), tonumber(place) or -1)
 end
 
 ---@ffi
 ---@param appid number
 ---@return string json { ok }
 function itch_cancel(appid)
-	return itch_call("cancel", string.format("%.0f", tonumber(appid) or 0))
+	return dl_call("cancel", string.format("%.0f", tonumber(appid) or 0))
 end
 
 --- Run diagnostics: is the program of a game with special letters in its name found after a download?
@@ -3773,7 +3819,7 @@ end
 ---@param appid number
 ---@return string json { ok }
 function itch_clear(appid)
-	return itch_call("clear", string.format("%.0f", tonumber(appid) or 0))
+	return dl_call("clear", string.format("%.0f", tonumber(appid) or 0))
 end
 
 local function epic_call(name, ...)
@@ -3828,9 +3874,31 @@ end
 ---@param title string names the game's new folder
 ---@param root string the folder it is made in
 ---@param kept string "" or the folder an earlier uninstall kept (the game goes back into it)
----@return string json { ok, error? }
-function epic_download(appid, app, title, root, kept)
-	return epic_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(app or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""))
+---@param dlc string app names of the DLC to install with it, comma separated ("" = none)
+---@return string json { ok, queued?, error? }
+function epic_download(appid, app, title, root, kept, dlc)
+	return epic_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(app or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""), tostring(dlc or ""))
+end
+
+--- An Epic game this plugin installed is starting: keeps the sign-in valid for it.
+---@ffi
+---@return string json { ok, reason? }
+function epic_ready()
+	return epic_call("ready")
+end
+
+--- Whether the last such game was signed in when it started.
+---@ffi
+---@return string json { app?, signin?, at? }
+function epic_last_start()
+	return epic_call("last_start")
+end
+
+--- For Run diagnostics: a signed-in start without the game.
+---@ffi
+---@return string json { signin?, skipped?, error? }
+function epic_try_signin()
+	return epic_call("try_signin")
 end
 
 --- For Run diagnostics: the module and its config folder.

@@ -118,6 +118,12 @@ local function file_of(store)
 	return dir() .. "/" .. store .. ".dat"
 end
 
+--- Where a store's sign-in is (encrypted for this Windows user). gpe_store.exe reads Epic's to sign a game in when it starts; it never
+--- writes it.
+function M.vault(store)
+	return file_of(store)
+end
+
 local function read(path)
 	if rawget(_G, "__gpe_fresh") == true then
 		return nil -- Run diagnostics: pretend nobody is signed in

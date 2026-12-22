@@ -85,7 +85,7 @@ local function point()
 	if not la then
 		return
 	end
-	local want = "exe=" .. exe_path() .. "\nconfig=" .. M.config_dir() .. "\n"
+	local want = "exe=" .. exe_path() .. "\nconfig=" .. M.config_dir() .. "\nsignin=" .. win(require("accounts").vault("epic")) .. "\n"
 	local p = la .. "\\Steam Nativefier\\legendary.ini"
 	if shared().read(p) ~= want then
 		mkdir(la .. "\\Steam Nativefier")
@@ -170,31 +170,38 @@ local function clean(s)
 	return s
 end
 
+--- While an install runs, a question to Epic uses a config folder of its own: legendary keeps one sign-in per folder, and ending the
+--- question's sign-in would end the install's.
+local function side_dir()
+	return require("downloads").busy("epic") and win(paths.data("legendary_info")) or M.config_dir()
+end
+
 --- Runs legendary with its own config and returns its output (never logged raw): text | nil, "not downloaded".
-local function run(args, wait_ms)
+local function run(args, wait_ms, dir)
 	local exe = exe_ready()
 	if not exe then
 		return nil, "legendary is not downloaded"
 	end
 	local sh = shared()
-	mkdir(M.config_dir())
+	dir = dir or M.config_dir()
+	mkdir(dir)
 	mkdir(paths.data("downloads"))
 	local out = sh.file_of("epic", "out")
 	os.remove(out)
 	local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
-	local line = '"' .. comspec .. '" /c "set "LEGENDARY_CONFIG_PATH=' .. M.config_dir() .. '" && set "PYTHONUTF8=1" && "' .. exe .. '" ' .. args .. ' > "' .. out .. '" 2>&1"'
+	local line = '"' .. comspec .. '" /c "set "LEGENDARY_CONFIG_PATH=' .. dir .. '" && set "PYTHONUTF8=1" && "' .. exe .. '" ' .. args .. ' > "' .. out .. '" 2>&1"'
 	require("proc").run_wait(line, wait_ms or 60000)
 	local text = sh.read(out) or ""
 	os.remove(out)
 	return text
 end
 
-local function user_file()
-	return M.config_dir() .. "\\user.json"
+local function user_file(dir)
+	return dir .. "\\user.json"
 end
 
 --- Signs legendary in with its own session. true | nil, reason ("signedOut", "offline", "refused", "notDownloaded")
-local function session()
+local function session(dir)
 	if not exe_ready() then
 		return nil, "notDownloaded"
 	end
@@ -202,16 +209,16 @@ local function session()
 	if not code then
 		return nil, why or "signedOut"
 	end
-	run("auth --token " .. code, 60000)
-	if not shared().read(user_file()) then
+	run("auth --token " .. code, 60000, dir)
+	if not shared().read(user_file(dir)) then
 		return nil, "refused"
 	end
 	return true
 end
 
-local function end_session()
-	pcall(run, "auth --delete", 30000)
-	os.remove(user_file())
+local function end_session(dir)
+	pcall(run, "auth --delete", 30000, dir)
+	os.remove(user_file(dir))
 end
 
 --- Our installed.json: { [app] = record } (only what this plugin installed through legendary).
@@ -232,12 +239,13 @@ function M.info(app)
 	if not app:match("^[%w%-_%.]+$") then
 		return { ok = false, reason = "unknown" }
 	end
-	local ok, why = session()
+	local dir = side_dir()
+	local ok, why = session(dir)
 	if not ok then
 		return { ok = false, reason = why }
 	end
-	local text = run("info " .. app .. " --json", 90000) or ""
-	end_session()
+	local text = run("info " .. app .. " --json", 90000, dir) or ""
+	end_session(dir)
 	local okj, t = pcall(json.decode, text:match("%b{}") or "")
 	if not okj or type(t) ~= "table" then
 		logger:warn("[epic] info gave no answer: " .. clean(text):sub(1, 160))
@@ -245,7 +253,50 @@ function M.info(app)
 	end
 	local m = type(t.manifest) == "table" and t.manifest or {}
 	local g = type(t.game) == "table" and t.game or {}
-	return { ok = true, title = g.title, download = tonumber(m.download_size), disk = tonumber(m.disk_size), version = g.version, raw = nil }
+	-- owned DLC that is a download of its own (the rest needs none: the game asks Epic)
+	local dlc = {}
+	for _, d in ipairs(type(g.owned_dlc) == "table" and g.owned_dlc or {}) do
+		if type(d) == "table" and type(d.app_name) == "string" and d.app_name:match("^[%w%-_%.]+$") then
+			dlc[#dlc + 1] = { app = d.app_name, title = tostring(d.title or d.app_name) }
+		end
+	end
+	return { ok = true, title = g.title, download = tonumber(m.download_size), disk = tonumber(m.disk_size), version = g.version, dlc = #dlc > 0 and dlc or nil }
+end
+
+--- A game installed by this plugin is starting: gpe_store.exe needs a sign-in that is still valid, and only this side may renew it.
+--- { ok, reason? }
+function M.ready()
+	exe_ready() -- where the sign-in is, for starts of games that were installed before this was needed
+	local token, why = require("accounts").access_token("epic")
+	return { ok = token ~= nil, reason = not token and why or nil }
+end
+
+--- How the last start of such a game (`check`: the last trial) went: { app, signin, at } or {}. signin: "ok" | "signedOut" | "expired" | "refused" | "offline"
+function M.last_start(check)
+	local la = os.getenv("LOCALAPPDATA")
+	local out = {}
+	for k, v in ((la and shared().read(la .. "\\Steam Nativefier\\" .. (check and "epic-check.txt" or "epic-start.txt"))) or ""):gmatch("(%a+)=([^\r\n]*)") do
+		out[k] = k == "at" and tonumber(v) or v
+	end
+	return out
+end
+
+--- For Run diagnostics: everything a signed-in start does except starting a game (one one-time code is asked for and thrown away).
+function M.try_signin()
+	local m = M.module()
+	if not m.signedIn or not m.present then
+		return { skipped = not m.signedIn and "signedOut" or "notDownloaded" }
+	end
+	point()
+	M.ready()
+	local exe, why = require("importer").launcher()
+	if not exe then
+		return { signin = "noProgram", error = why }
+	end
+	os.remove(win(os.getenv("LOCALAPPDATA")) .. "\\Steam Nativefier\\epic-check.txt")
+	require("proc").run_wait('"' .. win(exe) .. '" epic gpe-check check', 30000)
+	local r = M.last_start(true)
+	return { signin = r.signin or "noAnswer" }
 end
 
 --- For Run diagnostics: { present, version, config, writable, runs?, games } (read only; nothing is signed in or downloaded).
@@ -257,8 +308,10 @@ function M.check()
 	local writable = shared().write(probe, "x") and true or false
 	os.remove(probe)
 	local out = { present = m.present, version = m.version, config = cfg, writable = writable, games = 0, signedIn = m.signedIn }
-	for _ in pairs(M.installed()) do
-		out.games = out.games + 1
+	for _, r in pairs(M.installed()) do
+		if type(r) == "table" and not r.is_dlc then
+			out.games = out.games + 1
+		end
 	end
 	if m.present then
 		local text = run("--version", 20000) or ""
@@ -287,7 +340,7 @@ function M.audit()
 			out.installed = "ok"
 			local ok_fs, fs = pcall(require, "fs")
 			for app, r in pairs(t) do
-				if type(r) == "table" then
+				if type(r) == "table" and not r.is_dlc then
 					local folder = type(r.install_path) == "string" and win(r.install_path) or ""
 					local dir_ok = false
 					if ok_fs and folder ~= "" then
@@ -307,7 +360,8 @@ function M.audit()
 	end
 	-- Epic jobs that were never cleared (the frontend clears a job when it ends), and their files
 	for appid, job in pairs(sh.jobs().data or {}) do
-		if type(job) == "table" and job.store == "epic" then
+		-- (one that waits or is paused is not left over)
+		if type(job) == "table" and job.store == "epic" and (not job.phase or job.phase == "running") then
 			local s = sh.status_of(appid)
 			if not (s and sh.running(s)) then
 				out.stale_jobs = out.stale_jobs + 1
@@ -329,8 +383,9 @@ local function bad_path(p)
 	return not p:match("^%a:\\") or p:find('[<>"|%?%*%c]') ~= nil
 end
 
---- Starts the install of `app` for the shortcut `appid` into a new folder under `root` (or back into `kept`, the folder an uninstall left).
-function M.start(appid, app, title, root, kept)
+--- Starts the install of `app` for the shortcut `appid` into a new folder under `root` (or back into `kept`, the folder an uninstall left),
+--- with the DLC whose app names are in `dlc` (comma separated).
+function M.start(appid, app, title, root, kept, dlc)
 	appid, app = tostring(appid or ""), tostring(app or "")
 	root, kept = win(root):gsub("\\+$", ""), win(kept):gsub("\\+$", "")
 	local sh = shared()
@@ -345,53 +400,42 @@ function M.start(appid, app, title, root, kept)
 	if not appid:match("^%d+$") or not app:match("^[%w%-_%.]+$") or bad_path(root) then
 		return { ok = false, error = "choose a folder on this PC" }
 	end
-	if sh.running(sh.status_of(appid)) then
-		return { ok = true }
-	end
-	local exe = exe_ready()
-	if not exe then
+	if not exe_ready() then
 		return { ok = false, error = "notDownloaded" }
 	end
-	local helper = sh.helper()
-	local code, why = require("accounts").exchange_code()
-	if not code then
-		return { ok = false, error = why or "signedOut" }
-	end
-	if not helper then
-		return { ok = false, error = "the download helper could not be made" }
+	local wanted = {}
+	for d in tostring(dlc or ""):gmatch("[^,]+") do
+		if d:match("^[%w%-_%.]+$") then
+			wanted[#wanted + 1] = d
+		end
 	end
 	if not keep_name and not root:lower():match("\\epic games$") then
 		root = root .. "\\Epic Games"
 	end
-	mkdir(paths.data("downloads"))
 	mkdir(M.config_dir())
 	mkdir(root)
-	os.remove(sh.file_of(appid, "status"))
-	os.remove(sh.file_of(appid, "cancel"))
-	local name = keep_name or sh.safe_name(title, app)
-	local job = {
-		"kind=legendary",
-		"exe=" .. exe,
-		"config=" .. M.config_dir(),
-		"code=" .. code,
-		"app=" .. app,
-		"root=" .. root .. "\\",
-		"name=" .. name,
-		"keep=" .. (keep_name and (root .. "\\" .. keep_name) or ""),
-		"status=" .. sh.file_of(appid, "status"),
-		"cancel=" .. sh.file_of(appid, "cancel"),
-	}
-	local sealed = require("accounts").seal(table.concat(job, "\n"))
-	if not sealed or not sh.write(sh.file_of(appid, "job"), sealed) then
-		return { ok = false, error = "could not prepare the download" }
+	return require("downloads").add(appid, { store = "epic", game = app, title = keep_name or sh.safe_name(title, app), root = root, keep = keep_name and (root .. "\\" .. keep_name) or nil, dlc = table.concat(wanted, ",") })
+end
+
+--- The lines of a job that name legendary and the game (enough to take a cancelled download away).
+function M.describe(job)
+	return { "kind=legendary", "exe=" .. exe_path(), "config=" .. M.config_dir(), "app=" .. job.game }
+end
+
+--- What the helper needs to (go on to) install a job of downloads.lua: its lines, or nil and why. The one-time code is new at every start.
+function M.prepare(job)
+	if not exe_ready() then
+		return nil, "notDownloaded"
 	end
-	sh.jobs():set(appid, { game = app, title = name, at = os.time(), store = "epic" })
-	if not require("proc").spawn_hidden('"' .. helper:gsub("/", "\\") .. '" "' .. sh.file_of(appid, "job") .. '"') then
-		os.remove(sh.file_of(appid, "job"))
-		sh.jobs():delete(appid)
-		return { ok = false, error = "the download helper did not start" }
+	local code, why = require("accounts").exchange_code()
+	if not code then
+		return nil, why or "signedOut"
 	end
-	return { ok = true }
+	local out = M.describe(job)
+	out[#out + 1] = "code=" .. code
+	out[#out + 1] = "keep=" .. (job.keep or "")
+	out[#out + 1] = "dlc=" .. (job.dlc or "")
+	return out
 end
 
 --- The folder of a game this plugin installed through legendary, or nil.
@@ -408,6 +452,9 @@ function M.uninstall(app)
 	local r = record(app)
 	if not app:match("^[%w%-_%.]+$") or not r or r.is_dlc then
 		return { ok = false, error = "this plugin did not install that game" }
+	end
+	if require("downloads").busy("epic") then
+		return { ok = false, error = "another Epic game is being installed. Pause it, or wait until it is done" }
 	end
 	local folder = M.folder_of(app)
 	if not folder or bad_path(folder) or paths.is_system_dir(folder) then

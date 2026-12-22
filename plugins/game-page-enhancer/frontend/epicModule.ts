@@ -6,7 +6,7 @@ import { asJson } from './bridge';
  */
 
 export type EpicModule = { present: boolean; version: string; size: number; license: string; signedIn?: boolean };
-export type EpicInfo = { ok: boolean; reason?: string; title?: string; download?: number; disk?: number };
+export type EpicInfo = { ok: boolean; reason?: string; title?: string; download?: number; disk?: number; dlc?: { app: string; title: string }[] };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

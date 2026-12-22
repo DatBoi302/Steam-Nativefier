@@ -142,8 +142,9 @@ export const INSTALL_CSS = `
 .gi-bar.bad > i + i { background: #ffc82c !important; }
 .gi-warn { padding: 9px 14px; text-align: center; text-wrap: pretty; border-radius: var(--gi-radius, 3px); background: color-mix(in srgb, #e0a21f 18%, transparent); color: inherit; font-size: 13px; }
 .gi-path { margin: -2px 0 0; color: var(--gi-mut); font-size: 12.5px; text-align: center; overflow-wrap: anywhere; }
+.gi-dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 2px 0 0; font-size: 14px; line-height: 1.45; } .gi-dl dt { color: var(--gi-mut); } .gi-dl dd { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; } .gi-dl .path { font-size: 13px; line-height: 1.56; }
 .gi-note { margin: 0; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-align: center; text-wrap: pretty; }
-.gi-ft { display: flex; gap: 10px; justify-content: center; padding: 16px 24px 22px; } .gi-ft.in { padding: 0; }
+.gi-ft { display: flex; gap: 10px; justify-content: center; padding: 16px 24px 22px; } .gi-ft.in { padding: 6px 0 18px; }
 .gi-ft .gi-b { flex: 0 1 calc(50% - 5px); }
 .gi-b { height: 38px; padding: 0 18px; border: 0; border-radius: var(--gi-radius, 3px); background: var(--gi-btn, var(--gi-soft)); color: var(--gi-fg, inherit); font: inherit; font-size: 14px; cursor: pointer; transition: filter .15s, scale .1s; }
 .gi-b:active:not(:disabled) { scale: .98; }

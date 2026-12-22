@@ -2,6 +2,7 @@ import { asJson } from '../../bridge';
 import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
+import { breaks } from '../breaks';
 import { F, I, P, S, W } from '../types';
 
 declare const backend: any;
@@ -135,6 +136,35 @@ register(
 			if (!r.present) return I('not downloaded (Install on an Epic game offers it); the config folder is writable', data);
 			if (!r.runs) return W('legendary is there but did not report its version', 'backend/epic.lua run; is the file blocked by Windows Security?', data);
 			return P(`legendary ${r.version} runs; ${r.games ?? 0} game(s) installed through it`, data);
+		},
+	},
+	{
+		id: 'module.legendary.start',
+		group: 'helpers',
+		title: 'An Epic game installed here would start signed in',
+		limitMs: 40_000,
+		run: async () => {
+			const r = breaks.stores ? { signin: 'refused' } : asJson<any>(await backend.epic_try_signin());
+			if (r.skipped) return S(r.skipped === 'signedOut' ? 'nobody is signed in to Epic Games' : 'legendary is not downloaded');
+			if (r.signin === 'ok') return P('Epic gave the one-time code a game is signed in with (thrown away)');
+			if (r.signin === 'offline') return W('Epic could not be reached: a game would start offline', 'the connection, or Epic itself');
+			return F(`no sign-in for the game: ${r.signin ?? 'no answer'}${r.error ? ` (${r.error})` : ''}`, 'backend/importer.lua SignIn (gpe_store.exe), backend/epic.lua ready / point (legendary.ini)');
+		},
+	},
+	{
+		id: 'downloads.queue',
+		group: 'downloads',
+		title: 'The download queue of the stores can be read, and nothing in it is stuck',
+		run: async () => {
+			const all = Object.values(breaks.stores ? { a: { state: 'downloading' }, b: { state: 'downloading' } } : (asJson<Record<string, any>>(await backend.itch_status()) ?? {})).filter((j) => j && typeof j === 'object');
+			const data = { jobs: all.map((j) => ({ store: j.store, state: j.state, pct: j.total ? Math.floor((j.done / j.total) * 100) : null, why: j.error ?? null })) };
+			const odd = all.filter((j) => !['queued', 'paused', 'downloading', 'unpacking', 'installing', 'removing', 'done', 'error', 'cancelled'].includes(j.state));
+			if (odd.length) return F(`a download is in a state nothing handles: ${odd[0].state}`, 'backend/downloads.lua status', data);
+			const running = all.filter((j) => ['downloading', 'unpacking', 'installing'].includes(j.state)).length;
+			if (running > 1) return F(`${running} downloads run at once: they should wait for each other`, 'backend/downloads.lua pump', data);
+			const stopped = all.filter((j) => j.state === 'paused' && j.error && !j.held);
+			if (stopped.length) return W(`${stopped.length} stopped by a problem: ${stopped[0].error}`, 'the reason above; Resume tries again', data);
+			return P(all.length ? `${all.length} in the queue, ${running} running` : 'empty', data);
 		},
 	},
 	{

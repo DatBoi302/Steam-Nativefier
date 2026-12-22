@@ -1,7 +1,7 @@
 --[[
 	Downloading an owned itch.io game into a folder of the user's choice.
 
-	The backend only asks itch.io which files the game has. The download itself runs in a helper of its own (gpe_fetch.exe): it streams to
+	The backend only asks itch.io which files the game has; downloads.lua keeps the queue. The download itself runs in a helper of its own (gpe_fetch.exe): it streams to
 	disk, unpacks, writes its progress to <data>/downloads/<appid>.status and outlives a UI reload or a Steam restart. The sign-in reaches
 	it in a job file that only this Windows user can decrypt (DPAPI) and that it deletes at once; nothing secret is on a command line.
 ]]
@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "14"
+local VERSION = "15"
 
 local SOURCE = [==[
 using System;
@@ -26,13 +26,16 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-// gpe_fetch (Steam Nativefier): downloads one itch.io file, unpacks it and reports progress. gpe_fetch.exe <job file>
+// gpe_fetch (Steam Nativefier): downloads and installs one game of a store and reports progress. gpe_fetch.exe <job file>
+// A pause (or a lost connection, a restart of the PC) keeps what is there; the next run with the same folder goes on from it.
 static class GpeFetch
 {
-	static string statusFile, cancelFile, dest, state = "downloading", error = "", folder = "", programs = "";
+	static string statusFile, cancelFile, pauseFile = "", dest, state = "downloading", error = "", folder = "", programs = "", note = "", part = "";
 	static long done, total;
-	static bool created;
+	static bool created, network; // created: this download made the folder. network: it stopped because of the connection
 	static readonly object gate = new object();
+
+	class Paused : Exception { }
 
 	static void Report()
 	{
@@ -41,10 +44,11 @@ static class GpeFetch
 			try
 			{
 				string s = "state=" + state + "\ndone=" + done + "\ntotal=" + total + "\nfolder=" + folder + "\nprograms=" + programs + "\nerror=" + error
+					+ "\ncreated=" + (created ? "1" : "") + "\nnet=" + (network ? "1" : "") + "\nnote=" + note + "\npart=" + part
 					+ "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n";
 				File.WriteAllText(statusFile + ".tmp", s, new UTF8Encoding(false));
-				if (File.Exists(statusFile)) File.Delete(statusFile);
-				File.Move(statusFile + ".tmp", statusFile);
+				if (File.Exists(statusFile)) File.Replace(statusFile + ".tmp", statusFile, null);
+				else File.Move(statusFile + ".tmp", statusFile);
 			}
 			catch { }
 		}
@@ -53,6 +57,18 @@ static class GpeFetch
 	static void CheckCancel()
 	{
 		if (File.Exists(cancelFile)) throw new OperationCanceledException();
+	}
+
+	static int looked;
+
+	// while downloading: cancel or pause, looked for a few times a second
+	static void CheckStop(bool now)
+	{
+		int tick = Environment.TickCount;
+		if (!now && tick - looked >= 0 && tick - looked < 200) return;
+		looked = tick;
+		CheckCancel();
+		if (pauseFile.Length > 0 && File.Exists(pauseFile)) throw new Paused();
 	}
 
 	// where the file may be asked for: the store's API (or this PC, for testing); where it may be sent on to: https only
@@ -64,7 +80,8 @@ static class GpeFetch
 	}
 
 	// token null: a file host's address that the store's API gave
-	static HttpWebResponse Ask(string url, string token)
+	// from > 0: only the rest of the file, if it is still the one with this tag
+	static HttpWebResponse Ask(string url, string token, long from = 0, string tag = "")
 	{
 		Uri u = new Uri(url);
 		bool first = token != null;
@@ -78,6 +95,8 @@ static class GpeFetch
 			req.ReadWriteTimeout = 60000;
 			// the sign-in goes to the store's API only, never on to the file host
 			if (first) req.Headers["Authorization"] = "Bearer " + token;
+			if (from > 0) req.AddRange(from);
+			if (from > 0 && tag.Length > 0) req.Headers["If-Range"] = tag;
 			HttpWebResponse res = (HttpWebResponse)req.GetResponse();
 			int code = (int)res.StatusCode;
 			if (code >= 300 && code < 400)
@@ -87,10 +106,103 @@ static class GpeFetch
 				first = false;
 				continue;
 			}
-			if (code != 200) throw new Exception("the store answered " + code);
+			if (code != 200 && code != 206) throw new Exception("the store answered " + code);
 			return res;
 		}
 		throw new Exception("too many redirects");
+	}
+
+	delegate HttpWebResponse Opener(long from, string tag, bool again);
+
+	static string Read(string file) { try { return File.ReadAllText(file); } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; } }
+
+	static void Drop(string file) { foreach (string f in new string[] { file, file + ".tag", file + ".ok" }) try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+
+	static string Md5Of(string file)
+	{
+		using (MD5 h = MD5.Create())
+		using (FileStream f = File.OpenRead(file)) return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+	}
+
+	// Downloads one file, going on from what an earlier run left of it, and asks again when the connection drops. <file>.tag says which file
+	// the part belongs to (its tag and full size), <file>.ok that it is complete and checked. `factor`: room needed, in sizes of the download.
+	static void Fetch(Opener open, string file, string md5, long listed, int factor)
+	{
+		long start = done;
+		md5 = md5.ToLowerInvariant();
+		if (File.Exists(file) && File.Exists(file + ".ok") && Read(file + ".ok") == "ok" + md5)
+		{
+			done += new FileInfo(file).Length;
+			if (done > total) total = done;
+			return;
+		}
+		File.Delete(file + ".ok");
+		for (int tries = 0; ;)
+		{
+			CheckStop(true);
+			string[] known = Read(file + ".tag").Split('\n');
+			long have = File.Exists(file) ? new FileInfo(file).Length : 0, full = 0;
+			if (known.Length < 3 || known[2] != md5 || !long.TryParse(known[1], out full) || full <= 0 || have > full) { have = 0; full = 0; }
+			long before = have;
+			try
+			{
+				if (have == 0 || have < full)
+				using (HttpWebResponse res = open(have, have > 0 ? known[0] : "", tries > 0))
+				{
+					long size = res.ContentLength;
+					if (have > 0 && (int)res.StatusCode == 206)
+					{
+						System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(res.Headers["Content-Range"] ?? "", "^bytes (\\d+)-\\d+/(\\d+)$");
+						if (!m.Success || long.Parse(m.Groups[1].Value) != have || long.Parse(m.Groups[2].Value) != full) { Drop(file); tries++; continue; } // another file by now
+						size = full;
+					}
+					else have = 0; // the host sends the whole file
+					string tag = res.Headers["ETag"] ?? "";
+					File.WriteAllText(file + ".tag", (tag.StartsWith("W/") ? "" : tag) + "\n" + size + "\n" + md5);
+					if (size > 0 && start + size > total) total = start + size;
+					long most = size > 0 ? size : listed;
+					try
+					{
+						DriveInfo drive = new DriveInfo(Path.GetPathRoot(file));
+						if (most > 0 && drive.AvailableFreeSpace < Math.Max(total, start + most) * factor - start - have) throw new InvalidDataException("not enough free space on " + drive.Name);
+					}
+					catch (ArgumentException) { }
+					done = start + have;
+					using (Stream from = res.GetResponseStream())
+					using (FileStream to = new FileStream(file, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
+					{
+						byte[] buf = new byte[1 << 17];
+						int got;
+						while ((got = from.Read(buf, 0, buf.Length)) > 0)
+						{
+							try { to.Write(buf, 0, got); }
+							catch (IOException e) { throw new InvalidDataException("the file could not be written: " + e.Message); }
+							have += got;
+							done += got;
+							if (done > total) total = done;
+							CheckStop(false);
+						}
+					}
+					if (size > 0 && have < size) throw new IOException("the download stopped early");
+				}
+				else done = start + have;
+				break;
+			}
+			catch (Exception e)
+			{
+				WebException w = e as WebException;
+				if (w == null && !(e is IOException)) throw;
+				HttpWebResponse r = w != null ? w.Response as HttpWebResponse : null;
+				int code = r != null ? (int)r.StatusCode : 0;
+				if (code == 416) Drop(file);
+				if (have > before) tries = 0;
+				if (code >= 400 && code < 500 && code != 416 && code != 408 && code != 429 && tries > 0) throw new Exception("the store refused the download (" + code + ")");
+				if (++tries > 6) { network = code == 0 || code >= 500; throw new Exception(network ? "the connection was lost" : "the store answered " + code); }
+				for (int n = 0; n < tries * tries * 5; n++) { CheckStop(true); Thread.Sleep(200); }
+			}
+		}
+		if (md5.Length == 32 && Md5Of(file) != md5) { Drop(file); done = start; throw new Exception("the file arrived damaged"); }
+		File.WriteAllText(file + ".ok", "ok" + md5);
 	}
 
 	// the folder all games of a store go into, made when it is new (here and not in the backend, which cannot write every alphabet)
@@ -229,37 +341,20 @@ static class GpeFetch
 				catch (WebException) { }
 			}
 			links.Add(link); sums.Add(md5); files.Add(Path.Combine(setup, name));
-			CheckCancel();
+			CheckStop(true);
 		}
 		if (program == null) throw new Exception("GOG offers no Windows installer for it");
 		long.TryParse(job["size"], out total);
-		DriveInfo drive = new DriveInfo(Path.GetPathRoot(dest));
-		if (total > 0 && drive.AvailableFreeSpace < total * 2) throw new InvalidDataException("not enough free space on " + drive.Name);
+		// parts of an installer GOG has replaced since
+		foreach (string f in Directory.GetFiles(setup)) if (!files.Exists(delegate(string x) { return f.StartsWith(x, StringComparison.OrdinalIgnoreCase); })) File.Delete(f);
 		for (int n = 0; n < links.Count; n++)
 		{
-			long got = 0, length;
-			using (HttpWebResponse res = Ask(links[n], null))
-			using (Stream from = res.GetResponseStream())
-			using (FileStream to = File.Create(files[n]))
+			int at = n;
+			Fetch(delegate(long from, string tag, bool again)
 			{
-				length = res.ContentLength;
-				byte[] buf = new byte[1 << 17];
-				int some;
-				while ((some = from.Read(buf, 0, buf.Length)) > 0)
-				{
-					to.Write(buf, 0, some);
-					got += some;
-					done += some;
-					if (done > total) total = done;
-					CheckCancel();
-				}
-			}
-			if (length > 0 && got < length) throw new Exception("the download stopped early");
-			if (sums[n].Length == 32)
-				using (MD5 h = MD5.Create())
-				using (FileStream f = File.OpenRead(files[n]))
-					if (!string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), sums[n], StringComparison.OrdinalIgnoreCase))
-						throw new Exception("the installer arrived damaged");
+				if (again) links[at] = Field(Text(job["url" + (at + 1)], job["token"]), "downlink") ?? links[at]; // the address runs out after a while
+				return Ask(links[at], null, from, tag);
+			}, files[n], sums[n], total, 2);
 		}
 		CheckCancel();
 		state = "installing";
@@ -390,6 +485,9 @@ static class GpeFetch
 
 	// ---- legendary (Epic), a separate program the user downloaded on request -----------------------------------------------------------------
 	static string lastError = "";
+	static long legBase, legSize; // bytes of the items before this one (or already here), and what this one still downloads
+
+	static double Num(string s) { double d; return double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : 0; }
 
 	// Runs legendary with its own config folder and reports its "Progress: 12.3%" lines. The cancel file ends it and everything it started.
 	static int Leg(string exe, string config, string args, bool progress, string secret)
@@ -410,8 +508,17 @@ static class GpeFetch
 			string line = e.Data;
 			if (progress)
 			{
-				System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(line, "Progress:\\s*([0-9]+(?:\\.[0-9]+)?)%");
-				if (m.Success) { double p; if (double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out p)) { total = 10000; done = (long)(p * 100); } }
+				System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(line, "Download size:\\s*([0-9.]+) MiB");
+				if (m.Success)
+				{
+					legSize = (long)(Num(m.Groups[1].Value) * 1048576);
+					// going on after a pause: legendary only counts what is still missing
+					if (total > legBase) legBase = Math.Max(legBase, total - legSize);
+					total = legBase + legSize;
+					done = legBase;
+				}
+				m = System.Text.RegularExpressions.Regex.Match(line, "Progress:\\s*([0-9.]+)%");
+				if (m.Success && legSize > 0) done = legBase + (long)(legSize * Num(m.Groups[1].Value) / 100);
 			}
 			if (line.IndexOf("ERROR", StringComparison.Ordinal) >= 0 || line.IndexOf("CRITICAL", StringComparison.Ordinal) >= 0 || line.IndexOf("Traceback", StringComparison.Ordinal) >= 0)
 			{
@@ -431,10 +538,12 @@ static class GpeFetch
 			p.BeginErrorReadLine();
 			while (!p.WaitForExit(300))
 			{
-				if (File.Exists(cancelFile))
+				bool pause = progress && pauseFile.Length > 0 && File.Exists(pauseFile);
+				if (pause || (progress && File.Exists(cancelFile)))
 				{
 					try { using (Process k = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id) { CreateNoWindow = true, UseShellExecute = false })) k.WaitForExit(5000); } catch { }
 					try { p.Kill(); } catch { }
+					if (pause) throw new Paused();
 					throw new OperationCanceledException();
 				}
 			}
@@ -443,15 +552,21 @@ static class GpeFetch
 		}
 	}
 
+	static bool Has(string config, string app) { return Read(Path.Combine(config, "installed.json")).IndexOf("\"" + app + "\"", StringComparison.Ordinal) >= 0; }
+
+	// The game, then the DLC asked for, each an install of its own: one that is done is not asked for again after a pause.
 	static void RunLegendary(Dictionary<string, string> job)
 	{
-		string exe = job["exe"], config = job["config"], app = job["app"], root = job["root"], code = job["code"];
+		string exe = job["exe"], config = job["config"], app = job["app"], root = job["root"], code = job["code"], keep, dlc;
 		if (!File.Exists(exe)) throw new Exception("legendary is not downloaded");
-		if (!System.Text.RegularExpressions.Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") || !System.Text.RegularExpressions.Regex.IsMatch(code, "^[0-9a-fA-F]+$")) throw new Exception("refused name");
+		List<string> items = new List<string>(new string[] { app });
+		if (job.TryGetValue("dlc", out dlc)) foreach (string d in dlc.Split(',')) if (d.Length > 0) items.Add(d);
+		foreach (string i in items) if (!System.Text.RegularExpressions.Regex.IsMatch(i, "^[A-Za-z0-9_.\\-]+$")) throw new Exception("refused name");
+		if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^[0-9a-fA-F]+$")) throw new Exception("refused name");
 		Directory.CreateDirectory(config);
 		string user = Path.Combine(config, "user.json");
-		string keep;
-		if (job.TryGetValue("keep", out keep) && keep.Length > 0) { dest = Path.GetFullPath(keep).TrimEnd('\\'); created = !Directory.Exists(dest); }
+		if (dest != null) { }
+		else if (job.TryGetValue("keep", out keep) && keep.Length > 0) { dest = Path.GetFullPath(keep).TrimEnd('\\'); created = !Directory.Exists(dest); }
 		else
 		{
 			MakeRoot(root);
@@ -462,20 +577,32 @@ static class GpeFetch
 		}
 		Directory.CreateDirectory(dest);
 		folder = dest;
-		total = 10000;
 		try
 		{
 			// its own sign-in from the one-time code: it never sees (or rotates) the stored one
 			lastError = "";
 			Leg(exe, config, "auth --token " + code, false, code);
 			if (!File.Exists(user)) throw new Exception(lastError.Length > 0 ? lastError : "Epic did not accept the sign-in");
-			lastError = "";
-			int rc = Leg(exe, config, "-y install " + app + " --game-folder \"" + dest + "\" --skip-sdl --skip-dlcs", true, "");
-			string said = lastError;
-			string installed = Path.Combine(config, "installed.json");
-			if (rc != 0 || !File.Exists(installed) || File.ReadAllText(installed).IndexOf("\"" + app + "\"", StringComparison.Ordinal) < 0)
-				throw new Exception(said.Length > 0 ? said : "Epic's installer ended with error " + rc);
-			done = total;
+			int missed = 0;
+			for (int n = 0; n < items.Count; n++)
+			{
+				if (Has(config, items[n])) continue;
+				CheckStop(true);
+				part = n == 0 ? "" : items.Count == 2 ? "DLC" : "DLC " + n + " of " + (items.Count - 1);
+				lastError = "";
+				legSize = 0;
+				int rc = Leg(exe, config, "-y install " + items[n] + (n == 0 ? " --game-folder \"" + dest + "\"" : "") + " --skip-sdl --skip-dlcs", true, "");
+				string said = lastError;
+				if (rc != 0 || !Has(config, items[n]))
+				{
+					network = System.Text.RegularExpressions.Regex.IsMatch(said, "connection|timed out|getaddrinfo|max retries|temporarily", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+					if (n == 0 || network) throw new Exception(said.Length > 0 ? said : "Epic's installer ended with error " + rc);
+					missed++;
+					continue;
+				}
+				done = legBase = total;
+			}
+			if (missed > 0) note = missed == 1 ? "One DLC could not be installed" : missed + " DLC could not be installed";
 			try { File.Delete(Path.Combine(dest, Leftover)); } catch { }
 			state = "done";
 		}
@@ -483,14 +610,41 @@ static class GpeFetch
 		{
 			try { Leg(exe, config, "auth --delete", false, ""); } catch { }
 			try { File.Delete(user); } catch { }
-			if (state != "done")
-			{
-				// stopped or failed: legendary's record of it goes too (its files are removed with the folder this job made, or here)
-				try { Leg(exe, config, "-y uninstall " + app + " --skip-uninstaller", false, ""); } catch { }
-				// a half-way download must not be "resumed" over a folder that is gone
-				try { foreach (string f in Directory.GetFiles(Path.Combine(config, "tmp"), app + ".*")) File.Delete(f); } catch { }
-			}
 		}
+	}
+
+	static void Gone(string dir)
+	{
+		// only a folder inside the one the games go into, never that one or a drive
+		if (Path.GetDirectoryName(dir) == null || Path.GetDirectoryName(Path.GetDirectoryName(dir)) == null) return;
+		for (int n = 0; n < 12 && Directory.Exists(dir); n++)
+			try { Directory.Delete(dir, true); } catch (IOException) { Thread.Sleep(400); } catch (UnauthorizedAccessException) { Thread.Sleep(400); }
+	}
+
+	// Cancelled, or failed before anything arrived: what this download made goes, nothing else. false: the game itself is in place (stopped
+	// while its DLC came), so it stays.
+	static bool Clean(Dictionary<string, string> job)
+	{
+		string kind;
+		if (dest == null) return true;
+		if (job.TryGetValue("kind", out kind) && kind == "legendary")
+		{
+			string app = job["app"], config = job["config"], tmp = Path.Combine(config, "tmp");
+			if (Has(config, app)) return false;
+			// a folder that was there before (kept saved games): only the files of the game that arrived
+			if (!created)
+				foreach (string line in Read(Path.Combine(tmp, app + ".resume")).Split('\n'))
+					try { int c = line.IndexOf(':'); if (c > 0) File.Delete(Inside(dest, line.Substring(c + 1).Trim())); } catch { }
+			// a half-way download must not be "resumed" over a folder that is gone
+			try { foreach (string f in Directory.GetFiles(tmp, app + ".*")) File.Delete(f); } catch { }
+		}
+		if (created) Gone(dest);
+		else
+		{
+			Gone(Path.Combine(dest, "gpe-setup"));
+			try { foreach (string f in Directory.GetFiles(dest, "gpe-download-*")) File.Delete(f); } catch { }
+		}
+		return true;
 	}
 
 	// a downloadable program (https, any host the first address redirects to): size and SHA-256 checked before it is put in place
@@ -508,7 +662,7 @@ static class GpeFetch
 			{
 				byte[] buf = new byte[1 << 17];
 				int got;
-				while ((got = from.Read(buf, 0, buf.Length)) > 0) { f.Write(buf, 0, got); done += got; CheckCancel(); }
+				while ((got = from.Read(buf, 0, buf.Length)) > 0) { f.Write(buf, 0, got); done += got; CheckStop(false); }
 			}
 		}
 		long wantSize;
@@ -531,71 +685,48 @@ static class GpeFetch
 	static void Run(Dictionary<string, string> job)
 	{
 		ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
-		string kind;
+		string kind, was;
+		if (job.TryGetValue("dest", out was) && was.Length > 0)
+		{
+			// going on with an earlier run (or taking away what it left)
+			dest = folder = Path.GetFullPath(was).TrimEnd('\\');
+			created = job["created"] == "1";
+			long.TryParse(job["total"], out total);
+			if (job.ContainsKey("discard")) throw new OperationCanceledException();
+		}
 		if (job.TryGetValue("kind", out kind))
 		{
 			if (kind == "module") { RunModule(job); return; }
 			if (kind == "legendary") { RunLegendary(job); return; }
 		}
 		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
-		MakeRoot(root);
-		// never into a folder that already holds something
-		dest = Path.Combine(root, name);
-		for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0 && !(tag == "GOG" && File.Exists(Path.Combine(dest, Leftover))); n++)
-			dest = Path.Combine(root, name + (n == 1 ? " (" + tag + ")" : " (" + tag + " " + n + ")"));
-		dest = Path.GetFullPath(dest).TrimEnd('\\');
-		created = !Directory.Exists(dest);
+		if (dest == null)
+		{
+			MakeRoot(root);
+			// never into a folder that already holds something
+			dest = Path.Combine(root, name);
+			for (int n = 1; Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0 && !(tag == "GOG" && File.Exists(Path.Combine(dest, Leftover))); n++)
+				dest = Path.Combine(root, name + (n == 1 ? " (" + tag + ")" : " (" + tag + " " + n + ")"));
+			dest = Path.GetFullPath(dest).TrimEnd('\\');
+			created = !Directory.Exists(dest);
+		}
 		Directory.CreateDirectory(dest);
 		folder = dest;
 
-		ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
 		if (tag == "GOG") { RunGog(job); return; }
-		string file = Path.GetFileName(job["file"]), part = Path.Combine(dest, "gpe-download-" + file);
-		long length = 0;
-		using (HttpWebResponse res = Ask(job["url"], job["token"]))
-		{
-			// the file host's size; without one, the size itch.io lists (for the progress bar and the free-space check)
-			long listed;
-			length = res.ContentLength;
-			string said;
-			if (length > 0) total = length;
-			else if (job.TryGetValue("size", out said) && long.TryParse(said, out listed) && listed > 0) total = listed;
-			try
-			{
-				DriveInfo drive = new DriveInfo(Path.GetPathRoot(dest));
-				if (total > 0 && drive.AvailableFreeSpace < total * 2) throw new InvalidDataException("not enough free space on " + drive.Name);
-			}
-			catch (ArgumentException) { }
-			using (Stream from = res.GetResponseStream())
-			using (FileStream to = File.Create(part))
-			{
-				byte[] buf = new byte[1 << 17];
-				int got;
-				while ((got = from.Read(buf, 0, buf.Length)) > 0)
-				{
-					to.Write(buf, 0, got);
-					done += got;
-					CheckCancel();
-				}
-			}
-		}
-		if (length > 0 && done < length) throw new Exception("the download stopped early");
-		string md5;
-		if (job.TryGetValue("md5", out md5) && md5.Length == 32)
-		{
-			using (MD5 h = MD5.Create())
-			using (FileStream f = File.OpenRead(part))
-				if (!string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), md5, StringComparison.OrdinalIgnoreCase))
-					throw new Exception("the file arrived damaged");
-		}
+		string file = Path.GetFileName(job["file"]), pack = Path.Combine(dest, "gpe-download-" + file), md5, said;
+		long listed = 0;
+		if (job.TryGetValue("size", out said) && long.TryParse(said, out listed) && listed > 0) total = listed;
+		Fetch(delegate(long from, string which, bool again) { return Ask(job["url"], job["token"], from, which); }, pack, job.TryGetValue("md5", out md5) ? md5 : "", listed, 2);
 
 		state = "unpacking";
 		Report();
 		string low = file.ToLowerInvariant();
-		if (low.EndsWith(".zip")) Unzip(part);
-		else if (low.EndsWith(".7z") || low.EndsWith(".rar") || low.EndsWith(".tar.gz") || low.EndsWith(".tar")) Untar(part);
-		else { File.Move(part, Path.Combine(dest, file)); part = null; }
-		if (part != null) { File.Delete(part); Flatten(); }
+		if (low.EndsWith(".zip")) Unzip(pack);
+		else if (low.EndsWith(".7z") || low.EndsWith(".rar") || low.EndsWith(".tar.gz") || low.EndsWith(".tar")) Untar(pack);
+		else { string to = Path.Combine(dest, file); File.Delete(to); File.Move(pack, to); }
+		Drop(pack);
+		if (!low.EndsWith(".exe")) Flatten();
 		programs = Programs(dest);
 		state = "done";
 	}
@@ -694,27 +825,37 @@ static class GpeFetch
 			}
 			statusFile = job["status"];
 			cancelFile = job["cancel"];
+			if (job.ContainsKey("pause")) pauseFile = job["pause"];
 		}
 		catch { return 3; }
+		// held as long as this runs: how the backend knows that a download is alive, and why two never work on the same files
+		FileStream alive;
+		try { alive = new FileStream(statusFile + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+		catch { return 4; }
+		bool module = job.ContainsKey("kind") && job["kind"] == "module", resumed = job.ContainsKey("dest") && job["dest"].Length > 0;
+		if (job.ContainsKey("discard")) state = "removing";
 		Report();
+		using (alive)
 		using (new Timer(delegate { Report(); }, null, 500, 500))
 		{
 			try { Run(job); }
+			catch (Paused) { state = "paused"; }
 			catch (OperationCanceledException) { state = "cancelled"; }
-			catch (Exception e) { state = "error"; error = e.Message.Replace('\n', ' ').Replace('\r', ' '); }
-		}
-		if (state != "done")
-		{
-			// only what this download made
-			try
+			catch (Exception e)
 			{
-				if (created && dest != null) Directory.Delete(dest, true);
-				else if (dest != null && Directory.Exists(Path.Combine(dest, "gpe-setup"))) Directory.Delete(Path.Combine(dest, "gpe-setup"), true);
+				error = e.Message.Replace('\n', ' ').Replace('\r', ' ');
+				// what has arrived is worth keeping: it can go on from there
+				state = !module && (resumed || done > 0) ? "paused" : "error";
 			}
-			catch { }
-			folder = "";
+			if (state == "cancelled" || state == "error")
+			{
+				string how = state;
+				state = "removing";
+				if (Clean(job)) { state = how; folder = ""; }
+				else { state = "done"; note = "Its DLC was left out"; }
+			}
+			Report();
 		}
-		Report();
 		return state == "done" ? 0 : 1;
 	}
 }
@@ -918,67 +1059,51 @@ local function running(s)
 	return s and (s.state == "downloading" or s.state == "unpacking" or s.state == "installing") and os.time() - (tonumber(s.at) or 0) < 30
 end
 
---- Starts the download of `upload` for the shortcut `appid` into a new folder under `root`.
+--- Downloads `upload` for the shortcut `appid` into a new folder under `root` (downloads.lua: at once, or after the one that runs).
 function M.start(appid, game, upload, title, root)
 	appid, game, upload = tostring(appid or ""), tostring(game or ""), tostring(upload or "")
 	root = tostring(root or ""):gsub("/", "\\"):gsub("\\+$", "")
 	if not appid:match("^%d+$") or not root:match("^%a:") or root:find('[<>"|%?%*%c]') then
 		return { ok = false, error = "choose a folder on this PC" }
 	end
-	if running(status_of(appid)) then
-		return { ok = true }
-	end
-	local list = M.uploads(game)
-	if not list.ok then
-		return { ok = false, error = list.reason }
-	end
-	local pick
-	for _, u in ipairs(list.uploads) do
-		if u.id == upload then
-			pick = u
-		end
-	end
-	if not pick then
-		return { ok = false, error = "that file is no longer offered" }
-	end
-	local token = require("accounts").access_token("itch")
-	local exe = helper()
-	if not exe or not token then
-		return { ok = false, error = "the download helper could not be made" }
-	end
 	-- all itch.io games together, the way Epic's and GOG's launchers keep theirs (the dialog shows the same path)
 	if not root:lower():match("\\itch%.io$") then
 		root = root .. "\\Itch.io"
 	end
-	local ok_fs, fs = pcall(require, "fs")
-	if ok_fs then
-		pcall(fs.create_directories, paths.data("downloads"))
+	return require("downloads").add(appid, { store = "itch", game = game, upload = upload, title = safe_name(title, game), root = root })
+end
+
+--- What the helper needs to (go on to) download a job of downloads.lua: its lines, or nil and why. Asked anew at every start, since the
+--- addresses and the sign-in run out.
+function M.prepare(job)
+	local list = job.store == "gog" and M.gog_installers(job.game) or M.uploads(job.game)
+	if not list.ok then
+		return nil, list.reason
 	end
-	os.remove(file_of(appid, "status"))
-	os.remove(file_of(appid, "cancel"))
-	local title_safe = safe_name(title, game)
-	local job = table.concat({
-		"url=https://api.itch.io/uploads/" .. pick.id .. "/download" .. (list.key and ("?download_key_id=" .. list.key) or ""),
-		"token=" .. token,
-		"root=" .. root .. "\\",
-		"name=" .. title_safe,
-		"file=" .. pick.name:gsub('[<>:"/\\|%?%*%c]', "_"),
-		"md5=" .. (pick.md5 or ""),
-		"size=" .. string.format("%.0f", pick.size or 0),
-		"status=" .. file_of(appid, "status"),
-		"cancel=" .. file_of(appid, "cancel"),
-	}, "\n")
-	local sealed = require("accounts").seal(job)
-	if not sealed or not write(file_of(appid, "job"), sealed) then
-		return { ok = false, error = "could not prepare the download" }
+	local pick
+	for _, u in ipairs(list.uploads) do
+		if u.id == job.upload then
+			pick = u
+		end
 	end
-	jobs():set(appid, { game = game, title = title_safe, at = os.time() })
-	if not require("proc").spawn_hidden('"' .. exe:gsub("/", "\\") .. '" "' .. file_of(appid, "job") .. '"') then
-		os.remove(file_of(appid, "job"))
-		jobs():delete(appid)
-		return { ok = false, error = "the download helper did not start" }
+	if not pick then
+		return nil, job.store == "gog" and "that installer is no longer offered" or "that file is no longer offered"
 	end
-	return { ok = true }
+	local token = require("accounts").access_token(job.store)
+	if not token then
+		return nil, "signedOut"
+	end
+	local out = { "token=" .. token, "size=" .. string.format("%.0f", pick.size or 0) }
+	if job.store == "gog" then
+		for n, u in ipairs(pick.urls) do
+			out[#out + 1] = "url" .. n .. "=" .. u
+		end
+	else
+		out[#out + 1] = "url=https://api.itch.io/uploads/" .. pick.id .. "/download" .. (list.key and ("?download_key_id=" .. list.key) or "")
+		out[#out + 1] = "file=" .. pick.name:gsub('[<>:"/\\|%?%*%c]', "_")
+		out[#out + 1] = "md5=" .. (pick.md5 or "")
+	end
+	return out
 end
 
 --- GOG: the Windows installers of a game the signed-in account owns, English first. Same answer as uploads().
@@ -1082,101 +1207,10 @@ function M.gog_start(appid, game, installer, title, root, kept)
 	if not appid:match("^%d+$") or not root:match("^%a:") or root:find('[<>"|%?%*%c]') then
 		return { ok = false, error = "choose a folder on this PC" }
 	end
-	if running(status_of(appid)) then
-		return { ok = true }
-	end
-	local list = M.gog_installers(game)
-	if not list.ok then
-		return { ok = false, error = list.reason }
-	end
-	local pick
-	for _, u in ipairs(list.uploads) do
-		if u.id == tostring(installer or "") then
-			pick = u
-		end
-	end
-	if not pick then
-		return { ok = false, error = "that installer is no longer offered" }
-	end
-	local token, exe = require("accounts").access_token("gog"), helper()
-	if not exe or not token then
-		return { ok = false, error = "the download helper could not be made" }
-	end
 	if not keep_name and not root:lower():match("\\gog$") then
 		root = root .. "\\GOG"
 	end
-	local ok_fs, fs = pcall(require, "fs")
-	if ok_fs then
-		pcall(fs.create_directories, paths.data("downloads"))
-	end
-	os.remove(file_of(appid, "status"))
-	os.remove(file_of(appid, "cancel"))
-	local name = keep_name or safe_name(title, game)
-	local job = {
-		"token=" .. token,
-		"root=" .. root .. "\\",
-		"name=" .. name,
-		"size=" .. string.format("%.0f", pick.size),
-		"status=" .. file_of(appid, "status"),
-		"cancel=" .. file_of(appid, "cancel"),
-	}
-	for n, u in ipairs(pick.urls) do
-		job[#job + 1] = "url" .. n .. "=" .. u
-	end
-	local sealed = require("accounts").seal(table.concat(job, "\n"))
-	if not sealed or not write(file_of(appid, "job"), sealed) then
-		return { ok = false, error = "could not prepare the download" }
-	end
-	jobs():set(appid, { game = game, title = name, at = os.time(), store = "gog" })
-	if not require("proc").spawn_hidden('"' .. exe:gsub("/", "\\") .. '" "' .. file_of(appid, "job") .. '"') then
-		os.remove(file_of(appid, "job"))
-		jobs():delete(appid)
-		return { ok = false, error = "the download helper did not start" }
-	end
-	return { ok = true }
-end
-
---- Every download not yet cleared: { [appid] = { state, done, total, folder, exe?, error? } }.
-function M.status()
-	local out = {}
-	for appid, job in pairs(jobs().data or {}) do
-		local s = status_of(appid)
-		local e = { state = "downloading", done = 0, total = 0, title = job.title, game = job.game, store = job.store }
-		if s then
-			e.state, e.done, e.total = s.state, tonumber(s.done) or 0, tonumber(s.total) or 0
-			e.folder, e.error = s.folder ~= "" and s.folder or nil, s.error ~= "" and s.error or nil
-		end
-		-- a helper that stopped reporting (PC shut down, process ended)
-		if (e.state == "downloading" or e.state == "unpacking" or e.state == "installing") and os.time() - (s and tonumber(s.at) or job.at or 0) > 30 then
-			e.state, e.error = "error", "the download was interrupted"
-		end
-		if e.state == "done" and e.folder and job.store ~= "gog" and job.store ~= "epic" then
-			local ok, exe = pcall(require("importer").pick_program, s and s.programs, e.folder, job.title)
-			if not ok or not exe then
-				ok, exe = pcall(require("importer").main_exe, e.folder, job.title) -- a download an older helper finished
-			end
-			e.exe = ok and exe or nil
-			if not e.exe then
-				logger:warn("[download] itch " .. tostring(job.title) .. ": no program to start among: " .. tostring(s and s.programs):sub(1, 300))
-			end
-		end
-		if e.state == "done" and job.store == "epic" then
-			pcall(require("stores").records, 0) -- legendary's list of installed games changed just now
-		end
-		if e.state == "error" then
-			logger:warn("[download] " .. tostring(job.store or "itch") .. " " .. tostring(job.title) .. ": " .. tostring(e.error))
-		end
-		out[appid] = e
-	end
-	return out
-end
-
-function M.cancel(appid)
-	appid = tostring(appid or "")
-	if appid:match("^%d+$") then
-		write(file_of(appid, "cancel"), "1")
-	end
-	return { ok = true }
+	return require("downloads").add(appid, { store = "gog", game = game, upload = tostring(installer or ""), title = keep_name or safe_name(title, game), root = root })
 end
 
 --- { ok, path } of the game's list icon as a PNG file: from its program, else the picture given.
@@ -1306,19 +1340,7 @@ function M.uninstall_state()
 	return { done = true, ok = r == "ok", error = r ~= "ok" and r or nil }
 end
 
---- The frontend has dealt with a finished (or failed) download.
-function M.clear(appid)
-	appid = tostring(appid or "")
-	if appid:match("^%d+$") then
-		for _, ext in ipairs({ "status", "cancel", "job" }) do
-			os.remove(file_of(appid, ext))
-		end
-		jobs():delete(appid)
-	end
-	return { ok = true }
-end
-
---- What epic.lua shares: the same helper, job list and status files, so an Epic install shows and cancels like the others.
+--- What epic.lua and downloads.lua share: the helper, the job list and the status files.
 M.shared = { helper = helper, jobs = jobs, file_of = file_of, status_of = status_of, running = running, safe_name = safe_name, read = read, write = write }
 
 return M

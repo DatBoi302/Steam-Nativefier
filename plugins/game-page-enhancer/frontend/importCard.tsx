@@ -5,7 +5,7 @@ import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImport
 import { getImportHidden, setImportHidden } from './prefs';
 import { Seg, Sel, useUi } from './settingsKit';
 import { Glyph } from './storeGlyphs';
-import { cancelDownload, downloadOf, downloadText, onDownloads } from './itchInstall';
+import { canPause, cancelDownload, downloadOf, downloadText, downloadWhy, onDownloads, pauseDownload, resumeDownload } from './itchInstall';
 import { gameStorePage, openStorefront } from './storefront';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
@@ -36,7 +36,7 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 	const page = gameStorePage(x.store, x.title, x.page);
 	const job = downloadOf(x.shortcut);
 	const sub = job
-		? downloadText(job)
+		? [downloadText(job), downloadWhy(job)].filter(Boolean).join(' · ')
 		: twin
 			? 'A shortcut with this name is already in your library'
 			: t === 'in'
@@ -75,9 +75,24 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 					</svg>
 				</button>
 				{job ? (
-					<button type="button" className="gs-btn" onClick={() => void cancelDownload(x.shortcut!)}>
-						Cancel
-					</button>
+					<>
+						{job.state === 'paused' || job.state === 'queued' ? (
+							<button type="button" className="gs-btn" onClick={() => void resumeDownload(x.shortcut!)}>
+								{job.state === 'queued' ? 'Download now' : 'Resume'}
+							</button>
+						) : (
+							canPause(job) && (
+								<button type="button" className="gs-btn" onClick={() => void pauseDownload(x.shortcut!)}>
+									Pause
+								</button>
+							)
+						)}
+						{job.state !== 'installing' && job.state !== 'removing' && (
+							<button type="button" className="gs-btn" onClick={() => void cancelDownload(x.shortcut!)}>
+								Cancel
+							</button>
+						)}
+					</>
 				) : t === 'in' ? (
 					made ? (
 						<button type="button" className="gs-btn" disabled={busy} onClick={() => onRemove(x)}>

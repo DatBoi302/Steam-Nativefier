@@ -6,8 +6,10 @@
  *   deaf       the report cannot hear what the plugin logs (as on every PC without developer mode, up to v0.4.2)
  *   layers     our windows are stacked the wrong way round
  *   wrongpage  the install window's settings buttons open the first page of Stores
+ *   pausebtn   the buttons of Steam's Downloads page do nothing for our downloads (as before the queue)
+ *   stores     two store downloads seem to run at once, and Epic seems to refuse the sign-in of a starting game
  *   slow       the time for a run is up at once
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

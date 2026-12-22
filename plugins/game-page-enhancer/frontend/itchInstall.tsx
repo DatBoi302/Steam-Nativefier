@@ -22,13 +22,14 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
 /**
  * Install for an itch.io game that is not on this PC: which file, into which folder, then the download (backend itch.lua runs it in a
  * helper of its own). A GOG game installs the same way from GOG's own installer, or through its launcher: the dialog asks which and says
- * what the difference is. While it runs, the game shows Steam's own "Downloading" state; its button opens this dialog again (to cancel).
+ * what the difference is. One game downloads at a time, the others wait (backend downloads.lua). Meanwhile the game shows Steam's own
+ * "Downloading", "Paused" or "Queued" state, and its button pauses or goes on like Steam's.
  */
 
 export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
-export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string };
+export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string; note?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; folder?: string; exe?: string; error?: string };
+type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
 const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
@@ -38,8 +39,21 @@ let onResult: (appid: number, r: ItchResult) => Promise<void> = async (): Promis
 let timer: ReturnType<typeof setInterval> | undefined;
 
 export const downloadOf = (appid?: number) => (appid ? jobs.get(appid >>> 0) : undefined);
-export const downloadText = (j: Job) =>
-	j.state === 'installing' ? 'Installing… Windows may ask for permission' : j.state === 'unpacking' ? 'Unpacking…' : j.total ? `Downloading ${Math.floor((j.done / j.total) * 100)}%` : 'Downloading…';
+const STORE_NAME: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io' };
+const ENDED = ['done', 'error', 'cancelled'];
+const pctOf = (j: Job) => (j.total ? Math.min(100, Math.floor((j.done / j.total) * 100)) : 0);
+/** Why a paused download stopped, in words; '' when the user paused it. */
+export const downloadWhy = (j: Job) => (!j.error || j.held ? '' : (why_(STORE_NAME[j.store ?? 'itch'] ?? 'The store')[j.error] ?? `${j.error[0].toUpperCase()}${j.error.slice(1)}.`));
+export const downloadText = (j: Job) => {
+	if (j.state === 'installing') return 'Installing… Windows may ask for permission';
+	if (j.state === 'unpacking') return 'Unpacking…';
+	if (j.state === 'removing') return 'Cancelling…';
+	if (j.state === 'queued') return j.error === 'offline' ? 'Waiting for the connection' : 'Waiting for its turn';
+	if (j.state === 'paused') return j.total ? `Paused at ${pctOf(j)}%` : 'Paused';
+	if (j.state === 'pausing') return 'Pausing…';
+	return `Downloading${j.part ? ` ${j.part}` : ''}${j.total ? ` ${pctOf(j)}%` : '…'}`;
+};
+export const canPause = (j: Job) => j.state === 'downloading' || j.state === 'queued';
 export function onDownloads(f: () => void) {
 	listeners.add(f);
 	return (): void => void listeners.delete(f);
@@ -47,6 +61,31 @@ export function onDownloads(f: () => void) {
 
 export async function cancelDownload(appid: number) {
 	await backend.itch_cancel(appid >>> 0);
+	watch();
+}
+/** Pausing takes a moment (Epic's tool has to end): said at once. */
+const pausing = new Map<number, number>();
+export async function pauseDownload(appid: number) {
+	const id = appid >>> 0;
+	if (jobs.get(id)?.state === 'downloading') pausing.set(id, Date.now());
+	await backend.store_pause(id);
+	watch();
+}
+/** Goes on with it now; the one that runs waits behind it. */
+export async function resumeDownload(appid: number) {
+	pausing.delete(appid >>> 0);
+	await backend.store_resume(appid >>> 0);
+	watch();
+}
+export async function holdDownloads(on: boolean) {
+	if (on) for (const [id, j] of jobs) if (j.state === 'downloading') pausing.set(id, Date.now());
+	if (!on) pausing.clear();
+	await backend.store_hold(on);
+	watch();
+}
+export async function moveDownload(appid: number, place: number) {
+	await backend.store_move(appid >>> 0, place);
+	watch();
 }
 
 let polling = false;
@@ -60,10 +99,24 @@ async function poll() {
 		for (const [k, j] of Object.entries(all)) {
 			if (!j || typeof j !== 'object') continue;
 			const id = Number(k) >>> 0;
-			if (j.state === 'downloading' || j.state === 'unpacking' || j.state === 'installing') jobs.set(id, j);
-			else finished.push([id, j]);
+			if (ENDED.includes(j.state)) finished.push([id, j]);
+			else jobs.set(id, j);
 		}
-		setStoreDownloads(new Map([...jobs].map(([id, j]) => [id, j.total ? Math.floor((j.done / j.total) * 100) : 0])));
+		for (const [id, at] of [...pausing]) {
+			const j = jobs.get(id);
+			if (j?.state === 'downloading' && Date.now() - at < 20_000) j.state = 'pausing';
+			else pausing.delete(id);
+		}
+		setStoreDownloads(
+			new Map(
+				[...jobs].map(([id, j]) => {
+					const status = j.state === 'paused' ? 22 : j.state === 'queued' ? 23 : 7;
+					// like Steam's button: Pause, Resume. What needs a word (a problem, the installing part) opens the window instead
+					const act = j.state === 'downloading' ? (): void => void pauseDownload(id) : (j.state === 'paused' && !downloadWhy(j)) || j.state === 'queued' ? (): void => void resumeDownload(id) : undefined;
+					return [id, { pct: pctOf(j), status, act }];
+				}),
+			),
+		);
 		for (const [id, j] of finished) {
 			if (j.state === 'done') noteDone(id);
 			await backend.itch_clear(id);
@@ -72,10 +125,10 @@ async function poll() {
 				wishes.delete(id);
 				if (j.state === 'done' && j.exe) await backend.make_shortcuts(j.exe, w.title, w.desk, w.menu, '').catch(() => undefined);
 			}
-			await onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error });
+			await onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error, note: j.note });
 		}
 		listeners.forEach((f) => f());
-		if (!jobs.size && timer !== undefined) {
+		if (![...jobs.values()].some((j) => j.state !== 'paused') && timer !== undefined) {
 			clearInterval(timer);
 			timer = undefined;
 		}
@@ -94,7 +147,7 @@ function watch() {
 /** At start-up: what happens when a download ends, and picking up downloads that ran on while Steam was reloading. */
 export function startItchDownloads(result: typeof onResult) {
 	onResult = result;
-	startSteamDownloads({ jobs: () => jobs, cancel: cancelDownload, onChange: onDownloads });
+	startSteamDownloads({ jobs: () => jobs, cancel: cancelDownload, pause: pauseDownload, resume: resumeDownload, hold: holdDownloads, move: moveDownload, onChange: onDownloads });
 	watch();
 }
 
@@ -234,6 +287,8 @@ function Dialog({ g }: { g: ItchGame }) {
 	const [showAllFiles, setShowAllFiles] = useState(false);
 	const [desk, setDesk] = useState(false);
 	const [menu, setMenu] = useState(false);
+	const [dlc, setDlc] = useState<{ app: string; title: string }[]>([]); // Epic: owned DLC that is a download of its own
+	const [withDlc, setWithDlc] = useState(true);
 	const job = downloadOf(g.appid);
 	const chosen = useRef({ sel, dflt, once });
 	chosen.current = { sel, dflt, once };
@@ -261,6 +316,7 @@ function Dialog({ g }: { g: ItchGame }) {
 		const r = await epicInfo(g.game);
 		const list: Upload[] = r.ok ? [{ id: g.game, name: g.title, size: r.disk ?? 0, demo: false }] : [];
 		setUploads(list);
+		setDlc(Array.isArray(r.dlc) ? r.dlc : []);
 		setPick(preferred(list)?.id ?? list[0]?.id ?? '');
 		if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? 'Epic Games did not answer.');
 	};
@@ -324,7 +380,7 @@ function Dialog({ g }: { g: ItchGame }) {
 			await (gog
 					? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '')
 					: epic
-						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '')
+						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '', withDlc ? dlc.map((d) => d.app).join(',') : '')
 						: backend.itch_download(g.appid, g.game, pick, g.title, folder)),
 		);
 		setBusy(false);
@@ -386,7 +442,7 @@ function Dialog({ g }: { g: ItchGame }) {
 					<>
 						<div className="gi-job">
 							<b>{downloadText(job)}</b>
-							{job.state === 'downloading' && !!job.total && (
+							{['downloading', 'pausing', 'paused', 'queued'].includes(job.state) && !!job.total && (
 								<>
 									<span className="gi-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor((job.done / job.total) * 100)}>
 										<i className="me" style={{ width: `${Math.min(100, (job.done / job.total) * 100)}%` }} />
@@ -397,8 +453,24 @@ function Dialog({ g }: { g: ItchGame }) {
 								</>
 							)}
 						</div>
-						{job.state !== 'installing' && (
+						{job.state === 'paused' && downloadWhy(job) && (
+							<div className="gi-warn" role="alert">
+								{downloadWhy(job)}
+							</div>
+						)}
+						{job.state !== 'installing' && job.state !== 'removing' && (
 							<div className="gi-ft in">
+								{job.state === 'downloading' || job.state === 'pausing' ? (
+									<button type="button" className="gi-b pri" disabled={job.state === 'pausing'} onClick={() => void pauseDownload(g.appid)}>
+										Pause
+									</button>
+								) : (
+									job.state !== 'unpacking' && (
+										<button type="button" className="gi-b pri" onClick={() => void resumeDownload(g.appid)}>
+											{job.state === 'queued' ? 'Download now' : 'Resume'}
+										</button>
+									)
+								)}
 								<button type="button" className="gi-b" onClick={() => void cancelDownload(g.appid).then(closeItchInstall)}>
 									Cancel download
 								</button>
@@ -444,6 +516,12 @@ function Dialog({ g }: { g: ItchGame }) {
 									<Mark type="checkbox" on={menu} set={setMenu} />
 									Create start menu shortcut
 								</label>
+								{!!dlc.length && (
+									<label className="gi-ck" title={dlc.map((d) => d.title).join('\n')}>
+										<Mark type="checkbox" on={withDlc} set={setWithDlc} />
+										Install its DLC ({dlc.length})
+									</label>
+								)}
 							</div>
 						)}
 						{!launcherWay && ready && places && (
@@ -544,7 +622,7 @@ function Dialog({ g }: { g: ItchGame }) {
 					) : (
 						ready && (
 							<button type="button" className="gi-b pri" disabled={dis} onClick={() => void startInstall()}>
-								{busy ? 'Starting…' : gog || epic ? `Install (${size(wantUpload?.size ?? 0)})` : 'Install'}
+								{busy ? 'Starting…' : gog || epic ? `Install (${size(wantUpload?.size ?? 0)}${dlc.length && withDlc ? ' + DLC' : ''})` : 'Install'}
 							</button>
 						)
 					)}
@@ -580,9 +658,14 @@ function Remove({ r }: { r: ItchRemoval }) {
 			</div>
 			<div className="gi-body">
 				<Head appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : 'Downloaded from itch.io'} />
-				<p className="gi-note">{r.gog ? 'GOG’s own uninstaller deletes the game from this folder and keeps your saved games:' : r.epic ? 'The game’s own files are deleted from this folder. Anything else in it, such as saved games, stays:' : 'This folder goes to the Recycle Bin, along with any saves in it:'}</p>
-				<p className="gi-path">{r.folder}</p>
-				<p className="gi-note">The game stays in your library, ready to install again.</p>
+				<dl className="gi-dl">
+					<dt>Removed</dt>
+					<dd>{r.gog || r.epic ? 'The game’s files' : 'The whole folder, with any saves in it. It goes to the Recycle Bin.'}</dd>
+					<dt>Kept</dt>
+					<dd>{r.gog || r.epic ? 'Your saved games, and its place in your library' : 'Its place in your library, ready to install again'}</dd>
+					<dt>Folder</dt>
+					<dd className="path">{r.folder}</dd>
+				</dl>
 				{why && <div className="gi-warn" role="alert">{why}</div>}
 			</div>
 			<div className="gi-ft">
@@ -660,7 +743,7 @@ onNavigate((_appid, { refresh }) => {
 	if (!refresh) closeItchInstall();
 });
 
-(globalThis as any).__gpeItch = { open: openItchInstall, close: closeItchInstall, jobs: () => [...jobs], poll };
+(globalThis as any).__gpeItch = { open: openItchInstall, removal: openItchRemoval, close: closeItchInstall, jobs: () => [...jobs], poll };
 
 /** Diagnostics: shows a download that is not there (nothing is fetched); `undefined` takes it away again. */
 export function pretendDownload(appid: number, j?: Job) {

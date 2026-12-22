@@ -1,10 +1,21 @@
 /**
  * Our itch.io / GOG / Epic downloads in Steam's own Downloads page, live. The page builds every section from `downloadsStore.AllTransfers`:
- * we wrap that getter (whatever getter is current, so another plugin doing the same still works) and append native-shaped items. Pause and
- * reorder are not supported by the downloader: those buttons do nothing for our rows; remove / ✕ cancels a running one or clears a finished one.
+ * we wrap that getter (whatever getter is current, so another plugin doing the same still works) and append native-shaped items. Its
+ * buttons work on ours too: the Pause button of the running one stops the whole queue (that is what Steam's does), a paused or waiting one has
+ * "download now", dragging changes the order, ✕ cancels a download or clears a finished one.
  */
-export type DlJob = { state: string; done: number; total: number };
-type Src = { jobs: () => Map<number, DlJob>; cancel: (appid: number) => Promise<void>; onChange: (f: () => void) => () => void };
+import { breaks } from './diag/breaks';
+
+export type DlJob = { state: string; done: number; total: number; order?: number; held?: boolean };
+type Src = {
+	jobs: () => Map<number, DlJob>;
+	cancel: (appid: number) => Promise<void>;
+	pause: (appid: number) => Promise<void>;
+	resume: (appid: number) => Promise<void>;
+	hold: (on: boolean) => Promise<void>;
+	move: (appid: number, place: number) => Promise<void>;
+	onChange: (f: () => void) => () => void;
+};
 
 const g = (): any => globalThis as any;
 const STAGES = 7; // EAppUpdateProgress: the page reads the download stage
@@ -18,6 +29,9 @@ const synthetic = new Map<number, DlJob>(); // diagnostics only
 let src: Src | undefined;
 let calls = 0;
 let mineGetter: (() => unknown) | undefined;
+let theirsNow: () => any[] = () => [];
+/** Steam's own EnableAllDownloads. */
+let steamAll: (...a: any[]) => any = () => undefined;
 let undo: Array<() => void> = [];
 const OV = ['CurrentViewingDownloadOverview', 'LocalDownloadOverview'];
 const mineOv: Record<string, () => unknown> = {};
@@ -42,6 +56,7 @@ function item(appid: number, f: Record<string, unknown>, progress: ReturnType<ty
 		update_error: '',
 		launch_on_completion: false,
 		is_invalid_os_type: false,
+		overall_percent_complete: progress[DOWNLOAD].bytes_total ? Math.floor((progress[DOWNLOAD].bytes_in_progress * 100) / progress[DOWNLOAD].bytes_total) : 0, // what a paused row shows
 		update_type_info: Array.from({ length: TYPES }, (_, t) => ({ has_update: t === 0, completed: t === 0 && f.completed === true, progress: t === 0 ? progress : stages(0, 0, -1) })),
 		...f,
 	};
@@ -61,18 +76,29 @@ function etaOf(id: number, j: DlJob): number {
 	return s.bps > 0 && j.total > j.done && j.state === 'downloading' ? Math.round((j.total - j.done) / s.bps) : -1;
 }
 
+/** Has to wait for another one, or was taken out of the queue by its own pause. The rest: the one that runs, or the first of a paused queue. */
+const waits = (j: DlJob) => j.state === 'queued' || (j.state === 'paused' && !j.held);
+const doneOf = (j: DlJob) => (['downloading', 'pausing', 'paused', 'queued'].includes(j.state) ? Math.min(j.done || 0, j.total || j.done || 0) : Math.max(0, j.total || 0));
+const inOrder = (): Array<[number, DlJob]> => {
+	const rank = (j: DlJob) => (j.state === 'queued' || j.state === 'paused' ? 1 : 0);
+	return [...(src?.jobs() ?? []), ...synthetic].sort((a, b) => rank(a[1]) - rank(b[1]) || (a[1].order ?? 0) - (b[1].order ?? 0));
+};
+
 /** The top card of the page (name, network, progress) reads Steam's overview: while Steam has no download of its own, ours fills it in. */
 function overviewOver(base: any): any {
-	const first = [...(src?.jobs() ?? []), ...synthetic][0];
+	const first = inOrder().find(([, j]) => !waits(j));
 	if (!first || !base || base.update_appid) return base;
 	const [id, j] = first;
+	// all paused, and Steam has a download of its own: that one is on the card
+	if (j.state === 'paused' && theirsNow().some((t) => !t?.completed && Number(t?.queue_index) >= 0)) return base;
 	const total = Math.max(0, j.total || 0);
-	const done = j.state === 'downloading' ? Math.min(j.done || 0, total || j.done || 0) : total;
+	const done = doneOf(j);
 	const eta = etaOf(id, j);
+	if (j.state === 'paused') return { ...base, paused: true, update_appid: id, update_state: 'None', update_is_install: true, update_network_bytes_per_second: 0, update_disc_bytes_per_second: 0, progress: stages(done, total, -1), overall_percent_complete: total ? Math.floor((done * 100) / total) : 0, overall_estimated_time_remaining_sec: -1 };
 	const bps = Math.round(speed.get(id)?.bps ?? 0);
 	peak = Math.max(peak, bps);
 	if (!startedAt.has(id)) startedAt.set(id, Math.floor(Date.now() / 1000));
-	return { ...base, update_appid: id, update_state: 'Downloading', update_is_install: true, update_start_time: startedAt.get(id), update_network_bytes_per_second: bps, update_peak_network_bytes_per_second: peak, update_disc_bytes_per_second: bps, progress: stages(done, total, eta), overall_percent_complete: total ? Math.floor((done * 100) / total) : 0, overall_estimated_time_remaining_sec: eta };
+	return { ...base, paused: false, update_appid: id, update_state: 'Downloading', update_is_install: true, update_start_time: startedAt.get(id), update_network_bytes_per_second: bps, update_peak_network_bytes_per_second: peak, update_disc_bytes_per_second: bps, progress: stages(done, total, eta), overall_percent_complete: total ? Math.floor((done * 100) / total) : 0, overall_estimated_time_remaining_sec: eta };
 }
 
 /** The overview is an observable map entry: writing a copy of it makes the open page read it (and so our getter) again. Never while Steam has its own download. */
@@ -83,14 +109,18 @@ function poke(): void {
 	if (![...(src?.jobs() ?? [])].length) (peak = 0), startedAt.clear();
 }
 
+/** Ours come after what Steam downloads itself. */
+const firstPlace = (theirs: any[]) => Math.max(-1, ...theirs.map((t) => Number(t?.queue_index ?? -1))) + 1;
+
 function ours(theirs: any[]): unknown[] {
 	const out: unknown[] = [];
-	let next = Math.max(-1, ...theirs.map((t) => Number(t?.queue_index ?? -1))) + 1;
-	const all = new Map<number, DlJob>([...(src?.jobs() ?? []), ...synthetic]);
+	let next = firstPlace(theirs);
+	const all = new Map<number, DlJob>(inOrder());
 	for (const [id, j] of all) {
-		const total = Math.max(0, j.total || 0);
-		const done = j.state === 'downloading' ? Math.min(j.done || 0, total || j.done || 0) : total;
-		out.push(item(id, { active: true, queue_index: next++ }, stages(done, total, etaOf(id, j))));
+		// paused by itself: not in the queue any more, where Steam keeps its own as well
+		const out_ = j.state === 'paused' && !j.held;
+		const active = j.state !== 'queued' && j.state !== 'paused';
+		out.push(item(id, { active, paused: out_, queue_index: out_ ? -1 : next++ }, stages(doneOf(j), Math.max(0, j.total || 0), etaOf(id, j))));
 	}
 	for (const id of [...speed.keys()]) if (!all.has(id)) speed.delete(id);
 	const now = Date.now();
@@ -112,10 +142,11 @@ function install(): boolean {
 	const base = d.get;
 	const mine = function (this: any) {
 		calls++;
-		const theirs = base.call(this) as any[];
+		const theirs = this === s ? theirsNow() : (base.call(this) as any[]);
 		return this.BIsViewingLocalClient ? [...theirs, ...ours(theirs)] : theirs;
 	};
 	mineGetter = mine;
+	theirsNow = () => (base.call(s) as any[]) ?? [];
 	Object.defineProperty(s, 'AllTransfers', { configurable: true, get: mine });
 	for (const name of OV) {
 		const od = Object.getOwnPropertyDescriptor(s, name) ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s), name);
@@ -158,7 +189,25 @@ function wrapClient(): void {
 		completed.delete(id);
 		dispatch();
 	});
-	for (const n of ['PauseAppUpdate', 'ResumeAppUpdate', 'MoveAppUpdateUp', 'MoveAppUpdateDown', 'SetQueueIndex', 'QueueAppUpdate']) swap(n, () => undefined);
+	swap('PauseAppUpdate', (id) => void src?.pause(id));
+	swap('ResumeAppUpdate', (id) => void (completed.has(id) || breaks.pausebtn || src?.resume(id)));
+	swap('QueueAppUpdate', (id) => void (completed.has(id) || src?.move(id, 999)));
+	swap('SetQueueIndex', (id, _orig, rest) => void src?.move(id, Math.max(0, Number(rest[0]) - firstPlace(theirsNow()))));
+	// the Pause / Resume button of the one on top and "Pause all" name no game. Steam is only told when it has something to pause itself:
+	// its switch stays set for whatever it downloads next
+	const all = d.EnableAllDownloads;
+	if (typeof all === 'function') {
+		steamAll = (...a) => all.apply(d, a);
+		const mine = (on: boolean, client?: string, ...rest: any[]) => {
+			const here = client === undefined || String(client) === '0';
+			const own = here && !!src?.jobs().size;
+			if (own && !breaks.pausebtn) void src?.hold(!on);
+			const theirs = !here || !own || theirsNow().some((t) => !t?.completed);
+			return theirs ? steamAll(on, client, ...rest) : undefined;
+		};
+		d.EnableAllDownloads = mine;
+		undo.push((): void => void (d.EnableAllDownloads = all));
+	}
 }
 
 export function noteDone(appid: number): void {
@@ -182,6 +231,55 @@ export function probe(): { installed: boolean; item?: any; gone?: boolean; keeps
 	return { installed: true, overview, nativeBusy, item: row, gone, keeps: (s.AllTransfers as any[]).length === had };
 }
 
+/** Diagnostics: three made-up downloads (running, waiting, paused) and every button of the page pressed on them, then beside a made-up one of Steam's. Nothing reaches Steam. */
+export function probeControls(): { skipped?: string; rows?: Record<string, unknown>[]; held?: unknown; pressed?: string[]; beside?: Record<string, unknown> } {
+	const s = store();
+	const d = g().SteamClient?.Downloads;
+	if (!s || !mineGetter || !src || !d) return { skipped: 'not running' };
+	if (theirsNow().some((t) => !t?.completed) || src.jobs().size) return { skipped: 'a download is going on' };
+	const [a, b, c] = [4000000096, 4000000097, 4000000098];
+	const pressed: string[] = [];
+	const say = (what: string) => async (...v: unknown[]): Promise<void> => void pressed.push([what, ...v].join(' '));
+	const real = src;
+	const realTheirs = theirsNow;
+	const realAll = steamAll;
+	const fake = new Map<number, DlJob>([
+		[c, { state: 'paused', done: 5, total: 10, order: 1 }],
+		[b, { state: 'queued', done: 0, total: 10, order: 3 }],
+		[a, { state: 'downloading', done: 1, total: 10, order: 2 }],
+	]);
+	src = { jobs: () => fake, cancel: say('cancel'), pause: say('pause'), resume: say('resume'), hold: say('hold'), move: say('move'), onChange: real.onChange };
+	try {
+		const pick = () => (s.AllTransfers as any[]).filter((t) => fake.has(t.appid)).map((t) => ({ id: t.appid - a, active: t.active, paused: t.paused, place: t.queue_index, pct: t.overall_percent_complete }));
+		const rows = pick();
+		d.PauseAppUpdate(a, '0');
+		d.ResumeAppUpdate(c, '0');
+		d.SetQueueIndex(b, 0, '0');
+		d.RemoveFromDownloadList(b, '0');
+		d.EnableAllDownloads(false, '0');
+		fake.set(a, { state: 'paused', held: true, done: 1, total: 10, order: 2 });
+		const ov = s.CurrentViewingDownloadOverview;
+		const held = { rows: pick(), paused: ov?.paused, appid: ov?.update_appid - a };
+		d.EnableAllDownloads(true, '0');
+		const first = [...pressed];
+		// beside a download of Steam's own, everything paused
+		pressed.length = 0;
+		steamAll = (on) => void pressed.push('steam ' + on);
+		theirsNow = () => [{ appid: 4000000095, queue_index: 0, completed: false, active: false, paused: false }];
+		const top = s.CurrentViewingDownloadOverview?.update_appid ?? 0;
+		const places = pick();
+		d.SetQueueIndex(b, 2, '0');
+		d.EnableAllDownloads(false, '0');
+		return { rows, held, pressed: first, beside: { top: fake.has(top), places, pressed: [...pressed] } };
+	} finally {
+		src = real;
+		theirsNow = realTheirs;
+		steamAll = realAll;
+		for (const id of [a, b, c]) speed.delete(id), startedAt.delete(id);
+		dispatch();
+	}
+}
+
 export function stopSteamDownloads(): void {
 	const s = store();
 	if (s && mineGetter && Object.getOwnPropertyDescriptor(s, 'AllTransfers')?.get === mineGetter) Reflect.deleteProperty(s, 'AllTransfers');
@@ -203,6 +301,7 @@ export function startSteamDownloads(source: Src): void {
 	g().__gpeDownloads = {
 		stop: (): void => (off(), stopSteamDownloads()),
 		probe,
+		probeControls,
 		completed: (): number[] => [...completed.keys()],
 	};
 	dispatch();

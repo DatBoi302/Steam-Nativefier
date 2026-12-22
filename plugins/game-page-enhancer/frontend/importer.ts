@@ -11,7 +11,8 @@ import { setStoreNotInstalled } from './libraryList';
 import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
-import { getOverride, refreshOverrideCache } from './matchStore';
+import { getOverride, refreshOverrideCache, shortcutOfLaunch } from './matchStore';
+import { registered } from './steamParts';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 import { identifyStore, matchByStoreId } from './storeOrigin';
@@ -477,6 +478,28 @@ export function applyInstallStates() {
 	setStoreNotInstalled(off);
 }
 
+/**
+ * An Epic game this plugin installed starts signed in (gpe_store.exe). The sign-in it uses must still be valid, and only the backend renews
+ * it: it is asked to the moment the game starts, which gpe_store.exe waits for. A start without a sign-in is said, since online play fails.
+ */
+function watchEpicStarts() {
+	const G = globalThis as any;
+	G.__gpeEpicStarts?.unregister?.();
+	G.__gpeEpicStarts = registered('Epic games: signed-in start', sc().GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
+		const rec = e.bRunning ? records[String((shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0)] : undefined;
+		if (!rec || !epicFolder(rec)) return;
+		const at = Date.now() / 1000;
+		void (async () => {
+			await backend.epic_ready();
+			await wait(15_000);
+			const r = asJson<{ app?: string; signin?: string; at?: number }>(await backend.epic_last_start());
+			if (!r.signin || r.signin === 'ok' || (r.at ?? 0) < at - 30) return;
+			const why = r.signin === 'offline' ? 'Epic Games could not be reached.' : 'Sign in to Epic Games again in Settings > Stores > Accounts.';
+			toast('Started without your Epic sign-in', rec.title ?? 'Epic game', why, undefined, null);
+		})().catch((x) => console.warn('[GamePageEnhancer] epic start: ' + String(x)));
+	});
+}
+
 /** A download ended: the shortcut starts the game from now on. */
 async function itchDownloaded(appid: number, r: ItchResult) {
 	const rec = records[String(appid)];
@@ -490,7 +513,7 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 		await scanImport();
 		applyInstallStates();
 		emit();
-		return toast('Ready to play', title, r.folder, undefined, open);
+		return toast('Ready to play', title, r.note ?? r.folder, undefined, open);
 	}
 	if (!r.exe) {
 		toast('Downloaded', title, 'No program to start was found: the folder is open', undefined, null);
@@ -780,6 +803,7 @@ export async function startImporter() {
 	if (watching) return;
 	watching = true;
 	startItchDownloads(itchDownloaded);
+	watchEpicStarts();
 	// games added before their icons and logos were looked after
 	void (async () => {
 		for (const [k, rec] of Object.entries(records)) {

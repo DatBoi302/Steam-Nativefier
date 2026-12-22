@@ -463,6 +463,12 @@ function M.env()
 	for _, e in ipairs(list(paths.tool("bin"))) do
 		r.helpers[#r.helpers + 1] = tostring(e.name)
 	end
+	-- the ones compiled on this PC (store launcher, downloads, sign-in)
+	for _, e in ipairs(list((os.getenv("LOCALAPPDATA") or "") .. "/Steam Nativefier")) do
+		if tostring(e.name):match("^gpe_.*%.exe$") then
+			r.helpers[#r.helpers + 1] = tostring(e.name)
+		end
+	end
 	local windir = os.getenv("WINDIR") or "C:/Windows"
 	r.csc = exists(norm(windir) .. "/Microsoft.NET/Framework64/v4.0.30319/csc.exe") or exists(norm(windir) .. "/Microsoft.NET/Framework/v4.0.30319/csc.exe")
 	r.health = data_health()

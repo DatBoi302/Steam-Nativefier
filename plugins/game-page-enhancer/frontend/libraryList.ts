@@ -40,12 +40,13 @@ let missing = new Set<number>();
 let storeOff = new Map<number, () => void>();
 
 /** The importer's owned-but-not-installed games and what their Install button does. */
-const downloading = new Map<number, number>();
+export type StoreDownload = { pct: number; /** Steam's display_status */ status: 7 | 22 | 23; /** what the button of the game's page does */ act?: () => void };
+const downloading = new Map<number, StoreDownload>();
 
-/** Store games being downloaded (appid -> percent): Steam's own "Downloading" state instead of the uninstalled one. */
-export function setStoreDownloads(next: Map<number, number>) {
+/** Store games being downloaded: Steam's own "Downloading" (7), "Paused" (22) or "Queued" (23) instead of the uninstalled state. */
+export function setStoreDownloads(next: Map<number, StoreDownload>) {
 	downloading.clear();
-	for (const [id, pct] of next) downloading.set(id, pct);
+	for (const [id, d] of next) downloading.set(id, d);
 	scheduleOverviews();
 }
 
@@ -598,8 +599,8 @@ function applyOverviews() {
 		}
 		if (id === shown && c0.installed !== false) stale = true;
 		if (c0.installed !== false) (c0.installed = false), changed.add(id);
-		const pct = downloading.get(id);
-		const status = pct === undefined ? 9 : 7;
+		const pct = downloading.get(id)?.pct;
+		const status = downloading.get(id)?.status ?? 9;
 		if (c0.display_status !== status) (c0.display_status = status), changed.add(id);
 		if (pct !== undefined && c0.status_percentage !== pct) (c0.status_percentage = pct), changed.add(id);
 	}
@@ -684,7 +685,8 @@ function syncPlayButton(attempt = 0) {
 							} else if (container.getAttribute('data-gpe-install') === '1') {
 								e.stopPropagation();
 								e.preventDefault();
-								storeOff.get(getCurrentAppid() ?? -1)?.();
+								const id = getCurrentAppid() ?? -1;
+								(downloading.get(id)?.act ?? storeOff.get(id))?.();
 							}
 						},
 						true,

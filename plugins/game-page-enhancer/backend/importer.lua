@@ -720,20 +720,29 @@ end
 	keeps working, and a game that is not installed opens Epic's Install page instead.
 
 	Shortcut: gpe_store.exe epic <AppName> launch <namespace> <catalogItemId>   (install mode: same with "install")
+
+	An Epic game this plugin installed itself (no Epic launcher) starts the way the launcher starts it: with a one-time code that signs the
+	game in (online play, friends, achievements). gpe_store.exe asks Epic for that code with the plugin's saved sign-in, which only this Windows
+	user can decrypt; it never changes or renews it (the backend does, when a game starts: epic.lua `ready`). No code (offline, signed out)
+	never stops a start. How the last start went is in epic-start.txt beside the program. `gpe_store.exe epic <AppName> check` does all of
+	it except starting the game (Run diagnostics).
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "6"
+local LAUNCH_VERSION = "7"
 local LAUNCH_SOURCE = [==[
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Net;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 // gpe_store (Steam Nativefier): starts a store game through its launcher and waits while the game runs, so Steam tracks it.
@@ -780,34 +789,154 @@ static class GpeStore
 		return null;
 	}
 
-	// A game this plugin installed through its own legendary (backend/epic.lua): { program, config folder, install folder } or null. The plugin
-	// leaves legendary.ini beside this program (exe=, config=) so the shortcut keeps working without the plugin being asked.
-	static string[] OwnLegendary(string app)
+	// ---- Epic games this plugin installed through its own legendary (backend/epic.lua) ----
+
+	static string Here(string name)
 	{
+		return Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), name);
+	}
+
+	// legendary.ini beside this program (exe=, config=, signin=): written by the plugin, so the shortcut works without the plugin being asked
+	static string Ini(string key)
+	{
+		try { foreach (string line in File.ReadAllLines(Here("legendary.ini"))) if (line.StartsWith(key + "=")) return line.Substring(key.Length + 1).Trim(); }
+		catch { }
+		return "";
+	}
+
+	static Dictionary<string, object> Obj(string json)
+	{
+		JavaScriptSerializer js = new JavaScriptSerializer();
+		js.MaxJsonLength = 1 << 28;
+		return js.DeserializeObject(json) as Dictionary<string, object>;
+	}
+
+	// the value at a path of keys, or null
+	static object At(object o, params string[] path)
+	{
+		foreach (string k in path)
+		{
+			Dictionary<string, object> d = o as Dictionary<string, object>;
+			if (d == null || !d.TryGetValue(k, out o)) return null;
+		}
+		return o;
+	}
+
+	static string Str(object o, params string[] path) { return At(o, path) as string ?? ""; }
+
+	static string Quoted(string s) { return s.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0 ? s : "\"" + s.Replace("\"", "\\\"") + "\""; }
+
+	static byte[] Epic(string method, string url, string token, string body)
+	{
+		HttpWebRequest q = (HttpWebRequest)WebRequest.Create(url);
+		q.Method = method;
+		q.Timeout = q.ReadWriteTimeout = 8000;
+		q.AllowAutoRedirect = false; // the sign-in goes nowhere but to Epic
+		q.UserAgent = "SteamNativefier";
+		q.Headers["Authorization"] = "Bearer " + token;
+		if (body != null)
+		{
+			byte[] b = Encoding.UTF8.GetBytes(body);
+			q.ContentType = "application/x-www-form-urlencoded";
+			using (Stream s = q.GetRequestStream()) s.Write(b, 0, b.Length);
+		}
+		using (WebResponse r = q.GetResponse())
+		using (Stream s = r.GetResponseStream())
+		using (MemoryStream m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); }
+	}
+
+	// The arguments that sign the game in, as the Epic launcher passes them. how: "ok", or why there is no code ("signedOut", "expired",
+	// "refused", "offline"): the game is started all the same, offline when the account is known.
+	static string SignIn(string app, object meta, bool ownership, out string how, out string proof)
+	{
+		proof = null;
+		string file = Ini("signin"), test = Ini("api");
+		bool local = Regex.IsMatch(test, "^http://127\\.0\\.0\\.1:\\d+$"); // tests only
+		object t = null;
+		how = "signedOut";
+		// a code needs a sign-in that is still valid: the plugin renews it when it sees the game start, so an old one is given a moment
+		for (int n = 0; n < 24; n++)
+		{
+			try { t = Obj(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser))); }
+			catch { if (t == null && !File.Exists(file) && !File.Exists(file + ".tmp") && !File.Exists(file + ".bak")) return ""; }
+			if (t != null && true.Equals(At(t, "revoked"))) { how = "refused"; return ""; }
+			double until = 0;
+			try { until = Convert.ToDouble(At(t, "access_until") ?? 0); } catch { }
+			how = until - (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds > 30 ? "ok" : "expired";
+			if (how == "ok") break;
+			Thread.Sleep(500);
+		}
+		string account = Str(t, "account"), token = Str(t, "access"), code = "";
+		if (account == "") { how = "signedOut"; return ""; }
+		string ns = Str(meta, "metadata", "namespace"), item = Str(meta, "metadata", "id");
+		if (how == "ok")
+		{
+			try
+			{
+				ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+				code = Str(Obj(Encoding.UTF8.GetString(Epic("GET", (local ? test : "https://account-public-service-prod03.ol.epicgames.com") + "/account/api/oauth/exchange", token, null))), "code");
+				if (code == "") how = "refused";
+				else if (ownership && ns != "" && item != "")
+				{
+					byte[] ovt = Epic("POST", (local ? test : "https://ecommerceintegration-public-service-ecomprod02.ol.epicgames.com") + "/ecommerceintegration/api/public/platforms/EPIC/identities/" + account + "/ownershipToken", token, "nsCatalogItemId=" + Uri.EscapeDataString(ns + ":" + item));
+					string dir = Path.Combine(Ini("config"), "tmp");
+					Directory.CreateDirectory(dir);
+					proof = Path.Combine(dir, ns + item + ".ovt");
+					File.WriteAllBytes(proof, ovt);
+				}
+			}
+			catch (WebException e) { how = e.Response is HttpWebResponse && (int)((HttpWebResponse)e.Response).StatusCode < 500 ? "refused" : "offline"; }
+			catch { how = "offline"; }
+		}
+		List<string> a = new List<string>();
+		a.Add("-AUTH_LOGIN=unused");
+		a.Add("-AUTH_PASSWORD=" + code);
+		a.Add("-AUTH_TYPE=exchangecode");
+		a.Add("-epicapp=" + app);
+		a.Add("-epicenv=Prod");
+		if (proof != null) a.Add("-epicovt=" + proof);
+		a.Add("-EpicPortal");
+		a.Add("-epicusername=" + Str(t, "name"));
+		a.Add("-epicuserid=" + account);
+		a.Add("-epiclocale=" + System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+		if (ns != "") a.Add("-epicsandboxid=" + ns);
+		string deployment = Str(meta, "sidecar", "config", "deploymentId");
+		if (deployment != "") a.Add("-epicdeploymentid=" + deployment);
+		StringBuilder all = new StringBuilder();
+		foreach (string s in a) all.Append(' ').Append(Quoted(s));
+		return all.ToString();
+	}
+
+	// null: not a game this plugin installed. Else the exit code of this program.
+	static int? EpicOwn(string app, bool check)
+	{
+		object game = null, meta = null;
+		string config = Ini("config");
+		try { game = At(Obj(File.ReadAllText(Path.Combine(config, "installed.json"))), app); } catch { }
+		string folder = Str(game, "install_path");
+		if (!check && (folder == "" || !Directory.Exists(folder))) return null;
+		try { meta = Obj(File.ReadAllText(Path.Combine(config, "metadata", app + ".json"))); } catch { }
+		string how, proof;
+		string signin = SignIn(app, meta, true.Equals(At(game, "requires_ot")), out how, out proof);
+		try { File.WriteAllText(Here(check ? "epic-check.txt" : "epic-start.txt"), "app=" + app + "\nsignin=" + how + "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n"); } catch { }
 		try
 		{
-			string ini = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "legendary.ini");
-			if (!File.Exists(ini)) return null;
-			string exe = null, cfg = null;
-			foreach (string line in File.ReadAllLines(ini))
+			if (check) return how == "ok" ? 0 : 1;
+			string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\", exe = Path.GetFullPath(Path.Combine(root, Str(game, "executable").Replace('/', '\\').TrimStart('\\')));
+			if (!File.Exists(exe) || !exe.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return 3;
+			ProcessStartInfo p = new ProcessStartInfo(exe, (Str(game, "launch_parameters").Trim() + " " + Str(meta, "metadata", "customAttributes", "AdditionalCommandLine", "value").Trim()).Trim() + signin);
+			p.UseShellExecute = false; // a child of this program, so it has Steam's overlay
+			p.WorkingDirectory = Path.GetDirectoryName(exe);
+			try { Process.Start(p).Dispose(); }
+			catch (System.ComponentModel.Win32Exception e)
 			{
-				if (line.StartsWith("exe=")) exe = line.Substring(4).Trim();
-				else if (line.StartsWith("config=")) cfg = line.Substring(7).Trim();
+				if (e.NativeErrorCode != 740) throw;
+				p.UseShellExecute = true; // the game wants administrator rights: Windows asks
+				Process.Start(p).Dispose();
 			}
-			if (exe == null || cfg == null || !File.Exists(exe)) return null;
-			string json = File.ReadAllText(Path.Combine(cfg, "installed.json"));
-			Match m = Regex.Match(json, "\"" + Regex.Escape(app) + "\"\\s*:\\s*\\{");
-			if (!m.Success) return null;
-			string loc = Field(json.Substring(m.Index), "install_path");
-			if (string.IsNullOrEmpty(loc) || !Directory.Exists(loc)) return null;
-			string block = json.Substring(m.Index);
-			int next = block.IndexOf("\n  \"", 5);
-			if (next > 0) block = block.Substring(0, next);
-			string run = Field(block, "executable") ?? "";
-			string prm = Field(block, "launch_parameters") ?? "";
-			return new string[] { exe, cfg, loc, run, prm };
+			return Wait(root, 10);
 		}
-		catch { return null; }
+		finally { try { if (proof != null) File.Delete(proof); } catch { } }
 	}
 
 	// Starts a store's launcher through Windows (WMI), not as a child of this program. As a child it would get Steam's overlay and pass it on to
@@ -1031,17 +1160,10 @@ static class GpeStore
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
 		string[] m = Epic(app);
-		string[] own = m == null && mode != "install" && Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") ? OwnLegendary(app) : null;
-		if (own != null)
+		if (Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") && (mode == "check" || (m == null && mode != "install")))
 		{
-			// no Epic launcher: the game's own program from legendary's list (its offline launch needs a signed-in user, which is not kept)
-			string gameExe = Path.GetFullPath(Path.Combine(own[2], own[3].Replace('/', '\\')));
-			if (own[3].Length == 0 || !File.Exists(gameExe) || !gameExe.StartsWith(Path.GetFullPath(own[2]), StringComparison.OrdinalIgnoreCase)) return 3;
-			ProcessStartInfo lp = new ProcessStartInfo(gameExe, own[4]);
-			lp.UseShellExecute = false;
-			lp.WorkingDirectory = Path.GetDirectoryName(gameExe);
-			Process.Start(lp).Dispose();
-			return Wait(Path.GetFullPath(own[2]).TrimEnd('\\') + "\\", 10);
+			int? own = EpicOwn(app, mode == "check");
+			if (own != null) return own.Value;
 		}
 		string ns = m != null && m[1] != null ? m[1] : (args.Length > 3 ? args[3] : null);
 		string item = m != null && m[2] != null ? m[2] : (args.Length > 4 ? args[4] : null);
@@ -1101,7 +1223,7 @@ function M.launcher()
 	o:close()
 	local tmp = dir .. "\\gpe_store.new.exe"
 	os.remove(tmp)
-	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Management.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
+	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Management.dll /r:System.Security.dll /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
 	if not file_exists(tmp) then
 		logger:warn("importer: the store launcher did not compile")
 		return file_exists(exe) and exe or nil, "the store launcher did not compile"
