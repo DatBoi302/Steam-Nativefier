@@ -42,9 +42,18 @@ type CardProps = {
 	/** Opened (Restore): takes the place of the folder and the chips, its buttons that of the buttons. The card keeps its height. */
 	extra?: ReactNode;
 	children?: ReactNode;
+	/** What the card shows now ('' = its settings): a change fades the new text and buttons in. */
+	mode?: string;
 };
 /** The picture takes whatever height the settings leave over, so a new row costs picture, never a scroll bar. */
-function Card({ art, title, state, warn, holds, folder, onFolder, def, openPath, sw, chips, extra, children }: CardProps) {
+function Card({ art, title, state, warn, holds, folder, onFolder, def, openPath, sw, chips, extra, children, mode = '' }: CardProps) {
+	const row = useRef<HTMLDivElement>(null);
+	const was = useRef(mode);
+	useEffect(() => {
+		// the pressed button is gone after a swap: the keyboard goes on from the new row
+		if (was.current !== mode) row.current?.querySelector('button')?.focus({ preventScroll: true });
+		was.current = mode;
+	}, [mode]);
 	return (
 		<section className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
 			<div className="gwb-head">
@@ -55,30 +64,26 @@ function Card({ art, title, state, warn, holds, folder, onFolder, def, openPath,
 				</div>
 			</div>
 			<div className="gwb-body">
-				<p className="gwb-ho">{holds}</p>
+				<p className="gwb-ho gwb-in" key={mode}>{holds}</p>
 				<div className={'gwb-mid' + (extra ? ' ex' : '')}>
-					<div className="gwb-set">
+					<div className="gwb-set" aria-hidden={!!extra}>
 						<div className="gwb-fo">
 							<Inp value={folder} onCommit={onFolder} ph={def || 'Default folder'} wide label={`Folder for ${title}`} />
 							<button type="button" className="gs-btn" onClick={() => void pickFolder(`Folder for ${title}`, folder || openPath || '').then((p) => p && onFolder(p))}>
 								Browse…
 							</button>
-							{(folder || openPath) && (
-								<button type="button" className="gs-btn" data-tip="Open the folder" onClick={() => openFolder(folder || openPath || '')}>
-									Open
-								</button>
-							)}
-							{folder && (
-								<button type="button" className="gs-btn gh" data-tip="Back to the default folder" aria-label="Back to the default folder" onClick={() => onFolder('')}>
-									Default
-								</button>
-							)}
+							<button type="button" className="gs-btn" disabled={!folder && !openPath} onClick={() => openFolder(folder || openPath || '')}>
+								Open
+							</button>
+							<button type="button" className="gs-btn gh" disabled={!folder} data-tip={folder ? 'Back to the default folder' : 'This is the default folder'} onClick={() => onFolder('')}>
+								Default
+							</button>
 						</div>
 						{chips}
 					</div>
-					{extra}
+					{extra && <div className="gwb-in" key={mode}>{extra}</div>}
 				</div>
-				<div className="gwb-bt">
+				<div className="gwb-bt gwb-in" key={'b' + mode} ref={row}>
 					{children}
 					{!extra && <div className="gwb-sw">{sw}</div>}
 				</div>
@@ -163,6 +168,7 @@ function SettingsCard() {
 		<Card
 			art={<span className="gwb-tiles">{['M4 5h16v14H4zM4 10h16', 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4'].map((d) => <span key={d} className="gwb-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>)}</span>}
 			title="Settings"
+			mode={!restoring ? '' : loaded ? 'pick' : 'list'}
 			state={status || (newest ? `Newest copy: ${backupName(newest.name)} · ${saved!.files.length} in the folder` : 'Never backed up')}
 			holds={!restoring ? 'Settings, matches and links in one file. Never your Steam Web API key.' : loaded ? `${backupName(loaded.name)}: what should come back?` : 'Which copy? The newest is first.'}
 			folder={folder}
@@ -280,6 +286,7 @@ function ArtCard() {
 		<Card
 			art={<Fan srcs={covers} />}
 			title="Artwork"
+			mode={rs?.ok ? 'restore' : ''}
 			state={busy && prog ? `${prog.phase}… ${prog.done}/${prog.total}` : msg || (rs && !rs.ok ? scanText : '') || (info?.exists ? `Last backup ${when(info.last)} · ${info.files} files · ${mb(info.bytes ?? 0)}` : 'Never backed up')}
 			holds="Covers, heroes, logos and icons. A replaced picture is kept too."
 			folder={folder}

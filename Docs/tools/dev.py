@@ -146,6 +146,8 @@ def whole(full, screen=False):
         r = whole_run(full, screen)
     print(f'{r["took"]:.0f} s; slowest: ' + ', '.join(r['slow']) + f'\n{r.get("refused") or r.get("error") or r.get("zip")}\n{r["s"]}')
     watch.report([(i, at / 1000, (at + ms) / 1000) for i, at, ms in r['at'] if at])
+    if not re.search(r'VERDICT: 0 FAIL', r['s']):
+        sys.exit(1)  # so that `run && ship` never ships a failure
 
 
 def whole_run(full, screen):

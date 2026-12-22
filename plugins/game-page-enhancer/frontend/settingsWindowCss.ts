@@ -973,12 +973,12 @@ export const SETTINGS_WINDOW_CSS = `
 .gwm-h .gs-btn.pri{ min-width: 76px; }
 .gwm-list .gwm-m:not(:first-child) .gwm-h .gs-btn.pri{ }
 @media (max-width: 1500px){.gwm-d{ grid-template-columns: 1fr; padding-left: 18px; }}
-.gw-pane:has(.gwb){ grid-template-rows: minmax(0, 1fr); }
-.gw-grp:has(.gwb),.gw-sf:has(> .gwb){ height: 100%; box-sizing: border-box; }
+.gw-fill .gw-grp[data-c="backups"]{ overflow: hidden auto; scrollbar-width: thin; }
+.gw-fill .gw-grp[data-c="backups"] > .gw-sf{ min-height: min-content; }
 .gwb{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(70px, 1fr) auto); gap: 0 12px; width: 100%; height: 100%; }
 .gwb-card{ overflow: hidden; display: grid; grid-row: span 2; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
 .gwb-card:nth-child(n + 3){ margin-top: 12px; }
-.gwb-head{ position: relative; display: flex; align-items: flex-end; min-height: 0; padding: 10px 16px; background: linear-gradient(#2b2c32, #1f2024); overflow: hidden; box-sizing: border-box; }
+.gwb-head{ position: relative; display: flex; align-items: flex-end; justify-content: center; min-height: 0; padding: 10px 16px; text-align: center; background: linear-gradient(#2b2c32, #1f2024); overflow: hidden; box-sizing: border-box; }
 .gwb-art{ position: absolute; inset: 0; overflow: hidden; }
 .gwb-art > img{ width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .gwb-art::after{ content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgba(18,18,21,.55) 58%, rgba(18,18,21,.94)); }
@@ -994,20 +994,26 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-st{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #c3c6cb !important; font-size: 12.5px; line-height: 17px; font-variant-numeric: tabular-nums; }
 .gwb-body{ min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 11px 16px 14px; box-sizing: border-box; }
 .gwb-body > *{ min-width: 0; max-width: 100%; }
-.gwb-ho{ margin: 0; color: var(--mut) !important; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gwb-ho{ margin: 0; text-align: center; color: var(--mut) !important; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gwb-mid{ display: grid; grid-template-columns: minmax(0, 1fr); }
 .gwb-mid > *{ grid-area: 1 / 1; min-width: 0; }
-.gwb-mid.ex > .gwb-set{ visibility: hidden; }
+.gwb-set{ transition: opacity .2s var(--ease), visibility .2s; }
+.gwb-mid.ex > .gwb-set{ visibility: hidden; opacity: 0; transition-duration: .12s; }
+.gwb-in{ animation: gwb-in .22s var(--ease) both; }
+@keyframes gwb-in{ from { opacity: 0; translate: 0 5px; } }
+@media (prefers-reduced-motion: reduce){.gwb-in{ animation: none; }
+.gwb-set{ transition: none; }}
 .gwb-set{ display: flex; flex-direction: column; gap: 10px; }
 .gwb-fo{ display: flex; align-items: center; gap: 6px; }
 .gwb-fo .gs-inp,.gwb-fo > :first-child{ flex: 1; min-width: 0; }
-.gwb-chips{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; }
+.gwb-fo .gs-btn{ flex: none; width: 82px; padding-left: 0; padding-right: 0; justify-content: center; text-align: center; }
+.gwb-chips{ display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; min-height: 30px; }
 .gwb-chips > span{ margin-right: 4px; color: var(--mut); font-size: 13px; }
 .gwb-tag{ display: inline-flex; gap: 7px; max-width: 170px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,.06); font-style: normal; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gwb-tag em{ color: var(--mut); font-style: normal; font-variant-numeric: tabular-nums; }
-.gwb-rs > span{ display: block; color: var(--mut); font-size: 13px; line-height: 32px; }
-.gwb-bt{ display: flex; align-items: center; gap: 8px; min-height: 34px; margin-top: auto; white-space: nowrap; }
-.gwb-sw{ margin-left: auto; }
+.gwb-rs > span{ display: block; text-align: center; color: var(--mut); font-size: 13px; line-height: 32px; }
+.gwb-bt{ display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; margin-top: auto; white-space: nowrap; }
+.gwb-sw:not(:first-child){ margin-left: 18px; }
 .gwb-ln,.gwb-room{ display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .gwb-room{ gap: 7px; }
 .gwb-room .gs-info{ opacity: 1; margin-right: 4px; }

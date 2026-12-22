@@ -902,7 +902,7 @@ export const AREAS: Area[] = [
 		desc: 'What is installed, and copies of everything that is yours.',
 		tabs: [
 			{ id: 'mods', title: 'Modules', cards: [{ ...C.modulesCard, headless: true }] },
-			{ id: 'bk', title: 'Backups', cards: [{ ...C.backupsCard, headless: true, full: true }] },
+			{ id: 'bk', title: 'Backups', cards: [{ ...C.backupsCard, headless: true, full: true, fill: true }] },
 		],
 	},
 	{ id: 'about', title: 'About', icon: 'info', sep: true, desc: 'This plugin, and how this window looks.', tabs: [{ id: 'about', title: 'About', cards: [{ ...C.aboutCard, headless: true, full: true }] }] },
