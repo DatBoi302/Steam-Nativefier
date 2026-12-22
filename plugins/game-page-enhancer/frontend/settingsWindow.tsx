@@ -1,9 +1,10 @@
 import { SafetyNotice } from './safetyNotice';
 import { BrandLogo } from './brandIcon';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
-import { fadePictures, useLast, useSlider } from './motion';
+import { useLast, useSlider } from './motion';
+import { keepPictures } from './pics';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setGamesFilter, setProfileFocus } from './emuPages';
 import { choose as chooseExample } from './exampleGame';
@@ -80,7 +81,7 @@ function mountWindow(area?: string, target?: string) {
 	root = createRoot(h);
 	attachMagnet(h);
 	attachSpotlight(h);
-	fadePictures(h);
+	keepPictures(h);
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 
@@ -309,7 +310,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							</button>
 						</div>
 						<Tabs area={cur} tab={curTab.id} off={!!hits} onPick={(t) => go(`${cur.id}.${t}`)} />
-						<div className="gw-body" ref={body} onPointerDownCapture={() => hold(body.current?.querySelector('.gw-pane') as HTMLElement | null)}>
+						<div className={`gw-body ${hits ? '' : curTab.aside ? 'gw-split2' : curTab.cards.some((c) => c.fill) ? 'gw-fill' : ''}`} ref={body} onPointerDownCapture={() => hold(body.current?.querySelector('.gw-pane') as HTMLElement | null)}>
 							<SafetyNotice />
 							{hits ? (
 								<div className="gw-pane gw-solo gw-res" key="res">
@@ -393,27 +394,11 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 // ---- sidebar --------------------------------------------------------------------------------------------------------------------------
 
 function Sidebar({ area, off, onPick }: { area: string; off: boolean; onPick: (id: string) => void }) {
-	const nav = useRef<HTMLElement>(null);
-	const ind = useRef<HTMLElement>(null);
-	useLayoutEffect(() => {
-		const on = nav.current?.querySelector<HTMLElement>('.gw-ni.on');
-		const i = ind.current;
-		if (!on || !i) return;
-		if (!i.dataset.init) {
-			// first position: no slide in from the top
-			i.dataset.init = '1';
-			i.style.transition = 'none';
-			i.style.translate = `0 ${on.offsetTop}px`;
-			void i.offsetWidth;
-			i.style.transition = '';
-			return;
-		}
-		i.style.translate = `0 ${on.offsetTop}px`;
-	});
+	const { box, bar } = useSlider(undefined, true);
 	let last = '';
 	return (
-		<nav className="gw-nav" ref={nav as any} role="tablist" aria-orientation="vertical" onKeyDown={(e) => navKey(e, onPick)}>
-			<i className={`gw-ind ${off ? 'off' : ''}`} ref={ind as any} />
+		<nav className="gw-nav" ref={box as any} role="tablist" aria-orientation="vertical" onKeyDown={(e) => navKey(e, onPick)}>
+			<i className="gw-ind" ref={bar as any} />
 			{AREAS.map((a) => {
 				const lab = a.group && a.group !== last ? <p key={'g' + a.group}>{a.group}</p> : null;
 				if (a.group) last = a.group;
@@ -477,7 +462,7 @@ function Tabs({ area, tab, off, onPick }: { area: Area; tab: string; off: boolea
 					</button>
 				);
 			})}
-			<i className="gw-bar" ref={bar as any} style={off ? { opacity: 0 } : undefined} />
+			<i className="gw-bar" ref={bar as any} />
 		</div>
 	);
 }

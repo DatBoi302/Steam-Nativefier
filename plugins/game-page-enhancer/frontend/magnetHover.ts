@@ -75,29 +75,36 @@ export function attachSpotlight(host: HTMLElement): void {
 	let raf = 0;
 	let ev: PointerEvent | null = null;
 	let cur: HTMLElement | null = null;
+	// the light is moved on the ::before alone, by an animation: a variable on the window itself restyles everything in it on every move
+	let light: Animation | undefined;
 	const paint = () => {
 		raf = 0;
 		if (!ev) return;
 		if (!getSpotlight()) {
-			cur?.style.setProperty('--sp-o', '0');
+			cur?.classList.remove('lit');
 			cur = null;
 			return;
 		}
 		const surf = (ev.target as Element | null)?.closest?.('.ep, .gs') as HTMLElement | null;
-		if (cur && cur !== surf) cur.style.setProperty('--sp-o', '0');
+		if (cur !== surf) {
+			cur?.classList.remove('lit');
+			light?.cancel();
+			light = undefined;
+		}
 		cur = surf;
 		if (!surf) return;
 		const r = surf.getBoundingClientRect();
-		surf.style.setProperty('--sp-x', `${(ev.clientX - r.left).toFixed(0)}px`);
-		surf.style.setProperty('--sp-y', `${(ev.clientY - r.top).toFixed(0)}px`);
-		surf.style.setProperty('--sp-o', '1');
+		const to = [{ '--sp-x': `${(ev.clientX - r.left).toFixed(0)}px`, '--sp-y': `${(ev.clientY - r.top).toFixed(0)}px` }] as unknown as Keyframe[];
+		if (light) (light.effect as KeyframeEffect).setKeyframes(to);
+		else light = surf.animate(to, { duration: 0, fill: 'forwards', pseudoElement: '::before' });
+		surf.classList.add('lit');
 	};
 	host.addEventListener('pointermove', (e) => {
 		ev = e;
 		if (!raf) raf = win.requestAnimationFrame(paint);
 	});
 	host.addEventListener('pointerleave', () => {
-		cur?.style.setProperty('--sp-o', '0');
+		cur?.classList.remove('lit');
 		cur = null;
 		ev = null;
 	});

@@ -69,14 +69,14 @@ export function InstallPlaces() {
 	const scan = lastImportScan()?.games ?? [];
 	return (
 		<div className="gwi">
+			{!!chosen && (
 			<div className="gwi-head">
 				<span />
-				{!!chosen && (
 					<button type="button" className="gwi-link" onClick={() => (setDownloadFolder(''), sync())}>
 						Pick the default for me
 					</button>
-				)}
 			</div>
+			)}
 			{!rows.length && <p className="gwi-empty">{looked ? 'No folder yet. Add one, and it becomes the default.' : 'Looking for your game folders…'}</p>}
 			{rows.map((p) => {
 				const d = info.find((x) => samePlace(x.path, p));
@@ -180,9 +180,6 @@ export function LookFolders() {
 	const scan = lastImportScan()?.games ?? [];
 	return (
 		<div className="gwi">
-			<div className="gwi-head">
-				<span />
-			</div>
 			{!folders.length && <p className="gwi-empty">No folder yet. Add one, or pick one Steam already has games in.</p>}
 			{folders.map((f) => {
 				const found = scan.filter((g) => g.store === 'folder' && under(g, f));

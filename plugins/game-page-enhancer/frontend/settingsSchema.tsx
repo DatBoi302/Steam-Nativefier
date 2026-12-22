@@ -813,7 +813,7 @@ export const AREAS: Area[] = [
 		group: 'Your games',
 		desc: 'Every game Steam did not install itself.',
 		tabs: [
-			{ id: 'games', title: 'Your games', cards: [{ id: 'yourgames', title: 'Your games', headless: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
+			{ id: 'games', title: 'Your games', cards: [{ id: 'yourgames', title: 'Your games', headless: true, fill: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
 			{ id: 'list', title: 'Library list', aside: ListAside, cards: [grp('lbl', 'In Steam’s list', ['missing', 'icons', 'sortNew']), grp('lbl2', 'Details from online', ['storeLookup', 'tags'])] },
 			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('artget', 'Getting artwork', ['artMatch', 'artSgdb']), grp('artrep', 'What it may replace', ['artRepOff', 'artRepCus', 'artRepSty']), grp('art', 'Looking after it', ['slimArt', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
 			{ id: 'sty', title: 'Stylizer', cards: [{ ...C.stylizerCard, headless: true }] },

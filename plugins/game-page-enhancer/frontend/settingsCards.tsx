@@ -17,7 +17,7 @@ import { MyLinks } from './myLinks';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { loadImportRecords } from './importer';
 import { needsMatch, needsMatchCount } from './needsMatch';
-import { coverOf, Fan } from './coverFan';
+import { coverOf, Fan, Img } from './coverFan';
 import { getOverride, onMatchesChanged } from './matchStore';
 import { ActBtn, useNav, useUi } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
@@ -108,7 +108,7 @@ function Hero() {
 	const order: GameKind[] = ['standalone', 'gog', 'itch', 'epic'];
 	return (
 		<div className="gw-hero">
-			{ex ? <img className="gw-hero-bg" src={`https://steamloopback.host/customimages/${ex}_hero.png`} onError={(e) => ((e.currentTarget as HTMLImageElement).src = `https://steamloopback.host/customimages/${ex}_hero.jpg`)} alt="" draggable={false} /> : null}
+			{ex ? <Img className="gw-hero-bg" src={`https://steamloopback.host/customimages/${ex}_hero.png`} fallback={`https://steamloopback.host/customimages/${ex}_hero.jpg`} /> : null}
 			<div className="gw-hero-t">
 				<h2>{games.length ? `${games.length} games beside your Steam ones` : 'No non-Steam games yet'}</h2>
 				{games.length > 0 && (

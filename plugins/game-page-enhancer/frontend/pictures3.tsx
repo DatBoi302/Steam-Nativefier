@@ -160,6 +160,8 @@ export function StylizerSlider({ appid, name }: { appid?: number; name?: string 
 			<div
 				className="gwv-cmp"
 				ref={box}
+				onFocus={(e) => e.currentTarget.classList.toggle('kf', e.target.matches(':focus-visible'))}
+				onBlur={(e) => e.currentTarget.classList.remove('kf')}
 				onPointerDown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), move(e.clientX))}
 				onPointerMove={(e) => (e.buttons ? move(e.clientX) : undefined)}
 			>

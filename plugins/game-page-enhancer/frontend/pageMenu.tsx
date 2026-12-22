@@ -12,7 +12,8 @@ import { LaunchOptions } from './launchOptionsPanel';
 import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
-import { fadePictures, Grow, useSlider } from './motion';
+import { Grow, useSlider } from './motion';
+import { keepPictures } from './pics';
 import { Collapse } from './ui';
 import { PAGE_MENU_CSS } from './pageMenuCss';
 
@@ -65,7 +66,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	}, [tab]);
 	const top = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		if (top.current) fadePictures(top.current);
+		if (top.current) keepPictures(top.current);
 	}, []);
 	const stamp = useArtStamp(appid);
 	const cover = shortcut ? `https://steamloopback.host/customimages/${appid}p.png?v=${stamp}` : `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;

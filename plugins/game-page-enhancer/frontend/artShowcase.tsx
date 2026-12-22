@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { candidateUrls, SLOTS } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { getOverride } from './matchStore';
+import { noneOf, picLoad, startAt } from './pics';
 
 /**
  * Settings -> Library & artwork -> Artwork: the pictures of one example game at their true shapes (cover, wide cover, hero, logo).
@@ -22,8 +23,13 @@ const SHAPES = [
 const url = (id: number, key: string, ext: string) => `https://steamloopback.host/customimages/${id}${key}.${ext}`;
 
 function Fig({ g, s }: { g: G; s: (typeof SHAPES)[number] }) {
-	const [ext, setExt] = useState<'png' | 'jpg' | null>(s.slot === 'icon' ? 'jpg' : 'png');
-	useEffect(() => setExt(s.slot === 'icon' ? 'jpg' : 'png'), [g.appid, s.slot]);
+	const first = () => {
+		const list = s.slot === 'icon' ? (['jpg', 'png'] as const) : (['png', 'jpg'] as const);
+		const urls = list.map((e) => url(g.appid, s.key, e));
+		return noneOf(urls) ? null : list[startAt(urls)];
+	};
+	const [ext, setExt] = useState<'png' | 'jpg' | null>(first);
+	useEffect(() => setExt(first()), [g.appid, s.slot]); // eslint-disable-line react-hooks/exhaustive-deps
 	const frame = useRef<HTMLDivElement>(null);
 	const info = SLOTS.find((x) => x.slot === s.slot)!;
 	const real = getOverride(g.appid);
@@ -52,7 +58,7 @@ function Fig({ g, s }: { g: G; s: (typeof SHAPES)[number] }) {
 	return (
 		<figure style={{ flex: s.flex }}>
 			<div ref={frame} className={`gwa-fr ${s.slot === 'logo' ? 'lo' : ''}`} style={{ aspectRatio: String(s.ratio) }} tabIndex={0} onMouseEnter={() => void enter()} onFocus={() => void enter()} onMouseLeave={(e) => hidePeek(e.currentTarget)} onBlur={(e) => hidePeek(e.currentTarget)}>
-				{src ? <img src={src} alt="" loading="lazy" draggable={false} onError={() => setExt(s.slot === 'icon' ? (ext === 'jpg' ? 'png' : null) : ext === 'png' ? 'jpg' : null)} /> : <i className="gwa-none">None</i>}
+				{src ? <img {...picLoad(src)} src={src} alt="" draggable={false} onError={() => setExt(s.slot === 'icon' ? (ext === 'jpg' ? 'png' : null) : ext === 'png' ? 'jpg' : null)} /> : <i className="gwa-none">None</i>}
 			</div>
 			<figcaption>
 				{s.label} {s.note && <small>{s.note}</small>}

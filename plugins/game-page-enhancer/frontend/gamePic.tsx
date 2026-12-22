@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { picLoad, startAt } from './pics';
 
 /**
  * One picture of a game, from the first source that loads: the user's own file (Steam serves it as .png or .jpg), then the official picture of the
@@ -43,8 +44,8 @@ export function GamePic({ appid, real, kind, first, last, className, style }: { 
 	useArtStamp(appid);
 	const list = [...new Set([...picSources(appid, real, kind, first), ...(last ?? [])])]; // the same address twice would neither load nor fail again
 	const id = list.join('|');
-	const [n, setN] = useState(0);
-	useEffect(() => setN(0), [id]);
+	const [n, setN] = useState(() => startAt(list));
+	useEffect(() => setN(startAt(list)), [id]); // eslint-disable-line react-hooks/exhaustive-deps
 	// nothing loaded: the file may be on its way (artwork being replaced), so the list is tried once more
 	const again = useRef('');
 	useEffect(() => {
@@ -56,5 +57,5 @@ export function GamePic({ appid, real, kind, first, last, className, style }: { 
 		return () => clearTimeout(t);
 	}, [n, id]); // eslint-disable-line react-hooks/exhaustive-deps
 	if (n >= list.length) return null;
-	return <img key={list[n]} src={list[n]} alt="" draggable={false} className={className} style={style} onError={(e) => ((e.currentTarget.style.visibility = 'hidden'), setN((x) => x + 1))} />;
+	return <img key={list[n]} {...picLoad(list[n])} loading="eager" src={list[n]} alt="" draggable={false} className={className} style={style} onError={(e) => ((e.currentTarget.style.visibility = 'hidden'), setN((x) => x + 1))} />;
 }

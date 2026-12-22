@@ -476,10 +476,16 @@ export function deleteUserPreset(name: string) {
 const KEY_LOOKS = 'gpe-stylized-v1';
 export type BaseRef = { id: string; label: string; kind: 'own' | 'cur' | 'sgdb'; thumb: string | null; url?: string; item?: SgdbItem };
 export type Look = { seed: number; i: number; n: number; cfg: Cfg; base: { id: string; label: string; kind: BaseRef['kind']; url?: string; thumb?: string | null }; at: number };
+/** Read once per change: the settings page asks for one look per comparison when it sorts the tapes. */
+let looksRead: { text: string; all: Record<string, Record<string, Look>> } | null = null;
 const looksAll = (): Record<string, Record<string, Look>> => {
 	try {
-		const raw = JSON.parse(localStorage.getItem(KEY_LOOKS) ?? '{}');
-		return raw && typeof raw === 'object' ? raw : {};
+		const text = localStorage.getItem(KEY_LOOKS) ?? '{}';
+		if (looksRead?.text === text) return looksRead.all;
+		const raw = JSON.parse(text);
+		const all = raw && typeof raw === 'object' ? raw : {};
+		looksRead = { text, all };
+		return all;
 	} catch {
 		return {};
 	}
@@ -487,6 +493,7 @@ const looksAll = (): Record<string, Record<string, Look>> => {
 export const getLook = (appid: number, slot = 'capsule'): Look | undefined => looksAll()[String(appid)]?.[slot];
 function putLook(appid: number, slot: string, look: Look | null) {
 	const all = looksAll();
+	looksRead = null; // changed below: read again next time
 	if (look) (all[String(appid)] ??= {})[slot] = look;
 	else if (all[String(appid)]) {
 		delete all[String(appid)][slot];

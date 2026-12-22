@@ -7,7 +7,6 @@ import { Collapse } from './ui';
  *   Grow         a box whose height follows its content smoothly (another tab, an editor that opens, results that arrive)
  *   Drop         a heading that folds its content open (instead of <details>, which snaps)
  *   useLast      keeps the last value of something for as long as its exit animation runs
- *   fadePictures pictures fade in when they arrive
  * Colours, hover and press are plain CSS (source-v6.css, pageMenuCss.ts). Reduced motion switches the movement off; Run diagnostics checks all of it (ui.feel).
  */
 
@@ -21,34 +20,59 @@ const sizes = (el: Element | null, cb: () => void): ResizeObserver | null => {
 };
 const still = (el: Element) => !!el.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Put `box` on the strip and `bar` on an absolutely placed element in it: the bar takes the place of the strip's `button.on`. `strip`: changes when the strip is a new element. */
-export function useSlider(strip?: unknown) {
+/**
+ * All markers are measured together, then moved together: measuring between two moves makes the browser restyle the whole window each time, which froze
+ * pages with many selectors for seconds. They move by animation only, never by inline style: Steam has a rule that looks at every `style` in the page.
+ */
+const waiting = new Set<() => (() => void) | undefined>();
+function soon(measure: () => (() => void) | undefined): void {
+	if (!waiting.size)
+		queueMicrotask(() => {
+			const all = [...waiting];
+			waiting.clear();
+			for (const move of all.map((f) => f())) move?.();
+		});
+	waiting.add(measure);
+}
+
+/** Put `box` on the strip and `bar` on an absolutely placed element in it (left / top 0, transform-origin 0 0): the bar takes the place of the strip's `.on`. `strip`: changes when the strip is a new element. */
+export function useSlider(strip?: unknown, down = false) {
 	const box = useRef<HTMLDivElement>(null);
 	const bar = useRef<HTMLElement>(null);
-	const place = useCallback(() => {
+	const at = useRef<{ el: HTMLElement; pos: number; size: number; slide?: Animation } | null>(null);
+	const measure = useCallback(() => {
 		const p = bar.current;
 		const on = box.current?.querySelector<HTMLElement>('button.on');
-		if (p) p.style.opacity = on ? '' : '0'; // nothing chosen (another filter is on)
-		if (!p || !on || !on.offsetWidth) return;
-		const first = !p.dataset.init; // the first position is taken without sliding in from the edge
-		if (first) p.style.transition = 'none';
-		p.style.width = on.offsetWidth + 'px';
-		p.style.translate = `${on.offsetLeft}px 0`;
-		if (!first) return;
-		p.dataset.init = '1';
-		void p.offsetWidth;
-		p.style.transition = '';
-	}, []);
-	useLayoutEffect(place);
+		if (!p) return undefined;
+		const pos = on ? (down ? on.offsetTop : on.offsetLeft) : 0;
+		const size = on ? (down ? 1 : on.offsetWidth) : 0;
+		const was = at.current?.el === p ? at.current : null; // a new element takes its first place without sliding in from the edge
+		const same = !!was && was.pos === pos && was.size === size;
+		// caught halfway: it goes on from where it is seen
+		let from = was;
+		if (was && !same && size && was.slide?.playState === 'running') {
+			const now = p.getBoundingClientRect();
+			const strip = box.current!.getBoundingClientRect();
+			const k = strip.width / (box.current!.offsetWidth || 1) || 1;
+			from = { el: p, pos: (down ? now.top - strip.top : now.left - strip.left) / k, size: down ? 1 : now.width / k };
+		}
+		return () => {
+			p.classList.toggle('off', !size); // nothing chosen (another filter is on)
+			if (!size || same) return;
+			const move = (n: number) => (down ? `0 ${n}px` : `${n}px 0`);
+			was?.slide?.cancel();
+			p.animate([down ? { translate: move(pos) } : { translate: move(pos), width: `${size}px` }], { duration: 0, fill: 'forwards' });
+			const slide = from && !still(p) ? p.animate([{ translate: move(from.pos), scale: `${from.size / size} 1` }, { translate: move(pos), scale: '1 1' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }) : undefined;
+			at.current = { el: p, pos, size, slide };
+		};
+	}, [down]);
+	useLayoutEffect(() => soon(measure));
 	useEffect(() => {
 		// fonts, counts and the layout settle after the first paint
-		const t = setTimeout(place, 70);
-		const ro = sizes(box.current, place);
-		return () => {
-			clearTimeout(t);
-			ro?.disconnect();
-		};
-	}, [place, strip]);
+		const ro = sizes(box.current, () => soon(measure));
+		box.current?.querySelectorAll('button').forEach((b) => ro?.observe(b));
+		return () => ro?.disconnect();
+	}, [measure, strip]);
 	return { box, bar };
 }
 
@@ -118,20 +142,4 @@ export function useLast<T>(v: T | null, ms = 170): [T | null, boolean] {
 		return () => clearTimeout(t);
 	}, [v, ms]);
 	return [last.current, !v && !!last.current];
-}
-
-/** Every picture under `host` fades in the first time it has loaded (one listener; it goes with the element). The live previews are left alone. */
-export function fadePictures(host: HTMLElement): void {
-	if (still(host)) return;
-	const seen = new WeakSet<Element>();
-	host.addEventListener(
-		'load',
-		(e) => {
-			const i = e.target as HTMLElement;
-			if (i.tagName !== 'IMG' || seen.has(i) || i.closest('.gwv')) return;
-			seen.add(i);
-			i.animate([{ opacity: 0 }, {}], { duration: 200, easing: 'ease-out' });
-		},
-		true,
-	);
 }

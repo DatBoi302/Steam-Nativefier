@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { gameKind, type GameKind } from './gameType';
+import { picLoad, startAt } from './pics';
 
 /** A few overlapping covers (the concept's "fan"): real pictures of the games meant, never stand-ins. */
 
@@ -22,10 +23,11 @@ export function appsOfKind(kind: GameKind, n = 5): number[] {
 	return out;
 }
 
-export function Img({ src, fallback }: { src: string; fallback?: string }) {
-	const [s, setS] = useState(src);
-	useEffect(() => setS(src), [src]);
-	return <img src={s} alt="" loading="lazy" decoding="async" draggable={false} onError={() => (fallback && s !== fallback ? setS(fallback) : setS(''))} style={s ? undefined : { visibility: 'hidden' }} />;
+export function Img({ src, fallback, className }: { src: string; fallback?: string; className?: string }) {
+	const first = () => [src, fallback ?? src][startAt([src, fallback ?? src])];
+	const [s, setS] = useState(first);
+	useEffect(() => setS(first()), [src]); // eslint-disable-line react-hooks/exhaustive-deps
+	return <img className={className} {...picLoad(s)} src={s} alt="" draggable={false} onError={() => (fallback && s !== fallback ? setS(fallback) : setS(''))} style={s ? undefined : { visibility: 'hidden' }} />;
 }
 
 /** `srcs` are picture addresses; a shortcut cover is tried as .png then .jpg. */

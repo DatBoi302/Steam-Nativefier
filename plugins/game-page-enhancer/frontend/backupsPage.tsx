@@ -25,8 +25,15 @@ const backupName = (n: string) => {
 const when = (t?: number) => (t ? new Date(t * 1000).toLocaleString() : 'never');
 
 function Card({ head, title, state, holds, folder, onFolder, def, openPath, sw, chips, extra, children }: { head: ReactNode; title: string; state: string; holds: string; folder: string; onFolder: (v: string) => void; def?: string; openPath?: string; sw: ReactNode; chips?: ReactNode; extra?: ReactNode; children?: ReactNode }) {
+	const el = useRef<HTMLElement>(null);
+	const open = !!extra;
+	useEffect(() => {
+		// a card that has something open grows alone: the other two keep their height
+		const row = el.current?.parentElement;
+		row?.classList.toggle('opened', !!row.querySelector('.gwb-card[data-open]'));
+	}, [open]);
 	return (
-		<section className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
+		<section ref={el} data-open={open ? '1' : undefined} className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
 			<div className="gwb-head">{head}</div>
 			<div className="gwb-body">
 				<b className="gwb-ti">{title}</b>

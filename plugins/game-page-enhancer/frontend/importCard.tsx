@@ -1,3 +1,4 @@
+import { picLoad } from './pics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
@@ -26,7 +27,7 @@ function Pic({ x, big }: { x: ImportGame; big?: boolean }) {
 	const srcs = (big ? [heroOf(x), x.steam ? capsule(x.steam) : '', x.cover ?? ''] : [x.steam ? capsule(x.steam) : '', x.cover ?? '']).filter(Boolean);
 	const [failed, setFailed] = useState<string[]>([]);
 	const src = srcs.find((s) => !failed.includes(s));
-	return <div className={big ? 'gwd-hero' : 'gwd-pic'}>{src && <img alt="" key={src} src={src} loading="lazy" decoding="async" onError={() => setFailed((f) => [...f, src])} />}</div>;
+	return <div className={big ? 'gwd-hero' : 'gwd-pic'}>{src && <img alt="" key={src} {...picLoad(src)} src={src} onError={() => setFailed((f) => [...f, src])} />}</div>;
 }
 
 function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; twin: boolean; busy: boolean; open: boolean; onToggle: () => void; onAdd: (x: ImportGame) => void; onRemove: (x: ImportGame) => void; onHide: (x: ImportGame, hide: boolean) => void }) {

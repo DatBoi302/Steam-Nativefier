@@ -14,6 +14,7 @@ import './round5';
 import './steamdl';
 import './round6';
 import './feel';
+import './smooth';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';
 

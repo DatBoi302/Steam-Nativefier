@@ -128,7 +128,8 @@
 .gpe-sw .mag-on { z-index: 3; }
 .gpe-sw .gs-logo.mag-on, .gpe-sw .gs-av.mag-on { box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 20px color-mix(in srgb, var(--acc) 45%, transparent); }
 /* spotlight: a soft light under the pointer on the acrylic, with a warmer core */
-.gpe-sw .gs::before, .gpe-sw .ep::before { content: ""; position: absolute; inset: 0; z-index: 60; border-radius: inherit; pointer-events: none; opacity: var(--sp-o, 0); transition: opacity .4s; background: radial-gradient(240px circle at var(--sp-x, 50%) var(--sp-y, 50%), color-mix(in srgb, var(--acc) 9%, transparent), transparent 70%), radial-gradient(620px circle at var(--sp-x, 50%) var(--sp-y, 50%), rgba(255,255,255,.05), transparent 65%); }
+.gpe-sw .gs::before, .gpe-sw .ep::before { content: ""; position: absolute; inset: 0; z-index: 60; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(240px circle at var(--sp-x, 50%) var(--sp-y, 50%), color-mix(in srgb, var(--acc) 9%, transparent), transparent 70%), radial-gradient(620px circle at var(--sp-x, 50%) var(--sp-y, 50%), rgba(255,255,255,.05), transparent 65%); }
+.gpe-sw .gs.lit::before, .gpe-sw .ep.lit::before { opacity: 1; }
 
 /* placeholders: the library window's own input rules can leave them invisible, so they are set explicitly */
 .gpe-sw input::placeholder, .gpe-sw textarea::placeholder { color: var(--dim) !important; opacity: 1 !important; -webkit-text-fill-color: initial !important; font-style: normal !important; }

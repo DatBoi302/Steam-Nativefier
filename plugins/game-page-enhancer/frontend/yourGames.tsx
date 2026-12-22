@@ -1,3 +1,4 @@
+import { picLoad, startAt } from './pics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getArtState } from './artwork';
 import { getArtworkFor } from './autoArt';
@@ -56,10 +57,12 @@ const stampOf = (appid: number): number => {
 
 /** A picture of the game's own art: tries .png then .jpg of the grid name, else leaves a flat box. */
 function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string }) {
-	const [ext, setExt] = useState<'png' | 'jpg' | null>('png');
-	useEffect(() => setExt('png'), [appid]);
+	const at = (e: string) => loopback(`${appid}${slot}.${e}`, stampOf(appid));
+	const first = () => (['png', 'jpg'] as const)[startAt([at('png'), at('jpg')])];
+	const [ext, setExt] = useState<'png' | 'jpg' | null>(first);
+	useEffect(() => setExt(first()), [appid]); // eslint-disable-line react-hooks/exhaustive-deps
 	if (!ext) return <i className={`gwy-none ${className ?? ''}`}>{alt}</i>;
-	return <img className={className} alt={alt} loading="lazy" decoding="async" draggable={false} src={loopback(`${appid}${slot}.${ext}`, stampOf(appid))} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
+	return <img className={className} alt={alt} {...picLoad(at(ext))} draggable={false} src={at(ext)} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
 }
 
 type State = { need: boolean; label: string; missing: boolean; off: boolean };
@@ -369,7 +372,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 			<div className="gwy-hi">
 				<Pic appid={g.appid} slot="_hero" />
 			</div>
-			<div className="gwy-in">
+			<div className="gwy-in tl">
 				<span className="gwy-cv">
 					<Pic appid={g.appid} slot="p" />
 				</span>

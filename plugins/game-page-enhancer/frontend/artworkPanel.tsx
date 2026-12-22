@@ -1,3 +1,4 @@
+import { artStamp } from './gamePic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
@@ -38,24 +39,29 @@ function besideRow(tile: Element): DOMRect | undefined {
 /** Steam serves the files of `userdata/<id>/config/grid` here (what a game's custom art is). */
 const customUrl = (file: string | undefined, stamp: number) => (file ? `https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${stamp}` : null);
 
+/** What each game's pictures were the last time they were read, so opening the tab again shows them at once instead of Steam's first and yours a moment later. */
+type Known = { real: number; art: ArtState | null; stamp: number; sizes: Partial<Record<ArtSlot, number>>; previews: Partial<Record<ArtSlot, string>>; store: Partial<Record<ArtSlot, string>>; icon?: string | null };
+const seen = new Map<number, Known>();
+
 export function ArtworkEditor({ appid, real, native, trailing }: { appid: number; real: number; native: boolean; /** more buttons for the row under the pictures */ trailing?: React.ReactNode }) {
 	/** A non-Steam game with no Steam match: Steam has no official pictures for it, so only the user's own art (SteamGridDB by name, the Stylizer) applies. */
 	const bare = !native && !real;
 	/** ...unless its store page has a picture: an itch.io game gets that art when it is added, and can get it back here */
 	const fromStore = bare && hasStoreArt(appid);
-	const [art, setArt] = useState<ArtState | null>(null);
+	const was = seen.get(appid)?.real === real ? seen.get(appid) : undefined;
+	const [art, setArt] = useState<ArtState | null>(was?.art ?? null);
 	const [status, setStatus] = useState<Partial<Record<ArtSlot, Status>>>({});
 	const [busy, setBusy] = useState(false);
-	const [sizes, setSizes] = useState<Partial<Record<ArtSlot, number>>>({});
+	const [sizes, setSizes] = useState<Partial<Record<ArtSlot, number>>>(was?.sizes ?? {});
 	const [armed, setArmed] = useState<ArtSlot | 'all' | null>(null);
 	const [replaceAll, setReplaceAll] = useState(false);
 	const [armReset, setArmReset] = useState(false);
 	const [summary, setSummary] = useState('');
-	const [iconShow, setIconShow] = useState<string | null | undefined>(undefined);
+	const [iconShow, setIconShow] = useState<string | null | undefined>(was?.icon);
 	const [locked, setLocked] = useState(isIconLocked(appid));
 	const [saved, setSaved] = useState(hasSavedIcon(appid));
 	const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const [stamp, setStamp] = useState(() => Date.now());
+	const [stamp, setStamp] = useState(() => was?.stamp ?? artStamp(appid));
 	const [missing, setMissing] = useState<Partial<Record<ArtSlot, boolean>>>({});
 	/** a Steam game whose icon this plugin replaced (there is a backup to restore) */
 	const [iconSwapped, setIconSwapped] = useState(false);
@@ -89,12 +95,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	const isCustom = (info: SlotInfo) => hasFile(info) && !isOfficial(info);
 	const [upd, setUpd] = useState<Partial<Record<ArtSlot, boolean>>>({});
 	// the preview shows the picture Steam really lists (newer games keep theirs in a hash folder, the fixed path 404s)
-	const [previews, setPreviews] = useState<Partial<Record<ArtSlot, string>>>({});
+	const [previews, setPreviews] = useState<Partial<Record<ArtSlot, string>>>(was?.previews ?? {});
 	/** What Replace would write for an itch.io game with no Steam match (SteamGridDB, else its cover). */
-	const [replaceWith, setReplaceWith] = useState<Partial<Record<ArtSlot, string>>>({});
+	const [replaceWith, setReplaceWith] = useState<Partial<Record<ArtSlot, string>>>(was?.store ?? {});
+	useEffect(() => void seen.set(appid, { real, art, stamp, sizes, previews, store: replaceWith, icon: iconShow }), [appid, real, art, stamp, sizes, previews, replaceWith, iconShow]);
 	useEffect(() => {
 		let dead = false;
-		setReplaceWith({});
 		if (!fromStore) return undefined;
 		void (async () => {
 			const src = await storeReplaceSource(appid).catch(() => ({ cover: null as string | null, title: '' }));
@@ -107,7 +113,6 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	}, [fromStore, appid, real]);
 	useEffect(() => {
 		let dead = false;
-		setPreviews({});
 		setMissing({});
 		if (!real) return undefined;
 		void (async () => {
@@ -143,12 +148,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	}, [art, real, appid, native]);
 
 	useEffect(() => {
-		const on = (): void => void refreshRef.current();
+		const on = (): void => void refreshRef.current(true);
 		window.addEventListener('gpe-art-changed', on);
 		return () => window.removeEventListener('gpe-art-changed', on);
 	}, []);
-	const refreshRef = useRef<() => Promise<void>>(async () => undefined);
-	const refresh = useCallback(async (): Promise<void> => {
+	const refreshRef = useRef<(changed?: boolean) => Promise<void>>(async () => undefined);
+	const refresh = useCallback(async (changed = false): Promise<void> => {
 		let state = await getArtState(appid);
 		for (let i = 0; state === null && i < 4; i++) {
 			// unknown (the backend is restarting?): the buttons stay disabled while we ask again
@@ -156,7 +161,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 			state = await getArtState(appid);
 		}
 		setArt(state);
-		setStamp(Date.now());
+		if (changed) setStamp(Date.now()); // the same address again would show the old picture
 		setSizes(await getArtSizes(appid));
 	}, [appid]);
 	refreshRef.current = refresh;
@@ -212,7 +217,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	};
 
 	const afterChange = (): void => {
-		setTimeout((): void => void refresh(), 700); // Steam writes the file asynchronously
+		setTimeout((): void => void refresh(true), 700); // Steam writes the file asynchronously
 	};
 
 	const one = async (info: SlotInfo) => {
@@ -273,7 +278,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					const custom = isCustom(info);
 					const stylized = info.slot === 'capsule' && custom && !!getLook(appid);
 					const steamUrl = fromStore ? (replaceWith[info.slot] ?? null) : info.slot === 'icon' ? (iconShow ?? null) : (previews[info.slot] ?? (real ? info.urls(real).slice(-1)[0] : null));
-					const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : native || !bare ? steamUrl : null;
+					const shown = info.slot === 'icon' ? (currentIconSrc(appid) ?? null) : hasFile(info) ? customUrl(art?.[info.slot], stamp) : art === null && !native ? null : native || !bare ? steamUrl : null;
 					const st = status[info.slot];
 					const confirming = armed === info.slot;
 					const state = art === null ? '…' : info.slot === 'icon' && locked ? 'Locked' : stylized ? 'Stylized' : custom ? 'Custom' : isOfficial(info) ? (upd[info.slot] ? 'Update ready' : 'Official') : native ? 'Steam’s own' : info.slot === 'icon' ? (iconIsOfficial(appid, real) ? 'Official' : 'Your icon') : 'Empty';
@@ -301,7 +306,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					return (
 						<figure key={info.slot} style={{ flex: RATIO[info.slot] ?? 1 }}>
 							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic nar' : info.slot === 'capsule' ? ' nar' : ''}${browse ? ' go' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} onClick={browse} {...peek}>
-								{shown ? <img src={shown} alt="" draggable={false} loading="lazy" /> : <span className="gm-none">None</span>}
+								{shown ? <img src={shown} alt="" draggable={false} decoding="sync" /> : art !== null && <span className="gm-none">None</span>}
 								<div className="gm-ov" onClick={(e) => (e.target as Element).closest('button') && e.stopPropagation()}>
 									{info.slot === 'icon' ? (
 										!native && (
