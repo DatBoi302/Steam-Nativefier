@@ -17,9 +17,12 @@ import { resolveSteamId3 } from './steamUser';
  * One history per save folder, so every copy of the game that uses it is named before anything is replaced.
  */
 
-type Place = { folder: string; source: 'wiki' | 'cloud' | 'guess' | 'you'; store?: string };
+type Place = { folder: string; source: 'wiki' | 'near' | 'cloud' | 'guess' | 'you' | 'other'; store?: string; name?: string };
+/** One save in a folder: an account's or store's own part, or ('') all of it. */
+type Unit = { part: string; files: number; bytes: number; at: number; ext: string[] };
+type Other = Unit & { place: Place };
 type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[]; changed: number; gone: number; more: number };
-type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[] };
+type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[]; units: Unit[] };
 type Answer = { done: boolean; ok?: boolean; why?: string; what?: string } & Partial<State> & { stored?: boolean; same?: boolean; files?: number };
 
 const g = () => globalThis as any;
@@ -50,6 +53,7 @@ export function saveWhy(why?: string, what?: string): string {
 		parts: 'Another account’s or store’s save turned up in this folder. Look at the list again.',
 		overLimit: 'This save is larger than the room for automatic copies, so it is only copied when you ask for it.',
 		otherJob: 'Another copy is still being made. Try again in a moment.',
+		unlike: 'These two folders are laid out differently, so this save cannot be used there.',
 		noHelper: 'The program that makes the copies could not be built on this PC.',
 	};
 	return known[why ?? ''] ?? 'That did not work.';
@@ -91,7 +95,9 @@ async function findPlaces(appid: number): Promise<{ places: Place[]; registry: b
 	const dir = gameFolder(appid) || (isHelperDir(info.dir) ? '' : info.dir);
 	const names = [gameLabel(appid, real), base(dir)].filter((n, i, a) => n && a.indexOf(n) === i);
 	const r = asJson<{ places?: Place[]; registry?: boolean }>(await backend.save_places(appid, real, dir, JSON.stringify({ names, exe: isHelperDir(info.dir) ? '' : info.exe })));
-	return { places: list<Place>(r.places), registry: !!r.registry };
+	const own = { epic: 'Epic', gog: 'GOG', itch: '', standalone: '' }[isShortcutApp(appid) ? gameKind(appid) : 'standalone'];
+	const places = list<Place>(r.places); // this version's own folder first
+	return { places: own ? [...places.filter((p) => p.store === own), ...places.filter((p) => p.store !== own)] : places, registry: !!r.registry };
 }
 
 export function when(at: number): string {
@@ -114,6 +120,8 @@ function partName(p: string, mine: string): string {
 	if (/^\d+$/.test(n)) return `Account …${n.slice(-4)}`;
 	return /gog|galaxy/i.test(n) ? `GOG’s own save (${n})` : /epic|eos|egs/i.test(n) ? `Epic’s own save (${n})` : `Steam’s own save (${n})`;
 }
+const placeName = (p: Place) => (p.store ? `${p.store}’s own folder` : p.source === 'you' ? 'The folder you chose' : p.source === 'other' ? 'Another folder' : p.name ? `The folder “${p.name}”` : 'The usual folder');
+const asState = (r: Answer): State => ({ ...(r as State), copies: list(r.copies), parts: list(r.parts), left: list(r.left), units: list<Unit>(r.units).map((u) => ({ ...u, ext: list(u.ext) })) });
 /** Is there something to choose? One account alone is simply the save; a store's folder inside the general one is a second save. */
 const choices = (all: string[], copy: string[]) => (all.length === 1 && /^(\d+|[0-9a-f]{32})$/i.test(base(all[0].replace(/^\*/, ''))) ? [] : copy.filter((p) => !p.startsWith('*')));
 /** Only the names the current folder and the copy both know or either has: all of it is replaced. */
@@ -130,28 +138,43 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const [back, setBack] = useState<Row | null>(null);
 	const [part, setPart] = useState<string | null>(''); // null: several saves in the folder, nothing chosen yet
 	const [mine, setMine] = useState('');
+	const [seen, setSeen] = useState<Record<string, State>>({}); // the other folders of this game, for their dates
+	const [view, setView] = useState<'' | 'pick' | 'use'>(''); // using the save of another folder or account
+	const [other, setOther] = useState<Other | null>(null);
+	const [to, setTo] = useState('');
+	const [extra, setExtra] = useState<Other[]>([]);
 	const live = useRef(true);
 	const place = places?.[at];
 	const guess = place?.source === 'guess';
 
 	const send = async (op: string, extra: object = {}) => {
 		const a = await about(appid);
-		return saveJob(op, { folder: place!.folder, game: title, installs: a.installs, playing: a.playing, ...extra });
+		return saveJob(op, { folder: place?.folder, game: title, installs: a.installs, playing: a.playing, ...extra });
 	};
 	const load = async () => {
 		const r = await send('list');
 		if (!live.current) return;
 		if (!r.ok) return setSt(null), setBad(saveWhy(r.why, r.what));
 		setBad('');
-		setSt({ ...(r as State), copies: list(r.copies), parts: list(r.parts), left: list(r.left) });
+		setSt(asState(r));
+		setSeen((s) => ({ ...s, [place!.folder]: asState(r) }));
 	};
 	const find = async () => {
 		setPlaces(null);
 		setSt(null);
 		setBad('');
 		setAt(0);
+		setSeen({});
+		setExtra([]);
 		const r = await findPlaces(appid).catch(() => ({ places: [] as Place[], registry: false }));
-		if (live.current) setPlaces(r.places), setRegistry(r.registry);
+		if (!live.current) return;
+		setPlaces(r.places);
+		setRegistry(r.registry);
+		for (const p of r.places.slice(1).filter((x) => x.source !== 'guess')) {
+			const a = await send('list', { folder: p.folder }).catch((): Answer => ({ done: true, ok: false }));
+			if (!live.current) return;
+			if (a.ok) setSeen((s) => ({ ...s, [p.folder]: asState(a) }));
+		}
 	};
 	useEffect(() => {
 		live.current = true;
@@ -162,6 +185,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	useEffect(() => {
 		setSt(null);
 		setNote('');
+		setView('');
 		if (place && !guess) void load();
 	}, [place?.folder, guess]);
 
@@ -182,7 +206,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		await load();
 		if (!live.current) return;
 		setBusy('');
-		if (r.ok) setNote(done(r)), setBack(null);
+		if (r.ok) setNote(done(r)), setBack(null), setView('');
 		else setBad(saveWhy(r.why, r.what));
 	};
 
@@ -196,6 +220,43 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const start = (r: Row) => (setBack(r), setPart(choices(touched(st?.parts ?? [], r.parts), r.parts).length ? null : ''), setNote(''), setBad(''));
 
 	const has = !!(st?.exists && st.files);
+
+	// every other save of this game that could take this one's place, the newest first
+	const here = st?.units ?? [];
+	const accounts = here.length > 1 || !!here[0]?.part;
+	const fits = (u: Unit) => !st || !st.files || !!u.part === accounts;
+	const others2: Other[] = [
+		...(places ?? []).flatMap((p) => (seen[p.folder]?.units ?? []).map((u) => ({ ...u, place: p }))),
+		...extra,
+	].filter((u) => u.files && !(u.place.folder === place?.folder && (!u.part || here.length < 2))).sort((a, b) => b.at - a.at);
+	const target = here.find((u) => u.part === to) ?? here[0];
+	const whose = (u: Other) => [u.part && partName(u.part, mine), u.place.folder !== place?.folder && placeName(u.place)].filter(Boolean).join(', ');
+	const goTo = (u: Other): void => {
+		const rest = here.filter((x) => u.place.folder !== place?.folder || x.part !== u.part);
+		// where it goes: this Steam account's save, else the one played last; shown, and can be changed
+		setTo((rest.find((x) => mine && partName(x.part, mine) === 'Your Steam account') ?? [...rest].sort((a, b) => b.at - a.at)[0])?.part ?? '');
+		setOther(u);
+		setView('use');
+		setNote('');
+		setBad('');
+	};
+	const browse = async () => {
+		const p = await pickFolder(`Where is the other save of ${title}?`, place?.folder ?? '');
+		if (!p || !live.current) return;
+		setBad('');
+		setBusy('Looking at the folder…');
+		const r = await send('list', { folder: p }).catch((): Answer => ({ done: true, ok: false }));
+		if (!live.current) return;
+		setBusy('');
+		const s = r.ok ? asState(r) : null;
+		if (!s?.files) return setBad(saveWhy(r.ok ? 'noSave' : r.why, r.what));
+		setExtra((x) => [...x.filter((u) => u.place.folder !== s.folder), ...s.units.map((u) => ({ ...u, place: { folder: s.folder, source: 'other' as const } }))]);
+	};
+	const take = (): void => {
+		if (other) void run('Copying both saves, then using the one you chose…', 'use', { source: other.place.folder, from: other.part, part: target?.part ?? '', parts: st?.parts ?? [] }, (r) => (r.same ? 'This was already your save.' : 'Done. Start the game to see if it takes this save. The one you had is at the top of the list.'));
+	};
+	const strange = !!(other && target && !other.ext.some((x) => target.ext.includes(x)));
+	const dates = other && target && target.at !== other.at ? (other.at > target.at ? ['Older date', 'Newer date'] : ['Newer date', 'Older date']) : null;
 	const newer = !!(back && st?.at && back.at > st.at);
 	const n = (x: number, one: string, many: string) => (x ? `${x} ${x === 1 ? one : many}` : '');
 	const stores = [...new Set(others.map(copyName))];
@@ -206,14 +267,15 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	return (
 		<div className="gi gk" role="dialog" aria-label={`Earlier saves of ${title}`}>
 			<div className="gk-hd">
-				<h1>{back ? 'Which save do you want to use?' : 'Earlier saves'}</h1>
+				<h1>{back || view ? 'Which save do you want to use?' : 'Earlier saves'}</h1>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
 				{back && <p>{has ? `${title} can go back to an earlier save. Compare the two first.` : `${title} has no save in its folder right now.`}</p>}
+				{view && <p>{`It goes into ${place ? placeName(place).replace(/^The/, 'the') : ''}. The other save stays where it is.`}</p>}
 			</div>
 			<div className="gi-body">
-				{!back && <GameHead appid={appid} title={title} sub={has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'} />}
+				{!back && !view && <GameHead appid={appid} title={title} sub={has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'} />}
 				{!places && <div className="gi-spin" role="status" aria-label="Looking for the save folder" />}
 				{places && !places.length && (
 					<>
@@ -235,14 +297,14 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 						<button type="button" className="gi-dv oth" onClick={() => void choose()}>Choose another folder</button>
 					</>
 				)}
-				{place && !guess && !back && (
+				{place && !guess && !back && !view && (
 					<>
 						{places!.length > 1 && (
-							<div className="gk-two" role="group" aria-label="Save folders of this game">
+							<div className={'gk-two' + (places!.length > 2 ? ' three' : '')} role="group" aria-label="Save folders of this game">
 								{places!.map((p, i) => (
-									<button type="button" key={p.folder} className={'gk-pl' + (i === at ? ' on' : '')} aria-pressed={i === at} disabled={!!busy} onClick={() => setAt(i)}>
-										<b>{p.store ? `${p.store}’s own folder` : 'The usual folder'}</b>
-										<small>{p.folder.split('\\').slice(-3).join('\\')}</small>
+									<button type="button" key={p.folder} className={'gk-pl' + (i === at ? ' on' : '')} aria-pressed={i === at} disabled={!!busy} title={p.folder} onClick={() => setAt(i)}>
+										<b>{placeName(p)}</b>
+										<small>{!seen[p.folder] ? 'Looking…' : seen[p.folder].files && seen[p.folder].at ? when(seen[p.folder].at!) : 'No save'}</small>
 									</button>
 								))}
 							</div>
@@ -275,6 +337,82 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 						{!!st?.left.length && <div className="gi-warn" role="alert">A restore was cut off and could not be tidied up. Your older save is still in {st.left[0]}.</div>}
 						{st?.why && <div className="gi-warn" role="alert">{saveWhy(st.why, st.what)}</div>}
 						{registry && <p className="gi-note">Part of this game’s saves is in the Windows registry. That part is not copied.</p>}
+					</>
+				)}
+				{view === 'pick' && (
+					<>
+						{!!others2.length && (
+							<div className="gk-list">
+								{others2.map((u, i) => (
+									<div className="gk-row" key={u.place.folder + u.part}>
+										<div>
+											<b>
+												{u.at ? when(u.at) : 'No date'}
+												{i === 0 && others2.length > 1 && <i className="gk-tag">{accounts ? 'Played last' : 'Newest'}</i>}
+											</b>
+											<small>{[whose(u), fits(u) ? size(u.files, u.bytes) : 'This folder is laid out differently, so it cannot be used here'].filter(Boolean).join('. ')}</small>
+										</div>
+										{fits(u) && <button type="button" className="gi-b sm" disabled={!!busy} onClick={() => goTo(u)}>Choose</button>}
+									</div>
+								))}
+							</div>
+						)}
+						{!others2.length && <p className="gi-note">No other save of this game was found on this PC. You can choose its folder yourself.</p>}
+					</>
+				)}
+				{view === 'use' && other && (
+					<>
+						{here.filter((x) => other.place.folder !== place?.folder || x.part !== other.part).length > 1 && (
+							<div className="gk-parts" role="radiogroup" aria-label="Which save makes room">
+								<p>Which one do you play with now?</p>
+								{here.filter((x) => other.place.folder !== place?.folder || x.part !== other.part).map((x) => (
+									<label className="gi-op" key={x.part}>
+										<input type="radio" className="gi-m radio" name="gk-to" checked={target?.part === x.part} disabled={!!busy} onChange={() => setTo(x.part)} />
+										<span>
+											<b>{x.at ? when(x.at) : 'No date'}</b>
+											<em>{partName(x.part, mine)}</em>
+										</span>
+									</label>
+								))}
+							</div>
+						)}
+						<div className="gk-two">
+							<section className="gk-side" aria-label="Your save now">
+								<header>
+									<Glyph d={ICON.pc} />
+									<b>Your save now</b>
+									{dates && <i className="gk-tag">{dates[0]}</i>}
+								</header>
+								<strong>{target?.at ? when(target.at) : 'No save'}</strong>
+								<ul>
+									{target && <li>{size(target.files, target.bytes)}</li>}
+									{target && <li>{target.part ? partName(target.part, mine) : placeName(place!)}</li>}
+								</ul>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>{target ? 'Keep this save' : 'Go back'}</button>
+							</section>
+							<section className="gk-side" aria-label="The other save">
+								<header>
+									<Glyph d={ICON.past} />
+									<b>The other save</b>
+									{dates && <i className="gk-tag">{dates[1]}</i>}
+								</header>
+								<strong>{other.at ? when(other.at) : 'No date'}</strong>
+								<ul>
+									<li>{size(other.files, other.bytes)}</li>
+									<li>{whose(other)}</li>
+								</ul>
+								<button type="button" className="gi-b pri" disabled={!!busy} onClick={take}>Use this save</button>
+							</section>
+						</div>
+						{strange && <div className="gi-warn">The files of these two saves are of different kinds, so the game may not see this one.</div>}
+						<div className="gk-safe">
+							<Glyph d={ICON.safe} />
+							<span>Nothing gets lost. Both saves are copied and checked first, and you can switch back at any time.</span>
+						</div>
+						<div className="gk-more">
+							<p>Not every game takes a save from another store, account or set of DLC. If it does not show up, bring back the save you have now.</p>
+							{steam && <p>If Steam asks which save to use at the next start, choose the one on this PC.</p>}
+						</div>
 					</>
 				)}
 				{back && (
@@ -350,8 +488,9 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 			</div>
 			<div className="gk-ft">
 				<div>
-					{st && !back && <span>{st.copies.length ? `${st.copies.length} ${st.copies.length === 1 ? 'copy' : 'copies'}, ${bytesText(st.total)}` : 'No copies yet'}</span>}
-					{place && !guess && (
+					{view === 'pick' && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void browse()}>Choose another folder…</button>}
+					{st && !back && !view && <span>{st.copies.length ? `${st.copies.length} ${st.copies.length === 1 ? 'copy' : 'copies'}, ${bytesText(st.total)}` : 'No copies yet'}</span>}
+					{place && !guess && !view && (
 						<small>
 							<bdi>{(st?.folder ?? place.folder) + (back && part ? `\\${part.replace(/\//g, '\\')}` : '')}</bdi>{' '}
 							{!back && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void choose()}>Change</button>}
@@ -364,8 +503,10 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 						</small>
 					)}
 				</div>
-				{!back && st && (
+				{view === 'pick' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>Go back</button>}
+				{!back && !view && st && (
 					<>
+						{place?.source !== 'cloud' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => (setNote(''), setBad(''), setView('pick'))}>Use another save…</button>}
 						{!!st.copies.length && <button type="button" className="gi-b" onClick={() => openFolder(st.history)}>Open folder</button>}
 						<button type="button" className="gi-b pri" disabled={!!busy || !has} onClick={() => void run('Copying and checking…', 'copy', {}, (r) => (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.'))}>
 							Make a copy
@@ -394,6 +535,7 @@ const CSS = `
 .gk .gi-g { padding: 0 0 4px; border: 0; }
 .gk .gi-dv > small.gk-in { margin-left: 0; }
 .gk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: none; }
+.gk-two.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .gk-two.three .gk-pl { padding: 12px 13px; }
 .gk-side { display: flex; flex-direction: column; min-width: 0; padding: 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
 .gk-side header { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-bottom: 12px; }
 .gk-side header svg { width: 22px; height: 22px; flex: none; color: var(--gi-mut); }
@@ -432,7 +574,7 @@ const CSS = `
 .gk-ft > div { flex: 1; min-width: 200px; } .gk-ft span { display: block; font-variant-numeric: tabular-nums; }
 .gk-ft small { display: block; margin-top: 2px; color: var(--gi-mut); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .gk-ft .gi-b { flex: none; height: 40px; }
-@media (max-width: 620px) { .gk { --gk-pad: 18px; } .gk-two { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .gk { --gk-pad: 18px; } .gk-two, .gk-two.three { grid-template-columns: 1fr; } }
 `;
 
 export function openSaveCopies(appid: number): void {
@@ -460,7 +602,7 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 	const title = gameLabel(appid, real);
 	let last: LastCopy | undefined;
 	await pause(wait);
-	const places = (await findPlaces(appid)).places.filter((p) => p.source === 'wiki' || p.source === 'you');
+	const places = (await findPlaces(appid)).places.filter((p) => ['wiki', 'near', 'you'].includes(p.source));
 	for (const p of places) {
 		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
 			const a = await about(appid);
@@ -470,7 +612,7 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 				await pause(20_000);
 				continue;
 			}
-			if (r.ok || r.why !== 'noSave') if (!last?.why) last = { game: title, at: Math.round(Date.now() / 1000), ...(r.ok ? { stored: !!r.stored } : { why: r.why ?? 'failed', what: r.what }) };
+			if (r.ok || r.why !== 'noSave') if (!last?.why) last = { game: title, at: Math.round(Date.now() / 1000), ...(r.ok ? { stored: !!r.stored || !!last?.stored } : { why: r.why ?? 'failed', what: r.what }) };
 			break;
 		}
 	}

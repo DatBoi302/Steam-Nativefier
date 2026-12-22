@@ -1,7 +1,10 @@
 import { asJson } from './bridge';
 import { appidOf } from './launchGlobal';
+import { gameFolder } from './importer';
 import { readLaunch } from './launchOptions';
 import { getGameMonitor } from './prefs';
+import { gameInfoOf } from './saveLocation';
+import { isHelperDir } from './storeOrigin';
 
 /**
  * The window of a game, seen from outside (backend `winprobe.lua`): which monitors there are, which window has the focus, whether it fills a
@@ -70,6 +73,12 @@ export function monitorLabel(m: Monitor, all: Monitor[]): string {
 
 const watching = new Set<number>();
 
+/** The folder the game's own program is in. A store's game starts through our helper, so its shortcut names the helper's folder instead. */
+export async function programFolder(appid: number): Promise<string> {
+	const own = [gameFolder(appid), (await gameInfoOf(appid)).dir, (await readLaunch(appid)).folder];
+	return (own.find((d) => d && !isHelperDir(d)) ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
 /** After a launch: moves the game's window onto the chosen monitor (polling the focused window for up to 90 s; stops 9 s after the last move). */
 async function watchLaunch(appid: number) {
 	const key = getGameMonitor(appid);
@@ -77,7 +86,7 @@ async function watchLaunch(appid: number) {
 	watching.add(appid);
 	try {
 		const target = (await listMonitors()).find((m) => monitorKey(m) === key);
-		const under = (await readLaunch(appid)).folder;
+		const under = await programFolder(appid);
 		if (!target || !under) return; // the monitor is not connected, or the game's folder is unknown
 		const prefix = norm(under);
 		const start = Date.now();
@@ -112,4 +121,4 @@ export function startOpenOnMonitor() {
 }
 
 // debugging aid (CDP): `await __gpeWin.monitors()`, `await __gpeWin.probe()`, `__gpeWin.watch(appid)`
-(globalThis as any).__gpeWin = { monitors: listMonitors, probe: probeWindow, watch: watchLaunch };
+(globalThis as any).__gpeWin = { folder: programFolder, monitors: listMonitors, probe: probeWindow, watch: watchLaunch };

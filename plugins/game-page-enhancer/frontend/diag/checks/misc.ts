@@ -229,7 +229,7 @@ register(
 			if (getSaveCopiesAuto() && !(globalThis as any).__gpeSaveWatch) return F('copies after playing are on, but nothing watches for a game that ends', 'frontend/saveCopies.tsx startSaveCopies', r);
 			if (use.drive === false) return W('the drive with the copies of saved games is not connected, so no copies are made', 'Settings > Backups > Saved games', r);
 			if (last?.why) return W(`the last automatic copy of a save failed: ${last.why}`, 'frontend/saveCopies.tsx copyAfterPlaying', r);
-			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, a cut-off restore undone, a damaged copy refused; the size limit and another folder work', r);
+			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, another folder’s save taken, a cut-off restore undone, a damaged copy refused, another store’s folder found; the size limit and another folder work', r);
 		},
 	},
 	{

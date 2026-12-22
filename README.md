@@ -145,7 +145,7 @@ This is the big one.
 - **Play bar stats** next to the Play button: version, achievements, size on disk, players online and date added. Reorder or hide any of them, separately for Steam and non-Steam games. The version is best effort, since not every game stores it somewhere readable.
 - **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them.
 - **Open save location** and **Open Workshop folder** in Steam's own game menu. When the save folder isn't certain, you get the best guesses.
-- **Earlier saves** in the same menu: checked copies of a game's save, made after you play or when you ask, and a way back to any of them. Your current save is always copied first.
+- **Earlier saves** in the same menu: checked copies of a game's save, made after you play or when you ask, and a way back to any of them. Your current save is always copied first. It can also use the save of another store's version or another account of yours.
 - **Launch options** as one-click chips the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game.
 - **Foldable widgets**, remembered per game, and clickable links in your Notes previews.
 

@@ -616,7 +616,52 @@ function M.find(appid, ctx)
 	return out, page
 end
 
---- The whole save FOLDERS of a game, for copies: { places = { { folder, source = "wiki"|"cloud"|"guess", store? } }, registry? }
+local NOT_A_STORE = { "backup", "bak", "old", "temp", "tmp", "cache", "copy", "log", "crash" }
+local function store_of(name)
+	local n = norm(name)
+	return (n:find("^eos") or n:find("epic", 1, true) or n:find("^egs")) and "Epic" or (n:find("^gog") or n:find("galaxy", 1, true)) and "GOG" or n:find("^steam") and "Steam" or nil
+end
+
+--- The same save folder of the other stores' versions: they keep it beside the known one, under a name of their own (`DREDGE/saves`,
+--- `DREDGE/gog_galaxy/saves`, `DREDGE/eos/saves`), and the wiki often names only some. Looked at on every call: a version makes its folder
+--- the first time it saves. Only below a folder with the game's own name. -> { { folder, store?, name? } }
+function M.beside(folder, vars, game_dir)
+	local leaf, up = folder:match("([^/]+)$"), folder:match("^(.*)/[^/]+$")
+	local out = {}
+	for _ = 1, 2 do
+		local name = up and up:match("([^/]+)$")
+		if not name then
+			break
+		end
+		if match_score(norm(name), vars) >= 80 then
+			if game_dir and (up:lower() .. "/"):sub(1, #game_dir + 1) == game_dir:lower() .. "/" then
+				break -- the game's own program folder
+			end
+			local function try(path, sub)
+				local ok, dir = pcall(fs.is_directory, path)
+				if ok and dir and path:lower() ~= folder:lower() then
+					out[#out + 1] = { folder = path, store = sub and store_of(sub), name = sub }
+				end
+			end
+			try(up .. "/" .. leaf)
+			for _, sub in ipairs(list_dirs(up)) do
+				local skip = sub:lower() == leaf:lower()
+				for _, w in ipairs(NOT_A_STORE) do
+					skip = skip or sub:lower():find(w, 1, true) ~= nil
+				end
+				if not skip then
+					try(up .. "/" .. sub .. "/" .. leaf, sub)
+				end
+			end
+			break
+		end
+		up = up:match("^(.*)/[^/]+$")
+	end
+	return out
+end
+
+--- The whole save FOLDERS of a game, for copies: { places = { { folder, source = "wiki"|"near"|"cloud"|"guess", store?, name? } }, registry? }
+--- "near": beside a folder the wiki names, see `beside`.
 --- An account's own folder (`Saves/<id>`) is part of the folder above it; a folder inside another one is left to the outer one. Guesses
 --- only when nothing is known. Which folders are never allowed is decided by the helper (savecopies.lua).
 function M.places(appid, ctx)
@@ -634,14 +679,16 @@ function M.places(appid, ctx)
 	for _, m in ipairs(makers or {}) do
 		maker[norm(m)] = true
 	end
-	local function push(folder, source, store)
+	local function push(folder, source, store, name)
 		for _, p in ipairs(out) do
 			if p.folder:lower() == folder:lower() then
-				p.store = p.store == store and store or nil -- named for several stores: shared
+				if source ~= "near" then
+					p.store = p.store == store and store or nil -- named for several stores: shared
+				end
 				return
 			end
 		end
-		out[#out + 1] = { folder = folder, source = source, store = store }
+		out[#out + 1] = { folder = folder, source = source, store = store, name = name }
 	end
 	for i, raw in ipairs(templates) do
 		if raw:lower():find("{{p|hk", 1, true) then
@@ -670,6 +717,17 @@ function M.places(appid, ctx)
 			end
 		end
 	end
+	for i = 1, #out do
+		if not out[i].folder:lower():find("/userdata/%d+/") then
+			local ok, near = pcall(M.beside, out[i].folder, vars, ctx.game_dir)
+			if not ok then
+				logger:warn("[saves] looking beside a save folder failed: " .. tostring(near))
+			end
+			for _, n in ipairs(ok and near or {}) do
+				push(n.folder, "near", n.store, n.name)
+			end
+		end
+	end
 	if ctx.steam_dir and appid > 0 then
 		for _, found in ipairs(match_paths(ctx.steam_dir:gsub("\\", "/") .. "/userdata/*/" .. string.format("%d", appid) .. "/remote", 2)) do
 			push(found, "cloud", "Steam")
@@ -691,7 +749,7 @@ function M.places(appid, ctx)
 			end
 		end
 		if not inside then
-			table.insert(r.places, { folder = (p.folder:gsub("/", "\\")), source = (p.source == "wiki" and p.folder:lower():find("/userdata/%d+/")) and "cloud" or p.source, store = p.store })
+			table.insert(r.places, { folder = (p.folder:gsub("/", "\\")), source = (p.source == "wiki" and p.folder:lower():find("/userdata/%d+/")) and "cloud" or p.source, store = p.store, name = p.name })
 		end
 	end
 	return r

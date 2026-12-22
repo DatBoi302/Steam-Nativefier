@@ -4006,7 +4006,7 @@ function save_choose(key, path)
 	return keep_call("choose", string.format("%d", tonumber(key) or 0), tostring(path or ""))
 end
 
---- Earlier saves: starts a job (list | copy | restore | heal | usage | relocate), `save_answer` has the result.
+--- Earlier saves: starts a job (list | copy | restore | use | heal | usage | relocate), `save_answer` has the result.
 ---@ffi
 ---@param op string
 ---@param job string json

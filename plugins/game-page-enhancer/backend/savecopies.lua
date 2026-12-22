@@ -6,6 +6,7 @@
 	- a copy counts only when every file was read back; a half one is never shown
 	- bringing one back first makes such a copy of the current save, fills a new folder beside it, checks that, and swaps the two by
 	  renaming. What was cut off is undone or finished at the next start (steps in `cloudsaves/restores`)
+	- the save of another folder or account (`use`) is only read; a checked copy of it goes the same way as an earlier save
 	- what is unclear is left alone and shown, never removed
 	The copies are plain folders under Saved Games, outside the plugin, usable without it.
 ]]
@@ -18,7 +19,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "91843e77ae"
+local VERSION = "7efb2d8083"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -635,6 +636,41 @@ static class Keep
 		return o;
 	}
 
+	/// The names inside an account's folder with the other account's number in them (`<id>_0.sav`).
+	static string Renamed(string name, string from, string to)
+	{
+		string a = from.Substring(from.LastIndexOf('/') + 1), b = to.Substring(to.LastIndexOf('/') + 1);
+		if (a == b || !Regex.IsMatch(a, AccountName, RegexOptions.IgnoreCase) || !Regex.IsMatch(b, AccountName, RegexOptions.IgnoreCase)) return name;
+		return Regex.Replace(name, "(?<![0-9a-zA-Z])" + Regex.Escape(a) + "(?![0-9a-zA-Z])", b, RegexOptions.IgnoreCase);
+	}
+	static List<string> Real(List<string> parts) { return parts.FindAll(delegate(string p) { return !p.StartsWith("*"); }); }
+
+	/// The save of another folder or account of the same game takes this one's place. It is only read: a checked copy of it is made first,
+	/// and that copy is brought in with the same steps as an earlier save.
+	static Dictionary<string, object> Use(object job, string root, string folder, string game)
+	{
+		foreach (string n in Strs(job, "never")) if (Inside(folder, n + "\\userdata")) throw new Refused("steamCloud", folder);
+		string source = Final(Str(job, "source")), from = Str(job, "from").Trim('/'), part = Str(job, "part").Trim('/');
+		Guard(source, root, Strs(job, "installs"), Strs(job, "never"));
+		foreach (string p in new string[] { from, part }) if (p != "" && !GoodName(p)) throw new Refused("wrongFolder", p);
+		if (Same(source, folder)) { if (from == "" || part == "" || Inside(from.Replace('/', '\\'), part.Replace('/', '\\')) || Inside(part.Replace('/', '\\'), from.Replace('/', '\\'))) throw new Refused("noCopy", source); }
+		else if (Inside(source, folder) || Inside(folder, source)) throw new Refused("wrongFolder", source); // one would be replaced together with the other
+		if (!IsDir(source)) throw new Refused("noSave", source);
+		if ((from == "") != (part == "")) throw new Refused("unlike", source);
+		string run = Running(job);
+		if (run != "") throw new Refused("running", run);
+		if (part == "" && !Weak("unlike"))
+		{
+			// accounts are told apart in only one of them, or they are not the same ones: which goes where is not for us to guess
+			List<string> a = Parts(Names(Look(source).Files)), b = IsDir(folder) ? Parts(Names(Look(folder).Files)) : new List<string>();
+			if (string.Join("|", a.ToArray()).ToLowerInvariant() != string.Join("|", b.ToArray()).ToLowerInvariant()) throw new Refused("unlike", source);
+		}
+		bool stored;
+		Copy c = Make(root, source, game, "you", false, out stored);
+		if (c == null) throw new Refused("noSave", source);
+		return Put(job, root, folder, game, c, from, part);
+	}
+
 	static Dictionary<string, object> Restore(object job, string root, string folder, string game)
 	{
 		foreach (string n in Strs(job, "never")) if (Inside(folder, n + "\\userdata")) throw new Refused("steamCloud", folder); // Steam keeps a list of its own of these files
@@ -646,8 +682,24 @@ static class Keep
 		Copy c;
 		try { c = ReadCopy(history + "\\" + id); } catch (Refused) { throw; } catch (Exception) { throw new Refused("copyDamaged", "copy.json"); }
 		Check(c);
-		List<Item> files = Only(c.Files, part);
-		if (files.Count == 0) throw new Refused("noCopy", part);
+		return Put(job, root, folder, game, c, part, part);
+	}
+
+	/// The files of a copy take the place of what is in the folder; `from`: which part of the copy, `part`: which part of the folder.
+	static Dictionary<string, object> Put(object job, string root, string folder, string game, Copy c, string from, string part)
+	{
+		string history = History(root, folder, game), id = c.Id;
+		List<Item> files = new List<Item>();
+		Dictionary<string, string> origin = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // the name here -> the name in the copy
+		foreach (Item f in Only(c.Files, from))
+		{
+			Item x = new Item();
+			x.Name = Renamed(f.Name, from, part); x.Size = f.Size; x.At = f.At; x.Attr = f.Attr; x.Hash = f.Hash;
+			if (origin.ContainsKey(x.Name)) throw new Refused("unlike", f.Name);
+			origin[x.Name] = from == "" ? f.Name : from + "/" + f.Name;
+			files.Add(x);
+		}
+		if (files.Count == 0) throw new Refused("noCopy", from);
 		string target = part == "" ? folder : Under(folder, part);
 		if (part != "" && !Same(Final(target), target)) throw new Refused("links", part);
 		long bytes = 0;
@@ -688,13 +740,13 @@ static class Keep
 		try
 		{
 			MakeDir(fresh);
-			foreach (string d in c.Dirs) if (part == "" || d.StartsWith(part + "/", StringComparison.OrdinalIgnoreCase)) MakeDir(Under(fresh, part == "" ? d : d.Substring(part.Length + 1)));
+			foreach (string d in c.Dirs) if (from == "" || d.StartsWith(from + "/", StringComparison.OrdinalIgnoreCase)) MakeDir(Under(fresh, from == "" ? d : Renamed(d.Substring(from.Length + 1), from, part)));
 			int n = 0;
 			foreach (Item x in files)
 			{
 				string to = Under(fresh, x.Name);
 				MakeDir(Path.GetDirectoryName(to));
-				if (CopyFile(Under(c.Dir + "\\files", part == "" ? x.Name : part + "/" + x.Name), to, false, x) != x.Hash && !Weak("verify")) throw new Refused("copyDamaged", x.Name);
+				if (CopyFile(Under(c.Dir + "\\files", origin[x.Name]), to, false, x) != x.Hash && !Weak("verify")) throw new Refused("copyDamaged", x.Name);
 				if (++n == 1) Step("fresh-file");
 			}
 			if (!Weak("verify")) { string d = Differs(fresh, files); if (d != "") throw new Refused("failed", d); }
@@ -795,6 +847,23 @@ static class Keep
 		return Map("ok", true, "state", "finished", "folder", target);
 	}
 
+	/// The saves in a folder, each with its own date: one per account or store, or the folder as a whole. `ext`: the kinds of files.
+	static List<object> Units(Tree t)
+	{
+		List<object> l = new List<object>();
+		List<string> parts = Real(Parts(Names(t.Files)));
+		if (parts.Count == 0) parts.Add("");
+		foreach (string p in parts)
+		{
+			long at = 0, bytes = 0;
+			List<Item> files = Only(t.Files, p);
+			SortedDictionary<string, bool> ext = new SortedDictionary<string, bool>();
+			foreach (Item x in files) { at = Math.Max(at, x.At); bytes += x.Size; ext[Path.GetExtension(x.Name).ToLowerInvariant()] = true; }
+			if (files.Count > 0) l.Add(Map("part", p, "files", files.Count, "bytes", bytes, "at", at == 0 ? 0 : Unix(DateTime.FromFileTimeUtc(at)), "ext", new List<string>(ext.Keys)));
+		}
+		return l;
+	}
+
 	static Dictionary<string, object> List(string root, string folder, string game, object job)
 	{
 		string history = History(root, folder, game);
@@ -804,7 +873,7 @@ static class Keep
 			try { t = Look(folder); }
 			catch (Refused e) { r["why"] = e.Why; r["what"] = e.What; }
 		r["exists"] = IsDir(folder);
-		if (t != null) { r["files"] = t.Files.Count; r["bytes"] = t.Bytes; r["links"] = t.Links; r["parts"] = Parts(Names(t.Files)); long at = 0; foreach (Item x in t.Files) at = Math.Max(at, x.At); r["at"] = at == 0 ? 0 : Unix(DateTime.FromFileTimeUtc(at)); }
+		if (t != null) { r["files"] = t.Files.Count; r["bytes"] = t.Bytes; r["links"] = t.Links; r["parts"] = Parts(Names(t.Files)); long at = 0; foreach (Item x in t.Files) at = Math.Max(at, x.At); r["at"] = at == 0 ? 0 : Unix(DateTime.FromFileTimeUtc(at)); r["units"] = Units(t); }
 		List<object> l = new List<object>();
 		List<Copy> all = Copies(history);
 		bool found = false;
@@ -961,6 +1030,7 @@ static class Keep
 					r = Map("ok", true, "id", c.Id, "stored", stored, "files", c.Files.Count, "bytes", c.Bytes, "links", c.Links.Count, "removed", stored ? Trim(Path.GetDirectoryName(c.Dir)) : 0);
 				}
 				else if (op == "restore") r = Restore(job, root, folder, game);
+				else if (op == "use") { Heal(Final(Str(job, "source"))); r = Use(job, root, folder, game); }
 				else throw new Refused("failed", op);
 				if (Str(healed, "state") != "none") r["healed"] = healed["state"];
 				return r;
@@ -982,7 +1052,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -1001,6 +1071,19 @@ static class Keep
 				if (!Yes(back, "ok") || File.ReadAllText(save + "\\slot 1\\a.sav") != "one") bad.Add("a save was not brought back: " + Str(back, "why"));
 				string before = History(Final(root), Final(save), "Probe") + "\\" + Str(back, "safety") + "\\files\\slot 1\\a.sav";
 				if (!File.Exists(before) || File.ReadAllText(before) != "two") bad.Add("the save that was replaced was not kept");
+			});
+			group("another folder's save", delegate()
+			{
+				string other = d + "\\Game\\eos\\Saves", mine = other + "\\76561198000000002";
+				MakeDir(other); File.WriteAllText(other + "\\b.sav", "new game");
+				Dictionary<string, object> j = job("use"); j["folder"] = other; j["source"] = save;
+				Dictionary<string, object> r = Try(j);
+				if (!Yes(r, "ok") || !File.Exists(other + "\\slot 1\\a.sav") || File.ReadAllText(other + "\\b.sav") != "same") bad.Add("another folder's save was not taken: " + Str(r, "why"));
+				if (File.ReadAllText(save + "\\b.sav") != "same" || !File.Exists(save + "\\slot 1\\a.sav")) bad.Add("the save that was only to be read changed");
+				string before = History(Final(root), Final(other), "Probe") + "\\" + Str(r, "safety") + "\\files\\b.sav";
+				if (!File.Exists(before) || File.ReadAllText(before) != "new game") bad.Add("the save another one replaced was not kept");
+				MakeDir(mine); File.WriteAllText(mine + "\\s.sav", "x");
+				if (Str(Try(j), "why") != "unlike") bad.Add("a save without accounts went over one with accounts");
 			});
 			group("another account", delegate()
 			{
@@ -1128,9 +1211,9 @@ end
 
 local count = 0
 
---- Starts one job. `op`: "list" | "copy" | "restore" | "heal"; `job`: { folder, game, installs, id, part, parts, playing } -> { ok, ticket } | { ok = false, why }
+--- Starts one job. `op`: "list" | "copy" | "restore" | "use" | "heal"; `job`: { folder, game, installs, id, part, parts, source, from, playing } -> { ok, ticket } | { ok = false, why }
 function M.start(op, job)
-	if not ({ list = 1, copy = 1, restore = 1, heal = 1, usage = 1, relocate = 1 })[op] then
+	if not ({ list = 1, copy = 1, restore = 1, heal = 1, usage = 1, relocate = 1, use = 1 })[op] then
 		return { ok = false, why = "failed" }
 	end
 	local exe = helper()
@@ -1147,7 +1230,7 @@ function M.start(op, job)
 	local file = folder() .. "\\keep-" .. ticket .. ".job"
 	if not require("itch").shared.write(file, json.encode({
 		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), from = win(choice:get("root", "")), cap = tonumber(job.cap) or 0, reserve = tonumber(job.reserve) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
-		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, playing = job.playing == true, kind = job.kind,
+		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, source = win(job.source or ""), from = tostring(job.from or ""), playing = job.playing == true, kind = job.kind,
 	})) then
 		return { ok = false, why = "failed" }
 	end
@@ -1243,6 +1326,22 @@ function M.probe(loose)
 	end
 	local r = text and json.decode(text) or { error = "the helper gave no answer" }
 	r.open = #left
+	-- the save folder another store's version makes beside the known one
+	local fs, home = require("fs"), (folder():gsub("\\", "/")) .. "/.gpe-beside"
+	local game = home .. "/Harbor Lights"
+	for _, p in ipairs({ "/saves", "/eos/saves", "/gog_galaxy/saves", "/backup/saves", "/eos/logs" }) do
+		pcall(fs.create_directories, game .. p)
+	end
+	local seen = {}
+	local fine, near = pcall(function() return require("savedata").beside(game .. "/saves", { loose and "anothergame" or "harborlights" }) end)
+	for _, n in ipairs(fine and near or {}) do
+		seen[#seen + 1] = n.folder:sub(#game + 2) .. "=" .. tostring(n.store)
+	end
+	table.sort(seen)
+	pcall(fs.remove_all, home)
+	if type(r.bad) == "table" and table.concat(seen, " ") ~= "eos/saves=Epic gog_galaxy/saves=GOG" then
+		r.bad[#r.bad + 1] = "another store's save folder is not found: " .. (fine and table.concat(seen, " ") or tostring(near))
+	end
 	return r
 end
 
