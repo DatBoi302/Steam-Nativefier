@@ -264,7 +264,7 @@ function ArtCard() {
 		<Card
 			head={<Fan srcs={covers} />}
 			title="Artwork"
-			state={busy && prog ? `${prog.phase}… ${prog.done}/${prog.total}` : msg || (info?.exists ? `Last backup ${when(info.last)} · ${info.files} files · ${mb(info.bytes ?? 0)}` : 'Never backed up')}
+			state={busy && prog ? `${prog.phase}… ${prog.done}/${prog.total}` : msg || (rs && !rs.ok ? scanText : '') || (info?.exists ? `Last backup ${when(info.last)} · ${info.files} files · ${mb(info.bytes ?? 0)}` : 'Never backed up')}
 			holds="Covers, heroes, logos, icons and logo positions. A replaced file goes to a history folder; nothing is deleted."
 			folder={folder}
 			onFolder={(v) => (setArtBackupFolder(v), setFolder(v), setRs(null), ui.saved(), void load(v))}
@@ -293,7 +293,6 @@ function ArtCard() {
 			<button type="button" className="gs-btn" disabled={busy} onClick={() => (rs?.ok ? setRs(null) : void scanRestore(getArtBackupFolder()).then(setRs))}>
 				{rs?.ok ? 'Close restore' : 'Restore…'}
 			</button>
-			{rs && !rs.ok && <small className="gwb-err">{scanText}</small>}
 		</Card>
 	);
 }
@@ -382,11 +381,12 @@ function SavesCard() {
 				</>
 			}
 		>
-			<small className="gwb-nt">
-				The oldest automatic copies make room for new ones. Copies you make yourself always stay.
-				{largest && largest.bytes > 1 << 30 ? ` Largest: ${largest.game}, ${bytesText(largest.bytes)}.` : ''}
-			</small>
-			{last?.why && <small className="gwb-err">{`${last.game} was not copied ${day(last.at)}. ${saveWhy(last.why, last.what)}`}</small>}
+			{/* one line, one place: a problem takes the place of the explanation, so nothing moves */}
+			{last?.why ? (
+				<small className="gwb-nt gwb-err">{`${last.game} was not copied (${day(last.at)}). ${saveWhy(last.why, last.what)}`}</small>
+			) : (
+				<small className="gwb-nt">{`The oldest automatic copies make room for new ones. ${largest && largest.bytes > 1 << 30 ? `Largest: ${largest.game}, ${bytesText(largest.bytes)}.` : 'Copies you make yourself always stay.'}`}</small>
+			)}
 		</Card>
 	);
 }

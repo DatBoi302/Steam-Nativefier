@@ -1005,7 +1005,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-bt{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
 .gwb-nt{ color: var(--mut) !important; font-size: 12.5px; line-height: 1.4; }
 .gwb-bt > small{ width: 100%; margin: 0; }
-.gwb-err{ color: var(--warn) !important; }
+.gwb .gwb-err{ color: var(--warn) !important; }
 @media (max-width: 1100px){.gwb{ grid-template-columns: 1fr; }}
 .gwo{ display: grid; gap: 10px; width: 100%; }
 .gwo-top{ display: flex; align-items: center; gap: 20px; padding: 14px 24px; }

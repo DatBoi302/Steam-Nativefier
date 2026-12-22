@@ -18,7 +18,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "eced16352f"
+local VERSION = "6be4722f87"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -949,7 +949,9 @@ static class Keep
 					if (kind == "auto")
 					{
 						if (run != "") throw new Refused("running", run); // a copy nobody asked for waits until the game is really gone
-						if (cap > 0 && Look(folder).Bytes > cap) throw new Refused("overLimit", folder);
+						long size = Look(folder).Bytes, reserve = Num(job, "reserve");
+						if (cap > 0 && size > cap) throw new Refused("overLimit", folder);
+						if (reserve > 0 && Free(root) < (ulong)(size + reserve)) throw new Refused("full", root); // unattended: never the last space of a drive
 					}
 					Copy c = Make(root, folder, game, kind, run != "", out stored);
 					if (c == null) throw new Refused("noSave", folder);
@@ -1142,7 +1144,7 @@ function M.start(op, job)
 	end
 	local file = folder() .. "\\keep-" .. ticket .. ".job"
 	if not require("itch").shared.write(file, json.encode({
-		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), from = win(choice:get("root", "")), cap = tonumber(job.cap) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
+		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), from = win(choice:get("root", "")), cap = tonumber(job.cap) or 0, reserve = tonumber(job.reserve) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
 		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, playing = job.playing == true, kind = job.kind,
 	})) then
 		return { ok = false, why = "failed" }

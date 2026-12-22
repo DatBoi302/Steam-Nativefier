@@ -465,7 +465,7 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
 			const a = await about(appid);
 			if (a.playing) return last; // started again: the copy is made when that ends
-			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto' });
+			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto', reserve: 1024 * MB });
 			if (!r.ok && LATER.includes(r.why ?? '') && n < 4) {
 				await pause(20_000);
 				continue;
