@@ -300,6 +300,12 @@ function buildBaseCss(): string {
 		.gpe-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .22s ease; }
 		.gpe-collapse.open { grid-template-rows: 1fr; opacity: 1; }
 		.gpe-collapse > div { overflow: hidden; min-height: 0; }
+		.gpe-drop { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color .15s, opacity .15s; }
+		.gpe-drop:hover { color: #fff; }
+		.gpe-drop:active { opacity: .7; }
+		.gpe-drop::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; opacity: .7; rotate: 45deg; transition: rotate .28s ease, margin .28s ease; }
+		.open > .gpe-drop::after { margin-top: 3px; rotate: 225deg; }
+		.gpe-drop-s > .gpe-drop { width: auto; font-size: 12px; }
 		.gpe-divider { height: 1px; margin: 10px 0; background: rgba(255,255,255,0.06); }
 		.gpe-card { border: 1px solid rgba(255,255,255,0.07); border-radius: 4px; background: rgba(0,0,0,0.25); padding: 10px; }
 		.gpe-chip { display: inline-block; padding: 1px 7px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.04); font-family: monospace; font-size: 11px; cursor: pointer; transition: background-color .15s, border-color .15s; }

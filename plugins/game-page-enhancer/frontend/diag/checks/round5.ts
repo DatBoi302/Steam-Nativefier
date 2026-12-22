@@ -211,7 +211,7 @@ register({
 		for (const b of tabs) {
 			b.click();
 			await sleep(700);
-			const cards = doc.querySelectorAll('.gm-c .gm-card, .gm-c .gm-arow');
+			const cards = doc.querySelectorAll('.gm-c .gm-card, .gm-c .gm-arow, .gm-c .gpe-emu-card');
 			const h = (doc.querySelector('.gm-c') as HTMLElement | null)?.getBoundingClientRect().height ?? 0;
 			if (!cards.length || h < 80) empty.push(b.textContent?.trim() ?? '?');
 		}

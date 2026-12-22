@@ -3,6 +3,7 @@ import { BrandLogo } from './brandIcon';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
+import { fadePictures, useLast, useSlider } from './motion';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setGamesFilter, setProfileFocus } from './emuPages';
 import { choose as chooseExample } from './exampleGame';
@@ -79,6 +80,7 @@ function mountWindow(area?: string, target?: string) {
 	root = createRoot(h);
 	attachMagnet(h);
 	attachSpotlight(h);
+	fadePictures(h);
 	root.render(<SettingsApp host={h} area={area} target={target} bind={(f) => (onOpenGoto = f)} />);
 }
 
@@ -143,6 +145,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const now = useRef({ area, tab });
 	now.current = { area, tab };
 	const query = q.trim().toLowerCase();
+	const [ask, askLeaves] = useLast(cf);
 
 	useEffect(() => () => clearTimeout(savedT.current), []);
 	useEffect(() => onEmulatorData(() => bump((n) => n + 1)), []);
@@ -198,7 +201,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const doc = layer.ownerDocument;
 		keys = (e) => {
 			if (e.key === 'Escape') {
-				if (doc.querySelector('.gs-menu') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
+				if (doc.querySelector('.gs-menu:not(.leaving)') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
 				e.stopPropagation();
 				if (cf) return cf.done(false), setCf(null);
 				if (q) return setQ('');
@@ -356,25 +359,25 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 						</div>
 					</section>
 					<div className={`gs-saved ${saved ? 'on' : ''}`} role="status">{savedMsg}</div>
-					<div className={`gs-cf ${cf ? 'on' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="gs-cft" onMouseDown={(e) => e.target === e.currentTarget && (cf?.done(false), setCf(null))}>
-						{cf && (
+					<div className={`gs-cf ${ask ? 'on' : ''} ${askLeaves ? 'leaving' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="gs-cft" onMouseDown={(e) => e.target === e.currentTarget && (cf?.done(false), setCf(null))}>
+						{ask && (
 							<div className="gs-cf-box">
-								<h3 id="gs-cft">{cf.title}</h3>
-								<p>{cf.text}</p>
+								<h3 id="gs-cft">{ask.title}</h3>
+								<p>{ask.text}</p>
 								<div className="gs-cf-b">
-									<button type="button" className="gs-btn" onClick={() => (cf.done(false), setCf(null))}>
+									<button type="button" className="gs-btn" onClick={() => (cf?.done(false), setCf(null))}>
 										Cancel
 									</button>
 									<button
 										type="button"
-										className={`gs-btn pri ${cf.danger ? 'dn' : ''}`}
+										className={`gs-btn pri ${ask.danger ? 'dn' : ''}`}
 										autoFocus
 										onClick={() => {
-											cf.done(true);
+											cf?.done(true);
 											setCf(null);
 										}}
 									>
-										{cf.ok}
+										{ask.ok}
 									</button>
 								</div>
 							</div>
@@ -449,31 +452,7 @@ function navKey(e: React.KeyboardEvent, onPick: (id: string) => void) {
 // ---- tabs: real tabs on the page panel, the active one slides ---------------------------------------------------------------------------
 
 function Tabs({ area, tab, off, onPick }: { area: Area; tab: string; off: boolean; onPick: (t: string) => void }) {
-	const box = useRef<HTMLDivElement>(null);
-	const bar = useRef<HTMLElement>(null);
-	const place = useCallback(() => {
-		const b = box.current;
-		const p = bar.current;
-		const on = b?.querySelector<HTMLElement>('button.on');
-		if (!b || !p || !on || !on.offsetWidth) return;
-		if (!p.dataset.init) {
-			p.dataset.init = '1';
-			p.style.transition = 'none';
-			p.style.width = on.offsetWidth + 'px';
-			p.style.translate = `${on.offsetLeft}px 0`;
-			void p.offsetWidth;
-			p.style.transition = '';
-			return;
-		}
-		p.style.width = on.offsetWidth + 'px';
-		p.style.translate = `${on.offsetLeft}px 0`;
-	}, []);
-	useLayoutEffect(place);
-	useEffect(() => {
-		// fonts and counts settle after the first paint
-		const t = setTimeout(place, 80);
-		return () => clearTimeout(t);
-	}, [place, area.id]);
+	const { box, bar } = useSlider(area.id);
 	if (area.tabs.length < 2) return <div className="gw-tabs gw-one" />;
 	const key = (e: React.KeyboardEvent) => {
 		if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;

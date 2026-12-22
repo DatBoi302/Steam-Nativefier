@@ -9,6 +9,8 @@ import { refreshCurrentPage } from './pageWatcher';
 import { getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 import { renamedTo, originalName } from './renamer';
+import { useSlider } from './motion';
+import { Fold } from './ui';
 
 /** The Achievements tab of the page menu: Progress (bar, See all, Read again), Where unlocks are read (short path, Change folder, Open, Found), Unlock pop-ups. */
 
@@ -162,7 +164,7 @@ export function PathCard({ appid }: { appid: number }) {
 					))}
 				</div>
 			)}
-			{edit && (
+			<Fold>{edit && (
 				<div className="gm-ln ed" style={{ marginTop: 8 }}>
 					<input className="gm-in" autoFocus value={text} placeholder="Folder or file path" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save(text)} />
 					<button type="button" className="gm-btn2 sm pri" onClick={() => save(text)}>
@@ -172,7 +174,7 @@ export function PathCard({ appid }: { appid: number }) {
 						Cancel
 					</button>
 				</div>
-			)}
+			)}</Fold>
 			{msg && <p className="gm-mut">{msg}</p>}
 		</div>
 	);
@@ -180,13 +182,15 @@ export function PathCard({ appid }: { appid: number }) {
 
 export function PopupsCard({ appid }: { appid: number }) {
 	const [v, setV] = useState<GameToastMode>(getGameToastMode(appid));
+	const { box, bar } = useSlider();
 	const now = getToastFsMode() === 'wait' ? 'after the game closes' : 'right away';
 	const opts: [GameToastMode, string][] = [['default', 'Default'], ['now', 'Right away'], ['close', 'After closing']];
 	return (
 		<div className="gm-card">
 			<h3>Unlock pop-ups</h3>
 			<p className="gm-mut">Some games leave fullscreen when a pop-up shows.</p>
-			<div className="gm-seg" role="radiogroup" aria-label="Unlock pop-ups for this game">
+			<div className="gm-seg" role="radiogroup" aria-label="Unlock pop-ups for this game" ref={box}>
+				<i className="gm-pill" ref={bar} />
 				{opts.map(([k, t]) => (
 					<button key={k} type="button" role="radio" aria-checked={v === k} className={v === k ? 'on' : ''} onClick={() => (setGameToastMode(appid, k), setV(k))}>
 						{t}

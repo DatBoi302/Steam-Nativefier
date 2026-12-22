@@ -12,6 +12,7 @@ import { LaunchOptions } from './launchOptionsPanel';
 import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
+import { fadePictures, Grow, useSlider } from './motion';
 import { Collapse } from './ui';
 import { PAGE_MENU_CSS } from './pageMenuCss';
 
@@ -52,6 +53,8 @@ let lastTab: Tab = 'game';
 
 function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] }) {
 	const [tab, setTab] = useState<Tab>(tabs.includes(lastTab) ? lastTab : 'game');
+	const [dir, setDir] = useState(0);
+	const { box, bar } = useSlider();
 	const [, bump] = useState(0);
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
@@ -60,6 +63,10 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	useEffect(() => {
 		lastTab = tab;
 	}, [tab]);
+	const top = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (top.current) fadePictures(top.current);
+	}, []);
 	const stamp = useArtStamp(appid);
 	const cover = shortcut ? `https://steamloopback.host/customimages/${appid}p.png?v=${stamp}` : `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 	const allSettings = () => {
@@ -98,7 +105,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 		);
 	}, [tab, appid, name, shortcut, real]);
 	return (
-		<div className="gm">
+		<div className="gm" ref={top}>
 			<div className="gm-tint" style={{ backgroundImage: `url(${cover})` }} />
 			<div className="gm-head">
 				<span className="gm-cover">
@@ -111,9 +118,10 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 						<span>Changes here are for this game only</span>
 					</p>
 				</div>
-				<div className="gm-tabs" role="tablist">
+				<div className="gm-tabs" role="tablist" ref={box}>
+					<i className="gm-tb" ref={bar} />
 					{tabs.map((t) => (
-						<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+						<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => (setDir(Math.sign(tabs.indexOf(t) - tabs.indexOf(tab))), setTab(t))}>
 							<Ico d={ICON[t]} />
 							{TITLE[t]}
 						</button>
@@ -123,9 +131,11 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 					All settings
 				</button>
 			</div>
-			<div className="gm-c" role="tabpanel" key={tab}>
-				{content}
-			</div>
+			<Grow className="gm-body">
+				<div className="gm-c" role="tabpanel" key={tab} style={{ ['--dir' as string]: `${dir * 18}px` }}>
+					{content}
+				</div>
+			</Grow>
 		</div>
 	);
 }

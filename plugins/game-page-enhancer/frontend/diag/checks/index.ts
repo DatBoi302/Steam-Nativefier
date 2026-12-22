@@ -13,6 +13,7 @@ import './emuprofile';
 import './round5';
 import './steamdl';
 import './round6';
+import './feel';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';
 

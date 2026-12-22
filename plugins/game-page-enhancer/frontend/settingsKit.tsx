@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useSlider } from './motion';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
-import { Fold } from './ui';
+import { Fold, usePresence } from './ui';
 
 /**
  * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
@@ -100,37 +101,7 @@ export function Sw({ on, onChange, label }: { on: boolean; onChange: (v: boolean
 // ---- segmented control with the jelly pill ----------------------------------------------------------------------------------------
 
 export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; cls?: string; scopeAttr?: boolean }) {
-	const box = useRef<HTMLDivElement>(null);
-	const pill = useRef<HTMLElement>(null);
-	const place = useCallback(() => {
-		const b = box.current;
-		const p = pill.current;
-		const on = b?.querySelector<HTMLElement>('button.on');
-		if (!b || !p || !on || !on.offsetWidth) return;
-		if (!p.dataset.init) {
-			// first position: no slide in from the left edge
-			p.dataset.init = '1';
-			p.style.transition = 'none';
-			p.style.width = on.offsetWidth + 'px';
-			p.style.transform = `translateX(${on.offsetLeft}px)`;
-			void p.offsetWidth;
-			p.style.transition = '';
-			return;
-		}
-		p.style.width = on.offsetWidth + 'px';
-		p.style.transform = `translateX(${on.offsetLeft}px)`;
-	}, []);
-	useLayoutEffect(place);
-	useEffect(() => {
-		// fonts and layout settle after the first paint
-		const t = setTimeout(place, 60);
-		const ro = typeof ResizeObserver !== 'undefined' && box.current ? new ResizeObserver(place) : null;
-		if (ro && box.current) ro.observe(box.current);
-		return () => {
-			clearTimeout(t);
-			ro?.disconnect();
-		};
-	}, [place]);
+	const { box, bar } = useSlider();
 	const key = (e: React.KeyboardEvent) => {
 		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
 		const i = opts.findIndex((o) => o.v === value);
@@ -140,9 +111,9 @@ export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opt
 	};
 	return (
 		<div ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
-			<i ref={pill} className="gs-pill" />
-			{opts.map((o) => (
-				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value ? 0 : -1} data-tip={o.tip} aria-label={o.tip} onClick={() => onChange(o.v)}>
+			<i ref={bar} className="gs-pill" />
+			{opts.map((o, i) => (
+				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value || (!i && !opts.some((x) => x.v === value)) ? 0 : -1} data-tip={o.tip} aria-label={o.tip} onClick={() => onChange(o.v)}>
 					{o.l}
 				</button>
 			))}
@@ -191,6 +162,7 @@ export function Sel({ opts, value, onChange, label }: { opts: Opt[]; value: stri
 	const ui = useUi();
 	const btn = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
+	const { mounted, leaving } = usePresence(open, 130);
 	const cur = opts.find((o) => o.v === value);
 	return (
 		<>
@@ -198,8 +170,9 @@ export function Sel({ opts, value, onChange, label }: { opts: Opt[]; value: stri
 				<span>{cur?.l ?? String(value)}</span>
 				{CHEV}
 			</button>
-			{open && ui.layer && (
+			{mounted && ui.layer && (
 				<Menu
+					leaving={leaving}
 					anchor={btn.current!}
 					layer={ui.layer}
 					opts={opts}
@@ -219,7 +192,7 @@ export function Sel({ opts, value, onChange, label }: { opts: Opt[]; value: stri
 	);
 }
 
-function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLElement; layer: HTMLElement; opts: Opt[]; value: string | number; onPick: (v: string | number) => void; onClose: () => void }) {
+function Menu({ leaving, anchor, layer, opts, value, onPick, onClose }: { leaving?: boolean; anchor: HTMLElement; layer: HTMLElement; opts: Opt[]; value: string | number; onPick: (v: string | number) => void; onClose: () => void }) {
 	const el = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		const m = el.current;
@@ -233,11 +206,13 @@ function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLEle
 			m.style.maxHeight = Math.max(160, up ? room.above : room.below) + 'px';
 			m.style.overflowY = 'auto';
 			const h = m.offsetHeight;
+		m.classList.toggle('up', up); // it unfolds from the side the button is on
 		m.style.left = Math.min(q.left, w.innerWidth - m.offsetWidth - 10) + 'px';
 		m.style.top = (up ? q.top - h - 6 : q.bottom + 6) + 'px';
 		m.querySelector<HTMLElement>('button.on, button')?.focus();
 	}, [anchor, layer]);
 	useEffect(() => {
+		if (leaving) return undefined;
 		const d = layer.ownerDocument;
 		const down = (e: PointerEvent) => {
 			const t = e.target as Node;
@@ -245,7 +220,7 @@ function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLEle
 		};
 		d.addEventListener('pointerdown', down, true);
 		return () => d.removeEventListener('pointerdown', down, true);
-	}, [anchor, layer, onClose]);
+	}, [anchor, layer, onClose, leaving]);
 	const key = (e: React.KeyboardEvent) => {
 		const bs = [...(el.current?.querySelectorAll<HTMLElement>('button') ?? [])];
 		const i = bs.indexOf(layer.ownerDocument.activeElement as HTMLElement);
@@ -257,9 +232,9 @@ function Menu({ anchor, layer, opts, value, onPick, onClose }: { anchor: HTMLEle
 		e.stopPropagation();
 	};
 	return createPortal(
-		<div ref={el} className="gs-menu" role="listbox" onKeyDown={key}>
+		<div ref={el} className={`gs-menu ${leaving ? 'leaving' : ''}`} role="listbox" onKeyDown={key}>
 			{opts.map((o) => (
-				<button key={String(o.v)} type="button" role="option" aria-selected={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => onPick(o.v)}>
+				<button key={String(o.v)} type="button" role="option" aria-selected={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => !leaving && onPick(o.v)}>
 					{o.l}
 				</button>
 			))}
@@ -336,6 +311,7 @@ export function Combo({ value, onCommit, ph, label, mono, sugg, browse }: { valu
 	const ui = useUi();
 	const [v, setV] = useState(value);
 	const [open, setOpen] = useState(false);
+	const { mounted, leaving } = usePresence(open, 130);
 	const box = useRef<HTMLDivElement>(null);
 	useEffect(() => setV(value), [value]);
 	const commit = () => v !== value && onCommit(v);
@@ -371,8 +347,9 @@ export function Combo({ value, onCommit, ph, label, mono, sugg, browse }: { valu
 					{CHEV}
 				</button>
 			) : null}
-			{open && ui.layer && box.current && (
+			{mounted && ui.layer && box.current && (
 				<Menu
+					leaving={leaving}
 					anchor={box.current}
 					layer={ui.layer}
 					opts={sugg ?? []}

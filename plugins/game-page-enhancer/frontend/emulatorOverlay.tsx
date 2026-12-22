@@ -57,7 +57,7 @@ export function openEmulatorEditor(appid: number, dir: string, family: Family) {
 		if (e.target === h) closeEmulatorEditor();
 	});
 	keys = (e) => {
-		if (e.key !== 'Escape' || h.querySelector('.gs-menu')) return; // an open dropdown closes itself first
+		if (e.key !== 'Escape' || h.querySelector('.gs-menu:not(.leaving)')) return; // an open dropdown closes itself first
 		e.stopPropagation();
 		e.preventDefault();
 		closeEmulatorEditor();

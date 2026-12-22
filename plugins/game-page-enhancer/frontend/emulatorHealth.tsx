@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { addAchievements, addIcons, applyChanges, cachedRelease, checkRelease, downloadRelease, replaceDll, scanGame, type Change, type Install, type Row } from './emulators';
 import { getOverride } from './matchStore';
+import { Drop } from './motion';
 import { Btn, Muted } from './ui';
 
 /**
@@ -183,8 +184,7 @@ export function AchievementCheck({ rows }: { rows: Row[] }) {
 							)}
 						</div>
 						<Muted style={{ margin: '2px 0 4px' }}>{t.hint}</Muted>
-						<details>
-							<summary style={{ cursor: 'pointer', fontSize: 12, opacity: 0.8 }}>Show the games</summary>
+						<Drop className="gpe-drop-s" head="Show the games">
 							<div className="gpe-emu-previewlist">
 								{g.items.map((x) => {
 									const b = x.list.find((y) => y.id === g.id)!;
@@ -198,7 +198,7 @@ export function AchievementCheck({ rows }: { rows: Row[] }) {
 									);
 								})}
 							</div>
-						</details>
+						</Drop>
 					</div>
 				);
 			})}

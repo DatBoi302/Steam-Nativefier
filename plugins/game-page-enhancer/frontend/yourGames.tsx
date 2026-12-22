@@ -17,6 +17,8 @@ import { Seg, Sel, Sw } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
+import { Drop } from './motion';
+import { Fold } from './ui';
 import { openGamePage } from './windowFront';
 
 /**
@@ -115,13 +117,17 @@ function ArtRules() {
 	const [, bump] = useState(0);
 	const over = [P.artReplaceOfficial.get() && 'official', P.artReplaceCustom.get() && 'custom', P.artReplaceStylized.get() && 'stylized'].filter(Boolean);
 	return (
-		<details className="gwy-rules">
-			<summary>
+		<Drop
+			className="gwy-rules"
+			head={
+				<>
 				Artwork rules
 				<small>
 					{P.artPreferSgdb.get() ? 'SteamGridDB' : 'Steam'} · replaces {over.length === 3 ? 'everything' : over.length ? over.join(', ') : 'nothing'}
 				</small>
-			</summary>
+				</>
+			}
+		>
 			<div className="gwy-from">
 				Take artwork from
 				<Seg opts={FROM} value={P.artPreferSgdb.get() ? 'sgdb' : 'steam'} onChange={(v) => (P.artPreferSgdb.set(v === 'sgdb'), bump((n) => n + 1))} label="Take artwork from" cls="sm" />
@@ -133,7 +139,7 @@ function ArtRules() {
 				</label>
 			))}
 			<p>Empty places are always filled. Your own artwork is copied to a safe folder first, and a locked icon always stays.</p>
-		</details>
+		</Drop>
 	);
 }
 
@@ -249,13 +255,7 @@ export function YourGames() {
 	return (
 		<div className="gwy">
 			<div className="gwy-bar">
-				<div className="gs-seg gwy-seg" role="radiogroup" aria-label="Kind of game">
-					{(['all', ...KINDS] as const).map((k) => (
-						<button key={k} type="button" role="radio" aria-checked={!need && kind === k} className={!need && kind === k ? 'on' : ''} onClick={() => (setNeed(false), setKind(k))}>
-							{k === 'all' ? 'All' : KIND_NAMES[k]} {counts[k]}
-						</button>
-					))}
-				</div>
+				<Seg cls="gwy-seg" label="Kind of game" value={need ? '' : kind} onChange={(v) => (setNeed(false), setKind(v as 'all' | GameKind))} opts={(['all', ...KINDS] as const).map((k) => ({ v: k, l: `${k === 'all' ? 'All' : KIND_NAMES[k]} ${counts[k]}` }))} />
 				<button type="button" className={`gwy-chip ${need ? 'on' : ''}`} aria-pressed={need} onClick={() => setNeed(!need)}>
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
 						<path d="M3 8.5l3.2 3L13 4.5" />
@@ -435,7 +435,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 						</>
 					)}
 				</div>
-				{search && <Picker g={g} onDone={done} onCancel={picking ? () => setPicking(false) : undefined} />}
+				{s.need && !picking ? <Picker g={g} onDone={done} /> : <Fold>{picking && <Picker g={g} onDone={done} onCancel={() => setPicking(false)} />}</Fold>}
 			</div>
 		</div>
 	);
