@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { escFor, openLayer } from './layers';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getLogoBox, setLogoBox, showLogoBox, type LogoBox, type Rect } from './logoPosition';
@@ -142,6 +143,7 @@ export async function openLogoEditor(appid: number): Promise<boolean> {
 	const h = doc.createElement('div');
 	h.setAttribute('data-gpe-logo-editor', String(appid));
 	doc.body.appendChild(h);
+	openLayer(h, { page: true });
 	host = h;
 	editing = appid;
 	// it floats over the window, not inside the page: leaving the game's page must take it away, or it would edit the next game's header
@@ -152,7 +154,7 @@ export async function openLogoEditor(appid: number): Promise<boolean> {
 		});
 	}
 	keys = (e) => {
-		if (e.key === 'Escape') {
+		if (e.key === 'Escape' && escFor(h, e)) {
 			e.stopPropagation();
 			closeLogoEditor();
 		}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { openLayer } from './layers';
 import { createRoot, type Root } from 'react-dom/client';
 import { STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
@@ -120,19 +121,19 @@ function rectOf(): { x: number; y: number; w: number; h: number; cw: number; ch:
 	// cw / ch: Steam's window as this page counts it, so the helper can tell when its own view of Steam's window is scaled differently (another monitor's scale)
 	return { x: Math.round(r.left * k), y: Math.round(r.top * k), w: Math.round(r.width * k), h: Math.round(r.height * k), cw: Math.round((win?.innerWidth ?? 0) * k), ch: Math.round((win?.innerHeight ?? 0) * k) };
 }
-/** Something of ours (a dialog, the sign-in card) is open over the panel: the helper's window would sit on top of it. */
+/** Something (a dialog, the sign-in card) is open over the panel: the helper's window would sit on top of it. */
 function covered(): boolean {
 	const doc = host?.ownerDocument;
 	if (!doc) return false;
-	// any dialog or window of ours (settings, setup, the art studio, sign-in cards) is a big fixed layer on the page: the helper's window would sit on top of it
-	for (const n of Array.from(doc.body.children)) {
-		if (n === host || !(n instanceof (doc.defaultView as any).HTMLElement)) continue;
-		const cs = doc.defaultView!.getComputedStyle(n);
-		if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
-		const r = n.getBoundingClientRect();
-		if (r.width > 120 && r.height > 120) return true;
+	// asked of the page itself, so Steam's own dialogs and other plugins' windows count too: is the panel what lies on top at these nine points?
+	const r = (view ?? host!).getBoundingClientRect();
+	for (const fx of [0.12, 0.5, 0.88]) {
+		for (const fy of [0.12, 0.5, 0.88]) {
+			const at = doc.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+			if (at && !host!.contains(at)) return true;
+		}
 	}
-	return Array.from(doc.querySelectorAll('.gpe-emu-page-host, .gpe-signin-host')).some((n) => n.getClientRects().length > 0);
+	return false;
 }
 function sync(force = false) {
 	if (phase !== 'ready') return;
@@ -326,7 +327,7 @@ export async function openStoreBrowser(store: StoreId, url?: string, prepare?: P
 	const h = doc.createElement('div');
 	h.setAttribute(MARK, store);
 	h.className = 'gpe-store-host';
-	doc.body.appendChild(h);
+	openLayer(h, { view: true });
 	host = h;
 	doc.addEventListener('click', onTabClick, true);
 	place(doc);

@@ -1,4 +1,5 @@
 import { ensureLibraryShown } from './pageWatcher';
+import { escFor, openLayer, raiseLayer } from './layers';
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ApiKeysCard } from './apiKeys';
@@ -81,6 +82,7 @@ export function openSetupWindow() {
 		return;
 	}
 	if (!host) mountSetup();
+	else raiseLayer(host);
 }
 
 function mountSetup() {
@@ -89,10 +91,10 @@ function mountSetup() {
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, '1');
 	h.className = 'gpe-emu-page-host gpe-setup-host';
-	doc.body.appendChild(h);
+	openLayer(h);
 	host = h;
 	keys = (e) => {
-		if (e.key === 'Escape' && !doc.querySelector('.gpe-select-list, .gpe-signin-host')) {
+		if (e.key === 'Escape' && escFor(h, e)) {
 			e.stopPropagation();
 			closeSetupWindow();
 		}

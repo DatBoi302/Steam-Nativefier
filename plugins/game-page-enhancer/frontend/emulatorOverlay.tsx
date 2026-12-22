@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { escFor, openLayer } from './layers';
 import { BrandLogo } from './brandIcon';
 import { createRoot, type Root } from 'react-dom/client';
 import { EmulatorEditor } from './emulatorEditor';
@@ -51,13 +52,13 @@ export function openEmulatorEditor(appid: number, dir: string, family: Family) {
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(appid));
 	h.className = 'gpe-sw';
-	doc.body.appendChild(h);
+	openLayer(h);
 	host = h;
 	h.addEventListener('mousedown', (e) => {
 		if (e.target === h) closeEmulatorEditor();
 	});
 	keys = (e) => {
-		if (e.key !== 'Escape' || h.querySelector('.gs-menu:not(.leaving)')) return; // an open dropdown closes itself first
+		if (e.key !== 'Escape' || !escFor(h, e)) return;
 		e.stopPropagation();
 		e.preventDefault();
 		closeEmulatorEditor();

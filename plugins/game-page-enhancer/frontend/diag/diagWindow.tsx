@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { asJson } from '../bridge';
-import { openFolder, pickFailed, pickSaveFile } from '../backupFolder';
+import { openFolder } from '../backupFolder';
 import { ensureStyles, getLibraryDocument } from '../dom';
+import { escFor, openLayer, raiseLayer } from '../layers';
 import { ensureLibraryShown } from '../pageWatcher';
 import { Btn } from '../ui';
 import { control, runDiagnostics, type Progress, type RunResult } from './runner';
 import { THROWAWAY, janitor } from './sandbox';
 import type { Out } from './types';
-
-declare const backend: any;
 
 /**
  * "Run diagnostics": one window, one click. Ready -> Running (progress, Cancel) -> Cleaning up -> Done. Closing the window while it runs cancels:
@@ -42,7 +40,7 @@ export function closeDiagWindow(): void {
 }
 
 export async function openDiagWindow(): Promise<void> {
-	if (host) return;
+	if (host) return raiseLayer(host);
 	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	if (path && !path.startsWith('/library')) await ensureLibraryShown();
 	if (host) return;
@@ -51,10 +49,10 @@ export async function openDiagWindow(): Promise<void> {
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, '1');
 	h.className = 'gpe-emu-page-host gpe-setup-host';
-	doc.body.appendChild(h);
+	openLayer(h, { stay: true });
 	host = h;
 	keys = (e) => {
-		if (e.key === 'Escape') {
+		if (e.key === 'Escape' && escFor(h, e)) {
 			e.stopPropagation();
 			closeDiagWindow();
 		}
@@ -115,13 +113,6 @@ function DiagWindow() {
 			}
 		});
 	};
-	const saveAs = async (): Promise<void> => {
-		if (!res?.zip) return;
-		const dest = await pickSaveFile('Save the report', '', res.zip.name.replace(/\.zip$/i, ''), 'zip', 'Zip files');
-		if (!dest) return setNote(pickFailed || 'Not saved.');
-		const r = asJson<any>(await backend.diag_copy(dest.dir.replace(/[\\/]+$/, '') + '\\' + dest.stem + '.zip'));
-		setNote(r?.ok ? 'Saved a copy there.' : (r?.error ?? 'It could not be saved there.'));
-	};
 	const copy = (): void => {
 		const doc = getLibraryDocument();
 		const ta = doc.createElement('textarea');
@@ -139,88 +130,102 @@ function DiagWindow() {
 	const pct = prog && prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
 	const c = res?.counts ?? {};
 
+	const zip = res?.zip;
+	const folder = (zip?.path ?? '').replace(/[^/\\]+$/, '');
+	const count = (n: number, one: string, many: string, cls = ''): ReactNode => (
+		<span className={n ? cls : ''}>
+			<b>{n}</b>
+			{n === 1 ? one : many}
+		</span>
+	);
+
 	return (
-		<div className="gpe-emu-page gpe-setup" role="dialog" aria-label="Run diagnostics" style={{ width: 'min(560px, 100%)', height: 'auto', maxHeight: '92%' }}>
+		<div className="gpe-emu-page gpe-setup gpe-dg" role="dialog" aria-label="Run diagnostics">
 			<div className="gpe-setup-top">
 				<span className="gpe-setup-brand">Run diagnostics</span>
+				<span className="gpe-dg-at">{prog?.done ?? 0} of {prog?.total ?? '?'}</span>
 				<span style={{ flex: 1 }} />
 				<button type="button" className="gpe-emu-page-x" aria-label="Close (Esc)" title={phase === 'running' ? 'Close (stops the run)' : 'Close (Esc)'} onClick={closeDiagWindow}>
 					<span />
 					<span />
 				</button>
 			</div>
-			<div className="gpe-setup-body" style={{ paddingBottom: 16 }}>
+			<div className="gpe-setup-body">
 				{phase === 'ready' && (
 					<>
-						<p className="gpe-setup-intro">This tries every feature once, in the background, and saves one file you can send. It changes nothing of yours.</p>
-						<p className="gpe-setup-intro" style={{ opacity: 0.8 }}>Don’t start a game or use Steam for a minute or two. Pages and windows open and close by themselves. A game, a download or a cover render that is going stops it from starting.</p>
-						<div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+						<div className="gpe-dg-h">Something not working?</div>
+						<div className="gpe-dg-p">This tries every feature once and saves one file you can send. It changes nothing of yours.</div>
+						<div className="gpe-dg-p">Leave Steam alone for a minute or two: pages and windows open and close by themselves. It does not start while a game, a download or a cover render is running.</div>
+						<div className="gpe-dg-row">
 							<Btn variant="primary" onClick={start}>Start</Btn>
-							<Btn onClick={closeDiagWindow}>Close</Btn>
 						</div>
 					</>
 				)}
 				{phase === 'running' && (
 					<>
-						<p className="gpe-setup-intro">Checking {GROUPS[prog?.group ?? ''] ?? 'the plugin'}… {prog?.done ?? 0} of {prog?.total ?? '?'}</p>
-						<div style={{ height: 8, borderRadius: 4, background: 'rgba(255,255,255,.12)', overflow: 'hidden', margin: '8px 0 12px' }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-							<div style={{ width: pct + '%', height: '100%', background: 'var(--gpe-accent, #66c0f4)', transition: 'width .2s' }} />
+						<div className="gpe-dg-h">Checking {GROUPS[prog?.group ?? ''] ?? 'the plugin'}…</div>
+						<div className="gpe-dg-p">{prog?.done ?? 0} of {prog?.total ?? '?'}</div>
+						<div className="gpe-dg-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+							<i style={{ width: pct + '%' }} />
 						</div>
-						<div style={{ fontSize: 12, opacity: 0.85, minHeight: 90 }}>
+						<div className="gpe-dg-last">
 							{(prog?.last ?? []).map((o) => (
 								<div key={o.id}>
 									{GLYPH[o.status]} {o.title}
 								</div>
 							))}
 						</div>
-						<div style={{ marginTop: 12 }}>
+						<div className="gpe-dg-row">
 							<Btn onClick={() => (control.cancel = true)}>Cancel</Btn>
 						</div>
 					</>
 				)}
-				{phase === 'cleaning' && <p className="gpe-setup-intro">{control.cancel ? 'Stopped. ' : ''}Putting everything back…</p>}
+				{phase === 'cleaning' && <div className="gpe-dg-h">{control.cancel ? 'Stopped. ' : ''}Putting everything back…</div>}
 				{phase === 'done' && res && (
 					<>
-						{res.refused ? (
-							<p className="gpe-setup-intro">{res.refused}</p>
-						) : res.error && !res.zip ? (
-							<p className="gpe-setup-intro">{res.error}</p>
+						{!zip ? (
+							<div className="gpe-dg-p">{res.refused || res.error}</div>
 						) : (
 							<>
-								<p className="gpe-setup-intro" style={{ fontWeight: 600 }}>{res.cancelled ? 'Stopped. Nothing was changed. A partial report was saved.' : 'Report saved.'}</p>
-								<p className="gpe-setup-intro">
-									{res.zip?.name} · {sz(res.zip?.bytes ?? 0)}
-									<br />
-									{(c.P ?? 0) + (c.I ?? 0)} ok, {c.W ?? 0} warnings, {c.F ?? 0} problems{c.S ? `, ${c.S} not checked` : ''}.
-								</p>
-								{res.error && <p className="gpe-setup-intro">{res.error}</p>}
+								<div className="gpe-dg-h">{res.cancelled ? 'Stopped' : 'Report saved'}</div>
+								{res.cancelled && <div className="gpe-dg-p">Nothing was changed. What was checked so far is in the report.</div>}
+								{res.error && <div className="gpe-dg-p">{res.error}</div>}
+								<div className="gpe-dg-n">
+									{count((c.P ?? 0) + (c.I ?? 0), 'ok', 'ok')}
+									{count(c.W ?? 0, 'warning', 'warnings', 'w')}
+									{count(c.F ?? 0, 'problem', 'problems', 'f')}
+									{!!c.S && count(c.S, 'not checked', 'not checked')}
+								</div>
 								{bad.length > 0 && (
-									<ul style={{ margin: '6px 0 10px 18px', padding: 0, fontSize: 12, lineHeight: 1.5 }}>
+									<div className="gpe-dg-box gpe-dg-list">
 										{bad.slice(0, 8).map((o) => (
-											<li key={o.id}>{o.title}: {o.detail}</li>
+											<div key={o.id}>
+												<b>{o.title}:</b> {o.detail}
+											</div>
 										))}
-									</ul>
+									</div>
 								)}
-								<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-									<Btn variant="primary" onClick={() => res.zip && openFolder(res.zip.path.replace(/[^/\\]+$/, ''))}>Show file</Btn>
-										{res.zip && !res.zip.folder && <Btn onClick={() => void saveAs()}>Save as…</Btn>}
+								<div className="gpe-dg-box gpe-dg-path">
+									<b>{zip.name}</b> · {sz(zip.bytes ?? 0)}
+									<span>{folder.replace(/\//g, '\\').replace(/\\$/, '')}</span>
+								</div>
+								<div className="gpe-dg-row">
+									<Btn variant="primary" onClick={() => openFolder(folder)}>Show in folder</Btn>
 									<Btn onClick={() => res.issue && getLibraryDocument().defaultView?.open(res.issue)}>Open an issue</Btn>
 									<Btn onClick={copy}>Copy summary</Btn>
-									<Btn onClick={() => setInside(!inside)}>What is inside</Btn>
-									<Btn onClick={closeDiagWindow}>Close</Btn>
+									<Btn aria-expanded={inside} onClick={() => setInside(!inside)}>What is inside</Btn>
 								</div>
-								{note && <p style={{ fontSize: 12, opacity: 0.8 }}>{note}</p>}
+								{note && <div className="gpe-dg-p" style={{ margin: '12px auto 0' }}>{note}</div>}
 								{inside && (
-									<div style={{ fontSize: 12, marginTop: 10, lineHeight: 1.55 }}>
+									<div className="gpe-dg-box gpe-dg-list" style={{ marginTop: 14 }}>
 										{WHAT_IS_INSIDE.map(([f, t]) => (
 											<div key={f}><b>{f}</b>: {t}</div>
 										))}
-										<div style={{ opacity: 0.8, marginTop: 6 }}>{LEFT_OUT}</div>
+										<div>{LEFT_OUT}</div>
 									</div>
 								)}
 							</>
 						)}
-						{res.refused && <div style={{ marginTop: 12 }}><Btn onClick={closeDiagWindow}>Close</Btn></div>}
 						<Leftovers />
 					</>
 				)}

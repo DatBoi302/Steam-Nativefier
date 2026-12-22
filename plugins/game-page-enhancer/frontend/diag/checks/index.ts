@@ -9,6 +9,7 @@ import './extra';
 import './storebrowser';
 import './gametypes';
 import './settingspages';
+import './layers';
 import './emuprofile';
 import './round5';
 import './steamdl';

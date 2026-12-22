@@ -648,30 +648,6 @@ local function prune_reports(newest, keep)
 	return removed
 end
 
---- Copies the newest report to a place the user chose (a .zip path whose folder exists). Returns { ok, error? }.
-function M.copy_last(dest)
-	local l = M.last()
-	dest = win(tostring(dest or ""))
-	if not l or l.folder then
-		return { ok = false, error = "There is no report file to copy." }
-	end
-	if not dest:match("^%a:\\") and not dest:match("^\\\\") then
-		return { ok = false, error = "That is not a file path." }
-	end
-	if not dest:lower():match("%.zip$") then
-		dest = dest .. ".zip"
-	end
-	local parent = dest:match("^(.*)\\[^\\]+$")
-	if not parent or not exists(norm(parent)) then
-		return { ok = false, error = "That folder does not exist." }
-	end
-	local body = read_all(l.path)
-	if not body or not write_all(norm(dest), body) then
-		return { ok = false, error = "The file could not be written there." }
-	end
-	return { ok = true, bytes = #body }
-end
-
 -- ---- the report ----------------------------------------------------------------------------------------------------------------------------
 
 local function counts_text(c)

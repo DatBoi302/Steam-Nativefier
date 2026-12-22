@@ -830,8 +830,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-peek-row { display: flex; gap: 14px; align-items: flex-start; }
 .gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }
 .gpe-sgdb-hoverable { cursor: zoom-in; }
-.gpe-setup-host { position: fixed; z-index: 9000; }
-.gpe-signin-host { position: fixed; z-index: 9500; }
+.gpe-under { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }
 .gpe-signin { width: min(520px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; border-radius: 10px; background: rgb(20,20,20); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
 .gpe-signin-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .gpe-signin-top > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; opacity: .7; }
@@ -871,6 +870,33 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-setup-brand { font-weight: 600; font-size: 15px; }
 .gpe-setup-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 6px; }
 .gpe-setup-intro { font-size: 13px; line-height: 1.5; opacity: .8; margin: 0 0 14px; }
+.gpe-dg { width: min(560px, 100%); height: auto; max-height: 92%; }
+.gpe-dg .gpe-setup-body { padding: 22px 24px 24px; text-align: center; }
+.gpe-dg-h { margin: 0 0 6px; font-size: 18px; font-weight: 700; color: #fff; text-wrap: balance; }
+.gpe-dg-p { margin: 0 auto 12px; max-width: 46ch; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,.72); text-wrap: pretty; }
+.gpe-dg-row { display: flex; justify-content: center; gap: 8px; margin-top: 18px; }
+.gpe-dg-row .gpe-btn { white-space: nowrap; }
+.gpe-dg-n { display: flex; justify-content: center; gap: 26px; margin: 14px 0 16px; font-size: 12px; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; }
+.gpe-dg-n b { display: block; font-size: 22px; line-height: 1.15; color: #fff; }
+.gpe-dg-n .w b { color: #f2c87a; }
+.gpe-dg-n .f b { color: #f09a96; }
+.gpe-dg-box { padding: 10px 14px; border-radius: 6px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.78); overflow-wrap: anywhere; }
+.gpe-dg-box + .gpe-dg-box { margin-top: 8px; }
+.gpe-dg-box b { color: #fff; font-weight: 600; }
+.gpe-dg-path { user-select: text; cursor: text; }
+.gpe-dg-path span { display: block; text-wrap: balance; color: rgba(255,255,255,.6); }
+.gpe-dg-list { text-align: left; max-height: 210px; overflow: auto; }
+.gpe-dg-list div + div { margin-top: 5px; }
+.gpe-dg-bar { height: 8px; margin: 14px 0; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.gpe-dg-bar i { display: block; height: 100%; background: var(--gpe-accent); transition: width .2s; }
+.gpe-dg-last { min-height: 90px; font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.72); }
+.gpe-dg-at { display: none; font-size: 12px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.7); }
+/* while a shop is tried in the open, the window shrinks to a strip in Steam's top bar: nothing can cover it there and it covers nothing */
+.gpe-dg-dock { background: none !important; backdrop-filter: none !important; pointer-events: none; place-items: start center; padding: 4px; }
+.gpe-dg-dock .gpe-dg { width: auto; }
+.gpe-dg-dock .gpe-setup-top { padding: 5px 14px; border: 0; }
+.gpe-dg-dock .gpe-setup-body, .gpe-dg-dock .gpe-emu-page-x { display: none; }
+.gpe-dg-dock .gpe-dg-at { display: inline; }
 .gpe-setup-block { margin: 0 0 16px; }
 .gpe-setup-title { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity: .7; margin: 0 0 4px; }
 .gpe-setup-hint { font-size: 12px; opacity: .55; margin: 0 0 6px; }

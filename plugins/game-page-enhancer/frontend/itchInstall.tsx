@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { escFor, openLayer } from './layers';
 import { startSteamDownloads, noteDone } from './steamDownloads';
 import { createRoot, type Root } from 'react-dom/client';
 import { pickFailed, pickFolder } from './backupFolder';
@@ -576,10 +577,10 @@ function open(dialog: React.ReactElement) {
 	h.addEventListener('click', (e) => {
 		if (e.target === h) closeItchInstall();
 	});
-	doc.body.appendChild(h);
+	openLayer(h);
 	host = h;
 	keys = (e) => {
-		if (e.key === 'Escape') {
+		if (e.key === 'Escape' && escFor(h, e)) {
 			e.stopPropagation();
 			closeItchInstall();
 		}

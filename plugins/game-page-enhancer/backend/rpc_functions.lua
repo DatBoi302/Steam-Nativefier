@@ -2807,13 +2807,6 @@ function diag_writable(dirs)
 end
 
 ---@ffi
----@param dest string where to copy the newest report (a .zip path)
----@return string json { ok, error? }
-function diag_copy(dest)
-	return diag(diagnostics.copy_last, tostring(dest or ""))
-end
-
----@ffi
 ---@return string json { ok, offset_s? } this PC's clock minus a server's
 function diag_clock()
 	return diag(diagnostics.clock)

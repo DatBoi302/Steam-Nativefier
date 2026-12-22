@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { escFor, openLayer } from './layers';
 import { createRoot, type Root } from 'react-dom/client';
 import { AchIcon, fmtCount, fmtDate, fmtPercent, isSecret } from './achievementParts';
 import { getLibraryDocument } from './dom';
@@ -84,6 +85,7 @@ export function openAchievementsOverlay(props: Props) {
 	host.className = 'ga gpe-ach';
 	host.addEventListener('mousedown', (e) => e.target === host && closeAchievementsOverlay());
 	parent.appendChild(host);
+	openLayer(host, { page: true });
 	root = createRoot(host);
 	root.render(<AchievementsPage {...props} />);
 }
@@ -105,7 +107,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 	const doc = getLibraryDocument();
 
 	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeAchievementsOverlay();
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && escFor(host ?? null, e) && closeAchievementsOverlay();
 		doc.addEventListener('keydown', onKey);
 		return () => doc.removeEventListener('keydown', onKey);
 	}, [doc]);

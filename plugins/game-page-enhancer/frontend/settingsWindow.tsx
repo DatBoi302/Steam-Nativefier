@@ -1,4 +1,5 @@
 import { SafetyNotice } from './safetyNotice';
+import { escFor, openLayer, raiseLayer, topLayer } from './layers';
 import { BrandLogo } from './brandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -58,11 +59,16 @@ export function openSettingsWindow(area?: string, target?: string) {
 	// that is already open behind it (Settings > Free Games opens the store with the window still up)
 	const path = String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	if (path && !path.startsWith('/library')) {
-		void ensureLibraryShown().then(() => (host ? onOpenGoto?.(area ?? 'home', target) : mountWindow(area, target)));
+		void ensureLibraryShown().then(() => (host ? comeBack(area, target) : mountWindow(area, target)));
 		return;
 	}
-	if (host) onOpenGoto?.(area ?? 'home', target);
+	if (host) comeBack(area, target);
 	else mountWindow(area, target);
+}
+
+function comeBack(area?: string, target?: string) {
+	raiseLayer(host!);
+	onOpenGoto?.(area ?? 'home', target);
 }
 
 function mountWindow(area?: string, target?: string) {
@@ -73,7 +79,7 @@ function mountWindow(area?: string, target?: string) {
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, '1');
 	h.className = 'gpe-sw';
-	doc.body.appendChild(h);
+	openLayer(h);
 	host = h;
 	h.addEventListener('mousedown', (e) => {
 		if (e.target === h) closeSettingsWindow();
@@ -202,7 +208,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const doc = layer.ownerDocument;
 		keys = (e) => {
 			if (e.key === 'Escape') {
-				if (doc.querySelector('.gs-menu:not(.leaving)') || doc.querySelector('.gpe-signin-host')) return; // the menu, the profile and the sign-in window close themselves
+				if (!escFor(layer, e)) return; // a menu or a window over this one closes first
 				e.stopPropagation();
 				if (cf) return cf.done(false), setCf(null);
 				if (q) return setQ('');
@@ -210,15 +216,16 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 				return;
 			}
 			const t = e.target as HTMLElement;
-			if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t?.tagName ?? '')) {
+			if (e.key === '/' && topLayer() === layer && !/INPUT|TEXTAREA|SELECT/.test(t?.tagName ?? '')) {
 				e.preventDefault();
 				e.stopPropagation();
 				search.current?.focus();
 				search.current?.select();
 			}
 		};
-		doc.addEventListener('keydown', keys, true);
-		return () => doc.removeEventListener('keydown', keys!, true);
+		const mine = keys; // not `keys` at the end: a window reopened while the old one fades out would lose its keys with it
+		doc.addEventListener('keydown', mine, true);
+		return () => doc.removeEventListener('keydown', mine, true);
 	}, [layer, cf, q]);
 
 	// ---- search: every row of every tab, the hand-made cards by their words, and the emulator profile's own settings ----------------------

@@ -1,5 +1,5 @@
 import { asJson } from '../../bridge';
-import { askBrowser, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
+import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
 import { getLibraryDocument } from '../../dom';
 import { getAccounts } from '../../accounts';
 import { SESSION_COOKIES } from '../../storeSignIn';
@@ -13,15 +13,14 @@ declare const backend: any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const status = async (): Promise<any> => asJson<any>(await backend.storebrowser_status());
 
-/** Run diagnostics has a window of its own and is started from Settings: both cover the panel, and the view rightly stays hidden then. Out of the way for these checks. */
-async function withoutSettings<T>(f: () => Promise<T>): Promise<T> {
-	const open = Array.from(getLibraryDocument().querySelectorAll<HTMLElement>('body > .gpe-sw, body > [data-gpe-diag]'));
-	const was = open.map((n) => n.style.display);
-	open.forEach((n) => (n.style.display = 'none'));
+/** Run diagnostics has a window of its own in front of everything, and the shop rightly stays hidden under it: here it shrinks to a strip in Steam's top bar. */
+export async function docked<T>(f: () => Promise<T>): Promise<T> {
+	const own = getLibraryDocument().querySelector('body > [data-gpe-diag]');
+	own?.classList.add('gpe-dg-dock');
 	try {
 		return await f();
 	} finally {
-		open.forEach((n, i) => (n.style.display = was[i]));
+		own?.classList.remove('gpe-dg-dock');
 	}
 }
 
@@ -63,6 +62,16 @@ register({
 			await wait(500);
 			loaded = !storeBrowserNav().loading && !!storeBrowserNav().title;
 		}
+		// the other two in the same view: the browser is the same, but each shop has its own bot check and has refused us before
+		const shops: Record<string, { ms: number; title: string }> = { itch: { ms: Date.now() - t0 - opened, title: storeBrowserNav().title } };
+		for (const [id, url, host] of [['gog', 'https://www.gog.com/', 'gog.com'], ['epic', 'https://store.epicgames.com/', 'epicgames.com']] as const) {
+			const t = Date.now();
+			browserGo(url);
+			const there = (): boolean => storeBrowserNav().url.includes(host) && !storeBrowserNav().loading && !!storeBrowserNav().title;
+			for (let i = 0; i < 60 && !there(); i++) await wait(200);
+			if (there()) await wait(600); // a bot check replaces the title a moment after the load
+			shops[id] = { ms: Date.now() - t, title: there() ? storeBrowserNav().title : '' };
+		}
 		const during = await status();
 		const names: Record<string, boolean> = {};
 		for (const [id, url] of [['epic', 'https://store.epicgames.com/'], ['gog', 'https://www.gog.com/'], ['itch', 'https://itch.io/']] as const) {
@@ -80,12 +89,14 @@ register({
 			open_ms: opened, page_loaded: loaded, title: storeBrowserNav().title,
 			processes_while_open: during.probe?.webviewProcesses, helper_while_open: during.probe?.helperProcesses,
 			processes_after_close: after.probe?.webviewProcesses, helper_after_close: after.probe?.helperProcesses,
-			shop_signed_in: names, plugin_signed_in: accounts ? { epic: accounts.epic?.signedIn, gog: accounts.gog?.signedIn, itch: accounts.itch?.signedIn } : null,
+			shops, shop_signed_in: names, plugin_signed_in: accounts ? { epic: accounts.epic?.signedIn, gog: accounts.gog?.signedIn, itch: accounts.itch?.signedIn } : null,
 		};
 		if (after.probe?.webviewProcesses || after.probe?.helperProcesses) return F(`left running after close: ${after.probe.webviewProcesses} browser processes, ${after.probe.helperProcesses} helper`, 'vendor/webview2/gpe_browser.cs Quit(), the job object', data);
 		if (!loaded) return W('opened, but the page did not finish loading in 20 s', 'network or the shop’s bot check', data);
+		const stuck = Object.entries(shops).filter(([, x]) => !x.title || /just a moment|one more step|attention required|access denied|captcha/i.test(x.title)).map(([id, x]) => `${id} (${x.title || 'did not load in 12 s'})`);
+		if (stuck.length) return W(`these shops did not get past their front door: ${stuck.join(', ')}`, 'the shop’s bot check or the network; vendor/webview2/gpe_browser.cs (user agent, profile)', data);
 		if (!during.probe?.webviewProcesses) return W('opened, but no browser process of ours was seen (the check may be blind)', 'backend/storebrowser.lua status probe', data);
-		return P(`opened in ${opened} ms, page loaded, closed with nothing left (${during.probe.webviewProcesses} processes while open)`, data);
+		return P(`opened in ${opened} ms, itch.io, GOG and Epic loaded, closed with nothing left (${during.probe.webviewProcesses} processes while open)`, data);
 	},
 });
 
@@ -126,7 +137,7 @@ register({
 	group: 'store browser',
 	title: 'The store view steps aside for our dialogs and returns',
 	limitMs: 60_000,
-	run: () => withoutSettings(async (): Promise<Result> => {
+	run: () => docked(async (): Promise<Result> => {
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
@@ -250,7 +261,7 @@ register({
 	group: 'store browser',
 	title: 'The store view sits exactly over its panel (also with Steam’s own zoom)',
 	limitMs: 60_000,
-	run: () => withoutSettings(async (): Promise<Result> => {
+	run: () => docked(async (): Promise<Result> => {
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');

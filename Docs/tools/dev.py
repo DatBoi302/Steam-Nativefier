@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins' / 'game-page-enhancer'
 KIT = Path.home() / '.claude' / 'skills' / 'millennium-plugin-dev' / 'scripts'
-CSS_SRC = 'Docs/tools/settings-window/source-v6.css'
+CSS_SRC = ['Docs/tools/settings-window/' + f for f in ('source-v6.css', 'extra.css', 'css_to_plugin.py')]
 CSS_OUT = 'plugins/game-page-enhancer/frontend/settingsWindowCss.ts'
 CRLF = {'.ts', '.tsx', '.lua', '.mjs', '.cs'}
 # local only: owner's notes, research, logs, anything with names or art from a real library
@@ -52,8 +52,8 @@ def lua():
 
 
 def css():
-    """The generated stylesheet: made again when its source changed, else back to what is committed (a build touches it)."""
-    if git('status', '--porcelain', '--', CSS_SRC).strip():
+    """The generated stylesheet: made again when a source or the generator changed, else back to what is committed (a build touches it)."""
+    if git('status', '--porcelain', '--', *CSS_SRC).strip():
         code, out = run([sys.executable, ROOT / 'Docs/tools/settings-window/css_to_plugin.py'])
         if code:
             sys.exit('css_to_plugin failed:\n' + out[-1500:])

@@ -1,4 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client';
+import { anyWindow, openLayer } from './layers';
 import { hidePeek } from './artPeek';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
@@ -54,11 +55,14 @@ export function openSgdbBrowser(o: SgdbOpen) {
 	ensureStyles(doc);
 	if (host) closeSgdbBrowser();
 	// a game's window sits on its page; the free one on the library's main panel, which every library page shares
-	const parent = pageNode(doc, !o.appid) ?? doc.body;
+	// ... unless it was opened from a window of ours (Settings > Stylizer): then it goes in front of that one
+	const over = anyWindow();
+	const parent = over ? doc.body : pageNode(doc, !o.appid) ?? doc.body;
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(o.appid));
 	h.className = 'gpe-emu-page-host';
 	parent.appendChild(h);
+	openLayer(h, { page: !over });
 	host = h;
 	currentApp = o.appid;
 	free = !o.appid;
@@ -94,6 +98,6 @@ onAppPage((appid) => {
 	setTimeout(() => {
 		const doc = getLibraryDocument();
 		const parent = pageNode(doc, free);
-		if (host && parent && host.parentElement !== parent) parent.appendChild(host);
+		if (host && parent && host.parentElement !== parent && host.parentElement !== doc.body) parent.appendChild(host);
 	}, 400);
 });

@@ -1,4 +1,5 @@
 import { ChromeDevToolsProtocol } from 'millennium';
+import { escFor, openLayer } from './layers';
 import { createElement, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { loadAccounts, STORE_NAMES, type StoreId } from './accounts';
@@ -671,11 +672,11 @@ function openCard(store: StoreId, startWith?: 'key') {
 	ensureStyles(doc);
 	const h = doc.createElement('div');
 	h.className = 'gpe-emu-page-host gpe-signin-host';
-	doc.body.appendChild(h);
+	openLayer(h);
 	host = h;
 	current.store = store;
 	keys = (e) => {
-		if (e.key === 'Escape') {
+		if (e.key === 'Escape' && escFor(h, e)) {
 			e.stopPropagation();
 			closeSignIn();
 		}

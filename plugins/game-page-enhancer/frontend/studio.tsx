@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { escFor } from './layers';
 import { BrowseLayer } from './studioBrowse';
 import { PreviewCol } from './studioPreview';
 import { SettingsLayer } from './studioSettings';
@@ -65,7 +66,7 @@ export function Studio({ open, onClose }: { open: SgdbOpen; onClose: () => void 
 		const doc = root.current?.ownerDocument;
 		if (!doc) return undefined;
 		const on = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || doc.querySelector('.gpe-select-list') || magnetOpen() || flyActive()) return; // the card closes itself on Esc
+			if (e.key !== 'Escape' || !escFor(root.current?.closest<HTMLElement>('[data-gpe-layer]') ?? null, e) || magnetOpen() || flyActive()) return; // the card closes itself on Esc
 			e.stopPropagation();
 			if (api.savedOpen) api.setSavedOpen(false);
 			else if (api.filtersOpen || api.searchOpen) {

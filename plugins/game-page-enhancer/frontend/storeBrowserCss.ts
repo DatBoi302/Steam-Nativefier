@@ -1,6 +1,6 @@
 /** The store browser panel (storeBrowser.tsx): a bar, and an empty content area the helper's WebView2 window is laid over. */
 export const STORE_BROWSER_CSS = `
-.gpe-store-host { position: fixed; left: 0; right: 0; bottom: 0; top: 0; z-index: 45; display: flex; flex-direction: column; background: rgb(23,26,33); color: #dcdedf; font-size: 13px; }
+.gpe-store-host { position: fixed; left: 0; right: 0; bottom: 0; top: 0; display: flex; flex-direction: column; background: rgb(23,26,33); color: #dcdedf; font-size: 13px; }
 .gpe-store-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gpe-store-bar { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 10px; flex: none; background: rgba(0,0,0,.28); border-bottom: 1px solid rgba(255,255,255,.08); }
 .gpe-store-btn { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
