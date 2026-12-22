@@ -18,7 +18,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "6be4722f87"
+local VERSION = "91843e77ae"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -849,15 +849,17 @@ static class Keep
 		long copies = 0, bytes = 0, at = 0;
 		string game = "";
 		List<object> all = new List<object>();
-		Dictionary<string, bool> games = new Dictionary<string, bool>();
+		Dictionary<string, long> games = new Dictionary<string, long>(); // a game can have more than one save folder
 		foreach (string h in Histories(root))
 		{
 			long mine = 0;
 			string name = Path.GetFileName(h); name = name.Substring(0, name.Length - 13);
 			foreach (Copy c in Copies(h)) { copies++; mine += c.Bytes; if (c.Bad == null && Unix(c.At) > at) { at = Unix(c.At); game = name; } }
-			if (mine > 0) { games[name] = true; all.Add(Map("game", name, "bytes", mine)); }
+			long had;
+			if (mine > 0) games[name] = mine + (games.TryGetValue(name, out had) ? had : 0);
 			bytes += mine;
 		}
+		foreach (KeyValuePair<string, long> g in games) all.Add(Map("game", g.Key, "bytes", g.Value));
 		all.Sort(delegate(object a, object b) { return Num(b, "bytes").CompareTo(Num(a, "bytes")); });
 		return Map("ok", true, "root", root, "there", IsDir(root), "drive", IsDir(Path.GetPathRoot(root)), "games", games.Count, "copies", copies, "bytes", bytes, "at", at, "game", game, "top", all.GetRange(0, Math.Min(3, all.Count)));
 	}

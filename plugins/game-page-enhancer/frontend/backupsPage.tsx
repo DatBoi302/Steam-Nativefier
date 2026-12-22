@@ -4,6 +4,8 @@ import { openFolder, pickFolder } from './backupFolder';
 import { importParts, PARTS, partsIn, type PartId } from './backupParts';
 import { asJson } from './bridge';
 import { coverOf, Fan } from './coverFan';
+import { GamePic } from './gamePic';
+import { getOverride } from './matchStore';
 import { changeSnapshotFolder } from './emulatorSnapshot';
 import { getRows } from './emulators';
 import { gamesWithPictures } from './exampleGame';
@@ -11,7 +13,7 @@ import { usePrefTick } from './prefBus';
 import { getArtBackupAuto, getArtBackupFolder, getEmuRoot, getEmuSnapshots, getSetBackupAuto, getSetBackupFolder, setArtBackupAuto, setArtBackupFolder, setEmuSnapshots, setSetBackupAuto, setSetBackupFolder, getSaveCopiesAuto, getSaveCopiesCap, setSaveCopiesAuto, setSaveCopiesCap } from './prefs';
 import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
 import { lastAutoCopy, saveJob, saveWhy, when as day } from './saveCopies';
-import { Inp, Sel, Sw, useUi } from './settingsKit';
+import { InfoDot, Inp, Sel, Sw, useUi } from './settingsKit';
 import { bytesText } from './installPlaces';
 
 /**
@@ -25,23 +27,39 @@ const backupName = (n: string) => {
 };
 const when = (t?: number) => (t ? new Date(t * 1000).toLocaleString() : 'never');
 
-function Card({ head, title, state, holds, folder, onFolder, def, openPath, sw, chips, extra, children }: { head: ReactNode; title: string; state: string; holds: string; folder: string; onFolder: (v: string) => void; def?: string; openPath?: string; sw: ReactNode; chips?: ReactNode; extra?: ReactNode; children?: ReactNode }) {
+type CardProps = {
+	art: ReactNode;
+	title: string;
+	state: string;
+	warn?: boolean;
+	holds: string;
+	folder: string;
+	onFolder: (v: string) => void;
+	def?: string;
+	openPath?: string;
+	sw: ReactNode;
+	chips?: ReactNode;
+	/** Opened (Restore): takes the place of the folder and the chips, its buttons that of the buttons. The card keeps its height. */
+	extra?: ReactNode;
+	children?: ReactNode;
+};
+/** The picture takes whatever height the settings leave over, so a new row costs picture, never a scroll bar. */
+function Card({ art, title, state, warn, holds, folder, onFolder, def, openPath, sw, chips, extra, children }: CardProps) {
 	return (
 		<section className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
 			<div className="gwb-head">
-				<div>
+				<div className="gwb-art" aria-hidden="true">{art}</div>
+				<div className="gwb-tt">
 					<b className="gwb-ti">{title}</b>
-					<small className="gwb-st" role="status" data-tip={state.length > 70 ? state : undefined}>{state}</small>
+					<small className={'gwb-st' + (warn ? ' gwb-err' : '')} role="status" data-tip={state.length > 80 ? state : undefined}>{state}</small>
 				</div>
-				{head}
 			</div>
 			<div className="gwb-body">
 				<p className="gwb-ho">{holds}</p>
-				{/* what opens (Restore) takes the place of the settings, in the same space: the card never changes its height */}
 				<div className={'gwb-mid' + (extra ? ' ex' : '')}>
 					<div className="gwb-set">
 						<div className="gwb-fo">
-							<Inp value={folder} onCommit={onFolder} ph={def ? `Default: ${def}` : 'Default folder'} wide label={`Folder for ${title}`} />
+							<Inp value={folder} onCommit={onFolder} ph={def || 'Default folder'} wide label={`Folder for ${title}`} />
 							<button type="button" className="gs-btn" onClick={() => void pickFolder(`Folder for ${title}`, folder || openPath || '').then((p) => p && onFolder(p))}>
 								Browse…
 							</button>
@@ -56,16 +74,22 @@ function Card({ head, title, state, holds, folder, onFolder, def, openPath, sw, 
 								</button>
 							)}
 						</div>
-						<div className="gwb-sw">{sw}</div>
 						{chips}
 					</div>
 					{extra}
 				</div>
-				{children && <div className="gwb-bt">{children}</div>}
+				<div className="gwb-bt">
+					{children}
+					{!extra && <div className="gwb-sw">{sw}</div>}
+				</div>
 			</div>
 		</section>
 	);
 }
+
+/** A game's wide picture behind a card's title. */
+const Hero = ({ appid }: { appid?: number }) => (appid ? <GamePic appid={appid} real={getOverride(appid) ?? 0} kind="hero" /> : null);
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 const Line = ({ label, children }: { label: string; children: ReactNode }) => (
 	<div className="gwb-ln">
@@ -135,13 +159,12 @@ function SettingsCard() {
 		}
 	};
 	const newest = saved?.files[0];
-	const fan = gamesWithPictures().slice(0, 1);
 	return (
 		<Card
-			head={<span className="gwb-tiles">{['M4 5h16v14H4zM4 10h16', 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4'].map((d) => <span key={d} className="gwb-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>)}</span>}
+			art={<span className="gwb-tiles">{['M4 5h16v14H4zM4 10h16', 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4'].map((d) => <span key={d} className="gwb-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>)}</span>}
 			title="Settings"
 			state={status || (newest ? `Newest copy: ${backupName(newest.name)} · ${saved!.files.length} in the folder` : 'Never backed up')}
-			holds="Your settings, matches and links in one file. Your Steam Web API key is never written into it."
+			holds={!restoring ? 'Settings, matches and links in one file. Never your Steam Web API key.' : loaded ? `${backupName(loaded.name)}: what should come back?` : 'Which copy? The newest is first.'}
 			folder={folder}
 			onFolder={(v) => void changeFolder(v)}
 			def={saved?.dir}
@@ -164,7 +187,6 @@ function SettingsCard() {
 			extra={
 				restoring && (
 					<div className="gwb-rs">
-						<span>{loaded ? `${backupName(loaded.name)} holds:` : 'Pick a copy, newest first:'}</span>
 						<div className="gwb-chips">
 							{loaded
 								? PARTS.filter((p) => loaded.has.includes(p.id)).map((p) => (
@@ -178,16 +200,6 @@ function SettingsCard() {
 										</button>
 									))}
 							{!loaded && !saved?.files.length && <small>No copies in the folder yet.</small>}
-						</div>
-						<div className="gwb-bt">
-							{loaded ? (
-								<>
-									<button type="button" className="gs-btn" onClick={() => setLoaded(null)}>Back</button>
-									<button type="button" className="gs-btn" onClick={() => void restoreNow()}>Restore picked</button>
-								</>
-							) : (
-								<button type="button" className="gs-btn" onClick={() => fileRef.current?.click()}>From a file…</button>
-							)}
 						</div>
 						<input
 							ref={fileRef}
@@ -212,13 +224,17 @@ function SettingsCard() {
 				)
 			}
 		>
-			<button type="button" className="gs-btn pri" onClick={() => void saveNow()}>
-				Back up now
-			</button>
-			<button type="button" className="gs-btn" onClick={() => (setRestoring((r) => !r), setLoaded(null))}>
-				{restoring ? 'Close restore' : 'Restore…'}
-			</button>
-			{fan.length === 0 && null}
+			{!restoring ? (
+				<button type="button" className="gs-btn pri" onClick={() => void saveNow()}>Back up now</button>
+			) : loaded ? (
+				<>
+					<button type="button" className="gs-btn pri" onClick={() => void restoreNow()}>Restore picked</button>
+					<button type="button" className="gs-btn" onClick={() => setLoaded(null)}>Back</button>
+				</>
+			) : (
+				<button type="button" className="gs-btn" onClick={() => fileRef.current?.click()}>From a file…</button>
+			)}
+			<button type="button" className="gs-btn" onClick={() => (setRestoring((x) => !x), setLoaded(null))}>{restoring ? 'Close' : 'Restore…'}</button>
 		</Card>
 	);
 }
@@ -259,13 +275,13 @@ function ArtCard() {
 		setRs(await scanRestore(getArtBackupFolder()));
 	};
 	const scanText = rs ? (rs.ok ? `The copy holds ${rs.total} files: ${rs.missing.length} gone from Steam’s folder, ${rs.differ.length} differ.` : rs.error ?? 'No backup to restore from.') : '';
-	const covers = gamesWithPictures().slice(0, 6).map((g) => coverOf(g.appid));
+	const covers = gamesWithPictures().slice(0, 8).map((g) => coverOf(g.appid));
 	return (
 		<Card
-			head={<Fan srcs={covers} />}
+			art={<Fan srcs={covers} />}
 			title="Artwork"
 			state={busy && prog ? `${prog.phase}… ${prog.done}/${prog.total}` : msg || (rs && !rs.ok ? scanText : '') || (info?.exists ? `Last backup ${when(info.last)} · ${info.files} files · ${mb(info.bytes ?? 0)}` : 'Never backed up')}
-			holds="Covers, heroes, logos, icons and logo positions. A replaced file goes to a history folder; nothing is deleted."
+			holds="Covers, heroes, logos and icons. A replaced picture is kept too."
 			folder={folder}
 			onFolder={(v) => (setArtBackupFolder(v), setFolder(v), setRs(null), ui.saved(), void load(v))}
 			def={root}
@@ -279,20 +295,22 @@ function ArtCard() {
 				rs?.ok && (
 					<div className="gwb-rs">
 						<span>{scanText}</span>
-						<div className="gwb-bt">
-							<button type="button" className="gs-btn" disabled={busy || !rs.missing.length} onClick={() => void restore(rs.missing, false)}>{`Restore missing (${rs.missing.length})`}</button>
-							<button type="button" className="gs-btn" disabled={busy || !(rs.missing.length + rs.differ.length)} onClick={() => void restore([...rs.missing, ...rs.differ], true)}>{`Restore all (${rs.missing.length + rs.differ.length})…`}</button>
-						</div>
 					</div>
 				)
 			}
 		>
-			<button type="button" className="gs-btn" disabled={busy} onClick={() => void back()}>
-				{busy ? 'Working…' : 'Back up now'}
-			</button>
-			<button type="button" className="gs-btn" disabled={busy} onClick={() => (rs?.ok ? setRs(null) : void scanRestore(getArtBackupFolder()).then(setRs))}>
-				{rs?.ok ? 'Close restore' : 'Restore…'}
-			</button>
+			{rs?.ok ? (
+				<>
+					<button type="button" className="gs-btn" disabled={busy || !rs.missing.length} onClick={() => void restore(rs.missing, false)}>{`Restore missing (${rs.missing.length})`}</button>
+					<button type="button" className="gs-btn" disabled={busy || !(rs.missing.length + rs.differ.length)} onClick={() => void restore([...rs.missing, ...rs.differ], true)}>{`Restore all (${rs.missing.length + rs.differ.length})…`}</button>
+					<button type="button" className="gs-btn" disabled={busy} onClick={() => setRs(null)}>Close</button>
+				</>
+			) : (
+				<>
+					<button type="button" className="gs-btn" disabled={busy} onClick={() => void back()}>{busy ? 'Working…' : 'Back up now'}</button>
+					<button type="button" className="gs-btn" disabled={busy} onClick={() => void scanRestore(getArtBackupFolder()).then(setRs)}>Restore…</button>
+				</>
+			)}
 		</Card>
 	);
 }
@@ -305,13 +323,13 @@ function EmuCard() {
 	const [msg, setMsg] = useState('');
 	useEffect((): void => (setOn(getEmuSnapshots()), setFolder(getEmuRoot())), [tick]);
 	const covered = getRows().filter((r) => r.installs.length);
-	const ids = (covered.length ? covered.map((r) => r.appid) : gamesWithPictures().map((g) => g.appid)).slice(0, 6);
+	const ids = (covered.length ? covered.map((r) => r.appid) : gamesWithPictures().slice(3).map((g) => g.appid)).slice(0, 1);
 	return (
 		<Card
-			head={<Fan srcs={ids.map(coverOf)} />}
+			art={<Hero appid={ids[0]} />}
 			title="Emulator files"
 			state={msg || (covered.length ? `${covered.length} ${covered.length === 1 ? 'game' : 'games'} covered` : 'No games scanned yet')}
-			holds="Restores a game’s emulator files when an update removes or changes them. The widget on the game page does the restoring."
+			holds="Emulator files, restored from the game page widget."
 			folder={folder}
 			onFolder={(v) => void changeSnapshotFolder(v).then((t) => (setFolder(v), setMsg(t), ui.saved()))}
 			openPath={folder}
@@ -358,35 +376,38 @@ function SavesCard() {
 		setBusy(false);
 	};
 	const last = lastAutoCopy();
-	const largest = use?.top?.[0];
-	const state = msg || (!use ? 'Looking…' : !use.drive ? 'The drive with your copies is not connected' : use.copies ? `${use.games} ${use.games === 1 ? 'game' : 'games'} · ${use.copies} ${use.copies === 1 ? 'copy' : 'copies'} · ${bytesText(use.bytes)}. Last: ${use.game}, ${day(use.at)}` : 'No copies yet');
+	const failed = !msg && !!last?.why;
+	const state = msg || (failed ? `${last!.game} was not copied (${day(last!.at)}). ${saveWhy(last!.why, last!.what)}` : !use ? 'Looking…' : !use.drive ? 'The drive with your copies is not connected' : use.copies ? `Last: ${use.game}, ${day(use.at)} · ${use.copies} ${use.copies === 1 ? 'copy' : 'copies'} · ${bytesText(use.bytes)}` : 'No copies yet');
+	const pics = gamesWithPictures();
+	const hero = (use?.game && pics.find((x) => plain(x.name) === plain(use.game))) || pics[0];
 	return (
 		<Card
-			head={<Fan srcs={gamesWithPictures().slice(6, 12).map((x) => coverOf(x.appid))} />}
+			art={<Hero appid={hero?.appid} />}
 			title="Saved games"
 			state={state}
-			holds="Checked copies of your saves, for “Earlier saves” in a game’s menu. A folder on another drive also protects them when this one fails."
+			warn={failed || use?.drive === false}
+			holds="Checked copies, for “Earlier saves” in a game’s menu."
 			folder={folder}
 			onFolder={(v) => void move(v)}
 			def={folder ? '' : use?.root}
 			openPath={use?.there ? use.root : ''}
+			chips={
+				<div className="gwb-chips">
+					<span>{use?.top?.length ? 'Largest' : 'The first copy is made after you play.'}</span>
+					{use?.top?.length ? use.top.map((x) => <i key={x.game} className="gwb-tag">{x.game}<em>{bytesText(x.bytes)}</em></i>) : null}
+				</div>
+			}
 			sw={
-				<>
-					<Line label="Make a copy after playing">
-						<Sw on={auto} label="Copy the save after playing" onChange={(v) => (setSaveCopiesAuto(v), setAuto(v), ui.saved())} />
-					</Line>
-					<Line label="Room for each game’s automatic copies">
-						<Sel opts={ROOM} value={cap} label="Room for each game’s automatic copies" onChange={(v) => (setSaveCopiesCap(Number(v)), setCap(Number(v)), ui.saved())} />
-					</Line>
-				</>
+				<Line label="Copy after playing">
+					<Sw on={auto} label="Copy the save after playing" onChange={(v) => (setSaveCopiesAuto(v), setAuto(v), ui.saved())} />
+				</Line>
 			}
 		>
-			{/* one line, one place: a problem takes the place of the explanation, so nothing moves */}
-			{last?.why ? (
-				<small className="gwb-nt gwb-err">{`${last.game} was not copied (${day(last.at)}). ${saveWhy(last.why, last.what)}`}</small>
-			) : (
-				<small className="gwb-nt">{`The oldest automatic copies make room for new ones. ${largest && largest.bytes > 1 << 30 ? `Largest: ${largest.game}, ${bytesText(largest.bytes)}.` : 'Copies you make yourself always stay.'}`}</small>
-			)}
+			<div className="gwb-room">
+				<span>Room per game</span>
+				<InfoDot tip="For automatic copies: the oldest make room for new ones. Copies you make yourself always stay. A folder on another drive also protects your saves when this one fails." />
+				<Sel opts={ROOM} value={cap} label="Room for each game’s automatic copies" onChange={(v) => (setSaveCopiesCap(Number(v)), setCap(Number(v)), ui.saved())} />
+			</div>
 		</Card>
 	);
 }

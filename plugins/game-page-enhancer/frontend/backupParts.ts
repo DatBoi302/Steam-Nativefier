@@ -17,11 +17,11 @@ import { refreshCurrentPage } from './pageWatcher';
 
 export type PartId = 'matches' | 'links' | 'prefs' | 'memory' | 'icons';
 export const PARTS: Array<{ id: PartId; label: string; hint: string }> = [
-	{ id: 'matches', label: 'Game Matches', hint: 'Which Steam game each non-Steam game is matched to.' },
-	{ id: 'links', label: 'Link Buttons', hint: 'Your link presets and the per-game link choices.' },
+	{ id: 'matches', label: 'Matches', hint: 'Which Steam game each non-Steam game is matched to.' },
+	{ id: 'links', label: 'Links', hint: 'Your link presets and the per-game link choices.' },
 	{ id: 'prefs', label: 'Settings', hint: 'All your settings, including the emulator profile and sounds.' },
-	{ id: 'memory', label: 'Per-Game Memory', hint: 'Folded widgets, per-game overrides, game names you changed and news you have already seen.' },
-	{ id: 'icons', label: 'Icon & Artwork Records', hint: 'Only the records: remembered list icons, icon locks and which pictures were applied. The picture files are in the Artwork Backup below.' },
+	{ id: 'memory', label: 'Memory', hint: 'Folded widgets, per-game overrides, game names you changed and news you have already seen.' },
+	{ id: 'icons', label: 'Icons', hint: 'Only the records: remembered list icons, icon locks and which pictures were applied. The picture files are in the Artwork Backup below.' },
 ];
 
 const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-toast-game', 'gpe-news-seen', 'gpe-feature-game', 'gpe-renames'];
