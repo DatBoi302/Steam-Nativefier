@@ -18,7 +18,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "dd1fadebba"
+local VERSION = "eced16352f"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -164,6 +164,7 @@ static class Keep
 	// ---- tests: only in a folder of copies that carries a `.test` file ----
 	static List<string> weak = new List<string>(); // protections switched off, to prove that the tests notice
 	static string stop = "", hold = "";
+	static long cap = 0; // room for the automatic copies of one save folder, 0 = no limit
 	static bool Weak(string k) { return weak.Contains(k); }
 	static void Step(string name)
 	{
@@ -571,6 +572,18 @@ static class Keep
 			if (weeks.Count < 8 && !weeks.Contains(w)) { weeks.Add(w); stay[c.Id] = true; }
 			if (c.Shrank && i > 0 && losses++ < 5) stay[good[i - 1].Id] = true;
 		}
+		// over the limit: the oldest automatic ones go first; never the first, the two newest or the newest save that was replaced
+		long used = 0;
+		foreach (Copy c in good) if (stay.ContainsKey(c.Id) && !c.Kept) used += c.Bytes;
+		string last = "";
+		foreach (Copy c in good) if (c.Kind == "before") last = c.Id;
+		for (int i = 1; cap > 0 && used > cap && i < good.Count - (Weak("cap") ? 0 : 2); i++)
+		{
+			Copy c = good[i];
+			if (!stay.ContainsKey(c.Id) || (!Weak("cap") && (c.Kept || c.Id == last))) continue;
+			stay.Remove(c.Id);
+			used -= c.Bytes;
+		}
 		foreach (Copy c in good) if (!stay.ContainsKey(c.Id)) go.Add(c);
 		return go;
 	}
@@ -800,9 +813,19 @@ static class Keep
 		{
 			Copy c = all[i];
 			bool now = false;
+			int more = 0; // files only the copy has; `gone`: only the save has
 			if (!found && t != null && c.Bad == null && c.Files.Count == t.Files.Count && c.Bytes == t.Bytes) try { now = found = Differs(folder, c.Files) == ""; } catch (Refused) { }
 			total += c.Bytes;
-			l.Add(Map("id", c.Id, "at", c.Bad == "copy.json" ? 0 : Unix(c.At), "kind", c.Kind, "files", c.Files.Count, "bytes", c.Bytes, "bad", c.Bad, "first", i == 0, "kept", c.Kept, "playing", c.Playing, "shrank", c.Shrank, "links", c.Links.Count, "now", now, "parts", Parts(Names(c.Files))));
+			int changed = 0, gone = 0;
+			if (t != null && !now)
+			{
+				Dictionary<string, Item> had = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
+				foreach (Item x in c.Files) had[x.Name] = x;
+				Item y;
+				foreach (Item x in t.Files) if (!had.TryGetValue(x.Name, out y)) gone++; else { had.Remove(x.Name); if (y.Size != x.Size || y.At != x.At) changed++; }
+				more = had.Count;
+			}
+			l.Add(Map("changed", changed, "gone", gone, "more", more, "id", c.Id, "at", c.Bad == "copy.json" ? 0 : Unix(c.At), "kind", c.Kind, "files", c.Files.Count, "bytes", c.Bytes, "bad", c.Bad, "first", i == 0, "kept", c.Kept, "playing", c.Playing, "shrank", c.Shrank, "links", c.Links.Count, "now", now, "parts", Parts(Names(c.Files))));
 		}
 		// left by a restore that could not be finished or undone: shown, never removed by us
 		List<string> left = new List<string>();
@@ -814,6 +837,79 @@ static class Keep
 		r["total"] = total;
 		return r;
 	}
+	/// The histories in a folder of copies: ours only, by the key at the end of the name.
+	static List<string> Histories(string root)
+	{
+		List<string> o = new List<string>();
+		if (IsDir(root)) foreach (string d in Directory.GetDirectories(Wide(root))) if (Regex.IsMatch(d, " \\[[0-9a-f]{10}\\]$")) o.Add(root + "\\" + Path.GetFileName(d));
+		return o;
+	}
+	static Dictionary<string, object> Usage(string root)
+	{
+		long copies = 0, bytes = 0, at = 0;
+		string game = "";
+		List<object> all = new List<object>();
+		Dictionary<string, bool> games = new Dictionary<string, bool>();
+		foreach (string h in Histories(root))
+		{
+			long mine = 0;
+			string name = Path.GetFileName(h); name = name.Substring(0, name.Length - 13);
+			foreach (Copy c in Copies(h)) { copies++; mine += c.Bytes; if (c.Bad == null && Unix(c.At) > at) { at = Unix(c.At); game = name; } }
+			if (mine > 0) { games[name] = true; all.Add(Map("game", name, "bytes", mine)); }
+			bytes += mine;
+		}
+		all.Sort(delegate(object a, object b) { return Num(b, "bytes").CompareTo(Num(a, "bytes")); });
+		return Map("ok", true, "root", root, "there", IsDir(root), "drive", IsDir(Path.GetPathRoot(root)), "games", games.Count, "copies", copies, "bytes", bytes, "at", at, "game", game, "top", all.GetRange(0, Math.Min(3, all.Count)));
+	}
+	/// Another folder for the copies: every good one is copied over and read back. The old folder stays as it is, nothing is removed.
+	static Dictionary<string, object> Relocate(string from, string root)
+	{
+		if (Same(from, root)) return Map("ok", true, "moved", 0, "skipped", 0);
+		if (!IsDir(Path.GetPathRoot(root))) throw new Refused("noDrive", root);
+		List<Copy> go = new List<Copy>();
+		List<string> into = new List<string>();
+		long need = Spare;
+		int skipped = 0;
+		foreach (string h in Histories(from))
+		{
+			string name = Path.GetFileName(h), to = root + "\\" + name;
+			foreach (string x in Histories(root)) if (x.EndsWith(name.Substring(name.Length - 12))) to = x;
+			foreach (Copy c in Copies(h))
+			{
+				if (c.Bad != null) { skipped++; continue; }
+				if (There(to + "\\" + c.Id + "\\copy.json")) continue; // copied over before
+				go.Add(c); into.Add(to); need += c.Bytes + c.Files.Count * 4096L;
+			}
+		}
+		MakeDir(root);
+		if (!Weak("space") && Free(root) < (ulong)need) throw new Refused("full", root);
+		int moved = 0;
+		for (int i = 0; i < go.Count; i++)
+		{
+			Copy c = go[i];
+			string part = into[i] + "\\.partial-" + DateTime.UtcNow.Ticks.ToString("x");
+			MakeDir(part + "\\files");
+			try
+			{
+				foreach (string d in c.Dirs) MakeDir(Under(part + "\\files", d));
+				string bad = "";
+				foreach (Item x in c.Files)
+				{
+					string to = Under(part + "\\files", x.Name);
+					if (CopyFile(Under(c.Dir + "\\files", x.Name), to, true, x) != x.Hash) { bad = x.Name; break; } // damaged where it was
+					if (!Weak("verify") && HashOf(to) != x.Hash) throw new Refused("failed", x.Name);
+				}
+				if (bad != "" && !Weak("verify")) { Remove(part); skipped++; continue; }
+				if (There(c.Dir + "\\keep")) WriteText(part + "\\keep", "");
+				WriteText(part + "\\copy.json", ReadText(c.Dir + "\\copy.json"));
+				Step("relocate-copy");
+				Rename(part, into[i] + "\\" + c.Id);
+				moved++;
+			}
+			catch (Exception) { try { Remove(part); } catch (Exception) { } throw; }
+		}
+		return Map("ok", true, "moved", moved, "skipped", skipped);
+	}
 	static long Unix(DateTime d) { return (long)(d - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
 
 	static Dictionary<string, object> Do(object job)
@@ -822,6 +918,7 @@ static class Keep
 		if (root == "") root = Known(SavedGames) + "\\Steam Nativefier\\Earlier saves"; // not in the plugin's folder: they stay when the plugin goes
 		root = Path.GetFullPath(root).TrimEnd('\\');
 		notes = Str(job, "notes");
+		cap = Num(job, "cap");
 		if (There(root + "\\.test")) { weak = Strs(job, "weak"); stop = Str(job, "stop"); hold = Str(job, "hold"); }
 		using (Mutex m = new Mutex(false, "Local\\SteamNativefier.Saves" + (There(root + "\\.test") ? root.ToLowerInvariant().GetHashCode().ToString() : "")))
 		{
@@ -830,6 +927,12 @@ static class Keep
 			if (!mine) throw new Refused("otherJob", "");
 			try
 			{
+				if (op == "usage") return Usage(root);
+				if (op == "relocate")
+				{
+					string from = Str(job, "from") == "" ? Known(SavedGames) + "\\Steam Nativefier\\Earlier saves" : Str(job, "from");
+					return Relocate(Path.GetFullPath(from).TrimEnd('\\'), root);
+				}
 				Dictionary<string, object> healed = Heal(op == "heal" ? "" : Final(Str(job, "folder")));
 				if (op == "heal") return healed;
 				root = Final(root);
@@ -843,6 +946,11 @@ static class Keep
 					string run = Running(job);
 					bool stored;
 					string kind = Str(job, "kind") == "" ? "you" : Str(job, "kind");
+					if (kind == "auto")
+					{
+						if (run != "") throw new Refused("running", run); // a copy nobody asked for waits until the game is really gone
+						if (cap > 0 && Look(folder).Bytes > cap) throw new Refused("overLimit", folder);
+					}
 					Copy c = Make(root, folder, game, kind, run != "", out stored);
 					if (c == null) throw new Refused("noSave", folder);
 					if (!stored && kind == "you" && !c.Kept) WriteText(c.Dir + "\\keep", "");
@@ -870,7 +978,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -913,6 +1021,25 @@ static class Keep
 				}
 			});
 			group("names", delegate() { weak = new List<string>(off); if (GoodName("../a") || GoodName("C:/a") || GoodName("a//b") || !GoodName("slot 1/sävegame ゲーム.sav")) bad.Add("names that leave the folder"); });
+			group("the size limit", delegate()
+			{
+				string other = d + "\\Large\\Saves"; MakeDir(other);
+				for (int i = 0; i < 5; i++)
+				{
+					File.WriteAllText(other + "\\a.sav", i + new string('x', 1000));
+					Dictionary<string, object> j = job("copy"); j["folder"] = other; j["cap"] = 2500; if (i != 1) j["kind"] = "auto";
+					Try(j);
+				}
+				Dictionary<string, object> l = job("list"); l["folder"] = other;
+				bool mine = false;
+				List<object> have = At(Try(l), "copies") as List<object>;
+				foreach (object c in have) if (Str(c, "kind") == "you") mine = true;
+				if (!mine) bad.Add("a copy the user made was cleaned up");
+				if (have.Count > 4) bad.Add("the size limit is not kept: " + have.Count + " copies");
+				Dictionary<string, object> m = job("relocate"); m["from"] = root; m["root"] = d + "\\elsewhere";
+				Dictionary<string, object> r = Try(m);
+				if (!Yes(r, "ok") || Num(r, "moved") < have.Count) bad.Add("the copies were not brought to another folder: " + Str(r, "why"));
+			});
 			group("a restore that was cut off", delegate()
 			{
 				// between the two renames
@@ -999,7 +1126,7 @@ local count = 0
 
 --- Starts one job. `op`: "list" | "copy" | "restore" | "heal"; `job`: { folder, game, installs, id, part, parts, playing } -> { ok, ticket } | { ok = false, why }
 function M.start(op, job)
-	if op ~= "list" and op ~= "copy" and op ~= "restore" and op ~= "heal" then
+	if not ({ list = 1, copy = 1, restore = 1, heal = 1, usage = 1, relocate = 1 })[op] then
 		return { ok = false, why = "failed" }
 	end
 	local exe = helper()
@@ -1015,7 +1142,7 @@ function M.start(op, job)
 	end
 	local file = folder() .. "\\keep-" .. ticket .. ".job"
 	if not require("itch").shared.write(file, json.encode({
-		op = op, root = win(choice:get("root", "")), notes = notes(), folder = win(job.folder), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
+		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), from = win(choice:get("root", "")), cap = tonumber(job.cap) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
 		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, playing = job.playing == true, kind = job.kind,
 	})) then
 		return { ok = false, why = "failed" }

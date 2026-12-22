@@ -4,6 +4,8 @@ import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
 import { breaks } from '../breaks';
 import { finishThen, strays } from '../../itchInstall';
+import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
+import { lastAutoCopy, saveJob } from '../../saveCopies';
 import { F, I, P, S, W } from '../types';
 
 declare const backend: any;
@@ -221,7 +223,13 @@ register(
 			const bad = Array.isArray(r?.bad) ? r.bad : r?.bad ? [] : undefined; // (an empty list arrives as {})
 			if (r?.error || !bad) return W('could not be tried: ' + (r?.error ?? 'no answer'), 'backend/savecopies.lua probe, helper()', r ?? {});
 			if (bad.length) return F(`a save could be lost: ${bad.slice(0, 4).join('; ')}`, 'gpe_keep.exe Make / Restore / Heal / Guard (backend/savecopies.lua)', r);
-			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, a cut-off restore undone, a damaged copy refused', r);
+			const use = (await saveJob('usage', {})) as unknown as { drive?: boolean; copies?: number; bytes?: number };
+			const last = lastAutoCopy();
+			Object.assign(r, { auto: getSaveCopiesAuto(), room: getSaveCopiesCap(), drive: use.drive, copies: use.copies, bytes: use.bytes, last: last && { at: last.at, why: last.why, stored: last.stored } });
+			if (getSaveCopiesAuto() && !(globalThis as any).__gpeSaveWatch) return F('copies after playing are on, but nothing watches for a game that ends', 'frontend/saveCopies.tsx startSaveCopies', r);
+			if (use.drive === false) return W('the drive with the copies of saved games is not connected, so no copies are made', 'Settings > Backups > Saved games', r);
+			if (last?.why) return W(`the last automatic copy of a save failed: ${last.why}`, 'frontend/saveCopies.tsx copyAfterPlaying', r);
+			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, a cut-off restore undone, a damaged copy refused; the size limit and another folder work', r);
 		},
 	},
 	{

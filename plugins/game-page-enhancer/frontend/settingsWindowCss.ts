@@ -973,7 +973,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwm-h .gs-btn.pri{ min-width: 76px; }
 .gwm-list .gwm-m:not(:first-child) .gwm-h .gs-btn.pri{ }
 @media (max-width: 1500px){.gwm-d{ grid-template-columns: 1fr; padding-left: 18px; }}
-.gwb{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; width: 100%; }
+.gwb{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; width: 100%; }
 .gwb-card{ overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-width: 0; }
 .gwb-body > *{ min-width: 0; max-width: 100%; }
 .gwb-sw{ display: grid; gap: 8px; }
@@ -985,7 +985,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-tiles{ display: flex; gap: 8px; }
 .gwb-tile{ display: grid; place-items: center; width: 44px; height: 54px; border-radius: 6px; background: #1b1c20; box-shadow: inset 0 0 0 1px var(--line); }
 .gwb-tile svg{ width: 20px; height: 20px; fill: none; stroke: var(--mut); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.gwb-body{ min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; min-height: 372px; box-sizing: border-box; }
+.gwb-body{ min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; min-height: 300px; box-sizing: border-box; }
 .gwb-ti{ font-size: 15px; }
 .gwb-st{ color: var(--mut) !important; font-size: 13px; margin-top: -8px; }
 .gwb-ho{ margin: 0; color: var(--mut) !important; font-size: 13px; line-height: 1.4; }
@@ -998,8 +998,9 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-chips > span,.gwb-rs > span{ width: 100%; color: var(--mut); font-size: 12.5px; }
 .gwb-rs{ display: grid; gap: 8px; padding: 10px 12px; border-radius: 6px; background: rgba(255,255,255,.04); }
 .gwb-bt{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.gwb-bt > small{ width: 100%; margin: 0; line-height: 1.4; }
 .gwb-err{ color: var(--warn) !important; }
-@media (max-width: 1500px){.gwb{ grid-template-columns: 1fr; }}
+@media (max-width: 1100px){.gwb{ grid-template-columns: 1fr; }}
 .gwo{ display: grid; gap: 10px; width: 100%; }
 .gwo-top{ display: flex; align-items: center; gap: 20px; padding: 14px 24px; }
 .gwo-logo{ flex: none; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 10px; background: var(--acc); overflow: hidden; }

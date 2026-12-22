@@ -8,13 +8,15 @@ import { changeSnapshotFolder } from './emulatorSnapshot';
 import { getRows } from './emulators';
 import { gamesWithPictures } from './exampleGame';
 import { usePrefTick } from './prefBus';
-import { getArtBackupAuto, getArtBackupFolder, getEmuRoot, getEmuSnapshots, getSetBackupAuto, getSetBackupFolder, setArtBackupAuto, setArtBackupFolder, setEmuSnapshots, setSetBackupAuto, setSetBackupFolder } from './prefs';
+import { getArtBackupAuto, getArtBackupFolder, getEmuRoot, getEmuSnapshots, getSetBackupAuto, getSetBackupFolder, setArtBackupAuto, setArtBackupFolder, setEmuSnapshots, setSetBackupAuto, setSetBackupFolder, getSaveCopiesAuto, getSaveCopiesCap, setSaveCopiesAuto, setSaveCopiesCap } from './prefs';
 import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedBackup } from './settingsBackup';
-import { Inp, Sw, useUi } from './settingsKit';
+import { lastAutoCopy, saveJob, saveWhy, when as day } from './saveCopies';
+import { Inp, Sel, Sw, useUi } from './settingsKit';
+import { bytesText } from './installPlaces';
 import { Fold } from './ui';
 
 /**
- * Settings > Modules & backup > Backups: three cards of equal height, each in the same order: title, state, what it holds, folder, switch,
+ * Settings > Modules & backup > Backups: four cards, two in a row, each in the same order: title, state, what it holds, folder, switch,
  * (parts), buttons at the bottom. Only the settings card has the red button.
  */
 
@@ -322,10 +324,77 @@ function EmuCard() {
 	);
 }
 
+type Use = { ok?: boolean; root: string; there: boolean; drive: boolean; games: number; copies: number; bytes: number; at: number; game: string; top?: { game: string; bytes: number }[] };
+const ROOM = [512, 1024, 2048, 5120, 10240, 0].map((v) => ({ v, l: v ? bytesText(v * 1048576) : 'No limit' }));
+
+function SavesCard() {
+	const ui = useUi();
+	const tick = usePrefTick();
+	const [auto, setAuto] = useState(getSaveCopiesAuto());
+	const [cap, setCap] = useState(getSaveCopiesCap());
+	const [folder, setFolder] = useState('');
+	const [use, setUse] = useState<Use | null>(null);
+	const [msg, setMsg] = useState('');
+	const [busy, setBusy] = useState(false);
+	useEffect((): void => (setAuto(getSaveCopiesAuto()), setCap(getSaveCopiesCap())), [tick]);
+	const load = async () => {
+		setFolder(asJson<{ root?: string }>(await backend.save_root('-')).root ?? '');
+		const r = (await saveJob('usage', {})) as unknown as Use;
+		if (r.ok) setUse(r);
+	};
+	useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
+	const move = async (to: string) => {
+		if (busy) return;
+		setBusy(true);
+		setMsg('Copying your copies to the new folder…');
+		const old = use;
+		const r = (await saveJob('relocate', { to })) as { ok?: boolean; why?: string; what?: string; moved?: number; skipped?: number };
+		if (r.ok) {
+			await backend.save_root(to);
+			ui.saved();
+			setMsg([r.moved ? `${r.moved} ${r.moved === 1 ? 'copy is' : 'copies are'} in the new folder too. The old folder was left as it is.` : old && !old.drive ? 'New copies go here. The old folder is not connected, so its copies stay there.' : 'New copies go here.', r.skipped ? `${r.skipped} damaged ${r.skipped === 1 ? 'one was' : 'ones were'} not copied.` : ''].filter(Boolean).join(' '));
+		} else setMsg(`The folder was not changed. ${saveWhy(r.why, r.what)}`);
+		await load();
+		setBusy(false);
+	};
+	const last = lastAutoCopy();
+	const largest = use?.top?.[0];
+	const state = msg || (!use ? 'Looking…' : !use.drive ? 'The drive with your copies is not connected' : use.copies ? `${use.games} ${use.games === 1 ? 'game' : 'games'} · ${use.copies} ${use.copies === 1 ? 'copy' : 'copies'} · ${bytesText(use.bytes)}. Last: ${use.game}, ${day(use.at)}` : 'No copies yet');
+	return (
+		<Card
+			head={<Fan srcs={gamesWithPictures().slice(6, 12).map((x) => coverOf(x.appid))} />}
+			title="Saved games"
+			state={state}
+			holds="Checked copies of your saves, for “Earlier saves” in a game’s menu. A folder on another drive also protects them when this one fails."
+			folder={folder}
+			onFolder={(v) => void move(v)}
+			def={folder ? '' : use?.root}
+			openPath={use?.there ? use.root : ''}
+			sw={
+				<>
+					<Line label="Make a copy after playing">
+						<Sw on={auto} label="Copy the save after playing" onChange={(v) => (setSaveCopiesAuto(v), setAuto(v), ui.saved())} />
+					</Line>
+					<Line label="Room for each game’s automatic copies">
+						<Sel opts={ROOM} value={cap} label="Room for each game’s automatic copies" onChange={(v) => (setSaveCopiesCap(Number(v)), setCap(Number(v)), ui.saved())} />
+					</Line>
+				</>
+			}
+		>
+			<small className="gwb-st">
+				The oldest automatic copies make room for new ones. Copies you make yourself always stay.
+				{largest && largest.bytes > 1 << 30 ? ` Largest: ${largest.game}, ${bytesText(largest.bytes)}.` : ''}
+			</small>
+			{last?.why && <small className="gwb-err">{`${last.game} was not copied ${day(last.at)}. ${saveWhy(last.why, last.what)}`}</small>}
+		</Card>
+	);
+}
+
 export function BackupsPage() {
 	return (
 		<div className="gwb">
 			<SettingsCard />
+			<SavesCard />
 			<ArtCard />
 			<EmuCard />
 		</div>

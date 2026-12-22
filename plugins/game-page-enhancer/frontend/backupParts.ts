@@ -27,6 +27,7 @@ export const PARTS: Array<{ id: PartId; label: string; hint: string }> = [
 const MEMORY_KEYS = ['gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-toast-game', 'gpe-news-seen', 'gpe-feature-game', 'gpe-renames'];
 const ICON_PREFIXES = ['gpe-icon-', 'gpe-art-applied'];
 const NEVER = ['gpe-missing-cache', 'gpe-gbe-release', 'gpe-artbackup-last', 'gpe-setbackup-last', 'gpe-setbackup-hash']; // caches that rebuild themselves
+NEVER.push('gpe-saves-last'); // says how the last copy went on this PC only
 const SECRETS = 'gpe-key-'; // API keys: never in a copy that is written without being asked for
 
 const isMemory = (k: string) => MEMORY_KEYS.includes(k);

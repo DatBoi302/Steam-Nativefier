@@ -756,6 +756,7 @@ export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
 /** A window in this frame for another module, with the styles it adds. */
 export const openCard = (dialog: React.ReactElement, css = ''): void => open(dialog, css);
 export const XGlyph = () => <Glyph d={G.x} />;
+export { Glyph };
 
 function open(dialog: React.ReactElement, css = '') {
 	closeItchInstall(undefined, true);

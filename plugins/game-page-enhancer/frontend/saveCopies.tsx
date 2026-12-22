@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { openFolder, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
-import { GameHead, closeItchInstall, openCard, XGlyph } from './itchInstall';
+import { GameHead, closeItchInstall, Glyph, openCard, XGlyph } from './itchInstall';
 import { bytesText } from './installPlaces';
 import { gameFolder } from './importer';
 import { gameKind, KIND_NAMES } from './gameType';
-import { gameLabel, getOverride, isShortcutApp } from './matchStore';
+import { gameLabel, getOverride, isShortcutApp, shortcutOfLaunch } from './matchStore';
+import { getSaveCopiesAuto, getSaveCopiesCap } from './prefs';
 import { gameInfoOf } from './saveLocation';
 import { isHelperDir } from './storeOrigin';
+import { registered } from './steamParts';
 import { resolveSteamId3 } from './steamUser';
 
 /**
@@ -16,7 +18,7 @@ import { resolveSteamId3 } from './steamUser';
  */
 
 type Place = { folder: string; source: 'wiki' | 'cloud' | 'guess' | 'you'; store?: string };
-type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[] };
+type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[]; changed: number; gone: number; more: number };
 type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[] };
 type Answer = { done: boolean; ok?: boolean; why?: string; what?: string } & Partial<State> & { stored?: boolean; same?: boolean; files?: number };
 
@@ -46,15 +48,17 @@ export function saveWhy(why?: string, what?: string): string {
 		steamCloud: 'Steam manages this folder itself, so a copy cannot be put back here yet. The copy can be opened.',
 		leftover: 'A restore was cut off here and left an older save inside this folder. Move that folder somewhere else first.',
 		parts: 'Another account’s or store’s save turned up in this folder. Look at the list again.',
+		overLimit: 'This save is larger than the room for automatic copies, so it is only copied when you ask for it.',
 		otherJob: 'Another copy is still being made. Try again in a moment.',
 		noHelper: 'The program that makes the copies could not be built on this PC.',
 	};
 	return known[why ?? ''] ?? 'That did not work.';
 }
 
+const MB = 1 << 20;
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-async function job(op: string, j: object): Promise<Answer> {
-	const s = asJson<{ ok: boolean; ticket?: string; why?: string }>(await backend.save_job(op, JSON.stringify(j)));
+export async function saveJob(op: string, j: object): Promise<Answer> {
+	const s = asJson<{ ok: boolean; ticket?: string; why?: string }>(await backend.save_job(op, JSON.stringify({ cap: getSaveCopiesCap() * MB, ...j })));
 	if (!s.ok || !s.ticket) return { done: true, ok: false, why: s.why };
 	for (let n = 0, t0 = Date.now(); Date.now() - t0 < 15 * 60_000; n++) {
 		await pause(n < 5 ? 150 : 500);
@@ -90,7 +94,7 @@ async function findPlaces(appid: number): Promise<{ places: Place[]; registry: b
 	return { places: list<Place>(r.places), registry: !!r.registry };
 }
 
-function when(at: number): string {
+export function when(at: number): string {
 	const d = new Date(at * 1000);
 	const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
 	const ago = Math.round((day(new Date()) - day(d)) / 86_400_000);
@@ -99,7 +103,7 @@ function when(at: number): string {
 	return `${date}, ${time}`;
 }
 const size = (n?: number, b?: number) => `${n ?? 0} ${n === 1 ? 'file' : 'files'}, ${bytesText(b ?? 0)}`;
-const KIND: Record<string, string> = { you: '', before: 'The save that was replaced', found: 'Found after a restore was cut off' };
+const KIND: Record<string, string> = { you: 'Made by you', auto: 'Made after playing', before: 'The save that was replaced', found: 'Found after a restore was cut off' };
 
 /** An account's or store's own part of the folder, in words. `mine`: this Steam account. */
 function partName(p: string, mine: string): string {
@@ -132,7 +136,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 
 	const send = async (op: string, extra: object = {}) => {
 		const a = await about(appid);
-		return job(op, { folder: place!.folder, game: title, installs: a.installs, playing: a.playing, ...extra });
+		return saveJob(op, { folder: place!.folder, game: title, installs: a.installs, playing: a.playing, ...extra });
 	};
 	const load = async () => {
 		const r = await send('list');
@@ -191,16 +195,25 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const goes = [parts.length > lost.length && `Goes back: ${said(parts.filter((p) => !lost.includes(p)))}.`, lost.length && `Not in this copy, so taken out of the folder: ${said(lost)}. The copy of your current save keeps it.`].filter(Boolean).join(' ');
 	const start = (r: Row) => (setBack(r), setPart(choices(touched(st?.parts ?? [], r.parts), r.parts).length ? null : ''), setNote(''), setBad(''));
 
+	const has = !!(st?.exists && st.files);
+	const newer = !!(back && st?.at && back.at > st.at);
+	const n = (x: number, one: string, many: string) => (x ? `${x} ${x === 1 ? one : many}` : '');
+	const stores = [...new Set(others.map(copyName))];
+	const bring = (): void => {
+		if (back) void run('Copying your current save, then bringing the older one back…', 'restore', { id: back.id, part, parts: part ? [] : st?.parts ?? [] }, (r) => (r.same ? 'This was already your save.' : 'Done. The save you had is at the top of the list.'));
+	};
+
 	return (
 		<div className="gi gk" role="dialog" aria-label={`Earlier saves of ${title}`}>
-			<div className="gi-top">
-				<h1>{back ? 'Bring back this save?' : 'Earlier saves'}</h1>
+			<div className="gk-hd">
+				<h1>{back ? 'Which save do you want to use?' : 'Earlier saves'}</h1>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
+				{back && <p>{has ? `${title} can go back to an earlier save. Compare the two first.` : `${title} has no save in its folder right now.`}</p>}
 			</div>
 			<div className="gi-body">
-				<GameHead appid={appid} title={title} sub={back ? `${when(back.at)}. ${size(back.files, back.bytes)}` : st?.exists && st.files ? `Now: ${size(st.files, st.bytes)}${st.at ? `, last saved ${when(st.at)}` : ''}` : 'Copies of your saved game, and a way back to them'} />
+				{!back && <GameHead appid={appid} title={title} sub={has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'} />}
 				{!places && <div className="gi-spin" role="status" aria-label="Looking for the save folder" />}
 				{places && !places.length && (
 					<>
@@ -225,18 +238,17 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 				{place && !guess && !back && (
 					<>
 						{places!.length > 1 && (
-							<>
-								<p className="gi-note">This game has more than one save folder. Each has its own copies.</p>
+							<div className="gk-two" role="group" aria-label="Save folders of this game">
 								{places!.map((p, i) => (
-									<button type="button" key={p.folder} className={'gi-dv' + (i === at ? ' on' : '')} aria-pressed={i === at} disabled={!!busy} onClick={() => setAt(i)}>
-										<b>{p.store ? `${p.store}’s save` : base(p.folder)}</b>
-										<small className="gk-in">{p.folder}</small>
+									<button type="button" key={p.folder} className={'gk-pl' + (i === at ? ' on' : '')} aria-pressed={i === at} disabled={!!busy} onClick={() => setAt(i)}>
+										<b>{p.store ? `${p.store}’s own folder` : 'The usual folder'}</b>
+										<small>{p.folder.split('\\').slice(-3).join('\\')}</small>
 									</button>
 								))}
-							</>
+							</div>
 						)}
 						{!st && !bad && <div className="gi-spin" role="status" aria-label="Looking at the saves" />}
-						{st && !st.copies.length && <p className="gi-note">{st.exists && st.files ? 'No copies yet. Make one now and you can always come back to this save.' : 'There is no saved game in this folder yet.'}</p>}
+						{st && !st.copies.length && <p className="gi-note gk-none">{has ? 'No copies yet. Make one now and you can always come back to this save.' : 'There is no saved game in this folder yet.'}</p>}
 						{st && !!st.copies.length && (
 							<div className="gk-list">
 								{st.copies.map((c) => (
@@ -245,7 +257,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 											<b>
 												{c.at ? when(c.at) : c.id}
 												{c.now && <i className="gk-tag on">Your save now</i>}
-												{c.bad && <i className="gk-tag bad">Damaged</i>}
+												{c.bad && <i className="gk-tag warn">Damaged</i>}
 												{c.first && st.copies.length > 1 && !c.bad && <i className="gk-tag">First copy</i>}
 											</b>
 											<small>
@@ -262,16 +274,6 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 						{st && place.source === 'cloud' && <p className="gi-note">Steam manages this folder itself. Copies can be made and opened, but not put back from here yet.</p>}
 						{!!st?.left.length && <div className="gi-warn" role="alert">A restore was cut off and could not be tidied up. Your older save is still in {st.left[0]}.</div>}
 						{st?.why && <div className="gi-warn" role="alert">{saveWhy(st.why, st.what)}</div>}
-						<p className="gi-path">
-							{st?.folder ?? place.folder}{' '}
-							<button type="button" className="gi-ln" disabled={!!busy} onClick={() => void choose()}>Change</button>
-							{place.source === 'you' && (
-								<>
-									{' · '}
-									<button type="button" className="gi-ln" disabled={!!busy} onClick={() => void use('')}>Find it again</button>
-								</>
-							)}
-						</p>
 						{registry && <p className="gi-note">Part of this game’s saves is in the Windows registry. That part is not copied.</p>}
 					</>
 				)}
@@ -279,7 +281,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 					<>
 						{pick.length > 0 && (
 							<div className="gk-parts" role="radiogroup" aria-label="What to bring back">
-								<p className="gi-note">Several saves share this folder. What should come back?</p>
+								<p>Several saves share this folder. What should come back?</p>
 								{['', ...pick].map((p) => (
 									<label className="gi-op" key={p || 'all'}>
 										<input type="radio" className="gi-m radio" name="gk-part" checked={part === p} disabled={!!busy} onChange={() => setPart(p)} />
@@ -291,26 +293,50 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 								))}
 							</div>
 						)}
-						<dl className="gi-dl">
-							<dt>Kept</dt>
-							<dd>{st?.exists && st.files ? 'Your current save. It is copied and checked first, so you can switch back.' : 'Nothing to keep: there is no save in the folder now.'}</dd>
-							{!pick.length && parts.length > 1 && (
-								<>
-									<dt>Accounts</dt>
-									<dd>{goes}</dd>
-								</>
-							)}
-							{others.length > 1 && !place?.store && (
-								<>
-									<dt>Used by</dt>
-									<dd>{[...new Set(others.map(copyName))].join(', ')}. They can share this save folder, so this changes the save for all of them.</dd>
-								</>
-							)}
-							<dt>Folder</dt>
-							<dd className="path">{(st?.folder ?? place?.folder) + (part ? `\\${part.replace(/\//g, '\\')}` : '')}</dd>
-						</dl>
+						<div className="gk-two">
+							<section className="gk-side" aria-label="Your save now">
+								<header>
+									<Glyph d={ICON.pc} />
+									<b>Your save now</b>
+									{has && <i className="gk-tag">{newer ? 'Older date' : 'Newer date'}</i>}
+								</header>
+								<strong>{has && st!.at ? when(st!.at) : 'No save'}</strong>
+								<ul>
+									{has && <li>{size(st!.files, st!.bytes)}</li>}
+									{!!back.changed && <li>{n(back.changed, 'file', 'files')} changed since the copy</li>}
+									{!!back.gone && <li>{n(back.gone, 'file', 'files')} the copy does not have</li>}
+								</ul>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setBack(null)}>{has ? 'Keep this save' : 'Go back'}</button>
+							</section>
+							<section className="gk-side" aria-label="The earlier save">
+								<header>
+									<Glyph d={ICON.past} />
+									<b>Earlier save</b>
+									{back.playing || back.shrank ? <i className="gk-tag warn">{back.playing ? 'Made while playing' : 'Much smaller'}</i> : has && <i className="gk-tag">{newer ? 'Newer date' : 'Older date'}</i>}
+								</header>
+								<strong>{when(back.at)}</strong>
+								<ul>
+									<li>{size(back.files, back.bytes)}</li>
+									{KIND[back.kind] && <li>{KIND[back.kind]}</li>}
+									{!!back.more && <li>{n(back.more, 'file', 'files')} your save now does not have</li>}
+								</ul>
+								<button type="button" className="gi-b pri" disabled={!!busy || part === null} onClick={bring}>Bring back this save</button>
+							</section>
+						</div>
 						{back.playing && <div className="gi-warn">This copy was made while the game was running, so it may hold a half-written save.</div>}
-						{steam && <p className="gi-note">If Steam asks which save to use at the next start, choose the one on this PC.</p>}
+						{has && (
+							<div className="gk-safe">
+								<Glyph d={ICON.safe} />
+								<span>Nothing gets lost. Your save now is copied and checked first, and you can switch back at any time.</span>
+							</div>
+						)}
+						{(!pick.length && parts.length > 1) || (others.length > 1 && !place?.store) || steam ? (
+							<div className="gk-more">
+								{!pick.length && parts.length > 1 && <p>{goes}</p>}
+								{others.length > 1 && !place?.store && <p>{stores.length > 1 ? `Your ${stores.join(' and ')} copies` : 'All your copies'} of the game can share this folder, so this changes the save for each of them.</p>}
+								{steam && <p>If Steam asks which save to use at the next start, choose the one on this PC.</p>}
+							</div>
+						) : null}
 					</>
 				)}
 				{busy && <p className="gi-note" role="status">{busy}</p>}
@@ -322,46 +348,91 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 					</div>
 				)}
 			</div>
-			<div className="gi-ft">
-				{back ? (
+			<div className="gk-ft">
+				<div>
+					{st && !back && <span>{st.copies.length ? `${st.copies.length} ${st.copies.length === 1 ? 'copy' : 'copies'}, ${bytesText(st.total)}` : 'No copies yet'}</span>}
+					{place && !guess && (
+						<small>
+							<bdi>{(st?.folder ?? place.folder) + (back && part ? `\\${part.replace(/\//g, '\\')}` : '')}</bdi>{' '}
+							{!back && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void choose()}>Change</button>}
+							{!back && place.source === 'you' && (
+								<>
+									{' · '}
+									<button type="button" className="gi-ln" disabled={!!busy} onClick={() => void use('')}>Find it again</button>
+								</>
+							)}
+						</small>
+					)}
+				</div>
+				{!back && st && (
 					<>
-						<button type="button" className="gi-b pri" disabled={!!busy || part === null} onClick={() => void run('Copying your current save, then bringing the older one back…', 'restore', { id: back.id, part, parts: part ? [] : st?.parts ?? [] }, (r) => (r.same ? 'This was already your save.' : 'Done. The save you had is at the top of the list.'))}>
-							Bring back
-						</button>
-						<button type="button" className="gi-b" disabled={!!busy} onClick={() => setBack(null)}>Go back</button>
-					</>
-				) : st ? (
-					<>
-						<button type="button" className="gi-b pri" disabled={!!busy || !st.exists || !st.files} onClick={() => void run('Copying and checking…', 'copy', {}, (r) => (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.'))}>
+						{!!st.copies.length && <button type="button" className="gi-b" onClick={() => openFolder(st.history)}>Open folder</button>}
+						<button type="button" className="gi-b pri" disabled={!!busy || !has} onClick={() => void run('Copying and checking…', 'copy', {}, (r) => (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.'))}>
 							Make a copy
 						</button>
-						<button type="button" className="gi-b" disabled={!st.copies.length} onClick={() => openFolder(st.history)}>
-							{st.copies.length ? `Open copies (${bytesText(st.total)})` : 'Open copies'}
-						</button>
 					</>
-				) : (
-					<button type="button" className="gi-b" onClick={closeItchInstall}>Close</button>
 				)}
+				{!back && !st && <button type="button" className="gi-b" onClick={closeItchInstall}>Close</button>}
 			</div>
 		</div>
 	);
 }
 
+const ICON = {
+	pc: 'M4 5h16v11H4zM9 20h6M12 16v4',
+	past: 'M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 7.5V12l3 2',
+	safe: 'M12 3l7.5 2.8v5.4c0 4.6-3.1 8-7.5 9.8-4.4-1.8-7.5-5.2-7.5-9.8V5.8zM8.8 12l2.3 2.3 4.2-4.4',
+};
+
 const CSS = `
-.gk { width: min(600px, 100%); }
+.gk { width: min(700px, 100%); --gk-pad: 28px; --gk-card: color-mix(in srgb, var(--gi-fg, #dcdedf) 6%, transparent); }
+.gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
+.gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
+.gk-hd h1 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
+.gk-hd p { margin: 6px 0 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.gk-hd .gi-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gk-hd .gi-x svg { width: 20px; height: 20px; }
+.gk .gi-g { padding: 0 0 4px; border: 0; }
 .gk .gi-dv > small.gk-in { margin-left: 0; }
-.gk-list { display: flex; flex-direction: column; flex: none; }
-.gk-row { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 10px 2px; border-bottom: 1px solid var(--gi-line); }
-.gk-row:last-child { border-bottom: 0; }
+.gk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: none; }
+.gk-side { display: flex; flex-direction: column; min-width: 0; padding: 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
+.gk-side header { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-bottom: 12px; }
+.gk-side header svg { width: 22px; height: 22px; flex: none; color: var(--gi-mut); }
+.gk-side header b { font-size: 16px; font-weight: 600; }
+.gk-side header .gk-tag { margin-left: auto; }
+.gk-side strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gk-side ul { list-style: none; margin: 8px 0 18px; padding: 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.gk-side li { padding: 2px 0; }
+.gk-side .gi-b { width: 100%; height: 40px; margin-top: auto; padding: 0 10px; font-weight: 600; }
+.gk .gi-b:not(.pri) { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 12%, transparent); }
+.gk-pl { min-width: 0; padding: 12px 16px; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
+.gk-pl:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 11%, transparent); }
+.gk-pl.on { background: color-mix(in srgb, var(--gi-acc) 13%, transparent); box-shadow: inset 0 0 0 1px var(--gi-acc); }
+.gk-pl b { display: block; font-size: 14.5px; font-weight: 600; }
+.gk-pl small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 12.5px; overflow-wrap: anywhere; }
+.gk-list { display: flex; flex-direction: column; flex: none; margin: 0 calc(var(--gk-pad) * -1); border-bottom: 1px solid var(--gi-line); }
+.gk-row { display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 12px var(--gk-pad); border-top: 1px solid var(--gi-line); box-sizing: border-box; }
+.gk-row:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 3%, transparent); }
 .gk-row > div { flex: 1; min-width: 0; }
 .gk-row b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gk-row small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 13px; line-height: 1.4; text-wrap: pretty; font-variant-numeric: tabular-nums; }
-.gk-row .gi-b { flex: none; height: 32px; }
-.gk-tag { padding: 1px 8px; border-radius: 9px; background: var(--gi-soft); color: var(--gi-mut); font-style: normal; font-size: 12px; font-weight: 500; line-height: 17px; }
-.gk-tag.on { background: color-mix(in srgb, var(--gi-acc) 22%, transparent); color: var(--gi-fg); }
-.gk-tag.bad { background: color-mix(in srgb, #e0a21f 24%, transparent); color: var(--gi-fg); }
+.gk-row .gi-b { flex: none; height: 36px; font-size: 14px; }
+.gk-tag { flex: none; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--gi-fg, #dcdedf) 9%, transparent); color: var(--gi-mut); font-style: normal; font-size: 12px; font-weight: 500; line-height: 17px; white-space: nowrap; }
+.gk-tag.on { background: rgba(124,197,118,.16); color: #b5e3b0; }
+.gk-tag.warn { background: rgba(229,181,103,.16); color: #e9c07c; }
+.gk-safe { display: flex; flex: none; gap: 11px; padding: 13px 15px; border-radius: calc(var(--gi-radius, 3px) * 2); background: rgba(124,197,118,.11); color: #cfe9cc; font-size: 14px; line-height: 1.45; }
+.gk-safe svg { width: 20px; height: 20px; flex: none; color: #7cc576; }
+.gk-safe span { text-wrap: pretty; }
 .gk-parts { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.gk .gk-ok { color: var(--gi-fg); font-weight: 600; }
+.gk-parts p { margin: 0 0 4px; font-weight: 600; }
+.gk-parts .gi-op { border-radius: calc(var(--gi-radius, 3px) * 2); }
+.gk-more p { margin: 0; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; } .gk-more p + p { margin-top: 6px; }
+.gk .gi-note { text-align: left; } .gk .gk-ok { color: #b5e3b0; font-weight: 600; }
+.gk .gi-warn { text-align: left; border-radius: calc(var(--gi-radius, 3px) * 2); }
+.gk-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 18px var(--gk-pad) 24px; }
+.gk-ft > div { flex: 1; min-width: 200px; } .gk-ft span { display: block; font-variant-numeric: tabular-nums; }
+.gk-ft small { display: block; margin-top: 2px; color: var(--gi-mut); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.gk-ft .gi-b { flex: none; height: 40px; }
+@media (max-width: 620px) { .gk { --gk-pad: 18px; } .gk-two { grid-template-columns: 1fr; } }
 `;
 
 export function openSaveCopies(appid: number): void {
@@ -369,9 +440,60 @@ export function openSaveCopies(appid: number): void {
 	openCard(<Saves appid={appid} title={gameLabel(appid, real)} />, CSS);
 }
 
-/** Once per start: a restore that was cut off (power loss, a crash) is finished or undone. */
-export function startSaveCopies(): void {
-	setTimeout((): void => void backend.save_startup(), 4000);
+const LAST = 'gpe-saves-last';
+export type LastCopy = { game: string; at: number; why?: string; what?: string; stored?: boolean };
+export function lastAutoCopy(): LastCopy | undefined {
+	try {
+		return JSON.parse(localStorage.getItem(LAST) ?? '') as LastCopy;
+	} catch {
+		return undefined;
+	}
+}
+const LATER = ['running', 'busy', 'inUse', 'locked', 'unreadable', 'otherJob']; // passes by itself once the game is really gone
+
+/**
+ * After playing: a copy of every save folder that is known for sure. Silent, like Steam's own cloud saves; a failure is said in
+ * Settings > Backups. Steam's `userdata` is left out (Steam keeps those itself), and so is a folder we would have to guess.
+ */
+async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | undefined> {
+	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
+	const title = gameLabel(appid, real);
+	let last: LastCopy | undefined;
+	await pause(wait);
+	const places = (await findPlaces(appid)).places.filter((p) => p.source === 'wiki' || p.source === 'you');
+	for (const p of places) {
+		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
+			const a = await about(appid);
+			if (a.playing) return last; // started again: the copy is made when that ends
+			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto' });
+			if (!r.ok && LATER.includes(r.why ?? '') && n < 4) {
+				await pause(20_000);
+				continue;
+			}
+			if (r.ok || r.why !== 'noSave') if (!last?.why) last = { game: title, at: Math.round(Date.now() / 1000), ...(r.ok ? { stored: !!r.stored } : { why: r.why ?? 'failed', what: r.what }) };
+			break;
+		}
+	}
+	if (last) localStorage.setItem(LAST, JSON.stringify(last));
+	if (last?.why) console.warn(`[GamePageEnhancer] automatic copy of a save failed: ${last.why}`);
+	return last;
 }
 
-g().__gpeSaveCopies = { open: openSaveCopies, close: closeItchInstall, places: findPlaces, about, job };
+/** Once per start: a restore that was cut off (power loss, a crash) is finished or undone. Then: watch for games that end. */
+export function startSaveCopies(): void {
+	setTimeout((): void => void backend.save_startup(), 4000);
+	const G = g();
+	G.__gpeSaveWatch?.unregister?.();
+	const busy = new Set<number>();
+	G.__gpeSaveWatch = registered('a copy of the save after playing', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
+		if (e.bRunning || !getSaveCopiesAuto()) return;
+		const id = (shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0;
+		if (!id || busy.has(id)) return;
+		busy.add(id);
+		void copyAfterPlaying(id)
+			.catch((x): void => console.warn('[GamePageEnhancer] automatic copy of a save: ' + String(x)))
+			.finally(() => busy.delete(id));
+	});
+}
+
+g().__gpeSaveCopies = { open: openSaveCopies, close: closeItchInstall, places: findPlaces, about, job: saveJob, after: copyAfterPlaying, last: lastAutoCopy };

@@ -703,6 +703,14 @@ export const getArtBackupLastRun = (): number => Number(read('gpe-artbackup-last
 export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', String(t));
 
 /** Settings backup (the JSON of the Backup section): where the automatic copies go ('' = the default folder), the daily run (default off), when it last ran, and a hash of what was written last. */
+/** Earlier saves: a copy after playing (on unless switched off, as Steam's cloud does it), and the room for automatic copies per save folder in MB (0 = no limit). */
+export const getSaveCopiesAuto = (): boolean => read('gpe-saves-auto') !== 'false';
+export const setSaveCopiesAuto = (on: boolean) => write('gpe-saves-auto', String(on));
+export const getSaveCopiesCap = (): number => {
+	const n = Number(read('gpe-saves-cap') ?? 2048);
+	return Number.isFinite(n) && n >= 0 ? n : 2048;
+};
+export const setSaveCopiesCap = (mb: number) => write('gpe-saves-cap', String(mb));
 export const getSetBackupFolder = (): string => read('gpe-setbackup-folder') ?? '';
 export const setSetBackupFolder = (v: string) => write('gpe-setbackup-folder', v.trim());
 export const getSetBackupAuto = (): boolean => read('gpe-setbackup-auto') === 'true';
