@@ -979,14 +979,14 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-card{ overflow: hidden; display: grid; grid-row: span 2; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
 .gwb-card:nth-child(n + 3){ margin-top: 12px; }
 .gwb-head{ position: relative; display: flex; align-items: flex-end; justify-content: center; min-height: 0; padding: 10px 16px; text-align: center; background: linear-gradient(#2b2c32, #1f2024); overflow: hidden; box-sizing: border-box; }
-.gwb-art{ position: absolute; inset: 0; overflow: hidden; }
+.gwb-art{ position: absolute; inset: 0; overflow: hidden; background: radial-gradient(60% 120% at 50% 20%, color-mix(in srgb, var(--gpe-accent, #1a9fff) 22%, transparent), transparent); }
 .gwb-art > img{ width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .gwb-art::after{ content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgba(18,18,21,.55) 58%, rgba(18,18,21,.94)); }
 .gwb-art .gwf{ position: absolute; inset: 0; width: auto; height: auto; justify-content: center; }
 .gwb-art .gwf img{ width: 92px; height: 138px; margin: 0 -9px; border-radius: 5px; }
 .gwb-art .gwf img:nth-child(odd){ rotate: -4deg; }
 .gwb-art .gwf img:nth-child(even){ rotate: 4deg; translate: 0 8px; }
-.gwb-tiles{ position: absolute; inset: 0 0 34px; display: flex; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(60% 120% at 50% 40%, color-mix(in srgb, var(--gpe-accent, #1a9fff) 26%, transparent), transparent); }
+.gwb-tiles{ position: absolute; inset: 0 0 34px; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .gwb-tile{ display: grid; place-items: center; width: 58px; height: 58px; border-radius: 12px; background: #1b1c20; box-shadow: inset 0 0 0 1px var(--line), 0 8px 20px rgba(0,0,0,.35); }
 .gwb-tile svg{ width: 26px; height: 26px; fill: none; stroke: #d6d8dc; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .gwb-tt{ position: relative; min-width: 0; max-width: 100%; text-shadow: 0 1px 3px rgba(0,0,0,.7); }

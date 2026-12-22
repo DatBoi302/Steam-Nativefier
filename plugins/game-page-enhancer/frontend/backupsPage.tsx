@@ -94,6 +94,9 @@ function Card({ art, title, state, warn, holds, folder, onFolder, def, openPath,
 
 /** A game's wide picture behind a card's title. */
 const Hero = ({ appid }: { appid?: number }) => (appid ? <GamePic appid={appid} real={getOverride(appid) ?? 0} kind="hero" /> : null);
+const playedAt = (id: number): number => (window as any).appStore?.GetAppOverviewByAppID?.(id)?.rt_last_time_played || 0;
+/** Games with pictures of their own, the one played last first: the page shows what the user is busy with. */
+const recent = () => gamesWithPictures().map((x) => ({ ...x, at: playedAt(x.appid) })).sort((a, b) => b.at - a.at);
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 const Line = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -281,7 +284,7 @@ function ArtCard() {
 		setRs(await scanRestore(getArtBackupFolder()));
 	};
 	const scanText = rs ? (rs.ok ? `The copy holds ${rs.total} files: ${rs.missing.length} gone from Steam’s folder, ${rs.differ.length} differ.` : rs.error ?? 'No backup to restore from.') : '';
-	const covers = gamesWithPictures().slice(0, 8).map((g) => coverOf(g.appid));
+	const covers = recent().slice(0, 8).map((g) => coverOf(g.appid));
 	return (
 		<Card
 			art={<Fan srcs={covers} />}
@@ -330,10 +333,13 @@ function EmuCard() {
 	const [msg, setMsg] = useState('');
 	useEffect((): void => (setOn(getEmuSnapshots()), setFolder(getEmuRoot())), [tick]);
 	const covered = getRows().filter((r) => r.installs.length);
-	const ids = (covered.length ? covered.map((r) => r.appid) : gamesWithPictures().slice(3).map((g) => g.appid)).slice(0, 1);
+	const last = lastAutoCopy()?.game;
+	const pics = recent();
+	// the covered game played last; none yet: a recent one that is not the picture of "Saved games"
+	const hero = [...covered].sort((a, b) => playedAt(b.appid) - playedAt(a.appid))[0]?.appid ?? (pics.slice(1).find((x) => plain(x.name) !== plain(last ?? '')) ?? pics[0])?.appid;
 	return (
 		<Card
-			art={<Hero appid={ids[0]} />}
+			art={<Hero appid={hero} />}
 			title="Emulator files"
 			state={msg || (covered.length ? `${covered.length} ${covered.length === 1 ? 'game' : 'games'} covered` : 'No games scanned yet')}
 			holds="Emulator files, restored from the game page widget."
@@ -385,7 +391,7 @@ function SavesCard() {
 	const last = lastAutoCopy();
 	const failed = !msg && !!last?.why;
 	const state = msg || (failed ? `${last!.game} was not copied (${day(last!.at)}). ${saveWhy(last!.why, last!.what)}` : !use ? 'Looking…' : !use.drive ? 'The drive with your copies is not connected' : use.copies ? `Last: ${use.game}, ${day(use.at)} · ${use.copies} ${use.copies === 1 ? 'copy' : 'copies'} · ${bytesText(use.bytes)}` : 'No copies yet');
-	const pics = gamesWithPictures();
+	const pics = recent();
 	const hero = (use?.game && pics.find((x) => plain(x.name) === plain(use.game))) || pics[0];
 	return (
 		<Card
