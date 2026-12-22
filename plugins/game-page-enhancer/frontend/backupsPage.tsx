@@ -13,7 +13,6 @@ import { backupSettingsNow, listSettingsBackups, readSettingsBackup, type SavedB
 import { lastAutoCopy, saveJob, saveWhy, when as day } from './saveCopies';
 import { Inp, Sel, Sw, useUi } from './settingsKit';
 import { bytesText } from './installPlaces';
-import { Fold } from './ui';
 
 /**
  * Settings > Modules & backup > Backups: four cards, two in a row, each in the same order: title, state, what it holds, folder, switch,
@@ -27,40 +26,42 @@ const backupName = (n: string) => {
 const when = (t?: number) => (t ? new Date(t * 1000).toLocaleString() : 'never');
 
 function Card({ head, title, state, holds, folder, onFolder, def, openPath, sw, chips, extra, children }: { head: ReactNode; title: string; state: string; holds: string; folder: string; onFolder: (v: string) => void; def?: string; openPath?: string; sw: ReactNode; chips?: ReactNode; extra?: ReactNode; children?: ReactNode }) {
-	const el = useRef<HTMLElement>(null);
-	const open = !!extra;
-	useEffect(() => {
-		// a card that has something open grows alone: the other two keep their height
-		const row = el.current?.parentElement;
-		row?.classList.toggle('opened', !!row.querySelector('.gwb-card[data-open]'));
-	}, [open]);
 	return (
-		<section ref={el} data-open={open ? '1' : undefined} className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
-			<div className="gwb-head">{head}</div>
-			<div className="gwb-body">
-				<b className="gwb-ti">{title}</b>
-				<small className="gwb-st">{state}</small>
-				<p className="gwb-ho">{holds}</p>
-				<div className="gwb-fo">
-					<Inp value={folder} onCommit={onFolder} ph={def ? `Default: ${def}` : 'Default folder'} wide label={`Folder for ${title}`} />
-					<button type="button" className="gs-btn" onClick={() => void pickFolder(`Folder for ${title}`, folder || openPath || '').then((p) => p && onFolder(p))}>
-						Browse…
-					</button>
-					{folder && (
-						<button type="button" className="gs-btn gh" data-tip="Back to the default folder" aria-label="Back to the default folder" onClick={() => onFolder('')}>
-							Default
-						</button>
-					)}
+		<section className="gw-sf gwb-card" data-r={`bk-${title.toLowerCase().split(' ')[0]}`}>
+			<div className="gwb-head">
+				<div>
+					<b className="gwb-ti">{title}</b>
+					<small className="gwb-st" role="status" data-tip={state.length > 70 ? state : undefined}>{state}</small>
 				</div>
-				{(folder || openPath) && (
-					<button type="button" className="gwb-open" onClick={() => openFolder(folder || openPath || '')}>
-						Open the folder
-					</button>
-				)}
-				<div className="gwb-sw">{sw}</div>
-				{chips}
-				<Fold>{extra}</Fold>
-				<div className="gwb-bt">{children}</div>
+				{head}
+			</div>
+			<div className="gwb-body">
+				<p className="gwb-ho">{holds}</p>
+				{/* what opens (Restore) takes the place of the settings, in the same space: the card never changes its height */}
+				<div className={'gwb-mid' + (extra ? ' ex' : '')}>
+					<div className="gwb-set">
+						<div className="gwb-fo">
+							<Inp value={folder} onCommit={onFolder} ph={def ? `Default: ${def}` : 'Default folder'} wide label={`Folder for ${title}`} />
+							<button type="button" className="gs-btn" onClick={() => void pickFolder(`Folder for ${title}`, folder || openPath || '').then((p) => p && onFolder(p))}>
+								Browse…
+							</button>
+							{(folder || openPath) && (
+								<button type="button" className="gs-btn" data-tip="Open the folder" onClick={() => openFolder(folder || openPath || '')}>
+									Open
+								</button>
+							)}
+							{folder && (
+								<button type="button" className="gs-btn gh" data-tip="Back to the default folder" aria-label="Back to the default folder" onClick={() => onFolder('')}>
+									Default
+								</button>
+							)}
+						</div>
+						<div className="gwb-sw">{sw}</div>
+						{chips}
+					</div>
+					{extra}
+				</div>
+				{children && <div className="gwb-bt">{children}</div>}
 			</div>
 		</section>
 	);
@@ -171,7 +172,7 @@ function SettingsCard() {
 											{p.label}
 										</button>
 									))
-								: (saved?.files ?? []).slice(0, 8).map((f) => (
+								: (saved?.files ?? []).slice(0, 6).map((f) => (
 										<button key={f.name} type="button" className="gs-chip" onClick={() => void openSaved(f.name)}>
 											{backupName(f.name)}
 										</button>
@@ -289,8 +290,8 @@ function ArtCard() {
 			<button type="button" className="gs-btn" disabled={busy} onClick={() => void back()}>
 				{busy ? 'Working…' : 'Back up now'}
 			</button>
-			<button type="button" className="gs-btn" disabled={busy} onClick={() => void scanRestore(getArtBackupFolder()).then(setRs)}>
-				Restore…
+			<button type="button" className="gs-btn" disabled={busy} onClick={() => (rs?.ok ? setRs(null) : void scanRestore(getArtBackupFolder()).then(setRs))}>
+				{rs?.ok ? 'Close restore' : 'Restore…'}
 			</button>
 			{rs && !rs.ok && <small className="gwb-err">{scanText}</small>}
 		</Card>
@@ -381,7 +382,7 @@ function SavesCard() {
 				</>
 			}
 		>
-			<small className="gwb-st">
+			<small className="gwb-nt">
 				The oldest automatic copies make room for new ones. Copies you make yourself always stay.
 				{largest && largest.bytes > 1 << 30 ? ` Largest: ${largest.game}, ${bytesText(largest.bytes)}.` : ''}
 			</small>
