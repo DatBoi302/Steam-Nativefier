@@ -30,7 +30,7 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
 export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string; note?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string };
+type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
 const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
@@ -48,13 +48,14 @@ export const downloadWhy = (j: Job) => (!j.error || j.held ? '' : (why_(STORE_NA
 export const downloadText = (j: Job) => {
 	if (j.state === 'installing') return 'Installing… Windows may ask for permission';
 	if (j.state === 'unpacking') return 'Unpacking…';
+	if (j.state === 'verifying') return `Checking files${j.total ? ` ${pctOf(j)}%` : '…'}`;
 	if (j.state === 'removing') return 'Cancelling…';
 	if (j.state === 'queued') return j.error === 'offline' ? 'Waiting for the connection' : j.error === 'drive' ? 'Waiting for its drive' : 'Waiting for its turn';
 	if (j.state === 'paused') return j.total ? `Paused at ${pctOf(j)}%` : 'Paused';
 	if (j.state === 'pausing') return 'Pausing…';
 	return `Downloading${j.part ? ` ${j.part}` : ''}${j.total ? ` ${pctOf(j)}%` : '…'}`;
 };
-export const canPause = (j: Job) => j.state === 'downloading' || j.state === 'queued';
+export const canPause = (j: Job) => j.state === 'downloading' || j.state === 'verifying' || j.state === 'queued';
 export function onDownloads(f: () => void) {
 	listeners.add(f);
 	return (): void => void listeners.delete(f);
@@ -149,6 +150,10 @@ async function poll() {
 			),
 		);
 		for (const [id, j] of finished) {
+			if (j.work) {
+				await backend.itch_clear(id); // the game was there before and still is
+					continue;
+				}
 			if (j.state === 'done') noteDone(id);
 			const w = wishes.get(id);
 			if (w) {

@@ -3807,6 +3807,46 @@ function itch_uninstall_state()
 	return itch_call("uninstall_state")
 end
 
+local function care_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("care")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[care] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false })
+	end
+	return json.encode(r)
+end
+
+--- Games installed by this plugin that have a newer version (kept for some hours; `force` asks the stores now).
+---@ffi
+---@param force boolean
+---@return string json { ok, at, list: { store, game, appid?, title, folder, have, offer, size?, dlc? }[], missed? }
+function care_updates(force)
+	return care_call("updates", force == true or force == "true")
+end
+
+--- Update, check, repair, or a DLC more or less, for a game this plugin installed.
+---@ffi
+---@param appid number
+---@param store string
+---@param game string
+---@param what string "update" | "verify" | "repair" | "add" | "remove"
+---@param dlc string
+---@return string json { ok, queued?, error? }
+function care_start(appid, store, game, what, dlc)
+	return care_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(store or ""), tostring(game or ""), tostring(what or ""), tostring(dlc or ""))
+end
+
+--- Run diagnostics: the rules for updates, on made-up data; and what is noted about our installs. `loose`: with the rules off.
+---@ffi
+---@param loose boolean
+---@return string json { bad: string[], installs, gone, nolist, halves }
+function care_probe(loose)
+	return care_call("probe", loose == true or loose == "true")
+end
+
 ---@ffi
 ---@return string json { [appid]: { state, done, total, title, game, order, folder?, exe?, error?, note?, part? } }
 function itch_status()

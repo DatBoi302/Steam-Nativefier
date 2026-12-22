@@ -14,7 +14,7 @@ local logger = require("logger")
 
 local M = {}
 
-local ACTIVE = { downloading = true, unpacking = true, installing = true, removing = true }
+local ACTIVE = { downloading = true, unpacking = true, installing = true, removing = true, verifying = true }
 local LOST = 60 -- seconds until a download that lost its connection is tried again
 local AWAY = 5 -- the same for one whose drive is not connected (only looked at, nothing is started)
 local TRIES = 3 -- a helper that ended without a word is started again this often, unless it got further
@@ -65,6 +65,7 @@ local function absorb(job, s)
 		job.done, job.total = done, tonumber(s.total)
 	end
 	job.part = s.part ~= "" and s.part or nil
+	job.begun = job.begun or s.begun == "1" or nil
 	if s.folder and s.folder ~= "" then
 		job.folder, job.created = s.folder, s.created == "1"
 	end
@@ -157,6 +158,18 @@ local function launch(appid, job)
 		"pause=" .. sh().file_of(appid, "pause"),
 	}) do
 		lines[#lines + 1] = l
+	end
+	local care = require("care")
+	lines[#lines + 1] = "replaced=" .. care.replaced_dir()
+	if job.work then
+		lines[#lines + 1] = "work=" .. job.work
+		lines[#lines + 1] = "install=" .. job.folder
+	end
+	if job.store == "itch" then
+		lines[#lines + 1] = "list=" .. care.list_file(appid)
+		if job.update then
+			lines[#lines + 1] = "update=" .. job.update
+		end
 	end
 	local sealed = require("accounts").seal(table.concat(lines, "\n"))
 	if not sealed or not sh().write(sh().file_of(appid, "job"), sealed) then
@@ -289,7 +302,7 @@ function M.pause(appid)
 	end
 	local s = settle(id, job)
 	if job.phase == "running" then
-		if s and s.state ~= "downloading" then
+		if s and s.state ~= "downloading" and s.state ~= "verifying" then
 			return { ok = s.state == "paused" }
 		end
 		job.yield = nil
@@ -338,7 +351,7 @@ function M.resume(appid)
 	job.note, job.retry_at, job.tries = nil, nil, 0
 	save(id, job)
 	local other, now, state = working()
-	if other and other ~= id and state == "downloading" then
+	if other and other ~= id and (state == "downloading" or state == "verifying") then
 		now.yield = true
 		save(other, now)
 		sh().write(sh().file_of(other, "pause"), "1")
@@ -408,7 +421,12 @@ function M.cancel(appid)
 		return { ok = true }
 	end
 	job.cancelled = nil
-	job.phase = job.folder and "removing" or "cancelled"
+	-- files of an installed game were already changed: it can wait, but ends only by going on (unless the game is gone meanwhile)
+	if job.work and job.begun and require("epic").installed()[job.game] then
+		save(id, job)
+		return { ok = false, error = "begun" }
+	end
+	job.phase = (job.folder or job.update) and "removing" or "cancelled"
 	save(id, job)
 	if job.phase == "removing" then
 		local ok, why = launch(id, job)
@@ -453,13 +471,14 @@ function M.status()
 	pump()
 	for appid, s in pairs(out) do
 		local job = jobs():get(appid)
-		local e = { state = job.phase or "downloading", done = job.done or 0, total = job.total or 0, title = job.title, game = job.game, store = job.store, order = job.order, error = job.note, part = job.part }
+		local e = { state = job.phase or "downloading", done = job.done or 0, total = job.total or 0, title = job.title, game = job.game, store = job.store, order = job.order, error = job.note, part = job.part, work = job.work or job.update and "update" or nil, begun = job.begun }
 		if s then
 			e.state, e.done, e.total = s.state, tonumber(s.done) or 0, tonumber(s.total) or 0
 			e.folder = s.folder ~= "" and s.folder or nil
 			e.error = s.error ~= "" and s.error or nil
 			e.note = s.note ~= "" and s.note or nil
 			e.part = s.part ~= "" and s.part or nil
+			e.found = s.found ~= "" and s.found or nil
 		elseif hold and job.phase == "queued" then
 			e.state, e.held = "paused", true
 		elseif job.phase == "running" then
@@ -478,6 +497,9 @@ function M.status()
 			if not e.exe then
 				logger:warn("[download] itch " .. tostring(job.title) .. ": no program to start among: " .. tostring(s.programs):sub(1, 300))
 			end
+		end
+		if e.state == "done" then
+			pcall(function() require("care").installed(appid, job, e.folder) end) -- which version it is
 		end
 		if e.state == "done" and job.store == "gog" and e.folder then
 			pcall(function() require("cloudsync").installed(job.game, e.folder) end) -- proof for later that this copy came from GOG

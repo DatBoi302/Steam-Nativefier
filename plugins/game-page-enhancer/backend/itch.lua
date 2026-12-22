@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "21"
+local VERSION = "23"
 
 local SOURCE = [==[
 using System;
@@ -30,7 +30,7 @@ using System.Threading;
 // A pause (or a lost connection, a restart of the PC) keeps what is there; the next run with the same folder goes on from it.
 static class GpeFetch
 {
-	static string statusFile, cancelFile, pauseFile = "", dest, state = "downloading", error = "", folder = "", programs = "", note = "", part = "";
+	static string statusFile, cancelFile, pauseFile = "", dest, state = "downloading", error = "", folder = "", programs = "", note = "", part = "", found = "";
 	static long done, total;
 	static bool created, network; // created: this download made the folder. network: it stopped because of the connection
 
@@ -40,6 +40,9 @@ static class GpeFetch
 
 	class Paused : Exception { }
 
+	[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+	static extern bool MoveFileEx(string from, string to, int flags);
+
 	static void Report()
 	{
 		lock (gate)
@@ -47,11 +50,12 @@ static class GpeFetch
 			try
 			{
 				string s = "state=" + state + "\ndone=" + done + "\ntotal=" + total + "\nfolder=" + folder + "\nprograms=" + programs + "\nerror=" + error
-					+ "\ncreated=" + (created ? "1" : "") + "\nnet=" + (network ? "1" : "") + "\nnote=" + note + "\npart=" + part
+					+ "\ncreated=" + (created ? "1" : "") + "\nnet=" + (network ? "1" : "") + "\nnote=" + note + "\npart=" + part + "\nfound=" + found + "\nbegun=" + (begun ? "1" : "")
 					+ "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n";
 				File.WriteAllText(statusFile + ".tmp", s, new UTF8Encoding(false));
-				if (File.Exists(statusFile)) File.Replace(statusFile + ".tmp", statusFile, null);
-				else File.Move(statusFile + ".tmp", statusFile);
+				// another program (a virus scanner, the reader) can hold the file for a moment. The last word on a job has to arrive
+				bool last = state == "done" || state == "error" || state == "paused" || state == "cancelled";
+				for (int n = 0; !MoveFileEx(statusFile + ".tmp", statusFile, 1) && n < (last ? 100 : 3); n++) Thread.Sleep(30);
 			}
 			catch { }
 		}
@@ -70,6 +74,7 @@ static class GpeFetch
 		int tick = Environment.TickCount;
 		if (!now && tick - looked >= 0 && tick - looked < 200) return;
 		looked = tick;
+		if (begun && File.Exists(cancelFile)) throw new Paused();
 		CheckCancel();
 		if (pauseFile.Length > 0 && File.Exists(pauseFile)) throw new Paused();
 	}
@@ -503,7 +508,7 @@ static class GpeFetch
 	static double Num(string s) { double d; return double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : 0; }
 
 	// Runs legendary with its own config folder and reports its "Progress: 12.3%" lines. The cancel file ends it and everything it started.
-	static int Leg(string exe, string config, string args, bool progress, string secret)
+	static int Leg(string exe, string config, string args, bool progress, string secret, List<string> output = null)
 	{
 		ProcessStartInfo psi = new ProcessStartInfo(exe, args);
 		psi.UseShellExecute = false;
@@ -536,6 +541,7 @@ static class GpeFetch
 				if (m.Success && legSize > 0) done = legBase + (long)(legSize * Num(m.Groups[1].Value) / 100);
 			}
 			// it crashed: the reason is the last line of what Python prints then, not the "failed to execute" after it
+			if (line.IndexOf("names will be obfuscated", StringComparison.Ordinal) >= 0) line = "ERROR: " + line;
 			if (line.StartsWith("Traceback", StringComparison.Ordinal)) crash = legCrashed = true;
 			else if (crash && line.Length > 0 && line[0] != ' ' && line[0] != '[') { crash = false; line = "ERROR: " + line; }
 			else if (crash || line.StartsWith("[PYI-", StringComparison.Ordinal) && lastError.Length > 0) return;
@@ -551,13 +557,15 @@ static class GpeFetch
 		};
 		using (Process p = Process.Start(psi))
 		{
-			p.OutputDataReceived += on;
+			if (output != null) p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) output.Add(e.Data); };
+			else p.OutputDataReceived += on;
 			p.ErrorDataReceived += on;
 			p.BeginOutputReadLine();
 			p.BeginErrorReadLine();
 			while (!p.WaitForExit(300))
 			{
 				bool pause = progress && pauseFile.Length > 0 && File.Exists(pauseFile);
+				if (begun && File.Exists(cancelFile)) pause = true;
 				if (pause || (progress && File.Exists(cancelFile)))
 				{
 					try { using (Process k = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id) { CreateNoWindow = true, UseShellExecute = false })) k.WaitForExit(5000); } catch { }
@@ -666,6 +674,431 @@ static class GpeFetch
 		}
 	}
 
+	// ---- taking care of an installed game: update, check, repair, DLC -------------------------------------------------------------------------
+	// Rule: what the store did not put there is not touched. A file that is about to be replaced or deleted and is not what the store delivered
+	// (a save, a settings file, a mod) is copied to "Replaced files" first, and that copy is read back.
+	static bool begun; // files of the game have been changed: from here on it can be paused, not cancelled
+	static List<string> weak = new List<string>(); // tests only: protections that are off
+	static bool Weak(string s) { return weak.Contains(s); }
+	static string hold = "";
+	static void Step(string name) // tests only: waits here until the test has done something
+	{
+		if (hold != name) return;
+		hold = "";
+		File.WriteAllText(statusFile + ".at", name);
+		while (File.Exists(statusFile + ".at")) Thread.Sleep(20);
+	}
+	const long Huge = 512L << 20; // damaged files above this are not kept: no save is that large
+
+	class Known { public string Hash; public long Size; }
+	static Dictionary<string, Known> Names() { return new Dictionary<string, Known>(StringComparer.OrdinalIgnoreCase); }
+
+	static string Sha(string file)
+	{
+		using (SHA1 h = SHA1.Create())
+		using (FileStream f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16)) return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+	}
+
+	[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+	static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+	[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+	static extern bool CloseHandle(IntPtr h);
+	[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder name, ref uint size);
+
+	static void NotRunning(string dir)
+	{
+		if (Weak("running")) return;
+		foreach (Process p in Process.GetProcesses())
+			using (p)
+			{
+				IntPtr h = OpenProcess(0x1000, false, p.Id);
+				if (h == IntPtr.Zero) continue;
+				StringBuilder b = new StringBuilder(4096);
+				uint n = 4000;
+				bool ok = QueryFullProcessImageName(h, 0, b, ref n);
+				CloseHandle(h);
+				if (ok && b.ToString().StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) throw new Exception("the game is running. Close it first");
+			}
+	}
+
+	static string kept; // the folder of this job's copies
+	/// A checked copy of one file of the game before it goes. Throws when it cannot be made: then the file stays, and nothing goes on.
+	static void KeepFile(Dictionary<string, string> job, string root, string name)
+	{
+		if (Weak("keep")) return;
+		string from = Inside(root, name);
+		if (kept == null)
+		{
+			string at = Path.Combine(job["replaced"], System.Text.RegularExpressions.Regex.Replace(job["name"], "[<>:\"/\\\\|?*\\x00-\\x1f]+", " ").Trim(' ', '.')), day = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
+			for (int n = 1; kept == null || Directory.Exists(kept); n++) kept = Path.Combine(at, day + (n == 1 ? "" : " (" + n + ")"));
+		}
+		string to = Inside(kept, name);
+		Directory.CreateDirectory(Path.GetDirectoryName(to));
+		string was = Sha(from);
+		File.Copy(from, to, true);
+		File.SetAttributes(to, FileAttributes.Normal);
+		using (FileStream f = new FileStream(to, FileMode.Open, FileAccess.ReadWrite)) f.Flush(true);
+		Step("kept");
+		if (!Weak("readback") && (Sha(to) != was || Sha(from) != was)) throw new Exception("a changed file could not be copied safely: " + name);
+		keptCount++;
+	}
+	static int keptCount;
+
+	static void Away(string file) // a file of the game that goes: read-only ones too
+	{
+		FileAttributes a = File.GetAttributes(file);
+		if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, a & ~FileAttributes.ReadOnly);
+		File.Delete(file);
+	}
+
+	/// The files of a build as Epic lists them: the installed one, or the one offered now. (Without --manifest legendary 0.21.1 always answers
+	/// with the newest build, also for an installed game.)
+	static Dictionary<string, string> manifests = new Dictionary<string, string>();
+	static Dictionary<string, Known> ListOf(string exe, string config, string app, bool now, string tags)
+	{
+		if (!now && (!manifests.ContainsKey(app) || !File.Exists(manifests[app]))) throw new Exception("the list of this version's files is missing");
+		List<string> lines = new List<string>();
+		lastError = "";
+		int rc = Leg(exe, config, "list-files " + (now ? app + " --force-download" : "--manifest \"" + manifests[app] + "\"") + " --tsv", false, "", lines);
+		if (lastError.IndexOf("obfuscated", StringComparison.Ordinal) >= 0) throw new Exception("Epic keeps the names of this game's files secret, so they cannot be checked");
+		Dictionary<string, Known> all = Names();
+		List<string> want = tags == "" ? null : new List<string>(tags.Split('|'));
+		foreach (string l in lines)
+		{
+			string[] c = l.Split('\t');
+			if (c.Length < 4 || !System.Text.RegularExpressions.Regex.IsMatch(c[1], "^[0-9a-f]{40}$")) continue;
+			if (want != null && c[3].Length > 0 && !Array.Exists(c[3].Split('|'), delegate(string t) { return want.Contains(t); })) continue; // a language that was not installed
+			Known k = new Known();
+			k.Hash = c[1];
+			long.TryParse(c[2], out k.Size);
+			Inside(dest, c[0]);
+			all[c[0].Replace('\\', '/')] = k;
+		}
+		if (all.Count == 0)
+		{
+			network = Lost(lastError);
+			throw new Exception(lastError.Length > 0 ? lastError : now ? "Epic gave no list of the new version's files" : "the list of this version's files is missing");
+		}
+		return all;
+	}
+	static bool Lost(string s) { return System.Text.RegularExpressions.Regex.IsMatch(s, "connection|timed out|getaddrinfo|max retries|temporarily", System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+
+	/// legendary takes the files in this list as whole and fetches only the rest of the installed build.
+	static void Repair(string exe, string config, string app, Dictionary<string, Known> build, ICollection<string> bad, bool latest = false)
+	{
+		StringBuilder b = new StringBuilder();
+		foreach (KeyValuePair<string, Known> k in build) if (!bad.Contains(k.Key)) b.Append(k.Value.Hash).Append(':').Append(k.Key).Append('\n');
+		string list = Path.Combine(Path.Combine(config, "tmp"), app + ".repair");
+		Directory.CreateDirectory(Path.GetDirectoryName(list));
+		File.WriteAllText(list, b.ToString(), new UTF8Encoding(false));
+		try
+		{
+			lastError = "";
+			legSize = 0;
+			int rc = Leg(exe, config, "-y repair " + app + (latest ? " --repair-and-update" : "") + " --skip-sdl --skip-dlcs", true, "");
+			string said = lastError;
+			foreach (string n in bad)
+			{
+				string f = Inside(dest, n);
+				if (File.Exists(f) && Sha(f) == build[n].Hash) continue;
+				network = Lost(said);
+				throw new Exception(said.Length > 0 ? said : "a file could not be repaired: " + n);
+			}
+		}
+		finally { try { File.Delete(list); } catch { } }
+	}
+
+	static void Checking(long at, long all) { state = "verifying"; done = all > 0 ? at * 1000 / all : 1000; total = 1000; CheckStop(false); }
+	static void Downloading() { state = "downloading"; done = total = legBase = legSize = 0; }
+
+	/// The files of a build that are missing or not as delivered.
+	static List<string> Compare(Dictionary<string, Known> build, List<string> missing)
+	{
+		List<string> bad = new List<string>();
+		long all = 0, at = 0;
+		foreach (Known k in build.Values) all += k.Size;
+		foreach (KeyValuePair<string, Known> k in build)
+		{
+			Checking(at, all);
+			string f = Inside(dest, k.Key);
+			if (!File.Exists(f)) missing.Add(k.Key);
+			else if (new FileInfo(f).Length != k.Value.Size || Sha(f) != k.Value.Hash) bad.Add(k.Key);
+			at += k.Value.Size;
+		}
+		return bad;
+	}
+
+	static void UpdateOne(Dictionary<string, string> job, string exe, string config, string app, string tags)
+	{
+		Dictionary<string, Known> was = ListOf(exe, config, app, false, tags), now = ListOf(exe, config, app, true, tags);
+		// only what the new version replaces, removes or adds is looked at; all the rest stays as it is
+		List<string> look = new List<string>(), restore = new List<string>(), mine = new List<string>();
+		Known k;
+		foreach (string n in was.Keys) if (!now.TryGetValue(n, out k) || k.Hash != was[n].Hash) look.Add(n);
+		foreach (string n in now.Keys) if (!was.ContainsKey(n)) look.Add(n);
+		for (int i = 0; i < look.Count; i++)
+		{
+			Checking(i, look.Count);
+			string n = look[i], f = Inside(dest, n), h = File.Exists(f) ? Sha(f) : "";
+			if (now.TryGetValue(n, out k) && h == k.Hash) continue; // came with an earlier part of this update
+			if (was.TryGetValue(n, out k) && h == k.Hash) continue;
+			if (h != "") mine.Add(n);
+			if (was.ContainsKey(n) && now.ContainsKey(n)) restore.Add(n);
+		}
+		CheckStop(true);
+		NotRunning(dest);
+		foreach (string n in mine) if (new FileInfo(Inside(dest, n)).Length <= Huge || !was.ContainsKey(n)) KeepFile(job, dest, n);
+		if (look.Count > 0) begun = true;
+		Downloading();
+		if (!Weak("clean"))
+		{
+			foreach (string n in mine) Away(Inside(dest, n));
+			// a new version is made from the pieces of the old one: those have to be as delivered, or the result is broken
+			if (restore.Count > 0)
+				try { Repair(exe, config, app, was, restore); }
+				catch (Paused) { throw; }
+				catch (Exception)
+				{
+					if (network || Away()) throw;
+					// Epic no longer has the old pieces: every file that changes comes whole
+					List<string> whole = new List<string>();
+					foreach (string n in look) if (now.TryGetValue(n, out k)) { string f = Inside(dest, n); if (!File.Exists(f) || Sha(f) != k.Hash) whole.Add(n); }
+					Downloading();
+					Repair(exe, config, app, now, whole, true);
+					foreach (string n in look) if (!now.ContainsKey(n) && File.Exists(Inside(dest, n))) Away(Inside(dest, n));
+					return;
+				}
+		}
+		lastError = "";
+		legBase = legSize = done = total = 0;
+		legSized = legCrashed = false;
+		string line = "-y install " + app + " --update-only --skip-sdl --skip-dlcs";
+		int rc = Leg(exe, config, line, true, "");
+		if (legCrashed && !legSized && OneAgain(config, app)) { lastError = ""; rc = Leg(exe, config, line, true, ""); }
+		string said = lastError;
+		if (rc != 0) { network = Lost(said); throw new Exception(said.Length > 0 ? said : "Epic's update ended with error " + rc); }
+		if (Weak("after")) return;
+		List<string> bad = new List<string>();
+		for (int i = 0; i < look.Count; i++)
+			if (now.TryGetValue(look[i], out k))
+			{
+				string f = Inside(dest, look[i]);
+				if (!File.Exists(f) || Sha(f) != k.Hash) bad.Add(look[i]);
+			}
+		if (bad.Count > 0) { Downloading(); Repair(exe, config, app, now, bad); }
+	}
+
+	static void Maintain(Dictionary<string, string> job)
+	{
+		string exe = job["exe"], config = job["config"], work = job["work"], code = job["code"], user = Path.Combine(config, "user.json");
+		if (!File.Exists(exe)) throw new Exception("legendary is not downloaded");
+		if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^[0-9a-fA-F]*$")) throw new Exception("refused name");
+		dest = folder = Path.GetFullPath(job["install"]).TrimEnd('\\');
+		created = false;
+		if (!Directory.Exists(dest)) throw new Exception("the game's folder is not there");
+		List<string> apps = new List<string>(), tags = new List<string>();
+		for (int n = 1; job.ContainsKey("app" + n); n++) { apps.Add(job["app" + n]); tags.Add(job["tags" + n]); if (job.ContainsKey("manifest" + n)) manifests[job["app" + n]] = job["manifest" + n]; }
+		foreach (string i in apps) if (!System.Text.RegularExpressions.Regex.IsMatch(i, "^[A-Za-z0-9_.\\-]+$")) throw new Exception("refused name");
+		foreach (string i in apps) try { File.Delete(Path.Combine(Path.Combine(config, "tmp"), i + ".repair")); } catch { } // of a run that was stopped: made anew
+		NotRunning(dest);
+		Checking(0, 1);
+		try
+		{
+			if (work != "verify")
+			{
+				lastError = "";
+				Leg(exe, config, "auth --token " + code, false, code);
+				if (!File.Exists(user)) throw new Exception(lastError.Length > 0 ? lastError : "Epic did not accept the sign-in");
+			}
+			if (work == "update") for (int i = 0; i < apps.Count; i++) { part = i == 0 ? "" : "DLC"; UpdateOne(job, exe, config, apps[i], tags[i]); }
+			else if (work == "verify" || work == "repair")
+			{
+				int damaged = 0, gone = 0;
+				for (int i = 0; i < apps.Count; i++)
+				{
+					part = i == 0 ? "" : "DLC";
+					List<string> missing = new List<string>();
+					Dictionary<string, Known> build = ListOf(exe, config, apps[i], false, tags[i]);
+					List<string> bad = Compare(build, missing);
+					damaged += bad.Count; gone += missing.Count;
+					if (work == "verify" || bad.Count + missing.Count == 0) continue;
+					CheckStop(true);
+					NotRunning(dest);
+					foreach (string n in bad) if (new FileInfo(Inside(dest, n)).Length <= Huge) KeepFile(job, dest, n);
+					begun = true;
+					foreach (string n in bad) Away(Inside(dest, n));
+					bad.AddRange(missing);
+					Downloading();
+					Repair(exe, config, apps[i], build, bad);
+				}
+				found = damaged + "," + gone;
+			}
+			else if (work == "remove")
+			{
+				Dictionary<string, Known> game = ListOf(exe, config, apps[0], false, tags[0]), dlc = ListOf(exe, config, apps[1], false, tags[1]);
+				List<string> shared = new List<string>();
+				foreach (KeyValuePair<string, Known> k in dlc)
+				{
+					string f = Inside(dest, k.Key);
+					if (!File.Exists(f)) continue;
+					string h = Sha(f);
+					Known g = null;
+					if (game.TryGetValue(k.Key, out g)) shared.Add(k.Key);
+					if (h != k.Value.Hash && (g == null || g.Hash != h)) KeepFile(job, dest, k.Key);
+				}
+				CheckStop(true);
+				begun = true;
+				state = "removing";
+				lastError = "";
+				int rc = Leg(exe, config, "-y uninstall " + apps[1] + " --skip-uninstaller", false, "");
+				if (Has(config, apps[1])) throw new Exception(lastError.Length > 0 ? lastError : "the DLC could not be removed");
+				// legendary deletes by name, also what the game itself needs under that name
+				List<string> back = shared.FindAll(delegate(string n) { string f = Inside(dest, n); return !File.Exists(f) || Sha(f) != game[n].Hash; });
+				if (back.Count > 0 && !Weak("shared")) { Downloading(); Repair(exe, config, apps[0], game, back); }
+			}
+			else if (work == "add")
+			{
+				part = "DLC";
+				List<string> mine = new List<string>();
+				foreach (KeyValuePair<string, Known> k in ListOf(exe, config, apps[1], true, ""))
+				{
+					string f = Inside(dest, k.Key);
+					if (File.Exists(f) && Sha(f) != k.Value.Hash) mine.Add(k.Key);
+				}
+				CheckStop(true);
+				NotRunning(dest);
+				foreach (string n in mine) KeepFile(job, dest, n);
+				begun = true;
+				Downloading();
+				lastError = "";
+				Leg(exe, config, "-y install " + apps[1] + " --skip-sdl --skip-dlcs", true, "");
+				string said = lastError;
+				if (!Has(config, apps[1])) { network = Lost(said); throw new Exception(said.Length > 0 ? said : "the DLC could not be installed"); }
+			}
+			else throw new Exception("refused name");
+			if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + kept;
+			done = total = 1000;
+			state = "done";
+		}
+		catch (Paused) { if (state == "verifying") done = total = 0; throw; }
+		finally
+		{
+			if (work != "verify")
+			{
+				try { Leg(exe, config, "auth --delete", false, ""); } catch { }
+				try { File.Delete(user); } catch { }
+			}
+		}
+	}
+
+	// ---- itch.io: an update is a whole new download. The list written after an install says what came with it ----
+	static void EachFile(string dir, string at, Action<string, FileInfo> f)
+	{
+		DirectoryInfo d = new DirectoryInfo(dir);
+		foreach (FileInfo i in d.GetFiles()) f(at + i.Name, i);
+		foreach (DirectoryInfo s in d.GetDirectories())
+		{
+			if ((s.Attributes & FileAttributes.ReparsePoint) != 0) throw new Exception("a folder of the game is a link to another one: " + s.Name);
+			EachFile(s.FullName, at + s.Name + "/", f);
+		}
+	}
+	static void WriteList(string root, string file, Dictionary<string, string> own)
+	{
+		StringBuilder b = new StringBuilder();
+		EachFile(root, "", delegate(string n, FileInfo i)
+		{
+			string shipped;
+			// a file taken over from the version before is not the store's: the list says what the store delivered under that name, if anything
+			if (own != null && own.TryGetValue(n, out shipped)) { if (shipped != null) b.Append(shipped).Append('\t').Append(n).Append('\n'); return; }
+			b.Append(i.Length <= Huge ? Sha(i.FullName) : "-").Append('\t').Append(i.Length).Append('\t').Append(i.LastWriteTimeUtc.Ticks).Append('\t').Append(n).Append('\n');
+		});
+		Directory.CreateDirectory(Path.GetDirectoryName(file));
+		File.WriteAllText(file + ".new", b.ToString(), new UTF8Encoding(false));
+		File.Delete(file);
+		File.Move(file + ".new", file);
+	}
+
+	/// The new version stands ready in `fresh`: takes over what the game or the user wrote, then the two folders change places.
+	static void Swap(Dictionary<string, string> job, string game, string fresh)
+	{
+		string list = job["list"], old = game + ".gpe-old";
+		Dictionary<string, string[]> came = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+		foreach (string l in Read(list).Split('\n')) { string[] c = l.Split('\t'); if (c.Length == 4) came[c[3]] = c; }
+		if (came.Count == 0) throw new Exception("it is not known which files came with the game");
+		NotRunning(game);
+		Dictionary<string, string> own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		Dictionary<string, string> seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		EachFile(game, "", delegate(string n, FileInfo i)
+		{
+			seen[n] = i.Length + "|" + i.LastWriteTimeUtc.Ticks;
+			string[] c;
+			bool shipped = came.TryGetValue(n, out c);
+			if (shipped && (i.Length + "|" + i.LastWriteTimeUtc.Ticks == c[1] + "|" + c[2] || c[0] != "-" && i.Length.ToString() == c[1] && Sha(i.FullName) == c[0])) return;
+			if (Weak("carry")) return;
+			string to = Inside(fresh, n), delivered = null;
+			if (File.Exists(to))
+			{
+				string mine = Sha(i.FullName), theirs = Sha(to);
+				if (mine == theirs) return;
+				if (!shipped || theirs != c[0]) { KeepFile(job, game, n); return; } // the new version brings another one
+				delivered = c[0] + "\t" + c[1] + "\t0";
+				Away(to); // the store's file is the same as before: the changed one goes on
+			}
+			Directory.CreateDirectory(Path.GetDirectoryName(to));
+			File.Copy(i.FullName, to);
+			if (Sha(to) != Sha(i.FullName)) throw new Exception("a file could not be taken over: " + n);
+			own[n] = delivered;
+		});
+		CheckCancel();
+		Step("carried");
+		NotRunning(game);
+		if (!Weak("late"))
+		{
+			int n2 = 0;
+			EachFile(game, "", delegate(string n, FileInfo i) { string x; n2++; if (!seen.TryGetValue(n, out x) || x != i.Length + "|" + i.LastWriteTimeUtc.Ticks) throw new Exception("the game wrote to its folder just now. Try again in a moment"); });
+			if (n2 != seen.Count) throw new Exception("the game wrote to its folder just now. Try again in a moment");
+		}
+		begun = true;
+		WriteList(fresh, list + ".next", own);
+		// renaming fails while any file in the folder is open, before anything has changed
+		try { Directory.Move(game, old); } catch (IOException) { throw new Exception("a file of the game is in use. Close it and try again"); } catch (UnauthorizedAccessException) { throw new Exception("a file of the game is in use. Close it and try again"); }
+		if (job.ContainsKey("stop") && job["stop"] == "between") Process.GetCurrentProcess().Kill();
+		try { Directory.Move(fresh, game); } catch { Directory.Move(old, game); throw; }
+		File.Delete(list);
+		File.Move(list + ".next", list);
+		dest = folder = game;
+		created = false; // it is the installed game now
+		Gone(old);
+	}
+
+	/// An update that was stopped while the two folders changed places: ends it, or puts the old version back. true: the new version is in place.
+	static bool Heal(Dictionary<string, string> job, string game)
+	{
+		string old = game + ".gpe-old", next = job["list"] + ".next";
+		bool swapped = false;
+		if (Directory.Exists(old) && !Weak("back"))
+		{
+			if (Directory.Exists(game) && !Directory.Exists(game + ".gpe-new")) // it had already changed places
+			{
+				if (File.Exists(next)) { File.Delete(job["list"]); File.Move(next, job["list"]); }
+				Gone(old);
+				swapped = true;
+			}
+			else
+			{
+				if (Directory.Exists(game)) // something made the folder anew meanwhile: what is in it is kept
+				{
+					EachFile(game, "", delegate(string n, FileInfo i) { KeepFile(job, game, n); });
+					Gone(game);
+				}
+				Directory.Move(old, game);
+			}
+		}
+		if (!Directory.Exists(game)) throw new Exception("the game's folder is not there");
+		return swapped;
+	}
+
 	static void Gone(string dir)
 	{
 		// only a folder inside the one the games go into, never that one or a drive
@@ -679,6 +1112,14 @@ static class GpeFetch
 	static bool Clean(Dictionary<string, string> job)
 	{
 		string kind;
+		if (job.ContainsKey("work")) return true; // an installed game: nothing of it is ever taken away here
+		if (job.ContainsKey("update")) // only the half-made new version goes, never the game
+		{
+			string game = Path.GetFullPath(job["update"]).TrimEnd('\\');
+			try { if (Heal(job, game)) { folder = game; note = "The update was already in place"; return false; } } catch (Exception e) { note = e.Message; return true; }
+			Gone(game + ".gpe-new");
+			return true;
+		}
 		if (dest == null) return true;
 		if (job.TryGetValue("kind", out kind) && kind == "legendary")
 		{
@@ -745,14 +1186,28 @@ static class GpeFetch
 			dest = folder = Path.GetFullPath(was).TrimEnd('\\');
 			created = job["created"] == "1";
 			long.TryParse(job["total"], out total);
-			if (job.ContainsKey("discard")) throw new OperationCanceledException();
 		}
+		if (job.ContainsKey("discard")) throw new OperationCanceledException();
 		if (job.TryGetValue("kind", out kind))
 		{
 			if (kind == "module") { RunModule(job); return; }
-			if (kind == "legendary") { RunLegendary(job); return; }
+			if (kind == "legendary") { if (job.ContainsKey("work")) Maintain(job); else RunLegendary(job); return; }
 		}
 		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
+		string game = null;
+		if (job.TryGetValue("update", out game))
+		{
+			game = Path.GetFullPath(game).TrimEnd('\\');
+			Heal(job, game);
+			NotRunning(game);
+			dest = game + ".gpe-new";
+			created = true;
+			if (Directory.Exists(dest))
+			{
+				foreach (string d in Directory.GetDirectories(dest)) Gone(d);
+				foreach (string f in Directory.GetFiles(dest)) if (!Path.GetFileName(f).StartsWith("gpe-download-" + Path.GetFileName(job["file"]))) Away(f);
+			}
+		}
 		if (dest == null)
 		{
 			MakeRoot(root);
@@ -780,6 +1235,9 @@ static class GpeFetch
 		else { string to = Path.Combine(dest, file); File.Delete(to); File.Move(pack, to); }
 		Drop(pack);
 		if (!low.EndsWith(".exe")) Flatten();
+		if (game != null) Swap(job, game, dest);
+		else if (job.ContainsKey("list")) try { WriteList(dest, job["list"], null); } catch (Exception) { } // no list: it cannot be updated later, but it is installed
+		if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + kept;
 		programs = Programs(dest);
 		state = "done";
 	}
@@ -883,6 +1341,7 @@ static class GpeFetch
 			statusFile = job["status"];
 			cancelFile = job["cancel"];
 			if (job.ContainsKey("pause")) pauseFile = job["pause"];
+			if (job.ContainsKey("weak") && File.Exists(Path.Combine(Path.GetDirectoryName(statusFile), ".test"))) { weak.AddRange(job["weak"].Split('+')); job.TryGetValue("hold", out hold); hold = hold ?? ""; }
 		}
 		catch { return 3; }
 		// held as long as this runs: how the backend knows that a download is alive, and why two never work on the same files
@@ -904,14 +1363,15 @@ static class GpeFetch
 				bool away = !module && Away();
 				if (away) { error = "drive"; network = false; }
 				// what has arrived is worth keeping: it can go on from there
-				state = !module && (resumed || done > 0 || away) ? "paused" : "error";
+				state = !module && (begun || resumed && !job.ContainsKey("work") || done > 0 && !job.ContainsKey("work") || away || network) ? "paused" : "error";
+				if (state == "error" && job.ContainsKey("work")) done = total = 0;
 			}
 			if (state == "cancelled" || state == "error")
 			{
 				string how = state;
 				state = "removing";
 				if (Clean(job)) { state = how; folder = ""; }
-				else { state = "done"; note = "Its DLC was left out"; }
+				else { state = "done"; if (note == "") note = "Its DLC was left out"; }
 			}
 			Report();
 		}
@@ -1152,6 +1612,7 @@ function M.prepare(job)
 	if not token then
 		return nil, "signedOut"
 	end
+	job.got = { id = pick.id, md5 = pick.md5, size = pick.size, name = pick.name, version = pick.version, demo = pick.demo }
 	local out = { "token=" .. token, "size=" .. string.format("%.0f", pick.size or 0) }
 	if job.store == "gog" then
 		for n, u in ipairs(pick.urls) do
@@ -1194,7 +1655,7 @@ function M.gog_installers(game)
 				if type(i.version) == "string" and i.version ~= "" then
 					label = label .. " · " .. i.version
 				end
-				table.insert(out, i.language == "en" and 1 or #out + 1, { id = tostring(i.id), name = label, size = tonumber(i.total_size) or 0, demo = false, urls = urls })
+				table.insert(out, i.language == "en" and 1 or #out + 1, { id = tostring(i.id), name = label, size = tonumber(i.total_size) or 0, demo = false, urls = urls, version = type(i.version) == "string" and i.version ~= "" and i.version or nil })
 			end
 		end
 	end

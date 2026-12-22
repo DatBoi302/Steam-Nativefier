@@ -217,6 +217,20 @@ register(
 		},
 	},
 	{
+		id: 'stores.care',
+		group: 'stores',
+		title: 'Updates, repair and DLC: only for games this plugin installed, never a guess, nothing left half-way',
+		limitMs: 30_000,
+		run: async () => {
+			const r = asJson<{ bad?: string[]; installs?: number; gone?: number; nolist?: number; halves?: number }>(await backend.care_probe(breaks.stores === true));
+			const bad = Array.isArray(r?.bad) ? r.bad : r?.bad ? [] : undefined; // (an empty list arrives as {})
+			if (!r || !bad) return F('gave no answer', 'backend/care.lua probe', r ?? {});
+			if (bad.length) return F(`the rules are not kept: ${bad.slice(0, 4).join('; ')}`, 'backend/care.lua newer, start', r);
+			if (r.halves) return W(`${r.halves} itch.io updates stopped while the old and the new version changed places; Resume puts it right`, 'gpe_fetch.exe Heal (backend/itch.lua), installs.json', r);
+			return P(`rules kept; ${r.installs ?? 0} installs noted${r.nolist ? `, ${r.nolist} without a file list (no updates offered)` : ''}`, r);
+		},
+	},
+	{
 		id: 'saves.copies',
 		group: 'stores',
 		title: 'Earlier saves: a save is copied, brought back, and never lost when something goes wrong',

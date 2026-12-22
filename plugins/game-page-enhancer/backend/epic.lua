@@ -422,10 +422,105 @@ function M.describe(job)
 	return { "kind=legendary", "exe=" .. exe_path(), "config=" .. M.config_dir(), "app=" .. job.game }
 end
 
+--- The same for work on an installed game (care.lua): the game and its installed DLC, or the one DLC it is about.
+function M.prepare_work(job)
+	local all, apps = M.installed(), { job.game }
+	local r = all[job.game]
+	if type(r) ~= "table" or win(r.install_path) ~= job.folder then
+		return nil, "this plugin did not install that game"
+	end
+	if job.work == "add" or job.work == "remove" then
+		apps[2] = job.dlc
+	else
+		local dlc = {}
+		for app, d in pairs(all) do
+			if type(d) == "table" and d.is_dlc and win(d.install_path) == job.folder and app:match("^[%w%-_%.]+$") then
+				dlc[#dlc + 1] = app
+			end
+		end
+		table.sort(dlc)
+		for _, app in ipairs(dlc) do
+			apps[#apps + 1] = app
+		end
+	end
+	local out = M.describe(job)
+	for n, app in ipairs(apps) do
+		out[#out + 1] = "app" .. n .. "=" .. app
+		local tags = type(all[app]) == "table" and all[app].install_tags
+		out[#out + 1] = "tags" .. n .. "=" .. (type(tags) == "table" and table.concat(tags, "|") or "")
+		if type(all[app]) == "table" then -- the installed version's own list, named the way legendary names it
+			out[#out + 1] = "manifest" .. n .. "=" .. M.config_dir() .. "\\manifests\\" .. (app .. "_" .. tostring(all[app].platform) .. "_" .. tostring(all[app].version)):gsub('[<>:"/\\|%?%*]', "") .. ".manifest"
+		end
+	end
+	local code, why = "", nil
+	if job.work ~= "verify" then -- checking needs neither Epic nor a connection
+		code, why = require("accounts").exchange_code()
+		if not code then
+			return nil, why or "signedOut"
+		end
+	end
+	out[#out + 1] = "code=" .. code
+	return out
+end
+
+--- Games of ours Epic has a newer version of: list | nil, why (nil, nil: none installed)
+function M.updates()
+	local all = M.installed()
+	if not next(all) then
+		return nil
+	end
+	if require("downloads").busy("epic") then
+		return nil, "busy" -- legendary is at work in that folder
+	end
+	local ok, why = session(M.config_dir())
+	if not ok then
+		return nil, why
+	end
+	local text = run("list-installed --check-updates --tsv", 120000) or ""
+	end_session(M.config_dir())
+	if not text:find("App name\t", 1, true) or text:find("Login failed", 1, true) then
+		logger:warn("[epic] no answer about updates: " .. clean(text):sub(1, 160))
+		return nil, "offline"
+	end
+	return M.read_updates(text, all)
+end
+
+--- legendary's table as a list: one row per game, `dlc` = how many of its DLC have a newer version.
+function M.read_updates(text, all)
+	local by, out = {}, {}
+	for line in text:gmatch("[^\r\n]+") do
+		local c = {}
+		for f in (line .. "\t"):gmatch("([^\t]*)\t") do
+			c[#c + 1] = f
+		end
+		local r = all[c[1]]
+		if #c == 8 and type(r) == "table" and c[5] == "True" then
+			local folder = win(r.install_path)
+			by[folder] = by[folder] or { store = "epic", folder = folder, dlc = 0 }
+			if r.is_dlc then
+				by[folder].dlc = by[folder].dlc + 1
+			else
+				by[folder].have, by[folder].offer = c[3], c[4]
+			end
+		end
+	end
+	for app, r in pairs(all) do
+		local u = type(r) == "table" and not r.is_dlc and by[win(r.install_path)]
+		if u then
+			u.game, u.title = app, r.title
+			out[#out + 1] = u
+		end
+	end
+	return out
+end
+
 --- What the helper needs to (go on to) install a job of downloads.lua: its lines, or nil and why. The one-time code is new at every start.
 function M.prepare(job)
 	if not exe_ready() then
 		return nil, "notDownloaded"
+	end
+	if job.work then
+		return M.prepare_work(job)
 	end
 	local code, why = require("accounts").exchange_code()
 	if not code then
