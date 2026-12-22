@@ -46,6 +46,7 @@ import { startPageButtons } from './pageButtons';
 import { startPostTransition } from './postTransition';
 import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
+import { startSaveCopies } from './saveCopies';
 import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
 import { startPlaybarHost } from './playbarHost';
@@ -130,6 +131,7 @@ run('setupFirstRun', () => startSetupFirstRun(getSetupSeen));
 run('fullscreenToasts', applyFullscreenToastsSetting);
 run('firstRun', startFirstRun, { heavy: true }); // installs the modules the installer asked for (backend/firstrun.lua)
 		run('saveLocationMenu', startSaveLocationMenu);
+		run('saveCopies', startSaveCopies);
 		run('statsHarmony', startStatsHarmony);
 		run('widgetCollapse', startWidgetCollapse);
 		run('pageButtons', startPageButtons);

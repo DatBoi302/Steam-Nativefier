@@ -506,7 +506,7 @@ const menus: Card = {
 				{ label: 'Resume all', run: () => void resumeAllDownloads(), ghost: true },
 			],
 		},
-		{ id: 'saveMenu', t: 'sw', label: 'Open save location in the game menu', tip: 'Adds “Open save location” to Steam’s game menu. Only save folders that exist on this PC are offered.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
+		{ id: 'saveMenu', t: 'sw', label: 'Saved games in the game menu', tip: 'Adds “Open save location” and “Earlier saves” (copies of your saved game, and a way back to them) to Steam’s game menu.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
 	],
 };
 

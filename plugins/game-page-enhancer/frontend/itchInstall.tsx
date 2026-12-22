@@ -294,7 +294,7 @@ const G = {
 };
 
 /** Picture, name and store in one line, as in Steam's own install window; a letter tile when the game has no picture at all. */
-function Head({ appid, title, sub, right }: { appid?: number; title: string; sub: React.ReactNode; right?: string }) {
+export function GameHead({ appid, title, sub, right }: { appid?: number; title: string; sub: React.ReactNode; right?: string }) {
 	const rec = lastImportScan()?.games.find((x) => x.title === title);
 	return (
 		<div className="gi-g">
@@ -470,7 +470,7 @@ function Dialog({ g }: { g: ItchGame }) {
 				</button>
 			</div>
 			<div className="gi-body">
-				<Head
+				<GameHead
 					appid={g.appid}
 					title={g.title}
 					sub={
@@ -703,7 +703,7 @@ function Remove({ r }: { r: ItchRemoval }) {
 				</button>
 			</div>
 			<div className="gi-body">
-				<Head appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : 'Downloaded from itch.io'} />
+				<GameHead appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : 'Downloaded from itch.io'} />
 				<dl className="gi-dl">
 					<dt>Removed</dt>
 					<dd>{r.gog || r.epic ? 'The game’s files' : 'The whole folder, with any saves in it. It goes to the Recycle Bin.'}</dd>
@@ -753,7 +753,11 @@ export function closeItchInstall(_e?: unknown, now = false) {
 export const openItchInstall = (g: ItchGame): void => open(<Dialog g={g} />);
 export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
 
-function open(dialog: React.ReactElement) {
+/** A window in this frame for another module, with the styles it adds. */
+export const openCard = (dialog: React.ReactElement, css = ''): void => open(dialog, css);
+export const XGlyph = () => <Glyph d={G.x} />;
+
+function open(dialog: React.ReactElement, css = '') {
 	closeItchInstall(undefined, true);
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
@@ -764,6 +768,11 @@ function open(dialog: React.ReactElement) {
 		st.id = 'gpe-install-css';
 		st.textContent = INSTALL_CSS;
 		doc.head.appendChild(st);
+	}
+	if (css) {
+		const st = doc.createElement('style');
+		st.textContent = css;
+		h.appendChild(st);
 	}
 	for (const [k, v] of Object.entries(themeVars(doc))) h.style.setProperty(k, v);
 	// only a click on the dimmed page around the card: React handles its events on this same element, so stopPropagation cannot help
@@ -779,7 +788,10 @@ function open(dialog: React.ReactElement) {
 		}
 	};
 	doc.addEventListener('keydown', keys, true);
-	root = createRoot(h);
+	const box = doc.createElement('div');
+	box.style.display = 'contents';
+	h.appendChild(box);
+	root = createRoot(box);
 	root.render(dialog);
 }
 

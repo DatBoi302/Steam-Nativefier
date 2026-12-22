@@ -1,0 +1,1118 @@
+--[[
+	Earlier saves: checked copies of a game's save folder, and bringing one back.
+
+	gpe_keep.exe (the C# below, compiled on this PC like the other helpers) does the work; it has no network code. The rules:
+	- one history per save FOLDER: every copy of the game that uses it (Steam, Epic, GOG, any other) shares it
+	- a copy counts only when every file was read back; a half one is never shown
+	- bringing one back first makes such a copy of the current save, fills a new folder beside it, checks that, and swaps the two by
+	  renaming. What was cut off is undone or finished at the next start (steps in `cloudsaves/restores`)
+	- what is unclear is left alone and shown, never removed
+	The copies are plain folders under Saved Games, outside the plugin, usable without it.
+]]
+
+local json = require("json")
+local logger = require("logger")
+local paths = require("paths")
+local millennium = require("millennium")
+local Store = require("store")
+
+local M = {}
+
+local VERSION = "dd1fadebba"
+local SOURCE = [==[
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+[assembly: TargetFramework(".NETFramework,Version=v4.8")] // long paths
+
+class Item { public string Name; public long Size; public long At; public uint Attr; public string Hash; }
+
+class Tree
+{
+	public List<Item> Files = new List<Item>();
+	public List<string> Dirs = new List<string>(), Links = new List<string>(), Left = new List<string>(); // Left: our own folders of a restore that was cut off
+	public long Bytes;
+}
+
+/// `Why` is a word the plugin has a sentence for, `What` the file or folder it is about.
+class Refused : Exception { public string Why, What; public Refused(string why, string what) : base(why + " " + what) { Why = why; What = what; } }
+
+static class Keep
+{
+	const int MaxFiles = 20000;
+	const long MaxBytes = 4L << 30, Spare = 16L << 20;
+
+	// ---- windows ----
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+	struct Found
+	{
+		public uint Attr; public long C, A, W; public uint SizeHigh, SizeLow, Tag, R1;
+		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Alt;
+	}
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string p, out Found f);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out Found f);
+	[DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string a, string b, uint flags);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, IntPtr s);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool RemoveDirectoryW(string p);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool DeleteFileW(string p);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SetFileAttributesW(string p, uint a);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFileAttributesW(string p);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetDiskFreeSpaceExW(string p, out ulong free, out ulong total, out ulong all);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string p, uint access, uint share, IntPtr s, uint how, uint flags, IntPtr t);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFinalPathNameByHandleW(IntPtr h, StringBuilder b, uint n, uint flags);
+	[DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
+	[DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr h, uint flags, StringBuilder b, ref uint n);
+	[DllImport("psapi.dll", SetLastError = true)] static extern bool EnumProcesses(int[] ids, int bytes, out int used);
+	[DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, out IntPtr path);
+
+	static readonly Guid SavedGames = new Guid("4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4"), LocalLow = new Guid("A520A1A4-1780-4FF6-BD18-167343C5AF16");
+	static string Known(Guid id)
+	{
+		IntPtr p;
+		if (SHGetKnownFolderPath(id, 0x4000, IntPtr.Zero, out p) != 0) return "";
+		try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); }
+	}
+	static string Special(Environment.SpecialFolder f) { return Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify); }
+
+	static string Wide(string p) { return p.StartsWith("\\\\") ? p : "\\\\?\\" + p; }
+	static bool IsDir(string p) { uint a = GetFileAttributesW(Wide(p)); return a != 0xFFFFFFFF && (a & 0x10) != 0; }
+	static bool There(string p) { return GetFileAttributesW(Wide(p)) != 0xFFFFFFFF; }
+	static bool Inside(string child, string parent) { return parent != "" && (child + "\\").StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+	static bool Same(string a, string b) { return string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
+
+	/// Two names inside one folder: the step that must be all or nothing. Refused by Windows while any file in the folder is open.
+	static void Rename(string a, string b)
+	{
+		for (int n = 0; ; n++)
+		{
+			if (MoveFileExW(Wide(a), Wide(b), 8)) return;
+			int e = Marshal.GetLastWin32Error();
+			if (n >= 6 || e != 5 && e != 32) throw new Refused(e == 5 || e == 32 ? "inUse" : e == 112 ? "full" : "failed", a);
+			Thread.Sleep(250);
+		}
+	}
+	static void MakeDir(string p)
+	{
+		if (IsDir(p)) return;
+		string up = Path.GetDirectoryName(p);
+		if (up != null) MakeDir(up);
+		if (!CreateDirectoryW(Wide(p), IntPtr.Zero) && !IsDir(p)) throw new Refused(Marshal.GetLastWin32Error() == 112 ? "full" : "noAccess", p);
+	}
+	static ulong Free(string dir)
+	{
+		while (dir != null && !IsDir(dir)) dir = Path.GetDirectoryName(dir);
+		ulong f, t, a;
+		if (dir == null) throw new Refused("noDrive", "");
+		return GetDiskFreeSpaceExW(Wide(dir).TrimEnd('\\') + "\\", out f, out t, out a) ? f : 0;
+	}
+
+	/// The real place of a folder: links, short names and mapped folders resolved. A missing folder: its nearest parent that exists.
+	static string Final(string p)
+	{
+		if (!Regex.IsMatch(p, "^[A-Za-z]:\\\\")) throw new Refused("wrongFolder", p);
+		p = Path.GetFullPath(p).TrimEnd('\\');
+		if (p.Length < 3) return p + "\\";
+		string rest = "";
+		string at = p;
+		while (at != null && !There(at)) { rest = "\\" + Path.GetFileName(at) + rest; at = Path.GetDirectoryName(at); }
+		if (at == null) throw new Refused("noDrive", p);
+		IntPtr h = CreateFileW(Wide(at), 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+		if (h == new IntPtr(-1)) throw new Refused("unreadable", at);
+		try
+		{
+			StringBuilder b = new StringBuilder(33000);
+			if (GetFinalPathNameByHandleW(h, b, 32900, 0) == 0) return p;
+			string s = b.ToString();
+			if (s.StartsWith("\\\\?\\UNC\\")) throw new Refused("wrongFolder", p);
+			if (s.StartsWith("\\\\?\\")) s = s.Substring(4);
+			return (s.TrimEnd('\\') + rest).TrimEnd('\\');
+		}
+		finally { CloseHandle(h); }
+	}
+
+	// ---- json ----
+	static object Parse(string s) { JavaScriptSerializer j = new JavaScriptSerializer(); j.MaxJsonLength = 1 << 29; j.RecursionLimit = 100; return j.DeserializeObject(s); }
+	static string Text(object o) { JavaScriptSerializer j = new JavaScriptSerializer(); j.MaxJsonLength = 1 << 29; return j.Serialize(o); }
+	static object At(object o, string k) { Dictionary<string, object> d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
+	static string Str(object o, string k) { object v = At(o, k); return v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture); }
+	static long Num(object o, string k) { long n; return long.TryParse(Str(o, k), NumberStyles.Any, CultureInfo.InvariantCulture, out n) ? n : 0; }
+	static bool Yes(object o, string k) { return At(o, k) is bool && (bool)At(o, k); }
+	static List<string> Strs(object o, string k) { List<string> l = new List<string>(); object[] a = At(o, k) as object[]; if (a != null) foreach (object x in a) if (x is string) l.Add((string)x); return l; }
+	static Dictionary<string, object> Map(params object[] kv) { Dictionary<string, object> d = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1]; return d; }
+
+	static string ReadText(string p) { using (FileStream s = new FileStream(Wide(p), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (StreamReader r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd(); }
+	/// Never half written: a new file, on the disk, then its name.
+	static void WriteText(string p, string text)
+	{
+		byte[] b = new UTF8Encoding(false).GetBytes(text);
+		using (FileStream s = new FileStream(Wide(p + ".tmp"), FileMode.Create, FileAccess.Write, FileShare.None)) { s.Write(b, 0, b.Length); s.Flush(true); }
+		if (!MoveFileExW(Wide(p + ".tmp"), Wide(p), 9)) throw new Refused("noAccess", p);
+	}
+
+	// ---- tests: only in a folder of copies that carries a `.test` file ----
+	static List<string> weak = new List<string>(); // protections switched off, to prove that the tests notice
+	static string stop = "", hold = "";
+	static bool Weak(string k) { return weak.Contains(k); }
+	static void Step(string name)
+	{
+		if (hold.StartsWith(name + "|"))
+		{
+			string f = hold.Substring(name.Length + 1);
+			File.WriteAllText(f, name);
+			for (int n = 0; n < 200 && File.Exists(f); n++) Thread.Sleep(50);
+		}
+		if (name == stop) { System.Diagnostics.Process.GetCurrentProcess().Kill(); Thread.Sleep(5000); }
+	}
+
+	// ---- looking at a folder ----
+	static void Walk(string dir, string rel, Tree t)
+	{
+		Found f;
+		IntPtr h = FindFirstFileW(Wide(dir) + "\\*", out f);
+		if (h == new IntPtr(-1)) throw new Refused("unreadable", dir);
+		try
+		{
+			do
+			{
+				if (f.Name == "." || f.Name == "..") continue;
+				string name = rel + f.Name;
+				if ((f.Attr & 0x400) != 0 && (f.Tag == 0xA0000003 || f.Tag == 0xA000000C)) { t.Links.Add(name); continue; } // leads somewhere else
+				if ((f.Attr & 0x10) != 0 && Regex.IsMatch(f.Name, "\\.gpe-(new|old)-")) { t.Left.Add(name); continue; } // never part of a save
+				if ((f.Attr & 0x10) != 0) { t.Dirs.Add(name); Walk(dir + "\\" + f.Name, name + "/", t); continue; }
+				if ((f.Attr & 0x441000) != 0) throw new Refused("online", name); // OneDrive keeps it online only
+				Item x = new Item();
+				x.Name = name; x.Size = ((long)f.SizeHigh << 32) | f.SizeLow; x.At = f.W; x.Attr = f.Attr & 0x27;
+				t.Files.Add(x);
+				t.Bytes += x.Size;
+				if (t.Files.Count > MaxFiles || t.Bytes > MaxBytes) throw new Refused("tooLarge", dir);
+			}
+			while (FindNextFileW(h, out f));
+			int e = Marshal.GetLastWin32Error();
+			if (e != 18) throw new Refused("unreadable", dir); // ended before the last file
+		}
+		finally { FindClose(h); }
+	}
+	static Tree Look(string dir)
+	{
+		Tree t = new Tree();
+		Walk(dir, "", t);
+		t.Files.Sort(delegate(Item a, Item b) { return string.CompareOrdinal(a.Name, b.Name); });
+		t.Dirs.Sort(string.CompareOrdinal);
+		return t;
+	}
+	static string Under(string dir, string rel) { return dir + "\\" + rel.Replace('/', '\\'); }
+	static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+	static string HashOf(string file)
+	{
+		try { using (FileStream s = new FileStream(Wide(file), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16)) using (SHA256 h = SHA256.Create()) return Hex(h.ComputeHash(s)); }
+		catch (FileNotFoundException) { return ""; }
+		catch (DirectoryNotFoundException) { return ""; }
+		catch (Exception) { throw new Refused("unreadable", file); }
+	}
+	static bool SameLook(Tree a, Tree b)
+	{
+		if (a.Files.Count != b.Files.Count || a.Dirs.Count != b.Dirs.Count || a.Links.Count != b.Links.Count) return false;
+		for (int i = 0; i < a.Files.Count; i++) if (a.Files[i].Name != b.Files[i].Name || a.Files[i].Size != b.Files[i].Size || a.Files[i].At != b.Files[i].At) return false;
+		for (int i = 0; i < a.Dirs.Count; i++) if (a.Dirs[i] != b.Dirs[i]) return false;
+		return true;
+	}
+	/// What is in `dir` against the files of a copy, by content. "" = exactly the same, else the first difference.
+	static string Differs(string dir, List<Item> want)
+	{
+		Tree t = Look(dir);
+		Dictionary<string, Item> have = new Dictionary<string, Item>(StringComparer.Ordinal);
+		foreach (Item x in t.Files) have[x.Name] = x;
+		foreach (Item w in want)
+		{
+			Item x;
+			if (!have.TryGetValue(w.Name, out x) || x.Size != w.Size) return w.Name;
+			have.Remove(w.Name);
+		}
+		foreach (string k in have.Keys) return k;
+		foreach (Item w in want) if (HashOf(Under(dir, w.Name)) != w.Hash) return w.Name;
+		return "";
+	}
+
+	/// Copies one file and says what was read. The new file is on the disk when this returns.
+	static string CopyFile(string from, string to, bool plain, Item x)
+	{
+		byte[] buf = new byte[1 << 17];
+		using (SHA256 h = SHA256.Create())
+		{
+			FileStream i;
+			try { i = new FileStream(Wide(from), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16); }
+			catch (Exception) { throw new Refused("locked", x.Name); }
+			using (i)
+			{
+				try
+				{
+					using (FileStream o = new FileStream(Wide(to), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
+					{
+						for (; ; )
+						{
+							int n;
+							try { n = i.Read(buf, 0, buf.Length); } catch (IOException) { throw new Refused("locked", x.Name); }
+							if (n <= 0) break;
+							h.TransformBlock(buf, 0, n, null, 0);
+							o.Write(buf, 0, n);
+						}
+						h.TransformFinalBlock(buf, 0, 0);
+						o.Flush(true);
+					}
+				}
+				catch (IOException e) { throw new Refused((Marshal.GetHRForException(e) & 0xFFFF) == 112 || (Marshal.GetHRForException(e) & 0xFFFF) == 39 ? "full" : "failed", x.Name); }
+				catch (UnauthorizedAccessException) { throw new Refused("noAccess", to); }
+			}
+			File.SetLastWriteTimeUtc(Wide(to), DateTime.FromFileTimeUtc(x.At));
+			if (!plain && x.Attr != 0) SetFileAttributesW(Wide(to), x.Attr);
+			return Hex(h.Hash);
+		}
+	}
+
+	/// Removes a folder of OURS. Links are removed as links; never anything outside our own names.
+	static void Remove(string dir)
+	{
+		if (dir.IndexOf(".gpe-", StringComparison.Ordinal) < 0 && dir.IndexOf("\\.partial-", StringComparison.Ordinal) < 0) throw new Refused("failed", dir);
+		if (!IsDir(dir)) return;
+		RemoveAll(dir);
+	}
+	static void RemoveAll(string dir)
+	{
+		Found f;
+		IntPtr h = FindFirstFileW(Wide(dir) + "\\*", out f);
+		if (h != new IntPtr(-1))
+			try
+			{
+				do
+				{
+					if (f.Name == "." || f.Name == "..") continue;
+					string p = dir + "\\" + f.Name;
+					if ((f.Attr & 0x10) != 0 && (f.Attr & 0x400) == 0) RemoveAll(p);
+					else if ((f.Attr & 0x10) != 0) RemoveDirectoryW(Wide(p));
+					else { if ((f.Attr & 1) != 0) SetFileAttributesW(Wide(p), 0x80); DeleteFileW(Wide(p)); }
+				}
+				while (FindNextFileW(h, out f));
+			}
+			finally { FindClose(h); }
+		RemoveDirectoryW(Wide(dir));
+	}
+
+	// ---- which folders are allowed ----
+	static List<string> Shared()
+	{
+		List<string> no = new List<string>();
+		foreach (Environment.SpecialFolder f in new Environment.SpecialFolder[] { Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments,
+			Environment.SpecialFolder.Desktop, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.CommonDocuments,
+			Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+			no.Add(Special(f));
+		no.Add(Known(SavedGames)); no.Add(Known(LocalLow));
+		no.Add(Path.Combine(Special(Environment.SpecialFolder.MyDocuments), "My Games"));
+		foreach (string n in no.ToArray()) if (n != "") try { no.Add(Final(n)); } catch (Refused) { }
+		no.RemoveAll(delegate(string n) { return n == ""; });
+		return no;
+	}
+	static void Guard(string folder, string root, List<string> installs, List<string> never)
+	{
+		if (Weak("guard")) return;
+		if (folder.TrimEnd('\\').Length < 4) throw new Refused("wrongFolder", folder);
+		foreach (string n in Shared()) if (Inside(n, folder)) throw new Refused("wrongFolder", folder);
+		if (Inside(folder, Special(Environment.SpecialFolder.Windows))) throw new Refused("wrongFolder", folder);
+		foreach (List<string> l in new List<string>[] { installs, never })
+			foreach (string n in l) if (n != "" && Inside(n.TrimEnd('\\'), folder)) throw new Refused("wrongFolder", folder);
+		if (Inside(root, folder) || Inside(folder, root)) throw new Refused("wrongFolder", folder);
+		if (Regex.IsMatch(folder, "\\.gpe-(new|old)-")) throw new Refused("wrongFolder", folder);
+	}
+
+	/// The program that runs from one of these folders, "" = none.
+	static string Running(object job)
+	{
+		if (Weak("running")) return "";
+		if (Yes(job, "playing")) return "Steam";
+		List<string> installs = Strs(job, "installs"), never = Strs(job, "never");
+		never.Add(Path.GetDirectoryName(typeof(Keep).Assembly.Location)); // a folder that holds Steam or this helper says nothing about the game
+		List<string> look = new List<string>();
+		string windows = Special(Environment.SpecialFolder.Windows);
+		foreach (string i in installs) if (i.Length > 3 && !never.Exists(delegate(string n) { return n != "" && Inside(n, i); }) && !Inside(windows, i) && !Inside(i, windows)) { look.Add(i.TrimEnd('\\')); try { look.Add(Final(i)); } catch (Refused) { } }
+		if (look.Count == 0) return "";
+		int[] ids = new int[8192];
+		int used;
+		if (!EnumProcesses(ids, ids.Length * 4, out used)) return "";
+		for (int i = 0; i < used / 4; i++)
+		{
+			IntPtr h = OpenProcess(0x1000, false, ids[i]);
+			if (h == IntPtr.Zero) continue;
+			StringBuilder b = new StringBuilder(4096);
+			uint n = 4000;
+			bool ok = QueryFullProcessImageNameW(h, 0, b, ref n);
+			CloseHandle(h);
+			if (ok) foreach (string d in look) if (Inside(b.ToString(), d)) return Path.GetFileName(b.ToString());
+		}
+		return "";
+	}
+
+	// ---- accounts and stores inside one folder ----
+	const string StoreName = "^(_?steam(_\\d+)?|epic|eos|epic ?games( ?store)?|egs|gog|gog[_ ]?galaxy|galaxy)$";
+	const string AccountName = "^(7656119\\d{10}|[0-9a-f]{32}|\\d{17,20}|\\d{8,10})$";
+	static List<string> Parts(IEnumerable<string> names)
+	{
+		SortedDictionary<string, bool> o = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		foreach (string n in names)
+		{
+			string[] p = n.Split('/');
+			string at = "";
+			for (int i = 0; i < p.Length - 1 && i < 4; i++)
+			{
+				at += (i > 0 ? "/" : "") + p[i];
+				if (Regex.IsMatch(p[i], StoreName, RegexOptions.IgnoreCase) || Regex.IsMatch(p[i], AccountName, RegexOptions.IgnoreCase)) { o[at] = true; break; }
+			}
+			// the account only inside a name (`Save-<id>`, `<id>.sav`): named, so that nobody is rolled back unasked
+			if (at.Length > 0 && o.ContainsKey(at)) continue;
+			foreach (Match m in Regex.Matches(n, "(?<![0-9a-z])(7656119\\d{10}|[0-9a-f]{32}|\\d{17,20})(?![0-9a-z])", RegexOptions.IgnoreCase)) o["*" + m.Value] = true;
+		}
+		return new List<string>(o.Keys);
+	}
+	static List<string> Names(List<Item> l) { List<string> o = new List<string>(); foreach (Item x in l) o.Add(x.Name); return o; }
+
+	// ---- the copies ----
+	class Copy { public string Id, Dir, Kind, Bad; public long N; public DateTime At; public bool Shrank, Kept, Playing; public List<Item> Files; public List<string> Dirs, Links; public long Bytes; }
+
+	static bool GoodName(string s)
+	{
+		if (Weak("names")) return true;
+		if (s == "" || s.StartsWith("/") || s.IndexOf(':') >= 0 || s.IndexOf('\\') >= 0) return false;
+		foreach (string p in s.Split('/')) if (p == "" || p == "." || p == ".." || p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+		return true;
+	}
+	static Copy ReadCopy(string dir)
+	{
+		object o = Parse(ReadText(dir + "\\copy.json"));
+		if (Num(o, "v") != 1) throw new Refused("copyDamaged", dir);
+		Copy c = new Copy();
+		c.Id = Path.GetFileName(dir); c.Dir = dir; c.Kind = Str(o, "kind"); c.N = Num(o, "n");
+		c.At = DateTime.FromFileTimeUtc(Num(o, "at"));
+		c.Shrank = Yes(o, "shrank"); c.Playing = Yes(o, "playing");
+		c.Kept = c.Kind == "you" || There(dir + "\\keep");
+		c.Files = new List<Item>();
+		c.Dirs = Strs(o, "dirs"); c.Links = Strs(o, "links");
+		foreach (object f in (object[])At(o, "files"))
+		{
+			Item x = new Item();
+			x.Name = Str(f, "p"); x.Size = Num(f, "s"); x.At = Num(f, "t"); x.Attr = (uint)Num(f, "a") & 0x27; x.Hash = Str(f, "h");
+			if (!GoodName(x.Name)) throw new Refused("copyDamaged", x.Name);
+			c.Files.Add(x);
+			c.Bytes += x.Size;
+		}
+		foreach (string d in c.Dirs) if (!GoodName(d)) throw new Refused("copyDamaged", d);
+		return c;
+	}
+	/// All finished copies of one history, oldest first. One that cannot be read is listed as damaged, never dropped silently.
+	static List<Copy> Copies(string history)
+	{
+		List<Copy> o = new List<Copy>();
+		if (!IsDir(history)) return o;
+		foreach (string d in Directory.GetDirectories(Wide(history)))
+		{
+			string dir = history + "\\" + Path.GetFileName(d);
+			if (Path.GetFileName(d).StartsWith(".") || !There(dir + "\\copy.json")) continue;
+			try
+			{
+				Copy c = ReadCopy(dir);
+				foreach (Item x in c.Files) { FileInfo i = new FileInfo(Wide(Under(dir + "\\files", x.Name))); if (!i.Exists || i.Length != x.Size) { c.Bad = x.Name; break; } }
+				o.Add(c);
+			}
+			catch (Exception) { Copy c = new Copy(); c.Id = Path.GetFileName(d); c.Dir = dir; c.Kind = ""; c.Bad = "copy.json"; c.Kept = true; c.Files = new List<Item>(); c.Dirs = new List<string>(); c.Links = new List<string>(); o.Add(c); }
+		}
+		o.Sort(delegate(Copy a, Copy b) { return a.N != b.N ? a.N.CompareTo(b.N) : string.CompareOrdinal(a.Id, b.Id); });
+		return o;
+	}
+	/// Every file of a copy read back and compared. Throws when anything is off.
+	static void Check(Copy c)
+	{
+		if (Weak("verify")) return;
+		if (c.Bad != null) throw new Refused("copyDamaged", c.Bad);
+		foreach (Item x in c.Files) if (HashOf(Under(c.Dir + "\\files", x.Name)) != x.Hash) throw new Refused("copyDamaged", x.Name);
+	}
+
+	/// The same folder gets the same history on another PC or under another user name.
+	static string Token(string folder)
+	{
+		string best = "", name = "";
+		string[] n = { "%SavedGames%", "%LocalLow%", "%LocalAppData%", "%AppData%", "%Documents%", "%UserProfile%" };
+		string[] v = { Known(SavedGames), Known(LocalLow), Special(Environment.SpecialFolder.LocalApplicationData), Special(Environment.SpecialFolder.ApplicationData), Special(Environment.SpecialFolder.MyDocuments), Special(Environment.SpecialFolder.UserProfile) };
+		for (int i = 0; i < n.Length; i++)
+		{
+			string f = v[i];
+			if (f == "") continue;
+			try { f = Final(f); } catch (Refused) { }
+			if (f.Length > best.Length && Inside(folder, f)) { best = f; name = n[i]; }
+		}
+		return best == "" ? folder : name + folder.Substring(best.Length);
+	}
+	static string History(string root, string folder, string game)
+	{
+		string key;
+		using (SHA256 h = SHA256.Create()) key = "[" + Hex(h.ComputeHash(Encoding.UTF8.GetBytes(Token(folder).ToLowerInvariant()))).Substring(0, 10) + "]";
+		if (IsDir(root)) foreach (string d in Directory.GetDirectories(Wide(root))) if (d.EndsWith(key)) return root + "\\" + Path.GetFileName(d);
+		string name = Regex.Replace(game, "[<>:\"/\\\\|?*\\x00-\\x1f]+", " "); name = Regex.Replace(name, "\\s+", " ").Trim(' ', '.');
+		if (name.Length > 60) name = name.Substring(0, 60).Trim(' ', '.');
+		return root + "\\" + (name == "" ? "Game" : name) + " " + key;
+	}
+
+	static bool Shrank(Copy was, Tree now)
+	{
+		if (was == null || was.Bytes == 0) return false;
+		if (now.Bytes * 2 < was.Bytes || now.Files.Count * 2 < was.Files.Count) return true;
+		Dictionary<string, long> s = new Dictionary<string, long>();
+		foreach (Item x in now.Files) s[x.Name] = x.Size;
+		long n;
+		foreach (Item x in was.Files) if (x.Size > 0 && s.TryGetValue(x.Name, out n) && n == 0) return true;
+		return false;
+	}
+
+	/// Makes a checked copy of `folder`. Equal to the newest one: that one counts (after reading it back). null = nothing there to copy.
+	static Copy Make(string root, string folder, string game, string kind, bool playing, out bool stored)
+	{
+		stored = false;
+		string history = History(root, folder, game);
+		if (IsDir(history)) foreach (string d in Directory.GetDirectories(Wide(history), ".partial-*")) Remove(history + "\\" + Path.GetFileName(d)); // left by a copy that was cut off
+		for (int tries = 0; ; tries++)
+		{
+			Tree t = Look(folder);
+			if (t.Files.Count == 0) return null;
+			List<Copy> have = Copies(history);
+			Copy last = null;
+			foreach (Copy c in have) if (c.Bad == null) last = c;
+			if (last != null && last.Files.Count == t.Files.Count)
+				try
+				{
+					if (Differs(folder, last.Files) == "" && SameDirs(last.Dirs, t.Dirs)) { Check(last); return last; }
+				}
+				catch (Refused r) { if (r.Why != "copyDamaged") throw; }
+
+			if (!Weak("space") && Free(root) < (ulong)(t.Bytes + Spare + t.Files.Count * 4096L)) throw new Refused("full", root);
+			MakeDir(history);
+			string part = history + "\\.partial-" + DateTime.UtcNow.Ticks.ToString("x");
+			try
+			{
+				MakeDir(part + "\\files");
+				Step("copy-start");
+				foreach (string d in t.Dirs) MakeDir(Under(part + "\\files", d));
+				int n = 0;
+				foreach (Item x in t.Files)
+				{
+					string to = Under(part + "\\files", x.Name);
+					x.Hash = CopyFile(Under(folder, x.Name), to, true, x);
+					if (!Weak("verify") && HashOf(to) != x.Hash) throw new Refused("failed", x.Name);
+					if (++n == 1) Step("copy-file");
+				}
+				Step("copy-files");
+				bool quiet = SameLook(t, Look(folder));
+				if (quiet) foreach (Item x in t.Files) if (HashOf(Under(folder, x.Name)) != x.Hash) { quiet = false; break; } // written in place: same size, sometimes the same date
+				if (!quiet && !Weak("quiet"))
+				{
+					if (tries >= 3) throw new Refused("busy", folder);
+					Remove(part);
+					Thread.Sleep(700);
+					continue;
+				}
+				long top = 0;
+				foreach (Copy c in have) top = Math.Max(top, c.N);
+				List<object> files = new List<object>();
+				foreach (Item x in t.Files) files.Add(Map("p", x.Name, "s", x.Size, "t", x.At.ToString(CultureInfo.InvariantCulture), "a", x.Attr, "h", x.Hash));
+				DateTime now = DateTime.Now;
+				WriteText(part + "\\copy.json", Text(Map("v", 1, "n", top + 1, "at", now.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture), "kind", kind, "game", game, "folder", folder, "token", Token(folder),
+					"playing", playing, "shrank", Shrank(last, t), "dirs", t.Dirs, "links", t.Links, "files", files)));
+				Step("copy-written");
+				string id = now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture), name = id;
+				for (int i = 2; There(history + "\\" + name); i++) name = id + " (" + i + ")";
+				Rename(part, history + "\\" + name);
+				Step("copy-done");
+				stored = true;
+				return ReadCopy(history + "\\" + name);
+			}
+			catch (Exception) { try { Remove(part); } catch (Refused) { } throw; }
+		}
+	}
+	static bool SameDirs(List<string> a, List<string> b)
+	{
+		if (a.Count != b.Count) return false;
+		for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+		return true;
+	}
+
+	/// Which copies stay. The counter decides the order, never a date. Copies the user made stay until the user removes them.
+	static List<Copy> Extra(List<Copy> all)
+	{
+		List<Copy> good = new List<Copy>(), go = new List<Copy>();
+		foreach (Copy c in all) if (c.Bad == null) good.Add(c); // a damaged one is the user's to look at
+		if (Weak("trim")) { for (int i = 0; i < good.Count - 10; i++) go.Add(good[i]); return go; }
+		Dictionary<string, bool> stay = new Dictionary<string, bool>();
+		List<long> weeks = new List<long>();
+		int losses = 0;
+		bool before = false;
+		for (int i = good.Count - 1, k = 0; i >= 0; i--, k++)
+		{
+			Copy c = good[i];
+			if (k < 10 || i == 0 || c.Kept) stay[c.Id] = true;
+			if (!before && c.Kind == "before") { stay[c.Id] = true; before = true; }
+			long w = c.At.Ticks / TimeSpan.TicksPerDay / 7;
+			if (weeks.Count < 8 && !weeks.Contains(w)) { weeks.Add(w); stay[c.Id] = true; }
+			if (c.Shrank && i > 0 && losses++ < 5) stay[good[i - 1].Id] = true;
+		}
+		foreach (Copy c in good) if (!stay.ContainsKey(c.Id)) go.Add(c);
+		return go;
+	}
+	static int Trim(string history)
+	{
+		int n = 0;
+		foreach (Copy c in Extra(Copies(history)))
+		{
+			// out of the list first, so half a copy is never offered; then only the files we put there
+			string gone = history + "\\.partial-old-" + c.N;
+			try
+			{
+				Rename(c.Dir, gone);
+				foreach (Item x in c.Files) DeleteFileW(Wide(Under(gone + "\\files", x.Name)));
+				DeleteFileW(Wide(gone + "\\copy.json"));
+				Remove(gone);
+				n++;
+			}
+			catch (Refused) { }
+		}
+		return n;
+	}
+
+	// ---- bringing one back ----
+	static string notes = ""; // where the steps are written down, one file per restore: on this PC, not with the copies (their drive may be gone)
+
+	static void Forget(string note) { if (There(note) && !DeleteFileW(Wide(note))) throw new Refused("noAccess", note); }
+
+	/// The old folder may only go when a copy, read back just now, holds exactly what is in it.
+	static bool Covered(string old, string part, Copy safety)
+	{
+		Tree t = Look(old);
+		if (t.Links.Count > 0 || t.Left.Count > 0) return false;
+		List<Item> want = new List<Item>();
+		if (safety != null) { Check(safety); want = Only(safety.Files, part); }
+		return Differs(old, want) == "";
+	}
+	static List<Item> Only(List<Item> all, string part)
+	{
+		if (part == "") return all;
+		List<Item> o = new List<Item>();
+		foreach (Item x in all)
+			if (x.Name.StartsWith(part + "/", StringComparison.OrdinalIgnoreCase))
+			{
+				Item y = new Item();
+				y.Name = x.Name.Substring(part.Length + 1); y.Size = x.Size; y.At = x.At; y.Attr = x.Attr; y.Hash = x.Hash;
+				o.Add(y);
+			}
+		return o;
+	}
+
+	static Dictionary<string, object> Restore(object job, string root, string folder, string game)
+	{
+		foreach (string n in Strs(job, "never")) if (Inside(folder, n + "\\userdata")) throw new Refused("steamCloud", folder); // Steam keeps a list of its own of these files
+		string part = Str(job, "part").Trim('/'), id = Str(job, "id");
+		if (part != "" && !GoodName(part)) throw new Refused("wrongFolder", part);
+		if (id == "" || id.IndexOfAny(new char[] { '\\', '/', ':' }) >= 0 || id.StartsWith(".")) throw new Refused("noCopy", id);
+		string history = History(root, folder, game);
+		if (!There(history + "\\" + id + "\\copy.json")) throw new Refused("noCopy", id);
+		Copy c;
+		try { c = ReadCopy(history + "\\" + id); } catch (Refused) { throw; } catch (Exception) { throw new Refused("copyDamaged", "copy.json"); }
+		Check(c);
+		List<Item> files = Only(c.Files, part);
+		if (files.Count == 0) throw new Refused("noCopy", part);
+		string target = part == "" ? folder : Under(folder, part);
+		if (part != "" && !Same(Final(target), target)) throw new Refused("links", part);
+		long bytes = 0;
+		foreach (Item x in files) bytes += x.Size;
+
+		string run = Running(job);
+		if (run != "") throw new Refused("running", run);
+		bool was = IsDir(target);
+		if (was)
+		{
+			Tree t = Look(target);
+			if (t.Links.Count > 0 && !Weak("links")) throw new Refused("links", t.Links[0]); // they would be left behind
+			if (t.Left.Count > 0) throw new Refused("leftover", t.Left[0]); // the only one of its kind: it must not go with the old folder
+			if (Differs(target, files) == "") return Map("ok", true, "same", true);
+			// what the user was told is rolled back is what is rolled back: nobody else's save slipped in since
+			if (part == "" && !Weak("parts"))
+			{
+				List<string> told = Strs(job, "parts");
+				foreach (string p in Parts(Names(t.Files))) if (!told.Contains(p)) throw new Refused("parts", p);
+			}
+		}
+		if (!Weak("space") && Free(folder) < (ulong)(bytes + Spare + files.Count * 4096L)) throw new Refused("full", folder);
+
+		bool stored = false;
+		Copy safety = IsDir(folder) ? Make(root, folder, game, "before", false, out stored) : null;
+		if (Weak("safety")) safety = null;
+		Step("safety");
+
+		string up = Path.GetDirectoryName(target), mark = DateTime.UtcNow.Ticks.ToString("x");
+		string fresh = target + ".gpe-new-" + mark, old = target + ".gpe-old-" + mark;
+		List<string> made = new List<string>();
+		for (string p = up; p != null && !IsDir(p); p = Path.GetDirectoryName(p)) made.Add(p);
+		MakeDir(up);
+		string note = notes + "\\restore-" + mark + ".json";
+		MakeDir(notes);
+		WriteText(note, Text(Map("v", 1, "root", root, "history", Path.GetFileName(history), "folder", folder, "game", game, "part", part, "target", target, "fresh", fresh, "old", old, "was", was, "id", id, "safety", safety == null ? "" : safety.Id)));
+		Step("noted");
+		try
+		{
+			MakeDir(fresh);
+			foreach (string d in c.Dirs) if (part == "" || d.StartsWith(part + "/", StringComparison.OrdinalIgnoreCase)) MakeDir(Under(fresh, part == "" ? d : d.Substring(part.Length + 1)));
+			int n = 0;
+			foreach (Item x in files)
+			{
+				string to = Under(fresh, x.Name);
+				MakeDir(Path.GetDirectoryName(to));
+				if (CopyFile(Under(c.Dir + "\\files", part == "" ? x.Name : part + "/" + x.Name), to, false, x) != x.Hash && !Weak("verify")) throw new Refused("copyDamaged", x.Name);
+				if (++n == 1) Step("fresh-file");
+			}
+			if (!Weak("verify")) { string d = Differs(fresh, files); if (d != "") throw new Refused("failed", d); }
+			Step("fresh");
+			run = Running(job);
+			if (run != "") throw new Refused("running", run);
+			if (was) Rename(target, old);
+			else if (There(target)) throw new Refused("busy", target);
+		}
+		catch (Exception) { Remove(fresh); foreach (string p in made) RemoveDirectoryW(Wide(p)); Forget(note); throw; }
+		Step("between");
+		try { Rename(fresh, target); }
+		catch (Exception) { if (was) Rename(old, target); Remove(fresh); Forget(note); throw; }
+		Step("swapped");
+
+		bool covered = true;
+		if (was) try { covered = Covered(old, part, safety) || Weak("late"); } catch (Refused) { covered = false; }
+		if (!covered)
+		{
+			// something wrote in the moment between the copy and the swap: the newest state wins, nothing was brought back
+			Rename(target, fresh);
+			Rename(old, target);
+			Remove(fresh);
+			Forget(note);
+			throw new Refused("busy", target);
+		}
+		if (was) Remove(old);
+		Step("cleaned");
+		Forget(note);
+		return Map("ok", true, "id", id, "safety", safety == null ? "" : safety.Id, "files", files.Count);
+	}
+
+	/// Finishes or undoes a restore that was cut off. Always ends with one whole save in place; what it does not understand it leaves alone.
+	static Dictionary<string, object> Heal(string folder)
+	{
+		Dictionary<string, object> last = Map("ok", true, "state", "none");
+		if (!IsDir(notes) || Weak("heal")) return last;
+		foreach (string n in Directory.GetFiles(Wide(notes), "restore-*.json"))
+		{
+			if (!n.EndsWith(".json")) continue;
+			string note = notes + "\\" + Path.GetFileName(n);
+			string of = "";
+			try
+			{
+				try { of = Str(Parse(ReadText(note)), "folder"); } catch (Exception) { throw new Refused("unclear", note); }
+				Dictionary<string, object> h = HealOne(note);
+				if (Str(h, "state") != "none") last = h;
+			}
+			catch (Refused e)
+			{
+				// not understood: nothing is touched and it is not tried again; `list` still shows the folders that were left
+				if (e.Why == "unclear") MoveFileExW(Wide(note), Wide(note + ".unclear"), 9);
+				if (folder == "") last = Map("ok", false, "why", e.Why, "what", e.What);
+				else if (e.Why != "unclear" && Same(of, folder)) throw;
+			}
+			catch (Exception) { if (Same(of, folder)) throw; } // the drive with the copies is away: next time
+		}
+		return last;
+	}
+	static Dictionary<string, object> HealOne(string note)
+	{
+		object o = Parse(ReadText(note));
+		string target = Str(o, "target"), fresh = Str(o, "fresh"), old = Str(o, "old"), root = Str(o, "root"), part = Str(o, "part");
+		if (Num(o, "v") != 1 || !fresh.StartsWith(target + ".gpe-new-") || !old.StartsWith(target + ".gpe-old-")) throw new Refused("unclear", note);
+		bool t = IsDir(target), n = IsDir(fresh), was = IsDir(old);
+		if (!was)
+		{
+			Remove(fresh); // not swapped yet, or already finished
+			Forget(note);
+			return Map("ok", true, "state", t ? "kept" : "none", "folder", target);
+		}
+		if (!t)
+		{
+			Rename(old, target);
+			Remove(fresh);
+			Forget(note);
+			return Map("ok", true, "state", "undone", "folder", target);
+		}
+		if (n)
+		{
+			// a game started in between and made a new, empty save: kept as a copy, then the real one goes back
+			bool stored;
+			string aside = target + ".gpe-old-found";
+			Copy c = Make(root, Str(o, "folder"), Str(o, "game"), "found", false, out stored);
+			Rename(target, aside);
+			Rename(old, target);
+			if (Covered(aside, part, c)) Remove(aside);
+			Remove(fresh);
+			Forget(note);
+			return Map("ok", true, "state", "undone", "folder", target);
+		}
+		if (!IsDir(root)) throw new Refused("noDrive", root); // tried again when the copies are there
+		bool covered = false;
+		try { covered = Covered(old, part, Str(o, "safety") == "" ? null : ReadCopy(root + "\\" + Str(o, "history") + "\\" + Str(o, "safety"))); } catch (Exception) { }
+		if (!covered) throw new Refused("unclear", old);
+		Remove(old);
+		Forget(note);
+		return Map("ok", true, "state", "finished", "folder", target);
+	}
+
+	static Dictionary<string, object> List(string root, string folder, string game, object job)
+	{
+		string history = History(root, folder, game);
+		Dictionary<string, object> r = Map("ok", true, "folder", folder, "history", history, "running", Running(job));
+		Tree t = null;
+		if (IsDir(folder))
+			try { t = Look(folder); }
+			catch (Refused e) { r["why"] = e.Why; r["what"] = e.What; }
+		r["exists"] = IsDir(folder);
+		if (t != null) { r["files"] = t.Files.Count; r["bytes"] = t.Bytes; r["links"] = t.Links; r["parts"] = Parts(Names(t.Files)); long at = 0; foreach (Item x in t.Files) at = Math.Max(at, x.At); r["at"] = at == 0 ? 0 : Unix(DateTime.FromFileTimeUtc(at)); }
+		List<object> l = new List<object>();
+		List<Copy> all = Copies(history);
+		bool found = false;
+		long total = 0;
+		for (int i = all.Count - 1; i >= 0; i--)
+		{
+			Copy c = all[i];
+			bool now = false;
+			if (!found && t != null && c.Bad == null && c.Files.Count == t.Files.Count && c.Bytes == t.Bytes) try { now = found = Differs(folder, c.Files) == ""; } catch (Refused) { }
+			total += c.Bytes;
+			l.Add(Map("id", c.Id, "at", c.Bad == "copy.json" ? 0 : Unix(c.At), "kind", c.Kind, "files", c.Files.Count, "bytes", c.Bytes, "bad", c.Bad, "first", i == 0, "kept", c.Kept, "playing", c.Playing, "shrank", c.Shrank, "links", c.Links.Count, "now", now, "parts", Parts(Names(c.Files))));
+		}
+		// left by a restore that could not be finished or undone: shown, never removed by us
+		List<string> left = new List<string>();
+		string up = Path.GetDirectoryName(folder);
+		if (up != null && IsDir(up)) foreach (string d in Directory.GetDirectories(Wide(up), Path.GetFileName(folder) + ".gpe-old-*")) left.Add(up + "\\" + Path.GetFileName(d));
+		if (t != null) foreach (string d in t.Left) if (d.IndexOf(".gpe-old-") > 0) left.Add(Under(folder, d));
+		r["left"] = left;
+		r["copies"] = l;
+		r["total"] = total;
+		return r;
+	}
+	static long Unix(DateTime d) { return (long)(d - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
+
+	static Dictionary<string, object> Do(object job)
+	{
+		string op = Str(job, "op"), root = Str(job, "root"), game = Str(job, "game");
+		if (root == "") root = Known(SavedGames) + "\\Steam Nativefier\\Earlier saves"; // not in the plugin's folder: they stay when the plugin goes
+		root = Path.GetFullPath(root).TrimEnd('\\');
+		notes = Str(job, "notes");
+		if (There(root + "\\.test")) { weak = Strs(job, "weak"); stop = Str(job, "stop"); hold = Str(job, "hold"); }
+		using (Mutex m = new Mutex(false, "Local\\SteamNativefier.Saves" + (There(root + "\\.test") ? root.ToLowerInvariant().GetHashCode().ToString() : "")))
+		{
+			bool mine;
+			try { mine = m.WaitOne(op == "list" ? 60000 : 20000); } catch (AbandonedMutexException) { mine = true; }
+			if (!mine) throw new Refused("otherJob", "");
+			try
+			{
+				Dictionary<string, object> healed = Heal(op == "heal" ? "" : Final(Str(job, "folder")));
+				if (op == "heal") return healed;
+				root = Final(root);
+				string folder = Final(Str(job, "folder"));
+				Guard(folder, root, Strs(job, "installs"), Strs(job, "never"));
+				Dictionary<string, object> r;
+				if (op == "list") r = List(root, folder, game, job);
+				else if (op == "copy")
+				{
+					if (!IsDir(folder)) throw new Refused("noSave", folder);
+					string run = Running(job);
+					bool stored;
+					string kind = Str(job, "kind") == "" ? "you" : Str(job, "kind");
+					Copy c = Make(root, folder, game, kind, run != "", out stored);
+					if (c == null) throw new Refused("noSave", folder);
+					if (!stored && kind == "you" && !c.Kept) WriteText(c.Dir + "\\keep", "");
+					r = Map("ok", true, "id", c.Id, "stored", stored, "files", c.Files.Count, "bytes", c.Bytes, "links", c.Links.Count, "removed", stored ? Trim(Path.GetDirectoryName(c.Dir)) : 0);
+				}
+				else if (op == "restore") r = Restore(job, root, folder, game);
+				else throw new Refused("failed", op);
+				if (Str(healed, "state") != "none") r["healed"] = healed["state"];
+				return r;
+			}
+			finally { m.ReleaseMutex(); }
+		}
+	}
+
+	// ---- Run diagnostics: a made-up save in a folder of our own, copied, changed, brought back, cut off, damaged ----
+	static Dictionary<string, object> Try(Dictionary<string, object> job)
+	{
+		try { return Do(job); } catch (Refused e) { return Map("ok", false, "why", e.Why); } catch (Exception e) { return Map("ok", false, "why", e.GetType().Name); }
+	}
+	static void Probe(string home, bool loose, string answer)
+	{
+		List<string> bad = new List<string>();
+		string d = home + "\\.gpe-probe-" + DateTime.UtcNow.Ticks.ToString("x"), save = d + "\\Game\\Saves", root = d + "\\copies";
+		try
+		{
+			MakeDir(save + "\\slot 1"); MakeDir(root);
+			File.WriteAllText(root + "\\.test", "");
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts" } : new string[0];
+			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
+			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
+			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
+			string id = "";
+			Func<string, string> stored = delegate(string rel) { return History(Final(root), Final(save), "Probe") + "\\" + id + "\\files\\" + rel; };
+			Func<Dictionary<string, object>> bring = delegate() { Dictionary<string, object> j = job("restore"); j["id"] = id; return j; };
+			group("copy and bring back", delegate()
+			{
+				File.WriteAllText(save + "\\slot 1\\a.sav", "one"); File.WriteAllText(save + "\\b.sav", "same");
+				Dictionary<string, object> first = Try(job("copy"));
+				id = Str(first, "id");
+				if (!Yes(first, "stored")) bad.Add("no copy was made: " + Str(first, "why"));
+				if (Yes(Try(job("copy")), "stored")) bad.Add("the same save was stored twice");
+				File.WriteAllText(save + "\\slot 1\\a.sav", "two");
+				Dictionary<string, object> back = Try(bring());
+				if (!Yes(back, "ok") || File.ReadAllText(save + "\\slot 1\\a.sav") != "one") bad.Add("a save was not brought back: " + Str(back, "why"));
+				string before = History(Final(root), Final(save), "Probe") + "\\" + Str(back, "safety") + "\\files\\slot 1\\a.sav";
+				if (!File.Exists(before) || File.ReadAllText(before) != "two") bad.Add("the save that was replaced was not kept");
+			});
+			group("another account", delegate()
+			{
+				MakeDir(save + "\\76561198000000001"); File.WriteAllText(save + "\\76561198000000001\\s.sav", "theirs");
+				if (Str(Try(bring()), "why") != "parts" || !File.Exists(save + "\\76561198000000001\\s.sav")) bad.Add("another account's save was replaced unasked");
+				RemoveAll(save + "\\76561198000000001");
+				MakeDir(save + "\\slot 1"); File.WriteAllText(save + "\\b.sav", "same");
+			});
+			group("a damaged copy", delegate()
+			{
+				File.WriteAllText(stored("b.sav"), "sane"); // one letter, same size
+				File.WriteAllText(save + "\\b.sav", "mine");
+				if (Str(Try(bring()), "why") != "copyDamaged" || File.ReadAllText(save + "\\b.sav") != "mine") bad.Add("a damaged copy was brought back");
+			});
+			group("folders", delegate()
+			{
+				foreach (string f in new string[] { "C:\\", Special(Environment.SpecialFolder.MyDocuments), Special(Environment.SpecialFolder.UserProfile), Known(SavedGames), Known(LocalLow), root, d })
+				{
+					bool refused = false;
+					try { weak = new List<string>(off); Guard(f, root, new List<string>(), new List<string>()); } catch (Refused) { refused = true; }
+					if (!refused) bad.Add("folder allowed: " + (f == d ? "a parent of the copies" : f == root ? "the copies" : f));
+				}
+			});
+			group("names", delegate() { weak = new List<string>(off); if (GoodName("../a") || GoodName("C:/a") || GoodName("a//b") || !GoodName("slot 1/sävegame ゲーム.sav")) bad.Add("names that leave the folder"); });
+			group("a restore that was cut off", delegate()
+			{
+				// between the two renames
+				Dictionary<string, object> cut = Map("v", 1, "root", root, "history", "", "folder", save, "game", "Probe", "part", "", "target", save, "fresh", save + ".gpe-new-1", "old", save + ".gpe-old-1", "id", "", "safety", "");
+				MakeDir(save + ".gpe-new-1");
+				Rename(save, save + ".gpe-old-1");
+				MakeDir(d + "\\notes");
+				WriteText(d + "\\notes\\restore-1.json", Text(cut));
+				Try(job("heal"));
+				if (!File.Exists(save + "\\b.sav")) bad.Add("a restore that was cut off was not undone");
+			});
+		}
+		catch (Exception e) { bad.Add("stopped: " + e.GetType().Name + " " + e.Message); }
+		try { Remove(d); } catch (Exception) { }
+		if (IsDir(d)) bad.Add("the test folder stays behind");
+		File.WriteAllText(answer, Text(Map("bad", bad)), new UTF8Encoding(false));
+	}
+
+	static int Main(string[] a)
+	{
+		if (a.Length >= 3 && a[0] == "probe") { Probe(a[1], a.Length == 4, a[2]); return 0; }
+		if (a.Length != 1 || !a[0].EndsWith(".job")) return 2;
+		string answer = a[0].Substring(0, a[0].Length - 4) + ".out";
+		Dictionary<string, object> r;
+		try { r = Do(Parse(File.ReadAllText(a[0], Encoding.UTF8))); }
+		catch (Refused e) { r = Map("ok", false, "why", e.Why, "what", e.What); }
+		catch (Exception e) { r = Map("ok", false, "why", "failed", "what", e.GetType().Name + ": " + e.Message); }
+		WriteText(answer, Text(r));
+		return 0;
+	}
+}
+]==]
+
+local choice = Store.new(paths.data("save_places.json")) -- { folders = { [game] = folder the user chose }, root = where the copies go ("" = Saved Games) }
+
+local function win(p)
+	return (tostring(p or ""):gsub("/", "\\"))
+end
+
+--- gpe_keep.exe, compiled when it is missing or from another version -> path | nil
+local function helper()
+	local la = os.getenv("LOCALAPPDATA")
+	local sh = require("itch").shared
+	if not la then
+		return nil
+	end
+	local dir = la .. "\\Steam Nativefier"
+	local exe, stamp = dir .. "\\gpe_keep.exe", dir .. "\\gpe_keep.version"
+	if sh.read(stamp) == VERSION and sh.read(exe) then
+		return exe
+	end
+	local csc = require("launcher").csc()
+	if not csc then
+		return nil
+	end
+	pcall(function() require("fs").create_directories(dir) end)
+	local src, tmp = dir .. "\\gpe_keep.cs", dir .. "\\gpe_keep.new.exe"
+	if not sh.write(src, SOURCE) then
+		return nil
+	end
+	os.remove(tmp)
+	require("proc").run_wait('"' .. win(csc) .. '" /nologo /target:winexe /optimize+ /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
+	if not sh.read(tmp) then
+		logger:warn("[saves] the helper for earlier saves did not compile")
+		return nil
+	end
+	os.remove(exe)
+	if not os.rename(tmp, exe) then
+		os.remove(tmp)
+		return nil
+	end
+	sh.write(stamp, VERSION)
+	return exe
+end
+
+local function folder()
+	return win(paths.data("cloudsaves"))
+end
+local function notes()
+	return folder() .. "\\restores"
+end
+
+local count = 0
+
+--- Starts one job. `op`: "list" | "copy" | "restore" | "heal"; `job`: { folder, game, installs, id, part, parts, playing } -> { ok, ticket } | { ok = false, why }
+function M.start(op, job)
+	if op ~= "list" and op ~= "copy" and op ~= "restore" and op ~= "heal" then
+		return { ok = false, why = "failed" }
+	end
+	local exe = helper()
+	if not exe then
+		return { ok = false, why = "noHelper" }
+	end
+	pcall(function() require("fs").create_directories(folder()) end)
+	count = count + 1
+	local ticket = string.format("%d-%d", os.time(), count)
+	local installs = {}
+	for _, i in ipairs(type(job.installs) == "table" and job.installs or {}) do
+		installs[#installs + 1] = win(i)
+	end
+	local file = folder() .. "\\keep-" .. ticket .. ".job"
+	if not require("itch").shared.write(file, json.encode({
+		op = op, root = win(choice:get("root", "")), notes = notes(), folder = win(job.folder), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
+		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, playing = job.playing == true, kind = job.kind,
+	})) then
+		return { ok = false, why = "failed" }
+	end
+	if not require("proc").spawn_hidden('"' .. exe .. '" "' .. file .. '"') then
+		os.remove(file)
+		return { ok = false, why = "noHelper" }
+	end
+	return { ok = true, ticket = ticket }
+end
+
+--- The answer of a job: { done = false } until it is there (then it is gone).
+function M.answer(ticket)
+	if not tostring(ticket):match("^%d+%-%d+$") then
+		return { done = true, ok = false, why = "failed" }
+	end
+	local base = folder() .. "\\keep-" .. ticket
+	local text = require("itch").shared.read(base .. ".out")
+	if not text then
+		return { done = false }
+	end
+	os.remove(base .. ".out")
+	os.remove(base .. ".job")
+	local ok, r = pcall(json.decode, text)
+	if not ok or type(r) ~= "table" then
+		return { done = true, ok = false, why = "failed" }
+	end
+	r.done = true
+	return r
+end
+
+--- At every start: a restore that was cut off is finished or undone, answers nobody fetched are removed.
+function M.startup()
+	local fs = require("fs")
+	local function list(dir)
+		local ok, l = pcall(fs.list, dir)
+		return ok and type(l) == "table" and l or {}
+	end
+	for _, f in ipairs(list(folder())) do
+		if tostring(f.name):match("^keep%-%d+%-%d+%.%a+$") then
+			os.remove(folder() .. "\\" .. f.name)
+		end
+	end
+	for _, f in ipairs(list(notes())) do
+		if tostring(f.name):match("^restore%-%x+%.json$") then
+			logger:warn("[saves] a restore was cut off: finishing or undoing it")
+			M.start("heal", {})
+			return
+		end
+	end
+end
+
+--- The save folders of a game: { places = { { folder, source = "wiki"|"cloud"|"guess"|"you", store? } }, registry? }
+function M.places(key, appid, ctx)
+	local mine = choice:get("folders", {})[tostring(key)]
+	if type(mine) == "string" and mine ~= "" then
+		return { places = { { folder = win(mine), source = "you" } } }
+	end
+	return require("savedata").places(appid, ctx)
+end
+
+--- The user's own choice for a game; "" = back to what we find.
+function M.choose(key, path)
+	local all = choice:get("folders", {})
+	all[tostring(key)] = path ~= "" and win(path) or nil
+	choice:set("folders", all)
+	return { ok = true }
+end
+
+--- Where the copies go; "" = Saved Games.
+function M.root(path)
+	if path then
+		choice:set("root", win(path))
+	end
+	return { ok = true, root = choice:get("root", "") }
+end
+
+--- Run diagnostics: made-up saves in a folder of our own. `loose`: with the protections off, which has to be noticed. { bad = [...] }
+function M.probe(loose)
+	local exe = helper()
+	if not exe then
+		return { error = "the helper could not be built" }
+	end
+	pcall(function() require("fs").create_directories(folder()) end)
+	local out = folder() .. "\\keepprobe.txt"
+	os.remove(out)
+	require("proc").run_wait('"' .. exe .. '" probe "' .. folder() .. '" "' .. out .. '"' .. (loose and " loose" or ""), 30000)
+	local text = require("itch").shared.read(out)
+	os.remove(out)
+	local left = {}
+	local ok, l = pcall(function() return require("fs").list(notes()) end)
+	for _, f in ipairs(ok and type(l) == "table" and l or {}) do
+		left[#left + 1] = f.name
+	end
+	local r = text and json.decode(text) or { error = "the helper gave no answer" }
+	r.open = #left
+	return r
+end
+
+return M

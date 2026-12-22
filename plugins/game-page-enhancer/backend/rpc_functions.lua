@@ -3975,6 +3975,78 @@ function cloud_found(store)
 	return cloud_call("found", tostring(store or ""))
 end
 
+local function keep_call(name, ...)
+	local ok, r = pcall(require("savecopies")[name], ...)
+	if not ok then
+		logger:warn("[saves] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, done = true, why = "failed", error = "failed" })
+	end
+	return json.encode(r)
+end
+
+--- The save folders of a game that exist on this PC. `key` = the shortcut or game in the library (the user's own choice hangs on it).
+---@ffi
+---@param key number
+---@param appid number the real Steam AppID (0 when unknown)
+---@param game_dir string
+---@param hints string json { names, exe }
+---@return string json { places: { folder, source, store? }[], registry? }
+function save_places(key, appid, game_dir, hints)
+	local ok, h = pcall(json.decode, hints)
+	h = ok and type(h) == "table" and h or {}
+	return keep_call("places", string.format("%d", tonumber(key) or 0), appid, { game_dir = game_dir ~= "" and game_dir or nil, steam_dir = millennium.steam_path(), names = h.names, exe = h.exe })
+end
+
+--- The user says which folder it is; "" = back to what we find.
+---@ffi
+---@param key number
+---@param path string
+---@return string json { ok }
+function save_choose(key, path)
+	return keep_call("choose", string.format("%d", tonumber(key) or 0), tostring(path or ""))
+end
+
+--- Earlier saves: starts a job (list | copy | restore | heal), `save_answer` has the result.
+---@ffi
+---@param op string
+---@param job string json
+---@return string json { ok, ticket?, why? }
+function save_job(op, job)
+	local ok, j = pcall(json.decode, job)
+	return keep_call("start", tostring(op), ok and type(j) == "table" and j or {})
+end
+
+---@ffi
+---@param ticket string
+---@return string json { done, ok?, why?, ... }
+function save_answer(ticket)
+	return keep_call("answer", tostring(ticket))
+end
+
+--- Finishes or undoes a restore that was cut off; called once when the plugin starts.
+---@ffi
+---@return string json { ok }
+function save_startup()
+	keep_call("startup")
+	return json.encode({ ok = true })
+end
+
+--- Where the copies are kept ("" = Saved Games); `path` = "-" only asks.
+---@ffi
+---@param path string
+---@return string json { ok, root }
+function save_root(path)
+	return keep_call("root", path ~= "-" and tostring(path) or nil)
+end
+
+--- Run diagnostics: copies and restores on made-up saves in a folder of our own.
+---@ffi
+---@param loose boolean the protections switched off (has to be noticed)
+---@return string json { bad?, open?, error? }
+function save_probe(loose)
+	return keep_call("probe", loose == true)
+end
+
 --- Run diagnostics: the rules of the cloud saves, tried on made-up saves.
 ---@ffi
 ---@param loose boolean the guards switched off (has to be noticed)

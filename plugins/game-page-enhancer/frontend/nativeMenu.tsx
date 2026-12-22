@@ -2,6 +2,7 @@ import { MenuItem } from 'millennium';
 import { canUninstall, gameFolder, uninstallGame } from './importer';
 import { gameLabel, getOverride, isShortcutApp } from './matchStore';
 import { menuSlot, openSaveLocationFor, openWorkshopFor, saveMenuOn, workshopMenuOn } from './saveLocation';
+import { openSaveCopies } from './saveCopies';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 
 /**
@@ -26,6 +27,7 @@ function items(apps: Array<{ appid: number }>) {
 		const game = { appid, real, name: gameLabel(appid, real), native: !shortcut };
 		const entries: Array<{ key: string; label: string; run: () => void }> = [];
 		if (saveMenuOn(appid)) entries.push({ key: 'save', label: 'Open save location', run: () => openSaveLocationFor(appid) });
+		if (saveMenuOn(appid)) entries.push({ key: 'copies', label: 'Earlier saves…', run: () => openSaveCopies(appid) });
 		if (workshopMenuOn(appid)) entries.push({ key: 'workshop', label: 'Open Workshop folder', run: () => void openWorkshopFor(appid) });
 		entries.push({ key: 'sgdb', label: 'Browse SteamGridDB…', run: () => openSgdbBrowser({ ...game, slot: menuSlot(appid) }) });
 		entries.push({ key: 'stylize', label: 'Stylize capsule…', run: () => openStylizer(game) });

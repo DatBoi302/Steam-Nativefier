@@ -86,9 +86,12 @@ local function split_args(body)
 	return args
 end
 
---- `{{Game data/saves|OS|path|path}}` blocks -> list of raw path templates for Windows-style installs.
+local STORES = { steam = "Steam", ["epic games launcher"] = "Epic Games", ["gog.com"] = "GOG", ["microsoft store"] = "Microsoft Store" }
+
+--- `{{Game data/saves|OS|path|path}}` blocks -> list of raw path templates for Windows-style installs, and for each the store it is
+--- for ("" = any): some games keep a folder per store (Prey, BioShock Infinite, DREDGE ...).
 local function extract_templates(wikitext)
-	local out = {}
+	local out, stores = {}, {}
 	local pos = 1
 	while true do
 		local s = wikitext:find("{{Game data/saves|", pos, true)
@@ -106,12 +109,13 @@ local function extract_templates(wikitext)
 				local a = args[i]
 				if a and a:match("%S") and not a:find("^%s*[%w_]+=") then
 					table.insert(out, a)
+					table.insert(stores, STORES[os_name] or "")
 				end
 			end
 		end
 		pos = e + 1
 	end
-	return out
+	return out, stores
 end
 
 --- Developer / publisher names from the infobox (`{{Infobox game/row/developer|Name}}`): their folders hold saves too.
@@ -325,9 +329,10 @@ local function fetch_page(page)
 	local ok, data = pcall(json.decode, r.body)
 	local text = ok and data and data.parse and data.parse.wikitext and data.parse.wikitext["*"]
 	if type(text) ~= "string" then
-		return {}, {}
+		return {}, {}, {}
 	end
-	return extract_templates(text), extract_makers(text)
+	local templates, stores = extract_templates(text)
+	return templates, extract_makers(text), stores
 end
 
 --- A wiki page whose title IS this game's name (for games without a Steam AppID: itch.io, Epic, GOG ...). nil when unsure.
@@ -355,16 +360,16 @@ local function page_by_name(names)
 end
 
 --- Save-path templates for a game: by Steam AppID (the wiki redirects `appid.php` to the page), else by exact title.
---- Returns templates, page, makers.
-local function wiki_templates(appid, names)
+--- Returns templates, page, makers, stores. `with_stores`: an answer kept from before the stores were noted is asked for again.
+local function wiki_templates(appid, names, with_stores)
 	local key = appid > 0 and string.format("%d", appid) or ("n:" .. norm(names and names[1] or ""))
 	if key == "n:" then
 		return {}, nil, {}
 	end
 	local hit = cache:get(key, nil)
 	local now = os.time()
-	if hit and hit.v == 2 and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
-		return hit.templates or {}, hit.page, hit.makers or {}
+	if hit and hit.v == 2 and (hit.stores or not with_stores or not (hit.templates and #hit.templates > 0)) and hit.at and now - hit.at < (hit.templates and #hit.templates > 0 and TTL or NONE_TTL) then
+		return hit.templates or {}, hit.page, hit.makers or {}, hit.stores or {}
 	end
 	if not ok_http then
 		return {}, nil, {}
@@ -386,12 +391,15 @@ local function wiki_templates(appid, names)
 		cache:set(key, { v = 2, at = now, templates = {} }) -- the wiki answered: no page for this game; remember that
 		return {}, nil, {}
 	end
-	local templates, makers = fetch_page(page)
+	local templates, makers, stores = fetch_page(page)
 	if not templates then
+		if hit and hit.templates then
+			return hit.templates, hit.page, hit.makers or {}, hit.stores or {} -- no connection: what we knew
+		end
 		return {}, nil, {}
 	end
-	cache:set(key, { v = 2, at = now, page = page, templates = templates, makers = makers })
-	return templates, page, makers
+	cache:set(key, { v = 2, at = now, page = page, templates = templates, makers = makers, stores = stores })
+	return templates, page, makers, stores
 end
 
 -- --------------------------------------------------------------------------
@@ -606,6 +614,87 @@ function M.find(appid, ctx)
 		logger:warn("save-location scan failed: " .. tostring(guesses))
 	end
 	return out, page
+end
+
+--- The whole save FOLDERS of a game, for copies: { places = { { folder, source = "wiki"|"cloud"|"guess", store? } }, registry? }
+--- An account's own folder (`Saves/<id>`) is part of the folder above it; a folder inside another one is left to the outer one. Guesses
+--- only when nothing is known. Which folders are never allowed is decided by the helper (savecopies.lua).
+function M.places(appid, ctx)
+	local out, r = {}, { places = {} }
+	if not ok_fs then
+		return r
+	end
+	appid = tonumber(appid) or 0
+	if ctx.game_dir then
+		ctx.game_dir = (ctx.game_dir:gsub("\\", "/"):gsub("/+$", ""))
+	end
+	local templates, page, makers, stores = wiki_templates(appid, ctx.names, true)
+	r.page = page
+	local maker, vars = {}, name_variants(page and { page, unpack(ctx.names or {}) } or ctx.names or {})
+	for _, m in ipairs(makers or {}) do
+		maker[norm(m)] = true
+	end
+	local function push(folder, source, store)
+		for _, p in ipairs(out) do
+			if p.folder:lower() == folder:lower() then
+				p.store = p.store == store and store or nil -- named for several stores: shared
+				return
+			end
+		end
+		out[#out + 1] = { folder = folder, source = source, store = store }
+	end
+	for i, raw in ipairs(templates) do
+		if raw:lower():find("{{p|hk", 1, true) then
+			r.registry = true -- (HKCU / HKLM: saves in the Windows registry are not files)
+		end
+		local p = expand(raw, ctx)
+		if p then
+			local store = stores and stores[i] ~= "" and stores[i] or nil
+			-- `Saves/*` and `Saves/<id>`: the folder above, unless that is only the maker's name
+			while p:match("/%*$") do
+				local up = p:match("^(.*)/%*$")
+				local name = norm(up:match("([^/]+)$") or "")
+				if name == "" or name == "userdata" or (maker[name] and match_score(name, vars) == 0) then
+					break
+				end
+				p = up
+			end
+			for _, found in ipairs(match_paths(p, 4)) do
+				local ok, dir = pcall(fs.is_directory, found)
+				if not (ok and dir) then
+					found = found:match("^(.*)/[^/]+$")
+				end
+				if found then
+					push(found, "wiki", store)
+				end
+			end
+		end
+	end
+	if ctx.steam_dir and appid > 0 then
+		for _, found in ipairs(match_paths(ctx.steam_dir:gsub("\\", "/") .. "/userdata/*/" .. string.format("%d", appid) .. "/remote", 2)) do
+			push(found, "cloud", "Steam")
+		end
+	end
+	if #out == 0 then
+		local ok, guesses = pcall(scan_guesses, ctx, page, makers)
+		for i, g in ipairs(ok and guesses or {}) do
+			if i <= 3 then
+				push(g.path, "guess")
+			end
+		end
+	end
+	for _, p in ipairs(out) do
+		local inside = false
+		for _, o in ipairs(out) do
+			if o ~= p and p.folder:lower():sub(1, #o.folder + 1) == o.folder:lower() .. "/" then
+				inside = true
+			end
+		end
+		if not inside then
+			table.insert(r.places, { folder = (p.folder:gsub("/", "\\")), source = (p.source == "wiki" and p.folder:lower():find("/userdata/%d+/")) and "cloud" or p.source, store = p.store })
+		end
+	end
+	return r
 end
 
 return M

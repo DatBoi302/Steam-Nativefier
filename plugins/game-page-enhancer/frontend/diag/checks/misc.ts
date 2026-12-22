@@ -212,6 +212,19 @@ register(
 		},
 	},
 	{
+		id: 'saves.copies',
+		group: 'stores',
+		title: 'Earlier saves: a save is copied, brought back, and never lost when something goes wrong',
+		limitMs: 60_000,
+		run: async () => {
+			const r = asJson<{ bad?: string[]; open?: number; error?: string }>(await backend.save_probe(breaks.stores === true));
+			const bad = Array.isArray(r?.bad) ? r.bad : r?.bad ? [] : undefined; // (an empty list arrives as {})
+			if (r?.error || !bad) return W('could not be tried: ' + (r?.error ?? 'no answer'), 'backend/savecopies.lua probe, helper()', r ?? {});
+			if (bad.length) return F(`a save could be lost: ${bad.slice(0, 4).join('; ')}`, 'gpe_keep.exe Make / Restore / Heal / Guard (backend/savecopies.lua)', r);
+			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, a cut-off restore undone, a damaged copy refused', r);
+		},
+	},
+	{
 		id: 'uninstall.tidy',
 		group: 'downloads',
 		title: 'An uninstall leaves no empty folder, and never touches a saved game',

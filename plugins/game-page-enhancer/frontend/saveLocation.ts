@@ -6,6 +6,7 @@ import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
+import { openSaveCopies } from './saveCopies';
 import { steamSel } from './steamSelectors';
 import { findByLabel, isLabel, textHasLabel } from './steamText';
 
@@ -37,7 +38,7 @@ const RESULT_TTL = 5 * 60 * 1000;
 
 type GameInfo = { dir: string; exe: string };
 
-function gameInfoOf(appid: number): Promise<GameInfo> {
+export function gameInfoOf(appid: number): Promise<GameInfo> {
 	return new Promise<GameInfo>((resolve) => {
 		const sc = (globalThis as any).SteamClient;
 		let handle: { unregister?: () => void } | undefined;
@@ -185,6 +186,14 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	item.addEventListener('click', (ev) => void choose(ev, appid, doc));
 	if (after) after.after(item);
 	else anchor.before(item);
+	const copies = anchor.cloneNode(false) as HTMLElement;
+	copies.setAttribute(ITEM_ATTR, '2');
+	copies.textContent = 'Earlier saves…';
+	copies.addEventListener('click', () => {
+		closeSteamMenus(doc);
+		openSaveCopies(appid);
+	});
+	item.after(copies);
 	void getSaveLocations(appid).then((locs) => {
 		if (!locs.length) {
 			item.textContent = 'Save location (none known)';
