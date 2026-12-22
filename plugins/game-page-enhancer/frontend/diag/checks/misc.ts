@@ -201,6 +201,17 @@ register(
 		},
 	},
 	{
+		id: 'saves.rules',
+		group: 'stores',
+		title: 'Cloud saves: wrong folders and names are refused, what is unclear is asked',
+		limitMs: 60_000,
+		run: async () => {
+			const r = asJson<{ bad?: string[]; error?: string }>(await backend.cloud_probe(breaks.stores === true));
+			if (r?.error || !r?.bad) return W('could not be tried: ' + (r?.error ?? 'no answer'), 'backend/cloudsaves.lua probe, helper()', r ?? {});
+			return r.bad.length ? F(`${r.bad.length} rules are not kept, a save could be lost: ${r.bad.slice(0, 4).join('; ')}`, 'gpe_saves.exe Guard / Clean / Decide (backend/cloudsaves.lua)', r) : P('all rules are kept');
+		},
+	},
+	{
 		id: 'uninstall.tidy',
 		group: 'downloads',
 		title: 'An uninstall leaves no empty folder, and never touches a saved game',

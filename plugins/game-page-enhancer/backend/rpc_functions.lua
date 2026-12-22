@@ -3944,3 +3944,41 @@ end
 function store_probe_tidy()
 	return epic_call("probe_tidy")
 end
+
+-- ---- cloud saves (read only so far) ----
+
+local function cloud_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("cloudsaves")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[saves] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, done = true, error = "failed" })
+	end
+	return json.encode(r)
+end
+
+--- Looks at the saves of Epic or GOG games, here and in the store's cloud. Changes nothing. The answer comes from `cloud_found`.
+---@ffi
+---@param store string "epic" | "gog"
+---@param ids string json list of the store's game ids, "" = all
+---@return string json { ok, error?, count? }
+function cloud_look(store, ids)
+	return cloud_call("look", tostring(store or ""), tostring(ids or ""))
+end
+
+---@ffi
+---@param store string
+---@return string json { done, error?, games? }
+function cloud_found(store)
+	return cloud_call("found", tostring(store or ""))
+end
+
+--- Run diagnostics: the rules of the cloud saves, tried on made-up saves.
+---@ffi
+---@param loose boolean the guards switched off (has to be noticed)
+---@return string json { bad?, error? }
+function cloud_probe(loose)
+	return cloud_call("probe", loose == true)
+end
