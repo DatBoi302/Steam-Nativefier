@@ -7,7 +7,9 @@ import { getArtOnMatch, getOwnLogo } from '../../prefs';
 import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
-import { closeItchInstall, openItchInstall } from '../../itchInstall';
+import { closeItchInstall, openItchInstall, openSettingsOver, pretendDownload } from '../../itchInstall';
+import { closeSettingsWindow } from '../../settingsWindow';
+import { breaks } from '../breaks';
 import { hidePeek, showPeek } from '../../artPeek';
 import { dragStrip } from '../../dragStrip';
 import { isShortcutApp } from '../../matchStore';
@@ -248,13 +250,81 @@ register({
 			if (!main.some((t) => /Open GOG Galaxy/.test(t ?? ''))) return F(`with the launcher the main button says ${JSON.stringify(main)}`, 'frontend/itchInstall.tsx');
 			if (doc.querySelector('.gi .gi-ck')) return F('shortcut boxes show although the launcher installs the game', 'frontend/itchInstall.tsx');
 			const h = w.getBoundingClientRect().height;
+			// centred: the title in the window's middle, the two buttons the same width with the same room on both sides
+			const at = (q: string) => [...w.querySelectorAll<HTMLElement>(q)].map((e) => e.getBoundingClientRect());
+			const box = w.getBoundingClientRect();
+			const range = doc.createRange();
+			range.selectNodeContents(w.querySelector('.gi-top h1')!);
+			const head = range.getBoundingClientRect();
+			const feet = at('.gi-ft .gi-b');
+			const offHead = Math.abs(head.left + head.right - box.left - box.right) / 2;
+			const offFeet = feet.length === 2 ? Math.max(Math.abs(feet[0].width - feet[1].width), Math.abs(feet[0].left - box.left - (box.right - feet[1].right))) : 99;
+			if (offHead > 2 || offFeet > 2) return F(`not centred: the title is ${Math.round(offHead)} px off, the buttons ${Math.round(offFeet)} px`, 'frontend/installTheme.ts (.gi-top, .gi-ft)');
 			if (h > doc.defaultView!.innerHeight) return F(`the window is ${Math.round(h)}px, taller than the screen`, 'frontend/installTheme.ts');
 			ok = `opens in the skin’s ${want}, launcher choice, main button, ${Math.round(h)}px high`;
 		} finally {
 			closeItchInstall();
 		}
-		await sleep(150);
-		return doc.querySelector('.gi') ? F('the window stayed open after closing', 'frontend/itchInstall.tsx') : P(ok);
+		return !(await until(() => !doc.querySelector('.gi'), 1000)) ? F('the window stayed open after closing', 'frontend/itchInstall.tsx') : P(ok);
+	},
+});
+
+register({
+	id: 'install.settings',
+	group: 'install window',
+	title: 'The install window’s settings buttons open the page they name, and the install waits underneath',
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi') || doc.querySelector('.gpe-sw')) return S('an install or settings window is open');
+		const seen: string[] = [];
+		try {
+			openItchInstall({ appid: 4090000001, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined } });
+			for (const [page, mark, name] of [['stores.storage', '.gwi-card, .gwi-empty', 'Install locations'], ['stores.acc', '.gwc-card', 'Accounts']] as const) {
+				let back = false;
+				openSettingsOver(breaks.wrongpage ? ('stores' as never) : page, () => (back = true));
+				const there = await until(() => !!doc.querySelector(`.gpe-sw:not(.leaving) :is(${mark})`), 4000);
+				if (!there) return F(`the button does not open ${name}`, 'frontend/itchInstall.tsx (openSettingsOver), frontend/settingsWindow.tsx (resolve)');
+				closeSettingsWindow();
+				if (!back) return F(`closing ${name} does not tell the install window`, 'frontend/settingsWindow.tsx (onSettingsClosed)');
+				if (!(await until(() => !doc.querySelector('.gpe-sw'), 1500))) return F('the settings window stayed open', 'frontend/settingsWindow.tsx');
+				if (!doc.querySelector('.gi')) return F('the install window was gone after closing Settings', 'frontend/itchInstall.tsx');
+				seen.push(name);
+			}
+			return P(`${seen.join(' and ')} open, and the install is still there afterwards`);
+		} finally {
+			closeSettingsWindow();
+			closeItchInstall();
+			await until(() => !doc.querySelector('.gi'), 1000);
+		}
+	},
+});
+
+register({
+	id: 'install.progress',
+	group: 'install window',
+	title: 'While a game downloads, its install window shows how far it is',
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('an install window is open');
+		const id = 4090000001;
+		try {
+			openItchInstall({ appid: id, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined } });
+			const share = () => {
+				const bar = doc.querySelector('.gi .gi-job .gi-bar')?.getBoundingClientRect();
+				const fill = doc.querySelector('.gi .gi-job .gi-bar > i')?.getBoundingClientRect();
+				return bar?.width ? Math.round(((fill?.width ?? 0) / bar.width) * 100) : -1;
+			};
+			// a poll of the real downloads may take the pretended one away: put it back while waiting
+			const ok = await until(() => (share() < 0 && pretendDownload(id, { state: 'downloading', done: 430, total: 1000 }), Math.abs(share() - 43) <= 1), 3000);
+			const text = doc.querySelector('.gi .gi-job')?.textContent ?? '';
+			if (!ok) return F(`43% is drawn as ${share()}%`, 'frontend/itchInstall.tsx (.gi-job)', { text });
+			if (!/43%/.test(text)) return F('the bar has no figure next to it', 'frontend/itchInstall.tsx (downloadText)', { text });
+			return P(`43% drawn as ${share()}%, with a cancel button`);
+		} finally {
+			pretendDownload(id);
+			closeItchInstall();
+			await until(() => !doc.querySelector('.gi'), 1000);
+		}
 	},
 });
 

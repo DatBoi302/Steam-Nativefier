@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { escFor, openLayer } from './layers';
 import { startSteamDownloads, noteDone } from './steamDownloads';
 import { createRoot, type Root } from 'react-dom/client';
@@ -128,8 +128,8 @@ const preferred = (list: Upload[]): Upload | undefined => list.find(isMine);
 
 const size = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n >= 1 << 20 ? `${Math.round(n / (1 << 20))} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const why_ = (store: string): Record<string, string> => ({
-	signedOut: `Sign in to ${store} under Settings > Add games first.`,
-	refused: `${store} did not accept the sign-in. Sign in again under Settings > Add games.`,
+	signedOut: `Sign in to ${store} first.`,
+	refused: `${store} did not accept the sign-in. Sign in again.`,
 	notOwned: `This ${store} account does not own the game.`,
 	offline: `${store} could not be reached.`,
 });
@@ -143,23 +143,30 @@ function targetOf(root: string, title: string, store: string): string {
 	return `${/\\itch\.io$/i.test(r) ? r : r + '\\Itch.io'}\\${name}`;
 }
 
+/** Settings opens over this window, which waits underneath: `back` runs once Settings is closed again. */
+export const openSettingsOver = (page: 'stores.storage' | 'stores.acc', back?: () => void): void =>
+	void import('./settingsWindow').then((m) => {
+		if (back) m.onSettingsClosed(back);
+		m.openSettingsWindow(page);
+	});
+
 /** Through the store's launcher, or without it: what each means (one line each). */
 function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolean) => void }) {
 	const name = g.launcher!.name;
 	const epic = g.store === 'epic';
 	const row = (v: boolean, title: string, text: string) => (
-		<label className="gi-op">
-			<Mark type="radio" name="gpe-how" on={direct === v} set={() => set(v)} />
-			<span>
-				<b>{title}</b>
-				<em>{text}</em>
-			</span>
+		<label className="gi-op mid">
+			<b>
+				<Mark type="radio" name="gpe-how" on={direct === v} set={() => set(v)} />
+				{title}
+			</b>
+			<em>{text}</em>
 		</label>
 	);
 	return (
 			<div className="gi-two">
-				{row(false, `Through ${name}`, 'It installs the game and keeps it updated, with cloud saves and achievements.')}
-			{row(true, `Without ${name}`, epic ? 'Installed from here by legendary, a separate program. No updates by itself, no cloud saves.' : 'GOG’s own installer, downloaded and run from here. No updates by itself, no cloud saves, no GOG achievements.')}
+				{row(false, `Through ${name}`, /website/i.test(name) ? 'Opens your GOG library, where you download the installer yourself.' : 'Installs the game and keeps it updated, with cloud saves and achievements.')}
+			{row(true, `Without ${name}`, epic ? 'Installed from here by legendary, a separate program. No updates by itself and no cloud saves.' : 'GOG’s own installer, downloaded and run from here. No updates by itself, cloud saves or GOG achievements.')}
 			</div>
 	);
 }
@@ -168,8 +175,8 @@ function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolea
 /** A round or square mark the theme's colour fills; the real input stays underneath for the keyboard and screen readers. */
 const Mark = ({ type, name, on, set }: { type: 'radio' | 'checkbox'; name?: string; on: boolean; set: (v: boolean) => void }) => <input className={`gi-m ${type}`} type={type} name={name} checked={on} onChange={(e) => set(e.target.checked)} />;
 
-const Glyph = ({ d, fill }: { d: string; fill?: boolean }) => (
-	<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+const Glyph = ({ d, fill, cls }: { d: string; fill?: boolean; cls?: string }) => (
+	<svg className={cls} viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
 		<path d={d} />
 	</svg>
 );
@@ -177,11 +184,13 @@ const G = {
 	folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
 	star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z',
 	warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
-	cog: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4',
+	cog: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.91 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.07.07a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.07-.07a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.07-.07a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+	drive: 'M3.5 13.5 6 6.5h12l2.5 7M3.5 13.5h17v4h-17zM17 15.5h.01',
+	x: 'M6 6l12 12M18 6 6 18',
 };
 
 /** Picture, name and store in one line, as in Steam's own install window; a letter tile when the game has no picture at all. */
-function Head({ appid, title, sub, right }: { appid?: number; title: string; sub: string; right?: string }) {
+function Head({ appid, title, sub, right }: { appid?: number; title: string; sub: React.ReactNode; right?: string }) {
 	const rec = lastImportScan()?.games.find((x) => x.title === title);
 	return (
 		<div className="gi-g">
@@ -225,8 +234,27 @@ function Dialog({ g }: { g: ItchGame }) {
 	const [desk, setDesk] = useState(false);
 	const [menu, setMenu] = useState(false);
 	const job = downloadOf(g.appid);
+	const chosen = useRef({ sel, dflt, once });
+	chosen.current = { sel, dflt, once };
 
 	useEffect(() => onDownloads(() => tick((n) => n + 1)), []);
+	const loadPlaces = async () => {
+		const d = getDownloadFolder() || (await autoDownloadFolder()) || getInstallLocations()[0] || '';
+		const uniq = (l: string[]) => l.filter((p, i, all) => !!p && all.findIndex((q) => samePlace(q, p)) === i);
+		const roots = uniq([d, ...getInstallLocations()]);
+		// the automatic folder and the game folders are only searched for the folder this game had (an uninstall before locations existed)
+		const search = uniq([...roots, await autoDownloadFolder(), ...getImportFolders()]);
+		const keptKey = (gog ? 'gog:' : 'epic:') + g.game;
+		const r = await readPlaces(search, gog || epic ? { title: g.title, id: g.game, store: gog ? 'gog' : 'epic', hint: getKeptFolder(keptKey) } : undefined);
+		const now = r.places.filter((p) => roots.some((q) => samePlace(q, p.path)));
+		// back from Settings: the choice made here stays, unless that location is gone or another one was made the default there
+		const before = chosen.current;
+		const stays = before.sel && samePlace(before.dflt, d) && (before.sel === KEPT ? !!r.kept : [...now, ...(before.once ? [before.once] : [])].some((p) => samePlace(p.path, before.sel)));
+		setDflt(d);
+		setPlaces(now);
+		setKept(r.kept);
+		if (!stays) setSel(r.kept ? KEPT : d);
+	};
 	// Epic: what the game needs (legendary asks Epic), once the program is there
 	const loadEpic = async () => {
 		const r = await epicInfo(g.game);
@@ -247,41 +275,32 @@ function Dialog({ g }: { g: ItchGame }) {
 		setUploads(null);
 		await loadEpic();
 	};
-	useEffect(() => {
-		void (async () => {
-			if (epic) {
-				const m = await epicModule();
-				setMod(m);
-				setUploads([]);
-				if (!m.signedIn) setWhy(WHY.signedOut);
-				else if (m.present) {
-					setUploads(null);
-					await loadEpic();
-				}
-				return;
+	const loadFiles = async () => {
+		setWhy('');
+		if (epic) {
+			const m = await epicModule();
+			setMod(m);
+			setUploads([]);
+			if (!m.signedIn) setWhy(WHY.signedOut);
+			else if (m.present) {
+				setUploads(null);
+				await loadEpic();
 			}
-			const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
-			const list = Array.isArray(r.uploads) ? r.uploads : [];
-			setUploads(list);
-			setPick(preferred(list)?.id ?? list[0]?.id ?? '');
-			if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? `${from} did not list the files.`);
-			else if (!list.length && gog) setWhy('GOG offers no Windows installer for this game.');
-			else if (!list.length) setWhy('itch.io offers no Windows download for this game here (browser game, other systems, or hosted elsewhere).');
-		})();
-		void (async () => {
-			const d = getDownloadFolder() || (await autoDownloadFolder()) || getInstallLocations()[0] || '';
-			const uniq = (l: string[]) => l.filter((p, i, all) => !!p && all.findIndex((q) => samePlace(q, p)) === i);
-			const roots = uniq([d, ...getInstallLocations()]);
-			// the automatic folder and the game folders are only searched for the folder this game had (an uninstall before locations existed)
-			const search = uniq([...roots, await autoDownloadFolder(), ...getImportFolders()]);
-			const keptKey = (gog ? 'gog:' : 'epic:') + g.game;
-				const r = await readPlaces(search, gog || epic ? { title: g.title, id: g.game, store: gog ? 'gog' : 'epic', hint: getKeptFolder(keptKey) } : undefined);
-			setDflt(d);
-			setPlaces(r.places.filter((p) => roots.some((q) => samePlace(q, p.path))));
-			setKept(r.kept);
-			setSel(r.kept ? KEPT : d);
-		})();
+			return;
+		}
+		const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
+		const list = Array.isArray(r.uploads) ? r.uploads : [];
+		setUploads(list);
+		setPick(preferred(list)?.id ?? list[0]?.id ?? '');
+		if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? `${from} did not list the files.`);
+		else if (!list.length && gog) setWhy('GOG offers no Windows installer for this game.');
+		else if (!list.length) setWhy('itch.io offers no Windows download for this game here (browser game, other systems, or hosted elsewhere).');
+	};
+	useEffect(() => {
+		void loadFiles();
+		void loadPlaces();
 	}, []);
+
 
 	const shown = [...(places ?? []), ...(once && !(places ?? []).some((p) => samePlace(p.path, once.path)) ? [once] : [])];
 	const target = sel === KEPT ? kept : shown.find((p) => samePlace(p.path, sel));
@@ -335,30 +354,60 @@ function Dialog({ g }: { g: ItchGame }) {
 			<div className="gi-top">
 				<h1>Install</h1>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
-					✕
+					<Glyph d={G.x} />
 				</button>
 			</div>
 			<div className="gi-body">
-				<Head appid={g.appid} title={g.title} sub={`from ${from}`} right={wantUpload && !launcherWay ? size(wantUpload.size) : undefined} />
+				<Head
+					appid={g.appid}
+					title={g.title}
+					sub={
+						<>
+							from {from}
+							{g.page && (
+								<>
+									{' · '}
+									<button type="button" className="gi-ln" onClick={(e) => openInBrowser(e as never, g.page!)}>
+										Open game page
+									</button>
+								</>
+							)}
+						</>
+					}
+					right={wantUpload && !launcherWay ? size(wantUpload.size) : undefined}
+				/>
 				{job ? (
 					<>
-						<div>{downloadText(job)}</div>
+						<div className="gi-job">
+							<b>{downloadText(job)}</b>
+							{job.state === 'downloading' && !!job.total && (
+								<>
+									<span className="gi-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor((job.done / job.total) * 100)}>
+										<i className="me" style={{ width: `${Math.min(100, (job.done / job.total) * 100)}%` }} />
+									</span>
+									<small>
+										{size(job.done)} of {size(job.total)}
+									</small>
+								</>
+							)}
+						</div>
 						{job.state !== 'installing' && (
-							<div className="gi-ft" style={{ padding: 0 }}>
+							<div className="gi-ft in">
 								<button type="button" className="gi-b" onClick={() => void cancelDownload(g.appid).then(closeItchInstall)}>
 									Cancel download
 								</button>
 							</div>
 						)}
 					</>
-				) : !uploads && !launcherWay ? (
-					<>
-						<div className="gi-spin" />
-						<p className="gi-note" style={{ textAlign: 'center' }}>Asking {from}…</p>
-					</>
 				) : (
 					<>
 						{g.launcher && <How g={g} direct={direct} set={setDirect} />}
+						{!launcherWay && (!uploads || (ready && !places)) && (
+							<div role="status">
+								<div className="gi-spin" />
+								<p className="gi-note">Asking {from}…</p>
+							</div>
+						)}
 						{!launcherWay && !epic && uploads && (!gog || uploads.length > 1) && (
 							<>
 								<div className="gi-h">Which file</div>
@@ -373,13 +422,13 @@ function Dialog({ g }: { g: ItchGame }) {
 									</label>
 								))}
 								{!showAllFiles && !!preferred(uploads) && uploads.length > 1 && (
-									<button type="button" className="gi-b sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAllFiles(true)}>
+									<button type="button" className="gi-b sm" style={{ alignSelf: 'center' }} onClick={() => setShowAllFiles(true)}>
 										Other languages ({uploads.length - 1})
 									</button>
 								)}
 							</>
 						)}
-						{!launcherWay && (
+						{!launcherWay && ready && places && (
 							<div className="gi-cks">
 								<label className="gi-ck">
 									<Mark type="checkbox" on={desk} set={setDesk} />
@@ -395,17 +444,20 @@ function Dialog({ g }: { g: ItchGame }) {
 							<>
 								<div className="gi-h">
 									Install to
-									<button type="button" className="gi-x" aria-label="Install locations" title="Install locations" onClick={() => void import('./settingsWindow').then((m) => (closeItchInstall(), m.openSettingsWindow('stores', 'storage')))}>
+									<button type="button" className="gi-x" aria-label="Install locations" title="Install locations" onClick={() => openSettingsOver('stores.storage', () => void loadPlaces())}>
 										<Glyph d={G.cog} />
 									</button>
 								</div>
 								{kept && (
 									<button type="button" className={`gi-dv${sel === KEPT ? ' on' : ''}`} disabled={!kept.present} onClick={() => setSel(KEPT)}>
 										<b>
-											Its earlier folder
+											<span>
+												<Glyph d={G.folder} />
+												Its earlier folder
+											</span>
 											<i>{spaceText(kept)}</i>
 										</b>
-										{kept.path} · keeps your saved games
+										<small>{kept.path} · keeps your saved games</small>
 									</button>
 								)}
 								{shown.map((p) => {
@@ -416,7 +468,7 @@ function Dialog({ g }: { g: ItchGame }) {
 										<button key={p.path} type="button" className={`gi-dv${sel !== KEPT && samePlace(sel, p.path) ? ' on' : ''}`} disabled={!p.present} onClick={() => setSel(p.path)}>
 											<b>
 												<span>
-													{bad && <Glyph d={G.warn} />}
+													<Glyph d={bad ? G.warn : G.drive} cls={bad ? 'w' : undefined} />
 													{p.path}
 													{once && samePlace(p.path, once.path) && !places.some((x) => samePlace(x.path, p.path)) ? ' · this time only' : ''}
 												</span>
@@ -451,7 +503,7 @@ function Dialog({ g }: { g: ItchGame }) {
 									</div>
 								)}
 								{problem && <div className="gi-warn" role="alert">{problem}</div>}
-								<p className="gi-path">{folder ? `Into ${sel === KEPT ? folder : targetOf(folder, g.title, g.store ?? 'itch')}` : 'No folder yet: choose one, or add install locations under Settings > Add games.'}</p>
+								{sel !== KEPT && <p className="gi-path">{folder ? `Into ${targetOf(folder, g.title, g.store ?? 'itch')}` : 'No folder yet. Choose one here.'}</p>}
 							</>
 						)}
 						{!launcherWay && epic && mod && mod.signedIn && !mod.present && (
@@ -459,24 +511,26 @@ function Dialog({ g }: { g: ItchGame }) {
 								<div className="gi-warn">
 									Downloads legendary ({bytesText(mod.size)}, {mod.license}) first. A separate free program that installs Epic games. It comes from its official release page and is checked before it is used.
 								</div>
-								<div className="gi-ft" style={{ padding: 0 }}>
+								<div className="gi-ft in">
 									<button type="button" className="gi-b pri" disabled={busy} onClick={() => void getModule()}>
 										{modPct !== null ? `Downloading ${modPct}%` : 'Download and continue'}
 									</button>
 								</div>
 							</>
 						)}
-						{why && <div className="gi-warn" role="alert">{why}</div>}
+						{why && !launcherWay && <div className="gi-warn" role="alert">{why}</div>}
+						{!launcherWay && (why === WHY.signedOut || why === WHY.refused) && (
+							<div className="gi-ft in">
+								<button type="button" className="gi-b pri" onClick={() => openSettingsOver('stores.acc', () => void loadFiles())}>
+									Open Accounts
+								</button>
+							</div>
+						)}
 					</>
 				)}
 			</div>
 			{!job && (
 				<div className="gi-ft">
-					{g.page && (
-						<button type="button" className="gi-b" style={{ marginRight: 'auto' }} onClick={(e) => openInBrowser(e as never, g.page!)}>
-							Open game page
-						</button>
-					)}
 					{launcherWay ? (
 						<button type="button" className="gi-b pri" onClick={() => (closeItchInstall(), g.launcher!.run())}>
 							Open {g.launcher!.name}
@@ -515,7 +569,7 @@ function Remove({ r }: { r: ItchRemoval }) {
 			<div className="gi-top">
 				<h1>Uninstall</h1>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
-					✕
+					<Glyph d={G.x} />
 				</button>
 			</div>
 			<div className="gi-body">
@@ -541,7 +595,7 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 
-export function closeItchInstall() {
+export function closeItchInstall(_e?: unknown, now = false) {
 	const h = host;
 	const r = root;
 	if (!h) return;
@@ -549,19 +603,24 @@ export function closeItchInstall() {
 	keys = null;
 	host = null;
 	root = null;
-	try {
-		r?.unmount();
-	} catch {
-		/* already gone */
-	}
-	h.remove();
+	const gone = () => {
+		try {
+			r?.unmount();
+		} catch {
+			/* already gone */
+		}
+		h.remove();
+	};
+	if (now) return gone();
+	h.classList.add('leaving');
+	setTimeout(gone, 180);
 }
 
 export const openItchInstall = (g: ItchGame): void => open(<Dialog g={g} />);
 export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
 
 function open(dialog: React.ReactElement) {
-	closeItchInstall();
+	closeItchInstall(undefined, true);
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	const h = doc.createElement('div');
@@ -596,3 +655,10 @@ onNavigate((_appid, { refresh }) => {
 });
 
 (globalThis as any).__gpeItch = { open: openItchInstall, close: closeItchInstall, jobs: () => [...jobs], poll };
+
+/** Diagnostics: shows a download that is not there (nothing is fetched); `undefined` takes it away again. */
+export function pretendDownload(appid: number, j?: Job) {
+	if (j) jobs.set(appid >>> 0, j);
+	else jobs.delete(appid >>> 0);
+	listeners.forEach((f) => f());
+}

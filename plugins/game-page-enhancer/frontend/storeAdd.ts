@@ -204,7 +204,7 @@ function syncBrowser(doc: Document, bar: Element | null): void {
 	const label = login ? 'Login not loading? Open this page in your browser' : 'Open in browser';
 	if (bbtn.textContent !== label) bbtn.textContent = label; // the bar is watched: writing the same text again would repaint forever
 	bbtn.title = login
-		? 'itch.io’s security check does not always pass inside Steam. Your own browser opens the same page. To use itch.io games in this plugin, sign in under Settings > Add games.'
+		? 'itch.io’s security check does not always pass inside Steam. Your own browser opens the same page. To use itch.io games in this plugin, sign in under Settings > Stores > Accounts.'
 		: 'Opens this page in your own browser (for example to sign in, buy or claim a game). Nothing is changed in Steam.';
 }
 

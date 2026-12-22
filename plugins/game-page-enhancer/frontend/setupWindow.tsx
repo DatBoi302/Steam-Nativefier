@@ -384,7 +384,7 @@ function Setup() {
 					</Row>
 				</Block>
 
-				<Block title="Games from other stores" hint="Optional. Sign in now or later in Settings, under Add games.">
+				<Block title="Games from other stores" hint="Optional. Sign in now, or later in Settings under Stores, Accounts.">
 					<StoreAccounts />
 				</Block>
 

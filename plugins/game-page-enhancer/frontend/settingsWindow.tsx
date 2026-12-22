@@ -32,6 +32,10 @@ let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let onOpenGoto: ((a: string, x?: string) => void) | null = null;
 
+/** Runs `f` once, when the settings window that is open (or about to open) closes. */
+let closed: (() => void)[] = [];
+export const onSettingsClosed = (f: () => void): void => void closed.push(f);
+
 export function closeSettingsWindow() {
 	const doc = getLibraryDocument();
 	if (keys) doc.removeEventListener('keydown', keys, true);
@@ -42,6 +46,9 @@ export function closeSettingsWindow() {
 	host = null;
 	root = null;
 	if (!h) return;
+	const after = closed;
+	closed = [];
+	after.forEach((f) => f());
 	h.classList.add('leaving');
 	setTimeout(() => {
 		try {
@@ -174,7 +181,11 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	);
 
 	const go = useCallback((spec: string, target?: string) => {
-		const { a, t } = resolve(spec);
+		const { a, t: first } = resolve(spec);
+		// 'stores' + 'storage' means the page Install locations, not a row of the first page
+		const page = spec.includes('.') ? undefined : a.tabs.find((x) => x.id === target);
+		const t = page ?? first;
+		if (page) target = undefined;
 		const cur = now.current;
 		const ca = AREAS.find((x) => x.id === cur.area)!;
 		setDir(a.id === cur.area ? Math.sign(a.tabs.indexOf(t) - ca.tabs.findIndex((x) => x.id === cur.tab)) : 0);
