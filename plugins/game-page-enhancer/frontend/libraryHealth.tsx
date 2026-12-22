@@ -5,6 +5,7 @@ import { getRows, isOlderBuild, isScanning, lastScan, onEmulatorData, scanLibrar
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { resolveSteamId3 } from './steamUser';
 import { Btn, Muted } from './ui';
+import { openGamePage } from './windowFront';
 
 /**
  * Library health: one glance at what in the non-Steam library needs attention, each count opening its list (click a game to open its page).
@@ -14,13 +15,7 @@ import { Btn, Muted } from './ui';
 type Entry = { appid?: number; AppName?: string; override?: { appid?: number; source?: string } | null };
 type Item = { appid: number; name: string; note?: string };
 
-function open(appid: number) {
-	try {
-		(globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
-	} catch {
-		/* ignore */
-	}
-}
+const open = openGamePage;
 
 export type HealthGroup = { id: string; title: string; hint: string; items: Item[] };
 

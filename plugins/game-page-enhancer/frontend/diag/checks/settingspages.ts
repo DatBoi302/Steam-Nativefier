@@ -15,7 +15,7 @@ const PAGES: Array<[spec: string, marker: string, what: string]> = [
 	['lib.art', '.gwa-fr', 'Artwork'],
 	['lib.sty', '.gws-hero', 'Stylizer'],
 	['stores.games', '.gwd-bar', 'Add games'],
-	['stores.free', '.gwr-card', 'Free games'],
+	['stores.free', '.gwr .gs-seg', 'Free games'],
 	['stores.acc', '.gwc-card', 'Accounts'],
 	['stores.storage', '.gwi-card, .gwi-empty', 'Install locations'],
 	['emu.egames', '.gwe-bar, .gwe-scan', 'Emulators, Games'],

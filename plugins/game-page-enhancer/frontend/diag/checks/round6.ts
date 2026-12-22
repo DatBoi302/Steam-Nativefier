@@ -29,7 +29,7 @@ register({
 		win?.open('lib.games');
 		try {
 			if (!(await until(() => doc.querySelector('.gwy-bar'), 5000))) return F('the page did not draw', where);
-			if (all('.gwy-rules input, .gwy-rules button').length !== 5) return F('the artwork rules are missing or incomplete', `${where} ArtRules`);
+			if (all('.gwy-rules input, .gwy-rules [role="switch"]').length !== 4 || !doc.querySelector('.gwy-from')) return F('the artwork rules are missing or incomplete', `${where} ArtRules`);
 			if (!(await until(() => all('.gwy-cov > button').length, 4000))) return S('no non-Steam game to try it on');
 			const cards = all('.gwy-cov > button').filter((b) => getOverride(Number(b.dataset.app)));
 			if (!cards.length) return S('no game with a Steam match among the first ones');
@@ -39,7 +39,12 @@ register({
 			change()!.click();
 			const field = () => doc.querySelector<HTMLInputElement>('.gwy-pick input');
 			if (!(await until(field, 2000))) return F('"Change match" did not open the search', `${where} Picker`);
-			return field()!.value ? P('search opened with the name filled in') : F('the search opened empty', `${where} Picker`);
+			if (!field()!.value) return F('the search opened empty', `${where} Picker`);
+			all('.gwy-pick button').find((b) => b.textContent?.trim() === 'Cancel')?.click();
+			const page = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Open page');
+			if (!(await until(page, 2000))) return F('Cancel did not bring the buttons back', `${where} Detail`);
+			page()!.click();
+			return (await until(() => !doc.querySelector('.gw'), 3000)) ? P('search opens with the name filled in, "Open page" shuts the window') : F('"Open page" left the settings window open', 'frontend/windowFront.ts openGamePage');
 		} finally {
 			win?.close?.();
 		}
@@ -56,6 +61,8 @@ register({
 		const { items, failed } = await readOtherStores(false);
 		const data = Object.fromEntries(Object.keys(FREE_STORES).map((s) => [s, items.filter((i) => i.store === s).length]));
 		if (failed.length >= Object.keys(FREE_STORES).length) return W('no store answered: probably no internet', 'backend/freegames.lua', data);
+		const src = asJson<{ feed?: number; page?: number }>(await backend.free_games_sources());
+		if (!failed.length && (!src.feed || !src.page)) return W(`itch.io: ${src.feed ? 'the page' : 'the feed'} can no longer be read, the other source carries it`, 'backend/freegames.lua itch_feed / itch_page', data);
 		if (failed.length) return F(`no readable list from: ${failed.join(', ')}`, 'backend/freegames.lua: the page or feed may have a new format; the plugin log has the reason', data);
 		const broken = items.filter((i) => !i.name || !/^https:\/\//.test(i.url ?? '')).length;
 		if (broken) return F(`${broken} entries without a name or an address`, 'backend/freegames.lua', data);

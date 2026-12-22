@@ -104,24 +104,24 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 				<span className="gm-cover">
 					<GamePic appid={appid} real={real} kind="cover" />
 				</span>
-				<div>
-					<h2>{name}</h2>
+				<div className="gm-name">
+					<h2 title={name}>{name}</h2>
 					<p>
 						<b className={`gm-kind ${kind ?? 'steam'}`}>{kind ? KIND_NAMES[kind] : 'Steam'}</b>
 						<span>Changes here are for this game only</span>
 					</p>
 				</div>
+				<div className="gm-tabs" role="tablist">
+					{tabs.map((t) => (
+						<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+							<Ico d={ICON[t]} />
+							{TITLE[t]}
+						</button>
+					))}
+				</div>
 				<button type="button" className="gm-btn" onClick={allSettings}>
 					All settings
 				</button>
-			</div>
-			<div className="gm-tabs" role="tablist">
-				{tabs.map((t) => (
-					<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-						<Ico d={ICON[t]} />
-						{TITLE[t]}
-					</button>
-				))}
 			</div>
 			<div className="gm-c" role="tabpanel" key={tab}>
 				{content}

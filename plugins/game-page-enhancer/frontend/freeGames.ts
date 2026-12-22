@@ -20,8 +20,8 @@ export type FreeItem = { appid: number; name: string; type?: string; owned: bool
 /** What a game is remembered by: its AppID on Steam, "epic:…" / "gog:…" / "itch:…" elsewhere. */
 const seenKey = (i: FreeItem) => i.id ?? String(i.appid);
 export const FREE_STORES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
-/** `failed`: stores that did not answer (or answered something unreadable) this time. */
-export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string; failed: string[] };
+/** `failed`: stores that could not be read this time (their items are the last ones known). `more`: itch.io has further pages. */
+export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string; failed: string[]; more?: number };
 
 const EVENT = 'gpe-free-changed';
 const EVERY_MS = 6 * 3600_000;
@@ -62,34 +62,88 @@ export function openFree(i: FreeItem) {
 const plain = lettersOf;
 
 type Given = { store: StoreId; id: string; name: string; url: string; img?: string; ends?: string };
+type Answer = { ok: boolean; items?: Given[]; next?: number };
+
+/** The last list each store gave, kept over restarts: shown while a store cannot be read. */
+const KEPT = 'gpe-free-last-v1';
+const kept = (): Partial<Record<StoreId, Given[]>> => {
+	try {
+		return JSON.parse(localStorage.getItem(KEPT) ?? '{}') ?? {};
+	} catch {
+		return {};
+	}
+};
+/** What can still be running: an offer without a known end is not trusted from an old list. */
+export const stillOn = (list: Given[], now = Date.now()) => list.filter((i) => i.ends && Date.parse(i.ends) > now);
+
 /** What each other store gives away, and the stores that could not be read. One call per store: together they can outlast a backend call. */
-export async function readOtherStores(force: boolean): Promise<{ items: Given[]; failed: StoreId[] }> {
+export async function readOtherStores(force: boolean, only?: string[]): Promise<{ items: Given[]; failed: StoreId[]; more?: number }> {
 	const items: Given[] = [];
 	const failed: StoreId[] = [];
-	for (const store of Object.keys(FREE_STORES) as StoreId[]) {
-		try {
-			const r = asJson<{ ok: boolean; items?: Given[] }>(await backend.free_games_other(force, store));
-			if (Array.isArray(r.items)) items.push(...r.items); // an empty Lua list arrives as {}
-			if (!r.ok) failed.push(store);
-		} catch (e) {
-			console.warn(`[GamePageEnhancer] free games of ${store}: ${String(e)}`);
+	const last = kept();
+	let more: number | undefined;
+	for (const store of (Object.keys(FREE_STORES) as StoreId[]).filter((s) => !only || only.includes(s))) {
+		const r = await Promise.resolve(backend.free_games_other(force, store, 1))
+			.then((v) => asJson<Answer>(v))
+			.catch((e): Answer => (console.warn(`[GamePageEnhancer] free games of ${store}: ${String(e)}`), { ok: false }));
+		if (r.ok) {
+			last[store] = Array.isArray(r.items) ? r.items : []; // an empty Lua list arrives as {}
+			if (store === 'itch') more = r.next;
+			items.push(...last[store]!);
+		} else {
 			failed.push(store);
+			items.push(...stillOn(last[store] ?? []));
 		}
 	}
-	return { items, failed };
+	try {
+		localStorage.setItem(KEPT, JSON.stringify(last));
+	} catch {
+		/* not kept */
+	}
+	return { items, failed, more };
 }
 
-/** The same with "owned" from the store libraries the importer knows. */
-async function otherStores(force: boolean): Promise<{ items: FreeItem[]; failed: string[] }> {
-	if (!getFreeStores()) return { items: [], failed: [] };
-	const { items, failed } = await readOtherStores(force);
+/** The same with "owned" from the store libraries the importer knows; the ones to claim first. */
+function withOwned(items: Given[]): FreeItem[] {
 	const games = lastImportScan()?.games ?? [];
-	return {
-		items: items
-			.map((i) => ({ ...i, appid: 0, type: 'game', owned: games.some((g) => g.store === i.store && plain(g.title) === plain(i.name)) }))
-			.sort((x, y) => x.store.localeCompare(y.store) || Number(x.owned) - Number(y.owned) || x.name.localeCompare(y.name)),
-		failed,
-	};
+	return items
+		.map((i) => ({ ...i, appid: 0, type: 'game', owned: games.some((g) => g.store === i.store && plain(g.title) === plain(i.name)) }))
+		.sort((x, y) => x.store.localeCompare(y.store) || Number(x.owned) - Number(y.owned));
+}
+async function otherStores(force: boolean): Promise<{ items: FreeItem[]; failed: string[]; more?: number }> {
+	if (!getFreeStores()) return { items: [], failed: [] };
+	const r = await readOtherStores(force);
+	return { ...r, items: withOwned(r.items) };
+}
+
+/** The next pages of itch.io's list, added under what is there. Resolves false when they could not be read. */
+export async function moreItch(): Promise<boolean> {
+	const from = last?.more;
+	if (!last || !from) return true;
+	const r = await Promise.resolve(backend.free_games_other(false, 'itch', from))
+		.then((v) => asJson<Answer>(v))
+		.catch((): Answer => ({ ok: false }));
+	if (!r.ok || last.more !== from) return r.ok;
+	const have = new Set(last.items.map((i) => i.id));
+	const fresh = (Array.isArray(r.items) ? r.items : []).filter((i) => !have.has(i.id));
+	last = { ...last, items: [...last.items, ...withOwned(fresh)], more: r.next && r.next > from ? r.next : undefined };
+	window.dispatchEvent(new Event(EVENT));
+	return true;
+}
+
+/** Stores that could not be read are asked again by themselves: after 2, 10 and 30 minutes, then with the next regular look. */
+let retry: ReturnType<typeof setTimeout> | undefined;
+function askAgain(tries = 0) {
+	clearTimeout(retry);
+	const failed = last?.failed.filter((s) => s !== 'steam') ?? [];
+	if (!failed.length || tries > 2) return;
+	retry = setTimeout(async () => {
+		if (!last || !getFreeGames() || !getFreeStores()) return;
+		const r = await readOtherStores(true, failed);
+		last = { ...last, items: [...last.items.filter((i) => !i.store || !failed.includes(i.store)), ...withOwned(r.items)], failed: [...last.failed.filter((s) => s === 'steam'), ...r.failed], more: failed.includes('itch') ? r.more : last.more };
+		window.dispatchEvent(new Event(EVENT));
+		askAgain(tries + 1);
+	}, [2, 10, 30][tries] * 60_000);
 }
 
 const isOwnedApp = (appid: number) => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
@@ -161,7 +215,8 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 		for (const i of wantedItems) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
 		const others = await otherStores(force);
 		items.push(...others.items);
-		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error, failed: [...(r.ok ? [] : ['steam']), ...others.failed] };
+		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error, failed: [...(r.ok ? [] : ['steam']), ...others.failed], more: others.more };
+		askAgain();
 		if (last.ok && notify) {
 			const seen = getFreeSeen();
 			const month = Date.now() - 30 * 24 * 3600_000;

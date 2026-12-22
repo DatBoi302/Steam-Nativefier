@@ -300,7 +300,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					const canReset = !((native && !custom) || (bare && !fromStore)) && !(!native && !fromStore && !!missing[info.slot]);
 					return (
 						<figure key={info.slot} style={{ flex: RATIO[info.slot] ?? 1 }}>
-							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic' : ''}${browse ? ' go' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} onClick={browse} {...peek}>
+							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic nar' : info.slot === 'capsule' ? ' nar' : ''}${browse ? ' go' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} onClick={browse} {...peek}>
 								{shown ? <img src={shown} alt="" draggable={false} loading="lazy" /> : <span className="gm-none">None</span>}
 								<div className="gm-ov" onClick={(e) => (e.target as Element).closest('button') && e.stopPropagation()}>
 									{info.slot === 'icon' ? (
@@ -419,12 +419,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					</label>
 				)}
 				{!(bare && !fromStore) && !(native && customCount === 0) && (
-					<Btn variant="ghost" disabled={allDisabled} onClick={() => void all()}>
+					<Btn disabled={allDisabled} onClick={() => void all()}>
 						{armed === 'all' ? 'Sure? Click again' : 'Use all official'}
 					</Btn>
 				)}
 				{customCount > 0 && (
-					<Btn variant="ghost" disabled={busy || art === null} onClick={() => void resetAll()}>
+					<Btn disabled={busy || art === null} onClick={() => void resetAll()}>
 						{armReset ? 'Sure? Click again' : 'Remove my pictures'}
 					</Btn>
 				)}

@@ -3018,10 +3018,18 @@ end
 ---@ffi
 ---@param force boolean
 ---@param store string
----@return string json { ok, items: { store, id, name, url, img?, ends? }[] }
-function free_games_other(force, store)
-	local ok, res = pcall(freegames.scan_other, force and true or false, tostring(store))
+---@param page number itch.io: the page to go on from (1: the start)
+---@return string json { ok, items: { store, id, name, url, img?, ends? }[], next? }
+function free_games_other(force, store, page)
+	local ok, res = pcall(freegames.scan_other, force and true or false, tostring(store), page)
 	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
+end
+
+---@ffi
+---@return string json { ok, feed?: number, page?: number }
+function free_games_sources()
+	local ok, r = pcall(freegames.itch_sources)
+	return json.encode({ ok = ok, feed = ok and r.feed or 0, page = ok and r.page or 0 })
 end
 
 --- The Workshop (or mods) folders of a game that exist on this PC.

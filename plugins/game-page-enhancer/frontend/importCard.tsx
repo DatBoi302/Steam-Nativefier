@@ -7,6 +7,7 @@ import { Glyph } from './storeGlyphs';
 import { cancelDownload, downloadOf, downloadText, onDownloads } from './itchInstall';
 import { gameStorePage, openStorefront } from './storefront';
 import { Fold } from './ui';
+import { openGamePage } from './windowFront';
 
 /**
  * Settings > Add games: every game from another store found on this PC (GOG, Epic), in the Epic launcher's library or owned by a
@@ -82,7 +83,7 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 							Remove
 						</button>
 					) : (
-						<button type="button" className="gs-btn" onClick={() => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${x.shortcut}`)}>
+						<button type="button" className="gs-btn" onClick={() => openGamePage(x.shortcut!)}>
 							Open
 						</button>
 					)

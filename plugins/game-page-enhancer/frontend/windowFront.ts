@@ -18,10 +18,11 @@ export function bringSteamToFront() {
 	}
 }
 
-/** Opens a game's own page in the library (a non-Steam shortcut id works as well). */
+/** Opens a game's own page in the library (a non-Steam shortcut id works as well), out from under the settings window. */
 export function openGamePage(appid: number) {
 	bringSteamToFront();
 	try {
+		(globalThis as any).__gpeSettings?.close?.();
 		(globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not open the game page: ' + String(e));

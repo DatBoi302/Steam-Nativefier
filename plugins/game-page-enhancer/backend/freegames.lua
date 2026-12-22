@@ -16,16 +16,16 @@ local SEARCH = "https://store.steampowered.com/search/results/?query&start=0&cou
 local MAX_DETAILS = 30
 local cache
 
-local function get(url)
+local function get(url, seconds)
 	if not ok_http or not http then
 		return nil, "No network access."
 	end
-	local ok, res = pcall(http.request, url, { method = "GET", timeout = 20, headers = { ["User-Agent"] = "SteamNativefier", ["Accept"] = "application/json" } })
+	local ok, res = pcall(http.request, url, { method = "GET", timeout = seconds or 20, headers = { ["User-Agent"] = "SteamNativefier", ["Accept"] = "application/json" } })
 	if not ok or not res then
-		return nil, "Could not reach the Steam store."
+		return nil, "Could not reach the store."
 	end
 	if res.status ~= 200 then
-		return nil, "The Steam store answered with an error (" .. tostring(res.status) .. ")."
+		return nil, "The store answered with an error (" .. tostring(res.status) .. ")."
 	end
 	return res.body
 end
@@ -111,8 +111,17 @@ end
 local OTHER_TTL = 3600
 local other = {}
 
+--- A second try right after the first: most failures are one lost request.
+local function again(url, seconds)
+	local body, why = get(url, seconds)
+	if not body then
+		body, why = get(url, seconds)
+	end
+	return body, why
+end
+
 local function decoded(url)
-	local ok, t = pcall(json.decode, get(url) or "null")
+	local ok, t = pcall(json.decode, again(url, 8) or "null")
 	return ok and type(t) == "table" and t or nil
 end
 
@@ -190,71 +199,129 @@ local function gog()
 	return out
 end
 
---- itch.io: the games on sale at -100 %, for Windows, from the feed itch.io publishes of that list (36 a page, best sellers first, so most
---- giveaways are not on the first page). A feed without a single entry means its format changed: an error, never "nothing free".
-local ITCH_PAGES, ITCH_MAX, ITCH_SECONDS = 6, 24, 6
-local function itch()
-	local out
-	local started = os.time()
-	for page = 1, ITCH_PAGES do
-		local xml = get("https://itch.io/games/on-sale/platform-windows.xml?page=" .. page)
-		if not xml then
+--- itch.io: the games on sale at -100 %, for Windows, best sellers first, 36 a page and dozens of pages. Two sources with the same order: the feed
+--- itch.io publishes of that list, and the list's own page when the feed cannot be read. Each reader gives the free games of one page and how
+--- many entries it could read at all: none means the format changed, never "nothing free".
+local ITCH_LIST = "https://itch.io/games/on-sale/platform-windows"
+local function itch_item(url, name, img, ends)
+	if not url or not name or not url:match("^https://[%w%-_]+%.itch%.io/[%w%-_]+$") then
+		return nil
+	end
+	return {
+		store = "itch",
+		id = "itch:" .. url:gsub("^https://", ""),
+		name = unescape(name),
+		url = url,
+		img = img and img:find("^https://img%.itch%.zone/") and img or nil,
+		ends = ends,
+	}
+end
+
+local function itch_feed(page)
+	local xml, why = get(ITCH_LIST .. ".xml?page=" .. page, 8)
+	if not xml then
+		return nil, 0, why
+	end
+	local out, entries = {}, 0
+	for item in xml:gmatch("<item>(.-)</item>") do
+		local function tag(name)
+			return item:match("<" .. name .. ">(.-)</" .. name .. ">")
+		end
+		local off = tonumber(tag("discountpercent"))
+		entries = entries + (off and 1 or 0)
+		if off == 100 and not (tag("price") or ""):find("[1-9]") then -- the price too: 99.6 % is rounded up
+			out[#out + 1] = itch_item(tag("link"), tag("plainTitle") or tag("title"), tag("imageurl"), tag("saleends"))
+		end
+	end
+	return out, entries, "the feed has no readable entries"
+end
+
+local function itch_page(page)
+	local body, why = get(ITCH_LIST .. "?page=" .. page .. "&format=json", 8)
+	local ok, t = pcall(json.decode, body or "null")
+	local html = ok and type(t) == "table" and t.content
+	if type(html) ~= "string" then
+		return nil, 0, why or "the page could not be read"
+	end
+	local out, entries, at = {}, 0, 1
+	while true do
+		local s = html:find("<div[^>]-game_cell[ \"]", at)
+		if not s then
 			break
 		end
-		local entries = 0
-		for item in xml:gmatch("<item>(.-)</item>") do
-			local function tag(name)
-				return item:match("<" .. name .. ">(.-)</" .. name .. ">")
-			end
-			local url = tag("link") or ""
-			if tag("discountpercent") then
-				entries = entries + 1
-			end
-			if tonumber(tag("discountpercent")) == 100 and url:match("^https://[%w%-_]+%.itch%.io/[%w%-_]+$") then
-				local img = tag("imageurl")
-				out = out or {}
-				out[#out + 1] = {
-					store = "itch",
-					id = "itch:" .. url:gsub("^https://", ""),
-					name = unescape(tag("plainTitle") or tag("title")),
-					url = url,
-					img = img and img:find("^https://img%.itch%.zone/") and img or nil,
-					ends = tag("saleends"),
-				}
+		local nxt = html:find("<div[^>]-game_cell[ \"]", s + 4)
+		local cell = html:sub(s, (nxt or #html + 1) - 1)
+		at = nxt or #html + 1
+		-- itch.io writes the attributes of a tag in any order: the whole tag is taken first, then read
+		local tag, name = cell:match("(<a [^>]-title game_link[^>]*>)(.-)</a>")
+		if tag then
+			entries = entries + 1
+			if cell:find("-100%", 1, true) then
+				out[#out + 1] = itch_item(tag:match('href="([^"]+)"'), name, cell:match('data%-lazy_src="([^"]+)"'))
 			end
 		end
-		if entries == 0 then
-			if page == 1 then
-				error("the sale feed has no readable entries (" .. #xml .. " bytes)")
+	end
+	return out, entries, "the page has no readable entries"
+end
+
+local ITCH_LAST, ITCH_MANY, ITCH_SECONDS = 100, 18, 6
+--- Reads on from `page` until there are enough for the card. Returns the games and the page to go on with (nil: that was all).
+local function itch(page)
+	page = math.max(1, math.floor(tonumber(page) or 1))
+	local out, started, first = {}, os.time(), page
+	while page <= ITCH_LAST do
+		local list, entries, why = itch_feed(page)
+		if not list or entries == 0 then
+			local list2, entries2, why2 = itch_page(page)
+			if not list2 or entries2 == 0 then
+				if page == first and first == 1 then
+					error(tostring(why) .. " / " .. tostring(why2))
+				end
+				return out, list and list2 and nil or page -- both readable and empty: past the last page
 			end
-			break
+			list = list2
 		end
-		out = out or {}
-		if #out >= ITCH_MAX or os.time() - started >= ITCH_SECONDS then -- slow line: what was read so far is enough
+		for _, i in ipairs(list) do
+			out[#out + 1] = i
+		end
+		page = page + 1
+		if #out >= ITCH_MANY or os.time() - started >= ITCH_SECONDS then
 			break
 		end
 	end
-	return out
+	return out, page <= ITCH_LAST and page or nil
 end
+
 local READ = { epic = epic, gog = gog, itch = itch }
 
---- What one store gives away: { ok, items, at }. One store a call, because a call that takes too long is given up on by Millennium.
---- A store that does not answer is not ok, and keeps what it said last.
-function M.scan_other(force, store)
+--- What one store gives away: { ok, items, at, next }. One store a call, because a call that takes too long is given up on by Millennium.
+--- `page` (itch.io): goes on from there; `next` is the page to ask for after this one.
+function M.scan_other(force, store, page)
+	local go_on = (tonumber(page) or 0) > 1
 	local had = other[store]
-	if had and had.ok and not force and os.time() - had.at < OTHER_TTL then
+	if had and not go_on and not force and os.time() - had.at < OTHER_TTL then
 		return had
 	end
 	if not READ[store] then
 		return { ok = false, error = "unknown store", items = {} }
 	end
-	local ok, list = pcall(READ[store])
+	local ok, list, nxt = pcall(READ[store], page)
 	if not ok or not list then
-		logger:warn("free games: " .. store .. ": " .. tostring(list or "no answer"):sub(1, 160))
-		return { ok = false, items = had and had.items or {}, at = os.time() }
+		logger:warn("free games: " .. store .. ": " .. tostring(list or "no answer"):sub(1, 200))
+		return { ok = false, items = {}, at = os.time() }
 	end
-	other[store] = { ok = true, items = list, at = os.time() }
-	return other[store]
+	local r = { ok = true, items = list, at = os.time(), next = nxt }
+	if not go_on then
+		other[store] = r
+	end
+	return r
+end
+
+--- For Run diagnostics: can both itch.io sources be read? { feed = entries, page = entries }
+function M.itch_sources()
+	local _, a = itch_feed(1)
+	local _, b = itch_page(1)
+	return { feed = a, page = b }
 end
 
 return M

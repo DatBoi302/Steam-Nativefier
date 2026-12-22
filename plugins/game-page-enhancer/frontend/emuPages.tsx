@@ -9,6 +9,7 @@ import { getEmuProfile } from './prefs';
 
 import { Seg, useNav, useUi } from './settingsKit';
 import { Fold } from './ui';
+import { openGamePage } from './windowFront';
 
 /**
  * The Emulators pages of the settings window: Games (every game with an emulator and what it needs) and Profile (the emulator profile that used
@@ -50,7 +51,7 @@ const lastKnown = (): { ids: number[]; n: number } => {
 	}
 };
 const cover = (appid: number) => `https://steamloopback.host/customimages/${appid}p.png`;
-const open = (appid: number) => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
+const open = openGamePage;
 
 // ---- Games -----------------------------------------------------------------------------------------------------------------------------------
 

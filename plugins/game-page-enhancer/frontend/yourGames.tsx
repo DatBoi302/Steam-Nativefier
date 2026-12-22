@@ -13,10 +13,11 @@ import { needsMatch } from './needsMatch';
 import { usePrefTick } from './prefBus';
 import * as P from './prefs';
 import { matchCard } from './settingsCards';
-import { Sel, Sw } from './settingsKit';
+import { Seg, Sel, Sw } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
+import { openGamePage } from './windowFront';
 
 /**
  * Settings -> Library & artwork -> Your games: every non-Steam game as a cover, with the filters and the detail beside it.
@@ -91,14 +92,6 @@ function useGames() {
 	return games;
 }
 
-const open = (appid: number) => {
-	try {
-		(globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
-	} catch {
-		/* ignore */
-	}
-};
-
 /** Looks the game up on Steam the way the match list does: a store id first, then by name. Resolves true when a match was applied. */
 async function findOnSteam(g: Game, id3: string): Promise<boolean> {
 	const byId = await matchByStoreId(g.appid, g.name).catch(() => null);
@@ -112,30 +105,34 @@ const Tools = matchCard.custom;
 /** The artwork rules, beside the games they work on. The same settings as on the Artwork tab (prefs.ts holds them once). */
 const RULES = [
 	{ l: 'Get artwork when a game is matched', get: P.getArtOnMatch, set: P.setArtOnMatch },
-	{ l: 'Prefer SteamGridDB over Steam', ...P.artPreferSgdb },
-	{ l: 'Replace official pictures', ...P.artReplaceOfficial },
-	{ l: 'Replace my own pictures', ...P.artReplaceCustom },
-	{ l: 'Replace stylized covers', ...P.artReplaceStylized },
+	{ l: 'Replace official artwork', ...P.artReplaceOfficial },
+	{ l: 'Replace custom artwork', ...P.artReplaceCustom },
+	{ l: 'Replace stylized artwork', ...P.artReplaceStylized },
 ];
+const FROM = [{ v: 'steam', l: 'Steam' }, { v: 'sgdb', l: 'SteamGridDB' }];
 function ArtRules() {
 	usePrefTick();
 	const [, bump] = useState(0);
-	const over = [P.artReplaceOfficial.get() && 'official', P.artReplaceCustom.get() && 'your own', P.artReplaceStylized.get() && 'stylized'].filter(Boolean);
+	const over = [P.artReplaceOfficial.get() && 'official', P.artReplaceCustom.get() && 'custom', P.artReplaceStylized.get() && 'stylized'].filter(Boolean);
 	return (
 		<details className="gwy-rules">
 			<summary>
 				Artwork rules
 				<small>
-					{P.artPreferSgdb.get() ? 'SteamGridDB' : 'Steam'} first, replaces {over.length ? over.join(', ') : 'nothing'}
+					{P.artPreferSgdb.get() ? 'SteamGridDB' : 'Steam'} · replaces {over.length === 3 ? 'everything' : over.length ? over.join(', ') : 'nothing'}
 				</small>
 			</summary>
+			<div className="gwy-from">
+				Take artwork from
+				<Seg opts={FROM} value={P.artPreferSgdb.get() ? 'sgdb' : 'steam'} onChange={(v) => (P.artPreferSgdb.set(v === 'sgdb'), bump((n) => n + 1))} label="Take artwork from" cls="sm" />
+			</div>
 			{RULES.map((r) => (
 				<label key={r.l}>
 					{r.l}
 					<Sw on={r.get()} onChange={(v) => (r.set(v), bump((n) => n + 1))} label={r.l} />
 				</label>
 			))}
-			<p>Empty places are always filled. Pictures of yours are copied to a safe folder before they are replaced.</p>
+			<p>Empty places are always filled. Your own artwork is copied to a safe folder first, and a locked icon always stays.</p>
 		</details>
 	);
 }
@@ -376,11 +373,13 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 				<span className="gwy-cv">
 					<Pic appid={g.appid} slot="p" />
 				</span>
-				<h2>{g.name}</h2>
-				<p className="gwy-mark gwy-st gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }}>
-					<Glyph k={k} />
-					{KIND_NAMES[k]}
-				</p>
+				<div className="gwy-ti">
+					<h2 title={g.name}>{g.name}</h2>
+					<p className="gwy-mark gwy-st gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }}>
+						<Glyph k={k} />
+						{KIND_NAMES[k]}
+					</p>
+				</div>
 				<dl className="gwy-kv">
 					<dt>Page details from</dt>
 					<dd>{from}</dd>
@@ -392,7 +391,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 					)}
 					{art !== null && (
 						<>
-							<dt>Pictures of its own</dt>
+							<dt>Artwork set</dt>
 							<dd>{art} of 5</dd>
 						</>
 					)}
@@ -406,7 +405,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 				<div className="gwy-act">
 					{picking ? null : matched ? (
 						<>
-							<button type="button" className="gs-btn" onClick={() => open(g.appid)}>
+							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
 								Open page
 							</button>
 							<button type="button" className="gs-btn" disabled={busy} onClick={() => void onArt().then(() => setLook((n) => n + 1))}>
@@ -427,7 +426,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 						</>
 					) : (
 						<>
-							<button type="button" className="gs-btn" onClick={() => open(g.appid)}>
+							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
 								Open page
 							</button>
 							<button type="button" className="gs-btn gh" onClick={onFind}>

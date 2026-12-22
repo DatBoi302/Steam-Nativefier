@@ -38,7 +38,7 @@ const sameFile = (file: string, ext: string, len: number | undefined, size: numb
 
 export function heldIn(slot: ArtSlot, real: number, file: string | undefined, size: number | undefined, applied: Rec | undefined, sgdb: { real: number; size: number; ext: string } | undefined, cover: boolean | null | undefined): Held {
 	if (slot === 'icon') {
-		// an icon has no file that tells whose it is: only one we put there is ever replaced
+		// an icon has no file that tells whose it is: one we did not put there counts as the user's own
 		if (sgdb) return sgdb.real === real ? 'sgdb' : 'wrong';
 		return applied ? (applied.real === real ? 'official' : 'wrong') : 'custom';
 	}
@@ -126,10 +126,12 @@ async function fillGame(appid: number, real: number, still: () => boolean, newIc
 		const file = slot === 'icon' ? undefined : state[slot];
 		const cover = slot === 'capsule' && file && getLook(appid) ? await isCoverFile(file) : undefined;
 		const held = heldIn(slot, real, file, file ? (await getArtSizes(appid))[slot] : undefined, getApplied(appid)[slot], sgdbAll()[appid]?.[slot], cover === false ? undefined : cover);
-		const plan = slot === 'icon' && newIcon ? 'any' : slot === 'icon' && held === 'custom' ? null : planFor(held, rules); // a chosen icon stays
+		const plan = slot === 'icon' && newIcon ? 'any' : planFor(held, rules);
 		if (!plan) continue;
 		// the user's own pictures and covers are copied to the kept originals first; no copy, no change
-		if (file && (held === 'custom' || held === 'stylized' || held === 'unsure') && !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, file.replace(/^.*[\\/]/, ''), true)).ok) continue;
+		const own = held === 'custom' || held === 'stylized' || held === 'unsure';
+		const keep = file ?? (slot === 'icon' && !newIcon ? state.icon : undefined); // an icon in Steam's folder; one from elsewhere stays where it is
+		if (keep && own && !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, keep.replace(/^.*[\\/]/, ''), true)).ok) continue;
 		const order = rules.sgdb ? [fromSgdb, fromSteam] : [fromSteam];
 		let done = false;
 		for (const from of plan === 'any' ? order : order.slice(0, 1)) {

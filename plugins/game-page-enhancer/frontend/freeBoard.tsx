@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { capsuleUrl, FREE_STORES, getLastFreeScan, onFreeChanged, openFree, scanFreeGames, showSampleFreeToast, type FreeItem } from './freeGames';
+import { capsuleUrl, FREE_STORES, getLastFreeScan, moreItch, onFreeChanged, openFree, scanFreeGames, showSampleFreeToast, type FreeItem } from './freeGames';
 import { usePrefTick } from './prefBus';
 import { Glyph } from './storeGlyphs';
-import { Sw } from './settingsKit';
+import { Seg, Sw } from './settingsKit';
 import type { Bind } from './settingsModel';
 import { Img } from './coverFan';
 
 /**
- * Free games, one card per store. "Notify me" is mapped onto the settings that exist: Steam = "Tell me about free games" (the master),
+ * Free games, one store at a time (the selector counts what is left to claim). "Notify me" is mapped onto the settings that exist: Steam = "Tell me about free games" (the master),
  * Epic Games and GOG = "Other stores too" (one switch for both), itch.io = none (its giveaways are only listed, never notified).
  */
 
@@ -15,6 +15,8 @@ type Store = 'steam' | 'epic' | 'gog' | 'itch';
 const K = 'steam' as const;
 const NAMES: Record<Store, string> = { steam: 'Steam', ...FREE_STORES };
 const ORDER: Store[] = ['steam', 'epic', 'gog', 'itch'];
+
+let lastStore: Store | null = null; // the store looked at last, while Steam runs
 
 const when = (i: FreeItem) => {
 	const d = i.ends ? new Date(i.ends) : null;
@@ -29,9 +31,11 @@ const ago = (t: number) => {
 export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind<boolean>; dlc: Bind<boolean> }) {
 	const [, bump] = useState(0);
 	const [busy, setBusy] = useState(false);
+	const [adding, setAdding] = useState<'' | 'busy' | 'failed'>('');
 	useEffect(() => {
 		return onFreeChanged(() => bump((n) => n + 1));
 	}, []);
+	const [picked, setPicked] = useState<Store | null>(lastStore);
 	usePrefTick();
 	useEffect(() => {
 		if (on.get(K) && !getLastFreeScan()) void scanFreeGames(false, false); // the cards are filled when the page opens
@@ -53,67 +57,84 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 			: s === 'itch'
 				? null
 				: { on: master && stores.get(K), set: (v) => set(stores, v), off: !master };
+	const of = (s: Store) => (scan?.items ?? []).filter((i) => (i.store ?? 'steam') === s);
+	const left = (s: Store) => of(s).filter((i) => !i.owned).length;
+	const s = picked ?? ORDER.find((x) => left(x) > 0) ?? 'steam';
+	const items = of(s);
+	const n = notify(s);
+	const failed = !!scan?.failed.includes(s);
+	const pic = (i: FreeItem) => (i.store ? i.img : capsuleUrl(i.appid, i.img));
 	return (
 		<div className="gwr">
 			<div className="gwr-bar">
-				<span className="gwr-when">{!master ? 'Free games are off' : busy ? 'Checking the store…' : scan ? ago(scan.at) : 'Checking the store…'}</span>
-				<button type="button" className="gwi-link" disabled={!master || busy} onClick={() => void check()}>
+				<Seg opts={ORDER.map((x) => ({ v: x, l: `${NAMES[x]} ${left(x)}${x === 'itch' && scan?.more ? '+' : ''}` }))} value={s} onChange={(v) => ((lastStore = v as Store), setPicked(lastStore), setAdding(''))} label="Store" />
+				<i className="gs-sp" />
+				<span className="gwr-when">{!master ? 'Free games are off' : busy || !scan ? 'Checking the stores…' : ago(scan.at)}</span>
+				<button type="button" className="gs-btn" disabled={!master || busy} onClick={() => void check()}>
 					Check now
 				</button>
-				<button type="button" className="gwi-link" onClick={() => void showSampleFreeToast()}>
-					Show a sample pop-up
-				</button>
+			</div>
+			<div className="gwr-bar sub">
+				{n ? (
+					<label className={n.off ? 'off' : ''} data-tip={s === 'steam' ? 'Looks for free games on every store, and tells you about new ones on Steam' : 'Epic Games and GOG share this switch. Off also hides the lists of the other stores'}>
+						<Sw on={n.on} onChange={n.set} label={`Notify me about free games on ${NAMES[s]}`} />
+						Notify me
+					</label>
+				) : (
+					<span>Listed without a notification: there are too many of them.</span>
+				)}
+				{s === 'steam' && (
+					<label>
+						<Sw on={dlc.get(K)} onChange={(v) => set(dlc, v)} label="Include DLC and software" />
+						Include DLC and software
+					</label>
+				)}
 				<i className="gs-sp" />
-				<label className="gwr-dlc">
-					Include DLC and software
-					<Sw on={dlc.get(K)} onChange={(v) => set(dlc, v)} label="Include DLC and software" />
-				</label>
+				{n && (
+					<button type="button" className="gs-btn gh sm" onClick={() => void showSampleFreeToast()}>
+						Show a sample pop-up
+					</button>
+				)}
 			</div>
-			{!master && <p className="gwr-msg">Switch “Notify me” on a card to start. Nothing is claimed by itself.</p>}
-			{master && scan && !scan.ok && <p className="gwr-msg">{scan.error ?? 'Could not read the stores.'}</p>}
-			<div className="gwr-grid">
-				{ORDER.map((s) => {
-					const items = (scan?.items ?? []).filter((i) => (i.store ?? 'steam') === s);
-					const n = notify(s);
-					return (
-						<section key={s} className="gw-sf gwr-card" data-store={s}>
-							<header>
-								<Glyph k={s as any} size={18} />
-								<b>{NAMES[s]}</b>
-								<i className="gs-sp" />
-								{n ? (
-									<label className={n.off ? 'off' : ''} data-tip={s === 'steam' ? 'Tell me about free games' : 'Epic Games and GOG share one switch: “Other stores too”'}>
-										Notify me
-										<Sw on={n.on} onChange={n.set} label={`Notify me about free games on ${NAMES[s]}`} />
-									</label>
-								) : (
-									<small data-tip="itch.io giveaways are only listed here, without a notification: there are many">Listed only</small>
-								)}
-							</header>
-							{!items.length ? (
-								<p className="gwr-none">{!scan ? 'Checking…' : !master ? 'Off.' : s !== 'steam' && !stores.get(K) ? 'Switched off.' : scan.failed.includes(s) ? `${NAMES[s]} did not answer. Try “Check now” in a while.` : 'Nothing free right now.'}</p>
-							) : (
-								<div className="gwr-list">{items.map((i) => (
-									<div key={i.id ?? i.appid} className="gwr-it">
-										{(i.store ? i.img : capsuleUrl(i.appid, i.img)) ? <Img src={(i.store ? i.img : capsuleUrl(i.appid, i.img)) as string} /> : <span className="gwr-ph"><Glyph k={s as any} size={22} /></span>}
-										<div>
-											<b>{i.name}</b>
-											<small>
-												{when(i)}
-												{i.type === 'dlc' ? ' · DLC' : i.type === 'software' ? ' · Software' : ''}
-												{i.owned ? ' · in your library' : ''}
-											</small>
-										</div>
-										<button type="button" className="gs-btn sm" onClick={() => openFree(i)}>
-											{i.owned ? 'Store page' : 'Claim'}
-										</button>
-									</div>
-								))}</div>
-							)}
-						</section>
-					);
-				})}
-			</div>
+			{!master && <p className="gwr-msg">Switch on “Notify me” under Steam to start. Nothing is claimed by itself.</p>}
+			{failed && items.length > 0 && <p className="gwr-msg">{NAMES[s]} could not be read just now. These are from the last time and still running.</p>}
+			{!items.length ? (
+				<p className="gwr-none">
+					{!master
+						? 'Off.'
+						: !scan
+							? 'Checking…'
+							: s !== 'steam' && !stores.get(K)
+								? 'The other stores are switched off.'
+								: failed
+									? `${NAMES[s]} could not be read.${s === 'steam' ? '' : ' It is asked again by itself in a few minutes.'}`
+									: `Nothing free on ${NAMES[s]} right now.`}
+				</p>
+			) : (
+				<div className="gwr-grid" data-store={s}>
+					{items.map((i) => (
+						<div key={i.id ?? i.appid} className={`gwr-it ${i.owned ? 'own' : ''}`}>
+							<span className="gwr-pic">{pic(i) ? <Img src={pic(i) as string} /> : <Glyph k={s as any} size={28} />}</span>
+							<b title={i.name}>{i.name}</b>
+							<small>
+								{when(i)}
+								{i.type === 'dlc' ? ' · DLC' : i.type === 'software' ? ' · Software' : ''}
+							</small>
+							<button type="button" className={`gs-btn sm ${i.owned ? 'gh' : ''}`} onClick={() => openFree(i)}>
+								{i.owned ? 'In your library' : 'Claim'}
+							</button>
+						</div>
+					))}
+				</div>
+			)}
+			{s === 'itch' && !!scan?.more && items.length > 0 && (
+				<div className="gwr-more">
+					<button type="button" className="gs-btn" disabled={adding === 'busy'} onClick={() => (setAdding('busy'), void moreItch().then((ok) => setAdding(ok ? '' : 'failed')))}>
+						{adding === 'busy' ? 'Looking…' : 'Show more'}
+					</button>
+					{adding === 'failed' && <small>That did not work. Try once more.</small>}
+				</div>
+			)}
 		</div>
 	);
 }
