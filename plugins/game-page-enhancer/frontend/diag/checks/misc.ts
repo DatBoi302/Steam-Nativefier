@@ -201,6 +201,16 @@ register(
 		},
 	},
 	{
+		id: 'uninstall.tidy',
+		group: 'downloads',
+		title: 'An uninstall leaves no empty folder, and never touches a saved game',
+		run: async () => {
+			const r = breaks.stores ? { empty: true, saves: true, save: true } : asJson<any>(await backend.store_probe_tidy());
+			if (r?.saves !== true || r?.save !== true) return F('a folder with a saved game in it was removed', 'backend/epic.lua tidy', r ?? {});
+			return r.empty === false ? P('the empty one is gone, the saved game stayed') : F('a folder with nothing but our note stays behind', 'backend/epic.lua tidy', r);
+		},
+	},
+	{
 		id: 'module.legendary.sha',
 		group: 'helpers',
 		title: 'legendary matches its pinned checksum',

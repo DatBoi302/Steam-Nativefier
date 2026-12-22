@@ -3929,3 +3929,18 @@ end
 function epic_uninstall(app)
 	return epic_call("uninstall", tostring(app or ""))
 end
+
+--- After an Epic or GOG uninstall: removes the game's folder when nothing was kept in it.
+---@ffi
+---@param folder string
+---@return string json { kept }
+function store_tidy(folder)
+	return epic_call("tidy", tostring(folder or ""))
+end
+
+--- Run diagnostics: `store_tidy` on two made-up folders.
+---@ffi
+---@return string json { empty, saves, save }
+function store_probe_tidy()
+	return epic_call("probe_tidy")
+end

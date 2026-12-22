@@ -686,7 +686,7 @@ async function remove(appid: number, r: Removal): Promise<string | undefined> {
 	if (!records[key]) return undefined; // taken out of the library meanwhile
 	if (r.kind === 'itch') await standIn(appid, rec);
 	else {
-		setKeptFolder(r.kind + ':' + (r.kind === 'gog' ? rec.id : app), r.folder); // the saved games stay there: Install goes back into it
+		setKeptFolder(r.kind + ':' + (r.kind === 'gog' ? rec.id : app), asJson<{ kept?: boolean }>(await backend.store_tidy(r.folder)).kept === false ? '' : r.folder); // saved games stay there: Install goes back into it
 		if (r.kind === 'gog') rec.remote = true; // in the library without its files: Install from now on
 		await backend.import_remember(appid, JSON.stringify(rec));
 		await scanImport();

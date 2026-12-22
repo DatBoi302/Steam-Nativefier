@@ -480,4 +480,45 @@ function M.uninstall(app)
 	return { ok = true, folder = folder }
 end
 
+--- After an uninstall (Epic or GOG): was anything kept in the game's folder? When our own note is all that is in it, both go.
+--- (`rmdir` only removes an empty folder, so a file that appears meanwhile is safe.) { kept }
+function M.tidy(folder)
+	folder = win(folder):gsub("\\+$", "")
+	local sh = shared()
+	local note = folder .. "\\" .. MARKER
+	local ok_fs, fs = pcall(require, "fs")
+	if bad_path(folder) or paths.is_system_dir(folder) or not ok_fs then
+		return { kept = true }
+	end
+	local text = sh.read(note)
+	local ok, list = pcall(fs.list, folder)
+	if text and ok and type(list) == "table" and #list == 1 then
+		local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
+		pcall(require("proc").run_wait, '"' .. comspec .. '" /c "del /q "' .. note .. '" & rmdir "' .. folder .. '""', 10000)
+		if fs.exists(folder) and not sh.read(note) then
+			sh.write(note, text)
+		end
+	end
+	return { kept = fs.exists(folder) == true }
+end
+
+--- Run diagnostics: an emptied folder goes, one with a saved game stays. { empty, saves } = is it still there
+function M.probe_tidy()
+	local sh, out = shared(), {}
+	for _, k in ipairs({ "empty", "saves" }) do
+		local dir = win(paths.data("downloads/probe tidy " .. k))
+		mkdir(dir)
+		sh.write(dir .. "\\" .. MARKER, "test")
+		if k == "saves" then
+			sh.write(dir .. "\\save.dat", "test")
+		end
+		out[k] = M.tidy(dir).kept
+	end
+	local dir = win(paths.data("downloads/probe tidy saves"))
+	out.save = sh.read(dir .. "\\save.dat") == "test"
+	os.remove(dir .. "\\save.dat")
+	M.tidy(dir)
+	return out
+end
+
 return M
