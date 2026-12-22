@@ -17,7 +17,7 @@ import { resolveSteamId3 } from './steamUser';
  * One history per save folder, so every copy of the game that uses it is named before anything is replaced.
  */
 
-type Place = { folder: string; source: 'wiki' | 'near' | 'cloud' | 'guess' | 'you' | 'other'; store?: string; name?: string };
+export type Place = { folder: string; source: 'wiki' | 'near' | 'cloud' | 'guess' | 'you' | 'other'; store?: string; name?: string };
 /** One save in a folder: an account's or store's own part, or ('') all of it. */
 type Unit = { part: string; files: number; bytes: number; at: number; ext: string[] };
 type Other = Unit & { place: Place };
@@ -89,7 +89,7 @@ async function about(appid: number) {
 	return { ids, installs: ok, playing: running };
 }
 
-async function findPlaces(appid: number): Promise<{ places: Place[]; registry: boolean }> {
+export async function findPlaces(appid: number): Promise<{ places: Place[]; registry: boolean }> {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
 	const info = await gameInfoOf(appid);
 	const dir = gameFolder(appid) || (isHelperDir(info.dir) ? '' : info.dir);

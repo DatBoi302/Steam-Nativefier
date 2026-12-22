@@ -31,6 +31,17 @@ const SCOPES = [
 	'.PlayButtonContainer[data-gpe-missing="1"]',
 ].join(',');
 
+/**
+ * Everything the plugin draws carries one of its class prefixes, so a new window or panel is covered without being listed above. What is left
+ * out gets the browser's own bubble, and Steam draws that one line high whatever is in it.
+ */
+const OURS = /(^|\s)(gpe|gs|gst|gm|gi|gk|ga|ep|gw[a-z]?)(-|\s|$)/;
+export function isOurs(el: Element): boolean {
+	if (el.closest(SCOPES)) return true;
+	for (let x: Element | null = el; x && x !== x.ownerDocument.body; x = x.parentElement) if (OURS.test(x.getAttribute('class') ?? '')) return true;
+	return false;
+}
+
 const DELAY_MS = 380;
 
 let installedDoc: Document | undefined;
@@ -59,6 +70,8 @@ function show(el: Element, text: string) {
 			['white-space', 'pre-line'],
 			['max-width', '340px'],
 			['width', 'max-content'],
+			['height', 'auto'],
+			['max-height', 'none'],
 		]) tip.style.setProperty(k, v, 'important');
 		doc.body.appendChild(tip);
 	}
@@ -82,6 +95,36 @@ function show(el: Element, text: string) {
 	tip.style.visibility = 'visible';
 }
 
+/** Run diagnostics: a long text in every part of our UI gets our tooltip, all of its lines visible. -> what is wrong */
+export function probeTip(loose = false): string[] {
+	const doc = getLibraryDocument();
+	const bad: string[] = [];
+	const host = doc.createElement('div');
+	host.style.cssText = 'position:fixed;left:-400px;top:40px;width:10px;height:10px;visibility:hidden';
+	const el = doc.createElement('span');
+	host.appendChild(el);
+	doc.body.appendChild(host);
+	const before = tip?.textContent;
+	try {
+		for (const c of ['gpe-x', 'gm-sw', 'gs', 'gst-x', 'gi-b', 'gk-x', 'gwb-x', 'gw-x', 'ep-x']) {
+			host.className = loose ? '' : c;
+			if (!isOurs(el)) bad.push(c + ' is left to the browser');
+		}
+		host.className = 'steam-x';
+		if (isOurs(el)) bad.push('a text of Steam is taken over');
+		if (!current) {
+			show(el, 'One line of text that is long enough to need a second one, and then a little more.');
+			const lines = tip!.offsetHeight / (parseFloat(doc.defaultView!.getComputedStyle(tip!).lineHeight) || 16);
+			if (lines < 2 || tip!.scrollHeight > tip!.clientHeight + 1) bad.push(`the text is cut off (${tip!.offsetHeight} of ${tip!.scrollHeight} px)`);
+			hide();
+			tip!.textContent = before ?? '';
+		}
+	} finally {
+		host.remove();
+	}
+	return bad;
+}
+
 function install(doc: Document) {
 	installedDoc = doc;
 	ensureStyles(doc);
@@ -90,7 +133,7 @@ function install(doc: Document) {
 		(e) => {
 			const target = e.target as Element | null;
 			const holder = target?.closest?.('[title],[data-gpe-tip]');
-			if (!holder || !holder.closest(SCOPES)) {
+			if (!holder || !isOurs(holder)) {
 				if (current && !(current as Element).contains(target)) hide();
 				return;
 			}

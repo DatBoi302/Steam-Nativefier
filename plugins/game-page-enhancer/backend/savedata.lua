@@ -499,7 +499,7 @@ local function scan_guesses(ctx, wiki_page, makers)
 	for _, r in ipairs(roots) do
 		for _, name in ipairs(list_dirs(r.path)) do
 			local child = norm(name)
-			local sc = match_score(child, vars, exe)
+			local sc = child ~= "steamnativefier" and match_score(child, vars, exe) or 0 -- never our own folder
 			local full = r.path .. "/" .. name
 			if sc > 0 then
 				add(full, sc, "Guess: name match (" .. r.label .. ")")

@@ -938,7 +938,8 @@ function find_save_locations(appid, shortcut_appid, steamid3, game_dir, hints)
 			end
 			for _, l in ipairs(locs or {}) do
 				local dir = tostring(l.path):gsub("\\", "/"):gsub("/[^/]*$", "")
-				if dir ~= "" and not seen[dir:lower()] then
+				-- (unlocks read from an account or from Galaxy's database are not a folder of saves)
+				if l.source ~= "Epic Games" and l.source ~= "GOG Galaxy" and dir ~= "" and not seen[dir:lower()] then
 					seen[dir:lower()] = true
 					table.insert(items, { path = dir, kind = "folder", source = "Achievements (" .. tostring(l.source) .. ")" })
 				end

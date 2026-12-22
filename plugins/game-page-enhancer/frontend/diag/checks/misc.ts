@@ -6,6 +6,8 @@ import { breaks } from '../breaks';
 import { finishThen, strays } from '../../itchInstall';
 import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
 import { lastAutoCopy, saveJob } from '../../saveCopies';
+import { getSaveLocations } from '../../saveLocation';
+import { probeTip } from '../../tooltip';
 import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
 
@@ -231,6 +233,32 @@ register(
 			if (use.drive === false) return W('the drive with the copies of saved games is not connected, so no copies are made', 'Settings > Backups > Saved games', r);
 			if (last?.why) return W(`the last automatic copy of a save failed: ${last.why}`, 'frontend/saveCopies.tsx copyAfterPlaying', r);
 			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, another folder’s save taken, a cut-off restore undone, a damaged copy refused, another store’s folder found; the size limit and another folder work', r);
+		},
+	},
+	{
+		id: 'ui.tips',
+		group: 'settings window',
+		title: 'Tooltips show all of their lines, everywhere in the plugin',
+		run: async () => {
+			const bad = probeTip(breaks.layers === true);
+			return bad.length ? F(bad.slice(0, 4).join('; '), 'frontend/tooltip.ts isOurs, show', { bad }) : P('every part of the plugin uses our tooltip; a long text shows whole');
+		},
+	},
+	{
+		id: 'saves.menu',
+		group: 'stores',
+		title: '“Open save location” offers folders of the game only',
+		run: async () => {
+			const ids = Object.entries(importRecords()).filter(([, x]) => x.store === 'epic' || x.store === 'gog').map(([id]) => Number(id)).slice(0, 6);
+			const odd: string[] = [];
+			let n = 0;
+			for (const id of ids) {
+				for (const l of breaks.stores ? [{ path: 'your Epic account' }] : await getSaveLocations(id)) {
+					n++;
+					if (!/^[a-z]:[\\/]/i.test(l.path) || /[\\/]Steam Nativefier([\\/]|$)/i.test(l.path)) odd.push(l.path.replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'));
+				}
+			}
+			return odd.length ? F(`not a folder of the game: ${odd.slice(0, 3).join(', ')}`, 'frontend/saveLocation.ts getSaveLocations; backend/rpc_functions.lua find_save_locations', { odd }) : P(`${n} folders for ${ids.length} store games`);
 		},
 	},
 	{

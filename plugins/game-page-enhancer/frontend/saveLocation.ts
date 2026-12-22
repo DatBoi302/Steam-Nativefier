@@ -6,7 +6,10 @@ import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
 import { getOverride, isShortcutApp } from './matchStore';
 import { decorateArtMenu, decorateGridMenu, decorateManageMenu } from './pageButtons';
 import { getCurrentAppid } from './pageWatcher';
-import { openSaveCopies } from './saveCopies';
+import { gameFolder } from './importer';
+import { findPlaces, openSaveCopies } from './saveCopies';
+import { isHelperDir } from './storeOrigin';
+import { gameKind } from './gameType';
 import { steamSel } from './steamSelectors';
 import { findByLabel, isLabel, textHasLabel } from './steamText';
 
@@ -28,7 +31,7 @@ import { resolveSteamId3 } from './steamUser';
  * answer is ready by the time the item is hovered.
  */
 
-type Location = { path: string; kind: 'folder' | 'file'; source: string };
+type Location = { path: string; kind: 'folder' | 'file'; source: string; tag?: string };
 
 const ITEM_ATTR = 'data-gpe-savemenu';
 
@@ -77,11 +80,18 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
 	const promise = (async () => {
-		const [info, id3] = await Promise.all([gameInfoOf(appid), resolveSteamId3()]);
+		// the folders of "Earlier saves" come first, this version's own on top; the wider search only adds what they do not cover
+		const [raw, id3, known] = await Promise.all([gameInfoOf(appid), resolveSteamId3(), findPlaces(appid).catch(() => ({ places: [] }))]);
+		const helper = isHelperDir(raw.dir); // a store game starts through our helper: its folder says nothing about the game
+		const info = { dir: gameFolder(appid) || (helper ? '' : raw.dir), exe: helper ? '' : raw.exe };
+		const own = { epic: 'Epic', gog: 'GOG', itch: '', standalone: '' }[shortcut ? gameKind(appid) : 'standalone'];
+		const first: Location[] = known.places.map((p) => ({ path: p.folder, kind: 'folder', source: 'Saves', tag: p.source === 'cloud' ? 'Cloud' : !p.store || known.places.length < 2 ? undefined : p.store === own ? 'This version' : p.store }));
 		const folderName = info.dir.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '');
 		const names = [appName(real), appName(appid), folderName].filter((n, i, a) => n && a.indexOf(n) === i);
 		const r = asJson<{ ok: boolean; items?: Location[] }>(await backend.find_save_locations(real, shortcut ? appid : 0, id3 ?? '', info.dir, JSON.stringify({ names, exe: info.exe })));
-		return r.ok ? r.items ?? [] : [];
+		const plain = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() + '/';
+		const more = (r.ok ? r.items ?? [] : []).filter((x) => !first.some((f) => plain(x.path).startsWith(plain(f.path)) || plain(f.path).startsWith(plain(x.path))));
+		return [...first, ...more];
 	})().catch((e: unknown) => {
 		console.warn('[GamePageEnhancer] save location lookup failed: ' + String(e));
 		results.delete(appid);
@@ -161,8 +171,8 @@ async function choose(e: MouseEvent, appid: number, doc: Document) {
 	closeSteamMenus(doc);
 	const entries = locations.length
 		? locations.map((l) => ({
-				label: l.path.replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'),
-				tag: l.source.startsWith('Achievements') ? 'Achievements' : l.source.startsWith('Guess') ? 'Guess' : l.source === 'Steam Cloud' ? 'Cloud' : undefined,
+				label: l.path.replace(/\\/g, '/').replace(/^.*[\\/]([^\\/]+[\\/][^\\/]+)$/, '…/$1'),
+				tag: l.tag ?? (l.source.startsWith('Achievements') ? 'Achievements' : l.source.startsWith('Guess') ? 'Guess' : l.source === 'Steam Cloud' ? 'Cloud' : undefined),
 				onSelect: () => openFolder(l.path, l.kind),
 			}))
 		: [{ label: 'No known save location for this game', onSelect: () => undefined as void }];
