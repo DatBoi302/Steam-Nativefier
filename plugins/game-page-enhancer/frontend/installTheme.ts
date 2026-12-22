@@ -7,23 +7,33 @@ import { getSectionClasses } from './dom';
 
 const clear = (c: string) => !c || c === 'transparent' || /rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(c);
 
-/** The skin's window surface: the biggest element that covers (nearly) the whole window with a colour of its own. */
+/** How solid a colour is, 0 to 1. */
+export const solid = (c: string): number => (/^rgba/.test(c) ? Number(c.match(/[\d.]+/g)?.[3] ?? 1) : 1);
+
+/**
+ * The skin's window surface: the largest element that covers (nearly) the whole window with a colour of its own. A see-through one is only a
+ * tint over the page (some pages have one): a solid one goes first, and a tint is used without its transparency.
+ */
 function surface(doc: Document): string {
 	const win = doc.defaultView;
 	const need = (win?.innerWidth ?? 0) * (win?.innerHeight ?? 0) * 0.7;
 	let best = '';
 	let area = 0;
+	let tint = '';
 	for (const e of Array.from(doc.querySelectorAll('body *')).slice(0, 4000)) {
 		const r = e.getBoundingClientRect();
 		const a = r.width * r.height;
 		if (a < need || a < area) continue;
 		const c = getComputedStyle(e).backgroundColor;
-		if (!clear(c)) {
-			best = c;
-			area = a;
+		if (clear(c)) continue;
+		if (solid(c) < 1) {
+			tint ||= c;
+			continue;
 		}
+		best = c;
+		area = a;
 	}
-	return best;
+	return best || (tint && `rgb(${rgb(tint).join(', ')})`);
 }
 
 const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);

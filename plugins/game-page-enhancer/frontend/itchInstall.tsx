@@ -8,6 +8,7 @@ import { ensureStyles, getLibraryDocument } from './dom';
 import { setStoreDownloads } from './libraryList';
 import { lastImportScan } from './importer';
 import { openInBrowser } from './openLink';
+import { breaks } from './diag/breaks';
 import { onNavigate } from './pageWatcher';
 import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } from './installPlaces';
 import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
@@ -24,7 +25,7 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
  * what the difference is. While it runs, the game shows Steam's own "Downloading" state; its button opens this dialog again (to cancel).
  */
 
-export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void } };
+export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
 type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; folder?: string; exe?: string; error?: string };
@@ -277,6 +278,11 @@ function Dialog({ g }: { g: ItchGame }) {
 	};
 	const loadFiles = async () => {
 		setWhy('');
+		if (g.files) {
+			setUploads(g.files);
+			setPick(g.files[0]?.id ?? '');
+			return;
+		}
 		if (epic) {
 			const m = await epicModule();
 			setMod(m);
@@ -444,7 +450,7 @@ function Dialog({ g }: { g: ItchGame }) {
 							<>
 								<div className="gi-h">
 									Install to
-									<button type="button" className="gi-x" aria-label="Install locations" title="Install locations" onClick={() => openSettingsOver('stores.storage', () => void loadPlaces())}>
+									<button type="button" className="gi-x" aria-label="Install locations" title="Install locations" onClick={() => openSettingsOver(breaks.wrongpage ? ('stores' as never) : 'stores.storage', () => void loadPlaces())}>
 										<Glyph d={G.cog} />
 									</button>
 								</div>

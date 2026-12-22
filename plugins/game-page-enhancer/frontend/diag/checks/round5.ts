@@ -7,9 +7,9 @@ import { getArtOnMatch, getOwnLogo } from '../../prefs';
 import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
-import { closeItchInstall, openItchInstall, openSettingsOver, pretendDownload } from '../../itchInstall';
+import { closeItchInstall, openItchInstall, pretendDownload } from '../../itchInstall';
 import { closeSettingsWindow } from '../../settingsWindow';
-import { breaks } from '../breaks';
+import { solid } from '../../installTheme';
 import { hidePeek, showPeek } from '../../artPeek';
 import { dragStrip } from '../../dragStrip';
 import { isShortcutApp } from '../../matchStore';
@@ -243,6 +243,7 @@ register({
 			const want = getComputedStyle(probe).backgroundColor;
 			probe.remove();
 			if (painted !== want) return F(`the window is ${painted}, the skin's colour is ${want}`, 'frontend/installTheme.ts (INSTALL_CSS)');
+			if (solid(painted) < 1) return F(`the window is see-through (${painted})`, 'frontend/installTheme.ts (surface)');
 			if (!host?.style.getPropertyValue('--gi-fg')) return F('the skin’s text colour was not read', 'frontend/installTheme.ts');
 			const radios = doc.querySelectorAll('.gi input[name="gpe-how"]');
 			if (radios.length !== 2) return F(`the launcher choice shows ${radios.length} options, not 2`, 'frontend/itchInstall.tsx (How)');
@@ -272,25 +273,23 @@ register({
 register({
 	id: 'install.settings',
 	group: 'install window',
-	title: 'The install window’s settings buttons open the page they name, and the install waits underneath',
+	title: 'The gear in the install window opens Install locations, and the install waits underneath',
 	run: async () => {
 		const doc = getLibraryDocument();
 		if (doc.querySelector('.gi') || doc.querySelector('.gpe-sw')) return S('an install or settings window is open');
-		const seen: string[] = [];
 		try {
-			openItchInstall({ appid: 4090000001, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined } });
-			for (const [page, mark, name] of [['stores.storage', '.gwi-card, .gwi-empty', 'Install locations'], ['stores.acc', '.gwc-card', 'Accounts']] as const) {
-				let back = false;
-				openSettingsOver(breaks.wrongpage ? ('stores' as never) : page, () => (back = true));
-				const there = await until(() => !!doc.querySelector(`.gpe-sw:not(.leaving) :is(${mark})`), 4000);
-				if (!there) return F(`the button does not open ${name}`, 'frontend/itchInstall.tsx (openSettingsOver), frontend/settingsWindow.tsx (resolve)');
-				closeSettingsWindow();
-				if (!back) return F(`closing ${name} does not tell the install window`, 'frontend/settingsWindow.tsx (onSettingsClosed)');
-				if (!(await until(() => !doc.querySelector('.gpe-sw'), 1500))) return F('the settings window stayed open', 'frontend/settingsWindow.tsx');
-				if (!doc.querySelector('.gi')) return F('the install window was gone after closing Settings', 'frontend/itchInstall.tsx');
-				seen.push(name);
-			}
-			return P(`${seen.join(' and ')} open, and the install is still there afterwards`);
+			openItchInstall({ appid: 4090000001, game: 'gpe-diagnostic', title: 'Diagnostic game', store: 'gog', launcher: { name: 'GOG Galaxy', run: () => undefined }, files: [{ id: '1', name: 'English', size: 1000, demo: false }] });
+			if (!(await until(() => doc.querySelectorAll('.gi input[name="gpe-how"]').length === 2, 2000))) return F('the window did not open', 'frontend/itchInstall.tsx');
+			doc.querySelectorAll<HTMLElement>('.gi input[name="gpe-how"]')[1].click();
+			const gear = () => doc.querySelector<HTMLElement>('.gi .gi-h .gi-x');
+			if (!(await until(() => !!gear(), 6000))) return F('without the launcher there is no choice of folder', 'frontend/itchInstall.tsx (loadPlaces)');
+			gear()!.click();
+			if (!(await until(() => !!doc.querySelector('.gpe-sw:not(.leaving) :is(.gwi-card, .gwi-empty)'), 4000))) return F('the gear does not open Install locations', 'frontend/itchInstall.tsx (openSettingsOver), frontend/settingsWindow.tsx (resolve)');
+			closeSettingsWindow();
+			if (!(await until(() => !doc.querySelector('.gpe-sw'), 1500))) return F('the settings window stayed open', 'frontend/settingsWindow.tsx');
+			if (!doc.querySelector('.gi')) return F('the install window was gone after closing Settings', 'frontend/itchInstall.tsx');
+			const on = doc.querySelectorAll<HTMLInputElement>('.gi input[name="gpe-how"]')[1]?.checked;
+			return on && gear() ? P('the gear opens Install locations; the install is still there with its choices') : F('the install forgot what was chosen', 'frontend/itchInstall.tsx');
 		} finally {
 			closeSettingsWindow();
 			closeItchInstall();
