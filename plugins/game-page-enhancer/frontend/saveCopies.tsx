@@ -109,7 +109,7 @@ export function when(at: number): string {
 	return `${date}, ${time}`;
 }
 const size = (n?: number, b?: number) => `${n ?? 0} ${n === 1 ? 'file' : 'files'}, ${bytesText(b ?? 0)}`;
-const KIND: Record<string, string> = { you: 'Made by you', auto: 'Made after playing', before: 'The save that was replaced', found: 'Found after a restore was cut off' };
+const KIND: Record<string, string> = { you: 'Made by you', auto: 'Made after playing', before: 'The save that was replaced', sync: 'Made before a cloud sync', cloud: 'The save from the cloud', found: 'Found after a restore was cut off' };
 
 /** An account's or store's own part of the folder, in words. `mine`: this Steam account. */
 function partName(p: string, mine: string): string {

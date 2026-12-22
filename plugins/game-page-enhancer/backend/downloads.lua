@@ -479,6 +479,9 @@ function M.status()
 				logger:warn("[download] itch " .. tostring(job.title) .. ": no program to start among: " .. tostring(s.programs):sub(1, 300))
 			end
 		end
+		if e.state == "done" and job.store == "gog" and e.folder then
+			pcall(function() require("cloudsync").installed(job.game, e.folder) end) -- proof for later that this copy came from GOG
+		end
 		if e.state == "done" and job.store == "epic" then
 			pcall(require("stores").records, 0) -- legendary's list of installed games changed just now
 		end

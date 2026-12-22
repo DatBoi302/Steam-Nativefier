@@ -208,12 +208,12 @@ register(
 	{
 		id: 'saves.rules',
 		group: 'stores',
-		title: 'Cloud saves: wrong folders and names are refused, what is unclear is asked',
+		title: 'Cloud saves: what is unclear is asked, only added games are synced, wrong folders are refused, nothing is sent yet',
 		limitMs: 60_000,
 		run: async () => {
 			const r = asJson<{ bad?: string[]; error?: string }>(await backend.cloud_probe(breaks.stores === true));
 			if (r?.error || !r?.bad) return W('could not be tried: ' + (r?.error ?? 'no answer'), 'backend/cloudsaves.lua probe, helper()', r ?? {});
-			return r.bad.length ? F(`${r.bad.length} rules are not kept, a save could be lost: ${r.bad.slice(0, 4).join('; ')}`, 'gpe_saves.exe Guard / Clean / Decide (backend/cloudsaves.lua)', r) : P('all rules are kept');
+			return r.bad.length ? F(`${r.bad.length} rules are not kept, a save could be lost: ${r.bad.slice(0, 4).join('; ')}`, 'gpe_saves.exe Guard / Clean / Decide (backend/cloudsaves.lua), Judge / Tidy / ReadMemo (backend/cloudsync.lua), eligible (same file)', r) : P('all rules are kept');
 		},
 	},
 	{

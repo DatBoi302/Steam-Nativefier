@@ -1,8 +1,8 @@
 --[[
 	Cloud saves of Epic and GOG games: what is on this PC, what is in the store's cloud, and what a sync would do.
 
-	READ ONLY for now: gpe_saves.exe (the C# below, compiled on this PC like the other helpers) asks the stores with GET requests only and
-	writes nothing but its own answer file. It never writes to a save folder or to a cloud.
+	READ ONLY: gpe_saves.exe (the C# below, compiled on this PC like the other helpers) asks the stores with GET requests only and writes
+	nothing but its own answer file. Syncing one game is in cloudsync.lua, compiled into the same program; it is not live yet.
 
 	Rules (the reasons are in the design): dates never decide, contents do; what is unclear is asked; a folder that cannot be a save folder
 	(a drive, the user's profile, the game itself) is refused; names from a cloud that would leave the folder are refused.
@@ -19,12 +19,13 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "6"
+local VERSION = "7"
 local SOURCE = [==[
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -38,11 +39,12 @@ using System.Web.Script.Serialization;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.8")] // long paths
 
-class Entry { public string Name; public long Size; public DateTime At; public string Hash; public string Url; public string Bad; }
+class Piece { public string Chunk, Key = ""; public long Off, Len; }
+class Entry { public string Name; public long Size, Packed; public DateTime At; public string Hash, Two, Url, Bad, Token; public List<Piece> Pieces = new List<Piece>(); } // Hash: SHA-1, Two: SHA-256
 
 class Refused : Exception { public Refused(string why) : base(why) { } }
 
-static class Saves
+static partial class Saves
 {
 	const int MaxFiles = 5000;
 	const long MaxBytes = 2L << 30, MaxFetch = 60L << 20;
@@ -315,7 +317,8 @@ static class Saves
 		int n = r.Count();
 		string[] ids = new string[n];
 		for (int i = 0; i < n; i++) ids[i] = r.U32().ToString("X8") + r.U32().ToString("X8") + r.U32().ToString("X8") + r.U32().ToString("X8");
-		for (int i = 0; i < n; i++) chunks.Add(r.U64().ToString("X16") + "_" + ids[i] + ".chunk");
+		Dictionary<string, string> named = new Dictionary<string, string>();
+		for (int i = 0; i < n; i++) { chunks.Add(r.U64().ToString("X16") + "_" + ids[i] + ".chunk"); named[ids[i]] = chunks[chunks.Count - 1]; }
 		r.Pos = end;
 		r.U32(); r.U8();                                 // the files
 		n = r.Count();
@@ -326,7 +329,14 @@ static class Saves
 		r.Bytes(n);
 		for (int i = 0; i < n; i++) for (int c = r.Count(); c > 0; c--) r.S();
 		for (int i = 0; i < n; i++)
-			for (int c = r.Count(); c > 0; c--) { long q = r.Pos; uint len = r.U32(); r.Bytes(16); r.U32(); o[i].Size += r.U32(); r.Pos = q + len; }
+			for (int c = r.Count(); c > 0; c--) 
+			{
+				long q = r.Pos; uint len = r.U32();
+				Piece c1 = new Piece();
+				string of = r.U32().ToString("X8") + r.U32().ToString("X8") + r.U32().ToString("X8") + r.U32().ToString("X8");
+				if (!named.TryGetValue(of, out c1.Chunk)) throw new InvalidDataException("a piece that is not listed");
+				c1.Off = r.U32(); c1.Len = r.U32(); o[i].Size += c1.Len; o[i].Pieces.Add(c1); r.Pos = q + len;
+			}
 		return o;
 	}
 
@@ -456,21 +466,33 @@ static class Saves
 		return "ask";
 	}
 
+	/// The save folders of a game as its store names them: { name in the cloud, folder }.
+	static List<string[]> Where(Dictionary<string, object> g, string store)
+	{
+		List<string[]> places = new List<string[]>();
+		if (store == "epic") { places.Add(new string[] { "", Str(g, "template") }); return places; }
+		GogKeys(g, Str(g, "id"));
+		string client = Str(g, "_client");
+		object cs = At(Parse(Encoding.UTF8.GetString(Get("https://remote-config.gog.com/components/galaxy_client/clients/" + client + "?component_version=2.0.45", null))), "content", "Windows", "cloudStorage");
+		if (!true.Equals(At(cs, "enabled"))) throw new Refused("noCloud");
+		foreach (object l in Arr(cs, "locations")) places.Add(new string[] { Str(l, "name"), Str(l, "location") });
+		if (places.Count == 0) places.Add(new string[] { "__default", "<?APPLICATION_DATA_LOCAL?>/GOG.com/Galaxy/Applications/" + client + "/Storage/Shared/Files" });
+		return places;
+	}
+	/// `without_new_session`: a key for this game only, the plugin's own sign-in stays valid. The answer's refresh token is thrown away.
+	static object GogKey(Dictionary<string, object> g, object vault)
+	{
+		object k = Parse(Encoding.UTF8.GetString(Get("https://auth.gog.com/token?client_id=" + Str(g, "_client") + "&client_secret=" + Uri.EscapeDataString(Str(g, "_secret"))
+			+ "&grant_type=refresh_token&refresh_token=" + Uri.EscapeDataString(Str(vault, "refresh")) + "&without_new_session=1", null)));
+		if (Str(k, "access_token") == "") throw new Refused("signedOut");
+		return k;
+	}
+
 	static void One(Dictionary<string, object> g, string store, object job, object vault)
 	{
 		string id = Str(g, "id"), install = Str(g, "install"), account = Str(vault, "account");
-		List<string[]> places = new List<string[]>(); // { name in the cloud, folder }
-		string client = "", key = null;
-		if (store == "epic") places.Add(new string[] { "", Str(g, "template") });
-		else
-		{
-			GogKeys(g, id);
-			client = Str(g, "_client");
-			object cs = At(Parse(Encoding.UTF8.GetString(Get("https://remote-config.gog.com/components/galaxy_client/clients/" + client + "?component_version=2.0.45", null))), "content", "Windows", "cloudStorage");
-			if (!true.Equals(At(cs, "enabled"))) throw new Refused("noCloud");
-			foreach (object l in Arr(cs, "locations")) places.Add(new string[] { Str(l, "name"), Str(l, "location") });
-			if (places.Count == 0) places.Add(new string[] { "__default", "<?APPLICATION_DATA_LOCAL?>/GOG.com/Galaxy/Applications/" + client + "/Storage/Shared/Files" });
-		}
+		List<string[]> places = Where(g, store);
+		string client = Str(g, "_client"), key = null;
 		List<string> inc = Patterns(Str(g, "include")), exc = Patterns(Str(g, "exclude"));
 		List<Entry> here = new List<Entry>(), cloud = new List<Entry>();
 		List<object> folders = new List<object>();
@@ -493,11 +515,8 @@ static class Saves
 		if (store == "epic") EpicCloud(g, id, account, Str(vault, "access"), cloud);
 		else
 		{
-			// `without_new_session`: a key for this game only, the plugin's own sign-in stays valid. The answer's refresh token is thrown away.
-			object k = Parse(Encoding.UTF8.GetString(Get("https://auth.gog.com/token?client_id=" + client + "&client_secret=" + Uri.EscapeDataString(Str(g, "_secret"))
-				+ "&grant_type=refresh_token&refresh_token=" + Uri.EscapeDataString(Str(vault, "refresh")) + "&without_new_session=1", null)));
+			object k = GogKey(g, vault);
 			key = Str(k, "access_token");
-			if (key == "") throw new Refused("signedOut");
 			foreach (string[] p in places)
 			{
 				List<Entry> c = new List<Entry>();
@@ -595,6 +614,7 @@ static class Saves
 		if (Would(Made("a\\b=1".Replace('\\', '/')), Made("a\\b=1")) != "same") bad.Add("backslash names");
 		if (Would(Made("a=1"), Made("A=1", "a=1")) != "badName") bad.Add("one name twice");
 		if (Hit("x/eu07.ini", Patterns("a.txt, eu07.ini")) != true || Hit("Player.log", Patterns("*.sav")) || !Hit("Misc/deep/a.bin", Patterns("Misc/,sts.lvp"))) bad.Add("file filter");
+		try { ProbeSync(Path.GetDirectoryName(answer), bad); } catch (Exception e) { bad.Add("stopped: " + e.GetType().Name + " " + e.Message); }
 		Dictionary<string, object> r = new Dictionary<string, object>();
 		r["bad"] = bad;
 		File.WriteAllText(answer, Text(r), new UTF8Encoding(false));
@@ -610,6 +630,13 @@ static class Saves
 			ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
 			ServicePointManager.DefaultConnectionLimit = 12;
 			object job = Parse(File.ReadAllText(a[0], Encoding.UTF8));
+			if (Str(job, "op") == "sync")
+			{
+				File.WriteAllText(answer + ".new", Text(Sync(job)), new UTF8Encoding(false));
+				File.Delete(answer);
+				File.Move(answer + ".new", answer);
+				return 0;
+			}
 			Plan(job, answer);
 			return 0;
 		}
@@ -621,6 +648,8 @@ static class Saves
 local function win(p)
 	return (tostring(p or ""):gsub("/", "\\"))
 end
+
+local USING = SOURCE:match("^(.-)\n\n%[assembly") .. "\n" -- the other half needs the same ones
 
 --- gpe_saves.exe, compiled when it is missing or from another version -> path | nil
 local function helper()
@@ -639,12 +668,12 @@ local function helper()
 		return nil
 	end
 	pcall(function() require("fs").create_directories(dir) end)
-	local src, tmp = dir .. "\\gpe_saves.cs", dir .. "\\gpe_saves.new.exe"
-	if not sh.write(src, SOURCE) then
+	local src, src2, tmp = dir .. "\\gpe_saves.cs", dir .. "\\gpe_sync.cs", dir .. "\\gpe_saves.new.exe"
+	if not sh.write(src, SOURCE) or not sh.write(src2, USING .. require("cloudsync").SOURCE) then
 		return nil
 	end
 	os.remove(tmp)
-	require("proc").run_wait('"' .. win(csc) .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
+	require("proc").run_wait('"' .. win(csc) .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '" "' .. src2 .. '"', 60000)
 	if not sh.read(tmp) then
 		logger:warn("[saves] the helper did not compile")
 		return nil
@@ -765,7 +794,66 @@ function M.probe(loose)
 	require("proc").run_wait('"' .. exe .. '" probe "' .. out .. '"' .. (loose and " loose" or ""), 20000)
 	local text = require("itch").shared.read(out)
 	os.remove(out)
-	return text and json.decode(text) or { error = "the helper gave no answer" }
+	local r = text and json.decode(text) or { error = "the helper gave no answer" }
+	if type(r.bad) == "table" then
+		for _, b in ipairs(require("cloudsync").probe(loose)) do
+			r.bad[#r.bad + 1] = b
+		end
+	end
+	return r
+end
+
+--- Syncs one game (cloudsync.lua decides whether it may, and sets `opts.live`; without it the helper sends nothing anywhere). -> { ok, ticket } | { ok = false, why }; the answer comes from `synced`.
+local count = 0
+function M.sync(game, opts)
+	if not opts.dry then
+		local token, why = require("accounts").access_token(game.store)
+		if not token then
+			return { ok = false, why = why == "revoked" and "signedOut" or why or "signedOut" }
+		end
+	end
+	local meta = game.store == "epic" and epic_games({ [game.id] = true })[1] or { id = game.id }
+	if game.store == "epic" and not meta.template then
+		return { ok = false, why = "noCloud" }
+	end
+	meta.install = game.install
+	local exe, setup = helper(), require("savecopies").setup()
+	if not exe or not setup then
+		return { ok = false, why = "noHelper" }
+	end
+	pcall(function() require("fs").create_directories(paths.data("cloudsaves")) end)
+	count = count + 1
+	local ticket = string.format("%d-%d", os.time(), count)
+	local job = file(ticket .. ".job")
+	setup.op, setup.live, setup.store, setup.game1, setup.game, setup.vault = "sync", opts.live == true, game.store, meta, tostring(opts.title or meta.title or "Game"), win(require("accounts").vault(game.store))
+	setup.installs, setup.playing, setup.cap = { game.install }, opts.playing == true, tonumber(opts.cap) or 0
+	setup.pick, setup.facts = tostring(opts.pick or ""), tostring(opts.facts or "")
+	setup.state, setup.work = win(paths.data("cloudsaves")) .. "\\state", win(paths.data("cloudsaves")) .. "\\work"
+	if opts.dry and require("itch").shared.write(job, json.encode(setup)) then
+		require("proc").run_wait('"' .. exe .. '" "' .. job .. '"', 20000)
+		return { ok = true, ticket = ticket }
+	end
+	if not require("itch").shared.write(job, json.encode(setup)) or not require("proc").spawn_hidden('"' .. exe .. '" "' .. job .. '"') then
+		return { ok = false, why = "noHelper" }
+	end
+	return { ok = true, ticket = ticket }
+end
+
+--- The answer of a sync: { done = false } until it is there (then it is gone).
+function M.synced(ticket)
+	if not tostring(ticket):match("^%d+%-%d+$") then
+		return { done = true, ok = false, why = "failed" }
+	end
+	local text = require("itch").shared.read(file(ticket .. ".out"))
+	if not text then
+		return { done = false }
+	end
+	os.remove(file(ticket .. ".out"))
+	os.remove(file(ticket .. ".job"))
+	local ok, r = pcall(json.decode, text)
+	r = ok and type(r) == "table" and r or { ok = false, why = "failed" }
+	r.done = true
+	return r
 end
 
 --- What `look` found: { done = false } | { done = true, games = [...], error? }

@@ -19,7 +19,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "080325d834"
+local VERSION = "b5c4cab13c"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -124,6 +124,7 @@ static class Keep
 	{
 		if (!Regex.IsMatch(p, "^[A-Za-z]:\\\\")) throw new Refused("wrongFolder", p);
 		p = Path.GetFullPath(p).TrimEnd('\\');
+		if (Weak("final")) return p;
 		if (p.Length < 3) return p + "\\";
 		string rest = "";
 		string at = p;
@@ -484,14 +485,16 @@ static class Keep
 	}
 
 	/// Makes a checked copy of `folder`. Equal to the newest one: that one counts (after reading it back). null = nothing there to copy.
-	static Copy Make(string root, string folder, string game, string kind, bool playing, out bool stored)
+	static Copy Make(string root, string folder, string game, string kind, bool playing, out bool stored) { return Make(root, folder, folder, game, kind, playing, out stored); }
+	/// `source`: where the files are read, `folder`: the save folder they belong to (its history gets the copy).
+	static Copy Make(string root, string source, string folder, string game, string kind, bool playing, out bool stored)
 	{
 		stored = false;
 		string history = History(root, folder, game);
 		if (IsDir(history)) foreach (string d in Directory.GetDirectories(Wide(history), ".partial-*")) Remove(history + "\\" + Path.GetFileName(d)); // left by a copy that was cut off
 		for (int tries = 0; ; tries++)
 		{
-			Tree t = Look(folder);
+			Tree t = Look(source);
 			if (t.Files.Count == 0) return null;
 			List<Copy> have = Copies(history);
 			Copy last = null;
@@ -499,7 +502,7 @@ static class Keep
 			if (last != null && last.Files.Count == t.Files.Count)
 				try
 				{
-					if (Differs(folder, last.Files) == "" && SameDirs(last.Dirs, t.Dirs)) { Check(last); return last; }
+					if (Differs(source, last.Files) == "" && SameDirs(last.Dirs, t.Dirs)) { Check(last); return last; }
 				}
 				catch (Refused r) { if (r.Why != "copyDamaged") throw; }
 
@@ -515,13 +518,13 @@ static class Keep
 				foreach (Item x in t.Files)
 				{
 					string to = Under(part + "\\files", x.Name);
-					x.Hash = CopyFile(Under(folder, x.Name), to, true, x);
+					x.Hash = CopyFile(Under(source, x.Name), to, true, x);
 					if (!Weak("verify") && HashOf(to) != x.Hash) throw new Refused("failed", x.Name);
 					if (++n == 1) Step("copy-file");
 				}
 				Step("copy-files");
-				bool quiet = SameLook(t, Look(folder));
-				if (quiet) foreach (Item x in t.Files) if (HashOf(Under(folder, x.Name)) != x.Hash) { quiet = false; break; } // written in place: same size, sometimes the same date
+				bool quiet = SameLook(t, Look(source));
+				if (quiet) foreach (Item x in t.Files) if (HashOf(Under(source, x.Name)) != x.Hash) { quiet = false; break; } // written in place: same size, sometimes the same date
 				if (!quiet && !Weak("quiet"))
 				{
 					if (tries >= 3) throw new Refused("busy", folder);
@@ -563,12 +566,13 @@ static class Keep
 		Dictionary<string, bool> stay = new Dictionary<string, bool>();
 		List<long> weeks = new List<long>();
 		int losses = 0;
-		bool before = false;
+		bool before = false, cloud = false;
 		for (int i = good.Count - 1, k = 0; i >= 0; i--, k++)
 		{
 			Copy c = good[i];
 			if (k < 10 || i == 0 || c.Kept) stay[c.Id] = true;
 			if (!before && c.Kind == "before") { stay[c.Id] = true; before = true; }
+			if (!cloud && c.Kind == "cloud") { stay[c.Id] = true; cloud = true; }
 			long w = c.At.Ticks / TimeSpan.TicksPerDay / 7;
 			if (weeks.Count < 8 && !weeks.Contains(w)) { weeks.Add(w); stay[c.Id] = true; }
 			if (c.Shrank && i > 0 && losses++ < 5) stay[good[i - 1].Id] = true;
@@ -576,12 +580,12 @@ static class Keep
 		// over the limit: the oldest automatic ones go first; never the first, the two newest or the newest save that was replaced
 		long used = 0;
 		foreach (Copy c in good) if (stay.ContainsKey(c.Id) && !c.Kept) used += c.Bytes;
-		string last = "";
-		foreach (Copy c in good) if (c.Kind == "before") last = c.Id;
+		string last = "", sky = "";
+		foreach (Copy c in good) if (c.Kind == "before") last = c.Id; else if (c.Kind == "cloud") sky = c.Id;
 		for (int i = 1; cap > 0 && used > cap && i < good.Count - (Weak("cap") ? 0 : 2); i++)
 		{
 			Copy c = good[i];
-			if (!stay.ContainsKey(c.Id) || (!Weak("cap") && (c.Kept || c.Id == last))) continue;
+			if (!stay.ContainsKey(c.Id) || (!Weak("cap") && (c.Kept || c.Id == last || c.Id == sky))) continue;
 			stay.Remove(c.Id);
 			used -= c.Bytes;
 		}
@@ -671,6 +675,90 @@ static class Keep
 		return Put(job, root, folder, game, c, from, part);
 	}
 
+	static string Both(string file, out string sha1)
+	{
+		try
+		{
+			using (FileStream s = new FileStream(Wide(file), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16)) using (SHA256 a = SHA256.Create()) using (SHA1 b = SHA1.Create())
+			{
+				byte[] buf = new byte[1 << 17];
+				for (int n; (n = s.Read(buf, 0, buf.Length)) > 0; ) { a.TransformBlock(buf, 0, n, null, 0); b.TransformBlock(buf, 0, n, null, 0); }
+				a.TransformFinalBlock(buf, 0, 0); b.TransformFinalBlock(buf, 0, 0);
+				sha1 = Hex(b.Hash);
+				return Hex(a.Hash);
+			}
+		}
+		catch (Exception) { throw new Refused("unreadable", file); }
+	}
+	/// One word for everything that is in a folder.
+	static string Digest(List<Item> files)
+	{
+		if (files.Count == 0) return "none";
+		List<string> l = new List<string>();
+		foreach (Item x in files) l.Add(x.Name + "|" + x.Hash);
+		l.Sort(string.CompareOrdinal);
+		using (SHA256 h = SHA256.Create()) return Hex(h.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", l.ToArray()))));
+	}
+
+	/// The save of a cloud, already downloaded to `source`, becomes a checked copy in this folder's history: the folder as it would look with it.
+	/// `mine`: the files here that belong to the store (they give way); every other file in the folder is part of the copy as it is.
+	/// The save folder is only read. `seen` in the answer: what was in it, for `restore` to compare.
+	static Dictionary<string, object> Hold(object job, string root, string folder, string game)
+	{
+		string source = Path.GetFullPath(Str(job, "source")).TrimEnd('\\');
+		if (source.IndexOf("\\.gpe-sync-", StringComparison.Ordinal) < 0) throw new Refused("wrongFolder", source);
+		Dictionary<string, object> mine = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+		foreach (object f in (object[])At(job, "mine")) mine[Str(f, "p")] = f;
+		Tree now = IsDir(folder) ? Look(folder) : new Tree();
+		if (now.Links.Count > 0 && !Weak("links")) throw new Refused("links", now.Links[0]);
+		if (now.Left.Count > 0) throw new Refused("leftover", now.Left[0]);
+		List<Item> all = new List<Item>();
+		Dictionary<string, string> origin = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (Item x in now.Files)
+		{
+			string sha1;
+			object m;
+			x.Hash = Both(Under(folder, x.Name), out sha1);
+			if (!mine.TryGetValue(x.Name, out m)) { all.Add(x); origin[x.Name] = Under(folder, x.Name); continue; }
+			if (Str(m, "h") != sha1 && !Weak("seen")) throw new Refused("busy", x.Name);
+			mine.Remove(x.Name);
+		}
+		if (mine.Count > 0 && !Weak("seen")) throw new Refused("busy", folder);
+		string seen = Digest(now.Files);
+		foreach (object f in (object[])At(job, "files"))
+		{
+			Item x = new Item();
+			x.Name = Str(f, "p"); x.Size = Num(f, "s"); x.At = Num(f, "t"); x.Hash = Str(f, "h");
+			if (!GoodName(x.Name) || origin.ContainsKey(x.Name)) throw new Refused("wrongFolder", x.Name);
+			all.Add(x); origin[x.Name] = Under(source, x.Name);
+		}
+		if (all.Count == 0) throw new Refused("noSave", source);
+		List<Copy> have = Copies(History(root, folder, game));
+		for (int i = have.Count - 1; i >= 0; i--)
+			if (have[i].Bad == null && Digest(have[i].Files) == Digest(all))
+				try { Check(have[i]); return Map("ok", true, "id", have[i].Id, "stored", false, "seen", seen); } catch (Refused) { }
+		long bytes = 0;
+		foreach (Item x in all) bytes += x.Size;
+		string merge = Path.GetDirectoryName(source) + "\\.gpe-merge-" + DateTime.UtcNow.Ticks.ToString("x");
+		if (!Weak("space") && Free(merge) < (ulong)(bytes + Spare + all.Count * 4096L)) throw new Refused("full", merge);
+		try
+		{
+			MakeDir(merge);
+			foreach (string d in now.Dirs) MakeDir(Under(merge, d));
+			foreach (Item x in all)
+			{
+				MakeDir(Path.GetDirectoryName(Under(merge, x.Name)));
+				if (CopyFile(origin[x.Name], Under(merge, x.Name), false, x) != x.Hash) throw new Refused("busy", x.Name);
+			}
+			Step("merged");
+			bool stored;
+			Copy c = Make(root, merge, folder, game, "cloud", false, out stored);
+			if (stored) Trim(Path.GetDirectoryName(c.Dir));
+			return Map("ok", true, "id", c.Id, "stored", stored, "seen", seen);
+		}
+		finally { try { Remove(merge); } catch (Exception) { } }
+	}
+
 	static Dictionary<string, object> Restore(object job, string root, string folder, string game)
 	{
 		foreach (string n in Strs(job, "never")) if (Inside(folder, n + "\\userdata")) throw new Refused("steamCloud", folder); // Steam keeps a list of its own of these files
@@ -715,7 +803,7 @@ static class Keep
 			if (t.Left.Count > 0) throw new Refused("leftover", t.Left[0]); // the only one of its kind: it must not go with the old folder
 			if (Differs(target, files) == "") return Map("ok", true, "same", true);
 			// what the user was told is rolled back is what is rolled back: nobody else's save slipped in since
-			if (part == "" && !Weak("parts"))
+			if (part == "" && Str(job, "seen") == "" && !Weak("parts"))
 			{
 				List<string> told = Strs(job, "parts");
 				foreach (string p in Parts(Names(t.Files))) if (!told.Contains(p)) throw new Refused("parts", p);
@@ -726,6 +814,8 @@ static class Keep
 		bool stored = false;
 		Copy safety = IsDir(folder) ? Make(root, folder, game, "before", false, out stored) : null;
 		if (Weak("safety")) safety = null;
+		// from a cloud: only over the very save that was compared with it
+		if (Str(job, "seen") != "" && Str(job, "seen") != (safety == null ? "none" : Digest(safety.Files)) && !Weak("seen")) throw new Refused("busy", folder);
 		Step("safety");
 
 		string up = Path.GetDirectoryName(target), mark = DateTime.UtcNow.Ticks.ToString("x");
@@ -753,6 +843,12 @@ static class Keep
 			Step("fresh");
 			run = Running(job);
 			if (run != "") throw new Refused("running", run);
+			if (was && Weak("inplace")) // how others do it: file by file over the save
+			{
+				foreach (Item x in files) try { File.Copy(Wide(Under(fresh, x.Name)), Wide(Under(target, x.Name)), true); } catch (Exception) { }
+				Remove(fresh); Forget(note);
+				return Map("ok", true);
+			}
 			if (was) Rename(target, old);
 			else if (There(target)) throw new Refused("busy", target);
 		}
@@ -1058,9 +1154,9 @@ static class Keep
 					string run = Running(job);
 					bool stored;
 					string kind = Str(job, "kind") == "" ? "you" : Str(job, "kind");
+					if ((kind == "auto" || kind == "sync") && run != "") throw new Refused("running", run); // a copy nobody asked for waits until the game is really gone
 					if (kind == "auto")
 					{
-						if (run != "") throw new Refused("running", run); // a copy nobody asked for waits until the game is really gone
 						long size = Look(folder).Bytes, reserve = Num(job, "reserve");
 						if (cap > 0 && size > cap) throw new Refused("overLimit", folder);
 						if (reserve > 0 && Free(root) < (ulong)(size + reserve)) throw new Refused("full", root); // unattended: never the last space of a drive
@@ -1068,9 +1164,10 @@ static class Keep
 					Copy c = Make(root, folder, game, kind, run != "", out stored);
 					if (c == null) throw new Refused("noSave", folder);
 					if (!stored && kind == "you" && !c.Kept) WriteText(c.Dir + "\\keep", "");
-					r = Map("ok", true, "id", c.Id, "stored", stored, "files", c.Files.Count, "bytes", c.Bytes, "links", c.Links.Count, "removed", stored ? Trim(Path.GetDirectoryName(c.Dir)) : 0);
+					r = Map("ok", true, "id", c.Id, "dir", c.Dir + "\\files", "stored", stored, "files", c.Files.Count, "bytes", c.Bytes, "links", c.Links.Count, "removed", stored ? Trim(Path.GetDirectoryName(c.Dir)) : 0);
 				}
 				else if (op == "restore") r = Restore(job, root, folder, game);
+				else if (op == "hold") r = Hold(job, root, folder, game);
 				else if (op == "use") { Heal(Final(Str(job, "source"))); r = Use(job, root, folder, game); }
 				else throw new Refused("failed", op);
 				if (Str(healed, "state") != "none") r["healed"] = healed["state"];
@@ -1093,7 +1190,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin", "seen" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -1132,6 +1229,22 @@ static class Keep
 				if (Str(Try(bring()), "why") != "parts" || !File.Exists(save + "\\76561198000000001\\s.sav")) bad.Add("another account's save was replaced unasked");
 				RemoveAll(save + "\\76561198000000001");
 				MakeDir(save + "\\slot 1"); File.WriteAllText(save + "\\b.sav", "same");
+			});
+			group("a save from a cloud", delegate()
+			{
+				string sky = d + "\\.gpe-sync-1\\files", h1, h2;
+				MakeDir(sky); File.WriteAllText(sky + "\\c.sav", "cloud");
+				string h = Both(save + "\\b.sav", out h1), c = Both(sky + "\\c.sav", out h2);
+				Dictionary<string, object> j = job("hold");
+				j["source"] = sky;
+				j["mine"] = new object[] { Map("p", "b.sav", "h", h1) };
+				j["files"] = new object[] { Map("p", "c.sav", "s", 5, "t", DateTime.UtcNow.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture), "h", c) };
+				Dictionary<string, object> r = Try(j), back = job("restore");
+				if (!Yes(r, "ok")) bad.Add("a cloud's save was not kept: " + Str(r, "why"));
+				back["id"] = Str(r, "id"); back["seen"] = Str(r, "seen");
+				File.WriteAllText(save + "\\b.sav", "went on playing");
+				if (Str(Try(back), "why") != "busy" || !File.Exists(save + "\\b.sav")) bad.Add("a cloud's save went over one that was never compared with it");
+				MakeDir(save); File.WriteAllText(save + "\\b.sav", "same");
 			});
 			group("a damaged copy", delegate()
 			{
@@ -1290,6 +1403,12 @@ function M.start(op, job)
 		return { ok = false, why = "noHelper" }
 	end
 	return { ok = true, ticket = ticket }
+end
+
+--- What gpe_saves.exe needs to let this helper work for it.
+function M.setup()
+	local exe = helper()
+	return exe and { keep = exe, root = win(choice:get("root", "")), notes = notes(), never = { win(millennium.steam_path()) } }
 end
 
 --- The answer of a job: { done = false } until it is there (then it is gone).
