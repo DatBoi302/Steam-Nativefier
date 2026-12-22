@@ -1,4 +1,4 @@
-import { bagKeys, getSteamBag, selectorStatus, type BagId } from '../../steamSelectors';
+import { bagKeys, selectorStatus, type BagId } from '../../steamSelectors';
 import { getLibraryDocument } from '../../dom';
 import { register } from '../runner';
 import { probeSteamParts, registrationStatus } from '../../steamParts';
@@ -138,25 +138,9 @@ register(
 					.slice(0, 3);
 				return { id, wanted: want, best: best.map((b) => ({ has_keys: b.have, of: want.length, map_keys: b.size })) };
 			});
+			if (!failed.length) return P(`${list.length} class maps in Millennium's list; every group is found`, { class_maps: list.length });
 			const files = { 'data/selectors.json': JSON.stringify({ class_maps: list.length, failed_groups: near, live_class_tokens: classTokens(40), resolved: selectorStatus() }, null, 1) };
 			return { ...I(`${list.length} class maps in Millennium's list; ${failed.length} group(s) unresolved`, { class_maps: list.length, failed: failed.length }), files };
-		},
-	},
-	{
-		id: 'menu.context',
-		group: 'selectors',
-		title: 'Context-menu classes',
-		run: () => (getSteamBag('ctxMenu') ? P('the context-menu class group resolves') : F('the context-menu class group does not resolve: our entries in Steam’s game menu cannot be styled', 'frontend/nativeMenu.tsx, steamSelectors SPECS.ctxMenu')),
-	},
-	{
-		id: 'dlg.api',
-		group: 'selectors',
-		title: 'Steam window functions exist',
-		run: () => {
-			const s = g().SteamClient;
-			const need: Record<string, unknown> = { 'System.OpenFileDialog': s?.System?.OpenFileDialog, 'System.OpenLocalDirectoryInSystemExplorer': s?.System?.OpenLocalDirectoryInSystemExplorer, 'Apps.AddShortcut': s?.Apps?.AddShortcut, 'Apps.RemoveShortcut': s?.Apps?.RemoveShortcut, 'Apps.SetShortcutName': s?.Apps?.SetShortcutName, 'URL.ExecuteSteamURL': s?.URL?.ExecuteSteamURL };
-			const missing = Object.keys(need).filter((k) => typeof need[k] !== 'function');
-			return missing.length ? F('missing in this Steam: ' + missing.join(', '), 'Steam removed or renamed a SteamClient function; callers: backupFolder.tsx, importer.ts', { missing }) : P('all present', { checked: Object.keys(need).length });
 		},
 	},
 	{

@@ -1,8 +1,10 @@
 import { getLibraryDocument } from '../../dom';
 import { choose, exampleGame, gamesWithPictures, getPick, setPick } from '../../exampleGame';
 import { register } from '../runner';
+import { onGamePage } from './pages';
 import { litBoxes } from '../../pictures';
 import { F, P, S } from '../types';
+import { isShortcutApp } from '../../matchStore';
 import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 
@@ -161,34 +163,63 @@ register({
 	id: 'ui.pagemenu',
 	group: 'settings window',
 	title: 'The page menu opens on a game page with its tabs, and shuts again',
-	run: async () => {
-		const doc = getLibraryDocument();
-		const burger = doc.querySelector('[data-gpe-burger]') as HTMLElement | null;
-		if (!getCurrentAppid()) return S('no game page is open, so there is no page menu to try');
-		if (!burger) return F('a game page is open but has no menu button', 'frontend/pageBurger.ts');
-		const wasOpen = isPageSettingsOpen();
-		try {
-			if (!wasOpen) setPageSettingsOpen(true);
-			let tabs: string[] = [];
-			for (let i = 0; i < 20 && tabs.length < 3; i++) {
-				await new Promise((r) => setTimeout(r, 100));
-				tabs = Array.from(doc.querySelectorAll('.gm-tabs button')).map((b) => String(b.textContent).trim());
+	limitMs: 25_000,
+	run: async (c) => {
+		// a Steam game and a non-Steam game: their menus are built from different parts (the Artwork tab once crashed on Steam games only)
+		const sm = await c.samples();
+		await onGamePage(c);
+		const ids = [getCurrentAppid(), ...Object.values(sm)].filter((x): x is number => !!x);
+		const said = new Map<string, string>();
+		for (const id of ids) {
+			const kind = isShortcutApp(id) ? 'non-Steam game' : 'Steam game';
+			if (said.has(kind)) continue;
+			if (getCurrentAppid() !== id) {
+				const button = (): Element | null => getLibraryDocument().querySelector('[data-gpe-burger]');
+				const old = button();
+				(globalThis as any).SteamUIStore?.Navigate?.('/library/app/' + id);
+				for (let i = 0; i < 80 && (getCurrentAppid() !== id || !button() || button() === old); i++) await pause(100);
+				await pause(800); // a page that has just arrived shuts the menu once (pageBurger.ts)
 			}
-			if (tabs.length < 3) return F('the menu did not draw its tabs', 'frontend/pageMenu.tsx', { tabs });
-			for (const need of ['Game', 'Artwork', 'This page']) if (!tabs.includes(need)) return F(`the tab "${need}" is missing`, 'frontend/pageMenu.tsx', { tabs });
-			const empty: string[] = [];
-			for (const t of tabs) {
-				(Array.from(doc.querySelectorAll('.gm-tabs button')).find((b) => String(b.textContent).trim() === t) as HTMLElement).click();
-				await new Promise((r) => setTimeout(r, 350));
-				if (!doc.querySelector('.gm-c')?.children.length) empty.push(t);
-			}
-			if (empty.length) return F(`these tabs are empty: ${empty.join(', ')}`, 'frontend/pageMenu.tsx', { empty });
-			return P(`${tabs.length} tabs: ${tabs.join(', ')}`);
-		} finally {
-			setPageSettingsOpen(wasOpen);
+			const r = await tryMenu();
+			if (r.bad) return F(`${kind}: ${r.bad}`, r.where ?? 'frontend/pageMenu.tsx', { tabs: r.tabs });
+			said.set(kind, `${kind}: ${r.tabs.join(', ')}`);
 		}
+		return said.size ? P([...said.values()].join('; ')) : S('no game page is open, so there is no page menu to try');
 	},
 });
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Opens the menu of the page that is open and presses every tab. A tab that crashes takes the whole menu with it. */
+async function tryMenu(): Promise<{ tabs: string[]; bad?: string; where?: string }> {
+	const doc = getLibraryDocument();
+	const buttons = (): HTMLElement[] => Array.from(doc.querySelectorAll<HTMLElement>('.gm-tabs button'));
+	const label = (b: HTMLElement): string => String(b.textContent).trim();
+	let tabs: string[] = [];
+	for (let i = 0; i < 30 && !doc.querySelector('[data-gpe-burger]'); i++) await pause(100);
+	if (!doc.querySelector('[data-gpe-burger]')) return { tabs, bad: 'the page has no menu button', where: 'frontend/pageBurger.ts' };
+	const wasOpen = isPageSettingsOpen();
+	try {
+		if (!wasOpen) setPageSettingsOpen(true);
+		for (let i = 0; i < 30 && tabs.length < 3; i++) {
+			await pause(100);
+			tabs = buttons().map(label);
+		}
+		if (tabs.length < 3) return { tabs, bad: 'the menu did not draw its tabs (if the last tab used crashes, it never does)' };
+		for (const need of ['Game', 'Artwork', 'This page']) if (!tabs.includes(need)) return { tabs, bad: `the tab "${need}" is missing` };
+		const empty: string[] = [];
+		for (const t of tabs) {
+			buttons().find((b) => label(b) === t)?.click();
+			// the Artwork tab of a Steam game stays blank until the backend has told which pictures are the user's own
+			for (let i = 0; i < 40 && (i < 3 || (buttons().length && !doc.querySelector('.gm-c')?.children.length)); i++) await pause(100);
+			if (!buttons().length) return { tabs, bad: `opening the tab "${t}" crashed the menu`, where: 'err.recent has the error; most likely a hook after an early return in a part of that tab' };
+			if (!doc.querySelector('.gm-c')?.children.length) empty.push(t);
+		}
+		return empty.length ? { tabs, bad: `these tabs are empty: ${empty.join(', ')}` } : { tabs };
+	} finally {
+		setPageSettingsOpen(wasOpen);
+	}
+}
 
 const ALL_SPECS = 'about.about ach.ach data.bk data.mods dev.dev emu.auto emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.sty links.linkbox links.mylinks links.news notif.sounds notif.toasts steam.browser steam.launch steam.menus stores.acc stores.free stores.games stores.rules stores.storage'.split(' ');
 
@@ -205,6 +236,20 @@ const frame = (doc: Document, live = false) => {
 	return out;
 };
 
+/** The frame once it has held still for 300 ms (or `max` ms are over). */
+const settled = async (doc: Document, live: boolean, max: number): Promise<string[]> => {
+	let last = '';
+	let same = 0;
+	let now: string[] = [];
+	for (let t = 0; t < max && same < 3; t += 100) {
+		await pause(100);
+		now = frame(doc, live);
+		same = now.length && now.join('|') === last ? same + 1 : 0;
+		last = now.join('|');
+	}
+	return now;
+};
+
 /** What sticks out of its card: a box whose content is wider than it (clipped) or a child that ends past the card's right edge. */
 const sticks = (doc: Document): string[] => {
 	const bad: string[] = [];
@@ -215,6 +260,9 @@ const sticks = (doc: Document): string[] => {
 		if (c.scrollWidth > c.clientWidth + 2 && getComputedStyle(c).overflowX !== 'visible') bad.push(`${String(c.className).slice(0, 30)} is ${c.scrollWidth - c.clientWidth}px wider than itself`);
 		for (const k of Array.from(c.querySelectorAll('button, input, label, [role=switch], p, small, b'))) {
 			if (k.closest('.gwv-in, .gwv, [data-nofit], .gwo-strip, .gwy-lst')) continue;
+			let strip = k.parentElement; // a row that scrolls sideways goes on past the edge by design
+			while (strip && strip !== c && !/auto|scroll/.test(getComputedStyle(strip).overflowX)) strip = strip.parentElement;
+			if (strip && strip !== c) continue;
 			const q = k.getBoundingClientRect();
 			if (q.width > 0 && q.right > r.right + 2) {
 				bad.push(`${k.tagName.toLowerCase()} "${String(k.textContent).trim().slice(0, 18)}" ends ${Math.round(q.right - r.right)}px past its card`);
@@ -230,7 +278,7 @@ register({
 	group: 'settings window',
 	title: 'Nothing on a settings page sticks out of its card, and a second visit looks the same',
 	limitMs: 120_000,
-	run: async () => {
+	run: async (c) => {
 		const s = (globalThis as any).__gpeSettings;
 		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
 		const doc = getLibraryDocument();
@@ -239,14 +287,13 @@ register({
 		try {
 			for (const spec of ALL_SPECS) {
 				s.open(spec);
-				await wait(1500);
-				const a = frame(doc, LIVE.has(spec));
+				const a = await settled(doc, LIVE.has(spec), c.full ? 1500 : 900);
 				for (const b of sticks(doc)) out.push(`${spec}: ${b}`);
+				if (!c.full) continue; // the second visit tests our own style sheet, and takes most of the time
 				s.open(spec === 'home.home' ? 'about.about' : 'home.home');
-				await wait(700);
+				await settled(doc, false, 700);
 				s.open(spec);
-				await wait(1300);
-				const b = frame(doc, LIVE.has(spec));
+				const b = await settled(doc, LIVE.has(spec), 1500);
 				// a list that loads (the games list) may grow: compare the left and top edges and the widths only
 				if (a.length === b.length && a.some((v, i) => v !== b[i])) shift.push(spec);
 			}
@@ -254,6 +301,6 @@ register({
 			s.close?.();
 		}
 		if (out.length || shift.length) return F([out.length ? `sticks out: ${out.slice(0, 4).join('; ')}` : '', shift.length ? `moved on a second visit: ${shift.join(', ')}` : ''].filter(Boolean).join(' | '), 'Docs/tools/settings-window/source-v6.css (a grid child without min-width: 0, a scroll bar that comes and goes)', { out, shift });
-		return P(`${ALL_SPECS.length} pages: all inside their cards, same place on a second visit`);
+		return P(`${ALL_SPECS.length} pages: all inside their cards, ${c.full ? 'same place on a second visit' : 'one visit each'}`);
 	},
 });

@@ -3,6 +3,7 @@ import { BrandGlyph } from './brandIcon';
 import './diag'; // Run diagnostics: starts the log ring buffer at load and exposes __gpeDiag
 import './storeBrowser'; // the store browser panel (GOG, itch.io, Epic): __gpeStoreBrowser
 import { startDiagJanitor } from './diag/sandbox';
+import { startTrail } from './diag/trail';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
 import { startAchievementLists } from './achievementLists';
@@ -121,6 +122,7 @@ run('launchGlobal', startLaunchGlobal);
 run('browserHistory', startBrowserHistory);
 run('freeGames', startFreeGames, { heavy: true });
 run('copyCheck', startCopyCheck);
+run('trail', startTrail);
 run('updateChecks', startUpdateChecks); // first look after 90 s, then every 6 h; toast + Settings > Modules & backup
 run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
 run('openOnMonitor', startOpenOnMonitor);

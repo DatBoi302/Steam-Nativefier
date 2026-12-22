@@ -2,7 +2,7 @@ import { getLibraryDocument } from '../../dom';
 import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 import { register } from '../runner';
-import { F, P, S } from '../types';
+import { F, P, S, W } from '../types';
 
 /**
  * Is it quick, and does nothing blink? Opens the settings pages and the page menu's Artwork tab and looks at the frames: a page that freezes the window,
@@ -37,13 +37,14 @@ register({
 	group: 'settings window',
 	title: 'Settings pages open without a freeze, the tab marker fits its tab, and artwork does not blink',
 	limitMs: 60_000,
-	run: async () => {
+	run: async (c) => {
 		const s = (globalThis as any).__gpeSettings;
 		const doc = getLibraryDocument();
 		const win = doc.defaultView;
 		if (!s?.open || !win) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
 		if (doc.hidden) return S('Steam’s window is not visible, so it draws no frames');
 		const bad: string[] = [];
+		const frozen: string[] = [];
 		let slowest = 0;
 		let menu = 'the page menu was not looked at (no game page is open)';
 		const wasOpen = isPageSettingsOpen();
@@ -70,7 +71,7 @@ register({
 					ms = Math.min(ms, await longest(win, () => s.open(p), 700));
 				}
 				slowest = Math.max(slowest, ms);
-				if (ms > FROZEN) bad.push(`${p} freezes for ${ms} ms`);
+				if (ms > FROZEN) frozen.push(`${p} freezes for ${ms} ms`);
 			}
 
 			const fits = (strip: string, bar: string, to: HTMLElement | undefined) => async (where: string): Promise<void> => {
@@ -119,6 +120,11 @@ register({
 			s.close?.();
 			setPageSettingsOpen(wasOpen);
 		}
-		return bad.length ? F(bad.slice(0, 5).join('; '), 'frontend/motion.tsx, frontend/pics.ts, frontend/artworkPanel.tsx, Docs/tools/settings-window/source-v6.css', { bad }) : P(`${PAGES.length} pages, the longest pause ${slowest} ms; ${menu}`);
+		const where = 'frontend/motion.tsx, frontend/pics.ts, frontend/artworkPanel.tsx, Docs/tools/settings-window/source-v6.css';
+		const all = [...frozen, ...bad];
+		const data = { longest_pause_ms: slowest, bad: all };
+		if (bad.length || (frozen.length && (c.full || slowest > 1000))) return F(all.slice(0, 5).join('; '), where, data);
+		if (frozen.length) return W(all.slice(0, 5).join('; '), 'a slower PC, a heavy skin or another plugin busy at that moment: compare with env.display, env.theme', data);
+		return P(`${PAGES.length} pages, the longest pause ${slowest} ms; ${menu}`, data);
 	},
 });

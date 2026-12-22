@@ -29,7 +29,20 @@ export interface Check {
 	group: string;
 	title: string;
 	limitMs?: number;
+	/** the answer is the same on every PC (a rule in our own code, our own style sheet): only in the full run a developer starts */
+	dev?: boolean;
+	/** makes things fail on purpose: what is logged meanwhile is not a problem of this PC */
+	provokes?: boolean;
+	/** cheap and telling: runs even when the time is up */
+	always?: boolean;
 	run: (c: Ctx) => Result | Promise<Result>;
+}
+
+export interface LogLine {
+	t: number;
+	from: 'backend' | 'window';
+	level: 'info' | 'warn' | 'error';
+	text: string;
 }
 
 export interface Ctx {
@@ -40,8 +53,10 @@ export interface Ctx {
 	throwaway: () => Promise<number | null>;
 	/** other pages worth opening: a non-Steam game, a store game, a real Steam game */
 	samples: () => Promise<Record<string, number | undefined>>;
-	/** the plugin's own log file (its console lines too): `mark` = where it ends now, `from(offset)` = what was written since (negative offset: the tail) */
-	log: { mark: () => Promise<number>; from: (offset: number, max?: number) => Promise<string[]> };
+	/** what both halves of the plugin logged since `t` (ms; 0 = this whole session), oldest first; what checks provoked on purpose is left out */
+	log: (t: number) => Promise<LogLine[]>;
+	/** the full run: every check, and the slow variants of them */
+	full: boolean;
 	results: Map<string, Out>;
 	shared: Record<string, any>;
 	cancelled: () => boolean;

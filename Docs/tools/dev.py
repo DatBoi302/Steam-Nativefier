@@ -3,6 +3,8 @@
   python Docs/tools/dev.py check                     types + Lua, side by side; changes nothing
   python Docs/tools/dev.py live [id-prefix ...]      check, build (Millennium reloads the plugin), wait for it, run those diagnostics checks
   python Docs/tools/dev.py diag  id-prefix ...       only the diagnostics checks, on what is running now
+  python Docs/tools/dev.py pcs                       the checks that read facts about the PC, on the made-up PCs of diag-pcs.json: right verdict, no false alarm
+  python Docs/tools/dev.py run [full]                a whole diagnostics run (what the button does; full: every check), then its verdict
   python Docs/tools/dev.py ship -m "message" FILE... line endings, privacy scan, then commit exactly these files and push master
         --dry  stops before the commit
 
@@ -59,9 +61,25 @@ def css():
         git('checkout', '-q', '--', CSS_OUT)
 
 
+def hooks(files=None):
+    """A React hook after an early return crashes the component as soon as that return stops (or starts) being taken. The type check does not see it."""
+    call = re.compile(r'^\t(?:const .*?=\s*|return\s+)?(?:React\.)?use[A-Z]\w*(?:<[^(]*>)?\(')
+    bad = []
+    for name, text in files or [(p.relative_to(PLUGIN).as_posix(), p.read_text(encoding='utf-8')) for p in (PLUGIN / 'frontend').rglob('*.tsx')]:
+        left = None
+        for n, line in enumerate(text.splitlines(), 1):
+            if re.match(r'^(export )?(default )?(async )?(function|const|class) ', line):
+                left = None
+            elif re.match(r'^\t(if \(.*\)\s*(\{\s*)?return\b|return\b)', line) and not call.match(line):
+                left = left or n
+            elif left and call.match(line):
+                bad.append(f'{name}:{n}: hook after the return in line {left}: {line.strip()[:90]}')
+    return 'hooks', not bad, '\n'.join(bad)
+
+
 def check():
     with ThreadPoolExecutor() as pool:
-        results = [f.result() for f in [pool.submit(types), pool.submit(lua)]]
+        results = [f.result() for f in [pool.submit(types), pool.submit(lua), pool.submit(hooks)]]
     for name, ok, out in results:
         print(f'{"ok  " if ok else "FAIL"} {name}' + ('' if ok else '\n' + out))
     if not all(r[1] for r in results):
@@ -90,6 +108,38 @@ def diag(prefixes):
             failed |= str(s).upper().startswith('F')
     if failed:
         sys.exit(1)
+
+
+def pcs():
+    """Every check that reads facts about the PC, on PCs that are not this one. What a PC's `expect` does not name may not warn or fail."""
+    ids = 'env.versions env.lang env.plugins env.conflicts env.theme env.install env.millennium env.flags env.paths env.drives env.admin env.av env.tools net.proxy cache.stores cache.sizes art.grid art.heavy perf.startup store.helper'.split()
+    failed = False
+    for name, pc in json.loads((ROOT / 'Docs/tools/diag-pcs.json').read_text(encoding='utf-8')).items():
+        out = cdp('(async()=>{const o={};for(const i of %s)Object.assign(o,await __gpeDiag.only(i,%s));return Object.entries(o).map(([i,x])=>[i,x.status,String(x.detail||"").slice(0,140)])})()' % (json.dumps(ids), json.dumps({'env': pc['env']})), 40)
+        try:
+            rows = json.loads(out)
+        except ValueError:
+            sys.exit(f'FAIL {name}: {out[:300]}')
+        want = pc['expect']
+        bad = [f'{i} is {s}, not {want.get(i, "quiet")}: {d}' for i, s, d in rows if (s != want[i] if i in want else s in 'WF')]
+        bad += [f'{i} was not run' for i in want if i not in [r[0] for r in rows]]
+        print(('FAIL ' if bad else 'ok   ') + f'{name} ({len(rows)} checks)' + ''.join('\n       ' + b for b in bad))
+        failed |= bool(bad)
+    if failed:
+        sys.exit(1)
+
+
+def whole(full):
+    cdp('globalThis.__gpeWhole=null;__gpeDiag.run(%s).then(r=>globalThis.__gpeWhole=r,e=>globalThis.__gpeWhole={error:String(e)});1' % ('true' if full else 'false'))
+    t0 = time.time()
+    while time.time() - t0 < 560:
+        time.sleep(4)
+        out = cdp('globalThis.__gpeWhole&&{refused:__gpeWhole.refused,error:__gpeWhole.error,zip:__gpeWhole.zip&&__gpeWhole.zip.path,s:(__gpeWhole.summaryText||"").slice(0,6000),slow:(__gpeWhole.out||[]).slice().sort((a,b)=>b.ms-a.ms).slice(0,8).map(x=>x.id+" "+x.ms)}')
+        if out and out != 'null':
+            r = json.loads(out)
+            print(f'{time.time() - t0:.0f} s; slowest: ' + ', '.join(r['slow']) + f'\n{r.get("refused") or r.get("error") or r.get("zip")}\n{r["s"]}')
+            return
+    sys.exit('FAIL: the run did not end')
 
 
 def live(prefixes):
@@ -160,7 +210,7 @@ def ship(args):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     what, rest = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
-    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'ship': lambda: ship(rest)}.get(what)
+    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'ship': lambda: ship(rest)}.get(what)
     if not todo:
         sys.exit(__doc__)
     todo()

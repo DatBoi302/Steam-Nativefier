@@ -3,7 +3,9 @@
  * Not saved anywhere: a UI reload clears both.
  *   selectors  Steam's class names do not resolve (every bag lookup comes back empty)
  *   folder     the folder window gets `strInitialFile: undefined`, which makes Steam open nothing
+ *   deaf       the report cannot hear what the plugin logs (as on every PC without developer mode, up to v0.4.2)
+ *   slow       the time for a run is up at once
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { selectors: false, folder: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { selectors: false, folder: false, deaf: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

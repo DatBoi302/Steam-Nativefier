@@ -1,7 +1,7 @@
 import { asJson } from '../../bridge';
 import { importRecords, lastImportScan } from '../../importer';
-import { normalise, ringLines } from '../ring';
-import { register } from '../runner';
+import { normalise, PROBE, ringLines } from '../ring';
+import { logSince, register } from '../runner';
 import { F, I, P, S, W } from '../types';
 
 declare const backend: any;
@@ -90,7 +90,7 @@ register(
 			const h = (await c.env()).health;
 			if (!h) return S('no data');
 			const mb = h.bytes_total / 1048576;
-			const data = { data_mb: Math.round(mb), tools_mb: Math.round((h.tools_bytes ?? 0) / 1048576), biggest: h.biggest };
+			const data = { data_mb: Math.round(mb), tools_mb: Math.round((h.tools_bytes ?? 0) / 1048576), largest: h.largest };
 			return mb > 2048 ? W(`the plugin's own data holds ${(mb / 1024).toFixed(1)} GB (modules not counted)`, 'saved covers, backups and caches in the data folder (backend/paths.lua)', data) : P(`${Math.round(mb)} MB of data, ${data.tools_mb} MB of module programs`, data);
 		},
 	},
@@ -108,16 +108,6 @@ register(
 			const max = Math.max(...t);
 			const data = { max_ms: Math.round(max), median_ms: Math.round([...t].sort((a, b) => a - b)[2]) };
 			return max > 800 ? W(`slowest of 5 round trips: ${data.max_ms} ms`, 'frontend/rpcQueue.ts; another plugin or a long backend call may hold the queue', data) : P(`${data.median_ms} ms typical, ${data.max_ms} ms worst`, data);
-		},
-	},
-	{
-		id: 'helper.launch',
-		group: 'helpers',
-		title: 'Store launcher helper',
-		run: async (c) => {
-			const e = await c.env();
-			const have = (e.helpers ?? []).filter((n: string) => /^gpe_(launch|store)/i.test(n));
-			return have.length ? P(have.join(', '), { files: have }) : I('not built yet (it is made the first time a store game needs it)');
 		},
 	},
 	{
@@ -236,17 +226,28 @@ register(
 		},
 	},
 	{
+		id: 'diag.hears',
+		group: 'diagnostics',
+		title: 'The report hears what both halves of the plugin log',
+		run: async () => {
+			const t = Date.now();
+			const word = `${PROBE} ${t}`;
+			console.warn(`[GamePageEnhancer] ${word}`);
+			await backend.diag_log_probe(word);
+			const got = (await logSince(t - 1000)).filter((l) => l.text.includes(word)).map((l) => l.from);
+			const deaf = (['window', 'backend'] as const).filter((x) => !got.includes(x));
+			return deaf.length ? F(`nothing the ${deaf.join(' or the ')} half logs reaches the report: “no errors” in it means nothing`, 'frontend/diag/ring.ts (console wrapper), backend/journal.lua (must be loaded before anything that requires "logger")', { deaf }) : P('a line from each half came through');
+		},
+	},
+	{
 		id: 'err.recent',
 		group: 'errors',
 		title: 'What the plugin logged',
 		limitMs: 15_000,
 		run: async (c) => {
-			// the plugin's console lines are in Millennium's log for this plugin: the newest 400 KB, and what the ring caught (uncaught errors, failed calls)
-			const raw = await c.log.from(-400_000, 4000);
 			const ERR = /threw|exception|TypeError|ReferenceError|uncaught|unhandled/i;
-			const WARN = /could not|couldn.t|failed|not found|refused|timed out|did not|error/i;
-			const seen = raw.filter((l) => l.includes('[GamePageEnhancer]') && WARN.test(l)).map((l) => ({ kind: ERR.test(l) ? 'error' : 'warn', text: l.replace(/^.*?\[GamePageEnhancer\] /, '') }));
-			for (const l of ringLines()) if (l.kind !== 'other') seen.push({ kind: l.kind === 'uncaught' || l.kind === 'error' ? 'error' : 'warn', text: l.text });
+			const all = await c.log(0);
+			const seen = all.filter((l) => l.level !== 'info' && !l.text.includes(PROBE)).map((l) => ({ kind: l.level === 'error' || ERR.test(l.text) ? 'error' : 'warn', text: l.text }));
 			const groups = new Map<string, { kind: string; n: number; sample: string }>();
 			for (const l of seen) {
 				const k = l.kind + ' ' + normalise(l.text).slice(0, 140);
@@ -257,10 +258,10 @@ register(
 			const list = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 30);
 			const others = [...new Set(ringLines().filter((l) => l.kind === 'other').map((l) => /^\[plugin ([^\]]+)\]/.exec(l.text)?.[1] ?? '?'))];
 			const errs = list.filter((x) => x.kind === 'error');
-			const data = { log_lines_read: raw.length, distinct: groups.size, groups: list, errors_from_other_plugins: others };
-			if (errs.length) return F(`${errs.length} kind(s) of error in the log, first: ${errs[0].sample.slice(0, 150)} (x${errs[0].n})`, 'log/plugin.log; the message names the file', data);
-			if (list.length) return W(`${list.length} kind(s) of warning in the log, first: ${list[0].sample.slice(0, 150)} (x${list[0].n})`, 'log/plugin.log; each line says what failed', data);
-			return others.length ? I(`nothing of ours; another plugin raised errors: ${others.join(', ')}`, data) : P('nothing logged', data);
+			const data = { log_lines_read: all.length, distinct: groups.size, groups: list, errors_from_other_plugins: others };
+			if (errs.length) return F(`${errs.length} kind(s) of error in the log, first: ${errs[0].sample.slice(0, 150)} (x${errs[0].n})`, 'log/timeline.log shows what was done before it; the message names the file', data);
+			if (list.length) return W(`${list.length} kind(s) of warning in the log, first: ${list[0].sample.slice(0, 150)} (x${list[0].n})`, 'log/timeline.log; each line says what failed', data);
+			return others.length ? I(`nothing of ours; another plugin raised errors: ${others.join(', ')}`, data) : P(`nothing in ${all.length} lines`, data);
 		},
 	},
 );

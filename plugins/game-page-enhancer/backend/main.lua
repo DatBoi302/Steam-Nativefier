@@ -1,12 +1,14 @@
+require("safeerrors") -- first: a caught mistake must not end the backend
+local journal    = require("journal") -- before anything that logs: keeps what is logged for Run diagnostics
 local logger     = require("logger")
 local millennium = require("millennium")
 
-require("safeerrors") -- first: a caught mistake must not end the backend
-require("widepaths") -- second: from here on every file access takes paths in any alphabet
+require("widepaths") -- before the rest: from here on every file access takes paths in any alphabet
 require("rpc_functions")
 require("firstrun") -- the installer's install_request.json (see firstrun.lua)
 
 local function on_load()
+	journal.start("loaded, Millennium " .. tostring(millennium.version()))
 	logger:info("Steam Nativefier loaded (Millennium " .. millennium.version() .. ")")
 	pcall(function()
 		require("storebrowser").cleanup() -- a store browser helper left over from before is ended
@@ -15,6 +17,7 @@ local function on_load()
 end
 
 local function on_unload()
+	journal.stop()
 	logger:info("Steam Nativefier unloaded")
 end
 

@@ -12,6 +12,10 @@ export interface Meta {
 	startedAt: number;
 	durationMs: number;
 	cancelled: boolean;
+	/** checks that should have run and did not (cancelled, or the time was up) */
+	notRun: string[];
+	/** the developer's run: every check */
+	full: boolean;
 	cleanup: { ok: boolean; left: string[] };
 }
 
@@ -31,12 +35,12 @@ export function fingerprint(...parts: unknown[]): string {
 const cell = (s: unknown): string => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
 /** summary.md: what an agent reads first. Failures and warnings only, then the skipped checks and why. */
-export function summary(m: Meta, o: Out[]): string {
+export function summary(m: Meta, o: Out[], before: string[] = []): string {
 	const c = count(o);
 	const bad = o.filter((x) => x.status === 'F' || x.status === 'W').sort((a, b) => (a.status === b.status ? 0 : a.status === 'F' ? -1 : 1));
 	const L: string[] = [
 		`Steam Nativefier diagnostics v${SCHEMA} | plugin ${m.plugin} | Steam ${m.steam} | ${m.windows} | ${m.lang} | scale ${m.dpr} | fingerprint ${m.fingerprint} | run ${m.runid}`,
-		`VERDICT: ${c.F} FAIL, ${c.W} WARN, ${c.P} PASS, ${c.I} INFO, ${c.S} SKIP${m.cancelled ? ' (cancelled: not every check ran)' : ''}`,
+		`VERDICT: ${c.F} FAIL, ${c.W} WARN, ${c.P} PASS, ${c.I} INFO, ${c.S} SKIP${m.notRun.length ? ` (INCOMPLETE: ${m.notRun.length} checks did not run, ${m.cancelled ? 'it was cancelled' : 'the time was up'})` : ''}`,
 		`Cleanup: ${m.cleanup.ok ? 'ok' : 'NOT DONE: ' + m.cleanup.left.join('; ')}`,
 		'',
 	];
@@ -44,6 +48,9 @@ export function summary(m: Meta, o: Out[]): string {
 		L.push('## Failures and warnings', '', '| status | id | what was seen | where to look |', '|---|---|---|---|');
 		for (const x of bad) L.push(`| ${x.status} | ${x.id} | ${cell(x.detail)} | ${cell(x.hint)} |`);
 	} else L.push('## Failures and warnings', '', 'None.');
+	if (m.notRun.length) L.push('', '## Not run (says nothing about them)', '', m.notRun.join(', '));
+	const wrong = before.filter((l) => /Z (ERROR|warning) /.test(l)).length;
+	L.push('', `## Before this run (${wrong} errors and warnings this session; all of it in log/timeline.log, earlier sessions in log/history.log)`, '', ...(before.length ? before.slice(-25).map((l) => '- ' + cell(l)) : ['Nothing: the report was made right after Steam started. log/history.log may still tell.']));
 	// what this PC could not show: a kind of game it does not have, a store not signed in, a part the user switched off
 	const gaps: string[] = [];
 	for (const x of o) {
@@ -72,7 +79,7 @@ export function reportJson(m: Meta, o: Out[], redacted: unknown): string {
 	return JSON.stringify(
 		{
 			schema_version: SCHEMA,
-			run: { id: m.runid, startedAt: new Date(m.startedAt).toISOString(), durationMs: m.durationMs, cancelled: m.cancelled, consent: { gameNames: false } },
+			run: { id: m.runid, startedAt: new Date(m.startedAt).toISOString(), durationMs: m.durationMs, cancelled: m.cancelled, full: m.full, not_run: m.notRun, consent: { gameNames: false } },
 			env: { plugin: m.plugin, steam: m.steam, windows: m.windows, lang: m.lang, scale: m.dpr, fingerprint: m.fingerprint },
 			verdict: count(o),
 			checks: o.map((x) => ({ id: x.id, group: x.group, status: x.status, ms: x.ms, detail: x.detail, hint: x.hint, data: x.data })),
@@ -90,7 +97,7 @@ export function issueUrl(m: Meta, o: Out[]): string {
 	const bad = o.filter((x) => x.status === 'F' || x.status === 'W').map((x) => `${x.status} ${x.id}`);
 	const body = [
 		`Plugin ${m.plugin}, Steam ${m.steam}, ${m.windows}, language ${m.lang}, fingerprint ${m.fingerprint}`,
-		`Diagnostics: ${c.F} fail, ${c.W} warn, ${c.P} pass, ${c.I} info, ${c.S} skip`,
+		`Diagnostics: ${c.F} fail, ${c.W} warn, ${c.P} pass, ${c.I} info, ${c.S} skip${m.notRun.length ? `, ${m.notRun.length} not run` : ''}`,
 		bad.length ? 'Failing: ' + bad.slice(0, 12).join(', ') : 'Nothing failed.',
 		'',
 		'What went wrong (in your words):',

@@ -50,7 +50,7 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 			)}
 			{part !== 'odd' && (
 				<>
-			<SettingRow label="Run diagnostics" description="About 30 seconds. Uploads nothing; changes nothing of yours.">
+			<SettingRow label="Run diagnostics" description="A minute or two. Uploads nothing; changes nothing of yours.">
 				<Btn variant="primary" onClick={() => void openDiagWindow()}>
 					Run diagnostics
 				</Btn>

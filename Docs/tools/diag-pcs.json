@@ -1,0 +1,634 @@
+{
+ "a stranger's PC (from a real report: Spanish, Avira, two other plugins, no developer mode)": {
+  "env": {
+   "millennium": "v3.7.0",
+   "steam_path": "C:/Program Files (x86)/Steam",
+   "data_path": "C:/Program Files (x86)/Steam/millennium/plugins/dev.hudock.gamepageenhancer",
+   "steam_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_writable": true,
+   "beta": "",
+   "steam_version": "1759461205",
+   "plugin_list": [
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "kind": "star",
+     "enabled": true
+    },
+    {
+     "id": "extendium",
+     "version": "2.0.5",
+     "kind": "folder",
+     "enabled": true
+    },
+    {
+     "id": "non-steam-playtimes",
+     "version": "2.0.3",
+     "kind": "folder",
+     "enabled": true
+    }
+   ],
+   "plugin_copies": {
+    "dev.hudock.gamepageenhancer": 1
+   },
+   "install": {
+    "star": true,
+    "folder_with_manifest": false,
+    "copies": 1,
+    "star_ok": true,
+    "star_kb": 2500
+   },
+   "helper": {
+    "missing": [],
+    "present": [],
+    "shortcuts_use_launcher": false
+   },
+   "helpers": [],
+   "enabled_count": 1,
+   "theme": {
+    "readable": true,
+    "active": "default",
+    "css": true,
+    "js": true,
+    "installed": 0
+   },
+   "csc": true,
+   "health": {
+    "files": 38,
+    "bytes_total": 852519,
+    "tools_bytes": 0,
+    "tmp_left": [],
+    "corrupt": [],
+    "largest": []
+   },
+   "grid": {
+    "exists": true,
+    "writable": true
+   },
+   "art": {
+    "files": 134,
+    "mb": 60,
+    "heavy_over_15mb": {
+     "hero": 0,
+     "logo": 0,
+     "capsule": 0,
+     "wide": 0,
+     "icon": 0
+    },
+    "largest_mb": 10
+   },
+   "os": {
+    "win": {
+     "caption": "Windows 10 Home",
+     "build": "19045",
+     "version": "10.0.19045",
+     "arch": "64-bit",
+     "ram_mb": 16000
+    },
+    "locale": {
+     "culture": "es-ES",
+     "ui": "es-ES",
+     "ansi_cp": 1252
+    },
+    "av": [
+     "Avira Security",
+     "Windows Defender"
+    ],
+    "defender_realtime": false,
+    "admin": false,
+    "proxy": {
+     "user": 0,
+     "env": false,
+     "winhttp": 0
+    },
+    "drives": [
+     {
+      "letter": "C:",
+      "type": 3,
+      "free_mb": 170000,
+      "size_mb": 480000
+     }
+    ],
+    "steam_flags": [],
+    "long_paths": 0,
+    "ps": "5.1.19041",
+    "tools": {
+     "curl.exe": "curl 8.9.1",
+     "tar.exe": "bsdtar 3.7.2"
+    }
+   },
+   "ps": true
+  },
+  "expect": {
+   "env.av": "I",
+   "env.conflicts": "I"
+  }
+ },
+ "first start: no artwork folder's content, no skin, empty data folder": {
+  "env": {
+   "millennium": "v3.7.0",
+   "steam_path": "C:/Program Files (x86)/Steam",
+   "data_path": "C:/Program Files (x86)/Steam/millennium/plugins/dev.hudock.gamepageenhancer",
+   "steam_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_writable": true,
+   "beta": "",
+   "steam_version": "1759461205",
+   "plugin_list": [
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "folder": "dev.hudock.gamepageenhancer.star",
+     "kind": "star",
+     "enabled": true
+    }
+   ],
+   "plugin_copies": {
+    "dev.hudock.gamepageenhancer": 1
+   },
+   "install": {
+    "star": true,
+    "folder_with_manifest": false,
+    "copies": 1,
+    "star_ok": true,
+    "star_kb": 2500
+   },
+   "helper": {
+    "missing": [],
+    "present": [],
+    "shortcuts_use_launcher": false
+   },
+   "helpers": [],
+   "enabled_count": 1,
+   "theme": {
+    "readable": true,
+    "active": "default",
+    "css": true,
+    "js": true,
+    "installed": 0
+   },
+   "csc": true,
+   "health": {
+    "files": 0,
+    "bytes_total": 0,
+    "tools_bytes": 0,
+    "tmp_left": [],
+    "corrupt": [],
+    "largest": []
+   },
+   "grid": {
+    "exists": true,
+    "writable": true
+   },
+   "art": {
+    "files": 0,
+    "mb": 0,
+    "heavy_over_15mb": {},
+    "largest_mb": 0
+   },
+   "os": {
+    "win": {
+     "caption": "Windows 10 Home",
+     "build": "19045",
+     "version": "10.0.19045",
+     "arch": "64-bit",
+     "ram_mb": 16000
+    },
+    "locale": {
+     "culture": "en-US",
+     "ui": "en-US",
+     "ansi_cp": 1252
+    },
+    "av": [
+     "Windows Defender"
+    ],
+    "defender_realtime": true,
+    "admin": false,
+    "proxy": {
+     "user": 0,
+     "env": false,
+     "winhttp": 0
+    },
+    "drives": [
+     {
+      "letter": "C:",
+      "type": 3,
+      "free_mb": 170000,
+      "size_mb": 480000
+     }
+    ],
+    "steam_flags": [],
+    "long_paths": 0,
+    "ps": "5.1.19041",
+    "tools": {
+     "curl.exe": "curl 8.9.1",
+     "tar.exe": "bsdtar 3.7.2"
+    }
+   },
+   "ps": true
+  },
+  "expect": {
+   "env.theme": "P",
+   "art.heavy": "P"
+  }
+ },
+ "PowerShell blocked by an antivirus or a policy": {
+  "env": {
+   "millennium": "v3.7.0",
+   "steam_path": "C:/Program Files (x86)/Steam",
+   "data_path": "C:/Program Files (x86)/Steam/millennium/plugins/dev.hudock.gamepageenhancer",
+   "steam_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_writable": true,
+   "beta": "",
+   "steam_version": "1759461205",
+   "plugin_list": [
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "folder": "dev.hudock.gamepageenhancer.star",
+     "kind": "star",
+     "enabled": true
+    }
+   ],
+   "plugin_copies": {
+    "dev.hudock.gamepageenhancer": 1
+   },
+   "install": {
+    "star": true,
+    "folder_with_manifest": false,
+    "copies": 1,
+    "star_ok": true,
+    "star_kb": 2500
+   },
+   "helper": {
+    "missing": [],
+    "present": [],
+    "shortcuts_use_launcher": false
+   },
+   "helpers": [],
+   "enabled_count": 1,
+   "theme": {
+    "readable": true,
+    "active": "default",
+    "css": true,
+    "js": true,
+    "installed": 0
+   },
+   "csc": true,
+   "health": {
+    "files": 38,
+    "bytes_total": 852519,
+    "tools_bytes": 0,
+    "tmp_left": [],
+    "corrupt": [],
+    "largest": []
+   },
+   "grid": {
+    "exists": true,
+    "writable": true
+   },
+   "art": {
+    "files": 134,
+    "mb": 60,
+    "heavy_over_15mb": {
+     "hero": 0,
+     "logo": 0,
+     "capsule": 0,
+     "wide": 0,
+     "icon": 0
+    },
+    "largest_mb": 10
+   },
+   "ps": false
+  },
+  "expect": {
+   "env.tools": "F",
+   "env.versions": "W",
+   "env.flags": "S",
+   "env.drives": "S",
+   "env.admin": "S",
+   "env.av": "S",
+   "net.proxy": "S"
+  }
+ },
+ "the backend never answers": {
+  "env": {
+   "ps": false,
+   "timed_out": true
+  },
+  "expect": {
+   "env.tools": "F",
+   "env.versions": "W",
+   "env.paths": "S",
+   "env.theme": "S",
+   "env.millennium": "S",
+   "cache.stores": "S",
+   "art.grid": "S",
+   "art.heavy": "S"
+  }
+ },
+ "an old, full, damaged installation": {
+  "env": {
+   "millennium": "v2.9.0",
+   "steam_path": "C:/Program Files (x86)/Steam",
+   "data_path": "C:/Program Files (x86)/Steam/millennium/plugins/dev.hudock.gamepageenhancer",
+   "steam_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_writable": false,
+   "beta": "",
+   "steam_version": "1759461205",
+   "plugin_list": [
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "folder": "dev.hudock.gamepageenhancer.star",
+     "kind": "star",
+     "enabled": true
+    }
+   ],
+   "plugin_copies": {
+    "dev.hudock.gamepageenhancer": 1
+   },
+   "install": {
+    "star": true,
+    "star_ok": false,
+    "star_kb": 90
+   },
+   "helper": {
+    "missing": [],
+    "present": [],
+    "shortcuts_use_launcher": false
+   },
+   "helpers": [],
+   "enabled_count": 1,
+   "theme": {
+    "readable": true,
+    "active": "gone-skin",
+    "css": true,
+    "js": true,
+    "installed": 1,
+    "folder_found": false
+   },
+   "csc": false,
+   "health": {
+    "files": 9,
+    "bytes_total": 9,
+    "tools_bytes": 0,
+    "tmp_left": [
+     "stores.json.tmp"
+    ],
+    "corrupt": [
+     "stores.json"
+    ],
+    "largest": []
+   },
+   "grid": {
+    "exists": false,
+    "writable": false
+   },
+   "art": {
+    "files": 134,
+    "mb": 60,
+    "heavy_over_15mb": {
+     "hero": 0,
+     "logo": 0,
+     "capsule": 0,
+     "wide": 0,
+     "icon": 0
+    },
+    "largest_mb": 10
+   },
+   "os": {
+    "win": {
+     "caption": "Windows 10 Home",
+     "build": "19045",
+     "version": "10.0.19045",
+     "arch": "64-bit",
+     "ram_mb": 16000
+    },
+    "locale": {
+     "culture": "en-US",
+     "ui": "en-US",
+     "ansi_cp": 1252
+    },
+    "av": [
+     "Windows Defender"
+    ],
+    "defender_realtime": true,
+    "admin": true,
+    "proxy": {
+     "user": 0,
+     "env": false,
+     "winhttp": 0
+    },
+    "drives": [
+     {
+      "letter": "C:",
+      "type": 3,
+      "free_mb": 90,
+      "size_mb": 1000
+     }
+    ],
+    "steam_flags": [],
+    "long_paths": 0,
+    "ps": "5.1.19041",
+    "tools": {
+     "curl.exe": "curl 8.9.1",
+     "tar.exe": "bsdtar 3.7.2"
+    }
+   },
+   "ps": true
+  },
+  "expect": {
+   "env.millennium": "W",
+   "env.paths": "F",
+   "env.theme": "W",
+   "env.install": "F",
+   "cache.stores": "F",
+   "art.grid": "F",
+   "env.tools": "W",
+   "env.admin": "W",
+   "env.drives": "F"
+  }
+ },
+ "data in OneDrive, two copies, helper removed by an antivirus, a proxy": {
+  "env": {
+   "millennium": "v3.7.0",
+   "steam_path": "C:/Program Files (x86)/Steam",
+   "data_path": "C:/Program Files (x86)/Steam/millennium/plugins/dev.hudock.gamepageenhancer",
+   "steam_dir": {
+    "spaces": true,
+    "non_ascii": false,
+    "onedrive": false,
+    "network": false,
+    "drive": "C"
+   },
+   "data_dir": {
+    "spaces": false,
+    "non_ascii": true,
+    "onedrive": true,
+    "network": false,
+    "drive": "C"
+   },
+   "data_writable": true,
+   "beta": "",
+   "steam_version": "1759461205",
+   "plugin_list": [
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "kind": "star",
+     "enabled": true
+    },
+    {
+     "id": "dev.hudock.gamepageenhancer",
+     "kind": "folder",
+     "version": "0.4.0",
+     "enabled": true
+    }
+   ],
+   "plugin_copies": {
+    "dev.hudock.gamepageenhancer": 1
+   },
+   "install": {
+    "star": true,
+    "folder_with_manifest": false,
+    "copies": 1,
+    "star_ok": true,
+    "star_kb": 2500
+   },
+   "helper": {
+    "missing": [
+     "gpe_launch.exe"
+    ],
+    "present": [],
+    "shortcuts_use_launcher": true
+   },
+   "helpers": [],
+   "enabled_count": 1,
+   "theme": {
+    "readable": true,
+    "active": "default",
+    "css": true,
+    "js": true,
+    "installed": 0
+   },
+   "csc": true,
+   "health": {
+    "files": 38,
+    "bytes_total": 852519,
+    "tools_bytes": 0,
+    "tmp_left": [],
+    "corrupt": [],
+    "largest": []
+   },
+   "grid": {
+    "exists": true,
+    "writable": true
+   },
+   "art": {
+    "files": 134,
+    "mb": 60,
+    "heavy_over_15mb": {
+     "hero": 0,
+     "logo": 0,
+     "capsule": 0,
+     "wide": 0,
+     "icon": 0
+    },
+    "largest_mb": 10
+   },
+   "os": {
+    "win": {
+     "caption": "Windows 10 Home",
+     "build": "19045",
+     "version": "10.0.19045",
+     "arch": "64-bit",
+     "ram_mb": 16000
+    },
+    "locale": {
+     "culture": "en-US",
+     "ui": "en-US",
+     "ansi_cp": 1252
+    },
+    "av": [
+     "Windows Defender"
+    ],
+    "defender_realtime": true,
+    "admin": false,
+    "proxy": {
+     "user": 1,
+     "env": false,
+     "winhttp": 0
+    },
+    "drives": [
+     {
+      "letter": "C:",
+      "type": 3,
+      "free_mb": 170000,
+      "size_mb": 480000
+     }
+    ],
+    "steam_flags": [],
+    "long_paths": 0,
+    "ps": "5.1.19041",
+    "tools": {
+     "curl.exe": "curl 8.9.1",
+     "tar.exe": "bsdtar 3.7.2"
+    }
+   },
+   "ps": true
+  },
+  "expect": {
+   "env.paths": "W",
+   "env.plugins": "W",
+   "env.install": "W",
+   "net.proxy": "I"
+  }
+ }
+}

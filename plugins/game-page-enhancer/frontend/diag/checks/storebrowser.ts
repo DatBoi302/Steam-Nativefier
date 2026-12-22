@@ -13,9 +13,9 @@ declare const backend: any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const status = async (): Promise<any> => asJson<any>(await backend.storebrowser_status());
 
-/** Run diagnostics is started from Settings, whose window covers the panel: the view rightly stays hidden then. Out of the way for these checks. */
+/** Run diagnostics has a window of its own and is started from Settings: both cover the panel, and the view rightly stays hidden then. Out of the way for these checks. */
 async function withoutSettings<T>(f: () => Promise<T>): Promise<T> {
-	const open = Array.from(getLibraryDocument().querySelectorAll<HTMLElement>('body > .gpe-sw'));
+	const open = Array.from(getLibraryDocument().querySelectorAll<HTMLElement>('body > .gpe-sw, body > [data-gpe-diag]'));
 	const was = open.map((n) => n.style.display);
 	open.forEach((n) => (n.style.display = 'none'));
 	try {

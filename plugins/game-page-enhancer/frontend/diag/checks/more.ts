@@ -351,10 +351,11 @@ register(
 			const d: any[] = r?.dirs ?? [];
 			const missingList = dirs.filter((_, i) => !d[i]?.exists);
 			const missing = missingList.length;
+			const drives = [...new Set(missingList.map((p) => p.slice(0, 2).toUpperCase()))].join(', '); // never the folders themselves
 			const ro = d.filter((x) => x.exists && !x.writable).length;
-			const data = { folders: d.length, missing, missing_folders: missingList, read_only: ro, with_accents: d.filter((x) => x.accents).length, with_spaces: d.filter((x) => x.spaces).length };
+			const data = { folders: d.length, missing, missing_on_drives: drives, read_only: ro, with_accents: d.filter((x) => x.accents).length, with_spaces: d.filter((x) => x.spaces).length };
 			if (ro) return F(`${ro} of ${d.length} game folder(s) cannot be written: installs there would fail`, 'backend/itch.lua / gog download start; folder permissions or a read-only drive', data);
-			return missing ? I(`${missing} of ${d.length} game folder(s) do not exist right now: ${missingList.slice(0, 3).join(', ')} (drive ${[...new Set(missingList.map((p) => p.slice(0, 2).toUpperCase()))].join(', ')} not plugged in?)`, data) : P(`${d.length} folder(s) writable`, data);
+			return missing ? I(`${missing} of ${d.length} game folder(s) do not exist right now (drive ${drives} not plugged in?)`, data) : P(`${d.length} folder(s) writable`, data);
 		},
 	},
 	{

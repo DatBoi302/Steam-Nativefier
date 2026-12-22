@@ -250,11 +250,11 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 	};
 
 	const customCount = SLOTS.filter(isCustom).length;
-	if (native && art === null) return null; // unknown: nothing is shown rather than a guess about the user's own art
 	const emptyCount = SLOTS.length - customCount; // slots Apply all may fill: empty ones and the official art we applied
 	useEffect(() => {
 		if (!customCount) setReplaceAll(false); // its switch is hidden now: it must not come back switched on
 	}, [customCount]);
+	if (native && art === null) return null; // unknown: nothing is shown rather than a guess about the user's own art
 	const allDisabled = busy || art === null || (native ? customCount === 0 : !replaceAll && emptyCount === 0); // nothing to do: every slot already custom
 
 	const RATIO: Record<string, number> = { capsule: 0.667, wide: 2.14, hero: 3.1, logo: 1.5, icon: 0.667 };

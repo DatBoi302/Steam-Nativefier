@@ -2845,17 +2845,33 @@ function diag_last()
 end
 
 ---@ffi
----@return string json { ok, offset } the plugin log's size now
-function diag_log_mark()
-	return diag(diagnostics.log_mark)
+---@param since number seconds since 1970 (0: everything kept)
+---@param max number at most this many lines
+---@return string json { ok, lines: { t, level, text }[] } what the backend logged this session
+function diag_log_since(since, max)
+	return diag(function()
+		return { ok = true, lines = require("journal").since(tonumber(since), tonumber(max)) }
+	end)
 end
 
 ---@ffi
----@param offset number from this byte (negative: that many bytes from the end)
----@param max number at most this many lines
----@return string json { ok, lines, offset }
-function diag_log_from(offset, max)
-	return diag(diagnostics.log_from, tonumber(offset), tonumber(max))
+---@param lines string json list of { t, level, text }: warnings and errors of the window half, kept for a report after a restart
+---@return string json { ok }
+function journal_add(lines)
+	return diag(function()
+		require("journal").add(json.decode(lines))
+		return { ok = true }
+	end)
+end
+
+---@ffi
+---@param text string
+---@return string json { ok }: writes one info line through the logger, so a check can see whether it is heard
+function diag_log_probe(text)
+	return diag(function()
+		require("logger"):info(tostring(text):sub(1, 80))
+		return { ok = true }
+	end)
 end
 
 ---@ffi

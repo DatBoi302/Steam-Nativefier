@@ -1,19 +1,36 @@
 import { ringLines } from './ring';
 import './breaks';
-import { CHECKS, control, runDiagnostics } from './checks';
+import { CHECKS, control, logSince, runDiagnostics } from './checks';
+import { pickSamples } from './runner';
+import { asJson } from '../bridge';
 
-/** Debug / test handle: `await __gpeDiag.run()` runs everything and returns the result; `__gpeDiag.progress` is the live state. */
+declare const backend: any;
+
+/**
+ * Debug / test handle. `run()` is what the button does; `run(true)` is the full run with the checks of our own code and style sheets.
+ * `only(prefix, pc)` runs single checks; `pc` = the facts of another PC instead of this one's (Docs/tools/diag-pcs.json).
+ */
 (globalThis as any).__gpeDiag = {
-	run: () => runDiagnostics((p) => ((globalThis as any).__gpeDiag.progress = p)),
+	run: (full = false) => runDiagnostics((p) => ((globalThis as any).__gpeDiag.progress = p), full),
 	cancel: () => (control.cancel = true),
 	ring: () => ringLines(),
 	ids: () => CHECKS.map((c) => c.id),
 	/** runs the checks whose id starts with `prefix` (no sandbox, no throwaway shortcut: for the ones that need neither) */
-	only: async (prefix: string) => {
+	only: async (prefix: string, pc?: { env?: Record<string, unknown>; samples?: Record<string, number> }) => {
 		const out: Record<string, unknown> = {};
-		for (const c of CHECKS.filter((x) => x.id.startsWith(prefix))) out[c.id] = await c.run({ runid: 'dev', results: new Map(), shared: {}, cancelled: () => false } as any);
+		const none = async (): Promise<null> => null;
+		let found: Record<string, number | undefined> | undefined;
+		const ctx = { runid: 'dev', results: new Map(), shared: {}, cancelled: () => false, full: true, log: (t: number) => logSince(t), env: async () => pc?.env ?? asJson<any>(await backend.diag_env()), samples: async () => pc?.samples ?? (found ??= await pickSamples(ctx)), throwaway: none } as any;
+		for (const c of CHECKS.filter((x) => x.id.startsWith(prefix))) {
+			try {
+				out[c.id] = await c.run(ctx);
+			} catch (e) {
+				out[c.id] = { status: 'F', detail: 'the check itself threw: ' + String((e as any)?.message ?? e) };
+			}
+		}
 		return out;
 	},
+	facts: () => CHECKS.map((c) => ({ id: c.id, dev: !!c.dev, always: !!c.always })),
 	progress: null,
 };
 export { CHECKS, control, runDiagnostics };

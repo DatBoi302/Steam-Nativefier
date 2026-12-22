@@ -133,10 +133,12 @@ function enqueue(name: string, call: () => unknown): Promise<unknown> {
 			new Promise((res) => res(call())).then(
 				(v) => {
 					finish(true);
+					(globalThis as any).__gpeCallDone?.(name, Date.now() - r.startedAt, v); // for Run diagnostics (diag/ring.ts)
 					resolve(v);
 				},
 				(e) => {
 					finish(false);
+					(globalThis as any).__gpeCallDone?.(name, Date.now() - r.startedAt, null, e ?? 'no reason given');
 					reject(e);
 				},
 			);

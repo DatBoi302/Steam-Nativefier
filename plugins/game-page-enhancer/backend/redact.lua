@@ -71,6 +71,8 @@ end
 local SHARED_PROFILES = { public = true, default = true, ["default user"] = true, ["all users"] = true, ["%user%"] = true }
 local COMMON = { user = true, users = true, steam = true, data = true, admin = true, administrator = true, game = true, games = true, test = true, guest = true, root = true, owner = true, main = true, home = true, pc = true, name = true }
 
+local SHOPS = { steam = true, steamvr = true, epic = true, galaxy = true, itch = true, stylizer = true, artwork = true, default = true }
+
 --- The text with everything personal replaced, and a table of counts per kind (never the values).
 function M.redact(s, ctx)
 	s = tostring(s or "")
@@ -106,9 +108,26 @@ function M.redact(s, ctx)
 		s, n = replace_ci(s, id, "<id>")
 		bump("steamid", n)
 	end
-	for i, g in ipairs(ctx.games or {}) do
-		s, n = replace_ci(s, g, "game#" .. i)
-		bump("game", n)
+	-- Game names. Of several words: in any case, also the way a file or an address spells them. Of one word: only as written and on its own, or
+	-- a game called "Control" would eat ordinary text; short ones and the shops' own names stay.
+	if ctx.games and #ctx.games > 0 then
+		local lower = s:lower()
+		for i, g in ipairs(ctx.games) do
+			if #g >= 5 and g:find("[%s:%-]") then
+				for _, form in ipairs({ g:lower(), (g:lower():gsub("[^%w\128-\255]+", "-")) }) do
+					if #form >= 5 and lower:find(form, 1, true) then
+						s, n = replace_ci(s, form, "game#" .. i)
+						bump("game", n)
+						lower = s:lower()
+					end
+				end
+			elseif #g >= 5 and not SHOPS[g:lower()] and s:find(g, 1, true) then
+				local plain = g:gsub("%W", "%%%0")
+				s, n = s:gsub("%f[%w]" .. plain .. "%f[%W]", "game#" .. i)
+				bump("game", n)
+				lower = s:lower()
+			end
+		end
 	end
 	s, n = s:gsub("userdata([/\\])%d+", "userdata%1<id>")
 	bump("userdata", n)

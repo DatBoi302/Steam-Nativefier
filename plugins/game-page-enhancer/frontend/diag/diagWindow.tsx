@@ -72,12 +72,14 @@ const WHAT_IS_INSIDE: Array<[string, string]> = [
 	['report.json', 'every check with its status, timing and small facts'],
 	['manifest.json', 'the file list and which parts were scrubbed (counts only)'],
 	['log/run.log', 'one line per check'],
-	['log/plugin.log', 'the plugin\'s own log (the newest 400 lines, from before the run too)'],
+	['log/timeline.log', 'what was done and what went wrong before the run: kinds of pages opened, buttons of this plugin pressed, errors'],
+	['log/plugin.log', 'what the plugin wrote down in this session'],
+	['log/history.log', 'warnings and errors of the sessions before'],
 	['log/millennium.log', 'Millennium\'s crash notes and the few settings that matter (it keeps no log file of its own)'],
 	['log/other-plugins.log', 'the error lines of your other plugins\' logs (last 20 each)'],
-	['log/frontend.log', 'errors and failed actions seen in Steam\'s UI since the plugin started'],
+	['data/calls.json', 'how often the plugin\'s helper calls ran, failed and how long they took'],
 	['data/settings.json', 'which features are on or off and their modes (no paths, names or keys)'],
-	['data/*.json', 'page structure without text, class names, the plugin data folder’s file sizes'],
+	['data/*.json', 'the plugin data folder’s file sizes; page structure without text where a part was missing'],
 ];
 const LEFT_OUT = 'Left out: your Windows name, Steam ID, account names, e-mail, tokens and keys, game names and any text from game pages. Nothing is uploaded.';
 
@@ -151,7 +153,7 @@ function DiagWindow() {
 				{phase === 'ready' && (
 					<>
 						<p className="gpe-setup-intro">This tries every feature once, in the background, and saves one file you can send. It changes nothing of yours.</p>
-						<p className="gpe-setup-intro" style={{ opacity: 0.8 }}>Don’t start a game or use Steam for about 30 seconds. Steam may flip through a few game pages. A game, a download or a cover render that is going stops it from starting.</p>
+						<p className="gpe-setup-intro" style={{ opacity: 0.8 }}>Don’t start a game or use Steam for a minute or two. Pages and windows open and close by themselves. A game, a download or a cover render that is going stops it from starting.</p>
 						<div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
 							<Btn variant="primary" onClick={start}>Start</Btn>
 							<Btn onClick={closeDiagWindow}>Close</Btn>

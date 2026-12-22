@@ -198,47 +198,6 @@ function M.cleanup(keep_staging)
 	return { ok = #left == 0, left = left }
 end
 
--- ---- the plugin's own log (Millennium writes the frontend's console output there too) -----------------------------------------------------
-
-local LOG = millennium.steam_path() .. "/millennium/logs/" .. paths.ID .. "_log.log"
-
---- The log's size now: a later `log_from` with it returns only what was written since.
-function M.log_mark()
-	local f = io.open(LOG, "rb")
-	if not f then
-		return { ok = false, offset = 0 }
-	end
-	local n = f:seek("end")
-	f:close()
-	return { ok = true, offset = n }
-end
-
---- The log lines written after `offset` (a negative offset = that many bytes from the end), noise left out, at most `max` of the newest.
-function M.log_from(offset, max)
-	local f = io.open(LOG, "rb")
-	if not f then
-		return { ok = false, lines = {} }
-	end
-	local size = f:seek("end")
-	offset = tonumber(offset) or 0
-	local from = offset < 0 and math.max(0, size + offset) or (offset > size and 0 or offset)
-	f:seek("set", from)
-	local text = f:read(math.min(size - from, 1500000)) or ""
-	f:close()
-	local lines = {}
-	for line in text:gmatch("[^\r\n]+") do
-		line = line:gsub("^%S+ ", "", 1)
-		if not line:match("^store: ") and not line:match("^Frontend ready") then
-			lines[#lines + 1] = line:sub(1, 400)
-		end
-	end
-	max = tonumber(max) or 400
-	while #lines > max do
-		table.remove(lines, 1)
-	end
-	return { ok = true, lines = lines, offset = size }
-end
-
 -- ---- the window closer -------------------------------------------------------------------------------------------------------------------
 
 --- Waits up to `wait_ms` for a top-level window whose title is EXACTLY `title` (our own "gpe diag <run id>") and closes it (WM_CLOSE).
@@ -426,7 +385,7 @@ end
 -- Folders holding the user's own small data files; every other top-level folder is downloaded or bundled content (modules, helpers).
 local DATA_DIRS = { store_pages = true }
 local function data_health()
-	local h = { files = 0, bytes_total = 0, tools_bytes = 0, tmp_left = {}, corrupt = {}, biggest = {} }
+	local h = { files = 0, bytes_total = 0, tools_bytes = 0, tmp_left = {}, corrupt = {}, largest = {} }
 	local function walk(dir, depth, tool)
 		for _, e in ipairs(list(dir)) do
 			local n = tostring(e.name)
@@ -440,7 +399,7 @@ local function data_health()
 					h.tools_bytes = h.tools_bytes + size
 				else
 					h.files, h.bytes_total = h.files + 1, h.bytes_total + size
-					h.biggest[#h.biggest + 1] = { name = (n:gsub("%d%d%d%d%d%d%d%d%d+", "#")), kb = math.floor(size / 1024) }
+					h.largest[#h.largest + 1] = { name = depth == 0 and (n:gsub("%d%d%d%d%d%d%d%d%d+", "#")) or ("a ." .. (n:match("%.(%w+)$") or "?") .. " file in " .. (paths.DATA == dir and "" or dir:sub(#paths.DATA + 2):match("^[^/]+") or "?")), kb = math.floor(size / 1024) } -- cached files are named after games
 					if n:match("%.tmp$") or n:match("%.new$") then
 						h.tmp_left[#h.tmp_left + 1] = n
 					elseif depth == 0 and n:match("%.json$") and size > 0 and size < 4000000 and not decode(read_all(dir .. "/" .. n)) then
@@ -451,13 +410,34 @@ local function data_health()
 		end
 	end
 	walk(paths.DATA, 0, false)
-	table.sort(h.biggest, function(a, b)
+	table.sort(h.largest, function(a, b)
 		return a.kb > b.kb
 	end)
-	while #h.biggest > 5 do
-		table.remove(h.biggest)
+	while #h.largest > 5 do
+		table.remove(h.largest)
 	end
 	return h
+end
+
+--- The skin Steam wears (most layout reports depend on it): its folder name, version, and the choices made in its own settings.
+local function theme_facts()
+	local base = millennium.steam_path() .. "/millennium"
+	local cfg = decode(read_all(base .. "/config/config.json", 400000))
+	local th = cfg and type(cfg.themes) == "table" and cfg.themes
+	if not th then
+		return { readable = false }
+	end
+	local name = tostring(th.activeTheme or "default")
+	local r = { readable = true, active = name, css = th.allowedStyles ~= false, js = th.allowedScripts ~= false, installed = 0 }
+	for _, e in ipairs(list(base .. "/themes")) do
+		r.installed = r.installed + (e.is_directory and 1 or 0)
+	end
+	local skin = decode(read_all(base .. "/themes/" .. name .. "/skin.json", 400000))
+	r.version = skin and skin.version and tostring(skin.version) or nil
+	r.folder_found = skin ~= nil
+	local picked = type(th.conditions) == "table" and th.conditions[name]
+	r.options = type(picked) == "table" and picked or nil
+	return r
 end
 
 --- Everything the environment checks need, in one call (one hidden PowerShell: ~1.5 s).
@@ -478,10 +458,7 @@ function M.env()
 	for _ in pairs(enabled) do
 		r.enabled_count = r.enabled_count + 1
 	end
-	r.themes = {}
-	for _, e in ipairs(list(steam .. "/steamui/skins")) do
-		r.themes[#r.themes + 1] = tostring(e.name)
-	end
+	r.theme = theme_facts()
 	r.helpers = {}
 	for _, e in ipairs(list(paths.tool("bin"))) do
 		r.helpers[#r.helpers + 1] = tostring(e.name)
@@ -495,18 +472,18 @@ function M.env()
 		local grid = steam .. "/userdata/" .. id3 .. "/config/grid"
 		r.grid = { exists = exists(grid) }
 		r.grid.writable = r.grid.exists and writable(grid) or false
-		-- custom pictures that are very large (animated art): counts by kind and the biggest, never names
-		local heavy, files, bytes, biggest = { hero = 0, logo = 0, capsule = 0, wide = 0, icon = 0 }, 0, 0, 0
+		-- custom pictures that are very large (animated art): counts by kind and the largest, never names
+		local heavy, files, bytes, largest = { hero = 0, logo = 0, capsule = 0, wide = 0, icon = 0 }, 0, 0, 0
 		for _, e in ipairs(list(grid)) do
 			local n, size = tostring(e.name), tonumber(e.size) or 0
 			files, bytes = files + 1, bytes + size
-			biggest = math.max(biggest, size)
+			largest = math.max(largest, size)
 			if size > 15 * 1048576 then
 				local kind = n:match("^%d+_hero%.") and "hero" or n:match("^%d+_logo%.") and "logo" or n:match("^%d+p%.") and "capsule" or n:match("^%d+_icon%.") and "icon" or "wide"
 				heavy[kind] = heavy[kind] + 1
 			end
 		end
-		r.art = { files = files, mb = math.floor(bytes / 1048576), heavy_over_15mb = heavy, biggest_mb = math.floor(biggest / 1048576) }
+		r.art = { files = files, mb = math.floor(bytes / 1048576), heavy_over_15mb = heavy, largest_mb = math.floor(largest / 1048576) }
 	end
 	local script, out = TMP .. "/env.ps1", TMP .. "/env.json"
 	mkdirs(TMP)
@@ -568,11 +545,18 @@ local function collect_logs()
 	local function put(name, lines, note)
 		out[name] = (lines and #lines > 0) and table.concat(lines, "\n") or ("none (" .. note .. ")")
 	end
-	-- our own log: the newest lines, whenever they were written (this Steam start, before the run too)
-	local mine = tail_lines(LOG, 700000, 400, function(l)
-		return not l:match("^store: ") and not l:match("^Frontend ready")
-	end)
+	-- our own log of this session, and the warnings and errors of the sessions before it (journal.lua: the same on every PC)
+	local journal = require("journal")
+	local mine = {}
+	for _, l in ipairs(journal.since(0, 400)) do
+		mine[#mine + 1] = os.date("!%H:%M:%SZ", l.t) .. " " .. l.level .. " " .. l.text
+	end
 	put("log/plugin.log", mine, "the plugin wrote nothing")
+	local before = {}
+	for line in journal.history(60000):gmatch("[^\r\n]+") do
+		before[#before + 1] = line
+	end
+	put("log/history.log", before, "no warning or error was ever kept")
 	-- Millennium itself keeps no log file of its own on this install: its crash notes and its settings (only what matters) stand in
 	local m = {}
 	local crashes = {}
@@ -621,7 +605,7 @@ local function collect_logs()
 			end
 		end
 	end
-	put("log/other-plugins.log", others, "no error lines in the other plugins' logs")
+	put("log/other-plugins.log", others, #files > 0 and "no error lines in the other plugins' logs" or "Millennium keeps no log files on this PC; it only does when Steam runs in developer mode")
 	for name, text in pairs(out) do
 		if #text > 120000 then
 			out[name] = text:sub(-120000)
@@ -905,7 +889,7 @@ end
 
 --- The redaction filter against hostile strings. Returns { ok, failed = { names } }; the strings are fake, nothing real is touched.
 function M.selftest()
-	local ctx = { user = "Jane Doe", machine = "DESKTOP-ABC123", names = { "janed_steam" }, ids = { "123456789" }, games = { "Secret Game" } }
+	local ctx = { user = "Jane Doe", machine = "DESKTOP-ABC123", names = { "janed_steam" }, ids = { "123456789" }, games = { "Secret Game", "Limbo", "Steam" } }
 	local cases = {
 		{ "user_path", "C:\\Users\\Jane Doe\\AppData\\Local\\x", "Jane Doe" },
 		{ "user_slash", "c:/users/jane doe/Documents", "jane doe" },
@@ -925,6 +909,8 @@ function M.selftest()
 		{ "machine", "host desktop-abc123 ok", "desktop-abc123" },
 		{ "account", "signed in as JaneD_Steam", "JaneD_Steam" },
 		{ "game", "opened Secret Game page", "Secret Game" },
+		{ "game_one_word", "[download] Limbo: failed", "Limbo" },
+		{ "game_in_file", "store_pages/title-secret-game.json", "secret-game" },
 		{ "ip", "peer 192.168.1.77 answered", "192.168.1.77" },
 		{ "mac", "adapter 00-1A-2B-3C-4D-5E up", "00-1A-2B-3C-4D-5E" },
 		{ "short_user", "C:\\Users\\Al\\AppData\\x", "Users\\Al\\" },
@@ -970,7 +956,7 @@ function M.selftest()
 		end
 	end
 	-- things that must survive
-	for _, keep in ipairs({ "#AppDetails_Links_Store", "10.0.19045", "sel.bags", "HXrEg6CEJKI-", "1.2.3" }) do
+	for _, keep in ipairs({ "#AppDetails_Links_Store", "10.0.19045", "sel.bags", "HXrEg6CEJKI-", "1.2.3", "limbo", "Steam Nativefier" }) do
 		if redact.redact(keep, ctx) ~= keep then
 			failed[#failed + 1] = "kept:" .. keep
 		end

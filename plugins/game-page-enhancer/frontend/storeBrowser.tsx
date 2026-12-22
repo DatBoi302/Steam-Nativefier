@@ -132,7 +132,7 @@ function covered(): boolean {
 		const r = n.getBoundingClientRect();
 		if (r.width > 120 && r.height > 120) return true;
 	}
-	return !!doc.querySelector('.gpe-emu-page-host, .gpe-signin-host');
+	return Array.from(doc.querySelectorAll('.gpe-emu-page-host, .gpe-signin-host')).some((n) => n.getClientRects().length > 0);
 }
 function sync(force = false) {
 	if (phase !== 'ready') return;

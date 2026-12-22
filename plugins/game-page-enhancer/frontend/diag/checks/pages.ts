@@ -3,7 +3,7 @@ import { getCurrentAppid } from '../../pageWatcher';
 import { getOverride } from '../../matchStore';
 import { getAchievementsEnabled, getLinksScope, getNewsEnabled, inScope } from '../../prefs';
 import { getPlaybarLayout } from '../../playbarHost';
-import { ringSince } from '../ring';
+import { PROBE, ringSince } from '../ring';
 import { register } from '../runner';
 import { F, I, P, S, W, type Check, type Ctx, type Result } from '../types';
 
@@ -46,15 +46,14 @@ async function visit(c: Ctx, kind: string, appid: number): Promise<Visit> {
 	const required = REQUIRED(KINDS[kind].ns);
 	g().SteamUIStore?.Navigate?.('/library/app/' + appid);
 	const v: Visit = { appid, reached: false, seen: {}, all: [], warns: [], pb: [], ms: 0 };
-	const off = await c.log.mark();
-	const mountWarns = async (): Promise<string[]> => (await c.log.from(off, 200)).filter((l) => /\[GamePageEnhancer\] mount /.test(l)).map((l) => l.replace(/^.*\[GamePageEnhancer\] /, ''));
+	const mountWarns = (): string[] => ringSince(t0).filter((l) => /^mount /.test(l.text)).map((l) => l.text);
 	for (let i = 0; i < 90; i++) {
 		await wait(i === 0 ? 400 : 200);
 		if (getCurrentAppid() === appid) v.reached = true;
 		for (const m of required) if (v.seen[m] === undefined && doc.querySelector(`[${m}]`)) v.seen[m] = Date.now() - t0;
 		if (Object.keys(v.seen).length === required.length) break;
 		// a host that never comes is explained by the plugin's own "mount ... not found" warning, which arrives when its 5 s search gives up
-		if (i % 5 === 4 && (await mountWarns()).length) break;
+		if (i % 5 === 4 && mountWarns().length) break;
 		if (Date.now() - t0 > 12_000) break;
 	}
 	await wait(300);
@@ -62,7 +61,7 @@ async function visit(c: Ctx, kind: string, appid: number): Promise<Visit> {
 	for (const el of doc.querySelectorAll('*')) for (const a of el.getAttributeNames()) if (/^data-(gpe|clb)/.test(a)) marks.add(a);
 	v.all = [...marks].sort();
 	v.pb = [...new Set([...doc.querySelectorAll('[data-gpe-pb]')].map((e) => e.getAttribute('data-gpe-pb') ?? ''))].filter(Boolean);
-	v.warns = await mountWarns();
+	v.warns = mountWarns();
 	v.ms = Date.now() - t0;
 	if (c.shared.literal === undefined) c.shared.literal = !!doc.querySelector('.ColumnContainer');
 	const root = doc.querySelector('[data-gpe-pb-app]')?.parentElement?.parentElement?.parentElement ?? doc.body;
@@ -82,6 +81,18 @@ async function ensureVisit(c: Ctx, kind: string): Promise<Visit | string> {
 	const v = await visit(c, kind, appid);
 	visits(c)[kind] = v;
 	return v;
+}
+
+/** Makes sure a game page with our menu button is open (the page menu checks). False: no page could be opened. */
+export async function onGamePage(c: Ctx): Promise<boolean> {
+	const doc = getLibraryDocument();
+	const there = (): boolean => !!getCurrentAppid() && !!doc.querySelector('[data-gpe-burger]');
+	if (there()) return true;
+	const id = (await c.samples()).B ?? (await c.throwaway());
+	if (!id) return !!getCurrentAppid();
+	g().SteamUIStore?.Navigate?.('/library/app/' + id);
+	for (let i = 0; i < 40 && !there(); i++) await wait(200);
+	return !!getCurrentAppid();
 }
 
 const missingResult = (c: Ctx, v: Visit, want: string[], what: string, kind: string): Result => {
@@ -123,26 +134,7 @@ for (const kind of Object.keys(KINDS)) {
 			run: async (c) => {
 				const v = await ensureVisit(c, kind);
 				if (typeof v === 'string') return S(v);
-				c.shared['file' + kind] = { [`data/dom-${kind}.json`]: c.shared['dom' + kind] };
-				return { ...(v.reached ? P(`opened, settled in ${v.ms} ms`, { page: kind, ms: v.ms }) : F('the router never reported the page', 'frontend/pageWatcher.ts', { page: kind })), files: c.shared['file' + kind] };
-			},
-		},
-		{
-			id: `mount.links.${kind}`,
-			group: 'pages',
-			title: `Links box: ${KINDS[kind].label}`,
-			run: async (c) => {
-				const v = await ensureVisit(c, kind);
-				return typeof v === 'string' ? S(v) : missingResult(c, v, [LINKS(ns)], 'the links box', kind);
-			},
-		},
-		{
-			id: `mount.left.${kind}`,
-			group: 'pages',
-			title: `Left column: ${KINDS[kind].label}`,
-			run: async (c) => {
-				const v = await ensureVisit(c, kind);
-				return typeof v === 'string' ? S(v) : missingResult(c, v, ['data-gpe-gameinfo'], 'the game info section', kind);
+				return v.reached ? P(`opened, settled in ${v.ms} ms`, { page: kind, ms: v.ms }) : F('the router never reported the page', 'frontend/pageWatcher.ts', { page: kind });
 			},
 		},
 		{
@@ -173,18 +165,9 @@ for (const kind of Object.keys(KINDS)) {
 				if (wantMissing.length || noItems.length) {
 					const r = missingResult(c, v, wantMissing, 'a page part', kind);
 					const extra = noItems.length ? `play bar item(s) not shown: ${noItems.join(', ')}` : '';
-					return { ...r, status: r.status === 'P' ? 'W' : r.status, detail: [wantMissing.length ? r.detail : '', extra].filter(Boolean).join('; '), hint: r.hint ?? 'frontend/playbarHost.ts, the feature file of the missing part', data };
+					return { ...r, files: { [`data/dom-${kind}.json`]: c.shared['dom' + kind] }, status: r.status === 'P' ? 'W' : r.status, detail: [wantMissing.length ? r.detail : '', extra].filter(Boolean).join('; '), hint: r.hint ?? 'frontend/playbarHost.ts, the feature file of the missing part', data };
 				}
 				return P(`${present.length} parts present` + (notExpected.length ? `, ${notExpected.length} not expected here (${notExpected.map((n) => n.split(' ')[0]).join(', ')})` : ''), data);
-			},
-		},
-		{
-			id: `mount.playbar.${kind}`,
-			group: 'pages',
-			title: `Play bar: ${KINDS[kind].label}`,
-			run: async (c) => {
-				const v = await ensureVisit(c, kind);
-				return typeof v === 'string' ? S(v) : missingResult(c, v, ['data-gpe-pb'], 'the play bar parts', kind);
 			},
 		},
 	);
@@ -209,12 +192,13 @@ register(
 		title: 'No errors while the pages were open',
 		limitMs: 12_000,
 		run: async (c) => {
-			const lines = (await c.log.from(Number(c.shared.logOff ?? 0), 1000)).filter((l) => l.includes('[GamePageEnhancer]') && /threw|exception|TypeError|ReferenceError|could not|failed|not found|refused|timed out|did not|error/i.test(l));
-			const errs = lines.filter((l) => /threw|exception|TypeError|ReferenceError/i.test(l));
-			const uncaught = ringSince(Number(c.shared.runStartedAt ?? 0)).filter((l) => l.kind === 'uncaught' || l.kind === 'error');
-			const data = { warnings: lines.length, errors: errs.length + uncaught.length, first: (errs[0] ?? uncaught[0]?.text ?? lines[0] ?? '').slice(0, 200) };
-			if (errs.length || uncaught.length) return F(`${data.errors} error(s) while the pages were open, first: ${data.first}`, 'log/plugin.log has the lines', data);
-			return lines.length ? W(`${lines.length} warning(s) while the pages were open, first: ${data.first}`, 'log/plugin.log has the lines', data) : P('none', data);
+			const t = Number(c.shared.runStartedAt ?? 0);
+			const all = (await c.log(t)).filter((l) => l.level !== 'info' && !l.text.includes(PROBE));
+			const lines = all.map((l) => l.text);
+			const errs = all.filter((l) => l.level === 'error' || /threw|exception|TypeError|ReferenceError/i.test(l.text)).map((l) => l.text);
+			const data = { warnings: lines.length, errors: errs.length, first: (errs[0] ?? lines[0] ?? '').slice(0, 200) };
+			if (errs.length) return F(`${data.errors} error(s) while the pages were open, first: ${data.first}`, 'log/plugin.log (backend) and err.recent in report.json (window) have the lines', data);
+			return lines.length ? W(`${lines.length} warning(s) while the pages were open, first: ${data.first}`, 'log/plugin.log (backend) and err.recent in report.json (window) have the lines', data) : P('none', data);
 		},
 	},
 );

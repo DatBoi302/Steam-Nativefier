@@ -158,10 +158,10 @@ register(
 			const all = sizes.reduce((x, y) => x + y[1], 0);
 			const ours = sizes.filter(([k]) => /^gpe/i.test(k)).reduce((x, y) => x + y[1], 0);
 			const top = sizes.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k.replace(/\d{5,}/g, '#').slice(0, 40)} ${Math.round(n / 1024)}K`);
-			const data = { chars_used: all, chars_ours: ours, quota_chars: quota, percent: Math.round((all / quota) * 100), biggest: top };
-			const hint = 'the biggest key is the one to cap or move to a file in the plugin data folder (frontend/libraryList.ts keeps list icons as data URLs in one key)';
-			if (all > quota * 0.95) return F(`saved settings are ${data.percent}% full: the next save of anything may fail (biggest: ${top[0]})`, hint, data);
-			return all > quota * 0.7 ? W(`saved settings are ${data.percent}% full (biggest: ${top[0]})`, hint, data) : P(`${data.percent}% of the space is used`, data);
+			const data = { chars_used: all, chars_ours: ours, quota_chars: quota, percent: Math.round((all / quota) * 100), largest: top };
+			const hint = 'the largest key is the one to cap or move to a file in the plugin data folder (frontend/libraryList.ts keeps list icons as data URLs in one key)';
+			if (all > quota * 0.95) return F(`saved settings are ${data.percent}% full: the next save of anything may fail (largest: ${top[0]})`, hint, data);
+			return all > quota * 0.7 ? W(`saved settings are ${data.percent}% full (largest: ${top[0]})`, hint, data) : P(`${data.percent}% of the space is used`, data);
 		},
 	},
 	{
@@ -173,10 +173,10 @@ register(
 			if (!a) return S('no Steam account folder was found');
 			const h = a.heavy_over_15mb ?? {};
 			const total = Object.values<number>(h).reduce((x, y) => x + y, 0);
-			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, biggest_mb: a.biggest_mb };
+			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, largest_mb: a.largest_mb };
 			return total
-				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the biggest is ${a.biggest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: the artwork panel of that game has "Make lighter" next to it (frontend/slimArt.ts)', data)
-				: P(`all ${a.files} custom pictures are under 15 MB (biggest ${a.biggest_mb} MB)`, data);
+				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the largest is ${a.largest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: the artwork panel of that game has "Make lighter" next to it (frontend/slimArt.ts)', data)
+				: P(`all ${a.files} custom pictures are under 15 MB (largest ${a.largest_mb} MB)`, data);
 		},
 	},
 	{

@@ -1,5 +1,6 @@
 import { asJson } from '../../bridge';
 import { PLUGIN_VERSION } from '../../appversion';
+import { getLibraryDocument } from '../../dom';
 import { register } from '../runner';
 import { F, I, P, S, W } from '../types';
 
@@ -26,7 +27,7 @@ register(
 		id: 'env.versions',
 		group: 'environment',
 		title: 'Versions',
-		limitMs: 25_000,
+		limitMs: 45_000, // the first question to PowerShell; 10 s is normal on a PC with a strict antivirus
 		run: async (c) => {
 			const e = await c.env();
 			const ua = steamUa();
@@ -54,9 +55,34 @@ register(
 		group: 'environment',
 		title: 'Display',
 		run: async () => {
-			const d = g().devicePixelRatio ?? 1;
-			const data = { scale_pct: Math.round(d * 100), inner_w_px: innerWidth, inner_h_px: innerHeight, screen_w_px: screen.width, screen_h_px: screen.height };
-			return [1, 1.25, 1.5, 2].some((s) => Math.abs(d - s) < 0.01) ? P(`${data.scale_pct} % scale, ${data.inner_w_px}x${data.inner_h_px}`, data) : I(`${data.scale_pct} % scale (not a standard step; layout maths with fractions)`, data);
+			const w = getLibraryDocument().defaultView; // the plugin itself runs in a hidden window of 1 x 1
+			if (!w || w.innerWidth < 100) return W('the library window has no size', 'frontend/dom.ts getLibraryDocument', { inner_w_px: w?.innerWidth });
+			const d = w.devicePixelRatio;
+			const is = (q: string): boolean => w.matchMedia(q).matches;
+			let gpu = '';
+			try {
+				const gl: any = w.document.createElement('canvas').getContext('webgl');
+				gpu = String(gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? 'no WebGL');
+				gl?.getExtension('WEBGL_lose_context')?.loseContext();
+			} catch {
+				/* not known */
+			}
+			const data = { scale_pct: Math.round(d * 100), window_px: `${w.innerWidth}x${w.innerHeight}`, screen_px: `${w.screen.width}x${w.screen.height}`, second_screen: !!(w.screen as any).isExtended, animations_off: is('(prefers-reduced-motion: reduce)'), high_contrast: is('(forced-colors: active)'), gpu };
+			const odd = [w.innerWidth < 1180 && 'a narrow window (settings pages in one column)', data.animations_off && 'Windows animations are off', data.high_contrast && 'high contrast colours', /swiftshader|basic render|no webgl/i.test(gpu) && 'drawn without the graphics card'].filter(Boolean);
+			const text = `${data.scale_pct} % scale, window ${data.window_px}`;
+			return odd.length ? I(`${text}; ${odd.join('; ')}`, data) : P(text, data);
+		},
+	},
+	{
+		id: 'env.theme',
+		group: 'environment',
+		title: 'Skin',
+		run: async (c) => {
+			const t = (await c.env()).theme;
+			if (!t?.readable) return S('Millennium’s settings could not be read, so the skin is not known');
+			if (t.active === 'default') return P('no skin', t);
+			if (!t.css) return I(`${t.active} is chosen, but Millennium is set not to load its styles`, t);
+			return t.folder_found ? I(`${t.active}${t.version ? ' ' + t.version : ''}`, t) : W(`the skin “${t.active}” is chosen but its folder is not there`, 'Millennium > Themes: choose it again', t);
 		},
 	},
 	{
@@ -120,6 +146,7 @@ register(
 		title: 'Steam start flags and Windows path length',
 		run: async (c) => {
 			const e = await c.env();
+			if (!e.os) return S('Windows did not say how Steam was started');
 			const flags: string[] = e.os?.steam_flags ?? [];
 			const gpuOff = flags.some((f) => /disable-gpu/i.test(f));
 			const data = { flags, long_paths: e.os?.long_paths ?? null, dev: flags.includes('-dev') };
@@ -147,6 +174,7 @@ register(
 			const e = await c.env();
 			const flags = (d: any): string[] => [d?.onedrive && 'inside OneDrive', d?.network && 'on a network share', d?.non_ascii && 'non-ASCII characters', d?.spaces && 'spaces'].filter(Boolean);
 			const data = { steam_flags: flags(e.steam_dir), data_flags: flags(e.data_dir), data_writable: e.data_writable, steam_drive: e.steam_dir?.drive };
+			if (e.data_writable === undefined) return S('the backend did not answer');
 			if (!e.data_writable) return F('the plugin cannot write its data folder', 'backend/paths.lua (DATA); folder permissions, antivirus, or Steam installed under Program Files with a restricted user', data);
 			if (e.data_dir?.onedrive || e.data_dir?.network) return W('the data folder is ' + flags(e.data_dir).join(', ') + ': saves can be delayed or locked', 'backend/paths.lua', data);
 			return data.steam_flags.length ? I('Steam folder has ' + data.steam_flags.join(', '), data) : P('data folder writable', data);
@@ -199,7 +227,7 @@ register(
 			const e = await c.env();
 			const t = e.os?.tools ?? {};
 			const data = { curl: t['curl.exe'] ?? null, tar: t['tar.exe'] ?? null, csc: !!e.csc, powershell_ok: e.ps !== false };
-			if (e.ps === false) return F('PowerShell did not run', 'backend/diagnostics.lua, modules and renders use hidden PowerShell: execution policy or AV block', data);
+			if (e.ps === false) return F(e.timed_out ? 'PowerShell did not answer within 35 s' : 'PowerShell did not run', 'backend/diagnostics.lua, modules and renders use hidden PowerShell: execution policy or AV block', data);
 			if (!t['tar.exe']) return F('tar.exe is missing: modules cannot be unpacked and this report cannot be zipped', 'backend/vhs.lua install, emulators.lua', data);
 			if (!t['curl.exe']) return W('curl.exe is missing: picture downloads fall back to the slow path', 'backend/artwork.lua:111', data);
 			return e.csc ? P('curl, tar, PowerShell and the C# compiler are there', data) : W('the C# compiler is missing: the store launcher helper cannot be built', 'backend/launcher.lua csc()', data);
