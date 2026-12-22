@@ -10,6 +10,7 @@ import { lastImportScan } from './importer';
 import { openInBrowser } from './openLink';
 import { breaks } from './diag/breaks';
 import { onNavigate } from './pageWatcher';
+import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } from './installPlaces';
 import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
 import { resolveSteamId3 } from './steamUser';
@@ -48,7 +49,7 @@ export const downloadText = (j: Job) => {
 	if (j.state === 'installing') return 'Installing… Windows may ask for permission';
 	if (j.state === 'unpacking') return 'Unpacking…';
 	if (j.state === 'removing') return 'Cancelling…';
-	if (j.state === 'queued') return j.error === 'offline' ? 'Waiting for the connection' : 'Waiting for its turn';
+	if (j.state === 'queued') return j.error === 'offline' ? 'Waiting for the connection' : j.error === 'drive' ? 'Waiting for its drive' : 'Waiting for its turn';
 	if (j.state === 'paused') return j.total ? `Paused at ${pctOf(j)}%` : 'Paused';
 	if (j.state === 'pausing') return 'Pausing…';
 	return `Downloading${j.part ? ` ${j.part}` : ''}${j.total ? ` ${pctOf(j)}%` : '…'}`;
@@ -88,6 +89,36 @@ export async function moveDownload(appid: number, place: number) {
 	watch();
 }
 
+/**
+ * Downloads whose game is no longer in the library (removed in Steam, or while Steam was closed): nothing would show or finish them. Only once it
+ * has been missing for several looks in a row, and not right after a start, when Steam's list may still be filling.
+ */
+const missed = new Map<number, number>();
+export function strays(ids: number[], has: (id: number) => boolean, settled: boolean): number[] {
+	for (const id of [...missed.keys()]) if (!ids.includes(id) || has(id)) missed.delete(id);
+	for (const id of ids) if (!has(id)) missed.set(id, settled ? (missed.get(id) ?? 0) + 1 : 0);
+	return breaks.stray ? [] : [...missed].filter(([, n]) => n === 5 || (n > 5 && n % 60 === 0)).map(([id]) => id);
+}
+const inSteam = (id: number): boolean => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(id);
+
+/**
+ * What is left to do when a download ended. The backend forgets it only afterwards: were Steam closed in between, the game would lie there finished
+ * while its page still says Install. Something that keeps failing is let go after a few tries.
+ */
+const tries = new Map<number, number>();
+export async function finishThen(id: number, finish: () => Promise<void>, forget: () => Promise<unknown>): Promise<void> {
+	if (breaks.stray) await forget();
+	try {
+		await finish();
+	} catch (e) {
+		console.warn('[GamePageEnhancer] finishing a download: ' + String(e));
+		tries.set(id, (tries.get(id) ?? 0) + 1);
+		if (tries.get(id)! < 4) return;
+	}
+	tries.delete(id);
+	if (!breaks.stray) await forget();
+}
+
 let polling = false;
 async function poll() {
 	if (polling) return;
@@ -119,16 +150,24 @@ async function poll() {
 		);
 		for (const [id, j] of finished) {
 			if (j.state === 'done') noteDone(id);
-			await backend.itch_clear(id);
 			const w = wishes.get(id);
 			if (w) {
 				wishes.delete(id);
 				if (j.state === 'done' && j.exe) await backend.make_shortcuts(j.exe, w.title, w.desk, w.menu, '').catch(() => undefined);
 			}
-			await onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error, note: j.note });
+			await finishThen(
+				id,
+				() => onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error, note: j.note }),
+				() => backend.itch_clear(id),
+			);
+		}
+		for (const id of strays([...jobs.keys()], inSteam, performance.now() > 90_000 && ((globalThis as any).appStore?.allApps?.length ?? 0) > 0)) {
+			if (jobs.get(id)!.state === 'removing') continue;
+			console.warn(`[GamePageEnhancer] the download of ${id} is cancelled: its game is not in the library any more`);
+			await backend.itch_cancel(id);
 		}
 		listeners.forEach((f) => f());
-		if (![...jobs.values()].some((j) => j.state !== 'paused') && timer !== undefined) {
+		if (![...jobs.values()].some((j) => j.state !== 'paused') && !missed.size && !tries.size && timer !== undefined) {
 			clearInterval(timer);
 			timer = undefined;
 		}
@@ -148,6 +187,16 @@ function watch() {
 export function startItchDownloads(result: typeof onResult) {
 	onResult = result;
 	startSteamDownloads({ jobs: () => jobs, cancel: cancelDownload, pause: pauseDownload, resume: resumeDownload, hold: holdDownloads, move: moveDownload, onChange: onDownloads });
+	// nothing asks while everything is paused: a look now and then whether those games are still in the library
+	clearInterval((globalThis as any).__gpeStrayLook);
+	(globalThis as any).__gpeStrayLook = setInterval(() => timer === undefined && [...jobs.keys()].some((id) => !inSteam(id)) && watch(), 30_000);
+	// what stopped because nobody was signed in goes on after the sign-in
+	onAccounts(() => {
+		for (const [id, j] of jobs) {
+			const a = getAccounts()?.[(j.store ?? 'itch') as StoreId];
+			if (j.state === 'paused' && !j.held && j.error === 'signedOut' && a?.signedIn && !a.needsSignIn) void resumeDownload(id);
+		}
+	});
 	watch();
 }
 
@@ -186,6 +235,7 @@ const why_ = (store: string): Record<string, string> => ({
 	refused: `${store} did not accept the sign-in. Sign in again.`,
 	notOwned: `This ${store} account does not own the game.`,
 	offline: `${store} could not be reached.`,
+	drive: 'The drive it goes to is not connected. It goes on by itself once it is.',
 });
 
 /** The folder a download goes to, as the backend makes it (itch.lua `start`, `gog_start` and `safe_name`). */
@@ -738,7 +788,7 @@ onNavigate((_appid, { refresh }) => {
 	if (!refresh) closeItchInstall();
 });
 
-(globalThis as any).__gpeItch = { open: openItchInstall, removal: openItchRemoval, close: closeItchInstall, jobs: () => [...jobs], poll };
+(globalThis as any).__gpeItch = { open: openItchInstall, removal: openItchRemoval, close: closeItchInstall, jobs: () => [...jobs], poll, watch };
 
 /** Diagnostics: shows a download that is not there (nothing is fetched); `undefined` takes it away again. */
 export function pretendDownload(appid: number, j?: Job) {

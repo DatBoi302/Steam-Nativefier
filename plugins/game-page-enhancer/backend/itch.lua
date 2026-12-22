@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "15"
+local VERSION = "21"
 
 local SOURCE = [==[
 using System;
@@ -33,6 +33,9 @@ static class GpeFetch
 	static string statusFile, cancelFile, pauseFile = "", dest, state = "downloading", error = "", folder = "", programs = "", note = "", part = "";
 	static long done, total;
 	static bool created, network; // created: this download made the folder. network: it stopped because of the connection
+
+	// The drive the game goes to is not connected (any more). Said as "drive": downloads.lua waits for it and goes on by itself.
+	static bool Away() { return dest != null && !Directory.Exists(Path.GetPathRoot(dest)); }
 	static readonly object gate = new object();
 
 	class Paused : Exception { }
@@ -169,14 +172,18 @@ static class GpeFetch
 					catch (ArgumentException) { }
 					done = start + have;
 					using (Stream from = res.GetResponseStream())
-					using (FileStream to = new FileStream(file, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
+					using (FileStream to = new FileStream(file, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1)) // no buffer: a failed write must not fail again while closing
 					{
 						byte[] buf = new byte[1 << 17];
 						int got;
 						while ((got = from.Read(buf, 0, buf.Length)) > 0)
 						{
 							try { to.Write(buf, 0, got); }
-							catch (IOException e) { throw new InvalidDataException("the file could not be written: " + e.Message); }
+							catch (IOException e)
+							{
+								int why = System.Runtime.InteropServices.Marshal.GetHRForException(e) & 0xFFFF;
+								throw new InvalidDataException(why == 112 || why == 39 ? "not enough free space on " + Path.GetPathRoot(file) : "the file could not be written: " + e.Message);
+							}
 							have += got;
 							done += got;
 							if (done > total) total = done;
@@ -191,7 +198,7 @@ static class GpeFetch
 			catch (Exception e)
 			{
 				WebException w = e as WebException;
-				if (w == null && !(e is IOException)) throw;
+				if (w == null && !(e is IOException) || Away()) throw;
 				HttpWebResponse r = w != null ? w.Response as HttpWebResponse : null;
 				int code = r != null ? (int)r.StatusCode : 0;
 				if (code == 416) Drop(file);
@@ -303,7 +310,12 @@ static class GpeFetch
 			Directory.CreateDirectory(dest);
 			Unzip(zip);
 			Flatten();
-			File.WriteAllText(answer, name + "\n" + Programs(dest) + "\n", new UTF8Encoding(false));
+			string found = Programs(dest), conf = Path.Combine(dest, "conf"), list = Path.Combine(conf, "tmp\\App.resume");
+			// an Epic install that was stopped after its last file: exactly one of the finished files is asked for again
+			Directory.CreateDirectory(Path.GetDirectoryName(list));
+			File.WriteAllText(list, "a:UnityCrashHandler64.exe\nb:readme.txt\nc:" + name + ".exe\n", new UTF8Encoding(false));
+			bool again = OneAgain(conf, "App") && Read(list) == "a:UnityCrashHandler64.exe\nc:" + name + ".exe\n";
+			File.WriteAllText(answer, name + "\n" + found + "\n" + (again ? "again" : "") + "\n", new UTF8Encoding(false));
 		}
 		finally
 		{
@@ -486,6 +498,7 @@ static class GpeFetch
 	// ---- legendary (Epic), a separate program the user downloaded on request -----------------------------------------------------------------
 	static string lastError = "";
 	static long legBase, legSize; // bytes of the items before this one (or already here), and what this one still downloads
+	static bool legSized, legCrashed; // legendary said how much it downloads; it broke off with an error of its own code
 
 	static double Num(string s) { double d; return double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : 0; }
 
@@ -502,6 +515,7 @@ static class GpeFetch
 		psi.EnvironmentVariables["LEGENDARY_CONFIG_PATH"] = config;
 		psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
 		psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+		bool crash = false;
 		DataReceivedEventHandler on = delegate(object s, DataReceivedEventArgs e)
 		{
 			if (e.Data == null) return;
@@ -512,6 +526,7 @@ static class GpeFetch
 				if (m.Success)
 				{
 					legSize = (long)(Num(m.Groups[1].Value) * 1048576);
+					legSized = legSize > 0;
 					// going on after a pause: legendary only counts what is still missing
 					if (total > legBase) legBase = Math.Max(legBase, total - legSize);
 					total = legBase + legSize;
@@ -520,6 +535,10 @@ static class GpeFetch
 				m = System.Text.RegularExpressions.Regex.Match(line, "Progress:\\s*([0-9.]+)%");
 				if (m.Success && legSize > 0) done = legBase + (long)(legSize * Num(m.Groups[1].Value) / 100);
 			}
+			// it crashed: the reason is the last line of what Python prints then, not the "failed to execute" after it
+			if (line.StartsWith("Traceback", StringComparison.Ordinal)) crash = legCrashed = true;
+			else if (crash && line.Length > 0 && line[0] != ' ' && line[0] != '[') { crash = false; line = "ERROR: " + line; }
+			else if (crash || line.StartsWith("[PYI-", StringComparison.Ordinal) && lastError.Length > 0) return;
 			if (line.IndexOf("ERROR", StringComparison.Ordinal) >= 0 || line.IndexOf("CRITICAL", StringComparison.Ordinal) >= 0 || line.IndexOf("Traceback", StringComparison.Ordinal) >= 0)
 			{
 				string t = line;
@@ -550,6 +569,31 @@ static class GpeFetch
 			p.WaitForExit();
 			return p.ExitCode;
 		}
+	}
+
+	// Stopped after the last file arrived, but before legendary wrote the game down: started again it finds nothing to download and breaks off
+	// (0.21.1), every time. Its list of finished files loses the smallest one, so that one comes again and the install ends as it should.
+	static bool OneAgain(string config, string app)
+	{
+		string list = Path.Combine(Path.Combine(config, "tmp"), app + ".resume");
+		List<string> lines = new List<string>(Read(list).Split('\n'));
+		int pick = -1;
+		long least = long.MaxValue;
+		for (int n = 0; n < lines.Count; n++)
+		{
+			int c = lines[n].IndexOf(':');
+			if (c < 1) continue;
+			try
+			{
+				FileInfo f = new FileInfo(Inside(dest, lines[n].Substring(c + 1).Trim()));
+				if (f.Exists && f.Length > 0 && f.Length < least) { least = f.Length; pick = n; }
+			}
+			catch (Exception) { }
+		}
+		if (pick < 0) return false;
+		lines.RemoveAt(pick);
+		File.WriteAllText(list, string.Join("\n", lines.ToArray()), new UTF8Encoding(false));
+		return true;
 	}
 
 	static bool Has(string config, string app) { return Read(Path.Combine(config, "installed.json")).IndexOf("\"" + app + "\"", StringComparison.Ordinal) >= 0; }
@@ -584,6 +628,7 @@ static class GpeFetch
 			Leg(exe, config, "auth --token " + code, false, code);
 			if (!File.Exists(user)) throw new Exception(lastError.Length > 0 ? lastError : "Epic did not accept the sign-in");
 			int missed = 0;
+			string why = "";
 			for (int n = 0; n < items.Count; n++)
 			{
 				if (Has(config, items[n])) continue;
@@ -591,18 +636,26 @@ static class GpeFetch
 				part = n == 0 ? "" : items.Count == 2 ? "DLC" : "DLC " + n + " of " + (items.Count - 1);
 				lastError = "";
 				legSize = 0;
-				int rc = Leg(exe, config, "-y install " + items[n] + (n == 0 ? " --game-folder \"" + dest + "\"" : "") + " --skip-sdl --skip-dlcs", true, "");
+				legSized = legCrashed = false;
+				string install = "-y install " + items[n] + (n == 0 ? " --game-folder \"" + dest + "\"" : "") + " --skip-sdl --skip-dlcs";
+				int rc = Leg(exe, config, install, true, "");
+				if (legCrashed && !legSized && !Has(config, items[n]) && OneAgain(config, items[n]))
+				{
+					lastError = "";
+					rc = Leg(exe, config, install, true, "");
+				}
 				string said = lastError;
 				if (rc != 0 || !Has(config, items[n]))
 				{
 					network = System.Text.RegularExpressions.Regex.IsMatch(said, "connection|timed out|getaddrinfo|max retries|temporarily", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 					if (n == 0 || network) throw new Exception(said.Length > 0 ? said : "Epic's installer ended with error " + rc);
 					missed++;
+					why = said.Length > 0 ? said : "error " + rc;
 					continue;
 				}
 				done = legBase = total;
 			}
-			if (missed > 0) note = missed == 1 ? "One DLC could not be installed" : missed + " DLC could not be installed";
+			if (missed > 0) note = (missed == 1 ? "One DLC could not be installed: " : missed + " DLC could not be installed: ") + why;
 			try { File.Delete(Path.Combine(dest, Leftover)); } catch { }
 			state = "done";
 		}
@@ -803,6 +856,9 @@ static class GpeFetch
 		if (args.Length == 2 && (args[0] == "--recycle" || args[0] == "--gog-remove"))
 		{
 			string result;
+			// held as long as this runs, like the one of a download: tells an uninstall that goes on from one that was cut off
+			FileStream works = null;
+			try { works = new FileStream(args[1] + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); } catch { }
 			try
 			{
 				string[] l = File.ReadAllLines(args[1], Encoding.UTF8);
@@ -811,6 +867,7 @@ static class GpeFetch
 			}
 			catch (Exception e) { result = e.Message; }
 			File.WriteAllText(args[1] + ".done", result, new UTF8Encoding(false));
+			if (works != null) works.Dispose();
 			return result == "ok" ? 0 : 1;
 		}
 		Dictionary<string, string> job = new Dictionary<string, string>();
@@ -843,9 +900,11 @@ static class GpeFetch
 			catch (OperationCanceledException) { state = "cancelled"; }
 			catch (Exception e)
 			{
-				error = e.Message.Replace('\n', ' ').Replace('\r', ' ');
+				error = e.Message.Replace('\n', ' ').Replace('\r', ' ').Trim();
+				bool away = !module && Away();
+				if (away) { error = "drive"; network = false; }
 				// what has arrived is worth keeping: it can go on from there
-				state = !module && (resumed || done > 0) ? "paused" : "error";
+				state = !module && (resumed || done > 0 || away) ? "paused" : "error";
 			}
 			if (state == "cancelled" || state == "error")
 			{
@@ -1257,12 +1316,12 @@ function M.probe_names()
 	local dir, answer = file_of("probe", "dir"), file_of("probe", "txt")
 	os.remove(answer)
 	require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --probe "' .. dir .. '" "' .. answer .. '"', 15000)
-	local name, listed = (read(answer) or ""):match("^([^\n]+)\n([^\n]*)\n")
+	local name, listed, again = (read(answer) or ""):match("^([^\n]+)\n([^\n]*)\n([^\n]*)\n")
 	os.remove(answer)
 	if not name then
 		return { ok = false, error = "the helper gave no answer" }
 	end
-	return { ok = true, name = name, listed = listed, picked = require("importer").pick_program(listed, dir, name) }
+	return { ok = true, name = name, listed = listed, again = again == "again", picked = require("importer").pick_program(listed, dir, name) }
 end
 
 --- Is the program a shortcut starts still there? { state = "here" | "gone" | "unknown" } (unknown: its drive is not connected, or a path
@@ -1328,12 +1387,19 @@ function M.gog_uninstall(game)
 	return { ok = false, error = "GOG has no record of this install" }
 end
 
---- { done, ok?, error? } of the last `uninstall`.
+--- Is this file held open by a program? (Only for files that may go: a free one is deleted by asking.)
+local function held_open(p)
+	local gone, _, code = os.remove(p)
+	return not gone and code ~= 2
+end
+
+--- { done, ok?, error?, running? } of the last `uninstall`. running: its program is still at work (epic.lua: legendary, which writes to its output).
 function M.uninstall_state()
 	local p = file_of("uninstall", "txt") .. ".done"
-	local r = (read(p) or ""):gsub("%s+$", "")
+	local busy = held_open(file_of("uninstall", "txt") .. ".lock") or held_open(file_of("epic", "uninstall.out"))
+	local r = (read(p) or ""):gsub("%s+$", "") -- (read after the question above: one that ends in between has its answer here)
 	if r == "" then
-		return { done = false }
+		return { done = false, running = busy }
 	end
 	os.remove(p)
 	pcall(require("stores").records, 0) -- the stores' install records changed just now

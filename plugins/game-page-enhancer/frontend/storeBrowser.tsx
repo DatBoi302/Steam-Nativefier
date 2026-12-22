@@ -5,7 +5,7 @@ import { STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
-import { getCurrentPath, onLocation, onNavigate } from './pageWatcher';
+import { getCurrentPath, goQuietly, onLocation, onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
 /**
@@ -314,7 +314,7 @@ export async function openStoreBrowser(store: StoreId, url?: string, prepare?: P
 		return { ok: true };
 	}
 	if (!getCurrentPath().startsWith('/library')) {
-		g.SteamUIStore?.Navigate?.('/library/home');
+		goQuietly('/library/home');
 		await new Promise((r) => setTimeout(r, 700));
 	}
 	const doc = getLibraryDocument();

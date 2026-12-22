@@ -1,3 +1,4 @@
+import { goQuietly } from './pageWatcher';
 import { asJson } from './bridge';
 import { openInBrowser } from './openLink';
 import { addGame, importRecords, itchInstalled, lastImportScan, onImportChange, scanImport, syncOwned, type ImportGame } from './importer';
@@ -138,7 +139,7 @@ async function click(): Promise<void> {
 	if (s.phase === 'in') {
 		if (g.appStore?.GetAppOverviewByAppID?.(s.appid)) {
 			if (isStoreBrowserOpen()) closeStoreBrowser();
-			g.SteamUIStore?.Navigate?.(`/library/app/${s.appid}`);
+			goQuietly(`/library/app/${s.appid}`);
 		}
 		else void look(t, true); // removed from the library since
 		return;
@@ -152,7 +153,7 @@ async function click(): Promise<void> {
 		put({ url: s.url, phase: 'in', text: 'In your library · Open', appid });
 		if (!stayed) return; // the user browsed on: leave them there
 		if (isStoreBrowserOpen()) closeStoreBrowser(); // the shop covers the library: leave it for the game's page
-		g.SteamUIStore?.Navigate?.(`/library/app/${appid}`);
+		goQuietly(`/library/app/${appid}`);
 		if (game.store === 'itch') {
 			await wait(1200); // a page change closes the dialog, so it opens on the game's own page
 			openItchInstall({ appid, game: game.id, title: game.title, page: game.page });

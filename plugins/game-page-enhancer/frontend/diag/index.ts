@@ -11,7 +11,7 @@ declare const backend: any;
  * `only(prefix, pc)` runs single checks; `pc` = the facts of another PC instead of this one's (Docs/tools/diag-pcs.json).
  */
 (globalThis as any).__gpeDiag = {
-	run: (full = false) => runDiagnostics((p) => ((globalThis as any).__gpeDiag.progress = p), full),
+	run: (full = false, screen?: boolean) => runDiagnostics((p) => ((globalThis as any).__gpeDiag.progress = p), full, screen),
 	cancel: () => (control.cancel = true),
 	ring: () => ringLines(),
 	ids: () => CHECKS.map((c) => c.id),
@@ -30,7 +30,7 @@ declare const backend: any;
 		}
 		return out;
 	},
-	facts: () => CHECKS.map((c) => ({ id: c.id, dev: !!c.dev, always: !!c.always })),
+	facts: () => CHECKS.map((c) => ({ id: c.id, dev: !!c.dev, screen: !!c.screen, always: !!c.always })),
 	progress: null,
 };
 export { CHECKS, control, runDiagnostics };

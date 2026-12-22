@@ -4,7 +4,7 @@ import { getLibraryDocument } from '../../dom';
 import { getAccounts } from '../../accounts';
 import { SESSION_COOKIES } from '../../storeSignIn';
 import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
-import { getCurrentPath } from '../../pageWatcher';
+import { getCurrentPath, goQuietly } from '../../pageWatcher';
 import { isLabel } from '../../steamText';
 import { register } from '../runner';
 import { F, I, P, S, W, type Result } from '../types';
@@ -183,7 +183,7 @@ register({
 			for (let t = 0; t < 3000 && isStoreBrowserOpen(); t += 100) await wait(100);
 			return !isStoreBrowserOpen();
 		};
-		const nav = (path: string) => (globalThis as any).SteamUIStore?.Navigate?.(path);
+		const nav = goQuietly;
 		let from = '';
 		try {
 			const a = await openStoreBrowser('itch', 'https://itch.io/');

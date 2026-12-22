@@ -8,7 +8,7 @@ import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
 import { closeItchInstall, openItchInstall, openItchRemoval, pretendDownload } from '../../itchInstall';
-import { removeInBackground } from '../../importer';
+import { CUT_OFF, keepRemoval, removal, removalsKept, removeInBackground, stopStart } from '../../importer';
 import { closeSettingsWindow } from '../../settingsWindow';
 import { solid } from '../../installTheme';
 import { hidePeek, showPeek } from '../../artPeek';
@@ -366,6 +366,39 @@ register({
 			finish();
 			closeItchInstall();
 			await second;
+		}
+	},
+});
+
+register({
+	id: 'uninstall.survives',
+	group: 'install window',
+	title: 'An uninstall is finished after a reload of Steam, and its game cannot be started meanwhile',
+	run: async () => {
+		const id = 4090000013;
+		const game = ((BigInt(id) << 32n) | 0x2000000n).toString();
+		let go: () => void = () => undefined;
+		const held = new Promise<void>((r) => (go = r));
+		if (Object.keys(removalsKept()).length) return S('an uninstall is going on');
+		const stopped: number[] = [];
+		const stop = (a: number): void => void stopped.push(a);
+		try {
+			keepRemoval(id, { kind: 'itch', folder: 'D:\\Diagnostic', started: 1 });
+			if (removalsKept()[id]?.started !== 1) return F('an uninstall is not written down: a reload of Steam leaves the game half uninstalled', 'frontend/importer.ts keepRemoval');
+			const run = removeInBackground(id, 'Diagnostic game', async () => (await held, undefined));
+			const during = stopStart(7, game, 'LaunchApp', stop);
+			go();
+			await run;
+			const after = stopStart(8, game, 'LaunchApp', stop);
+			if (!during || after || stopped.join() !== '7') return F(during ? 'a game still cannot be started after its uninstall ended' : 'a game can be started while it is being uninstalled', 'frontend/importer.ts stopStart', { stopped });
+			if (removalsKept()[id]) return F('a finished uninstall would be done again at the next start', 'frontend/importer.ts removeInBackground');
+			// going on after a reload: nothing runs and no answer was left, so the files have to say how it went
+			const cut = await removal(undefined, 0.1, 1);
+			if (cut !== CUT_OFF) return F(`an uninstall cannot be picked up after a reload: ${cut ?? 'taken for done'}`, 'frontend/importer.ts removal; backend/itch.lua uninstall_state', { cut });
+			return P('written down until it is done and picked up again; a start meanwhile is stopped');
+		} finally {
+			go();
+			keepRemoval(id);
 		}
 	},
 });

@@ -1,4 +1,5 @@
 import { asJson } from '../bridge';
+import { goQuietly } from '../pageWatcher';
 
 declare const backend: any;
 const sc = (): any => (globalThis as any).SteamClient;
@@ -61,7 +62,7 @@ export async function restorePage(path: string): Promise<void> {
 	const now = String(g().MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	if (path && now !== path) {
 		try {
-			g().SteamUIStore?.Navigate?.(path);
+			goQuietly(path);
 		} catch (e) {
 			console.warn('[GamePageEnhancer] diagnostics: could not go back to the page: ' + String(e));
 		}

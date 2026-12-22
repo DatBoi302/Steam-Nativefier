@@ -1,5 +1,5 @@
 import { getLibraryDocument } from '../../dom';
-import { getCurrentAppid } from '../../pageWatcher';
+import { getCurrentAppid, goQuietly } from '../../pageWatcher';
 import { getOverride } from '../../matchStore';
 import { getAchievementsEnabled, getLinksScope, getNewsEnabled, inScope } from '../../prefs';
 import { getPlaybarLayout } from '../../playbarHost';
@@ -7,7 +7,6 @@ import { PROBE, ringSince } from '../ring';
 import { register } from '../runner';
 import { F, I, P, S, W, type Check, type Ctx, type Result } from '../types';
 
-const g = (): any => globalThis as any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** A (throwaway, no match), B (a non-Steam game), C / D / E (a GOG / Epic / itch.io game), F (a real Steam game). */
@@ -44,7 +43,7 @@ async function visit(c: Ctx, kind: string, appid: number): Promise<Visit> {
 	const doc = getLibraryDocument();
 	const t0 = Date.now();
 	const required = REQUIRED(KINDS[kind].ns);
-	g().SteamUIStore?.Navigate?.('/library/app/' + appid);
+	goQuietly('/library/app/' + appid);
 	const v: Visit = { appid, reached: false, seen: {}, all: [], warns: [], pb: [], ms: 0 };
 	const mountWarns = (): string[] => ringSince(t0).filter((l) => /^mount /.test(l.text)).map((l) => l.text);
 	for (let i = 0; i < 90; i++) {
@@ -90,7 +89,7 @@ export async function onGamePage(c: Ctx): Promise<boolean> {
 	if (there()) return true;
 	const id = (await c.samples()).B ?? (await c.throwaway());
 	if (!id) return !!getCurrentAppid();
-	g().SteamUIStore?.Navigate?.('/library/app/' + id);
+	goQuietly('/library/app/' + id);
 	for (let i = 0; i < 40 && !there(); i++) await wait(200);
 	return !!getCurrentAppid();
 }

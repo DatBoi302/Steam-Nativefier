@@ -60,6 +60,17 @@ export function refreshCurrentPage() {
 }
 
 /**
+ * Changes the library page without calling Steam's window to the front: `SteamUIStore.Navigate` is this same push plus "bring Steam forward", which
+ * takes the keyboard away from whatever the user is typing in. For every page change that is not the answer to a click on a toast.
+ */
+export function goQuietly(path: string): void {
+	const g = globalThis as any;
+	const h = g.MainWindowBrowserManager?.m_history;
+	if (typeof h?.push === 'function') h.push(path);
+	else g.SteamUIStore?.Navigate?.(path);
+}
+
+/**
  * Our overlays (settings window, editors) live in the library page. A store or community page is a separate browser view that Steam draws OVER
  * the library, so an overlay opened there sits hidden behind it. This brings the library back first (on the page it showed last) and resolves
  * once it is up, at most ~3 s later. Resolves at once when the library is already showing.
@@ -69,7 +80,7 @@ export async function ensureLibraryShown(): Promise<void> {
 	const path = () => String(g.MainWindowBrowserManager?.m_lastLocation?.pathname ?? '');
 	if (!path() || path().startsWith('/library')) return;
 	try {
-		g.SteamUIStore?.Navigate?.(lastLibraryPath || '/library/home');
+		goQuietly(lastLibraryPath || '/library/home');
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not show the library: ' + String(e));
 		return;

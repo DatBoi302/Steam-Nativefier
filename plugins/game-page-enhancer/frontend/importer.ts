@@ -8,11 +8,13 @@ import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
-import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
+import { cancelDownload, downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
 import { getOverride, refreshOverrideCache, shortcutOfLaunch } from './matchStore';
 import { registered } from './steamParts';
+import { appidOf } from './launchGlobal';
+import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 import { identifyStore, matchByStoreId } from './storeOrigin';
@@ -401,6 +403,7 @@ export async function undoImport(appids: number[]) {
 	for (const id of appids) {
 		const rec = records[String(id >>> 0)];
 		if (!rec?.made) continue;
+		if (downloadOf(id)) await cancelDownload(id).catch(() => undefined);
 		await removeFromCollection(id, rec);
 		// the artwork it was given (Steam's grid folder keeps files of removed shortcuts otherwise)
 		for (const s of SLOTS) {
@@ -621,16 +624,105 @@ async function keepIconBeforeRemoval(appid: number, folder: string, exe?: string
 	}
 }
 
-/** Waits for the removal the helper was just asked for; its reason when it failed. */
-async function removal(answer: string, minutes: number): Promise<string | undefined> {
-	const r = asJson<{ ok: boolean; error?: string }>(answer);
+export const CUT_OFF = 'it was interrupted. Try again';
+
+/** Waits for the removal the helper was asked for (at `since`; `answer`: what it said then, none after a reload); its reason when it failed. */
+export async function removal(answer: string | undefined, minutes: number, since = Date.now()): Promise<string | undefined> {
+	const r = answer === undefined ? { ok: true } : asJson<{ ok: boolean; error?: string }>(answer);
 	if (!r.ok) return r.error ?? 'the helper did not start';
 	for (const end = Date.now() + minutes * 60_000; Date.now() < end; ) {
 		await wait(300);
-		const s = asJson<{ done: boolean; ok?: boolean; error?: string }>(await backend.itch_uninstall_state());
+		const s = asJson<{ done: boolean; ok?: boolean; error?: string; running?: boolean }>(await backend.itch_uninstall_state());
 		if (s.done) return s.ok ? undefined : (s.error ?? 'Windows refused');
+		if (s.running === false && Date.now() - since > 20_000) return CUT_OFF; // (its program needs a moment to start)
 	}
 	return 'Windows did not answer';
+}
+
+/**
+ * One uninstall. It is written down until it is finished: the removal runs outside Steam, so it goes on when Steam's window reloads or closes, and
+ * what is left to do afterwards (Install instead of Play, where the saved games are) is done at the next start.
+ */
+export type Removal = { kind: 'itch' | 'gog' | 'epic'; folder: string; exe?: string; /** when its program was started */ started?: number };
+const REMOVALS = 'gpe-removals-v1';
+export function removalsKept(): Record<string, Removal> {
+	try {
+		const v = JSON.parse(localStorage.getItem(REMOVALS) ?? '{}');
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+}
+export function keepRemoval(appid: number, r?: Removal): void {
+	const all = removalsKept();
+	if (r && !breaks.uninstgone) all[String(appid >>> 0)] = r;
+	else delete all[String(appid >>> 0)];
+	localStorage.setItem(REMOVALS, JSON.stringify(all));
+}
+
+/** Does the uninstall, or goes on waiting for one that was started before a reload. The reason when it was not done. */
+async function remove(appid: number, r: Removal): Promise<string | undefined> {
+	const key = String(appid >>> 0);
+	const rec = records[key];
+	if (!rec) return undefined;
+	const minutes = r.kind === 'itch' ? 5 : 20;
+	const app = rec.app ?? rec.id;
+	let bad: string | undefined;
+	if (r.started) bad = await removal(undefined, minutes, r.started);
+	else {
+		bad = await inUse(appid, r.folder);
+		if (bad) return bad;
+		await keepIconBeforeRemoval(appid, r.folder, r.exe);
+		keepRemoval(appid, { ...r, started: Date.now() });
+		bad = await removal(await (r.kind === 'gog' ? backend.gog_uninstall(rec.id) : r.kind === 'epic' ? backend.epic_uninstall(app) : backend.itch_uninstall(r.folder, r.exe ?? '')), minutes);
+	}
+	if (bad === CUT_OFF) {
+		// no answer was left (the PC went down, or the answer was read just before a reload): the files say how it went
+		await scanImport().catch(() => null);
+		const gone = r.kind === 'itch' ? asJson<{ state: string }>(await backend.itch_file_state(r.exe ?? '')).state === 'gone' : !(r.kind === 'gog' ? gogFolder(rec) : epicFolder(rec));
+		if (gone) bad = undefined;
+	}
+	if (bad) return bad;
+	if (!records[key]) return undefined; // taken out of the library meanwhile
+	if (r.kind === 'itch') await standIn(appid, rec);
+	else {
+		setKeptFolder(r.kind + ':' + (r.kind === 'gog' ? rec.id : app), r.folder); // the saved games stay there: Install goes back into it
+		if (r.kind === 'gog') rec.remote = true; // in the library without its files: Install from now on
+		await backend.import_remember(appid, JSON.stringify(rec));
+		await scanImport();
+		applyInstallStates();
+		emit();
+	}
+	toast('Uninstalled', rec.title ?? 'Game', r.kind === 'itch' ? 'Its folder is in the Recycle Bin' : 'Install gets it again', undefined, null);
+	return undefined;
+}
+
+function begin(appid: number, r: Removal): Promise<void> {
+	keepRemoval(appid, r);
+	return removeInBackground(appid, records[String(appid >>> 0)]?.title ?? 'Game', () => remove(appid, r));
+}
+
+/** After a start: the uninstalls that were not finished, the one that had been started first. */
+function resumeRemovals(): void {
+	for (const [k, r] of Object.entries(removalsKept()).sort(([, a], [, b]) => (a.started ?? Infinity) - (b.started ?? Infinity) || 0)) {
+		if (!records[k] || !r?.folder) keepRemoval(Number(k));
+		else void begin(Number(k), r);
+	}
+}
+
+/** A game that is being uninstalled does not start, wherever it is started from (its Play button is off anyway). True: stopped. */
+export function stopStart(action: number, game: string | number, what: string, cancel: (action: number) => void): boolean {
+	const id = appidOf(game) >>> 0;
+	if (what !== 'LaunchApp' || !removing.has(id) || breaks.uninstgone) return false;
+	cancel(action);
+	return true;
+}
+function watchStarts(): void {
+	const G = globalThis as any;
+	G.__gpeStarts?.unregister?.();
+	G.__gpeStarts = registered('no start while a game is being uninstalled', sc().Apps, 'RegisterForGameActionStart', (action: number, game: string | number, what: string) => {
+		if (stopStart(action, game, what, (a) => sc().Apps.CancelGameAction(a))) toast('Not started', records[String(appidOf(game) >>> 0)]?.title ?? 'Game', 'It is being uninstalled', undefined, null);
+	});
 }
 
 const removing = new Set<number>();
@@ -648,6 +740,7 @@ export function removeInBackground(appid: number, title: string, run: () => Prom
 	const job = removals.then(async () => {
 		const bad = await run().catch((e) => String(e));
 		removing.delete(id);
+		keepRemoval(id);
 		setStoreRemoving(removing);
 		if (bad) toast('Could not uninstall', title, `${bad[0].toUpperCase()}${bad.slice(1)}`, undefined, null);
 	});
@@ -655,85 +748,20 @@ export function removeInBackground(appid: number, title: string, run: () => Prom
 	return job;
 }
 
-function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
-	const title = rec.title ?? 'GOG game';
-	openItchRemoval({
-		appid,
-		title,
-		folder,
-		gog: true,
-		run: () =>
-			removeInBackground(appid, title, async () => {
-			const bad = await inUse(appid, folder);
-			if (bad) return bad;
-			await keepIconBeforeRemoval(appid, folder, listed('gog', rec.id).find((y) => y.installed && y.exe)?.exe);
-			const gone = await removal(await backend.gog_uninstall(rec.id), 20);
-			if (gone) return gone;
-			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
-			setKeptFolder('gog:' + rec.id, folder); // the saved games stay there: Install goes back into it
-			rec.remote = true; // in the library without its files: Install from now on
-			await backend.import_remember(appid, JSON.stringify(rec));
-			await scanImport();
-			applyInstallStates();
-			emit();
-			toast('Uninstalled', title, 'Install gets it again', undefined, null);
-			return undefined;
-		}),
-	});
-}
-
-function uninstallEpic(appid: number, rec: ImportRecord, folder: string) {
-	const title = rec.title ?? 'Epic game';
-	const app = rec.app ?? rec.id;
-	openItchRemoval({
-		appid,
-		title,
-		folder,
-		epic: true,
-		run: () =>
-			removeInBackground(appid, title, async () => {
-			const bad = await inUse(appid, folder);
-			if (bad) return bad;
-			await keepIconBeforeRemoval(appid, folder, listed('epic', app).find((y) => y.installed && y.exe)?.exe);
-			const gone = await removal(await backend.epic_uninstall(app), 20);
-			if (gone) return gone;
-			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
-			setKeptFolder('epic:' + app, folder); // what is left (saved games) stays there: Install goes back into it
-			await backend.import_remember(appid, JSON.stringify(rec));
-			await scanImport();
-			applyInstallStates();
-			emit();
-			toast('Uninstalled', title, 'Install gets it again', undefined, null);
-			return undefined;
-		}),
-	});
-}
+const exeOf = (store: string, id: string) => listed(store, id).find((y) => y.installed && y.exe)?.exe;
 
 export async function uninstallGame(appid: number) {
 	const rec = records[String(appid >>> 0)];
 	const gog = gogFolder(rec);
-	if (gog) return uninstallGog(appid, rec, gog);
+	if (gog) return openItchRemoval({ appid, title: rec.title ?? 'GOG game', folder: gog, gog: true, run: () => begin(appid, { kind: 'gog', folder: gog, exe: exeOf('gog', rec.id) }) });
 	const epic = epicFolder(rec);
-	if (epic) return uninstallEpic(appid, rec, epic);
+	if (epic) return openItchRemoval({ appid, title: rec.title ?? 'Epic game', folder: epic, epic: true, run: () => begin(appid, { kind: 'epic', folder: epic, exe: exeOf('epic', rec.app ?? rec.id) }) });
 	if (!downloaded(rec)) return;
 	const title = rec.title ?? 'itch.io game';
 	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', undefined, null);
 	const p = await shortcutPaths(appid);
 	if (!p?.exe || !p.dir || !p.exe.toLowerCase().startsWith(p.dir.toLowerCase() + '\\')) return toast('Cannot uninstall', title, 'Its shortcut no longer points into its download folder', undefined, null);
-	openItchRemoval({
-		appid,
-		title,
-		folder: p.dir,
-		run: () =>
-			removeInBackground(appid, title, async () => {
-			const bad = (await inUse(appid, p.dir)) ?? (await keepIconBeforeRemoval(appid, p.dir, p.exe).then(async () => removal(await backend.itch_uninstall(p.dir, p.exe), 5)));
-			if (bad) return bad;
-			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
-			await standIn(appid, rec);
-			toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);
-			return undefined;
-		}),
-	});
+	openItchRemoval({ appid, title, folder: p.dir, run: () => begin(appid, { kind: 'itch', folder: p.dir, exe: p.exe }) });
 }
 
 export async function loadImportRecords() {
@@ -832,6 +860,8 @@ export async function startImporter() {
 	watching = true;
 	startItchDownloads(itchDownloaded);
 	watchEpicStarts();
+	watchStarts();
+	resumeRemovals();
 	// games added before their icons and logos were looked after
 	void (async () => {
 		for (const [k, rec] of Object.entries(records)) {

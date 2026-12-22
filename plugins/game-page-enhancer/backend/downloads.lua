@@ -16,6 +16,7 @@ local M = {}
 
 local ACTIVE = { downloading = true, unpacking = true, installing = true, removing = true }
 local LOST = 60 -- seconds until a download that lost its connection is tried again
+local AWAY = 5 -- the same for one whose drive is not connected (only looked at, nothing is started)
 local TRIES = 3 -- a helper that ended without a word is started again this often, unless it got further
 
 local function sh()
@@ -34,6 +35,11 @@ end
 local function alive(appid)
 	local gone, _, code = os.remove(sh().file_of(appid, "status.lock"))
 	return not gone and code ~= 2
+end
+
+--- Is the drive this job goes to not connected?
+local function away(job)
+	return not require("disks").info(job.folder or job.root).present
 end
 
 local function save(appid, job)
@@ -97,6 +103,8 @@ local function settle(appid, job)
 	if s and s.state == "paused" then
 		if s.net == "1" then
 			job.note, job.retry_at = "offline", os.time() + LOST
+		elseif s.error == "drive" then
+			job.note, job.retry_at = "drive", os.time() + AWAY
 		elseif s.error and s.error ~= "" then
 			job.phase, job.note = "paused", s.error
 			logger:warn("[download] " .. tostring(job.store) .. " " .. tostring(job.title) .. ": " .. s.error)
@@ -212,7 +220,13 @@ local function pump()
 	end
 	for _, e in ipairs(list()) do
 		local appid, job = e[1], e[2]
-		if job.phase == "queued" and (job.retry_at or 0) <= os.time() then
+		if job.phase == "queued" and (job.retry_at or 0) <= os.time() and away(job) then
+			job.retry_at = os.time() + AWAY -- the others go on meanwhile
+			if job.note ~= "drive" then
+				job.note = "drive"
+				save(appid, job)
+			end
+		elseif job.phase == "queued" and (job.retry_at or 0) <= os.time() then
 			local ok, why = launch(appid, job)
 			if ok or why == "busy" then
 				return
@@ -233,6 +247,9 @@ end
 --- { ok, queued?, error? }
 function M.add(appid, job)
 	local have = jobs():get(appid)
+	if type(have) == "table" and (have.phase == "removing" or have.cancelled) then
+		return { ok = false, error = "the cancelled download is still being taken away. Try again in a moment" }
+	end
 	if type(have) == "table" and have.phase and have.phase ~= "cancelled" then
 		return M.resume(appid)
 	end
@@ -283,6 +300,18 @@ function M.pause(appid)
 		save(id, job)
 	end
 	return { ok = true }
+end
+
+--- For Run diagnostics: what a waiting download to a drive that is not there is told, on a made-up job. "drive" | "started" | "waiting"
+function M.probe_drive()
+	local letter
+	for c in ("QXYZVWJKLMNOPRSTU"):gmatch(".") do
+		letter = letter or (not require("disks").info(c .. ":\\x").present and c or nil)
+	end
+	if not letter then
+		return { skipped = true }
+	end
+	return { away = away({ root = letter .. ":\\Games" }), here = away({ root = win(require("paths").data("downloads")) }) }
 end
 
 --- Goes on with a download now; one that runs waits behind it.

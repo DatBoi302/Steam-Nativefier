@@ -3,7 +3,7 @@ import { anyWindow, openLayer } from './layers';
 import { hidePeek } from './artPeek';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
-import { getCurrentPath, onAppPage, onNavigate } from './pageWatcher';
+import { getCurrentPath, goQuietly, onAppPage, onNavigate } from './pageWatcher';
 import { Studio } from './studio';
 import type { SgdbOpen } from './studioState';
 import type { GameCtx } from './stylizer';
@@ -72,7 +72,7 @@ export function openSgdbBrowser(o: SgdbOpen) {
 
 /** "Browse SteamGridDB" (Community menu): the window with no game, on its search box. Opened from the store or community view, the library comes first. */
 export function browseSgdb() {
-	if (!getCurrentPath().startsWith('/library')) (globalThis as any).SteamUIStore?.Navigate?.('/library/home');
+	if (!getCurrentPath().startsWith('/library')) goQuietly('/library/home');
 	setTimeout(() => openSgdbBrowser({ appid: 0, real: 0, name: '', native: false, slot: 'capsule', mode: 'browse' }), getCurrentPath().startsWith('/library') ? 0 : 600);
 }
 

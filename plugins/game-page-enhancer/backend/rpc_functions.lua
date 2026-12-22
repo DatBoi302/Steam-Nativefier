@@ -3768,6 +3768,13 @@ function itch_status()
 	return dl_call("status")
 end
 
+--- Run diagnostics: is a drive that is not connected recognised (`away`), and one that is (`here` = false)?
+---@ffi
+---@return string json { skipped?, away?, here? }
+function store_probe_drive()
+	return dl_call("probe_drive")
+end
+
 --- Stops a download so that it can go on later.
 ---@ffi
 ---@param appid number

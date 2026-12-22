@@ -28,6 +28,7 @@ register(
 	{
 		id: 'dlg.folder.empty',
 		group: 'dialogs',
+		screen: true,
 		title: 'Folder window opens with no start folder',
 		limitMs: 25_000,
 		run: (c) => folderWindow(c, 'empty', ''),
@@ -35,6 +36,7 @@ register(
 	{
 		id: 'dlg.folder.set',
 		group: 'dialogs',
+		screen: true,
 		title: 'Folder window opens with a start folder',
 		limitMs: 25_000,
 		run: async (c) => folderWindow(c, 'set', String((await c.env()).data_path ?? '').replace(/\//g, '\\')),
@@ -42,6 +44,7 @@ register(
 	{
 		id: 'dlg.file.open',
 		group: 'dialogs',
+		screen: true,
 		title: 'File window opens (with a file-type filter)',
 		limitMs: 25_000,
 		run: async (c) => {
@@ -57,6 +60,7 @@ register(
 	{
 		id: 'dlg.save',
 		group: 'dialogs',
+		screen: true,
 		title: 'Save window opens',
 		limitMs: 25_000,
 		run: async (c) => {

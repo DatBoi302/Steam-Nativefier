@@ -3,6 +3,7 @@ import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
 import { breaks } from '../breaks';
+import { finishThen, strays } from '../../itchInstall';
 import { F, I, P, S, W } from '../types';
 
 declare const backend: any;
@@ -165,6 +166,38 @@ register(
 			const stopped = all.filter((j) => j.state === 'paused' && j.error && !j.held);
 			if (stopped.length) return W(`${stopped.length} stopped by a problem: ${stopped[0].error}`, 'the reason above; Resume tries again', data);
 			return P(all.length ? `${all.length} in the queue, ${running} running` : 'empty', data);
+		},
+	},
+	{
+		id: 'downloads.stray',
+		group: 'downloads',
+		title: 'A download whose game was removed is cancelled, and a finished one is only forgotten once its game is set up',
+		dev: true,
+		run: async () => {
+			const where = 'frontend/itchInstall.tsx strays / finishThen';
+			const [here, gone] = [4090000021, 4090000022];
+			const has = (id: number): boolean => id === here;
+			let early: number[] = [];
+			for (let i = 0; i < 9; i++) early = early.concat(strays([here, gone], has, false));
+			const hits: number[][] = [];
+			for (let i = 0; i < 6; i++) hits.push(strays([here, gone], has, true));
+			strays([], has, true);
+			if (early.length) return F('a download is given up while the library is still loading', where, { early });
+			if (hits.flat().join() !== String(gone) || hits[0].length) return F('a download whose game is gone runs on unseen', where, { hits });
+			const log: string[] = [];
+			await finishThen(gone, async () => void log.push('set up'), async () => log.push('forgotten'));
+			if (log.join() !== 'set up,forgotten') return F(`wrong order: ${log.join(', ')}. Steam closed in between would lose the game`, where, { log });
+			return P('left alone while loading, cancelled after that; set up first, then forgotten');
+		},
+	},
+	{
+		id: 'downloads.drive',
+		group: 'downloads',
+		title: 'A download to a drive that is not connected waits for it',
+		run: async () => {
+			const r = breaks.stores ? { away: false, here: false } : asJson<any>(await backend.store_probe_drive());
+			if (r?.skipped) return S('every drive letter is in use');
+			return r?.away === true && r?.here === false ? P('a missing drive is recognised') : F(r?.away ? 'a connected drive counts as missing: downloads never start' : 'a missing drive is not recognised: a download to it is started again and again', 'backend/downloads.lua away', { away: r?.away, here: r?.here });
 		},
 	},
 	{

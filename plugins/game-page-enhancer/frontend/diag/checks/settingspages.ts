@@ -5,7 +5,7 @@ import { onGamePage } from './pages';
 import { litBoxes } from '../../pictures';
 import { F, P, S } from '../types';
 import { isShortcutApp } from '../../matchStore';
-import { getCurrentAppid } from '../../pageWatcher';
+import { getCurrentAppid, goQuietly } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 
 /** The hand-made settings pages: each must open and draw its own marker element. The window is closed again afterwards. */
@@ -176,7 +176,7 @@ register({
 			if (getCurrentAppid() !== id) {
 				const button = (): Element | null => getLibraryDocument().querySelector('[data-gpe-burger]');
 				const old = button();
-				(globalThis as any).SteamUIStore?.Navigate?.('/library/app/' + id);
+				goQuietly('/library/app/' + id);
 				for (let i = 0; i < 80 && (getCurrentAppid() !== id || !button() || button() === old); i++) await pause(100);
 				await pause(800); // a page that has just arrived shuts the menu once (pageBurger.ts)
 			}

@@ -20,6 +20,8 @@ export interface Out extends Result {
 	id: string;
 	group: string;
 	title: string;
+	/** when it began (ms since 1970) */
+	at?: number;
 	ms: number;
 }
 
@@ -33,6 +35,8 @@ export interface Check {
 	dev?: boolean;
 	/** makes things fail on purpose: what is logged meanwhile is not a problem of this PC */
 	provokes?: boolean;
+	/** opens a real window, so it takes the keyboard for a moment: a developer's run leaves it for last (Docs/tools/dev.py run / screen) */
+	screen?: boolean;
 	/** cheap and telling: runs even when the time is up */
 	always?: boolean;
 	run: (c: Ctx) => Result | Promise<Result>;

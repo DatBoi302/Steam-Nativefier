@@ -4,9 +4,12 @@
   python Docs/tools/dev.py live [id-prefix ...]      check, build (Millennium reloads the plugin), wait for it, run those diagnostics checks
   python Docs/tools/dev.py diag  id-prefix ...       only the diagnostics checks, on what is running now
   python Docs/tools/dev.py pcs                       the checks that read facts about the PC, on the made-up PCs of diag-pcs.json: right verdict, no false alarm
-  python Docs/tools/dev.py run [full]                a whole diagnostics run (what the button does; full: every check), then its verdict
+  python Docs/tools/dev.py run [full]                a whole diagnostics run without the checks that open real windows, then its verdict
+  python Docs/tools/dev.py screen                    only those (Windows file dialogs): they take the keyboard for a moment, so last, and say so first
   python Docs/tools/dev.py ship -m "message" FILE... line endings, privacy scan, then commit exactly these files and push master
         --dry  stops before the commit
+
+live, diag, run and screen also say whether Steam took the keyboard away meanwhile, and which check did it (Docs/tools/focus.py).
 
 Words that may never be published are read from .git/info/ship-scan.txt (one regular expression a line): that file cannot be committed, so the
 list itself stays private. Without it `ship` refuses to run.
@@ -14,6 +17,8 @@ list itself stays private. Without it `ship` refuses to run.
 import json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from focus import Watch
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins' / 'game-page-enhancer'
@@ -93,8 +98,12 @@ def cdp(expr, timeout=25):
 
 def diag(prefixes):
     failed = False
+    spans = []
+    watch = Watch().__enter__()
     for p in prefixes:
+        t0 = time.time()
         out = cdp('(async()=>Object.entries(await __gpeDiag.only(%s)).map(([i,x])=>[i,x.status,String(x.detail||"").slice(0,240)]))()' % json.dumps(p), 100)  # ui.fit walks every settings page
+        spans.append((p, t0, time.time()))
         try:
             rows = json.loads(out)
         except ValueError:
@@ -106,6 +115,9 @@ def diag(prefixes):
         for i, s, d in rows:
             print(f'{s} {i}: {d}')
             failed |= str(s).upper().startswith('F')
+    watch.__exit__()
+    if prefixes:
+        watch.report(spans)
     if failed:
         sys.exit(1)
 
@@ -129,16 +141,24 @@ def pcs():
         sys.exit(1)
 
 
-def whole(full):
-    cdp('globalThis.__gpeWhole=null;__gpeDiag.run(%s).then(r=>globalThis.__gpeWhole=r,e=>globalThis.__gpeWhole={error:String(e)});1' % ('true' if full else 'false'))
+def whole(full, screen=False):
+    with Watch() as watch:
+        r = whole_run(full, screen)
+    print(f'{r["took"]:.0f} s; slowest: ' + ', '.join(r['slow']) + f'\n{r.get("refused") or r.get("error") or r.get("zip")}\n{r["s"]}')
+    watch.report([(i, at / 1000, (at + ms) / 1000) for i, at, ms in r['at'] if at])
+
+
+def whole_run(full, screen):
+    cdp('globalThis.__gpeWhole=null;__gpeDiag.run(%s,%s).then(r=>globalThis.__gpeWhole=r,e=>globalThis.__gpeWhole={error:String(e)});1' % ('true' if full else 'false', 'true' if screen else 'false'))
     t0 = time.time()
     while time.time() - t0 < 560:
         time.sleep(4)
         out = cdp('globalThis.__gpeWhole&&{refused:__gpeWhole.refused,error:__gpeWhole.error,zip:__gpeWhole.zip&&__gpeWhole.zip.path,s:(__gpeWhole.summaryText||"").slice(0,6000),slow:(__gpeWhole.out||[]).slice().sort((a,b)=>b.ms-a.ms).slice(0,8).map(x=>x.id+" "+x.ms)}')
         if out and out != 'null':
             r = json.loads(out)
-            print(f'{time.time() - t0:.0f} s; slowest: ' + ', '.join(r['slow']) + f'\n{r.get("refused") or r.get("error") or r.get("zip")}\n{r["s"]}')
-            return
+            at = json.loads(cdp('(__gpeWhole.out||[]).map(x=>[x.id,x.at,x.ms].join(" ")).join("|")') or '""')
+            r['at'] = [(i, int(a), int(m)) for i, a, m in (x.split(' ') for x in at.split('|') if x.count(' ') == 2 and 'undefined' not in x)]
+            return {**r, 'took': time.time() - t0}
     sys.exit('FAIL: the run did not end')
 
 
@@ -210,7 +230,7 @@ def ship(args):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     what, rest = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
-    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'ship': lambda: ship(rest)}.get(what)
+    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'screen': lambda: whole(True, True), 'ship': lambda: ship(rest)}.get(what)
     if not todo:
         sys.exit(__doc__)
     todo()

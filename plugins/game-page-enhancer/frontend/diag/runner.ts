@@ -78,7 +78,7 @@ async function runOne(c: Check, ctx: Ctx): Promise<Out> {
 	} catch (e) {
 		r = { status: 'F', detail: 'the check itself threw: ' + String((e as any)?.message ?? e), hint: `diag/checks, entry ${c.id}` };
 	}
-	return { id: c.id, group: c.group, title: c.title, ms: Date.now() - t0, ...r };
+	return { id: c.id, group: c.group, title: c.title, at: t0, ms: Date.now() - t0, ...r };
 }
 
 /** Both halves' log lines since `t`, oldest first, without what the checks provoked. */
@@ -106,14 +106,14 @@ async function timeline(until: number): Promise<string[]> {
 		.map((x) => `${new Date(x.t).toISOString().slice(11, 19)}Z ${x.text}`);
 }
 
-/** The whole run. Never throws; every path out cleans up, then writes the report. */
-export async function runDiagnostics(onProgress: (p: Progress) => void, full = false): Promise<RunResult> {
+/** The whole run. Never throws; every path out cleans up, then writes the report. `screen`: only the checks that open a real window, or only the others. */
+export async function runDiagnostics(onProgress: (p: Progress) => void, full = false, screen?: boolean): Promise<RunResult> {
 	const why = await refuseReason();
 	if (why) return { refused: why };
 	control.cancel = false;
 	setRunActive(true);
 	g().__gpeDiagRunning = true;
-	const list = CHECKS.filter((c) => full || !c.dev);
+	const list = CHECKS.filter((c) => (full || !c.dev) && (screen === undefined || !!c.screen === screen));
 	const notRun: string[] = [];
 	const provoked: Array<[number, number]> = [];
 	const runid = rand8();

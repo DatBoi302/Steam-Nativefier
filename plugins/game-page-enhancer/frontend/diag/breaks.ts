@@ -7,11 +7,13 @@
  *   layers     our windows are stacked the wrong way round
  *   wrongpage  the install window's settings buttons open the first page of Stores
  *   pausebtn   the buttons of Steam's Downloads page do nothing for our downloads (as before the queue)
- *   stores     two store downloads seem to run at once, and Epic seems to refuse the sign-in of a starting game
+ *   stores     two store downloads seem to run at once, and Epic seems to refuse the sign-in of a starting game; a drive that is not connected seems to be there
  *   uninstwait the uninstall window stays open until the game is gone
  *   orphan     a download whose game left the library is put on Steam's Downloads page
+ *   stray      a download whose game left the library runs on, and a finished one is forgotten before its game is set up
+ *   uninstgone an uninstall is forgotten when Steam's window reloads, and its game can be started meanwhile
  *   slow       the time for a run is up at once
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

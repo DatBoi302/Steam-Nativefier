@@ -1,3 +1,4 @@
+import { breaks } from '../breaks';
 import { lettersOf } from '../../plainText';
 import { ChromeDevToolsProtocol } from 'millennium';
 import { asJson } from '../../bridge';
@@ -401,6 +402,17 @@ register(
 			const got = String(r.picked ?? '').split('\\').pop();
 			if (got !== `${r.name}.exe`) return F(`the program of “${r.name}” was not found after unpacking (picked: ${got || 'nothing'}): such a game would only open its folder`, 'gpe_fetch Programs (backend/itch.lua), backend/importer.lua pick_program', data);
 			return P(`“${got}” picked, the crash handler next to it left alone`, data);
+		},
+	},
+	{
+		id: 'epic.finish',
+		group: 'stores',
+		title: 'An Epic install paused after its last file can still finish',
+		limitMs: 40_000,
+		run: async () => {
+			const r = breaks.stores ? { ok: true, again: false } : await rpc('itch_probe_names');
+			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/itch.lua probe_names, helper()', r ?? {});
+			return r.again === true ? P('one small file is asked for again, the rest stays') : F('such an install stops with an error at every Resume', 'gpe_fetch OneAgain (backend/itch.lua): legendary breaks off when nothing is left to download');
 		},
 	},
 	{
