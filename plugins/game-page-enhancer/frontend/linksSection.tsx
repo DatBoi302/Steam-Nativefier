@@ -109,16 +109,16 @@ export function LogoButtons({ appid }: { appid: number }) {
 			>
 				Move logo
 			</Btn>
-			<Btn
-				disabled={!custom}
-				onClick={() => {
-					setLogoBox(appid, null);
-					setCustom(false);
-				}}
-				title={custom ? undefined : 'Already in Steam’s own position'}
-			>
-				Reset logo position
-			</Btn>
+			{custom && (
+				<Btn
+					onClick={() => {
+						setLogoBox(appid, null);
+						setCustom(false);
+					}}
+				>
+					Reset logo position
+				</Btn>
+			)}
 			{msg && <Muted style={{ flexBasis: '100%' }}>{msg}</Muted>}
 		</>
 	);

@@ -923,7 +923,7 @@ function M.saved_adopt(appid, names)
 			if name and want[flat_title(name)] then
 				mkdir(dir)
 				local mine, mname = saved_items(dir)
-				local have = {}
+				local have, lost = {}, false
 				for _, it in ipairs(mine) do
 					have[it.id] = true
 				end
@@ -937,10 +937,12 @@ function M.saved_adopt(appid, names)
 						if fine then
 							mine[#mine + 1] = it
 							moved = moved + 1
+						else
+							lost = true -- its picture could not be copied: the old folder stays
 						end
 					end
 				end
-				if saved_write(dir, mine, mname) then
+				if saved_write(dir, mine, mname) and not lost then
 					hidden_cmd('rmdir /s /q "' .. win(from) .. '" 2>nul', 15000)
 				end
 			end

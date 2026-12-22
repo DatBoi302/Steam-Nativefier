@@ -18,7 +18,8 @@ const ORDER: Store[] = ['steam', 'epic', 'gog', 'itch'];
 
 const when = (i: FreeItem) => {
 	const d = i.ends ? new Date(i.ends) : null;
-	return d && !isNaN(+d) ? `Until ${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'No end date';
+	const soon = d && +d - Date.now() < 6 * 24 * 3600_000; // a weekday alone only says something within the week
+	return d && !isNaN(+d) ? `Until ${d.toLocaleDateString(undefined, soon ? { weekday: 'long' } : { month: 'long', day: 'numeric' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'No end date';
 };
 const ago = (t: number) => {
 	const m = Math.round((Date.now() - t) / 60000);
@@ -90,9 +91,9 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 								)}
 							</header>
 							{!items.length ? (
-								<p className="gwr-none">{!scan ? 'Checking…' : !master ? 'Off.' : 'Nothing free right now.'}</p>
+								<p className="gwr-none">{!scan ? 'Checking…' : !master ? 'Off.' : s !== 'steam' && !stores.get(K) ? 'Switched off.' : scan.failed.includes(s) ? `${NAMES[s]} did not answer. Try “Check now” in a while.` : 'Nothing free right now.'}</p>
 							) : (
-								items.map((i) => (
+								<div className="gwr-list">{items.map((i) => (
 									<div key={i.id ?? i.appid} className="gwr-it">
 										{(i.store ? i.img : capsuleUrl(i.appid, i.img)) ? <Img src={(i.store ? i.img : capsuleUrl(i.appid, i.img)) as string} /> : <span className="gwr-ph"><Glyph k={s as any} size={22} /></span>}
 										<div>
@@ -107,7 +108,7 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 											{i.owned ? 'Store page' : 'Claim'}
 										</button>
 									</div>
-								))
+								))}</div>
 							)}
 						</section>
 					);

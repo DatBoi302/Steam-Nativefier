@@ -1213,7 +1213,7 @@ export function useStudioState(o: SgdbOpen, close: () => void) {
 		ov, cards, cardIdx, look, setLook, pickStyle, setFams, usedInfo, pieceArt, myLogo,
 		view, setView, n, setN, seed, bases, pool: poolBases, poolIds, spare: spareBases, movePic, moveAll, dropPicture, dirty, ran, stopped, generate, runSeed, stop, src, setSrc, sess, selKey, selCover, cms, csel, toggleCms, pickCover, covers, styleReady,
 		cmpLocked, lockCompare,
-		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, isBaseSaved, toggleSaveBase, hoverBase, setHoverBase, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
+		applied, applying, applyStyle, resetStyle, saveCovers, saved, savedKey, savedOpen, setSavedOpen, savedSel, toggleSavedSel, setSavedSel, dropSavedMany, useSavedPics, saveSavedCovers, isPicSaved, isCoverSaved, toggleSavePic, toggleSaveCover, isBaseSaved, toggleSaveBase, hoverBase, setHoverBase, dropSaved, applySavedCover, useSavedPic, moreLikeThis, copyLook, userPresets, savePreset, removePreset, goStyle, goBrowse, addMore, refreshStatus,
 	};
 }
 

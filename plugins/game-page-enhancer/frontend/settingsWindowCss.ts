@@ -456,7 +456,25 @@ export const SETTINGS_WINDOW_CSS = `
 .gwy-img img,.gwy-cv img{ display: block; width: 100%; height: 100%; object-fit: cover; }
 .gwy-cov > button:hover .gwy-img{ translate: 0 -3px; box-shadow: 0 12px 24px rgba(0,0,0,.5); filter: brightness(1.08); }
 .gwy-cov > .on .gwy-img{ outline: 2px solid var(--acc); outline-offset: 2px; }
-.gwy-cov > .gone .gwy-img{ filter: grayscale(1) brightness(.55); }
+.gwy-cov > .gone:not(.on):not(:hover) .gwy-img{ filter: saturate(.45) brightness(.72); }
+.gwy-det-w{ flex-direction: column; gap: 14px; }
+.gwy-det-w > .gwy-det{ flex: 0 1 auto; min-height: 0; }
+.gwy-rules{ flex: none; padding: 14px 16px; border-radius: 8px; background: #18181b; box-shadow: inset 0 0 0 1px var(--line); }
+.gwy-rules summary{ display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; font-size: 13.5px; font-weight: 600; }
+.gwy-rules summary::-webkit-details-marker{ display: none; }
+.gwy-rules summary::after{ content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 0; border: solid var(--mut); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.gwy-rules[open] summary{ margin-bottom: 8px; }
+.gwy-rules[open] summary::after{ margin-top: 3px; rotate: 225deg; }
+.gwy-rules summary small{ flex: 1; min-width: 0; overflow: hidden; color: var(--mut) !important; font-size: 12.5px; font-weight: 400; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.gwy-rules label{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13.5px; }
+.gwy-rules p{ margin: 8px 0 0; color: var(--dim) !important; font-size: 12.5px; }
+.gwy-det.pk .gwy-hi{ height: 76px; }
+.gwy-det.pk .gwy-cv{ width: 52px; margin-top: -40px; }
+.gwy-det.pk .gwy-kv{ margin: 10px 0; }
+.gwy-det{ scrollbar-gutter: auto; }
+.gwy-img .gwy-none{ display: grid; place-items: center; height: 100%; padding: 10px; box-sizing: border-box; color: var(--mut); font-size: 13px; font-style: normal; text-align: center; overflow-wrap: anywhere; }
+.gwy-pick{ display: grid; gap: 10px; margin-top: 12px; }
+.gwy-pick .gs-inp{ width: 100%; box-sizing: border-box; }
 .gwy-cov b{ display: block; margin-top: 8px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .gwy-st{ display: inline-flex; align-items: center; gap: 6px; color: var(--mut); font-size: 12px; white-space: nowrap; }
 .gwy-st::before{ content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--warn)); }
@@ -692,6 +710,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwr-card > header label.off{ opacity: .5; }
 .gwr-card > header small{ color: var(--dim) !important; font-size: 12.5px; }
 .gwr-none{ margin: 0; padding: 16px; color: var(--mut) !important; font-size: 14px; }
+.gwr-list{ max-height: 432px; overflow-y: auto; overscroll-behavior: contain; }
 .gwr-it{ display: flex; align-items: center; gap: 14px; padding: 9px 16px; }
 .gwr-it + .gwr-it{ box-shadow: inset 0 1px 0 var(--line); }
 .gwr-it img,.gwr-ph{ flex: none; width: 112px; height: 54px; border-radius: 3px; object-fit: cover; background: #26272c; }

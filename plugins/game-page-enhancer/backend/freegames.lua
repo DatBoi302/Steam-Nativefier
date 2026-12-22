@@ -190,32 +190,57 @@ local function gog()
 	return out
 end
 
---- itch.io: the games on sale at -100 %, for Windows.
+--- itch.io: the games on sale at -100 %, for Windows, from the feed itch.io publishes of that list (36 a page, best sellers first, so most
+--- giveaways are not on the first page). A feed without a single entry means its format changed: an error, never "nothing free".
+local ITCH_PAGES, ITCH_MAX = 6, 24
 local function itch()
-	local html = get("https://itch.io/games/on-sale/platform-windows")
-	if not html then
-		return nil
-	end
-	local out = {}
-	for cell in (html .. '<div class="game_cell end'):gmatch('data%-game_id="%d+".-%f[<]<div class="game_author') do
-		if cell:find("-100%", 1, true) and #out < 12 then
-			local id = cell:match('data%-game_id="(%d+)"')
-			local url, name = cell:match('<a href="(https://[%w%-_]+%.itch%.io/[%w%-_]+)" class="title game_link"[^>]*>(.-)</a>')
-			local img = cell:match('data%-lazy_src="(https://img%.itch%.zone/[^"]+)"') or cell:match('src="(https://img%.itch%.zone/[^"]+)"')
-			if id and url then
-				out[#out + 1] = { store = "itch", id = "itch:" .. id, name = unescape(name), url = url, img = img }
+	local out
+	for page = 1, ITCH_PAGES do
+		local xml = get("https://itch.io/games/on-sale/platform-windows.xml?page=" .. page)
+		if not xml then
+			break
+		end
+		local entries = 0
+		for item in xml:gmatch("<item>(.-)</item>") do
+			local function tag(name)
+				return item:match("<" .. name .. ">(.-)</" .. name .. ">")
 			end
+			local url = tag("link") or ""
+			if tag("discountpercent") then
+				entries = entries + 1
+			end
+			if tonumber(tag("discountpercent")) == 100 and url:match("^https://[%w%-_]+%.itch%.io/[%w%-_]+$") then
+				local img = tag("imageurl")
+				out = out or {}
+				out[#out + 1] = {
+					store = "itch",
+					id = "itch:" .. url:gsub("^https://", ""),
+					name = unescape(tag("plainTitle") or tag("title")),
+					url = url,
+					img = img and img:find("^https://img%.itch%.zone/") and img or nil,
+					ends = tag("saleends"),
+				}
+			end
+		end
+		if entries == 0 then
+			if page == 1 then
+				error("the sale feed has no readable entries (" .. #xml .. " bytes)")
+			end
+			break
+		end
+		out = out or {}
+		if #out >= ITCH_MAX then
+			break
 		end
 	end
 	return out
 end
-
---- { ok, items, at }; a store that does not answer keeps what it said last.
+--- { ok, items, at, failed = { store, ... } }; a store that does not answer keeps what it said last.
 function M.scan_other(force)
 	if other and not force and os.time() - other.at < OTHER_TTL then
 		return other
 	end
-	local items, any = {}, false
+	local items, any, failed = {}, false, {}
 	for store, read in pairs({ epic = epic, gog = gog, itch = itch }) do
 		local ok, list = pcall(read)
 		if not ok then
@@ -224,6 +249,7 @@ function M.scan_other(force)
 		end
 		any = any or list ~= nil
 		if not list then
+			failed[#failed + 1] = store
 			list = {}
 			for _, i in ipairs(other and other.items or {}) do
 				if i.store == store then
@@ -235,7 +261,7 @@ function M.scan_other(force)
 			items[#items + 1] = i
 		end
 	end
-	other = { ok = any, items = items, at = os.time() }
+	other = { ok = any, items = items, at = os.time(), failed = failed }
 	return other
 end
 

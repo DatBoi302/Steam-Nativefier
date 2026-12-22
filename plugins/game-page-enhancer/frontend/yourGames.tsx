@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getArtState } from './artwork';
 import { getArtworkFor } from './autoArt';
 import { asJson } from './bridge';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { loadImportRecords } from './importer';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
+import { SuggestionList, useLiveSearch } from './liveSearch';
+import { PasteMatch } from './matchPanel';
 import { getMatchInfo, getOverride, isExcluded, onMatchesChanged, refreshOverrideCache, type GuessCandidate } from './matchStore';
 import { refreshCurrentPage } from './pageWatcher';
 import { needsMatch } from './needsMatch';
+import { usePrefTick } from './prefBus';
+import * as P from './prefs';
 import { matchCard } from './settingsCards';
-import { Sel } from './settingsKit';
+import { Sel, Sw } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
@@ -50,7 +55,7 @@ const stampOf = (appid: number): number => {
 function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string }) {
 	const [ext, setExt] = useState<'png' | 'jpg' | null>('png');
 	useEffect(() => setExt('png'), [appid]);
-	if (!ext) return <i className={`gwy-none ${className ?? ''}`} />;
+	if (!ext) return <i className={`gwy-none ${className ?? ''}`}>{alt}</i>;
 	return <img className={className} alt={alt} loading="lazy" decoding="async" draggable={false} src={loopback(`${appid}${slot}.${ext}`, stampOf(appid))} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
 }
 
@@ -103,6 +108,55 @@ async function findOnSteam(g: Game, id3: string): Promise<boolean> {
 }
 
 const Tools = matchCard.custom;
+
+/** The artwork rules, beside the games they work on. The same settings as on the Artwork tab (prefs.ts holds them once). */
+const RULES = [
+	{ l: 'Get artwork when a game is matched', get: P.getArtOnMatch, set: P.setArtOnMatch },
+	{ l: 'Prefer SteamGridDB over Steam', ...P.artPreferSgdb },
+	{ l: 'Replace official pictures', ...P.artReplaceOfficial },
+	{ l: 'Replace my own pictures', ...P.artReplaceCustom },
+	{ l: 'Replace stylized covers', ...P.artReplaceStylized },
+];
+function ArtRules() {
+	usePrefTick();
+	const [, bump] = useState(0);
+	const over = [P.artReplaceOfficial.get() && 'official', P.artReplaceCustom.get() && 'your own', P.artReplaceStylized.get() && 'stylized'].filter(Boolean);
+	return (
+		<details className="gwy-rules">
+			<summary>
+				Artwork rules
+				<small>
+					{P.artPreferSgdb.get() ? 'SteamGridDB' : 'Steam'} first, replaces {over.length ? over.join(', ') : 'nothing'}
+				</small>
+			</summary>
+			{RULES.map((r) => (
+				<label key={r.l}>
+					{r.l}
+					<Sw on={r.get()} onChange={(v) => (r.set(v), bump((n) => n + 1))} label={r.l} />
+				</label>
+			))}
+			<p>Empty places are always filled. Pictures of yours are copied to a safe folder before they are replaced.</p>
+		</details>
+	);
+}
+
+/** Search for the right Steam page in place: suggestions while typing, or a pasted store link. */
+function Picker({ g, onDone, onCancel }: { g: Game; onDone: () => void; onCancel?: () => void }) {
+	const [query, setQuery] = useState(g.name);
+	const live = useLiveSearch(query, true);
+	return (
+		<div className="gwy-pick">
+			<input className="gs-inp" value={query} placeholder="Search Steam by name" aria-label="Search Steam by name" onChange={(e) => setQuery(e.target.value)} />
+			<SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={(c) => void backend.set_override(g.appid, c.appid, c.name).then(onDone)} />
+			<PasteMatch appid={g.appid} />
+			{onCancel && (
+				<button type="button" className="gs-btn gh" onClick={onCancel}>
+					Cancel
+				</button>
+			)}
+		</div>
+	);
+}
 
 export function YourGames() {
 	const games = useGames();
@@ -235,7 +289,7 @@ export function YourGames() {
 						return (
 							<button key={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
 								<span className="gwy-img">
-									<Pic appid={g.appid} slot="p" />
+									<Pic appid={g.appid} slot="p" alt={g.name} />
 								</span>
 								<b>{g.name}</b>
 								{s.need ? (
@@ -243,7 +297,7 @@ export function YourGames() {
 								) : (
 									<span className="gwy-st gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }}>
 										<Glyph k={k} size={13} />
-										{KIND_NAMES[k]}
+										{s.missing ? 'Not installed' : KIND_NAMES[k]}
 									</span>
 								)}
 							</button>
@@ -279,10 +333,11 @@ export function YourGames() {
 							</div>
 						</div>
 					) : sel ? (
-						<Detail g={sel.g} k={sel.k} s={states.get(sel.g.appid)!} onFind={() => matchThem([sel.g])} onOff={() => markOff([sel.g.appid])} />
+						<Detail key={sel.g.appid} g={sel.g} k={sel.k} s={states.get(sel.g.appid)!} busy={!!busy} onFind={() => matchThem([sel.g])} onOff={() => markOff([sel.g.appid])} onArt={() => artFor([sel.g.appid])} onChanged={changed} />
 					) : (
 						<div className="gwy-det gwy-hint">Pick a game to see its details.</div>
 					)}
+					<ArtRules />
 				</div>
 			</div>
 			)}
@@ -293,12 +348,27 @@ export function YourGames() {
 	);
 }
 
-function Detail({ g, k, s, onFind, onOff }: { g: Game; k: GameKind; s: State; onFind: () => void; onOff: () => void }) {
+function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k: GameKind; s: State; busy: boolean; onFind: () => void; onOff: () => void; onArt: () => Promise<void>; onChanged: () => Promise<unknown> }) {
+	const [picking, setPicking] = useState(false);
+	const [art, setArt] = useState<number | null>(null);
+	const [look, setLook] = useState(0);
+	useEffect(() => {
+		let dead = false;
+		void getArtState(g.appid).then((a) => !dead && setArt(a ? Object.values(a).filter(Boolean).length : null));
+		return () => {
+			dead = true;
+		};
+	}, [g.appid, look]);
+	const done = () => {
+		setPicking(false);
+		void onChanged();
+	};
 	const info = getMatchInfo(g.appid);
 	const matched = !!getOverride(g.appid);
 	const from = matched ? 'Steam' : s.need ? 'Nothing yet' : KIND_NAMES[k];
+	const search = picking || s.need;
 	return (
-		<div className="gwy-det">
+		<div className={`gwy-det ${search ? 'pk' : ''}`}>
 			<div className="gwy-hi">
 				<Pic appid={g.appid} slot="_hero" />
 			</div>
@@ -320,23 +390,38 @@ function Detail({ g, k, s, onFind, onOff }: { g: Game; k: GameKind; s: State; on
 							<dd>{info?.source === 'store id' ? 'Store id' : info?.source === 'manual' ? 'You' : 'Name'}</dd>
 						</>
 					)}
+					{art !== null && (
+						<>
+							<dt>Pictures of its own</dt>
+							<dd>{art} of 5</dd>
+						</>
+					)}
+					{s.missing && (
+						<>
+							<dt>Installed</dt>
+							<dd>No</dd>
+						</>
+					)}
 				</dl>
 				<div className="gwy-act">
-					{matched ? (
+					{picking ? null : matched ? (
 						<>
 							<button type="button" className="gs-btn" onClick={() => open(g.appid)}>
 								Open page
 							</button>
-							<button type="button" className="gs-btn gh" onClick={() => open(g.appid)}>
+							<button type="button" className="gs-btn" disabled={busy} onClick={() => void onArt().then(() => setLook((n) => n + 1))}>
+								Get artwork
+							</button>
+							<button type="button" className="gs-btn gh" onClick={() => setPicking(true)}>
 								Change match
 							</button>
 						</>
 					) : s.need ? (
 						<>
-							<button type="button" className="gs-btn pri" onClick={onFind}>
-								Find on Steam
+							<button type="button" className="gs-btn" disabled={busy} title="Takes the best fitting Steam page by itself" onClick={onFind}>
+								Match for me
 							</button>
-							<button type="button" className="gs-btn gh" onClick={onOff}>
+							<button type="button" className="gs-btn gh" title="Stops the search for this game" onClick={onOff}>
 								Not on Steam
 							</button>
 						</>
@@ -351,6 +436,7 @@ function Detail({ g, k, s, onFind, onOff }: { g: Game; k: GameKind; s: State; on
 						</>
 					)}
 				</div>
+				{search && <Picker g={g} onDone={done} onCancel={picking ? () => setPicking(false) : undefined} />}
 			</div>
 		</div>
 	);

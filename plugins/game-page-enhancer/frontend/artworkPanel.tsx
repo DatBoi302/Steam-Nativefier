@@ -10,14 +10,14 @@ import { refillPreview } from './fillerArt';
 import { applyStoreArt, hasStoreArt, storeReplaceSource } from './importer';
 import { isIconLocked, setIconLocked } from './prefs';
 import { resetSteamIcon, setSteamIcon, steamIconChanged } from './steamIcon';
-import { Btn, Muted, Switch } from './ui';
+import { Btn, Switch } from './ui';
 
 /**
  * The Artwork tab of the page menu: a game's five pictures (cover, wide cover, page header, logo, icon) large in a row, each with its state under it.
  *
  *  - Pointing at one opens a large preview: what is shown now beside the official picture (or just the one when they are the same).
- *  - "SGDB" picks another picture, "Official" puts Steam's back. A picture of the user's own needs a second click before it is replaced.
- *  - "All official" fills only what is empty or official already, unless "Replace mine too" is on.
+ *  - A click (or "Change") picks another picture, "Official" puts Steam's back. A picture of the user's own needs a second click before it is replaced.
+ *  - "Use all official" fills only what is empty or official already, unless "Replace mine too" is on.
  *  - Steam games: nothing to apply (Steam shows its own), but a slot with the user's picture can go back to the official one.
  *  - An itch.io game with no Steam match has its store's pictures as the "official" ones; a game with neither only has the user's own.
  */
@@ -178,7 +178,16 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 		clearTimeout(armTimer.current);
 		armTimer.current = setTimeout(() => setArmed(null), 3500);
 	};
-	const mark = (slot: ArtSlot, s: Status) => setStatus((m) => ({ ...m, [slot]: s }));
+	/** A message takes the place of the state under a picture; "it worked" makes room for the new state after a moment, a problem stays. */
+	const mark = (slot: ArtSlot, s: Status) => {
+		setStatus((m) => ({ ...m, [slot]: s }));
+		if (s.tone === 'ok') setTimeout(() => setStatus((m) => (m[slot] === s ? { ...m, [slot]: undefined } : m)), 4000);
+	};
+	useEffect(() => {
+		if (!summary) return undefined;
+		const t = setTimeout(() => setSummary(''), 6000);
+		return () => clearTimeout(t);
+	}, [summary]);
 
 	/** Applies (or, for a native game, restores) one slot. */
 	const run = async (info: SlotInfo, replacing: boolean): Promise<ApplyResult> => {
@@ -284,12 +293,13 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 						},
 						onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => hidePeek(e.currentTarget),
 					};
+					const browse = info.slot === 'icon' || busy ? undefined : () => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native, slot: info.slot });
 					const canReset = !((native && !custom) || (bare && !fromStore)) && !(!native && !fromStore && !!missing[info.slot]);
 					return (
 						<figure key={info.slot} style={{ flex: RATIO[info.slot] ?? 1 }}>
-							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} {...peek}>
+							<div className={`gm-fr${info.slot === 'logo' ? ' lo' : info.slot === 'icon' ? ' ic' : ''}${browse ? ' go' : ''}`} style={{ aspectRatio: String(RATIO[info.slot] ?? 1) }} tabIndex={0} onClick={browse} {...peek}>
 								{shown ? <img src={shown} alt="" draggable={false} loading="lazy" /> : <span className="gm-none">None</span>}
-								<div className="gm-ov">
+								<div className="gm-ov" onClick={(e) => (e.target as Element).closest('button') && e.stopPropagation()}>
 									{info.slot === 'icon' ? (
 										!native && (
 											<button
@@ -306,8 +316,8 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 											</button>
 										)
 									) : (
-										<button type="button" className="gm-b" aria-label={`${info.label}: pick another picture on SteamGridDB`} disabled={busy} onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native, slot: info.slot })}>
-											SGDB
+										<button type="button" className="gm-b" aria-label={`${info.label}: pick another picture on SteamGridDB`} disabled={busy} onClick={browse}>
+											Change
 										</button>
 									)}
 									{canReset && (
@@ -318,11 +328,12 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								</div>
 							</div>
 							<figcaption>
-								{info.label}
-								<small className={custom ? 'my' : ''}>{state}</small>
+								{info.slot === 'hero' ? 'Page Header' : info.label}
 							</figcaption>
-							{st && <p className={`gm-st ${st.tone ?? ''}`}>{st.text}</p>}
 							<div className="gm-ex">
+								<span className={`gm-st ${st ? st.tone ?? '' : custom ? 'my' : ''}`} role={st ? 'status' : undefined}>
+									{st ? st.text : state}
+								</span>
 								{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > LIGHTEN_FROM && (
 									<button
 										type="button"
@@ -370,16 +381,17 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 										<button
 											type="button"
 											className="gm-lk"
+											title="This icon is remembered, and put back when Steam resets it"
 											onClick={() => {
 												forgetIcon(appid);
 												setSaved(false);
 											}}
 										>
-											Forget saved icon
+											Forget
 										</button>
 									) : (
-										<button type="button" className="gm-lk" onClick={() => void pinCurrentIcon(appid).then((ok) => ok && setSaved(true))}>
-											Remember icon
+										<button type="button" className="gm-lk" title="Remember this icon, and put it back when Steam resets it" onClick={() => void pinCurrentIcon(appid).then((ok) => ok && setSaved(true))}>
+											Remember
 										</button>
 									))}
 							</div>
@@ -393,8 +405,11 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				</Btn>
 				<Btn onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>Open in the Stylizer</Btn>
 				{trailing}
+				<span className="gm-sum" role="status">
+					{summary}
+				</span>
 				<span className="gm-sp" />
-				{!native && !bare && (
+				{!native && !bare && customCount > 0 && (
 					<label className="gm-rep">
 						<Switch label="All official also replaces my own pictures" checked={replaceAll} onChange={setReplaceAll} />
 						Replace mine too
@@ -402,16 +417,15 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				)}
 				{!(bare && !fromStore) && !(native && customCount === 0) && (
 					<Btn variant="ghost" disabled={allDisabled} onClick={() => void all()}>
-						{armed === 'all' ? 'Sure? Click again' : 'All official'}
+						{armed === 'all' ? 'Sure? Click again' : 'Use all official'}
 					</Btn>
 				)}
 				{customCount > 0 && (
 					<Btn variant="ghost" disabled={busy || art === null} onClick={() => void resetAll()}>
-						{armReset ? 'Sure? Click again' : 'Remove mine'}
+						{armReset ? 'Sure? Click again' : 'Remove my pictures'}
 					</Btn>
 				)}
 			</div>
-			{summary && <Muted style={{ marginTop: 6 }}>{summary}</Muted>}
 		</div>
 	);
 }

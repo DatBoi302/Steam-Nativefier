@@ -1,6 +1,6 @@
 import { Btn } from './ui';
 import { AR, Ico, ZoomBtn } from './studioParts';
-import { useSavedCover } from './studioSaved';
+import { savedCoverGone, useSavedCover } from './studioSaved';
 import { NOT_IN_LIBRARY, sizeCell, useStudio } from './studioState';
 import type { SavedItem } from './studioSaved';
 
@@ -53,7 +53,7 @@ export function SavedToggle() {
 
 function SavedCard({ sv }: { sv: SavedItem }) {
 	const s = useStudio();
-	const cover = useSavedCover(s.appid, sv);
+	const cover = useSavedCover(s.savedKey, sv);
 	const src = sv.kind === 'cover' ? cover : sv.pic?.thumb ?? null;
 	const wear = sv.cover?.wear;
 	const sel = s.savedSel.includes(sv.id);
@@ -76,7 +76,7 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 				}
 			}}
 		>
-			{src ? <img src={src} alt="" draggable={false} /> : <span className="gst-sc-wait" />}
+			{src ? <img src={src} alt="" draggable={false} /> : sv.kind === 'cover' && savedCoverGone(sv.id) ? <span style={{ display: 'grid', placeItems: 'center', height: '100%', padding: 12, textAlign: 'center', opacity: 0.7 }}>This picture could not be read</span> : <span className="gst-sc-wait" />}
 			<span className="gst-sc-ck" aria-hidden="true">
 				<Ico n="check" />
 			</span>

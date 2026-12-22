@@ -79,15 +79,30 @@ export const newCoverId = () => `c${Date.now().toString(36)}${Math.floor(Math.ra
 const coverUrls = new Map<string, string>(); // saved cover id -> picture URL (valid until the studio closes)
 onCoversReleased(() => coverUrls.clear());
 
-/** The picture URL of a saved cover (null while it loads, and for anything that is not a saved cover). */
+/** Saved covers whose picture could not be read (id -> the game key it was looked up by), for the card and Run diagnostics. */
+const missing = new Map<string, SavedKey>();
+export const savedCoverGone = (id: string) => missing.has(id);
+
+async function loadCover(appid: SavedKey, id: string): Promise<void> {
+	const file = await openSavedCover(appid, id);
+	const url = file ? await workBlobUrl(file).catch(() => null) : null;
+	if (url) {
+		coverUrls.set(id, url);
+		missing.delete(id);
+	} else missing.set(id, appid);
+}
+
+// debugging aid and Run diagnostics (saved.covers)
+(globalThis as any).__gpeSaved = { missing: () => [...missing], load: loadCover, forget: (id: string) => missing.delete(id) };
+
+/** The picture URL of a saved cover (null while it loads, when it is gone, and for anything that is not a saved cover). */
 export function useSavedCover(appid: SavedKey, sv: SavedItem | undefined): string | null {
 	const id = sv?.kind === 'cover' ? sv.id : null;
 	const [, setLoaded] = useState(0);
 	useEffect(() => {
 		if (!id || coverUrls.has(id)) return undefined;
 		let dead = false;
-		void openSavedCover(appid, id).then((file) => (file ? workBlobUrl(file) : null)).then((u) => {
-			if (u) coverUrls.set(id, u);
+		void loadCover(appid, id).then(() => {
 			if (!dead) setLoaded((n) => n + 1);
 		});
 		return () => {

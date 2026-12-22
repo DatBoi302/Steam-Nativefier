@@ -20,7 +20,8 @@ export type FreeItem = { appid: number; name: string; type?: string; owned: bool
 /** What a game is remembered by: its AppID on Steam, "epic:…" / "gog:…" / "itch:…" elsewhere. */
 const seenKey = (i: FreeItem) => i.id ?? String(i.appid);
 export const FREE_STORES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
-export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string };
+/** `failed`: stores that did not answer (or answered something unreadable) this time. */
+export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string; failed: string[] };
 
 const EVENT = 'gpe-free-changed';
 const EVERY_MS = 6 * 3600_000;
@@ -61,17 +62,18 @@ export function openFree(i: FreeItem) {
 const plain = lettersOf;
 
 /** What Epic, GOG and itch.io give away; "owned" from the store libraries the importer knows. */
-async function otherStores(force: boolean): Promise<FreeItem[]> {
-	if (!getFreeStores()) return [];
+async function otherStores(force: boolean): Promise<{ items: FreeItem[]; failed: string[] }> {
+	if (!getFreeStores()) return { items: [], failed: [] };
 	try {
-		const r = asJson<{ ok: boolean; items?: Array<{ store: StoreId; id: string; name: string; url: string; img?: string; ends?: string }> }>(await backend.free_games_other(force));
+		const r = asJson<{ ok: boolean; items?: Array<{ store: StoreId; id: string; name: string; url: string; img?: string; ends?: string }>; failed?: string[] }>(await backend.free_games_other(force));
 		const games = lastImportScan()?.games ?? [];
-		return (r.items ?? [])
+		const items: FreeItem[] = (r.items ?? [])
 			.map((i) => ({ ...i, appid: 0, type: 'game', owned: games.some((g) => g.store === i.store && plain(g.title) === plain(i.name)) }))
-			.sort((a, b) => a.store.localeCompare(b.store) || a.name.localeCompare(b.name));
+			.sort((a, b) => a.store.localeCompare(b.store) || Number(a.owned) - Number(b.owned) || a.name.localeCompare(b.name));
+		return { items, failed: Array.isArray(r.failed) ? r.failed : [] }; // an empty Lua list arrives as {}
 	} catch (e) {
 		console.warn('[GamePageEnhancer] free games of the other stores: ' + String(e));
-		return [];
+		return { items: [], failed: Object.keys(FREE_STORES) };
 	}
 }
 
@@ -142,8 +144,9 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 		const wantedItems = (r.items ?? []).filter((i) => wanted(i.type));
 		const items: FreeItem[] = [];
 		for (const i of wantedItems) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
-		items.push(...(await otherStores(force)));
-		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error };
+		const others = await otherStores(force);
+		items.push(...others.items);
+		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error, failed: [...(r.ok ? [] : ['steam']), ...others.failed] };
 		if (last.ok && notify) {
 			const seen = getFreeSeen();
 			const month = Date.now() - 30 * 24 * 3600_000;
@@ -164,7 +167,7 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 		window.dispatchEvent(new Event(EVENT));
 		return last;
 	} catch (e) {
-		last = { ok: false, items: [], at: Date.now(), error: String(e) };
+		last = { ok: false, items: [], at: Date.now(), error: String(e), failed: ['steam', ...Object.keys(FREE_STORES)] };
 		return last;
 	} finally {
 		busy = false;
