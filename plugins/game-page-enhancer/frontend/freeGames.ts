@@ -61,20 +61,35 @@ export function openFree(i: FreeItem) {
 
 const plain = lettersOf;
 
-/** What Epic, GOG and itch.io give away; "owned" from the store libraries the importer knows. */
+type Given = { store: StoreId; id: string; name: string; url: string; img?: string; ends?: string };
+/** What each other store gives away, and the stores that could not be read. One call per store: together they can outlast a backend call. */
+export async function readOtherStores(force: boolean): Promise<{ items: Given[]; failed: StoreId[] }> {
+	const items: Given[] = [];
+	const failed: StoreId[] = [];
+	for (const store of Object.keys(FREE_STORES) as StoreId[]) {
+		try {
+			const r = asJson<{ ok: boolean; items?: Given[] }>(await backend.free_games_other(force, store));
+			if (Array.isArray(r.items)) items.push(...r.items); // an empty Lua list arrives as {}
+			if (!r.ok) failed.push(store);
+		} catch (e) {
+			console.warn(`[GamePageEnhancer] free games of ${store}: ${String(e)}`);
+			failed.push(store);
+		}
+	}
+	return { items, failed };
+}
+
+/** The same with "owned" from the store libraries the importer knows. */
 async function otherStores(force: boolean): Promise<{ items: FreeItem[]; failed: string[] }> {
 	if (!getFreeStores()) return { items: [], failed: [] };
-	try {
-		const r = asJson<{ ok: boolean; items?: Array<{ store: StoreId; id: string; name: string; url: string; img?: string; ends?: string }>; failed?: string[] }>(await backend.free_games_other(force));
-		const games = lastImportScan()?.games ?? [];
-		const items: FreeItem[] = (r.items ?? [])
+	const { items, failed } = await readOtherStores(force);
+	const games = lastImportScan()?.games ?? [];
+	return {
+		items: items
 			.map((i) => ({ ...i, appid: 0, type: 'game', owned: games.some((g) => g.store === i.store && plain(g.title) === plain(i.name)) }))
-			.sort((a, b) => a.store.localeCompare(b.store) || Number(a.owned) - Number(b.owned) || a.name.localeCompare(b.name));
-		return { items, failed: Array.isArray(r.failed) ? r.failed : [] }; // an empty Lua list arrives as {}
-	} catch (e) {
-		console.warn('[GamePageEnhancer] free games of the other stores: ' + String(e));
-		return { items: [], failed: Object.keys(FREE_STORES) };
-	}
+			.sort((x, y) => x.store.localeCompare(y.store) || Number(x.owned) - Number(y.owned) || x.name.localeCompare(y.name)),
+		failed,
+	};
 }
 
 const isOwnedApp = (appid: number) => !!(globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);

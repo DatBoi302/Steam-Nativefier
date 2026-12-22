@@ -972,6 +972,33 @@ function M.saved_remove(appid, id)
 	return saved_write(dir, out, name)
 end
 
+--- For Run diagnostics: opens every saved cover by the key of its folder. { games, covers, lost = { "<key>/<id>", ... } }
+function M.saved_check()
+	local out = { games = 0, covers = 0, lost = {} }
+	local ok, list = pcall(fs.list, SAVED)
+	for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+		local key = tostring(e.name or "")
+		local dir = saved_dir(key)
+		if dir then
+			out.games = out.games + 1
+			for _, it in ipairs(saved_items(dir)) do
+				if type(it) == "table" and it.kind == "cover" then
+					out.covers = out.covers + 1
+					local f = safe_name(it.id) and io.open(dir .. "/" .. it.id .. ".png", "rb")
+					local head = f and f:read(8)
+					if f then
+						f:close()
+					end
+					if head ~= "\137PNG\r\n\26\n" then
+						out.lost[#out.lost + 1] = key .. "/" .. tostring(it.id)
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
 --- Copies a saved cover into the work folder (so the normal cover calls can read / apply it) and returns its work name.
 function M.saved_open(appid, id)
 	local dir = saved_dir(appid)

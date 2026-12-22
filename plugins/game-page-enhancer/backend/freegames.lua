@@ -109,7 +109,7 @@ end
 -- ---- the other stores -------------------------------------------------------------------------------------------------------------------
 
 local OTHER_TTL = 3600
-local other
+local other = {}
 
 local function decoded(url)
 	local ok, t = pcall(json.decode, get(url) or "null")
@@ -192,9 +192,10 @@ end
 
 --- itch.io: the games on sale at -100 %, for Windows, from the feed itch.io publishes of that list (36 a page, best sellers first, so most
 --- giveaways are not on the first page). A feed without a single entry means its format changed: an error, never "nothing free".
-local ITCH_PAGES, ITCH_MAX = 6, 24
+local ITCH_PAGES, ITCH_MAX, ITCH_SECONDS = 6, 24, 6
 local function itch()
 	local out
+	local started = os.time()
 	for page = 1, ITCH_PAGES do
 		local xml = get("https://itch.io/games/on-sale/platform-windows.xml?page=" .. page)
 		if not xml then
@@ -229,40 +230,31 @@ local function itch()
 			break
 		end
 		out = out or {}
-		if #out >= ITCH_MAX then
+		if #out >= ITCH_MAX or os.time() - started >= ITCH_SECONDS then -- slow line: what was read so far is enough
 			break
 		end
 	end
 	return out
 end
---- { ok, items, at, failed = { store, ... } }; a store that does not answer keeps what it said last.
-function M.scan_other(force)
-	if other and not force and os.time() - other.at < OTHER_TTL then
-		return other
+local READ = { epic = epic, gog = gog, itch = itch }
+
+--- What one store gives away: { ok, items, at }. One store a call, because a call that takes too long is given up on by Millennium.
+--- A store that does not answer is not ok, and keeps what it said last.
+function M.scan_other(force, store)
+	local had = other[store]
+	if had and had.ok and not force and os.time() - had.at < OTHER_TTL then
+		return had
 	end
-	local items, any, failed = {}, false, {}
-	for store, read in pairs({ epic = epic, gog = gog, itch = itch }) do
-		local ok, list = pcall(read)
-		if not ok then
-			logger:warn("free games: " .. store .. ": " .. tostring(list):sub(1, 160))
-			list = nil
-		end
-		any = any or list ~= nil
-		if not list then
-			failed[#failed + 1] = store
-			list = {}
-			for _, i in ipairs(other and other.items or {}) do
-				if i.store == store then
-					list[#list + 1] = i
-				end
-			end
-		end
-		for _, i in ipairs(list) do
-			items[#items + 1] = i
-		end
+	if not READ[store] then
+		return { ok = false, error = "unknown store", items = {} }
 	end
-	other = { ok = any, items = items, at = os.time(), failed = failed }
-	return other
+	local ok, list = pcall(READ[store])
+	if not ok or not list then
+		logger:warn("free games: " .. store .. ": " .. tostring(list or "no answer"):sub(1, 160))
+		return { ok = false, items = had and had.items or {}, at = os.time() }
+	end
+	other[store] = { ok = true, items = list, at = os.time() }
+	return other[store]
 end
 
 return M

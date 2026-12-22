@@ -2378,6 +2378,17 @@ function studio_saved_open(appid, id)
 end
 
 ---@ffi
+---@return string json { ok: boolean, games?: number, covers?: number, lost?: string[], error?: string }
+function studio_saved_check()
+	local ok, r = pcall(vhs.saved_check)
+	if not ok then
+		return json.encode({ ok = false, error = tostring(r) })
+	end
+	r.ok = true
+	return json.encode(r)
+end
+
+---@ffi
 ---@return string json { ok: boolean, bytes: number }
 function vhs_drafts()
 	local ok, n = pcall(vhs.drafts_size)
@@ -3003,12 +3014,13 @@ function free_games_scan(force)
 	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
 end
 
---- What Epic, GOG and itch.io give away right now. `force` skips the cache.
+--- What one of the other stores ("epic", "gog", "itch") gives away right now. `force` skips the cache.
 ---@ffi
 ---@param force boolean
+---@param store string
 ---@return string json { ok, items: { store, id, name, url, img?, ends? }[] }
-function free_games_other(force)
-	local ok, res = pcall(freegames.scan_other, force and true or false)
+function free_games_other(force, store)
+	local ok, res = pcall(freegames.scan_other, force and true or false, tostring(store))
 	return json.encode(ok and res or { ok = false, error = tostring(res), items = {} })
 end
 

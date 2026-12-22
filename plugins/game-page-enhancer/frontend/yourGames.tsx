@@ -287,7 +287,7 @@ export function YourGames() {
 					{list.slice(0, shown).map(({ g, k }) => {
 						const s = states.get(g.appid)!;
 						return (
-							<button key={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
+							<button key={g.appid} data-app={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
 								<span className="gwy-img">
 									<Pic appid={g.appid} slot="p" alt={g.name} />
 								</span>

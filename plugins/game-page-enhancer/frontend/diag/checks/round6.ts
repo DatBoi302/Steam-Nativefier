@@ -1,6 +1,8 @@
 import { asJson } from '../../bridge';
-import { FREE_STORES } from '../../freeGames';
+import { FREE_STORES, readOtherStores } from '../../freeGames';
 import { getLibraryDocument } from '../../dom';
+import { getOverride } from '../../matchStore';
+import { getFreeStores } from '../../prefs';
 import { register } from '../runner';
 import { F, I, P, S, W } from '../types';
 
@@ -29,12 +31,11 @@ register({
 			if (!(await until(() => doc.querySelector('.gwy-bar'), 5000))) return F('the page did not draw', where);
 			if (all('.gwy-rules input, .gwy-rules button').length !== 5) return F('the artwork rules are missing or incomplete', `${where} ArtRules`);
 			if (!(await until(() => all('.gwy-cov > button').length, 4000))) return S('no non-Steam game to try it on');
-			const card = all('.gwy-cov > button').find((b) => !b.querySelector('.need'));
-			if (!card) return S('no matched game to try it on');
-			card.click();
-			const change = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Change match' || b.textContent?.trim() === 'Find on Steam');
-			if (!(await until(change, 2000))) return F('a picked game has no match button', `${where} Detail`);
-			if (change()!.textContent!.trim() !== 'Change match') return S('the first game has no Steam match to change');
+			const cards = all('.gwy-cov > button').filter((b) => getOverride(Number(b.dataset.app)));
+			if (!cards.length) return S('no game with a Steam match among the first ones');
+			cards[0].click();
+			const change = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Change match');
+			if (!(await until(change, 2000))) return F('a matched game has no "Change match" button', `${where} Detail`);
 			change()!.click();
 			const field = () => doc.querySelector<HTMLInputElement>('.gwy-pick input');
 			if (!(await until(field, 2000))) return F('"Change match" did not open the search', `${where} Picker`);
@@ -51,9 +52,8 @@ register({
 	title: 'The free games lists of Epic Games, GOG and itch.io can be read',
 	limitMs: 45000,
 	run: async () => {
-		const r = asJson<{ ok: boolean; items?: Array<{ store: string; url?: string; name?: string }>; failed?: string[] }>(await backend.free_games_other(false));
-		const items = Array.isArray(r.items) ? r.items : [];
-		const failed = Array.isArray(r.failed) ? r.failed : [];
+		if (!getFreeStores()) return S('"Other stores too" is off: no store is asked');
+		const { items, failed } = await readOtherStores(false);
 		const data = Object.fromEntries(Object.keys(FREE_STORES).map((s) => [s, items.filter((i) => i.store === s).length]));
 		if (failed.length >= Object.keys(FREE_STORES).length) return W('no store answered: probably no internet', 'backend/freegames.lua', data);
 		if (failed.length) return F(`no readable list from: ${failed.join(', ')}`, 'backend/freegames.lua: the page or feed may have a new format; the plugin log has the reason', data);
@@ -67,12 +67,16 @@ register({
 register({
 	id: 'saved.covers',
 	group: 'artwork',
-	title: "The studio's saved covers could be read",
-	run: () => {
+	title: "The studio's saved covers can be read, also for games not in the library",
+	run: async () => {
 		const hook = (globalThis as any).__gpeSaved;
 		if (!hook) return F('the bookmark library is not loaded', 'frontend/studioSaved.ts');
 		const gone = hook.missing() as Array<[string, number | string]>;
-		if (!gone.length) return I('no saved cover failed to load since the plugin started');
+		const disk = asJson<{ ok: boolean; games?: number; covers?: number; lost?: string[]; error?: string }>(await backend.studio_saved_check());
+		if (!disk.ok) return F('the bookmarks could not be checked: ' + String(disk.error), 'backend/vhs.lua saved_check');
+		const lost = Array.isArray(disk.lost) ? disk.lost : [];
+		if (lost.length) return F(`${lost.length} of ${disk.covers} saved covers have no readable picture: ${lost.slice(0, 5).join(', ')}`, 'backend/vhs.lua saved_put / saved_adopt; <plugin data>/studio_saved');
+		if (!gone.length) return disk.covers ? P(`${disk.covers} covers of ${disk.games} games are readable`) : I('no saved covers');
 		return F(`${gone.length} saved cover(s) could not be read; looked up under ${[...new Set(gone.map((g) => g[1]))].join(', ')}`, 'frontend/studioSaved.ts loadCover, backend/vhs.lua saved_open (0 = a card asked without its game key)');
 	},
 });

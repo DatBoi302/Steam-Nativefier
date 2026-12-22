@@ -38,6 +38,7 @@ def git(*args):
 
 
 def types():
+    run(['bun', 'run', 'prepare'], PLUGIN)  # the types of the backend calls come from the Lua files
     code, out = run(['node', 'node_modules/typescript/bin/tsc', '--noEmit', '--noUnusedLocals', '-p', '.'], PLUGIN)
     return 'types', code == 0, out.strip()[-2500:]
 
