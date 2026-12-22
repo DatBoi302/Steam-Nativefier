@@ -686,9 +686,17 @@ local ach_prefs = Store.new(paths.data("achievement_paths.json"))
 local launch_fix = Store.new(paths.data("launch_fix.json"))
 local ach_lists = Store.new(paths.data("achievement_lists.json"))
 
+-- shortcut id -> the store it was added from ("" = none), as seen last: the unlock watcher asks every few seconds
+local copy_of = {}
+
+--- The key of a game's own save location: per Steam AppID, and apart for a copy that came from a store.
+local function ach_key(appid, copy)
+	return tostring(appid) .. ((copy or "") ~= "" and "_" .. copy or "")
+end
+
 local function ach_options(appid, shortcut_appid, steamid3)
 	local games = ach_prefs:get("games", {})
-	local opts = { custom = games[tostring(appid)], folders = ach_prefs:get("folders", {}), game_dirs = {} }
+	local opts = { folders = ach_prefs:get("folders", {}), game_dirs = {} }
 	-- the shortcut's own (unsigned 32-bit) id: gbe_fork saves under it when Steam starts the game (see achievements.lua `candidates`)
 	local sid = tonumber(shortcut_appid)
 	if sid and sid ~= 0 then
@@ -714,12 +722,32 @@ local function ach_options(appid, shortcut_appid, steamid3)
 			table.insert(opts.game_dirs, start)
 		end
 		local ok_s, origin = pcall(require("stores").identify, opts.launch_id or tostring(shortcut_appid), exe, start, sc.LaunchOptions)
+		if ok_s and type(origin) == "table" and type(origin.store) == "string" and origin.store ~= "steam" and origin.sure ~= false then
+			opts.copy = origin.store:match("^[%w%-]+$")
+		end
 		if ok_s and type(origin) == "table" and origin.store == "epic" then
 			-- not installed: Epic's files say nothing, but a shortcut this plugin made carries it (epic <app> launch <namespace> <item>)
 			local ns = origin.ns or tostring(sc.LaunchOptions or ""):match("^epic%s+%S+%s+%a+%s+([%w_%-]+)")
 			opts.epic = ns and ns ~= "-" and tostring(ns):match("^[%w_%-]+$") or nil
 		end
 	end
+	if sid and sid ~= 0 then
+		-- our own record of what was added from a store: also when the shortcut could not be read (no Steam user yet)
+		local ok_r, made = pcall(function() return require("importer").all()[string.format("%d", sid)] end)
+		made = ok_r and type(made) == "table" and made or {}
+		if made.store == "gog" then
+			opts.gog = tostring(made.id or ""):match("^%d+$")
+		end
+		if not opts.copy then
+			local from = made.store
+			if type(from) == "string" and from ~= "folder" then
+				opts.copy = from:match("^[%w%-]+$")
+				opts.epic = opts.epic or (from == "epic" and tostring(made.ns or ""):match("^[%w_%-]+$")) or nil
+			end
+		end
+		copy_of[tostring(shortcut_appid)] = opts.copy or ""
+	end
+	opts.custom = games[ach_key(appid, opts.copy)]
 	return opts
 end
 
@@ -800,7 +828,11 @@ end
 ---@param steamid3 string|nil
 ---@return string json { ok: boolean, found: boolean, path?: string, source?: string, ids?: { id: string, time?: number }[] }
 function get_achievement_digest(appid, shortcut_appid, steamid3)
-	local ok, result = pcall(achievements.digest, appid, nil)
+	local copy = copy_of[tostring(shortcut_appid)]
+	local ok, result = true, nil
+	if copy then
+		ok, result = pcall(achievements.digest, appid, nil, copy)
+	end
 	if ok and result == nil then
 		ok, result = pcall(achievements.digest, appid, ach_options(appid, shortcut_appid, steamid3))
 	end
@@ -810,6 +842,15 @@ function get_achievement_digest(appid, shortcut_appid, steamid3)
 	end
 	result.ok = true
 	return json.encode(result)
+end
+
+--- Run diagnostics: two copies of one game keep their unlocks apart.
+---@ffi
+---@param loose boolean the split switched off (has to be noticed)
+---@return string json { bad?: string[], error?: string }
+function ach_copies_probe(loose)
+	local ok, r = pcall(achievements.probe_copies, loose == true)
+	return json.encode(ok and { ok = #r == 0, bad = r } or { ok = false, error = tostring(r) })
 end
 
 --- Every achievement save found for a game (several emulators / old copies can each have one), most unlocks first.
@@ -918,14 +959,17 @@ end
 ---@ffi
 ---@param appid number the real Steam AppID
 ---@param path string
+---@param shortcut_appid number|nil a copy from a store keeps a location of its own
+---@param steamid3 string|nil
 ---@return string json { ok: boolean }
-function set_achievement_path(appid, path)
+function set_achievement_path(appid, path, shortcut_appid, steamid3)
+	local key = ach_key(appid, ach_options(appid, shortcut_appid, steamid3).copy)
 	local games = ach_prefs:get("games", {})
 	path = tostring(path or ""):gsub('^%s*"?', ""):gsub('"?%s*$', "")
 	if path == "" then
-		games[tostring(appid)] = nil
+		games[key] = nil
 	else
-		games[tostring(appid)] = path
+		games[key] = path
 	end
 	ach_prefs:set("games", games)
 	achievements.forget()

@@ -381,9 +381,12 @@ function SavesCard() {
 		const old = use;
 		const r = (await saveJob('relocate', { to })) as { ok?: boolean; why?: string; what?: string; moved?: number; skipped?: number };
 		if (r.ok) {
+			const from = asJson<{ root?: string }>(await backend.save_root('-')).root ?? '';
 			await backend.save_root(to);
+			// only now, and only the copies whose twin in the new folder reads back the same
+			const g = (await saveJob('retire', { from })) as unknown as { ok?: boolean; gone?: number; left?: number };
 			ui.saved();
-			setMsg([r.moved ? `${r.moved} ${r.moved === 1 ? 'copy is' : 'copies are'} in the new folder too. The old folder was left as it is.` : old && !old.drive ? 'New copies go here. The old folder is not connected, so its copies stay there.' : 'New copies go here.', r.skipped ? `${r.skipped} damaged ${r.skipped === 1 ? 'one was' : 'ones were'} not copied.` : ''].filter(Boolean).join(' '));
+			setMsg([r.moved ? `${r.moved} ${r.moved === 1 ? 'copy' : 'copies'} moved and checked.${g.ok && !g.left ? '' : ' What could not be checked stays in the old folder.'}` : old && !old.drive ? 'New copies go here. The old folder is not connected, so its copies stay there.' : 'New copies go here.', r.skipped ? `${r.skipped} damaged ${r.skipped === 1 ? 'one was' : 'ones were'} not copied.` : ''].filter(Boolean).join(' '));
 		} else setMsg(`The folder was not changed. ${saveWhy(r.why, r.what)}`);
 		await load();
 		setBusy(false);

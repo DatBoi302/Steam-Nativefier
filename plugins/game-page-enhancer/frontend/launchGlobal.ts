@@ -1,5 +1,5 @@
 import { isShortcutApp } from './matchStore';
-import { readLaunch, tokens, writeLaunch } from './launchOptions';
+import { joinStore, readLaunch, splitStore, tokens, writeLaunch } from './launchOptions';
 import { getLaunchGlobal, getLaunchGlobalOff, getLaunchGlobalScope, getLaunchPending, setLaunchGlobalOff, setLaunchPending } from './prefs';
 
 /**
@@ -70,7 +70,10 @@ function restorePending() {
 async function onLaunch(appid: number) {
 	if (!appliesTo(appid)) return;
 	const cur = await readLaunch(appid);
-	const merged = mergeOptions(cur.options, getLaunchGlobal());
+	const { head, user } = splitStore(cur.options);
+	const all = mergeOptions(user, getLaunchGlobal());
+	// a store game starts through our helper, which hands arguments on; words that wrap the game (`x %command%`) have nothing to wrap there
+	const merged = head ? joinStore(head, tokens(all).slice(tokens(all).findIndex((t) => t.toLowerCase() === '%command%') + 1).join(' ')) : all;
 	if (merged === cur.options) return;
 	setLaunchPending({ ...getLaunchPending(), [appid]: cur.options });
 	writeLaunch(appid, merged);

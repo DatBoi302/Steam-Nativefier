@@ -158,6 +158,21 @@ export function readDetails(appid: number): Promise<Details | null> {
 	});
 }
 
+/**
+ * A shortcut of a store game starts our helper with words that name the game (`epic <app> launch <namespace> <item>`). They are not the
+ * user's launch options: `head` is ours, `user` what stands behind it (after `--`, or without it when typed in Steam's Properties).
+ */
+export function splitStore(raw: string): { head: string; user: string } {
+	const t = tokens(raw);
+	if (!/^(epic|gog|itch)$/.test(t[0] ?? '') || !/^(launch|install)$/.test(t[2] ?? '')) return { head: '', user: raw };
+	let i = 3;
+	const end = t[0] === 'epic' ? 5 : 4;
+	while (i < t.length && i < end && (t[i] === '-' || !t[i].startsWith('-'))) i++;
+	return { head: t.slice(0, i).join(' '), user: t.slice(t[i] === '--' ? i + 1 : i).join(' ') };
+}
+
+export const joinStore = (head: string, user: string) => (head && user.trim() ? `${head} -- ${user.trim()}` : head || user);
+
 const unq = (s?: string) => (s ?? '').replace(/^"|"$/g, '');
 
 export type Current = { options: string; folder: string };

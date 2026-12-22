@@ -729,7 +729,7 @@ end
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "7"
+local LAUNCH_VERSION = "8"
 local LAUNCH_SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -908,7 +908,7 @@ static class GpeStore
 	}
 
 	// null: not a game this plugin installed. Else the exit code of this program.
-	static int? EpicOwn(string app, bool check)
+	static int? EpicOwn(string app, bool check, string extra)
 	{
 		object game = null, meta = null;
 		string config = Ini("config");
@@ -924,7 +924,7 @@ static class GpeStore
 			if (check) return how == "ok" ? 0 : 1;
 			string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\", exe = Path.GetFullPath(Path.Combine(root, Str(game, "executable").Replace('/', '\\').TrimStart('\\')));
 			if (!File.Exists(exe) || !exe.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return 3;
-			ProcessStartInfo p = new ProcessStartInfo(exe, (Str(game, "launch_parameters").Trim() + " " + Str(meta, "metadata", "customAttributes", "AdditionalCommandLine", "value").Trim()).Trim() + signin);
+			ProcessStartInfo p = new ProcessStartInfo(exe, (Str(game, "launch_parameters").Trim() + " " + Str(meta, "metadata", "customAttributes", "AdditionalCommandLine", "value").Trim()).Trim() + extra + signin);
 			p.UseShellExecute = false; // a child of this program, so it has Steam's overlay
 			p.WorkingDirectory = Path.GetDirectoryName(exe);
 			try { Process.Start(p).Dispose(); }
@@ -1114,7 +1114,7 @@ static class GpeStore
 	// gog <id> launch|install <folder>: games installed through GOG Galaxy start through Galaxy (their GOG SDK needs it: Shadow Warrior 2
 	// crashes in GalaxyPeer64.dll when started directly, also outside Steam), then this waits while a program from the folder runs.
 	// Without Galaxy the game's own primary play task starts directly.
-	static int Gog(string[] args)
+	static int Gog(string[] args, string extra)
 	{
 		string id = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
@@ -1143,7 +1143,7 @@ static class GpeStore
 		{
 			string[] t = GogTask(dir, id);
 			if (t == null || !File.Exists(t[0])) return 3;
-			ProcessStartInfo psi = new ProcessStartInfo(t[0], t[1]);
+			ProcessStartInfo psi = new ProcessStartInfo(t[0], (t[1] + extra).Trim());
 			psi.UseShellExecute = false;
 			psi.WorkingDirectory = t[2];
 			Process.Start(psi).Dispose();
@@ -1151,10 +1151,27 @@ static class GpeStore
 		return Wait(root, 10);
 	}
 
+	// The user's own launch options stand behind ours ("epic <app> launch <ns> <item> -- -windowed"; typed in Steam's Properties the "--" may be
+	// missing). Returns ours, `extra` = the user's, ready to be put behind the game's own arguments.
+	static string[] Ours(string[] args, out string extra)
+	{
+		int i = 3, end = 3 + (args.Length > 0 && args[0] == "epic" ? 2 : 1);
+		while (i < args.Length && i < end && (args[i] == "-" || !args[i].StartsWith("-"))) i++;
+		StringBuilder b = new StringBuilder();
+		for (int n = i; n < args.Length; n++) if (n != i || args[n] != "--") b.Append(' ').Append(Quoted(args[n]));
+		extra = b.ToString();
+		if (i >= args.Length) return args;
+		string[] ours = new string[i];
+		Array.Copy(args, ours, i);
+		return ours;
+	}
+
 	[STAThread]
 	static int Main(string[] args)
 	{
-		if (args.Length >= 2 && args[0] == "gog") return Gog(args);
+		string extra;
+		args = Ours(args, out extra);
+		if (args.Length >= 2 && args[0] == "gog") return Gog(args, extra);
 		if (args.Length >= 2 && args[0] == "itch") return Itch(args);
 		if (args.Length < 2 || args[0] != "epic") return 2;
 		string app = args[1];
@@ -1162,7 +1179,7 @@ static class GpeStore
 		string[] m = Epic(app);
 		if (Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") && (mode == "check" || (m == null && mode != "install")))
 		{
-			int? own = EpicOwn(app, mode == "check");
+			int? own = EpicOwn(app, mode == "check", extra);
 			if (own != null) return own.Value;
 		}
 		string ns = m != null && m[1] != null ? m[1] : (args.Length > 3 ? args[3] : null);

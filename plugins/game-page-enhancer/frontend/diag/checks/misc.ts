@@ -6,6 +6,7 @@ import { breaks } from '../breaks';
 import { finishThen, strays } from '../../itchInstall';
 import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
 import { lastAutoCopy, saveJob } from '../../saveCopies';
+import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
 
 declare const backend: any;
@@ -230,6 +231,47 @@ register(
 			if (use.drive === false) return W('the drive with the copies of saved games is not connected, so no copies are made', 'Settings > Backups > Saved games', r);
 			if (last?.why) return W(`the last automatic copy of a save failed: ${last.why}`, 'frontend/saveCopies.tsx copyAfterPlaying', r);
 			return r.open ? W(`${r.open} restores were cut off and could not be finished or undone; the older save is still next to the save folder`, 'backend/savecopies.lua startup, cloudsaves/restores', r) : P('made-up save copied, brought back, another folder’s save taken, a cut-off restore undone, a damaged copy refused, another store’s folder found; the size limit and another folder work', r);
+		},
+	},
+	{
+		id: 'ach.copies',
+		group: 'achievements',
+		title: 'Two copies of one game keep their achievements apart',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; error?: string }>(await backend.ach_copies_probe(breaks.stores === true));
+			if (r?.error) return W('could not be tried: ' + r.error, 'backend/achievements.lua probe_copies', r);
+			const bad = Array.isArray(r?.bad) ? r.bad : [];
+			return bad.length ? F(bad.join('; '), 'backend/achievements.lua candidates, own_key; rpc_functions.lua ach_options', r) : P('a copy from a store reads its own unlocks only');
+		},
+	},
+	{
+		id: 'launch.store',
+		group: 'stores',
+		title: 'Launch options of store games: the words that start the game stay, yours come behind them',
+		run: async () => {
+			const split = breaks.stores ? (raw: string) => ({ head: '', user: raw }) : splitStore;
+			const cases: [string, string, string][] = [
+				['epic app1 launch ns it', 'epic app1 launch ns it', ''],
+				['epic app1 launch ns it -- -windowed "a b"', 'epic app1 launch ns it', '-windowed "a b"'],
+				['epic app1 launch ns it -windowed', 'epic app1 launch ns it', '-windowed'],
+				['epic app1 launch - - -w', 'epic app1 launch - -', '-w'],
+				['gog 12 launch "D:\\My Games\\X" -- -w', 'gog 12 launch "D:\\My Games\\X"', '-w'],
+				['gog 12 launch', 'gog 12 launch', ''],
+				['-epic -launch', '', '-epic -launch'],
+			];
+			const wrong = cases.filter(([raw, head, user]) => split(raw).head !== head || split(raw).user !== user).map((c) => c[0]);
+			if (wrong.length) return F(`${wrong.length} of ${cases.length} made-up lines are taken apart wrongly: ${wrong[0]}`, 'frontend/launchOptions.ts splitStore');
+			// the real ones: what we would write back has to name the same game
+			let own = 0;
+			const lost: string[] = [];
+			for (const [id, rec] of Object.entries(importRecords()).filter(([, x]) => x.store === 'epic').slice(0, 40)) {
+				const raw = (await readLaunch(Number(id))).options;
+				const s = split(raw);
+				if (s.user) own++;
+				const back = split(joinStore(s.head, s.user));
+				if (!s.head.toLowerCase().startsWith(`epic ${String(rec.app ?? rec.id).toLowerCase()} `) || back.head !== s.head || back.user !== s.user) lost.push(id);
+			}
+			return lost.length ? W(`${lost.length} Epic shortcut(s) no longer say which game to start`, 'the shortcut’s launch options; frontend/launchOptions.ts joinStore', { lost }) : P(`every Epic shortcut names its game; ${own} have options of their own`);
 		},
 	},
 	{

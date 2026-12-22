@@ -79,7 +79,7 @@ This is the big one.
 - **Unlock pop-ups while you play**, in Steam's own style. Click one to jump to the game.
 - **Sounds**: Steam's chime, silence, 16 built-in sounds or your own files. Rare and ultra rare unlocks can each get their own.
 - **Fullscreen-friendly.** A pop-up can knock some games out of fullscreen. By default the sound plays right away and the pop-up waits until you leave the game, then one summary shows what you unlocked. You can change this for each game.
-- **From Epic and GOG too**: what you unlocked there shows on the game's Steam achievement list.
+- **From Epic and GOG too**: what you unlocked there shows on the game's Steam achievement list. Two copies of one game keep their own.
 
 <p><img src="Docs/Images/readme/unlock-toast.png" width="420" alt="An unlock toast in Steam's style"></p>
 
@@ -145,8 +145,8 @@ This is the big one.
 - **Play bar stats** next to the Play button: version, achievements, size on disk, players online and date added. Reorder or hide any of them, separately for Steam and non-Steam games. The version is best effort, since not every game stores it somewhere readable.
 - **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them.
 - **Open save location** and **Open Workshop folder** in Steam's own game menu. When the save folder isn't certain, you get the best guesses.
-- **Earlier saves** in the same menu: checked copies of a game's save, made after you play or when you ask, and a way back to any of them. Your current save is always copied first. It can also use the save of another store's version or another account of yours.
-- **Launch options** as one-click chips the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game.
+- **Earlier saves** in the same menu: checked copies of a game's save, made after you play or when you ask, and a way back to any of them. Your current save is always copied first. Move the copies to another folder in Settings: each is checked there before the old one goes. It can also use the save of another store's version or another account of yours.
+- **Launch options** as one-click chips the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game. They also reach Epic games installed from here.
 - **Foldable widgets**, remembered per game, and clickable links in your Notes previews.
 
 ### Settings that show you what they do

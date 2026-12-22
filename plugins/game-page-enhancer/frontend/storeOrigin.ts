@@ -101,6 +101,11 @@ export function storeOrigin(appid: number): StoreOrigin | undefined {
 	return origins.get(appid >>> 0);
 }
 
+/** Behind a Steam AppID in what is kept per copy of a game (backend ach_key): a copy from a store is its own, every other one shares. */
+export function copyKey(appid: number): string {
+	const o = storeOrigin(appid);
+	return o?.store && o.store !== 'steam' && o.sure !== false ? '_' + o.store : '';
+}
 export function onStoreOrigin(f: () => void): () => void {
 	listeners.add(f);
 	return () => listeners.delete(f);

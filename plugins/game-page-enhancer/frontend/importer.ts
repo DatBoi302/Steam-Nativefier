@@ -14,6 +14,7 @@ import { refreshPlaytime } from './playtime';
 import { getOverride, refreshOverrideCache, shortcutOfLaunch } from './matchStore';
 import { registered } from './steamParts';
 import { appidOf } from './launchGlobal';
+import { joinStore, readLaunch, splitStore } from './launchOptions';
 import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
@@ -525,7 +526,7 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	}
 	sc().Apps.SetShortcutExe(appid, quote(r.exe));
 	sc().Apps.SetShortcutStartDir?.(appid, quote(r.folder));
-	sc().Apps.SetShortcutLaunchOptions(appid, '');
+	sc().Apps.SetShortcutLaunchOptions(appid, splitStore(await launchText(appid)).user);
 	if (!rec.icon) sc().Apps.SetShortcutIcon?.(appid, r.exe);
 	void itchIcon(appid, r.exe).catch(() => null);
 	rec.remote = undefined;
@@ -543,6 +544,13 @@ const downloaded = (rec?: ImportRecord): boolean => !!rec && rec.store === 'itch
 /** Where the last scan found this game installed. */
 const folderOf = (rec?: ImportRecord) => (rec ? listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder)?.folder : undefined);
 export const gameFolder = (appid: number) => folderOf(records[String(appid >>> 0)]);
+/** The store whose own launcher starts this game: it takes no launch options from outside. '' = the options reach the game. */
+export function passesNoOptions(appid: number): '' | 'epic' | 'gog' {
+	const rec = records[String(appid >>> 0)];
+	if (rec?.store !== 'epic' && rec?.store !== 'gog') return '';
+	const x = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder);
+	return x && (rec.store === 'epic' ? !x.own : x.galaxy) ? rec.store : '';
+}
 const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? folderOf(rec) : undefined);
 /** An Epic game this plugin installed through its own legendary: only those can be uninstalled from here, never one the Epic launcher or the user's own legendary installed. */
 const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
@@ -568,13 +576,16 @@ function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | nu
 	});
 }
 
+/** The launch options as Steam has them: what the user typed stays when the shortcut changes between the download and the game. */
+const launchText = async (appid: number) => (await readLaunch(appid)).options;
+
 /** The shortcut gets the stand-in of a game that is not downloaded: its page shows Install again. */
 async function standIn(appid: number, rec: ImportRecord) {
 	const l = asJson<{ ok: boolean; path?: string; error?: string }>(await backend.import_launcher());
 	if (!l.ok || !l.path) throw new Error(l.error ?? 'The store launcher helper could not be made.');
 	sc().Apps.SetShortcutExe(appid, quote(l.path));
 	sc().Apps.SetShortcutStartDir?.(appid, quote(l.path.replace(/[\\/][^\\/]+$/, '')));
-	sc().Apps.SetShortcutLaunchOptions(appid, `itch ${safe(rec.id)} launch${pageArg(rec.page)}`);
+	sc().Apps.SetShortcutLaunchOptions(appid, joinStore(`itch ${safe(rec.id)} launch${pageArg(rec.page)}`, splitStore(await launchText(appid)).user));
 	rec.remote = true;
 	fresh.delete(appid);
 	for (const y of listed('itch', rec.id)) y.installed = false;

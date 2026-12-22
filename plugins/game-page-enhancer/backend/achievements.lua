@@ -318,7 +318,9 @@ end
 --- steam_appid.txt says) and `opts.launch_id` (the shortcut's own id). Steam starts a non-Steam game with SteamAppId / SteamGameId set
 --- to the shortcut's id, and gbe_fork reads those variables BEFORE steam_appid.txt, so a game started from Steam saves under the
 --- shortcut id (measured: Quantum Void, Probably Stolen, Neuron Activation, all steam_appid.txt different from the folder name).
---- @param opts table { custom?: string, folders?: string[], game_dirs?: string[], launch_id?: string }
+--- A copy that came from a store (`opts.copy`) has unlocks of its own: the folders every other copy of the game shares, keyed by its Steam
+--- AppID, say nothing about it (a second copy of the game writes there), so only those keyed by the shortcut's own id count.
+--- @param opts table { custom?: string, folders?: string[], game_dirs?: string[], launch_id?: string, copy?: string }
 local function candidates(id, opts)
 	local c = {}
 	local a, pub, pd = env("APPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
@@ -326,6 +328,8 @@ local function candidates(id, opts)
 	if opts.launch_id and opts.launch_id ~= "" and opts.launch_id ~= id then
 		table.insert(ids, opts.launch_id)
 	end
+	-- no launch_id = started through our launcher: the game itself sees (and saves under) the real AppID
+	local shared = opts.copy and opts.launch_id and opts.launch_id ~= "" and { opts.launch_id } or ids
 
 	if opts.custom and opts.custom ~= "" then
 		local p = norm(opts.custom)
@@ -333,7 +337,7 @@ local function candidates(id, opts)
 		add_root(c, p, ids, "Custom location")
 	end
 
-	for _, id in ipairs(ids) do
+	for _, id in ipairs(shared) do
 		if a then
 			table.insert(c, { path = a .. "/Goldberg SteamEmu Saves/" .. id .. "/achievements.json", source = "emulator" })
 			table.insert(c, { path = a .. "/GSE Saves/" .. id .. "/achievements.json", source = "emulator" })
@@ -354,8 +358,11 @@ local function candidates(id, opts)
 	if opts.epic then
 		table.insert(c, { path = "epic:" .. opts.epic, source = "Epic Games" })
 	end
+	if opts.gog then
+		table.insert(c, { path = "galaxy:" .. opts.gog, source = "GOG Galaxy" }) -- also while it is not installed: Galaxy still knows
+	end
 	for _, root in ipairs(opts.folders or {}) do
-		add_root(c, root, ids, "Added folder")
+		add_root(c, root, shared, "Added folder", opts.copy ~= nil)
 	end
 	for _, root in ipairs(aw_roots()) do
 		local r, inside = norm(root):lower() .. "/", false
@@ -363,7 +370,7 @@ local function candidates(id, opts)
 			local d = (norm(dir):gsub("/+$", "")):lower() .. "/"
 			inside = inside or r:sub(1, #d) == d
 		end
-		add_root(c, root, ids, "Achievement Watcher folder", not inside)
+		add_root(c, root, inside and ids or shared, "Achievement Watcher folder", not inside)
 	end
 	for _, dir in ipairs(opts.game_dirs or {}) do
 		-- a GOG game: GOG Galaxy keeps its unlocks (only while it is started through Galaxy, see galaxy.lua)
@@ -383,7 +390,12 @@ local function candidates(id, opts)
 end
 
 --- The save with the most unlocks among everything found (so a stale empty file never hides a real one).
-local remembered = {} -- appid -> path of the save found last time (re-reading ONE file beats probing ~700 candidate paths)
+local remembered = {} -- own_key -> path of the save found last time (re-reading ONE file beats probing ~700 candidate paths)
+
+--- What is remembered and kept is per copy of a game: "1562430", or "1562430_epic" for the one from Epic.
+local function own_key(id, copy)
+	return copy and copy ~= "" and (id .. "_" .. copy) or id
+end
 
 --- Forget remembered locations (after the user changed a save location or the extra folders).
 function M.forget()
@@ -582,6 +594,25 @@ local function save_progress(id, p)
 	return out
 end
 
+--- A store copy kept its unlocks together with every other copy's until now. What was read from one of ITS places (its game folder, GOG
+--- Galaxy, its account) starts its own history; anything else belongs to another copy and stays there. The shared file is not changed.
+local function split_history(id, opts)
+	if not opts.copy or read_copy(progress_path(own_key(id, opts.copy))) then
+		return
+	end
+	local old = read_copy(progress_path(id))
+	if not old or type(old.path) ~= "string" then
+		return
+	end
+	local want = norm(old.path):lower()
+	for _, c in ipairs(candidates(id, opts)) do
+		if norm(c.path):lower() == want then
+			save_progress(own_key(id, opts.copy), { state = old.state, progress = old.progress or {}, source = old.source, path = old.path })
+			return
+		end
+	end
+end
+
 --- True when `live` holds everything `kept` does: the same playthrough, or further along. A fresh install is not.
 local function at_least(live, kept)
 	local have, counts = {}, {}
@@ -664,7 +695,11 @@ local REMEMBER_FOR = 30 -- seconds a remembered location is trusted before the w
 
 --- @param fast boolean|nil trust the remembered location whatever its age (the unlock watcher's poll)
 local function load_progress(id, opts, fast)
-	local mem = remembered[id]
+	local key = own_key(id, opts.copy)
+	local mem = remembered[key]
+	if not mem and not fast then
+		pcall(split_history, id, opts) -- before anything writes this copy's own file
+	end
 	if mem and not (opts.custom and opts.custom ~= "") and (fast or os.time() - (mem.at or 0) < REMEMBER_FOR) then
 		local found = {}
 		for i, loc in ipairs(mem.paths) do
@@ -678,7 +713,7 @@ local function load_progress(id, opts, fast)
 			table.sort(found, by_unlocks)
 			return merge_progress(found)
 		end
-		remembered[id] = nil
+		remembered[key] = nil
 	end
 	local found = {}
 	local seen = {}
@@ -701,7 +736,7 @@ local function load_progress(id, opts, fast)
 	for _, p in ipairs(found) do
 		paths[#paths + 1] = { path = p.path, source = p.source }
 	end
-	remembered[id] = { paths = paths, at = os.time() }
+	remembered[key] = { paths = paths, at = os.time() }
 	return out
 end
 
@@ -709,16 +744,18 @@ end
 --- With `opts` nil it only re-reads the save found last time (one small file; cheap enough to poll every couple of
 --- seconds) and returns nil when no save has been found yet, so the caller can do the one expensive search itself.
 --- @return table|nil { found = true, path, source, ids = { { id, time? } } } | { found = false }
-function M.digest(appid, opts)
+--- @param copy string|nil the store the copy came from (only read when `opts` is nil)
+function M.digest(appid, opts, copy)
 	local id = string.format("%d", appid)
-	if not opts and not remembered[id] then
+	local key = own_key(id, opts and opts.copy or copy)
+	if not opts and not remembered[key] then
 		return nil
 	end
-	local p = load_progress(id, opts or {}, opts == nil)
+	local p = load_progress(id, opts or { copy = copy }, opts == nil)
 	if not p then
 		return { found = false }
 	end
-	pcall(save_progress, id, p) -- kept at once: the game can be uninstalled before any page is opened
+	pcall(save_progress, key, p) -- kept at once: the game can be uninstalled before any page is opened
 	local ids = {}
 	for k, v in pairs(p.state) do
 		if v ~= false then
@@ -876,7 +913,7 @@ function M.save_status(game_dir, appid, opts)
 			end
 		end
 		-- the plugin's own copy, when it holds more than any save on this PC (the game was uninstalled and set up again)
-		local saved = load_saved_progress(tostring(math.floor(tonumber(appid) or 0)))
+		local saved = load_saved_progress(own_key(tostring(math.floor(tonumber(appid) or 0)), opts and opts.copy))
 		if saved and saved.earned > 0 and (not out.elsewhere or saved.earned > out.elsewhere.earned) then
 			out.elsewhere = { path = saved.path, source = "saved copy", earned = saved.earned }
 		end
@@ -942,7 +979,7 @@ function M.carry_over(game_dir, appid, opts)
 		return { ok = false, error = "Cannot write there." }
 	end
 	local from_copy = st.elsewhere.source == "saved copy"
-	local copy_id = tostring(math.floor(tonumber(appid) or 0))
+	local copy_id = own_key(tostring(math.floor(tonumber(appid) or 0)), opts and opts.copy)
 	local p
 	if from_copy then
 		p = load_saved_progress(copy_id)
@@ -1239,8 +1276,9 @@ function M.remember_game(appid, opts)
 	-- whose page was never opened afterwards would otherwise lose them when it is uninstalled (its save often lives in the game folder)
 	local ok_p, progress = pcall(load_progress, id, opts or {})
 	if ok_p and progress then
-		pcall(backup_game_stats, id, progress, (opts or {}).game_dirs) -- before the copy is brought up to date: it compares the two
-		pcall(save_progress, id, progress)
+		local key = own_key(id, (opts or {}).copy)
+		pcall(backup_game_stats, key, progress, (opts or {}).game_dirs) -- before the copy is brought up to date: it compares the two
+		pcall(save_progress, key, progress)
 	end
 	local schema = load_schema(id)
 	local own = game_schema(id, opts or {})
@@ -1281,7 +1319,8 @@ end
 ---@return table { ok, kept, only_here, error? }
 function M.forget_saved(appid, opts, dry)
 	local id = string.format("%d", appid)
-	local saved = load_saved_progress(id)
+	local key = own_key(id, opts and opts.copy)
+	local saved = load_saved_progress(key)
 	local kept, only_here = 0, 0
 	if saved then
 		local live = load_progress(id, opts or {})
@@ -1302,13 +1341,13 @@ function M.forget_saved(appid, opts, dry)
 		return { ok = true, kept = kept, only_here = only_here }
 	end
 	ensure_data_dir()
-	local trash = DATA_DIR .. "/trash/" .. id .. "-" .. os.date("%Y%m%d-%H%M%S")
+	local trash = DATA_DIR .. "/trash/" .. key .. "-" .. os.date("%Y%m%d-%H%M%S")
 	local made = pcall(fs.create_directories, trash)
 	if not made then
 		return { ok = false, error = "could not create the trash folder" }
 	end
-	local main = progress_path(id)
-	for _, path in ipairs({ main, main .. ".bak", main .. ".tmp", main .. ".bad", stats_copy_dir(id) }) do
+	local main = progress_path(key)
+	for _, path in ipairs({ main, main .. ".bak", main .. ".tmp", main .. ".bad", stats_copy_dir(key) }) do
 		if fs.exists(path) then
 			local moved = os.rename(path, trash .. "/" .. path:match("[^/]*$"))
 			if not moved then
@@ -1320,23 +1359,62 @@ function M.forget_saved(appid, opts, dry)
 	return { ok = true, kept = kept, only_here = only_here }
 end
 
+--- Run diagnostics: a copy of a game from a store must not be given the unlocks of another copy (same Steam AppID). Reads nothing, only looks at
+--- where would be looked. `loose`: without the split, which has to be noticed. -> what is wrong
+function M.probe_copies(loose)
+	local bad, id = {}, "999000111"
+	local function places(copy)
+		local out = {}
+		for _, c in ipairs(candidates(id, { launch_id = "4000000001", copy = not loose and copy or nil, folders = { "C:/added" }, game_dirs = { "C:/games/one" } })) do
+			out[#out + 1] = norm(c.path):lower()
+		end
+		return out
+	end
+	local own, all = places("epic"), places(nil)
+	local function any(list, test)
+		for _, p in ipairs(list) do
+			if test(p) then
+				return p
+			end
+		end
+	end
+	local function shared(p)
+		return p:find(id, 1, true) and p:sub(1, 13) ~= "c:/games/one/"
+	end
+	local seen = any(own, shared)
+	if seen then
+		bad[#bad + 1] = "the copy from a store also reads " .. seen
+	end
+	if not any(all, shared) then
+		bad[#bad + 1] = "a copy without a store no longer reads the shared folders"
+	end
+	if not any(own, function(p) return p:find("4000000001", 1, true) end) or not any(own, function(p) return p:sub(1, 13) == "c:/games/one/" end) then
+		bad[#bad + 1] = "the copy from a store no longer finds its own save"
+	end
+	if own_key(id, not loose and "epic" or nil) == own_key(id, nil) then
+		bad[#bad + 1] = "both copies keep their unlocks in one file"
+	end
+	return bad
+end
+
 --- @param appid number real Steam AppID
 --- @param opts table|nil { custom?: string, folders?: string[], game_dirs?: string[] }
 --- @return table { ok, found, source?, path?, total?, earned?, partial?, list?: table[] }
 function M.get(appid, opts)
 	opts = opts or {}
 	local id = string.format("%d", appid)
+	local key = own_key(id, opts.copy)
 	local progress = load_progress(id, opts)
 	local pending = false
 	if progress then
-		local ok_s, kept = pcall(save_progress, id, progress)
+		local ok_s, kept = pcall(save_progress, key, progress)
 		if ok_s and kept then
 			progress = kept
 		end
 	else
 		-- no save on this PC (uninstalled, or the first unlock is still to come): the copy kept from an earlier read, else -- when asked
 		-- and Steam lists achievements -- every achievement as locked, like a Steam game with nothing unlocked
-		progress = load_saved_progress(id)
+		progress = load_saved_progress(key)
 		if not progress and opts.pending then
 			if load_schema(id) then
 				progress = { state = {}, progress = {}, earned = 0, source = "no unlocks yet", path = "" }

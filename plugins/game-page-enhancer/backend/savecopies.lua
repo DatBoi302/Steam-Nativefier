@@ -19,7 +19,7 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "7efb2d8083"
+local VERSION = "080325d834"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -981,6 +981,46 @@ static class Keep
 		}
 		return Map("ok", true, "moved", moved, "skipped", skipped);
 	}
+	/// After a move: the old copies go, each one only when its twin in the new folder was read back and is the same, byte for byte. Anything
+	/// else (a damaged copy, a copy that is not there, files of the user) stays where it is.
+	static Dictionary<string, object> Retire(string from, string root)
+	{
+		if (Same(from, root) || !IsDir(root)) return Map("ok", true, "gone", 0, "left", 0);
+		int gone = 0, left = 0;
+		foreach (string h in Histories(from))
+		{
+			string name = Path.GetFileName(h), to = "";
+			foreach (string x in Histories(root)) if (x.EndsWith(name.Substring(name.Length - 12))) to = x;
+			foreach (Copy c in Copies(h))
+			{
+				string twin = to + "\\" + c.Id;
+				bool same = false;
+				try
+				{
+					if (to != "" && c.Bad == null && !Same(twin, c.Dir) && ReadText(twin + "\\copy.json") == ReadText(c.Dir + "\\copy.json") && There(twin + "\\keep") == There(c.Dir + "\\keep"))
+					{
+						Copy n = ReadCopy(twin);
+						Check(n);
+						same = true;
+						// something in the old folder that is not part of the copy: not ours to remove
+						foreach (string e in Directory.GetFileSystemEntries(Wide(c.Dir))) { string k = Path.GetFileName(e); if (k != "files" && k != "copy.json" && k != "keep") same = false; }
+						Tree t = Look(c.Dir + "\\files");
+						if (t.Files.Count != c.Files.Count) same = false;
+					}
+				}
+				catch (Exception) { same = Weak("twin"); }
+				if (!same && !Weak("twin")) { left++; continue; }
+				string going = h + "\\.partial-" + DateTime.UtcNow.Ticks.ToString("x"); // out of the list in one step, so half a copy is never listed
+				Rename(c.Dir, going);
+				Step("retire-copy");
+				Remove(going);
+				gone++;
+			}
+			RemoveDirectoryW(Wide(h)); // these two only when empty
+		}
+		RemoveDirectoryW(Wide(from));
+		return Map("ok", true, "gone", gone, "left", left);
+	}
 	static long Unix(DateTime d) { return (long)(d - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
 
 	static Dictionary<string, object> Do(object job)
@@ -999,6 +1039,7 @@ static class Keep
 			try
 			{
 				if (op == "usage") return Usage(root);
+				if (op == "retire") return Retire(Path.GetFullPath(Str(job, "from") == "" ? Known(SavedGames) + "\\Steam Nativefier\\Earlier saves" : Str(job, "from")).TrimEnd('\\'), root);
 				if (op == "relocate")
 				{
 					string from = Str(job, "from") == "" ? Known(SavedGames) + "\\Steam Nativefier\\Earlier saves" : Str(job, "from");
@@ -1052,7 +1093,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -1126,6 +1167,16 @@ static class Keep
 				Dictionary<string, object> m = job("relocate"); m["from"] = root; m["root"] = d + "\\elsewhere";
 				Dictionary<string, object> r = Try(m);
 				if (!Yes(r, "ok") || Num(r, "moved") < have.Count) bad.Add("the copies were not brought to another folder: " + Str(r, "why"));
+				// and on to a third folder; one of them is damaged there, so the old one has to stay
+				m["from"] = d + "\\elsewhere"; m["root"] = d + "\\elsewhere2";
+				Try(m);
+				string twin = "";
+				foreach (string h in Histories(d + "\\elsewhere2")) foreach (Copy c in Copies(h)) if (twin == "" && c.Files.Count > 0) twin = Under(c.Dir + "\\files", c.Files[0].Name);
+				SetFileAttributesW(Wide(twin), 0x80);
+				WriteText(twin, "damaged after the move");
+				m["op"] = "retire";
+				r = Try(m);
+				if (!Yes(r, "ok") || Num(r, "left") != 1 || Num(r, "gone") < 1) bad.Add("after a move the old copies were not handled right: " + Num(r, "gone") + " gone, " + Num(r, "left") + " left " + Str(r, "why"));
 			});
 			group("a restore that was cut off", delegate()
 			{
@@ -1213,7 +1264,7 @@ local count = 0
 
 --- Starts one job. `op`: "list" | "copy" | "restore" | "use" | "heal"; `job`: { folder, game, installs, id, part, parts, source, from, playing } -> { ok, ticket } | { ok = false, why }
 function M.start(op, job)
-	if not ({ list = 1, copy = 1, restore = 1, heal = 1, usage = 1, relocate = 1, use = 1 })[op] then
+	if not ({ list = 1, copy = 1, restore = 1, heal = 1, usage = 1, relocate = 1, retire = 1, use = 1 })[op] then
 		return { ok = false, why = "failed" }
 	end
 	local exe = helper()
@@ -1229,8 +1280,8 @@ function M.start(op, job)
 	end
 	local file = folder() .. "\\keep-" .. ticket .. ".job"
 	if not require("itch").shared.write(file, json.encode({
-		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), from = win(choice:get("root", "")), cap = tonumber(job.cap) or 0, reserve = tonumber(job.reserve) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
-		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, source = win(job.source or ""), from = tostring(job.from or ""), playing = job.playing == true, kind = job.kind,
+		op = op, root = win(op == "relocate" and job.to or choice:get("root", "")), cap = tonumber(job.cap) or 0, reserve = tonumber(job.reserve) or 0, notes = notes(), folder = win(job.folder or ""), game = tostring(job.game or ""), installs = installs, never = { win(millennium.steam_path()) },
+		id = tostring(job.id or ""), part = tostring(job.part or ""), parts = type(job.parts) == "table" and job.parts or {}, source = win(job.source or ""), from = op == "relocate" and win(choice:get("root", "")) or op == "retire" and win(job.from or "") or tostring(job.from or ""), playing = job.playing == true, kind = job.kind,
 	})) then
 		return { ok = false, why = "failed" }
 	end

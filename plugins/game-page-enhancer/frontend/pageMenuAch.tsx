@@ -8,6 +8,7 @@ import { clearAchievementCache, getAchievements, getOverride, type AchievementDa
 import { refreshCurrentPage } from './pageWatcher';
 import { getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode } from './prefs';
 import { resolveSteamId3 } from './steamUser';
+import { copyKey } from './storeOrigin';
 import { renamedTo, originalName } from './renamer';
 import { useSlider } from './motion';
 import { Fold } from './ui';
@@ -104,7 +105,7 @@ export function PathCard({ appid }: { appid: number }) {
 		let on = true;
 		if (!real) return undefined;
 		void getAchievements(real, appid).then((d) => on && setInfo(d));
-		void backend.get_achievement_config().then(asJson<{ games?: Record<string, string> }>).then((c) => on && setPath(c.games?.[String(real)] ?? '')).catch(() => undefined);
+		void backend.get_achievement_config().then(asJson<{ games?: Record<string, string> }>).then((c) => on && setPath(c.games?.[String(real) + copyKey(appid)] ?? '')).catch(() => undefined);
 		void resolveSteamId3().then((id3) => backend.list_achievement_locations(real, appid, id3 ?? '')).then(asJson<{ ok: boolean; items?: Loc[] }>).then((r) => on && setLocs(r.items ?? [])).catch(() => undefined);
 		return () => {
 			on = false;
@@ -112,7 +113,7 @@ export function PathCard({ appid }: { appid: number }) {
 	}, [real, appid]);
 	if (!real) return null;
 	const save = (v: string): void => {
-		void backend.set_achievement_path(real, v.trim()).then(() => {
+		void resolveSteamId3().then((id3) => backend.set_achievement_path(real, v.trim(), appid, id3 ?? '')).then(() => {
 			setPath(v.trim());
 			setMsg(v.trim() ? 'Saved.' : 'Back to automatic.');
 			setEdit(false);

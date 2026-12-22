@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { detectEngines, hasChip, readLaunch, setsFor, toggleChip, writeLaunch, type ChipSet } from './launchOptions';
+import { detectEngines, hasChip, joinStore, readLaunch, setsFor, splitStore, toggleChip, writeLaunch, type ChipSet } from './launchOptions';
 import { EngineChips } from './launchChips';
 import { isGlobalOff, setGlobalOff } from './launchGlobal';
 import { getLaunchGlobal, getLaunchGlobalScope } from './prefs';
 import { isShortcutApp } from './matchStore';
 import { getGameMonitor, setGameMonitor } from './prefs';
-import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, type Monitor } from './gameWindow';
+import { passesNoOptions } from './importer';
+import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, programFolder, type Monitor } from './gameWindow';
 import { InfoDot, Switch, TextInput } from './ui';
 
 /**
@@ -25,14 +26,17 @@ export function LaunchOptions({ appid }: { appid: number }) {
 		setMon(getGameMonitor(appid));
 		void loadMonitorNames().then(() => listMonitors().then(setMonitors));
 	}, [appid]);
+	const head = useRef(''); // the words of ours in front of a store game's options: kept, never shown
 	useEffect(() => {
 		let alive = true;
 		setLoaded(false);
 		void readLaunch(appid).then(async (cur) => {
 			if (!alive) return;
-			setOpts(cur.options);
-			setSaved(cur.options);
-			setSets(setsFor(await detectEngines(cur.folder)));
+			const own = splitStore(cur.options);
+			head.current = own.head;
+			setOpts(own.user);
+			setSaved(own.user);
+			setSets(setsFor(await detectEngines((await programFolder(appid)) || cur.folder)));
 			setLoaded(true);
 		});
 		return () => {
@@ -46,7 +50,9 @@ export function LaunchOptions({ appid }: { appid: number }) {
 		let handle: { unregister?: () => void } | undefined;
 		try {
 			handle = (globalThis as any).SteamClient?.Apps?.RegisterForAppDetails?.(appid, (d: { strLaunchOptions?: string; strShortcutLaunchOptions?: string }) => {
-				const next = (isShortcutApp(appid) ? d?.strShortcutLaunchOptions ?? d?.strLaunchOptions : d?.strLaunchOptions) ?? '';
+				const own = splitStore((isShortcutApp(appid) ? d?.strShortcutLaunchOptions ?? d?.strLaunchOptions : d?.strLaunchOptions) ?? '');
+				head.current = own.head;
+				const next = own.user;
 				const cur = live.current;
 				if (next !== cur.saved && cur.opts === cur.saved) {
 					setOpts(next);
@@ -67,11 +73,12 @@ export function LaunchOptions({ appid }: { appid: number }) {
 	const commit = (next: string) => {
 		setOpts(next);
 		if (next === saved) return;
-		writeLaunch(appid, next);
+		writeLaunch(appid, joinStore(head.current, next));
 		setSaved(next);
 	};
 	const [more, setMore] = useState(false);
 	const globalText = getLaunchGlobal().trim();
+	const deaf = passesNoOptions(appid);
 	const flat = sets.flatMap((set) => set.chips.map((chip) => ({ set, chip })));
 	const QUICK = 4;
 	const vis = more ? flat : flat.slice(0, QUICK);
@@ -98,6 +105,11 @@ export function LaunchOptions({ appid }: { appid: number }) {
 				}}
 				onClear={() => commit('')}
 			/>
+			{deaf && (
+				<p className="gm-mut" style={{ margin: '6px 0 0' }}>
+					{deaf === 'epic' ? 'The Epic launcher starts this game and passes nothing on. Set options there: Settings, then this game.' : 'GOG Galaxy starts this game and passes nothing on. Set options there: Manage installation, Configure.'}
+				</p>
+			)}
 			{loaded && sets.length === 1 && sets[0].id === 'generic' && more && <EngineChips value={opts} onChange={commit} label="Engine not recognised; flags of" />}
 			{flat.length > 0 && (
 				<div className="gm-chips">

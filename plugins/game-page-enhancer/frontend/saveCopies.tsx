@@ -385,7 +385,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 								</header>
 								<strong>{target?.at ? when(target.at) : 'No save'}</strong>
 								<ul>
-									{target && <li>{size(target.files, target.bytes)}</li>}
+									{target && <li>{size(target.files, target.bytes)}{other.bytes < target.bytes * 0.9 && ', the larger one'}</li>}
 									{target && <li>{target.part ? partName(target.part, mine) : placeName(place!)}</li>}
 								</ul>
 								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>{target ? 'Keep this save' : 'Go back'}</button>
@@ -398,10 +398,10 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 								</header>
 								<strong>{other.at ? when(other.at) : 'No date'}</strong>
 								<ul>
-									<li>{size(other.files, other.bytes)}</li>
+									<li>{size(other.files, other.bytes)}{target && target.bytes < other.bytes * 0.9 && ', the larger one'}</li>
 									<li>{whose(other)}</li>
 								</ul>
-								<button type="button" className="gi-b pri" disabled={!!busy} onClick={take}>Use this save</button>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={take}>Use this save</button>
 							</section>
 						</div>
 						{strange && <div className="gi-warn">The files of these two saves are of different kinds, so the game may not see this one.</div>}
