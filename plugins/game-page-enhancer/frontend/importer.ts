@@ -7,7 +7,7 @@ import { asJson } from './bridge';
 import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { setStoreNotInstalled } from './libraryList';
+import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
 import { downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
@@ -545,7 +545,7 @@ const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? fo
 const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
 export const canUninstall = (appid: number) => {
 	const rec = records[String(appid >>> 0)];
-	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid);
+	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid) && !removing.has(appid >>> 0);
 };
 
 function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | null> {
@@ -633,6 +633,28 @@ async function removal(answer: string, minutes: number): Promise<string | undefi
 	return 'Windows did not answer';
 }
 
+const removing = new Set<number>();
+let removals: Promise<unknown> = Promise.resolve();
+
+/**
+ * Uninstalls in the background, one after another (the helper has one answer file, and two uninstallers at once get in each other's way).
+ * The game shows Steam's own "Uninstalling" meanwhile; a reason it was not done comes as a message.
+ */
+export function removeInBackground(appid: number, title: string, run: () => Promise<string | undefined>): Promise<void> {
+	const id = appid >>> 0;
+	if (removing.has(id)) return Promise.resolve();
+	removing.add(id);
+	setStoreRemoving(removing);
+	const job = removals.then(async () => {
+		const bad = await run().catch((e) => String(e));
+		removing.delete(id);
+		setStoreRemoving(removing);
+		if (bad) toast('Could not uninstall', title, `${bad[0].toUpperCase()}${bad.slice(1)}`, undefined, null);
+	});
+	removals = job;
+	return job;
+}
+
 function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 	const title = rec.title ?? 'GOG game';
 	openItchRemoval({
@@ -640,12 +662,14 @@ function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 		title,
 		folder,
 		gog: true,
-		run: async () => {
+		run: () =>
+			removeInBackground(appid, title, async () => {
 			const bad = await inUse(appid, folder);
 			if (bad) return bad;
 			await keepIconBeforeRemoval(appid, folder, listed('gog', rec.id).find((y) => y.installed && y.exe)?.exe);
 			const gone = await removal(await backend.gog_uninstall(rec.id), 20);
 			if (gone) return gone;
+			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
 			setKeptFolder('gog:' + rec.id, folder); // the saved games stay there: Install goes back into it
 			rec.remote = true; // in the library without its files: Install from now on
 			await backend.import_remember(appid, JSON.stringify(rec));
@@ -654,7 +678,7 @@ function uninstallGog(appid: number, rec: ImportRecord, folder: string) {
 			emit();
 			toast('Uninstalled', title, 'Install gets it again', undefined, null);
 			return undefined;
-		},
+		}),
 	});
 }
 
@@ -666,12 +690,14 @@ function uninstallEpic(appid: number, rec: ImportRecord, folder: string) {
 		title,
 		folder,
 		epic: true,
-		run: async () => {
+		run: () =>
+			removeInBackground(appid, title, async () => {
 			const bad = await inUse(appid, folder);
 			if (bad) return bad;
 			await keepIconBeforeRemoval(appid, folder, listed('epic', app).find((y) => y.installed && y.exe)?.exe);
 			const gone = await removal(await backend.epic_uninstall(app), 20);
 			if (gone) return gone;
+			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
 			setKeptFolder('epic:' + app, folder); // what is left (saved games) stays there: Install goes back into it
 			await backend.import_remember(appid, JSON.stringify(rec));
 			await scanImport();
@@ -679,7 +705,7 @@ function uninstallEpic(appid: number, rec: ImportRecord, folder: string) {
 			emit();
 			toast('Uninstalled', title, 'Install gets it again', undefined, null);
 			return undefined;
-		},
+		}),
 	});
 }
 
@@ -698,13 +724,15 @@ export async function uninstallGame(appid: number) {
 		appid,
 		title,
 		folder: p.dir,
-		run: async () => {
+		run: () =>
+			removeInBackground(appid, title, async () => {
 			const bad = (await inUse(appid, p.dir)) ?? (await keepIconBeforeRemoval(appid, p.dir, p.exe).then(async () => removal(await backend.itch_uninstall(p.dir, p.exe), 5)));
 			if (bad) return bad;
+			if (!records[String(appid >>> 0)]) return undefined; // taken out of the library meanwhile
 			await standIn(appid, rec);
 			toast('Uninstalled', title, 'Its folder is in the Recycle Bin', undefined, null);
 			return undefined;
-		},
+		}),
 	});
 }
 
@@ -853,6 +881,7 @@ export async function startImporter() {
 	checkSteam,
 	apply: applyInstallStates,
 	uninstall: uninstallGame,
+	removeInBackground,
 	installed: itchInstalled,
 	check: checkNewInstalls,
 };

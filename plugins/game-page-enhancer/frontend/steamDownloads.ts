@@ -79,9 +79,13 @@ function etaOf(id: number, j: DlJob): number {
 /** Has to wait for another one, or was taken out of the queue by its own pause. The rest: the one that runs, or the first of a paused queue. */
 const waits = (j: DlJob) => j.state === 'queued' || (j.state === 'paused' && !j.held);
 const doneOf = (j: DlJob) => (['downloading', 'pausing', 'paused', 'queued'].includes(j.state) ? Math.min(j.done || 0, j.total || j.done || 0) : Math.max(0, j.total || 0));
+/** A diagnostics probe is reading its made-up rows: nothing may be drawn from them. */
+let probing = false;
+/** Steam's page crashes on a row whose game is not in the library (one removed while it downloads). */
+const inLibrary = (id: number): boolean => probing || breaks.orphan || !!g().appStore?.GetAppOverviewByAppID?.(id);
 const inOrder = (): Array<[number, DlJob]> => {
 	const rank = (j: DlJob) => (j.state === 'queued' || j.state === 'paused' ? 1 : 0);
-	return [...(src?.jobs() ?? []), ...synthetic].sort((a, b) => rank(a[1]) - rank(b[1]) || (a[1].order ?? 0) - (b[1].order ?? 0));
+	return [...(src?.jobs() ?? []), ...synthetic].filter(([id]) => inLibrary(id)).sort((a, b) => rank(a[1]) - rank(b[1]) || (a[1].order ?? 0) - (b[1].order ?? 0));
 };
 
 /** The top card of the page (name, network, progress) reads Steam's overview: while Steam has no download of its own, ours fills it in. */
@@ -126,13 +130,13 @@ function ours(theirs: any[]): unknown[] {
 	const now = Date.now();
 	for (const [id, at] of completed) {
 		if (now - at > KEEP_MS || all.has(id)) completed.delete(id);
-		else out.push(item(id, { completed: true, completed_time: Math.floor(at / 1000) }, stages(0, 0, -1)));
+		else if (inLibrary(id)) out.push(item(id, { completed: true, completed_time: Math.floor(at / 1000) }, stages(0, 0, -1)));
 	}
 	return out;
 }
 
 const store = (): any => g().downloadsStore;
-const dispatch = (): void => void store()?.m_fnCallbackDownloadItemsChanged?.Dispatch?.(true);
+const dispatch = (): void => void (probing || store()?.m_fnCallbackDownloadItemsChanged?.Dispatch?.(true));
 
 function install(): boolean {
 	const s = store();
@@ -220,6 +224,7 @@ export function probe(): { installed: boolean; item?: any; gone?: boolean; keeps
 	if (!s || !mineGetter) return { installed: false };
 	const id = 4000000099;
 	const had = (s.AllTransfers as any[]).length;
+	probing = true;
 	synthetic.set(id, { state: 'downloading', done: 25, total: 100 });
 	const nativeBusy = !!s.m_DownloadOverview?.get?.('0')?.update_appid;
 	const row = (s.AllTransfers as any[]).find((t) => t.appid === id);
@@ -227,8 +232,21 @@ export function probe(): { installed: boolean; item?: any; gone?: boolean; keeps
 	const overview = { appid: ov?.update_appid, state: ov?.update_state, pct: ov?.overall_percent_complete, got: ov?.progress?.[DOWNLOAD]?.bytes_in_progress };
 	synthetic.delete(id);
 	startedAt.delete(id);
+	probing = false;
 	const gone = !(s.AllTransfers as any[]).some((t) => t.appid === id);
 	return { installed: true, overview, nativeBusy, item: row, gone, keeps: (s.AllTransfers as any[]).length === had };
+}
+
+/** Diagnostics: does a download whose game is not in the library stay off the page? */
+export function probeOrphan(): boolean {
+	const id = 4000000094;
+	synthetic.set(id, { state: 'downloading', done: 25, total: 100 });
+	try {
+		return !(store()?.AllTransfers as any[] | undefined)?.some((t) => t.appid === id) && store()?.LocalDownloadOverview?.update_appid !== id;
+	} finally {
+		synthetic.delete(id);
+		speed.delete(id), startedAt.delete(id);
+	}
 }
 
 /** Diagnostics: three made-up downloads (running, waiting, paused) and every button of the page pressed on them, then beside a made-up one of Steam's. Nothing reaches Steam. */
@@ -249,6 +267,7 @@ export function probeControls(): { skipped?: string; rows?: Record<string, unkno
 		[a, { state: 'downloading', done: 1, total: 10, order: 2 }],
 	]);
 	src = { jobs: () => fake, cancel: say('cancel'), pause: say('pause'), resume: say('resume'), hold: say('hold'), move: say('move'), onChange: real.onChange };
+	probing = true;
 	try {
 		const pick = () => (s.AllTransfers as any[]).filter((t) => fake.has(t.appid)).map((t) => ({ id: t.appid - a, active: t.active, paused: t.paused, place: t.queue_index, pct: t.overall_percent_complete }));
 		const rows = pick();
@@ -275,6 +294,7 @@ export function probeControls(): { skipped?: string; rows?: Record<string, unkno
 		src = real;
 		theirsNow = realTheirs;
 		steamAll = realAll;
+		probing = false;
 		for (const id of [a, b, c]) speed.delete(id), startedAt.delete(id);
 		dispatch();
 	}
@@ -302,6 +322,7 @@ export function startSteamDownloads(source: Src): void {
 		stop: (): void => (off(), stopSteamDownloads()),
 		probe,
 		probeControls,
+		probeOrphan,
 		completed: (): number[] => [...completed.keys()],
 	};
 	dispatch();

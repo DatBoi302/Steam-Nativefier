@@ -50,12 +50,20 @@ export function setStoreDownloads(next: Map<number, StoreDownload>) {
 	scheduleOverviews();
 }
 
+/** Games being uninstalled: Steam's own "Uninstalling" (2), and nothing to press until that is over. */
+const removing = new Set<number>();
+export function setStoreRemoving(now: Set<number>) {
+	removing.clear();
+	for (const id of now) removing.add(id);
+	scheduleOverviews();
+}
+
 export function setStoreNotInstalled(next: Map<number, () => void>) {
 	storeOff = next;
 	scheduleOverviews();
 	schedule();
 }
-const dimmedNow = (id: number, enabled: boolean) => (enabled && missing.has(id)) || storeOff.has(id);
+const dimmedNow = (id: number, enabled: boolean) => (enabled && missing.has(id)) || storeOff.has(id) || removing.has(id);
 let offlineDrives: string[] = [];
 let checkedAt = 0;
 let observer: MutationObserver | undefined;
@@ -583,7 +591,7 @@ function applyOverviews() {
 	const store = appStoreOf();
 	if (!store?.GetAppOverviewByAppID) return;
 	const enabled = getDimMissing();
-	const ids = new Set<number>(storeOff.keys());
+	const ids = new Set<number>([...storeOff.keys(), ...removing]);
 	if (enabled) for (const id of missing) ids.add(id);
 	const shown = getCurrentAppid();
 	const changed = new Set<number>(); // rows whose state moved: Steam does not watch these values, so each is redrawn (the list wheel / % followed only after a page visit)
@@ -600,7 +608,7 @@ function applyOverviews() {
 		if (id === shown && c0.installed !== false) stale = true;
 		if (c0.installed !== false) (c0.installed = false), changed.add(id);
 		const pct = downloading.get(id)?.pct;
-		const status = downloading.get(id)?.status ?? 9;
+		const status = removing.has(id) ? 2 : (downloading.get(id)?.status ?? 9);
 		if (c0.display_status !== status) (c0.display_status = status), changed.add(id);
 		if (pct !== undefined && c0.status_percentage !== pct) (c0.status_percentage = pct), changed.add(id);
 	}
@@ -692,7 +700,7 @@ function syncPlayButton(attempt = 0) {
 						true,
 					);
 				}
-				container.setAttribute('data-gpe-missing', isMissing ? '1' : '0');
+				container.setAttribute('data-gpe-missing', isMissing || removing.has(appid) ? '1' : '0');
 				container.setAttribute('data-gpe-install', install ? '1' : '0');
 				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed');
 				else container.removeAttribute('data-gpe-tip');

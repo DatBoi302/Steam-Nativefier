@@ -7,7 +7,8 @@ import { getArtOnMatch, getOwnLogo } from '../../prefs';
 import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
-import { closeItchInstall, openItchInstall, pretendDownload } from '../../itchInstall';
+import { closeItchInstall, openItchInstall, openItchRemoval, pretendDownload } from '../../itchInstall';
+import { removeInBackground } from '../../importer';
 import { closeSettingsWindow } from '../../settingsWindow';
 import { solid } from '../../installTheme';
 import { hidePeek, showPeek } from '../../artPeek';
@@ -329,6 +330,42 @@ register({
 			pretendDownload(id);
 			closeItchInstall();
 			await until(() => !doc.querySelector('.gi'), 1000);
+		}
+	},
+});
+
+register({
+	id: 'uninstall.background',
+	group: 'install window',
+	title: 'Uninstall closes its window at once; uninstalls run one after another in the background',
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('an install window is open');
+		const where = 'frontend/importer.ts removeInBackground';
+		const [a, b] = [4090000011, 4090000012];
+		const log: string[] = [];
+		let finish: () => void = () => undefined;
+		const held = new Promise<void>((r) => (finish = r));
+		let second: Promise<void> | undefined;
+		try {
+			const run = () => removeInBackground(a, 'Diagnostic game', async () => (log.push('a starts'), await held, log.push('a ends'), undefined));
+			openItchRemoval({ appid: a, title: 'Diagnostic game', folder: 'D:\\Diagnostic', run });
+			const press = () => [...doc.querySelectorAll<HTMLElement>('.gi .gi-ft button')].find((x) => /^uninstall$/i.test(x.textContent?.trim() ?? ''));
+			if (!(await until(() => !!press(), 2000))) return F('the uninstall window has no Uninstall button', 'frontend/itchInstall.tsx Remove');
+			press()!.click();
+			second = removeInBackground(b, 'Diagnostic game 2', async () => (log.push('b'), undefined));
+			// an uninstall already waiting from the user would come first: then "a" has not started, which is right
+			if (!(await until(() => !doc.querySelector('.gi'), 1500))) return F('the window stays open while the game is being uninstalled', 'frontend/itchInstall.tsx Remove');
+			if (!(await until(() => log.includes('a starts'), 3000))) return S('another uninstall is going on');
+			if (log.includes('b')) return F('two uninstalls run at once: they share one answer file', where, { log });
+			finish();
+			await second;
+			if (log.join() !== 'a starts,a ends,b') return F(`wrong order: ${log.join(', ')}`, where, { log });
+			return P('closed at once; the second one waited for the first');
+		} finally {
+			finish();
+			closeItchInstall();
+			await second;
 		}
 	},
 });

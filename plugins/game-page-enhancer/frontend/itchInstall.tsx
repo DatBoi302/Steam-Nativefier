@@ -635,17 +635,13 @@ function Dialog({ g }: { g: ItchGame }) {
 	);
 }
 
-export type ItchRemoval = { appid?: number; title: string; folder: string; gog?: boolean; epic?: boolean; run: () => Promise<string | undefined> };
+export type ItchRemoval = { appid?: number; title: string; folder: string; gog?: boolean; epic?: boolean; run: () => Promise<void> };
 
 function Remove({ r }: { r: ItchRemoval }) {
-	const [busy, setBusy] = useState(false);
-	const [why, setWhy] = useState('');
-	const go = async () => {
-		setBusy(true);
-		setWhy('');
-		const bad = await r.run().catch((e) => String(e));
-		setBusy(false);
-		if (bad) setWhy(`Not uninstalled: ${bad}.`);
+	// like Steam's: the window closes, the rest happens in the background (importer.ts removeInBackground)
+	const go = () => {
+		const run = r.run();
+		if (breaks.uninstwait) void run.then(closeItchInstall);
 		else closeItchInstall();
 	};
 	return (
@@ -666,13 +662,12 @@ function Remove({ r }: { r: ItchRemoval }) {
 					<dt>Folder</dt>
 					<dd className="path">{r.folder}</dd>
 				</dl>
-				{why && <div className="gi-warn" role="alert">{why}</div>}
 			</div>
 			<div className="gi-ft">
-				<button type="button" className="gi-b pri" disabled={busy} onClick={() => void go()}>
-					{busy ? 'Uninstalling…' : 'Uninstall'}
+				<button type="button" className="gi-b pri" onClick={go}>
+					Uninstall
 				</button>
-				<button type="button" className="gi-b" disabled={busy} onClick={closeItchInstall}>
+				<button type="button" className="gi-b" onClick={closeItchInstall}>
 					Cancel
 				</button>
 			</div>

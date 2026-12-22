@@ -49,6 +49,16 @@ register({
 });
 
 register({
+	id: 'steam.downloads.orphan',
+	group: 'downloads',
+	title: "A download whose game was removed from the library stays off Steam's Downloads page (it would crash the page)",
+	run: () => {
+		const ok = (globalThis as any).__gpeDownloads?.probeOrphan?.();
+		return ok ? P('left out') : F('it is put on the page, which crashes when opened', 'frontend/steamDownloads.ts inLibrary');
+	},
+});
+
+register({
 	id: 'steam.downloads.state',
 	group: 'downloads',
 	title: 'Steam still has the "paused" and "queued" states a game is shown with',
