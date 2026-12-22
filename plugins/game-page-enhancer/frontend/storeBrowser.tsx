@@ -42,7 +42,7 @@ let sent = '';
 let shown = false;
 let phase: Phase = 'starting';
 let helperVisible = false;
-export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: covered() });
+export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: covered(), steamCovered: !!host?.ownerDocument.hidden, path: getCurrentPath(), connected: ws?.readyState === WebSocket.OPEN });
 let nav: BrowserNav = { url: '', title: '', loading: false, canBack: false, canForward: false };
 let lastFacts: PageFacts | null = null;
 let startingUrl = '';
@@ -88,6 +88,7 @@ export function sendToBrowser(m: Record<string, unknown>) {
 }
 /** A command whose answer matters (cookies): resolves with the helper's reply, or null after 5 s. */
 export function askBrowser(m: Record<string, unknown>): Promise<any> {
+	if (ws?.readyState !== WebSocket.OPEN) return Promise.resolve(null); // nobody there to answer
 	return new Promise((resolve) => {
 		const id = String(++seq);
 		pending.set(id, resolve);

@@ -24,6 +24,9 @@ export async function docked<T>(f: () => Promise<T>): Promise<T> {
 	}
 }
 
+/** Steam's page counts as hidden while another window covers all of Steam (or the screen is off): the shop's window rightly stays away then, so there is nothing to see. */
+const outOfSight = (): Result | null => (getLibraryDocument().hidden ? S('another window covers all of Steam (or the screen is off), so the store view stays hidden: run it again with Steam in sight') : null);
+
 /** The store browser (storeBrowser.tsx, backend/storebrowser.lua, vendor/webview2): what it is made of, that it opens and closes cleanly, what it leaves behind. */
 register({
 	id: 'sb.parts',
@@ -141,6 +144,8 @@ register({
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
+		const away = outOfSight();
+		if (away) return away;
 		const r = await openStoreBrowser('itch', 'https://itch.io/');
 		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
 		const doc = getLibraryDocument();
@@ -159,6 +164,10 @@ register({
 			layer = null;
 			const back = await until(() => storeBrowserState().helperVisible);
 			const data = { shown_first: up, hidden_under_dialog: hidden, shown_again: back, state: storeBrowserState() };
+			if (!up || (hidden && !back)) {
+				const gone = outOfSight(); // covered while we were looking
+				if (gone) return gone;
+			}
 			if (!up) return W('the view was never shown', 'gpe_browser.cs Place, storeBrowser.tsx sync', data);
 			if (!hidden) return F('the store view stayed on top of a dialog of ours', 'frontend/storeBrowser.tsx covered()', data);
 			if (!back) return F('the store view did not come back after the dialog closed', 'frontend/storeBrowser.tsx sync()', data);
@@ -265,17 +274,21 @@ register({
 		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
 		const s0 = await status();
 		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
+		const away = outOfSight();
+		if (away) return away;
 		const r = await openStoreBrowser('itch', 'https://itch.io/');
 		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
 		try {
+			const t0 = Date.now();
 			let w: Record<string, number | boolean> | null = null;
-			for (let i = 0; i < 20; i++) {
+			// hidden: 5 s to appear; no answer at all: 15 s, as the helper may still be connecting (an unanswered question alone takes 5 s)
+			while (Date.now() - t0 < (w ? 5000 : 15_000)) {
 				await wait(250);
 				w = await storeBrowserWhere();
 				if (w?.visible) break;
 			}
-			if (!w) return W('the helper did not say where its window is', 'vendor/webview2/gpe_browser.cs "where"');
-			if (!w.visible) return W('the view was not shown, so its place cannot be checked', 'gpe_browser.cs Place', { where: w });
+			if (!w) return W('the helper did not say where its window is', 'vendor/webview2/gpe_browser.cs "where", store_browser/browser.log', { state: storeBrowserState() });
+			if (!w.visible) return outOfSight() ?? W('the view was not shown, so its place cannot be checked', 'gpe_browser.cs Place', { where: w, state: storeBrowserState() });
 			const panel = storeBrowserRect();
 			if (!panel) return W('the panel has no area', 'frontend/storeBrowser.tsx rectOf');
 			const k = Number(w.scale) || 1;

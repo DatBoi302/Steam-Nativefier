@@ -494,6 +494,7 @@ function M.status()
 				ok, exe = pcall(importer.main_exe, e.folder, job.title) -- a download an older helper finished
 			end
 			e.exe = ok and exe or nil
+			e.programs = job.update and s.programs or nil
 			if not e.exe then
 				logger:warn("[download] itch " .. tostring(job.title) .. ": no program to start among: " .. tostring(s.programs):sub(1, 300))
 			end

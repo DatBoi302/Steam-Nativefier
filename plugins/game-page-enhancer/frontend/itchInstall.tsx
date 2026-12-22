@@ -30,13 +30,14 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
 export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string; note?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string };
+type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
 const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
 const jobs = new Map<number, Job>();
 const listeners = new Set<() => void>();
 let onResult: (appid: number, r: ItchResult) => Promise<void> = async (): Promise<void> => {};
+let onUpdate: (appid: number, folder: string, programs: string) => Promise<void> = async (): Promise<void> => {};
 let timer: ReturnType<typeof setInterval> | undefined;
 
 export const downloadOf = (appid?: number) => (appid ? jobs.get(appid >>> 0) : undefined);
@@ -151,8 +152,9 @@ async function poll() {
 		);
 		for (const [id, j] of finished) {
 			if (j.work) {
-				await backend.itch_clear(id); // the game was there before and still is
-					continue;
+				// the game was there before and still is; a new version may have named its program differently
+				await finishThen(id, () => (j.work === 'update' && j.store === 'itch' && j.state === 'done' ? onUpdate(id, j.folder ?? '', j.programs ?? '') : Promise.resolve()), () => backend.itch_clear(id));
+				continue;
 				}
 			if (j.state === 'done') noteDone(id);
 			const w = wishes.get(id);
@@ -189,8 +191,9 @@ function watch() {
 }
 
 /** At start-up: what happens when a download ends, and picking up downloads that ran on while Steam was reloading. */
-export function startItchDownloads(result: typeof onResult) {
+export function startItchDownloads(result: typeof onResult, updated: typeof onUpdate) {
 	onResult = result;
+	onUpdate = updated;
 	startSteamDownloads({ jobs: () => jobs, cancel: cancelDownload, pause: pauseDownload, resume: resumeDownload, hold: holdDownloads, move: moveDownload, onChange: onDownloads });
 	// nothing asks while everything is paused: a look now and then whether those games are still in the library
 	clearInterval((globalThis as any).__gpeStrayLook);

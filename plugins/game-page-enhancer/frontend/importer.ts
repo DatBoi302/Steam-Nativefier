@@ -537,6 +537,21 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	toast('Ready to play', title, r.folder, undefined, open);
 }
 
+/** An update ended: when the new version calls its program something else, the shortcut starts that one. */
+async function itchUpdated(appid: number, folder: string, programs: string) {
+	const rec = records[String(appid)];
+	const now = rec && folder ? await shortcutPaths(appid) : null;
+	if (!rec || !now?.exe) return;
+	const r = asJson<{ exe?: string; error?: string }>(await backend.care_program(now.exe, folder, programs, rec.title ?? ''));
+	if (r.error) throw new Error(r.error);
+	if (!r.exe) return;
+	const up = (p: string) => p.replace(/[\\/][^\\/]+$/, '');
+	sc().Apps.SetShortcutExe(appid, quote(r.exe));
+	// the folder it starts in: the program's own one follows it (its name may carry the version too), any other stays as it is
+	if (now.dir && now.dir.toLowerCase() === up(now.exe).toLowerCase()) sc().Apps.SetShortcutStartDir?.(appid, quote(up(r.exe)));
+	if (!rec.icon) sc().Apps.SetShortcutIcon?.(appid, r.exe);
+}
+
 // ---- uninstalling (itch.io, GOG), and itch.io games whose files were removed by hand --------------------------------------------------------------------
 
 /** A game this plugin downloaded from itch.io (a folder game has its path as id, and nothing to download it from again). */
@@ -869,7 +884,7 @@ export async function startImporter() {
 	}
 	if (watching) return;
 	watching = true;
-	startItchDownloads(itchDownloaded);
+	startItchDownloads(itchDownloaded, itchUpdated);
 	watchEpicStarts();
 	watchStarts();
 	resumeRemovals();

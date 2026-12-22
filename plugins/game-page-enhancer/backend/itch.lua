@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "23"
+local VERSION = "25"
 
 local SOURCE = [==[
 using System;
@@ -745,6 +745,30 @@ static class GpeFetch
 	}
 	static int keptCount;
 
+	// legendary writes a new file straight under its own name, so one that was stopped leaves it half written. Those are noted with what is in
+	// them, or the next start would take them for files the user changed. One that is different by then is the user's after all.
+	static Dictionary<string, string> halves = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+	static List<string> absent = new List<string>();
+	static bool Half(string name, string hash) { string h; return !Weak("half") && halves.TryGetValue(name, out h) && h == hash; }
+	static void Awaited(IEnumerable<string> names) { foreach (string n in names) if (!File.Exists(Inside(dest, n))) absent.Add(n); }
+	static void NoteHalves(string file, string config, List<string> apps)
+	{
+		StringBuilder b = new StringBuilder();
+		Dictionary<string, bool> whole = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase), said = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		foreach (string app in apps)
+			foreach (string end in new string[] { ".resume", ".repair" })
+				foreach (string l in Read(Path.Combine(Path.Combine(config, "tmp"), app + end)).Split('\n')) { int c = l.IndexOf(':'); if (c > 0) whole[l.Substring(c + 1).Trim().Replace('\\', '/')] = true; }
+		foreach (string n in absent)
+		{
+			string f = Inside(dest, n);
+			if (whole.ContainsKey(n) || said.ContainsKey(n) || !File.Exists(f)) continue;
+			said[n] = true;
+			b.Append(Sha(f)).Append(':').Append(n).Append('\n');
+		}
+		Directory.CreateDirectory(Path.GetDirectoryName(file));
+		File.WriteAllText(file, b.ToString(), new UTF8Encoding(false));
+	}
+
 	static void Away(string file) // a file of the game that goes: read-only ones too
 	{
 		FileAttributes a = File.GetAttributes(file);
@@ -833,7 +857,7 @@ static class GpeFetch
 	{
 		Dictionary<string, Known> was = ListOf(exe, config, app, false, tags), now = ListOf(exe, config, app, true, tags);
 		// only what the new version replaces, removes or adds is looked at; all the rest stays as it is
-		List<string> look = new List<string>(), restore = new List<string>(), mine = new List<string>();
+		List<string> look = new List<string>(), restore = new List<string>(), mine = new List<string>(), keep = new List<string>();
 		Known k;
 		foreach (string n in was.Keys) if (!now.TryGetValue(n, out k) || k.Hash != was[n].Hash) look.Add(n);
 		foreach (string n in now.Keys) if (!was.ContainsKey(n)) look.Add(n);
@@ -843,17 +867,18 @@ static class GpeFetch
 			string n = look[i], f = Inside(dest, n), h = File.Exists(f) ? Sha(f) : "";
 			if (now.TryGetValue(n, out k) && h == k.Hash) continue; // came with an earlier part of this update
 			if (was.TryGetValue(n, out k) && h == k.Hash) continue;
-			if (h != "") mine.Add(n);
+			if (h != "") { mine.Add(n); if (!Half(n, h)) keep.Add(n); }
 			if (was.ContainsKey(n) && now.ContainsKey(n)) restore.Add(n);
 		}
 		CheckStop(true);
 		NotRunning(dest);
-		foreach (string n in mine) if (new FileInfo(Inside(dest, n)).Length <= Huge || !was.ContainsKey(n)) KeepFile(job, dest, n);
+		foreach (string n in keep) if (new FileInfo(Inside(dest, n)).Length <= Huge || !was.ContainsKey(n)) KeepFile(job, dest, n);
 		if (look.Count > 0) begun = true;
 		Downloading();
 		if (!Weak("clean"))
 		{
 			foreach (string n in mine) Away(Inside(dest, n));
+			Awaited(look);
 			// a new version is made from the pieces of the old one: those have to be as delivered, or the result is broken
 			if (restore.Count > 0)
 				try { Repair(exe, config, app, was, restore); }
@@ -901,6 +926,8 @@ static class GpeFetch
 		for (int n = 1; job.ContainsKey("app" + n); n++) { apps.Add(job["app" + n]); tags.Add(job["tags" + n]); if (job.ContainsKey("manifest" + n)) manifests[job["app" + n]] = job["manifest" + n]; }
 		foreach (string i in apps) if (!System.Text.RegularExpressions.Regex.IsMatch(i, "^[A-Za-z0-9_.\\-]+$")) throw new Exception("refused name");
 		foreach (string i in apps) try { File.Delete(Path.Combine(Path.Combine(config, "tmp"), i + ".repair")); } catch { } // of a run that was stopped: made anew
+		string halfFile = Path.Combine(Path.Combine(config, "tmp"), apps[0] + ".half");
+		foreach (string l in Read(halfFile).Split('\n')) { int c = l.IndexOf(':'); if (c > 0) halves[l.Substring(c + 1)] = l.Substring(0, c); }
 		NotRunning(dest);
 		Checking(0, 1);
 		try
@@ -925,10 +952,11 @@ static class GpeFetch
 					if (work == "verify" || bad.Count + missing.Count == 0) continue;
 					CheckStop(true);
 					NotRunning(dest);
-					foreach (string n in bad) if (new FileInfo(Inside(dest, n)).Length <= Huge) KeepFile(job, dest, n);
+					foreach (string n in bad) if (new FileInfo(Inside(dest, n)).Length <= Huge && !Half(n, Sha(Inside(dest, n)))) KeepFile(job, dest, n);
 					begun = true;
 					foreach (string n in bad) Away(Inside(dest, n));
 					bad.AddRange(missing);
+					Awaited(bad);
 					Downloading();
 					Repair(exe, config, apps[i], build, bad);
 				}
@@ -960,16 +988,21 @@ static class GpeFetch
 			else if (work == "add")
 			{
 				part = "DLC";
-				List<string> mine = new List<string>();
+				List<string> mine = new List<string>(), half = new List<string>(), coming = new List<string>();
 				foreach (KeyValuePair<string, Known> k in ListOf(exe, config, apps[1], true, ""))
 				{
 					string f = Inside(dest, k.Key);
-					if (File.Exists(f) && Sha(f) != k.Value.Hash) mine.Add(k.Key);
+					string h = File.Exists(f) ? Sha(f) : "";
+					if (h == "" || h == k.Value.Hash) { coming.Add(k.Key); continue; }
+					if (Half(k.Key, h)) half.Add(k.Key); else mine.Add(k.Key);
+					coming.Add(k.Key);
 				}
 				CheckStop(true);
 				NotRunning(dest);
 				foreach (string n in mine) KeepFile(job, dest, n);
 				begun = true;
+				foreach (string n in half) Away(Inside(dest, n));
+				Awaited(coming);
 				Downloading();
 				lastError = "";
 				Leg(exe, config, "-y install " + apps[1] + " --skip-sdl --skip-dlcs", true, "");
@@ -977,7 +1010,8 @@ static class GpeFetch
 				if (!Has(config, apps[1])) { network = Lost(said); throw new Exception(said.Length > 0 ? said : "the DLC could not be installed"); }
 			}
 			else throw new Exception("refused name");
-			if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + kept;
+			if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + (work == "remove" ? " removed" : " replaced") + ". Your version is in " + kept;
+			if (work != "verify") try { File.Delete(halfFile); } catch { }
 			done = total = 1000;
 			state = "done";
 		}
@@ -986,6 +1020,7 @@ static class GpeFetch
 		{
 			if (work != "verify")
 			{
+				if (state != "done" && absent.Count > 0) try { NoteHalves(halfFile, config, apps); } catch (Exception e) { Console.Error.WriteLine(e.Message); }
 				try { Leg(exe, config, "auth --delete", false, ""); } catch { }
 				try { File.Delete(user); } catch { }
 			}
@@ -1019,6 +1054,22 @@ static class GpeFetch
 		File.Move(file + ".new", file);
 	}
 
+	static string Bare(string s) { return System.Text.RegularExpressions.Regex.Replace(s, "[\\d\\s._\\-]+", "").ToLowerInvariant(); }
+	static bool In(List<string> l, string s) { return l.Exists(delegate(string x) { return string.Equals(x, s, StringComparison.OrdinalIgnoreCase); }); }
+	/// A folder whose name carries the version ("Game_1.2") has another name in the new one: { old, new }, or null. Only when there is no doubt.
+	static string[] Renamed(IEnumerable<string> was, IEnumerable<string> now)
+	{
+		List<string> gone = new List<string>(), came = new List<string>();
+		bool all = true;
+		foreach (string n in was) { int i = n.IndexOf('/'); if (i < 0) all = false; else if (!In(gone, n.Substring(0, i))) gone.Add(n.Substring(0, i)); }
+		foreach (string n in now) { int i = n.IndexOf('/'); if (i < 0) all = false; else if (!In(came, n.Substring(0, i))) came.Add(n.Substring(0, i)); }
+		all = all && gone.Count == 1 && came.Count == 1; // each version is one folder with everything in it
+		List<string> both = gone.FindAll(delegate(string n) { return In(came, n); });
+		gone.RemoveAll(delegate(string n) { return In(both, n); });
+		came.RemoveAll(delegate(string n) { return In(both, n); });
+		return gone.Count == 1 && came.Count == 1 && (all || Bare(gone[0]) != "" && Bare(gone[0]) == Bare(came[0])) ? new string[] { gone[0], came[0] } : null;
+	}
+
 	/// The new version stands ready in `fresh`: takes over what the game or the user wrote, then the two folders change places.
 	static void Swap(Dictionary<string, string> job, string game, string fresh)
 	{
@@ -1027,6 +1078,9 @@ static class GpeFetch
 		foreach (string l in Read(list).Split('\n')) { string[] c = l.Split('\t'); if (c.Length == 4) came[c[3]] = c; }
 		if (came.Count == 0) throw new Exception("it is not known which files came with the game");
 		NotRunning(game);
+		List<string> fresher = new List<string>();
+		EachFile(fresh, "", delegate(string n, FileInfo i) { fresher.Add(n); });
+		string[] renamed = Weak("renamed") ? null : Renamed(came.Keys, fresher);
 		Dictionary<string, string> own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		Dictionary<string, string> seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		EachFile(game, "", delegate(string n, FileInfo i)
@@ -1036,7 +1090,8 @@ static class GpeFetch
 			bool shipped = came.TryGetValue(n, out c);
 			if (shipped && (i.Length + "|" + i.LastWriteTimeUtc.Ticks == c[1] + "|" + c[2] || c[0] != "-" && i.Length.ToString() == c[1] && Sha(i.FullName) == c[0])) return;
 			if (Weak("carry")) return;
-			string to = Inside(fresh, n), delivered = null;
+			string name = renamed != null && n.StartsWith(renamed[0] + "/", StringComparison.OrdinalIgnoreCase) ? renamed[1] + n.Substring(renamed[0].Length) : n;
+			string to = Inside(fresh, name), delivered = null;
 			if (File.Exists(to))
 			{
 				string mine = Sha(i.FullName), theirs = Sha(to);
@@ -1048,7 +1103,7 @@ static class GpeFetch
 			Directory.CreateDirectory(Path.GetDirectoryName(to));
 			File.Copy(i.FullName, to);
 			if (Sha(to) != Sha(i.FullName)) throw new Exception("a file could not be taken over: " + n);
-			own[n] = delivered;
+			own[name] = delivered;
 		});
 		CheckCancel();
 		Step("carried");

@@ -153,6 +153,32 @@ function M.start(appid, store, game, what, dlc)
 	return require("downloads").add(appid, { store = "itch", game = game, title = r.title, root = r.folder:match("^(.*)\\[^\\]+$"), upload = u.id, update = r.folder })
 end
 
+local function letters(rel) -- a program's name without its version: "Game-1.2.exe" and "Game-1.3.exe" are the same one
+	return ((rel:match("([^\\]+)$") or rel):lower():gsub("%.exe$", ""):gsub("[%d%s%._%-]+", ""))
+end
+
+--- After an update: the program a shortcut has to start from now on, or nil when the one it starts is still there (or is none of the game's
+--- own programs, which is the user's choice). `programs` = the helper's list of what lies in the folder.
+function M.program(exe, folder, programs, title)
+	exe, folder = win((tostring(exe or ""):gsub('^"(.*)"$', "%1"))), win(folder)
+	if folder == "" or exe:sub(1, #folder + 1):lower() ~= folder:lower() .. "\\" or not exe:lower():match("%.exe$") then
+		return nil
+	end
+	local rel, twin, twins = exe:sub(#folder + 2), nil, 0
+	for r in tostring(programs or ""):gmatch("([^|*]+)%*%d+") do
+		if r:lower() == rel:lower() then
+			return nil
+		end
+		if letters(r) == letters(rel) and letters(rel) ~= "" then
+			twin, twins = r, twins + 1
+		end
+	end
+	if require("itch").shared.read(exe) then
+		return nil
+	end
+	return twins == 1 and folder .. "\\" .. twin or require("importer").pick_program(programs, folder, title)
+end
+
 --- For Run diagnostics, read only and on made-up data where it can be. `loose`: with the rules off, which has to be noticed.
 function M.probe(loose)
 	local bad = {}
@@ -167,6 +193,10 @@ function M.probe(loose)
 	want((newer(rec, { { id = "1", md5 = "b", size = 5 } }) or {}).id == "1", "a new file is not seen")
 	want(not newer(rec, { { id = "2", md5 = "b" }, { id = "3", md5 = "c" } }), "guesses between two files")
 	want(not newer(rec, { { id = "2", md5 = "b", demo = true } }), "a demo counts as an update")
+	local program = loose and function() return nil end or M.program
+	want(program('"Q:\\gpe none\\Harbor-1.2.exe"', "Q:/gpe none", "Harbor-1.3.exe*9|tools\\edit.exe*99", "Harbor") == "Q:\\gpe none\\Harbor-1.3.exe", "a renamed program is not found after an update")
+	want(not M.program("Q:\\gpe none\\a.exe", "Q:\\gpe none", "a.exe*9|b.exe*9", "b"), "a program that is still there is replaced")
+	want(not M.program("Q:\\other\\a.exe", "Q:\\gpe none", "b.exe*9", "b"), "a program of the user's own choice is replaced")
 	local r = loose and { ok = true } or M.start("1", "epic", "gpe-not-installed", "repair")
 	want(not r.ok, "work on a game this plugin did not install")
 	local out = { bad = bad, installs = 0, gone = 0, nolist = 0, halves = 0 }

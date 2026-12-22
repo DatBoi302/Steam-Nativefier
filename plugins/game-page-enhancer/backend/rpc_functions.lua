@@ -3839,6 +3839,18 @@ function care_start(appid, store, game, what, dlc)
 	return care_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(store or ""), tostring(game or ""), tostring(what or ""), tostring(dlc or ""))
 end
 
+--- After an update: the program the shortcut has to start from now on; no `exe` when the one it has is still right.
+---@ffi
+---@param exe string
+---@param folder string
+---@param programs string
+---@param title string
+---@return string json { exe? }
+function care_program(exe, folder, programs, title)
+	local ok, r = pcall(function() return require("care").program(exe, folder, programs, title) end)
+	return json.encode({ exe = ok and r or nil, error = not ok and tostring(r) or nil })
+end
+
 --- Run diagnostics: the rules for updates, on made-up data; and what is noted about our installs. `loose`: with the rules off.
 ---@ffi
 ---@param loose boolean
