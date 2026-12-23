@@ -213,7 +213,7 @@ register(
 	{
 		id: 'saves.rules',
 		group: 'stores',
-		title: 'Cloud saves: what is unclear is asked, only added games are synced, wrong folders are refused, nothing is sent yet',
+		title: 'Cloud saves: what is unclear is asked, only added games are synced, wrong folders are refused',
 		limitMs: 60_000,
 		run: async () => {
 			const r = asJson<{ bad?: string[]; error?: string }>(await backend.cloud_probe(breaks.stores === true));

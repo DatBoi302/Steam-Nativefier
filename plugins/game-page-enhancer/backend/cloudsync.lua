@@ -10,7 +10,7 @@
 	  one that was cut off is never taken for a save. GOG has one set of files that is overwritten one by one: a note beside them says
 	  "being written" until all of them were read back.
 
-	NOT LIVE YET: `LIVE` is false. The helper then talks to nothing but a stand-in on this PC (tests), whatever asks it to.
+	`LIVE` false: the helper talks to nothing but a stand-in on this PC (tests), whatever asks it to.
 ]]
 
 local json = require("json")
@@ -19,7 +19,7 @@ local Store = require("store")
 
 local M = {}
 
-local LIVE = false -- the owner's word first, after the tests on throwaway saves
+local LIVE = true -- (since 2026-12-23, after the tests with the real Epic and GOG on throwaway saves); every game is off until the user turns it on
 
 M.SOURCE = [==[
 static partial class Saves

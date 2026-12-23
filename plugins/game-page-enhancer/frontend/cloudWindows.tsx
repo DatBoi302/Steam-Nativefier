@@ -95,7 +95,7 @@ function Which({ title, store, first, play, bad: bad0, pick, leave, shown, close
 				<dt>Files</dt>
 				<dd>{s.files}</dd>
 			</dl>
-			<button type="button" className="gi-b" disabled={!!busy || s.when === 'No save' || s.tag === 'Empty'} onClick={() => void take(p)}>
+			<button type="button" className="gi-b pri" disabled={!!busy || s.when === 'No save' || s.tag === 'Empty'} onClick={() => void take(p)}>
 				{busy === p ? 'Working…' : button}
 			</button>
 		</section>

@@ -4,6 +4,7 @@ import { sortCloud } from '../cloudList';
 import { getLibraryDocument } from '../dom';
 import { closeItchInstall } from '../itchInstall';
 import { withNew } from '../playbarHost';
+import { afterAll } from '../saveCopies';
 import { AREAS } from '../settingsSchema';
 
 /** Run diagnostics: Cloud status, its windows and the way from Play to the start, on made-up answers. No store is asked and no game is started. */
@@ -39,6 +40,9 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	want(after({ last }, { ok: false, why: 'offline' }, now + 9).last?.at === now, 'a failed sync counts as the last one');
 	want(after({ last, why: 'offline' }, { ok: true, did: 'nothing', here }, now).why === undefined, 'an old failure stays after a good sync');
 	want(cloudStat(false, { last }).text === 'Off' && cloudStat(true, { last }).icon === 'ok' && cloudStat(true, {}).icon !== 'ok' && cloudStat(true, { last, why: 'offline' }).icon !== 'ok' && cloudStat(true, { last, ask }).tone === 'warn', 'Cloud status says "Up to date" when it is not');
+
+	const c1 = { game: 'D', at: now };
+	want(!afterAll([{ ...c1, why: 'wrongFolder' }, { ...c1, stored: true }])?.why && afterAll([{ ...c1, why: 'wrongFolder' }])?.why === 'wrongFolder' && afterAll([{ ...c1, stored: true }, { ...c1, why: 'full' }])?.why === 'full', 'a copy after playing is called failed, or good, when it is not');
 
 	// every reason has words of its own
 	const other = cloudWhy('epic', 'something new');
@@ -143,7 +147,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 			if (!g) return want(false, `${group}: the window does not open`);
 			for (const x of g.querySelectorAll<HTMLElement>('.gk-side, .cw-row, .cw-row span, .gi-body, .gk-safe')) want(x.scrollHeight <= x.clientHeight + 1 && x.scrollWidth <= x.clientWidth + 1, `${group}: ${x.className || 'text'} is too small for what is in it`);
 			const pair = [...g.querySelectorAll<HTMLElement>('.cw-side .gi-b')];
-			want(!pair.length || (pair.length === 2 && pair[0].className === pair[1].className && !pair.some((b) => b.classList.contains('pri') || b === doc.activeElement)), 'one of the two saves is preselected');
+			want(!pair.length || (pair.length === 2 && pair[0].className === pair[1].className && !pair.some((b) => b === doc.activeElement)), 'one of the two saves is preselected');
 		};
 		for (const reason of ['both', 'hidden', 'damagedHere', 'unfinished'] as const) await look('Which save?', () => openWhich(0, { title: 'Diagnostic', store: 'epic', ask: { ...ask, reason } }));
 		await look('Which save?', () => openWhich(0, { title: 'Diagnostic', store: 'gog', ask, play: true, bad: cloudWhy('gog', 'cloudDamaged') }));

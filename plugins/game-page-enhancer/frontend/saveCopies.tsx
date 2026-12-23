@@ -594,6 +594,13 @@ export function lastAutoCopy(): LastCopy | undefined {
 }
 const LATER = ['running', 'busy', 'inUse', 'locked', 'unreadable', 'otherJob']; // passes by itself once the game is really gone
 
+/** One result for all folders of a game. A folder that is too wide (often the game's own, named for another version) is only a failure when nothing else was copied. */
+export function afterAll(all: LastCopy[]): LastCopy | undefined {
+	const good = all.filter((x) => !x.why);
+	const bad = all.find((x) => x.why && !(good.length && x.why === 'wrongFolder'));
+	return bad ?? (good.length ? { ...good[good.length - 1], stored: good.some((x) => x.stored) } : undefined);
+}
+
 /**
  * After playing: a copy of every save folder that is known for sure. Silent, like Steam's own cloud saves; a failure is said in
  * Settings > Backups. Steam's `userdata` is left out (Steam keeps those itself), and so is a folder we would have to guess.
@@ -601,22 +608,23 @@ const LATER = ['running', 'busy', 'inUse', 'locked', 'unreadable', 'otherJob']; 
 async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | undefined> {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
 	const title = gameLabel(appid, real);
-	let last: LastCopy | undefined;
+	const all: LastCopy[] = [];
 	await pause(wait);
 	const places = (await findPlaces(appid)).places.filter((p) => ['wiki', 'near', 'you'].includes(p.source));
 	for (const p of places) {
 		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
 			const a = await about(appid);
-			if (a.playing) return last; // started again: the copy is made when that ends
+			if (a.playing) return afterAll(all); // started again: the copy is made when that ends
 			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto', reserve: 1024 * MB });
 			if (!r.ok && LATER.includes(r.why ?? '') && n < 4) {
 				await pause(20_000);
 				continue;
 			}
-			if (r.ok || r.why !== 'noSave') if (!last?.why) last = { game: title, at: Math.round(Date.now() / 1000), ...(r.ok ? { stored: !!r.stored || !!last?.stored } : { why: r.why ?? 'failed', what: r.what }) };
+			if (r.ok || r.why !== 'noSave') all.push({ game: title, at: Math.round(Date.now() / 1000), ...(r.ok ? { stored: !!r.stored } : { why: r.why ?? 'failed', what: r.what }) });
 			break;
 		}
 	}
+	const last = afterAll(all);
 	if (last) localStorage.setItem(LAST, JSON.stringify(last));
 	if (last?.why) console.warn(`[GamePageEnhancer] automatic copy of a save failed: ${last.why}`);
 	return last;
