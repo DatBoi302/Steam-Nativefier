@@ -773,16 +773,25 @@ function get_achievements(appid, shortcut_appid, steamid3, pending)
 	return json.encode(result)
 end
 
---- Asks Epic for the unlocks of an Epic game (signed in under Store accounts); the pages read the copy this keeps.
+--- Asks Epic or GOG for the unlocks of such a game (signed in under Store accounts); the pages read the copy this keeps. `busy`: ask again.
 ---@ffi
 ---@param appid number the real Steam AppID
 ---@param shortcut_appid number
 ---@param steamid3 string|nil
 ---@param force boolean also right after the last look
----@return string json { ok, epic, changed?, reason? }
+---@return string json { ok, epic = a store game, busy?, changed?, reason? }
 function epic_achievements(appid, shortcut_appid, steamid3, force)
 	local ok, r = pcall(function()
 		local opts = ach_options(appid, shortcut_appid, steamid3)
+		if opts.gog and not opts.epic then
+			local res = require("gogach").refresh(opts.gog, function(id)
+				return id == opts.gog and achievements.schema_entries(appid) or nil
+			end, force == true)
+			if res.changed then
+				achievements.forget()
+			end
+			return { ok = res.ok, epic = res.gog, busy = res.busy, changed = res.changed, none = res.none, reason = res.reason }
+		end
 		if not opts.epic then
 			if not find_shortcut(steamid3, shortcut_appid) then
 				return { ok = false } -- just added, not on disk yet: no answer, so it is asked again
@@ -851,6 +860,21 @@ end
 function ach_copies_probe(loose)
 	local ok, r = pcall(achievements.probe_copies, loose == true)
 	return json.encode(ok and { ok = #r == 0, bad = r } or { ok = false, error = tostring(r) })
+end
+
+--- Run diagnostics: the rules for unlocks read from a GOG account, on made-up answers.
+---@ffi
+---@param loose boolean one of them broken on purpose (has to be noticed)
+---@return string json { bad: string[], error?: string }
+function gog_unlocks_probe(loose)
+	local gogach = require("gogach")
+	local real = gogach.merge
+	if loose == true then
+		gogach.merge = function(_, ...) return real(nil, ...) end
+	end
+	local ok, r = pcall(gogach.probe)
+	gogach.merge = real
+	return json.encode(ok and r or { bad = {}, error = tostring(r) })
 end
 
 --- Every achievement save found for a game (several emulators / old copies can each have one), most unlocks first.
@@ -939,7 +963,7 @@ function find_save_locations(appid, shortcut_appid, steamid3, game_dir, hints)
 			for _, l in ipairs(locs or {}) do
 				local dir = tostring(l.path):gsub("\\", "/"):gsub("/[^/]*$", "")
 				-- (unlocks read from an account or from Galaxy's database are not a folder of saves)
-				if l.source ~= "Epic Games" and l.source ~= "GOG Galaxy" and dir ~= "" and not seen[dir:lower()] then
+				if not l.no_folder and dir ~= "" and not seen[dir:lower()] then
 					seen[dir:lower()] = true
 					table.insert(items, { path = dir, kind = "folder", source = "Achievements (" .. tostring(l.source) .. ")" })
 				end

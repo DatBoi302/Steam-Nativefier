@@ -319,6 +319,17 @@ register(
 		},
 	},
 	{
+		id: 'ach.gog',
+		group: 'achievements',
+		title: 'Unlocks from a GOG account: paired with Steam’s list, never taken back, never mixed between accounts',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; error?: string }>(await backend.gog_unlocks_probe(breaks.stores === true));
+			const bad = Array.isArray(r?.bad) ? r.bad : [];
+			if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/gogach.lua merge, backend/cloudsaves.lua Unlocks', r);
+			return P('six rules tried on made-up answers');
+		},
+	},
+	{
 		id: 'launch.store',
 		group: 'stores',
 		title: 'Launch options of store games: the words that start the game stay, yours come behind them',

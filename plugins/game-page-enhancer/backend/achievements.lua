@@ -33,6 +33,7 @@ local json       = require("json")
 local emulators  = require("emulators")
 local galaxy     = require("galaxy")
 local epicach    = require("epicach")
+local gogach     = require("gogach")
 local logger     = require("logger")
 local millennium = require("millennium")
 
@@ -173,10 +174,10 @@ local function parse_ini_progress(text)
 end
 
 local function parse_file(path)
-	local epic_ns = path:match("^epic:([%w_%-]+)$")
-	if epic_ns then
-		-- an Epic game: what the signed-in account has unlocked, as read last (epicach.lua)
-		local r = epicach.progress(epic_ns)
+	local epic_ns, gog_own = path:match("^epic:([%w_%-]+)$"), path:match("^gog:(%d+)$")
+	if epic_ns or gog_own then
+		-- an Epic or GOG game: what the signed-in account has unlocked, as read last (epicach.lua, gogach.lua)
+		local r = epic_ns and epicach.progress(epic_ns) or gog_own and gogach.progress(gog_own)
 		if not r then
 			return nil
 		end
@@ -359,6 +360,7 @@ local function candidates(id, opts)
 		table.insert(c, { path = "epic:" .. opts.epic, source = "Epic Games" })
 	end
 	if opts.gog then
+		table.insert(c, { path = "gog:" .. opts.gog, source = "GOG" }) -- the account's own answer; needs no Galaxy
 		table.insert(c, { path = "galaxy:" .. opts.gog, source = "GOG Galaxy" }) -- also while it is not installed: Galaxy still knows
 	end
 	for _, root in ipairs(opts.folders or {}) do
@@ -782,7 +784,8 @@ function M.locations(appid, opts)
 					end
 				end
 				-- GOG Galaxy's unlocks are rows in its database: show that file, not the internal "galaxy:<id>" key
-				table.insert(out, { path = cand.path:match("^galaxy:") and galaxy.db_file() or cand.path:match("^epic:") and "your Epic account" or cand.path, source = cand.source, earned = earned })
+				table.insert(out, { path = cand.path:match("^galaxy:") and galaxy.db_file() or cand.path:match("^epic:") and "your Epic account" or cand.path:match("^gog:") and "your GOG account" or cand.path, source = cand.source, earned = earned,
+					no_folder = cand.path:match("^%l%l+:") ~= nil or nil }) -- an account or a database ("epic:", "gog:", "galaxy:"; a drive has one letter)
 			end
 		end
 	end
@@ -917,7 +920,7 @@ function M.save_status(game_dir, appid, opts)
 		if saved and saved.earned > 0 and (not out.elsewhere or saved.earned > out.elsewhere.earned) then
 			out.elsewhere = { path = saved.path, source = "saved copy", earned = saved.earned }
 		end
-		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. (out.elsewhere.path:match("^galaxy:") and "GOG Galaxy" or out.elsewhere.path:match("^epic:") and "your Epic account" or out.elsewhere.path)) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
+		check("todo", out.elsewhere and ("No save file here yet, but unlocks exist in " .. (out.elsewhere.path:match("^galaxy:") and "GOG Galaxy" or out.elsewhere.path:match("^epic:") and "your Epic account" or out.elsewhere.path:match("^gog:") and "your GOG account" or out.elsewhere.path)) or out.stub and "The save file is there but lists no unlock yet" or "No save file yet: it appears with the first unlock in game")
 	end
 	local warn = false
 	for _, c in ipairs(out.checks) do

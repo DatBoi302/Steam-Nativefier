@@ -19,7 +19,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "8"
+local VERSION = "9"
 local SOURCE = [==[
 using System;
 using System.Collections;
@@ -488,8 +488,28 @@ static partial class Saves
 		return k;
 	}
 
+	/// What the account has unlocked in a GOG game: GOG answers this without Galaxy. "none" = the game has no achievements there. (gogach.lua)
+	static void Unlocks(Dictionary<string, object> g, object vault)
+	{
+		GogKeys(g, Str(g, "id"));
+		object k = GogKey(g, vault);
+		string user = Str(k, "user_id");
+		if (user == "") throw new Refused("odd");
+		object r = Parse(Encoding.UTF8.GetString(Get("https://gameplay.gog.com/clients/" + Str(g, "_client") + "/users/" + user + "/achievements?limit=1000", Str(k, "access_token"))));
+		if (!(At(r, "items") is object[])) throw new Refused("odd"); // never "nothing unlocked" for an answer that is not understood
+		List<object> l = new List<object>();
+		foreach (object x in Arr(r, "items"))
+		{
+			Dictionary<string, object> a = new Dictionary<string, object>();
+			a["key"] = Str(x, "achievement_key"); a["title"] = Str(x, "name"); a["at"] = Str(x, "date_unlocked");
+			l.Add(a);
+		}
+		g["list"] = l; g["who"] = user; g["would"] = l.Count == 0 ? "none" : "ok";
+	}
+
 	static void One(Dictionary<string, object> g, string store, object job, object vault)
 	{
+		if (Str(job, "op") == "unlocks") { Unlocks(g, vault); return; }
 		string id = Str(g, "id"), install = Str(g, "install"), account = Str(vault, "account");
 		List<string[]> places = Where(g, store);
 		string client = Str(g, "_client"), key = null;
@@ -780,6 +800,35 @@ function M.look(store, ids)
 		return { ok = false, error = "the helper did not start" }
 	end
 	return { ok = true, count = #games }
+end
+
+--- Asks GOG what the account has unlocked in these games; the answer comes from `unlocked`. -> true when it asks
+function M.unlocks(ids)
+	local token = require("accounts").access_token("gog", 300)
+	local exe = token and helper()
+	if not exe then
+		return false, token and "helper" or "signedOut"
+	end
+	pcall(function() require("fs").create_directories(paths.data("cloudsaves")) end)
+	local games = {}
+	for _, id in ipairs(ids) do
+		games[#games + 1] = { id = id }
+	end
+	os.remove(file("unlocks.out"))
+	return require("itch").shared.write(file("unlocks.job"), json.encode({ op = "unlocks", store = "gog", vault = win(require("accounts").vault("gog")), games = games }))
+		and require("proc").spawn_hidden('"' .. exe .. '" "' .. file("unlocks.job") .. '"') and true or false, "helper"
+end
+
+--- -> { { id, would, list? } } once the answer is there, else nil
+function M.unlocked()
+	local text = require("itch").shared.read(file("unlocks.out"))
+	if not text then
+		return nil
+	end
+	os.remove(file("unlocks.out"))
+	os.remove(file("unlocks.job"))
+	local ok, r = pcall(json.decode, text)
+	return ok and type(r) == "table" and type(r.games) == "table" and r.games or {}
 end
 
 --- Run diagnostics: are the rules kept (wrong folders, wrong names, when to ask)? `loose`: with the guards off, which has to be noticed. { bad = [...] }

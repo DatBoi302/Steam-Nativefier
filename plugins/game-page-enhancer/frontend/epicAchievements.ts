@@ -5,7 +5,7 @@ import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 
 /**
- * Unlocks of Epic games from the signed-in Epic account (backend/epicach.lua). Pages read the copy on disk; this asks Epic for news: when
+ * Unlocks of Epic and GOG games from the signed-in account (backend/epicach.lua, gogach.lua). Pages read the copy on disk; this asks for news: when
  * the game's page opens, about once a minute while it runs (so the usual toast comes) and after it closes.
  */
 
@@ -16,7 +16,11 @@ export async function refreshEpicAchievements(resolved: number, shortcut: number
 	const key = `${shortcut}:${resolved}`;
 	if (notEpic.has(key)) return false;
 	const sid = (await resolveSteamId3()) ?? '';
-	const r = asJson<{ ok: boolean; epic?: boolean; changed?: boolean }>(await backend.epic_achievements(resolved, shortcut, sid, force));
+	let r = asJson<{ ok: boolean; epic?: boolean; changed?: boolean; busy?: boolean }>(await backend.epic_achievements(resolved, shortcut, sid, force));
+	for (let n = 0; r.busy && n < 40; n++) {
+		await new Promise((x) => setTimeout(x, 800)); // GOG is asked in the background
+		r = asJson(await backend.epic_achievements(resolved, shortcut, sid, false));
+	}
 	if (r.epic === false) notEpic.add(key);
 	return r.changed === true;
 }

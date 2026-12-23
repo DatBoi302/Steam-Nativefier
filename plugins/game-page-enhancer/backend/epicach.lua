@@ -69,6 +69,8 @@ local function seconds(iso)
 	return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s)
 end
 
+M.seconds = seconds
+
 local function squash(s)
 	return (tostring(s or ""):lower():gsub("[%s%p]", ""))
 end
@@ -94,6 +96,7 @@ local function pair_names(list, steam)
 	end
 	return out, lost
 end
+M.pair_names = pair_names
 
 --- What is known of the game: { state = { [Steam api name] = unlock time | 0 | false }, at } or nil.
 function M.progress(ns)
