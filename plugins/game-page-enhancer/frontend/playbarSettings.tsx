@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { applyPlaybarLayout, getPlaybarLayout, PLAYBAR_ITEMS, type StatScope } from './playbarHost';
+import { applyPlaybarLayout, getPlaybarLayout, PLAYBAR_ITEMS, playbarDefaults, type StatScope } from './playbarHost';
 import { setPlaybarHidden, setPlaybarOrder } from './prefs';
 import { Seg, Sw } from './settingsKit';
 
@@ -21,7 +21,7 @@ const useBump = () => {
 		return () => void listeners.delete(f);
 	}, []);
 };
-const defaults = (sc: StatScope) => PLAYBAR_ITEMS.filter((i) => i.scopes.includes(sc)).map((i) => i.id);
+const defaults = playbarDefaults;
 const infoOf = (id: string) => PLAYBAR_ITEMS.find((i) => i.id === id)!;
 
 /** The list: which stats the bar shows, in which order, for Steam or non-Steam games. */

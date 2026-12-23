@@ -1,3 +1,5 @@
+import { isLive } from '../../cloudSaves';
+import { probeCloud } from '../cloudProbe';
 import { probeGameFiles } from '../gameFilesProbe';
 import { careState } from '../../storeUpdates';
 import { getUpdatesAuto, getUpdatesLook } from '../../prefs';
@@ -217,6 +219,19 @@ register(
 			const r = asJson<{ bad?: string[]; error?: string }>(await backend.cloud_probe(breaks.stores === true));
 			if (r?.error || !r?.bad) return W('could not be tried: ' + (r?.error ?? 'no answer'), 'backend/cloudsaves.lua probe, helper()', r ?? {});
 			return r.bad.length ? F(`${r.bad.length} rules are not kept, a save could be lost: ${r.bad.slice(0, 4).join('; ')}`, 'gpe_saves.exe Guard / Clean / Decide (backend/cloudsaves.lua), Judge / Tidy / ReadMemo (backend/cloudsync.lua), eligible (same file)', r) : P('all rules are kept');
+		},
+	},
+	{
+		id: 'saves.cloud',
+		group: 'stores',
+		title: 'Cloud status and "Which save?": every state has its words, nothing is preselected, and a game always starts',
+		limitMs: 30_000,
+		run: async () => {
+			const r = await probeCloud();
+			if (r.bad.length) return F(r.bad.slice(0, 4).join('; '), 'frontend/cloudSaves.ts beforePlay, hold, after, cloudWhy; frontend/cloudWindows.tsx askView, menuView', r);
+			const facts = { ...r, live: isLive() };
+			if (isLive() && !((globalThis as any).__gpeCloudStarts && (globalThis as any).__gpeCloudEnds)) return F('cloud saves are on, but nothing watches for a game that starts or ends', 'frontend/cloudSaves.ts startCloudSaves', facts);
+			return P(`${r.states} states with their words, ${r.starts} ways to start a game tried; ${isLive() ? 'switched on per game' : 'not switched on in this version'}`, facts);
 		},
 	},
 	{

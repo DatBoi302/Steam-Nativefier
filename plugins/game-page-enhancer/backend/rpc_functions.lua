@@ -4164,6 +4164,76 @@ function save_probe(loose)
 	return keep_call("probe", loose == true)
 end
 
+local function sync_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("cloudsync")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[saves] sync " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, why = "failed" })
+	end
+	return json.encode(r)
+end
+
+--- May this game be synced, and is it on? No store is asked.
+---@ffi
+---@param appid number
+---@return string json { live, store?, title?, on, ok, why? }
+function cloud_info(appid)
+	return sync_call("info", string.format("%.0f", tonumber(appid) or 0))
+end
+
+--- Every game that is synced.
+---@ffi
+---@return string json { live, on = "id,id" }
+function cloud_on()
+	return sync_call("all_on")
+end
+
+---@ffi
+---@param appid number
+---@param on boolean
+---@return string json { ok }
+function cloud_enable(appid, on)
+	return sync_call("enable", string.format("%.0f", tonumber(appid) or 0), on == true or on == "true")
+end
+
+--- The answer to "Is this copy from your GOG account?".
+---@ffi
+---@param appid number
+---@param yes boolean
+---@return string json { ok, why? }
+function cloud_vouch(appid, yes)
+	return sync_call("vouch", string.format("%.0f", tonumber(appid) or 0), yes == true or yes == "true")
+end
+
+--- Syncs one game; the answer comes from `cloud_synced`.
+---@ffi
+---@param appid number
+---@param opts string json { title, playing, cap, pick?, facts? }
+---@return string json { ok, ticket?, why? }
+function cloud_sync(appid, opts)
+	local ok, o = pcall(json.decode, tostring(opts or ""))
+	o = ok and type(o) == "table" and o or {}
+	return sync_call("start", string.format("%.0f", tonumber(appid) or 0), { title = o.title, playing = o.playing == true, cap = o.cap, pick = o.pick, facts = o.facts })
+end
+
+---@ffi
+---@param ticket string
+---@return string json { done, ok?, why?, what?, did?, here?, cloud?, facts?, reason?, moved? }
+function cloud_synced(ticket)
+	return cloud_call("synced", tostring(ticket or ""))
+end
+
+--- The game starts now: this sync puts nothing into its save folder any more, unless it is at it already ({ stopped = false }: wait for it).
+---@ffi
+---@param ticket string
+---@return string json { stopped }
+function cloud_stop(ticket)
+	return cloud_call("stop", tostring(ticket or ""))
+end
+
 --- Run diagnostics: the rules of the cloud saves, tried on made-up saves.
 ---@ffi
 ---@param loose boolean the guards switched off (has to be noticed)

@@ -186,8 +186,8 @@ const POSTS: [string, 'u' | 'o' | 'p', string][] = [
 	['Update 1.0', 'u', 'Nov 2'],
 ];
 const POST_KIND = { u: 'Patch notes', o: 'Official post', p: 'Press' };
-const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date', dateadded: 'Dec 11' };
-const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players online', cloud: 'Cloud', dateadded: 'Added' };
+const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date', cloudsync: 'Up to date', dateadded: 'Dec 11' };
+const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players online', cloud: 'Cloud', cloudsync: 'Cloud', dateadded: 'Added' };
 
 /** A crop of the game's own art, used for the shots, posts and community pictures. */
 const crop = (id: number | null, i: number, size = 260): CSSProperties => ({

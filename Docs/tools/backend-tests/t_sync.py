@@ -20,6 +20,16 @@ package.loaded["galaxy"] = { installed_all = function() return {} end, present =
 local reached
 require("cloudsaves").sync = function(game, opts) reached = opts.live; return { ok = false, why = "reached" } end
 want(sync.start(111, {}).why, "notSure", "a registry entry alone")
+where = "F:\\Other\\Harbor"
+want(sync.vouch(111, true).ok, true, "the user's answer")
+want(sync.info(111).ok, true, "vouched for")
+want(sync.start(111, {}).why, "off", "vouched for: still off until it is turned on")
+want(sync.vouch(111, false).ok, false, "asked again without a reason")
+where = "C:\\Games\\Harbor"
+want(sync.start(111, {}).why, "notSure", "the answer was about another folder")
+want(sync.vouch(111, false).ok, true, "no")
+want(sync.start(111, {}).why, "notMine", "the user said no")
+want(sync.vouch(222, true).ok, false, "a game nobody added was vouched for")
 itch.shared.status_of = function() return { state = "done", folder = where, done = 1, total = 1 } end
 require("downloads").status()
 want(sync.start(111, {}).why, "off", "after our own install: off until it is turned on")
@@ -28,6 +38,8 @@ want(sync.start(111, {}).why, "notYet", "turned on: still not live")
 where = "E:\\Repacks\\Harbor"
 want(sync.start(111, {}).why, "notSure", "a repack took over the registry entry")
 want(sync.start(222, {}).why, "notAdded", "a game nobody added")
+want(sync.all_on().on, "111", "the list of synced games")
+want(sync.all_on().live, false, "live")
 want(reached, nil, "the helper was asked")
 return table.concat(bad, "; ")
 ''')

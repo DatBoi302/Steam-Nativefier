@@ -880,7 +880,8 @@ static partial class Saves
 			if (decided && p.Act == "ask") p.Act = "upload";
 			if (p.Act == "ask") ask = true; else if (p.Act == "upload") ups++; else if (p.Act == "download") downs++;
 		}
-		if (ups > 0 && downs > 0 && !Weak("split")) ask = true; // the parts of one save went different ways
+		bool split = ups > 0 && downs > 0;
+		if (split && !Weak("split")) ask = true; // the parts of one save went different ways
 		List<Entry> here = new List<Entry>(), cloud = new List<Entry>();
 		foreach (Place p in places) { here.AddRange(p.Here); cloud.AddRange(p.Cloud); }
 		Dictionary<string, object> r = Map("ok", true, "here", Side(here), "cloud", Side(cloud));
@@ -891,6 +892,7 @@ static partial class Saves
 			if (c.Hidden) r["hidden"] = true;
 			if (c.Unfinished) r["unfinished"] = true;
 			r["facts"] = facts;
+			r["reason"] = Reason(places, c, split);
 			if (pick == "" || Str(job, "facts") != facts && !Weak("facts")) { r["did"] = "ask"; if (pick != "") r["moved"] = true; return r; }
 			if (Blank(pick == "here" ? here : cloud)) throw new Refused("nothingThere"); // an empty save never replaces one
 			foreach (Place p in places) p.Act = SameSet(p.Here, p.Cloud) ? "remember" : pick == "here" ? "upload" : "download";
@@ -915,6 +917,7 @@ static partial class Saves
 			}
 			else if (p.Act == "download")
 			{
+				Turn(job);
 				object h = Hold(job, c, p);
 				Step("sync-held");
 				Keep(job, stage, "restore", p, "id", Str(h, "id"), "seen", Str(h, "seen"));
@@ -943,6 +946,35 @@ static partial class Saves
 		r["did"] = did;
 		r["copies"] = ids;
 		return r;
+	}
+
+	/// Only one of the two goes on: files are put into the save folder, or the game starts. Whoever makes the file first has the turn.
+	static bool turned;
+	static void Turn(object job)
+	{
+		string f = Str(job, "turn");
+		if (turned || f == "" || Weak("turn")) return;
+		File.WriteAllText(f + ".place", "place");
+		try { File.Move(f + ".place", f); }
+		catch (IOException) { try { File.Delete(f + ".place"); } catch (IOException) { } throw new Refused("started"); }
+		turned = true;
+	}
+
+	/// Why the user is asked, for the words in the window.
+	static string Reason(List<Place> places, Cloud c, bool split)
+	{
+		if (c.Unfinished) return "unfinished";
+		if (c.Hidden) return "hidden";
+		bool first = true;
+		foreach (Place p in places)
+		{
+			if (p.Base == null) continue;
+			first = false;
+			if (p.Act != "ask") continue;
+			if (Damaged(p.Here, p.Base) && !SameSet(p.Here, p.Base)) return "damagedHere";
+			if (Damaged(p.Cloud, p.Base) && !SameSet(p.Cloud, p.Base)) return "damagedCloud";
+		}
+		return first ? "first" : split ? "split" : "both";
 	}
 
 	static Dictionary<string, object> Sync(object job)
@@ -1058,8 +1090,11 @@ static partial class Saves
 local function win(p)
 	return (tostring(p or ""):gsub("/", "\\"))
 end
+local function plain(p)
+	return (win(p):lower():gsub("\\+$", ""))
+end
 
-local switches = Store.new(paths.data("cloud_sync.json")) -- { games = { [shortcut] = true }, gog = { [id] = folder } }: off for every game until somebody turns it on
+local switches = Store.new(paths.data("cloud_sync.json")) -- { games = { [shortcut] = true }, gog = { [id] = folder }, said = { [id] = { folder, yes } } }: off for every game until somebody turns it on
 
 --- May this game be synced? Only a game the user added as Epic or GOG, installed by this plugin. `ctx`: what is installed, by store. -> game | nil, why
 function M.eligible(rec, ctx)
@@ -1075,8 +1110,15 @@ function M.eligible(rec, ctx)
 		return nil, "notInstalled"
 	end
 	-- a repack made with GOG's installer writes the same registry entry: only a folder this plugin installed GOG's own files to counts
-	if rec.store == "gog" and win(ctx.mine[id]):lower():gsub("\\+$", "") ~= win(folder):lower():gsub("\\+$", "") then
-		return nil, "notSure"
+	if rec.store == "gog" and plain(ctx.mine[id]) ~= plain(folder) then
+		-- what the user said about this very folder; another folder is asked about again
+		local said = (ctx.said or {})[id]
+		if type(said) ~= "table" or plain(said.folder) ~= plain(folder) then
+			return nil, "notSure"
+		end
+		if said.yes ~= true then
+			return nil, "notMine"
+		end
 	end
 	return { id = id, store = rec.store, install = win(folder) }
 end
@@ -1091,7 +1133,7 @@ function M.installed(id, folder)
 end
 
 local function context(store, id)
-	local ctx = { theirs = {}, ours = {}, mine = switches:get("gog", {}) }
+	local ctx = { theirs = {}, ours = {}, mine = switches:get("gog", {}), said = switches:get("said", {}) }
 	if store == "epic" then
 		ctx.ours[id] = require("epic").folder_of(id)
 		if not ctx.ours[id] then
@@ -1111,6 +1153,43 @@ local function context(store, id)
 	return ctx
 end
 
+local function look(shortcut)
+	local rec = require("importer").all()[tostring(shortcut)]
+	local ctx = type(rec) == "table" and context(rec.store, tostring(rec.id)) or { theirs = {}, ours = {}, mine = {} }
+	local game, why = M.eligible(rec, ctx)
+	return rec, game, why, ctx
+end
+
+--- What the windows show: { live, store?, title?, on, ok, why? }. No store is asked.
+function M.info(shortcut)
+	local rec, game, why = look(shortcut)
+	rec = type(rec) == "table" and rec or {}
+	return { live = LIVE, store = rec.store, title = rec.title, on = M.enabled(shortcut), ok = game ~= nil, why = why }
+end
+
+--- The user's answer to "Is this copy from your GOG account?". Kept apart from what our own install wrote down, and only for the folder it is in now.
+function M.vouch(shortcut, yes)
+	local rec, _, why, ctx = look(shortcut)
+	if type(rec) ~= "table" or rec.store ~= "gog" or why ~= "notSure" and why ~= "notMine" then
+		return { ok = false, why = why }
+	end
+	local all = switches:get("said", {})
+	all[tostring(rec.id)] = { folder = win(ctx.ours[tostring(rec.id)]), yes = yes == true }
+	switches:set("said", all)
+	return { ok = true }
+end
+
+--- The games that are synced: { live, on = "id,id" }.
+function M.all_on()
+	local on = {}
+	for k, v in pairs(switches:get("games", {})) do
+		if v == true then
+			on[#on + 1] = tostring(k)
+		end
+	end
+	return { live = LIVE, on = table.concat(on, ",") }
+end
+
 function M.enabled(shortcut)
 	return switches:get("games", {})[tostring(shortcut)] == true
 end
@@ -1125,8 +1204,7 @@ end
 --- Starts a sync of one game. `opts`: { title, playing, cap, pick = "here" | "cloud", facts } -> { ok, ticket } | { ok = false, why }
 function M.start(shortcut, opts)
 	opts = type(opts) == "table" and opts or {}
-	local rec = require("importer").all()[tostring(shortcut)]
-	local game, why = M.eligible(rec, type(rec) == "table" and context(rec.store, tostring(rec.id)) or { theirs = {}, ours = {}, mine = {} })
+	local _, game, why = look(shortcut)
 	if not game then
 		return { ok = false, why = why }
 	end

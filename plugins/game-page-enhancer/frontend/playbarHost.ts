@@ -33,6 +33,7 @@ export type StatDef<T = unknown> = {
 /** Every item the user can order / hide, in the default order (ours and the native ones). */
 export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope[]; native?: boolean }> = [
 	{ id: 'cloud', label: 'Cloud status', scopes: ['steam'], native: true },
+	{ id: 'cloudsync', label: 'Cloud status', scopes: ['nonsteam'] }, // our own sync of Epic and GOG saves (cloudSaves.tsx); 'cloud' is Steam's box
 	{ id: 'lastplayed', label: 'Last played', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'playtime', label: 'Play time', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'achievements', label: 'Achievements', scopes: ['steam', 'nonsteam'] },
@@ -43,11 +44,28 @@ export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope
 	{ id: 'dateadded', label: 'Date added', scopes: ['steam', 'nonsteam'] }, // shortcuts: our own record (dateAdded.tsx)
 ];
 
-/** Order and hidden set for a scope: the saved list first (ids that no longer exist dropped), items it does not know appended in the default order. */
+/** Items this version cannot show yet: not offered in the settings, not laid out. */
+const absent = new Set<string>();
+export function setPlaybarAbsent(id: string, to: boolean): void {
+	if (to) absent.add(id);
+	else absent.delete(id);
+}
+export const playbarDefaults = (scope: StatScope): string[] => PLAYBAR_ITEMS.filter((i) => i.scopes.includes(scope) && !absent.has(i.id)).map((i) => i.id);
+
+/** A saved order plus the items it does not know: each comes after the one it follows by default, not at the end. */
+export function withNew(saved: string[], all: string[]): string[] {
+	const out = [...saved];
+	all.forEach((id, n) => {
+		if (!out.includes(id)) out.splice(n ? out.indexOf(all[n - 1]) + 1 : 0, 0, id);
+	});
+	return out;
+}
+
+/** Order and hidden set for a scope: the saved list first (ids that no longer exist dropped), new items at their default place. */
 export function getPlaybarLayout(scope: StatScope): { order: string[]; hidden: Set<string> } {
-	const known = PLAYBAR_ITEMS.filter((i) => i.scopes.includes(scope)).map((i) => i.id);
+	const known = playbarDefaults(scope);
 	const saved = (getPlaybarOrder(scope) ?? []).filter((id) => known.includes(id));
-	const order = [...saved, ...known.filter((id) => !saved.includes(id))];
+	const order = withNew(saved, known);
 	return { order, hidden: new Set(getPlaybarHidden(scope).filter((id) => known.includes(id))) };
 }
 

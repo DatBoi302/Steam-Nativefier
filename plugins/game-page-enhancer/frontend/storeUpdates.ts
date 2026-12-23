@@ -195,26 +195,29 @@ let openWindow: (appid: number) => void = () => undefined;
 export const setCareWindow = (f: typeof openWindow): void => void (openWindow = f);
 export const openGameFiles = (appid: number): void => openWindow(appid);
 
-function build(doc: Document, i: StatInfo): HTMLElement {
+/** A play bar item of our own that can be clicked: icon, label, value. Shared with Cloud status (cloudSaves.tsx). */
+export function statBox(doc: Document, i: { d: string; label: string; text: string; color?: string; title: string; spin?: boolean }, go: () => void): HTMLElement {
 	const cls = (n: string) => steamClass('playbar', n);
 	const el = doc.createElement('div');
 	el.className = `${cls('GameStat')} ${cls('ClickablePlayBarItem')}`;
 	el.setAttribute('role', 'button');
 	el.tabIndex = 0;
 	el.style.cursor = 'pointer';
-	el.title = 'Open Game files';
-	const color = i.tone === 'warn' ? 'color:#f0b45a' : '';
+	el.title = i.title;
+	const color = i.color ? `color:${i.color}` : '';
 	el.innerHTML =
-		`<div class="${cls('GameStatIcon')}" style="${color}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${CARE_ICONS[i.icon]}"/></svg></div>` +
+		`<div class="${cls('GameStatIcon')}" style="${color}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${i.d}"/></svg></div>` +
 		`<div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}"></div><div class="${cls('PlayBarDetailLabel')}" style="white-space:nowrap;font-variant-numeric:tabular-nums;${color}"></div></div>`;
 	const [label, text] = [...el.lastElementChild!.children] as HTMLElement[];
 	label.textContent = i.label;
 	text.textContent = i.text;
-	const go = () => openGameFiles(getCurrentAppid() ?? 0);
+	if (i.spin && !doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) el.querySelector('svg')!.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 1100, iterations: Infinity });
 	el.onclick = go;
 	el.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go());
 	return el;
 }
+const build = (doc: Document, i: StatInfo): HTMLElement =>
+	statBox(doc, { d: CARE_ICONS[i.icon], label: i.label, text: i.text, color: i.tone === 'warn' ? '#f0b45a' : '', title: 'Open Game files' }, () => openGameFiles(getCurrentAppid() ?? 0));
 const infoFor = (appid: number) => (careGame(appid) ? statOf(downloadOf(appid), updateFor(appid)) : null);
 function refreshStat(): void {
 	const id = getCurrentAppid();

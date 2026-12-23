@@ -81,7 +81,7 @@ function copiesOf(appid: number): number[] {
 }
 const copyName = (id: number) => (isShortcutApp(id) ? KIND_NAMES[gameKind(id)] : 'Steam');
 
-async function about(appid: number) {
+export async function about(appid: number) {
 	const ids = copiesOf(appid);
 	const dirs = await Promise.all(ids.map(async (id) => gameFolder(id) || (await gameInfoOf(id)).dir));
 	const ok = dirs.filter((d) => d && !isHelperDir(d));
@@ -519,7 +519,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	);
 }
 
-const ICON = {
+export const ICON = {
 	pc: 'M4 5h16v11H4zM9 20h6M12 16v4',
 	past: 'M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 7.5V12l3 2',
 	safe: 'M12 3l7.5 2.8v5.4c0 4.6-3.1 8-7.5 9.8-4.4-1.8-7.5-5.2-7.5-9.8V5.8zM8.8 12l2.3 2.3 4.2-4.4',
@@ -531,7 +531,7 @@ export const GK_CSS = `
 .gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
 .gk-hd h1 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
-.gk-hd p { margin: 6px 0 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .gk-hd .gi-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gk-hd .gi-x svg { width: 20px; height: 20px; }
 .gk .gi-g { padding: 0 0 4px; border: 0; }
 .gk .gi-dv > small.gk-in { margin-left: 0; }

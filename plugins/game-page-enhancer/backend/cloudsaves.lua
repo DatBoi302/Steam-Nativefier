@@ -19,7 +19,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "7"
+local VERSION = "8"
 local SOURCE = [==[
 using System;
 using System.Collections;
@@ -799,6 +799,15 @@ function M.probe(loose)
 		for _, b in ipairs(require("cloudsync").probe(loose)) do
 			r.bad[#r.bad + 1] = b
 		end
+		-- the turn: a start gets it once, and not when files are being placed
+		os.remove(file("0-1.turn"))
+		if not M.stop("0-1").stopped then
+			r.bad[#r.bad + 1] = "a game that starts cannot stop a sync"
+		end
+		if not loose and M.stop("0-1").stopped then
+			r.bad[#r.bad + 1] = "a game may start while its save is being placed"
+		end
+		os.remove(file("0-1.turn"))
 	end
 	return r
 end
@@ -827,6 +836,7 @@ function M.sync(game, opts)
 	local job = file(ticket .. ".job")
 	setup.op, setup.live, setup.store, setup.game1, setup.game, setup.vault = "sync", opts.live == true, game.store, meta, tostring(opts.title or meta.title or "Game"), win(require("accounts").vault(game.store))
 	setup.installs, setup.playing, setup.cap = { game.install }, opts.playing == true, tonumber(opts.cap) or 0
+	setup.turn = file(ticket .. ".turn")
 	setup.pick, setup.facts = tostring(opts.pick or ""), tostring(opts.facts or "")
 	setup.state, setup.work = win(paths.data("cloudsaves")) .. "\\state", win(paths.data("cloudsaves")) .. "\\work"
 	if opts.dry and require("itch").shared.write(job, json.encode(setup)) then
@@ -837,6 +847,22 @@ function M.sync(game, opts)
 		return { ok = false, why = "noHelper" }
 	end
 	return { ok = true, ticket = ticket }
+end
+
+--- The game wants to start: from now on this sync may not put files into its save folder. { stopped = false }: it is doing so right now (a
+--- moment's work on this PC, nothing is loaded any more), so the start has to wait for the answer. Whoever makes the file first has the turn.
+function M.stop(ticket)
+	if not tostring(ticket):match("^%d+%-%d+$") then
+		return { stopped = true }
+	end
+	local turn = file(ticket .. ".turn")
+	local mine = turn .. ".start"
+	if not require("itch").shared.write(mine, "start") then
+		return { stopped = false }
+	end
+	local ok = os.rename(mine, turn) -- (fails when it is there already)
+	os.remove(mine)
+	return { stopped = ok == true }
 end
 
 --- The answer of a sync: { done = false } until it is there (then it is gone).
@@ -850,6 +876,7 @@ function M.synced(ticket)
 	end
 	os.remove(file(ticket .. ".out"))
 	os.remove(file(ticket .. ".job"))
+	os.remove(file(ticket .. ".turn"))
 	local ok, r = pcall(json.decode, text)
 	r = ok and type(r) == "table" and r or { ok = false, why = "failed" }
 	r.done = true

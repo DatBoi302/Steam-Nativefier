@@ -582,6 +582,11 @@ export const appidFor = (store: string, game: string): number | undefined => {
 	const k = Object.keys(records).find((x) => careIdOf(Number(x))?.store === store && careIdOf(Number(x))?.game === game);
 	return k ? Number(k) >>> 0 : undefined;
 };
+/** Added by the user as an Epic or GOG game (never a repack that only looks like one): the only games whose saves may be synced. */
+export const cloudStoreOf = (appid: number): 'epic' | 'gog' | undefined => {
+	const r = records[String(appid >>> 0)];
+	return r?.made && (r.store === 'epic' || r.store === 'gog') ? r.store : undefined;
+};
 export const careTitle = (appid: number) => records[String(appid >>> 0)]?.title;
 /** Its files are being worked on, or were left half old and half new: this copy and every other shortcut of the same game. */
 function halfDone(appid: number): boolean {
@@ -828,7 +833,7 @@ const WATCH_MS = 15 * 60_000;
 let watching = false;
 
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
-function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('stores.games')) {
+export function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('stores.games')) {
 	if (/fail|not installed|could not|error|cancel/i.test(title)) noteAction('toast', `${title} | ${body} | ${subtext}`); // kept for Run diagnostics
 	const show = () =>
 		((globalThis as any).__TOASTER_INSTANCE as Toaster | undefined)?.toast({
