@@ -4,7 +4,7 @@ import { steamSel } from './steamSelectors';
 import { getStoreMenuLinks } from './prefs';
 
 /**
- * One-click install on Millennium's plugin / theme pages (Store menu → Plugins / Themes open steambrew.app in Steam's store view).
+ * One-click install on Millennium's plugin / theme pages (steambrew.app in Steam's store view).
  * A button in Steam's own address bar (`.URLBar`, part of the library window, so nothing is injected into the web page and no
  * `[webkit]` entry is needed) installs what the page shows. It does what Millennium's own "install by ID" dialog does, with the same
  * calls: the public Steambrew API for the details, then Millennium's core functions through `MILLENNIUM_API.ffi` (`Core_InstallPlugin`,

@@ -168,7 +168,7 @@ This is the big one.
 These replace a handful of small plugins, which you can then turn off:
 
 - **Random game** from the Library menu.
-- **Plugins and Themes browser** in the Store menu.
+- **Plugins & Themes**, in the Store menu: every plugin and theme on steambrew.app in one window. Look, install, update and remove without leaving Steam, or add one from GitHub.
 - **Restart Steam**, **Reload UI** and **Restart in Dev Mode** in the Steam menu.
 - **Pause and resume all downloads** at once.
 - **Launch options for every game**, with a per-game opt-out, and the "custom arguments" question answered for you.

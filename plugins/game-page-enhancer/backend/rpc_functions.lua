@@ -4278,3 +4278,51 @@ end
 function cloud_probe(loose)
 	return cloud_call("probe", loose == true)
 end
+
+-- ---- the "Plugins & themes" window (homebrew.lua) ----------------------------------------------------------------------------------------------
+
+local function homebrew_call(what, ...)
+	local ok, r = pcall(function(...)
+		return require("homebrew")[what](...)
+	end, ...)
+	return json.encode(ok and r or { ok = false, why = "failed", error = tostring(r) })
+end
+
+--- Everything on steambrew.app; the last list when the site is away.
+---@ffi
+---@param away boolean as if the site were away (diagnostics)
+---@return string json { ok, live, at, items }
+function homebrew_catalogue(away)
+	return homebrew_call("catalogue", away == true)
+end
+
+--- What a GitHub repository is: a theme, a plugin with a zip to install, or neither.
+---@ffi
+---@param text string a link or owner/name
+---@return string json { ok, item?, package?, why? }
+function homebrew_github(text)
+	return homebrew_call("github", tostring(text or ""))
+end
+
+--- Fetches a release's file: a zip to look into it, a .star to put it into Millennium's folder; homebrew_package_state says how that went.
+---@ffi
+---@param url string
+---@param again boolean an update: may replace the .star put there before
+---@return string json { ok, why? }
+function homebrew_package(url, again)
+	return homebrew_call("package", tostring(url or ""), again == true)
+end
+
+---@ffi
+---@return string json { busy } or { ok, folder?, why? }
+function homebrew_package_state()
+	return homebrew_call("package_state")
+end
+
+--- Run diagnostics: the rules on made-up lists and archives.
+---@ffi
+---@param loose boolean the rule about folders switched off (has to be noticed)
+---@return string json { bad }
+function homebrew_probe(loose)
+	return homebrew_call("probe", loose == true)
+end

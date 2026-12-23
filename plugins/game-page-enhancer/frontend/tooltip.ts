@@ -35,7 +35,7 @@ const SCOPES = [
  * Everything the plugin draws carries one of its class prefixes, so a new window or panel is covered without being listed above. What is left
  * out gets the browser's own bubble, and Steam draws that one line high whatever is in it.
  */
-const OURS = /(^|\s)(gpe|gs|gst|gm|gi|gk|ga|ep|gw[a-z]?)(-|\s|$)/;
+const OURS = /(^|\s)(gpe|gs|gst|gm|gi|gk|ga|ep|hb|gw[a-z]?)(-|\s|$)/;
 export function isOurs(el: Element): boolean {
 	if (el.closest(SCOPES)) return true;
 	for (let x: Element | null = el; x && x !== x.ownerDocument.body; x = x.parentElement) if (OURS.test(x.getAttribute('class') ?? '')) return true;

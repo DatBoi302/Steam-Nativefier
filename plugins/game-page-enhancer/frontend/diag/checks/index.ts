@@ -7,6 +7,7 @@ import './pages';
 import './dialogs';
 import './extra';
 import './storebrowser';
+import './homebrew';
 import './gametypes';
 import './settingspages';
 import './layers';

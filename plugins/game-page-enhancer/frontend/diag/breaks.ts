@@ -16,8 +16,9 @@
  *   uninstgone an uninstall is forgotten when Steam's window reloads, and its game can be started meanwhile
  *   slow       the time for a run is up at once
  *   scrollmem  a page left without scrolling keeps the place of the page before it, and scrolling is not heard
+ *   homebrew   the plugin and theme list is not sorted, and a card does not move to the side
  *   slowpage   our work while a game page opens takes a second longer
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

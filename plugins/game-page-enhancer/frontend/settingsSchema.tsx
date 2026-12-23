@@ -474,7 +474,7 @@ const menus: Card = {
 	id: 'menus',
 	title: 'Menus',
 	rows: [
-		{ id: 'mStore', t: 'sw', label: 'Plugins, Themes and Free Games in the Store menu', tip: 'Three extra entries in the Store tab’s drop-down, and a one-click Install button in the address bar on each plugin’s or theme’s page.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
+		{ id: 'mStore', t: 'sw', label: 'Plugins & Themes and Free Games in the Store menu', tip: 'Two extra entries in the Store tab’s drop-down. The first opens a window with every plugin and theme on steambrew.app: look, install, update and remove without leaving Steam. Pages of steambrew.app in the Store tab get an Install button too.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
 		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG and itch.io in the Store menu', tip: 'Opens each store inside Steam. Epic Games and GOG open signed in when you are signed in under Accounts. A game’s page gets an “Add to Steam” button at the top.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
@@ -723,7 +723,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	emuAuto: [null, 'Save path, achievements, stats, old unlocks.'],
 	emuWidget: ['Show the emulator widget', 'Off: only in the page menu.'],
 	emuSnap: ['Keep a copy for each game', 'Restores them when a game update removes them.'],
-	mStore: ['Plugins, Themes and Free Games', null],
+	mStore: ['Plugins & Themes and Free Games', null],
 	mShops: ['Epic Games, GOG and itch.io', null],
 	mRandom: ['Random game', null],
 	mFrom: ['Pick it from', null],

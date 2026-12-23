@@ -1,3 +1,4 @@
+import { openHomebrew } from './homebrewWindow';
 import { getDevRestartMenu, getDownloadMenu, getNativefierMenu, getRandomMenu, getSteamMenuItems, getStorefrontMenu, getStoreMenuLinks } from './prefs';
 import { openStorefront } from './storefront';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
@@ -12,7 +13,7 @@ const isItem = (el: Element | null | undefined) => hasSteamClass(el, 'ctxMenu', 
  * Steam starts (and re-created at times), and every entry is a clone of one of the menu's own items, so it looks and sounds like the rest.
  *
  *   Store drop-down : "Epic Games" / "GOG" / "itch.io" (storefront.ts) open the other shops in Steam's store view;
- *                     "Plugins" / "Themes" open Millennium's plugin / theme directory (steambrew.app) in Steam's store view; "Free Games" opens the
+ *                     "Plugins & Themes" opens our "Plugins & themes" window (homebrewWindow.tsx); "Free Games" opens the
  *                     store's list of games that are free to keep right now.
  *   Steam menu      : "Steam Nativefier" (opens this plugin's settings; right under Millennium's "Millennium Library Manager", switch in Settings);
  *                     "Restart Steam", "Reload UI", "Restart in Dev Mode" (just above "Exit"), what the Easy Restart / Reload plugin adds.
@@ -68,8 +69,7 @@ const MENUS: Menu[] = [
 			{ label: 'Epic Games', run: () => void openStorefront('epic'), enabled: getStorefrontMenu },
 			{ label: 'GOG', run: () => void openStorefront('gog'), enabled: getStorefrontMenu },
 			{ label: 'itch.io', run: () => void openStorefront('itch'), enabled: getStorefrontMenu },
-			{ label: 'Plugins', enabled: getStoreMenuLinks, run: () => openStore('https://steambrew.app/plugins') },
-			{ label: 'Themes', enabled: getStoreMenuLinks, run: () => openStore('https://steambrew.app/themes') },
+			{ label: 'Plugins & Themes', enabled: getStoreMenuLinks, run: () => openHomebrew() },
 			{ label: 'Free Games', enabled: getStoreMenuLinks, run: () => openStore('https://store.steampowered.com/search/?maxprice=free&specials=1') },
 		],
 		place: append,
@@ -151,8 +151,7 @@ const ICONS: Record<string, string> = {
 	'Epic Games': svg('<path d="M5 3h14v14l-7 4-7-4z"/><path d="M14 8h-4v6h4M10 11h3"/>'),
 	GOG: svg('<circle cx="12" cy="12" r="9"/><path d="M15 9.500A4 4 0 1 0 16 13h-3"/>'),
 	'itch.io': svg('<path d="M4 4h16l1 4a2.500 2.500 0 0 1-4.500 1 2.500 2.500 0 0 1-4.500 0 2.500 2.500 0 0 1-4.500 0A2.500 2.500 0 0 1 3 8z"/><path d="M5 11v9h14v-9M10 20v-5h4v5"/>'),
-	Plugins: svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
-	Themes: svg('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2 0-2.5 1.5-2.5H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7.5" r="1"/>'),
+	'Plugins & Themes': svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
 	'Free Games': svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
 	'Steam Nativefier': svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
 	'Restart Steam': svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
