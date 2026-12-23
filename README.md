@@ -36,12 +36,13 @@ It sticks to Steam's own look and follows whatever theme you run. Roughly 90% of
 The plugin keeps itself up to date (see [Updates](#updates)), so you only run the installer once.
 
 <details>
-<summary><b>Two free keys, both optional</b></summary>
+<summary><b>Three free keys, all optional</b></summary>
 
 - **Steam Web API key**: reads a game's stats list, which achievements based on counters ("kill 100 enemies") need to unlock. Get one at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) with any domain name. Takes a minute. It stays on your PC and only goes to Steam.
 - **SteamGridDB API key**: the artwork browser. Get one at [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api). Even quicker.
+- **RetroAchievements key**: shows the achievements of old console games. It is in your settings on [retroachievements.org](https://retroachievements.org/settings), and goes in the plugin's settings under Achievements > Console games with your user name.
 
-Both settings have a "Get a key" button that opens the right page.
+All three settings have a "Get a key" button that opens the right page.
 
 </details>
 
@@ -80,6 +81,7 @@ This is the big one.
 - **Sounds**: Steam's chime, silence, 16 built-in sounds or your own files. Rare and ultra rare unlocks can each get their own.
 - **Fullscreen-friendly.** A pop-up can knock some games out of fullscreen. By default the sound plays right away and the pop-up waits until you leave the game, then one summary shows what you unlocked. You can change this for each game.
 - **From Epic and GOG too**: what you unlocked there shows on the game's Steam achievement list. Two copies of one game keep their own.
+- **Old console games**: sign in to [RetroAchievements](https://retroachievements.org), say which console game a shortcut starts, and its achievements show like any other. Your emulator does the unlocking.
 
 <p><img src="Docs/Images/readme/unlock-toast.png" width="420" alt="An unlock toast in Steam's style"></p>
 

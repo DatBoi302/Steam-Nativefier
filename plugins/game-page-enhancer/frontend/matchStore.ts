@@ -307,6 +307,12 @@ export type AchievementData = {
 	custom?: string;
 };
 
+/** Filled by retro.ts: console games, whose achievements come from RetroAchievements and need no Steam page. */
+export const retroHook = { link: (_shortcut: number): boolean => false, data: (_shortcut: number): Promise<AchievementData> => Promise.resolve({ ok: true, found: false }) };
+
+/** Where a shortcut's achievements come from: its Steam game, 0 for a console game (the list brings everything along), undefined for none. */
+export const achGame = (shortcut: number): number | undefined => (retroHook.link(shortcut) ? 0 : isExcluded(shortcut) ? undefined : getOverride(shortcut) || undefined);
+
 const achievementCache = new Map<string, Promise<AchievementData>>();
 
 /**
@@ -314,6 +320,7 @@ const achievementCache = new Map<string, Promise<AchievementData>>();
  * `shortcutAppid` lets the backend also look in the game's own install folder.
  */
 export function getAchievements(appid: number, shortcutAppid?: number, pending = false): Promise<AchievementData> {
+	if (shortcutAppid && retroHook.link(shortcutAppid)) return retroHook.data(shortcutAppid);
 	const key = `${appid}:${shortcutAppid ?? 0}:${pending ? 'p' : ''}`;
 	let p = achievementCache.get(key);
 	if (!p) {
@@ -334,7 +341,7 @@ export function getAchievements(appid: number, shortcutAppid?: number, pending =
 }
 
 /** Where a game's unlocks were read, as a sentence. */
-export const sourceLine = (source: string) => (source === 'Epic Games' || source === 'GOG' ? `From your ${source} account.` : `From ${source} save files on this PC.`);
+export const sourceLine = (source: string) => (source === 'Epic Games' || source === 'GOG' || source === 'RetroAchievements' ? `From your ${source} account.` : `From ${source} save files on this PC.`);
 
 /** Forget cached achievement results (after the save location changed, or to re-read the save files). */
 export function clearAchievementCache() {

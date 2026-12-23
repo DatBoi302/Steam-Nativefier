@@ -242,7 +242,7 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 		const there = keys(appid, steamid).schemas.every((key) => queryClient().getQueryData(key)?.[MARK] === 1);
 		if (old && old.sig === s.sig && old.steamid === steamid && there) return true; // already there
 		s.real = real ?? old?.real;
-		if (old?.steamid === steamid) {
+		if (old?.steamid === steamid && old.real === s.real) { // another game picked for this shortcut: its friends are other people's
 			s.gameplay = old.gameplay;
 			// friends' unlocks are keyed by position in the list: keep them only while the order is the same
 			if (old.list.map((a) => a.id).join('|') === s.list.map((a) => a.id).join('|')) s.friends = old.friends;
@@ -442,6 +442,8 @@ export function clearNativeAchievements(appid: number) {
 	seeded.delete(appid);
 	try {
 		const k = keys(appid, s.steamid);
+		// what is on screen keeps the entry it holds, also a removed one: empty it first, or the play bar goes on showing the old numbers
+		write(appid, build(appid, s.steamid, []));
 		for (const key of [...k.schemas, k.global, k.user, ['FriendsGameplayInfo', s.steamid, appid, true]]) queryClient()?.removeQueries?.({ queryKey: key, exact: true });
 		for (const f of s.friends.keys()) queryClient()?.removeQueries?.({ queryKey: ['achievements', appid, 'user_achievements', f], exact: true });
 	} catch {

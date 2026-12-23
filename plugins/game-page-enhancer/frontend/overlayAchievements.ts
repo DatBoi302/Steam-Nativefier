@@ -1,4 +1,4 @@
-import { getAchievements, getOverride, isExcluded, isShortcutApp } from './matchStore';
+import { achGame, getAchievements, isShortcutApp } from './matchStore';
 import { registered } from './steamParts';
 import { seededAchievements, seedNativeAchievements } from './nativeAchievements';
 import { getAchievementsEnabled } from './prefs';
@@ -31,14 +31,14 @@ const note = (s: string) => {
 	if (log.length > 50) log.shift();
 };
 
-const allowed = (appid: number) => getAchievementsEnabled() && !isExcluded(appid);
+const allowed = (appid: number) => getAchievementsEnabled() && achGame(appid) !== undefined;
 const shown = (appid: number) => (isShortcutApp(appid) && allowed(appid) ? seededAchievements(appid) : null);
 
 /** Fills Steam's cache for a shortcut that is starting (its page may never have been opened). */
 async function prepare(appid: number) {
 	if (!isShortcutApp(appid) || preparing.has(appid) || !allowed(appid)) return;
-	const real = getOverride(appid);
-	if (!real) return;
+	const real = achGame(appid);
+	if (real === undefined) return;
 	preparing.add(appid);
 	try {
 		const data = await getAchievements(real, appid);

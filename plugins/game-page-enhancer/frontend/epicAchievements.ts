@@ -1,12 +1,13 @@
 import { refreshAchievementsSection } from './libraryLinks';
 import { asJson } from './bridge';
-import { clearAchievementCache, getOverride, isExcluded, isShortcutApp } from './matchStore';
+import { achGame, clearAchievementCache, isShortcutApp } from './matchStore';
 import { getGogDirect, setGogDirect } from './prefs';
 import { onAppPage } from './pageWatcher';
+import { refreshRetro, retroLink } from './retro';
 import { resolveSteamId3 } from './steamUser';
 
 /**
- * Unlocks of Epic and GOG games from the signed-in account (backend/epicach.lua, gogach.lua). Pages read the copy on disk; this asks for news: when
+ * Unlocks of Epic and GOG games from the signed-in account (backend/epicach.lua, gogach.lua), and of console games (retro.ts). Pages read the copy on disk; this asks for news: when
  * the game's page opens, about once a minute while it runs (so the usual toast comes) and after it closes.
  */
 
@@ -14,6 +15,7 @@ const notEpic = new Set<string>();
 
 /** True when Epic reported something new. `force`: also right after the last look. */
 export async function refreshEpicAchievements(resolved: number, shortcut: number, force = false): Promise<boolean> {
+	if (retroLink(shortcut)) return refreshRetro(shortcut, force); // a console game
 	const key = `${shortcut}:${resolved}`;
 	if (notEpic.has(key)) return false;
 	const sid = (await resolveSteamId3()) ?? '';
@@ -29,9 +31,8 @@ export async function refreshEpicAchievements(resolved: number, shortcut: number
 export function startEpicAchievements() {
 	setGogDirect(getGogDirect()); // the launcher's file follows the switch, also after settings were restored from a backup
 	onAppPage((appid) => {
-		if (!isShortcutApp(appid) || isExcluded(appid)) return;
-		const resolved = getOverride(appid);
-		if (!resolved) return;
+		const resolved = isShortcutApp(appid) ? achGame(appid) : undefined;
+		if (resolved === undefined) return;
 		void refreshEpicAchievements(resolved, appid)
 			.then((news) => {
 				if (!news) return;

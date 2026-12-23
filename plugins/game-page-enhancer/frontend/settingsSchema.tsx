@@ -36,6 +36,7 @@ import { InstallPlaces, LookFolders } from './installLocations';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
 import { getSteamKey, setSteamKey } from './steamKey';
+import { getRetroKey, getRetroUser, RETRO_KEY_PAGE, setRetroKey, setRetroUser, testRetro } from './retro';
 import { cachedRelease, getRows, lastScan, testSteamKey } from './emulators';
 import { setValveFlags } from './steamTweaks';
 import { syncStoreMeta } from './storeMeta';
@@ -435,6 +436,15 @@ const statsKey: Card = {
 	],
 };
 
+const retro: Card = {
+	id: 'retro',
+	title: 'Console games',
+	rows: [
+		{ id: 'retroUser', t: 'inp', label: 'User name', keywords: 'retroachievements retro console', tip: 'For old console games played in an emulator. RetroAchievements is a free site that adds achievements to them. Your emulator signs in there and unlocks them; this only shows them in Steam. Then open a game’s page settings, Achievements, and say which console game it is.', ph: 'Your name there', bind: val(getRetroUser, setRetroUser, '') },
+		{ id: 'keyRetro', t: 'inp', label: 'Key', keywords: 'retroachievements retro console api key', tip: 'Free, on your settings page there, under Keys (Web API key). It can only read. It stays on this PC, goes only to RetroAchievements, and is left out of automatic backups.', pw: true, ph: 'Paste your key', bind: val(getRetroKey, setRetroKey, ''), acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, RETRO_KEY_PAGE) }, { label: 'Test', run: async () => (await testRetro()) as any }] },
+	],
+};
+
 const libList: Card = {
 	id: 'liblist',
 	title: 'Library list',
@@ -662,12 +672,14 @@ const importOpts: Card = {
 
 /** Every row above, by id: the pages below pick rows out of their old cards and put them in their new place. */
 const ROWS = new Map<string, Row>();
-for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achMain, achNotify, achSounds, emuAuto, emuCopies, statsKey, libList, artwork, menus, launch, freeGames, browser, advanced, about, importOpts])
+for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achMain, achNotify, achSounds, emuAuto, emuCopies, statsKey, retro, libList, artwork, menus, launch, freeGames, browser, advanced, about, importOpts])
 	for (const r of c.rows ?? []) ROWS.set(r.id, r);
 
 /** The concept's own words for a row: its label where it is shorter in its new group, and the one visible line under it. */
 const CX: Record<string, [string | null, string | null]> = {
 	tall: [null, 'The same height as Steam games get.'],
+	retroUser: [null, 'On retroachievements.org, for old console games.'],
+	keyRetro: [null, 'Free, in your settings there.'],
 	hdrH: ['Height', '100 matches a Steam game.'],
 	logoGrow: ['Logo grows with it', null],
 	logoOurs: [null, 'Off: Steam’s own positions and menu item.'],
@@ -836,6 +848,7 @@ export const AREAS: Area[] = [
 					grp('achnote', 'Pop-ups and sounds', [link('achGo', 'Unlock pop-ups and sounds', 'Live with the other notifications.', 'notif.toasts')]),
 				],
 			},
+			{ id: 'retro', title: 'Console games', aside: AchAside, cards: [grp('retro', 'Your RetroAchievements account', ['retroUser', 'keyRetro'])] },
 		],
 	},
 	{

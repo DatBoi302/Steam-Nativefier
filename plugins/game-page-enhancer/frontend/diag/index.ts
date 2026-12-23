@@ -20,7 +20,7 @@ declare const backend: any;
 		const out: Record<string, unknown> = {};
 		const none = async (): Promise<null> => null;
 		let found: Record<string, number | undefined> | undefined;
-		const ctx = { runid: 'dev', results: new Map(), shared: {}, cancelled: () => false, full: true, log: (t: number) => logSince(t), env: async () => pc?.env ?? asJson<any>(await backend.diag_env()), samples: async () => pc?.samples ?? (found ??= await pickSamples(ctx)), throwaway: none } as any;
+		const ctx = { runid: 'dev', results: new Map(), shared: {}, cancelled: () => false, full: true, log: (t: number) => logSince(t), env: async () => pc?.env ?? asJson<any>(await backend.diag_env()), samples: async () => pc?.samples ?? (found ??= await pickSamples(ctx)), throwaway: async () => Number((globalThis as any).__gpeDiagShortcut) || none() } as any;
 		for (const c of CHECKS.filter((x) => x.id.startsWith(prefix))) {
 			try {
 				out[c.id] = await c.run(ctx);

@@ -6,7 +6,7 @@ import { EmulatorSection } from './emulatorPanel';
 import { gameKind, KIND_NAMES, onKindsChanged } from './gameType';
 import { getAchievementsEnabled } from './prefs';
 import { DetailsCard, SteamPageCard } from './pageMenuGame';
-import { PathCard, PopupsCard, ProgressCard } from './pageMenuAch';
+import { PopupsCard, ProgressCard, SourceCard } from './pageMenuAch';
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
 import { LaunchOptions } from './launchOptionsPanel';
 import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
@@ -90,7 +90,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 			return (
 				<div className="gm-grid">
 					<ProgressCard appid={appid} name={name} />
-					<PathCard appid={appid} />
+					<SourceCard appid={appid} name={name} onChange={() => bump((n) => n + 1)} />
 					<PopupsCard appid={appid} />
 				</div>
 			);
@@ -192,7 +192,7 @@ export function PageMenu({ appid }: { appid: number }) {
 	const row = getRow(appid);
 	const tabs = useMemo<Tab[]>(() => {
 		const t: Tab[] = ['game', 'art'];
-		if (shortcut && getOverride(appid) && getAchievementsEnabled()) t.push('ach');
+		if (shortcut && getAchievementsEnabled()) t.push('ach');
 		if (shortcut && row && (row.installs.length || row.dir)) t.push('emu');
 		t.push('page');
 		return t;

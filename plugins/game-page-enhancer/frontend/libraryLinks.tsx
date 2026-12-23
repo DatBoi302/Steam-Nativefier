@@ -15,6 +15,7 @@ import { LinksRow } from './linksRow';
 import { matchByStoreId, useStoreLink } from './storeOrigin';
 import {
 	autoGuessOutcome,
+	achGame,
 	getAchievements,
 	getAppInfo,
 	getDisplayName,
@@ -170,6 +171,7 @@ function injectAchievements(appid: number, resolved: number) {
 		if (!data.ok || getCurrentAppid() !== appid) return;
 		if (!data.found) {
 			hideNativeSection(appid);
+			if (!resolved) return removePlaybarAchievements(doc); // a console game without an answer yet: its card in the page menu says why
 			void injectAchievementsPending(appid, resolved);
 			return;
 		}
@@ -197,8 +199,8 @@ function injectAchievements(appid: number, resolved: number) {
 export function refreshAchievementsSection() {
 	const appid = getCurrentAppid();
 	if (!appid || !isShortcutApp(appid)) return;
-	const resolved = getOverride(appid);
-	if (!resolved) return;
+	const resolved = achGame(appid);
+	if (resolved === undefined) return;
 	removeHosts(getLibraryDocument(), ACH_MARKER);
 	removePlaybarAchievements(getLibraryDocument());
 	injectAchievements(appid, resolved);
@@ -248,7 +250,7 @@ function injectMatched(appid: number, resolved: number) {
 	// the lookup is cached and fast, and on failure the row just omits DLC
 	void getAppInfo(resolved).then((info) => injectAbout(appid, resolved, info));
 
-	injectAchievements(appid, resolved);
+	injectAchievements(appid, achGame(appid) ?? resolved);
 
 	if (getNewsEnabled()) {
 		const mode = getNewsMode();
@@ -331,7 +333,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, HUB_MARKER);
 		removeHosts(doc, INFO_MARKER);
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
-		if (!isShortcutApp(appid) || !getOverride(appid)) removePlaybarAchievements(doc);
+		if (!isShortcutApp(appid) || achGame(appid) === undefined) removePlaybarAchievements(doc);
 		closeAchievementsOverlay();
 		leaveNativeGameInfo(appid);
 
@@ -346,11 +348,13 @@ export function startLibraryLinksFeature() {
 			return;
 		}
 		mountLinksRow(appid, () => <EmptyLinksRow appid={appid} />);
+		const console_ = achGame(appid) === 0;
+		if (console_) injectAchievements(appid, 0);
 		if (isExcluded(appid)) return; // excluded from matching in settings: no guessing, no "find this game" panel
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;
 		// an itch.io game is hardly ever on Steam: its page shows the game, and "Match on Steam…" stays in the About card
-		if (!itchPageOf(appid)) injectUnmatched(appid, displayName);
+		if (!itchPageOf(appid) && !console_) injectUnmatched(appid, displayName);
 		tryAutoGuess(appid, displayName);
 		// only once matching has ended without a match (it redraws the page when it ends): no store page fetched for a game matched a moment later
 		if (autoGuessOutcome.get(appid)?.done) void injectStorePage(appid, displayName);

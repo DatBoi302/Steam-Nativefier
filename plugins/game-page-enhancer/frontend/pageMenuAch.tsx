@@ -4,9 +4,12 @@ import { openAchievementsOverlay } from './achievementsOverlay';
 import { openNativeAchievements } from './nativeAchievements';
 import { asJson } from './bridge';
 import { openFolder, pickFolder } from './backupFolder';
-import { clearAchievementCache, getAchievements, getOverride, type AchievementData } from './matchStore';
+import { achGame, clearAchievementCache, getAchievements, getOverride, type AchievementData } from './matchStore';
 import { refreshCurrentPage } from './pageWatcher';
 import { getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode } from './prefs';
+import { refreshRetro, retroLink } from './retro';
+import { RetroCard } from './retroCard';
+import { refreshAchievementsSection } from './libraryLinks';
 import { resolveSteamId3 } from './steamUser';
 import { copyKey } from './storeOrigin';
 import { renamedTo, originalName } from './renamer';
@@ -23,14 +26,18 @@ const short = (p: string) => {
 
 export function ProgressCard({ appid, name }: { appid: number; name: string }) {
 	const [d, setD] = useState<AchievementData | null>(null);
-	const real = getOverride(appid) ?? 0;
+	const from = achGame(appid);
+	const real = from ?? 0;
+	const game = retroLink(appid)?.id;
 	useEffect(() => {
 		let on = true;
-		if (real) void getAchievements(real, appid, true).then((x) => on && setD(x));
+		setD(null);
+		if (from === undefined) setD({ ok: true, found: false });
+		else void getAchievements(real, appid, true).then((x) => on && setD(x));
 		return () => {
 			on = false;
 		};
-	}, [real, appid]);
+	}, [from, real, game, appid]);
 	const e = d?.earned ?? 0;
 	const t = d?.total ?? d?.list?.length ?? 0;
 	const list = d?.list ?? [];
@@ -60,6 +67,7 @@ export function ProgressCard({ appid, name }: { appid: number; name: string }) {
 							<i style={{ width: `${(100 * e) / t}%` }} />
 						</div>
 					)}
+						{game && d.path && <p className="gm-mut">{d.path}</p>}
 					{strip.length > 0 && (
 						<div className="gm-achs" aria-hidden="true">
 							{strip.map((a) => (
@@ -83,7 +91,7 @@ export function ProgressCard({ appid, name }: { appid: number; name: string }) {
 					onClick={() => {
 						clearAchievementCache();
 						setD(null);
-						void getAchievements(real, appid, true).then(setD);
+						void (game ? refreshRetro(appid, true).then((news) => news && refreshAchievementsSection()) : Promise.resolve()).then(() => (from === undefined ? { ok: true, found: false } : getAchievements(real, appid, true))).then(setD);
 					}}
 				>
 					Read unlocks again
@@ -93,7 +101,16 @@ export function ProgressCard({ appid, name }: { appid: number; name: string }) {
 	);
 }
 
-export function PathCard({ appid }: { appid: number }) {
+/** The second card: where the unlocks come from. A console game's site, or the folder on this PC; a game without a Steam page can only be the former. */
+export function SourceCard({ appid, name, onChange }: { appid: number; name: string; onChange: () => void }) {
+	const [pick, setPick] = useState(false);
+	useEffect(() => setPick(false), [appid]);
+	const other = !!getOverride(appid);
+	if (retroLink(appid) || pick || !other) return <RetroCard appid={appid} name={name} onBack={pick ? () => setPick(false) : undefined} onChange={() => (setPick(false), onChange())} />;
+	return <PathCard appid={appid} onConsole={() => setPick(true)} />;
+}
+
+export function PathCard({ appid, onConsole }: { appid: number; onConsole?: () => void }) {
 	const real = getOverride(appid) ?? 0;
 	const [info, setInfo] = useState<AchievementData | undefined>();
 	const [path, setPath] = useState('');
@@ -151,6 +168,11 @@ export function PathCard({ appid }: { appid: number }) {
 				{path && (
 					<button type="button" className="gm-lk" onClick={() => save('')}>
 						Back to automatic
+					</button>
+				)}
+				{onConsole && (
+					<button type="button" className="gm-lk" title="Show its achievements from RetroAchievements" onClick={onConsole}>
+						Console game?
 					</button>
 				)}
 			</div>

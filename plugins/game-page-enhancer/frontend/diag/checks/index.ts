@@ -8,6 +8,7 @@ import './dialogs';
 import './extra';
 import './storebrowser';
 import './homebrew';
+import './retro';
 import './overlays';
 import './gametypes';
 import './settingspages';
