@@ -127,13 +127,23 @@
     "tools": {
      "curl.exe": "curl 8.9.1",
      "tar.exe": "bsdtar 3.7.2"
+    },
+    "blocks": {
+     "language": "FullLanguage",
+     "smart_app": 0,
+     "applocker": 0,
+     "restricted": false,
+     "folders": 0,
+     "dotnet": 528372,
+     "hosts": []
     }
    },
    "ps": true
   },
   "expect": {
    "env.av": "I",
-   "env.conflicts": "I"
+   "env.conflicts": "I",
+   "env.blocks": "P"
   }
  },
  "first start: no artwork folder's content, no skin, empty data folder": {
@@ -246,13 +256,23 @@
     "tools": {
      "curl.exe": "curl 8.9.1",
      "tar.exe": "bsdtar 3.7.2"
+    },
+    "blocks": {
+     "language": "FullLanguage",
+     "smart_app": 1,
+     "applocker": 0,
+     "restricted": false,
+     "folders": 0,
+     "dotnet": 528372,
+     "hosts": []
     }
    },
    "ps": true
   },
   "expect": {
    "env.theme": "P",
-   "art.heavy": "P"
+   "art.heavy": "P",
+   "env.blocks": "F"
   }
  },
  "PowerShell blocked by an antivirus or a policy": {
@@ -343,7 +363,8 @@
    "env.drives": "S",
    "env.admin": "S",
    "env.av": "S",
-   "net.proxy": "S"
+   "net.proxy": "S",
+   "env.blocks": "S"
   }
  },
  "the backend never answers": {
@@ -481,6 +502,17 @@
     "tools": {
      "curl.exe": "curl 8.9.1",
      "tar.exe": "bsdtar 3.7.2"
+    },
+    "blocks": {
+     "language": "FullLanguage",
+     "smart_app": 0,
+     "applocker": 0,
+     "restricted": false,
+     "folders": 1,
+     "dotnet": 394802,
+     "hosts": [
+      "api.gog.com"
+     ]
     }
    },
    "ps": true
@@ -494,7 +526,8 @@
    "art.grid": "F",
    "env.tools": "W",
    "env.admin": "W",
-   "env.drives": "F"
+   "env.drives": "F",
+   "env.blocks": "W"
   }
  },
  "data in OneDrive, two copies, helper removed by an antivirus, a proxy": {
@@ -620,6 +653,15 @@
     "tools": {
      "curl.exe": "curl 8.9.1",
      "tar.exe": "bsdtar 3.7.2"
+    },
+    "blocks": {
+     "language": "ConstrainedLanguage",
+     "smart_app": 0,
+     "applocker": 0,
+     "restricted": false,
+     "folders": 0,
+     "dotnet": 528372,
+     "hosts": []
     }
    },
    "ps": true
@@ -628,7 +670,8 @@
    "env.paths": "W",
    "env.plugins": "W",
    "env.install": "W",
-   "net.proxy": "I"
+   "net.proxy": "I",
+   "env.blocks": "F"
   }
  }
 }

@@ -262,6 +262,21 @@ try { $r.drives = @(Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveT
 try { $p = Get-Process -Name steam -ErrorAction Stop | Sort-Object StartTime | Select-Object -First 1; $r.steam_started_ms = [int64]([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() } catch {}
 try { $cl = (Get-CimInstance Win32_Process -Filter "Name='steam.exe'" | Select-Object -First 1).CommandLine; $r.steam_flags = @([regex]::Matches([string]$cl, '(?<=\s)-{1,2}[A-Za-z][A-Za-z0-9_-]*(?=\s|$)') | ForEach-Object { $_.Value }) } catch {}
 try { $r.long_paths = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction Stop).LongPathsEnabled } catch {}
+# what can stop programs we build, or keep us from writing saves: Smart App Control, AppLocker / software restriction, controlled folder access, a hosts file that blocks a store
+$b = @{ language = [string]$ExecutionContext.SessionState.LanguageMode }
+try { $b.smart_app = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $b.smart_app = 0 }
+try { $b.applocker = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2\Exe' -ErrorAction Stop).EnforcementMode } catch { $b.applocker = 0 }
+try { $b.restricted = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers' -ErrorAction Stop).DefaultLevel -eq 0 } catch { $b.restricted = $false }
+try { $b.folders = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access' -ErrorAction Stop).EnableControlledFolderAccess } catch { $b.folders = 0 }
+try { $b.dotnet = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction Stop).Release } catch { $b.dotnet = 0 }
+$b.hosts = @()
+try {
+	foreach ($l in [IO.File]::ReadAllLines("$env:SystemRoot\System32\drivers\etc\hosts")) {
+		$w = @(($l -replace '#.*', '').Trim() -split '\s+')
+		foreach ($h in @($w | Select-Object -Skip 1)) { if ($h -match '(^|\.)(gog\.com|epicgames\.com|epicgames\.dev|itch\.io|itch\.zone|steamgriddb\.com|steampowered\.com|steamstatic\.com|github\.com|githubusercontent\.com|steambrew\.app)$') { $b.hosts += $h } }
+	}
+} catch {}
+$r.blocks = $b
 $r.ps = $PSVersionTable.PSVersion.ToString()
 $r.tools = @{}
 foreach ($t in 'curl.exe', 'tar.exe') { try { $r.tools[$t] = (& $t --version 2>&1 | Select-Object -First 1).ToString() } catch { $r.tools[$t] = $null } }

@@ -1,6 +1,7 @@
 import { COMPAT_OTHER_PLUGINS } from './compat';
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
+import { countPage, timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { getPlaybarHidden, getPlaybarOrder, type StatScope } from './prefs';
 import { hasSteamClass, steamSel, steamSelectorEpoch } from './steamSelectors';
@@ -218,7 +219,28 @@ function checkMaskedIcons(doc: Document) {
 // ---- keeping the row right ----------------------------------------------------------------------------------------------------
 
 /** Idempotent: builds the missing boxes, then applies order and visibility. Writes nothing (so triggers no observer round) when all is in place. */
-function ensure(doc: Document) {
+/**
+ * A theme that lays the bar out as a block would ignore our order. Asked from a ResizeObserver: there the styles are worked out already and the
+ * answer is free. Anywhere else the question makes Steam restyle the whole page (50 ms per page change, when it was asked in every frame).
+ */
+const watched = new WeakSet<Element>();
+let sizes: ResizeObserver | undefined;
+let sizesOf: Window | undefined;
+function keepFlex(section: Element): void {
+	const win = section.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+	if (!win || watched.has(section)) return;
+	watched.add(section);
+	if (sizesOf !== win) {
+		sizesOf = win;
+		sizes = new win.ResizeObserver((all) => {
+			for (const { target } of all) if (win.getComputedStyle(target).display === 'block') (target as HTMLElement).style.display = 'flex';
+		});
+	}
+	sizes!.observe(section);
+}
+
+const ensure = (doc: Document): void => timed('play bar', () => put(doc));
+function put(doc: Document) {
 	const appid = getCurrentAppid();
 	if (!appid || page.appid !== appid) return;
 	const scope = scopeOf(appid);
@@ -260,8 +282,7 @@ function ensure(doc: Document) {
 			const hide = duplicate || replaced || (!!id && hidden.has(id));
 			if (hide !== el.hasAttribute(HIDE)) el.toggleAttribute(HIDE, hide);
 		}
-		const cs = doc.defaultView?.getComputedStyle(section);
-		if (cs && cs.display === 'block') (section as HTMLElement).style.display = 'flex';
+		keepFlex(section);
 	}
 }
 
@@ -358,6 +379,7 @@ export function startPlaybarHost() {
 			rush++;
 			return;
 		}
+		countPage();
 		pageFor(appid);
 		ask(appid);
 		rushEnsure(appid);

@@ -1102,8 +1102,8 @@ function M.eligible(rec, ctx)
 		return nil, "notAdded" -- a repack looks like a GOG game on the disk: what the user added decides, nothing else
 	end
 	local id = tostring(rec.id)
-	if ctx.theirs[id] then
-		return nil, "theirs" -- the store's own launcher syncs what it installed
+	if ctx.theirs[id] and not (rec.store == "gog" and ctx.direct) then
+		return nil, "theirs" -- the store's own launcher syncs what it installed; not when its games start without it (GOG's installer tells Galaxy of every game)
 	end
 	local folder = ctx.ours[id]
 	if not folder or folder == "" then
@@ -1146,6 +1146,7 @@ local function context(store, id)
 	elseif store == "gog" then
 		local ok, theirs = pcall(require("galaxy").installed_all)
 		ctx.theirs = ok and type(theirs) == "table" and theirs or {}
+		ctx.direct = require("comet").is_direct()
 		for _, g in ipairs(require("stores").records().gog or {}) do
 			ctx.ours[g.id] = g.folder
 		end
@@ -1236,6 +1237,12 @@ function M.probe(loose)
 	want({ store = "gog", id = "4", made = true }, "notSure", "a repack with the number of an added game")
 	want({ store = "itch", id = "1", made = true }, "notAdded", "an itch.io game")
 	want({ store = "gog", id = "2", made = true }, "theirs", "a game GOG Galaxy installed")
+	ctx.direct = true
+	want({ store = "gog", id = "2", made = true }, "notSure", "a repack while GOG games start without Galaxy")
+	ctx.mine["2"] = "C:\\Games\\B"
+	want({ store = "gog", id = "2", made = true }, "yes", "a game Galaxy knows but does not start")
+	want({ store = "epic", id = "2", made = true }, "theirs", "an Epic game while GOG games start without Galaxy")
+	ctx.direct = nil
 	want({ store = "gog", id = "3", made = true }, "notInstalled", "a game that is not installed")
 	-- the way to the helper and back, with sending not allowed: it has to refuse before it reads or asks anything
 	local cs = require("cloudsaves")

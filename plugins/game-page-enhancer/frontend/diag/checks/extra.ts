@@ -1,3 +1,4 @@
+import { pageCosts } from '../../pageCost';
 import { asJson } from '../../bridge';
 import { register } from '../runner';
 import { restorePage } from '../sandbox';
@@ -194,6 +195,19 @@ register(
 			const back = e.backend_loaded_at ? sec(Number(e.backend_loaded_at) * 1000) : null;
 			const data = { steam_to_ui_s: ui, steam_to_plugin_ui_s: ready, steam_to_backend_s: back, plugin_ui_after_ui_s: Math.round((ready - ui) * 10) / 10 };
 			return ready - ui > 20 ? W(`the plugin's UI half loaded ${data.plugin_ui_after_ui_s} s after Steam's UI: something is holding Steam's start-up`, 'other plugins that scan the library at start (see their logs in log/other-plugins.log); frontend/index.tsx start-up steps', data) : P(`Steam's UI after ${ui} s, plugin ready after ${ready} s${back !== null ? `, backend loaded after ${back} s` : ''}`, data);
+		},
+	},
+	{
+		id: 'perf.page',
+		group: 'performance',
+		title: 'What our own work costs while a game page opens',
+		run: async () => {
+			const { pages, parts } = pageCosts();
+			if (pages < 5) return S(`only ${pages} game pages were opened since the plugin started: the first ones cost more`);
+			const list = Object.entries(parts).map(([part, c]) => ({ part, per_page_ms: Math.round((c.ms / pages) * 10) / 10, longest_ms: Math.round(c.max), calls: c.n })).sort((a, b) => b.per_page_ms - a.per_page_ms);
+			const all = Math.round(list.reduce((n, x) => n + x.per_page_ms, 0));
+			const data = { pages, list };
+			return all > 60 ? W(`${all} ms of every page change are ours, most of it the ${list[0].part} (${list[0].per_page_ms} ms)`, 'frontend/pageCost.ts names the part; look for getComputedStyle or sizes read in every frame', data) : P(`${all} ms per page over ${pages} pages`, data);
 		},
 	},
 	{

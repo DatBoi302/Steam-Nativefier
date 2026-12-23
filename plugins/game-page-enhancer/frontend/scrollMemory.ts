@@ -1,4 +1,6 @@
 import { getLibraryDocument } from './dom';
+import { breaks } from './diag/breaks';
+import { timed } from './pageCost';
 import { onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 
@@ -15,7 +17,27 @@ import { steamSel } from './steamSelectors';
 const MEMORY_MS = 45 * 60 * 1000;
 const saved = new Map<number, { y: number; at: number }>();
 
-function scrollerOf(doc: Document): HTMLElement | null {
+/** The page's scroller and where it stands, told by its own scroll events: asking would make Steam lay out the page once more at every page change. */
+let known: { el: HTMLElement; y: number } | null = null;
+const heard = new WeakSet<Document>();
+function hear(doc: Document): void {
+	if (heard.has(doc)) return;
+	heard.add(doc);
+	doc.addEventListener(
+		'scroll',
+		(e) => {
+			const el = e.target as HTMLElement;
+			if (breaks.scrollmem) return;
+			if (el === known?.el || (el.nodeType === 1 && el.querySelector(steamSel('columns', 'ColumnContainer')))) known = { el, y: el.scrollTop };
+		},
+		{ capture: true, passive: true },
+	);
+}
+
+/** Run diagnostics: the place remembered for a game page (0: none). */
+export const placeOf = (appid: number): number => saved.get(appid)?.y ?? 0;
+
+export function scrollerOf(doc: Document): HTMLElement | null {
 	const view = doc.defaultView;
 	let el: Element | null = doc.querySelector(steamSel('columns', 'ColumnContainer'));
 	while (el && el !== doc.body && view) {
@@ -48,9 +70,12 @@ function restore(appid: number, y: number) {
 	};
 	const started = Date.now();
 	let settledAt = 0;
-	const step = () => {
+	let sc: HTMLElement | null = known?.el ?? null;
+	const step = () => timed('scroll place', look);
+	const look = () => {
 		if (token !== restoreToken || touched || leaving !== appid || Date.now() - started > 4000) return finish();
-		const sc = scrollerOf(doc);
+		if (!sc?.isConnected) sc = scrollerOf(doc); // finding it makes Steam restyle the page: once
+		if (sc) known = { el: sc, y: sc.scrollTop };
 		if (sc && sc.scrollHeight - sc.clientHeight >= y - 2) {
 			if (Math.abs(sc.scrollTop - y) > 2) {
 				sc.scrollTop = y;
@@ -69,13 +94,13 @@ function restore(appid: number, y: number) {
 export function startScrollMemory() {
 	onNavigate((appid, info) => {
 		if (info.refresh) return; // a setting changed: the page stays where it is
-		const doc = getLibraryDocument();
-		// leaving a game page: its scroll offset is still readable here (the router reports before React swaps the page)
+		hear(getLibraryDocument());
+		// leaving a game page: the last place its scroller told us of
 		if (leaving !== null) {
-			const sc = scrollerOf(doc);
-			if (sc && sc.scrollTop > 120) saved.set(leaving, { y: sc.scrollTop, at: Date.now() });
+			if (known && known.y > 120) saved.set(leaving, { y: known.y, at: Date.now() });
 			else saved.delete(leaving);
 		}
+		if (known && !breaks.scrollmem) known.y = 0; // the next page has not been scrolled; what the last one told does not count for it
 		leaving = appid;
 		if (appid === null) return;
 		const hit = saved.get(appid);

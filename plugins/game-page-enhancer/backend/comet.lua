@@ -109,6 +109,10 @@ function M.direct(on)
 	require("importer").refresh_launcher() -- also at every start of the plugin (epicAchievements.ts)
 	return { ok = true, direct = on }
 end
+--- Do GOG games start without Galaxy although it is installed? Then it does not sync their saves either (cloudsync.lua).
+function M.is_direct()
+	return opts:get("direct", false) == true
+end
 function M.module_state()
 	local s = prog.state()
 	if s.state == "done" then

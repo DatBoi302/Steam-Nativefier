@@ -127,7 +127,7 @@ export function cloudWhy(store: Store, why?: string, what?: string): string {
 		notYet: 'Cloud saves are not switched on in this version yet.',
 		off: 'Syncing is off for this game. Turn it on first.',
 		notAdded: 'Only games you added as Epic or GOG can sync.',
-		theirs: store === 'epic' ? 'The Epic Games Launcher installed this game and syncs its saves itself.' : 'GOG Galaxy installed this game and syncs its saves itself.',
+		theirs: store === 'epic' ? 'The Epic Games Launcher installed this game and syncs its saves itself.' : 'GOG Galaxy knows this game and syncs its saves itself. To do it here, switch on “Start GOG games without GOG Galaxy” in Settings > Stores.',
 		notSure: 'It was installed before the plugin kept track. Open Cloud status and answer the question there.',
 		notMine: 'You said this copy is not from your GOG account, so it is not synced.',
 	};

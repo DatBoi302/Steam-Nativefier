@@ -130,7 +130,7 @@ def diag(prefixes):
 
 def pcs():
     """Every check that reads facts about the PC, on PCs that are not this one. What a PC's `expect` does not name may not warn or fail."""
-    ids = 'env.versions env.lang env.plugins env.conflicts env.theme env.install env.millennium env.flags env.paths env.drives env.admin env.av env.tools net.proxy cache.stores cache.sizes art.grid art.heavy perf.startup store.helper'.split()
+    ids = 'env.versions env.lang env.plugins env.conflicts env.theme env.install env.millennium env.flags env.paths env.drives env.admin env.av env.blocks env.tools net.proxy cache.stores cache.sizes art.grid art.heavy perf.startup store.helper'.split()
     failed = False
     for name, pc in json.loads((ROOT / 'Docs/tools/diag-pcs.json').read_text(encoding='utf-8')).items():
         out = cdp('(async()=>{const o={};for(const i of %s)Object.assign(o,await __gpeDiag.only(i,%s));return Object.entries(o).map(([i,x])=>[i,x.status,String(x.detail||"").slice(0,140)])})()' % (json.dumps(ids), json.dumps({'env': pc['env']})), 40)

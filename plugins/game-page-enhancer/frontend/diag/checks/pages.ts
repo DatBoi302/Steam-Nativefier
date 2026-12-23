@@ -3,6 +3,7 @@ import { getCurrentAppid, goQuietly } from '../../pageWatcher';
 import { getOverride } from '../../matchStore';
 import { getAchievementsEnabled, getLinksScope, getNewsEnabled, inScope } from '../../prefs';
 import { getPlaybarLayout } from '../../playbarHost';
+import { placeOf, scrollerOf } from '../../scrollMemory';
 import { PROBE, ringSince } from '../ring';
 import { register } from '../runner';
 import { F, I, P, S, W, type Check, type Ctx, type Result } from '../types';
@@ -92,6 +93,40 @@ export async function onGamePage(c: Ctx): Promise<boolean> {
 	goQuietly('/library/app/' + id);
 	for (let i = 0; i < 40 && !there(); i++) await wait(200);
 	return !!getCurrentAppid();
+}
+
+/** Scroll a page, open another one, come back: the page stands where it was, and the page never scrolled has no place. */
+export async function scrollCheck(c: Ctx): Promise<Result> {
+	const s = await c.samples();
+	const h = (globalThis as any).MainWindowBrowserManager?.m_history;
+	const one = s.F ?? s.B;
+	const two = one === s.F ? s.B ?? (await c.throwaway()) : await c.throwaway();
+	if (!one || !two || !h?.goBack) return S('not covered on this PC: two game pages are needed');
+	const doc = getLibraryDocument();
+	const open = async (id: number): Promise<void> => {
+		goQuietly('/library/app/' + id);
+		for (let i = 0; i < 40 && getCurrentAppid() !== id; i++) await wait(100);
+		await wait(1500);
+	};
+	await open(two); // a run that starts on the page itself would find the place of the run before
+	await open(one);
+	const sc = scrollerOf(doc);
+	const far = sc ? Math.min(400, sc.scrollHeight - sc.clientHeight) : 0;
+	if (!sc || far < 150) return S('the page is too short to scroll');
+	sc.scrollTop = far;
+	await wait(300);
+	await open(two);
+	const kept = placeOf(one);
+	h.goBack();
+	for (let i = 0; i < 40 && getCurrentAppid() !== one; i++) await wait(100);
+	let back = 0;
+	for (let i = 0; i < 25 && Math.abs(back - far) > 5; i++) {
+		await wait(150);
+		back = scrollerOf(doc)?.scrollTop ?? 0;
+	}
+	const data = { scrolled_to: Math.round(far), remembered: Math.round(kept), back_at: Math.round(back), other_page: Math.round(placeOf(two)) };
+	if (placeOf(two)) return F('a page that was never scrolled got the place of the page before it', 'frontend/scrollMemory.ts: known', data);
+	return Math.abs(back - far) <= 5 ? P('back where it was', data) : F(`the page came back at ${data.back_at} instead of ${data.scrolled_to}`, 'frontend/scrollMemory.ts: hear() (Steam\u2019s ColumnContainer) or restore()', data);
 }
 
 const missingResult = (c: Ctx, v: Visit, want: string[], what: string, kind: string): Result => {

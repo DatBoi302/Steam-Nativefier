@@ -1,3 +1,4 @@
+import { scrollCheck } from './pages';
 import { breaks } from '../breaks';
 import { lettersOf } from '../../plainText';
 import { ChromeDevToolsProtocol } from 'millennium';
@@ -569,6 +570,13 @@ register(
 // ---- matches, memory ------------------------------------------------------------------------------------------------------------------
 
 register(
+	{
+		id: 'page.scroll',
+		group: 'pages',
+		title: 'Back to a game page returns to the place you left',
+		limitMs: 30_000,
+		run: scrollCheck,
+	},
 	{
 		id: 'page.match',
 		group: 'pages',

@@ -1,6 +1,7 @@
 import { setPageSettingsOpen } from './pageSettingsStore';
 import { Millennium } from 'millennium';
 import { getLibraryDocument } from './dom';
+import { timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
 import { isShortcutApp } from './matchStore';
@@ -420,12 +421,17 @@ function mountAllButton(doc: Document, appid: number) {
 let observer: MutationObserver | undefined;
 let observedRoot: Element | undefined;
 
-function scan(root: Element, appid: number) {
+const straightened = new WeakSet<Element>(); // each header is asked about its margins once: the question makes Steam restyle the page
+
+const scan = (root: Element, appid: number): void => timed('folding sections', () => scanNow(root, appid));
+function scanNow(root: Element, appid: number) {
 	if (getCurrentAppid() !== appid) return;
 	root.querySelectorAll(sectionSel()).forEach((s) => decorate(s, appid));
 	// The native Community Content header sits 10px inside its section (side margins), so its title line came out shorter than every other widget's:
 	// move the margins into padding, the header then spans the section and the line reaches its edges.
 	root.querySelectorAll(`[${COLL}] > h2`).forEach((node) => {
+		if (straightened.has(node)) return;
+		straightened.add(node);
 		const h = node as HTMLElement;
 		const cs = h.ownerDocument.defaultView!.getComputedStyle(h);
 		const ml = parseFloat(cs.marginLeft) || 0;

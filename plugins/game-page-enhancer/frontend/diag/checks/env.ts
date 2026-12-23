@@ -220,6 +220,27 @@ register(
 		},
 	},
 	{
+		id: 'env.blocks',
+		group: 'environment',
+		title: 'Windows rules that stop our helpers or saves',
+		run: async (c) => {
+			const e = await c.env();
+			const b = e.os?.blocks;
+			if (!b) return S('PowerShell did not answer');
+			const stop: string[] = [];
+			if (b.smart_app === 1) stop.push('Smart App Control is on: Windows refuses programs built on this PC');
+			if (b.applocker === 1) stop.push('AppLocker rules decide which programs may start');
+			if (b.restricted === true) stop.push('software restriction rules block programs');
+			if (b.language && b.language !== 'FullLanguage') stop.push(`PowerShell runs in ${b.language}`);
+			if (stop.length) return F(stop.join('; '), 'installing, updating, cloud saves and store starts need backend/importer.lua, itch.lua and cloudsync.lua helpers', b);
+			const warn: string[] = [];
+			if (b.folders === 1) warn.push('Controlled folder access is on: writing to Documents and Saved Games can be refused');
+			if (b.hosts?.length) warn.push(`the hosts file redirects ${b.hosts.slice(0, 4).join(', ')}`);
+			if (b.dotnet > 0 && b.dotnet < 461808) warn.push('.NET Framework is older than 4.7.2: secure connections of the helpers can fail');
+			return warn.length ? W(warn.join('; '), 'ask for the message Windows shows; the fix is on that PC', b) : P(b.smart_app === 2 ? 'nothing (Smart App Control is only watching)' : 'nothing in the way', b);
+		},
+	},
+	{
 		id: 'env.tools',
 		group: 'environment',
 		title: 'Windows tools',
