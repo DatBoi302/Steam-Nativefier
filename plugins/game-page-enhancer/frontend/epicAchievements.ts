@@ -17,8 +17,8 @@ export async function refreshEpicAchievements(resolved: number, shortcut: number
 	if (notEpic.has(key)) return false;
 	const sid = (await resolveSteamId3()) ?? '';
 	let r = asJson<{ ok: boolean; epic?: boolean; changed?: boolean; busy?: boolean }>(await backend.epic_achievements(resolved, shortcut, sid, force));
-	for (let n = 0; r.busy && n < 40; n++) {
-		await new Promise((x) => setTimeout(x, 800)); // GOG is asked in the background
+	for (let n = 0; r.busy && n < 12; n++) {
+		await new Promise((x) => setTimeout(x, 800)); // GOG is asked in the background; a late answer is kept for the next look
 		r = asJson(await backend.epic_achievements(resolved, shortcut, sid, false));
 	}
 	if (r.epic === false) notEpic.add(key);

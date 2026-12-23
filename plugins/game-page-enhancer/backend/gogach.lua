@@ -58,7 +58,47 @@ function M.merge(old, list, steam, me, now)
 	return rec, changed, n, lost
 end
 
-local asking -- { id, at }
+local asking -- { id, at }: one question at a time
+local answers = {} -- [id] = what GOG said, until the page of that game takes it (another page may be the one that looks first)
+
+--- What was asked and has been answered is put aside for its own game.
+local function collect(now)
+	if not asking then
+		return
+	end
+	local games = require("cloudsaves").unlocked()
+	if games then
+		for _, g in ipairs(games) do
+			answers[tostring(g.id)] = g
+		end
+	elseif now - asking.at < GIVE_UP then
+		return
+	end
+	answers[asking.id] = answers[asking.id] or { would = "offline" }
+	asking = nil
+end
+
+--- One answer -> what the page is told; keeps the unlocks.
+local function take(id, g, steam, me, now)
+	if g.would == "none" or g.would == "noCloud" then
+		local old = tbl(store():get(id))
+		store():set(id, { at = now, who = me, none = true, state = old.who == me and old.state or nil })
+		return { ok = true, gog = true, none = true }
+	end
+	if g.would ~= "ok" or g.who ~= me then
+		return { ok = false, gog = true, reason = g.would ~= "ok" and g.would or "signedOut" }
+	end
+	local schema = steam(id)
+	if type(schema) ~= "table" or #schema == 0 then
+		return { ok = false, gog = true, reason = "noSteamList" }
+	end
+	local rec, changed, n, lost = M.merge(store():get(id), tbl(g.list), schema, me, now)
+	store():set(id, rec)
+	if changed then
+		logger:info(string.format("[gog] achievements of %s: %d listed, %d unlocked, %d without a Steam counterpart", id, #tbl(g.list), n, lost))
+	end
+	return { ok = true, gog = true, changed = changed }
+end
 
 --- -> { ok, gog, busy?, changed?, none?, reason? }
 function M.refresh(id, steam, force)
@@ -71,35 +111,14 @@ function M.refresh(id, steam, force)
 		return { ok = false, gog = true, reason = "signedOut" }
 	end
 	local now = os.time()
+	collect(now)
+	local g = answers[id]
+	if g then
+		answers[id] = nil
+		return take(id, g, steam, me, now)
+	end
 	if asking then
-		local games = require("cloudsaves").unlocked()
-		if not games and now - asking.at < GIVE_UP then
-			return { ok = true, gog = true, busy = true }
-		end
-		local was = asking.id
-		asking = nil
-		local g = tbl(tbl(games)[1])
-		if g.id == was then
-			local schema = g.would == "ok" and steam(was) or nil
-			if g.would == "none" or g.would == "noCloud" then
-				local old = tbl(store():get(was))
-				store():set(was, { at = now, who = me, none = true, state = old.who == me and old.state or nil })
-			elseif schema and #schema > 0 then
-				local rec, changed, n, lost = M.merge(store():get(was), tbl(g.list), schema, me, now)
-				store():set(was, rec)
-				if changed then
-					logger:info(string.format("[gog] achievements of %s: %d listed, %d unlocked, %d without a Steam counterpart", was, #tbl(g.list), n, lost))
-				end
-				if was == id then
-					return { ok = true, gog = true, changed = changed }
-				end
-			end
-			if was == id then
-				return { ok = g.would == "none" or g.would == "noCloud", gog = true, none = g.would == "none" or nil, reason = g.would == "ok" and "noSteamList" or g.would }
-			end
-		elseif was == id then
-			return { ok = false, gog = true, reason = "offline" }
-		end
+		return { ok = true, gog = true, busy = true }
 	end
 	local old = tbl(store():get(id))
 	if old.who == me and now - (old.at or 0) < (old.none and not force and NONE_KEEP or force and 3 or MIN_GAP) then
@@ -131,6 +150,26 @@ function M.probe()
 	local again, news = M.merge(r, { { key = "ACH_ONE", title = "", at = "" } }, steam, "me", 6)
 	want(again.state.ACH_ONE == 1767323045 and not news, "an unlock is taken back")
 	want(M.merge(r, {}, steam, "other", 7).state.ACH_ONE == nil, "another account gets these unlocks")
+	-- two pages at once: each gets its own answer, whoever looks first
+	local cs, real_a, real_b, held = require("cloudsaves"), asking, answers, nil
+	local real_un, real_me, real_db = cs.unlocked, accounts.account_id, db
+	cs.unlocked = function() return held end
+	accounts.account_id = function() return "me" end
+	local kept = {}
+	db = { get = function(_, k) return kept[k] end, set = function(_, k, v) kept[k] = v end }
+	asking, answers = { id = "1", at = os.time() }, {}
+	local list_of = function() return steam end
+	local okp, err = pcall(function()
+		want(M.refresh("2", list_of).busy, "a second game does not wait for the first")
+		held = { { id = "1", would = "ok", who = "me", list = list } }
+		kept["2"] = { at = os.time(), who = "me" }
+		M.refresh("2", list_of)
+		want(M.refresh("1", list_of).changed and kept["1"].state.ACH_ONE, "another game's page takes the answer away")
+		asking, held = { id = "3", at = os.time() }, { { id = "3", would = "refused" } }
+		want(M.refresh("3", list_of).ok == false and kept["3"] == nil, "a refusal reads as nothing unlocked")
+	end)
+	want(okp, tostring(err))
+	cs.unlocked, accounts.account_id, db, asking, answers = real_un, real_me, real_db, real_a, real_b
 	return { bad = bad }
 end
 

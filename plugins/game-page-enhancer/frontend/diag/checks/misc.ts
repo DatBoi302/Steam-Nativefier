@@ -326,7 +326,7 @@ register(
 			const r = asJson<{ bad?: string[]; error?: string }>(await backend.gog_unlocks_probe(breaks.stores === true));
 			const bad = Array.isArray(r?.bad) ? r.bad : [];
 			if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/gogach.lua merge, backend/cloudsaves.lua Unlocks', r);
-			return P('six rules tried on made-up answers');
+			return P('ten rules tried on made-up answers, two games at once among them');
 		},
 	},
 	{
