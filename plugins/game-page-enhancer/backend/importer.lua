@@ -729,7 +729,6 @@ end
 	It is kept outside the plugin (%LOCALAPPDATA%\Steam Nativefier) so the shortcuts keep working if the plugin is removed.
 ]]
 
-local LAUNCH_VERSION = "8"
 local LAUNCH_SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -1257,15 +1256,16 @@ function M.launcher()
 	end
 	local exe = dir .. "\\gpe_store.exe"
 	local stamp = dir .. "\\gpe_store.version"
+	local mark = require("stamp")("gpe_store", LAUNCH_SOURCE)
 	local f = io.open(stamp, "rb")
 	local have = f and f:read("*a") or ""
 	if f then
 		f:close()
 	end
-	if have == LAUNCH_VERSION and file_exists(exe) then
+	if have == mark and file_exists(exe) then
 		return exe
 	end
-	logger:info("importer: building the store launcher v" .. LAUNCH_VERSION .. " (have '" .. tostring(have) .. "')")
+	logger:info("importer: building the store launcher v" .. mark .. " (have '" .. tostring(have) .. "')")
 	local launcher = require("launcher")
 	local ok_proc, proc = pcall(require, "proc")
 	local csc = launcher.csc and launcher.csc()
@@ -1297,10 +1297,28 @@ function M.launcher()
 	end
 	local w = io.open(stamp, "wb")
 	if w then
-		w:write(LAUNCH_VERSION)
+		w:write(mark)
 		w:close()
 	end
 	return exe
+end
+
+--- Shortcuts start the launcher on their own, so after a plugin update it has to be made anew without being asked for. Only where it is in use.
+--- check: only says whether it is up to date (true also when there is none).
+function M.refresh_launcher(check)
+	local dir = launcher_dir()
+	if not dir or not file_exists(dir .. "\\gpe_store.exe") then
+		return true
+	end
+	if not check then
+		return M.launcher() ~= nil
+	end
+	local f = io.open(dir .. "\\gpe_store.version", "rb")
+	local have = f and f:read("*a") or ""
+	if f then
+		f:close()
+	end
+	return have == require("stamp")("gpe_store", LAUNCH_SOURCE)
 end
 
 --- Opens the store's install page for an owned game (Epic: the launcher's Install dialog).

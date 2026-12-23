@@ -56,6 +56,7 @@ function M.direct(on)
 		opts:set("direct", on)
 	end
 	point()
+	require("importer").refresh_launcher() -- also at every start of the plugin (epicAchievements.ts)
 	return { ok = true, direct = on }
 end
 function M.module_state()
@@ -84,6 +85,9 @@ function M.check(loose)
 	end
 	if (text:find("direct=1", 1, true) ~= nil) ~= (opts:get("direct", false) == true) then
 		bad[#bad + 1] = "the launcher does not follow the switch"
+	end
+	if loose or not require("importer").refresh_launcher(true) then
+		bad[#bad + 1] = "the store launcher on this PC is an older one"
 	end
 	return { ok = #bad == 0, present = prog.present(), direct = opts:get("direct", false) == true, bad = bad }
 end

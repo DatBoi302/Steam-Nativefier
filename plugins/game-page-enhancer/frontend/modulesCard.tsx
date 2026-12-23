@@ -50,7 +50,7 @@ const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; text: strin
 	},
 	comet: {
 		name: 'GOG achievements: Comet',
-		text: 'Lets GOG games earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used.',
+		text: 'Lets GOG games that work with it earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used.',
 		keeps: 'Achievements you earned are in your GOG account and stay.',
 	},
 	steamless: {

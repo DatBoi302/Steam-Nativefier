@@ -15,7 +15,6 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "3"
 local SECONDS = 300
 
 local SOURCE = [==[
@@ -241,7 +240,8 @@ local function helper()
 	end
 	local dir = la .. "\\Steam Nativefier"
 	local exe, stamp = dir .. "\\gpe_signin.exe", dir .. "\\gpe_signin.version"
-	if read(stamp) == VERSION and exists(exe) then
+	local mark = require("stamp")("gpe_signin", SOURCE)
+	if read(stamp) == mark and exists(exe) then
 		return exe
 	end
 	local csc = require("launcher").csc()
@@ -274,7 +274,7 @@ local function helper()
 		os.remove(tmp)
 		return exists(exe) and exe or nil
 	end
-	write(stamp, VERSION)
+	write(stamp, mark)
 	return exe
 end
 

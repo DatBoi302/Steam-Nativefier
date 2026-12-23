@@ -649,7 +649,7 @@ const importOpts: Card = {
 	rows: [
 		{ id: 'importCol', t: 'sw', label: 'Put added games in a collection per store', tip: 'Games added from GOG go into a “GOG” collection, from Epic into “Epic Games”. The collection is made when it is missing.', bind: val(P.getImportCollections, P.setImportCollections, true) },
 		{ id: 'importNotify', t: 'sw', label: 'Tell me about new games from other stores', tip: 'When a game is installed from GOG or Epic and is not in Steam yet, a notification says so. Click it to add the game. Checked every 15 minutes.', bind: val(P.getImportNotify, P.setImportNotify, true) },
-		{ id: 'gogDirect', t: 'sw', label: 'Start GOG games without GOG Galaxy', tip: 'Off: a game GOG Galaxy knows is started through it. On: the game starts right away. With the Comet module it still earns achievements.', bind: val(P.getGogDirect, P.setGogDirect, false) },
+		{ id: 'gogDirect', t: 'sw', label: 'Start GOG games without GOG Galaxy', tip: 'Off: a game GOG Galaxy knows is started through it. On: the game starts right away. Achievements then only count in games that work with the Comet module.', bind: val(P.getGogDirect, P.setGogDirect, false) },
 		{ id: 'importAuto', t: 'sw', label: 'Add new games by themselves', tip: 'Games newly installed from GOG or Epic are added to Steam without asking. Games you also own on Steam are never added by themselves.', bind: val(P.getImportAuto, P.setImportAuto, false) },
 	],
 };
@@ -713,7 +713,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	keySgdb: ['Key', 'Optional. Lifts the rate limit.'],
 	importCol: ['A collection per store', null],
 	importNotify: [null, 'Checked every 15 minutes.'],
-	gogDirect: [null, 'Achievements still count with the Comet module.'],
+	gogDirect: [null, 'Achievements may not count then.'],
 	importAuto: [null, 'Never games you also own on Steam.'],
 	freeOn: ['Tell me about free games', null],
 	freeStores: [null, null],

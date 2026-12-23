@@ -13,7 +13,6 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "32"
 
 local SOURCE = [==[
 using System;
@@ -1567,7 +1566,8 @@ local function helper()
 	end
 	local dir = la .. "\\Steam Nativefier"
 	local exe, stamp = dir .. "\\gpe_fetch.exe", dir .. "\\gpe_fetch.version"
-	if read(stamp) == VERSION and read(exe) then
+	local mark = require("stamp")("backend/itch.lua", SOURCE, require("gogfiles").SOURCE)
+	if read(stamp) == mark and read(exe) then
 		return exe
 	end
 	local csc = require("launcher").csc()
@@ -1598,7 +1598,7 @@ local function helper()
 		os.remove(tmp)
 		return read(exe) and exe or nil
 	end
-	write(stamp, VERSION)
+	write(stamp, mark)
 	return exe
 end
 

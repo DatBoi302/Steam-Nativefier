@@ -19,7 +19,6 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "9"
 local SOURCE = [==[
 using System;
 using System.Collections;
@@ -680,7 +679,8 @@ local function helper()
 	end
 	local dir = la .. "\\Steam Nativefier"
 	local exe, stamp = dir .. "\\gpe_saves.exe", dir .. "\\gpe_saves.version"
-	if sh.read(stamp) == VERSION and sh.read(exe) then
+	local mark = require("stamp")("backend/cloudsaves.lua", SOURCE, USING, require("cloudsync").SOURCE)
+	if sh.read(stamp) == mark and sh.read(exe) then
 		return exe
 	end
 	local csc = require("launcher").csc()
@@ -703,7 +703,7 @@ local function helper()
 		os.remove(tmp)
 		return nil
 	end
-	sh.write(stamp, VERSION)
+	sh.write(stamp, mark)
 	return exe
 end
 

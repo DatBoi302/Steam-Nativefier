@@ -19,7 +19,6 @@ local Store = require("store")
 
 local M = {}
 
-local VERSION = "b5c4cab13c"
 local SOURCE = [==[
 using System;
 using System.Collections.Generic;
@@ -1339,7 +1338,8 @@ local function helper()
 	end
 	local dir = la .. "\\Steam Nativefier"
 	local exe, stamp = dir .. "\\gpe_keep.exe", dir .. "\\gpe_keep.version"
-	if sh.read(stamp) == VERSION and sh.read(exe) then
+	local mark = require("stamp")("backend/savecopies.lua", SOURCE)
+	if sh.read(stamp) == mark and sh.read(exe) then
 		return exe
 	end
 	local csc = require("launcher").csc()
@@ -1362,7 +1362,7 @@ local function helper()
 		os.remove(tmp)
 		return nil
 	end
-	sh.write(stamp, VERSION)
+	sh.write(stamp, mark)
 	return exe
 end
 
