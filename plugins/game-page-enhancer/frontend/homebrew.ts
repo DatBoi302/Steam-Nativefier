@@ -321,11 +321,11 @@ export const update = (i: Item, later?: string[]): Promise<boolean> => {
 		await call('Core_GetUpdates', true).catch(() => null);
 	});
 };
-export async function updateAll(): Promise<void> {
+export async function updateAll(of: Item[] = updatesOf()): Promise<void> {
 	// one after the other, the theme last: Steam may want to reload for it
 	const later: string[] = [];
 	try {
-		for (const i of updatesOf().sort((a, b) => a.kind.localeCompare(b.kind))) await update(i, later);
+		for (const i of [...of].sort((a, b) => a.kind.localeCompare(b.kind))) await update(i, later);
 	} finally {
 		if (later.length) await turn(later, true);
 	}
@@ -411,19 +411,35 @@ async function lookAdded(): Promise<void> {
 
 // ---------------------------------------------------------------------------------------------------------------- lists
 
-export type Sort = 'popular' | 'new' | 'name';
+export type Sort = 'popular' | 'new' | 'old' | 'name' | 'eman';
+/** Only for "Installed", which holds both kinds. */
+export type Only = { kind: '' | Item['kind']; used: boolean };
+export const ALL: Only = { kind: '', used: false };
+export const inUse = (i: Item): boolean => ['on', 'use'].includes(state.here.get(i.id)?.at ?? '');
+/** How the lists were last looked at: kept while Steam runs, so also over the reload that turning a plugin on brings. */
+const VIEW = 'gpe-homebrew-view';
+export type View = { sort: Sort; only: Only };
+export function readView(): View {
+	const v = parse(sessionStorage.getItem(VIEW) ?? 'null');
+	const kind = v?.only?.kind;
+	return { sort: ['popular', 'new', 'old', 'name', 'eman'].includes(v?.sort) ? v.sort : 'popular', only: { kind: kind === 'theme' || kind === 'plugin' ? kind : '', used: v?.only?.used === true } };
+}
+export const saveView = (v: View): void => sessionStorage.setItem(VIEW, JSON.stringify(v));
 export type Tab = 'theme' | 'plugin' | 'here' | 'github';
-export function shown(tab: Tab, sort: Sort, tag: string, find: string): Item[] {
+export function shown(tab: Tab, sort: Sort, tag: string, find: string, only: Only = ALL): Item[] {
 	const q = low(find).trim();
 	const at = (i: Item): Here['at'] | undefined => state.here.get(i.id)?.at;
 	return allItems()
 		.filter((i) => (tab === 'here' ? !!at(i) : i.kind === tab && !i.id.startsWith('here:') && !i.github))
+		.filter((i) => tab !== 'here' || breaks.homebrew || ((!only.kind || i.kind === only.kind) && (!only.used || inUse(i))))
 		.filter((i) => !tag || i.tags.some((t) => low(t) === low(tag)))
 		.filter((i) => !q || low(`${i.name} ${i.by} ${i.tags.join(' ')} ${i.text}`).includes(q))
 		.sort((a, b) => {
 			const up = tab === 'here' ? Number(!!state.here.get(b.id)?.update) - Number(!!state.here.get(a.id)?.update) : 0;
-			const by = sort === 'popular' ? b.downloads - a.downloads : sort === 'new' ? b.at.localeCompare(a.at) : 0;
-			return up || (breaks.homebrew ? 0 : by) || a.name.localeCompare(b.name);
+			// what the site does not list has no date: always last
+			const dated = Number(!!b.at) - Number(!!a.at);
+			const by = sort === 'popular' ? b.downloads - a.downloads : sort === 'new' ? b.at.localeCompare(a.at) : sort === 'old' ? dated || a.at.localeCompare(b.at) : 0;
+			return up || (breaks.homebrew ? 0 : by) || (sort === 'eman' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name));
 		});
 }
 export function topTags(): string[] {

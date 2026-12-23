@@ -8,7 +8,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createRoot, type Root } from 'react-dom/client';
 import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
-import { allItems, cameBack, detailsOf, install, load, lookHere, lookUp, onHomebrew, pageOf, remove, shown, sourceOf, state, switchOn, topTags, update, updateAll, updatesOf, wear, whereIs, type Details, type Here, type Item, type Sort, type Tab } from './homebrew';
+import { allItems, cameBack, detailsOf, install, inUse, load, lookHere, lookUp, onHomebrew, pageOf, readView, remove, saveView, shown, sourceOf, state, switchOn, topTags, update, updateAll, updatesOf, wear, whereIs, type Details, type Here, type Item, type Only, type Sort, type Tab, type View } from './homebrew';
 import { HOMEBREW_CSS } from './homebrewCss';
 import { readmeParts } from './homebrewText';
 import { escFor, openLayer, raiseLayer } from './layers';
@@ -235,7 +235,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab: (t: Tab) => void; back: () => boolean }) => void }) {
 	const [, tick] = useState(0);
 	const [tab, setTab] = useState<Tab>(first);
-	const [sort, setSort] = useState<Sort>('popular');
+	const [{ sort, only }, setView] = useState(readView);
 	const [tag, setTag] = useState('');
 	const [find, setFind] = useState('');
 	const [sel, setSel] = useState<Item | null>(null);
@@ -267,7 +267,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 
 	const pictures = tab === 'theme';
 	const wide = !sel;
-	const rows = useMemo(() => (tab === 'github' ? [] : shown(tab, sort, tag, find)), [tab, sort, tag, find, state.items, state.here]);
+	const rows = useMemo(() => (tab === 'github' ? [] : shown(tab, sort, tag, find, only)), [tab, sort, tag, find, only, state.items, state.here]);
 	const spots = rows.map((_, n) => place(n, wide, pictures, width));
 	const end = spots.length ? spots[spots.length - 1].y + spots[spots.length - 1].h + PAD : 0;
 
@@ -335,6 +335,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 	}, [tab, width, state.items.length]);
 
 	const goTab = (t: Tab): void => t !== tab && from(() => (setTab(t), setSel(null), setTag('')));
+	const view = (v: Partial<View>): void => from(() => (saveView({ sort, only, ...v }), setView({ sort, only, ...v })));
 	const pick = (i: Item | null): void => from(() => setSel((s) => (i && s?.id === i.id ? null : i)));
 	const tagged = (t: string): void => from(() => (setTag(tag === t && tab === 'theme' ? '' : t), setTab('theme'), setSel(null)));
 	const go = (f: () => unknown): void => void f();
@@ -353,12 +354,14 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 	const now = sel ? (allItems().find((i) => i.id === sel.id) ?? sel) : last;
 	const news = updatesOf().length;
 	const all = allItems();
+	const mine = all.filter((i) => state.here.has(i.id));
 	const names: [Tab, string, number | null][] = [
 		['theme', 'Themes', state.items.filter((i) => i.kind === 'theme').length || null],
 		['plugin', 'Plugins', state.items.filter((i) => i.kind === 'plugin').length || null],
-		['here', 'Installed', all.filter((i) => state.here.has(i.id)).length || null],
+		['here', 'Installed', mine.length || null],
 		['github', 'From GitHub', null],
 	];
+	const newer = tab === 'here' ? rows.filter((i) => state.here.get(i.id)?.update) : []; // what "Update all" means: the ones on the screen
 	const word = news === 1 ? '1 update' : `${news} updates`;
 	return (
 		<div className="hb-w" role="dialog" aria-label="Plugins and themes">
@@ -388,19 +391,30 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 			<div className="hb-bar">
 				{tab !== 'github' && (
 					<>
-						{([['popular', 'Popular'], ['new', 'Newest'], ['name', 'A–Z']] as [Sort, string][]).map(([k, l]) => (
-							<button type="button" key={k} className={`hb-chip ${sort === k ? 'on' : ''}`} aria-pressed={sort === k} onClick={() => from(() => setSort(k))}>
+						{tab === 'here' && ([['', 'All'], ['theme', 'Themes'], ['plugin', 'Plugins']] as [Only['kind'], string][]).map(([k, l]) => (
+							<button type="button" key={k} data-only={k || 'all'} className={`hb-chip ${only.kind === k ? 'on' : ''}`} aria-pressed={only.kind === k} onClick={() => view({ only: { ...only, kind: k } })}>
+								{l} <i>{mine.filter((i) => !k || i.kind === k).length}</i>
+							</button>
+						))}
+						{tab === 'here' && (
+							<button type="button" data-only="used" className={`hb-chip ${only.used ? 'on' : ''}`} aria-pressed={only.used} title="Plugins that are on and the theme Steam wears" onClick={() => view({ only: { ...only, used: !only.used } })}>
+								In use <i>{mine.filter(inUse).length}</i>
+							</button>
+						)}
+						{tab === 'here' && <i className="hb-gap" />}
+						{([['popular', 'Popular'], ['new', 'Newest'], ['old', 'Oldest'], ['name', 'A–Z'], ['eman', 'Z–A']] as [Sort, string][]).map(([k, l]) => (
+							<button type="button" key={k} data-sort={k} className={`hb-chip ${sort === k ? 'on' : ''}`} aria-pressed={sort === k} title={k === 'new' || k === 'old' ? 'By the date of its last update' : undefined} onClick={() => view({ sort: k })}>
 								{l}
 							</button>
 						))}
 						{tab === 'theme' && <i className="hb-gap" />}
-						{tab === 'theme' && topTags().concat(tag && !topTags().includes(tag) ? [tag] : []).map((t) => (
+						{tab === 'theme' && <div className="hb-tags">{topTags().concat(tag && !topTags().includes(tag) ? [tag] : []).map((t) => (
 							<button type="button" key={t} className={`hb-chip ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => tagged(t)}>
 								{t}
 							</button>
-						))}
+						))}</div>}
 						<span className="hb-sp" />
-						{tab === 'here' && news > 1 ? <button type="button" className="hb-b pri" disabled={[...state.work.values()].some((w) => !w.error)} onClick={() => go(updateAll)}>Update all</button> : <span className="hb-dim">{rows.length ? `${rows.length} shown` : ''}</span>}
+						{newer.length > 1 ? <button type="button" className="hb-b pri" disabled={[...state.work.values()].some((w) => !w.error)} onClick={() => go(() => updateAll(newer))}>Update all</button> : <span className="hb-dim">{rows.length ? `${rows.length} shown` : ''}</span>}
 					</>
 				)}
 			</div>

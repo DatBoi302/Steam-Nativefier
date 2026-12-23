@@ -42,6 +42,10 @@ export const HOMEBREW_CSS = `
 .hb-host .hb-chip.on { color: #fff; background: color-mix(in srgb, var(--acc) 38%, transparent); }
 .hb-host .hb-chip.danger { color: #fff; background: #a32a2a; }
 .hb-gap { width: 1px; height: 18px; margin: 0 6px; background: var(--line2); }
+.hb-host .hb-chip i { font-style: normal; font-weight: 400; opacity: .6; margin-left: 3px; font-variant-numeric: tabular-nums; }
+/* too narrow for all of them: whole ones drop out, none is cut in half */
+.hb-tags { display: flex; flex-wrap: wrap; gap: 6px; height: 30px; overflow: hidden; flex: 0 1 auto; min-width: 0; }
+.hb-gap { flex: none; }
 .hb-sp { flex: 1; }
 .hb-dim { color: var(--dim); font-variant-numeric: tabular-nums; }
 
