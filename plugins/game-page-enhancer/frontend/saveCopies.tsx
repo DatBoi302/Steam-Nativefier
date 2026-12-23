@@ -525,7 +525,8 @@ const ICON = {
 	safe: 'M12 3l7.5 2.8v5.4c0 4.6-3.1 8-7.5 9.8-4.4-1.8-7.5-5.2-7.5-9.8V5.8zM8.8 12l2.3 2.3 4.2-4.4',
 };
 
-const CSS = `
+/** The frame both wide windows share (.gk), and what is only this one's. */
+export const GK_CSS = `
 .gk { width: min(700px, 100%); --gk-pad: 28px; --gk-card: color-mix(in srgb, var(--gi-fg, #dcdedf) 6%, transparent); }
 .gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
@@ -579,7 +580,7 @@ const CSS = `
 
 export function openSaveCopies(appid: number): void {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
-	openCard(<Saves appid={appid} title={gameLabel(appid, real)} />, CSS);
+	openCard(<Saves appid={appid} title={gameLabel(appid, real)} />, GK_CSS);
 }
 
 const LAST = 'gpe-saves-last';

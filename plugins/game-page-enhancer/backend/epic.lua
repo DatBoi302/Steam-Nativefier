@@ -246,10 +246,19 @@ function M.info(app)
 	end
 	local text = run("info " .. app .. " --json", 90000, dir) or ""
 	end_session(dir)
-	local okj, t = pcall(json.decode, text:match("%b{}") or "")
-	if not okj or type(t) ~= "table" then
+	local r = M.read_info(text)
+	if not r then
 		logger:warn("[epic] info gave no answer: " .. clean(text):sub(1, 160))
 		return { ok = false, reason = "offline" }
+	end
+	return r
+end
+
+--- legendary's `info --json` as { ok, title, download, disk, version, dlc? }, or nil
+function M.read_info(text)
+	local okj, t = pcall(json.decode, tostring(text or ""):match("%b{}") or "")
+	if not okj or type(t) ~= "table" then
+		return nil
 	end
 	local m = type(t.manifest) == "table" and t.manifest or {}
 	local g = type(t.game) == "table" and t.game or {}
@@ -261,6 +270,95 @@ function M.info(app)
 		end
 	end
 	return { ok = true, title = g.title, download = tonumber(m.download_size), disk = tonumber(m.disk_size), version = g.version, dlc = #dlc > 0 and dlc or nil }
+end
+
+--- Questions to legendary in the background (Epic takes some seconds for each, and nothing here may wait that long).
+--- One at a time per `kind`, each kind in a config folder of its own: ending one question's sign-in would end another's.
+--- asks = { { name, args } }: each answer lands in <name>.txt. true | nil, why ("busy": the last one still runs)
+local function ask_start(kind, asks, installed)
+	local exe = exe_ready()
+	if not exe then
+		return nil, "notDownloaded"
+	end
+	local conf = win(paths.data("legendary_info")) .. "-" .. kind
+	local dir, lock = conf .. "\\answers", conf .. "\\asking.txt"
+	local till = tonumber((shared().read(lock) or ""):match("%d+"))
+	if till and till > os.time() then
+		return nil, "busy"
+	end
+	local code, why = require("accounts").exchange_code()
+	if not code then
+		return nil, why or "signedOut"
+	end
+	mkdir(conf)
+	pcall(function() require("fs").remove_all(dir) end)
+	mkdir(dir)
+	if installed then
+		shared().write(conf .. "\\installed.json", installed)
+	end
+	local function q(p)
+		return '"' .. (p:gsub("%%", "%%%%")) .. '"'
+	end
+	local l = { "@echo off", "chcp 65001 >nul", 'set "LEGENDARY_CONFIG_PATH=' .. conf:gsub("%%", "%%%%") .. '"', 'set "PYTHONUTF8=1"', q(exe) .. " auth --token " .. code .. " >nul 2>&1" }
+	for _, a in ipairs(asks) do
+		local to = dir .. "\\" .. a[1]
+		l[#l + 1] = q(exe) .. " " .. a[2] .. " > " .. q(to .. ".part") .. " 2>nul"
+		l[#l + 1] = "move /y " .. q(to .. ".part") .. " " .. q(to .. ".txt") .. " >nul"
+	end
+	l[#l + 1] = q(exe) .. " auth --delete >nul 2>&1"
+	l[#l + 1] = "del /q " .. q(user_file(conf)) .. " 2>nul"
+	l[#l + 1] = "echo 1 > " .. q(dir .. "\\done")
+	l[#l + 1] = "del /q " .. q(lock) .. " 2>nul"
+	l[#l + 1] = '(goto) 2>nul & del "%~f0"' -- the file goes as its last act: the one-time code is in it
+	local bat = conf .. "\\ask.cmd"
+	shared().write(lock, tostring(os.time() + 90 + 10 * #asks))
+	if not shared().write(bat, table.concat(l, "\r\n") .. "\r\n") or not require("proc").spawn_hidden('"' .. (os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe") .. '" /d /c ""' .. bat .. '""') then
+		os.remove(bat)
+		os.remove(lock)
+		return nil, "could not ask"
+	end
+	return true
+end
+
+--- The answer to one of them (nil: not yet), and whether all are in.
+local function ask_read(kind, name)
+	local dir = win(paths.data("legendary_info")) .. "-" .. kind .. "\\answers"
+	return shared().read(dir .. "\\" .. name .. ".txt"), shared().read(dir .. "\\done") ~= nil
+end
+
+--- For Run diagnostics: a question that never came to its end (Steam or the PC was closed)? What it left is taken away.
+function M.ask_cut(kind)
+	local conf = win(paths.data("legendary_info")) .. "-" .. kind
+	local till = tonumber((shared().read(conf .. "\\asking.txt") or ""):match("%d+"))
+	if not till or till > os.time() then
+		return false
+	end
+	for _, f in ipairs({ "\\ask.cmd", "\\user.json", "\\asking.txt" }) do
+		os.remove(conf .. f)
+	end
+	return true
+end
+
+--- What M.info says, for many apps. true | nil, why. The answers appear one by one: M.infos.
+function M.infos_start(apps)
+	local asks = {}
+	for _, app in ipairs(apps) do
+		if app:match("^[%w%-_%.]+$") then
+			asks[#asks + 1] = { app, "info " .. app .. " --json" }
+		end
+	end
+	return ask_start("dlc", asks)
+end
+
+--- { done, apps = { [app] = info } } of what M.infos_start asked for.
+function M.infos(apps)
+	local out, done = {}, false
+	for _, app in ipairs(apps) do
+		local text
+		text, done = ask_read("dlc", app)
+		out[app] = M.read_info(text)
+	end
+	return { done = done, apps = out }
 end
 
 --- A game installed by this plugin is starting: gpe_store.exe needs a sign-in that is still valid, and only this side may renew it.
@@ -463,26 +561,26 @@ function M.prepare_work(job)
 	return out
 end
 
---- Games of ours Epic has a newer version of: list | nil, why (nil, nil: none installed)
-function M.updates()
-	local all = M.installed()
-	if not next(all) then
+--- Asks Epic which games of ours have a newer version. true | nil, why (nil, nil: none installed). Then M.updates until it answers.
+--- On a copy of our list, so that a running install is not disturbed.
+function M.updates_start()
+	if not next(M.installed()) then
 		return nil
 	end
-	if require("downloads").busy("epic") then
-		return nil, "busy" -- legendary is at work in that folder
+	return ask_start("updates", { { "list", "list-installed --check-updates --tsv" } }, shared().read(M.config_dir() .. "\\installed.json"))
+end
+
+--- list | nil, why ("busy": not yet)
+function M.updates()
+	local text, done = ask_read("updates", "list")
+	if not done then
+		return nil, "busy"
 	end
-	local ok, why = session(M.config_dir())
-	if not ok then
-		return nil, why
-	end
-	local text = run("list-installed --check-updates --tsv", 120000) or ""
-	end_session(M.config_dir())
-	if not text:find("App name\t", 1, true) or text:find("Login failed", 1, true) then
-		logger:warn("[epic] no answer about updates: " .. clean(text):sub(1, 160))
+	if not text or not text:find("App name\t", 1, true) or text:find("Login failed", 1, true) then
+		logger:warn("[epic] no answer about updates: " .. clean(text or ""):sub(1, 160))
 		return nil, "offline"
 	end
-	return M.read_updates(text, all)
+	return M.read_updates(text, M.installed())
 end
 
 --- legendary's table as a list: one row per game, `dlc` = how many of its DLC have a newer version.

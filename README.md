@@ -99,6 +99,7 @@ This is the big one.
 - **Browse the shops in Steam.** Epic Games, GOG and itch.io sit in the Store menu and open inside the Steam window. A game's page gets an **Add to Steam** button.
 - **Your whole library from other stores.** Settings → Stores lists what you own, and you can add any of it before it's installed. Each game gets its Steam page and artwork at once, plus a collection for its store.
 - **Install and Play from Steam's own button.** Epic, GOG and itch.io games download and install from their Steam page. You pick the drive, and whether you want desktop and Start menu shortcuts. GOG and Epic games can use the store's own launcher, or do without it.
+- **Updates and DLC, too.** Games you installed this way tell you when a new version is out. One window updates them, checks and repairs Epic games, and adds or removes the DLC you own. Files you changed are copied before anything replaces them.
 - **Uninstall keeps your saves.** Always. The game stays in your library, ready to install again.
 - **Free games**: one page with what's 100% off right now, and an alert for each new one. Fair warning: the alerts don't fire as often as I'd like yet.
 

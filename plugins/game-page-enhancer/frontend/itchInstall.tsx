@@ -30,7 +30,7 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
 export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string; note?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
+export type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
 const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
@@ -145,7 +145,7 @@ async function poll() {
 				[...jobs].map(([id, j]) => {
 					const status = j.state === 'paused' ? 22 : j.state === 'queued' ? 23 : 7;
 					// like Steam's button: Pause, Resume. What needs a word (a problem, the installing part) opens the window instead
-					const act = j.state === 'downloading' ? (): void => void pauseDownload(id) : (j.state === 'paused' && !downloadWhy(j)) || j.state === 'queued' ? (): void => void resumeDownload(id) : undefined;
+					const act = j.state === 'downloading' ? (): void => void pauseDownload(id) : (j.state === 'paused' && !downloadWhy(j)) || j.state === 'queued' ? (): void => void resumeDownload(id) : j.work ? (): void => workWindow(id) : undefined;
 					return [id, { pct: pctOf(j), status, act }];
 				}),
 			),
@@ -154,6 +154,7 @@ async function poll() {
 			if (j.work) {
 				// the game was there before and still is; a new version may have named its program differently
 				await finishThen(id, () => (j.work === 'update' && j.store === 'itch' && j.state === 'done' ? onUpdate(id, j.folder ?? '', j.programs ?? '') : Promise.resolve()), () => backend.itch_clear(id));
+				if (!tries.has(id)) workDone(id, j);
 				continue;
 				}
 			if (j.state === 'done') noteDone(id);
@@ -184,6 +185,13 @@ async function poll() {
 		polling = false;
 	}
 }
+
+/** Work on an installed game (update, check, repair, DLC): who keeps how it went, and the window that shows it (gameFiles.tsx). */
+let workDone: (id: number, j: Job) => void = () => undefined;
+export const onWorkDone = (f: typeof workDone): void => void (workDone = f);
+let workWindow: (id: number) => void = () => undefined;
+export const setWorkWindow = (f: typeof workWindow): void => void (workWindow = f);
+export const lookAtDownloads = (): void => watch();
 
 function watch() {
 	timer ??= setInterval((): void => void poll(), 1000);
@@ -758,7 +766,7 @@ export function closeItchInstall(_e?: unknown, now = false) {
 	setTimeout(gone, 180);
 }
 
-export const openItchInstall = (g: ItchGame): void => open(<Dialog g={g} />);
+export const openItchInstall = (g: ItchGame): void => (jobs.get(g.appid >>> 0)?.work ? workWindow(g.appid) : open(<Dialog g={g} />));
 export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
 
 /** A window in this frame for another module, with the styles it adds. */

@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "25"
+local VERSION = "27"
 
 local SOURCE = [==[
 using System;
@@ -374,6 +374,11 @@ static class GpeFetch
 			}, files[n], sums[n], total, 2);
 		}
 		CheckCancel();
+		bool update = job.ContainsKey("refresh");
+		if (update) { state = "verifying"; NotRunning(dest); GogKeep(job); CheckCancel(); NotRunning(dest); }
+		// what lies there before the first install (kept saved games) is the user's, not GOG's
+		Dictionary<string, string> before = Names2();
+		if (!update) EachFile(dest, "", delegate(string n, FileInfo i) { before[n] = i.Length + "|" + i.LastWriteTimeUtc.Ticks; });
 		state = "installing";
 		Report();
 		// GOG's installers ask for administrator rights: Windows shows its own question
@@ -381,11 +386,11 @@ static class GpeFetch
 		try { File.Delete(log); } catch { }
 		ProcessStartInfo si = new ProcessStartInfo(program, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=\"!desktopicon\" /LOG=\"" + log + "\" /DIR=\"" + dest + "\"");
 		si.UseShellExecute = true;
-		si.Verb = "runas";
+		if (!Weak("ask")) si.Verb = "runas";
 		int code;
 		try
 		{
-			using (Process p = Process.Start(si)) { p.WaitForExit(); code = p.ExitCode; }
+			using (Process p = Process.Start(si)) { if (update) begun = true; p.WaitForExit(); code = p.ExitCode; }
 		}
 		catch (System.ComponentModel.Win32Exception e)
 		{
@@ -397,7 +402,77 @@ static class GpeFetch
 		if (Directory.GetFiles(dest, "goggame-*").Length == 0) throw new Exception("GOG's installer did not install the game");
 		try { Directory.Delete(setup, true); } catch { }
 		try { File.Delete(Path.Combine(dest, Leftover)); } catch { }
+		Dictionary<string, string> own = Names2();
+		if (update) GogPutBack(job, own);
+		else foreach (KeyValuePair<string, string> k in before) { FileInfo i = new FileInfo(Inside(dest, k.Key)); if (i.Exists && i.Length + "|" + i.LastWriteTimeUtc.Ticks == k.Value) own[k.Key] = null; }
+		// no list: it cannot be updated from here later, but it is installed
+		if (job.ContainsKey("list")) try { WriteList(dest, job["list"], own); if (update) File.Delete(job["list"] + ".kept"); } catch (Exception) { if (update) throw; }
 		state = "done";
+	}
+	static Dictionary<string, string> Names2() { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+
+	/// Before GOG's installer runs over an installed game: a checked copy of every file that is not as GOG delivered it (settings, saves, mods).
+	/// Written down, so that an installer that was stopped and starts again does not take its own half work for the user's.
+	static void GogKeep(Dictionary<string, string> job)
+	{
+		string notes = job["list"] + ".kept";
+		string[] had = Read(notes).Split('\n');
+		if (job.ContainsKey("begun") && !Weak("resume") && had.Length > 1 && Directory.Exists(had[0]))
+		{
+			// what is different by now is the installer's half work, or was written since: a copy more, to be sure
+			for (int n = 1; n < had.Length; n++)
+			{
+				int cut = had[n].LastIndexOf('\t');
+				if (cut < 0) continue;
+				string name = had[n].Substring(cut + 1), f = Inside(dest, name), copy = Inside(had[0], name);
+				if (had[n][0] == '-' && File.Exists(f) && File.Exists(copy) && Sha(f) != Sha(copy)) KeepFile(job, dest, name);
+			}
+			return;
+		}
+		Dictionary<string, string[]> came = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+		foreach (string l in Read(job["list"]).Split('\n')) { string[] c = l.Split('\t'); if (c.Length == 4) came[c[3]] = c; }
+		if (came.Count == 0) throw new Exception("it is not known which files came with the game");
+		StringBuilder b = new StringBuilder();
+		EachFile(dest, "", delegate(string n, FileInfo i)
+		{
+			if (n.StartsWith("gpe-setup/", StringComparison.OrdinalIgnoreCase) || i.Length > Huge) return;
+			string[] c;
+			bool shipped = came.TryGetValue(n, out c);
+			if (shipped && (i.Length + "|" + i.LastWriteTimeUtc.Ticks == c[1] + "|" + c[2] || i.Length.ToString() == c[1] && Sha(i.FullName) == c[0])) return;
+			KeepFile(job, dest, n);
+			b.Append(shipped ? c[0] + "\t" + c[1] + "\t0" : "-").Append('\t').Append(n).Append('\n');
+		});
+		File.WriteAllText(notes, (kept ?? Path.GetDirectoryName(notes)) + "\n" + b, new UTF8Encoding(false));
+	}
+
+	/// After it: the user's file goes back where GOG's own is still the same as before. Where the new version brings another one, that stays
+	/// and the copy is kept. A copy of a file nothing happened to goes.
+	static void GogPutBack(Dictionary<string, string> job, Dictionary<string, string> own)
+	{
+		string[] had = Read(job["list"] + ".kept").Split('\n');
+		keptCount = 0;
+		for (int n = 1; n < had.Length; n++)
+		{
+			int cut = had[n].LastIndexOf('\t');
+			if (cut < 0) continue;
+			string name = had[n].Substring(cut + 1), came = had[n].Substring(0, cut), copy = Inside(had[0], name), f = Inside(dest, name);
+			if (came == "-") came = null;
+			if (!File.Exists(copy)) continue;
+			string mine = Sha(copy), now = File.Exists(f) ? Sha(f) : "";
+			if (now != mine)
+			{
+				if (now == "" ? came != null : came == null || now != came.Split('\t')[0]) { keptCount++; continue; }
+				if (Weak("putback")) continue;
+				if (now != "") Away(f);
+				Directory.CreateDirectory(Path.GetDirectoryName(f));
+				File.Copy(copy, f);
+				if (Sha(f) != mine) throw new Exception("a changed file could not be put back: " + name);
+			}
+			own[name] = came;
+			Away(copy);
+		}
+		if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + had[0];
+		else if (had.Length > 2) Gone(had[0]);
 	}
 
 	// Runs GOG's own uninstaller of one game; saved games stay where they are. Administrator rights are needed, also to answer its question,
@@ -730,7 +805,7 @@ static class GpeFetch
 		string from = Inside(root, name);
 		if (kept == null)
 		{
-			string at = Path.Combine(job["replaced"], System.Text.RegularExpressions.Regex.Replace(job["name"], "[<>:\"/\\\\|?*\\x00-\\x1f]+", " ").Trim(' ', '.')), day = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
+			string at = Path.Combine(job["replaced"], System.Text.RegularExpressions.Regex.Replace(job["name"], "[<>:\"/\\\\|?*\\x00-\\x1f\\s]+", " ").Trim(' ', '.')), day = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
 			for (int n = 1; kept == null || Directory.Exists(kept); n++) kept = Path.Combine(at, day + (n == 1 ? "" : " (" + n + ")"));
 		}
 		string to = Inside(kept, name);
@@ -941,14 +1016,14 @@ static class GpeFetch
 			if (work == "update") for (int i = 0; i < apps.Count; i++) { part = i == 0 ? "" : "DLC"; UpdateOne(job, exe, config, apps[i], tags[i]); }
 			else if (work == "verify" || work == "repair")
 			{
-				int damaged = 0, gone = 0;
+				int damaged = 0, gone = 0, files = 0;
 				for (int i = 0; i < apps.Count; i++)
 				{
 					part = i == 0 ? "" : "DLC";
 					List<string> missing = new List<string>();
 					Dictionary<string, Known> build = ListOf(exe, config, apps[i], false, tags[i]);
 					List<string> bad = Compare(build, missing);
-					damaged += bad.Count; gone += missing.Count;
+					damaged += bad.Count; gone += missing.Count; files += build.Count;
 					if (work == "verify" || bad.Count + missing.Count == 0) continue;
 					CheckStop(true);
 					NotRunning(dest);
@@ -960,7 +1035,7 @@ static class GpeFetch
 					Downloading();
 					Repair(exe, config, apps[i], build, bad);
 				}
-				found = damaged + "," + gone;
+				found = damaged + "," + gone + "," + files;
 			}
 			else if (work == "remove")
 			{
@@ -1168,6 +1243,7 @@ static class GpeFetch
 	{
 		string kind;
 		if (job.ContainsKey("work")) return true; // an installed game: nothing of it is ever taken away here
+		if (job.ContainsKey("refresh")) { if (dest != null) Gone(Path.Combine(dest, "gpe-setup")); return true; }
 		if (job.ContainsKey("update")) // only the half-made new version goes, never the game
 		{
 			string game = Path.GetFullPath(job["update"]).TrimEnd('\\');
@@ -1262,6 +1338,14 @@ static class GpeFetch
 				foreach (string d in Directory.GetDirectories(dest)) Gone(d);
 				foreach (string f in Directory.GetFiles(dest)) if (!Path.GetFileName(f).StartsWith("gpe-download-" + Path.GetFileName(job["file"]))) Away(f);
 			}
+		}
+		if (job.ContainsKey("refresh")) // GOG's installer over the installed game
+		{
+			dest = Path.GetFullPath(job["refresh"]).TrimEnd('\\');
+			created = false;
+			if (!Directory.Exists(dest)) throw new Exception("the game's folder is not there");
+			if (Read(job["list"]).Length == 0) throw new Exception("it is not known which files came with the game"); // before anything is downloaded
+			NotRunning(dest);
 		}
 		if (dest == null)
 		{
@@ -1418,7 +1502,7 @@ static class GpeFetch
 				bool away = !module && Away();
 				if (away) { error = "drive"; network = false; }
 				// what has arrived is worth keeping: it can go on from there
-				state = !module && (begun || resumed && !job.ContainsKey("work") || done > 0 && !job.ContainsKey("work") || away || network) ? "paused" : "error";
+				state = !module && (begun || resumed && !job.ContainsKey("work") && !(job.ContainsKey("refresh") && done == 0) || done > 0 && !job.ContainsKey("work") || away || network) ? "paused" : "error";
 				if (state == "error" && job.ContainsKey("work")) done = total = 0;
 			}
 			if (state == "cancelled" || state == "error")

@@ -1462,5 +1462,18 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gs-fo-i img { width: 92px; height: 35px; border-radius: 3px; object-fit: cover; background: rgba(255,255,255,.05); }
 .gpe-sw .gs-fo-i b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpe-sw .gs-fo-i small { display: block; color: var(--mut); font-size: 12px; }
+.gpe-sw .gwu { display: grid; gap: 12px; }
+.gpe-sw .gwu-head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.gpe-sw .gwu-head > div { flex: 1; min-width: 0; }
+.gpe-sw .gwu-head b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gpe-sw .gwu-head span { color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gpe-sw .gwu-list { display: grid; grid-auto-rows: 64px; gap: 8px; align-content: start; height: 280px; }
+.gpe-sw .gwu-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.gpe-sw .gwu-row > div { flex: 1; min-width: 0; }
+.gpe-sw .gwu-row b, .gpe-sw .gwu-row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpe-sw .gwu-row b { font-weight: 600; }
+.gpe-sw .gwu-row span { margin-top: 1px; color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gpe-sw .gwu-row span.bad { color: var(--warn); }
+.gpe-sw .gwu-row .gs-btn { min-width: 96px; }
 
 `;

@@ -1,0 +1,80 @@
+import { getLibraryDocument } from '../dom';
+import { careView, dlcName, openGameFilesWindow, type CareInput, type Pretend } from '../gameFiles';
+import { stopStart } from '../importer';
+import { closeItchInstall, pretendDownload, type Job } from '../itchInstall';
+import { autoPick, resultOf, statOf, type Update } from '../storeUpdates';
+
+/** Run diagnostics: the Game files window on made-up data. No store is asked and no file is touched. */
+export async function probeGameFiles(): Promise<{ bad: string[]; states: number; heights?: number[] }> {
+	const bad: string[] = [];
+	const want = (ok: boolean, what: string): void => void (ok || bad.push(what));
+	const now = Math.floor(Date.now() / 1000);
+	const d = { ok: true, title: 'Diagnostic', folder: 'D:\\Diagnostic', version: '1', size: 5, updatable: true };
+	const job = (x: Partial<Job>): Job => ({ state: 'downloading', store: 'epic', done: 1, total: 2, work: 'update', ...x });
+	const update: Update = { store: 'epic', game: 'x', have: '1', offer: '2' };
+	let states = 0;
+	const look = (i: Partial<CareInput>, what: string) => {
+		states++;
+		const v = careView({ store: 'epic', title: 'Diagnostic', d, at: now, ...i });
+		want(!!v.head && !!v.text && !/undefined|NaN|null/.test(v.head + v.text), `${what}: no words for it`);
+		return v;
+	};
+	for (const work of ['update', 'verify', 'repair', 'add', 'remove'])
+		for (const state of ['downloading', 'verifying', 'pausing', 'paused', 'queued', 'installing', 'unpacking', 'removing'])
+			for (const begun of [false, true]) {
+				const v = look({ job: job({ work, state, begun }) }, `${work} ${state}`);
+				want(state !== 'paused' || v.acts.some((a) => a.do === 'resume'), `${work}: no way to go on after a pause`);
+				if (begun) want(!v.acts.some((a) => a.do === 'cancel') || work === 'verify', `${work} ${state}: a half-updated game could be left like that`);
+			}
+	want(look({ update }, 'update').acts.some((a) => a.do === 'update'), 'an update has no button');
+	want(look({}, 'up to date').icon === 'ok', 'up to date is not said');
+	const res = (x: Partial<Job>) => resultOf(job({ state: 'done', ...x }), undefined, now);
+	want(look({ fresh: true, last: res({ work: 'verify', found: '2,1,9' }) }, 'damaged').acts.some((a) => a.do === 'repair'), 'damaged files have no Repair');
+	want(!look({ fresh: true, last: res({ work: 'verify', found: '0,0,9' }) }, 'fine').acts.some((a) => a.do === 'repair'), 'Repair for files that are fine');
+	want((res({ state: 'error', error: 'x'.repeat(5000) })?.error ?? '').length <= 400, 'an error of any length is kept');
+	want(!res({ state: 'cancelled' }), 'a cancelled job counts as done');
+	want(statOf(undefined, undefined) === null, 'the play bar says something without an update');
+	want(statOf(undefined, update)?.text === '2', 'the play bar does not show an update');
+
+	want(dlcName('Civilization VI : Rise and Fall', 'Sid Meier’s Civilization VI') === 'Rise and Fall' && dlcName('The Outer Worlds Peril on Gorgon', 'The Outer Worlds') === 'Peril on Gorgon', 'a DLC repeats the name of its game');
+	want(dlcName('Mods: The Pack', 'Harbor') === 'Mods: The Pack' && dlcName('Harbor', 'Harbor') === 'Harbor', 'a DLC loses its own name');
+
+	const pick = (o: Partial<Parameters<typeof autoPick>[1]>, u: Partial<Update> = {}) => autoPick([{ ...update, ...u }], { on: true, playing: false, last: () => undefined, busy: () => false, idOf: () => 7, ...o }).length;
+	want(pick({}) === 1, '"Update by itself" starts nothing');
+	want(!pick({ on: false }) && !pick({ playing: true }), '"Update by itself" starts while it is off or a game runs');
+	want(!pick({}, { store: 'gog' }), 'a GOG installer would ask for permission by itself');
+	want(!pick({ last: () => ({ work: 'update', state: 'error', offer: '2', at: now }) }), 'an update that failed is tried again and again');
+
+	const id = 4090000019;
+	const game = ((BigInt(id) << 32n) | 0x2000000n).toString();
+	const starts = (j: Job): boolean => {
+		pretendDownload(id, j);
+		const stopped = stopStart(7, game, 'LaunchApp', () => undefined);
+		pretendDownload(id);
+		return !stopped;
+	};
+	want(!starts(job({ state: 'paused', begun: true })), 'a half-updated game can be started');
+	want(starts(job({ state: 'paused' })), 'a game whose update has not begun cannot be started');
+	want(starts(job({ work: 'verify', state: 'verifying' })), 'a game cannot be started while its files are only read');
+
+	// the same height in very different states
+	const heights: number[] = [];
+	const show: Pretend[] = [
+		{ store: 'epic', d, at: now, dlcState: 'none' },
+		{ store: 'epic', d, job: job({ state: 'paused', begun: true }), dlc: [...'abcdefgh'].map((app) => ({ app, title: `A DLC with a rather long name ${app}`, size: 1 << 28 })) },
+		{ store: 'gog', d, fresh: true, last: { work: 'update', state: 'error', error: 'A long sentence about it. '.repeat(15), at: now } },
+	];
+	const doc = getLibraryDocument();
+	if (!doc.querySelector('.gi')) {
+		for (const s of show) {
+			openGameFilesWindow(0, s);
+			await new Promise((r) => setTimeout(r, 120));
+			const g = doc.querySelector<HTMLElement>('.gf');
+			heights.push(g?.offsetHeight ?? 0);
+			for (const x of g?.querySelectorAll<HTMLElement>('.gf-st, .gf-box, .gi-body') ?? []) want(x.scrollHeight <= x.clientHeight + 1, `${x.className} is too small for what is in it`);
+		}
+		closeItchInstall(undefined, true);
+		want(heights[0] > 0 && heights.every((h) => h === heights[0]), `the window changes its height: ${heights.join(', ')}`);
+	}
+	return { bad: [...new Set(bad)], states, heights };
+}

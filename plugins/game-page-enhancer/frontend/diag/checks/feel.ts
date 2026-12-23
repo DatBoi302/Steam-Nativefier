@@ -10,7 +10,7 @@ import { F, P } from '../types';
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const PAGES = 'about.about ach.ach data.bk data.mods emu.auto emu.egames emu.prof home.home layout.playbar layout.widgets lib.art lib.games lib.sty links.mylinks notif.sounds steam.browser steam.launch stores.acc stores.free stores.games stores.storage'.split(' ');
+const PAGES = 'about.about ach.ach data.bk data.mods emu.auto emu.egames emu.prof home.home layout.playbar layout.widgets lib.art lib.games lib.sty links.mylinks notif.sounds steam.browser steam.launch stores.acc stores.free stores.games stores.storage stores.updates'.split(' ');
 const VISIBLE = /background|color|shadow|filter|opacity|translate|transform|scale|outline|decoration|border|stroke|fill/;
 /** The control fills its row, and the row is what lights up. */
 const ROWS = '.gwd-row, .gwl-row, .gwm-m, .gm-rep';

@@ -36,6 +36,7 @@ export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope
 	{ id: 'lastplayed', label: 'Last played', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'playtime', label: 'Play time', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'achievements', label: 'Achievements', scopes: ['steam', 'nonsteam'] },
+	{ id: 'update', label: 'Update', scopes: ['nonsteam'] }, // only while there is one (storeUpdates.ts)
 	{ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'] },
 	{ id: 'size', label: 'Size on disk', scopes: ['steam', 'nonsteam'] },
 	{ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'] },

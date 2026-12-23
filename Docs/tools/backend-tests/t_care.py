@@ -6,7 +6,7 @@ import harness
 harness.FAKE_STEAM = TMP + '/steam'
 DATA = TMP + '/steam/millennium/plugins/dev.hudock.gamepageenhancer'
 G = TMP + '/Games'
-os.makedirs(DATA + '/legendary_config'); os.makedirs(DATA + '/downloads'); os.makedirs(G + '/Harbor'); os.makedirs(G + '/Jam')
+os.makedirs(DATA + '/legendary_config'); os.makedirs(DATA + '/downloads'); os.makedirs(G + '/Harbor'); os.makedirs(G + '/Jam'); os.makedirs(G + '/Alone'); open(G + '/Alone/goggame-77.info', 'w').write('{}')
 W = G.replace('/', '\\')
 from harness import *
 json.dump({'Base': {'title': 'Harbor', 'install_path': W + '\\Harbor'}, 'Dlc': {'title': 'More', 'is_dlc': True, 'install_path': W + '\\Harbor'}, 'Other': {'title': 'O', 'is_dlc': True, 'install_path': W + '\\Else'}}, open(DATA + '/legendary_config/installed.json', 'w'))
@@ -32,12 +32,37 @@ local function has(s) return told ~= nil and ("\n" .. told .. "\n"):find("\n" ..
 state = { state = "done", folder = W .. "\\Jam", done = 1, total = 1 }
 dl.status(); dl.clear("5"); state = nil
 itch.uploads = function() return { ok = true, uploads = { { id = "1", md5 = "b", size = 6, name = "jam.zip" } } } end
-epic.updates = function() return nil end
-want(#care.updates(true).list, 0, "no file list: nothing offered")
+epic.updates_start = function() return nil end
+local function look() local a repeat a = care.updates(a == nil) until not a.busy return a end
+want(#look().list, 0, "no file list: nothing offered")
 itch.shared.write(care.list_file("5"), "x")
-want(#care.updates(true).list, 1, "itch.io update found")
+want(#look().list, 1, "itch.io update found")
 itch.uploads = function() return { ok = false, reason = "offline" } end
-want((care.updates(true).missed or { {} })[1].why, "offline", "a store without an answer is said")
+want((look().missed or { {} })[1].why, "offline", "a store without an answer is said")
+
+-- GOG: offered with its file list, updated in its own folder; not any more once GOG's uninstaller took it (a folder with saves stays)
+care.installed("6", { store = "gog", game = "77", title = "Alone", got = { id = "en", version = "1" } }, W .. "\\Alone")
+itch.gog_installers = function() return { ok = true, uploads = { { id = "en", version = "2", size = 9, urls = {} } } } end
+itch.uploads = function() return { ok = true, uploads = {} } end
+want(#look().list, 0, "GOG without a file list offered")
+want(care.start(6, "gog", "77", "update").ok, false, "GOG without a file list updated")
+itch.shared.write(care.list_file("6"), "x")
+want((look().list[1] or {}).offer, "2", "GOG update found")
+local add, given = dl.add, nil
+dl.add = function(id, job) given = job return { ok = true } end
+want(care.start(6, "gog", "77", "update").ok, true, "GOG update starts")
+want((given or {}).refresh, W .. "\\Alone", "GOG update goes into the game's own folder")
+want(care.start(6, "gog", "77", "repair").ok, false, "GOG repair")
+dl.add = add
+care.installed("6", { store = "gog", game = "77", title = "Alone", refresh = W .. "\\Alone", got = { id = "en", version = "2" } }, W .. "\\Alone")
+want(#care.updates(false, true).list, 0, "still offered after the update")
+care.installed("6", { store = "gog", game = "77", title = "Alone", got = { id = "en", version = "1" } }, W .. "\\Alone")
+want(#look().list, 1, "GOG update found again")
+os.remove(W .. "\\Alone\\goggame-77.info")
+want(#care.updates(false, true).list, 0, "an uninstalled game stays in the kept list")
+want(#look().list, 0, "an uninstalled GOG game is offered an update")
+want(care.start(6, "gog", "77", "update").ok, false, "an uninstalled GOG game is updated")
+want(care.details(6, "gog", "77").ok, false, "an uninstalled GOG game has files")
 
 -- who may be worked on
 want(care.start(1, "epic", "Dlc", "repair").ok, false, "a DLC as a game")

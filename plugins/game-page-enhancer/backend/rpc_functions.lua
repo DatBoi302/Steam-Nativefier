@@ -3822,9 +3822,10 @@ end
 --- Games installed by this plugin that have a newer version (kept for some hours; `force` asks the stores now).
 ---@ffi
 ---@param force boolean
----@return string json { ok, at, list: { store, game, appid?, title, folder, have, offer, size?, dlc? }[], missed? }
-function care_updates(force)
-	return care_call("updates", force == true or force == "true")
+---@param peek boolean only what is known, no store is asked
+---@return string json { ok, at, list: { store, game, appid?, title, folder, have, offer, size?, dlc? }[], missed?, mine, busy? }
+function care_updates(force, peek)
+	return care_call("updates", force == true or force == "true", peek == true or peek == "true")
 end
 
 --- Update, check, repair, or a DLC more or less, for a game this plugin installed.
@@ -3837,6 +3838,25 @@ end
 ---@return string json { ok, queued?, error? }
 function care_start(appid, store, game, what, dlc)
 	return care_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(store or ""), tostring(game or ""), tostring(what or ""), tostring(dlc or ""))
+end
+
+--- An installed game as the Game files window shows it; no store is asked.
+---@ffi
+---@param appid number
+---@param store string
+---@param game string
+---@return string json { ok, title, folder, version?, name?, size?, updatable, dlc? }
+function care_details(appid, store, game)
+	return care_call("details", string.format("%.0f", tonumber(appid) or 0), tostring(store or ""), tostring(game or ""))
+end
+
+--- The DLC the account owns for an Epic game (kept for a day).
+---@ffi
+---@param game string
+---@param force boolean
+---@return string json { ok, at?, list?, reason? }
+function care_dlc(game, force)
+	return care_call("dlc", tostring(game or ""), force == true or force == "true")
 end
 
 --- After an update: the program the shortcut has to start from now on; no `exe` when the one it has is still right.

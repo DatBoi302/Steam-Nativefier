@@ -27,6 +27,7 @@ import * as P from './prefs';
 import { ImportList } from './importCard';
 import { FreeBoard } from './freeBoard';
 import { StoreAccountCards } from './storeAccounts';
+import { UpdatesList } from './updatesList';
 import { InstallPlaces, LookFolders } from './installLocations';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
@@ -617,6 +618,22 @@ const importDownloads: Card = {
 	custom: () => <InstallPlaces />,
 	keywords: 'download location folder install path directory drive where games go',
 };
+const careRules: Card = {
+	id: 'carerules',
+	title: 'Updates',
+	headless: true,
+	rows: [
+		{ id: 'updLook', t: 'sw', label: 'Look for updates', d: 'When Steam starts, and every six hours.', tip: 'Asks Epic, GOG and itch.io about the games this plugin installed. Nothing is downloaded by it.', bind: val(P.getUpdatesLook, P.setUpdatesLook, true) },
+		{ id: 'updAuto', t: 'sw', label: 'Update by itself', d: 'Off: you press Update. On: when no game is running.', tip: 'Files you changed are copied first. GOG games always wait for you, because Windows asks for permission.', bind: val(P.getUpdatesAuto, P.setUpdatesAuto, false) },
+	],
+};
+const careList: Card = {
+	id: 'carelist',
+	title: 'All updates',
+	headless: true,
+	custom: () => <UpdatesList />,
+	keywords: 'update updates new version epic gog itch patch download repair verify files dlc',
+};
 const importOpts: Card = {
 	id: 'importopts',
 	title: 'When games are added',
@@ -829,6 +846,7 @@ export const AREAS: Area[] = [
 			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
 			{ id: 'acc', title: 'Accounts', cards: [{ ...importAccounts, headless: true }] },
 			{ id: 'storage', title: 'Install locations', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }] },
+			{ id: 'updates', title: 'Updates', cards: [careRules, careList] },
 			{ id: 'rules', title: 'When games are added', aside: AddedAside, cards: [grp('rules', null, ['importCol', 'importNotify', 'importAuto'])] },
 		],
 	},

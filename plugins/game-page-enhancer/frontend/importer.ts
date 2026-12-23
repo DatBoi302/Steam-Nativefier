@@ -8,6 +8,7 @@ import { fillArt, fillIcon, refillArt } from './fillerArt';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
+import { startStoreUpdates, workBlocks } from './storeUpdates';
 import { cancelDownload, downloadOf, openItchInstall, openItchRemoval, startItchDownloads, type ItchResult } from './itchInstall';
 import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
@@ -569,6 +570,25 @@ export function passesNoOptions(appid: number): '' | 'epic' | 'gog' {
 const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? folderOf(rec) : undefined);
 /** An Epic game this plugin installed through its own legendary: only those can be uninstalled from here, never one the Epic launcher or the user's own legendary installed. */
 const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
+/** The store game behind a shortcut, when its files came from a download of this plugin (GOG: care.lua knows which ones did). */
+export function careIdOf(appid: number): { store: 'epic' | 'gog' | 'itch'; game: string } | undefined {
+	const rec = records[String(appid >>> 0)];
+	if (!rec) return undefined;
+	if (epicFolder(rec)) return { store: 'epic', game: rec.app ?? rec.id };
+	if (gogFolder(rec)) return { store: 'gog', game: rec.id };
+	return downloaded(rec) ? { store: 'itch', game: rec.id } : undefined;
+}
+export const appidFor = (store: string, game: string): number | undefined => {
+	const k = Object.keys(records).find((x) => careIdOf(Number(x))?.store === store && careIdOf(Number(x))?.game === game);
+	return k ? Number(k) >>> 0 : undefined;
+};
+export const careTitle = (appid: number) => records[String(appid >>> 0)]?.title;
+/** Its files are being worked on, or were left half old and half new: this copy and every other shortcut of the same game. */
+function halfDone(appid: number): boolean {
+	const c = careIdOf(appid);
+	return workBlocks(downloadOf(appid)) || (!!c && Object.keys(records).some((x) => workBlocks(downloadOf(Number(x))) && careIdOf(Number(x))?.game === c.game && careIdOf(Number(x))?.store === c.store));
+}
+
 export const canUninstall = (appid: number) => {
 	const rec = records[String(appid >>> 0)];
 	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid) && !removing.has(appid >>> 0);
@@ -739,7 +759,7 @@ function resumeRemovals(): void {
 /** A game that is being uninstalled does not start, wherever it is started from (its Play button is off anyway). True: stopped. */
 export function stopStart(action: number, game: string | number, what: string, cancel: (action: number) => void): boolean {
 	const id = appidOf(game) >>> 0;
-	if (what !== 'LaunchApp' || !removing.has(id) || breaks.uninstgone) return false;
+	if (what !== 'LaunchApp' || !((removing.has(id) && !breaks.uninstgone) || halfDone(id))) return false;
 	cancel(action);
 	return true;
 }
@@ -747,7 +767,7 @@ function watchStarts(): void {
 	const G = globalThis as any;
 	G.__gpeStarts?.unregister?.();
 	G.__gpeStarts = registered('no start while a game is being uninstalled', sc().Apps, 'RegisterForGameActionStart', (action: number, game: string | number, what: string) => {
-		if (stopStart(action, game, what, (a) => sc().Apps.CancelGameAction(a))) toast('Not started', records[String(appidOf(game) >>> 0)]?.title ?? 'Game', 'It is being uninstalled', undefined, null);
+		if (stopStart(action, game, what, (a) => sc().Apps.CancelGameAction(a))) toast('Not started', records[String(appidOf(game) >>> 0)]?.title ?? 'Game', removing.has(appidOf(game) >>> 0) ? 'It is being uninstalled' : 'Its update is not finished yet', undefined, null);
 	});
 }
 
@@ -885,6 +905,7 @@ export async function startImporter() {
 	if (watching) return;
 	watching = true;
 	startItchDownloads(itchDownloaded, itchUpdated);
+	startStoreUpdates();
 	watchEpicStarts();
 	watchStarts();
 	resumeRemovals();

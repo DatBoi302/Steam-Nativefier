@@ -1,3 +1,6 @@
+import { probeGameFiles } from '../gameFilesProbe';
+import { careState } from '../../storeUpdates';
+import { getUpdatesAuto, getUpdatesLook } from '../../prefs';
 import { asJson } from '../../bridge';
 import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
@@ -222,12 +225,26 @@ register(
 		title: 'Updates, repair and DLC: only for games this plugin installed, never a guess, nothing left half-way',
 		limitMs: 30_000,
 		run: async () => {
-			const r = asJson<{ bad?: string[]; installs?: number; gone?: number; nolist?: number; halves?: number }>(await backend.care_probe(breaks.stores === true));
+			const r = asJson<{ bad?: string[]; installs?: number; gone?: number; nolist?: number; halves?: number; cut?: number }>(await backend.care_probe(breaks.stores === true));
 			const bad = Array.isArray(r?.bad) ? r.bad : r?.bad ? [] : undefined; // (an empty list arrives as {})
 			if (!r || !bad) return F('gave no answer', 'backend/care.lua probe', r ?? {});
 			if (bad.length) return F(`the rules are not kept: ${bad.slice(0, 4).join('; ')}`, 'backend/care.lua newer, start', r);
+			if (r.cut) return W('a question to Epic was cut off (Steam or the PC closed); what it left is cleaned up now', 'backend/epic.lua ask_start, ask_cut', r);
 			if (r.halves) return W(`${r.halves} itch.io updates stopped while the old and the new version changed places; Resume puts it right`, 'gpe_fetch.exe Heal (backend/itch.lua), installs.json', r);
 			return P(`rules kept; ${r.installs ?? 0} installs noted${r.nolist ? `, ${r.nolist} without a file list (no updates offered)` : ''}`, r);
+		},
+	},
+	{
+		id: 'stores.gamefiles',
+		group: 'stores',
+		title: 'Game files: every state says what is going on, a half-updated game cannot be started, "Update by itself" keeps its rules',
+		run: async () => {
+			const r = await probeGameFiles();
+			if (r.bad.length) return F(r.bad.slice(0, 4).join('; '), 'frontend/gameFiles.tsx careView, frontend/storeUpdates.ts workBlocks, autoPick, statOf; frontend/importer.ts stopStart', r);
+			const c = careState();
+			const facts = { ...r, look: getUpdatesLook(), auto: getUpdatesAuto(), at: c.at, updates: c.list?.length ?? 0, missed: c.missed };
+			if (!(globalThis as any).__gpeCareLook) return F('nothing looks for updates', 'frontend/storeUpdates.ts startStoreUpdates', facts);
+			return c.missed?.length ? W(`${c.missed.map((m) => `${m.store}: ${m.why}`).join(', ')}, so its updates are not known`, 'Settings > Stores > Updates', facts) : P(`${r.states} states, all the same height; ${facts.updates} updates known`, facts);
 		},
 	},
 	{

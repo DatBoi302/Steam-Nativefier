@@ -52,6 +52,7 @@ import { startStatsHarmony } from './statsHarmony';
 import { startPlaybarHost } from './playbarHost';
 import { startPlaytime } from './playtime';
 import './playbarVersion';
+import './gameFiles';
 import './playbarPlaytime';
 import './playbarPlayers';
 import './playbarSize';

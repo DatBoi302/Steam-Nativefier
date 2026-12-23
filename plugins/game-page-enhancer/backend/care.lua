@@ -25,6 +25,14 @@ local function there(folder)
 	return ok and yes == true
 end
 
+--- An itch.io or GOG install of ours that is still there. An uninstalled GOG game leaves its folder behind when there are saves in it.
+local function present(r)
+	if not r.folder or not there(r.folder) then
+		return false
+	end
+	return r.store ~= "gog" or require("itch").shared.read(r.folder .. "\\goggame-" .. tostring(r.game) .. ".info") ~= nil
+end
+
 --- What came with an itch.io install, one line per file (written by the helper).
 function M.list_file(appid)
 	return win(paths.data("downloads")) .. "\\itch-" .. appid .. ".list"
@@ -41,12 +49,21 @@ end
 
 --- downloads.lua: a download of ours ended well.
 function M.installed(appid, job, folder)
+	-- what was offered for it is there now
+	if not job.work or job.work == "update" then
+		local left = {}
+		for _, u in ipairs(seen:get("list", {})) do
+			if u.store ~= job.store or u.game ~= job.game then
+				left[#left + 1] = u
+			end
+		end
+		seen:set("list", left)
+	end
 	if job.store == "epic" or not folder or type(job.got) ~= "table" then
 		return
 	end
 	local g = job.got
 	installs:set(tostring(appid), { store = job.store, game = job.game, title = job.title, folder = win(folder), upload = g.id, md5 = g.md5, size = g.size, name = g.name, version = g.version, demo = g.demo, at = os.time() })
-	seen:delete("at")
 end
 
 --- The newer upload of an itch.io install, or nil. The same upload with other contents; or, when the author took that one away, the only one left.
@@ -68,49 +85,109 @@ end
 
 --- { ok, at, list = { { store, game, appid?, title, folder, have, offer, size?, dlc? } }, missed? = stores that gave no answer }
 --- Kept for some hours; `force` asks now.
-function M.updates(force)
+--- Asked in small steps, one store question per call at most: call again while `busy`.
+local scan
+function M.updates(force, peek)
 	local at = tonumber(seen:get("at"))
-	if not force and at and os.time() - at < FRESH and os.time() >= at then
-		return { ok = true, at = at, list = seen:get("list", {}) }
-	end
-	local list, missed = {}, {}
-	local ours, why = require("epic").updates()
-	if ours then
-		for _, u in ipairs(ours) do
-			list[#list + 1] = u
+	local function answer(busy)
+		local left, epic = {}, nil -- one uninstalled since then is not offered any more
+		for _, u in ipairs(seen:get("list", {})) do
+			local r = u.appid and installs:get(u.appid)
+			if u.store == "epic" then
+				epic = epic or require("epic").installed()
+			end
+			if u.store == "epic" and epic[u.game] or type(r) == "table" and present(r) then
+				left[#left + 1] = u
+			end
 		end
-	elseif why then
-		missed[#missed + 1] = { store = "epic", why = why }
+		local mine = {} -- the shortcuts whose GOG or itch.io files we installed
+		for appid, r in pairs(installs.data or {}) do
+			if type(r) == "table" and present(r) then
+				mine[#mine + 1] = appid
+			end
+		end
+		return { ok = true, mine = mine, at = tonumber(seen:get("at")), list = left, missed = seen:get("missed") or nil, busy = busy or nil }
 	end
-	local lost = {}
-	for appid, r in pairs(installs.data or {}) do
-		if type(r) == "table" and r.folder and there(r.folder) and not lost[r.store] then
-			local itch = require("itch")
-			local a = r.store == "gog" and itch.gog_installers(r.game) or itch.uploads(r.game)
-			if not a.ok then
-				if a.reason ~= "notOwned" then
-					lost[r.store] = true
-					missed[#missed + 1] = { store = r.store, why = a.reason }
+	if peek then
+		return answer()
+	end
+	if scan and os.time() - scan.at > 300 then
+		scan = nil
+	end
+	if not scan then
+		if not force and at and os.time() - at < (seen:get("missed") and 1800 or FRESH) and os.time() >= at then
+			return answer()
+		end
+		scan = { at = os.time(), list = {}, missed = {}, lost = {}, ids = {}, epic = "start" }
+		for appid, r in pairs(installs.data or {}) do
+			if type(r) == "table" and r.folder and present(r) then
+				scan.ids[#scan.ids + 1] = appid
+			end
+		end
+		table.sort(scan.ids)
+	end
+	local list, missed = scan.list, scan.missed
+	if scan.epic == "start" then
+		local ok, why = require("epic").updates_start()
+		if ok then
+			scan.epic = "wait"
+		elseif why ~= "busy" then
+			scan.epic = nil
+			missed[#missed + 1] = why and { store = "epic", why = why } or nil
+		end
+		return answer(true)
+	end
+	local appid = table.remove(scan.ids)
+	local r = appid and installs:get(appid)
+	if type(r) == "table" and not scan.lost[r.store] then
+		local itch = require("itch")
+		local a = r.store == "gog" and itch.gog_installers(r.game) or itch.uploads(r.game)
+		if not a.ok then
+			if a.reason ~= "notOwned" then
+				scan.lost[r.store] = true
+				missed[#missed + 1] = { store = r.store, why = a.reason }
+			end
+		elseif not itch.shared.read(M.list_file(appid)) then
+			r = nil -- it is not known what came with it: it cannot be updated from here
+		elseif r.store == "gog" then
+			for _, u in ipairs(a.uploads) do
+				if u.id == r.upload and u.version and r.version and u.version ~= r.version then
+					list[#list + 1] = { store = "gog", game = r.game, appid = appid, title = r.title, folder = r.folder, have = r.version, offer = u.version, size = u.size }
 				end
-			elseif r.store == "gog" then
-				for _, u in ipairs(a.uploads) do
-					if u.id == r.upload and u.version and r.version and u.version ~= r.version then
-						list[#list + 1] = { store = "gog", game = r.game, appid = appid, title = r.title, folder = r.folder, have = r.version, offer = u.version, size = u.size }
-					end
-				end
-			else
-				local u = M.newer(r, a.uploads)
-				if u and require("itch").shared.read(M.list_file(appid)) then
-					list[#list + 1] = { store = "itch", game = r.game, appid = appid, title = r.title, folder = r.folder, have = r.name, offer = u.name, size = u.size, upload = u.id }
-				end
+			end
+		else
+			local u = M.newer(r, a.uploads)
+			if u then
+				list[#list + 1] = { store = "itch", game = r.game, appid = appid, title = r.title, folder = r.folder, have = r.name, offer = u.name, size = u.size, upload = u.id }
 			end
 		end
 	end
-	if #missed == 0 then
-		seen:set("at", os.time())
-		seen:set("list", list)
+	if scan.epic == "wait" then
+		local ours, why = require("epic").updates()
+		if ours or why ~= "busy" then
+			scan.epic = nil
+			for _, u in ipairs(ours or {}) do
+				list[#list + 1] = u
+			end
+			missed[#missed + 1] = why and { store = "epic", why = why } or nil
+		end
 	end
-	return { ok = true, at = os.time(), list = list, missed = #missed > 0 and missed or nil }
+	if scan.epic or #scan.ids > 0 then
+		return answer(true)
+	end
+	-- what a store did not answer for is what was known before
+	for _, u in ipairs(seen:get("list", {})) do
+		for _, m in ipairs(missed) do
+			if m.store == u.store then
+				list[#list + 1] = u
+			end
+		end
+	end
+	seen:set("at", os.time())
+	seen:set("list", list)
+	seen:set("missed", #missed > 0 and missed or nil)
+	scan = nil
+	return answer()
 end
 
 --- Starts work on an installed game. what: "update" | "verify" | "repair" | "add" | "remove" (the last two with `dlc`, Epic only). { ok, error? }
@@ -134,12 +211,18 @@ function M.start(appid, store, game, what, dlc)
 		if (what == "add" or what == "remove") and (not dlc:match("^[%w%-_%.]+$") or dlc == game) or what == "add" and d or what == "remove" and not (type(d) == "table" and d.is_dlc and win(d.install_path) == folder) then
 			return { ok = false, error = "unknown DLC" }
 		end
-		seen:delete("at")
 		return require("downloads").add(appid, { store = "epic", game = game, title = tostring(r.title or game), root = folder:match("^(.*)\\[^\\]+$"), folder = folder, work = what, dlc = dlc })
 	end
 	local r = installs:get(appid)
-	if store ~= "itch" or what ~= "update" or type(r) ~= "table" or r.store ~= "itch" or r.game ~= game or not there(r.folder) or paths.is_system_dir(r.folder) then
+	if store ~= "itch" and store ~= "gog" or what ~= "update" or type(r) ~= "table" or r.store ~= store or r.game ~= game or not present(r) or paths.is_system_dir(r.folder) then
 		return { ok = false, error = "this plugin did not install that game" }
+	end
+	local root = r.folder:match("^(.*)\\[^\\]+$")
+	if store == "gog" then
+		if not require("itch").shared.read(M.list_file(appid)) then
+			return { ok = false, error = "it was installed before updates were possible" }
+		end
+		return require("downloads").add(appid, { store = "gog", game = game, title = r.title, root = root, upload = r.upload, refresh = r.folder, folder = r.folder })
 	end
 	local a = require("itch").uploads(game)
 	if not a.ok then
@@ -149,8 +232,7 @@ function M.start(appid, store, game, what, dlc)
 	if not u then
 		return { ok = false, error = "there is no newer version" }
 	end
-	seen:delete("at")
-	return require("downloads").add(appid, { store = "itch", game = game, title = r.title, root = r.folder:match("^(.*)\\[^\\]+$"), upload = u.id, update = r.folder })
+	return require("downloads").add(appid, { store = "itch", game = game, title = r.title, root = root, upload = u.id, update = r.folder })
 end
 
 local function letters(rel) -- a program's name without its version: "Game-1.2.exe" and "Game-1.3.exe" are the same one
@@ -179,6 +261,109 @@ function M.program(exe, folder, programs, title)
 	return twins == 1 and folder .. "\\" .. twin or require("importer").pick_program(programs, folder, title)
 end
 
+--- What the Game files window shows without asking a store: { ok, title, folder, version, size, updatable, dlc = { { app, title, size } } }
+function M.details(appid, store, game)
+	appid, game = tostring(appid or ""), tostring(game or "")
+	if store == "epic" then
+		local epic = require("epic")
+		local all, folder = epic.installed(), epic.folder_of(game)
+		local r = all[game]
+		if type(r) ~= "table" or r.is_dlc or not folder or not there(folder) then
+			return { ok = false }
+		end
+		local dlc = {}
+		for app, d in pairs(all) do
+			if type(d) == "table" and d.is_dlc and win(d.install_path) == folder then
+				dlc[#dlc + 1] = { app = app, title = tostring(d.title or app), size = tonumber(d.install_size) }
+			end
+		end
+		return { ok = true, title = r.title, folder = folder, version = r.version, size = tonumber(r.install_size), updatable = true, dlc = #dlc > 0 and dlc or nil }
+	end
+	local r = installs:get(appid)
+	if type(r) ~= "table" or r.store ~= store or r.game ~= game or not present(r) then
+		return { ok = false }
+	end
+	return { ok = true, title = r.title, folder = r.folder, name = r.name, version = r.version, size = r.size, updatable = require("itch").shared.read(M.list_file(appid)) ~= nil }
+end
+
+local owned = Store.new(paths.data("game_dlc.json")) -- { [Epic game] = { at, version, download, list = { { app, title, size, download } } } }
+local asking = {} -- [Epic game] = { at, step, apps }: what runs in the background now
+local DAY = 86400
+
+--- The DLC the account owns for an Epic game: { ok, at, list = { { app, title, size?, download? } }, busy?, reason? }. Epic answers slowly, so it is
+--- asked in the background: ask again while `busy`. Kept for a day; `force` asks now.
+function M.dlc(game, force)
+	game = tostring(game or "")
+	local have = owned:get(game)
+	have = type(have) == "table" and have or nil
+	local function answer(more)
+		local out = { ok = have ~= nil, at = have and have.at, list = have and have.list or {} }
+		for k, v in pairs(more or {}) do
+			out[k] = v
+		end
+		return out
+	end
+	if not game:match("^[%w%-_%.]+$") then
+		return { ok = false, reason = "unknown", list = {} }
+	end
+	local epic, job = require("epic"), asking[game]
+	if not job then
+		if have and have.full and not force and os.time() - (tonumber(have.at) or 0) < DAY then
+			return answer()
+		end
+		local ok, why = epic.infos_start({ game })
+		if not ok then
+			return answer(why == "busy" and { busy = true } or { reason = why }) -- another game's question is still running
+		end
+		asking[game] = { at = os.time(), step = 1, apps = { game } }
+		return answer({ busy = true })
+	end
+	local r = epic.infos(job.apps)
+	if job.step == 1 and r.done then
+		local g = r.apps[game]
+		if not g then
+			asking[game] = nil
+			return answer({ reason = "offline" })
+		end
+		local known, apps = {}, {}
+		for _, d in ipairs(have and have.list or {}) do
+			known[d.app] = d
+		end
+		have = { at = os.time(), version = g.version, download = g.download, list = g.dlc or {} }
+		for _, d in ipairs(have.list) do
+			d.size, d.download = known[d.app] and known[d.app].size, known[d.app] and known[d.app].download
+			apps[#apps + 1] = d.app
+		end
+		have.full = #apps == 0
+		owned:set(game, have)
+		asking[game] = #apps > 0 and { at = os.time(), step = 1.5, apps = apps } or nil
+	elseif job.step == 1.5 then
+		local ok, why = epic.infos_start(job.apps)
+		if ok then
+			job.step = 2
+		elseif why ~= "busy" then
+			asking[game] = nil
+		end
+	elseif job.step == 2 then
+		for _, d in ipairs(have and have.list or {}) do
+			local i = r.apps[d.app]
+			if i then
+				d.size, d.download = i.disk, i.download
+			end
+		end
+		if r.done then
+			have.full = true
+			asking[game] = nil
+			owned:set(game, have)
+		end
+	end
+	if asking[game] and os.time() - asking[game].at > 180 + 10 * #asking[game].apps then
+		asking[game] = nil
+		return answer({ reason = "offline" })
+	end
+	return answer({ busy = asking[game] ~= nil or nil })
+end
+
 --- For Run diagnostics, read only and on made-up data where it can be. `loose`: with the rules off, which has to be noticed.
 function M.probe(loose)
 	local bad = {}
@@ -199,7 +384,12 @@ function M.probe(loose)
 	want(not M.program("Q:\\other\\a.exe", "Q:\\gpe none", "b.exe*9", "b"), "a program of the user's own choice is replaced")
 	local r = loose and { ok = true } or M.start("1", "epic", "gpe-not-installed", "repair")
 	want(not r.ok, "work on a game this plugin did not install")
-	local out = { bad = bad, installs = 0, gone = 0, nolist = 0, halves = 0 }
+	-- a question to Epic that was cut off: its one-time code would stay on the disk
+	local cut = 0
+	for _, kind in ipairs({ "dlc", "updates" }) do
+		cut = cut + (require("epic").ask_cut(kind) and 1 or 0)
+	end
+	local out = { bad = bad, cut = cut, installs = 0, gone = 0, nolist = 0, halves = 0 }
 	for appid, e in pairs(installs.data or {}) do
 		if type(e) == "table" and e.folder then
 			out.installs = out.installs + 1

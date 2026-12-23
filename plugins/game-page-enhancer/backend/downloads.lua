@@ -165,8 +165,12 @@ local function launch(appid, job)
 		lines[#lines + 1] = "work=" .. job.work
 		lines[#lines + 1] = "install=" .. job.folder
 	end
-	if job.store == "itch" then
+	if job.store == "itch" or job.store == "gog" then
 		lines[#lines + 1] = "list=" .. care.list_file(appid)
+		if job.refresh then
+			lines[#lines + 1] = "refresh=" .. job.refresh
+			lines[#lines + 1] = job.begun and "begun=1" or nil
+		end
 		if job.update then
 			lines[#lines + 1] = "update=" .. job.update
 		end
@@ -422,7 +426,7 @@ function M.cancel(appid)
 	end
 	job.cancelled = nil
 	-- files of an installed game were already changed: it can wait, but ends only by going on (unless the game is gone meanwhile)
-	if job.work and job.begun and require("epic").installed()[job.game] then
+	if job.begun and (job.refresh or job.work and require("epic").installed()[job.game]) then
 		save(id, job)
 		return { ok = false, error = "begun" }
 	end
@@ -471,7 +475,7 @@ function M.status()
 	pump()
 	for appid, s in pairs(out) do
 		local job = jobs():get(appid)
-		local e = { state = job.phase or "downloading", done = job.done or 0, total = job.total or 0, title = job.title, game = job.game, store = job.store, order = job.order, error = job.note, part = job.part, work = job.work or job.update and "update" or nil, begun = job.begun }
+		local e = { state = job.phase or "downloading", done = job.done or 0, total = job.total or 0, title = job.title, game = job.game, store = job.store, order = job.order, error = job.note, part = job.part, work = job.work or (job.update or job.refresh) and "update" or nil, begun = job.begun }
 		if s then
 			e.state, e.done, e.total = s.state, tonumber(s.done) or 0, tonumber(s.total) or 0
 			e.folder = s.folder ~= "" and s.folder or nil
