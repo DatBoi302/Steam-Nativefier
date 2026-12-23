@@ -1,5 +1,6 @@
 import { type Achievement, type AchievementData, retroHook } from './matchStore';
 import { breaks } from './diag/breaks';
+import { asJson } from './bridge';
 import { notifyPrefChanged } from './prefBus';
 
 /**
@@ -13,10 +14,14 @@ import { notifyPrefChanged } from './prefBus';
  * The key starts with `gpe-key-`, which keeps it out of automatic backups; addresses hold it, so none is ever logged.
  */
 
-export type RetroLink = { id: number; title: string; sys: number; sysName: string; icon?: string };
-export type RetroGame = { id: number; title: string; icon: string; n: number };
+/** `none`: the site knows the game but has no achievements for it (yet). */
+export type RetroLink = { id: number; title: string; sys: number; sysName: string; icon?: string; none?: boolean };
+export type RetroGame = { id: number; title: string; icon: string; n: number; h?: string[] };
+/** What a game file is. `sure`: told by its fingerprint; `unlike`: the name fits, but the site does not know this very copy. */
+export type Known = { id: number; title: string; icon: string; n: number; sysName: string; sure: boolean; unlike: boolean };
+export type RetroInfo = { developer?: string; publisher?: string; genre?: string; released?: string; box?: string; shots: string[] };
 type Row = Achievement & { hard?: boolean };
-type Copy = { id: number; who: string; at: number; title: string; list: Row[] };
+type Copy = { id: number; who: string; at: number; title: string; list: Row[]; info?: RetroInfo };
 type Answer<T> = { ok: boolean; data?: T; error?: string };
 
 const SITE = 'https://retroachievements.org';
@@ -61,7 +66,7 @@ export function readLinks(text: string): Record<string, RetroLink> {
 	try {
 		const j = JSON.parse(text || '{}');
 		for (const [k, v] of Object.entries((j && typeof j === 'object' ? j : {}) as Record<string, any>))
-			if (/^\d+$/.test(k) && Number.isSafeInteger(v?.id) && v.id > 0) out[k] = { id: v.id, title: String(v.title ?? ''), sys: Number(v.sys) || 0, sysName: String(v.sysName ?? ''), icon: typeof v.icon === 'string' ? v.icon : undefined };
+			if (/^\d+$/.test(k) && Number.isSafeInteger(v?.id) && v.id > 0) out[k] = { id: v.id, title: String(v.title ?? ''), sys: Number(v.sys) || 0, sysName: String(v.sysName ?? ''), icon: typeof v.icon === 'string' ? v.icon : undefined, ...(v.none === true ? { none: true } : {}) };
 	} catch {
 		/* damaged: no links */
 	}
@@ -175,12 +180,17 @@ export const retroSystems = (): Promise<Answer<{ id: number; name: string }[]>> 
 		const data = (Array.isArray(r.data) ? r.data : []).filter((x) => x?.ID && x?.Name).map((x) => ({ id: Number(x.ID), name: String(x.Name) }));
 		return { ok: true, data: data.sort((a, b) => a.name.localeCompare(b.name)) };
 	});
-export const retroGames = (sys: number): Promise<Answer<RetroGame[]>> =>
-	listOf('games:' + sys, 7, async () => {
-		const r = await ask<any[]>('API_GetGameList', { i: String(sys), f: '1' });
+/** Every game the site knows for a console, also those without achievements (`n` 0): their official names and the fingerprints of their files. */
+const everyGame = (sys: number): Promise<Answer<RetroGame[]>> =>
+	listOf('all:' + sys, 7, async () => {
+		const r = await ask<any[]>('API_GetGameList', { i: String(sys), h: '1' });
 		if (!r.ok) return { ok: false, error: r.error };
-		return { ok: true, data: (Array.isArray(r.data) ? r.data : []).filter((x) => x?.ID && x?.Title).map((x) => ({ id: Number(x.ID), title: String(x.Title), icon: x.ImageIcon ? MEDIA + x.ImageIcon : '', n: Number(x.NumAchievements) || 0 })) };
+		return { ok: true, data: (Array.isArray(r.data) ? r.data : []).filter((x) => x?.ID && x?.Title).map((x) => ({ id: Number(x.ID), title: String(x.Title), icon: x.ImageIcon ? MEDIA + x.ImageIcon : '', n: Number(x.NumAchievements) || 0, h: Array.isArray(x.Hashes) ? x.Hashes.map((y: unknown) => String(y).toLowerCase()) : [] })) };
 	});
+export const retroGames = async (sys: number): Promise<Answer<RetroGame[]>> => {
+	const r = await everyGame(sys);
+	return r.ok ? { ok: true, data: (r.data ?? []).filter((g) => g.n > 0) } : r;
+};
 
 /** "Legend of Zelda, The: Ocarina of Time (USA)" -> its words without case, accents, "the" and what stands in brackets. */
 const words = (s: string): string[] =>
@@ -203,6 +213,23 @@ export function findRetro(games: RetroGame[], query: string, max = 5): RetroGame
 		hits.push({ g, s: t.length - q.length + (t[0] === q[0] ? 0 : 1) + (/^~|\[subset/i.test(g.title) ? 50 : 0) });
 	}
 	return hits.sort((a, b) => a.s - b.s || a.g.title.localeCompare(b.g.title)).slice(0, max).map((h) => h.g);
+}
+
+/** The game a file is: the one with this fingerprint, else the only one with exactly this name. Pure. */
+export function knownAs(games: RetroGame[], hash: string | undefined, name: string): { game: RetroGame; sure: boolean } | undefined {
+	const by = breaks.retro || !hash ? undefined : games.find((g) => g.h?.includes(hash.toLowerCase()));
+	if (by) return { game: by, sure: true };
+	const w = words(name).join(' ');
+	const same = w ? games.filter((g) => words(g.title).join(' ') === w) : [];
+	return same.length === 1 ? { game: same[0], sure: false } : undefined;
+}
+export async function identifyRetro(file: string, sys: number, name: string): Promise<Known | undefined> {
+	const r = await everyGame(sys);
+	if (!r.ok || !r.data) return undefined;
+	const h = asJson<{ hash?: string }>(await backend.console_hash(file, sys)).hash;
+	const k = knownAs(r.data, h, name);
+	const sysName = (await retroSystems()).data?.find((s) => s.id === sys)?.name ?? '';
+	return k && { id: k.game.id, title: k.game.title, icon: k.game.icon, n: k.game.n, sysName, sure: k.sure, unlike: !k.sure && !!h };
 }
 
 // ---- a game's list and unlocks -----------------------------------------------------------------------------------------------------------
@@ -238,6 +265,14 @@ export function parseRetro(j: any): { title: string; list: Row[] } | null {
 	};
 }
 
+/** What the site says about the game itself. Pure. */
+export function parseInfo(j: any): RetroInfo | null {
+	if (!j || typeof j !== 'object' || !j.ID || !j.Title) return null;
+	const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+	const pic = (v: unknown) => (typeof v === 'string' && /^\/Images\/\w+\.\w+$/.test(v) && !/\/0{5}[1-3]\.png$/.test(v) ? MEDIA + v : undefined); // 000001-3: "no picture"
+	return { developer: s(j.Developer), publisher: s(j.Publisher), genre: s(j.Genre), released: s(j.Released)?.slice(0, 10), box: pic(j.ImageBoxArt), shots: [pic(j.ImageIngame), pic(j.ImageTitle)].filter((x): x is string => !!x) };
+}
+
 async function copyOf(game: number): Promise<Copy | undefined> {
 	const c = mem.get(game) ?? (await kept<Copy>('game:' + game));
 	const me = getRetroUser().toLowerCase();
@@ -263,7 +298,11 @@ async function look(game: number): Promise<boolean> {
 	const who = getRetroUser();
 	const r = await ask<any>('API_GetGameInfoAndUserProgress', { g: String(game), u: who });
 	if (who !== getRetroUser()) return false; // the account was changed meanwhile
-	const got = r.ok ? parseRetro(r.data) : null;
+	const info = r.ok ? parseInfo(r.data) : null;
+	const bare = Object.entries(all()).filter(([, l]) => l.id === game && l.none);
+	// the site knows the game and has no achievements for it: that is an answer too, for a game linked as such
+	const got = r.ok ? (parseRetro(r.data) ?? (info && bare.length ? { title: String(r.data.Title), list: [] as Row[] } : null)) : null;
+	if (got?.list.length) for (const [id, l] of bare) setRetroLink(Number(id), { ...l, none: undefined }); // it has some now
 	if (!got) {
 		errors.set(game, r.ok ? 'RetroAchievements has no list for this game.' : r.error);
 		return false;
@@ -271,7 +310,7 @@ async function look(game: number): Promise<boolean> {
 	errors.delete(game);
 	const old = await copyOf(game);
 	const sig = (l?: Row[]) => (l ?? []).map((a) => `${a.id}:${a.time ?? ''}:${a.earned ? 1 : 0}:${a.hard ? 1 : 0}:${a.name}:${a.icon}`).join('|');
-	const copy: Copy = { id: game, who: who.toLowerCase(), at: Date.now(), ...got };
+	const copy: Copy = { id: game, who: who.toLowerCase(), at: Date.now(), ...got, info: info ?? undefined };
 	mem.set(game, copy);
 	void keep('game:' + game, copy);
 	return sig(old?.list) !== sig(got.list);
@@ -299,8 +338,18 @@ export async function retroDigest(shortcut: number): Promise<{ ok: boolean; foun
 	return { ok: true, found: !!c, ids: (c?.list ?? []).filter((a) => a.earned).map((a) => ({ id: a.id, time: a.time })) };
 }
 
-retroHook.link = (id) => !!retroLink(id);
+/** The facts and pictures of a console game, for its page. The copy, or the first answer of the site. */
+export async function retroInfo(shortcut: number): Promise<RetroInfo | undefined> {
+	const link = retroLink(shortcut);
+	if (!link) return undefined;
+	if (!(await copyOf(link.id))?.info) await refreshRetro(shortcut, true);
+	return (await copyOf(link.id))?.info;
+}
+/** The picture of the game's box, when the site was asked about it before. */
+export const retroBox = async (game: number): Promise<string | undefined> => (await copyOf(game))?.info?.box;
+
+retroHook.link = (id) => !!retroLink(id) && !retroLink(id)!.none;
 retroHook.data = retroData;
 
 // debugging aid (CDP): `__gpeRetro.setMock((endpoint, params) => answer)` answers for the site, `null` ends it
-(globalThis as any).__gpeRetro = { setMock: setRetroMock, link: setRetroLink, get: retroLink, data: retroData, refresh: refreshRetro };
+(globalThis as any).__gpeRetro = { setMock: setRetroMock, link: setRetroLink, get: retroLink, data: retroData, refresh: refreshRetro, info: retroInfo, identify: identifyRetro };

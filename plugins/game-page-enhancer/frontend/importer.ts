@@ -37,7 +37,7 @@ import { identifyStore, matchByStoreId } from './storeOrigin';
  */
 
 export type ImportGame = {
-	store: 'gog' | 'epic' | 'itch' | 'folder';
+	store: 'gog' | 'epic' | 'itch' | 'folder' | 'console';
 	id: string;
 	title: string;
 	installed: boolean;
@@ -75,7 +75,7 @@ export type ImportGame = {
 export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
 export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
 
-export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder' };
+export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', folder: 'Folder', console: 'Console games' };
 /** "from GOG", "from your game folders" */
 export const fromWhere = (store: string) => (store === 'folder' ? 'your game folders' : STORE_NAMES[store] ?? store);
 /** Games found by the folder scan: their exe is a guess, so they are never added without the user's click. */
@@ -333,8 +333,8 @@ async function matchByName(appid: number, title: string): Promise<{ appid: numbe
 	return real ? { appid: real } : null;
 }
 
-/** Adds one game; resolves the new shortcut's appid. */
-export async function addGame(x: ImportGame): Promise<number> {
+/** Adds one game; resolves the new shortcut's appid. `dress`: what is done to it in its turn instead of matching it to Steam. */
+export async function addGame(x: ImportGame, dress?: (appid: number) => Promise<unknown>): Promise<number> {
 	let exe = '';
 	let dir = '';
 	let args = '';
@@ -387,6 +387,7 @@ export async function addGame(x: ImportGame): Promise<number> {
 	nativeQueue = nativeQueue
 		.then(async () => {
 			if (!records[String(appid)]) return;
+			if (dress) return void (await dress(appid));
 			await identifyStore(appid, true);
 			// a store id first; a game with none (a folder game) by its name, only when the match is sure (the same rule as a page visit)
 			const m = (await matchByStoreId(appid, x.title)) ?? (isFolderGame(x) ? await matchByName(appid, x.title) : null);

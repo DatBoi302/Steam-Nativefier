@@ -643,6 +643,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-nos-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .gpe-nos-chips span { font-size: 11.5px; padding: 2px 8px; border-radius: 3px; background: rgba(255,255,255,.07); color: #c6ccd1; }
 .gpe-nos-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 28px; margin: 0; }
+.gpe-nos-text .gpe-nos-facts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .gpe-nos-facts > div { min-width: 0; }
 .gpe-nos-facts dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; margin: 0 0 3px; }
 .gpe-nos-facts dd { margin: 0; font-size: 13.5px; color: #dfe3e6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

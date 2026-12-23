@@ -81,7 +81,7 @@ async function pickPicture(): Promise<string> {
 		return '';
 	}
 }
-async function pickFile(title: string): Promise<string> {
+export async function pickFile(title: string): Promise<string> {
 	try {
 		const r = await (globalThis as any).SteamClient?.System?.OpenFileDialog?.({ strTitle: title });
 		const s = typeof r === 'string' ? r : Array.isArray(r) ? r[0] : r?.path ?? r?.strPath ?? '';

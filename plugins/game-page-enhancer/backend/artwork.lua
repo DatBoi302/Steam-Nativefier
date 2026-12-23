@@ -169,7 +169,7 @@ local CACHE_DIR = paths.data("art_cache")
 
 local function host_allowed(url)
 	local host = url:match("^https://([%w%.%-]+)/")
-	return host ~= nil and (host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com" or host == "img.itch.zone")
+	return host ~= nil and (host == "media.retroachievements.org" or host == "steamstatic.com" or host:match("%.steamstatic%.com$") ~= nil or host == "steamcdn-a.akamaihd.net" or host == "cdn2.steamgriddb.com" or host == "cdn.steamgriddb.com" or host == "img.itch.zone")
 end
 
 --- Downloads `url` (Steam's, SteamGridDB's and itch.io's image servers only) to `path` and returns the picture's type ("jpg" / "png" / "webp" / "gif": the

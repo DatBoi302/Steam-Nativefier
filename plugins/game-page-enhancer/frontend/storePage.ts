@@ -3,6 +3,7 @@ import type { AppInfo } from './matchStore';
 import { getStoreLookup } from './prefs';
 import { importRecords } from './importer';
 import { identifyStore } from './storeOrigin';
+import { retroInfo, retroLink } from './retro';
 
 /**
  * Page facts for a non-Steam game with no Steam match (backend: storepage.lua): description, developers, publishers, genres, release date
@@ -41,6 +42,12 @@ export function itchPageOf(appid: number): string | undefined {
 
 /** The page for a shortcut, or null when no source knows the game. */
 export async function getStorePage(appid: number, title: string): Promise<StorePage | null> {
+	const link = retroLink(appid);
+	if (link) {
+		// a console game: what RetroAchievements says about it, never a PC game of the same name
+		const i = await retroInfo(appid);
+		return i ? { ok: true, key: 'retro:' + link.id, store: 'retro', id: String(link.id), screenshots: i.shots, genres: i.genre ? [i.genre] : [], developers: i.developer ? [i.developer] : [], publishers: i.publisher ? [i.publisher] : [], release_date: i.released } : null;
+	}
 	const o = await identifyStore(appid);
 	const itch = itchPageOf(appid);
 	const byId = !!o?.id && o.sure !== false && (o.store === 'gog' || o.store === 'epic');

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { closeWithGame } from './consoleGames';
+import { consoleOf } from './consoleLaunch';
 import { clearNativeAchievements } from './nativeAchievements';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { usePrefTick } from './prefBus';
-import { findRetro, hasRetroAccount, refreshRetro, retroError, retroGames, type RetroGame, retroGameUrl, retroLink, retroSystems, setRetroLink } from './retro';
+import { findRetro, hasRetroAccount, identifyRetro, type Known, refreshRetro, retroError, retroGames, type RetroGame, retroGameUrl, retroLink, retroSystems, setRetroLink } from './retro';
 import { Select } from './ui';
 
 /**
@@ -11,6 +13,31 @@ import { Select } from './ui';
  * lists games per console; then a search in that list), and its achievements come from RetroAchievements (retro.ts). Nothing is guessed but the
  * console, from the file the shortcut opens, and that only fills in the field.
  */
+
+/** For a shortcut whose emulator stays open after the game: Steam goes on counting. One click adds the option that closes both. */
+function Closing({ appid }: { appid: number }) {
+	const [state, setState] = useState<'' | 'open' | 'busy' | 'done' | 'failed'>('');
+	useEffect(() => {
+		let on = true;
+		void consoleOf(appid).then((c) => on && setState(c && !c.ends ? 'open' : ''));
+		return () => {
+			on = false;
+		};
+	}, [appid]);
+	if (!state) return null;
+	return (
+		<div data-gpe-closing={state}>
+			<p className="gm-mut">{state === 'done' ? 'Done. The emulator now closes together with the game.' : state === 'failed' ? 'Steam did not take the change. Try again in a moment.' : 'The emulator stays open after this game, so Steam keeps counting play time.'}</p>
+			{state !== 'done' && (
+				<div className="gm-btns">
+					<button type="button" className="gm-btn2" disabled={state === 'busy'} onClick={() => (setState('busy'), void closeWithGame(appid).then((ok) => setState(ok ? 'done' : 'failed')))}>
+						Close both together
+					</button>
+				</div>
+			)}
+		</div>
+	);
+}
 
 /** What a file or a program says about the console; names are the site's own, and one it does not have is simply not filled in. */
 const HINTS: [RegExp, RegExp][] = [
@@ -21,6 +48,7 @@ const HINTS: [RegExp, RegExp][] = [
 	[/\.gb\b/i, /^game boy$/i],
 	[/\.(sfc|smc)\b|snes9x|bsnes/i, /^snes/i],
 	[/\.nes\b|mesen|fceux/i, /^nes/i],
+	[/\.(3ds|cci|cxi)\b|azahar/i, /^nintendo 3ds$/i],
 	[/\.nds\b|melonds|desmume/i, /^nintendo ds$/i],
 	[/\.cso\b|ppsspp/i, /^playstation portable$/i],
 	[/pcsx2/i, /^playstation 2$/i],
@@ -57,7 +85,7 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 	const settings = (): void => void import('./settingsWindow').then((m) => m.openSettingsWindow('ach.retro'));
 	const set = (g: RetroGame | null, sys = 0, sysName = ''): void => {
 		if (!g) clearNativeAchievements(appid);
-		setRetroLink(appid, g && { id: g.id, title: g.title, sys, sysName, icon: g.icon || undefined });
+		setRetroLink(appid, g && { id: g.id, title: g.title, sys, sysName, icon: g.icon || undefined, none: !g.n || undefined });
 		setEdit(false);
 		onChange();
 		void (g ? refreshRetro(appid, true) : Promise.resolve(false)).then(() => (onChange(), refreshCurrentPage()));
@@ -74,7 +102,7 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 						<Pic src={link.icon} size={56} />
 						<div style={{ minWidth: 0 }}>
 							<b>{link.title}</b>
-							<p className="gm-mut">{link.sysName}</p>
+							<p className="gm-mut">{link.none ? `${link.sysName} · No achievements for this game yet` : link.sysName}</p>
 						</div>
 					</div>
 					{retroError(link.id) && <p className="gm-mut">{retroError(link.id)}</p>}
@@ -114,6 +142,7 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 			) : (
 				<Finder appid={appid} name={name} start={link?.sys} onPick={set} onBack={edit ? () => setEdit(false) : onBack} />
 			)}
+			<Closing appid={appid} />
 		</div>
 	);
 }
@@ -125,6 +154,18 @@ function Finder({ appid, name, start, onPick, onBack }: { appid: number; name: s
 	const [games, setGames] = useState<RetroGame[] | null>(null);
 	const [q, setQ] = useState(name.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim());
 	const [msg, setMsg] = useState('');
+	const [sure, setSure] = useState<Known | null>(null);
+	useEffect(() => {
+		// the file itself says which game it is
+		if (!sys) return undefined;
+		let on = true;
+		void consoleOf(appid)
+			.then((c) => (c ? identifyRetro(c.file, sys, name) : undefined))
+			.then((k) => on && k?.sure && (setSure(k), setQ(k.title)));
+		return () => {
+			on = false;
+		};
+	}, [appid, sys]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => {
 		let on = true;
 		void Promise.all([retroSystems(), start ? '' : startLine(appid)]).then(([r, line]) => {
@@ -170,7 +211,8 @@ function Finder({ appid, name, start, onPick, onBack }: { appid: number; name: s
 										{g.title}
 									</div>
 									<div className="gpe-muted" style={{ fontSize: 11 }}>
-										{g.n} achievements
+										{sure?.id === g.id ? 'Your file is this game · ' : ''}
+											{g.n} achievements
 									</div>
 								</div>
 								<span className="gpe-suggest-action">Use</span>

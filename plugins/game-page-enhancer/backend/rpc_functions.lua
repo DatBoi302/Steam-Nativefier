@@ -3420,6 +3420,63 @@ function import_scan(steamid3, folders)
 	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
+local console = require("console")
+
+local function decoded(s)
+	local ok, v = pcall(json.decode, tostring(s or ""))
+	return ok and type(v) == "table" and v or {}
+end
+local function few(v)
+	local out = {}
+	for _, p in ipairs(type(v) == "table" and v or {}) do
+		if type(p) == "string" and #p > 2 and #p < 400 and #out < 20 then
+			out[#out + 1] = p
+		end
+	end
+	return out
+end
+
+--- The emulators and console games on this PC, and the shortcuts that start them already. Read only.
+---@ffi
+---@param steamid3 string the logged-in user's SteamID3
+---@param opts string json { programs?: string[], folders?: string[] } what the user added
+---@return string json { ok, programs, games, error? }
+function console_look(steamid3, opts)
+	local o = decoded(opts)
+	local ok, r = pcall(console.look, tostring(steamid3 or ""), { programs = few(o.programs), folders = few(o.folders) })
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
+end
+
+--- The fingerprint RetroAchievements knows a game file by. Read only.
+---@ffi
+---@param file string the game file
+---@param sys number the site's number of the console
+---@return string json { ok, hash? }
+function console_hash(file, sys)
+	local ok, r = pcall(console.hash, tostring(file or ""), sys)
+	return json.encode({ ok = ok, hash = ok and r or nil })
+end
+
+--- Tests the rules for console games on made-up bytes (Run diagnostics).
+---@ffi
+---@param wrong boolean works out a disc in a way known to be false, to prove the test can fail
+---@return string json { ok, bad, error? }
+function console_selftest(wrong)
+	local ok, r = pcall(console.selftest, wrong == true)
+	return json.encode({ ok = ok, bad = ok and #r > 0 and r or nil, error = not ok and tostring(r) or nil })
+end
+
+--- A console game's file size and where its emulator keeps its saves. Read only.
+---@ffi
+---@param exe string the emulator
+---@param file string the game file
+---@return string json { ok, size?, saves }
+function console_file(exe, file)
+	local ok, size = pcall(console.size, tostring(file or ""))
+	local ok2, saves = pcall(console.saves, tostring(exe or ""), tostring(file or ""))
+	return json.encode({ ok = ok and size ~= nil, size = ok and size or nil, saves = ok2 and saves or {} })
+end
+
 --- Folders that hold several of the user's shortcut games, offered as folders to scan. Read only.
 ---@ffi
 ---@param steamid3 string the logged-in user's SteamID3

@@ -1,5 +1,6 @@
 import { findClassModule } from 'millennium';
 import { asJson } from './bridge';
+import { consoleOf } from './consoleLaunch';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setStat } from './playbarHost';
@@ -169,6 +170,14 @@ async function compute(appid: number): Promise<Data | null> {
 		return rec ? { appid, bytes: rec.bytes, files: rec.files, installed: false, steam: true, at: rec.at } : null;
 	}
 	const rec = all[String(appid)];
+	const play = await consoleOf(appid);
+	if (play) {
+		// a console game is its file; the folder is the emulator's
+		const f = asJson<{ size?: number }>(await backend.console_file(play.exe, play.file));
+		const at = Date.now();
+		if (f.size && rec?.bytes !== f.size) void save(appid, { bytes: f.size, files: 1, folder: play.file, lwt: 0, at });
+		return f.size ? { appid, bytes: f.size, files: 1, installed: true, steam: false, at, folder: play.file.replace(/\\[^\\]*$/, '') } : null;
+	}
 	const folder = await shortcutDir(appid);
 	if (isHelperDir(folder) || (!folder && isHelperDir(rec?.folder))) return null; // our helper's own folder, measured before this was checked
 	if (!folder) return rec ? { appid, bytes: rec.bytes, files: rec.files, installed: false, steam: false, at: rec.at, folder: rec.folder } : null;

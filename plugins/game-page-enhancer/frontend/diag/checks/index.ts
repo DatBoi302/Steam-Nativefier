@@ -9,6 +9,7 @@ import './extra';
 import './storebrowser';
 import './homebrew';
 import './retro';
+import './console';
 import './overlays';
 import './gametypes';
 import './settingspages';

@@ -1,5 +1,6 @@
 import { asJson } from './bridge';
 import { showCursorMenu } from './cursorMenu';
+import { consoleOf } from './consoleLaunch';
 import { getLibraryDocument } from './dom';
 import { realShortcutExe } from './launchFix';
 import { capsuleAppId, getMissingShortcuts, rowAppId } from './libraryList';
@@ -80,6 +81,9 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
 	const promise = (async () => {
+		const play = shortcut ? await consoleOf(appid) : null;
+		// a console game's saves are where its emulator keeps them
+		if (play) return (asJson<{ saves?: { path: string; kind: 'folder' | 'file' }[] }>(await backend.console_file(play.exe, play.file)).saves ?? []).map((s): Location => ({ ...s, source: 'Saves' }));
 		// the folders of "Earlier saves" come first, this version's own on top; the wider search only adds what they do not cover
 		const [raw, id3, known] = await Promise.all([gameInfoOf(appid), resolveSteamId3(), findPlaces(appid).catch(() => ({ places: [] }))]);
 		const helper = isHelperDir(raw.dir); // a store game starts through our helper: its folder says nothing about the game

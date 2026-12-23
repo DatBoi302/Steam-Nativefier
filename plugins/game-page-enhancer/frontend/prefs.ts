@@ -309,6 +309,11 @@ const readList = (key: string): string[] => {
 /** Importer: folders whose sub-folders are games (itch.io downloads, DRM-free copies...). None by default. */
 export const getImportFolders = () => readList('gpe-import-folders');
 export const setImportFolders = (v: string[]) => write('gpe-import-folders', JSON.stringify(v));
+/** Console games: emulators and folders the user added to what is found by itself. */
+export const getConsolePrograms = () => readList('gpe-console-programs');
+export const setConsolePrograms = (v: string[]) => write('gpe-console-programs', JSON.stringify(v));
+export const getConsoleFolders = () => readList('gpe-console-folders');
+export const setConsoleFolders = (v: string[]) => write('gpe-console-folders', JSON.stringify(v));
 /** The folder downloaded games go into (each in its own sub-folder); '' = automatic (the game folder with the most games). */
 export const getDownloadFolder = () => {
 	try {

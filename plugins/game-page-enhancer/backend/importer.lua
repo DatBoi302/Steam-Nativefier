@@ -74,10 +74,13 @@ local function shortcuts(steamid3)
 		out[#out + 1] = {
 			appid = e.appid, name = tostring(field(e, "AppName") or ""), exe = norm(exe),
 			dir = (d ~= "" and not paths.is_system_dir(d)) and d or "", how = stores.from_command(unq(exe) .. " " .. opts),
+			exe_as = unq(exe), opts = opts,
 		}
 	end
 	return out
 end
+
+M.shortcuts = shortcuts
 
 local epic_cat -- base games of the Epic catalog, read once per Steam session
 local function epic_owned()

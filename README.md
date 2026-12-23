@@ -69,6 +69,17 @@ All three settings have a "Get a key" button that opens the right page.
 
 </details>
 
+### Console games
+
+Open **Settings > Stores > Console games**. The plugin finds your emulator and the games in its folders, and **Add** puts them in your library:
+
+- **Official name, artwork and achievements**, told by the game file itself, not guessed from its name.
+- **Play time that is right.** The emulator closes together with the game, so Steam stops counting when you stop playing.
+- **A real game page** with pictures, maker and release date, the size of the game file, and "Open save location".
+- A shortcut you made yourself keeps its name and artwork. **Finish setup** adds what it lacks.
+
+GameCube is tested. Wii, PlayStation 1 and 2, PSP, 3DS, N64, Game Boy, DS, SNES, Dreamcast and multi-console emulators are set up from their own documentation: tell us if one does not start.
+
 ### Achievements that actually work
 
 This is the big one.
@@ -81,7 +92,7 @@ This is the big one.
 - **Sounds**: Steam's chime, silence, 16 built-in sounds or your own files. Rare and ultra rare unlocks can each get their own.
 - **Fullscreen-friendly.** A pop-up can knock some games out of fullscreen. By default the sound plays right away and the pop-up waits until you leave the game, then one summary shows what you unlocked. You can change this for each game.
 - **From Epic and GOG too**: what you unlocked there shows on the game's Steam achievement list. Two copies of one game keep their own.
-- **Old console games**: sign in to [RetroAchievements](https://retroachievements.org), say which console game a shortcut starts, and its achievements show like any other. Your emulator does the unlocking.
+- **Old console games**: with a free [RetroAchievements](https://retroachievements.org) account, their achievements show like any other. Your emulator does the unlocking.
 
 <p><img src="Docs/Images/readme/unlock-toast.png" width="420" alt="An unlock toast in Steam's style"></p>
 

@@ -1,0 +1,100 @@
+/**
+ * Console games in the library (consoleGames.ts, consoleLaunch.ts, backend console.lua). The rules run on made-up files in memory; `console.add` adds a
+ * made-up game as a throwaway shortcut and takes it away again. Emulators, game files and the user's shortcuts are only read.
+ */
+import { asJson } from '../../bridge';
+import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame } from '../../consoleGames';
+import { consoleOf, endWithGame, readStart, startOptions } from '../../consoleLaunch';
+import { importRecords } from '../../importer';
+import { isExcluded } from '../../matchStore';
+import { knownAs, retroLink, setRetroMock } from '../../retro';
+import { breaks } from '../breaks';
+import { register } from '../runner';
+import { F, I, P, type Result, W } from '../types';
+
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const DOL = 'C:\\No\\Dolphin.exe';
+const DISC = 'C:\\No such\\Diag Quest (USA).iso';
+
+register({
+	id: 'console.rules',
+	group: 'achievements',
+	title: 'Console games: files are recognised, and the emulator closes with the game',
+	run: async (): Promise<Result> => {
+		const bad: string[] = [];
+		const want = (ok: boolean, what: string): void => void (ok || bad.push(what));
+		for (const [emu, exe] of [['dolphin', DOL], ['pcsx2', 'C:\\e\\pcsx2-qt.exe'], ['duckstation', 'C:\\e\\duckstation-qt-x64-ReleaseLTCG.exe'], ['ppsspp', 'C:\\e\\PPSSPPWindows64.exe'], ['azahar', 'C:\\e\\azahar.exe'], ['retroarch', 'C:\\e\\retroarch.exe']]) {
+			const r = readStart(`"${exe}"`, startOptions(emu, DISC, 'C:\\e\\cores\\x_libretro.dll'));
+			want(r?.file === DISC && r.ends, `${emu}: its own start options are not read back, or it stays open after the game`);
+		}
+		const own = `-e "C:/No such/Diag Quest (USA).iso"`;
+		want(readStart(DOL, own)?.file === DISC && !readStart(DOL, own)?.ends, 'a shortcut made by hand is not seen as one that stays open');
+		const fixed = endWithGame(DOL, own);
+		want(fixed === '-b ' + own && endWithGame(DOL, fixed) === fixed, 'the closing option is missing or added twice');
+		want(readStart(DOL, '') === null && readStart('C:\\game\\game.exe', own) === null, 'an emulator alone, or a PC game, is taken for a console game');
+		const games = [{ id: 1, title: 'Diag Quest', icon: '', n: 3, h: ['aa'] }, { id: 2, title: 'Diag Quest II', icon: '', n: 0, h: ['bb'] }, { id: 3, title: 'Twice', icon: '', n: 1, h: [] }, { id: 4, title: 'Twice', icon: '', n: 1, h: [] }];
+		want(knownAs(games, 'BB', 'Diag Quest (USA)')?.game.id === 2, 'the name wins over the fingerprint');
+		want(knownAs(games, 'cc', 'Diag Quest (USA)')?.game.id === 1 && !knownAs(games, 'cc', 'Twice') && !knownAs(games, undefined, 'Diag'), 'a name that fits two games, or half a name, is taken');
+		const back = asJson<{ ok: boolean; bad?: string[]; error?: string }>(await backend.console_selftest(breaks.console));
+		if (!back.ok) bad.push(back.error ?? 'the backend could not test itself');
+		bad.push(...(Array.isArray(back.bad) ? back.bad : []));
+		return bad.length ? F(bad.slice(0, 4).join('; '), 'frontend/consoleLaunch.ts, retro.ts knownAs, backend/console.lua') : P('start options of 6 emulators, disc headers, names, settings files and fingerprints');
+	},
+});
+
+register({
+	id: 'console.add',
+	group: 'achievements',
+	title: 'A console game: added with name, options and achievements, and removed without a trace',
+	limitMs: 30_000,
+	run: async (): Promise<Result> => {
+		const bad: string[] = [];
+		const g: ConsoleGame = { id: 'c:\\no such\\diag quest (usa).iso', file: DISC, name: 'Diag Quest (USA)', title: 'x', sys: 7, size: 1, emu: 'dolphin', exe: DOL, known: { id: 9001, title: '__gpe_diag__ Quest', icon: '', n: 3, sysName: 'Diag Console', sure: true, unlike: false } };
+		const store = () => (globalThis as any).appStore;
+		setRetroMock(() => 404);
+		let id = 0;
+		try {
+			id = (await addConsoleGame(g)) >>> 0;
+			for (let i = 0; i < 80 && isDressing(g); i++) await wait(150);
+			const c = await consoleOf(id);
+			if (store()?.GetAppOverviewByAppID?.(id)?.display_name !== '__gpe_diag__ Quest') bad.push('Steam shows another name');
+			if (c?.file !== DISC || !c.ends) bad.push('Steam lost the start options: ' + (c?.opts ?? 'none'));
+			if (retroLink(id)?.id !== 9001) bad.push('its achievements are not linked');
+			if (!isExcluded(id)) bad.push('its page still looks for a Steam game');
+		} catch (e) {
+			bad.push(String(e));
+		} finally {
+			setRetroMock(null);
+			if (id) await removeConsoleGame({ ...g, shortcut: id }).catch((e: unknown) => bad.push('not removed: ' + String(e)));
+		}
+		for (let i = 0; i < 20 && store()?.GetAppOverviewByAppID?.(id); i++) await wait(150);
+		if (id && (store()?.GetAppOverviewByAppID?.(id) || retroLink(id) || isExcluded(id) || importRecords()[String(id)])) bad.push('something of it is left after removing it');
+		return bad.length ? F(bad.join('; '), 'frontend/consoleGames.ts, importer.ts addGame / undoImport') : P('a made-up game went in complete and out again');
+	},
+});
+
+register({
+	id: 'console.found',
+	group: 'achievements',
+	title: 'Your console games can start',
+	run: async (): Promise<Result> => {
+		const l = await lookForGames();
+		if (!l.ok) return F(l.error ?? 'could not look', 'backend/console.lua look');
+		const gone: string[] = [];
+		const open: string[] = [];
+		for (const [id, r] of Object.entries(importRecords())) {
+			const a = (globalThis as any).appStore?.GetAppOverviewByAppID?.(Number(id));
+			if (r.store !== 'console' || !a) continue;
+			const c = await consoleOf(Number(id));
+			if (!c || !asJson<{ ok: boolean }>(await backend.console_file(c.exe, c.file)).ok) gone.push(r.title ?? id);
+			else if (!c.ends) open.push(r.title ?? id);
+		}
+		const data = { programs: l.programs.map((p) => `${p.id}, ${p.folders.length} folder(s)`), games: l.games.length, inSteam: l.games.filter((x) => x.shortcut).length };
+		// the pictures of a game come through the backend, which only asks servers it knows
+		const r = asJson<{ ok: boolean; error?: string }>(await backend.art_fetch(breaks.console ? 'https://example.org/x.png' : 'https://media.retroachievements.org/Images/000001.png'));
+		if (!r.ok && /not allowed/i.test(r.error ?? '')) return F('the pictures of console games are refused: ' + r.error, 'backend/artwork.lua');
+		if (gone.length) return W(`the game file of ${gone.join(', ')} is not where the shortcut looks`, 'moved or deleted: remove it and add it again (Settings > Stores > Console games)', data);
+		if (open.length) return W(`${open.join(', ')}: the emulator stays open after the game`, 'Settings > Stores > Console games > Finish setup', data);
+		return l.programs.length ? P(`${l.programs.length} emulator(s), ${l.games.length} game(s), ${data.inSteam} in Steam`, data) : I('no emulator found on this PC');
+	},
+});

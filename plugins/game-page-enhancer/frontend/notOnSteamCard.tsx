@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { realShortcutExe } from './launchFix';
 import { openFolder } from './backupFolder';
 import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
+import { readStart } from './consoleLaunch';
 import { readDetails } from './launchOptions';
 import { autoGuessOutcome, getDisplayName, getOverride, isExcluded, isShortcutApp, onMatchesChanged } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
@@ -10,6 +11,7 @@ import { openSgdbBrowser } from './sgdbBrowser';
 import { makeLinkHandlers } from './openLink';
 import { isHelperDir, onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
 import { getStorePage, itchPageOf, type StorePage } from './storePage';
+import { retroLink } from './retro';
 import { Btn, Section } from './ui';
 
 /**
@@ -21,6 +23,7 @@ import { Btn, Section } from './ui';
 
 export const NOS_MARKER = 'data-gpe-notonsteam';
 
+const dated = (s: string) => (/^\d{4}-\d\d-\d\d$/.test(s) ? new Date(s + 'T12:00:00').toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : s);
 const unq = (s?: string) => (s ?? '').replace(/^"|"$/g, '');
 const hours = (m: number) => (m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${(m / 60).toFixed(1).replace(/\.0$/, '')} hours`);
 const day = (t: number) => {
@@ -36,7 +39,7 @@ type Raw = { exe?: string; dir?: string; options?: string };
 const systemDir = (p: string) => /^[a-z]:\\?$/i.test(p) || /^[a-z]:\\windows(\\|$)/i.test(p);
 
 /** The game as its store shows it: text, pictures, tags (a game with no Steam match has none of Steam's). */
-function StoreText({ page }: { page: StorePage }) {
+function StoreText({ page, facts }: { page: StorePage; facts?: React.ReactNode }) {
 	const [big, setBig] = useState(0);
 	const [all, setAll] = useState(false);
 	const shots = page.screenshots ?? [];
@@ -68,6 +71,7 @@ function StoreText({ page }: { page: StorePage }) {
 						))}
 					</div>
 				)}
+				{!text && facts}
 				<p>{long && !all ? text.slice(0, 480).replace(/\s+\S*$/, '') + '…' : text}</p>
 				{long && (
 					<Btn variant="ghost" onClick={() => setAll(!all)}>
@@ -121,6 +125,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 		return { exe, folder, options: raw.options ?? '' };
 	})();
 	const link = storeLink(appid, origin, det ?? undefined);
+	const play = raw ? readStart(raw.exe, raw.options) : null;
 	if (getOverride(appid)) return null; // matched meanwhile: the page fills itself
 	const ov = (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
 	const mins: number = ov?.minutes_playtime_forever ?? 0;
@@ -138,12 +143,24 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 				{link && <Btn {...makeLinkHandlers(link, 'native')}>Store page</Btn>}
 			</span>,
 		]);
-	if (page?.developers?.length && page.store === 'itch') rows.push(['Made by', page.developers.join(', ')]);
+	const retro = retroLink(appid);
+	const own = page?.store === 'itch' || page?.store === 'retro';
+	if (retro?.sysName) rows.push(['Console', retro.sysName]);
+	if (page?.developers?.length && own) rows.push(['Made by', page.developers.join(', ')]);
+	if (page?.publishers?.length && page.store === 'retro') rows.push(['Published by', page.publishers.join(', ')]);
 	if (page?.rating) rows.push(['Rating', `${page.rating.stars} of 5 (${page.rating.count.toLocaleString()})`]);
-	if (page?.release_date && page.store === 'itch') rows.push(['Published', page.release_date]);
+	if (page?.release_date && own) rows.push(['Published', page.store === 'retro' ? dated(page.release_date) : page.release_date]);
 	if (mins > 0) rows.push(['Play time', hours(mins)]);
 	if (last > 0) rows.push(['Last played', day(last)]);
-	if (facts?.folder)
+	if (play)
+		rows.push([
+			'Game file',
+			<span className="gpe-nos-path">
+				<span title={play.file}>{play.file}</span>
+				<Btn onClick={() => openFolder(play.file.replace(/\\[^\\]*$/, ''))}>Open</Btn>
+			</span>,
+		]);
+	else if (facts?.folder)
 		rows.push([
 			'Folder',
 			<span className="gpe-nos-path">
@@ -151,26 +168,29 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 				<Btn onClick={() => openFolder(facts.folder)}>Open</Btn>
 			</span>,
 		]);
-	if (facts?.exe) rows.push(['Program', <span title={facts.exe}>{facts.exe.split(/[\\/]/).pop()}</span>]);
-	if (facts?.options.trim()) rows.push(['Launch options', <code>{facts.options}</code>]);
+	if (facts?.exe) rows.push([play ? 'Played with' : 'Program', <span title={facts.exe}>{facts.exe.split(/[\\/]/).pop()}</span>]);
+	if (facts?.options.trim() && !play) rows.push(['Launch options', <code>{facts.options}</code>]);
+	const facts_ = rows.length > 0 && (
+		<dl className="gpe-nos-facts">
+			{rows.map(([k, v]) => (
+				<div key={k}>
+					<dt>{k}</dt>
+					<dd>{v}</dd>
+				</div>
+			))}
+		</dl>
+	);
+	// pictures without a text: the facts stand beside them
+	const beside = !!page?.screenshots?.length && !page.about && !page.short_description;
 	return (
 		<Section title="About this game">
 			<div className="gpe-nos">
-				{page && <StoreText key={page.key} page={page} />}
-				{rows.length > 0 && (
-					<dl className="gpe-nos-facts">
-						{rows.map(([k, v]) => (
-							<div key={k}>
-								<dt>{k}</dt>
-								<dd>{v}</dd>
-							</div>
-						))}
-					</dl>
-				)}
+				{page && <StoreText key={page.key} page={page} facts={facts_} />}
+				{!beside && facts_}
 				<div className="gpe-nos-strip">
 					<div>
-						<b>{excluded ? 'Not on Steam' : 'No Steam match'}</b>
-						<span>{excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : itch ? 'From itch.io. If it is on Steam too, match it to get its links, news and achievements.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
+						<b>{play ? 'Console game' : excluded ? 'Not on Steam' : 'No Steam match'}</b>
+						<span>{play ? 'Its achievements come from RetroAchievements, artwork from SteamGridDB. If the same game is on Steam too, you can match it.' : excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : itch ? 'From itch.io. If it is on Steam too, match it to get its links, news and achievements.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
 					</div>
 					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match anyway…' : 'Match on Steam…'}</Btn>
 					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false, slot: 'capsule' })}>

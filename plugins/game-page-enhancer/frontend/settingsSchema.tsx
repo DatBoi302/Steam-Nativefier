@@ -26,6 +26,7 @@ import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
 import { ImportList } from './importCard';
+import { ConsoleGames } from './consoleTab';
 import { FreeBoard } from './freeBoard';
 import { StoreAccountCards } from './storeAccounts';
 import { UpdatesList } from './updatesList';
@@ -620,6 +621,7 @@ const importAccounts: Card = {
 	custom: () => <StoreAccountCards />,
 	keywords: 'sign in log in login account epic gog itch itch.io store token sign out',
 };
+const consoleGames: Card = { id: 'consolegames', title: 'Console games', custom: () => <ConsoleGames />, keywords: 'emulator rom iso retro console games playstation gamecube nintendo 3ds add folder' };
 const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
 const importFolders: Card = {
 	id: 'importfolders',
@@ -872,6 +874,7 @@ export const AREAS: Area[] = [
 		desc: 'Epic Games, GOG and itch.io: your games, sign-ins and giveaways.',
 		tabs: [
 			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },
+			{ id: 'console', title: 'Console games', cards: [{ ...consoleGames, headless: true }] },
 			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
 			{ id: 'acc', title: 'Accounts', cards: [{ ...importAccounts, headless: true }] },
 			{ id: 'storage', title: 'Install locations', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }] },

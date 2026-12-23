@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openFolder, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
+import { consoleOf } from './consoleLaunch';
 import { GameHead, closeItchInstall, Glyph, openCard, XGlyph } from './itchInstall';
 import { bytesText } from './installPlaces';
 import { gameFolder } from './importer';
@@ -89,8 +90,10 @@ export async function about(appid: number) {
 	return { ids, installs: ok, playing: running };
 }
 
-export async function findPlaces(appid: number): Promise<{ places: Place[]; registry: boolean }> {
+export async function findPlaces(appid: number): Promise<{ places: Place[]; registry: boolean; shared?: boolean }> {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
+	// an emulator keeps the saves of all its games together: copying or bringing back that folder would touch the other games' saves
+	if (isShortcutApp(appid) && (await consoleOf(appid))) return { places: [], registry: false, shared: true };
 	const info = await gameInfoOf(appid);
 	const dir = gameFolder(appid) || (isHelperDir(info.dir) ? '' : info.dir);
 	const names = [gameLabel(appid, real), base(dir)].filter((n, i, a) => n && a.indexOf(n) === i);
@@ -130,6 +133,7 @@ export const touched = (now: string[], copy: string[]) => [...new Set([...now, .
 function Saves({ appid, title }: { appid: number; title: string }) {
 	const [places, setPlaces] = useState<Place[] | null>(null);
 	const [registry, setRegistry] = useState(false);
+	const [shared, setShared] = useState(false);
 	const [at, setAt] = useState(0);
 	const [st, setSt] = useState<State | null>(null);
 	const [bad, setBad] = useState('');
@@ -166,8 +170,9 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		setAt(0);
 		setSeen({});
 		setExtra([]);
-		const r = await findPlaces(appid).catch(() => ({ places: [] as Place[], registry: false }));
+		const r = await findPlaces(appid).catch((): Awaited<ReturnType<typeof findPlaces>> => ({ places: [], registry: false }));
 		if (!live.current) return;
+		setShared(!!r.shared);
 		setPlaces(r.places);
 		setRegistry(r.registry);
 		for (const p of r.places.slice(1).filter((x) => x.source !== 'guess')) {
@@ -279,10 +284,12 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 				{!places && <div className="gi-spin" role="status" aria-label="Looking for the save folder" />}
 				{places && !places.length && (
 					<>
-						<p className="gi-note">{registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied here.' : 'No save folder is known for this game, or it has no saves on this PC yet.'}</p>
-						<div className="gi-ft in">
-							<button type="button" className="gi-b" onClick={() => void choose()}>Choose the folder</button>
-						</div>
+						<p className="gi-note">{shared ? 'The emulator keeps the saves of all its games in one place, so they are not copied for one game alone. “Open save location” shows the folder.' : registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied here.' : 'No save folder is known for this game, or it has no saves on this PC yet.'}</p>
+						{!shared && (
+							<div className="gi-ft in">
+								<button type="button" className="gi-b" onClick={() => void choose()}>Choose the folder</button>
+							</div>
+						)}
 					</>
 				)}
 				{guess && (
