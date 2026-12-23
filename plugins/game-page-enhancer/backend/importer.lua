@@ -1127,8 +1127,9 @@ static class GpeStore
 			Open(galaxy != null ? "goggalaxy://openGameView/" + id : "https://www.gog.com/en/account");
 			return 0;
 		}
-		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
-		if (galaxy != null)
+		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\", known = GogFolder(id);
+		// a copy Galaxy has no entry for (installed by this plugin, file by file) is started directly
+		if (galaxy != null && known != null && string.Equals(Path.GetFullPath(known).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase))
 		{
 			string run = "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"";
 			if (!Detached("\"" + galaxy + "\" " + run, Path.GetDirectoryName(galaxy)))

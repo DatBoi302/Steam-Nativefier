@@ -13,7 +13,7 @@ local paths = require("paths")
 
 local M = {}
 
-local VERSION = "27"
+local VERSION = "32"
 
 local SOURCE = [==[
 using System;
@@ -28,10 +28,11 @@ using System.Threading;
 
 // gpe_fetch (Steam Nativefier): downloads and installs one game of a store and reports progress. gpe_fetch.exe <job file>
 // A pause (or a lost connection, a restart of the PC) keeps what is there; the next run with the same folder goes on from it.
-static class GpeFetch
+static partial class GpeFetch
 {
 	static string statusFile, cancelFile, pauseFile = "", dest, state = "downloading", error = "", folder = "", programs = "", note = "", part = "", found = "";
 	static long done, total;
+	static string way = ""; // GOG: "files" = put there file by file; anything else = why its own installer had to do it
 	static bool created, network; // created: this download made the folder. network: it stopped because of the connection
 
 	// The drive the game goes to is not connected (any more). Said as "drive": downloads.lua waits for it and goes on by itself.
@@ -50,7 +51,7 @@ static class GpeFetch
 			try
 			{
 				string s = "state=" + state + "\ndone=" + done + "\ntotal=" + total + "\nfolder=" + folder + "\nprograms=" + programs + "\nerror=" + error
-					+ "\ncreated=" + (created ? "1" : "") + "\nnet=" + (network ? "1" : "") + "\nnote=" + note + "\npart=" + part + "\nfound=" + found + "\nbegun=" + (begun ? "1" : "")
+					+ "\ncreated=" + (created ? "1" : "") + "\nnet=" + (network ? "1" : "") + "\nnote=" + note + "\npart=" + part + "\nfound=" + found + "\nbegun=" + (begun ? "1" : "") + "\nway=" + way
 					+ "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n";
 				File.WriteAllText(statusFile + ".tmp", s, new UTF8Encoding(false));
 				// another program (a virus scanner, the reader) can hold the file for a moment. The last word on a job has to arrive
@@ -84,7 +85,7 @@ static class GpeFetch
 	{
 		if (u.Scheme == "http" && u.Host == "127.0.0.1") return true;
 		if (u.Scheme != "https") return false;
-		return !first || u.Host == "api.itch.io" || u.Host == "api.gog.com";
+		return !first || u.Host == "api.itch.io" || u.Host == "api.gog.com" || u.Host == "content-system.gog.com";
 	}
 
 	// token null: a file host's address that the store's API gave
@@ -1267,6 +1268,7 @@ static class GpeFetch
 		else
 		{
 			Gone(Path.Combine(dest, "gpe-setup"));
+			Gone(Path.Combine(dest, Parts));
 			try { foreach (string f in Directory.GetFiles(dest, "gpe-download-*")) File.Delete(f); } catch { }
 		}
 		return true;
@@ -1322,6 +1324,14 @@ static class GpeFetch
 		if (job.TryGetValue("kind", out kind))
 		{
 			if (kind == "module") { RunModule(job); return; }
+			if (kind == "gogfiles") // an installed game: update | verify | repair
+			{
+				dest = folder = Path.GetFullPath(job["install"]).TrimEnd('\\');
+				created = false;
+				if (!Directory.Exists(dest)) throw new Exception("the game's folder is not there");
+				RunGogFiles(job);
+				return;
+			}
 			if (kind == "legendary") { if (job.ContainsKey("work")) Maintain(job); else RunLegendary(job); return; }
 		}
 		string root = job["root"], name = job["name"], tag = job.ContainsKey("url1") ? "GOG" : "itch.io";
@@ -1360,7 +1370,18 @@ static class GpeFetch
 		Directory.CreateDirectory(dest);
 		folder = dest;
 
-		if (tag == "GOG") { RunGog(job); return; }
+		if (tag == "GOG")
+		{
+			// file by file where that is possible, else with GOG's own installer
+			if (job.ContainsKey("files") && !job.ContainsKey("refresh"))
+			{
+				try { RunGogFiles(job); return; }
+				catch (NotThisWay e) { way = e.Message; }
+				done = total = 0; state = "downloading";
+			}
+			RunGog(job);
+			return;
+		}
 		string file = Path.GetFileName(job["file"]), pack = Path.Combine(dest, "gpe-download-" + file), md5, said;
 		long listed = 0;
 		if (job.TryGetValue("size", out said) && long.TryParse(said, out listed) && listed > 0) total = listed;
@@ -1450,7 +1471,7 @@ static class GpeFetch
 		{
 			try { return GogRun(args[1], args[2], args[3]); } catch { return 1; }
 		}
-		if (args.Length == 2 && (args[0] == "--recycle" || args[0] == "--gog-remove"))
+		if (args.Length == 2 && (args[0] == "--recycle" || args[0] == "--gog-remove" || args[0] == "--gog-files-remove"))
 		{
 			string result;
 			// held as long as this runs, like the one of a download: tells an uninstall that goes on from one that was cut off
@@ -1460,7 +1481,7 @@ static class GpeFetch
 			{
 				string[] l = File.ReadAllLines(args[1], Encoding.UTF8);
 				File.Delete(args[1]);
-				result = args[0] == "--recycle" ? Recycle(l[0], l[1]) : GogRemove(l[0], l[1], Path.Combine(Path.GetDirectoryName(args[1]), "gog-uninstall.log"));
+				result = args[0] == "--recycle" ? Recycle(l[0], l[1]) : args[0] == "--gog-files-remove" ? GogFilesRemove(l[0], l[1]) : GogRemove(l[0], l[1], Path.Combine(Path.GetDirectoryName(args[1]), "gog-uninstall.log"));
 			}
 			catch (Exception e) { result = e.Message; }
 			File.WriteAllText(args[1] + ".done", result, new UTF8Encoding(false));
@@ -1480,7 +1501,7 @@ static class GpeFetch
 			statusFile = job["status"];
 			cancelFile = job["cancel"];
 			if (job.ContainsKey("pause")) pauseFile = job["pause"];
-			if (job.ContainsKey("weak") && File.Exists(Path.Combine(Path.GetDirectoryName(statusFile), ".test"))) { weak.AddRange(job["weak"].Split('+')); job.TryGetValue("hold", out hold); hold = hold ?? ""; }
+			if (job.ContainsKey("weak") && File.Exists(Path.Combine(Path.GetDirectoryName(statusFile), ".test"))) { weak.AddRange(job["weak"].Split('+')); job.TryGetValue("gogapi", out gogTest); gogTest = gogTest ?? ""; job.TryGetValue("hold", out hold); hold = hold ?? ""; }
 		}
 		catch { return 3; }
 		// held as long as this runs: how the backend knows that a download is alive, and why two never work on the same files
@@ -1557,14 +1578,15 @@ local function helper()
 	if ok_fs then
 		pcall(fs.create_directories, dir)
 	end
-	local src, tmp = dir .. "\\gpe_fetch.cs", dir .. "\\gpe_fetch.new.exe"
-	if not write(src, SOURCE) then
+	local src, src2, tmp = dir .. "\\gpe_fetch.cs", dir .. "\\gpe_gogfiles.cs", dir .. "\\gpe_fetch.new.exe"
+	local using = SOURCE:match("^(.-)\n[^\n]*\nstatic partial class") or SOURCE:match("^(.-)\nstatic partial class") -- the other half needs the same ones
+	if not write(src, SOURCE) or not write(src2, using:gsub("//[^\n]*", "") .. "\n" .. require("gogfiles").SOURCE) then
 		return nil
 	end
 	os.remove(tmp)
 	require("proc").run_wait(
-		'"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Drawing.dll /r:System.IO.Compression.dll '
-			.. '/r:System.IO.Compression.FileSystem.dll /out:"' .. tmp .. '" "' .. src .. '"',
+		'"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.Web.Extensions.dll '
+			.. '/r:System.IO.Compression.FileSystem.dll /out:"' .. tmp .. '" "' .. src .. '" "' .. src2 .. '"',
 		60000
 	)
 	if not read(tmp) then
@@ -1733,7 +1755,19 @@ end
 
 --- What the helper needs to (go on to) download a job of downloads.lua: its lines, or nil and why. Asked anew at every start, since the
 --- addresses and the sign-in run out.
+--- The language of a GOG installer ("installer_windows_de"), as GOG's lists of files call it.
+local GOG_LANG = { br = "pt-BR", cn = "zh-Hans", zh = "zh-Hant", jp = "ja", cz = "cs", es_mx = "es-MX", gk = "el" }
+local function gog_lang(upload)
+	local l = tostring(upload or ""):match("^installer_windows_([%a_]+)$") or "en"
+	return GOG_LANG[l] or l
+end
+M.gog_lang = gog_lang
+
 function M.prepare(job)
+	if job.store == "gog" and (job.work == "verify" or job.work == "repair") then
+		local token = require("accounts").access_token("gog", 600)
+		return token and { "kind=gogfiles", "token=" .. token, "game=" .. job.game, "lang=" .. gog_lang(job.upload), "build=" .. tostring(job.build or ""), "version=" .. tostring(job.have or "") } or nil, "signedOut"
+	end
 	local list = job.store == "gog" and M.gog_installers(job.game) or M.uploads(job.game)
 	if not list.ok then
 		return nil, list.reason
@@ -1756,6 +1790,12 @@ function M.prepare(job)
 	if job.store == "gog" then
 		for n, u in ipairs(pick.urls) do
 			out[#out + 1] = "url" .. n .. "=" .. u
+		end
+		if not job.refresh then
+			out[#out + 1] = "files=1" -- file by file when the game allows it (gogfiles.lua), else with the installer above
+			out[#out + 1] = "game=" .. job.game
+			out[#out + 1] = "lang=" .. gog_lang(job.upload)
+			out[#out + 1] = job.work and "kind=gogfiles" or nil
 		end
 	else
 		out[#out + 1] = "url=https://api.itch.io/uploads/" .. pick.id .. "/download" .. (list.key and ("?download_key_id=" .. list.key) or "")
@@ -1974,7 +2014,9 @@ end
 function M.gog_uninstall(game)
 	game = tostring(game or "")
 	for _, r in ipairs(require("stores").records(0).gog or {}) do
-		if tostring(r.id) == game then
+		if tostring(r.id) == game and r.list then -- put there file by file (gogfiles.lua): our own list says what goes
+			return remove_job("--gog-files-remove", r.folder, r.list:gsub("/", "\\"))
+		elseif tostring(r.id) == game then
 			local exe = tostring(r.uninstaller or ""):gsub('"', ""):gsub("/", "\\")
 			local dir, name = exe:match("^(.*)\\([^\\]+)$")
 			local info = r.folder .. "\\goggame-" .. game .. ".info"

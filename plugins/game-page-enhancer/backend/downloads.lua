@@ -504,7 +504,7 @@ function M.status()
 			end
 		end
 		if e.state == "done" then
-			pcall(function() require("care").installed(appid, job, e.folder) end) -- which version it is
+			pcall(function() require("care").installed(appid, job, e.folder, s and s.way) end) -- which version it is
 		end
 		if e.state == "done" and job.store == "gog" and e.folder then
 			pcall(function() require("cloudsync").installed(job.game, e.folder) end) -- proof for later that this copy came from GOG

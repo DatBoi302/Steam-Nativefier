@@ -7,6 +7,8 @@ import { bytesText } from './installPlaces';
 import { cancelDownload, closeItchInstall, downloadOf, downloadWhy, Glyph, onDownloads, openCard, pauseDownload, resumeDownload, setWorkWindow, XGlyph, type Job } from './itchInstall';
 import { GK_CSS, when } from './saveCopies';
 import { openStorefront } from './storefront';
+import { getOverride } from './matchStore';
+import { GamePic } from './gamePic';
 import { CARE_ICONS, careGame, careState, KEEPER, keeper, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
 
 /**
@@ -178,22 +180,23 @@ export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: b
 	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: 'It was installed there, so updates, repairs and DLC come from there too.', acts: [] };
 	return { icon: 'down', head: 'You update this game yourself', text: `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
 }
-const CHANGE: [string, string][] = [
-	[CARE_ICONS.down, 'Games installed with Steam Nativefier are updated right here, for Epic, GOG and itch.io.'],
-	[ICON.shield, 'To change over, copy your saves first: “Earlier saves…” in the game’s menu.'],
-	[CARE_ICONS.sync, 'Then uninstall this copy, and install the game from Settings > Stores > Add games.'],
+type Row = [icon: string, head: string, text: string];
+const CHANGE: Row[] = [
+	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG and itch.io games that Steam Nativefier installs are updated right here.'],
+	[ICON.shield, 'Copy your saves', '“Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
+	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Stores > Add games.'],
 ];
 
-const WHY: Record<'itch' | 'gog', [string, string][]> = {
+const WHY: Record<'itch' | 'gog', Row[]> = {
 	itch: [
-		[CARE_ICONS.down, 'The whole new version is downloaded next to the old one. The old one stays until the new one is complete.'],
-		[ICON.shield, 'Saves, settings and mods in the folder move over. If the new version brings its own file, yours is copied first.'],
-		[CARE_ICONS.warn, 'itch.io gives no list of files, so they cannot be checked or repaired here.'],
+		[CARE_ICONS.down, 'Old one until ready', 'The new version is downloaded next to the old one, which stays until all of it is there.'],
+		[ICON.shield, 'Your files stay', 'Saves, settings and mods move over. A file the update replaces is copied first.'],
+		[CARE_ICONS.warn, 'No list to check', 'itch.io gives no list of files, so they cannot be checked or repaired here.'],
 	],
 	gog: [
-		[CARE_ICONS.down, 'GOG’s installer is downloaded and checked, then it updates the game in its folder.'],
-		[ICON.shield, 'Saves, settings and mods in the folder stay. If the new version brings its own file, yours is copied first.'],
-		[CARE_ICONS.warn, 'Checking files and DLC are not part of this for GOG yet.'],
+		[CARE_ICONS.down, 'GOG’s own update', 'Its installer is downloaded, checked, and updates the game where it is.'],
+		[ICON.shield, 'Your files stay', 'Saves, settings and mods are left alone. A file the update replaces is copied first.'],
+		[CARE_ICONS.sync, 'Check and repair', 'Every file is compared with GOG’s list. Only damaged ones are downloaded again.'],
 	],
 };
 
@@ -279,6 +282,13 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 	return (
 		<div className="gi gk gf" role="dialog" aria-label={`Files of ${title}`}>
 			<div className="gk-hd">
+				<div className="gf-bg" aria-hidden="true">
+					<GamePic appid={appid} real={getOverride(appid) ?? 0} kind="hero" />
+				</div>
+				<span className="gi-art">
+					<em aria-hidden="true">{title.trim()[0]}</em>
+					<GamePic appid={appid} real={getOverride(appid) ?? 0} kind="wide" />
+				</span>
 				<h1 title={title}>{title}</h1>
 				<p>{sub}</p>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
@@ -286,8 +296,10 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 				</button>
 			</div>
 			<div className="gi-body">
-				<div className="gf-st" role="status">
-					<Glyph d={CARE_ICONS[v.icon]} cls={v.tone ? `gf-${v.tone}` : ''} />
+				<div className={`gf-st ${v.tone ? `is-${v.tone}` : ''}`} role="status">
+					<i className="gf-ic">
+						<Glyph d={CARE_ICONS[v.icon]} cls={v.tone ? `gf-${v.tone}` : ''} />
+					</i>
 					<h2 title={v.head}>{v.head}</h2>
 					<p title={bad || v.text}>{bad || v.text}</p>
 					<div className="gf-act">
@@ -309,9 +321,12 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 							<h2>{other ? 'Updating it from here' : 'What an update does'}</h2>
 						</header>
 						<div className="gf-why">
-							{(other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, text]) => (
-								<div key={text}>
-									<Glyph d={icon} />
+							{(other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
+								<div key={head}>
+									<i className="gf-ic">
+										<Glyph d={icon} />
+									</i>
+									<b>{head}</b>
 									<span>{text}</span>
 								</div>
 							))}
@@ -326,7 +341,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
 					Open folder
 				</button>
-				<button type="button" className="gi-b" disabled={store !== 'epic' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store === 'epic' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
+				<button type="button" className="gi-b" disabled={store === 'itch' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
 					Check files
 				</button>
 			</div>
@@ -340,13 +355,18 @@ setWorkWindow(openGameFilesWindow);
 (globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView };
 
 const CSS = `
-.gf .gk-hd { min-height: 92px; } .gf .gk-hd h1, .gf .gk-hd p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf .gk-hd { display: grid; grid-template-columns: 130px minmax(0, 1fr); column-gap: 18px; align-content: center; min-height: 124px; padding-top: 18px; padding-bottom: 18px; isolation: isolate; }
+.gf .gk-hd .gi-art { grid-row: 1 / 3; } .gf .gk-hd h1 { align-self: end; margin: 0; } .gf .gk-hd p { margin: 4px 0 0; }
+.gf-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; opacity: .5; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.gf-bg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.gf-ic { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: color-mix(in srgb, currentColor 14%, transparent); } .gf-ic svg { width: 22px; height: 22px; }
+.is-ok { --gf-t: #7cc576; } .is-warn { --gf-t: #e5b567; } .gf-st .gf-ic { grid-row: 1 / 3; align-self: center; width: 48px; height: 48px; border-radius: 50%; color: var(--gf-t, var(--gi-mut)); } .gf .gk-hd h1, .gf .gk-hd p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf .gk-hd p { min-height: 20px; font-variant-numeric: tabular-nums; }
 .gf .gi-body { flex: none; overflow: visible; }
-.gf-st { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 14px; align-content: center; align-items: center; height: 128px; padding: 14px 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
-.gf-st > svg { width: 22px; height: 22px; } .gf-ok { color: #7cc576; } .gf-warn { color: #e5b567; } .gf-spin { color: var(--gi-mut); animation: gf-turn 1.100s linear infinite; }
+.gf-st { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 2px 16px; align-content: center; align-items: center; height: 128px; padding: 14px 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: linear-gradient(90deg, color-mix(in srgb, var(--gf-t, transparent) 10%, transparent), transparent 55%), var(--gk-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gf-t, transparent) 24%, var(--gi-line)); }
+.gf-ok { color: #7cc576; } .gf-warn { color: #e5b567; } .gf-spin { color: var(--gi-mut); animation: gf-turn 1.100s linear infinite; }
 .gf-st h2 { margin: 0; overflow: hidden; font-size: 17px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.gf-st p { grid-column: 2; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; height: 40px; color: var(--gi-mut); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gf-st p { grid-column: 2; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 40px; color: var(--gi-mut); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .gf-act { display: flex; grid-area: 1 / 3 / 3 / 4; gap: 8px; } .gf-act .gi-b { min-width: 104px; height: 40px; font-weight: 600; }
 .gf-bar { position: absolute; left: 18px; right: 18px; bottom: 12px; height: 4px; overflow: hidden; border-radius: 4px; background: var(--gi-line); } .gf-bar.no { visibility: hidden; }
 .gf-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gi-acc); transform-origin: 0 0; transition: transform .4s linear; }
@@ -359,7 +379,8 @@ const CSS = `
 .gf-d > div { flex: 1; min-width: 0; } .gf-d b, .gf-d span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gf-d b { font-weight: 600; font-size: 14px; }
 .gf-d span { margin-top: 2px; color: var(--gi-mut); font-size: 13px; font-variant-numeric: tabular-nums; } .gf-d .gi-b { flex: none; min-width: 84px; height: 40px; padding: 0 10px; font-weight: 600; } .gf-d .gi-b + .gi-b, .gf-d .gi-b:has(+ .gi-b) { min-width: 0; }
 .gf-none { display: flex; align-items: center; gap: 16px; margin: 0; min-height: 40px; color: var(--gi-mut); font-size: 14px; }
-.gf-why { display: grid; gap: 14px; font-size: 14px; line-height: 1.45; } .gf-why > div { display: flex; gap: 12px; } .gf-why svg { width: 22px; height: 22px; flex: none; color: var(--gi-mut); }
+.gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 208px; } .gf-why > div { display: flex; flex-direction: column; min-width: 0; padding: 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
+.gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 15px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .gf button:focus-visible { outline: 2px solid var(--gi-fg, #fff); outline-offset: 2px; }
 @keyframes gf-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gf-spin { animation: none; } .gf-bar i { transition: none; } }

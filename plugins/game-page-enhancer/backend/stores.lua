@@ -256,6 +256,10 @@ local function load_records(max_age)
 			r.gog[#r.gog + 1] = { id = id, title = v.gamename, folder = win(v.path), exe = v.exe and exists(v.exe) and win(v.exe) or nil, uninstaller = v.uninstallcommand }
 		end
 	end
+	local ok_c, ours = pcall(function() return require("care").gog_files() end)
+	for _, g in ipairs(ok_c and ours or {}) do
+		table.insert(r.gog, 1, g)
+	end
 	-- Ubisoft: Installs\<id>\InstallDir
 	for id, v in pairs(reg_export("HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs")) do
 		if id:match("^%d+$") and v.installdir and is_dir(v.installdir) then

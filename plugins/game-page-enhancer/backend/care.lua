@@ -33,6 +33,18 @@ local function present(r)
 	return r.store ~= "gog" or require("itch").shared.read(r.folder .. "\\goggame-" .. tostring(r.game) .. ".info") ~= nil
 end
 
+--- GOG games put there file by file (gogfiles.lua): Windows has no entry for them, so stores.lua adds these to the ones it finds there.
+function M.gog_files()
+	installs:get("") -- (reads the file)
+	local out = {}
+	for appid, r in pairs(installs.data or {}) do
+		if type(r) == "table" and r.store == "gog" and r.files and present(r) then
+			out[#out + 1] = { id = tostring(r.game), title = r.title, folder = r.folder, list = M.list_file(appid) }
+		end
+	end
+	return out
+end
+
 --- What came with an itch.io install, one line per file (written by the helper).
 function M.list_file(appid)
 	return win(paths.data("downloads")) .. "\\itch-" .. appid .. ".list"
@@ -48,7 +60,7 @@ function M.replaced_dir()
 end
 
 --- downloads.lua: a download of ours ended well.
-function M.installed(appid, job, folder)
+function M.installed(appid, job, folder, way)
 	-- what was offered for it is there now
 	if not job.work or job.work == "update" then
 		local left = {}
@@ -62,8 +74,8 @@ function M.installed(appid, job, folder)
 	if job.store == "epic" or not folder or type(job.got) ~= "table" then
 		return
 	end
-	local g = job.got
-	installs:set(tostring(appid), { store = job.store, game = job.game, title = job.title, folder = win(folder), upload = g.id, md5 = g.md5, size = g.size, name = g.name, version = g.version, demo = g.demo, at = os.time() })
+	local g, build = job.got, tostring(way or ""):match("^files (%d+)$")
+	installs:set(tostring(appid), { store = job.store, game = job.game, title = job.title, folder = win(folder), upload = g.id, md5 = g.md5, size = g.size, name = g.name, version = g.version, files = build and true or nil, build = build, demo = g.demo, at = os.time() })
 end
 
 --- The newer upload of an itch.io install, or nil. The same upload with other contents; or, when the author took that one away, the only one left.
@@ -214,10 +226,13 @@ function M.start(appid, store, game, what, dlc)
 		return require("downloads").add(appid, { store = "epic", game = game, title = tostring(r.title or game), root = folder:match("^(.*)\\[^\\]+$"), folder = folder, work = what, dlc = dlc })
 	end
 	local r = installs:get(appid)
-	if store ~= "itch" and store ~= "gog" or what ~= "update" or type(r) ~= "table" or r.store ~= store or r.game ~= game or not present(r) or paths.is_system_dir(r.folder) then
+	if store ~= "itch" and store ~= "gog" or type(r) ~= "table" or what ~= "update" and not (r.store == "gog" and (what == "verify" or what == "repair")) or r.store ~= store or r.game ~= game or not present(r) or paths.is_system_dir(r.folder) then
 		return { ok = false, error = "this plugin did not install that game" }
 	end
 	local root = r.folder:match("^(.*)\\[^\\]+$")
+	if store == "gog" and (r.files or what ~= "update") then
+		return require("downloads").add(appid, { store = "gog", game = game, title = r.title, root = root, folder = r.folder, upload = r.upload, build = r.build, have = r.version, work = what })
+	end
 	if store == "gog" then
 		if not require("itch").shared.read(M.list_file(appid)) then
 			return { ok = false, error = "it was installed before updates were possible" }
@@ -283,7 +298,7 @@ function M.details(appid, store, game)
 	if type(r) ~= "table" or r.store ~= store or r.game ~= game or not present(r) then
 		return { ok = false }
 	end
-	return { ok = true, title = r.title, folder = r.folder, name = r.name, version = r.version, size = r.size, updatable = require("itch").shared.read(M.list_file(appid)) ~= nil }
+	return { ok = true, title = r.title, folder = r.folder, name = r.name, version = r.version, size = r.size, files = r.files, updatable = require("itch").shared.read(M.list_file(appid)) ~= nil }
 end
 
 local owned = Store.new(paths.data("game_dlc.json")) -- { [Epic game] = { at, version, download, list = { { app, title, size, download } } } }
@@ -384,6 +399,11 @@ function M.probe(loose)
 	want(not M.program("Q:\\other\\a.exe", "Q:\\gpe none", "b.exe*9", "b"), "a program of the user's own choice is replaced")
 	local r = loose and { ok = true } or M.start("1", "epic", "gpe-not-installed", "repair")
 	want(not r.ok, "work on a game this plugin did not install")
+	r = loose and { ok = true } or M.start("1", "gog", "9", "repair")
+	want(not r.ok, "repairs a GOG game this plugin did not install")
+	-- a check against the files of another language would call half the game damaged
+	local lang = loose and function() return "en" end or require("itch").gog_lang
+	want(lang("installer_windows_de") == "de" and lang("installer_windows_br") == "pt-BR" and lang("") == "en", "a GOG copy is checked against another language")
 	-- a question to Epic that was cut off: its one-time code would stay on the disk
 	local cut = 0
 	for _, kind in ipairs({ "dlc", "updates" }) do

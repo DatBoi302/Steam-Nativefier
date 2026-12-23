@@ -52,7 +52,9 @@ local add, given = dl.add, nil
 dl.add = function(id, job) given = job return { ok = true } end
 want(care.start(6, "gog", "77", "update").ok, true, "GOG update starts")
 want((given or {}).refresh, W .. "\\Alone", "GOG update goes into the game's own folder")
-want(care.start(6, "gog", "77", "repair").ok, false, "GOG repair")
+want(care.start(6, "gog", "77", "repair").ok, true, "GOG repair")
+want(care.start(6, "gog", "78", "repair").ok, false, "GOG repair of another game")
+want(care.start(6, "gog", "77", "add").ok, false, "GOG add")
 dl.add = add
 care.installed("6", { store = "gog", game = "77", title = "Alone", refresh = W .. "\\Alone", got = { id = "en", version = "2" } }, W .. "\\Alone")
 want(#care.updates(false, true).list, 0, "still offered after the update")
