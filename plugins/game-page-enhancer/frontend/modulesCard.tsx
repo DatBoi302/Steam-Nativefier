@@ -10,7 +10,7 @@ import { Releases } from './emulatorsTab';
 import { installStylizerZip } from './stylizerSettings';
 import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
 import { PLUGIN_VERSION } from './prefs';
-import { downloadLegendary } from './epicModule';
+import { downloadComet, downloadLegendary } from './epicModule';
 import { Fold } from './ui';
 
 
@@ -19,6 +19,7 @@ const GLYPH: Record<string, string> = {
 	stylizer: 'M3 6h18v12H3zM7 15l1.5-3h7l1.5 3M9 9.5h.01M15 9.5h.01',
 	gbe: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
 	legendary: 'M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14',
+	comet: 'M14.500 4.500l1.700 3.500 3.800.6-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800L9 8.600l3.800-.6zM9.500 14.500 4 20M7 11.500l-3 3',
 	unpacker: 'M4 9l8-5 8 5v8l-8 4-8-4zM4 9l8 4 8-4M12 13v8',
 };
 
@@ -28,10 +29,10 @@ const GLYPH: Record<string, string> = {
  * sounds are never touched. "Pretend no modules" makes every module report "not installed" to see the plugin as a new user does.
  */
 
-type Mod = { id: ModuleId | 'legendary'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
+type Mod = { id: ModuleId | 'legendary' | 'comet'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
 type List = { ok: boolean; pretend_fresh?: boolean; modules?: Mod[]; error?: string };
 
-const INFO: Record<ModuleId | 'legendary', { name: string; text: string; keeps: string }> = {
+const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; text: string; keeps: string }> = {
 	stylizer: {
 		name: MODULE_NAMES.stylizer,
 		text: 'Makes VHS tape box covers from any picture.',
@@ -47,6 +48,11 @@ const INFO: Record<ModuleId | 'legendary', { name: string; text: string; keeps: 
 		text: 'Installs Epic games from inside Steam, without the Epic launcher. A separate free program (GPL-3.0), downloaded from its official project and checked before it is used.',
 		keeps: 'Games it installed, and your saved games, stay.',
 	},
+	comet: {
+		name: 'GOG achievements: Comet',
+		text: 'Lets GOG games earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used.',
+		keeps: 'Achievements you earned are in your GOG account and stay.',
+	},
 	steamless: {
 		name: MODULE_NAMES.steamless,
 		text: 'Removes the copy-protection wrapper some game exes have, so the Steam API module can load.',
@@ -60,6 +66,7 @@ const RELEASES: Record<string, string> = {
 	stylizer: 'https://github.com/DatBoi302/Steam-VHS/releases',
 	gbe: 'https://github.com/Detanup01/gbe_fork/releases',
 	legendary: 'https://github.com/legendary-gl/legendary/releases',
+	comet: 'https://github.com/imLinguin/comet/releases',
 	steamless: 'https://github.com/atom0s/Steamless/releases',
 };
 
@@ -114,6 +121,10 @@ export function ModulesCard() {
 	const install = (m: Mod) => {
 		if (m.id === 'stylizer') return nav.go('lib.sty'); // the Stylizer's own page has the download progress
 		void run(m.id, async () => {
+			if (m.id === 'comet') {
+				const c = await downloadComet((p) => setMsg(`Downloading ${p}%`));
+				return c.ok ? `${INFO.comet.name} installed.` : c.error ?? 'Download failed.';
+			}
 			const r = m.id === 'legendary' ? await downloadLegendary((p) => setMsg(`Downloading ${p}%`)) : m.id === 'gbe' ? await downloadRelease() : await steamlessDownload();
 			return r.ok ? `${INFO[m.id].name} installed.` : r.error ?? 'Download failed.';
 		});
@@ -146,7 +157,7 @@ export function ModulesCard() {
 
 	if (list && !list.ok) return <p className="gwm-err">{list.error}</p>;
 	const fresh = !!list?.pretend_fresh;
-	const ids: UpdId[] = ['plugin', ...((list?.modules ?? []).map((m) => m.id).filter((x) => x !== 'legendary') as UpdId[])];
+	const ids: UpdId[] = ['plugin', ...((list?.modules ?? []).map((m) => m.id).filter((x) => x !== 'legendary' && x !== 'comet') as UpdId[])];
 	const pending = ids.filter((id) => upd.items[id]?.update && !upd.items[id]?.skipped && !upd.items[id]?.restart);
 	const restart = ids.some((id) => upd.items[id]?.restart);
 	const updateAll = (): void =>
@@ -168,8 +179,8 @@ export function ModulesCard() {
 			if (!i) return [];
 			const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
 			const sizes = m.id === 'steamless' ? 'under 1 MB' : sizeLine(m.download, m.installed ? undefined : m.unpacked).replace(/\.$/, '');
-			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
-			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' ? undefined : upd.items[m.id], keeps: i.keeps }];
+			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
+			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], keeps: i.keeps }];
 		}),
 	];
 	return (

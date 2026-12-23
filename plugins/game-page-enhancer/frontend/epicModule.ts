@@ -19,19 +19,21 @@ export async function epicModule(): Promise<EpicModule> {
 }
 
 /** Downloads legendary; `progress` gets 0..100. Resolves when it is usable, or with the reason it is not. */
-export async function downloadLegendary(progress?: (pct: number) => void): Promise<{ ok: boolean; error?: string }> {
-	const r = asJson<{ ok: boolean; present?: boolean; error?: string }>(await backend.epic_module_get());
+async function fetchProgram(start: () => Promise<string>, state: () => Promise<string>, progress?: (pct: number) => void): Promise<{ ok: boolean; error?: string }> {
+	const r = asJson<{ ok: boolean; present?: boolean; error?: string }>(await start());
 	if (!r.ok) return { ok: false, error: r.error };
 	if (r.present) return { ok: true };
 	for (let idle = 0; ; ) {
 		await sleep(700);
-		const s = asJson<{ state: string; done: number; total: number; error?: string }>(await backend.epic_module_state());
+		const s = asJson<{ state: string; done: number; total: number; error?: string }>(await state());
 		if (s.state === 'done') return { ok: true };
 		if (s.state === 'error' || s.state === 'cancelled') return { ok: false, error: s.error ?? 'The download was cancelled.' };
 		if (s.state === 'idle' && ++idle > 20) return { ok: false, error: 'The download did not start.' };
 		if (s.total > 0) progress?.(Math.min(100, Math.floor((s.done / s.total) * 100)));
 	}
 }
+export const downloadLegendary = (progress?: (pct: number) => void) => fetchProgram(() => backend.epic_module_get(), () => backend.epic_module_state(), progress);
+export const downloadComet = (progress?: (pct: number) => void) => fetchProgram(() => backend.comet_module('module_start'), () => backend.comet_module('module_state'), progress);
 
 export const epicInfo = async (app: string): Promise<EpicInfo> => {
 	try {

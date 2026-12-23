@@ -797,9 +797,9 @@ static class GpeStore
 	}
 
 	// legendary.ini beside this program (exe=, config=, signin=): written by the plugin, so the shortcut works without the plugin being asked
-	static string Ini(string key)
+	static string Ini(string key, string file = "legendary.ini")
 	{
-		try { foreach (string line in File.ReadAllLines(Here("legendary.ini"))) if (line.StartsWith(key + "=")) return line.Substring(key.Length + 1).Trim(); }
+		try { foreach (string line in File.ReadAllLines(Here(file))) if (line.StartsWith(key + "=")) return line.Substring(key.Length + 1).Trim(); }
 		catch { }
 		return "";
 	}
@@ -1114,6 +1114,45 @@ static class GpeStore
 	// gog <id> launch|install <folder>: games installed through GOG Galaxy start through Galaxy (their GOG SDK needs it: Shadow Warrior 2
 	// crashes in GalaxyPeer64.dll when started directly, also outside Steam), then this waits while a program from the folder runs.
 	// Without Galaxy the game's own primary play task starts directly.
+	/// GOG games report achievements to Galaxy's service on this PC only. Without Galaxy, comet stands in for it while the game runs
+	/// (backend/comet.lua writes comet.ini). The sign-in reaches it in a file that is gone once it has been read, never on a command line.
+	static Process Comet()
+	{
+		string exe = Ini("exe", "comet.ini"), vault = Ini("signin", "comet.ini"), data = Ini("data", "comet.ini"), home = Path.GetDirectoryName(Here("x"));
+		try { foreach (string old in Directory.GetDirectories(home, "comet-*")) Directory.Delete(old, true); } catch { }
+		if (exe == "" || !File.Exists(exe) || Listening()) return null; // Galaxy, or another stand-in, is there already
+		string box = null;
+		try
+		{
+			Dictionary<string, object> t = Obj(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(vault), null, DataProtectionScope.CurrentUser)));
+			if (Str(t, "refresh") == "" || Str(t, "account") == "") return null; // signed out: the game runs without achievements
+			Dictionary<string, object> k = new Dictionary<string, object>(), all = new Dictionary<string, object>();
+			k["access_token"] = Str(t, "access"); k["refresh_token"] = Str(t, "refresh"); k["user_id"] = Str(t, "account");
+			all["46899977096215655"] = k;
+			box = Here("comet-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(box + "\\heroic\\gog_store");
+			File.WriteAllText(box + "\\heroic\\gog_store\\auth.json", new JavaScriptSerializer().Serialize(all));
+			Directory.CreateDirectory(data);
+			ProcessStartInfo i = new ProcessStartInfo(exe, "--from-heroic --quit --username " + Arg(Str(t, "name") == "" ? "Player" : Str(t, "name")));
+			i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = data;
+			i.EnvironmentVariables["APPDATA"] = box;
+			i.EnvironmentVariables["LOCALAPPDATA"] = data;
+			i.EnvironmentVariables["COMET_IDLE_WAIT"] = "10";
+			Process p = Process.Start(i);
+			Tie(p.Id); // Steam's Stop ends it too
+			for (int n = 0; n < 60 && !p.HasExited && !Listening(); n++) Thread.Sleep(100);
+			return p;
+		}
+		catch { return null; } // never a reason for a game not to start
+		finally { try { if (box != null) Directory.Delete(box, true); } catch { } }
+	}
+	static bool Listening()
+	{
+		foreach (System.Net.IPEndPoint e in System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()) if (e.Port == 9977) return true;
+		return false;
+	}
+	static string Arg(string s) { return "\"" + s.Replace("\\", "").Replace("\"", "") + "\""; }
+
 	static int Gog(string[] args, string extra)
 	{
 		string id = args[1];
@@ -1128,8 +1167,8 @@ static class GpeStore
 			return 0;
 		}
 		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\", known = GogFolder(id);
-		// a copy Galaxy has no entry for (installed by this plugin, file by file) is started directly
-		if (galaxy != null && known != null && string.Equals(Path.GetFullPath(known).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase))
+		// the switch "Start GOG games without GOG Galaxy" is on, or it is a copy Galaxy has no entry for (installed by this plugin, file by file) is started directly
+		if (galaxy != null && Ini("direct", "comet.ini") != "1" && known != null && string.Equals(Path.GetFullPath(known).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase))
 		{
 			string run = "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"";
 			if (!Detached("\"" + galaxy + "\" " + run, Path.GetDirectoryName(galaxy)))
@@ -1147,7 +1186,12 @@ static class GpeStore
 			ProcessStartInfo psi = new ProcessStartInfo(t[0], (t[1] + extra).Trim());
 			psi.UseShellExecute = false;
 			psi.WorkingDirectory = t[2];
+			Process stand = Comet();
 			Process.Start(psi).Dispose();
+			int how = Wait(root, 10);
+			// what the game said last is on its way: a moment, then it goes
+			try { if (stand != null && !stand.WaitForExit(6000)) stand.Kill(); } catch { }
+			return how;
 		}
 		return Wait(root, 10);
 	}

@@ -280,6 +280,12 @@ export const setImportCollections = (on: boolean) => write('gpe-import-collectio
 export const getImportNotify = () => read('gpe-import-notify') !== 'false';
 export const setImportNotify = (on: boolean) => write('gpe-import-notify', String(on));
 /** Importer watcher: add such games by itself (games also owned on Steam are never added by themselves). Off by default. */
+export const getGogDirect = () => read('gpe-gog-direct') === 'true';
+export const setGogDirect = (on: boolean) => {
+	write('gpe-gog-direct', String(on));
+	void backend.comet_module(on ? 'direct_on' : 'direct_off'); // the launcher reads it from a file
+};
+
 export const getImportAuto = () => read('gpe-import-auto') === 'true';
 export const setImportAuto = (on: boolean) => write('gpe-import-auto', String(on));
 /** Importer watcher: the store games already told about ("store:id" -> when). */

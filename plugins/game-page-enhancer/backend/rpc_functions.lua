@@ -4008,6 +4008,18 @@ function epic_module_cancel()
 	return epic_call("module_cancel")
 end
 
+--- comet, the optional program that lets GOG games earn achievements without GOG Galaxy (comet.lua).
+---@ffi
+---@param what string "module" | "module_start" | "module_state" | "direct_on" | "direct_off" (start GOG games without Galaxy)
+---@return string json
+function comet_module(what)
+	local comet = require("comet")
+	local fn = ({ module = comet.module, module_start = comet.module_start, module_state = comet.module_state,
+		direct_on = function() return comet.direct(true) end, direct_off = function() return comet.direct(false) end, check = comet.check, check_loose = function() return comet.check(true) end })[tostring(what or "")]
+	local ok, r = pcall(fn or function() return { ok = false, error = "unknown" } end)
+	return json.encode(ok and r or { ok = false, state = "error", error = tostring(r) })
+end
+
 --- Size of an Epic game before it is installed.
 ---@ffi
 ---@param app string Epic's app name

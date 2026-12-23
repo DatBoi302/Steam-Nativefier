@@ -26,6 +26,7 @@ local M = {}
 local OWN = {
 	gbe = { "gbe_fork" },
 	steamless = { "steamless" },
+	comet = { "comet" },
 	legendary = { "legendary" }, -- the program only: its config folder (which games it installed) is the user's data and stays
 }
 
@@ -89,6 +90,7 @@ function M.list()
 	local st = vhs.status()
 	local tag = gbe_tag()
 	local epic_mod = require("epic").module()
+	local comet_mod = require("comet").module()
 	return {
 		pretend_fresh = fresh,
 		modules = {
@@ -115,6 +117,13 @@ function M.list()
 				version = epic_mod.present and epic_mod.version or nil,
 				bytes = epic_mod.present and epic_mod.size or nil,
 				download = epic_mod.size,
+			},
+			{
+				id = "comet",
+				installed = comet_mod.present,
+				version = comet_mod.present and comet_mod.version or nil,
+				bytes = comet_mod.present and comet_mod.size or nil,
+				download = comet_mod.size,
 			},
 			{
 				id = "steamless",

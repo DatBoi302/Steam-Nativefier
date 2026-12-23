@@ -101,67 +101,9 @@ local function exe_ready()
 	end
 end
 
---- Starts the download of the module in the helper. { ok, error? }
-function M.module_start()
-	if M.module().present then
-		return { ok = true, present = true }
-	end
-	local sh = shared()
-	if sh.running(sh.status_of("legendary")) then
-		return { ok = true }
-	end
-	local helper = sh.helper()
-	if not helper then
-		return { ok = false, error = "the download helper could not be made" }
-	end
-	mkdir(paths.data("downloads"))
-	mkdir(bin_dir())
-	os.remove(sh.file_of("legendary", "status"))
-	os.remove(sh.file_of("legendary", "cancel"))
-	local job = table.concat({
-		"kind=module",
-		"url=" .. MODULE.url,
-		"file=" .. exe_path(),
-		"size=" .. MODULE.size,
-		"sha256=" .. MODULE.sha256,
-		"status=" .. sh.file_of("legendary", "status"),
-		"cancel=" .. sh.file_of("legendary", "cancel"),
-	}, "\n")
-	local sealed = require("accounts").seal(job)
-	if not sealed or not sh.write(sh.file_of("legendary", "job"), sealed) then
-		return { ok = false, error = "could not prepare the download" }
-	end
-	if not require("proc").spawn_hidden('"' .. helper:gsub("/", "\\") .. '" "' .. sh.file_of("legendary", "job") .. '"') then
-		os.remove(sh.file_of("legendary", "job"))
-		return { ok = false, error = "the download helper did not start" }
-	end
-	return { ok = true }
-end
-
---- { state = "idle" | "downloading" | "done" | "error" | "cancelled", done, total, error? } of the module's download.
-function M.module_state()
-	local sh = shared()
-	local s = sh.status_of("legendary")
-	if M.module().present and not (s and sh.running(s)) then
-		return { state = "done", done = MODULE.size, total = MODULE.size }
-	end
-	if not s then
-		return { state = "idle", done = 0, total = MODULE.size }
-	end
-	local out = { state = s.state, done = tonumber(s.done) or 0, total = tonumber(s.total) or MODULE.size, error = s.error ~= "" and s.error or nil }
-	if (out.state == "downloading") and os.time() - (tonumber(s.at) or 0) > 30 then
-		out.state, out.error = "error", "the download was interrupted"
-	end
-	if out.state == "done" and not M.module().present then
-		out.state, out.error = "error", "the program is not usable after the download"
-	end
-	return out
-end
-
-function M.module_cancel()
-	shared().write(shared().file_of("legendary", "cancel"), "1")
-	return { ok = true }
-end
+-- its download (program.lua)
+local prog = require("program").new({ id = "legendary", exe = "legendary.exe", url = MODULE.url, version = MODULE.version, size = MODULE.size, sha256 = MODULE.sha256, license = MODULE.license })
+M.module_start, M.module_state, M.module_cancel = prog.start, prog.state, prog.cancel
 
 -- ---- running legendary (short jobs) ---------------------------------------------------------------------------------------------------
 

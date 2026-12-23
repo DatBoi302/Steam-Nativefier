@@ -330,6 +330,17 @@ register(
 		},
 	},
 	{
+		id: 'stores.comet',
+		group: 'stores',
+		title: 'GOG achievements without Galaxy: Comet is whole, and the launcher knows it and the switch',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; present?: boolean; direct?: boolean; error?: string }>(await backend.comet_module(breaks.stores ? 'check_loose' : 'check'));
+			if (!r || !Array.isArray(r.bad)) return F(r?.error ?? 'no answer', 'backend/comet.lua check', r);
+			if (r.bad.length) return F(r.bad.join('; '), 'backend/comet.lua point, check; backend/importer.lua Comet (gpe_store.exe)', r);
+			return P(`${r.present ? 'Comet is installed' : 'Comet is not installed'}; GOG games start ${r.direct ? 'without' : 'through'} Galaxy where it knows them`);
+		},
+	},
+	{
 		id: 'launch.store',
 		group: 'stores',
 		title: 'Launch options of store games: the words that start the game stay, yours come behind them',

@@ -1,6 +1,7 @@
 import { refreshAchievementsSection } from './libraryLinks';
 import { asJson } from './bridge';
 import { clearAchievementCache, getOverride, isExcluded, isShortcutApp } from './matchStore';
+import { getGogDirect, setGogDirect } from './prefs';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 
@@ -26,6 +27,7 @@ export async function refreshEpicAchievements(resolved: number, shortcut: number
 }
 
 export function startEpicAchievements() {
+	setGogDirect(getGogDirect()); // the launcher's file follows the switch, also after settings were restored from a backup
 	onAppPage((appid) => {
 		if (!isShortcutApp(appid) || isExcluded(appid)) return;
 		const resolved = getOverride(appid);
