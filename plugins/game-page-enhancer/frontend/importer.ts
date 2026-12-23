@@ -587,6 +587,11 @@ export const cloudStoreOf = (appid: number): 'epic' | 'gog' | undefined => {
 	const r = records[String(appid >>> 0)];
 	return r?.made && (r.store === 'epic' || r.store === 'gog') ? r.store : undefined;
 };
+export const cloudGames = (): Array<{ id: number; title: string; store: 'epic' | 'gog'; here: boolean }> =>
+	Object.keys(records).flatMap((k) => {
+		const store = cloudStoreOf(Number(k));
+		return store ? [{ id: Number(k) >>> 0, title: records[k].title ?? 'Game', store, here: !!(epicFolder(records[k]) || gogFolder(records[k])) }] : [];
+	});
 export const careTitle = (appid: number) => records[String(appid >>> 0)]?.title;
 /** Its files are being worked on, or were left half old and half new: this copy and every other shortcut of the same game. */
 function halfDone(appid: number): boolean {

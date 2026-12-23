@@ -1,8 +1,10 @@
-import { after, beforePlay, cloudStat, cloudWhy, hold, REASONS, type Answer, type Io, type Job, type Pick, type Reason } from '../cloudSaves';
+import { after, beforePlay, cloudMenuOn, cloudStat, isLive, previewCloud, cloudWhy, hold, REASONS, type Answer, type Io, type Job, type Pick, type Reason } from '../cloudSaves';
 import { askView, menuView, openCloudWindow, openWhich, type PretendMenu } from '../cloudWindows';
+import { sortCloud } from '../cloudList';
 import { getLibraryDocument } from '../dom';
 import { closeItchInstall } from '../itchInstall';
 import { withNew } from '../playbarHost';
+import { AREAS } from '../settingsSchema';
 
 /** Run diagnostics: Cloud status, its windows and the way from Play to the start, on made-up answers. No store is asked and no game is started. */
 export async function probeCloud(): Promise<{ bad: string[]; states: number; starts: number; heights?: number[] }> {
@@ -113,6 +115,18 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	await new Promise((r) => setTimeout(r, 90));
 	want(runs === 1, `the game was started ${runs} times`);
 	want(!press(), 'our own start is held back again');
+
+	// the list in Settings, and the ways in
+	const games = [...'dcba'].map((x, n) => ({ id: n, title: x, store: 'epic' as const }));
+	want(sortCloud(games, (i) => i < 2, (i) => i === 0).map((g) => g.title).join('') === 'dcab', 'the list of synced games: what waits for the user is not first');
+	const tab = (): boolean => !!AREAS.find((a) => a.id === 'stores')?.tabs.some((t) => t.id === 'cloud');
+	want(tab() === isLive() && !cloudMenuOn(id), 'cloud saves are offered although they are not live, or for any game');
+	if (!isLive() && !getLibraryDocument().querySelector('.gpe-sw')) {
+		previewCloud(true);
+		const there = tab();
+		previewCloud(false);
+		want(there && !tab(), 'Settings > Stores > Cloud saves does not come and go with cloud saves');
+	}
 
 	const all = ['a', 'b', 'c', 'd'];
 	want(withNew(['c', 'b'], all).join('') === 'acdb' && withNew([], all).join('') === 'abcd' && withNew(['d', 'c', 'b', 'a'], all).join('') === 'dcba', 'a new play bar item is not at its place, or a saved order is changed');

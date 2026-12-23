@@ -3,6 +3,7 @@ import { careGame, openGameFiles } from './storeUpdates';
 import { canUninstall, gameFolder, uninstallGame } from './importer';
 import { gameLabel, getOverride, isShortcutApp } from './matchStore';
 import { menuSlot, openSaveLocationFor, openWorkshopFor, saveMenuOn, workshopMenuOn } from './saveLocation';
+import { cloudMenuOn, openCloud } from './cloudSaves';
 import { openSaveCopies } from './saveCopies';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 
@@ -33,6 +34,7 @@ function items(apps: Array<{ appid: number }>) {
 		entries.push({ key: 'sgdb', label: 'Browse SteamGridDB…', run: () => openSgdbBrowser({ ...game, slot: menuSlot(appid) }) });
 		entries.push({ key: 'stylize', label: 'Stylize capsule…', run: () => openStylizer(game) });
 		if (careGame(appid)) entries.push({ key: 'files', label: 'Game files…', run: () => openGameFiles(appid) });
+		if (cloudMenuOn(appid)) entries.push({ key: 'cloud', label: 'Cloud saves…', run: () => openCloud(appid) });
 		if (canUninstall(appid)) entries.push({ key: 'uninstall', label: 'Uninstall…', run: () => void uninstallGame(appid) });
 		return entries.map((e) => (
 			<MenuItem key={'gpe-' + e.key} onSelected={() => void setTimeout(e.run, 60)}>

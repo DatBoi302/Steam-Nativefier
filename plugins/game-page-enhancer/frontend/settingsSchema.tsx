@@ -28,6 +28,8 @@ import { ImportList } from './importCard';
 import { FreeBoard } from './freeBoard';
 import { StoreAccountCards } from './storeAccounts';
 import { UpdatesList } from './updatesList';
+import { CloudList } from './cloudList';
+import { whenShown } from './cloudSaves';
 import { InstallPlaces, LookFolders } from './installLocations';
 import { renamedCount, getSortFollows, setSortFollows } from './renamer';
 import { getSgdbKey, setSgdbKey, testSgdbKey } from './sgdb';
@@ -37,7 +39,7 @@ import { setValveFlags } from './steamTweaks';
 import { syncStoreMeta } from './storeMeta';
 import { featureScope, ownScope, perKind, val } from './settingsBind';
 import * as C from './settingsCards';
-import type { Area, Card, Kind, Opt, Row } from './settingsModel';
+import type { Area, Card, Kind, Opt, Row, Tab } from './settingsModel';
 
 /**
  * Every setting of the plugin, declared ONCE. The settings window (settingsWindow.tsx) turns this into its pages, search, tooltips,
@@ -634,6 +636,13 @@ const careList: Card = {
 	custom: () => <UpdatesList />,
 	keywords: 'update updates new version epic gog itch patch download repair verify files dlc',
 };
+const cloudCard: Card = {
+	id: 'cloudlist',
+	title: 'Cloud saves',
+	headless: true,
+	custom: () => <CloudList />,
+	keywords: 'cloud save saves sync synced epic gog backup progress another pc',
+};
 const importOpts: Card = {
 	id: 'importopts',
 	title: 'When games are added',
@@ -940,3 +949,13 @@ export const AREA_ALIAS: Record<string, string> = { import: 'stores', playbar: '
 C.bindAreas(() => AREAS);
 
 export type { Row };
+
+const cloudTab: Tab = { id: 'cloud', title: 'Cloud saves', cards: [cloudCard] };
+/** Stores > Cloud saves is there once cloud saves are. Called at start: while the modules load, cloudSaves.ts is not ready yet. */
+export const startCloudTab = (): void => whenShown((on) => {
+	const tabs = AREAS.find((a) => a.id === 'stores')?.tabs;
+	const at = tabs?.indexOf(cloudTab) ?? -1;
+	if (!tabs || on === at >= 0) return;
+	if (on) tabs.splice(tabs.findIndex((t) => t.id === 'updates') + 1, 0, cloudTab);
+	else tabs.splice(at, 1);
+});

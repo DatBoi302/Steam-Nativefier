@@ -622,20 +622,23 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 	return last;
 }
 
+const copying = new Map<number, Promise<unknown>>();
+/** The copy after playing that is still being made: a sync of the same folder waits for it. */
+export const copyDone = (appid: number): Promise<unknown> => copying.get(appid >>> 0) ?? Promise.resolve();
+
 /** Once per start: a restore that was cut off (power loss, a crash) is finished or undone. Then: watch for games that end. */
 export function startSaveCopies(): void {
 	setTimeout((): void => void backend.save_startup(), 4000);
 	const G = g();
 	G.__gpeSaveWatch?.unregister?.();
-	const busy = new Set<number>();
 	G.__gpeSaveWatch = registered('a copy of the save after playing', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
 		if (e.bRunning || !getSaveCopiesAuto()) return;
 		const id = (shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0;
-		if (!id || busy.has(id)) return;
-		busy.add(id);
-		void copyAfterPlaying(id)
+		if (!id || copying.has(id)) return;
+		const job = copyAfterPlaying(id)
 			.catch((x): void => console.warn('[GamePageEnhancer] automatic copy of a save: ' + String(x)))
-			.finally(() => busy.delete(id));
+			.finally(() => copying.delete(id));
+		copying.set(id, job);
 	});
 }
 

@@ -156,6 +156,8 @@
 .gpe-sw .gwu-head b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gpe-sw .gwu-head span { color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
 .gpe-sw .gwu-list { display: grid; grid-auto-rows: 64px; gap: 8px; align-content: start; height: 280px; }
+.gpe-sw .gwu-list.tall { height: 424px; }
+.gpe-sw .gwu-row > div.gwu-sw { display: grid; flex: none; } .gpe-sw .gwu-sw.no { visibility: hidden; }
 .gpe-sw .gwu-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
 .gpe-sw .gwu-row > div { flex: 1; min-width: 0; }
 .gpe-sw .gwu-row b, .gpe-sw .gwu-row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

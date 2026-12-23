@@ -7,7 +7,7 @@ import { shortcutOfLaunch } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setPlaybarAbsent, setStat } from './playbarHost';
 import { getSaveCopiesCap } from './prefs';
-import { about, saveWhy } from './saveCopies';
+import { about, copyDone, saveWhy } from './saveCopies';
 import { registered } from './steamParts';
 import { running, statBox } from './storeUpdates';
 
@@ -61,10 +61,27 @@ function emit(): void {
 }
 export const isOn = (appid: number): boolean => on.has(appid >>> 0);
 export const isLive = (): boolean => live;
+/** The UI is there: live, or looked at before that (`preview`, which syncs nothing: the backend refuses). */
+let preview = false;
+const shown = (): boolean => live || preview;
+let onShown: (on: boolean) => void = () => undefined;
+export function whenShown(f: typeof onShown): void {
+	onShown = f;
+	f(shown());
+}
+function show(): void {
+	setPlaybarAbsent('cloudsync', !shown() && !pretended);
+	onShown(shown());
+}
+export function previewCloud(to: boolean): void {
+	preview = to;
+	show();
+	emit();
+}
 async function load(): Promise<void> {
 	const r = asJson<{ live?: boolean; on?: string }>(await backend.cloud_on());
 	live = r?.live === true;
-	setPlaybarAbsent('cloudsync', !live);
+	show();
 	on = new Set(String(r?.on ?? '').split(',').filter(Boolean).map((x) => Number(x) >>> 0));
 	emit();
 }
@@ -228,6 +245,7 @@ export function hold(action: number, id: number, what: string, o: { on: boolean;
 async function afterPlaying(id: number): Promise<void> {
 	for (let n = 0; n < 5; n++) {
 		await pause(n ? 20_000 : 8000);
+		await Promise.race([copyDone(id), never(150_000)]); // the copy of what was just played comes first
 		if (!isOn(id) || (await about(id)).playing) return;
 		const a = await sync(id, false).done;
 		if (a.ok && a.did === 'ask') return toast('Choose a save', careTitle(id) ?? 'Your game', 'It was also played somewhere else', undefined, () => openCloud(id));
@@ -240,10 +258,11 @@ function startGame(id: number): void {
 	asked();
 	G.SteamClient.Apps.RunGame(G.appStore?.GetAppOverviewByAppID?.(id)?.GetGameID?.() ?? String(id), '', -1, 100);
 }
-G.__gpeCloudPlay = { hold, startGame, pretend: pretendCloud, sync: syncNow };
 
 export function startCloudSaves(): void {
 	const A = G.SteamClient;
+	G.__gpeCloudPlay = { hold, startGame, pretend: pretendCloud, preview: previewCloud, sync: syncNow };
+	addStat();
 	void load().catch(() => undefined);
 	G.__gpeCloudStarts?.unregister?.();
 	G.__gpeCloudStarts = registered('cloud saves before playing', A?.Apps, 'RegisterForGameActionStart', (action: number, game: string | number, what: string) => {
@@ -276,26 +295,32 @@ export function cloudStat(on: boolean, k: Known): Stat {
 	if (k.why || !k.last) return { icon: 'warn', text: 'Not synced yet', tone: 'warn' };
 	return { icon: 'ok', text: 'Up to date', tone: 'ok' };
 }
-let openCloud: (appid: number) => void = () => undefined;
-export const setCloudWindow = (f: typeof openCloud): void => void (openCloud = f);
+let openIt: (appid: number) => void = () => undefined;
+export const openCloud = (appid: number): void => openIt(appid);
+export const setCloudWindow = (f: typeof openIt): void => void (openIt = f);
+/** "Cloud saves..." in the game menu: also when the play bar item is hidden. */
+export const cloudMenuOn = (appid: number): boolean => shown() && !!cloudStoreOf(appid);
 /** Pictures and diagnostics: shown on the open page instead of the real state. */
 let pretended: Stat | undefined;
 export function pretendCloud(s?: Stat): void {
 	pretended = s;
-	setPlaybarAbsent('cloudsync', !s && !live);
+	show();
 	refresh();
 }
-const statFor = (appid: number): Stat | null => pretended ?? (live && cloudStoreOf(appid) ? cloudStat(isOn(appid), known(appid)) : null);
+const statFor = (appid: number): Stat | null => pretended ?? (shown() && cloudStoreOf(appid) ? cloudStat(isOn(appid), known(appid)) : null);
 function refresh(): void {
 	const id = getCurrentAppid();
 	if (id) setStat('cloudsync', id, statFor(id));
 }
-setPlaybarAbsent('cloudsync', true); // until the backend says it is live
-registerStat<Stat>({
-	id: 'cloudsync',
-	label: 'Cloud status',
-	scopes: ['nonsteam'],
-	build: (doc, s) =>
-		statBox(doc, { d: CLOUD_ICONS[s.icon], label: 'Cloud status', text: s.text, color: s.tone === 'warn' ? '#f0b45a' : s.tone === 'ok' ? '#7cc576' : '', title: 'Open Cloud saves', spin: s.icon === 'sync' }, () => openCloud(getCurrentAppid() ?? 0)),
-	compute: async (appid: number) => statFor(appid),
-});
+/** Registered at start, not while the modules load: they import each other. */
+function addStat(): void {
+	setPlaybarAbsent('cloudsync', true); // until the backend says it is live
+	registerStat<Stat>({
+		id: 'cloudsync',
+		label: 'Cloud status',
+		scopes: ['nonsteam'],
+		build: (doc, s) =>
+			statBox(doc, { d: CLOUD_ICONS[s.icon], label: 'Cloud status', text: s.text, color: s.tone === 'warn' ? '#f0b45a' : s.tone === 'ok' ? '#7cc576' : '', title: 'Open Cloud saves', spin: s.icon === 'sync' }, () => openCloud(getCurrentAppid() ?? 0)),
+		compute: async (appid: number) => statFor(appid),
+	});
+}

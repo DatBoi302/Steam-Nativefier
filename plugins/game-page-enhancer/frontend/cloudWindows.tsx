@@ -286,9 +286,12 @@ export function askBeforePlay(appid: number, a: Answer, bad: Answer | undefined,
 		asking = true;
 	});
 }
-setCloudWindow(openCloudWindow);
-setAskWindow(askBeforePlay, () => asking && closeItchInstall());
-(globalThis as any).__gpeCloud = { open: openCloudWindow, which: openWhich, ask: askBeforePlay, askView, menuView };
+/** At start, not while the modules load: they import each other. */
+export function startCloudWindows(): void {
+	setCloudWindow(openCloudWindow);
+	setAskWindow(askBeforePlay, () => asking && closeItchInstall());
+	(globalThis as any).__gpeCloud = { open: openCloudWindow, which: openWhich, ask: askBeforePlay, askView, menuView };
+}
 
 const CSS = `
 .cw .gi-body { flex: none; overflow: visible; }
