@@ -67,6 +67,9 @@ const dimmedNow = (id: number, enabled: boolean) => (enabled && missing.has(id))
 let offlineDrives: string[] = [];
 let checkedAt = 0;
 let observer: MutationObserver | undefined;
+let rowsHook: ((rows: Element[]) => void) | undefined;
+/** Told of the rows on screen after the list changed (scrolled, filtered, another game in a used row). */
+export const onListRows = (f: (rows: Element[]) => void): void => void (rowsHook = f);
 let observedRoot: Element | undefined;
 let pending: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
@@ -427,6 +430,7 @@ function sync() {
 	const doc = getLibraryDocument();
 	const rows = doc.querySelectorAll(steamSel('gameList', 'GameListEntryContainer'));
 	if (rows.length === 0) return;
+	rowsHook?.(Array.from(rows));
 	const keep = getKeepIcons();
 	if (keep || Object.keys(getIconLocks()).length || Object.keys(appliedIcons()).length) syncIcons(doc, Array.from(rows), keep);
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely

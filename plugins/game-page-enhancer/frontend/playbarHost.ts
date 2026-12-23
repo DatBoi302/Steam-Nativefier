@@ -356,10 +356,21 @@ export function applyPlaybarLayout() {
 function rushEnsure(appid: number) {
 	const mine = ++rush;
 	let frames = 0;
+	let before: unknown[] = [];
+	// the same bars with the same boxes and the same stats as a frame ago: nothing to do (every tenth frame looks properly, and `watch` hears of changes)
+	const still = (): boolean => {
+		const now: unknown[] = [page.data.size];
+		for (const s of Array.from(getLibraryDocument().querySelectorAll(sectionSel()))) now.push(s, s.childElementCount, s.firstElementChild, s.lastElementChild);
+		const same = now.length === before.length && now.every((x, i) => x === before[i]);
+		before = now;
+		return same;
+	};
 	const win = getLibraryDocument().defaultView;
 	const tick = () => {
 		if (mine !== rush || getCurrentAppid() !== appid || !win) return;
-		ensure(getLibraryDocument());
+		timed('play bar', () => {
+			if (frames % 10 === 0 || !still()) put(getLibraryDocument());
+		});
 		if (++frames < 150) win.requestAnimationFrame(tick);
 	};
 	win?.requestAnimationFrame(tick);

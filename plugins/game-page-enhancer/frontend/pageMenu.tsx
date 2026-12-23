@@ -12,6 +12,7 @@ import { LaunchOptions } from './launchOptionsPanel';
 import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
+import { OverlayButton } from './overlayPicker';
 import { Grow, useSlider } from './motion';
 import { keepPictures } from './pics';
 import { Collapse } from './ui';
@@ -147,7 +148,7 @@ function Part({ appid, name, part }: { appid: number; name: string; part: MenuPa
 }
 
 function ArtPart({ appid, real, shortcut }: { appid: number; real: number; shortcut: boolean }) {
-	return <ArtworkEditor appid={appid} real={shortcut ? real : appid} native={!shortcut} trailing={<LogoButtons appid={appid} />} />;
+	return <ArtworkEditor appid={appid} real={shortcut ? real : appid} native={!shortcut} trailing={<><LogoButtons appid={appid} /><OverlayButton ids={[appid]} className="gpe-btn gm-ovb" /></>} />;
 }
 
 export function PageMenu({ appid }: { appid: number }) {

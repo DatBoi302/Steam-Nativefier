@@ -16,6 +16,7 @@ import { startAchievementNotifications } from './achievementNotify';
 import { startArtBackupAuto } from './artBackup';
 import { startSettingsBackupAuto } from './settingsBackup';
 import { startMenuItems } from './menuItems';
+import { startOverlays } from './overlays';
 import { startHomebrew } from './homebrewWindow';
 import { startSteambrewInstall } from './steambrewInstall';
 import { startEpicAchievements } from './epicAchievements';
@@ -122,6 +123,7 @@ run('settingsBackupAuto', startSettingsBackupAuto);
 run('menuItems', startMenuItems);
 run('epicAchievements', startEpicAchievements); // unlocks of Epic games from the signed-in account
 run('storeAdd', startStoreAdd); // Add to Steam, on the game pages of the Epic, GOG and itch.io shops
+run('overlays', startOverlays); // the store's mark on a game's pictures
 run('homebrew', startHomebrew); // the Plugins & themes window comes back after a reload it caused
 run('steambrewInstall', startSteambrewInstall); // one-click Install in the address bar on Millennium's plugin / theme pages
 run('steamTweaks', startSteamTweaks);

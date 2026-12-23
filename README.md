@@ -120,6 +120,7 @@ This is the big one.
 
 ![The VHS cover studio: dozens of generated covers for one game, with the style and preset panel on the right](Docs/Images/readme/art-studio.jpg)
 
+- **Store overlays.** A small GOG, Epic, itch.io or Game Pass mark on covers, wide pictures, page headers and list icons. It's drawn over the picture, so your files stay as they are. Pick from four looks, choose per game, or use your own PNGs. Off until you turn it on.
 - **VHS cover art.** The optional Stylizer turns your artwork into worn VHS tape box covers. There's a pile of presets and settings, so the number of combinations is close to endless. Generate as many as you like, compare them side by side, apply the one you love, and keep the rest in your Saved library.
 - **Full SteamGridDB support.** Browse community art for every slot (capsule, wide capsule, hero, logo, icon) with filters, compare it with what you have, and apply it.
 - **Official art for matched games**: Steam's capsule, hero, logo and icon in one click. It never replaces art you set yourself without asking.

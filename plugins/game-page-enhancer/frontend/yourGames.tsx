@@ -21,6 +21,7 @@ import { matchByStoreId } from './storeOrigin';
 import { Drop } from './motion';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
+import { OverlayButton } from './overlayPicker';
 
 /**
  * Settings -> Library & artwork -> Your games: every non-Steam game as a cover, with the filters and the detail beside it.
@@ -323,6 +324,7 @@ export function YourGames() {
 									<button type="button" className="gs-btn" title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
 										Get artwork
 									</button>
+									<OverlayButton ids={picked} className="gs-btn" />
 									<button type="button" className="gs-btn" onClick={() => markOff(picked)}>
 										Not on Steam
 									</button>

@@ -1289,6 +1289,28 @@ function list_custom_sounds()
 	return json.encode({ ok = ok, dir = SOUNDS_DIR, files = files, error = (not ok) and tostring(err) or nil })
 end
 
+--- The folder with the user's own overlay pictures (made when it is missing) and the PNGs in it (overlays.ts). Read-only apart from the folder.
+---@ffi
+---@return string json { ok: boolean, path: string, files: string[] }
+function overlay_folder()
+	local dir = paths.DATA .. "/overlays"
+	local files = {}
+	local ok, entries = pcall(function()
+		if not fs.exists(dir) then
+			fs.create_directories(dir)
+		end
+		return fs.list(dir)
+	end)
+	for _, e in ipairs(ok and type(entries) == "table" and entries or {}) do
+		local name = tostring(e.name)
+		if name:lower():match("%.png$") then
+			files[#files + 1] = name
+		end
+	end
+	table.sort(files)
+	return json.encode({ ok = ok, path = dir, files = files })
+end
+
 --- Reads a picture file (png / jpg, up to 2 MB) as base64 for a preview (the emulator profile's avatar). Read-only.
 ---@ffi
 ---@param path string
