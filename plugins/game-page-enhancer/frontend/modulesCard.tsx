@@ -10,7 +10,7 @@ import { Releases } from './emulatorsTab';
 import { installStylizerZip } from './stylizerSettings';
 import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
 import { PLUGIN_VERSION } from './prefs';
-import { downloadComet, downloadLegendary } from './epicModule';
+import { cometReady, cometService, downloadComet, downloadLegendary } from './epicModule';
 import { Fold } from './ui';
 
 
@@ -29,7 +29,7 @@ const GLYPH: Record<string, string> = {
  * sounds are never touched. "Pretend no modules" makes every module report "not installed" to see the plugin as a new user does.
  */
 
-type Mod = { id: ModuleId | 'legendary' | 'comet'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number };
+type Mod = { id: ModuleId | 'legendary' | 'comet'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number; need?: boolean; service?: string };
 type List = { ok: boolean; pretend_fresh?: boolean; modules?: Mod[]; error?: string };
 
 const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; text: string; keeps: string }> = {
@@ -50,7 +50,7 @@ const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; text: strin
 	},
 	comet: {
 		name: 'GOG achievements: Comet',
-		text: 'Lets GOG games that work with it earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used.',
+		text: 'Lets GOG games that work with it earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used. Without GOG Galaxy on this PC, Windows asks once for permission.',
 		keeps: 'Achievements you earned are in your GOG account and stay.',
 	},
 	steamless: {
@@ -118,12 +118,24 @@ export function ModulesCard() {
 		}
 	};
 
+	/** After the download, and behind "Allow": the Windows permission where it is needed, then GOG's files, so the first game does not wait. */
+	const allowComet = async () => {
+		const c = asJson<{ service?: string; signedIn?: boolean }>(await backend.comet_module('module'));
+		if (c.service === 'none') {
+			setMsg('Windows asks for permission once: games look for Comet through a small Windows service.');
+			const no = await cometService(true);
+			if (no) return `${no} Comet is installed, but games cannot find it yet: press Allow to try again.`;
+		}
+		if (c.signedIn) void cometReady();
+		return `${INFO.comet.name} is ready.`;
+	};
+
 	const install = (m: Mod) => {
 		if (m.id === 'stylizer') return nav.go('lib.sty'); // the Stylizer's own page has the download progress
 		void run(m.id, async () => {
 			if (m.id === 'comet') {
 				const c = await downloadComet((p) => setMsg(`Downloading ${p}%`));
-				return c.ok ? `${INFO.comet.name} installed.` : c.error ?? 'Download failed.';
+				return c.ok ? allowComet() : c.error ?? 'Download failed.';
 			}
 			const r = m.id === 'legendary' ? await downloadLegendary((p) => setMsg(`Downloading ${p}%`)) : m.id === 'gbe' ? await downloadRelease() : await steamlessDownload();
 			return r.ok ? `${INFO[m.id].name} installed.` : r.error ?? 'Download failed.';
@@ -151,6 +163,11 @@ export function ModulesCard() {
 		if (!(await ui.ask({ title: `Remove ${i.name}?`, text: `Deletes its program files${m.bytes ? ` (${mb(m.bytes)})` : ''}. ${i.keeps} You can install it again any time.`, ok: 'Remove', danger: true }))) return;
 		void run(m.id, async () => {
 			const r = asJson<{ ok: boolean; error?: string }>(await backend.module_remove(m.id));
+			if (r.ok && m.service === 'ours') {
+				setMsg('Windows asks for permission to take the small service away as well.');
+				const no = await cometService(false);
+				if (no) return `${i.name} removed. ${no} Its Windows service is still there; it does nothing on its own.`;
+			}
 			return r.ok ? `${i.name} removed. ${i.keeps}` : r.error ?? 'Could not remove it.';
 		});
 	};
@@ -179,7 +196,7 @@ export function ModulesCard() {
 			if (!i) return [];
 			const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
 			const sizes = m.id === 'steamless' ? 'under 1 MB' : sizeLine(m.download, m.installed ? undefined : m.unpacked).replace(/\.$/, '');
-			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], ['Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
+			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], [m.need ? 'Needs one Windows permission' : 'Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
 			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], keeps: i.keeps }];
 		}),
 	];
@@ -239,6 +256,11 @@ export function ModulesCard() {
 								{!busy && it?.update && it.skipped && (
 									<button type="button" className="gs-btn" onClick={() => unskipUpdate(r.id as UpdId)} title="Offer this version again">
 										Unskip
+									</button>
+								)}
+								{!busy && r.mod?.need && (
+									<button type="button" className="gs-btn pri" onClick={() => void run(r.id, allowComet)} title="Games look for Comet through a small Windows service. Windows asks once.">
+										Allow
 									</button>
 								)}
 								{!busy && r.mod?.installed && (

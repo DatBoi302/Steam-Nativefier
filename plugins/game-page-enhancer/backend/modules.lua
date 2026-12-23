@@ -124,6 +124,8 @@ function M.list()
 				version = comet_mod.present and comet_mod.version or nil,
 				bytes = comet_mod.present and comet_mod.size or nil,
 				download = comet_mod.size,
+				need = comet_mod.present and comet_mod.service == "none" or nil, -- games find it only after one Windows permission
+				service = comet_mod.service,
 			},
 			{
 				id = "steamless",

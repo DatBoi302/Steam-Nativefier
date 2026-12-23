@@ -1140,10 +1140,76 @@ static class GpeStore
 			Process p = Process.Start(i);
 			Tie(p.Id); // Steam's Stop ends it too
 			for (int n = 0; n < 60 && !p.HasExited && !Listening(); n++) Thread.Sleep(100);
+			// Its very first start fetches GOG's own library files (27 MB) that it hands to the game. A game that asks before they are there
+			// gives up until it is started again, so it waits for them; not for long when nothing arrives (offline).
+			for (int n = 0; n < 450 && !p.HasExited && !Peer(data) && (n < 80 || Directory.Exists(data + "\\comet\\redist")); n++) Thread.Sleep(100);
 			return p;
 		}
 		catch { return null; } // never a reason for a game not to start
 		finally { try { if (box != null) Directory.Delete(box, true); } catch { } }
+	}
+	static bool Peer(string data) { return File.Exists(data + "\\comet\\redist\\.desktop-galaxy-peer-windows.toml"); } // written last
+
+	// A game talks to Galaxy only while Windows has a service of Galaxy's name that can be started. Without Galaxy this program stands in for
+	// it: a copy of it where only administrators can write, run by Windows with next to no rights. It does nothing and ends by itself.
+	class StandIn : System.ServiceProcess.ServiceBase
+	{
+		Timer t;
+		protected override void OnStart(string[] a) { t = new Timer(delegate { Stop(); }, null, 60000, Timeout.Infinite); }
+	}
+	static string ServiceFile(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam Nativefier\\" + name + ".exe"); }
+	static string ServiceIs(string name) // the command Windows has for it, "" = no such service
+	{
+		using (RegistryKey k = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + name)) return k == null ? "" : (k.GetValue("ImagePath") as string ?? "?");
+	}
+	static int Sc(string args)
+	{
+		ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), args);
+		i.UseShellExecute = false; i.CreateNoWindow = true;
+		using (Process p = Process.Start(i)) { p.WaitForExit(15000); return p.HasExited ? p.ExitCode : 1; }
+	}
+	// comet ready: fetches what comet needs before the first game. comet on|off <service>: asks Windows and does it as administrator (on!|off!);
+	// the outcome is in comet-service.txt: 0 done, 1223 the user said no, 5 the service belongs to somebody else
+	static int CometTool(string what, string name)
+	{
+		if (what == "ready")
+		{
+			Process p = Comet();
+			try { if (p != null) p.Kill(); } catch { }
+			return Peer(Ini("data", "comet.ini")) ? 0 : 1;
+		}
+		if (!Regex.IsMatch(name, "^[A-Za-z0-9]{6,40}$")) return 2;
+		string file = ServiceFile(name), now = ServiceIs(name);
+		bool ours = now.IndexOf(file, StringComparison.OrdinalIgnoreCase) >= 0;
+		if (what == "on" || what == "off")
+		{
+			int code = 1;
+			try
+			{
+				ProcessStartInfo i = new ProcessStartInfo(Here("gpe_store.exe"), "comet " + what + "! " + name);
+				i.UseShellExecute = true; i.Verb = "runas"; i.WindowStyle = ProcessWindowStyle.Hidden;
+				using (Process p = Process.Start(i)) { p.WaitForExit(); code = p.ExitCode; }
+			}
+			catch (System.ComponentModel.Win32Exception e) { code = e.NativeErrorCode; }
+			File.WriteAllText(Here("comet-service.txt"), code.ToString());
+			return code;
+		}
+		if (now != "" && !ours) return 5; // Galaxy's own: never touched
+		if (what == "on!")
+		{
+			if (ours) return 0;
+			Directory.CreateDirectory(Path.GetDirectoryName(file));
+			File.Copy(Here("gpe_store.exe"), file, true);
+			int made = Sc("create " + name + " binPath= \"\\\"" + file + "\\\" service\" start= demand obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"GOG achievements without Galaxy (Steam Nativefier)\"");
+			if (made == 0) made = Sc("sdset " + name + " D:(A;;CCLCSWRPWPLORC;;;WD)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)"); // everyone may start it
+			if (made != 0) { Sc("delete " + name); File.Delete(file); }
+			return made;
+		}
+		if (what != "off!") return 2;
+		if (ours) { Sc("stop " + name); int gone = Sc("delete " + name); if (gone != 0) return gone; }
+		for (int n = 0; n < 30 && File.Exists(file); n++) try { File.Delete(file); } catch { Thread.Sleep(200); }
+		try { Directory.Delete(Path.GetDirectoryName(file)); } catch { } // only when nothing else is in it
+		return 0;
 	}
 	static bool Listening()
 	{
@@ -1213,6 +1279,8 @@ static class GpeStore
 	[STAThread]
 	static int Main(string[] args)
 	{
+		if (args.Length == 1 && args[0] == "service") { System.ServiceProcess.ServiceBase.Run(new StandIn()); return 0; }
+		if (args.Length >= 2 && args[0] == "comet") return CometTool(args[1], args.Length > 2 ? args[2] : "GalaxyCommunication");
 		string extra;
 		args = Ours(args, out extra);
 		if (args.Length >= 2 && args[0] == "gog") return Gog(args, extra);
@@ -1285,7 +1353,7 @@ function M.launcher()
 	o:close()
 	local tmp = dir .. "\\gpe_store.new.exe"
 	os.remove(tmp)
-	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Management.dll /r:System.Security.dll /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
+	proc.run_wait('"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Management.dll /r:System.Security.dll /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll /out:"' .. tmp .. '" "' .. src .. '"', 60000)
 	if not file_exists(tmp) then
 		logger:warn("importer: the store launcher did not compile")
 		return file_exists(exe) and exe or nil, "the store launcher did not compile"

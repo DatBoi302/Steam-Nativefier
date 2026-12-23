@@ -4010,11 +4010,12 @@ end
 
 --- comet, the optional program that lets GOG games earn achievements without GOG Galaxy (comet.lua).
 ---@ffi
----@param what string "module" | "module_start" | "module_state" | "direct_on" | "direct_off" (start GOG games without Galaxy)
+---@param what string "module" | "module_start" | "module_state" | "direct_on" | "direct_off" (start GOG games without Galaxy) | "service_on" | "service_off" | "service_state" | "ready"
 ---@return string json
 function comet_module(what)
 	local comet = require("comet")
 	local fn = ({ module = comet.module, module_start = comet.module_start, module_state = comet.module_state,
+		service_on = comet.service_on, service_off = comet.service_off, service_state = comet.service_state, ready = comet.ready,
 		direct_on = function() return comet.direct(true) end, direct_off = function() return comet.direct(false) end, check = comet.check, check_loose = function() return comet.check(true) end })[tostring(what or "")]
 	local ok, r = pcall(fn or function() return { ok = false, error = "unknown" } end)
 	return json.encode(ok and r or { ok = false, state = "error", error = tostring(r) })
