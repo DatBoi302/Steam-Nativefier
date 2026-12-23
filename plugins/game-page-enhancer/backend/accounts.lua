@@ -451,7 +451,8 @@ function M.account_id(store)
 	return type(t) == "table" and type(t.account) == "string" and t.account or nil
 end
 
-function M.access_token(store)
+--- `left`: how many seconds it must still be valid at least.
+function M.access_token(store, left)
 	local t = load_tokens(store)
 	if not t then
 		return nil, "signedOut"
@@ -459,7 +460,7 @@ function M.access_token(store)
 	if t.revoked then
 		return nil, "revoked"
 	end
-	if store ~= "itch" and (t.access_until or 0) - os.time() < 120 then
+	if store ~= "itch" and (t.access_until or 0) - os.time() < (left or 120) then
 		local ok, why = renew(store, t)
 		if not ok then
 			return nil, why

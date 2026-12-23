@@ -1,6 +1,6 @@
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
-import { appidFor, careIdOf } from './importer';
+import { appidFor, careIdOf, copies, copyOf } from './importer';
 import { bytesText } from './installPlaces';
 import { downloadOf, downloadWhy, lookAtDownloads, onDownloads, onWorkDone, type Job } from './itchInstall';
 import { getUpdatesAuto, getUpdatesLook } from './prefs';
@@ -75,6 +75,25 @@ export function careGame(appid: number): { store: CareStore; game: string } | un
 	const c = careIdOf(appid);
 	return c && (c.store === 'epic' || known.mine?.includes(String(appid >>> 0))) ? c : undefined;
 }
+
+/** Who brings a game up to date: this plugin, the launcher that installed it, or the user. undefined = not installed, or not known yet. */
+export type Keeper = 'here' | 'epic' | 'gog' | 'hand';
+export function keeperOf(copy: { store: CareStore; launcher: boolean } | undefined, ours: boolean, asked: boolean): Keeper | undefined {
+	if (ours) return 'here';
+	if (!copy) return undefined;
+	if (copy.launcher && copy.store !== 'itch') return copy.store;
+	return asked ? 'hand' : undefined; // whose install it is comes with the first answer of the backend
+}
+export const keeper = (appid: number): Keeper | undefined => keeperOf(copyOf(appid), !!careGame(appid), !!known.mine);
+export const KEEPER: Record<Exclude<Keeper, 'here'>, string> = { epic: 'Epic Games Launcher updates it', gog: 'GOG Galaxy updates it', hand: 'You update it yourself' };
+/** The games on this PC that cannot be updated from here. */
+export const others = (): Array<{ id: number; title: string; by: Exclude<Keeper, 'here'>; store: CareStore }> =>
+	copies()
+		.flatMap((g) => {
+			const by = keeper(g.id);
+			return by && by !== 'here' ? [{ ...g, by, store: copyOf(g.id)!.store }] : [];
+		})
+		.sort((a, b) => a.title.localeCompare(b.title));
 
 async function ask(force: boolean, peek = false): Promise<boolean> {
 	const a = asJson<Answer>(await backend.care_updates(force, peek));

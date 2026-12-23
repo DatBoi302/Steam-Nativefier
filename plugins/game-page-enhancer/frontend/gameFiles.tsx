@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { openFolder } from './backupFolder';
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
-import { careTitle } from './importer';
+import { careTitle, copyOf } from './importer';
 import { bytesText } from './installPlaces';
 import { cancelDownload, closeItchInstall, downloadOf, downloadWhy, Glyph, onDownloads, openCard, pauseDownload, resumeDownload, setWorkWindow, XGlyph, type Job } from './itchInstall';
 import { GK_CSS, when } from './saveCopies';
-import { CARE_ICONS, careGame, careState, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Result, type Update, type Work } from './storeUpdates';
+import { openStorefront } from './storefront';
+import { CARE_ICONS, careGame, careState, KEEPER, keeper, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
 
 /**
  * "Game files": one window for a game this plugin installed. Is there a newer version, are its files as the store delivered them, which DLC
@@ -15,7 +16,7 @@ import { CARE_ICONS, careGame, careState, lastWork, lookForUpdates, onCare, pct,
  */
 
 export type Details = { ok: boolean; title?: string; folder?: string; version?: string; name?: string; size?: number; updatable?: boolean; dlc?: { app: string; title: string; size?: number }[] };
-type Act = { label: string; do: 'look' | 'update' | 'repair' | 'verify' | 'pause' | 'resume' | 'cancel' | 'copies' | 'again'; main?: boolean };
+type Act = { label: string; do: 'look' | 'update' | 'repair' | 'verify' | 'pause' | 'resume' | 'cancel' | 'copies' | 'again' | 'page'; main?: boolean };
 export type View = { icon: keyof typeof CARE_ICONS; tone?: 'ok' | 'warn' | 'spin'; head: string; text: string; acts: Act[]; pct?: number };
 export type CareInput = { store: CareStore; title: string; d?: Details; job?: Job; update?: Update; last?: Result; fresh?: boolean; blocked?: Work; looking?: boolean; at?: number; missed?: string };
 
@@ -172,6 +173,17 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 	);
 }
 
+/** A game that is on this PC but was not installed from here: who looks after it, and how to change that. */
+export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean): View {
+	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: 'It was installed there, so updates, repairs and DLC come from there too.', acts: [] };
+	return { icon: 'down', head: 'You update this game yourself', text: `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
+}
+const CHANGE: [string, string][] = [
+	[CARE_ICONS.down, 'Games installed with Steam Nativefier are updated right here, for Epic, GOG and itch.io.'],
+	[ICON.shield, 'To change over, copy your saves first: “Earlier saves…” in the game’s menu.'],
+	[CARE_ICONS.sync, 'Then uninstall this copy, and install the game from Settings > Stores > Add games.'],
+];
+
 const WHY: Record<'itch' | 'gog', [string, string][]> = {
 	itch: [
 		[CARE_ICONS.down, 'The whole new version is downloaded next to the old one. The old one stays until the new one is complete.'],
@@ -186,11 +198,14 @@ const WHY: Record<'itch' | 'gog', [string, string][]> = {
 };
 
 /** Diagnostics and tests: a pretended state instead of the real one. */
-export type Pretend = Omit<CareInput, 'title'> & { dlc?: Dlc[]; dlcState?: string };
+export type Pretend = Omit<CareInput, 'title'> & { by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[]; dlcState?: string };
 
 export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend }) {
 	const game = pretend ? { store: pretend.store, game: 'pretend' } : careGame(appid);
-	const store = game?.store ?? 'epic';
+	const copy = pretend ? undefined : copyOf(appid);
+	const who = pretend ? pretend.by : keeper(appid);
+	const other = who === 'here' ? undefined : who;
+	const store = game?.store ?? copy?.store ?? 'epic';
 	const [d, setD] = useState<Details | undefined>(pretend?.d);
 	const [owned, setOwned] = useState<{ list: Dlc[]; state: string }>({ list: pretend?.dlc ?? [], state: pretend?.dlcState ?? 'asking' });
 	const [blocked, setBlocked] = useState<Work | undefined>();
@@ -234,7 +249,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 	const title = d?.title ?? careTitle(appid) ?? 'This game';
 	const c = careState();
 	const last = pretend ? pretend.last : lastWork(appid);
-	const v = careView({
+	const v = other ? otherView(other, store, !!(copy?.page || pretend)) : careView({
 		...(pretend ?? { store, d, job, update: updateFor(appid), last, fresh: !!last && last.at >= opened, looking: c.looking, at: c.at, missed: c.missed?.find((m) => m.store === store)?.why }),
 		title,
 		blocked: pretend?.blocked ?? (blocked && running(appid) ? blocked : undefined),
@@ -252,6 +267,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		if (pretend) return;
 		setBad('');
 		setBlocked(undefined);
+		if (a === 'page') return void openStorefront(store, copy?.page);
 		if (a === 'look') return setRound((n) => n + 1), void lookForUpdates(true);
 		if (a === 'pause') return void pauseDownload(appid);
 		if (a === 'resume') return void resumeDownload(appid);
@@ -285,15 +301,15 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 						<i style={{ transform: `scaleX(${(v.pct ?? 0) / 100})` }} />
 					</div>
 				</div>
-				{store === 'epic' ? (
+				{store === 'epic' && !other ? (
 					<DlcBox game={title} list={dlc} state={owned.state} busy={working || !d?.ok} go={(w, x) => void start(w, x)} retry={() => setRound((n) => n + 1)} />
 				) : (
 					<div className="gf-box">
 						<header>
-							<h2>What an update does</h2>
+							<h2>{other ? 'Updating it from here' : 'What an update does'}</h2>
 						</header>
 						<div className="gf-why">
-							{WHY[store].map(([icon, text]) => (
+							{(other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, text]) => (
 								<div key={text}>
 									<Glyph d={icon} />
 									<span>{text}</span>
@@ -305,12 +321,12 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 			</div>
 			<div className="gk-ft">
 				<div>
-					<small>Files you changed are copied before anything replaces them.</small>
+					<small>{other ? '' : 'Files you changed are copied before anything replaces them.'}</small>
 				</div>
-				<button type="button" className="gi-b" disabled={!d?.ok || !d.folder} onClick={() => d?.folder && openFolder(d.folder)}>
+				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
 					Open folder
 				</button>
-				<button type="button" className="gi-b" disabled={store !== 'epic' || working || !d?.ok} title={store === 'epic' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
+				<button type="button" className="gi-b" disabled={store !== 'epic' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store === 'epic' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
 					Check files
 				</button>
 			</div>
@@ -321,7 +337,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 export const openGameFilesWindow = (appid: number, pretend?: Pretend): void => openCard(<GameFiles appid={appid} pretend={pretend} />, GK_CSS + CSS);
 setCareWindow(openGameFilesWindow);
 setWorkWindow(openGameFilesWindow);
-(globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView };
+(globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView };
 
 const CSS = `
 .gf .gk-hd { min-height: 92px; } .gf .gk-hd h1, .gf .gk-hd p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

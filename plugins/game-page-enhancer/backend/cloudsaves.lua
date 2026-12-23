@@ -816,7 +816,7 @@ end
 local count = 0
 function M.sync(game, opts)
 	if not opts.dry then
-		local token, why = require("accounts").access_token(game.store)
+		local token, why = require("accounts").access_token(game.store, 900) -- a sync of large saves takes minutes: never begin with a sign-in that is about to end
 		if not token then
 			return { ok = false, why = why == "revoked" and "signedOut" or why or "signedOut" }
 		end

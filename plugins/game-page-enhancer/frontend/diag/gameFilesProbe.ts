@@ -1,8 +1,8 @@
 import { getLibraryDocument } from '../dom';
-import { careView, dlcName, openGameFilesWindow, type CareInput, type Pretend } from '../gameFiles';
+import { careView, dlcName, openGameFilesWindow, otherView, type CareInput, type Pretend } from '../gameFiles';
 import { stopStart } from '../importer';
 import { closeItchInstall, pretendDownload, type Job } from '../itchInstall';
-import { autoPick, resultOf, statOf, type Update } from '../storeUpdates';
+import { autoPick, keeperOf, resultOf, statOf, type Update } from '../storeUpdates';
 
 /** Run diagnostics: the Game files window on made-up data. No store is asked and no file is touched. */
 export async function probeGameFiles(): Promise<{ bad: string[]; states: number; heights?: number[] }> {
@@ -33,6 +33,13 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	want(!look({ fresh: true, last: res({ work: 'verify', found: '0,0,9' }) }, 'fine').acts.some((a) => a.do === 'repair'), 'Repair for files that are fine');
 	want((res({ state: 'error', error: 'x'.repeat(5000) })?.error ?? '').length <= 400, 'an error of any length is kept');
 	want(!res({ state: 'cancelled' }), 'a cancelled job counts as done');
+	const who = (store: 'epic' | 'gog' | 'itch', launcher: boolean, ours = false, asked = true) => keeperOf({ store, launcher }, ours, asked);
+	want(who('epic', true) === 'epic' && who('gog', true) === 'gog' && who('gog', false) === 'hand' && who('itch', false) === 'hand', 'a game installed elsewhere is not marked');
+	want(who('epic', false, true) === 'here' && !who('itch', false, false, false) && !keeperOf(undefined, false, true), 'a game is marked although it is updated here, not installed, or not known yet');
+	for (const by of ['epic', 'gog', 'hand'] as const) {
+		const v = otherView(by, by === 'epic' ? 'epic' : 'gog', true);
+		want(!!v.head && !!v.text && !/undefined|NaN|null/.test(v.head + v.text), `updated by ${by}: no words for it`);
+	}
 	want(statOf(undefined, undefined) === null, 'the play bar says something without an update');
 	want(statOf(undefined, update)?.text === '2', 'the play bar does not show an update');
 

@@ -592,6 +592,16 @@ export const cloudGames = (): Array<{ id: number; title: string; store: 'epic' |
 		const store = cloudStoreOf(Number(k));
 		return store ? [{ id: Number(k) >>> 0, title: records[k].title ?? 'Game', store, here: !!(epicFolder(records[k]) || gogFolder(records[k])) }] : [];
 	});
+/** An added store game that is on this PC, and whether the store's own launcher put it there. undefined = not installed, or not a store game. */
+export function copyOf(appid: number): { store: 'epic' | 'gog' | 'itch'; launcher: boolean; folder?: string; page?: string } | undefined {
+	const rec = records[String(appid >>> 0)];
+	if (!rec || (rec.store !== 'epic' && rec.store !== 'gog' && rec.store !== 'itch')) return undefined;
+	const x = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder);
+	if (!x && (rec.store !== 'itch' || rec.remote)) return undefined;
+	return { store: rec.store, launcher: rec.store === 'epic' ? !x?.own : rec.store === 'gog' && !!x?.galaxy, folder: x?.folder, page: rec.page };
+}
+/** Every added store game that is on this PC. */
+export const copies = (): Array<{ id: number; title: string }> => Object.keys(records).flatMap((k) => (copyOf(Number(k)) ? [{ id: Number(k) >>> 0, title: records[k].title ?? 'Game' }] : []));
 export const careTitle = (appid: number) => records[String(appid >>> 0)]?.title;
 /** Its files are being worked on, or were left half old and half new: this copy and every other shortcut of the same game. */
 function halfDone(appid: number): boolean {
