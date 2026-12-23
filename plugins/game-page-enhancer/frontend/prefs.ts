@@ -710,6 +710,9 @@ export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', St
 
 /** Settings backup (the JSON of the Backup section): where the automatic copies go ('' = the default folder), the daily run (default off), when it last ran, and a hash of what was written last. */
 /** Earlier saves: a copy after playing (on unless switched off, as Steam's cloud does it), and the room for automatic copies per save folder in MB (0 = no limit). */
+/** itch.io's own dark theme in the store browser. */
+export const getItchDark = (): boolean => read('gpe-itch-dark') === 'true';
+export const setItchDark = (on: boolean) => write('gpe-itch-dark', String(on));
 export const getUpdatesLook = (): boolean => read('gpe-upd-look') !== 'false';
 export const setUpdatesLook = (on: boolean) => write('gpe-upd-look', String(on));
 export const getUpdatesAuto = (): boolean => read('gpe-upd-auto') === 'true';

@@ -1,6 +1,8 @@
 import { asJson } from '../../bridge';
-import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
+import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeAddress, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
 import { getLibraryDocument } from '../../dom';
+import { getItchDark } from '../../prefs';
+import { breaks } from '../breaks';
 import { getAccounts } from '../../accounts';
 import { SESSION_COOKIES } from '../../storeSignIn';
 import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
@@ -65,6 +67,11 @@ register({
 			await wait(500);
 			loaded = !storeBrowserNav().loading && !!storeBrowserNav().title;
 		}
+		// itch.io's own dark theme, on and off, and back to what the user has
+		const light = await askBrowser({ t: 'dark', on: false });
+		const dark = await askBrowser({ t: 'dark', on: !breaks.stores });
+		await askBrowser({ t: 'dark', on: getItchDark() });
+		const wrong = ([['celeste classic', 'itch', 'https://itch.io/search?q=celeste%20classic'], ['gog.com/en/game/tyrian_2000', 'itch', 'https://gog.com/en/game/tyrian_2000'], ['Mr. Robot', 'gog', 'https://www.gog.com/en/games?query=Mr.%20Robot'], ['evil.example/x', 'epic', 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&q=evil.example%2Fx'], [' ', 'gog', '']] as const).filter(([t, s, u]) => storeAddress(t, s) !== (breaks.stores ? '' : u)).map(([t]) => t);
 		// the other two in the same view: the browser is the same, but each shop has its own bot check and has refused us before
 		const shops: Record<string, { ms: number; title: string }> = { itch: { ms: Date.now() - t0 - opened, title: storeBrowserNav().title } };
 		for (const [id, url, host] of [['gog', 'https://www.gog.com/', 'gog.com'], ['epic', 'https://store.epicgames.com/', 'epicgames.com']] as const) {
@@ -92,12 +99,14 @@ register({
 			open_ms: opened, page_loaded: loaded, title: storeBrowserNav().title,
 			processes_while_open: during.probe?.webviewProcesses, helper_while_open: during.probe?.helperProcesses,
 			processes_after_close: after.probe?.webviewProcesses, helper_after_close: after.probe?.helperProcesses,
-			shops, shop_signed_in: names, plugin_signed_in: accounts ? { epic: accounts.epic?.signedIn, gog: accounts.gog?.signedIn, itch: accounts.itch?.signedIn } : null,
+			dark: { light, dark }, shops, shop_signed_in: names, plugin_signed_in: accounts ? { epic: accounts.epic?.signedIn, gog: accounts.gog?.signedIn, itch: accounts.itch?.signedIn } : null,
 		};
 		if (after.probe?.webviewProcesses || after.probe?.helperProcesses) return F(`left running after close: ${after.probe.webviewProcesses} browser processes, ${after.probe.helperProcesses} helper`, 'vendor/webview2/gpe_browser.cs Quit(), the job object', data);
 		if (!loaded) return W('opened, but the page did not finish loading in 20 s', 'network or the shop’s bot check', data);
 		const stuck = Object.entries(shops).filter(([, x]) => !x.title || /just a moment|one more step|attention required|access denied|captcha/i.test(x.title)).map(([id, x]) => `${id} (${x.title || 'did not load in 12 s'})`);
 		if (stuck.length) return W(`these shops did not get past their front door: ${stuck.join(', ')}`, 'the shop’s bot check or the network; vendor/webview2/gpe_browser.cs (user agent, profile)', data);
+		if (wrong.length) return F(`the search box of the bar goes to the wrong place for: ${wrong.join(', ')}`, 'frontend/storeBrowser.tsx storeAddress', data);
+		if (!dark?.now || !light || light.now || light.color === dark.color) return W('dark itch.io does nothing: the site changed its own dark theme, or the browser helper did not switch it', 'vendor/webview2/gpe_browser.cs DARK (class dark_theme on the body)', data);
 		if (!during.probe?.webviewProcesses) return W('opened, but no browser process of ours was seen (the check may be blind)', 'backend/storebrowser.lua status probe', data);
 		return P(`opened in ${opened} ms, itch.io, GOG and Epic loaded, closed with nothing left (${during.probe.webviewProcesses} processes while open)`, data);
 	},

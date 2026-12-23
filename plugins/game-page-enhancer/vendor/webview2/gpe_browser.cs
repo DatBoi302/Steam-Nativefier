@@ -432,6 +432,10 @@ static class Browser
 	static string S(Dictionary<string, object> m, string k) { object v; return m.TryGetValue(k, out v) && v != null ? v.ToString() : ""; }
 	static int I(Dictionary<string, object> m, string k) { object v; double d; return m.TryGetValue(k, out v) && v != null && double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? (int)Math.Round(d) : 0; }
 
+	// itch.io has a dark theme of its own (an account setting): a class on the body. Only on its own pages; a game's page looks as its maker chose.
+	const string DARK = "(function(){if(!/^(www\\.)?itch\\.io$/.test(location.hostname))return;var f=function(){document.body.classList.add('dark_theme')};if(document.body)f();else new MutationObserver(function(m,o){if(document.body){o.disconnect();f()}}).observe(document,{childList:true,subtree:true})})()";
+	static string darkId;
+
 	static async void Handle(Dictionary<string, object> m)
 	{
 		try
@@ -461,6 +465,15 @@ static class Browser
 				case "forward": if (c.CanGoForward) c.GoForward(); break;
 				case "reload": c.Reload(); break;
 				case "stop": c.Stop(); break;
+				case "dark":
+				{
+					bool on = S(m, "on") == "True";
+					if (on && darkId == null) darkId = await c.AddScriptToExecuteOnDocumentCreatedAsync(DARK);
+					if (!on && darkId != null) { c.RemoveScriptToExecuteOnDocumentCreated(darkId); darkId = null; }
+					string r = await c.ExecuteScriptAsync((on ? DARK : "document.body&&document.body.classList.remove('dark_theme')") + ";document.body?(document.body.classList.contains('dark_theme')?'1':'0')+getComputedStyle(document.body).backgroundColor:''");
+					Send(new Dictionary<string, object> { { "t", "dark" }, { "id", id }, { "on", on }, { "now", r.StartsWith("\"1") }, { "color", r.Trim('"').TrimStart('0', '1') } }); // the colour: Run diagnostics sees whether the theme still does anything
+					break;
+				}
 				case "close": Quit(); break;
 				case "focus": web.Focus(); break;
 				case "gog": gogToken = S(m, "token"); gogThen = S(m, "then"); c.Navigate("https://www.gog.com/userData.json"); break;

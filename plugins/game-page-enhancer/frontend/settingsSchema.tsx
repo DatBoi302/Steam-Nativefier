@@ -28,6 +28,7 @@ import { ImportList } from './importCard';
 import { FreeBoard } from './freeBoard';
 import { StoreAccountCards } from './storeAccounts';
 import { UpdatesList } from './updatesList';
+import { sendToBrowser } from './storeBrowser';
 import { CloudList } from './cloudList';
 import { whenShown } from './cloudSaves';
 import { InstallPlaces, LookFolders } from './installLocations';
@@ -548,6 +549,7 @@ const browser: Card = {
 	id: 'browser',
 	title: 'Store & community browser',
 	rows: [
+		{ id: 'itchDark', t: 'sw', label: 'Dark itch.io', tip: 'Shows itch.io in its own dark theme. A game’s page keeps the look its maker chose. The moon in the store browser’s bar does the same.', bind: val(P.getItchDark, (v: boolean) => (P.setItchDark(v), sendToBrowser({ t: 'dark', on: v })), false) },
 		{ id: 'bhOn', t: 'sw', label: 'Browser history', tip: 'Right-click the address at the top of a store page to see the last 20 pages. Ctrl+Shift+H shows them too.', bind: val(P.getBrowserHistory, P.setBrowserHistory, true), acts: [{ label: 'Clear', ghost: true, run: () => (clearBrowserHistory(), 'History cleared'), confirm: { title: 'Clear the browser history?', text: 'Forgets the last 20 store and community pages the list remembers.', ok: 'Clear' } }] },
 		{
 			id: 'bhClick',
@@ -730,6 +732,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	mRestart: ['Restart and Reload', null],
 	devRestart: [null, 'Developer tools on F12.'],
 	mDl: [null, 'Every download at once.'],
+	itchDark: [null, 'Also behind the moon in the store browser.'],
 	bhOn: [null, 'Also on Ctrl+Shift+H.'],
 	bhKeep: [null, 'The 20 newest pages.'],
 	valve: [null, 'Steam’s hidden developer menu. Turning it off needs Reload UI.'],
@@ -896,7 +899,7 @@ export const AREAS: Area[] = [
 				cards: [grp('mstore', 'Store menu', ['mStore', 'mShops']), grp('mlib', 'Library menu', ['mRandom', kid('mFrom'), 'saveMenu']), grp('msteam', 'Steam menu', ['mNativefier', 'mRestart', kid('devRestart'), 'mDl'])],
 			},
 			{ id: 'launch', title: 'Launch options', aside: LaunchAside, cards: [grp('launch', null, ['loOpts', 'loChips', 'loWhich']), grp('launch2', null, ['loAccept'])] },
-			{ id: 'browser', title: 'Store browser', aside: AddrAside, cards: [grp('browser', null, ['bhOn', kid('bhClick'), kid('bhKeep')])] },
+			{ id: 'browser', title: 'Store browser', aside: AddrAside, cards: [grp('browser', null, ['itchDark', 'bhOn', kid('bhClick'), kid('bhKeep')])] },
 		],
 	},
 	{

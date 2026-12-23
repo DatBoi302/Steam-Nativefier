@@ -7,9 +7,22 @@ export const STORE_BROWSER_CSS = `
 .gpe-store-btn:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 .gpe-store-btn:disabled { opacity: .3; cursor: default; }
 .gpe-store-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.gpe-store-where { flex: 1; min-width: 80px; display: flex; flex-direction: column; line-height: 1.25; padding: 0 6px; }
-.gpe-store-where b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gpe-store-where span { font-size: 11px; opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-store-btn.on { color: var(--gpe-accent); }
+.gpe-store-btn:focus-visible, .gpe-store-seg button:focus-visible, .gpe-store-field button:focus-visible { outline: 2px solid var(--gpe-accent); outline-offset: 1px; }
+.gpe-store-gap { width: 1px; height: 20px; margin: 0 4px; flex: none; background: rgba(255,255,255,.1); }
+.gpe-store-field { position: relative; flex: 1; min-width: 80px; height: 32px; margin: 0 4px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.06); }
+.gpe-store-field button, .gpe-store-field input { width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 0 12px 0 36px; border: 0; background: transparent; color: inherit; font: inherit; }
+.gpe-store-field button { display: flex; align-items: center; gap: 10px; text-align: left; cursor: text; transition: background-color .12s ease-out; }
+.gpe-store-field button:hover:not(:disabled) { background: rgba(255,255,255,.05); }
+.gpe-store-field button:disabled { cursor: default; }
+.gpe-store-field input { outline: none; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--gpe-accent); }
+.gpe-store-field input::placeholder { color: inherit; opacity: .5; }
+.gpe-store-field svg { position: absolute; left: 11px; top: 8px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; opacity: .55; }
+.gpe-store-field b { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpe-store-field span { flex: none; margin-left: auto; font-size: 12px; opacity: .55; }
+.gpe-store-load { position: absolute; left: 0; bottom: 0; width: 30%; height: 2px; background: var(--gpe-accent); animation: gpe-store-load 1.1s ease-in-out infinite; }
+@keyframes gpe-store-load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .gpe-store-load { width: 100%; animation: none; opacity: .6; } }
 .gpe-store-seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(255,255,255,.07); }
 .gpe-store-seg button { border: 0; border-radius: 5px; padding: 5px 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .gpe-store-seg button:hover:not(:disabled) { background: rgba(255,255,255,.1); }

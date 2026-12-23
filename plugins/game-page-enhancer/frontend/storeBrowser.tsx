@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { openLayer } from './layers';
 import { createRoot, type Root } from 'react-dom/client';
 import { STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
+import { getItchDark, setItchDark } from './prefs';
 import { getCurrentPath, goQuietly, onLocation, onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
@@ -248,6 +249,7 @@ function onMessage(m: any) {
 			pending.delete('gog');
 			break;
 		case 'where':
+		case 'dark':
 		case 'text':
 		case 'cookies':
 		case 'done':
@@ -362,6 +364,7 @@ export async function openStoreBrowser(store: StoreId, url?: string, prepare?: P
 	watch.observe(doc.body, { childList: true });
 	view = h.querySelector('.gpe-store-view');
 	sync(true);
+	sendToBrowser({ t: 'dark', on: getItchDark() }); // before the first page, so it never flashes white
 	sendToBrowser({ t: 'nav', url: first ?? startingUrl });
 	changed();
 	return { ok: true };
@@ -373,15 +376,68 @@ const IC = {
 	reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
 	stop: 'M6 6l12 12M18 6L6 18',
 	close: 'M6 6l12 12M18 6L6 18',
+	find: 'M16 16l4.5 4.5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+	moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5',
 	ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
 };
-function Btn({ d, label, disabled, onClick }: { d: string; label: string; disabled?: boolean; onClick: () => void }) {
+function Btn({ d, label, disabled, on, onClick }: { d: string; label: string; disabled?: boolean; on?: boolean; onClick: () => void }) {
 	return (
-		<button className="gpe-store-btn" title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+		<button className={`gpe-store-btn ${on ? 'on' : ''}`} aria-pressed={on} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
 			<svg viewBox="0 0 24 24">
 				<path d={d} />
 			</svg>
 		</button>
+	);
+}
+const FIND: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&q=', gog: 'https://www.gog.com/en/games?query=', itch: 'https://itch.io/search?q=' };
+/** What was typed in the bar: an address of one of the stores opens, anything else is searched for in the store shown. */
+export function storeAddress(text: string, store: StoreId): string {
+	const t = text.trim();
+	if (!t) return '';
+	if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(t)) {
+		const u = t.replace(/^(http:\/\/|https:\/\/)?/i, 'https://');
+		if (STORE_OF(u)) return u;
+	}
+	return FIND[store] + encodeURIComponent(t);
+}
+
+/** Title and address of the page; a click turns it into a search box of the same size. */
+function Field({ store, title, where, busy }: { store: StoreId; title: string; where: string; busy: boolean }) {
+	const [typing, setTyping] = useState(false);
+	const box = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		if (typing) box.current?.focus();
+	}, [typing]);
+	const hint = `Search ${STORE_NAMES[store]}, or paste an address`;
+	return (
+		<div className="gpe-store-field">
+			{typing ? (
+				<input
+					ref={box}
+					type="text"
+					aria-label={hint}
+					placeholder={hint}
+					onBlur={() => setTyping(false)}
+					onKeyDown={(e) => {
+						e.stopPropagation();
+						if (e.key === 'Escape') setTyping(false);
+						if (e.key !== 'Enter') return;
+						const u = storeAddress(e.currentTarget.value, store);
+						if (u) browserGo(u);
+						setTyping(false);
+					}}
+				/>
+			) : (
+				<button type="button" disabled={phase !== 'ready' || !!banner} title={hint} onClick={() => setTyping(true)}>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d={IC.find} />
+					</svg>
+					<b>{title}</b>
+					<span>{where}</span>
+				</button>
+			)}
+			{busy && <i className="gpe-store-load" />}
+		</div>
 	);
 }
 export const storeBarExtras: { render: (nav: BrowserNav) => any }[] = [];
@@ -389,6 +445,7 @@ function Panel({ store }: { store: StoreId }) {
 	const [, bump] = useState(0);
 	useEffect(() => onStoreBrowser(() => bump((n) => n + 1)), []);
 	const now = STORE_OF(nav.url) ?? store;
+	const [dark, setDark] = useState(getItchDark());
 	let where = '';
 	try {
 		where = new URL(nav.url).host;
@@ -398,26 +455,26 @@ function Panel({ store }: { store: StoreId }) {
 	return (
 		<div className="gpe-store-panel">
 			<div className="gpe-store-bar">
+				<div className="gpe-store-seg">
+					{(Object.keys(STORE_NAMES) as StoreId[]).map((id) => (
+						<button key={id} className={id === now ? 'on' : ''} disabled={phase !== 'ready'} title={`${STORE_NAMES[id]}: front page`} onClick={() => browserGo(HOME[id])}>
+							{STORE_NAMES[id]}
+						</button>
+					))}
+				</div>
+				<i className="gpe-store-gap" />
 				<Btn d={IC.back} label="Back" disabled={!nav.canBack || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'back' })} />
 				<Btn d={IC.fwd} label="Forward" disabled={!nav.canForward || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'forward' })} />
 				<Btn d={nav.loading ? IC.stop : IC.reload} label={nav.loading ? 'Stop' : 'Reload'} disabled={phase !== 'ready'} onClick={() => sendToBrowser({ t: nav.loading ? 'stop' : 'reload' })} />
-				<div className="gpe-store-where" title={nav.url}>
-					<b>{banner || nav.title || STORE_NAMES[now]}</b>
-					<span>{banner ? 'Sign-in' : where}</span>
-				</div>
+				<Field store={now} title={banner || nav.title || STORE_NAMES[now]} where={banner ? 'Sign-in' : where} busy={nav.loading && phase === 'ready'} />
 				{storeBarExtras.map((x, i) => (
 					<span key={i} className="gpe-store-extra">
 						{x.render(nav)}
 					</span>
 				))}
-				<div className="gpe-store-seg">
-					{(Object.keys(STORE_NAMES) as StoreId[]).map((id) => (
-						<button key={id} className={id === now ? 'on' : ''} disabled={phase !== 'ready'} onClick={() => browserGo(HOME[id])}>
-							{STORE_NAMES[id]}
-						</button>
-					))}
-				</div>
+				<Btn d={IC.moon} label={now === 'itch' ? 'Dark itch.io' : 'Dark itch.io (only there)'} on={dark && now === 'itch'} disabled={now !== 'itch' || phase !== 'ready'} onClick={() => (setDark(!dark), setItchDark(!dark), sendToBrowser({ t: 'dark', on: !dark }))} />
 				<Btn d={IC.ext} label="Open in browser" disabled={!nav.url} onClick={() => openInBrowser({}, nav.url)} />
+				<i className="gpe-store-gap" />
 				<Btn d={IC.close} label="Close" onClick={closeStoreBrowser} />
 			</div>
 			<div className="gpe-store-view">
