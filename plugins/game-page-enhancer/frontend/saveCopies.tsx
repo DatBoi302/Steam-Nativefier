@@ -531,7 +531,7 @@ export const GK_CSS = `
 .gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
 .gk-hd h1 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
-.gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut) !important; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .gk-hd .gi-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gk-hd .gi-x svg { width: 20px; height: 20px; }
 .gk .gi-g { padding: 0 0 4px; border: 0; }
 .gk .gi-dv > small.gk-in { margin-left: 0; }
