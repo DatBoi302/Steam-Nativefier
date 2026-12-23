@@ -3,6 +3,7 @@ import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 import { register } from '../runner';
 import { F, P, S, W } from '../types';
+import { FROZEN, settingsWalk } from './walk';
 
 /**
  * Is it quick, and does nothing blink? Opens the settings pages and the page menu's Artwork tab and looks at the frames: a page that freezes the window,
@@ -10,33 +11,11 @@ import { F, P, S, W } from '../types';
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const PAGES = 'layout.playbar layout.widgets links.mylinks lib.art lib.games lib.sty ach.ach stores.games stores.free stores.storage emu.egames emu.prof steam.launch notif.sounds data.bk about.about home.home'.split(' ');
-/** ms without a frame. Fixed pages stay under 50; the freezes this was written for were 400 to 2400. */
-const FROZEN = 200;
-
-/** The longest time without a new frame in `ms` after `go`. */
-async function longest(win: Window, go: () => void, ms: number): Promise<number> {
-	let worst = 0;
-	let last = win.performance.now();
-	let on = true;
-	const f = () => {
-		const n = win.performance.now();
-		worst = Math.max(worst, n - last);
-		last = n;
-		if (on) win.requestAnimationFrame(f);
-	};
-	win.requestAnimationFrame(f);
-	go();
-	await wait(ms);
-	on = false;
-	return Math.round(Math.max(worst, win.performance.now() - last));
-}
-
 register({
 	id: 'ui.smooth',
 	group: 'settings window',
 	title: 'Settings pages open without a freeze, the tab marker fits its tab, and artwork does not blink',
-	limitMs: 60_000,
+	limitMs: 150_000,
 	run: async (c) => {
 		const s = (globalThis as any).__gpeSettings;
 		const doc = getLibraryDocument();
@@ -46,6 +25,7 @@ register({
 		const bad: string[] = [];
 		const frozen: string[] = [];
 		let slowest = 0;
+		let pages = 0;
 		let menu = 'the page menu was not looked at (no game page is open)';
 		const wasOpen = isPageSettingsOpen();
 		try {
@@ -60,19 +40,12 @@ register({
 			walk((doc.getElementById('gpe-styles') as HTMLStyleElement | null)?.sheet?.cssRules);
 			if (has.length) bad.push(`slow :has() rules: ${has.slice(0, 3).join(' ; ')}`);
 
-			s.open('home.home');
-			await wait(900);
-			for (const p of PAGES) {
-				let ms = await longest(win, () => s.open(p), 420);
-				if (ms > FROZEN) {
-					// once more, in case something else was busy
-					s.open('home.home');
-					await wait(500);
-					ms = Math.min(ms, await longest(win, () => s.open(p), 700));
-				}
+			const w = await settingsWalk(c);
+			for (const [p, ms] of Object.entries(w.pauses)) {
 				slowest = Math.max(slowest, ms);
 				if (ms > FROZEN) frozen.push(`${p} freezes for ${ms} ms`);
 			}
+			pages = Object.keys(w.pauses).length;
 
 			const fits = (strip: string, bar: string, to: HTMLElement | undefined) => async (where: string): Promise<void> => {
 				if (!to) return void bad.push(`${where}: no tab to go to`);
@@ -125,6 +98,6 @@ register({
 		const data = { longest_pause_ms: slowest, bad: all };
 		if (bad.length || (frozen.length && (c.full || slowest > 1000))) return F(all.slice(0, 5).join('; '), where, data);
 		if (frozen.length) return W(all.slice(0, 5).join('; '), 'a slower PC, a heavy skin or another plugin busy at that moment: compare with env.display, env.theme', data);
-		return P(`${PAGES.length} pages, the longest pause ${slowest} ms; ${menu}`, data);
+		return P(`${pages} pages, the longest pause ${slowest} ms; ${menu}`, data);
 	},
 });

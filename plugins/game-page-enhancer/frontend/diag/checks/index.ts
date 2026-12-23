@@ -16,6 +16,7 @@ import './steamdl';
 import './round6';
 import './feel';
 import './smooth';
+import './walk';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';
 
@@ -30,6 +31,19 @@ const DEV = `ui.frames ui.feel ui.rows ui.search ui.pictures ui.fold ui.preview.
 const PROVOKES = 'itch.key sb.fallbacks backend.mistakes files.names diag.hears itch.names install.names'.split(' ');
 /** Quick, and what a report is read for first: never dropped when the time is up. */
 const ALWAYS = 'env.versions diag.hears page.errors steam.parts steam.globals err.recent leak.after'.split(' ');
+
+/**
+ * What a check has on the screen while it runs, one place after the other, so a run never comes back to a place it has left. Everything that shows
+ * nothing, and the game pages, come first and keep the order of the files; a new check on one of these screens lands in its place by its name.
+ */
+const SCREENS: Array<(c: { id: string }) => boolean> = [
+	(c) => /^(ui\.pagemenu|ui\.strip|art\.peek)/.test(c.id), // the menu of the game page that is still open
+	(c) => /^(ui\.(?!install|tips)|stylizer\.still)/.test(c.id), // the settings window
+	(c) => /^(ui\.install|install\.(?!names)|uninstall\.(background|survives)|sgdb\.|saves\.menu)/.test(c.id), // our other windows
+	(c) => /^sb\./.test(c.id), // the shops
+];
+const place = (c: { id: string }): number => SCREENS.findIndex((f) => f(c)) + 1;
+CHECKS.sort((a, b) => place(a) - place(b)); // stable: inside a place the order stays
 
 CHECKS.unshift(leakBefore); // the two ends of the page-visit cycle
 // the log is read LAST: page visits are what make most features look up their Steam parts, and a warning they log must be in the report

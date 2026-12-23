@@ -5,16 +5,21 @@
   python Docs/tools/dev.py diag  id-prefix ...       only the diagnostics checks, on what is running now
   python Docs/tools/dev.py pcs                       the checks that read facts about the PC, on the made-up PCs of diag-pcs.json: right verdict, no false alarm
   python Docs/tools/dev.py run [full]                a whole diagnostics run without the checks that open real windows, then its verdict
+  python Docs/tools/dev.py go [full]                 the end of a piece of work in one go: check, build, wait until Steam is quiet, whole run
+  python Docs/tools/dev.py redo [id-prefix ...]      after repairing what a run found: check, build, then only what failed or warned in it (and what you name)
   python Docs/tools/dev.py screen                    only those (Windows file dialogs): they take the keyboard for a moment, so last, and say so first
   python Docs/tools/dev.py ship -m "message" FILE... line endings, privacy scan, then commit exactly these files and push master
         --dry  stops before the commit
+
+While working: `live` with the checks of the part you touched. One `go` at the end, `redo` for what it found; a second whole run only when the repair
+reaches further than those checks. Nothing here needs a `sleep` after a build: it waits until Steam really is quiet.
 
 live, diag, run and screen also say whether Steam took the keyboard away meanwhile, and which check did it (Docs/tools/focus.py).
 
 Words that may never be published are read from .git/info/ship-scan.txt (one regular expression a line): that file cannot be committed, so the
 list itself stays private. Without it `ship` refuses to run.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -28,6 +33,7 @@ CSS_OUT = 'plugins/game-page-enhancer/frontend/settingsWindowCss.ts'
 CRLF = {'.ts', '.tsx', '.lua', '.mjs', '.cs'}
 # local only: owner's notes, research, logs, anything with names or art from a real library
 PRIVATE = re.compile(r'^(\.agents|\.archive|\.codegraph|Docs/(?!tools/|Images/readme/)|SteamDev\.lnk|Docs/tools/backend-tests/(fakesteam|t_survey))')
+LAST = Path(tempfile.gettempdir()) / 'gpe-last-run.txt'  # what failed or warned in the newest whole run
 AUTHOR = ['-c', 'user.name=DatBoi302', '-c', 'user.email=DatBoi302@users.noreply.github.com']
 TRAILER = 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
 
@@ -141,10 +147,25 @@ def pcs():
         sys.exit(1)
 
 
+def quiet(most=45):
+    """Waits until Steam's window answers without hiccups for two seconds: after a build it reloads everything, and a check made then blames us for it."""
+    t0 = time.time()
+    while time.time() - t0 < most:
+        lag = cdp('(async()=>{let w=0,l=performance.now();const e=l+2000;while(l<e){await new Promise(r=>setTimeout(r,50));const n=performance.now();w=Math.max(w,n-l-50);l=n}return Math.round(w)})()')
+        if lag.isdigit() and int(lag) < 60:
+            break
+    else:
+        print(f'note: Steam was still busy after {most} s')
+    print(f'ok   Steam is quiet ({time.time() - t0:.0f} s)')
+
+
 def whole(full, screen=False):
+    quiet()
     with Watch() as watch:
         r = whole_run(full, screen)
     print(f'{r["took"]:.0f} s; slowest: ' + ', '.join(r['slow']) + f'\n{r.get("refused") or r.get("error") or r.get("zip")}\n{r["s"]}')
+    if not screen and r['at']:
+        LAST.write_text('\n'.join(m[1] for m in re.finditer(r'^\| [FW] \| (\S+) \|', r['s'], re.M)), encoding='utf-8')
     watch.report([(i, at / 1000, (at + ms) / 1000) for i, at, ms in r['at'] if at])
     if not re.search(r'VERDICT: 0 FAIL', r['s']):
         sys.exit(1)  # so that `run && ship` never ships a failure
@@ -178,9 +199,25 @@ def live(prefixes):
         time.sleep(1)
     else:
         sys.exit('FAIL: built, but the plugin did not come back in Steam (is Steam running in dev mode?)')
-    time.sleep(6)  # stores and menus load after the module itself
+    time.sleep(3)  # stores and menus load after the module itself
     print('ok   build, running in Steam')
-    diag(prefixes)
+    if prefixes:
+        quiet()
+        diag(prefixes)
+
+
+def redo(more):
+    if not LAST.exists():
+        sys.exit('no whole run to repair: use go')
+    ids = [i for i in LAST.read_text(encoding='utf-8').split() if i not in more] + more
+    if not ids:
+        return print('the last whole run had nothing to repair')
+    live(ids)
+
+
+def go(full):
+    live([])
+    whole(full)
 
 
 def ship(args):
@@ -232,7 +269,7 @@ def ship(args):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     what, rest = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
-    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'screen': lambda: whole(True, True), 'ship': lambda: ship(rest)}.get(what)
+    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'go': lambda: go('full' in rest), 'redo': lambda: redo(rest), 'screen': lambda: whole(True, True), 'ship': lambda: ship(rest)}.get(what)
     if not todo:
         sys.exit(__doc__)
     todo()

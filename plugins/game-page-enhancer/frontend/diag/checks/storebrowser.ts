@@ -7,7 +7,7 @@ import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../.
 import { getCurrentPath, goQuietly } from '../../pageWatcher';
 import { isLabel } from '../../steamText';
 import { register } from '../runner';
-import { F, I, P, S, W, type Result } from '../types';
+import { F, I, P, S, W, type Ctx, type Result } from '../types';
 
 declare const backend: any;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -135,88 +135,125 @@ register({
 	},
 });
 
+/**
+ * One opened shop for three checks: does it lie over its panel, does it step aside for a dialog, does the Library tab close it? Each used to open a shop of its own.
+ * The last one opens it a second time, as it has to be closed in two ways.
+ */
+type Tour = Record<'placement' | 'cover' | 'leave', Result>;
+const tour = (c: Ctx): Promise<Tour> =>
+	(c.shared.shopTour ??= docked(async (): Promise<Tour> => {
+		const all = (r: Result): Tour => ({ placement: r, cover: r, leave: r });
+		if (isStoreBrowserOpen()) return all(S('the store browser is open now (it is not closed under the user)'));
+		const s0 = await status();
+		if (!s0.installed && !s0.csc) return all(S('no compiler: the browser cannot be built here'));
+		const r = await openStoreBrowser('itch', 'https://itch.io/');
+		if (!r.ok) return all(W(`did not open: ${r.reason}`, 'backend/storebrowser.lua, <data>/store_browser/browser.log', { reason: r.reason }));
+		// one that throws must not take the others with it
+		const safe = (f: () => Promise<Result>): Promise<Result> => f().catch((e) => F('the check itself threw: ' + String(e?.message ?? e), 'diag/checks/storebrowser.ts'));
+		try {
+			return { placement: outOfSight() ?? (await safe(placement)), cover: outOfSight() ?? (await safe(cover)), leave: await safe(leave) };
+		} finally {
+			if (isStoreBrowserOpen()) closeStoreBrowser();
+		}
+	}));
+
+async function placement(): Promise<Result> {
+	const t0 = Date.now();
+	let w: Record<string, number | boolean> | null = null;
+	// hidden: 5 s to appear; no answer at all: 15 s, as the helper may still be connecting (an unanswered question alone takes 5 s)
+	while (Date.now() - t0 < (w ? 5000 : 15_000)) {
+		await wait(250);
+		w = await storeBrowserWhere();
+		if (w?.visible) break;
+	}
+	if (!w) return W('the helper did not say where its window is', 'vendor/webview2/gpe_browser.cs "where", store_browser/browser.log', { state: storeBrowserState() });
+	if (!w.visible) return outOfSight() ?? W('the view was not shown, so its place cannot be checked', 'gpe_browser.cs Place', { where: w, state: storeBrowserState() });
+	const panel = storeBrowserRect();
+	if (!panel) return W('the panel has no area', 'frontend/storeBrowser.tsx rectOf');
+	const k = Number(w.scale) || 1;
+	// the helper puts its window at Steam's client origin + the panel's rectangle (times its correction); allow 2 px for rounding
+	const want = { x: Number(w.ownerX) + Math.round(panel.x * k), y: Number(w.ownerY) + Math.round(panel.y * k), w: Math.round(panel.w * k), h: Math.round(panel.h * k) };
+	const off = { x: Number(w.x) - want.x, y: Number(w.y) - want.y, w: Number(w.w) - want.w, h: Number(w.h) - want.h };
+	const data = { where: w, want, off, panel };
+	const inside = Number(w.x) >= Number(w.ownerX) - 2 && Number(w.y) >= Number(w.ownerY) - 2 && Number(w.x) + Number(w.w) <= Number(w.ownerX) + Number(w.ownerW) + 2 && Number(w.y) + Number(w.h) <= Number(w.ownerY) + Number(w.ownerH) + 2;
+	if (Object.values(off).some((d) => Math.abs(d) > 2)) return F(`the store view is off its panel by ${off.x}, ${off.y} (position) and ${off.w}, ${off.h} (size) pixels`, 'vendor/webview2/gpe_browser.cs PlaceInner (the scale), frontend/storeBrowser.tsx rectOf', data);
+	if (!inside) return F('the store view reaches outside Steam’s window', 'vendor/webview2/gpe_browser.cs PlaceInner', data);
+	return P(`over its panel to within 2 px (Steam's window is ${w.ownerW} x ${w.ownerH} px at ${w.dpi} dpi, correction x${k})`, data);
+}
+
+async function cover(): Promise<Result> {
+	const doc = getLibraryDocument();
+	const until = async (f: () => boolean, ms = 8000): Promise<boolean> => {
+		for (let t = 0; t < ms && !f(); t += 200) await wait(200);
+		return f();
+	};
+	let layer: HTMLElement | null = null;
+	try {
+		const up = await until(() => storeBrowserState().helperVisible);
+		layer = doc.createElement('div'); // a dialog of ours: a big fixed layer, like Settings (.gpe-sw)
+		layer.style.cssText = 'position:fixed;inset:0;z-index:2400;background:rgba(0,0,0,.5)';
+		doc.body.appendChild(layer);
+		const hidden = await until(() => !storeBrowserState().helperVisible);
+		layer.remove();
+		layer = null;
+		const back = await until(() => storeBrowserState().helperVisible);
+		const data = { shown_first: up, hidden_under_dialog: hidden, shown_again: back, state: storeBrowserState() };
+		if (!up || (hidden && !back)) {
+			const gone = outOfSight(); // covered while we were looking
+			if (gone) return gone;
+		}
+		if (!up) return W('the view was never shown', 'gpe_browser.cs Place, storeBrowser.tsx sync', data);
+		if (!hidden) return F('the store view stayed on top of a dialog of ours', 'frontend/storeBrowser.tsx covered()', data);
+		if (!back) return F('the store view did not come back after the dialog closed', 'frontend/storeBrowser.tsx sync()', data);
+		return P('hid under a dialog and came back', data);
+	} finally {
+		layer?.remove();
+	}
+}
+
+async function leave(): Promise<Result> {
+	const gone = async (): Promise<boolean> => {
+		for (let t = 0; t < 3000 && isStoreBrowserOpen(); t += 100) await wait(100);
+		return !isStoreBrowserOpen();
+	};
+	const nav = goQuietly;
+	let from = '';
+	try {
+		from = getCurrentPath();
+		// the tab itself: the topmost leaf with Steam's word for Library (the panel and the game list are below it)
+		const tab = Array.from(getLibraryDocument().querySelectorAll('div'))
+			.filter((e) => !e.childElementCount && isLabel(e, 'libraryTab') && !e.closest('.gpe-store-host') && e.getBoundingClientRect().height > 0)
+			.sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
+		if (!tab) return F('Steam’s Library tab was not found, so a click on it cannot close the shop', 'frontend/steamText.ts libraryTab, frontend/storeBrowser.tsx onTabClick');
+		tab.click();
+		const byTab = await gone();
+		if (!byTab) return F('the store view stayed over the library after a click on Steam’s Library tab', 'frontend/storeBrowser.tsx onTabClick', { by_tab: byTab });
+		const b = await openStoreBrowser('itch', 'https://itch.io/');
+		if (!b.ok) return W(`did not open again: ${b.reason}`, 'backend/storebrowser.lua', { by_tab: byTab, reason: b.reason });
+		nav(from === '/library/collections' ? '/library/home' : '/library/collections');
+		const byRoute = await gone();
+		const data = { by_tab: byTab, by_route: byRoute };
+		return byRoute ? P('closed by the Library tab and by a page change', data) : F('the store view stayed over another Steam page', 'frontend/storeBrowser.tsx onLeave', data);
+	} finally {
+		if (isStoreBrowserOpen()) closeStoreBrowser();
+		if (from && getCurrentPath() !== from) nav(from);
+	}
+}
+
 register({
 	id: 'sb.cover',
 	group: 'store browser',
 	title: 'The store view steps aside for our dialogs and returns',
-	limitMs: 60_000,
-	run: () => docked(async (): Promise<Result> => {
-		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
-		const s0 = await status();
-		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
-		const away = outOfSight();
-		if (away) return away;
-		const r = await openStoreBrowser('itch', 'https://itch.io/');
-		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
-		const doc = getLibraryDocument();
-		const until = async (f: () => boolean, ms = 8000): Promise<boolean> => {
-			for (let t = 0; t < ms && !f(); t += 200) await wait(200);
-			return f();
-		};
-		let layer: HTMLElement | null = null;
-		try {
-			const up = await until(() => storeBrowserState().helperVisible);
-			layer = doc.createElement('div'); // a dialog of ours: a big fixed layer, like Settings (.gpe-sw)
-			layer.style.cssText = 'position:fixed;inset:0;z-index:2400;background:rgba(0,0,0,.5)';
-			doc.body.appendChild(layer);
-			const hidden = await until(() => !storeBrowserState().helperVisible);
-			layer.remove();
-			layer = null;
-			const back = await until(() => storeBrowserState().helperVisible);
-			const data = { shown_first: up, hidden_under_dialog: hidden, shown_again: back, state: storeBrowserState() };
-			if (!up || (hidden && !back)) {
-				const gone = outOfSight(); // covered while we were looking
-				if (gone) return gone;
-			}
-			if (!up) return W('the view was never shown', 'gpe_browser.cs Place, storeBrowser.tsx sync', data);
-			if (!hidden) return F('the store view stayed on top of a dialog of ours', 'frontend/storeBrowser.tsx covered()', data);
-			if (!back) return F('the store view did not come back after the dialog closed', 'frontend/storeBrowser.tsx sync()', data);
-			return P('hid under a dialog and came back', data);
-		} finally {
-			layer?.remove();
-			closeStoreBrowser();
-		}
-	}),
+	limitMs: 120_000,
+	run: async (c) => (await tour(c)).cover,
 });
 
 register({
 	id: 'sb.leave',
 	group: 'store browser',
 	title: 'The Library tab and other Steam pages close the store view',
-	limitMs: 90_000,
-	run: async (): Promise<Result> => {
-		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
-		const s0 = await status();
-		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
-		const gone = async (): Promise<boolean> => {
-			for (let t = 0; t < 3000 && isStoreBrowserOpen(); t += 100) await wait(100);
-			return !isStoreBrowserOpen();
-		};
-		const nav = goQuietly;
-		let from = '';
-		try {
-			const a = await openStoreBrowser('itch', 'https://itch.io/');
-			if (!a.ok) return W(`did not open: ${a.reason}`, 'backend/storebrowser.lua', { reason: a.reason });
-			from = getCurrentPath();
-			// the tab itself: the topmost leaf with Steam's word for Library (the panel and the game list are below it)
-			const tab = Array.from(getLibraryDocument().querySelectorAll('div'))
-				.filter((e) => !e.childElementCount && isLabel(e, 'libraryTab') && !e.closest('.gpe-store-host') && e.getBoundingClientRect().height > 0)
-				.sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
-			if (!tab) return F('Steam’s Library tab was not found, so a click on it cannot close the shop', 'frontend/steamText.ts libraryTab, frontend/storeBrowser.tsx onTabClick');
-			tab.click();
-			const byTab = await gone();
-			if (!byTab) return F('the store view stayed over the library after a click on Steam’s Library tab', 'frontend/storeBrowser.tsx onTabClick', { by_tab: byTab });
-			const b = await openStoreBrowser('itch', 'https://itch.io/');
-			if (!b.ok) return W(`did not open again: ${b.reason}`, 'backend/storebrowser.lua', { by_tab: byTab, reason: b.reason });
-			nav(from === '/library/collections' ? '/library/home' : '/library/collections');
-			const byRoute = await gone();
-			const data = { by_tab: byTab, by_route: byRoute };
-			return byRoute ? P('closed by the Library tab and by a page change', data) : F('the store view stayed over another Steam page', 'frontend/storeBrowser.tsx onLeave', data);
-		} finally {
-			if (isStoreBrowserOpen()) closeStoreBrowser();
-			if (from && getCurrentPath() !== from) nav(from);
-		}
-	},
+	limitMs: 120_000,
+	run: async (c) => (await tour(c)).leave,
 });
 
 register({
@@ -269,41 +306,8 @@ register({
 	id: 'sb.placement',
 	group: 'store browser',
 	title: 'The store view sits exactly over its panel (also with Steam’s own zoom)',
-	limitMs: 60_000,
-	run: () => docked(async (): Promise<Result> => {
-		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
-		const s0 = await status();
-		if (!s0.installed && !s0.csc) return S('no compiler: the browser cannot be built here');
-		const away = outOfSight();
-		if (away) return away;
-		const r = await openStoreBrowser('itch', 'https://itch.io/');
-		if (!r.ok) return W(`did not open: ${r.reason}`, 'backend/storebrowser.lua', { reason: r.reason });
-		try {
-			const t0 = Date.now();
-			let w: Record<string, number | boolean> | null = null;
-			// hidden: 5 s to appear; no answer at all: 15 s, as the helper may still be connecting (an unanswered question alone takes 5 s)
-			while (Date.now() - t0 < (w ? 5000 : 15_000)) {
-				await wait(250);
-				w = await storeBrowserWhere();
-				if (w?.visible) break;
-			}
-			if (!w) return W('the helper did not say where its window is', 'vendor/webview2/gpe_browser.cs "where", store_browser/browser.log', { state: storeBrowserState() });
-			if (!w.visible) return outOfSight() ?? W('the view was not shown, so its place cannot be checked', 'gpe_browser.cs Place', { where: w, state: storeBrowserState() });
-			const panel = storeBrowserRect();
-			if (!panel) return W('the panel has no area', 'frontend/storeBrowser.tsx rectOf');
-			const k = Number(w.scale) || 1;
-			// the helper puts its window at Steam's client origin + the panel's rectangle (times its correction); allow 2 px for rounding
-			const want = { x: Number(w.ownerX) + Math.round(panel.x * k), y: Number(w.ownerY) + Math.round(panel.y * k), w: Math.round(panel.w * k), h: Math.round(panel.h * k) };
-			const off = { x: Number(w.x) - want.x, y: Number(w.y) - want.y, w: Number(w.w) - want.w, h: Number(w.h) - want.h };
-			const data = { where: w, want, off, panel };
-			const inside = Number(w.x) >= Number(w.ownerX) - 2 && Number(w.y) >= Number(w.ownerY) - 2 && Number(w.x) + Number(w.w) <= Number(w.ownerX) + Number(w.ownerW) + 2 && Number(w.y) + Number(w.h) <= Number(w.ownerY) + Number(w.ownerH) + 2;
-			if (Object.values(off).some((d) => Math.abs(d) > 2)) return F(`the store view is off its panel by ${off.x}, ${off.y} (position) and ${off.w}, ${off.h} (size) pixels`, 'vendor/webview2/gpe_browser.cs PlaceInner (the scale), frontend/storeBrowser.tsx rectOf', data);
-			if (!inside) return F('the store view reaches outside Steam’s window', 'vendor/webview2/gpe_browser.cs PlaceInner', data);
-			return P(`over its panel to within 2 px (Steam's window is ${w.ownerW} x ${w.ownerH} px at ${w.dpi} dpi, correction x${k})`, data);
-		} finally {
-			closeStoreBrowser();
-		}
-	}),
+	limitMs: 120_000,
+	run: async (c) => (await tour(c)).placement,
 });
 
 register({

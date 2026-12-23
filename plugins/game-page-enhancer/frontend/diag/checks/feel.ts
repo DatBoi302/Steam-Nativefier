@@ -3,6 +3,7 @@ import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 import { register } from '../runner';
 import { F, P } from '../types';
+import { ALL_SPECS, lookers, settingsWalk } from './walk';
 
 /**
  * Does every control answer? For each clickable thing on every settings page and page menu tab: a hover style, a pressed style, and a transition between
@@ -10,7 +11,6 @@ import { F, P } from '../types';
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const PAGES = 'about.about ach.ach data.bk data.mods emu.auto emu.egames emu.prof home.home layout.playbar layout.widgets lib.art lib.games lib.sty links.mylinks notif.sounds steam.browser steam.launch stores.acc stores.free stores.games stores.storage stores.updates'.split(' ');
 const VISIBLE = /background|color|shadow|filter|opacity|translate|transform|scale|outline|decoration|border|stroke|fill/;
 /** The control fills its row, and the row is what lights up. */
 const ROWS = '.gwd-row, .gwl-row, .gwm-m, .gm-rep';
@@ -78,25 +78,32 @@ function lacking(root: Element | null, hover: string, press: string, where: stri
 	});
 }
 
+/** What the walk through the settings pages found; it starts empty with every walk. */
+const found = new Map<string, string>();
+let hover = '';
+let press = '';
+lookers.push({
+	start: (doc) => (found.clear(), (hover = reacting(doc, ':hover').join(', ')), (press = reacting(doc, ':active').join(', '))),
+	page: (doc, spec) => lacking(doc.querySelector('.gpe-sw'), hover, press, spec, found),
+});
+
 register({
 	id: 'ui.feel',
 	group: 'settings window',
 	title: 'Every button in the settings and the page menu answers to hover and press, and menus close as smoothly as they open',
-	limitMs: 60_000,
-	run: async () => {
+	limitMs: 150_000,
+	run: async (c) => {
 		const s = (globalThis as any).__gpeSettings;
 		const doc = getLibraryDocument();
 		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
-		const found = new Map<string, string>();
 		const jump: string[] = [];
 		let menu = 'the page menu was not looked at (no game page is open)';
 		const calm = !!doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const wasOpen = isPageSettingsOpen();
 		try {
+			await settingsWalk(c);
 			s.open('lib.games');
 			await wait(900);
-			const hover = reacting(doc, ':hover').join(', ');
-			const press = reacting(doc, ':active').join(', ');
 			const sel = doc.querySelector<HTMLElement>('.gwy-more .gs-sel');
 			sel?.click();
 			await wait(250);
@@ -115,11 +122,6 @@ register({
 			if (!full) jump.push('the artwork rules did not open');
 			else if (!calm && !steps.some((h) => h > 4 && h < full - 4)) jump.push('the artwork rules jumped open');
 			drop?.click();
-			for (const p of PAGES) {
-				s.open(p);
-				await wait(p === 'lib.games' ? 900 : 550);
-				lacking(doc.querySelector('.gpe-sw'), hover, press, p, found);
-			}
 			s.close?.();
 			await wait(300);
 			if (getCurrentAppid() && doc.querySelector('[data-gpe-burger]')) {
@@ -144,6 +146,6 @@ register({
 			setPageSettingsOpen(wasOpen);
 		}
 		const bad = [...jump, ...found.values()];
-		return bad.length ? F(bad.slice(0, 5).join('; '), 'Docs/tools/settings-window/source-v6.css, frontend/pageMenuCss.ts, frontend/motion.tsx', { bad }) : P(`${PAGES.length} pages, ${menu}: every control answers; the dropdown and the fold move both ways`);
+		return bad.length ? F(bad.slice(0, 5).join('; '), 'Docs/tools/settings-window/source-v6.css, frontend/pageMenuCss.ts, frontend/motion.tsx', { bad }) : P(`${ALL_SPECS.length} pages, ${menu}: every control answers; the dropdown and the fold move both ways`);
 	},
 });
