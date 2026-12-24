@@ -18,6 +18,7 @@
  *   scrollmem  a page left without scrolling keeps the place of the page before it, and scrolling is not heard
  *   reflection a theme that hides or resizes the reflection under Recent Games gets a store mark on the play button
  *   barfill    the button in the store view's address bar is written again on every look, and clicks on it get lost
+ *   squares    the squares beside Developer do not say what they stand for
  *   overlays   a picture that arrives gets no mark of its store, the stores have no logo, a pick is not taken over
  *   homebrew   the plugin and theme list is not sorted, and a card does not move to the side
  *   slowpage   our work while a game page opens takes a second longer
@@ -38,5 +39,5 @@
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { builtinLabel } from './builtinSounds';
 import { Img, coverOf } from './coverFan';
+import { lastKept, squareLook, squareOf, squareTip } from './diag/last';
 import { CHECKS, lastRun } from './diag/runner';
+import { isRunActive } from './diag/sandbox';
 import { gamesWithPictures, storeGames, useExampleGame } from './exampleGame';
 import { lastImportScan } from './importer';
 import { getOverride } from './matchStore';
@@ -620,32 +622,38 @@ export function DiagAside() {
 		return () => window.clearInterval(t);
 	}, []);
 	const out = lastRun.out;
-	const real = out.length > 0;
-	const tot = real ? Math.max(CHECKS.length, out.length) : 110;
-	const c: Record<string, number> = {};
-	for (const o of out) c[o.status] = (c[o.status] ?? 0) + 1;
-	const look = real ? (c.W ?? 0) + (c.F ?? 0) : 1;
-	const pass = real ? c.P ?? 0 : 109;
-	const running = real && out.length < tot;
+	const [kept] = useState(lastKept);
+	const live = out.length > 0;
+	const list = live ? out.map(squareOf) : kept?.list ?? [];
+	const running = live && isRunActive();
+	const tot = running || !list.length ? Math.max(CHECKS.filter((c) => !c.dev).length, list.length) : list.length;
+	const look = list.filter((q) => q.s === 'W' || q.s === 'F');
+	const pass = list.filter((q) => q.s === 'P').length;
+	const cap = running
+		? 'Trying every feature once.'
+		: live
+			? 'The newest run in this session. Point at a square to see what it is.'
+			: kept
+				? `Your last run, ${new Date(kept.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Point at a square to see what it is.`
+				: 'Nothing checked yet on this PC. Press Run diagnostics.';
 	return (
-		<LitPane k="diag" cap={real ? (running ? 'Trying every feature once.' : 'The newest run in this session.') : 'Last report, as an example. Press Run diagnostics for yours.'}>
+		<LitPane k="diag" cap={cap}>
 			<div className="gwv-dgp">
 				<div className="gwv-dgh">
-					<b>{pass}</b>
-					<span>{running ? 'checked so far' : 'checks pass'}</span>
+					<b>{list.length ? pass : tot}</b>
+					<span>{running ? 'passed so far' : list.length ? 'checks pass' : 'checks, none run yet'}</span>
 					<span className="sp" />
-					{look > 0 && !running && (
-						<span className="wa">
+					{look.length > 0 && !running && (
+						<span className={`wa${look.some((q) => q.s === 'F') ? ' f' : ''}`} title={look.slice(0, 6).map(squareTip).filter(Boolean).join('\n\n') || undefined}>
 							<Ic d="M12 3 2 20h20zM12 10v5M12 17.500h.01" />
-							{look} to look at
+							{look.length} to look at
 						</span>
 					)}
 				</div>
 				<div className="gwv-dgg" data-f="diagRun">
-					{Array.from({ length: tot }, (_, i) => {
-						const s = real ? out[i]?.status : i === 70 ? 'W' : 'P';
-						return <i key={i} className={s === 'P' ? 'ok' : s === 'W' || s === 'F' ? 'w' : ''} title={real ? out[i]?.title : undefined} />;
-					})}
+					{Array.from({ length: tot }, (_, i) => (
+						<i key={i} className={list[i] ? squareLook(list[i]) : ''} title={list[i] ? squareTip(list[i]) : undefined} />
+					))}
 				</div>
 			</div>
 		</LitPane>

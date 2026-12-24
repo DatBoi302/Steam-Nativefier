@@ -5,6 +5,7 @@ import { getCurrentPath } from '../pageWatcher';
 import { resolveSteamId3 } from '../steamUser';
 import { callStats, PROBE, ringLines, ringSince, trailSteps } from './ring';
 import { seenGames } from './trail';
+import { keepRun } from './last';
 import { fingerprint, issueUrl, reportJson, summary, count, type Meta } from './report';
 import { THROWAWAY, janitor, makeThrowaway, removeThrowaway, restorePage, setRunActive, isRunActive } from './sandbox';
 import type { Check, Ctx, LogLine, Out, Result } from './types';
@@ -208,6 +209,7 @@ export async function runDiagnostics(onProgress: (p: Progress) => void, full = f
 		const calls = Object.entries(callStats()).map(([name, c]) => ({ name, n: c.n, failed: c.failed, avg_ms: Math.round(c.total / c.n), max_ms: c.max }));
 		files['data/calls.json'] = JSON.stringify(calls.sort((x, y) => y.failed - x.failed || y.max_ms - x.max_ms).slice(0, 25), null, 1);
 		if (env?.health) files['data/data-folder.json'] = JSON.stringify(env.health, null, 1);
+		if (!early.error && !control.cancel) keepRun(out, screen !== undefined);
 		let res: RunResult = { ...early, cancelled: control.cancel, out, counts: count(out) };
 		if (!early.error) {
 			try {

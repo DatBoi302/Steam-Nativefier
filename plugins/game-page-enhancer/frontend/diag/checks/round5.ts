@@ -7,6 +7,7 @@ import { getArtOnMatch, getOwnLogo } from '../../prefs';
 import { copyProblem, planCopies } from '../../copyCheck';
 import { picSources, artStamp } from '../../gamePic';
 import { getLibraryDocument } from '../../dom';
+import { squareLook, squareOf, squareTip } from '../last';
 import { closeItchInstall, openItchInstall, openItchRemoval, pretendDownload } from '../../itchInstall';
 import { CUT_OFF, keepRemoval, removal, removalsKept, removeInBackground, stopStart } from '../../importer';
 import { closeSettingsWindow } from '../../settingsWindow';
@@ -22,7 +23,7 @@ import { AREAS } from '../../settingsSchema';
 import { roomFor } from '../../studioPool';
 import { markMade } from '../../stylizer';
 import { CHECKS, register } from '../runner';
-import { F, P, S } from '../types';
+import { F, P, S, type Out } from '../types';
 
 /** Round 5: every piece of the redesign has a check that can fail. */
 
@@ -716,6 +717,37 @@ register({
 		const seen = new Set<string>();
 		const twice = CHECKS.map((c) => c.id).filter((id) => seen.size === seen.add(id).size);
 		return twice.length ? F(`used twice, so one hides the other: ${twice.join(', ')}`, 'frontend/diag/checks') : P(`${seen.size} checks`);
+	},
+});
+
+register({
+	id: 'diag.squares',
+	group: 'diagnostics',
+	title: 'The squares beside Developer say what each check found',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		const made = (status: Out['status']): Out => ({ id: 'x', group: 'x', title: 'A made-up check', status, detail: 'what was seen', ms: 0 });
+		const tips = (['W', 'F'] as const).map((k) => squareTip(squareOf(made(k))) ?? '');
+		if (tips.some((x) => !x.includes('A made-up check') || !x.includes('what was seen'))) return F('a square does not say what it stands for', 'frontend/diag/last.ts squareTip');
+		if (new Set((['P', 'W', 'F', 'S'] as const).map((k) => squareLook(squareOf(made(k))))).size !== 4) return F('two results look the same', 'frontend/diag/last.ts squareLook');
+		await fresh();
+		try {
+			s.open('dev');
+			const doc = getLibraryDocument();
+			const find = (): HTMLElement | null => doc.querySelector('.gwv-dgg i:not([class=""])');
+			if (!(await until(() => !!doc.querySelector('.gwv-dgg i')))) return F('the squares are not there', 'frontend/pictures4.tsx DiagAside');
+			if (!find()) return S('no run is kept yet, so every square is empty');
+			const el = find()!;
+			const want = el.getAttribute('title') ?? el.getAttribute('data-gpe-tip') ?? '';
+			if (!want) return F('a square has no text', 'frontend/pictures4.tsx DiagAside');
+			el.dispatchEvent(new (doc.defaultView as any).MouseEvent('mouseover', { bubbles: true }));
+			const seen = await until(() => [...doc.querySelectorAll<HTMLElement>('.gpe-tip')].some((t) => t.style.display !== 'none' && t.textContent === want));
+			el.dispatchEvent(new (doc.defaultView as any).MouseEvent('mouseout', { bubbles: true }));
+			return seen ? P(want.split('\n')[0]) : F('pointing at a square shows nothing', 'frontend/tooltip.ts');
+		} finally {
+			s.close?.();
+		}
 	},
 });
 

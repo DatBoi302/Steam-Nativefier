@@ -1569,4 +1569,10 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gwa-h { margin-bottom: 12px; }
 .gpe-sw .gwa-h .gs-btn { margin: -4px 0; }
 
+
+.gwv-dgg .f { background: #d9453a; }
+.gwv-dgg .i { background: #56606e; }
+.gwv-dgh .wa.f { color: #ff7a6e; }
+.gwv-dgg i:hover { box-shadow: 0 0 0 2px var(--tx); }
+
 `;
