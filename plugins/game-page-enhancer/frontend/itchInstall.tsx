@@ -15,6 +15,7 @@ import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } f
 import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 import { INSTALL_CSS, themeVars } from './installTheme';
+import { themed } from './themeColors';
 import { GamePic } from './gamePic';
 import { getOverride } from './matchStore';
 import { bytesText } from './installPlaces';
@@ -783,12 +784,12 @@ function open(dialog: React.ReactElement, css = '') {
 	if (!doc.getElementById('gpe-install-css')) {
 		const st = doc.createElement('style');
 		st.id = 'gpe-install-css';
-		st.textContent = INSTALL_CSS;
+		st.textContent = themed(INSTALL_CSS);
 		doc.head.appendChild(st);
 	}
 	if (css) {
 		const st = doc.createElement('style');
-		st.textContent = css;
+		st.textContent = themed(css);
 		h.appendChild(st);
 	}
 	for (const [k, v] of Object.entries(themeVars(doc))) h.style.setProperty(k, v);

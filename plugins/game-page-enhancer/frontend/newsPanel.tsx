@@ -107,8 +107,8 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 						borderRadius: 3,
 						fontSize: 10,
 						letterSpacing: 0.5,
-						background: 'var(--SystemAccentColor, #1a9fff)',
-						color: '#fff',
+						background: 'var(--gpe-accent, #1a9fff)',
+						color: 'var(--gpe-on-acc, #fff)',
 						cursor: badge === 'time' ? undefined : 'pointer',
 					}}
 				>
@@ -123,7 +123,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	}, 'news');
 
 	return (
-		<Section title={title}>
+		<Section title={title} feed>
 			{state.kind === 'loading' && <div style={{ padding: '8px 4px', minHeight: 140, ...muted }}>Loading…</div>}
 			{state.kind === 'error' && <div style={{ padding: '8px 4px', ...muted }}>Couldn't load news right now ({state.message}).</div>}
 			{state.kind === 'ok' && state.items.length === 0 && <div style={{ padding: '8px 4px', ...muted }}>No posts found for this game.</div>}

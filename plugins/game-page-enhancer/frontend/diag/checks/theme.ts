@@ -1,0 +1,190 @@
+/** Our UI in the theme Steam wears (themeColors.ts, pageBurger.ts). The theme itself is never changed here: what a theme can do is imitated with a style of our own. */
+import { getLibraryDocument, placeRow, releaseRow } from '../../dom';
+import { getCurrentAppid } from '../../pageWatcher';
+import { steamSel } from '../../steamSelectors';
+import { applyTheme, contrast, readTheme, theme, themed } from '../../themeColors';
+import { breaks } from '../breaks';
+import { register } from '../runner';
+import { F, P, S, type Result } from '../types';
+import { onGamePage } from './pages';
+
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const css = (c: number[]): string => `rgb(${c.map((n) => Math.round(n)).join(', ')})`;
+
+register({
+	id: 'theme.sheets',
+	group: 'theme',
+	title: 'Our style sheets follow the theme instead of keeping their own greys',
+	run: async (): Promise<Result> => {
+		const where = 'frontend/themeColors.ts themed';
+		const bad: string[] = [];
+		// what must change, and what must not
+		const is = (rule: string, want: RegExp, what: string): void => void (want.test(themed(`.x{${rule}}`)) || bad.push(what));
+		is('background:#1a1a1e', /--gpe-tx.*--gpe-bg/, 'a grey surface keeps its grey');
+		is('color:rgba(255,255,255,.55)', /--gpe-ink.*55%/, 'see-through white stays white');
+		is('color:#fff', /--gpe-ink/, 'white writing stays white');
+		is('background:rgba(20,20,20,.97)', /--gpe-bg.*97%/, 'a nearly solid window keeps its grey');
+		is('color:#5fb85a', /#5fb85a/, 'a colour with a meaning is changed');
+		is('background:var(--gpe-accent);color:#fff', /--gpe-on-acc/, 'writing on the accent colour ignores the accent');
+		is('mask-image:linear-gradient(#000,transparent)', /#000,transparent/, 'a mask is changed');
+		is('box-shadow:0 1px 5px rgba(0,0,0,.35)', /rgba\(0,0,0,.35\)/, 'a shadow is changed');
+		if (themed('.x{/* keep */color:#fff}') !== '.x{/* keep */color:#fff}') bad.push('"keep" is not kept');
+		const doc = getLibraryDocument();
+		for (const id of ['gpe-styles', 'gpe-pagemenu-css']) {
+			const text = doc.getElementById(id)?.textContent;
+			if (text && !text.includes('--gpe-ink')) bad.push(`#${id} was not translated`);
+		}
+		return bad.length ? F(bad.slice(0, 4).join('; '), where) : P('greys, whites and corners follow, meanings, masks and shadows stay');
+	},
+});
+
+register({
+	id: 'theme.read',
+	group: 'theme',
+	title: 'The colours of the theme are read, and our writing is readable in them',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const where = 'frontend/themeColors.ts readTheme';
+		if (!doc.getElementById('gpe-theme') || !theme) return F('the theme was not read', where);
+		const bad: string[] = [];
+		for (const [name, l] of [['windows', theme.window], ['the game page', theme.page]] as const) {
+			const c = contrast(l.tx, l.bg);
+			if (c < 7) bad.push(`${name}: writing ${css(l.tx)} on ${css(l.bg)} has a contrast of only ${c.toFixed(1)}`);
+		}
+		// a light theme with a green main button, for a moment and out of sight: it must be seen
+		const st = doc.createElement('style');
+		st.textContent = '[data-gpe-probe] .DialogContent{background:rgb(250,250,250)!important}[data-gpe-probe] *{color:rgb(20,20,20)!important}[data-gpe-probe] .Primary{background:rgb(0,140,60)!important}';
+		doc.head.appendChild(st);
+		let seen;
+		try {
+			seen = readTheme(doc);
+		} finally {
+			st.remove();
+			applyTheme(doc);
+		}
+		if (css(seen.window.bg) !== 'rgb(250, 250, 250)') bad.push(`a light dialog is read as ${css(seen.window.bg)}`);
+		const direct = getComputedStyle(doc.documentElement).getPropertyValue('--minimal_dark_color').trim();
+		if (!direct && css(seen.window.accent) !== 'rgb(0, 140, 60)') bad.push(`a green main button is read as ${css(seen.window.accent)}`);
+		if (doc.querySelector('[data-gpe-probe]')) bad.push('the hidden dialog was left behind');
+		return bad.length ? F(bad.join('; '), where) : P(`background ${css(theme.window.bg)}, accent ${css(theme.window.accent)} (from ${theme.window.from}), page ${theme.light ? 'light' : 'dark'}`);
+	},
+});
+
+register({
+	id: 'theme.button',
+	group: 'theme',
+	title: 'The page menu’s button is there also when a theme hides Steam’s tab row',
+	limitMs: 30_000,
+	run: async (c): Promise<Result> => {
+		if (!(await onGamePage(c))) return S('no game page could be opened');
+		const doc = getLibraryDocument();
+		const seen = (): HTMLElement | undefined => [...doc.querySelectorAll<HTMLElement>('[data-gpe-burger]')].find((b) => b.getBoundingClientRect().width > 8);
+		for (let i = 0; i < 20 && !seen(); i++) await wait(150);
+		if (!seen()) return F('no button on this page', 'frontend/pageBurger.ts');
+		const app = getCurrentAppid();
+		const h = (globalThis as any).MainWindowBrowserManager?.m_history;
+		const away = async (): Promise<void> => {
+			h.push('/library/collections');
+			await wait(700);
+			h.push(`/library/app/${app}`);
+			await wait(300);
+		};
+		const st = doc.createElement('style');
+		st.textContent = `${steamSel('links', 'LinksSectionBody')} { display: none !important; }`;
+		doc.head.appendChild(st);
+		let how = '';
+		try {
+			await away();
+			for (let i = 0; i < 26 && !how; i++) {
+				await wait(150);
+				const b = seen();
+				if (b) how = b.classList.contains('inline') ? 'the play bar' : 'the corner of the page';
+			}
+		} finally {
+			st.remove();
+			await away();
+		}
+		for (let i = 0; i < 20 && !seen(); i++) await wait(150);
+		return how ? P(`with the row hidden it moves to ${how}`) : F('a theme that hides the tab row takes the button with it', 'frontend/pageBurger.ts ensure()');
+	},
+});
+
+register({
+	id: 'theme.row',
+	group: 'theme',
+	title: 'The page menu stands above the columns, over the full width, also when a theme makes the page a grid',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const page = doc.createElement('div');
+		page.style.cssText = 'position:fixed;left:-3000px;top:0;width:900px;display:grid;grid-template-columns:200px 1fr 1fr;visibility:hidden';
+		const col = doc.createElement('div');
+		col.className = steamSel('columns', 'ColumnContainer').match(/\.([\w-]+)/)?.[1] ?? '';
+		col.style.cssText = 'display:contents;order:60';
+		col.innerHTML = '<p style="order:10;height:40px;margin:0">news</p><p style="order:20;height:40px;margin:0">links</p>';
+		const row = doc.createElement('div');
+		row.style.cssText = 'order:60;grid-column:2 / span 1;height:30px';
+		page.append(row, col);
+		doc.body.appendChild(page);
+		try {
+			placeRow(row);
+			const r = row.getBoundingClientRect();
+			const news = col.firstElementChild!.getBoundingClientRect();
+			if (r.top >= news.top) return F('it stands behind the news', 'frontend/dom.ts placeRow');
+			// as a theme does it: from a style sheet, not on the element
+			page.style.gridTemplateColumns = '';
+			page.className = 'gpe-diag-rows';
+			const st = page.appendChild(doc.createElement('style'));
+			st.textContent = '.gpe-diag-rows { grid-template: "top" "cols" / 1fr; }';
+			col.style.cssText = 'grid-area:cols;height:80px';
+			row.style.cssText = 'height:30px';
+			placeRow(row);
+			if (!breaks.row && !/gpe-menu/.test(page.getAttribute('style') ?? '')) return F('a grid with named rows is not recognised', 'frontend/dom.ts placeRow');
+			if (row.getBoundingClientRect().top >= col.getBoundingClientRect().top) return F('in a grid with named rows it stands behind the news', 'frontend/dom.ts placeRow');
+			releaseRow(row, page);
+			if (/gpe-menu/.test(page.getAttribute('style') ?? '')) return F('our row stays on Steam\u2019s page after the menu has closed', 'frontend/dom.ts releaseRow');
+			placeRow(row);
+			return r.width > 890 ? P('above the news, full width') : F(`it is ${Math.round(r.width)} of 900 px wide`, 'frontend/dom.ts placeRow');
+		} finally {
+			page.remove();
+		}
+	},
+});
+
+register({
+	id: 'theme.feed',
+	group: 'theme',
+	title: 'Our News carries the classes of Steam\u2019s own Activity, so themes treat both alike',
+	run: async (): Promise<Result> => {
+		const news = getLibraryDocument().querySelector('[data-gpe-feed]');
+		if (!news) return S('no page with our News is open');
+		const has = (g: Element | null, name: string): boolean => !!g?.matches(steamSel('feed', name));
+		return has(news, 'ActivityFeedContainer') && news.querySelector(steamSel('feed', 'InnerContainer')) ? P('both classes are there') : F('Steam\u2019s Activity classes are missing', 'frontend/ui.tsx CopiedSection, steamSelectors.ts feed');
+	},
+});
+
+register({
+	id: 'theme.ground',
+	group: 'theme',
+	title: 'A theme that colours the page and leaves Steam\u2019s dialogs grey is read from the page',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const host = doc.querySelector<HTMLElement>('.gpe-host');
+		if (!host?.parentElement) return S('no game page is open');
+		// in place of a theme: a plain Steam dialog and a green page, for the time of one reading
+		const st = doc.createElement('style');
+		st.textContent = 'html body ' + '[data-gpe-probe]'.repeat(6) + ' * { background: rgb(37, 40, 46) !important; }';
+		const page = host.parentElement;
+		const was = page.getAttribute('style');
+		doc.head.appendChild(st);
+		page.style.setProperty('background', 'rgb(62, 90, 55)', 'important');
+		try {
+			const bg = readTheme(doc).page.bg.map(Math.round);
+			return bg[1] - bg[0] > 12 && bg[1] - bg[2] > 12 ? P(`a green page gives a green menu (${bg.join(', ')})`) : F(`a green page gave ${bg.join(', ')}`, 'frontend/themeColors.ts pageGround');
+		} finally {
+			st.remove();
+			if (was === null) page.removeAttribute('style');
+			else page.setAttribute('style', was);
+			readTheme(doc);
+		}
+	},
+});

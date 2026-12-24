@@ -412,30 +412,26 @@ async function lookAdded(): Promise<void> {
 // ---------------------------------------------------------------------------------------------------------------- lists
 
 export type Sort = 'popular' | 'new' | 'old' | 'name' | 'eman';
-/** Only for "Installed", which holds both kinds. */
-export type Only = { kind: '' | Item['kind']; used: boolean };
-export const ALL: Only = { kind: '', used: false };
+/** What of a list is shown: everything on the site, what is installed here, or only what is in use. */
+export type Only = '' | 'here' | 'use';
 export const inUse = (i: Item): boolean => ['on', 'use'].includes(state.here.get(i.id)?.at ?? '');
 /** How the lists were last looked at: kept while Steam runs, so also over the reload that turning a plugin on brings. */
 const VIEW = 'gpe-homebrew-view';
 export type View = { sort: Sort; only: Only };
 export function readView(): View {
 	const v = parse(sessionStorage.getItem(VIEW) ?? 'null');
-	const kind = v?.only?.kind;
-	return { sort: ['popular', 'new', 'old', 'name', 'eman'].includes(v?.sort) ? v.sort : 'popular', only: { kind: kind === 'theme' || kind === 'plugin' ? kind : '', used: v?.only?.used === true } };
+	return { sort: ['popular', 'new', 'old', 'name', 'eman'].includes(v?.sort) ? v.sort : 'popular', only: ['here', 'use'].includes(v?.only) ? v.only : '' };
 }
 export const saveView = (v: View): void => sessionStorage.setItem(VIEW, JSON.stringify(v));
-export type Tab = 'theme' | 'plugin' | 'here' | 'github';
-export function shown(tab: Tab, sort: Sort, tag: string, find: string, only: Only = ALL): Item[] {
+export type Tab = 'theme' | 'plugin' | 'github';
+export function shown(tab: Tab, sort: Sort, tag: string, find: string, only: Only = ''): Item[] {
 	const q = low(find).trim();
-	const at = (i: Item): Here['at'] | undefined => state.here.get(i.id)?.at;
 	return allItems()
-		.filter((i) => (tab === 'here' ? !!at(i) : i.kind === tab && !i.id.startsWith('here:') && !i.github))
-		.filter((i) => tab !== 'here' || breaks.homebrew || ((!only.kind || i.kind === only.kind) && (!only.used || inUse(i))))
+		.filter((i) => i.kind === tab && (breaks.homebrew || (only === 'use' ? inUse(i) : only ? state.here.has(i.id) : !i.id.startsWith('here:') && !i.github)))
 		.filter((i) => !tag || i.tags.some((t) => low(t) === low(tag)))
 		.filter((i) => !q || low(`${i.name} ${i.by} ${i.tags.join(' ')} ${i.text}`).includes(q))
 		.sort((a, b) => {
-			const up = tab === 'here' ? Number(!!state.here.get(b.id)?.update) - Number(!!state.here.get(a.id)?.update) : 0;
+			const up = only ? Number(!!state.here.get(b.id)?.update) - Number(!!state.here.get(a.id)?.update) : 0;
 			// what the site does not list has no date: always last
 			const dated = Number(!!b.at) - Number(!!a.at);
 			const by = sort === 'popular' ? b.downloads - a.downloads : sort === 'new' ? b.at.localeCompare(a.at) : sort === 'old' ? dated || a.at.localeCompare(b.at) : 0;

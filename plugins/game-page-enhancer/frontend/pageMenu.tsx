@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GamePic, useArtStamp } from './gamePic';
-import { getLibraryDocument } from './dom';
+import { getLibraryDocument, placeRow, releaseRow } from './dom';
 import { getRow } from './emulators';
 import { EmulatorSection } from './emulatorPanel';
 import { gameKind, KIND_NAMES, onKindsChanged } from './gameType';
@@ -18,6 +18,7 @@ import { Grow, useSlider } from './motion';
 import { keepPictures } from './pics';
 import { Collapse } from './ui';
 import { PAGE_MENU_CSS } from './pageMenuCss';
+import { themed } from './themeColors';
 
 /**
  * The page menu behind the hamburger on a game page (round 4A): a row right under the tabs with the game's cover, name and type, "All settings",
@@ -68,7 +69,18 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	}, [tab]);
 	const top = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		if (top.current) keepPictures(top.current);
+		const el = top.current;
+		if (!el) return undefined;
+		keepPictures(el);
+		// by the menu's own width: a theme can put it in a column half as wide as the window
+		const see = (): void => {
+			const w = el.clientWidth;
+			if (w) el.dataset.w = w <= 700 ? 'xs' : w <= 980 ? 's' : w <= 1200 ? 'm' : 'l';
+		};
+		see();
+		const ro = new (el.ownerDocument.defaultView as any).ResizeObserver(see);
+		ro.observe(el);
+		return () => ro.disconnect();
 	}, []);
 	const stamp = useArtStamp(appid);
 	const cover = shortcut ? `https://steamloopback.host/customimages/${appid}p.png?v=${stamp}` : `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
@@ -167,7 +179,8 @@ export function PageMenu({ appid }: { appid: number }) {
 	useEffect(() => {
 		const doc = getLibraryDocument();
 		const st = doc.getElementById('gpe-pagemenu-css') ?? doc.head.appendChild(Object.assign(doc.createElement('style'), { id: 'gpe-pagemenu-css' }));
-		if (st.textContent !== PAGE_MENU_CSS) st.textContent = PAGE_MENU_CSS;
+		const css = themed(PAGE_MENU_CSS);
+		if (st.textContent !== css) st.textContent = css;
 	}, []);
 	// Esc closes (the listener is on the library window's document, and goes when the menu is shut)
 	useEffect(() => {
@@ -181,12 +194,18 @@ export function PageMenu({ appid }: { appid: number }) {
 	const box = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (!open) return undefined;
+		const row = box.current?.closest<HTMLElement>('[data-gpe-order]');
+		const page = row?.parentElement ?? null;
+		if (row) placeRow(row);
 		const t = setTimeout(() => {
 			const view = getLibraryDocument().defaultView;
 			const still = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 			box.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
 		}, 340);
-		return () => clearTimeout(t);
+		return () => {
+			clearTimeout(t);
+			if (row) releaseRow(row, page, 420); // once it has folded
+		};
 	}, [open]);
 	const shortcut = isShortcutApp(appid);
 	const name = getDisplayName(appid) ?? (shortcut ? `Game ${appid}` : `App ${appid}`);

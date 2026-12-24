@@ -55,7 +55,7 @@ register({
 		const all = allItems().filter((i) => state.here.has(i.id));
 		if (!all.length) return F('nothing is installed, yet this plugin runs', 'frontend/homebrew.ts lookHere');
 		const bad: string[] = [];
-		const list = (sort: Parameters<typeof shown>[1], kind: '' | Item['kind'] = '', used = false): Item[] => shown('here', sort, '', '', { kind, used });
+		const list = (sort: Parameters<typeof shown>[1], kind: '' | Item['kind'] = '', used = false): Item[] => (kind ? [kind] : (['theme', 'plugin'] as const)).flatMap((k) => shown(k, sort, '', '', used ? 'use' : 'here'));
 		for (const k of ['theme', 'plugin'] as const) {
 			const n = list('popular', k);
 			if (n.some((i) => i.kind !== k) || n.length !== all.filter((i) => i.kind === k).length) bad.push(`"${k}" shows ${n.length} of ${all.filter((i) => i.kind === k).length}`);
@@ -65,11 +65,13 @@ register({
 		const rest = (n: Item[]): Item[] => n.filter((i) => !state.here.get(i.id)?.update);
 		const rises = (n: Item[], f: (a: Item, b: Item) => number): boolean => n.every((x, k) => !k || f(n[k - 1], x) <= 0);
 		const dated = (n: Item[]): Item[] => rest(n).filter((i) => i.at);
-		if (!rises(rest(list('popular')), (a, b) => b.downloads - a.downloads)) bad.push('Popular is out of order');
-		if (!rises(dated(list('new')), (a, b) => b.at.localeCompare(a.at))) bad.push('Newest is out of order');
-		if (!rises(dated(list('old')), (a, b) => a.at.localeCompare(b.at))) bad.push('Oldest is out of order');
-		if (!rises(rest(list('name')), (a, b) => a.name.localeCompare(b.name))) bad.push('A-Z is out of order');
-		if (!rises(rest(list('eman')), (a, b) => b.name.localeCompare(a.name))) bad.push('Z-A is out of order');
+		for (const kind of ['theme', 'plugin'] as const) {
+		if (!rises(rest(list('popular', kind)), (a, b) => b.downloads - a.downloads)) bad.push('Popular is out of order');
+		if (!rises(dated(list('new', kind)), (a, b) => b.at.localeCompare(a.at))) bad.push('Newest is out of order');
+		if (!rises(dated(list('old', kind)), (a, b) => a.at.localeCompare(b.at))) bad.push('Oldest is out of order');
+		if (!rises(rest(list('name', kind)), (a, b) => a.name.localeCompare(b.name))) bad.push('A-Z is out of order');
+		if (!rises(rest(list('eman', kind)), (a, b) => b.name.localeCompare(a.name))) bad.push('Z-A is out of order');
+		}
 		for (const s of ['popular', 'new', 'old', 'name', 'eman'] as const) if (list(s).length !== all.length) bad.push(`${s} loses cards`);
 		return bad.length ? F(bad.join('; '), where) : P(`${list('name', 'theme').length} themes and ${list('name', 'plugin').length} plugins, ${list('name', '', true).length} in use, five orders`);
 	},
@@ -92,7 +94,7 @@ register({
 		openHomebrew('theme');
 		try {
 			if (!(await until(() => cards().length > 4, 12_000))) return F('no cards', where);
-			await until(() => d.querySelectorAll('.hb-tabs button')[2]?.textContent !== 'Installed', 6000); // what is installed is known
+			await until(() => state.here.size > 0, 6000); // what is installed is known
 			await wait(500);
 			const bad: string[] = [];
 			const box = d.querySelector<HTMLElement>('.hb-w')!;
@@ -150,6 +152,14 @@ register({
 				if (bar.scrollWidth > bar.clientWidth + 1) bad.push(`the buttons above the list need ${bar.scrollWidth} of ${bar.clientWidth} px (tab ${n + 1})`);
 			}
 			box.style.width = '';
+			// installed themes keep their pictures
+			const only = (k: string): HTMLElement => d.querySelector<HTMLElement>(`.hb-bar [data-only="${k}"]`)!;
+			const had = d.querySelector<HTMLElement>('.hb-bar [data-only].on')?.dataset.only;
+			if (had !== 'here') only('here')?.click();
+			await wait(400);
+			const mine = cards();
+			if (mine.some((c) => !state.here.has(c.dataset.id!) || !c.classList.contains('pic'))) bad.push('"Installed" shows other themes, or themes without their picture');
+			if (had !== 'here') only(had || 'here')?.click(); // as the owner had it
 			return bad.length ? F([...new Set(bad)].join('; '), where) : P(`${cards().length} cards in ${wide} columns glide to the side and back, sorting works, nothing changes its size`);
 		} finally {
 			closeHomebrew();

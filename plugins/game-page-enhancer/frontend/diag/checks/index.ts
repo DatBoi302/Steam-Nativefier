@@ -13,6 +13,7 @@ import './console';
 import './overlays';
 import './gametypes';
 import './settingspages';
+import './theme';
 import './layers';
 import './emuprofile';
 import './round5';

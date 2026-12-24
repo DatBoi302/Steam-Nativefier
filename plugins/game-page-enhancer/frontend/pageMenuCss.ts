@@ -1,6 +1,6 @@
 /** Styles of the page menu (round 4A). One prefix: gm-. Injected once into the library window by pageMenu.tsx; the old gpe-* controls inside keep their own look. */
 export const PAGE_MENU_CSS = `
-.gm { position: relative; margin: 4px 0 20px; border-radius: 8px; overflow: hidden; background: #131315; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09); font-size: 14px; color: #e8eaed; }
+.gm { position: relative; z-index: 12; margin: 4px 0 20px; border-radius: 8px; overflow: hidden; background: #131315; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09); font-size: 14px; color: #e8eaed; }
 .gm-tint { position: absolute; inset: 0 0 auto; height: 190px; background-size: cover; background-position: center 40%; opacity: .2; filter: blur(26px) saturate(1.3); mask: linear-gradient(#000, transparent); -webkit-mask: linear-gradient(#000, transparent); pointer-events: none; }
 .gm-head { position: relative; display: flex; align-items: flex-end; gap: 0 14px; padding: 14px 18px 0; }
 .gm-name { flex: 1 1 0; min-width: 0; align-self: center; padding-bottom: 12px; }
@@ -22,8 +22,8 @@ export const PAGE_MENU_CSS = `
 .gm-tabs button.on .gm-i { color: var(--gpe-accent, #1a9fff); }
 .gm-tabs button:focus-visible { outline: 2px solid var(--gpe-accent, #1a9fff); outline-offset: -3px; }
 .gm-tb { position: absolute; left: 0; top: 0; bottom: 0; width: 0; box-sizing: border-box; border: 1px solid rgba(255,255,255,.13); border-bottom: 0; border-radius: 8px 8px 0 0; background: linear-gradient(color-mix(in srgb, var(--gpe-accent, #1a9fff) 15%, #17171a), #17171a 85%); box-shadow: inset 0 2px 0 var(--gpe-accent, #1a9fff); pointer-events: none; transform-origin: 0 0; }
-@media (max-width: 1400px) { .gm-tabs button { padding: 0 13px; gap: 7px; font-size: 14px; } .gm-head p span { display: none; } }
-@media (max-width: 1150px) { .gm-head { flex-wrap: wrap; } .gm-tabs { order: 3; flex: 1 1 100%; } }
+.gm:is([data-w=m], [data-w=s], [data-w=xs]) .gm-tabs button { padding: 0 13px; gap: 7px; font-size: 14px; } .gm:is([data-w=m], [data-w=s], [data-w=xs]) .gm-head p span { display: none; }
+.gm:is([data-w=s], [data-w=xs]) .gm-head { flex-wrap: wrap; } .gm:is([data-w=s], [data-w=xs]) .gm-tabs { order: 3; flex: 1 1 100%; }
 .gm-body { position: relative; background: #17171a; border-top: 1px solid rgba(255,255,255,.13); }
 .gm-i { width: 18px; height: 18px; transition: color .2s; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .gm-c { position: relative; padding: 16px 20px 20px; animation: gm-in .22s cubic-bezier(.16,1,.3,1); }
@@ -37,7 +37,7 @@ export const PAGE_MENU_CSS = `
 .gm button:active { scale: .97; }
 .gm-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .gm-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-@media (max-width: 1200px) { .gm-grid, .gm-grid.two { grid-template-columns: minmax(0, 1fr); } }
+.gm[data-w=s] .gm-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .gm[data-w=xs] .gm-grid { grid-template-columns: minmax(0, 1fr); }
 .gm-card { min-width: 0; padding: 13px 14px 14px; border-radius: 7px; background: rgba(255,255,255,.028); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
 .gm-card > h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #e8eaed; display: flex; gap: 8px; align-items: center; min-height: 20px; }
 .gm-ok { margin-left: auto; font-size: 13px; color: #5ba32b; font-weight: 400; display: inline-flex; gap: 6px; align-items: center; }
@@ -45,7 +45,8 @@ export const PAGE_MENU_CSS = `
 .gm-mons { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 8px; }
 .gm-mon { display: grid; justify-items: center; gap: 6px; padding: 10px 6px 8px; border: 0; border-radius: 6px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); color: #9aa0a8; font: inherit; font-size: 12px; cursor: pointer; }
 .gm-mon:hover { background: rgba(255,255,255,.08); color: #fff; }
-.gm-mon.on { box-shadow: inset 0 0 0 2px var(--gpe-accent, #1a9fff); color: #fff; }
+.gm .gpe-input { width: 100% !important; }
+.gm-mon.on { box-shadow: inset 0 0 0 2px var(--gpe-accent, #1a9fff) !important; color: #fff; }
 .gm-scr { display: grid; place-items: center; width: 84px; height: 48px; border-radius: 3px; background: #0b0b0d; box-shadow: inset 0 0 0 2px #50545b; color: #9aa0a8; font-size: 13px; }
 .gm-mon.on .gm-scr { box-shadow: inset 0 0 0 2px var(--gpe-accent, #1a9fff); }
 .gm-arow { display: flex; gap: 14px; align-items: flex-start; }

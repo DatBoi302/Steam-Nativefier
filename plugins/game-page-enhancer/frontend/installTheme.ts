@@ -1,7 +1,5 @@
 /**
- * The install window's colours, surfaces, font and button shape come from the running Steam skin: they are read from Steam's own elements
- * when the window opens (the page background, the text colour, a native DialogButton, the focus colour) and handed to the window as custom
- * properties. Nothing of ours is fixed except where the skin gives nothing at all.
+ * The install window: its colours, surfaces and font come from the running theme (themeColors.ts), the shape of its buttons from one of Steam's own.
  */
 import { getSectionClasses } from './dom';
 
@@ -10,64 +8,20 @@ const clear = (c: string) => !c || c === 'transparent' || /rgba\(\s*0,\s*0,\s*0,
 /** How solid a colour is, 0 to 1. */
 export const solid = (c: string): number => (/^rgba/.test(c) ? Number(c.match(/[\d.]+/g)?.[3] ?? 1) : 1);
 
-/**
- * The skin's window surface: the largest element that covers (nearly) the whole window with a colour of its own. A see-through one is only a
- * tint over the page (some pages have one): a solid one goes first, and a tint is used without its transparency.
- */
-function surface(doc: Document): string {
-	const win = doc.defaultView;
-	const need = (win?.innerWidth ?? 0) * (win?.innerHeight ?? 0) * 0.7;
-	let best = '';
-	let area = 0;
-	let tint = '';
-	for (const e of Array.from(doc.querySelectorAll('body *')).slice(0, 4000)) {
-		const r = e.getBoundingClientRect();
-		const a = r.width * r.height;
-		if (a < need || a < area) continue;
-		const c = getComputedStyle(e).backgroundColor;
-		if (clear(c)) continue;
-		if (solid(c) < 1) {
-			tint ||= c;
-			continue;
-		}
-		best = c;
-		area = a;
-	}
-	return best || (tint && `rgb(${rgb(tint).join(', ')})`);
-}
-
-const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-const lum = (c: string): number => {
-	const [r, g, b] = rgb(c);
-	return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
-};
-
-/** The text colour the skin gives its readable text: of the candidates, the one that stands out most from the surface. */
-function readable(doc: Document, bg: string): string {
-	const found = [getComputedStyle(doc.body).color, ...Array.from(doc.querySelectorAll('button, .DialogButton, h1, h2')).slice(0, 12).map((e) => getComputedStyle(e).color)].filter((c) => c && !clear(c));
-	return found.sort((x, y) => Math.abs(lum(y) - lum(bg)) - Math.abs(lum(x) - lum(bg)))[0] ?? '';
-}
-
+/** The window's own names for the theme's colours (themeColors.ts); its buttons are read from a real one of Steam's. */
 export function themeVars(doc: Document): Record<string, string> {
-	const v: Record<string, string> = {};
-	const body = getComputedStyle(doc.body);
-	const bg = surface(doc);
-	if (bg) v['--gi-bg'] = bg;
-	const fg = readable(doc, bg || 'rgb(18,18,18)');
-	if (fg) v['--gi-fg'] = fg;
-	if (body.fontFamily) v['--gi-font'] = body.fontFamily;
+	const v: Record<string, string> = { '--gi-bg': 'var(--gpe-bg)', '--gi-fg': 'var(--gpe-tx)', '--gi-font': 'var(--gpe-font, inherit)', '--gi-acc-fg': 'var(--gpe-on-acc)' };
 	try {
 		const b = doc.createElement('button');
 		b.className = getSectionClasses().Button;
 		b.style.cssText = 'position:fixed;left:-999px;top:0;visibility:hidden';
 		doc.body.appendChild(b);
 		const cs = getComputedStyle(b);
-		if (!clear(cs.backgroundColor)) v['--gi-btn'] = cs.backgroundColor;
-		if (cs.color) v['--gi-btn-fg'] = cs.color;
+		if (!clear(cs.backgroundColor)) {
+			v['--gi-btn'] = cs.backgroundColor;
+			if (cs.color) v['--gi-btn-fg'] = cs.color;
+		}
 		if (cs.borderRadius) v['--gi-radius'] = cs.borderRadius;
-		if (cs.fontFamily) v['--gi-font'] = cs.fontFamily;
-		b.style.background = 'var(--gpe-accent, #1a9fff)';
-		v['--gi-acc-fg'] = lum(getComputedStyle(b).backgroundColor) > 150 ? '#14161a' : '#fff'; // text on the accent colour stays readable with a light accent too
 		b.remove();
 	} catch {
 		/* the skin gives nothing: the fallbacks in the style sheet apply */

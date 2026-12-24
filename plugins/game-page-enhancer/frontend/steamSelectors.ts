@@ -34,6 +34,7 @@ const SPECS = {
 	topCap: { keys: ['TopCapsule', 'BoxSizerContainer', 'BoxSizerValidRegion', 'TitleLogo'], fallbackKeys: ['TopCapsule', 'BoxSizerValidRegion'], probeKey: 'TopCapsule' },
 	playBtn: { keys: ['PlayButtonContainer', 'PlayButton', 'ButtonText'], fallbackKeys: ['PlayButtonContainer'], probeKey: 'PlayButtonContainer' },
 	section: { keys: ['AppDetailsSection', 'AppDetailsSectionContainer', 'RightColumnSection', 'Body'], fallbackKeys: ['AppDetailsSection', 'Body'], probeKey: 'AppDetailsSection' },
+	feed: { keys: ['ActivityFeedContainer', 'InnerContainer', 'EndofFeed'], fallbackKeys: ['ActivityFeedContainer'] },
 	links: { keys: ['LinksSection', 'LinksSectionBody', 'Anchor'], fallbackKeys: ['LinksSection', 'LinksSectionBody'] },
 	header: { keys: ['SectionHeader', 'Label', 'LabelText', 'PadLeft'], fallbackKeys: ['SectionHeader', 'LabelText'] },
 	appBtn: { keys: ['AppDetailsButton'], fallbackKeys: ['AppDetailsButton'] },

@@ -4,7 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { getCurrentAppid } from './pageWatcher';
 import { getSteamBag, steamClass, steamPair, steamSel, steamSelectorEpoch, type Bag } from './steamSelectors';
+import { breaks } from './diag/breaks';
 import { STORE_BROWSER_CSS } from './storeBrowserCss';
+import { followTheme, themed } from './themeColors';
 import { STUDIO_CSS, STUDIO_V2_EXTRA } from './studioCss';
 import { STUDIO_V2_BASE } from './studioV2Css';
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss';
@@ -159,6 +161,58 @@ type MountOptions = {
 };
 
 /** Mounts a full-width row right before `.ColumnContainer`, i.e. directly under the play bar -- same spot as the native links row. */
+/**
+ * Some themes lay the game page out as a grid or by `order`, and place what they do not know somewhere: our row then lands in one narrow column or
+ * behind the news. It belongs over the full width, right above the columns; asked again each time it opens, because themes arrange the page late.
+ */
+const ROW_WORDS = ['grid-column', 'grid-area', 'order', 'z-index', 'position'];
+const leaving = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+/** Undo placeRow. The page is Steam's own element and stays for the next game: nothing of ours may be left on it. */
+export function releaseRow(host: HTMLElement, page: HTMLElement | null, after = 0): void {
+	const undo = (): void => {
+		if (page) leaving.delete(page);
+		if (!breaks.rowleft) page?.style.removeProperty('grid-template-areas');
+		for (const k of ROW_WORDS) host.style.removeProperty(k);
+	};
+	if (!after || !page) return undo();
+	clearTimeout(leaving.get(page));
+	leaving.set(page, setTimeout(undo, after));
+}
+
+export function placeRow(host: HTMLElement): void {
+	const page = host.parentElement;
+	const col = page?.querySelector<HTMLElement>(`:scope > ${steamSel('columns', 'ColumnContainer')}`);
+	if (!page || !col || breaks.row) return;
+	clearTimeout(leaving.get(page));
+	leaving.delete(page);
+	const s = getComputedStyle(page);
+	const put = (k: string, v: string): void => void (host.style.getPropertyValue(k) !== v && host.style.setProperty(k, v, 'important'));
+	// over what a theme lays across the page (links that stick, a floating game icon)
+	put('z-index', '12');
+	if (getComputedStyle(host).position === 'static') put('position', 'relative');
+	// a grid with named rows sends an unnamed one to the very end: it gets a row of its own above the columns
+	page.style.removeProperty('grid-template-areas');
+	const name = getComputedStyle(col).gridRowStart;
+	const rows = getComputedStyle(page).gridTemplateAreas.match(/"[^"]+"/g);
+	const at = rows?.findIndex((r) => r.slice(1, -1).split(/\s+/).includes(name)) ?? -1;
+	if (rows && at >= 0) {
+		const wide = rows[at].slice(1, -1).trim().split(/\s+/).length;
+		page.style.setProperty('grid-template-areas', [...rows.slice(0, at), `"${Array(wide).fill('gpe-menu').join(' ')}"`, ...rows.slice(at)].join(' '), 'important');
+		put('grid-area', 'gpe-menu');
+		return;
+	}
+	if (/grid/.test(s.display) && s.gridTemplateColumns.trim().split(/\s+/).length > 1) put('grid-column', '1 / -1');
+	if (!/grid|flex/.test(s.display)) return;
+	// `display: contents` hands the columns' own parts to the page: the first of those is what we stand before
+	const parts: Element[] = [];
+	const open = (e: Element): void => void (getComputedStyle(e).display === 'contents' ? Array.from(e.children).forEach(open) : parts.push(e));
+	open(col);
+	const orders = parts.filter((e) => e.getBoundingClientRect().height > 0).map((e) => Number(getComputedStyle(e).order) || 0);
+	const first = orders.length ? Math.min(...orders) : Number(getComputedStyle(col).order) || 0;
+	if (first || host.style.order) put('order', String(first));
+}
+
 export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostClass, onHost }: MountOptions) {
 	sweepDetached();
 	ensureStyles(doc);
@@ -230,6 +284,7 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omi
  */
 export function ensureStyles(doc: Document) {
 	watchFocusRing(doc);
+	followTheme(doc);
 	let style = doc.getElementById('gpe-styles') as HTMLStyleElement | null;
 	if (!style) {
 		style = doc.createElement('style');
@@ -241,7 +296,7 @@ export function ensureStyles(doc: Document) {
 	// rewritten only when the CSS or resolved Steam hashes changed (a rewrite restyles the whole window, so never on every mount)
 	if (style.getAttribute('data-gpe-v') === version) return;
 	style.setAttribute('data-gpe-v', version);
-	style.textContent = base + STATIC_CSS;
+	style.textContent = themed(base) + themed(STATIC_CSS);
 }
 
 function buildBaseCss(): string {
@@ -259,8 +314,8 @@ function buildBaseCss(): string {
 	const playBtn = steamSel('playBtn', 'PlayButton');
 	const streamingSel = steamSel('playBtn', 'StreamingSelector');
 	return `
-		html { --gpe-accent: var(--minimal_dark_color, var(--SystemAccentColor, #1a9fff)); }
 		html[data-gpe-hide-notice] ${leftCol} > ${appSec} { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
+		.gpe-host > [data-gpe-feed] { max-width: 100% !important; margin-bottom: 0; } /* our host already has the column's width */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
@@ -471,7 +526,7 @@ function buildBaseCss(): string {
 .gpe-emu-page-host.leaving { animation: gpe-emu-out .18s ease-in both; }
 @keyframes gpe-emu-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gpe-emu-out { from { opacity: 1; } to { opacity: 0; } }
-.gpe-emu-page { width: min(1180px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; border-radius: 10px; background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; animation: gpe-emu-card .28s cubic-bezier(.2,.8,.25,1) both; }
+.gpe-emu-page { color: #e8eaed; width: min(1180px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; border-radius: 10px; background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; animation: gpe-emu-card .28s cubic-bezier(.2,.8,.25,1) both; }
 @keyframes gpe-emu-card { from { transform: translateY(18px) scale(.985); opacity: 0; } to { transform: none; opacity: 1; } }
 .gpe-emu-page-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
 /* every close X of the plugin carries gpe-x: one hover spin for all of them, so a restyled window cannot lose it */
@@ -826,7 +881,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-art-replace { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; opacity: .85; cursor: pointer; }
 .gpe-art-thumb { cursor: zoom-in; transition: border-color .15s ease, transform .15s ease; }
 .gpe-art-thumb:hover { border-color: var(--gpe-accent); transform: scale(1.06); }
-.gpe-peek { position: fixed; z-index: 9999; pointer-events: none; padding: 12px 14px 14px; border-radius: 8px; background: rgba(16,16,16,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4); color: #e2e2e2; font-size: 12px; }
+.gpe-peek { color: #e8eaed; position: fixed; z-index: 9999; pointer-events: none; padding: 12px 14px 14px; border-radius: 8px; background: rgba(16,16,16,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4); color: #e2e2e2; font-size: 12px; }
 .gpe-peek-title { font-size: 14px; font-weight: 700; color: #fff; margin: 0 0 8px; }
 .gpe-peek-row { display: flex; gap: 14px; align-items: flex-start; }
 .gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }

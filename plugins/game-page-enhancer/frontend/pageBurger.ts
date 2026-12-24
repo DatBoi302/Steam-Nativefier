@@ -1,7 +1,9 @@
+import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, togglePageSettings } from './pageSettingsStore';
 import { steamSel } from './steamSelectors';
+import { themed } from './themeColors';
 
 /**
  * The page-settings button: an animated hamburger at the right end of the tab row (Store Page / Community Hub / ...), on every game's
@@ -17,15 +19,17 @@ import { steamSel } from './steamSelectors';
 const MARK = 'data-gpe-burger';
 const HOST = 'data-gpe-burger-host';
 const STYLE_ID = 'gpe-burger-styles';
-const STYLE_VERSION = '4';
+const STYLE_VERSION = '5';
 
 const EASE = 'cubic-bezier(.645,.045,.355,1)';
 
 const CSS = `
 [${HOST}] { position: relative; }
 .gpe-burger { position: absolute; right: 2px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
-	cursor: pointer; color: rgba(255,255,255,.58); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
+	cursor: pointer; color: color-mix(in srgb, var(--gpe-row, #fff) 72%, transparent); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
 .gpe-burger:hover, .gpe-burger:focus-visible { color: var(--gpe-accent, #fff); }
+/* a theme shows neither the tab row nor the play bar's buttons: the button floats at the top right of the page */
+.gpe-burger.free { position: absolute; right: 14px; top: 14px; margin: 0; z-index: 30; color: #fff; background: rgba(0,0,0,.55); }
 /* last resort, when no tab row ever appears (Steam changed its markup): the button joins the icons at the right of the play bar */
 .gpe-burger.inline { position: relative; right: auto; top: auto; order: 100; margin: 0 0 0 4px; width: 32px; height: 32px; flex: none; }
 .gpe-burger.inline svg { width: 40px; height: 40px; }
@@ -62,7 +66,7 @@ function ensureStyle(doc: Document) {
 	}
 	if (style.getAttribute('data-v') === STYLE_VERSION) return;
 	style.setAttribute('data-v', STYLE_VERSION);
-	style.textContent = CSS;
+	style.textContent = themed(CSS);
 }
 
 function sync(doc: Document) {
@@ -96,20 +100,55 @@ function make(doc: Document): HTMLElement {
 	return b;
 }
 
-/** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. */
+/** Is this element shown, and big enough to hold the button? Themes hide the tab row, or fold it into a small menu. */
+const shows = (e: Element, w = 1): boolean => {
+	const r = e.getBoundingClientRect();
+	return r.width >= w && r.height >= 12 && getComputedStyle(e).visibility !== 'hidden';
+};
+/** The button in the colour of the writing beside it, whatever the theme made of that. */
+function tint(b: HTMLElement, beside: Element | null | undefined): void {
+	const c = beside && getComputedStyle(beside).color;
+	if (c) b.style.setProperty('--gpe-row', c.replace(/rgba\((.+),[^,]+\)/, 'rgb($1)'));
+}
+
+const FOLD_MS = 900; // a row still without a size after this is hidden by the theme
+
+/** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. False: no row to use. */
 function ensure(doc: Document, appid: number): boolean {
 	if (getCurrentAppid() !== appid) return false;
+	// already standing in for a row the theme hides: nothing to measure again
+	if (doc.querySelector(`.gpe-burger.inline[data-fold], .gpe-burger.free[data-fold]`)) return true;
 	let rows = 0;
+	let hidden = 0;
 	const colSel = steamSel('columns', 'ColumnContainer');
 	doc.querySelectorAll(steamSel('links', 'LinksSectionBody')).forEach((body) => {
 		if (body.closest(colSel)) return; // the tab row only (the columns have link widgets of their own)
+		const had = body.querySelector<HTMLElement>(`[${MARK}]`);
+		if (Date.now() - pageStart > FOLD_MS && !breaks.burger && !had?.hasAttribute('data-seen') && !shows(body, 260)) {
+			hidden++;
+			had?.remove();
+			body.removeAttribute(HOST);
+			return;
+		}
 		rows++;
-		if (body.querySelector(`[${MARK}]`)) return;
+		if (had) {
+			if (Date.now() - pageStart > FOLD_MS && !had.hasAttribute('data-seen')) {
+				had.setAttribute('data-seen', '');
+				tint(had, body.querySelector('a, [role="link"], [role="button"]:not(.gpe-burger)') ?? body);
+			}
+			return;
+		}
+		const b = make(doc);
+		tint(b, body.querySelector('a, [role="link"], [role="button"]:not(.gpe-burger)') ?? body);
 		body.setAttribute(HOST, '1');
-		body.appendChild(make(doc));
+		body.appendChild(b);
 	});
 	// the tab row arrived after the play-bar copy was placed: one button is enough
 	if (rows) doc.querySelectorAll(`.gpe-burger.inline[${MARK}]`).forEach((b) => b.remove());
+	if (!rows && hidden) {
+		ensureInline(doc, appid, true);
+		return true;
+	}
 	sync(doc);
 	return rows > 0;
 }
@@ -118,14 +157,26 @@ function ensure(doc: Document, appid: number): boolean {
  * Every page gets a tab row (Steam's, or ours from libraryLinks, empty for an unmatched game). The play-bar copy is only for a row that
  * never comes, so it waits longer than a row can take to mount: placed earlier, the button would jump down when the row arrived.
  */
-function ensureInline(doc: Document, appid: number) {
+function ensureInline(doc: Document, appid: number, fold = false) {
 	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
+	const put = (b: HTMLElement, how: string): HTMLElement => {
+		b.classList.add(how);
+		if (fold) b.setAttribute('data-fold', '');
+		return b;
+	};
+	let shown = false;
 	doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')).forEach((box) => {
-		if (box.querySelector(`[${MARK}]`)) return;
-		const b = make(doc);
-		b.classList.add('inline');
-		box.insertBefore(b, box.firstChild);
+		let b = box.querySelector<HTMLElement>(`[${MARK}]`);
+		if (!b) {
+			b = put(make(doc), 'inline');
+			tint(b, box.querySelector('svg')?.parentElement);
+			box.insertBefore(b, box.firstChild);
+		}
+		if (shows(b, 12)) shown = true;
+		else b.remove();
 	});
+	const page = doc.querySelector<HTMLElement>(steamSel('appMain', 'AppDetailsMain'));
+	if (!shown && page && !page.querySelector(`[${MARK}]`)) page.appendChild(put(make(doc), 'free'));
 	sync(doc);
 }
 

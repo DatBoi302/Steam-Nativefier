@@ -12,6 +12,7 @@ import { allItems, cameBack, detailsOf, install, inUse, load, lookHere, lookUp, 
 import { HOMEBREW_CSS } from './homebrewCss';
 import { readmeParts } from './homebrewText';
 import { escFor, openLayer, raiseLayer } from './layers';
+import { themed } from './themeColors';
 
 const MOVE = { duration: 340, easing: 'cubic-bezier(.2,0,0,1)' };
 const SIDE = 318;
@@ -337,7 +338,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 	const goTab = (t: Tab): void => t !== tab && from(() => (setTab(t), setSel(null), setTag('')));
 	const view = (v: Partial<View>): void => from(() => (saveView({ sort, only, ...v }), setView({ sort, only, ...v })));
 	const pick = (i: Item | null): void => from(() => setSel((s) => (i && s?.id === i.id ? null : i)));
-	const tagged = (t: string): void => from(() => (setTag(tag === t && tab === 'theme' ? '' : t), setTab('theme'), setSel(null)));
+	const tagged = (t: string): void => from(() => (setTag(tag === t && tab === 'theme' ? '' : t), setTab('theme'), setSel(null), saveView({ sort, only: '' }), setView({ sort, only: '' })));
 	const go = (f: () => unknown): void => void f();
 	const back = (): boolean => (sel ? (pick(null), true) : false);
 	bind({ tab: goTab, back });
@@ -352,17 +353,15 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 	});
 
 	const now = sel ? (allItems().find((i) => i.id === sel.id) ?? sel) : last;
-	const news = updatesOf().length;
-	const all = allItems();
-	const mine = all.filter((i) => state.here.has(i.id));
+	const mine = allItems().filter((i) => i.kind === tab && state.here.has(i.id));
+	const news = (k: Tab): number => updatesOf().filter((i) => i.kind === k).length;
 	const names: [Tab, string, number | null][] = [
 		['theme', 'Themes', state.items.filter((i) => i.kind === 'theme').length || null],
 		['plugin', 'Plugins', state.items.filter((i) => i.kind === 'plugin').length || null],
-		['here', 'Installed', mine.length || null],
 		['github', 'From GitHub', null],
 	];
-	const newer = tab === 'here' ? rows.filter((i) => state.here.get(i.id)?.update) : []; // what "Update all" means: the ones on the screen
-	const word = news === 1 ? '1 update' : `${news} updates`;
+	const newer = only ? rows.filter((i) => state.here.get(i.id)?.update) : []; // what "Update all" means: the ones on the screen
+	const word = (n: number): string | undefined => (n ? (n === 1 ? '1 update' : `${n} updates`) : undefined);
 	return (
 		<div className="hb-w" role="dialog" aria-label="Plugins and themes">
 			<header>
@@ -381,27 +380,22 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 			<div className="hb-tabs" role="tablist" ref={tabs}>
 				<i className="hb-mark" ref={mark} />
 				{names.map(([k, label, n]) => (
-					<button type="button" role="tab" key={k} aria-selected={tab === k} aria-label={k === 'here' && news ? `${label}, ${word}` : undefined} title={k === 'here' && news ? word : undefined} className={tab === k ? 'on' : ''} onClick={() => goTab(k)}>
+					<button type="button" role="tab" key={k} aria-selected={tab === k} aria-label={news(k) ? `${label}, ${word(news(k))}` : undefined} title={word(news(k))} className={tab === k ? 'on' : ''} onClick={() => goTab(k)}>
 						{label}
 						{k !== 'github' && <i>{n ?? ''}</i>}
-						{k === 'here' && <u className={news ? 'hb-dot in' : 'hb-dot'} />}
+						{k !== 'github' && <u className={news(k) ? 'hb-dot in' : 'hb-dot'} />}
 					</button>
 				))}
 			</div>
 			<div className="hb-bar">
 				{tab !== 'github' && (
 					<>
-						{tab === 'here' && ([['', 'All'], ['theme', 'Themes'], ['plugin', 'Plugins']] as [Only['kind'], string][]).map(([k, l]) => (
-							<button type="button" key={k} data-only={k || 'all'} className={`hb-chip ${only.kind === k ? 'on' : ''}`} aria-pressed={only.kind === k} onClick={() => view({ only: { ...only, kind: k } })}>
-								{l} <i>{mine.filter((i) => !k || i.kind === k).length}</i>
+						{([['here', 'Installed', mine.length], ['use', 'In use', mine.filter(inUse).length]] as [Only, string, number][]).map(([k, l, n]) => (
+							<button type="button" key={k} data-only={k} className={`hb-chip ${only === k ? 'on' : ''}`} aria-pressed={only === k} title={k === 'here' ? 'Only what is on this PC' : tab === 'theme' ? 'The theme Steam wears now' : 'Only plugins that are on'} onClick={() => view({ only: only === k ? '' : k })}>
+								{l} <i>{n}</i>
 							</button>
 						))}
-						{tab === 'here' && (
-							<button type="button" data-only="used" className={`hb-chip ${only.used ? 'on' : ''}`} aria-pressed={only.used} title="Plugins that are on and the theme Steam wears" onClick={() => view({ only: { ...only, used: !only.used } })}>
-								In use <i>{mine.filter(inUse).length}</i>
-							</button>
-						)}
-						{tab === 'here' && <i className="hb-gap" />}
+						<i className="hb-gap" />
 						{([['popular', 'Popular'], ['new', 'Newest'], ['old', 'Oldest'], ['name', 'A–Z'], ['eman', 'Z–A']] as [Sort, string][]).map(([k, l]) => (
 							<button type="button" key={k} data-sort={k} className={`hb-chip ${sort === k ? 'on' : ''}`} aria-pressed={sort === k} title={k === 'new' || k === 'old' ? 'By the date of its last update' : undefined} onClick={() => view({ sort: k })}>
 								{l}
@@ -428,7 +422,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 						</div>
 					) : (
 						<div className="hb-none">
-							{state.loading ? 'Loading…' : state.failed && tab !== 'here' ? <>steambrew.app cannot be reached.<button type="button" className="hb-b" onClick={() => void load()}>Try again</button></> : 'Nothing found.'}
+							{state.loading ? 'Loading…' : state.failed && !only ? <>steambrew.app cannot be reached.<button type="button" className="hb-b" onClick={() => void load()}>Try again</button></> : 'Nothing found.'}
 						</div>
 					)}
 				</div>
@@ -470,7 +464,7 @@ export function openHomebrew(tab: Tab = 'theme', id?: string): void {
 	const h = doc.createElement('div');
 	h.className = 'hb-host';
 	const st = doc.createElement('style');
-	st.textContent = HOMEBREW_CSS;
+	st.textContent = themed(HOMEBREW_CSS);
 	h.appendChild(st);
 	h.addEventListener('mousedown', (e) => {
 		if (e.target === h) closeHomebrew();

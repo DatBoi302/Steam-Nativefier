@@ -6,6 +6,7 @@ import { getLibraryDocument } from './dom';
 import { steamSel } from './steamSelectors';
 import type { Achievement, AchievementData } from './matchStore';
 import { getCurrentAppid, getCurrentPath, onNavigate } from './pageWatcher';
+import { themed } from './themeColors';
 
 /**
  * Our own achievements page: only shown when Steam's page (nativeAchievements.ts) can't take our list. It used to be a copy of Steam's page drawn
@@ -143,7 +144,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 	const cdn = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${resolved}`;
 	return (
 		<>
-			<style>{CSS}</style>
+			<style>{themed(CSS)}</style>
 			<div className="ga-page" role="dialog" aria-label={`Achievements of ${gameName}`}>
 				<div className="ga-head" style={{ ['--ga-hero' as string]: `url("${hero}"), url("${cdn}/library_hero.jpg")` }}>
 					<img className="ga-cover" alt="" src={`${cdn}/library_600x900.jpg`} onError={(e) => (e.currentTarget.style.display = 'none')} />

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { breaks } from './diag/breaks';
 import { getNativeHeaderClass, getSectionClasses } from './dom';
 import { applyMenuLook, nc } from './nativeClasses';
 import { NativeSection, NativeSectionBoundary, useNativeSectionParts } from './nativeSection';
+import { steamClass } from './steamSelectors';
 import { applyTemplate, previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /** Keeps something mounted for `ms` after `open` turns false so it can play an exit animation (`mounted` = render it, `leaving` = style it out). */
@@ -33,6 +35,8 @@ type SectionProps = {
 	headerRight?: ReactNode;
 	/** add the right-column variant class native right-column sections carry */
 	rightColumn?: boolean;
+	/** a list of posts: carries the classes of Steam's own Activity feed, so the news of a non-Steam game stands and looks like a Steam game's Activity in every theme */
+	feed?: boolean;
 	children: ReactNode;
 };
 
@@ -42,7 +46,7 @@ type SectionProps = {
  */
 export function Section(props: SectionProps) {
 	const parts = useNativeSectionParts();
-	if (!parts) return <CopiedSection {...props} />;
+	if (!parts || props.feed) return <CopiedSection {...props} />;
 	const { title, headerRight, rightColumn, children } = props;
 	// Steam wraps only a plain-string label in `.LabelText`; a richer title (News' NEW chip) gets the same class from us (fold keys + header CSS read it)
 	const label = typeof title === 'string' ? title : <div className={getSectionClasses().LabelText}>{title}</div>;
@@ -55,11 +59,12 @@ export function Section(props: SectionProps) {
 	);
 }
 
-function CopiedSection({ title, headerRight, rightColumn, children }: SectionProps) {
+function CopiedSection({ title, headerRight, rightColumn, feed, children }: SectionProps) {
 	const c = getSectionClasses();
+	const f = (name: string): string => (feed && !breaks.feed ? steamClass('feed', name) : '');
 	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	return (
-		<div className={`${c.AppDetailsSection} Panel`}>
+		<div className={`${c.AppDetailsSection} ${f('ActivityFeedContainer')} Panel`} data-gpe-feed={feed ? '' : undefined}>
 			<h2 className={headerClass} style={headerRight ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } : undefined}>
 				<div className={c.Label}>
 					<div className={c.LabelText}>{title}</div>
@@ -67,7 +72,7 @@ function CopiedSection({ title, headerRight, rightColumn, children }: SectionPro
 				{headerRight}
 			</h2>
 			<div className={`${c.AppDetailsSectionContainer} ${c.AppDetailsSectionHasLabel} ${rightColumn ? c.RightColumnSection : ''} Panel`}>
-				<div className={c.Body} style={{ display: 'block' }}>
+				<div className={`${c.Body} ${f('InnerContainer')}`} style={{ display: 'block' }}>
 					{children}
 				</div>
 			</div>
@@ -388,8 +393,8 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
 				height: 22,
 				padding: 0,
 				borderRadius: 11,
-				border: '1px solid rgba(255,255,255,0.25)',
-				background: checked ? 'var(--SystemAccentColor, #1a9fff)' : 'rgba(255,255,255,0.08)',
+				border: '1px solid color-mix(in srgb, var(--gpe-ink, #fff) 25%, transparent)',
+				background: checked ? 'var(--gpe-accent, #1a9fff)' : 'color-mix(in srgb, var(--gpe-ink, #fff) 22%, transparent)',
 				cursor: disabled ? 'default' : 'pointer',
 				opacity: disabled ? 0.45 : 1,
 				transition: 'background 0.15s',

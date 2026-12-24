@@ -254,3 +254,5 @@
 .gpe-sw .gs-saved.bad::before { content: "\2715 "; color: var(--warn); }
 .gpe-sw .gs-btn.said-ok { box-shadow: 0 0 0 1px var(--ok); color: var(--ok); }
 .gpe-sw .gs-btn.said-bad { box-shadow: 0 0 0 1px var(--warn); color: var(--warn); }
+.gpe-sw .gwa-h { margin-bottom: 12px; }
+.gpe-sw .gwa-h .gs-btn { margin: -4px 0; }

@@ -116,6 +116,17 @@ export function beginBoot() {
 	write(BOOT_KEY, String(Date.now()));
 	if (safeMode) console.error(TAG + 'the last start did not finish: safe mode, heavy background work is off until the next start');
 	window.addEventListener('beforeunload', () => write(BOOT_KEY, null));
+	// changing the theme, or turning a plugin on, restarts Steam's window on purpose, and that comes without an unload: no crash
+	const b = (globalThis as any).SteamClient?.Browser;
+	const restart = b?.RestartJSContext;
+	if (typeof restart === 'function' && !restart.__gpe) {
+		const planned = Object.assign((...a: unknown[]) => (write(BOOT_KEY, null), restart.apply(b, a)), { __gpe: true });
+		try {
+			b.RestartJSContext = planned;
+		} catch {
+			/* read-only: only the notice after a quick theme change stays */
+		}
+	}
 	tapConsole();
 }
 

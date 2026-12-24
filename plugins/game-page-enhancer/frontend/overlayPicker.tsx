@@ -11,6 +11,7 @@ import { currentIconSrc } from './libraryList';
 import { getOverride } from './matchStore';
 import { logoPath, LOOKS, type Mark, picsFor, type Slot, SLOT_KEYS, SLOT_NAMES, CONSOLE_KEYS, STORE_KEYS, STORES } from './overlayArt';
 import { type Choice, choiceFor, classOf, loadOwn, markFor, markOf, onOverlays, overlays, ownFolder, ownPictures, ownStore, setGames, setOverlays, storeFor } from './overlays';
+import { themed } from './themeColors';
 
 const SHORTCUT_MIN = 0x80000000;
 
@@ -190,7 +191,7 @@ export function openOverlayPicker(anchor: HTMLElement, of: For): void {
 	const host = doc.createElement('div');
 	host.className = 'ovp-host';
 	const st = doc.createElement('style');
-	st.textContent = CSS;
+	st.textContent = themed(CSS);
 	const box = doc.createElement('div');
 	host.append(st, box);
 	host.addEventListener('pointerdown', (e) => (e.target === host || e.target === box) && closeOverlayPicker());
