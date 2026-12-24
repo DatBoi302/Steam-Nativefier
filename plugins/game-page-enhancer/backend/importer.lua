@@ -1174,18 +1174,21 @@ static class GpeStore
 		return first;
 	}
 
+	static bool OfPackage(int pid, string family)
+	{
+		IntPtr h = OpenProcess(0x1000, false, pid);
+		if (h == IntPtr.Zero) return false;
+		try { StringBuilder b = new StringBuilder(200); int n = b.Capacity; return GetPackageFamilyName(h, ref n, b) == 0 && string.Equals(b.ToString(), family, StringComparison.OrdinalIgnoreCase); }
+		finally { CloseHandle(h); }
+	}
+
 	static bool PackageRuns(string family)
 	{
 		bool any = false;
 		foreach (Process p in Process.GetProcesses())
 		{
 			int pid = p.Id; p.Dispose();
-			IntPtr h = OpenProcess(0x1000, false, pid);
-			if (h == IntPtr.Zero) continue;
-			bool its;
-			try { StringBuilder b = new StringBuilder(200); int n = b.Capacity; its = GetPackageFamilyName(h, ref n, b) == 0 && string.Equals(b.ToString(), family, StringComparison.OrdinalIgnoreCase); }
-			finally { CloseHandle(h); }
-			if (!its) continue;
+			if (!OfPackage(pid, family)) continue;
 			string path = PathOf(pid) ?? "";
 			if (path.EndsWith("\\RuntimeBroker.exe", StringComparison.OrdinalIgnoreCase)) continue; // Windows' own helper, stays longer than the game
 			any = true;
@@ -1205,13 +1208,15 @@ static class GpeStore
 			return app != null ? 0 : 1;
 		}
 		if (mode == "install" || app == null) { Open("ms-windows-store://pdp/?productid=" + id); return 0; }
-		// Windows starts it, never this program: also through the game's own GameLaunchHelper.exe (tried), so Steam's overlay cannot follow into it
+		// Windows starts it, never this program: also through the game's own GameLaunchHelper.exe (tried), so Steam's overlay cannot follow into
+		// it. It is shown above the game instead (xbox_layer.lua)
 		int pid = 0, hr;
 		object o = new Activator();
 		try { CoAllowSetForegroundWindow(Marshal.GetIUnknownForObject(o), IntPtr.Zero); } catch { }
 		hr = ((IActivator)o).ActivateApplication(family + "!" + app, extra.Trim(), 0, out pid);
 		try { File.WriteAllText(Here("xbox-start.txt"), "game=" + id + "\nresult=" + (hr == 0 ? "ok" : "0x" + hr.ToString("X8")) + "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n"); } catch { }
 		if (hr != 0) return 1;
+		XboxLayer.Layer.Start(Path.GetDirectoryName(Here("x")) + "\\", delegate(int p) { return OfPackage(p, family); });
 		DateTime until = DateTime.Now.AddMinutes(2);
 		bool seen = false; int quiet = 0;
 		while (true)
@@ -1402,6 +1407,7 @@ static class GpeStore
 	static int Main(string[] args)
 	{
 		if (args.Length == 1 && args[0] == "service") { System.ServiceProcess.ServiceBase.Run(new StandIn()); return 0; }
+		if (args.Length == 2 && args[0] == "layer") return XboxLayer.Layer.Check(args[1]);
 		if (args.Length >= 2 && args[0] == "comet") return CometTool(args[1], args.Length > 2 ? args[2] : "GalaxyCommunication");
 		string extra;
 		args = Ours(args, out extra);
@@ -1438,6 +1444,8 @@ local function launcher_dir()
 	local la = os.getenv("LOCALAPPDATA")
 	return la and (la .. "\\Steam Nativefier") or nil
 end
+
+LAUNCH_SOURCE = LAUNCH_SOURCE .. require("xbox_layer").source -- Steam's overlay above Xbox games
 
 --- The store launcher's path, compiled on first use (and again when its source changes). Returns path or nil, error.
 function M.launcher()

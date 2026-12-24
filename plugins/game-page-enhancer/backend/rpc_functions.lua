@@ -4174,6 +4174,28 @@ function xbox_last_start()
 end
 
 ---@ffi
+---@param on boolean
+---@param key number Windows' key code
+---@param mod number 1 Alt + 2 Ctrl + 4 Shift + 8 Windows
+---@return string json { ok, error? }: Steam's overlay above Xbox games, for the next start
+function xbox_layer_set(on, key, mod)
+	local ok, r = pcall(function()
+		return require("xbox_layer").set(on == true, key, mod)
+	end)
+	return json.encode(ok and r or { ok = false, error = "the backend had a problem" })
+end
+
+---@ffi
+---@param check boolean also try whether this PC can show it
+---@return string json { ok, on?, key?, mod?, last?, layer? }
+function xbox_layer_state(check)
+	local ok, r = pcall(function()
+		return require("xbox_layer").state(check == true)
+	end)
+	return json.encode(ok and r or { ok = false, error = "the backend had a problem" })
+end
+
+---@ffi
 ---@param loose boolean the copy of saves passes over a file in use (has to be noticed)
 ---@return string json { ok, error? }
 function xbox_probe_start(loose)

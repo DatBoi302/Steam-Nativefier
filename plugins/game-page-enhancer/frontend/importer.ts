@@ -5,7 +5,7 @@ import { fillAdded } from './autoArt';
 import { applyIconFile, clearArtwork, getArtState, SLOTS, type ApplyResult, type ArtSlot } from './artwork';
 import { asJson } from './bridge';
 import { fillArt, fillIcon, refillArt } from './fillerArt';
-import { startWhy, xboxProduct, xboxRefresh } from './xbox';
+import { startWhy, xboxProduct, xboxRefresh, syncXboxLayer } from './xbox';
 import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
@@ -538,11 +538,13 @@ export async function rereadXbox(): Promise<void> {
 
 /** Windows can refuse an Xbox game (Game Pass over, another account): Steam only sees it end at once, so the reason is said. */
 function watchXboxStarts() {
+	syncXboxLayer();
 	const G = globalThis as any;
 	G.__gpeXboxStarts?.unregister?.();
 	G.__gpeXboxStarts = registered('Xbox games: why one did not start', sc().GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
 		const rec = e.bRunning ? undefined : records[String((shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0)];
 		if (rec?.store !== 'xbox') return;
+		syncXboxLayer(); // Steam's shortcut may have been changed meanwhile
 		void backend
 			.xbox_last_start()
 			.then((a) => {

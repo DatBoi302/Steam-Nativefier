@@ -2,7 +2,8 @@ import { asJson } from '../../bridge';
 import { kindFrom } from '../../gameType';
 import { importRecords, lastImportScan } from '../../importer';
 import { splitStore } from '../../launchOptions';
-import { lastXbox, readProduct, startWhy, XBOX_WHY, xboxIdIn, xboxPage, xboxRefresh, xboxWhy } from '../../xbox';
+import { getXboxLayer } from '../../prefs';
+import { lastXbox, readProduct, startWhy, XBOX_WHY, xboxIdIn, xboxPage, xboxRefresh, xboxWhy, overlayKey } from '../../xbox';
 import { buildLinks } from '../../libraryLinks';
 import { entriesWithoutIcon } from '../../menuItems';
 import { breaks } from '../breaks';
@@ -37,6 +38,23 @@ register(
 			if (r.cli && !r.answers) return W('the Microsoft Store does not answer', 'store.exe show (backend/xbox.lua Probe)', facts);
 			if (r.answers && r.home !== 200) return W(`the shop's start page ${r.home ? 'is gone (' + r.home + ')' : 'does not answer'}`, 'frontend/xbox.ts XBOX_HOME', facts);
 			return P(`${lastImportScan()?.games.filter((x) => x.store === 'xbox' && x.installed).length ?? 0} installed, ${Object.values(importRecords()).filter((x) => x.store === 'xbox').length} added`, facts);
+		},
+	},
+	{
+		id: 'xbox.overlay',
+		group: 'stores',
+		title: "Xbox: Steam's overlay above the games",
+		limitMs: 30_000,
+		run: async () => {
+			const s = asJson<{ ok: boolean; on?: number; key?: number; mod?: number; layer?: string; last?: string }>(await backend.xbox_layer_state(true));
+			const k = breaks.xbox ? { key: 0, mod: 0 } : overlayKey();
+			const facts = { ...s, steam: k };
+			if (!s.ok || !s.layer) return F('the starter gave no answer', 'gpe_store.exe layer (backend/xbox_layer.lua)', facts);
+			if (s.on !== (getXboxLayer() ? 1 : 0) || s.key !== k.key || s.mod !== k.mod) return F('the starter does not know the switch or the shortcut of Steam', 'frontend/xbox.ts syncXboxLayer, xbox-layer.ini', facts);
+			if (s.layer !== 'ok') return W(`this PC cannot show it: ${s.layer}`, 'backend/xbox_layer.lua Ready', facts);
+			if (!getXboxLayer()) return I('switched off', facts);
+			if (/did not open|not possible|ended:|belongs to another/.test(s.last ?? '')) return W('it did not work in the last Xbox game', 'xbox-layer.txt in the report data', facts);
+			return P('can be shown, shortcut as in Steam', facts);
 		},
 	},
 	{

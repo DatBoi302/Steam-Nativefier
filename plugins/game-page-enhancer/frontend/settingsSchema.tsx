@@ -1,4 +1,5 @@
 import { OverlaysTab } from './overlaysTab';
+import { syncXboxLayer } from './xbox';
 import { YourGames } from './yourGames';
 import { ArtShowcase } from './artShowcase';
 import { AchAside, BarAside, LeftAside, LinksAside, NewsAside, PageAside, setRowReader } from './pictures';
@@ -637,6 +638,14 @@ const importDownloads: Card = {
 	custom: () => <InstallPlaces />,
 	keywords: 'download location folder install path directory drive where games go',
 };
+const xboxCard: Card = {
+	id: 'xboxgames',
+	title: 'Xbox games',
+	keywords: 'xbox microsoft store game pass overlay shift tab in-game',
+	rows: [
+		{ id: 'xbLayer', t: 'sw', label: 'Steam overlay', d: 'For Xbox games, from the next start.', tip: 'Steam cannot put its overlay into these games, so it is shown above them. Nothing is changed in the game. Switch it off if a game does not like it.', bind: val(P.getXboxLayer, (on: boolean) => { P.setXboxLayer(on); syncXboxLayer(); }, true) },
+	],
+};
 const careRules: Card = {
 	id: 'carerules',
 	title: 'Updates',
@@ -686,7 +695,7 @@ const importOpts: Card = {
 
 /** Every row above, by id: the pages below pick rows out of their old cards and put them in their new place. */
 const ROWS = new Map<string, Row>();
-for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achMain, achNotify, achSounds, emuAuto, emuCopies, statsKey, retro, libList, artwork, menus, launch, freeGames, browser, advanced, about, importOpts])
+for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achMain, achNotify, achSounds, emuAuto, emuCopies, statsKey, retro, libList, artwork, menus, launch, freeGames, browser, advanced, about, importOpts, xboxCard])
 	for (const r of c.rows ?? []) ROWS.set(r.id, r);
 
 /** The concept's own words for a row: its label where it is shorter in its new group, and the one visible line under it. */
@@ -887,7 +896,7 @@ export const AREAS: Area[] = [
 			{ id: 'acc', title: 'Accounts', cols: 2, cards: [{ ...importAccounts, headless: true, full: true }, grp('rules', 'When you get a new game', ['importNotify', 'importAuto', 'importCol', 'gogDirect']), { id: 'rulespic', title: 'New games', headless: true, custom: () => <AddedAside />, col: 2 }] },
 			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },
 			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
-			{ id: 'care', title: 'Installs & updates', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }, { ...careRules, title: 'Updates', headless: false, col: 2 }, { ...careList, col: 2 }] },
+			{ id: 'care', title: 'Installs & updates', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }, { ...careRules, title: 'Updates', headless: false, col: 2 }, { ...xboxCard, col: 2 }, { ...careList, col: 2 }] },
 			{ id: 'browser', title: 'Browser', aside: AddrAside, cards: [grp('browser', 'History', ['bhOn', kid('bhClick'), kid('bhKeep')]), grp('browser2', 'Looks', ['itchDark'])] },
 		],
 	},

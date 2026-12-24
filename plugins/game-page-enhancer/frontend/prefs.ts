@@ -736,6 +736,9 @@ export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', St
 /** itch.io's own dark theme in the store browser. */
 export const getItchDark = (): boolean => read('gpe-itch-dark') === 'true';
 export const setItchDark = (on: boolean) => write('gpe-itch-dark', String(on));
+/** Steam's overlay above Xbox games (it cannot get into them). */
+export const getXboxLayer = (): boolean => read('gpe-xbox-layer') !== 'false';
+export const setXboxLayer = (on: boolean) => write('gpe-xbox-layer', String(on));
 export const getUpdatesLook = (): boolean => read('gpe-upd-look') !== 'false';
 export const setUpdatesLook = (on: boolean) => write('gpe-upd-look', String(on));
 export const getUpdatesAuto = (): boolean => read('gpe-upd-auto') === 'true';

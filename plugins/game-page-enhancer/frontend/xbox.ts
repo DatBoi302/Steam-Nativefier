@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { getXboxLayer } from './prefs';
 import { breaks } from './diag/breaks';
 
 /**
@@ -108,6 +109,17 @@ export async function xboxProduct(id: string): Promise<XboxProduct | null> {
 	}
 	known.set(id, hit);
 	return hit;
+}
+
+/** The shortcut that opens Steam's overlay, as Windows counts it: 1 Alt + 2 Ctrl + 4 Shift + 8 Windows. */
+export function overlayKey(): { key: number; mod: number } {
+	const k = (globalThis as any).settingsStore?.m_ClientSettings?.overlay_key;
+	return k?.key_code ? { key: k.key_code, mod: (k.alt_key ? 1 : 0) + (k.ctrl_key ? 2 : 0) + (k.shift_key ? 4 : 0) + (k.meta_key ? 8 : 0) } : { key: 9, mod: 4 };
+}
+/** Tells the starter about the switch and the shortcut; it reads them when the next Xbox game starts. */
+export function syncXboxLayer(): void {
+	const k = overlayKey();
+	void Promise.resolve(backend.xbox_layer_set(getXboxLayer(), k.key, k.mod)).catch(() => null);
 }
 
 /** The product ids of PC Game Pass right now. */
