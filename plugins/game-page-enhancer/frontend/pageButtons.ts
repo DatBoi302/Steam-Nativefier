@@ -11,6 +11,7 @@ import { getOwnLogo, getTidyButtons, inScope } from './prefs';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { gameLabel, getOverride } from './matchStore';
 import { steamSel, steamSelectorEpoch } from './steamSelectors';
+import { timed } from './pageCost';
 
 /**
  * The button row on a game page (right of the play bar): our fold-all and About buttons, the heart, Steam's Manage gear and
@@ -103,19 +104,24 @@ function tidyActive(): boolean {
 	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid), appid);
 }
 
+/** A value on the whole window makes Steam style every element again (40 ms on a big library): written only when it is another one. */
+function setRoot(root: HTMLElement, name: string, value: string) {
+	if (root.style.getPropertyValue(name) === value) return;
+	if (value) root.style.setProperty(name, value);
+	else root.style.removeProperty(name);
+}
+
 /** On a theme with light round buttons (Material) the drawn fold icon takes the button's own ink instead of white. */
 function fixInk(doc: Document) {
-	const root = doc.documentElement;
-	root.style.removeProperty('--gpe-btn-ink');
 	const ctn = steamSel('playbar', 'AppButtonsContainer');
 	const btn = Array.from(doc.querySelectorAll(`${ctn} ${steamSel('playbar', 'FavoriteButton')}, ${ctn} ${steamSel('playbar', 'MenuButton')}`)).find((b) => b.getBoundingClientRect().width > 0 && !b.hasAttribute('data-gpe-collapse-all'));
 	if (!btn) return;
 	const cs = doc.defaultView?.getComputedStyle(btn);
 	const bg = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(cs?.backgroundColor ?? '');
-	if (!cs || !bg || (bg[4] !== undefined && Number(bg[4]) < 0.5)) return;
-	const lum = (0.2126 * Number(bg[1]) + 0.7152 * Number(bg[2]) + 0.0722 * Number(bg[3])) / 255;
+	const solid = !!cs && !!bg && !(bg[4] !== undefined && Number(bg[4]) < 0.5);
+	const lum = !bg ? 0 : (0.2126 * Number(bg[1]) + 0.7152 * Number(bg[2]) + 0.0722 * Number(bg[3])) / 255;
 	// a theme with light round buttons (Material): our drawn icon takes the button's own ink instead of white
-	if (lum > 0.55) root.style.setProperty('--gpe-btn-ink', cs.color);
+	setRoot(doc.documentElement, '--gpe-btn-ink', solid && lum > 0.55 ? cs.color : '');
 }
 
 /**
@@ -123,33 +129,40 @@ function fixInk(doc: Document) {
  * gear it keeps a zero margin and touches the gear (on most themes). The gap between the "i" and the heart is measured and the heart gets the same distance to the gear.
  */
 function fixHeartGap(doc: Document) {
-	const root = doc.documentElement;
-	root.style.removeProperty('--gpe-heart-gap');
-	root.style.removeProperty('--gpe-fold-gap');
-	root.style.removeProperty('--gpe-info-gap');
-	if (!tidyActive()) return;
-	for (const row of Array.from(doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')))) {
+	const names = ['--gpe-heart-gap', '--gpe-fold-gap', '--gpe-info-gap'];
+	const found = tidyActive() ? heartGaps(doc, names) : {};
+	if (found) for (const n of names) setRoot(doc.documentElement, n, found[n] ?? '');
+}
+
+/** The gaps the buttons need; null when there is no row to measure (then the ones in use stay, so the next page opens with them). */
+function heartGaps(doc: Document, names: string[]): Record<string, string> | null {
+	for (const row of Array.from(doc.querySelectorAll<HTMLElement>(steamSel('playbar', 'AppButtonsContainer')))) {
 		const info = row.querySelector(`[data-gpe-info], ${infoSel()}`);
 		const heart = row.querySelector(steamSel('playbar', 'FavoriteButton'));
 		const gear = row.querySelector(steamSel('playbar', 'MenuButtonContainer'));
 		if (!info || !heart || !gear) continue;
+		// measured as if there were no gaps of ours, on this row alone (`initial`: the CSS falls back to its own value)
+		for (const n of names) row.style.setProperty(n, 'initial');
 		const a = info.getBoundingClientRect();
 		const h = heart.getBoundingClientRect();
 		const g = gear.getBoundingClientRect();
+		for (const n of names) row.style.removeProperty(n);
 		if (!h.width || !g.width || !a.width) continue; // the hidden copy of the bar
 		const rtl = doc.defaultView?.getComputedStyle(row).direction === 'rtl';
 		const toHeart = rtl ? a.left - h.right : h.left - a.right;
 		const toGear = rtl ? h.left - g.right : g.left - h.right;
 		// only a plain row of neighbouring buttons: a theme that lays the row out its own way (far apart, overlapping) is left alone
-		if (toHeart < -1 || toHeart > 24 || toGear < -1 || toGear > 24) return;
+		if (toHeart < -1 || toHeart > 24 || toGear < -1 || toGear > 24) return {};
+		const gaps: Record<string, string> = {};
 		// one even gap between every button: Steam's own "i" can sit flush against the heart (native game pages), then all of them get 8 px
 		const want = Math.max(toHeart, 8);
-		if (toHeart < want - 1) root.style.setProperty('--gpe-info-gap', `${Math.round(want - toHeart)}px`);
+		if (toHeart < want - 1) gaps['--gpe-info-gap'] = `${Math.round(want - toHeart)}px`;
 		// the fold button's margin is ours alone (!important in CSS; it may still be animating in when measured), so it simply gets the same gap
-		if (row.querySelector('[data-gpe-collapse-all]')) root.style.setProperty('--gpe-fold-gap', `${Math.round(want)}px`);
-		if (toGear < want - 1) root.style.setProperty('--gpe-heart-gap', `${Math.round(want - toGear)}px`);
-		return;
+		if (row.querySelector('[data-gpe-collapse-all]')) gaps['--gpe-fold-gap'] = `${Math.round(want)}px`;
+		if (toGear < want - 1) gaps['--gpe-heart-gap'] = `${Math.round(want - toGear)}px`;
+		return gaps;
 	}
+	return null;
 }
 
 /**
@@ -205,7 +218,7 @@ export function startPageButtons() {
 		applyTidyButtons();
 		const doc = getLibraryDocument();
 		// the play bar is built a moment after the page opens
-		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && (fixGlyphThemes(doc), fixHeartGap(doc), fixInk(doc)), ms);
+		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && timed('play bar buttons', () => (fixGlyphThemes(doc), fixHeartGap(doc), fixInk(doc))), ms);
 	});
 }
 

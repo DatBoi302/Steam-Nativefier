@@ -168,9 +168,11 @@ export function startOverlayAchievements() {
 	let tries = 0;
 	const attempt = () => [hookToolbar(), hookDetails()].every(Boolean);
 	if (attempt()) return;
-	timer = setInterval(() => {
-		if (attempt() || ++tries >= 20) clearInterval(timer);
-	}, 3000);
+	// looking through all of Steam's modules takes 100 ms: fewer and fewer times (3 s to 13 minutes after the start)
+	const again = (): void => {
+		if (!attempt() && ++tries < 9) timer = setTimeout(again, 3000 * 2 ** tries);
+	};
+	timer = setTimeout(again, 3000);
 }
 
 // debugging aid (CDP): `__gpeOverlay.status()`, `await __gpeOverlay.pretendRunning(appid)` (as if that shortcut had started; `.stopped(appid)` undoes it)

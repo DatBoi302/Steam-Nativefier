@@ -1,4 +1,5 @@
 import { breaks } from './diag/breaks';
+import { timed } from './pageCost';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, togglePageSettings } from './pageSettingsStore';
@@ -164,7 +165,9 @@ const strayRow = (row: Element, page: Element | null): boolean => {
 };
 
 /** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. False: no row to use. */
-function ensure(doc: Document, appid: number): boolean {
+const measured = new WeakMap<Element, string>();
+/** `quick`: something changed somewhere on the page. Measuring makes Steam lay the page out at once, so a row with the same links is left alone. */
+function ensure(doc: Document, appid: number, quick = false): boolean {
 	if (getCurrentAppid() !== appid) return false;
 	// already standing in for a row the theme hides: nothing to measure again
 	if (doc.querySelector('.gpe-burger[data-fold]')) return true;
@@ -182,6 +185,9 @@ function ensure(doc: Document, appid: number): boolean {
 			row.setAttribute(HOST, '1');
 			row.appendChild(b);
 		}
+		const key = `${appid} ${settled} ${row.childElementCount} ${row.querySelectorAll('a, [role="link"], [role="button"]').length}`;
+		if (quick && measured.get(b) === key) return void rows++;
+		measured.set(b, key);
 		// links that come or go later change where the button belongs
 		const count = String(linksOf(row).length);
 		if (b.getAttribute('data-seen') !== count) {
@@ -296,20 +302,20 @@ let fresh = true; // a new page, not the same one looked at again
 function watch(doc: Document, appid: number) {
 	watcher?.disconnect();
 	const started = pageStart;
-	const check = (): void => {
+	const check = (quick = true): void => {
 		queued = 0;
 		if (getCurrentAppid() !== appid) {
 			watcher?.disconnect();
 			return;
 		}
-		if (!ensure(doc, appid) && Date.now() - started >= NO_ROW_MS) ensureInline(doc, appid);
+		if (!timed('page menu button', () => ensure(doc, appid, quick)) && Date.now() - started >= NO_ROW_MS) ensureInline(doc, appid);
 	};
 	const view = doc.defaultView ?? window;
 	watcher = new MutationObserver(() => {
-		if (!queued) queued = view.requestAnimationFrame(check);
+		if (!queued) queued = view.requestAnimationFrame(() => check());
 	});
 	watcher.observe(doc.body, { childList: true, subtree: true });
-	check();
+	check(false);
 }
 
 export function startPageBurger() {

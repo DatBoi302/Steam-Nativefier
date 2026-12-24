@@ -340,11 +340,11 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	root = createRoot(h);
 	root.render(<Panel store={store} />);
 	changed();
-	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false, forced));
+	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false, forced).catch(() => '{}'));
 	let connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
 	if (r.ok && !connected) {
 		// a stale helper (crashed, or from before a Steam restart): start a fresh one
-		r = asJson(await backend.storebrowser_start(true, forced));
+		r = asJson(await backend.storebrowser_start(true, forced).catch(() => '{}'));
 		connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
 	}
 	if (!host || host !== h) return { ok: false, reason: 'closed' }; // closed while starting

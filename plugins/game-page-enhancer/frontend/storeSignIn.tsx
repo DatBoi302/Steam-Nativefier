@@ -225,10 +225,11 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 		setKeyText('');
 		setProblem('');
 		setPhase('working');
-		const r = asJson<{ ok: boolean; name?: string; error?: string }>(await backend.accounts_itch_key(key));
-		await loadAccounts();
+		const r = asJson<{ ok: boolean; name?: string; error?: string }>(await backend.accounts_itch_key(key).catch(() => '{}'));
+		await Promise.resolve(loadAccounts()).catch(() => undefined);
 		if (!r.ok) {
 			setProblem(r.error ?? 'The key did not work.');
+			setKeyText(key); // not to be looked up again
 			return setPhase('key');
 		}
 		setText(r.name ?? '');
@@ -286,8 +287,8 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 			// leave the redirect page before it runs: Steam's own logs keep a page's console lines with its full address, code included
 			view.current?.LoadURL('about:blank');
 			setPhase('working');
-			const r = asJson<{ ok: boolean; name?: string; error?: string; xbox?: boolean }>(await backend.accounts_finish(store, code, verifier));
-			await loadAccounts();
+			const r = asJson<{ ok: boolean; name?: string; error?: string; xbox?: boolean }>(await backend.accounts_finish(store, code, verifier).catch(() => '{}'));
+			await Promise.resolve(loadAccounts()).catch(() => undefined);
 			if (dead) return;
 			if (!r.ok) return fail(whyNot(r));
 			setText(r.name ?? '');

@@ -123,7 +123,7 @@ export async function finishThen(id: number, finish: () => Promise<void>, forget
 		if (tries.get(id)! < 4) return;
 	}
 	tries.delete(id);
-	if (!breaks.stray) await forget();
+	if (!breaks.stray) await Promise.resolve(forget()).catch(() => undefined); // the other finished ones still get their turn
 }
 
 let polling = false;
@@ -422,7 +422,12 @@ function Dialog({ g }: { g: ItchGame }) {
 		setUploads(null);
 		await loadEpic();
 	};
-	const loadFiles = async () => {
+	const loadFiles = () =>
+		askFiles().catch(() => {
+			setUploads([]); // never "Asking…" for good
+			setWhy(`${from} did not list the files.`);
+		});
+	const askFiles = async () => {
 		setWhy('');
 		if (g.files) {
 			setUploads(g.files);
@@ -481,7 +486,8 @@ function Dialog({ g }: { g: ItchGame }) {
 					? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '')
 					: epic
 						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '', withDlc ? dlc.map((d) => d.app).join(',') : '')
-						: backend.itch_download(g.appid, g.game, pick, g.title, folder)),
+						: backend.itch_download(g.appid, g.game, pick, g.title, folder)
+			).catch(() => '{}'),
 		);
 		setBusy(false);
 		if (!r.ok) return setWhy(r.error ? (WHY[r.error] ?? r.error) : 'The download did not start.');

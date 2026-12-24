@@ -239,7 +239,11 @@ function keepFlex(section: Element): void {
 	if (sizesOf !== win) {
 		sizesOf = win;
 		sizes = new win.ResizeObserver((all) => {
-			for (const { target } of all) if (win.getComputedStyle(target).display === 'block') (target as HTMLElement).style.display = 'flex';
+			for (const { target } of all)
+				if (!target.isConnected) {
+					sizes?.unobserve(target); // Steam made a new bar
+					watched.delete(target);
+				} else if (win.getComputedStyle(target).display === 'block') (target as HTMLElement).style.display = 'flex';
 		});
 	}
 	sizes!.observe(section);

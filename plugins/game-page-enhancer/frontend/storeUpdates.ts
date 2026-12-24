@@ -130,7 +130,7 @@ export const running = (appid?: number): boolean => (G.SteamUIStore?.RunningApps
 export async function startWork(appid: number, what: Work, dlc?: { app: string; title: string }): Promise<string | undefined> {
 	const c = careIdOf(appid);
 	if (!c) return 'This copy was not installed from here.';
-	const r = asJson<{ ok: boolean; error?: string }>(await backend.care_start(appid >>> 0, c.store, c.game, what, dlc?.app ?? ''));
+	const r = asJson<{ ok: boolean; error?: string }>(await backend.care_start(appid >>> 0, c.store, c.game, what, dlc?.app ?? '').catch(() => '{}'));
 	if (!r?.ok) {
 		const e = r?.error ?? 'it could not be started';
 		return e === 'busy' ? 'Something is already being done with this game.' : e === 'signedOut' ? `Sign in to ${SHORT[c.store]} first, in Settings > Stores.` : e === 'offline' ? `${SHORT[c.store]} did not answer. Try again later.` : `${e[0].toUpperCase()}${e.slice(1)}.`;

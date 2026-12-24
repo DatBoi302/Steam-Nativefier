@@ -212,7 +212,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		setNote('');
 		const r = await send(op, extra).catch((): Answer => ({ done: true, ok: false }));
 		if (!live.current) return;
-		await load();
+		await load().catch(() => undefined); // the list stays as it was; the buttons must come back
 		if (!live.current) return;
 		setBusy('');
 		if (r.ok) setNote(done(r)), setBack(null), setView('');

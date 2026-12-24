@@ -438,8 +438,8 @@ export async function undoImport(appids: number[]) {
 			/* already gone */
 		}
 		delete records[String(id >>> 0)];
-		await backend.import_remember(id >>> 0, '');
 		try {
+			await backend.import_remember(id >>> 0, '');
 			await backend.set_override(id >>> 0, null as any, null as any);
 			await backend.store_forget(String(id >>> 0));
 			await backend.import_forget_traces(id >>> 0);

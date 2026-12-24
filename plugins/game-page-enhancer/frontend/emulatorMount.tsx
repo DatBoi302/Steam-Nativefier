@@ -15,11 +15,10 @@ export const EMU_MARKER = 'data-gpe-emu';
 
 const autoDone = new Map<number, number>();
 
-async function autoApply(appid: number) {
+async function autoApply(appid: number, row: NonNullable<Awaited<ReturnType<typeof scanGame>>>) {
 	// "Apply Automatically" brings in the whole profile; otherwise only the items marked "Always replace"
 	const profile = getEmuAuto() ? undefined : profileOnly(getEmuProfile(), getEmuAutoFields());
-	const row = await scanGame(appid);
-	if (!row || !row.installs.some((i) => differences(i, profile).length)) return;
+	if (!row.installs.some((i) => differences(i, profile).length)) return;
 	const last = autoDone.get(appid) ?? 0;
 	if (Date.now() < last + 60_000) return; // once a minute at most per game: a file the game rewrites must not make this loop
 	autoDone.set(appid, Date.now());
@@ -48,6 +47,6 @@ export function startEmulatorSection() {
 		const row = await scanGame(appid);
 		if (getCurrentAppid() !== appid || !row) return;
 		mountInLeftColumn({ doc, marker: EMU_MARKER, appid, order: 12, render: () => <EmulatorSection appid={appid} /> });
-		if (getEmuAuto() || getEmuAutoFields().length) void autoApply(appid);
+		if (getEmuAuto() || getEmuAutoFields().length) void autoApply(appid, row);
 	});
 }
