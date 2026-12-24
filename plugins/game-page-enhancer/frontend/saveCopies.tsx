@@ -18,12 +18,12 @@ import { resolveSteamId3 } from './steamUser';
  * One history per save folder, so every copy of the game that uses it is named before anything is replaced.
  */
 
-export type Place = { folder: string; source: 'wiki' | 'near' | 'cloud' | 'guess' | 'you' | 'other'; store?: string; name?: string };
+export type Place = { folder: string; source: 'xbox' | 'wiki' | 'near' | 'cloud' | 'guess' | 'you' | 'other'; store?: string; name?: string };
 /** One save in a folder: an account's or store's own part, or ('') all of it. */
 type Unit = { part: string; files: number; bytes: number; at: number; ext: string[] };
 type Other = Unit & { place: Place };
 type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[]; changed: number; gone: number; more: number };
-type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[]; units: Unit[] };
+type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[]; units: Unit[]; xbox?: boolean };
 type Answer = { done: boolean; ok?: boolean; why?: string; what?: string } & Partial<State> & { stored?: boolean; same?: boolean; files?: number };
 
 const g = () => globalThis as any;
@@ -55,6 +55,9 @@ export function saveWhy(why?: string, what?: string): string {
 		overLimit: 'This save is larger than the room for automatic copies, so it is only copied when you ask for it.',
 		otherJob: 'Another copy is still being made. Try again in a moment.',
 		unlike: 'These two folders are laid out differently, so this save cannot be used there.',
+		xboxFirst: 'Xbox has not made a save for this account on this PC yet. Start the game once, close it, then bring the save back.',
+		xboxForm: 'Xbox keeps this save in a way we do not know yet, so it cannot be put back. Nothing was changed.',
+		xboxFolder: 'This is only a part of an Xbox save. Choose the folder “wgs” above it, so that Xbox’s own list stays right.',
 		noHelper: 'The program that makes the copies could not be built on this PC.',
 	};
 	return known[why ?? ''] ?? 'That did not work.';
@@ -119,14 +122,15 @@ function partName(p: string, mine: string): string {
 	const n = base(p.replace(/^\*/, ''));
 	if (mine && (n === mine || n === String(BigInt(mine) - 76561197960265728n))) return 'Your Steam account';
 	if (/^7656119\d{10}$/.test(n)) return `Steam account …${n.slice(-4)}`;
+	if (/^[0-9a-f]{16}_[0-9a-f]{32}$/i.test(n)) return `Xbox account …${n.slice(12, 16)}`;
 	if (/^[0-9a-f]{32}$/i.test(n)) return `Epic account ${n.slice(0, 4)}…`;
 	if (/^\d+$/.test(n)) return `Account …${n.slice(-4)}`;
 	return /gog|galaxy/i.test(n) ? `GOG’s own save (${n})` : /epic|eos|egs/i.test(n) ? `Epic’s own save (${n})` : `Steam’s own save (${n})`;
 }
-const placeName = (p: Place) => (p.store ? `${p.store}’s own folder` : p.source === 'you' ? 'The folder you chose' : p.source === 'other' ? 'Another folder' : p.name ? `The folder “${p.name}”` : 'The usual folder');
+const placeName = (p: Place) => (p.store ? `${p.store}’s own folder` : p.source === 'xbox' ? 'The Xbox save folder' : p.source === 'you' ? 'The folder you chose' : p.source === 'other' ? 'Another folder' : p.name ? `The folder “${p.name}”` : 'The usual folder');
 const asState = (r: Answer): State => ({ ...(r as State), copies: list(r.copies), parts: list(r.parts), left: list(r.left), units: list<Unit>(r.units).map((u) => ({ ...u, ext: list(u.ext) })) });
 /** Is there something to choose? One account alone is simply the save; a store's folder inside the general one is a second save. */
-const choices = (all: string[], copy: string[]) => (all.length === 1 && /^(\d+|[0-9a-f]{32})$/i.test(base(all[0].replace(/^\*/, ''))) ? [] : copy.filter((p) => !p.startsWith('*')));
+const choices = (all: string[], copy: string[]) => (all.length === 1 && /^(\d+|([0-9a-f]{16}_)?[0-9a-f]{32})$/i.test(base(all[0].replace(/^\*/, ''))) ? [] : copy.filter((p) => !p.startsWith('*')));
 /** Only the names the current folder and the copy both know or either has: all of it is replaced. */
 export const touched = (now: string[], copy: string[]) => [...new Set([...now, ...copy])];
 
@@ -221,7 +225,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const pick = back ? choices(parts, back.parts) : [];
 	const said = (l: string[]) => l.map((x) => partName(x, mine)).join(', ');
 	const lost = parts.filter((p) => !back?.parts.includes(p)); // not in this copy: a whole restore takes them out of the folder
-	const goes = [parts.length > lost.length && `Goes back: ${said(parts.filter((p) => !lost.includes(p)))}.`, lost.length && `Not in this copy, so taken out of the folder: ${said(lost)}. The copy of your current save keeps it.`].filter(Boolean).join(' ');
+	const goes = [parts.length > lost.length && `Goes back: ${said(parts.filter((p) => !lost.includes(p)))}.`, lost.length && (st?.xbox ? `Not in this copy, so it stays as it is: ${said(lost)}.` : `Not in this copy, so taken out of the folder: ${said(lost)}. The copy of your current save keeps it.`)].filter(Boolean).join(' ');
 	const start = (r: Row) => (setBack(r), setPart(choices(touched(st?.parts ?? [], r.parts), r.parts).length ? null : ''), setNote(''), setBad(''));
 
 	const has = !!(st?.exists && st.files);
@@ -266,7 +270,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const n = (x: number, one: string, many: string) => (x ? `${x} ${x === 1 ? one : many}` : '');
 	const stores = [...new Set(others.map(copyName))];
 	const bring = (): void => {
-		if (back) void run('Copying your current save, then bringing the older one back…', 'restore', { id: back.id, part, parts: part ? [] : st?.parts ?? [] }, (r) => (r.same ? 'This was already your save.' : 'Done. The save you had is at the top of the list.'));
+		if (back) void run('Copying your current save, then bringing the older one back…', 'restore', { id: back.id, part, parts: part ? [] : st?.parts ?? [] }, (r) => (r.same ? 'This was already your save.' : st?.xbox ? 'Done. If Xbox asks at the next start, choose the save on this PC.' : 'Done. The save you had is at the top of the list.'));
 	};
 
 	return (
@@ -617,7 +621,7 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 	const title = gameLabel(appid, real);
 	const all: LastCopy[] = [];
 	await pause(wait);
-	const places = (await findPlaces(appid)).places.filter((p) => ['wiki', 'near', 'you'].includes(p.source));
+	const places = (await findPlaces(appid)).places.filter((p) => ['xbox', 'wiki', 'near', 'you'].includes(p.source));
 	for (const p of places) {
 		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
 			const a = await about(appid);

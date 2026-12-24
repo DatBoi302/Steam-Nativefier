@@ -366,7 +366,7 @@ static class Keep
 
 	// ---- accounts and stores inside one folder ----
 	const string StoreName = "^(_?steam(_\\d+)?|epic|eos|epic ?games( ?store)?|egs|gog|gog[_ ]?galaxy|galaxy)$";
-	const string AccountName = "^(7656119\\d{10}|[0-9a-f]{32}|\\d{17,20}|\\d{8,10})$";
+	const string AccountName = "^(7656119\\d{10}|[0-9a-f]{16}_[0-9a-f]{32}|[0-9a-f]{32}|\\d{17,20}|\\d{8,10})$";
 	static List<string> Parts(IEnumerable<string> names)
 	{
 		SortedDictionary<string, bool> o = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -498,6 +498,8 @@ static class Keep
 			List<Copy> have = Copies(history);
 			Copy last = null;
 			foreach (Copy c in have) if (c.Bad == null) last = c;
+			// Xbox writes its list anew at every sync: the same save is not another copy. (Before a restore it has to be the very files.)
+			if (last != null && kind != "before" && IsXbox(source) && SameXbox(source, last.Dir + "\\files")) try { Check(last); return last; } catch (Refused r) { if (r.Why != "copyDamaged") throw; }
 			if (last != null && last.Files.Count == t.Files.Count)
 				try
 				{
@@ -659,6 +661,7 @@ static class Keep
 		if (Same(source, folder)) { if (from == "" || part == "" || Inside(from.Replace('/', '\\'), part.Replace('/', '\\')) || Inside(part.Replace('/', '\\'), from.Replace('/', '\\'))) throw new Refused("noCopy", source); }
 		else if (Inside(source, folder) || Inside(folder, source)) throw new Refused("wrongFolder", source); // one would be replaced together with the other
 		if (!IsDir(source)) throw new Refused("noSave", source);
+		if (Regex.IsMatch(source + "\\\n" + folder + "\\", "\\\\wgs\\\\", RegexOptions.IgnoreCase)) throw new Refused("unlike", source); // Xbox's list belongs to one account and one PC
 		if ((from == "") != (part == "")) throw new Refused("unlike", source);
 		string run = Running(job);
 		if (run != "") throw new Refused("running", run);
@@ -758,6 +761,207 @@ static class Keep
 		finally { try { Remove(merge); } catch (Exception) { } }
 	}
 
+	// ---- Xbox: the `wgs` folder of a game ----
+	// <account>/containers.index lists the saves ("slots") with what Xbox's cloud knows of each; <account>/<slot>/container.<n> names the files of
+	// one. Old files over it would carry an old list, and the cloud would win. So an earlier save goes INTO the list as it is now, marked as
+	// changed on this PC: Xbox uploads it, or asks when another PC saved in between. A list that does not read back the same is refused.
+	const string XboxAccount = "^[0-9a-f]{16}_[0-9a-f]{32}$";
+	const int Changed = 2, Gone = 3, New = 5;
+	class Slot { public string Name, Second, Cloud; public byte N; public int State; public Guid Dir; public long At, Zero, Size; }
+	class Slots { public int State; public string App, Id; public long At, Tail; public List<Slot> All = new List<Slot>(); }
+	class Part { public byte[] Name; public Guid Cloud, Here; public string Word { get { return Encoding.Unicode.GetString(Name).TrimEnd('\0'); } } }
+
+	static bool IsXbox(string folder) { return !Weak("xbox") && folder.EndsWith("\\SystemAppData\\wgs", StringComparison.OrdinalIgnoreCase); }
+	static byte[] Bytes(string p)
+	{
+		try { using (FileStream s = new FileStream(Wide(p), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (MemoryStream m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); } }
+		catch (Exception) { throw new Refused("unreadable", p); }
+	}
+	static void PutBytes(string p, byte[] b) { using (FileStream s = new FileStream(Wide(p), FileMode.Create, FileAccess.Write, FileShare.None)) { s.Write(b, 0, b.Length); s.Flush(true); } }
+	static bool Equal(byte[] a, byte[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
+	static string Word(BinaryReader r)
+	{
+		int n = r.ReadInt32();
+		if (n < 0 || n > 4096) throw new InvalidDataException();
+		byte[] b = r.ReadBytes(n * 2);
+		if (b.Length != n * 2) throw new InvalidDataException();
+		return Encoding.Unicode.GetString(b);
+	}
+	static void Word(BinaryWriter w, string s) { w.Write(s.Length); w.Write(Encoding.Unicode.GetBytes(s)); }
+	static byte[] Write(Slots x)
+	{
+		MemoryStream m = new MemoryStream();
+		BinaryWriter w = new BinaryWriter(m);
+		w.Write(14); w.Write((long)x.All.Count); Word(w, x.App); w.Write(x.At); w.Write(x.State); Word(w, x.Id); w.Write(x.Tail);
+		foreach (Slot s in x.All) { Word(w, s.Name); Word(w, s.Second); Word(w, s.Cloud); w.Write(s.N); w.Write(s.State); w.Write(s.Dir.ToByteArray()); w.Write(s.At); w.Write(s.Zero); w.Write(s.Size); }
+		return m.ToArray();
+	}
+	static Slots ReadSlots(string file)
+	{
+		byte[] b = Bytes(file);
+		try
+		{
+			BinaryReader r = new BinaryReader(new MemoryStream(b));
+			Slots x = new Slots();
+			if (r.ReadInt32() != 14) throw new InvalidDataException();
+			long n = r.ReadInt64();
+			if (n < 0 || n > MaxFiles) throw new InvalidDataException();
+			x.App = Word(r); x.At = r.ReadInt64(); x.State = r.ReadInt32(); x.Id = Word(r); x.Tail = r.ReadInt64();
+			for (long i = 0; i < n; i++)
+			{
+				Slot s = new Slot();
+				s.Name = Word(r); s.Second = Word(r); s.Cloud = Word(r); s.N = r.ReadByte(); s.State = r.ReadInt32(); s.Dir = new Guid(r.ReadBytes(16)); s.At = r.ReadInt64(); s.Zero = r.ReadInt64(); s.Size = r.ReadInt64();
+				if (s.State < 0 || s.State > 5 || x.All.Exists(delegate(Slot o) { return o.Name == s.Name; })) throw new InvalidDataException();
+				x.All.Add(s);
+			}
+			if (!Equal(Write(x), b)) throw new InvalidDataException(); // something in it that we do not know
+			return x;
+		}
+		catch (Refused) { throw; }
+		catch (Exception) { throw new Refused("xboxForm", file); }
+	}
+	static byte[] Write(List<Part> l)
+	{
+		MemoryStream m = new MemoryStream();
+		BinaryWriter w = new BinaryWriter(m);
+		w.Write(4); w.Write(l.Count);
+		foreach (Part p in l) { w.Write(p.Name); w.Write(p.Cloud.ToByteArray()); w.Write(p.Here.ToByteArray()); }
+		return m.ToArray();
+	}
+	static List<Part> ReadParts(string file)
+	{
+		byte[] b = Bytes(file);
+		if (b.Length < 8 || BitConverter.ToInt32(b, 0) != 4 || (long)BitConverter.ToInt32(b, 4) * 160 + 8 != b.Length) throw new Refused("xboxForm", file);
+		List<Part> l = new List<Part>();
+		BinaryReader r = new BinaryReader(new MemoryStream(b));
+		r.ReadInt64();
+		while (l.Count < BitConverter.ToInt32(b, 4)) { Part p = new Part(); p.Name = r.ReadBytes(128); p.Cloud = new Guid(r.ReadBytes(16)); p.Here = new Guid(r.ReadBytes(16)); l.Add(p); }
+		return l;
+	}
+	static string DirOf(string account, Slot s) { return account + "\\" + s.Dir.ToString("N").ToUpperInvariant(); }
+	static string FileOf(string dir, Guid g) { return dir + "\\" + g.ToString("N").ToUpperInvariant(); }
+	/// What is in one slot: every file's name and content. What Xbox calls the files and what its cloud knows says nothing about the save.
+	static string Holds(string account, Slot s)
+	{
+		string dir = DirOf(account, s);
+		List<string> l = new List<string>();
+		foreach (Part p in ReadParts(dir + "\\container." + s.N))
+		{
+			string h = HashOf(FileOf(dir, p.Here));
+			if (h == "") throw new Refused("copyDamaged", s.Name);
+			l.Add(p.Word + "|" + h);
+		}
+		l.Sort(string.CompareOrdinal);
+		return string.Join("\n", l.ToArray());
+	}
+	static List<string> Accounts(string wgs)
+	{
+		List<string> l = new List<string>();
+		if (IsDir(wgs)) foreach (string d in Directory.GetDirectories(Wide(wgs))) { string n = Path.GetFileName(d); if (Regex.IsMatch(n, XboxAccount, RegexOptions.IgnoreCase) && There(d + "\\containers.index")) l.Add(n); }
+		return l;
+	}
+	/// account/slot -> what is in it
+	static Dictionary<string, string> Saves(string wgs)
+	{
+		Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (string a in Accounts(wgs)) foreach (Slot s in ReadSlots(wgs + "\\" + a + "\\containers.index").All) if (s.State != Gone) d[a + "/" + s.Name] = Holds(wgs + "\\" + a, s);
+		return d;
+	}
+	static bool SameSaves(Dictionary<string, string> a, Dictionary<string, string> b)
+	{
+		if (a.Count == 0 || a.Count != b.Count) return false;
+		string v;
+		foreach (KeyValuePair<string, string> k in a) if (!b.TryGetValue(k.Key, out v) || v != k.Value) return false;
+		return true;
+	}
+	static bool SameXbox(string folder, string copy) { try { return SameSaves(Saves(folder), Saves(copy)); } catch (Refused) { return false; } }
+
+	/// The folder as it will be is made in a place of ours and read back there; then it goes in with the same steps as any earlier save.
+	/// Slots and accounts that are not in the copy stay as they are.
+	static Dictionary<string, object> PutXbox(Dictionary<string, object> job, string root, string folder, string game, Copy c, string part)
+	{
+		string run = Running(job);
+		if (run != "") throw new Refused("running", run);
+		if (!IsDir(folder)) throw new Refused("xboxFirst", folder);
+		Tree t = Look(folder);
+		if (t.Links.Count > 0) throw new Refused("links", t.Links[0]);
+		if (t.Left.Count > 0) throw new Refused("leftover", t.Left[0]);
+		MakeDir(notes);
+		foreach (string d in Directory.GetDirectories(Wide(notes), ".gpe-merge-*")) Remove(notes + "\\" + Path.GetFileName(d)); // left by one that was cut off
+		if (!Weak("space") && Free(notes) < (ulong)(t.Bytes + c.Bytes + Spare + (t.Files.Count + c.Files.Count) * 4096L)) throw new Refused("full", notes);
+		string merge = notes + "\\.gpe-merge-" + DateTime.UtcNow.Ticks.ToString("x"), to = merge + "\\files", from = c.Dir + "\\files";
+		try
+		{
+			MakeDir(to);
+			foreach (string d in t.Dirs) MakeDir(Under(to, d));
+			foreach (Item x in t.Files) x.Hash = CopyFile(Under(folder, x.Name), Under(to, x.Name), true, x);
+			string seen = Digest(t.Files);
+			Dictionary<string, string> was = Saves(to), want = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			List<string> told = Strs(job, "parts"), here = Accounts(to);
+			int known = 0, changed = 0;
+			foreach (string a in Accounts(from))
+			{
+				if (part != "" && !string.Equals(part, a, StringComparison.OrdinalIgnoreCase)) continue;
+				if (!here.Exists(delegate(string h) { return string.Equals(h, a, StringComparison.OrdinalIgnoreCase); })) continue;
+				if (part == "" && !told.Exists(delegate(string p) { return string.Equals(p, a, StringComparison.OrdinalIgnoreCase); })) throw new Refused("parts", a);
+				known++;
+				Slots old = ReadSlots(from + "\\" + a + "\\containers.index"), now = ReadSlots(to + "\\" + a + "\\containers.index");
+				bool touched = false;
+				foreach (Slot s in old.All)
+				{
+					if (s.State == Gone) continue;
+					string holds = Holds(from + "\\" + a, s), had;
+					want[a + "/" + s.Name] = holds;
+					if (was.TryGetValue(a + "/" + s.Name, out had) && had == holds) continue;
+					Slot n = now.All.Find(delegate(Slot o) { return o.Name == s.Name; });
+					Dictionary<string, Guid> cloud = new Dictionary<string, Guid>();
+					if (n == null) { n = new Slot(); n.Name = s.Name; n.Second = s.Second; n.Cloud = ""; n.Dir = Guid.NewGuid(); now.All.Add(n); }
+					else if (n.State != Gone)
+					{
+						string at = DirOf(to + "\\" + a, n);
+						foreach (Part p in ReadParts(at + "\\container." + n.N)) { cloud[p.Word] = p.Cloud; DeleteFileW(Wide(FileOf(at, p.Here))); }
+						DeleteFileW(Wide(at + "\\container." + n.N));
+					}
+					string dir = DirOf(to + "\\" + a, n), src = DirOf(from + "\\" + a, s);
+					MakeDir(dir);
+					List<Part> parts = ReadParts(src + "\\container." + s.N);
+					n.Size = 0;
+					foreach (Part p in parts)
+					{
+						byte[] b = Bytes(FileOf(src, p.Here));
+						p.Here = Guid.NewGuid();
+						if (!cloud.TryGetValue(p.Word, out p.Cloud)) p.Cloud = Guid.Empty;
+						PutBytes(FileOf(dir, p.Here), b);
+						n.Size += b.Length;
+					}
+					n.N = (byte)(n.N == 255 ? 1 : n.N + 1);
+					n.State = n.Cloud == "" ? New : Changed;
+					n.At = DateTime.UtcNow.ToFileTimeUtc();
+					PutBytes(dir + "\\container." + n.N, Write(parts));
+					touched = true; changed++;
+				}
+				if (!touched) continue;
+				now.State = Changed; now.At = DateTime.UtcNow.ToFileTimeUtc();
+				PutBytes(to + "\\" + a + "\\containers.index", Write(now));
+			}
+			if (known == 0) throw new Refused("xboxFirst", folder);
+			if (want.Count == 0) throw new Refused("noCopy", part);
+			if (changed == 0) return Map("ok", true, "same", true);
+			// read back: the slots of the copy hold what the copy holds, every other one what it held
+			foreach (KeyValuePair<string, string> k in was) if (!want.ContainsKey(k.Key)) want[k.Key] = k.Value;
+			if (!SameSaves(want, Saves(to))) throw new Refused("failed", folder);
+			Copy whole = new Copy();
+			Tree made = Look(to);
+			foreach (Item x in made.Files) x.Hash = HashOf(Under(to, x.Name));
+			whole.Id = c.Id; whole.Dir = merge; whole.Files = made.Files; whole.Dirs = made.Dirs; whole.Links = made.Links;
+			Dictionary<string, object> j = new Dictionary<string, object>(job);
+			j["seen"] = seen;
+			Step("merged");
+			return Put(j, root, folder, game, whole, "", "");
+		}
+		finally { try { Remove(merge); } catch (Exception) { } }
+	}
+
 	static Dictionary<string, object> Restore(object job, string root, string folder, string game)
 	{
 		foreach (string n in Strs(job, "never")) if (Inside(folder, n + "\\userdata")) throw new Refused("steamCloud", folder); // Steam keeps a list of its own of these files
@@ -769,6 +973,8 @@ static class Keep
 		Copy c;
 		try { c = ReadCopy(history + "\\" + id); } catch (Refused) { throw; } catch (Exception) { throw new Refused("copyDamaged", "copy.json"); }
 		Check(c);
+		if (IsXbox(folder)) return PutXbox((Dictionary<string, object>)job, root, folder, game, c, part);
+		if (!Weak("xbox") && (Regex.IsMatch(folder, "\\\\wgs\\\\", RegexOptions.IgnoreCase) || c.Files.Exists(delegate(Item x) { return Regex.IsMatch(x.Name, "(^|/)containers\\.index$", RegexOptions.IgnoreCase); }))) throw new Refused("xboxFolder", folder);
 		return Put(job, root, folder, game, c, part, part);
 	}
 
@@ -972,6 +1178,8 @@ static class Keep
 		List<object> l = new List<object>();
 		List<Copy> all = Copies(history);
 		bool found = false;
+		Dictionary<string, string> sky = null;
+		if (t != null && IsXbox(folder)) try { sky = Saves(folder); r["xbox"] = true; } catch (Refused) { }
 		long total = 0;
 		for (int i = all.Count - 1; i >= 0; i--)
 		{
@@ -989,6 +1197,17 @@ static class Keep
 				foreach (Item x in t.Files) if (!had.TryGetValue(x.Name, out y)) gone++; else { had.Remove(x.Name); if (y.Size != x.Size || y.At != x.At) changed++; }
 				more = had.Count;
 			}
+			if (sky != null && c.Bad == null) // Xbox: by save, its files get new names every time
+				try
+				{
+					Dictionary<string, string> its = Saves(c.Dir + "\\files");
+					if (!now && !found && SameSaves(sky, its)) now = found = true;
+					string v;
+					changed = gone = more = 0;
+					foreach (KeyValuePair<string, string> k in sky) if (!its.TryGetValue(k.Key, out v)) gone++; else if (v != k.Value) changed++;
+					foreach (string k in its.Keys) if (!sky.ContainsKey(k)) more++;
+				}
+				catch (Refused) { }
 			l.Add(Map("changed", changed, "gone", gone, "more", more, "id", c.Id, "at", c.Bad == "copy.json" ? 0 : Unix(c.At), "kind", c.Kind, "files", c.Files.Count, "bytes", c.Bytes, "bad", c.Bad, "first", i == 0, "kept", c.Kept, "playing", c.Playing, "shrank", c.Shrank, "links", c.Links.Count, "now", now, "parts", Parts(Names(c.Files))));
 		}
 		// left by a restore that could not be finished or undone: shown, never removed by us
@@ -1189,7 +1408,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin", "seen" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin", "seen", "xbox" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -1289,6 +1508,57 @@ static class Keep
 				m["op"] = "retire";
 				r = Try(m);
 				if (!Yes(r, "ok") || Num(r, "left") != 1 || Num(r, "gone") < 1) bad.Add("after a move the old copies were not handled right: " + Num(r, "gone") + " gone, " + Num(r, "left") + " left " + Str(r, "why"));
+			});
+			group("an Xbox save", delegate()
+			{
+				string wgs = d + "\\Packages\\Made.Up_0123456789abc\\SystemAppData\\wgs", me = "000900000000AAAA_00000000000000000000000012345678", friend = "000900000000BBBB_00000000000000000000000012345678";
+				// name, what is in it, what the cloud calls it, number
+				Func<string, string, string, byte, Slot> slot = delegate(string who, string name, string text, byte n)
+				{
+					Slot s = new Slot(); s.Name = s.Second = name; s.Cloud = "\"tag " + n + "\""; s.N = n; s.State = 1; s.Dir = new Guid(name.Length, 7, 7, new byte[8]); s.At = DateTime.UtcNow.ToFileTimeUtc(); s.Size = text.Length;
+					Part p = new Part(); p.Name = new byte[128]; Encoding.Unicode.GetBytes("data").CopyTo(p.Name, 0); p.Here = p.Cloud = Guid.NewGuid();
+					string at = DirOf(wgs + "\\" + who, s);
+					if (IsDir(at)) RemoveAll(at);
+					MakeDir(at);
+					PutBytes(FileOf(at, p.Here), Encoding.UTF8.GetBytes(text)); PutBytes(at + "\\container." + n, Write(new List<Part>(new Part[] { p })));
+					return s;
+				};
+				Action<string, Slot[]> index = delegate(string who, Slot[] all) { Slots x = new Slots(); x.State = 3; x.App = "Made.Up!Game"; x.Id = "id"; x.At = 1; x.Tail = 1 << 28; x.All.AddRange(all); PutBytes(wgs + "\\" + who + "\\containers.index", Write(x)); };
+				Func<string, string, string> text2 = delegate(string who, string name)
+				{
+					foreach (Slot s in ReadSlots(wgs + "\\" + who + "\\containers.index").All) if (s.Name == name) return Encoding.UTF8.GetString(Bytes(FileOf(DirOf(wgs + "\\" + who, s), ReadParts(DirOf(wgs + "\\" + who, s) + "\\container." + s.N)[0].Here)));
+					return "";
+				};
+				Func<string, Dictionary<string, object>> on = delegate(string op) { Dictionary<string, object> j = job(op); j["folder"] = wgs; j["parts"] = new object[] { me, friend }; return j; };
+				index(me, new Slot[] { slot(me, "one", "level 1", 3), slot(me, "gone!", "older", 1) });
+				index(friend, new Slot[] { slot(friend, "one", "friend 1", 1) });
+				Dictionary<string, object> first = Try(on("copy")), back = on("restore");
+				back["id"] = Str(first, "id"); back["part"] = me;
+				if (!Yes(first, "stored")) bad.Add("no copy of an Xbox save: " + Str(first, "why"));
+				// played on: the cloud has a newer one, one save is gone, one is new; the friend played too
+				index(me, new Slot[] { slot(me, "one", "level 9", 255), slot(me, "third", "keep me", 1) });
+				index(friend, new Slot[] { slot(friend, "one", "friend 2", 2) });
+				if (Yes(Try(back), "same")) bad.Add("an Xbox save that changed counts as the same");
+				Slots now = ReadSlots(wgs + "\\" + me + "\\containers.index");
+				Slot s1 = now.All.Find(delegate(Slot o) { return o.Name == "one"; }), s2 = now.All.Find(delegate(Slot o) { return o.Name == "gone!"; });
+				if (text2(me, "one") != "level 1" || text2(me, "gone!") != "older") bad.Add("an Xbox save was not brought back");
+				if (text2(me, "third") != "keep me" || text2(friend, "one") != "friend 2") bad.Add("bringing back an Xbox save took another one along");
+				if (s1.State != Changed || s1.Cloud != "\"tag 255\"" || s1.N != 1 || now.State != Changed || s2 == null || s2.State != New) bad.Add("Xbox's cloud would put its own save over the one that was brought back");
+				if (!Yes(Try(back), "same")) bad.Add("an Xbox save is put back twice");
+				if (Yes(Try(on("copy")), "ok") && Yes(Try(on("copy")), "stored")) bad.Add("the same Xbox save was stored twice");
+				// a list we do not know, an account that is not here, a folder inside
+				string list = wgs + "\\" + me + "\\containers.index";
+				byte[] b = Bytes(list), odd = (byte[])b.Clone();
+				odd[0] = 15; PutBytes(list, odd);
+				if (Str(Try(back), "why") != "xboxForm" || !Equal(Bytes(list), odd)) bad.Add("an Xbox save of an unknown kind was changed");
+				PutBytes(list, b);
+				Dictionary<string, object> inside = on("copy"); inside["folder"] = wgs + "\\" + me; inside["game"] = "Inside";
+				Dictionary<string, object> r = Try(inside);
+				inside["op"] = "restore"; inside["id"] = Str(r, "id"); inside["parts"] = new object[0];
+				File.WriteAllText(wgs + "\\" + me + "\\x", "x");
+				if (Str(Try(inside), "why") != "xboxFolder") bad.Add("a part of an Xbox save was put back without its list");
+				RemoveAll(wgs + "\\" + me);
+				if (Str(Try(back), "why") != "xboxFirst") bad.Add("an Xbox save went where Xbox has no list yet");
 			});
 			group("a restore that was cut off", delegate()
 			{
@@ -1458,7 +1728,17 @@ function M.places(key, appid, ctx)
 	if type(mine) == "string" and mine ~= "" then
 		return { places = { { folder = win(mine), source = "you" } } }
 	end
-	return require("savedata").places(appid, ctx)
+	local r = require("savedata").places(appid, ctx)
+	local ok, where, guess = pcall(function() return require("xbox").save_folder(ctx.game_dir) end)
+	if ok and where and (not guess or #r.places == 0) then
+		for i = #r.places, 1, -1 do -- known now: no guesses beside it
+			if not guess and r.places[i].source == "guess" then
+				table.remove(r.places, i)
+			end
+		end
+		table.insert(r.places, 1, { folder = win(where), source = guess and "guess" or "xbox" })
+	end
+	return r
 end
 
 --- The user's own choice for a game; "" = back to what we find.

@@ -41,6 +41,8 @@ using System.Xml;
 using Windows.ApplicationModel.Store.Preview.InstallControl;
 using Windows.Management.Deployment;
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")] // long paths
+
 // gpe_xbox (Steam Nativefier): installs, lists and removes games of the Microsoft Store.
 //   gpe_xbox.exe <job file> | list <out> <known families> <online 0|1> | remove <family> <copy folder> <out> | updates <out> <families> | probe <out>
 static class GpeXbox
@@ -489,13 +491,18 @@ static class GpeXbox
 
 	static bool loose; // Run diagnostics proves its check with this: a file in use is passed over
 
+	/// Xbox's save folders have such long names that the path of a copy is over Windows' old limit of 260 letters.
+	static string Long(string p) { return p.StartsWith("\\\\") ? p : "\\\\?\\" + Path.GetFullPath(p); }
+
 	static int KeepFrom(string root, string to)
 	{
+		root = Long(root);
 		if (!Directory.Exists(root)) return 0;
 		List<string> files = Data(root);
 		if (files.Count == 0) return 0;
 		long size = 0; foreach (string f in files) size += new FileInfo(f).Length;
-		if (new DriveInfo(Path.GetPathRoot(to)).AvailableFreeSpace < size + (200L << 20)) throw new Exception("there is no room to keep a copy of its saves");
+		if (new DriveInfo(Path.GetPathRoot(to.Replace("\\\\?\\", ""))).AvailableFreeSpace < size + (200L << 20)) throw new Exception("there is no room to keep a copy of its saves");
+		to = Long(to);
 		string part = to + ".part";
 		if (Directory.Exists(part)) Directory.Delete(part, true);
 		foreach (string f in files)
@@ -557,13 +564,14 @@ static class GpeXbox
 	/// Tries the copy that is made before a game is removed, on made-up saves. "" = all as it should be
 	static string TryCopy(string at)
 	{
-		string from = at + "\\from", a = from + "\\LocalState\\one.sav", b = from + "\\SystemAppData\\wgs\\1\\two";
+		string from = at + "\\from", a = from + "\\LocalState\\one.sav", deep = "\\SystemAppData\\wgs\\" + new string('1', 49) + "\\" + new string('2', 90) + "\\" + new string('3', 90), b = Long(from + deep);
 		try
 		{
+			at = Long(at);
 			if (Directory.Exists(at)) Directory.Delete(at, true);
 			Directory.CreateDirectory(Path.GetDirectoryName(a)); Directory.CreateDirectory(Path.GetDirectoryName(b));
 			File.WriteAllText(a, "one"); File.WriteAllText(b, "two");
-			if (KeepFrom(from, at + "\\to") != 2 || File.ReadAllText(at + "\\to\\SystemAppData\\wgs\\1\\two") != "two") return "a save is missing in the copy";
+			if (KeepFrom(from, at + "\\to") != 2 || File.ReadAllText(at + "\\to" + deep) != "two") return "a save is missing in the copy";
 			using (new FileStream(a, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 				try { KeepFrom(from, at + "\\again"); return "a save that is in use was passed over"; } catch (Exception e) { if (Directory.Exists(at + "\\again")) return "half a copy counts as a whole one: " + e.Message; }
 			return "";
@@ -932,6 +940,36 @@ function M.pass(market)
 end
 
 -- ---- uninstalling ----
+
+--- The save folder of the installed game in `dir`: Xbox's own (`wgs`), or its folder on this PC (then true: it may hold more than saves).
+function M.save_folder(dir)
+	local home = os.getenv("LOCALAPPDATA")
+	local function plain(p) return (tostring(p or ""):gsub("/", "\\"):gsub("\\+$", ""):lower()) .. "\\" end
+	if not home or not dir or dir == "" then
+		return nil
+	end
+	for _, g in ipairs(M.installed() or {}) do
+		if g.folder and g.folder ~= "" and M.valid_family(g.family) and (plain(dir):sub(1, #plain(g.folder)) == plain(g.folder) or plain(g.folder):sub(1, #plain(dir)) == plain(dir)) then
+			local fs, at = require("fs"), home .. "\\Packages\\" .. g.family
+			local function any(path, depth)
+				local ok, l = pcall(fs.list, path)
+				for _, f in ipairs(ok and type(l) == "table" and l or {}) do
+					local isdir = f.is_directory
+					if not isdir or (depth > 0 and any(path .. "\\" .. f.name, depth - 1)) then
+						return true
+					end
+				end
+				return false
+			end
+			if any(at .. "\\SystemAppData\\wgs", 2) then
+				return at .. "\\SystemAppData\\wgs"
+			elseif any(at .. "\\LocalState", 2) then
+				return at .. "\\LocalState", true
+			end
+			return nil
+		end
+	end
+end
 
 --- Where the copy of a game's saves goes when it is uninstalled.
 function M.kept_dir()
