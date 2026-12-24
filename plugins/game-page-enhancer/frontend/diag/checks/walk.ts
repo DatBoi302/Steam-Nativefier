@@ -19,20 +19,21 @@ const MARKERS: Array<[spec: string, marker: string, what: string]> = [
 	['stores.games', '.gwd-bar', 'Add games'],
 	['stores.free', '.gwr .gs-seg', 'Free games'],
 	['stores.acc', '.gwc-card', 'Accounts'],
-	['stores.storage', '.gwi-card, .gwi-empty', 'Install locations'],
-	['emu.egames', '.gwe-bar, .gwe-scan', 'Emulators, Games'],
-	['emu.prof', '.gwe-hero', 'Emulators, Profile'],
-	['emu.auto', '.gwv-page', 'Emulators, Automation'],
+	['stores.care', '.gwi-card, .gwi-empty', 'Installs & updates'],
+	['console.games', '[data-gpe-consoletab]', 'Console games'],
+	['console.setup', '[data-gpe-consolesetup]', 'Console games, Folders & account'],
+	['emu.egames', '.gwe-bar, .gwe-scan', 'Steam emulator, Games'],
+	['emu.prof', '.gwe-hero', 'Steam emulator, Profile'],
 	['data.mods', '.gwm-m', 'Modules'],
 	['data.bk', '.gwb-card', 'Backups'],
 	['about.about', '.gwo-top', 'About'],
 ];
 
-export const ALL_SPECS = 'about.about ach.ach data.bk data.mods dev.dev emu.auto emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.sty links.linkbox links.mylinks links.news notif.sounds notif.toasts steam.browser steam.launch steam.menus stores.acc stores.free stores.cloud stores.games stores.rules stores.storage stores.updates'.split(' ');
+export const ALL_SPECS = 'about.about ach.ach console.games console.setup data.bk data.mods dev.dev emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.ovl lib.sty links.linkbox links.mylinks links.news notif.all steam.launch steam.menus stores.acc stores.browser stores.care stores.cloud stores.free stores.games'.split(' ');
 
 /** Rectangles of the page frame and its cards (what a revisit must give back unchanged). */
 /** Pages that fill from a live scan: their cards come and go while they load, so only the frame itself is compared. */
-const LIVE = new Set(['stores.games', 'emu.egames', 'lib.games', 'stores.acc', 'stores.free', 'stores.cloud', 'stores.updates', 'emu.prof']);
+const LIVE = new Set(['stores.games', 'emu.egames', 'lib.games', 'stores.acc', 'stores.free', 'stores.cloud', 'stores.care', 'console.games', 'console.setup', 'emu.prof']);
 const frame = (doc: Document, live = false) => {
 	const out: string[] = [];
 	doc.querySelectorAll(live ? '.gw-pane, .gw-pvl, .gw-pva' : '.gw-pane, .gw-pvl, .gw-pva, .gw-pane .gw-sf').forEach((e, i) => {

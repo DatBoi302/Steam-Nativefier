@@ -1,9 +1,9 @@
 import { asJson } from './bridge';
 import { consoleOf, CONSOLES, endWithGame, startOptions } from './consoleLaunch';
 import { fillArt, fillIcon } from './fillerArt';
-import { addGame, importRecords, undoImport } from './importer';
+import { addGame, addToCollection, importRecords, STORE_NAMES, undoImport } from './importer';
 import { isExcluded, refreshOverrideCache } from './matchStore';
-import { getConsoleFolders, getConsolePrograms } from './prefs';
+import { getConsoleFolders, getConsolePrograms, getImportCollections, setConsoleSys } from './prefs';
 import { hasRetroAccount, identifyRetro, refreshRetro, retroBox, retroLink, setRetroLink, type Known } from './retro';
 import { resolveSteamId3 } from './steamUser';
 
@@ -77,6 +77,7 @@ async function dress(appid: number, g: ConsoleGame, icon: boolean): Promise<void
 async function dressed(appid: number, g: ConsoleGame, icon: boolean): Promise<void> {
 	const k = g.known;
 	if (k && !retroLink(appid)) setRetroLink(appid, { id: k.id, title: k.title, sys: g.sys ?? 0, sysName: k.sysName, icon: k.icon || undefined, none: !k.n || undefined });
+	setConsoleSys(appid, g.sys ?? 0);
 	await notOnSteam(appid, true);
 	if (k) await refreshRetro(appid, true);
 	if (icon && k?.icon) await fillIcon(appid, undefined, k.icon).catch(() => '');
@@ -102,6 +103,7 @@ export async function setUpShortcut(appid: number, g?: ConsoleGame): Promise<boo
 		const c = await consoleOf(appid);
 		if (c) g.opts = c.opts;
 		await dress(appid, g, false);
+		if (getImportCollections()) await addToCollection(appid, STORE_NAMES.console);
 	}
 	emit();
 	return ok;
@@ -125,6 +127,7 @@ export async function removeConsoleGame(g: ConsoleGame): Promise<void> {
 	const id = g.shortcut >>> 0;
 	await undoImport([id]);
 	setRetroLink(id, null);
+	setConsoleSys(id, null);
 	await notOnSteam(id, false);
 	g.shortcut = g.shortcut_name = g.opts = undefined;
 	emit();

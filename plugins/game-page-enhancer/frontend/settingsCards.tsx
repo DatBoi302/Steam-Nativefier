@@ -203,7 +203,7 @@ function Worth() {
 				key="scan"
 				fan={<Tiles ids={['cog']} />}
 				k="i"
-				title="Emulators not scanned yet"
+				title="Steam emulator games not scanned yet"
 				text="A scan finds games whose emulator files look wrong and builds that can be updated."
 				act={
 					<button type="button" className="gs-btn sm pri" disabled={scanning} onClick={() => void scanLibrary()}>
@@ -213,7 +213,7 @@ function Worth() {
 			/>,
 		);
 	else if (n('issues'))
-		rows.push(<Todo key="iss" k="w" fan={<Tiles ids={['cog']} />} n={n('issues')} title="Emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." act={<button type="button" className="gs-btn sm pri" onClick={() => (setGamesFilter('fix'), nav.go('emu.egames'))}>Review and fix</button>} />);
+		rows.push(<Todo key="iss" k="w" fan={<Tiles ids={['cog']} />} n={n('issues')} title="Steam emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." act={<button type="button" className="gs-btn sm pri" onClick={() => (setGamesFilter('fix'), nav.go('emu.egames'))}>Review and fix</button>} />);
 	if (needsMatchCount()) rows.push(<Todo key="nm" k="w" n={needsMatchCount()} fan={<Fan srcs={needIds().map(coverOf)} />} title="Standalone games without a Steam match" text="No Store links, news or achievements yet." act={go('Match games', 'lib.games', 'Non-Steam games', true)} />);
 	if (scanned && n('older')) rows.push(<Todo key="old" k="i" fan={<Tiles ids={['cog']} />} n={n('older')} title="Older emulator build" text="Built before the newest emulator release." act={go('Open', 'data.mods', 'mod-gbe')} />);
 	if (free) rows.push(<Todo key="free" k="i" n={free} fan={<Fan srcs={freeImgs()} />} title={free === 1 ? 'Free game right now' : 'Free games right now'} text="Store offers you can claim." act={go('Open', 'stores.free')} />);
@@ -348,8 +348,8 @@ function Match() {
 }
 export const matchCard: Card = wrap('match', 'Non-Steam games', () => <Match />, 'match list games steam store link guess exclude unmatch');
 
-export const profileCard: Card = wrap('profile', 'Emulator profile', () => <EmuProfilePage />, 'emulator profile name language overlay offline avatar steam id always replace popups save folder topic');
-export const emuGamesCard: Card = wrap('emugames', 'Games with an emulator', () => <EmuGamesPage />, 'games with an emulator scan review fix cannot save unlocks older build update dll differ profile apply');
+export const profileCard: Card = wrap('profile', 'Steam emulator profile', () => <EmuProfilePage />, 'emulator profile name language overlay offline avatar steam id always replace popups save folder topic');
+export const emuGamesCard: Card = wrap('emugames', 'Games with the Steam emulator', () => <EmuGamesPage />, 'games with an emulator scan review fix cannot save unlocks older build update dll differ profile apply');
 
 // ---- rows that need a component -----------------------------------------------------------------------------------------------------------
 

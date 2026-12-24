@@ -40,7 +40,7 @@ The plugin keeps itself up to date (see [Updates](#updates)), so you only run th
 
 - **Steam Web API key**: reads a game's stats list, which achievements based on counters ("kill 100 enemies") need to unlock. Get one at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) with any domain name. Takes a minute. It stays on your PC and only goes to Steam.
 - **SteamGridDB API key**: the artwork browser. Get one at [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api). Even quicker.
-- **RetroAchievements key**: shows the achievements of old console games. It is in your settings on [retroachievements.org](https://retroachievements.org/settings), and goes in the plugin's settings under Achievements > Console games with your user name.
+- **RetroAchievements key**: shows the achievements of old console games. It is in your settings on [retroachievements.org](https://retroachievements.org/settings), and goes in the plugin's settings under Console games > Console games with your user name.
 
 All three settings have a "Get a key" button that opens the right page.
 
@@ -71,7 +71,7 @@ All three settings have a "Get a key" button that opens the right page.
 
 ### Console games
 
-Open **Settings > Stores > Console games**. The plugin finds your emulator and the games in its folders, and **Add** puts them in your library:
+Open **Settings > Console games**. The plugin finds your emulator and the games in its folders, and **Add** puts them in your library:
 
 - **Official name, artwork and achievements**, told by the game file itself, not guessed from its name.
 - **Play time that is right.** The emulator closes together with the game, so Steam stops counting when you stop playing.
@@ -133,7 +133,7 @@ This is the big one.
 
 ![The VHS cover studio: dozens of generated covers for one game, with the style and preset panel on the right](Docs/Images/readme/art-studio.jpg)
 
-- **Store overlays.** A small GOG, Epic, itch.io or Game Pass mark on covers, wide pictures, page headers and list icons. It's drawn over the picture, so your files stay as they are. Pick from four looks, choose per game, or use your own PNGs. Off until you turn it on.
+- **Overlays.** A small mark of the store (GOG, Epic, itch.io, Game Pass) or the console (GameCube, PlayStation, Game Boy and more) on covers, wide pictures, page headers and list icons. It's drawn over the picture, so your files stay as they are. Pick from four looks, choose per game, or use your own PNGs. Off until you turn it on.
 - **VHS cover art.** The optional Stylizer turns your artwork into worn VHS tape box covers. There's a pile of presets and settings, so the number of combinations is close to endless. Generate as many as you like, compare them side by side, apply the one you love, and keep the rest in your Saved library.
 - **Full SteamGridDB support.** Browse community art for every slot (capsule, wide capsule, hero, logo, icon) with filters, compare it with what you have, and apply it.
 - **Official art for matched games**: Steam's capsule, hero, logo and icon in one click. It never replaces art you set yourself without asking.
@@ -156,7 +156,7 @@ This is the big one.
 ![The page menu open on System Shock, with its five pieces of artwork](Docs/Images/readme/page-settings.png)
 <sub>The page menu: everything for this one game, opened from the end of the button row.</sub>
 
-- **Page menu** with five tabs: Game, Artwork, Achievements, Emulator and This page.
+- **Page menu** with five tabs: Game, Artwork, Achievements, Steam emulator and This page.
 - **Play bar stats** next to the Play button: version, achievements, size on disk, players online and date added. Reorder or hide any of them, separately for Steam and non-Steam games. The version is best effort, since not every game stores it somewhere readable.
 - **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them.
 - **Open save location** and **Open Workshop folder** in Steam's own game menu. When the save folder isn't certain, you get the best guesses.
@@ -186,10 +186,10 @@ These replace a handful of small plugins, which you can then turn off:
 - **Restart Steam**, **Reload UI** and **Restart in Dev Mode** in the Steam menu.
 - **Pause and resume all downloads** at once.
 - **Launch options for every game**, with a per-game opt-out, and the "custom arguments" question answered for you.
-- **Browser history** for the store and community pages: right-click the address bar, or Ctrl+Shift+H.
+- **Browser history** for the store and community pages and for the Epic, GOG and itch.io windows: right-click the address at the top, or Ctrl+Shift+H.
 - Steam's own pop-ups (friends, downloads) over borderless fullscreen games, if you want them there.
 
-### Emulator tools
+### Steam emulator tools
 
 For non-Steam games that run on a Steam emulator:
 

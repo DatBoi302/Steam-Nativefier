@@ -264,7 +264,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 			if (n >= 40) break;
 			if (!`${r.label} ${r.tip} ${gOf.get(r.id) ?? ''}`.toLowerCase().includes(query)) continue;
 			n++;
-			out.push({ key: 'ep.' + r.id, label: r.label, where: gOf.has(r.id) ? `Emulator profile, ${gOf.get(r.id)!.toLowerCase()}` : 'Emulator profile', spec: 'emu.prof', target: r.id, profile: true });
+			out.push({ key: 'ep.' + r.id, label: r.label, where: gOf.has(r.id) ? `Steam emulator, Profile, ${gOf.get(r.id)!.toLowerCase()}` : 'Steam emulator, Profile', spec: 'emu.prof', target: r.id, profile: true });
 		}
 		return out;
 	}, [query, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -278,6 +278,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const curTab = cur.tabs.find((t) => t.id === tab) ?? cur.tabs[0];
 	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => (t === 'diff' ? setGamesFilter('differ') : t === 'check' ? setGamesFilter('fix') : null, go(t === 'profile' ? 'emu.prof' : 'emu.egames')) }), [go, flash]);
 	// one custom card alone on its tab is a page of its own (a list): it starts at the top and fills down, it is not centred
+	const split = curTab.cards.some((c) => c.col);
 	const page = curTab.cards.length > 0 && curTab.cards.every((c) => !!c.custom);
 
 	return (
@@ -371,7 +372,15 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 											</aside>
 										</>
 									) : (
-										curTab.cards.map((c) => <Group key={c.id} card={c} flash={flash} />)
+										<>
+											{curTab.cards.filter((c) => !split || c.full).map((c) => <Group key={c.id} card={c} flash={flash} />)}
+											{split &&
+												[1, 2].map((n) => (
+													<div className="gw-cl" key={n}>
+														{curTab.cards.filter((c) => !c.full && (c.col ?? 1) === n).map((c) => <Group key={c.id} card={c} flash={flash} />)}
+													</div>
+												))}
+										</>
 									)}
 								</div>
 							)}

@@ -340,9 +340,9 @@ function EmuCard() {
 	return (
 		<Card
 			art={<Hero appid={hero} />}
-			title="Emulator files"
+			title="Steam emulator files"
 			state={msg || (covered.length ? `${covered.length} ${covered.length === 1 ? 'game' : 'games'} covered` : 'No games scanned yet')}
-			holds="Emulator files, restored from the game page widget."
+			holds="Steam emulator files, restored from the game page widget."
 			folder={folder}
 			onFolder={(v) => void changeSnapshotFolder(v).then((t) => (setFolder(v), setMsg(t), ui.saved()))}
 			openPath={folder}

@@ -3,11 +3,12 @@ import { findClassModule } from 'millennium';
 import { getLibraryDocument } from './dom';
 import { ensureLibraryShown } from './pageWatcher';
 import { getBrowserHistory, getBrowserHistoryClick, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList, type HistoryItem } from './prefs';
+import { breaks } from './diag/breaks';
 import { steamSel } from './steamSelectors';
 
 /**
- * History of the pages opened in Steam's own browser (the store, community, anything opened with "Open in Steam"). Steam's browser does not
- * remember them. The address text at the top of a store / community page: a left click copies the page's link, a right click shows the last 20
+ * History of the pages opened in Steam's own browser (the store, community, anything opened with "Open in Steam") and in the store window
+ * (Epic, GOG, itch.io), in one list. Steam's browser does not remember them. The address text at the top of a store / community page: a left click copies the page's link, a right click shows the last 20
  * pages to go back to (the two can be swapped in Settings). With "Remember After Steam Restarts" on they are kept in a pref, otherwise only
  * until Steam closes.
  */
@@ -25,11 +26,13 @@ function save(items: HistoryItem[]) {
 	if (getBrowserHistoryKeep()) setBrowserHistoryList(items);
 }
 
-function record(url: string) {
+/** `own`: seen in the store window (storeBrowser.tsx), and goes back there. */
+export function record(url: string, own = false) {
+	if (breaks.history && own) return;
 	if (!getBrowserHistory() || !/^https?:\/\//i.test(url)) return;
 	const items = list();
 	if (items[0]?.url === url) return;
-	save([{ url, at: Date.now() }, ...items.filter((i) => i.url !== url)].slice(0, MAX));
+	save([{ url, at: Date.now(), ...(own && { own }) }, ...items.filter((i) => i.url !== url)].slice(0, MAX));
 }
 
 export function clearBrowserHistory() {
@@ -42,8 +45,12 @@ export const shortUrl = (url: string) => {
 	return s.length > 70 ? s.slice(0, 69) + '…' : s;
 };
 
-function open(url: string) {
+let openOwn: ((url: string) => void) | undefined;
+/** The store window says how it opens a page. */
+export const historyOpener = (f: (url: string) => void): void => void (openOwn = f);
+function open(url: string, own?: boolean) {
 	try {
+		if (own && openOwn) return openOwn(url);
 		(globalThis as any).MainWindowBrowserManager?.ShowURL?.(url);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not open ' + url + ': ' + String(e));
@@ -120,7 +127,7 @@ function onClick(ev: MouseEvent) {
 }
 
 /** The history list in Steam's own popup menu (or the in-window one), anchored at `target`. */
-function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
+export function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 	const items = list();
 	// Steam's own popup menu (a window of its own): the store page is a native view that covers anything drawn in the library window
 	const api = (globalThis as any).MILLENNIUM_API;
@@ -129,7 +136,7 @@ function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 		try {
 			const h = react.createElement;
 			const kids = items.length
-				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
+				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url, i.own) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
 				: [h(api.MenuItem, { key: '__none', disabled: true }, 'No pages yet')];
 			api.showContextMenu(h(api.Menu, { label: 'History' }, ...kids), target, { bForcePopup: true, bOverlapHorizontal: true });
 			for (let ms = 100; ms <= 3000; ms += 150) setTimeout(fitHistoryPopup, ms);
@@ -138,7 +145,7 @@ function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 			console.warn('[GamePageEnhancer] history popup menu failed, using the in-window one: ' + String(e));
 		}
 	}
-	const entries: MenuEntry[] = items.slice(0, MAX).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url) }));
+	const entries: MenuEntry[] = items.slice(0, MAX).map((i) => ({ label: shortUrl(i.url), onSelect: () => open(i.url, i.own) }));
 	if (!entries.length) entries.push({ label: 'No pages yet', onSelect: () => undefined });
 	else entries.push({ label: 'Clear History', onSelect: clearBrowserHistory });
 	// the in-window list is drawn in the library window, which the store view covers: switch to the library first (picking a page opens it

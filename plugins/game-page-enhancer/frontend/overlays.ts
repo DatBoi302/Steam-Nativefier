@@ -13,7 +13,10 @@ import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { gameKind, onKindsChanged } from './gameType';
 import { onListRows, rowAppId } from './libraryList';
-import { draw, drawPic, type Look, LOOKS, type Mark, placeOwn, type Side, type Size, type Slot, SLOT_KEYS, slotOfShape, STORES } from './overlayArt';
+import { markOfConsole } from './consoleMarks';
+import { draw, drawPic, type Look, lookKey, LOOKS, type Mark, placeOwn, type Side, type Size, type Slot, SLOT_KEYS, slotOfShape, STORES } from './overlayArt';
+import { getConsoleSys, onConsoleSys } from './prefs';
+import { onRetroLink, retroLink } from './retro';
 import { steamSel } from './steamSelectors';
 import { getLook, isCoverFile } from './stylizer';
 
@@ -90,7 +93,10 @@ export function setGames(ids: number[], rule: GameRule | null): void {
 /** The store a game's mark is for by itself: only games added through this plugin have one (gameType.ts). */
 export const ownStore = (appid: number): string => {
 	const k = gameKind(appid);
-	return k === 'standalone' ? '' : k;
+	if (k !== 'standalone') return k;
+	// a console game: added by this plugin, or a shortcut of the user's that is linked to one
+	const sys = retroLink(appid)?.sys ?? getConsoleSys(appid);
+	return sys === undefined ? '' : markOfConsole(sys);
 };
 export function storeFor(appid: number, c: Overlays = cfg): string {
 	const s = c.games[String(appid)]?.s;
@@ -109,14 +115,14 @@ export function markOf(k: string, slot: Slot, ch: Choice, c: Overlays = cfg): Ma
 		if (m) return m;
 	}
 	if (!STORES[k]) return null;
-	const set = c.pick[`${k}:${slot}`] ?? '';
+	const set = c.pick[`${lookKey(k)}:${slot}`] ?? '';
 	const look = [ch, set, c.look].find((l) => LOOKS.some(([x]) => x === l)) as Look;
 	return draw(k, look, slot, c.size, c.side);
 }
 export const choiceFor = (appid: number, slot: Slot, k: string, c: Overlays = cfg): Choice => {
 	const l = c.games[String(appid)]?.l ?? '';
 	const fits = l.startsWith('own:') ? own.get(l.slice(4))?.slot === slot : l.startsWith('pic:') ? !!drawPic(l.slice(4), slot) : !!l;
-	return fits ? l : (c.pick[`${k}:${slot}`] ?? '');
+	return fits ? l : (c.pick[`${lookKey(k)}:${slot}`] ?? '');
 };
 export function markFor(appid: number, slot: Slot, c: Overlays = cfg): Mark | null {
 	if (!c.on || !c.slots[slot] || !hasMark(appid, c)) return null;
@@ -364,6 +370,8 @@ export async function cut(file: string, src: string): Promise<Own | null> {
 
 export function startOverlays(): void {
 	onKindsChanged(refresh);
+	onConsoleSys(refresh);
+	onRetroLink(refresh);
 	onListRows(rowsChanged);
 	void loadOwn(false).then(() => own.size && refresh(), () => undefined);
 	if (cfg.on) refresh();

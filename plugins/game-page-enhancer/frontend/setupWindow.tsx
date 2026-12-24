@@ -263,7 +263,7 @@ function Setup() {
 				</button>
 			</div>
 			<div className="gpe-setup-body">
-				<p className="gpe-setup-intro">Emulator files, your artwork and your settings sit in places a game update, a mistake or a reinstall can wipe. This window decides how much the plugin looks after them by itself and where the safe copies go. Every switch here is the same switch as in Settings.</p>
+				<p className="gpe-setup-intro">Steam emulator files, your artwork and your settings sit in places a game update, a mistake or a reinstall can wipe. This window decides how much the plugin looks after them by itself and where the safe copies go. Every switch here is the same switch as in Settings.</p>
 
 				<section className="gpe-setup-block">
 					<div className="gpe-setup-title">
@@ -329,7 +329,7 @@ function Setup() {
 										}}
 									/>
 								</Row>
-								<Row label="Emulator file copies" help="The steam_settings copy of each game. Changing it copies the existing copies over.">
+								<Row label="Steam emulator file copies" help="The steam_settings copy of each game. Changing it copies the existing copies over.">
 									<FolderField
 										value={getEmuRoot()}
 										title="Folder for the emulator file copies"

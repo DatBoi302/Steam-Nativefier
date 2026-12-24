@@ -20,3 +20,5 @@ export function timed<T>(part: string, work: () => T): T {
 		costs.set(part, { ms: c.ms + ms, n: c.n + 1, max: Math.max(c.max, ms) });
 	}
 }
+
+(globalThis as any).__gpePageCosts = pageCosts;

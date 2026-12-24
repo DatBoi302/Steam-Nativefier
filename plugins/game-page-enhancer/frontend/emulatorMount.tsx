@@ -31,7 +31,7 @@ async function autoApply(appid: number) {
 	if (res.failed.length || after?.installs.some((i) => differences(i, profile).length)) autoDone.set(appid, Date.now() + 60 * 60_000);
 }
 
-/** "Emulator Settings…" in the Manage menu: opens the page settings (the Emulator widget unfolds with them) and scrolls to the widget. */
+/** "Steam Emulator Settings…" in the Manage menu: opens the page settings (the Emulator widget unfolds with them) and scrolls to the widget. */
 export function showEmulatorSection() {
 	setPageSettingsOpen(true);
 	setTimeout(() => {

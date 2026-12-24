@@ -34,7 +34,7 @@ const ICON: Record<Tab, string> = {
 	emu: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
 	page: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
 };
-const TITLE: Record<Tab, string> = { game: 'Game', art: 'Artwork', ach: 'Achievements', emu: 'Emulator', page: 'This page' };
+const TITLE: Record<Tab, string> = { game: 'Game', art: 'Artwork', ach: 'Achievements', emu: 'Steam emulator', page: 'This page' };
 
 const Ico = ({ d }: { d: string }) => (
 	<svg viewBox="0 0 24 24" aria-hidden="true" className="gm-i">

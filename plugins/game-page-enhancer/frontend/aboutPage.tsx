@@ -38,7 +38,7 @@ export function AboutPage() {
 				<span className="gwo-logo" aria-hidden="true"><BrandLogo /></span>
 				<div>
 					<h2>Steam Nativefier</h2>
-					<p>Version {PLUGIN_VERSION}, by DatBoi302{emu ? ` · emulator ${emu}` : ''}. Makes every game feel like a Steam game.</p>
+					<p>Version {PLUGIN_VERSION}, by DatBoi302{emu ? ` · Steam emulator ${emu}` : ''}. Makes every game feel like a Steam game.</p>
 					<div className="gwo-b">
 						<button type="button" className="gs-btn" onClick={link(REPO)}>GitHub</button>
 						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release notes</button>

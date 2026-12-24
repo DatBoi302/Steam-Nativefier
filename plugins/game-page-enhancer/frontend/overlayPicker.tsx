@@ -9,7 +9,7 @@ import { GamePic } from './gamePic';
 import { escFor, openLayer } from './layers';
 import { currentIconSrc } from './libraryList';
 import { getOverride } from './matchStore';
-import { logoPath, LOOKS, type Mark, picsFor, type Slot, SLOT_KEYS, SLOT_NAMES, STORE_KEYS, STORES } from './overlayArt';
+import { logoPath, LOOKS, type Mark, picsFor, type Slot, SLOT_KEYS, SLOT_NAMES, CONSOLE_KEYS, STORE_KEYS, STORES } from './overlayArt';
 import { type Choice, choiceFor, classOf, loadOwn, markFor, markOf, onOverlays, overlays, ownFolder, ownPictures, ownStore, setGames, setOverlays, storeFor } from './overlays';
 
 const SHORTCUT_MIN = 0x80000000;
@@ -152,7 +152,7 @@ function Body({ of, close }: { of: For; close: () => void }) {
 				<button type="button" className={s === 'none' ? 'on' : ''} aria-pressed={s === 'none'} onClick={() => change({ s: 'none' })}>
 					None
 				</button>
-				{STORE_KEYS.map((x) => (
+				{[...STORE_KEYS, ...CONSOLE_KEYS].map((x) => (
 					<button type="button" key={x} className={s === x ? 'on' : ''} aria-pressed={s === x} onClick={() => change({ s: x })}>
 						<Chip k={x} size={18} />
 						{STORES[x].name}

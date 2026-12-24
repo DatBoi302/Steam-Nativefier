@@ -235,15 +235,15 @@ export function PageBase({ hl = '' }: { hl?: '' | 'bar' | 'links' | 'news' | 'ac
 		</span>
 	);
 	const EmuCard =
-		hl === 'emu' && rv('emuWidget', true) ? (
-			<Card title="Emulator" k="ew" f="emuWidget" z>
+		hl === 'left' && rv('emuWidget', false) ? (
+			<Card title="Steam emulator" k="ew" f="emuWidget" z>
 				<Step t="Your profile" on={emuApply} f="emuApply" a="Apply" b="Applied" />
 				{['Save path', 'Achievement list', 'Stats', 'Old unlocks'].map((x) => (
 					<Step key={x} t={x} on={emuAuto} f="emuAuto" a="Set up" b="Done" />
 				))}
 			</Card>
 		) : null;
-	const AchCard = ach && hl !== 'emu' ? (
+	const AchCard = ach ? (
 		<Card title="Achievements" k="ach" f="achOn achCol" z={hl === 'ach'}>
 			<small className="gwv-sub">9 of 24 unlocked</small>
 			<span className="gwv-bar">
@@ -267,7 +267,7 @@ export function PageBase({ hl = '' }: { hl?: '' | 'bar' | 'links' | 'news' | 'ac
 		</Card>
 	) : null;
 	return (
-		<LitPane k="page" cap={hl === 'emu' && !rv('emuWidget', true) ? 'The emulator box is off now, so the page has none. Turn on “Show the emulator widget” to see it here.' : 'A sample page with your own settings. Point at a setting to see where it shows.'}>
+		<LitPane k="page" cap="A sample page with your own settings. Point at a setting to see where it shows.">
 			<div className="gwv-page">
 				<div className={`gwv-hero${hl === 'bar' ? '' : ''}`} data-z="" data-f="tall hdrH" style={{ height: h }}>
 					{id ? <Img src={heroUrl(id, 'png')} fallback={heroUrl(id, 'jpg')} /> : null}
@@ -387,5 +387,4 @@ export const BarAside = () => <PageBase hl="bar" />;
 export const LeftAside = () => <PageBase hl="left" />;
 export const LinksAside = () => <PageBase hl="links" />;
 export const NewsAside = () => <PageBase hl="news" />;
-export const EmuAside = () => <PageBase hl="emu" />;
 export const AchAside = () => <PageBase hl="ach" />;

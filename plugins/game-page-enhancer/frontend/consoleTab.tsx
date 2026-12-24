@@ -5,11 +5,11 @@ import { usePrefTick } from './prefBus';
 import { getConsoleFolders, getConsolePrograms, setConsoleFolders, setConsolePrograms } from './prefs';
 import { pickFile } from './profileRows';
 import { hasRetroAccount } from './retro';
-import { useUi } from './settingsKit';
+import { useNav, useUi } from './settingsKit';
 import { openGamePage } from './windowFront';
 
 /**
- * Settings > Stores > Console games: the emulators found on this PC, the games in their folders, and one click to add them. Everything a game
+ * Settings > Console games: the emulators found on this PC, the games in their folders, and one click to add them. Everything a game
  * needs is set while it is added (consoleGames.ts); a shortcut the user made before gets "Finish setup" for what it lacks.
  */
 
@@ -54,13 +54,10 @@ function Row({ g, busy, run }: { g: ConsoleGame; busy: boolean; run: (g: Console
 	);
 }
 
-export function ConsoleGames() {
-	const ui = useUi();
-	usePrefTick();
+/** The last look at the PC's console games, and a new one when the page opens. */
+function useLook(setNote: (s: string) => void) {
 	const [, tick] = useState(0);
-	const [busy, setBusy] = useState(false);
 	const [loading, setLoading] = useState(!lastLook());
-	const [note, setNote] = useState('');
 	const look = async () => {
 		setLoading(true);
 		await lookForGames().catch((e: unknown) => setNote('Could not look: ' + String(e)));
@@ -71,6 +68,16 @@ export function ConsoleGames() {
 		void look();
 		return off;
 	}, []);
+	return { loading, look };
+}
+
+export function ConsoleGames() {
+	const ui = useUi();
+	const nav = useNav();
+	usePrefTick();
+	const [busy, setBusy] = useState(false);
+	const [note, setNote] = useState('');
+	const { loading, look } = useLook(setNote);
 	const l = lastLook();
 	const games = l?.games ?? [];
 	const programs = l?.programs ?? [];
@@ -104,6 +111,41 @@ export function ConsoleGames() {
 	const addAll = async () => {
 		if (await ui.ask({ title: `Add ${fresh.length} games?`, text: `${fresh.length} console games go into your Steam library, with name, artwork and achievements. You can remove them here again.`, ok: `Add ${fresh.length}` })) await work(fresh, 'add');
 	};
+	const said = note || (loading ? 'Looking for your games…' : l && !l.ok ? (l.error ?? 'Could not look for console games.') : !programs.length ? 'No emulator found yet.' : !games.length ? 'No games found in your folders.' : checking ? 'Checking which games these are…' : !hasRetroAccount() ? 'With a free RetroAchievements account they get their official names and achievements.' : `${games.length - fresh.length} of ${games.length} in your library.`);
+	return (
+		<div className="gwd" data-gpe-consoletab={loading ? 'busy' : 'ready'}>
+			<div className="gwd-bar">
+				<p className="gwd-msg" role="status">
+					{said}
+				</p>
+				<i className="gs-sp" />
+				{!loading && (!games.length || !hasRetroAccount()) && (
+					<button type="button" className={`gs-btn ${games.length ? '' : 'pri'}`} onClick={() => nav.go('console.setup')}>
+						{games.length ? 'Set it up' : programs.length ? 'Add a folder' : 'Choose an emulator'}
+					</button>
+				)}
+				<button type="button" className="gs-btn" disabled={loading || busy} onClick={() => (setNote(''), void look())}>
+					Look again
+				</button>
+				{fresh.length > 1 && (
+					<button type="button" className="gs-btn pri" disabled={busy || loading || checking} onClick={() => void addAll()}>
+						Add all {fresh.length}
+					</button>
+				)}
+			</div>
+			{games.map((g) => (
+				<Row key={g.id} g={g} busy={busy} run={(x, w) => void run(x, w)} />
+			))}
+		</div>
+	);
+}
+
+/** The emulators and the folders their games are in. Both are found by themselves; this is for what was not. */
+export function ConsoleSetup() {
+	usePrefTick();
+	const [note, setNote] = useState('');
+	const { loading, look } = useLook(setNote);
+	const programs = lastLook()?.programs ?? [];
 	const addFolder = async () => {
 		const p = await pickFolder('A folder with console games', getConsoleFolders()[0] ?? programs[0]?.folders[0] ?? '');
 		if (!p) return pickFailed ? setNote(pickFailed) : undefined;
@@ -121,50 +163,50 @@ export function ConsoleGames() {
 		}
 	};
 	const folders = programs.flatMap((p) => p.folders.map((f) => ({ f, p: p.name, own: false }))).concat(getConsoleFolders().map((f) => ({ f, p: '', own: true })));
-	const said = note || (loading ? 'Looking for your games…' : l && !l.ok ? (l.error ?? 'Could not look for console games.') : !programs.length ? 'No emulator found yet. Choose its program, and its games show up here.' : !games.length ? 'No games found in these folders. Add the folder your games are in.' : checking ? 'Checking which games these are…' : !hasRetroAccount() ? 'With a RetroAchievements account (Achievements > Console games) they get their official names and achievements.' : `${games.length - fresh.length} of ${games.length} in your library.`);
+	const games = lastLook()?.games.length ?? 0;
 	return (
-		<div className="gwd" data-gpe-consoletab={loading ? 'busy' : 'ready'}>
-			<div className="gwd-bar">
-				<p className="gwd-msg" role="status">
-					{said}
-				</p>
-				<i className="gs-sp" />
-				<button type="button" className="gs-btn" disabled={loading || busy} onClick={() => (setNote(''), void look())}>
-					Look again
-				</button>
-				{fresh.length > 1 && (
-					<button type="button" className="gs-btn pri" disabled={busy || loading || checking} onClick={() => void addAll()}>
-						Add all {fresh.length}
-					</button>
-				)}
-			</div>
-			{games.map((g) => (
-				<Row key={g.id} g={g} busy={busy} run={(x, w) => void run(x, w)} />
-			))}
-			<div className="gwi" style={{ marginTop: 10 }}>
-				{folders.map(({ f, p, own }) => (
-					<div key={p + f} className="gw-sf gwi-card">
-						<div className="gwi-top">
-							<b>{f}</b>
-							<span className="gwi-free">{own ? 'Added by you' : `From ${p}’s settings`}</span>
-							{own && (
-								<button type="button" className="gwi-link mut" onClick={() => (setConsoleFolders(getConsoleFolders().filter((x) => x !== f)), void look())}>
-									Remove
-								</button>
-							)}
-						</div>
+		<div className="gwi" data-gpe-consolesetup={loading ? 'busy' : 'ready'}>
+			{programs.map((p) => (
+				<div key={p.path} className="gw-sf gwi-card">
+					<div className="gwi-top">
+						<b>{p.name}</b>
+						<span className="gwi-free" title={p.path}>
+							{p.path}
+						</span>
+						{getConsolePrograms().some((x) => same(x, p.path)) && (
+							<button type="button" className="gwi-link mut" onClick={() => (setConsolePrograms(getConsolePrograms().filter((x) => !same(x, p.path))), void look())}>
+								Remove
+							</button>
+						)}
 					</div>
-				))}
-				<div className="gwi-act">
-					<button type="button" className="gs-btn" disabled={busy} onClick={() => void addFolder()}>
-						Add a folder
-					</button>
-					<button type="button" className="gs-btn" disabled={busy} onClick={() => void addProgram()}>
-						Choose an emulator
-					</button>
 				</div>
+			))}
+			<div className="gwi-act">
+				<button type="button" className="gs-btn" onClick={() => void addProgram()}>
+					Choose an emulator
+				</button>
 			</div>
+			{folders.map(({ f, p, own }) => (
+				<div key={p + f} className="gw-sf gwi-card">
+					<div className="gwi-top">
+						<b>{f}</b>
+						<span className="gwi-free">{own ? 'Added by you' : `From ${p}’s settings`}</span>
+						{own && (
+							<button type="button" className="gwi-link mut" onClick={() => (setConsoleFolders(getConsoleFolders().filter((x) => x !== f)), void look())}>
+								Remove
+							</button>
+						)}
+					</div>
+				</div>
+			))}
+			<div className="gwi-act">
+				<button type="button" className="gs-btn" onClick={() => void addFolder()}>
+					Add a folder
+				</button>
+			</div>
+			<p className="gwi-hint" role="status">
+				{note || (loading ? 'Looking…' : !programs.length ? 'No emulator found yet. Choose its program, for example the .exe you start it with.' : `${games} game${games === 1 ? '' : 's'} found. A folder your emulator already knows needs no adding.`)}
+			</p>
 		</div>
 	);
 }
-

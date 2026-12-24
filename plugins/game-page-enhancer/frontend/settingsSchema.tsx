@@ -1,9 +1,9 @@
 import { OverlaysTab } from './overlaysTab';
 import { YourGames } from './yourGames';
 import { ArtShowcase } from './artShowcase';
-import { AchAside, BarAside, EmuAside, LeftAside, LinksAside, NewsAside, PageAside, setRowReader } from './pictures';
+import { AchAside, BarAside, LeftAside, LinksAside, NewsAside, PageAside, setRowReader } from './pictures';
 import { MyLinksAside } from './myLinks';
-import { AddedAside, AddrAside, DiagAside, LaunchAside, ListAside, MenusAside, SoundAside, ToastAside } from './pictures4';
+import { AddedAside, AddrAside, DiagAside, LaunchAside, ListAside, MenusAside, NotifAside } from './pictures4';
 import { showTestAchievementToast } from './achievementNotify';
 import { asJson } from './bridge';
 import { openFolder, pickFolder } from './backupFolder';
@@ -26,7 +26,7 @@ import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
 import * as P from './prefs';
 import { ImportList } from './importCard';
-import { ConsoleGames } from './consoleTab';
+import { ConsoleGames, ConsoleSetup } from './consoleTab';
 import { FreeBoard } from './freeBoard';
 import { StoreAccountCards } from './storeAccounts';
 import { UpdatesList } from './updatesList';
@@ -60,6 +60,7 @@ export const ICONS: Record<string, string> = {
 	clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
 	link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 	trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>',
+	pad: '<path d="M7 7h10a5 5 0 0 1 4.9 4l.9 4.7a2.6 2.6 0 0 1-4.6 2L16.5 16h-9l-1.7 1.7a2.6 2.6 0 0 1-4.6-2L2.1 11A5 5 0 0 1 7 7zM8 9.7v3.6M6.2 11.5h3.6M15 12.7h.01M17.5 10.3h.01"/>',
 	chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
 	lib: '<path d="M4 4v16M9 4v16M14 6l5 14"/>',
 	plus: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
@@ -401,7 +402,7 @@ const emuAuto: Card = {
 
 const emuCopies: Card = {
 	id: 'emubk',
-	title: 'Emulator file copies',
+	title: 'Steam emulator file copies',
 	rows: [
 		{
 			id: 'emuDir',
@@ -429,6 +430,7 @@ const statsKey: Card = {
 			t: 'inp',
 			label: 'Steam Web API key',
 			tip: 'Optional. The plugin uses it for one thing, reading a game’s stats list, which counter achievements need. Get one free at steamcommunity.com/dev/apikey with any domain name. It stays on this PC and only goes to Steam.',
+			wide: true,
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSteamKey, setSteamKey, ''),
@@ -441,7 +443,7 @@ const retro: Card = {
 	id: 'retro',
 	title: 'Console games',
 	rows: [
-		{ id: 'retroUser', t: 'inp', label: 'User name', keywords: 'retroachievements retro console', tip: 'For old console games played in an emulator. RetroAchievements is a free site that adds achievements to them. Your emulator signs in there and unlocks them; this only shows them in Steam. Then open a game’s page settings, Achievements, and say which console game it is.', ph: 'Your name there', bind: val(getRetroUser, setRetroUser, '') },
+		{ id: 'retroUser', t: 'inp', label: 'User name', keywords: 'retroachievements retro console', tip: 'For old console games played in an emulator. RetroAchievements is a free site that adds achievements to them. Your emulator signs in there and unlocks them; this only shows them in Steam. Games added under Console games find theirs by themselves. For others, open a game’s page settings, Achievements, and say which one it is.', ph: 'Your name there', bind: val(getRetroUser, setRetroUser, '') },
 		{ id: 'keyRetro', t: 'inp', label: 'Key', keywords: 'retroachievements retro console api key', tip: 'Free, on your settings page there, under Keys (Web API key). It can only read. It stays on this PC, goes only to RetroAchievements, and is left out of automatic backups.', pw: true, ph: 'Paste your key', bind: val(getRetroKey, setRetroKey, ''), acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, RETRO_KEY_PAGE) }, { label: 'Test', run: async () => (await testRetro()) as any }] },
 	],
 };
@@ -562,12 +564,12 @@ const browser: Card = {
 	title: 'Store & community browser',
 	rows: [
 		{ id: 'itchDark', t: 'sw', label: 'Dark itch.io', tip: 'Shows itch.io in its own dark theme. A game’s page keeps the look its maker chose. The moon in the store browser’s bar does the same.', bind: val(P.getItchDark, (v: boolean) => (P.setItchDark(v), sendToBrowser({ t: 'dark', on: v })), false) },
-		{ id: 'bhOn', t: 'sw', label: 'Browser history', tip: 'Right-click the address at the top of a store page to see the last 20 pages. Ctrl+Shift+H shows them too.', bind: val(P.getBrowserHistory, P.setBrowserHistory, true), acts: [{ label: 'Clear', ghost: true, run: () => (clearBrowserHistory(), 'History cleared'), confirm: { title: 'Clear the browser history?', text: 'Forgets the last 20 store and community pages the list remembers.', ok: 'Clear' } }] },
+		{ id: 'bhOn', t: 'sw', label: 'Browser history', tip: 'Right-click the address at the top of a page to see the last 20 pages, whichever store they are from. Ctrl+Shift+H shows them too.', keywords: 'browser history', bind: val(P.getBrowserHistory, P.setBrowserHistory, true), acts: [{ label: 'Clear', ghost: true, run: () => (clearBrowserHistory(), 'History cleared'), confirm: { title: 'Clear the browser history?', text: 'Forgets the last 20 store and community pages the list remembers.', ok: 'Clear' } }] },
 		{
 			id: 'bhClick',
 			t: 'seg',
 			label: 'Left click on the address',
-			tip: 'What a left click does. The right click does the other one.',
+			tip: 'What a left click does on a Store or Community page. The right click does the other one. In the Epic, GOG and itch.io windows a left click searches, and a right click shows the history.',
 			child: true,
 			enabled: () => P.getBrowserHistory(),
 			opts: [
@@ -671,6 +673,16 @@ const importOpts: Card = {
 
 
 // ---- the v6 places: areas > tabs > groups -------------------------------------------------------------------------------------------------
+/*
+ * Where a setting goes. Run diagnostics (ui.places) checks 3, 4 and 6.
+ *  1. A page of the sidebar is one thing the user has (a game's page, their games, a store, an emulator), never how we built it.
+ *  2. A setting lives where its effect is seen: a switch for a widget is under Widgets, whoever made the widget.
+ *  3. A name means one thing. No tab is called like another page, and nothing is on two pages (a link is fine).
+ *  4. A tab is a list, a tool with pictures, or at least four settings. Fewer: they join the page they belong to.
+ *  5. First what one sets up once (sign in, your profile), then the lists, then the rest.
+ *  6. At most six tabs, each of at most three short words.
+ *  7. An address that moved stays in AREA_ALIAS: links, notes and notifications keep working.
+ */
 
 /** Every row above, by id: the pages below pick rows out of their old cards and put them in their new place. */
 const ROWS = new Map<string, Row>();
@@ -708,12 +720,12 @@ const CX: Record<string, [string | null, string | null]> = {
 	keySteam: [null, 'Optional, for achievements that count something.'],
 	toast: ['Achievement unlocked', 'Non-Steam games. Steam shows its own for the rest.'],
 	fs: ['Default behavior in fullscreen', 'Each game can have its own choice, in its page menu under Achievements.'],
-	steamFs: ['Show over fullscreen games', 'Borderless only. Some games minimise.'],
+	steamFs: ['Steam’s own over fullscreen games', 'Borderless only. Some games minimise.'],
 	snd: ['Unlock', null],
 	sndRare: [null, 'Under 10 % of players.'],
 	sndUltra: [null, 'Under 2 % of players.'],
 	freeSnd: ['Free game', null],
-	otherSnd: ['Other Steam notifications', 'Friends, downloads.'],
+	otherSnd: ['Steam’s other pop-ups', 'Friends, downloads.'],
 	sndScan: [null, null],
 	missing: ['Show missing games as uninstalled', null],
 	icons: [null, null],
@@ -734,9 +746,9 @@ const CX: Record<string, [string | null, string | null]> = {
 	importAuto: [null, 'Never games you also own on Steam.'],
 	freeOn: ['Tell me about free games', null],
 	freeStores: [null, null],
-	emuApply: ['Apply the profile automatically', 'When a game’s page opens. Files are backed up first.'],
+	emuApply: ['Apply the profile by itself', 'When a game’s page opens. Files are backed up first.'],
 	emuAuto: [null, 'Save path, achievements, stats, old unlocks.'],
-	emuWidget: ['Show the emulator widget', 'Off: only in the page menu.'],
+	emuWidget: ['Steam emulator box', 'Off: only in the page menu.'],
 	emuSnap: ['Keep a copy for each game', 'Restores them when a game update removes them.'],
 	mStore: ['Plugins & Themes and Free Games', null],
 	mShops: ['Epic Games, GOG and itch.io', null],
@@ -747,8 +759,8 @@ const CX: Record<string, [string | null, string | null]> = {
 	mRestart: ['Restart and Reload', null],
 	devRestart: [null, 'Developer tools on F12.'],
 	mDl: [null, 'Every download at once.'],
-	itchDark: [null, 'Also behind the moon in the store browser.'],
-	bhOn: [null, 'Also on Ctrl+Shift+H.'],
+	itchDark: [null, 'Also behind the moon at the top of its window.'],
+	bhOn: ['Remember pages', 'Steam’s Store and Community, and the Epic, GOG and itch.io windows.'],
 	bhKeep: [null, 'The 20 newest pages.'],
 	valve: [null, 'Steam’s hidden developer menu. Turning it off needs Reload UI.'],
 	spotlight: [null, 'A soft light that follows the pointer.'],
@@ -818,7 +830,7 @@ export const AREAS: Area[] = [
 		tabs: [
 			{ id: 'header', title: 'Header & logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo and notice', ['logoOurs', 'logoSize', 'hideNotice'])] },
 			{ id: 'playbar', title: 'Play bar', aside: BarAside, cards: [C.playbarCard, grp('ptime', 'Counting play time', ['ptTrack', 'ptImp'])] },
-			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On non-Steam pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary']), grp('wbtn', 'Buttons', ['tidy'])] },
+			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On non-Steam pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary', 'emuWidget']), grp('wbtn', 'Buttons', ['tidy'])] },
 		],
 	},
 	{
@@ -847,10 +859,9 @@ export const AREAS: Area[] = [
 				cards: [
 					grp('ach', 'On the page', [achOnRow, kid('achCol')]),
 					grp('achfind', 'Finding your unlocks', ['achAutoLists', 'achDirs', 'keySteam']),
-					grp('achnote', 'Pop-ups and sounds', [link('achGo', 'Unlock pop-ups and sounds', 'Live with the other notifications.', 'notif.toasts')]),
+					grp('achnote', 'More about achievements', [link('achGo', 'Unlock pop-ups and sounds', 'With the other notifications.', 'notif.all'), link('achRetro', 'Old console games', 'With your RetroAchievements account.', 'console.setup')]),
 				],
 			},
-			{ id: 'retro', title: 'Console games', aside: AchAside, cards: [grp('retro', 'Your RetroAchievements account', ['retroUser', 'keyRetro'])] },
 		],
 	},
 	{
@@ -873,34 +884,32 @@ export const AREAS: Area[] = [
 		icon: 'bag',
 		desc: 'Epic Games, GOG and itch.io: your games, sign-ins and giveaways.',
 		tabs: [
+			{ id: 'acc', title: 'Accounts', cols: 2, cards: [{ ...importAccounts, headless: true, full: true }, grp('rules', 'When you get a new game', ['importNotify', 'importAuto', 'importCol', 'gogDirect']), { id: 'rulespic', title: 'New games', headless: true, custom: () => <AddedAside />, col: 2 }] },
 			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },
-			{ id: 'console', title: 'Console games', cards: [{ ...consoleGames, headless: true }] },
 			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
-			{ id: 'acc', title: 'Accounts', cards: [{ ...importAccounts, headless: true }] },
-			{ id: 'storage', title: 'Install locations', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }] },
-			{ id: 'updates', title: 'Updates', cards: [careRules, careList] },
-			{ id: 'rules', title: 'When games are added', aside: AddedAside, cards: [grp('rules', null, ['importCol', 'importNotify', 'importAuto']), grp('gogplay', 'Playing', ['gogDirect'])] },
+			{ id: 'care', title: 'Installs & updates', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }, { ...careRules, title: 'Updates', headless: false, col: 2 }, { ...careList, col: 2 }] },
+			{ id: 'browser', title: 'Browser', aside: AddrAside, cards: [grp('browser', 'History', ['bhOn', kid('bhClick'), kid('bhKeep')]), grp('browser2', 'Looks', ['itchDark'])] },
+		],
+	},
+	{
+		id: 'console',
+		title: 'Console games',
+		icon: 'pad',
+		desc: 'Your emulators and their games are found by themselves. Press Add, and a game is in Steam.',
+		tabs: [
+			{ id: 'games', title: 'Games', cards: [{ ...consoleGames, headless: true }] },
+			{ id: 'setup', title: 'Folders & account', cols: 2, cards: [{ id: 'consolesetup', title: 'Emulators and folders', custom: () => <ConsoleSetup />, keywords: 'emulator rom iso folder choose add program' }, grp('retro', 'Your RetroAchievements account', ['retroUser', 'keyRetro'], { col: 2 })] },
 		],
 	},
 	{
 		id: 'emu',
-		title: 'Emulators',
+		title: 'Steam emulator',
 		icon: 'chip',
-		group: 'Your games',
-		desc: 'Emulator files of your standalone games.',
+		desc: 'Your name, achievements and saves in standalone PC games.',
 		tabs: [
-			{ id: 'egames', title: 'Games', n: emuCount, cards: [{ ...C.emuGamesCard, headless: true }] },
-			{ id: 'prof', title: 'Profile', cards: [{ ...C.profileCard, headless: true }] },
-			{
-				id: 'auto',
-				title: 'Automation',
-				aside: EmuAside,
-				cards: [
-					grp('emuauto', 'Without asking', ['emuApply', 'emuAuto']),
-					grp('emuwid', 'On the game page', ['emuWidget']),
-					grp('emuelse', 'Kept elsewhere', [link('emuGoUpd', 'Emulator updates', 'With the other modules.', 'data.mods'), link('emuGoBk', 'Copies of emulator files', 'With the other backups.', 'data.bk')]),
-				],
-			},
+			// each page draws its own switch; the row stays on the card so search, "Changed from default" and reset find it
+			{ id: 'prof', title: 'Profile', cards: [{ ...C.profileCard, headless: true, rows: [row('emuApply')] }] },
+			{ id: 'egames', title: 'Games', n: emuCount, cards: [{ ...C.emuGamesCard, headless: true, rows: [row('emuAuto')] }] },
 		],
 	},
 	{
@@ -908,7 +917,7 @@ export const AREAS: Area[] = [
 		title: 'Steam',
 		icon: 'steam',
 		group: 'Steam & this plugin',
-		desc: 'Extras in Steam’s own menus, browser and game launches.',
+		desc: 'Extras in Steam’s own menus and game launches.',
 		tabs: [
 			{
 				id: 'menus',
@@ -917,7 +926,6 @@ export const AREAS: Area[] = [
 				cards: [grp('mstore', 'Store menu', ['mStore', 'mShops']), grp('mlib', 'Library menu', ['mRandom', kid('mFrom'), 'saveMenu']), grp('msteam', 'Steam menu', ['mNativefier', 'mRestart', kid('devRestart'), 'mDl'])],
 			},
 			{ id: 'launch', title: 'Launch options', aside: LaunchAside, cards: [grp('launch', null, ['loOpts', 'loChips', 'loWhich']), grp('launch2', null, ['loAccept'])] },
-			{ id: 'browser', title: 'Store browser', aside: AddrAside, cards: [grp('browser', null, ['itchDark', 'bhOn', kid('bhClick'), kid('bhKeep')])] },
 		],
 	},
 	{
@@ -927,19 +935,13 @@ export const AREAS: Area[] = [
 		desc: 'Every pop-up and sound, in one place.',
 		tabs: [
 			{
-				id: 'toasts',
-				title: 'Pop-ups',
-				aside: ToastAside,
-				cards: [grp('tAch', 'Achievements', ['toast', 'fs']), grp('tSteam', 'Steam’s own pop-ups', ['steamFs'])],
-			},
-			{
-				id: 'sounds',
-				title: 'Sounds',
-				aside: SoundAside,
+				id: 'all',
+				title: 'Notifications',
+				aside: NotifAside,
 				cards: [
-					grp('sAch', 'Achievements', ['snd', kid('sndRare'), kid('sndUltra')], { scope: 3, scopeDef: 'ns' }),
-					grp('sElse', 'Everything else', ['freeSnd', 'otherSnd']),
-					grp('sCustom', 'Custom sounds', ['vol', 'sndScan']),
+					grp('tAch', 'Pop-ups', ['toast', 'fs', 'steamFs']),
+					grp('sAch', 'Achievement sounds', ['snd', kid('sndRare'), kid('sndUltra')], { scope: 3, scopeDef: 'ns' }),
+					grp('sElse', 'Other sounds', ['freeSnd', 'otherSnd', 'vol', 'sndScan']),
 				],
 			},
 		],
@@ -966,7 +968,19 @@ export const AREAS: Area[] = [
 ];
 
 /** Old area ids (links from menus, notes, other code) and where they live now: area or area.tab. */
-export const AREA_ALIAS: Record<string, string> = { import: 'stores', playbar: 'layout.playbar' };
+export const AREA_ALIAS: Record<string, string> = {
+	import: 'stores.games',
+	playbar: 'layout.playbar',
+	'stores.console': 'console.games',
+	'ach.retro': 'console.setup',
+	'stores.storage': 'stores.care',
+	'stores.updates': 'stores.care',
+	'stores.rules': 'stores.acc',
+	'emu.auto': 'emu.prof',
+	'steam.browser': 'stores.browser',
+	'notif.toasts': 'notif.all',
+	'notif.sounds': 'notif.all',
+};
 
 // the Overview is derived from AREAS (it lists changed rows), so it needs them first
 C.bindAreas(() => AREAS);
@@ -979,6 +993,6 @@ export const startCloudTab = (): void => whenShown((on) => {
 	const tabs = AREAS.find((a) => a.id === 'stores')?.tabs;
 	const at = tabs?.indexOf(cloudTab) ?? -1;
 	if (!tabs || on === at >= 0) return;
-	if (on) tabs.splice(tabs.findIndex((t) => t.id === 'updates') + 1, 0, cloudTab);
+	if (on) tabs.splice(tabs.findIndex((t) => t.id === 'care') + 1, 0, cloudTab);
 	else tabs.splice(at, 1);
 });

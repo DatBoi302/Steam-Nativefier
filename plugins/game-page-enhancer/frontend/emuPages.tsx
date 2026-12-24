@@ -5,9 +5,9 @@ import { blockersOf, liveInstall, runAddLists, runFixPaths, runReplaceDlls, TITL
 import { fieldMeta, isOn } from './emulatorMeta';
 import { applyChanges, cachedRelease, type Change, differences, getRows, isOlderBuild, isScanning, lastScan, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type Row } from './emulators';
 import { usePrefTick } from './prefBus';
-import { getEmuProfile } from './prefs';
+import { getEmuAutoSetup, getEmuProfile, setEmuAutoSetup } from './prefs';
 
-import { Seg, useNav, useUi } from './settingsKit';
+import { Seg, Sw, useNav, useUi } from './settingsKit';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
 
@@ -137,10 +137,10 @@ export function EmuGamesPage() {
 		return (
 			<div className="gwe">
 				<div className="gw-sf gwe-scan">
-					{known.ids.length > 0 && <Fan srcs={known.ids.map(cover)} />}
+					{known.ids.length > 0 && <Fan srcs={known.ids.slice(0, 5).map(cover)} />}
 					<div>
 						<b>{scanning ? 'Scanning your games…' : 'Not scanned yet'}</b>
-						<small>{known.n ? `Last time ${known.n} games used an emulator. A scan checks each can save its unlocks and matches your profile.` : 'A scan finds the games with an emulator, and checks that each can save its unlocks and matches your profile.'}</small>
+						<small>{known.n ? `Last time ${known.n} games used the Steam emulator. A scan checks each can save its unlocks and matches your profile.` : 'A scan finds the games that use the Steam emulator, and checks that each can save its unlocks and matches your profile.'}</small>
 					</div>
 					<button type="button" className="gs-btn pri" disabled={scanning} onClick={() => void scanLibrary()}>
 						{scanning ? 'Scanning…' : 'Scan games'}
@@ -167,6 +167,10 @@ export function EmuGamesPage() {
 					label="Which games"
 				/>
 				<i className="gs-sp" />
+				<label className="gwe-auto" data-tip="Does a game’s waiting steps when you open its page: save path, achievement list, stats, old unlocks. Each step is backed up first.">
+					<span>By itself</span>
+					<Sw on={getEmuAutoSetup()} label="Set games up by themselves" onChange={(v) => (setEmuAutoSetup(v), ui.saved())} />
+				</label>
 				<div className="gs-search gwe-q">
 					<input value={q} placeholder="Search" onChange={(e) => (setQ(e.target.value), setShown(SHOWN))} style={{ paddingLeft: 12 }} />
 				</div>

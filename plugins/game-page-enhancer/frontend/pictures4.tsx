@@ -150,9 +150,9 @@ export function MenusAside() {
 // ---- the store browser's address bar ---------------------------------------------------------------------------------------
 
 const HIST: [string, string, string, boolean][] = [
-	['itch', 'Apartment №202', 'itch.io', false],
+	['steam', 'Mini Motorways', 'store.steampowered.com', false],
 	['gog', 'Shadow Warrior 2', 'gog.com', false],
-	['steam', 'Mini Motorways', 'store.steampowered.com', true],
+	['itch', 'Apartment №202', 'itch.io', true],
 	['epic', 'Free games', 'store.epicgames.com', true],
 	['itch', 'Top rated games', 'itch.io', true],
 ];
@@ -203,8 +203,8 @@ export function AddrAside() {
 					<span>‹</span>
 					<span>›</span>
 					<button type="button" onClick={() => click(false)} onContextMenu={(e) => { e.preventDefault(); click(true); }}>
-						<Logo k="itch" />
-						itch.io/games/apartment-202
+						<Logo k="steam" />
+						store.steampowered.com/app/1127500
 					</button>
 				</div>
 				<div className="gwv-pgx" style={hero(id)} />
@@ -352,6 +352,31 @@ export function ToastAside() {
 	);
 }
 
+/** Pop-ups and sounds share a page: the picture follows the settings under the pointer. Both keep their place, so nothing moves. */
+export function NotifAside() {
+	const el = useRef<HTMLDivElement>(null);
+	const [pop, setPop] = useState(false);
+	useEffect(() => {
+		const box = el.current?.closest('.gw-pv');
+		const over = (e: Event): void => {
+			const c = (e.target as Element).closest?.('[data-c]')?.getAttribute('data-c');
+			if (c) setPop(c === 'tAch');
+		};
+		box?.addEventListener('pointerover', over);
+		return () => box?.removeEventListener('pointerover', over);
+	}, []);
+	return (
+		<div className="gwv-two" ref={el}>
+			<div className={pop ? 'off' : ''} data-two="sound">
+				<SoundAside />
+			</div>
+			<div className={pop ? '' : 'off'} data-two="pop">
+				<ToastAside />
+			</div>
+		</div>
+	);
+}
+
 // ---- sounds: the plugin's own sounds, drawn and played -----------------------------------------------------------------------
 
 const nameOf = (path: string): string => (path === 'native' || path === 'steam' ? 'Steam’s own' : path === 'none' ? 'Silent' : builtinLabel(path) ?? (path.split(/[\\/]/).pop() ?? path).replace(/\.[a-z0-9]+$/i, ''));
@@ -441,7 +466,7 @@ export function AddedAside() {
 	const coll = rv('importCol', true);
 	const tell = rv('importNotify', true);
 	const auto = rv('importAuto', false);
-	const shelves = (['epic', 'gog', 'itch'] as const).map((k) => [k, storeGames(k, k === 'itch' ? 4 : 5)] as const).filter(([, l]) => l.length > 0);
+	const shelves = (['epic', 'gog', 'itch'] as const).map((k) => [k, storeGames(k, k === 'itch' ? 4 : 5)] as const).filter(([, l]) => l.length > 0).slice(0, 2);
 	const all = shelves.flatMap(([, l]) => l);
 	// the toast names a real Epic game of the library that is not installed here; without one it stays neutral
 	const owed = (lastImportScan()?.games ?? []).find((x) => x.store === 'epic' && !x.imported && x.title);

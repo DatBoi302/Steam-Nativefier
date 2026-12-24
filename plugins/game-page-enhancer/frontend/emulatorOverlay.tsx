@@ -121,7 +121,7 @@ export function EditorWindow(p: {
 	useEffect(() => void mid.current?.scrollTo({ top: 0 }), [p.active, q]);
 	return (
 		<div className="ep-host on" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
-			<div className="ep" role="dialog" aria-label="Emulator settings">
+			<div className="ep" role="dialog" aria-label="Steam emulator settings">
 				<div className="ep-top">
 					<div className="ep-top-l">
 						<BrandLogo />

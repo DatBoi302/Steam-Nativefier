@@ -1,5 +1,6 @@
 import { COMPAT_OTHER_PLUGINS } from './compat';
 import { getLibraryDocument } from './dom';
+import { breaks } from './diag/breaks';
 import { isShortcutApp } from './matchStore';
 import { countPage, timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
@@ -101,15 +102,20 @@ function readCache(): Cache {
 }
 
 let cacheTimer: ReturnType<typeof setTimeout> | undefined;
+const unsaved = new Map<string, [appid: number, id: string, data: unknown]>();
 function remember(appid: number, id: string, data: unknown) {
+	if (breaks.slowbar) unsaved.clear();
+	unsaved.set(`${appid}:${id}`, [appid, id, data]);
 	clearTimeout(cacheTimer);
 	cacheTimer = setTimeout(() => {
 		const c = readCache();
-		const entry = c[String(appid)] ?? { at: 0, data: {} };
-		if (data === null || data === undefined) delete entry.data[id];
-		else entry.data[id] = data;
-		entry.at = Date.now();
-		c[String(appid)] = entry;
+		for (const [app, stat, v] of unsaved.values()) {
+			const entry = (c[String(app)] ??= { at: 0, data: {} });
+			if (v === null || v === undefined) delete entry.data[stat];
+			else entry.data[stat] = v;
+			entry.at = Date.now();
+		}
+		unsaved.clear();
 		const keys = Object.keys(c);
 		if (keys.length > CACHE_MAX) for (const k of keys.sort((a, b) => c[a].at - c[b].at).slice(0, keys.length - CACHE_MAX)) delete c[k];
 		try {
@@ -239,13 +245,27 @@ function keepFlex(section: Element): void {
 	sizes!.observe(section);
 }
 
+/**
+ * The stats sections of the page. A list the browser keeps up to date by itself: asking it costs nothing while the page does not change. A search
+ * of the whole window in every frame of a page change cost 24 ms.
+ */
+let live: { doc: Document; sel: string; lists: HTMLCollectionOf<Element>[] } | undefined;
+function sectionsOf(doc: Document): Element[] {
+	const sel = sectionSel();
+	if (breaks.slowbar) return Array.from(doc.querySelectorAll(sel));
+	if (live?.doc !== doc || live.sel !== sel) live = { doc, sel, lists: [...sel.matchAll(/\.([\w-]+)/g)].map((m) => doc.getElementsByClassName(m[1])) };
+	const full = live.lists.filter((l) => l.length);
+	// Steam's own name and the skin's can both be on the page, on one element or on two
+	return full.length > 1 ? [...new Set(full.flatMap((l) => Array.from(l)))] : Array.from(full[0] ?? []);
+}
+
 const ensure = (doc: Document): void => timed('play bar', () => put(doc));
 function put(doc: Document) {
 	const appid = getCurrentAppid();
 	if (!appid || page.appid !== appid) return;
 	const scope = scopeOf(appid);
 	const { order, hidden } = getPlaybarLayout(scope);
-	const sections = Array.from(doc.querySelectorAll(sectionSel()));
+	const sections = sectionsOf(doc);
 	if (!sections.length) return;
 	ensureStyle(doc);
 	checkMaskedIcons(doc);
@@ -360,7 +380,7 @@ function rushEnsure(appid: number) {
 	// the same bars with the same boxes and the same stats as a frame ago: nothing to do (every tenth frame looks properly, and `watch` hears of changes)
 	const still = (): boolean => {
 		const now: unknown[] = [page.data.size];
-		for (const s of Array.from(getLibraryDocument().querySelectorAll(sectionSel()))) now.push(s, s.childElementCount, s.firstElementChild, s.lastElementChild);
+		for (const s of sectionsOf(getLibraryDocument())) now.push(s, s.childElementCount, s.firstElementChild, s.lastElementChild);
 		const same = now.length === before.length && now.every((x, i) => x === before[i]);
 		before = now;
 		return same;
@@ -404,6 +424,25 @@ export function startPlaybarHost() {
 		watch(doc);
 		ensure(doc);
 	});
+}
+
+/** For Run diagnostics: two numbers that arrive together are both remembered, and finding the bar costs next to nothing (ms per look). */
+export async function testBar(): Promise<{ kept: string[]; ms: number }> {
+	remember(1, 'diag-a', 1);
+	remember(1, 'diag-b', 2);
+	await new Promise((r) => setTimeout(r, 700));
+	const c = readCache();
+	const kept = Object.keys(c['1']?.data ?? {});
+	delete c['1'];
+	localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+	const doc = getLibraryDocument();
+	let ms = 9;
+	for (let run = 0; run < 5; run++) {
+		const t = performance.now();
+		for (let i = 0; i < 200; i++) sectionsOf(doc);
+		ms = Math.min(ms, (performance.now() - t) / 200);
+	}
+	return { kept, ms };
 }
 
 (globalThis as any).__gpePlaybar = { PLAYBAR_ITEMS, getPlaybarLayout, applyPlaybarLayout, state: () => ({ appid: page.appid, data: [...page.data.keys()], defs: [...defs.keys()] }) };

@@ -1,6 +1,6 @@
 /** Store overlays (overlays.ts, overlayArt.ts, overlayPicker.tsx). Tried with settings that are never stored; no picture file is touched. */
 import { getLibraryDocument } from '../../dom';
-import { draw, drawPic, LOOKS, logoPath, type Slot, SLOT_KEYS, STORE_KEYS } from '../../overlayArt';
+import { draw, drawPic, LOOKS, logoPath, type Slot, SLOT_KEYS, CONSOLE_KEYS, STORE_KEYS as STORE_ONLY } from '../../overlayArt';
 import { closeOverlayPicker, openOverlayPicker } from '../../overlayPicker';
 import { PICS } from '../../overlayPics';
 import { cut, overlays, readAddress, readOverlays, spent, tryOverlays } from '../../overlays';
@@ -9,6 +9,7 @@ import { steamSel } from '../../steamSelectors';
 import { register } from '../runner';
 import { type Ctx, F, P, S, W, type Result } from '../types';
 
+const STORE_KEYS = [...STORE_ONLY, ...CONSOLE_KEYS];
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const G = globalThis as any;
 const HINT = 'frontend/overlays.ts arrived / show; frontend/overlayArt.ts draw';
@@ -56,7 +57,7 @@ register({
 		c.getContext('2d')!.fillRect(480, 840, 120, 60);
 		const own = await cut('x.png', c.toDataURL());
 		if (own?.slot !== 'cover' || !/^right:0%;bottom:0%;width:20%/.test(own.mark.css)) bad.push(`an own picture lands at ${own?.mark.css}`);
-		return bad.length ? F(bad.slice(0, 5).join('; '), HINT) : P(`${STORE_KEYS.length} stores, ${n} marks and ${PICS.length} pictures draw`);
+		return bad.length ? F(bad.slice(0, 5).join('; '), HINT) : P(`${STORE_KEYS.length} stores and consoles, ${n} marks and ${PICS.length} pictures draw`);
 	},
 });
 

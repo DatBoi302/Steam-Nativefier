@@ -4,7 +4,12 @@ import { register } from '../runner';
 import { ALL_SPECS, settingsWalk } from './walk';
 import { onGamePage } from './pages';
 import { litBoxes } from '../../pictures';
-import { F, P, S } from '../types';
+import { getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList } from '../../prefs';
+import { record } from '../../browserHistory';
+import { testBar } from '../../playbarHost';
+import { AREA_ALIAS, AREAS } from '../../settingsSchema';
+import { breaks } from '../breaks';
+import { F, P, S, W } from '../types';
 import { isShortcutApp } from '../../matchStore';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
@@ -57,12 +62,12 @@ const PICTURES: Array<[spec: string, row: string, what: string]> = [
 	['ach.ach', 'achCol', 'Achievements'],
 	['steam.menus', 'mStore', 'Steam menus'],
 	['steam.launch', 'loOpts', 'Launch options'],
-	['steam.browser', 'bhOn', 'Store browser'],
-	['notif.toasts', 'toast', 'Pop-ups'],
+	['stores.browser', 'bhOn', 'Browser'],
+	['notif.all', 'toast', 'Pop-ups'],
 	['lib.list', 'icons', 'Library list'],
-	['notif.sounds', 'snd', 'Sounds'],
-	['stores.rules', 'importCol', 'When games are added'],
-	['emu.auto', 'emuAuto', 'Automation'],
+	['notif.all', 'snd', 'Sounds'],
+	['stores.acc', 'importCol', 'New games from a store'],
+	['layout.widgets', 'tidy', 'Widgets, page buttons'],
 ];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -199,5 +204,67 @@ register({
 		if (error) return F(error, 'frontend/settingsWindow.tsx');
 		if (out.length || shift.length) return F([out.length ? `sticks out: ${out.slice(0, 4).join('; ')}` : '', shift.length ? `moved on a second visit: ${shift.join(', ')}` : ''].filter(Boolean).join(' | '), 'Docs/tools/settings-window/source-v6.css (a grid child without min-width: 0, a scroll bar that comes and goes)', { out, shift });
 		return P(`${ALL_SPECS.length} pages: all inside their cards, ${c.full ? 'same place on a second visit' : 'one visit each'}`);
+	},
+});
+
+register({
+	id: 'ui.places',
+	group: 'settings window',
+	title: 'Every setting has one place, and no tab is nearly empty',
+	run: async () => {
+		const bad: string[] = [];
+		const odd = { id: 'odd', title: 'Odd', icon: '', tabs: [{ id: 'one', title: 'Stores', cards: [{ id: 'x', title: '', rows: [{ id: 'mStore' }, { id: 'odd' }] }] }, { id: 'two', title: 'Two', cards: [] }] } as unknown as (typeof AREAS)[number];
+		const areas = breaks.places ? [...AREAS, odd] : AREAS;
+		const seen = new Map<string, string>();
+		for (const a of areas) {
+			if (a.tabs.length > 6) bad.push(`${a.title} has ${a.tabs.length} tabs`);
+			for (const t of a.tabs) {
+				const at = `${a.title} > ${t.title}`;
+				if (t.title.split(' ').length > 3) bad.push(`“${t.title}” is a long name for a tab`);
+				if (areas.some((x) => x !== a && x.title === t.title)) bad.push(`${at} is called like another page`);
+				const rows = t.cards.flatMap((c) => c.rows ?? []);
+				if (a.tabs.length > 1 && !t.cards.some((c) => c.custom) && rows.length < 4) bad.push(`${at} has only ${rows.length} settings`);
+				for (const r of rows.filter((x) => x.t !== 'go')) {
+					if (seen.has(r.id)) bad.push(`${r.id} is under ${seen.get(r.id)} and ${at}`);
+					seen.set(r.id, at);
+				}
+			}
+		}
+		for (const [old, now] of Object.entries(AREA_ALIAS)) {
+			const [x, y] = now.split('.');
+			if (!areas.find((a) => a.id === x)?.tabs.some((t) => t.id === y)) bad.push(`the old address ${old} leads nowhere`);
+		}
+		return bad.length ? F(bad.slice(0, 5).join('; '), 'the rules above AREAS in frontend/settingsSchema.tsx') : P(`${areas.length} pages, ${areas.reduce((n, a) => n + a.tabs.length, 0)} tabs, ${seen.size} settings`);
+	},
+});
+
+register({
+	id: 'browser.history',
+	group: 'settings window',
+	title: 'Pages of the store window and of Steam’s browser share one history',
+	run: async () => {
+		if (!getBrowserHistoryKeep()) return S('the history is only kept until Steam closes');
+		const before = getBrowserHistoryList();
+		try {
+			record('https://store.steampowered.com/?gpe-diag');
+			record('https://itch.io/?gpe-diag', true);
+			const l = getBrowserHistoryList();
+			const ok = l[0]?.url === 'https://itch.io/?gpe-diag' && l[0].own === true && l[1]?.url === 'https://store.steampowered.com/?gpe-diag' && !l[1].own;
+			return ok ? P('both are kept, and each goes back to its own browser') : F('a page of the store window is not remembered, or opens in the wrong browser', 'frontend/browserHistory.ts record');
+		} finally {
+			setBrowserHistoryList(before);
+		}
+	},
+});
+
+register({
+	id: 'bar.quick',
+	group: 'performance',
+	title: 'The play bar remembers all its numbers, and finding it costs nothing',
+	run: async () => {
+		const { kept, ms } = await testBar();
+		const data = { kept, ms_per_look: Math.round(ms * 1000) / 1000 };
+		if (kept.length !== 2) return F(`of two numbers that came in together ${kept.length} was kept: a page you come back to fills in late`, 'frontend/playbarHost.ts remember', data);
+		return ms > 0.05 ? W(`finding the play bar takes ${data.ms_per_look} ms, 150 times per page`, 'frontend/playbarHost.ts sectionsOf', data) : P(`${data.ms_per_look} ms per look`, data);
 	},
 });

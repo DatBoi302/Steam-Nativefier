@@ -1536,4 +1536,17 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .ovt-two { display: grid; grid-template-columns: minmax(0, 34fr) minmax(0, 66fr); gap: 14px; }
 .gpe-sw .ovt-two > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
+
+.gpe-sw .gw-solo, .gpe-sw .gw-pv, .gpe-sw .gw-pvl, .gpe-sw .gw-c2 { align-content: start; }
+.gpe-sw .gw-pva > .gw-sf.gwv, .gpe-sw .gw-pva > .gwv-two { margin: 0; }
+.gpe-sw .gw-cl { display: grid; gap: 22px; align-content: start; min-width: 0; }
+
+.gpe-sw .gwv-two { display: grid; position: sticky; top: 0; }
+.gpe-sw .gwv-two > div { grid-area: 1 / 1; min-width: 0; transition: opacity .2s ease-out; }
+.gpe-sw .gwv-two > .off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease-out, visibility 0s .2s; }
+.gpe-sw .gwv-two .gw-sf.gwv { padding: 24px 0; background: none; box-shadow: none; }
+.gpe-sw .gwe-auto { display: flex; align-items: center; gap: 9px; margin: 0 6px; font-size: 13px; color: var(--mut); white-space: nowrap; }
+.gpe-sw .gw-pvl { gap: 16px; padding-bottom: 16px; }
+.gpe-sw .gwe-scan .gwf { width: auto; padding-right: 8px; }
+
 `;

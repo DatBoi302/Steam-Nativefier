@@ -1,13 +1,14 @@
 /** Settings -> Library & artwork -> Overlays: how the marks look, for each store and kind of picture, and the list of games that have one. Engine: overlays.ts. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gamesWithPictures, storeGames } from './exampleGame';
-import { draw, LOOKS, type Slot, SLOT_KEYS, STORES } from './overlayArt';
+import { draw, lookKey, LOOKS, type Slot, SLOT_KEYS, STORES } from './overlayArt';
 import { Chip, choiceName, lookName, openFolder, openOverlayPicker, setGames, Shot, useOverlays } from './overlayPicker';
+import { ANY } from './consoleMarks';
 import { hasMark, loadOwn, markOf, type Overlays, ownStore, setOverlays, storeFor } from './overlays';
 import { Seg, Sw } from './settingsKit';
 import { getLook } from './stylizer';
 
-const AUTO = ['gog', 'epic', 'itch'];
+const AUTO = ['gog', 'epic', 'itch', ANY];
 const SHORTCUT = 1073741824;
 const HEAD: Record<Slot, string> = { cover: 'Covers', wide: 'Wide', hero: 'Headers', icon: 'Icons' };
 type Game = { appid: number; name: string; sort?: string };
@@ -16,9 +17,9 @@ type Sample = Game & { k: string };
 /** Games to show the marks on: the user's own of each store; a store without one borrows another game. */
 function readSamples(): Sample[] {
 	const any = gamesWithPictures();
-	const by = AUTO.map((k) => storeGames(k, 4));
+	const by = AUTO.map((k) => (k === ANY ? any.filter((g) => lookKey(ownStore(g.appid)) === ANY).slice(0, 4) : storeGames(k, 4)));
 	const out: Sample[] = [];
-	for (let n = 0; n < 4; n++) AUTO.forEach((k, i) => by[i][n] && out.push({ ...by[i][n], k }));
+	for (let n = 0; n < 4; n++) AUTO.forEach((k, i) => by[i][n] && out.push({ ...by[i][n], k: k === ANY ? ownStore(by[i][n].appid) : k }));
 	AUTO.forEach((k, i) => {
 		const g = any[i * 7] ?? any[i];
 		if (!by[i].length && g) out.splice(i, 0, { ...g, k });
@@ -38,7 +39,7 @@ const Row = ({ label, tip, children, note }: { label: string; tip?: string; note
 );
 
 function Looks({ c, samples }: { c: Overlays; samples: Sample[] }) {
-	const of = (k: string): number => samples.find((s) => s.k === k)?.appid ?? samples[0]?.appid ?? 0;
+	const of = (k: string): number => samples.find((s) => lookKey(s.k) === k)?.appid ?? samples[0]?.appid ?? 0;
 	return (
 		<>
 			<div className="ovt-looks" role="group" aria-label="Look">
@@ -80,8 +81,8 @@ function Looks({ c, samples }: { c: Overlays; samples: Sample[] }) {
 				])}
 			</div>
 			<div className="ovt-card">
-				<Row label="Mark store games by themselves" note="Games added from GOG, Epic and itch.io. All others: only the ones you pick.">
-					<Sw on={c.auto} label="Mark store games by themselves" onChange={(auto) => setOverlays({ auto })} />
+				<Row label="Mark games by themselves" note="From GOG, Epic, itch.io, and console games. All others: only the ones you pick.">
+					<Sw on={c.auto} label="Mark games by themselves" onChange={(auto) => setOverlays({ auto })} />
 				</Row>
 				<Row label="Not on Stylizer covers">
 					<Sw on={c.sty} label="Not on Stylizer covers" onChange={(sty) => setOverlays({ sty })} />
@@ -235,9 +236,9 @@ export function OverlaysTab() {
 		<div className="ovt">
 			<div className="ovt-l">
 				<div className="ovt-card">
-					<Row label="Show store overlays" note="Your pictures themselves are not changed.">
+					<Row label="Show overlays" note="Your pictures themselves are not changed.">
 						<Seg label="What to set" value={view} onChange={(v) => setView(v as 'looks' | 'games')} opts={[{ v: 'looks', l: 'Looks' }, { v: 'games', l: 'Games' }]} />
-						<Sw on={c.on} label="Show store overlays" onChange={(on) => setOverlays({ on })} />
+						<Sw on={c.on} label="Show overlays" onChange={(on) => setOverlays({ on })} />
 					</Row>
 				</div>
 				<div className={`ovt-b ${c.on ? '' : 'off'}`} ref={(e) => void (e && ((e as any).inert = !c.on))}>

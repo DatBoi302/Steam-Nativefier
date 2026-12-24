@@ -270,7 +270,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
 		const emu = anchor.cloneNode(false) as HTMLElement;
 		emu.setAttribute(ITEM_ATTR, 'emulator');
-		emu.textContent = 'Emulator Settings…';
+		emu.textContent = 'Steam Emulator Settings…';
 		emu.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(showEmulatorSection, 60);

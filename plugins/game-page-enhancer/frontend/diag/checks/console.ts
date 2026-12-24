@@ -8,6 +8,8 @@ import { consoleOf, endWithGame, readStart, startOptions } from '../../consoleLa
 import { importRecords } from '../../importer';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
+import { ANY, markOfConsole } from '../../consoleMarks';
+import { ownStore } from '../../overlays';
 import { breaks } from '../breaks';
 import { register } from '../runner';
 import { F, I, P, type Result, W } from '../types';
@@ -60,6 +62,7 @@ register({
 			if (store()?.GetAppOverviewByAppID?.(id)?.display_name !== '__gpe_diag__ Quest') bad.push('Steam shows another name');
 			if (c?.file !== DISC || !c.ends) bad.push('Steam lost the start options: ' + (c?.opts ?? 'none'));
 			if (retroLink(id)?.id !== 9001) bad.push('its achievements are not linked');
+			if (ownStore(id) !== 'c7' || markOfConsole(16) !== 'c16' || markOfConsole(9999) !== ANY) bad.push('it has the mark of another console: ' + ownStore(id));
 			if (!isExcluded(id)) bad.push('its page still looks for a Steam game');
 		} catch (e) {
 			bad.push(String(e));
@@ -68,7 +71,7 @@ register({
 			if (id) await removeConsoleGame({ ...g, shortcut: id }).catch((e: unknown) => bad.push('not removed: ' + String(e)));
 		}
 		for (let i = 0; i < 20 && store()?.GetAppOverviewByAppID?.(id); i++) await wait(150);
-		if (id && (store()?.GetAppOverviewByAppID?.(id) || retroLink(id) || isExcluded(id) || importRecords()[String(id)])) bad.push('something of it is left after removing it');
+		if (id && (store()?.GetAppOverviewByAppID?.(id) || retroLink(id) || ownStore(id) || isExcluded(id) || importRecords()[String(id)])) bad.push('something of it is left after removing it');
 		return bad.length ? F(bad.join('; '), 'frontend/consoleGames.ts, importer.ts addGame / undoImport') : P('a made-up game went in complete and out again');
 	},
 });
@@ -93,8 +96,8 @@ register({
 		// the pictures of a game come through the backend, which only asks servers it knows
 		const r = asJson<{ ok: boolean; error?: string }>(await backend.art_fetch(breaks.console ? 'https://example.org/x.png' : 'https://media.retroachievements.org/Images/000001.png'));
 		if (!r.ok && /not allowed/i.test(r.error ?? '')) return F('the pictures of console games are refused: ' + r.error, 'backend/artwork.lua');
-		if (gone.length) return W(`the game file of ${gone.join(', ')} is not where the shortcut looks`, 'moved or deleted: remove it and add it again (Settings > Stores > Console games)', data);
-		if (open.length) return W(`${open.join(', ')}: the emulator stays open after the game`, 'Settings > Stores > Console games > Finish setup', data);
+		if (gone.length) return W(`the game file of ${gone.join(', ')} is not where the shortcut looks`, 'moved or deleted: remove it and add it again (Settings > Console games)', data);
+		if (open.length) return W(`${open.join(', ')}: the emulator stays open after the game`, 'Settings > Console games > Finish setup', data);
 		return l.programs.length ? P(`${l.programs.length} emulator(s), ${l.games.length} game(s), ${data.inSteam} in Steam`, data) : I('no emulator found on this PC');
 	},
 });

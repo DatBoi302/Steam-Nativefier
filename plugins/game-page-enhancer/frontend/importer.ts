@@ -234,7 +234,7 @@ async function collectionFor(name: string): Promise<{ c: any; made: boolean } | 
 	return c ? { c, made: true } : null;
 }
 
-async function addToCollection(appid: number, name: string): Promise<{ id: string; made: boolean } | undefined> {
+export async function addToCollection(appid: number, name: string): Promise<{ id: string; made: boolean } | undefined> {
 	try {
 		const r = await collectionFor(name);
 		// Steam lists a just-added shortcut a moment later; a new collection's own wait used to hide that

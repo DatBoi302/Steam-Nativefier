@@ -82,7 +82,7 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 	const link = retroLink(appid);
 	const [edit, setEdit] = useState(false);
 	const ready = useMemo(() => hasRetroAccount(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
-	const settings = (): void => void import('./settingsWindow').then((m) => m.openSettingsWindow('ach.retro'));
+	const settings = (): void => void import('./settingsWindow').then((m) => m.openSettingsWindow('console.setup'));
 	const set = (g: RetroGame | null, sys = 0, sysName = ''): void => {
 		if (!g) clearNativeAchievements(appid);
 		setRetroLink(appid, g && { id: g.id, title: g.title, sys, sysName, icon: g.icon || undefined, none: !g.n || undefined });

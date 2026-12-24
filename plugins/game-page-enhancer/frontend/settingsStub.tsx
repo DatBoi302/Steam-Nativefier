@@ -42,7 +42,7 @@ export const SettingsStub = () => {
 			<div className="ms-grid">
 				<div className="ms-t">
 					<b>{lastScan() > 0 ? getRows().length : '—'}</b>
-					<span>games with an emulator</span>
+					<span>games with the Steam emulator</span>
 				</div>
 				<div className="ms-t">
 					<b>{changed}</b>

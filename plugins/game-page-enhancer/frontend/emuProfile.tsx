@@ -7,9 +7,9 @@ import { setGamesFilter, takeFocusRow, useView } from './emuPages';
 import { ADVANCED, FRONT, TOPICS, type Topic, type TopicItem } from './emuTopics';
 import { differences, getRows, lastScan, mySteamIds, onEmulatorData, scanLibrary, type Family } from './emulators';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
-import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, setEmuAutoExtra, setEmuAutoField, setEmuProfile, type EmuProfile } from './prefs';
+import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, setEmuAuto, setEmuAutoExtra, setEmuAutoField, setEmuProfile, type EmuProfile } from './prefs';
 import { ALL_ROWS, ID_OK, LEAVE, ROWS, type PRow, type Put } from './profileRows';
-import { ActBtn, useNav, useUi } from './settingsKit';
+import { ActBtn, Sw, useNav, useUi } from './settingsKit';
 
 /**
  * Emulators > Profile: your name and picture, what a game gets in the overlay and for its saves, and everything else by topic. One row per
@@ -263,6 +263,10 @@ export function EmuProfilePage() {
 						<input value={q} placeholder={`Search ${ALL_ROWS.length} settings`} onChange={(e) => setQ(e.target.value)} style={{ paddingLeft: 12 }} spellCheck={false} autoComplete="off" />
 					</div>
 					<i className="gs-sp" />
+					<label className="gwe-auto" data-tip="Brings a game in line with your profile when you open its page. Its files are backed up first.">
+						<span>Apply by itself</span>
+						<Sw on={getEmuAuto()} label="Apply the profile by itself" onChange={(v) => (setEmuAuto(v), ui.saved())} />
+					</label>
 					{differing.length > 0 && <ApplyAll list={differing} ask={ui.ask} label={`Apply to ${differing.length} game${differing.length === 1 ? '' : 's'}…`} />}
 					<ActBtn a={{ label: 'Reset profile…', ghost: true, danger: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} cls="" />
 				</div>

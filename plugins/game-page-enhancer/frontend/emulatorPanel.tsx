@@ -637,7 +637,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 								? 'Re-inject is for steam_settings installs'
 								: inst.dll?.loader
 									? 'This install starts through a loader; its DLL is not replaced'
-									: 'The emulator release is not downloaded yet (Emulators tab)'
+									: 'The emulator release is not downloaded yet (Settings > Modules & backup)'
 					}
 					onClick={() => void updateDll(replaceable)}
 				>
@@ -844,7 +844,7 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 			);
 		return (
 			<Collapse open={open}>
-				<Section title="Emulator">
+				<Section title="Steam emulator">
 					<div className="gpe-emu-wrap">
 						<EmptyEmulator appid={appid} dir={row.dir} />
 					</div>
@@ -867,7 +867,7 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 	if (inMenu) return cards;
 	return (
 		<Collapse open={shown}>
-			<Section title="Emulator">
+			<Section title="Steam emulator">
 				<div className="gpe-emu-wrap">
 					{groups.map((g) => (
 						<InstallCard key={g[0].dir + g[0].family} appid={appid} installs={g} />

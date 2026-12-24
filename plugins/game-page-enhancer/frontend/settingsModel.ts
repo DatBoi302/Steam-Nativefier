@@ -114,6 +114,8 @@ export interface Card {
 	fold?: boolean;
 	/** Takes the whole width on a two-column tab. */
 	full?: boolean;
+	/** On a two-column tab: the column it stands in (left when not said). */
+	col?: 2;
 	shut?: boolean;
 	/** The page is as tall as the window and this card scrolls inside itself. */
 	fill?: boolean;

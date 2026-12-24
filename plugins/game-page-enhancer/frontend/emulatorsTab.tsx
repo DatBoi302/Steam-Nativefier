@@ -141,8 +141,8 @@ export function Releases({ embedded, detail }: { embedded?: boolean; detail?: bo
 	}
 	return (
 		<>
-			<SectionTitle>Emulator Updates</SectionTitle>
-			<SettingRow label="Emulator releases" description={note ? `${summary} ${note}` : summary}>
+			<SectionTitle>Steam emulator updates</SectionTitle>
+			<SettingRow label="Steam emulator releases" description={note ? `${summary} ${note}` : summary}>
 				<Btn disabled={busy} onClick={() => void check()}>
 					{busy ? 'Checking…' : 'Check Now'}
 				</Btn>

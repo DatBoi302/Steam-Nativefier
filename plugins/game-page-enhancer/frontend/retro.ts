@@ -78,11 +78,15 @@ const all = (): Record<string, RetroLink> => {
 	return links;
 };
 export const retroLink = (shortcut: number): RetroLink | undefined => all()[String(shortcut)];
+const linkHeard = new Set<() => void>();
+/** Runs when a game is linked or let go: its console's mark follows at once. */
+export const onRetroLink = (f: () => void): void => void linkHeard.add(f);
 export function setRetroLink(shortcut: number, link: RetroLink | null): void {
 	const next = { ...all() };
 	if (link) next[String(shortcut)] = link;
 	else delete next[String(shortcut)];
 	write(LINKS, Object.keys(next).length ? JSON.stringify(next) : '');
+	linkHeard.forEach((f) => f());
 }
 export const retroLinkCount = () => Object.keys(all()).length;
 

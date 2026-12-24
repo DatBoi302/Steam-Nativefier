@@ -3,6 +3,7 @@
  * store is one line in STORES and has every look on every kind of picture at once. Nothing here touches a page.
  */
 import { breaks } from './diag/breaks';
+import { ANY, CONSOLE_MARKS } from './consoleMarks';
 import { LOGOS, PICS } from './overlayPics';
 import { STORE_PATHS } from './storeGlyphs';
 
@@ -34,9 +35,13 @@ export const STORES: Record<string, Store> = {
 	rock: { name: 'Rockstar', bg: '#fcaf17', fg: '#111', dot: '#fcaf17', text: '#111' },
 	amz: { name: 'Amazon', bg: '#5a2fd6', fg: '#fff', dot: '#8f6bff' },
 	humble: { name: 'Humble', bg: '#c9342c', fg: '#fff', dot: '#e5493f' },
+	...CONSOLE_MARKS,
 };
-export const STORE_KEYS = Object.keys(STORES);
-export const logoPath = (k: string): string => (breaks.overlays ? '' : STORE_PATHS[k] ?? LOGOS[k] ?? '');
+export const CONSOLE_KEYS = Object.keys(CONSOLE_MARKS);
+export const STORE_KEYS = Object.keys(STORES).filter((k) => !CONSOLE_MARKS[k]);
+/** The name a look is kept under: all consoles share one. */
+export const lookKey = (k: string): string => (CONSOLE_MARKS[k] ? ANY : k);
+export const logoPath = (k: string): string => (breaks.overlays ? '' : STORE_PATHS[k] ?? LOGOS[k] ?? CONSOLE_MARKS[k]?.logo ?? '');
 
 /** Where a mark sits and what it shows: CSS for an element inside the picture's box. */
 export type Mark = { css: string; img: string };

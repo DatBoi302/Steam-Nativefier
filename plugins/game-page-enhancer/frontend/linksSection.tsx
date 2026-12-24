@@ -211,7 +211,7 @@ export function ManagePanel({ appid, displayName, part, onChange }: { appid: num
 					<FeatureSwitch appid={appid} feature="savemenu" label="Save location in the menu" />
 					{hasEmulator && (
 						<GameSwitch
-							label="Emulator widget on the page"
+							label="Steam emulator box on the page"
 							value={emuShow}
 							dflt={getEmuShowDefault()}
 							onSet={(v) => {

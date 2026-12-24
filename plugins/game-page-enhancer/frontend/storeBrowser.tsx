@@ -5,7 +5,8 @@ import { STORE_NAMES, type StoreId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
-import { getItchDark, setItchDark } from './prefs';
+import { historyOpener, record, showHistoryMenu } from './browserHistory';
+import { getBrowserHistory, getItchDark, setItchDark } from './prefs';
 import { getCurrentPath, goQuietly, onLocation, onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
@@ -226,6 +227,7 @@ function onMessage(m: any) {
 	switch (m?.t) {
 		case 'nav':
 			nav = { url: m.url ?? nav.url, title: m.title ?? '', loading: m.loading ?? nav.loading, canBack: !!m.canBack, canForward: !!m.canForward };
+			if (!nav.loading && !banner && STORE_OF(nav.url)) record(nav.url, true);
 			changed();
 			break;
 		case 'page':
@@ -408,9 +410,16 @@ function Field({ store, title, where, busy }: { store: StoreId; title: string; w
 	useEffect(() => {
 		if (typing) box.current?.focus();
 	}, [typing]);
-	const hint = `Search ${STORE_NAMES[store]}, or paste an address`;
+	const hint = `Search ${STORE_NAMES[store]}, or paste an address${getBrowserHistory() ? '. Right-click: pages you were on' : ''}`;
 	return (
-		<div className="gpe-store-field">
+		<div
+			className="gpe-store-field"
+			onContextMenu={(e) => {
+				if (!getBrowserHistory() || typing) return;
+				e.preventDefault();
+				showHistoryMenu(e.currentTarget, e.clientX, e.clientY);
+			}}
+		>
 			{typing ? (
 				<input
 					ref={box}
@@ -503,4 +512,9 @@ export async function storeBrowserWhere(): Promise<null | Record<string, number 
 	return r && r.t === 'where' ? r : null;
 }
 export { rectOf as storeBrowserRect };
+
+historyOpener((url) => {
+	const store = STORE_OF(url);
+	if (store) void openStoreBrowser(store, url);
+});
 g.__gpeStoreBrowser = { force: forceStoreBrowserFailure, where: storeBrowserWhere, open: openStoreBrowser, close: closeStoreBrowser, nav: () => nav, facts: () => lastFacts, phase: () => phase, send: sendToBrowser, ask: askBrowser, rect: rectOf };

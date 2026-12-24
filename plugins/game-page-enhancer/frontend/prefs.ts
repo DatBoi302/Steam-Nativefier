@@ -274,6 +274,24 @@ export function setStoreLookup(on: boolean) {
 }
 
 /** Importer: games it adds go into a collection per store ("GOG", "Epic Games"). On by default. */
+/** Which console a game is for (the achievement site's number, 0 = not known), by shortcut: for its mark, also without an account there. */
+const consoleSys = (): Record<string, number> => {
+	try {
+		return JSON.parse(read('gpe-console-sys') || '{}') ?? {};
+	} catch {
+		return {};
+	}
+};
+const sysHeard = new Set<() => void>();
+export const onConsoleSys = (f: () => void): void => void sysHeard.add(f);
+export const getConsoleSys = (appid: number): number | undefined => consoleSys()[String(appid >>> 0)];
+export const setConsoleSys = (appid: number, sys: number | null): void => {
+	const all = consoleSys();
+	if (sys === null) delete all[String(appid >>> 0)];
+	else all[String(appid >>> 0)] = sys;
+	write('gpe-console-sys', JSON.stringify(all));
+	sysHeard.forEach((f) => f());
+};
 export const getImportCollections = () => read('gpe-import-collections') !== 'false';
 export const setImportCollections = (on: boolean) => write('gpe-import-collections', String(on));
 /** Importer watcher: tell the user about games installed from another store that are not in Steam yet. On by default. */
@@ -633,7 +651,7 @@ export const getAutoAcceptArgs = (): boolean => read('gpe-autoaccept-args') === 
 export const setAutoAcceptArgs = (on: boolean) => write('gpe-autoaccept-args', String(on));
 
 /** History of the pages opened in Steam's own browser: on or off (default on), whether it survives a restart of Steam (default on), the pages. */
-export type HistoryItem = { url: string; at: number };
+export type HistoryItem = { url: string; at: number; own?: boolean };
 export const getBrowserHistory = (): boolean => read('gpe-bhistory') !== 'false';
 export const setBrowserHistory = (on: boolean) => write('gpe-bhistory', String(on));
 /** What a left click on the address does: copy the page's link (default; the right click then opens the history) or open the history. */
