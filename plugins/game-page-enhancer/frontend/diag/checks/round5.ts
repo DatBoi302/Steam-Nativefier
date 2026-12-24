@@ -727,10 +727,6 @@ register({
 	run: async () => {
 		const s = settings();
 		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
-		const made = (status: Out['status']): Out => ({ id: 'x', group: 'x', title: 'A made-up check', status, detail: 'what was seen', ms: 0 });
-		const tips = (['W', 'F'] as const).map((k) => squareTip(squareOf(made(k))) ?? '');
-		if (tips.some((x) => !x.includes('A made-up check') || !x.includes('what was seen'))) return F('a square does not say what it stands for', 'frontend/diag/last.ts squareTip');
-		if (new Set((['P', 'W', 'F', 'S'] as const).map((k) => squareLook(squareOf(made(k))))).size !== 4) return F('two results look the same', 'frontend/diag/last.ts squareLook');
 		await fresh();
 		try {
 			s.open('dev');
@@ -744,7 +740,12 @@ register({
 			el.dispatchEvent(new (doc.defaultView as any).MouseEvent('mouseover', { bubbles: true }));
 			const seen = await until(() => [...doc.querySelectorAll<HTMLElement>('.gpe-tip')].some((t) => t.style.display !== 'none' && t.textContent === want));
 			el.dispatchEvent(new (doc.defaultView as any).MouseEvent('mouseout', { bubbles: true }));
-			return seen ? P(want.split('\n')[0]) : F('pointing at a square shows nothing', 'frontend/tooltip.ts');
+			if (!seen) return F('pointing at a square shows nothing', 'frontend/tooltip.ts');
+			const made = (status: Out['status']): Out => ({ id: 'x', group: 'x', title: 'A made-up check', status, detail: 'what was seen', ms: 0 });
+			const tips = (['W', 'F'] as const).map((k) => squareTip(squareOf(made(k))) ?? '');
+			if (tips.some((x) => !x.includes('A made-up check') || !x.includes('what was seen'))) return F('a square does not say what it stands for', 'frontend/diag/last.ts squareTip');
+			if (new Set((['P', 'W', 'F', 'S'] as const).map((k) => squareLook(squareOf(made(k))))).size !== 4) return F('two results look the same', 'frontend/diag/last.ts squareLook');
+			return P(want.split('\n')[0]);
 		} finally {
 			s.close?.();
 		}

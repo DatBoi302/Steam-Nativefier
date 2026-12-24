@@ -1572,7 +1572,7 @@ export const SETTINGS_WINDOW_CSS = `
 
 .gwv-dgg .f { background: #d9453a; }
 .gwv-dgg .i { background: #56606e; }
-.gwv-dgh .wa.f { color: #ff7a6e; }
+.gwv-dgh .wa.f { color: color-mix(in srgb, #d9453a 65%, var(--tx)); }
 .gwv-dgg i:hover { box-shadow: 0 0 0 2px var(--tx); }
 
 `;

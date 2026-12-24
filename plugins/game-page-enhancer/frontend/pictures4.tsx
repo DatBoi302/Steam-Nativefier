@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { builtinLabel } from './builtinSounds';
 import { Img, coverOf } from './coverFan';
-import { lastKept, squareLook, squareOf, squareTip } from './diag/last';
+import { lastKept, lookTip, squareLook, squareOf, squareTip } from './diag/last';
 import { CHECKS, lastRun } from './diag/runner';
 import { isRunActive } from './diag/sandbox';
 import { gamesWithPictures, storeGames, useExampleGame } from './exampleGame';
@@ -644,7 +644,7 @@ export function DiagAside() {
 					<span>{running ? 'passed so far' : list.length ? 'checks pass' : 'checks, none run yet'}</span>
 					<span className="sp" />
 					{look.length > 0 && !running && (
-						<span className={`wa${look.some((q) => q.s === 'F') ? ' f' : ''}`} title={look.slice(0, 6).map(squareTip).filter(Boolean).join('\n\n') || undefined}>
+						<span className={`wa${look.some((q) => q.s === 'F') ? ' f' : ''}`} title={lookTip(look)}>
 							<Ic d="M12 3 2 20h20zM12 10v5M12 17.500h.01" />
 							{look.length} to look at
 						</span>

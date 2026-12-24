@@ -30,6 +30,12 @@ export function squareTip(q: Square): string | undefined {
 	return q.s !== 'P' && q.detail ? `${head}\n${q.detail}` : head;
 }
 
+/** The names behind "3 to look at", failed ones first; what was found is on the squares. */
+export function lookTip(l: Square[], max = 8): string {
+	const names = [...l].sort((a, b) => Number(b.s === 'F') - Number(a.s === 'F')).map((q) => `${SAYS[q.s]}: ${q.title}`);
+	return names.length > max ? [...names.slice(0, max), `and ${names.length - max} more`].join('\n') : names.join('\n');
+}
+
 export function keepRun(out: Out[], part: boolean): void {
 	try {
 		let list = out.map(squareOf);
