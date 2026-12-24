@@ -409,7 +409,7 @@ export function BrowseLayer() {
 						)}
 					</>
 				) : (
-					<div className="gst-sel1">
+					<div className="gst-sel1" title={one ? `${pretty(one.style)} · ${one.width}×${one.height}${one.author?.name ? ` · by ${one.author.name}` : ''}` : undefined}>
 						{one ? (
 							<>
 								<b>{`${pretty(one.style)} · ${one.width}×${one.height}${one.animated ? ' · animated' : ''}${one.author?.name ? ` · by ${one.author.name}` : ''}`}</b>
@@ -422,7 +422,7 @@ export function BrowseLayer() {
 					</div>
 				)}
 				<span className="gst-gap" />
-				{s.status && <span className={`gst-status ${s.status.tone ?? ''}`}>{s.status.text}</span>}
+				{s.status && <span className={`gst-status ${s.status.tone ?? ''}`} title={s.status.text}>{s.status.text}</span>}
 				<span className="gst-openon" style={ms ? { opacity: 0.38 } : undefined}>
 					Open on SteamGridDB
 					<Btn className={`sm${dis(ms || !s.target)}`} onClick={(e: React.MouseEvent) => s.target && openInBrowser(e, sgdbGameUrl(s.target))} title="Open game on SteamGridDB">

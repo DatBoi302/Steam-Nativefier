@@ -4,14 +4,14 @@
  * the variable stays so a debug value can slow everything down: `document.documentElement.style.setProperty('--k', 5)`).
  */
 export const STUDIO_CSS = `
-.gpe-st { --st-line: rgba(255,255,255,.08); --st-line2: rgba(255,255,255,.16); --st-mut: rgba(255,255,255,.55); --st-ease: cubic-bezier(.22,1,.36,1); --k: 1; --morph: calc(1000ms * var(--k)); --st-morph: cubic-bezier(.66,.04,.2,1); --lw: 300px; --rw: 1154px; --pw: 300px; --bw: 1154px; --ow: 800px; position: relative; display: grid; grid-template-columns: var(--lw) var(--rw); gap: 12px; width: min(1760px, 100%); height: min(960px, 100%); min-height: 0; transition: grid-template-columns var(--morph) var(--st-morph); }
+.gpe-st { --st-line: rgba(255,255,255,.08); --st-line2: rgba(255,255,255,.16); --st-mut: rgba(255,255,255,.55); --st-ease: cubic-bezier(.22,1,.36,1); --k: 1; --morph: calc(1000ms * var(--k)); --st-morph: cubic-bezier(.66,.04,.2,1); --lw: 300px; --rw: 1154px; --pw: 300px; --bw: 1154px; --ow: 800px; position: relative; font-size: 16px; /* never the size around the window: that is the Steam theme's */ display: grid; grid-template-columns: var(--lw) var(--rw); gap: 12px; width: min(1760px, 100%); height: min(960px, 100%); min-height: 0; transition: grid-template-columns var(--morph) var(--st-morph); }
 .gpe-st.noanim { transition: none; }
 .gpe-st, .gpe-st *, .gpe-st *::before, .gpe-st *::after { box-sizing: border-box; }
 .gpe-st.busy { pointer-events: none; }
 .gpe-st .gst-pane { position: relative; overflow: hidden; min-width: 0; min-height: 0; width: auto; height: 100%; }
 .gpe-st .gst-layer { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; pointer-events: none; contain: layout paint; will-change: opacity; transition: opacity calc(170ms*var(--k)) ease-out, visibility calc(170ms*var(--k)) linear; }
 .gpe-st[data-mode="browse"] .gst-lb, .gpe-st[data-mode="style"] .gst-ls, .gpe-st[data-mode="style"] .gst-lo { opacity: 1; visibility: visible; pointer-events: auto; transition-duration: calc(520ms*var(--k)); transition-delay: calc(440ms*var(--k)); }
-.gpe-st .gst-lb { right: 0; width: var(--bw); }
+.gpe-st .gst-lb { right: 0; width: var(--bw); container: gstlb / inline-size; }
 .gpe-st .gst-ls { right: 0; width: var(--nw, 470px); }
 .gpe-st .gst-lo { left: var(--pw); width: var(--ow); }
 .gpe-st .gst-pcol { contain: layout paint; position: absolute; left: 0; top: 0; bottom: 0; width: var(--pw); display: flex; flex-direction: column; transition: width var(--morph) var(--st-morph); }
@@ -99,6 +99,26 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-stk img:first-child { margin-left: 0; }
 .gpe-st .gst-openon { display: flex; align-items: center; gap: 6px; color: var(--st-mut); font-size: 11px; }
 .gpe-st .gst-status { font-size: 12px; opacity: .9; }
+/* a small window (125 % and up in Windows on a 1080p screen): the text on the left gives way, the buttons never do */
+@container gstlb (max-width: 1060px) {
+	.gpe-st .gst-foot { gap: 7px; }
+	.gpe-st .gst-foot > .gst-gap { display: none; }
+	.gpe-st .gst-foot > .gst-sel1 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.gpe-st .gst-foot > .gst-status { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.gpe-st .gst-foot > .gpe-btn:not(.sm), .gpe-st .gst-hd .gpe-btn:not(.sm), .gpe-st .gst-hd .gst-search { font-size: 13px; }
+	.gpe-st .gst-foot > .gpe-btn:not(.sm) { padding: 0 11px; }
+}
+@container gstlb (max-width: 820px) {
+	.gpe-st .gst-hd2 { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 0 10px; }
+	.gpe-st .gst-hd2 .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.gpe-st .gst-hd2 .gst-tab { padding-left: 8px; padding-right: 8px; }
+	.gpe-st .gst-foot > .gst-openon { font-size: 0; }
+	.gpe-st .gst-foot > .gst-picks > .gst-stk { display: none; }
+}
+@container gstlb (max-width: 640px) {
+	.gpe-st .gst-foot > .gst-openon, .gpe-st .gst-hd2 > .l { display: none; }
+	.gpe-st .gst-hd2 { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .gpe-st .gst-status.ok { color: #8fe0a8; }
 .gpe-st .gst-status.bad { color: #f09a96; }
 

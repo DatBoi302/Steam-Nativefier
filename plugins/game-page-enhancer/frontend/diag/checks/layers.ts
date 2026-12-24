@@ -5,6 +5,7 @@ import { closeSgdbBrowser, openSgdbBrowser } from '../../sgdbBrowser';
 import { closeSignIn, openSignIn } from '../../storeSignIn';
 import { register } from '../runner';
 import { F, P } from '../types';
+import { breaks } from '../breaks';
 import { docked } from './storebrowser';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -68,5 +69,43 @@ register({
 				await wait(260);
 			}
 			return bad.length ? F(bad.join('; '), 'frontend/layers.ts openLayer / escFor; every window must be put on the page with openLayer()', { bad }) : P('Settings, a card, the artwork window and a stand-in for Steam’s dialog each lay where they should');
+		}),
+});
+
+/** At 125 % Windows scaling on a 1080p screen "Apply" was pushed out of the artwork window. Squeezed to the sizes such screens have, and with a larger text around it. */
+register({
+	id: 'ui.artfit',
+	group: 'settings window',
+	title: 'The artwork window keeps all its buttons in view in a small Steam window',
+	limitMs: 20_000,
+	run: () =>
+		docked(async () => {
+			const doc = getLibraryDocument();
+			const bad: string[] = [];
+			try {
+				openSgdbBrowser({ appid: 0, real: 0, name: '', native: false, slot: 'capsule', mode: 'browse' });
+				await wait(500);
+				const st = doc.querySelector<HTMLElement>('body > [data-gpe-sgdb]:not(.leaving) .gpe-st, [data-gpe-sgdb]:not(.leaving) .gpe-st');
+				const lb = st?.querySelector<HTMLElement>('.gst-lb');
+				if (!st || !lb) return F('the artwork window did not open', 'frontend/sgdbBrowser.tsx openSgdbBrowser');
+				if (breaks.artfoot) lb.style.containerType = 'normal';
+				st.parentElement!.style.fontSize = '22px';
+				// the pane itself is set: Steam does not tell a window in the background about a new size
+				for (const width of [1060, 900, 778, 660, 560]) {
+					lb.style.width = `${width}px`;
+					if (Math.abs(lb.getBoundingClientRect().width - width) > 2) return F(`the window could not be made ${width} px wide`, 'frontend/diag/checks/layers.ts ui.artfit');
+					for (const row of Array.from(lb.querySelectorAll<HTMLElement>('.gst-foot, .gst-hd, .gst-hd2'))) {
+						const box = row.getBoundingClientRect();
+						const parts = Array.from(row.querySelectorAll<HTMLElement>('button, .gst-search')).filter((b) => b.offsetWidth);
+						const out = parts.filter((b) => b.getBoundingClientRect().right > box.right + 1 || b.getBoundingClientRect().left < box.left - 1);
+						const over = Array.from(row.children).some((c, i, all) => i > 0 && (c as HTMLElement).offsetWidth > 0 && c.getBoundingClientRect().left < all[i - 1].getBoundingClientRect().right - 1);
+						if (out.length || over) bad.push(`${width} px, ${row.className}: ${out.map((b) => b.textContent?.trim() || b.className).join(', ') || 'parts overlap'}`);
+					}
+				}
+			} finally {
+				closeSgdbBrowser();
+				await wait(260);
+			}
+			return bad.length ? F(`cut off: ${bad.join('; ')}`, 'frontend/studioCss.ts @container gstlb', { bad }) : P('every button in view from 560 to 1060 px, whatever the text size around it');
 		}),
 });

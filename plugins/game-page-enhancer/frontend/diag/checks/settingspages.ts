@@ -88,7 +88,7 @@ register({
 				s.open(spec);
 				let pv: HTMLElement | null = null;
 				const d = getLibraryDocument();
-				for (let i = 0; i < 30 && !(pv && d.querySelector(`.gw-pvl [data-r="${row}"]`)); i++) {
+				for (let i = 0; i < 30 && !(pv && d.querySelector(`.gw-pvl [data-r="${row}"], .gw-cl [data-r="${row}"]`)); i++) {
 					await wait(100); // the old page's picture may still be there: wait for THIS page's row as well
 					pv = d.querySelector<HTMLElement>('.gwv-in');
 				}
@@ -103,7 +103,7 @@ register({
 					if (!imgs.length || !imgs.some((i) => i.complete && i.naturalWidth > 0)) bad.push(`${what}: no art`);
 				}
 				pv = getLibraryDocument().querySelector<HTMLElement>('.gwv-in') ?? pv;
-				const r = getLibraryDocument().querySelector<HTMLElement>(`.gw-pvl [data-r="${row}"]`);
+				const r = getLibraryDocument().querySelector<HTMLElement>(`.gw-pvl [data-r="${row}"], .gw-cl [data-r="${row}"]`);
 				if (!r) {
 					bad.push(`${what}: row ${row} not found (page shows ${getLibraryDocument().querySelector('.gw-main h1, .gw-head h1')?.textContent ?? '?'})`);
 					continue;
