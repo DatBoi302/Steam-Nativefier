@@ -152,35 +152,34 @@ local function read(path)
 end
 
 --- The stored sign-in of a store (falling back to the copies a crash in the middle of a save could leave), or nil.
+local unsaved = {} -- a renewed sign-in that could not be written: the stored one is used up, so this one must live on until it can be
 local function load_tokens(store)
+	if unsaved[store] and rawget(_G, "__gpe_fresh") ~= true then
+		return unsaved[store]
+	end
 	local f = file_of(store)
 	return read(f) or read(f .. ".tmp") or read(f .. ".bak")
 end
 
 --- Writes first beside, then swaps: a rotated refresh token is never lost half-way.
-local function save_tokens(store, t)
+local function write_tokens(store, t)
 	local blob = seal(json.encode(t), true)
 	if not blob then
 		logger:error("[accounts] could not encrypt the " .. store .. " sign-in")
 		return false
 	end
 	pcall(fs.create_directories, dir())
-	local path = file_of(store)
-	local f = io.open(path .. ".tmp", "wb")
-	if not f then
-		logger:error("[accounts] could not write the " .. store .. " sign-in")
-		return false
-	end
-	f:write(blob)
-	f:close()
-	os.remove(path .. ".bak")
-	os.rename(path, path .. ".bak")
-	local ok = os.rename(path .. ".tmp", path)
-	os.remove(path .. ".bak")
-	return ok and true or false
+	return require("store").put(file_of(store), blob)
+end
+
+local function save_tokens(store, t)
+	local ok = write_tokens(store, t)
+	unsaved[store] = not ok and t or nil
+	return ok
 end
 
 local function drop_tokens(store)
+	unsaved[store] = nil
 	local f = file_of(store)
 	os.remove(f)
 	os.remove(f .. ".tmp")
@@ -316,7 +315,7 @@ local function renew(store, t)
 	if store == "itch" then
 		-- itch tokens do not expire: only look whether the user removed our access
 		local name, status = name_of(store, t)
-		if status == 401 or status == 403 then
+		if status == 401 then -- (403 is also what a blocked connection gets)
 			t.revoked = true
 			save_tokens(store, t)
 			return false, "revoked"

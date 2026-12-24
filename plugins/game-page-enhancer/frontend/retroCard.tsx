@@ -30,7 +30,7 @@ function Closing({ appid }: { appid: number }) {
 			<p className="gm-mut">{state === 'done' ? 'Done. The emulator now closes together with the game.' : state === 'failed' ? 'Steam did not take the change. Try again in a moment.' : 'The emulator stays open after this game, so Steam keeps counting play time.'}</p>
 			{state !== 'done' && (
 				<div className="gm-btns">
-					<button type="button" className="gm-btn2" disabled={state === 'busy'} onClick={() => (setState('busy'), void closeWithGame(appid).then((ok) => setState(ok ? 'done' : 'failed')))}>
+					<button type="button" className="gm-btn2" disabled={state === 'busy'} onClick={() => (setState('busy'), void closeWithGame(appid).catch(() => false).then((ok) => setState(ok ? 'done' : 'failed')))}>
 						Close both together
 					</button>
 				</div>

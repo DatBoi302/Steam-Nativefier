@@ -402,9 +402,11 @@ function set_excluded(list_json, excluded)
 	end
 	local n = 0
 	for _, id in ipairs(list) do
-		local key = string.format("%d", id)
+		local key = string.format("%d", tonumber(id) or 0)
 		local entry = overrides.data[key]
-		if excluded then
+		if key == "0" then
+			-- not a game
+		elseif excluded then
 			overrides.data[key] = { source = "excluded" }
 			n = n + 1
 		elseif type(entry) == "table" and entry.source == "excluded" then
@@ -4384,6 +4386,15 @@ function save_places(key, appid, game_dir, hints)
 	local ok, h = pcall(json.decode, hints)
 	h = ok and type(h) == "table" and h or {}
 	return keep_call("places", string.format("%d", tonumber(key) or 0), appid, { game_dir = game_dir ~= "" and game_dir or nil, steam_dir = millennium.steam_path(), names = h.names, exe = h.exe })
+end
+
+--- Run diagnostics: is a damaged data file set aside? `loose`: without that protection.
+---@ffi
+---@param loose boolean
+---@return string json { ok, error?, found }
+function store_probe(loose)
+	local ok, r = pcall(function() return require("store").probe((require("paths").data("x.json"):gsub("[/\\]x%.json$", "")), loose == true) end)
+	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
 --- The user says which folder it is; "" = back to what we find.

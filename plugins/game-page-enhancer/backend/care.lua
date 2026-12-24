@@ -123,8 +123,11 @@ function M.updates(force, peek)
 	if peek then
 		return answer()
 	end
-	if scan and os.time() - scan.at > 300 then
+	if scan and os.time() - (scan.last or scan.at) > 300 then -- left lying, not merely long
 		scan = nil
+	end
+	if scan then
+		scan.last = os.time()
 	end
 	if not scan then
 		if not force and at and os.time() - at < (seen:get("missed") and 1800 or FRESH) and os.time() >= at then

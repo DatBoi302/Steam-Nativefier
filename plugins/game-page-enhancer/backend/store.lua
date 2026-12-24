@@ -14,8 +14,8 @@ local Store = {}
 Store.__index = Store
 
 --- @param path string absolute path to the .json file this store persists to
-function Store.new(path)
-	local self = setmetatable({ path = path, data = {} }, Store)
+function Store.new(path, loose)
+	local self = setmetatable({ path = path, data = {}, loose = loose }, Store)
 	self:ensure_dir()
 	self:load()
 	return self
@@ -76,6 +76,13 @@ function Store:load()
 		return
 	end
 	local ok, decoded = pcall(json.decode, contents)
+	if not ok or (type(decoded) ~= "table" and contents:find("%S")) then
+		-- the next save would write over it: what is in it (the user's matches!) is kept beside it, where it can be repaired
+		if not self.loose then
+			os.remove(self.path .. ".damaged")
+			os.rename(self.path, self.path .. ".damaged")
+		end
+	end
 	if not ok then
 		logger:error("store: failed to parse " .. self.path .. ": " .. tostring(decoded))
 		self.data = {}
@@ -83,6 +90,33 @@ function Store:load()
 	end
 	logger:info("store: parsed OK, type=" .. type(decoded))
 	self.data = type(decoded) == "table" and decoded or {} -- a stray `null` / number must not make every later get() raise
+end
+
+--- Puts `body` in the place of a file: written beside it and swapped in only when it is whole. `open`, `loose`: for Run diagnostics.
+function Store.put(path, body, open, loose)
+	local tmp = path .. ".tmp"
+	local f, err = (open or io.open)(tmp, "wb")
+	if not f then
+		logger:error("store: failed to open " .. tmp .. " for write: " .. tostring(err))
+		return false
+	end
+	local wrote, werr = f:write(body)
+	local closed, cerr = f:close() -- a full drive often shows only here
+	if not closed and not loose then
+		wrote, werr = nil, cerr
+	end
+	if not wrote then
+		logger:error("store: failed to write " .. tmp .. ": " .. tostring(werr))
+		os.remove(tmp)
+		return false
+	end
+	os.remove(path)
+	local moved, merr = os.rename(tmp, path)
+	if not moved then
+		logger:error("store: failed to move " .. tmp .. " into place: " .. tostring(merr))
+		return false
+	end
+	return true
 end
 
 function Store:save()
@@ -98,26 +132,50 @@ function Store:save()
 	-- write a temp file, then swap it in: Steam killed mid-write leaves the old file whole (a half-written store parsed as empty and
 	-- the next save wrote that emptiness back, losing every match). Windows cannot rename over a file, so the old one goes first;
 	-- load() picks the temp file up if Steam dies between the two steps.
-	local tmp = self.path .. ".tmp"
-	local f, err = io.open(tmp, "wb")
+	return Store.put(self.path, body)
+end
+
+--- Run diagnostics: a made-up damaged file, and the real ones that were set aside. `loose`: without the protection, which has to be noticed.
+function Store.probe(dir, loose)
+	local real, quiet = logger, function() end
+	logger = { error = quiet, warn = quiet, info = quiet } -- its made-up errors do not belong in the log
+	local ok, r = pcall(Store.try, dir, loose)
+	logger = real
+	return ok and r or { ok = false, error = tostring(r) }
+end
+
+function Store.try(dir, loose)
+	local path, text = dir .. "/.gpe-store-probe.json", '{"a":1,"b":'
+	local f = io.open(path, "wb")
 	if not f then
-		logger:error("store: failed to open " .. tmp .. " for write: " .. tostring(err))
-		return false
+		return { ok = false, error = "the data folder cannot be written" }
 	end
-	local wrote, werr = f:write(body)
+	f:write(text)
 	f:close()
-	if not wrote then
-		logger:error("store: failed to write " .. tmp .. ": " .. tostring(werr))
-		os.remove(tmp)
-		return false
+	local s = Store.new(path, loose)
+	s:set("c", 2)
+	local d = io.open(path .. ".damaged", "rb")
+	local kept = d and d:read("*a")
+	if d then
+		d:close()
 	end
-	os.remove(self.path)
-	local moved, merr = os.rename(tmp, self.path)
-	if not moved then
-		logger:error("store: failed to move " .. tmp .. " into place: " .. tostring(merr))
-		return false
+	local again = Store.new(path):get("c")
+	-- a full drive: the text is taken, only closing the file fails
+	Store.put(path, "cut off", function(p, how)
+		local real = io.open(p, how)
+		return { write = function(_, b) return real:write(b:sub(1, 3)) end, close = function() real:close() return nil, "No space left on device" end }
+	end, loose)
+	local full = Store.new(path, true):get("c") == 2
+	os.remove(path)
+	os.remove(path .. ".damaged")
+	local found = {}
+	local ok, l = pcall(function() return require("fs").list(dir) end)
+	for _, e in ipairs(ok and type(l) == "table" and l or {}) do
+		if tostring(e.name):match("%.damaged$") then
+			found[#found + 1] = e.name
+		end
 	end
-	return true
+	return { ok = kept == text and again == 2 and full, error = not full and "a full drive empties the file" or kept ~= text and "what was in it is gone" or again ~= 2 and "the new one is not kept" or nil, found = found }
 end
 
 -- Run diagnostics "fresh user" mode (diagnostics.fresh_call): reads see an empty store, writes go nowhere. Set and cleared inside one call.

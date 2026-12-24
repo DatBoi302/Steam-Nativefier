@@ -72,8 +72,8 @@ function M.write(folder, name, content)
 		return { ok = false, error = "could not write the file" }
 	end
 	local wrote = f:write(content)
-	f:close()
-	if not wrote then
+	if not f:close() or not wrote then -- (a full drive often shows only at closing)
+		os.remove(dir .. "/" .. name) -- half a backup must not count as the newest one
 		return { ok = false, error = "disk full?" }
 	end
 	local names = list_names(dir)

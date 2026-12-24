@@ -1,3 +1,5 @@
+import { probeRelease } from '../../appOverviewRefresh';
+import { breaks } from '../breaks';
 import { pageCosts } from '../../pageCost';
 import { asJson } from '../../bridge';
 import { register } from '../runner';
@@ -178,6 +180,27 @@ register(
 			return total
 				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the largest is ${a.largest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: the artwork panel of that game has "Make lighter" next to it (frontend/slimArt.ts)', data)
 				: P(`all ${a.files} custom pictures are under 15 MB (largest ${a.largest_mb} MB)`, data);
+		},
+	},
+	{
+		id: 'perf.watchers',
+		group: 'performance',
+		title: 'Steam’s old collections are let go',
+		run: () => {
+			const r = probeRelease();
+			if (!r.fits) return W('Steam keeps its games in another way now, so its old collections stay in memory (0.2 MB for each change)', 'frontend/appOverviewRefresh.ts dead, release', r);
+			return r.left ? F(`${r.left} old collections stay in memory after four changes, each a list of every game`, 'frontend/appOverviewRefresh.ts release', r) : P('none is left after four changes', r);
+		},
+	},
+	{
+		id: 'data.damaged',
+		group: 'helpers',
+		title: 'Data files survive damage and a full drive',
+		run: async () => {
+			const r = asJson<{ ok: boolean; error?: string; found?: string[] }>(await backend.store_probe(breaks.datafile === true));
+			const found = Array.isArray(r?.found) ? r.found : [];
+			if (!r?.ok) return F(`a data file would be lost: ${r?.error ?? 'no answer'}`, 'backend/store.lua load', r ?? {});
+			return found.length ? W(`damaged and set aside, the plugin started without it: ${found.join(', ')}`, 'the .damaged file in the plugin’s data folder holds what was in it; Settings > Backups can bring matches and settings back', r) : P('tried on a made-up damaged file and a pretend full drive; none of the real ones is damaged', r);
 		},
 	},
 	{

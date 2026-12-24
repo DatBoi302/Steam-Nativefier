@@ -1,4 +1,4 @@
-import { redrawApp } from './appOverviewRefresh';
+import { redrawApps } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { registered } from './steamParts';
 import { isShortcutApp, shortcutOfLaunch } from './matchStore';
@@ -111,7 +111,7 @@ function redrawChanged(list: any[]) {
 		return true;
 	});
 	changed.sort((a, b) => (b.rt_last_time_played || 0) - (a.rt_last_time_played || 0));
-	for (const ov of changed.slice(0, REDRAW_MAX)) redrawApp(ov.appid);
+	if (changed.length) redrawApps(changed.slice(0, REDRAW_MAX).map((ov) => ov.appid));
 }
 
 /** Writes the numbers into the overviews and tells Steam (list sort order, hover cards) they changed. */

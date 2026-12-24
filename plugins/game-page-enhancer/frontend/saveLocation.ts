@@ -95,6 +95,7 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 		const r = asJson<{ ok: boolean; items?: Location[] }>(await backend.find_save_locations(real, shortcut ? appid : 0, id3 ?? '', info.dir, JSON.stringify({ names, exe: info.exe })));
 		const plain = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() + '/';
 		const more = (r.ok ? r.items ?? [] : []).filter((x) => !first.some((f) => plain(x.path).startsWith(plain(f.path)) || plain(f.path).startsWith(plain(x.path))));
+		if (!info.dir && !helper) results.delete(appid); // Steam did not say in time where the game is: asked again next time
 		return [...first, ...more];
 	})().catch((e: unknown) => {
 		console.warn('[GamePageEnhancer] save location lookup failed: ' + String(e));

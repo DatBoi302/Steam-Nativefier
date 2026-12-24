@@ -1,4 +1,4 @@
-import { redrawApp } from './appOverviewRefresh';
+import { redrawApps, releaseSoon } from './appOverviewRefresh';
 import { registered } from './steamParts';
 import { asJson } from './bridge';
 import { Millennium } from 'millennium';
@@ -590,8 +590,11 @@ const flipped = new Map<number, { installed: boolean; status: number }>();
 let overviewTimer: ReturnType<typeof setTimeout> | undefined;
 const appStoreOf = () => (globalThis as any).appStore;
 
+let creptAt = 0;
+
 function applyOverviews() {
 	overviewTimer = undefined;
+	releaseSoon(); // also what Steam's own changes left behind
 	const store = appStoreOf();
 	if (!store?.GetAppOverviewByAppID) return;
 	const enabled = getDimMissing();
@@ -599,6 +602,7 @@ function applyOverviews() {
 	if (enabled) for (const id of missing) ids.add(id);
 	const shown = getCurrentAppid();
 	const changed = new Set<number>(); // rows whose state moved: Steam does not watch these values, so each is redrawn (the list wheel / % followed only after a page visit)
+	const crept = new Set<number>();
 	let stale = false; // the open page was drawn from the state before this pass (Steam resets it several times while a game is being added)
 	for (const id of ids) {
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
@@ -614,8 +618,10 @@ function applyOverviews() {
 		const pct = downloading.get(id)?.pct;
 		const status = removing.has(id) ? 2 : (downloading.get(id)?.status ?? 9);
 		if (c0.display_status !== status) (c0.display_status = status), changed.add(id);
-		if (pct !== undefined && c0.status_percentage !== pct) (c0.status_percentage = pct), changed.add(id);
+		if (pct !== undefined && c0.status_percentage !== pct) (c0.status_percentage = pct), crept.add(id);
 	}
+	// only the number of a download moved: every few seconds is enough
+	if (crept.size && Date.now() - creptAt > 5000) (creptAt = Date.now()), crept.forEach((id) => changed.add(id));
 	for (const [id, orig] of Array.from(flipped)) {
 		if (dimmedNow(id, enabled)) continue;
 		const c0 = store.GetAppOverviewByAppID(id)?.per_client_data?.[0];
@@ -629,7 +635,7 @@ function applyOverviews() {
 		flipped.delete(id);
 	}
 	if (stale && shown) changed.add(shown);
-	for (const id of changed) redrawApp(id);
+	if (changed.size) redrawApps(changed);
 	syncPlayButton();
 }
 

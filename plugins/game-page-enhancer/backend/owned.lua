@@ -71,11 +71,7 @@ local function save()
 	if not ok then
 		return
 	end
-	local f = io.open(file(), "wb")
-	if f then
-		f:write(body)
-		f:close()
-	end
+	require("store").put(file(), body)
 end
 
 local function get(token, url)
