@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { escFor, openLayer } from './layers';
 import { startSteamDownloads, noteDone } from './steamDownloads';
+import { gamePass, noteXbox, XBOX_WHY, xboxProduct, xboxWhy } from './xbox';
 import { createRoot, type Root } from 'react-dom/client';
 import { pickFailed, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
@@ -28,10 +29,10 @@ import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epic
  * "Downloading", "Paused" or "Queued" state, and its button pauses or goes on like Steam's.
  */
 
-export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic'; launcher?: { name: string; run: () => void }; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
+export type ItchGame = { appid: number; game: string; title: string; page?: string; store?: 'itch' | 'gog' | 'epic' | 'xbox'; launcher?: { name: string; run: () => void }; /** Xbox: its package family */ family?: string; /** Diagnostics: shown instead of asking the store. */ files?: Upload[] };
 export type ItchResult = { state: 'done' | 'error' | 'cancelled'; store?: string; folder?: string; exe?: string; error?: string; note?: string };
 type Upload = { id: string; name: string; size: number; demo: boolean };
-export type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
+export type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; /** Xbox: Windows' own error */ code?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
 const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
@@ -42,13 +43,16 @@ let onUpdate: (appid: number, folder: string, programs: string) => Promise<void>
 let timer: ReturnType<typeof setInterval> | undefined;
 
 export const downloadOf = (appid?: number) => (appid ? jobs.get(appid >>> 0) : undefined);
-const STORE_NAME: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io' };
+const STORE_NAME: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', xbox: 'the Microsoft Store' };
+/** Why a store's download ended or stopped, in words. */
+export const whyText = (store: string | undefined, error: string): string => (store === 'xbox' ? xboxWhy(error) : (why_(STORE_NAME[store ?? 'itch'] ?? 'The store')[error] ?? `${error[0].toUpperCase()}${error.slice(1)}.`));
 const ENDED = ['done', 'error', 'cancelled'];
 const pctOf = (j: Job) => (j.total ? Math.min(100, Math.floor((j.done / j.total) * 100)) : 0);
 /** Why a paused download stopped, in words; '' when the user paused it. */
-export const downloadWhy = (j: Job) => (!j.error || j.held ? '' : (why_(STORE_NAME[j.store ?? 'itch'] ?? 'The store')[j.error] ?? `${j.error[0].toUpperCase()}${j.error.slice(1)}.`));
+export const downloadWhy = (j: Job) => (!j.error || j.held ? '' : whyText(j.store, j.error));
 export const downloadText = (j: Job) => {
-	if (j.state === 'installing') return 'Installing… Windows may ask for permission';
+	if (j.state === 'installing') return j.store === 'xbox' ? 'Installing…' : 'Installing… Windows may ask for permission';
+	if (j.store === 'xbox' && j.note && XBOX_WHY[j.note]) return XBOX_WHY[j.note];
 	if (j.state === 'unpacking') return 'Unpacking…';
 	if (j.state === 'verifying') return `Checking files${j.total ? ` ${pctOf(j)}%` : '…'}`;
 	if (j.state === 'removing') return 'Cancelling…';
@@ -158,6 +162,7 @@ async function poll() {
 				if (!tries.has(id)) workDone(id, j);
 				continue;
 				}
+			if (j.store === 'xbox') noteXbox(j.game ?? '', j.state, j.error, j.code);
 			if (j.state === 'done') noteDone(id);
 			const w = wishes.get(id);
 			if (w) {
@@ -331,9 +336,23 @@ export function GameHead({ appid, title, sub, right }: { appid?: number; title: 
 function Dialog({ g }: { g: ItchGame }) {
 	const gog = g.store === 'gog';
 	const epic = g.store === 'epic';
-	const from = gog ? 'GOG' : epic ? 'Epic Games' : 'itch.io';
+	const xbox = g.store === 'xbox'; // no folder to choose: Windows puts it on the drive set for new apps
+	const [drive, setDrive] = useState<{ path?: string; free?: number; total?: number; services?: boolean } | null>(null);
+	// the first Xbox game brings Microsoft's Gaming Services and new input services: a game that runs meanwhile can lose its controller
+	const first = xbox && drive?.services === false && !breaks.xbox;
+	const [playing, setPlaying] = useState(false);
+	const [inPass, setInPass] = useState(false);
+	useEffect(() => void (xbox && gamePass().then((s) => setInPass(s.has(g.game))).catch(() => null)), []);
+	useEffect(() => {
+		if (!first) return undefined;
+		const look = (): void => setPlaying(((globalThis as any).SteamUIStore?.RunningApps ?? []).length > 0);
+		look();
+		const t = setInterval(look, 1500);
+		return () => clearInterval(t);
+	}, [first]);
+	const from = gog ? 'GOG' : epic ? 'Epic Games' : xbox ? 'the Microsoft Store' : 'itch.io';
 	const WHY = why_(from);
-	const [direct, setDirect] = useState(!g.launcher || epic);
+	const [direct, setDirect] = useState(!g.launcher || epic || xbox);
 	const [mod, setMod] = useState<EpicModule | null>(null); // Epic: legendary, the program that does the installing
 	const [modPct, setModPct] = useState<number | null>(null);
 	const [uploads, setUploads] = useState<Upload[] | null>(null);
@@ -362,6 +381,10 @@ function Dialog({ g }: { g: ItchGame }) {
 
 	useEffect(() => onDownloads(() => tick((n) => n + 1)), []);
 	const loadPlaces = async () => {
+		if (xbox) {
+			setPlaces([]);
+			return setDrive(asJson(await backend.xbox_drive()));
+		}
 		const d = getDownloadFolder() || (await autoDownloadFolder()) || getInstallLocations()[0] || '';
 		const uniq = (l: string[]) => l.filter((p, i, all) => !!p && all.findIndex((q) => samePlace(q, p)) === i);
 		const roots = uniq([d, ...getInstallLocations()]);
@@ -406,6 +429,14 @@ function Dialog({ g }: { g: ItchGame }) {
 			setPick(g.files[0]?.id ?? '');
 			return;
 		}
+		if (xbox) {
+			setUploads(null);
+			const p = await xboxProduct(g.game).catch(() => undefined);
+			if (p) g.family = p.family || g.family;
+			setUploads(p?.pc ? [{ id: g.game, name: g.title, size: p.size, demo: false }] : []);
+			setPick(p?.pc ? g.game : '');
+			return setWhy(p?.pc ? '' : p === undefined ? XBOX_WHY.offline : 'The Microsoft Store has no PC version of it.');
+		}
 		if (epic) {
 			const m = await epicModule();
 			setMod(m);
@@ -435,8 +466,8 @@ function Dialog({ g }: { g: ItchGame }) {
 	const target = sel === KEPT ? kept : shown.find((p) => samePlace(p.path, sel));
 	const folder = target?.path ?? '';
 	const want = uploads?.find((u) => u.id === pick)?.size ?? 0;
-	const roomFactor = epic ? 1.2 : 2;
-	const noRoom = lacksRoom(target, want, roomFactor);
+	const roomFactor = epic || xbox ? 1.2 : 2;
+	const noRoom = xbox ? false /* the drive is Windows' choice: it says so itself when there is no room */ : lacksRoom(target, want, roomFactor);
 	const gone = !!target && !target.present;
 
 	const download = async () => {
@@ -444,7 +475,9 @@ function Dialog({ g }: { g: ItchGame }) {
 		setWhy('');
 		const useKept = sel === KEPT && !!kept;
 		const r = asJson<{ ok: boolean; error?: string }>(
-			await (gog
+			await (xbox
+				? backend.xbox_install(g.appid, g.game, g.title, g.family ?? '', want)
+				: gog
 					? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '')
 					: epic
 						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '', withDlc ? dlc.map((d) => d.app).join(',') : '')
@@ -473,7 +506,7 @@ function Dialog({ g }: { g: ItchGame }) {
 
 	const wantUpload = uploads?.find((u) => u.id === pick);
 	const launcherWay = !!g.launcher && !direct;
-	const dis = !folder || !pick || busy || gone || noRoom || !places;
+	const dis = (!folder && !xbox) || !pick || busy || gone || noRoom || !places || (first && playing);
 	const startInstall = async () => {
 		if (desk || menu) wishes.set(g.appid >>> 0, { desk, menu, title: g.title });
 		await download();
@@ -493,7 +526,16 @@ function Dialog({ g }: { g: ItchGame }) {
 					sub={
 						<>
 							from {from}
-							{g.page && (
+							{inPass && ' · in PC Game Pass'}
+							{xbox && g.launcher && (
+								<>
+									{' · '}
+									<button type="button" className="gi-ln" onClick={() => (closeItchInstall(), g.launcher!.run())}>
+										Open in the Microsoft Store
+									</button>
+								</>
+							)}
+							{g.page && !xbox && (
 								<>
 									{' · '}
 									<button type="button" className="gi-ln" onClick={(e) => openInBrowser(e as never, g.page!)}>
@@ -546,14 +588,14 @@ function Dialog({ g }: { g: ItchGame }) {
 					</>
 				) : (
 					<>
-						{g.launcher && <How g={g} direct={direct} set={setDirect} />}
+						{g.launcher && !xbox && <How g={g} direct={direct} set={setDirect} />}
 						{!launcherWay && (!uploads || (ready && !places)) && (
 							<div role="status">
 								<div className="gi-spin" />
 								<p className="gi-note">Asking {from}…</p>
 							</div>
 						)}
-						{!launcherWay && !epic && uploads && (!gog || uploads.length > 1) && (
+						{!launcherWay && !epic && !xbox && uploads && (!gog || uploads.length > 1) && (
 							<>
 								<div className="gi-h">Which file</div>
 								{(showAllFiles ? uploads : uploads.filter((u) => u.id === pick || !preferred(uploads))).map((u) => (
@@ -573,7 +615,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								)}
 							</>
 						)}
-						{!launcherWay && ready && places && (
+						{!launcherWay && !xbox && ready && places && (
 							<div className="gi-cks">
 								<label className="gi-ck">
 									<Mark type="checkbox" on={desk} set={setDesk} />
@@ -591,7 +633,28 @@ function Dialog({ g }: { g: ItchGame }) {
 								)}
 							</div>
 						)}
-						{!launcherWay && ready && places && (
+						{xbox && ready && drive && (
+							<>
+								<div className="gi-h">
+									Install to
+									<button type="button" className="gi-x" aria-label="Windows settings: where new apps go" title="Windows settings: where new apps go" onClick={() => (globalThis as any).SteamClient?.System?.OpenInSystemBrowser?.('ms-settings:savelocations')}>
+										<Glyph d={G.cog} />
+									</button>
+								</div>
+								<div className="gi-dv">
+									<b>
+										<span>
+											<Glyph d={G.drive} />
+											{drive.path || 'Windows chooses the drive'}
+										</span>
+										<i>{drive.free ? `${size(drive.free)} free` : ''}</i>
+									</b>
+									<small>{drive.path ? 'Your newest Xbox game went there. Windows chooses.' : 'It asks for nothing and says so when there is no room.'}</small>
+								</div>
+								{first && playing && <div className="gi-warn" role="alert">Close the game that is running first. The first Xbox game also adds Microsoft’s Gaming Services, and that can cut off a controller.</div>}
+							</>
+						)}
+						{!launcherWay && !xbox && ready && places && (
 							<>
 								<div className="gi-h">
 									Install to
@@ -689,7 +752,7 @@ function Dialog({ g }: { g: ItchGame }) {
 					) : (
 						ready && (
 							<button type="button" className="gi-b pri" disabled={dis} onClick={() => void startInstall()}>
-								{busy ? 'Starting…' : gog || epic ? `Install (${size(wantUpload?.size ?? 0)}${dlc.length && withDlc ? ' + DLC' : ''})` : 'Install'}
+								{busy ? 'Starting…' : gog || epic || xbox ? `Install (${size(wantUpload?.size ?? 0)}${dlc.length && withDlc ? ' + DLC' : ''})` : 'Install'}
 							</button>
 						)
 					)}
@@ -702,7 +765,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	);
 }
 
-export type ItchRemoval = { appid?: number; title: string; folder: string; gog?: boolean; epic?: boolean; run: () => Promise<void> };
+export type ItchRemoval = { appid?: number; title: string; folder: string; gog?: boolean; epic?: boolean; xbox?: boolean; run: () => Promise<void> };
 
 function Remove({ r }: { r: ItchRemoval }) {
 	// like Steam's: the window closes, the rest happens in the background (importer.ts removeInBackground)
@@ -720,12 +783,12 @@ function Remove({ r }: { r: ItchRemoval }) {
 				</button>
 			</div>
 			<div className="gi-body">
-				<GameHead appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : 'Downloaded from itch.io'} />
+				<GameHead appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : r.xbox ? 'Installed from the Microsoft Store' : 'Downloaded from itch.io'} />
 				<dl className="gi-dl">
 					<dt>Removed</dt>
-					<dd>{r.gog || r.epic ? 'The game’s files' : 'The whole folder, with any saves in it. It goes to the Recycle Bin.'}</dd>
+					<dd>{r.gog || r.epic || r.xbox ? 'The game’s files' : 'The whole folder, with any saves in it. It goes to the Recycle Bin.'}</dd>
 					<dt>Kept</dt>
-					<dd>{r.gog || r.epic ? 'Your saved games, and its place in your library' : 'Its place in your library, ready to install again'}</dd>
+					<dd>{r.xbox ? 'A copy of your saved games, and its place in your library' : r.gog || r.epic ? 'Your saved games, and its place in your library' : 'Its place in your library, ready to install again'}</dd>
 					<dt>Folder</dt>
 					<dd className="path">{r.folder}</dd>
 				</dl>

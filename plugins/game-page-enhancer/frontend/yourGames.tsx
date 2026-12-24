@@ -33,7 +33,7 @@ import { OverlayButton } from './overlayPicker';
 type Game = { appid: number; name: string };
 const SHORTCUT = 1073741824;
 const PORTION = 60;
-const KINDS: GameKind[] = ['standalone', 'gog', 'itch', 'epic'];
+const KINDS: GameKind[] = ['standalone', 'gog', 'itch', 'epic', 'xbox'];
 const SORT = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 const loopback = (file: string, stamp?: number) => `https://steamloopback.host/customimages/${file}${stamp ? '?t=' + stamp : ''}`;

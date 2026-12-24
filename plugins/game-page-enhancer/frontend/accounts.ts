@@ -9,10 +9,12 @@ import { dropStoreCookies } from './storeSignIn';
  */
 
 export type StoreId = 'epic' | 'gog' | 'itch';
+/** Every shop that can be opened and added from; Xbox has no sign-in of ours yet. */
+export type ShopId = StoreId | 'xbox';
 export type AccountState = { signedIn: boolean; needsSignIn: boolean; available: boolean; name?: string; since?: number; byKey?: boolean };
 export type Accounts = Record<StoreId, AccountState>;
 
-export const STORE_NAMES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
+export const STORE_NAMES: Record<ShopId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io', xbox: 'Xbox' };
 
 const FIRST_MS = 30_000;
 const EVERY_MS = 3 * 3600_000;

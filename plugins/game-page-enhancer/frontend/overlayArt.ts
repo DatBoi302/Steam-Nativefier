@@ -28,7 +28,7 @@ export const STORES: Record<string, Store> = {
 	epic: { name: 'Epic Games', bg: '#0c0c0d', fg: '#fff', dot: '#f2f2f2' },
 	itch: { name: 'itch.io', bg: '#f2504f', fg: '#fff', dot: '#fa5c5c' },
 	steam: { name: 'Steam', bg: '#14304a', fg: '#fff', dot: '#4aa8e8' },
-	xbox: { name: 'Game Pass', bg: '#107c10', fg: '#fff', dot: '#2fb52f' },
+	xbox: { name: 'Xbox', bg: '#107c10', fg: '#fff', dot: '#2fb52f' },
 	ea: { name: 'EA Play', bg: '#14104e', fg: '#ff5a55', dot: '#ff4747' },
 	ubi: { name: 'Ubisoft', bg: '#3a2f93', fg: '#fff', dot: '#7a6cff' },
 	bnet: { name: 'Battle.net', bg: '#0b2447', fg: '#4cb5ff', dot: '#4cb5ff' },

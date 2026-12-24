@@ -158,7 +158,7 @@ export async function refillArt(appid: number, title: string, slot: ArtSlot, cov
 let filledSlots = 0;
 
 /** False when something could not be fetched: worth another try later. `only`: that slot alone, also when it has a picture. */
-export async function fillArt(appid: number, title: string, coverUrl?: string, only?: ArtSlot): Promise<boolean> {
+export async function fillArt(appid: number, title: string, coverUrl?: string, only?: ArtSlot, own: Partial<Record<ArtSlot, string>> = {}): Promise<boolean> {
 	const state = await getArtState(appid);
 	if (!state) return false;
 	const empty = SLOTS.filter((s) => (only ? s.slot === only : s.slot !== 'icon' && !state[s.slot]));
@@ -175,6 +175,9 @@ export async function fillArt(appid: number, title: string, coverUrl?: string, o
 				ok = ok && !!pic;
 			} else ok = ok && r.ok;
 		}
+		// the store's own picture for this place: better than the cover on a blurred ground
+		const url = own[slot.slot];
+		if (!pic && url) pic = await viaBackendParts(url);
 		const frame = FRAMES[slot.slot];
 		if (!pic && frame && coverUrl) {
 			if (cover === undefined) cover = await loadCover(coverUrl);

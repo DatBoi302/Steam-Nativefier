@@ -1,4 +1,6 @@
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
+import { xboxPage, xboxProduct } from './xbox';
 import type { AppInfo } from './matchStore';
 import { getStoreLookup } from './prefs';
 import { importRecords } from './importer';
@@ -40,6 +42,25 @@ export function itchPageOf(appid: number): string | undefined {
 	return r?.store === 'itch' ? r.page?.match(/^https:\/\/[\w-]+\.itch\.io\/[\w-]+/)?.[0] : undefined;
 }
 
+/** The Xbox product of a game added from there. */
+const xboxOf = (appid: number): string | undefined => {
+	const r = importRecords()[String(appid >>> 0)];
+	return r?.store === 'xbox' ? r.id : undefined;
+};
+/** Its own store describes it: no box asking for a Steam match (the card at the bottom still offers one). */
+export const hasOwnPage = (appid: number): boolean => !!itchPageOf(appid) || (!!xboxOf(appid) && !breaks.xbox);
+
+async function xboxStorePage(id: string): Promise<StorePage | null> {
+	const p = getStoreLookup() ? await xboxProduct(id).catch(() => null) : null;
+	if (!p) return null;
+	const t = p.text;
+	const list = (x?: string): string[] => (x ? [x] : []);
+	return {
+		ok: true, key: 'xbox:' + id, store: 'xbox', id, url: xboxPage(id), sources: ['Microsoft Store'], about: t.about, short_description: t.short, genres: t.genres, tags: t.tags, screenshots: t.shots,
+		developers: list(t.made), publishers: t.published === t.made ? [] : list(t.published), release_date: t.released, rating: t.rating, images: { cover: p.cover, background: p.hero },
+	} as StorePage;
+}
+
 /** The page for a shortcut, or null when no source knows the game. */
 export async function getStorePage(appid: number, title: string): Promise<StorePage | null> {
 	const link = retroLink(appid);
@@ -48,6 +69,8 @@ export async function getStorePage(appid: number, title: string): Promise<StoreP
 		const i = await retroInfo(appid);
 		return i ? { ok: true, key: 'retro:' + link.id, store: 'retro', id: String(link.id), screenshots: i.shots, genres: i.genre ? [i.genre] : [], developers: i.developer ? [i.developer] : [], publishers: i.publisher ? [i.publisher] : [], release_date: i.released } : null;
 	}
+	const xbox = xboxOf(appid);
+	if (xbox) return xboxStorePage(xbox);
 	const o = await identifyStore(appid);
 	const itch = itchPageOf(appid);
 	const byId = !!o?.id && o.sure !== false && (o.store === 'gog' || o.store === 'epic');

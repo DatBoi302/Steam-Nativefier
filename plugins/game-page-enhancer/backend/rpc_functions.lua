@@ -4100,6 +4100,92 @@ function comet_module(what)
 	return json.encode(ok and r or { ok = false, state = "error", error = tostring(r) })
 end
 
+local function xbox_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("xbox")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[xbox] " .. name .. " failed: " .. tostring(r):sub(1, 200))
+		return json.encode({ ok = false, error = "the backend had a problem" })
+	end
+	return json.encode(r)
+end
+
+--- Reads anew which Microsoft Store games Windows has installed, in the background; `xbox_fresh` says when it is there.
+---@ffi
+---@param online boolean false = packages not seen before are not looked up in Microsoft's catalogue
+---@return string json { ok, at?, error? }
+function xbox_refresh(online)
+	return xbox_call("refresh", online ~= false)
+end
+
+---@ffi
+---@param at number what `xbox_refresh` answered
+---@return string json { done, error? }
+function xbox_fresh(at)
+	return xbox_call("fresh", tonumber(at) or 0)
+end
+
+---@ffi
+---@return string json { path?, present?, free?, total?, services? } the drive the newest Xbox game went to; services = Gaming Services are there
+function xbox_drive()
+	return xbox_call("drive")
+end
+
+--- Installs a Microsoft Store game (in the download queue).
+---@ffi
+---@param appid number the shortcut the game belongs to
+---@param id string product id
+---@param title string
+---@param family string its package family
+---@param size number bytes, as far as known
+---@return string json { ok, queued?, error? }
+function xbox_install(appid, id, title, family, size)
+	return xbox_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(id or ""), tostring(title or ""), tostring(family or ""), tonumber(size) or 0)
+end
+
+--- Copies the game's data, then lets Windows remove the game; `xbox_uninstall_state` tells how it went.
+---@ffi
+---@param id string product id
+---@return string json { ok, error? }
+function xbox_uninstall(id)
+	return xbox_call("uninstall", tostring(id or ""))
+end
+
+---@ffi
+---@return string json { done, ok?, error?, kept? }
+function xbox_uninstall_state()
+	return xbox_call("uninstall_state")
+end
+
+--- The product ids of PC Game Pass right now.
+---@ffi
+---@param market string two letters
+---@return string json { ok, ids?, at? }
+function xbox_pass(market)
+	return xbox_call("pass", tostring(market or ""))
+end
+
+---@ffi
+---@return string json { game?, result?, check?, at? }
+function xbox_last_start()
+	return xbox_call("last_start")
+end
+
+---@ffi
+---@param loose boolean the copy of saves passes over a file in use (has to be noticed)
+---@return string json { ok, error? }
+function xbox_probe_start(loose)
+	return xbox_call("probe_start", loose == true)
+end
+
+---@ffi
+---@return string json { done, copy?, cli?, queue?, answers?, stuck?, store?, services?, app? }
+function xbox_probe()
+	return xbox_call("probe")
+end
+
 --- Size of an Epic game before it is installed.
 ---@ffi
 ---@param app string Epic's app name

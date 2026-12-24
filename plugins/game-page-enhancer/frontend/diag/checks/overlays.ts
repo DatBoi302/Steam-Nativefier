@@ -196,10 +196,10 @@ register({
 				b?.click();
 				await wait(120);
 			};
-			await press('Game Pass');
+			await press('Xbox');
 			await press('Ribbon');
 			const now = overlays().games[String(id)];
-			if (now?.s !== 'xbox' || now.l !== 'ribbon') bad.push(`Game Pass and Ribbon were picked, it holds ${JSON.stringify(now ?? null)}`);
+			if (now?.s !== 'xbox' || now.l !== 'ribbon') bad.push(`Xbox and Ribbon were picked, it holds ${JSON.stringify(now ?? null)}`);
 			if (box.getBoundingClientRect().height !== r.height && box.scrollHeight > box.clientHeight + 1) bad.push('it changes its size while picking');
 			await press('Automatic');
 			await press('As set');

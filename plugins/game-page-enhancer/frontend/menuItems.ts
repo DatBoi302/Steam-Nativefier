@@ -1,4 +1,5 @@
 import { openHomebrew } from './homebrewWindow';
+import { breaks } from './diag/breaks';
 import { getDevRestartMenu, getDownloadMenu, getNativefierMenu, getRandomMenu, getSteamMenuItems, getStorefrontMenu, getStoreMenuLinks } from './prefs';
 import { openStorefront } from './storefront';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
@@ -49,6 +50,9 @@ async function restartDev() {
 	}
 }
 
+/** Run diagnostics: entries of ours without a picture show an empty square. */
+export const entriesWithoutIcon = (): string[] => MENUS.flatMap((m) => m.entries.map((e) => e.label)).filter((l) => !ICONS[l] || (breaks.xbox && l === 'Xbox'));
+
 const append: Menu['place'] = (list, _first, els) => els.forEach((el) => list.appendChild(el));
 
 /** Above "Exit" (and the spacer in front of it, when there is one). */
@@ -69,6 +73,7 @@ const MENUS: Menu[] = [
 			{ label: 'Epic Games', run: () => void openStorefront('epic'), enabled: getStorefrontMenu },
 			{ label: 'GOG', run: () => void openStorefront('gog'), enabled: getStorefrontMenu },
 			{ label: 'itch.io', run: () => void openStorefront('itch'), enabled: getStorefrontMenu },
+			{ label: 'Xbox', run: () => void openStorefront('xbox'), enabled: getStorefrontMenu },
 			{ label: 'Plugins & Themes', enabled: getStoreMenuLinks, run: () => openHomebrew() },
 			{ label: 'Free Games', enabled: getStoreMenuLinks, run: () => openStore('https://store.steampowered.com/search/?maxprice=free&specials=1') },
 		],
@@ -151,6 +156,7 @@ const ICONS: Record<string, string> = {
 	'Epic Games': svg('<path d="M5 3h14v14l-7 4-7-4z"/><path d="M14 8h-4v6h4M10 11h3"/>'),
 	GOG: svg('<circle cx="12" cy="12" r="9"/><path d="M15 9.500A4 4 0 1 0 16 13h-3"/>'),
 	'itch.io': svg('<path d="M4 4h16l1 4a2.500 2.500 0 0 1-4.500 1 2.500 2.500 0 0 1-4.500 0 2.500 2.500 0 0 1-4.500 0A2.500 2.500 0 0 1 3 8z"/><path d="M5 11v9h14v-9M10 20v-5h4v5"/>'),
+	Xbox: svg('<circle cx="12" cy="12" r="9"/><path d="M6.500 5.500c4 1.500 8.500 7.500 11 12.500M17.500 5.500c-4 1.500-8.500 7.500-11 12.500"/>'),
 	'Plugins & Themes': svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
 	'Free Games': svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
 	'Steam Nativefier': svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),

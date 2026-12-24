@@ -164,7 +164,7 @@ export function readDetails(appid: number): Promise<Details | null> {
  */
 export function splitStore(raw: string): { head: string; user: string } {
 	const t = tokens(raw);
-	if (!/^(epic|gog|itch)$/.test(t[0] ?? '') || !/^(launch|install)$/.test(t[2] ?? '')) return { head: '', user: raw };
+	if (!/^(epic|gog|itch|xbox)$/.test(t[0] ?? '') || !/^(launch|install)$/.test(t[2] ?? '')) return { head: '', user: raw };
 	let i = 3;
 	const end = t[0] === 'epic' ? 5 : 4;
 	while (i < t.length && i < end && (t[i] === '-' || !t[i].startsWith('-'))) i++;

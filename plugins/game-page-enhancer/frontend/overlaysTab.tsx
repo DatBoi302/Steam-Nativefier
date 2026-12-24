@@ -8,7 +8,7 @@ import { hasMark, loadOwn, markOf, type Overlays, ownStore, setOverlays, storeFo
 import { Seg, Sw } from './settingsKit';
 import { getLook } from './stylizer';
 
-const AUTO = ['gog', 'epic', 'itch', ANY];
+const AUTO = ['gog', 'epic', 'itch', 'xbox', ANY];
 const SHORTCUT = 1073741824;
 const HEAD: Record<Slot, string> = { cover: 'Covers', wide: 'Wide', hero: 'Headers', icon: 'Icons' };
 type Game = { appid: number; name: string; sort?: string };

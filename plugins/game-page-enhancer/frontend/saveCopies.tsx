@@ -98,7 +98,7 @@ export async function findPlaces(appid: number): Promise<{ places: Place[]; regi
 	const dir = gameFolder(appid) || (isHelperDir(info.dir) ? '' : info.dir);
 	const names = [gameLabel(appid, real), base(dir)].filter((n, i, a) => n && a.indexOf(n) === i);
 	const r = asJson<{ places?: Place[]; registry?: boolean }>(await backend.save_places(appid, real, dir, JSON.stringify({ names, exe: isHelperDir(info.dir) ? '' : info.exe })));
-	const own = { epic: 'Epic', gog: 'GOG', itch: '', standalone: '' }[isShortcutApp(appid) ? gameKind(appid) : 'standalone'];
+	const own = { epic: 'Epic', gog: 'GOG', itch: '', xbox: '', standalone: '' }[isShortcutApp(appid) ? gameKind(appid) : 'standalone'];
 	const places = list<Place>(r.places); // this version's own folder first
 	return { places: own ? [...places.filter((p) => p.store === own), ...places.filter((p) => p.store !== own)] : places, registry: !!r.registry };
 }

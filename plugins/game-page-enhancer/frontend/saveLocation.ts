@@ -88,7 +88,7 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 		const [raw, id3, known] = await Promise.all([gameInfoOf(appid), resolveSteamId3(), findPlaces(appid).catch(() => ({ places: [] }))]);
 		const helper = isHelperDir(raw.dir); // a store game starts through our helper: its folder says nothing about the game
 		const info = { dir: gameFolder(appid) || (helper ? '' : raw.dir), exe: helper ? '' : raw.exe };
-		const own = { epic: 'Epic', gog: 'GOG', itch: '', standalone: '' }[shortcut ? gameKind(appid) : 'standalone'];
+		const own = { epic: 'Epic', gog: 'GOG', itch: '', xbox: '', standalone: '' }[shortcut ? gameKind(appid) : 'standalone'];
 		const first: Location[] = known.places.map((p) => ({ path: p.folder, kind: 'folder', source: 'Saves', tag: p.source === 'cloud' ? 'Cloud' : !p.store || known.places.length < 2 ? undefined : p.store === own ? 'This version' : p.store }));
 		const folderName = info.dir.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '');
 		const names = [appName(real), appName(appid), folderName].filter((n, i, a) => n && a.indexOf(n) === i);

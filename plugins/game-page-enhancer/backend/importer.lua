@@ -631,6 +631,14 @@ function M.scan(steamid3, folders)
 	end
 	status.epic = { ok = owned ~= nil, owned = owned and #owned or 0, installed = #(recs.epic or {}), reason = owned == nil and "Epic's library file was not found" or nil }
 
+	-- Xbox / Microsoft Store: what Windows has installed (xbox.lua reads it in the background; nil = not read yet)
+	local ok_xb, xb = pcall(require, "xbox")
+	local here = ok_xb and xb.installed() or nil
+	for _, x in ipairs(here or {}) do
+		add({ store = "xbox", id = x.id, title = x.title, installed = true, folder = x.folder, family = x.family, xbox = x.xbox, cover = x.cover ~= "" and x.cover or nil })
+	end
+	status.xbox = { ok = here ~= nil, installed = #(here or {}) }
+
 	-- the folders the user chose
 	if type(folders) == "table" and #folders > 0 then
 		local ok, n = pcall(folder_games, folders, add, gog_ids, list)
@@ -1001,19 +1009,40 @@ static class GpeStore
 		JobLimits l = new JobLimits();
 		l.Flags = flags;
 		SetInformationJobObject(job, 9, ref l, Marshal.SizeOf(typeof(JobLimits)));
+		foreach (IntPtr j in others) SetInformationJobObject(j, 9, ref l, Marshal.SizeOf(typeof(JobLimits)));
 	}
+
+	// Windows refuses a process whose own job does not fit the one the game's first process was in (Xbox games: each has its own): it gets one for itself
+	static readonly List<IntPtr> others = new List<IntPtr>();
+	static readonly Dictionary<int, int> refused = new Dictionary<int, int>();
+	static string held = ""; // what became of each process of the game, for a report
 
 	static void Tie(int pid)
 	{
-		if (!inJob.Add(pid)) return;
+		if (inJob.Contains(pid)) return;
 		if (job == IntPtr.Zero)
 		{
 			job = CreateJobObject(IntPtr.Zero, null);
 			Limit(0x2000 | 0x1000); // KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK
 		}
 		IntPtr h = OpenProcess(0x0101, false, pid); // PROCESS_SET_QUOTA | PROCESS_TERMINATE; refused for elevated or protected games: they are left alone
-		if (h == IntPtr.Zero) return;
-		AssignProcessToJobObject(job, h);
+		if (h == IntPtr.Zero)
+		{
+			// a protected game stays closed to us, but one that has only just started opens up a moment later (seen with Xbox games): tried for a while
+			int n; refused.TryGetValue(pid, out n); refused[pid] = ++n;
+			if (n == 60) { inJob.Add(pid); held += pid + ":refused "; }
+			return;
+		}
+		inJob.Add(pid);
+		if (AssignProcessToJobObject(job, h)) held += pid + ":held ";
+		else
+		{
+			held += pid + ":own " + Marshal.GetLastWin32Error() + " ";
+			IntPtr own = CreateJobObject(IntPtr.Zero, null);
+			JobLimits l = new JobLimits(); l.Flags = 0x2000 | 0x1000;
+			SetInformationJobObject(own, 9, ref l, Marshal.SizeOf(typeof(JobLimits)));
+			if (AssignProcessToJobObject(own, h)) others.Add(own); else CloseHandle(own);
+		}
 		CloseHandle(h);
 	}
 
@@ -1110,6 +1139,92 @@ static class GpeStore
 	}
 
 	// itch <id> launch|install <page>: not downloaded yet, so the game's page opens
+	// xbox <product id> launch <package family>: Windows starts the game itself (its programs cannot be started like others) and says which process
+	// it is; then this waits while any program of that package runs. How the start went is in xbox-start.txt beside the program: a game whose
+	// Game Pass has ended, or that belongs to another Microsoft account, is refused with a code.
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackageFamilyName(IntPtr process, ref int length, StringBuilder name);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackagesByPackageFamily(string family, ref int count, IntPtr[] names, ref int length, char[] buffer);
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackagePathByFullName(string full, ref int length, StringBuilder path);
+	[ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+	interface IActivator { [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string app, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out int pid); }
+	[ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")] class Activator { }
+	[DllImport("ole32.dll")] static extern int CoAllowSetForegroundWindow(IntPtr o, IntPtr reserved);
+
+	static string PackageFolder(string family)
+	{
+		int count = 0, length = 0;
+		GetPackagesByPackageFamily(family, ref count, null, ref length, null);
+		if (count == 0) return null;
+		IntPtr[] names = new IntPtr[count]; char[] text = new char[length];
+		if (GetPackagesByPackageFamily(family, ref count, names, ref length, text) != 0) return null;
+		string full = new string(text, 0, Array.IndexOf(text, '\0'));
+		StringBuilder path = new StringBuilder(1024); int n = path.Capacity;
+		return GetPackagePathByFullName(full, ref n, path) == 0 && File.Exists(path + "\\AppxManifest.xml") ? path.ToString() : null;
+	}
+
+	// the application of the package that shows in the Start menu
+	static string PackageApp(string folder)
+	{
+		string first = null;
+		foreach (Match m in Regex.Matches(File.ReadAllText(folder + "\\AppxManifest.xml"), "<Application\\s[^>]*?\\bId=\"([^\"]+)\".*?</Application>", RegexOptions.Singleline))
+		{
+			first = first ?? m.Groups[1].Value;
+			if (!m.Value.Contains("AppListEntry=\"none\"")) return m.Groups[1].Value;
+		}
+		return first;
+	}
+
+	static bool PackageRuns(string family)
+	{
+		bool any = false;
+		foreach (Process p in Process.GetProcesses())
+		{
+			int pid = p.Id; p.Dispose();
+			IntPtr h = OpenProcess(0x1000, false, pid);
+			if (h == IntPtr.Zero) continue;
+			bool its;
+			try { StringBuilder b = new StringBuilder(200); int n = b.Capacity; its = GetPackageFamilyName(h, ref n, b) == 0 && string.Equals(b.ToString(), family, StringComparison.OrdinalIgnoreCase); }
+			finally { CloseHandle(h); }
+			if (!its) continue;
+			string path = PathOf(pid) ?? "";
+			if (path.EndsWith("\\RuntimeBroker.exe", StringComparison.OrdinalIgnoreCase)) continue; // Windows' own helper, stays longer than the game
+			any = true;
+			Tie(pid);
+		}
+		return any;
+	}
+
+	static int Xbox(string[] args, string extra)
+	{
+		string id = args[1].ToUpperInvariant(), family = args.Length > 3 ? args[3] : "", mode = args.Length > 2 ? args[2] : "launch";
+		if (!Regex.IsMatch(id, "^[A-Z0-9]{12}$")) return 2;
+		string folder = Regex.IsMatch(family, "^[A-Za-z0-9.\\-]+_[a-z0-9]{13}$") ? PackageFolder(family) : null, app = folder != null ? PackageApp(folder) : null;
+		if (mode == "check")
+		{
+			File.WriteAllText(Here("xbox-start.txt"), "game=" + id + "\ncheck=" + (app != null ? family + "!" + app : "") + "\n");
+			return app != null ? 0 : 1;
+		}
+		if (mode == "install" || app == null) { Open("ms-windows-store://pdp/?productid=" + id); return 0; }
+		// Windows starts it, never this program: also through the game's own GameLaunchHelper.exe (tried), so Steam's overlay cannot follow into it
+		int pid = 0, hr;
+		object o = new Activator();
+		try { CoAllowSetForegroundWindow(Marshal.GetIUnknownForObject(o), IntPtr.Zero); } catch { }
+		hr = ((IActivator)o).ActivateApplication(family + "!" + app, extra.Trim(), 0, out pid);
+		try { File.WriteAllText(Here("xbox-start.txt"), "game=" + id + "\nresult=" + (hr == 0 ? "ok" : "0x" + hr.ToString("X8")) + "\nat=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds + "\n"); } catch { }
+		if (hr != 0) return 1;
+		DateTime until = DateTime.Now.AddMinutes(2);
+		bool seen = false; int quiet = 0;
+		while (true)
+		{
+			string was = held;
+			if (PackageRuns(family)) { seen = true; quiet = 0; }
+			if (held != was) try { File.AppendAllText(Here("xbox-start.txt"), "held=" + held.Trim() + "\n"); } catch { }
+			else if (seen) { if (++quiet >= 5) { if (job != IntPtr.Zero) Limit(0); return 0; } }
+			else if (DateTime.Now > until) return 1;
+			Thread.Sleep(1000);
+		}
+	}
+
 	static int Itch(string[] args)
 	{
 		string page = args.Length > 3 ? args[3].Trim('"') : "";
@@ -1292,6 +1407,7 @@ static class GpeStore
 		args = Ours(args, out extra);
 		if (args.Length >= 2 && args[0] == "gog") return Gog(args, extra);
 		if (args.Length >= 2 && args[0] == "itch") return Itch(args);
+		if (args.Length >= 2 && args[0] == "xbox") return Xbox(args, extra);
 		if (args.Length < 2 || args[0] != "epic") return 2;
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
@@ -1398,7 +1514,7 @@ end
 
 --- Opens the store's install page for an owned game (Epic: the launcher's Install dialog).
 function M.install(store, app, ns, item)
-	if (store ~= "epic" and store ~= "gog") or not tostring(app or ""):match("^[%w%-_%.]+$") then
+	if (store ~= "epic" and store ~= "gog" and store ~= "xbox") or not tostring(app or ""):match("^[%w%-_%.]+$") then
 		return false, "unsupported"
 	end
 	local exe, err = M.launcher()
@@ -1413,7 +1529,7 @@ function M.install(store, app, ns, item)
 	if not ok then
 		return false, "cannot start programs"
 	end
-	local args = store == "gog" and ("gog " .. app .. " install") or ("epic " .. app .. " install " .. arg(ns) .. " " .. arg(item))
+	local args = store ~= "epic" and (store .. " " .. app .. " install") or ("epic " .. app .. " install " .. arg(ns) .. " " .. arg(item))
 	return proc.spawn_detached('"' .. exe .. '" ' .. args) and true or false
 end
 

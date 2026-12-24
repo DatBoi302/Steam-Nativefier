@@ -12,6 +12,7 @@ import './retro';
 import './console';
 import './overlays';
 import './gametypes';
+import './xbox';
 import './settingspages';
 import './theme';
 import './layers';

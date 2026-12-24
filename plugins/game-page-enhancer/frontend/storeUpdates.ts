@@ -14,16 +14,16 @@ import { steamClass } from './steamSelectors';
  * Play button. Shown by the Game files window, the "Update" item in the play bar and Settings > Stores > Updates.
  */
 
-export type CareStore = 'epic' | 'gog' | 'itch';
+export type CareStore = 'epic' | 'gog' | 'itch' | 'xbox';
 export type Update = { store: CareStore; game: string; appid?: string; title?: string; folder?: string; have?: string; offer?: string; size?: number; dlc?: number };
 export type Work = 'update' | 'verify' | 'repair' | 'add' | 'remove';
 /** How the last work on a game ended. `found`: damaged, missing, all files. `back`: how many a repair had to bring back. */
 export type Result = { work: Work; state: string; found?: number[]; back?: number; note?: string; error?: string; dlc?: string; offer?: string; at: number };
 type Answer = { ok: boolean; at?: number; list?: Update[]; missed?: { store: CareStore; why: string }[]; mine?: string[]; busy?: boolean };
 
-export const STORE: Record<CareStore, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
+export const STORE: Record<CareStore, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io', xbox: 'Xbox' };
 /** The store as it is spoken of: "as Epic delivered them". */
-export const SHORT: Record<CareStore, string> = { epic: 'Epic', gog: 'GOG', itch: 'itch.io' };
+export const SHORT: Record<CareStore, string> = { epic: 'Epic', gog: 'GOG', itch: 'itch.io', xbox: 'Xbox' };
 
 let known: Answer = { ok: false };
 let looking = false;
@@ -73,7 +73,7 @@ export const shortcutFor = (u: Update): number | undefined => (u.appid ? Number(
 /** Installed by this plugin, so it can be looked after here. */
 export function careGame(appid: number): { store: CareStore; game: string } | undefined {
 	const c = careIdOf(appid);
-	return c && (c.store === 'epic' || known.mine?.includes(String(appid >>> 0))) ? c : undefined;
+	return c && (c.store === 'epic' || c.store === 'xbox' || known.mine?.includes(String(appid >>> 0))) ? c : undefined;
 }
 
 /** Who brings a game up to date: this plugin, the launcher that installed it, or the user. undefined = not installed, or not known yet. */
@@ -81,7 +81,7 @@ export type Keeper = 'here' | 'epic' | 'gog' | 'hand';
 export function keeperOf(copy: { store: CareStore; launcher: boolean } | undefined, ours: boolean, asked: boolean): Keeper | undefined {
 	if (ours) return 'here';
 	if (!copy) return undefined;
-	if (copy.launcher && copy.store !== 'itch') return copy.store;
+	if (copy.launcher && (copy.store === 'epic' || copy.store === 'gog')) return copy.store;
 	return asked ? 'hand' : undefined; // whose install it is comes with the first answer of the backend
 }
 export const keeper = (appid: number): Keeper | undefined => keeperOf(copyOf(appid), !!careGame(appid), !!known.mine);

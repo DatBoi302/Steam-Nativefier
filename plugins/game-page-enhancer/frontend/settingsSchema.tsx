@@ -489,7 +489,7 @@ const menus: Card = {
 	title: 'Menus',
 	rows: [
 		{ id: 'mStore', t: 'sw', label: 'Plugins & Themes and Free Games in the Store menu', tip: 'Two extra entries in the Store tab’s drop-down. The first opens a window with every plugin and theme on steambrew.app: look, install, update and remove without leaving Steam. Pages of steambrew.app in the Store tab get an Install button too.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
-		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG and itch.io in the Store menu', tip: 'Opens each store inside Steam. Epic Games and GOG open signed in when you are signed in under Accounts. A game’s page gets an “Add to Steam” button at the top.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
+		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG, itch.io and Xbox in the Store menu', tip: 'Opens each store inside Steam. Epic Games and GOG open signed in when you are signed in under Accounts. A game’s page gets an “Add to Steam” button at the top.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
 		{ id: 'devRestart', t: 'sw', child: true, enabled: () => P.getSteamMenuItems(), label: 'Restart in Dev Mode', tip: '“Restart in Dev Mode” in the Steam menu: restarts Steam with -dev (developer tools, F12). If Steam doesn’t come back, start it yourself.', bind: val(P.getDevRestartMenu, P.setDevRestartMenu, true, applyMenuItems) },
@@ -569,7 +569,7 @@ const browser: Card = {
 			id: 'bhClick',
 			t: 'seg',
 			label: 'Left click on the address',
-			tip: 'What a left click does on a Store or Community page. The right click does the other one. In the Epic, GOG and itch.io windows a left click searches, and a right click shows the history.',
+			tip: 'What a left click does on a Store or Community page. The right click does the other one. In the Epic, GOG, itch.io and Xbox windows a left click searches, and a right click shows the history.',
 			child: true,
 			enabled: () => P.getBrowserHistory(),
 			opts: [
@@ -642,7 +642,7 @@ const careRules: Card = {
 	title: 'Updates',
 	headless: true,
 	rows: [
-		{ id: 'updLook', t: 'sw', label: 'Look for updates', d: 'When Steam starts, and every six hours.', tip: 'Asks Epic, GOG and itch.io about the games this plugin installed. Nothing is downloaded by it.', bind: val(P.getUpdatesLook, P.setUpdatesLook, true) },
+		{ id: 'updLook', t: 'sw', label: 'Look for updates', d: 'When Steam starts, and every six hours.', tip: 'Asks Epic, GOG, itch.io and the Microsoft Store about the games this plugin installed. Nothing is downloaded by it.', bind: val(P.getUpdatesLook, P.setUpdatesLook, true) },
 		{ id: 'updAuto', t: 'sw', label: 'Update by itself', d: 'Off: you press Update. On: when no game is running.', tip: 'Files you changed are copied first. GOG games always wait for you, because Windows asks for permission.', bind: val(P.getUpdatesAuto, P.setUpdatesAuto, false) },
 	],
 };
@@ -751,7 +751,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	emuWidget: ['Steam emulator box', 'Off: only in the page menu.'],
 	emuSnap: ['Keep a copy for each game', 'Restores them when a game update removes them.'],
 	mStore: ['Plugins & Themes and Free Games', null],
-	mShops: ['Epic Games, GOG and itch.io', null],
+	mShops: ['Epic Games, GOG, itch.io and Xbox', null],
 	mRandom: ['Random game', null],
 	mFrom: ['Pick it from', null],
 	saveMenu: ['Open save location', null],
@@ -760,7 +760,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	devRestart: [null, 'Developer tools on F12.'],
 	mDl: [null, 'Every download at once.'],
 	itchDark: [null, 'Also behind the moon at the top of its window.'],
-	bhOn: ['Remember pages', 'Steam’s Store and Community, and the Epic, GOG and itch.io windows.'],
+	bhOn: ['Remember pages', 'Steam’s Store and Community, and the Epic, GOG, itch.io and Xbox windows.'],
 	bhKeep: [null, 'The 20 newest pages.'],
 	valve: [null, 'Steam’s hidden developer menu. Turning it off needs Reload UI.'],
 	spotlight: [null, 'A soft light that follows the pointer.'],

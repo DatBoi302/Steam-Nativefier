@@ -386,6 +386,11 @@ local function from_command(cmd)
 	if iid then
 		return { store = "itch", id = iid, via = "launcher", reason = "added from your itch.io library", launcher = "gpe_store.exe" }
 	end
+	-- the importer's own store launcher, a game of the Microsoft Store: gpe_store.exe xbox <product id> launch <package family>
+	local xid, xfam = lc:match("gpe_store%.exe\"?%s+xbox%s+(%w+)%s+launch%s*([%w%.%-_]*)")
+	if xid and #xid == 12 then
+		return { store = "xbox", id = xid:upper(), pfn = xfam ~= "" and xfam or nil, via = "launcher", reason = "started through Windows", launcher = "gpe_store.exe" }
+	end
 	-- the importer's own store launcher: gpe_store.exe epic <AppName> launch <namespace> <item>
 	app =lc:find("gpe_store.exe", 1, true) and c:match("[Gg][Pp][Ee]_[Ss][Tt][Oo][Rr][Ee]%.[Ee][Xx][Ee]\"?%s+epic%s+([^%s\"]+)")
 	if app then
@@ -719,10 +724,10 @@ local function get_json(url)
 	return okd and type(v) == "table" and v or nil
 end
 
---- Title, store page and the Steam appids GOG's games database links to a store id. gamesdb.gog.com takes GOG ids and Epic app names.
+--- Title, store page and the Steam appids GOG's games database links to a store id. gamesdb.gog.com takes GOG ids, Epic app names and Xbox title numbers.
 --- `online == false` (the user's switch "Look games up by their store id" is off): only what is already cached; nothing is sent.
 function M.details(store, id, online)
-	if (store ~= "gog" and store ~= "epic") or not id or id == "" then
+	if (store ~= "gog" and store ~= "epic" and store ~= "xbox") or not id or id == "" then
 		return { ok = false }
 	end
 	local key = "meta:" .. store .. ":" .. id
@@ -736,7 +741,12 @@ function M.details(store, id, online)
 		return { ok = false, offline = true }
 	end
 	local out = { at = now, v = 2, ok = false, steam = {} }
-	local g = get_json("https://gamesdb.gog.com/platforms/" .. store .. "/external_releases/" .. id)
+	local key_there, platform = id, store
+	if store == "xbox" then
+		key_there, platform = require("xbox").title_number(id, online), "xboxone"
+		out.url = "https://apps.microsoft.com/detail/" .. id
+	end
+	local g = key_there and get_json("https://gamesdb.gog.com/platforms/" .. platform .. "/external_releases/" .. key_there)
 	if g then
 		out.ok = true
 		out.title = type(g.title) == "table" and (g.title["en-US"] or g.title["*"]) or nil

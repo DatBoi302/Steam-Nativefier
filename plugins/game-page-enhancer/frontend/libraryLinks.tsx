@@ -34,7 +34,8 @@ import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
 import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
-import { getStorePage, itchPageOf, pagePicture, type StorePage } from './storePage';
+import { breaks } from './diag/breaks';
+import { getStorePage, hasOwnPage, pagePicture, type StorePage } from './storePage';
 
 /**
  * Non-Steam entries: the native-style Store/DLC/Community/Discussions/Guides/
@@ -66,14 +67,15 @@ const HUB_MARKER = 'data-gpe-hub';
  * https form in the OS browser. Optional entries need the store lookup to have
  * succeeded; without it the row simply omits them.
  */
-function buildLinks(id: number, info: AppInfo | undefined, store?: LinkDescriptor | null): LinkDescriptor[] {
+export function buildLinks(id: number, info: AppInfo | undefined, store?: LinkDescriptor | null): LinkDescriptor[] {
 	const known = !!info?.ok;
 	const dlc = `https://store.steampowered.com/dlc/${id}/`;
 	const points = `https://store.steampowered.com/points/shop/app/${id}`;
 	const support = `https://help.steampowered.com/en/wizard/HelpWithGame/?appid=${id}`;
 	const entries: Array<LinkDescriptor | false> = [
+		!!store && !breaks.xbox && store, // the store this copy came from (GOG, Epic...: storeOrigin.ts) comes first, Steam's own links after it
 		{ label: 'Store Page', httpUrl: `https://store.steampowered.com/app/${id}`, steamUrl: `steam://url/StoreAppPage/${id}` },
-		!!store && store, // the store this copy came from (GOG, Epic...: storeOrigin.ts)
+		!!store && breaks.xbox && store,
 		known && (info?.dlc_count ?? 0) > 0 && { label: 'DLC', httpUrl: dlc, steamUrl: `steam://openurl/${dlc}` },
 		{ label: 'Community Hub', httpUrl: `https://steamcommunity.com/app/${id}`, steamUrl: `steam://url/GameHub/${id}` },
 		known && !!info?.has_cards && { label: 'Points Shop', httpUrl: points, steamUrl: `steam://openurl/${points}` },
@@ -354,7 +356,7 @@ export function startLibraryLinksFeature() {
 		const displayName = getDisplayName(appid);
 		if (!displayName) return;
 		// an itch.io game is hardly ever on Steam: its page shows the game, and "Match on Steam…" stays in the About card
-		if (!itchPageOf(appid) && !console_) injectUnmatched(appid, displayName);
+		if (!hasOwnPage(appid) && !console_) injectUnmatched(appid, displayName);
 		tryAutoGuess(appid, displayName);
 		// only once matching has ended without a match (it redraws the page when it ends): no store page fetched for a game matched a moment later
 		if (autoGuessOutcome.get(appid)?.done) void injectStorePage(appid, displayName);

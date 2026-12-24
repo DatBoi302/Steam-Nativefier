@@ -1,6 +1,7 @@
 import { createElement } from 'react';
+import { XBOX_HOME } from './xbox';
 import { asJson } from './bridge';
-import { accountsNow, STORE_NAMES, type StoreId } from './accounts';
+import { accountsNow, STORE_NAMES, type ShopId, type StoreId } from './accounts';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { askBrowser, browserGog, openStoreBrowser, type Prepare, type StoreBrowserResult } from './storeBrowser';
 import { COOKIE_DOMAINS, hasStoreSession, SESSION_COOKIES, setGogSession } from './storeSignIn';
@@ -14,7 +15,7 @@ import { COOKIE_DOMAINS, hasStoreSession, SESSION_COOKIES, setGogSession } from 
  * as before and one line says why.
  */
 
-const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
+const HOME: Record<ShopId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/', xbox: XBOX_HOME };
 
 /** The last address handed to Steam's own store view, and when (for Run diagnostics). */
 let lastShown: { at: number; url: string } | null = null;
@@ -46,8 +47,8 @@ async function shopSignedIn(store: StoreId): Promise<boolean> {
 	const r = await askBrowser({ t: 'cookies', url: `https://${store === 'epic' ? 'store.epicgames.com' : 'www.' + COOKIE_DOMAINS[store]}/` });
 	return !!r?.names?.some((n: string) => SESSION_COOKIES[store].test(n));
 }
-const handOver = (store: StoreId): Prepare => async (target) => {
-	if (store === 'itch') return undefined;
+const handOver = (store: ShopId): Prepare => async (target) => {
+	if (store === 'itch' || store === 'xbox') return undefined; // nothing of ours to hand over: signed in there, in the window itself
 	const account = (await accountsNow())?.[store];
 	if (!account?.signedIn || (await shopSignedIn(store))) return undefined;
 	if (store === 'epic') {
@@ -60,7 +61,8 @@ const handOver = (store: StoreId): Prepare => async (target) => {
 };
 
 /** The old way: Steam's store view, signed in when the plugin is. */
-async function openInSteam(store: StoreId, url: string) {
+async function openInSteam(store: ShopId, url: string) {
+	if (store === 'xbox') return show(url);
 	try {
 		const account = (await accountsNow())?.[store];
 		if (store !== 'itch' && account?.signedIn && !(await hasStoreSession(store))) {
@@ -78,11 +80,11 @@ async function openInSteam(store: StoreId, url: string) {
 }
 
 /** The last time the shop went to Steam's own browser instead (and the one line that said why): for Run diagnostics. */
-let lastFallback: { at: number; store: StoreId; url: string; why: string } | null = null;
+let lastFallback: { at: number; store: ShopId; url: string; why: string } | null = null;
 export const lastStorefrontFallback = () => lastFallback;
 
 /** Opens a store's shop (or one page of it), signed in when the plugin is. */
-export async function openStorefront(store: StoreId, page?: string) {
+export async function openStorefront(store: ShopId, page?: string) {
 	const url = page ?? HOME[store];
 	let r: StoreBrowserResult;
 	try {
@@ -106,6 +108,7 @@ export function gameStorePage(store: string, title: string, page?: string): stri
 	if (store === 'epic') return `https://store.epicgames.com/en-US/browse?q=${q}&sortBy=relevancy&sortDir=DESC`;
 	if (store === 'gog') return `https://www.gog.com/en/games?query=${q}`;
 	if (store === 'itch') return `https://itch.io/search?q=${q}`;
+	if (store === 'xbox') return `https://www.xbox.com/search/results/games?q=${q}`;
 	return undefined;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openLayer } from './layers';
 import { createRoot, type Root } from 'react-dom/client';
-import { STORE_NAMES, type StoreId } from './accounts';
+import { STORE_NAMES, type ShopId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
@@ -21,13 +21,14 @@ export type PageFacts = { url: string; facts: { itchPath?: string; ogTitle?: str
 type Phase = 'starting' | 'ready' | 'lost';
 const MARK = 'data-gpe-store-panel';
 const g = globalThis as any;
-const HOME: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/' };
-const STORE_OF = (url: string): StoreId | null => {
+const HOME: Record<ShopId, string> = { epic: 'https://store.epicgames.com/en-US/', gog: 'https://www.gog.com/en/', itch: 'https://itch.io/', xbox: 'https://www.xbox.com/games/all-games/pc' };
+const STORE_OF = (url: string): ShopId | null => {
 	try {
 		const h = new URL(url).hostname;
 		if (h.endsWith('epicgames.com')) return 'epic';
 		if (h.endsWith('gog.com')) return 'gog';
 		if (h.endsWith('itch.io')) return 'itch';
+		if (h === 'www.xbox.com' || h === 'xbox.com' || h === 'apps.microsoft.com') return 'xbox';
 	} catch {
 		/* not a URL */
 	}
@@ -312,7 +313,7 @@ export type StoreBrowserResult = { ok: boolean; reason?: string };
  * Opens a store's shop (or one page of it) in the panel. Resolves { ok: false, reason } when the browser cannot be used (runtime or compiler
  * missing, helper did not start): the caller then falls back to Steam's own browser and shows the reason.
  */
-export async function openStoreBrowser(store: StoreId, url?: string, prepare?: Prepare): Promise<StoreBrowserResult> {
+export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Prepare): Promise<StoreBrowserResult> {
 	const target = url ?? HOME[store];
 	if (host && ws) {
 		sendToBrowser({ t: 'nav', url: (await prepare?.(target)) ?? target });
@@ -391,9 +392,9 @@ function Btn({ d, label, disabled, on, onClick }: { d: string; label: string; di
 		</button>
 	);
 }
-const FIND: Record<StoreId, string> = { epic: 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&q=', gog: 'https://www.gog.com/en/games?query=', itch: 'https://itch.io/search?q=' };
+const FIND: Record<ShopId, string> = { xbox: 'https://www.xbox.com/search/results/games?q=', epic: 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&q=', gog: 'https://www.gog.com/en/games?query=', itch: 'https://itch.io/search?q=' };
 /** What was typed in the bar: an address of one of the stores opens, anything else is searched for in the store shown. */
-export function storeAddress(text: string, store: StoreId): string {
+export function storeAddress(text: string, store: ShopId): string {
 	const t = text.trim();
 	if (!t) return '';
 	if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(t)) {
@@ -404,7 +405,7 @@ export function storeAddress(text: string, store: StoreId): string {
 }
 
 /** Title and address of the page; a click turns it into a search box of the same size. */
-function Field({ store, title, where, busy }: { store: StoreId; title: string; where: string; busy: boolean }) {
+function Field({ store, title, where, busy }: { store: ShopId; title: string; where: string; busy: boolean }) {
 	const [typing, setTyping] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
@@ -450,7 +451,7 @@ function Field({ store, title, where, busy }: { store: StoreId; title: string; w
 	);
 }
 export const storeBarExtras: { render: (nav: BrowserNav) => any }[] = [];
-function Panel({ store }: { store: StoreId }) {
+function Panel({ store }: { store: ShopId }) {
 	const [, bump] = useState(0);
 	useEffect(() => onStoreBrowser(() => bump((n) => n + 1)), []);
 	const now = STORE_OF(nav.url) ?? store;
@@ -465,7 +466,7 @@ function Panel({ store }: { store: StoreId }) {
 		<div className="gpe-store-panel">
 			<div className="gpe-store-bar">
 				<div className="gpe-store-seg">
-					{(Object.keys(STORE_NAMES) as StoreId[]).map((id) => (
+					{(Object.keys(STORE_NAMES) as ShopId[]).map((id) => (
 						<button key={id} className={id === now ? 'on' : ''} disabled={phase !== 'ready'} title={`${STORE_NAMES[id]}: front page`} onClick={() => browserGo(HOME[id])}>
 							{STORE_NAMES[id]}
 						</button>
@@ -500,7 +501,7 @@ function Panel({ store }: { store: StoreId }) {
 		</div>
 	);
 }
-function reopen(store: StoreId) {
+function reopen(store: ShopId) {
 	const url = nav.url || HOME[store];
 	teardown();
 	return openStoreBrowser(store, url);

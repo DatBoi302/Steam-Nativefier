@@ -182,12 +182,17 @@ export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: b
 }
 type Row = [icon: string, head: string, text: string];
 const CHANGE: Row[] = [
-	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG and itch.io games that Steam Nativefier installs are updated right here.'],
+	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
 	[ICON.shield, 'Copy your saves', '“Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
 	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Stores > Add games.'],
 ];
 
-const WHY: Record<'itch' | 'gog', Row[]> = {
+const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
+	xbox: [
+		[CARE_ICONS.down, 'Windows does it', 'Windows also updates Xbox games by itself. Here you can ask for it now.'],
+		[ICON.shield, 'Your saves stay', 'An update leaves them alone. Uninstalling copies them first.'],
+		[CARE_ICONS.warn, 'Repairs', 'Checking and repairing is in Windows: Settings > Apps > the game > Advanced options.'],
+	],
 	itch: [
 		[CARE_ICONS.down, 'Old one until ready', 'The new version is downloaded next to the old one, which stays until all of it is there.'],
 		[ICON.shield, 'Your files stay', 'Saves, settings and mods move over. A file the update replaces is copied first.'],
@@ -336,12 +341,12 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 			</div>
 			<div className="gk-ft">
 				<div>
-					<small>{other ? '' : 'Files you changed are copied before anything replaces them.'}</small>
+					<small>{other || store === 'xbox' ? '' : 'Files you changed are copied before anything replaces them.'}</small>
 				</div>
 				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
 					Open folder
 				</button>
-				<button type="button" className="gi-b" disabled={store === 'itch' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
+				<button type="button" className="gi-b" disabled={store === 'itch' || store === 'xbox' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' && store !== 'xbox' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
 					Check files
 				</button>
 			</div>

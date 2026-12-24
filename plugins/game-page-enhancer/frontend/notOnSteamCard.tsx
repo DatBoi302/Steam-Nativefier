@@ -10,7 +10,7 @@ import { requestPageSettings } from './pageSettingsStore';
 import { openSgdbBrowser } from './sgdbBrowser';
 import { makeLinkHandlers } from './openLink';
 import { isHelperDir, onStoreOrigin, storeDetails, storeLabel, storeLink, storeOrigin, storeShown, type StoreDetails } from './storeOrigin';
-import { getStorePage, itchPageOf, type StorePage } from './storePage';
+import { getStorePage, hasOwnPage, type StorePage } from './storePage';
 import { retroLink } from './retro';
 import { Btn, Section } from './ui';
 
@@ -99,12 +99,12 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 		};
 	}, [appid]);
 	const origin = storeOrigin(appid);
-	const itch = itchPageOf(appid);
+	const shop = hasOwnPage(appid); // added from a store that describes it
 	const [page, setPage] = useState<StorePage | null>(null);
 	useEffect(() => {
 		let live = true;
 		// once matching has ended (a game matched a moment later shows Steam's page instead)
-		if (itch || isExcluded(appid) || autoGuessOutcome.get(appid)?.done) void getStorePage(appid, getDisplayName(appid) ?? '').then((p) => live && setPage(p));
+		if (shop || isExcluded(appid) || autoGuessOutcome.get(appid)?.done) void getStorePage(appid, getDisplayName(appid) ?? '').then((p) => live && setPage(p));
 		return () => {
 			live = false;
 		};
@@ -138,18 +138,18 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 			<span className="gpe-nos-path">
 				<span title={origin?.reason ? `Recognised from: ${origin.reason}` : undefined}>
 					{storeLabel(origin)}
-					{origin?.stub && origin.launcher && !itch ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
+					{origin?.stub && origin.launcher && !shop ? ` (started through ${origin.launcher.replace(/\.exe$/i, '')})` : ''}
 				</span>
 				{link && <Btn {...makeLinkHandlers(link, 'native')}>Store page</Btn>}
 			</span>,
 		]);
 	const retro = retroLink(appid);
-	const own = page?.store === 'itch' || page?.store === 'retro';
+	const own = page?.store === 'itch' || page?.store === 'retro' || page?.store === 'xbox';
 	if (retro?.sysName) rows.push(['Console', retro.sysName]);
 	if (page?.developers?.length && own) rows.push(['Made by', page.developers.join(', ')]);
-	if (page?.publishers?.length && page.store === 'retro') rows.push(['Published by', page.publishers.join(', ')]);
+	if (page?.publishers?.length && own) rows.push(['Published by', page.publishers.join(', ')]);
 	if (page?.rating) rows.push(['Rating', `${page.rating.stars} of 5 (${page.rating.count.toLocaleString()})`]);
-	if (page?.release_date && own) rows.push(['Published', page.store === 'retro' ? dated(page.release_date) : page.release_date]);
+	if (page?.release_date && own) rows.push(['Published', page.store !== 'itch' ? dated(page.release_date) : page.release_date]);
 	if (mins > 0) rows.push(['Play time', hours(mins)]);
 	if (last > 0) rows.push(['Last played', day(last)]);
 	if (play)
@@ -190,7 +190,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 				<div className="gpe-nos-strip">
 					<div>
 						<b>{play ? 'Console game' : excluded ? 'Not on Steam' : 'No Steam match'}</b>
-						<span>{play ? 'Its achievements come from RetroAchievements, artwork from SteamGridDB. If the same game is on Steam too, you can match it.' : excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : itch ? 'From itch.io. If it is on Steam too, match it to get its links, news and achievements.' : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
+						<span>{play ? 'Its achievements come from RetroAchievements, artwork from SteamGridDB. If the same game is on Steam too, you can match it.' : excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : shop ? `From ${page?.store === 'xbox' ? 'the Xbox store' : 'itch.io'}. If it is on Steam too, match it to get its links, news and achievements.` : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
 					</div>
 					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match anyway…' : 'Match on Steam…'}</Btn>
 					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false, slot: 'capsule' })}>

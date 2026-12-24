@@ -3,6 +3,7 @@ import { asJson } from './bridge';
 import { openInBrowser } from './openLink';
 import { addGame, importRecords, itchInstalled, lastImportScan, onImportChange, scanImport, syncOwned, type ImportGame } from './importer';
 import { downloadOf, openItchInstall } from './itchInstall';
+import { xboxIdIn, xboxPage, xboxProduct } from './xbox';
 import { getStorefrontMenu } from './prefs';
 import { createElement, useEffect, useState } from 'react';
 import { closeStoreBrowser, isStoreBrowserOpen, onStoreBrowser, storeBarExtras, storeBrowserNav } from './storeBrowser';
@@ -18,7 +19,7 @@ import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './
  * optional "Open in browser" button (nothing opens by itself); the plugin's own sign-in or API key sees the game afterwards.
  */
 
-type Store = 'epic' | 'gog' | 'itch';
+type Store = 'epic' | 'gog' | 'itch' | 'xbox';
 type Target = { store: Store; url: string; slug: string };
 type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number };
 
@@ -37,6 +38,8 @@ function target(): Target | null {
 	if (m) return { store: 'gog', url: u, slug: m[1] };
 	m = u.match(/^https:\/\/store\.epicgames\.com\/(?:[a-zA-Z-]{2,7}\/)?p\/([\w-]+)\/?$/);
 	if (m) return { store: 'epic', url: u, slug: m[1] };
+	const x = xboxIdIn(u);
+	if (x) return { store: 'xbox', url: u, slug: x };
 	return null;
 }
 
@@ -75,6 +78,16 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 		if (!files.length) return p.free || r.owned ? no('No Windows download here', false) : { url: t.url, phase: 'claim', text: 'Buy or claim it in your browser' };
 		const game: ImportGame = { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, cover: p.cover, page: t.url, owned: r.owned };
 		return { url: t.url, phase: 'ready', text: files.every((f) => f.demo) ? 'Add the demo to Steam' : 'Add to Steam', game };
+	}
+	if (t.store === 'xbox') {
+		// what this account owns is not known here: Windows says so when it installs
+		const p = await xboxProduct(t.slug);
+		if (!p) return no('', false);
+		const have = added('xbox', p.id);
+		if (have) return { url: t.url, phase: 'in', text: 'In your library · Open', appid: have }; // Install or Play is on its page
+		if (!p.pc) return no('Not for PC', false);
+		const there = lastImportScan()?.games.find((x) => x.store === 'xbox' && x.id === p.id && x.installed);
+		return { url: t.url, phase: 'ready', text: 'Add to Steam', game: there ?? { store: 'xbox', id: p.id, title: p.title, installed: false, cover: p.cover, family: p.family, page: xboxPage(p.id) } };
 	}
 	if (again) await syncOwned(true);
 	const last = lastImportScan();

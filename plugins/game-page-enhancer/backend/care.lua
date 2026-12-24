@@ -108,7 +108,7 @@ function M.updates(force, peek)
 			if u.store == "epic" then
 				epic = epic or require("epic").installed()
 			end
-			if u.store == "epic" and epic[u.game] or type(r) == "table" and present(r) then
+			if u.store == "epic" and epic[u.game] or u.store == "xbox" and require("xbox").by_id(u.game) or type(r) == "table" and present(r) then
 				left[#left + 1] = u
 			end
 		end
@@ -130,7 +130,7 @@ function M.updates(force, peek)
 		if not force and at and os.time() - at < (seen:get("missed") and 1800 or FRESH) and os.time() >= at then
 			return answer()
 		end
-		scan = { at = os.time(), list = {}, missed = {}, lost = {}, ids = {}, epic = "start" }
+		scan = { at = os.time(), list = {}, missed = {}, lost = {}, ids = {}, epic = "start", xbox = "start" }
 		for appid, r in pairs(installs.data or {}) do
 			if type(r) == "table" and r.folder and present(r) then
 				scan.ids[#scan.ids + 1] = appid
@@ -148,6 +148,31 @@ function M.updates(force, peek)
 			missed[#missed + 1] = why and { store = "epic", why = why } or nil
 		end
 		return answer(true)
+	end
+	if scan.xbox == "start" then
+		scan.xbox, scan.ours = nil, {}
+		for a, rec in pairs(require("importer").all()) do
+			if type(rec) == "table" and rec.store == "xbox" and rec.made then
+				scan.ours[tostring(rec.id)] = a
+			end
+		end
+		local ok, why = require("xbox").updates_start(scan.ours)
+		if ok then
+			scan.xbox = "wait"
+			return answer(true)
+		end
+		missed[#missed + 1] = why and { store = "xbox", why = why } or nil
+	end
+	if scan.xbox == "wait" then
+		local new, why = require("xbox").updates()
+		if new or why ~= "busy" then
+			scan.xbox = nil
+			for id in pairs(new or {}) do
+				local g = require("xbox").by_id(id)
+				list[#list + 1] = { store = "xbox", game = id, appid = scan.ours[id], title = g.title, folder = g.folder, have = g.version }
+			end
+			missed[#missed + 1] = why and { store = "xbox", why = why } or nil
+		end
 	end
 	local appid = table.remove(scan.ids)
 	local r = appid and installs:get(appid)
@@ -184,7 +209,7 @@ function M.updates(force, peek)
 			missed[#missed + 1] = why and { store = "epic", why = why } or nil
 		end
 	end
-	if scan.epic or #scan.ids > 0 then
+	if scan.epic or scan.xbox or #scan.ids > 0 then
 		return answer(true)
 	end
 	-- what a store did not answer for is what was known before
@@ -211,6 +236,13 @@ function M.start(appid, store, game, what, dlc)
 	local have = require("itch").shared.jobs():get(appid)
 	if type(have) == "table" and have.phase then
 		return { ok = false, error = "busy" }
+	end
+	if store == "xbox" then
+		local g = require("xbox").by_id(game)
+		if not g or what ~= "update" then
+			return { ok = false, error = "it is not installed" }
+		end
+		return require("xbox").start(appid, g.id, g.title, g.family, 0, "update")
 	end
 	if store == "epic" then
 		local epic = require("epic")

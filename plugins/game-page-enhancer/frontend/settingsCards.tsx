@@ -96,7 +96,7 @@ function Hero() {
 	} catch {
 		/* the list is not ready: shown as none */
 	}
-	const by: Record<GameKind, number> = { standalone: 0, gog: 0, itch: 0, epic: 0 };
+	const by: Record<GameKind, number> = { standalone: 0, gog: 0, itch: 0, epic: 0, xbox: 0 };
 	let linked = 0;
 	let own = 0;
 	for (const id of games) {
@@ -105,7 +105,7 @@ function Hero() {
 		if (getOverride(id)) linked++;
 		else if (k !== 'standalone') own++;
 	}
-	const order: GameKind[] = ['standalone', 'gog', 'itch', 'epic'];
+	const order: GameKind[] = ['standalone', 'gog', 'itch', 'epic', 'xbox'];
 	return (
 		<div className="gw-hero">
 			{ex ? <Img className="gw-hero-bg" src={`https://steamloopback.host/customimages/${ex}_hero.png`} fallback={`https://steamloopback.host/customimages/${ex}_hero.jpg`} /> : null}

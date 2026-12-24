@@ -1,5 +1,5 @@
 --[[
-	The download queue of the three stores: one game at a time, like Steam's own, with pause, resume and an order, kept over a restart of
+	The download queue of the stores: one game at a time, like Steam's own, with pause, resume and an order, kept over a restart of
 	Steam or the PC (<data>/downloads.json).
 
 	A job holds what is needed to start it again at any time (store, game, file, folder), never a sign-in or an address: those are asked for
@@ -39,6 +39,9 @@ end
 
 --- Is the drive this job goes to not connected?
 local function away(job)
+	if job.store == "xbox" then -- Windows chooses the drive
+		return false
+	end
 	return not require("disks").info(job.folder or job.root).present
 end
 
@@ -132,23 +135,24 @@ local function launch(appid, job)
 	if alive(appid) then
 		return nil, "busy"
 	end
-	local helper = sh().helper()
+	local xbox = job.store == "xbox" and require("xbox") -- Windows does that work: a helper of its own, the same files
+	local helper, no = (xbox or sh()).helper()
 	if not helper then
-		return nil, "the download helper could not be made"
+		return nil, no or "the download helper could not be made"
 	end
 	local lines, why
 	if job.phase == "removing" then
-		lines = job.store == "epic" and require("epic").describe(job) or {}
+		lines = xbox and xbox.describe(job) or job.store == "epic" and require("epic").describe(job) or {}
 		lines[#lines + 1] = "discard=1"
 	else
-		lines, why = require(job.store == "epic" and "epic" or "itch").prepare(job)
+		lines, why = (xbox or require(job.store == "epic" and "epic" or "itch")).prepare(job)
 		if not lines then
 			return nil, why
 		end
 	end
 	drop_files(appid)
 	for _, l in ipairs({
-		"root=" .. job.root .. "\\",
+		"root=" .. (job.root and job.root .. "\\" or ""),
 		"name=" .. job.title,
 		"dest=" .. (job.folder or ""),
 		"created=" .. (job.created and "1" or ""),
@@ -163,7 +167,7 @@ local function launch(appid, job)
 	lines[#lines + 1] = "replaced=" .. care.replaced_dir()
 	if job.work then
 		lines[#lines + 1] = "work=" .. job.work
-		lines[#lines + 1] = "install=" .. job.folder
+		lines[#lines + 1] = "install=" .. (job.folder or "")
 	end
 	if job.store == "itch" or job.store == "gog" then
 		lines[#lines + 1] = "list=" .. care.list_file(appid)
@@ -430,7 +434,7 @@ function M.cancel(appid)
 		save(id, job)
 		return { ok = false, error = "begun" }
 	end
-	job.phase = (job.folder or job.update) and "removing" or "cancelled"
+	job.phase = (job.folder or job.update or job.store == "xbox") and "removing" or "cancelled" -- (Xbox: it still stands in Windows' own queue)
 	save(id, job)
 	if job.phase == "removing" then
 		local ok, why = launch(id, job)
@@ -483,6 +487,7 @@ function M.status()
 			e.note = s.note ~= "" and s.note or nil
 			e.part = s.part ~= "" and s.part or nil
 			e.found = s.found ~= "" and s.found or nil
+			e.code = s.code ~= "" and s.code or nil
 		elseif hold and job.phase == "queued" then
 			e.state, e.held = "paused", true
 		elseif job.phase == "running" then
@@ -491,7 +496,7 @@ function M.status()
 		if e.state == "paused" and s then
 			e.state = "downloading" -- it says so just before it ends
 		end
-		if e.state == "done" and e.folder and job.store ~= "gog" and job.store ~= "epic" then
+		if e.state == "done" and e.folder and job.store ~= "gog" and job.store ~= "epic" and job.store ~= "xbox" then
 			local importer = require("importer")
 			local ok, exe = pcall(importer.pick_program, s.programs, e.folder, job.title)
 			if not ok or not exe then
