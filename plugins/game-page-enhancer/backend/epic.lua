@@ -108,7 +108,7 @@ M.module_start, M.module_state, M.module_cancel = prog.start, prog.state, prog.c
 -- ---- running legendary (short jobs) ---------------------------------------------------------------------------------------------------
 
 local function clean(s)
-	s = tostring(s or ""):gsub("%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x+", "…")
+	s = tostring(s or ""):gsub("%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x+", "\226\128\166")
 	return s
 end
 

@@ -1479,7 +1479,7 @@ static class Keep
 					if (!refused) bad.Add("folder allowed: " + (f == d ? "a parent of the copies" : f == root ? "the copies" : f));
 				}
 			});
-			group("names", delegate() { weak = new List<string>(off); if (GoodName("../a") || GoodName("C:/a") || GoodName("a//b") || !GoodName("slot 1/sävegame ゲーム.sav")) bad.Add("names that leave the folder"); });
+			group("names", delegate() { weak = new List<string>(off); if (GoodName("../a") || GoodName("C:/a") || GoodName("a//b") || !GoodName("slot 1/s\u00e4vegame \u30b2\u30fc\u30e0.sav")) bad.Add("names that leave the folder"); });
 			group("the size limit", delegate()
 			{
 				string other = d + "\\Large\\Saves"; MakeDir(other);

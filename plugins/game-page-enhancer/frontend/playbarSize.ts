@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { findClassModule } from 'millennium';
 import { asJson } from './bridge';
 import { consoleOf } from './consoleLaunch';
@@ -217,7 +218,7 @@ function build(doc: Document, d: Data): HTMLElement {
 	if (!d.steam && d.installed) el.style.cursor = 'pointer';
 	el.innerHTML =
 		`<div class="${pair(stat, 'GameStatIcon')}">${ICON}</div>` +
-		`<div class="${pair(stat, 'GameStatRight')}"><div class="${pair(stat, 'PlayBarLabel')}">Size on disk</div>` +
+		`<div class="${pair(stat, 'GameStatRight')}"><div class="${pair(stat, 'PlayBarLabel')}">${steamWord('Size on Disk').replace(/[<&]/g, '')}</div>` +
 		`<div class="${pair(stat, 'PlayBarDetailLabel')}">${d.installed ? '' : '~'}${formatBytes(d.bytes)}${d.busy ? '…' : ''}</div></div>`;
 	if (!d.steam && d.installed && !d.busy && d.folder) {
 		const folder = d.folder;

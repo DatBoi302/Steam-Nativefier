@@ -100,7 +100,29 @@ async function publicApi<T>(op: 'autocomplete' | 'assets' | 'steam', arg: string
 	}
 }
 
+const flat = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** Shorter ways to ask for a title the site's search does not find by its full name: up to its last sign, then its first words. Pure. */
+export function otherTerms(term: string): string[] {
+	const t = term.trim();
+	const cut = t.replace(/[^\p{L}\p{N}\s][^\s]*$/u, '').trim();
+	const words = t.split(/\s+/);
+	return [...new Set([cut, words.length > 1 ? words.slice(0, -1).join(' ') : ''])].filter((x) => x.length > 2 && x !== t);
+}
+/** The games of a name, the one with exactly that name first. */
 export async function searchGames(term: string): Promise<Api<SgdbGame[]>> {
+	const want = flat(term);
+	const first = await askGames(term);
+	const same = (l: SgdbGame[]) => l.filter((g) => flat(g.name) === want);
+	if ('error' in first || !want || !/[^\p{L}\p{N}\s]/u.test(term.trim()) || same(first.data).length) return first;
+	// asked again only for a title with a sign in it ("Mother 1+2"): the site's search drops those
+	for (const t of otherTerms(term)) {
+		const r = await askGames(t);
+		const hit = 'error' in r ? [] : same(r.data);
+		if (hit.length) return { ...first, data: [...hit, ...first.data] };
+	}
+	return first;
+}
+async function askGames(term: string): Promise<Api<SgdbGame[]>> {
 	if (!mock && !getSgdbKey()) return publicApi<SgdbGame[]>('autocomplete', term.trim());
 	// ' ! ( ) * stay as they are in encodeURIComponent, and the backend lets no such character through ("Alan's Attitude" failed)
 	const q = encodeURIComponent(term.trim()).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());

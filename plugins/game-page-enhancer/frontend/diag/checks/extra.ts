@@ -1,3 +1,6 @@
+import { bigIcons } from '../../libraryList';
+import { otherTerms } from '../../sgdb';
+import { lostWords, steamWord } from '../../steamWords';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
 import { pageCosts } from '../../pageCost';
@@ -259,3 +262,25 @@ register(
 		},
 	},
 );
+
+register({
+	id: 'text.words',
+	group: 'game page',
+	title: 'Our labels speak the language of Steam, and a title with a sign in it is found on SteamGridDB',
+	run: () => {
+		const lost = lostWords();
+		if (steamWord("You've unlocked %1$s/%2$s", 3, 9).replace(/\D+/g, ' ').trim() !== '3 9') return F('the numbers are not filled in', 'frontend/steamWords.ts');
+		const t = otherTerms('Mother 1+2');
+		if (t[0] !== 'Mother 1' || otherTerms('Portal').length) return F(`other ways to ask: ${t.join(', ')}`, 'frontend/sgdb.ts otherTerms');
+		return lost.length ? W(`Steam no longer has: ${lost.join(', ')} (English is shown)`, 'frontend/steamWords.ts TOKENS') : P('every word is there, titles are cut the right way');
+	},
+});
+register({
+	id: 'data.icons',
+	group: 'environment',
+	title: 'Remembered list icons are small',
+	run: () => {
+		const n = bigIcons();
+		return n ? F(`${n} remembered icon(s) are full size and fill the saved settings`, 'frontend/libraryList.ts shrinkBigIcons') : P('none is full size');
+	},
+});

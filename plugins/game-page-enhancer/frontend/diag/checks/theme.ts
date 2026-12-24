@@ -102,12 +102,14 @@ register({
 				['the play bar cut off too', `${row} { display: none !important; } ${bar} { width: 0 !important; min-width: 0 !important; overflow: hidden !important; flex: none !important; padding: 0 !important; }`, 'free'],
 				['a short row without links', `${main} ${row} { width: fit-content !important; min-width: 300px; margin-right: auto !important; } ${main} ${row} :is(a, [role=link], [role=button]):not(.gpe-burger) { visibility: hidden !important; }`, 'inline'],
 				['a row as wide as its links', `${main} ${row}:not(${steamSel('columns', 'ColumnContainer')} *) { width: fit-content !important; }`, ''],
+				['the row below the edge of a small window', `${main} { padding-top: 1600px !important; }`, ''],
 			] as const) {
 				st.textContent = css;
 				const b = await open();
 				if (!b) return F(`${what}: no button that can be pressed`, 'frontend/pageBurger.ts');
 				if (want && !b.classList.contains(want)) return F(`${what}: the button is not where it should be (${b.className})`, 'frontend/pageBurger.ts ensureInline');
-				if (!want && b.parentElement?.matches(row)) {
+				if (what.includes('edge') && !b.parentElement?.matches(row)) return F(`${what}: the button left the row (${b.className})`, 'frontend/pageBurger.ts shownPart');
+					if (!want && b.parentElement?.matches(row)) {
 					const right = Math.max(0, ...[...b.parentElement.querySelectorAll('a, [role=link]')].map((x) => x.getBoundingClientRect().right));
 					if (right > b.getBoundingClientRect().left + 9) return F(`${what}: the button lies on the last link`, 'frontend/pageBurger.ts makeRoom');
 				}

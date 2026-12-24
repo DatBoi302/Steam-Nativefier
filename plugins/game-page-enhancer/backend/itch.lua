@@ -1832,7 +1832,7 @@ function M.gog_installers(game)
 			if #urls == #i.files then
 				local label = tostring(i.language_full or i.language or "Installer")
 				if type(i.version) == "string" and i.version ~= "" then
-					label = label .. " · " .. i.version
+					label = label .. " \194\183 " .. i.version
 				end
 				table.insert(out, i.language == "en" and 1 or #out + 1, { id = tostring(i.id), name = label, size = tonumber(i.total_size) or 0, demo = false, urls = urls, version = type(i.version) == "string" and i.version ~= "" and i.version or nil })
 			end

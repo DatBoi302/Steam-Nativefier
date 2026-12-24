@@ -259,6 +259,9 @@ export async function pinCurrentIcon(appid: number): Promise<boolean> {
 
 /** List icons are drawn at 16-32 px; 64 keeps them sharp at 200 % scale. A full-size icon (256 px, ~190 KB as a data URL) once filled the saved-settings store. */
 const ICON_MAX = 64;
+const ICON_BIG = 12000; // letters: more than a 64 px picture takes
+/** For Run diagnostics: remembered icons that are still full size. */
+export const bigIcons = () => (shrunk ? Object.values(icons()).filter((v) => typeof v === 'string' && v.length > ICON_BIG * 3).length : 0);
 
 /** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG of at most ICON_MAX px: ~1-4 KB instead of ~6-190 KB. */
 function toPng(doc: Document, src: string): Promise<string | undefined> {
@@ -300,7 +303,7 @@ async function shrinkBigIcons(doc: Document): Promise<void> {
 	const cache = icons();
 	let changed = 0;
 	for (const [k, v] of Object.entries(cache)) {
-		if (typeof v !== 'string' || v.length < 12000) continue;
+		if (typeof v !== 'string' || v.length < ICON_BIG) continue;
 		const png = await toPng(doc, v);
 		if (png && png.length < v.length && cache[k] === v) {
 			cache[k] = png;
@@ -314,7 +317,6 @@ async function shrinkBigIcons(doc: Document): Promise<void> {
 }
 
 function syncIcons(doc: Document, rows: Element[], keep = true) {
-	void shrinkBigIcons(doc);
 	const cache = icons();
 	const locks = getIconLocks();
 	const applied = appliedIcons();
@@ -431,6 +433,7 @@ function sync() {
 	const rows = doc.querySelectorAll(steamSel('gameList', 'GameListEntryContainer'));
 	if (rows.length === 0) return;
 	rowsHook?.(Array.from(rows));
+	void shrinkBigIcons(doc); // whatever the switches say: icons kept by an older version filled the saved settings of someone who had them off
 	const keep = getKeepIcons();
 	if (keep || Object.keys(getIconLocks()).length || Object.keys(appliedIcons()).length) syncIcons(doc, Array.from(rows), keep);
 	// nothing to dim and nothing we dimmed before: skip the per-row fibre walks entirely

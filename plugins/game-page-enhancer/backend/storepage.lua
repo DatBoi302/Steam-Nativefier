@@ -101,7 +101,7 @@ local function plain(text, max)
 		return nil
 	end
 	if max and #s > max then
-		s = s:sub(1, max):gsub("%s+%S*$", "") .. "…"
+		s = s:sub(1, max):gsub("%s+%S*$", "") .. "\226\128\166"
 	end
 	return s
 end

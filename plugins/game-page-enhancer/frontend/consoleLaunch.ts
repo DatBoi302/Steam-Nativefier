@@ -41,14 +41,26 @@ export const startOptions = (emu: string, file: string, core?: string): string =
 };
 
 export type ConsoleStart = { exe: string; file: string; opts: string; ends: boolean };
+/** RetroArch as Steam sells it: `steam.exe -applaunch 1118310 …` starts it. */
+const STEAM_EMUS: Record<string, string> = { '1118310': 'retroarch.exe' };
+/** The program and its options, also when both stand in the program field (`"C:\\x.exe" -L core "game"`) or Steam starts it. Pure. */
+function split(exe = '', opts = ''): [string, string] {
+	const m = /^\s*(?:"([^"]+\.exe)"|([^"]+?\.exe))(?:\s+(.+?))?\s*$/i.exec(exe);
+	const prog = m ? m[1] ?? m[2] : plain(exe);
+	const all = [m?.[3], opts].filter(Boolean).join(' ');
+	const id = /^steam\.exe$/i.test(base(prog)) ? /(?:^|\s)-applaunch\s+(\d+)/i.exec(all)?.[1] : undefined;
+	return [(id && STEAM_EMUS[id]) || prog, all];
+}
+
 /** What a shortcut's program and options say: which game file which emulator opens, or null when it is no console game. Pure. */
 export function readStart(exe?: string, opts = ''): ConsoleStart | null {
-	const e = emuOf(exe);
+	const [prog, all] = split(exe, opts);
+	const e = emuOf(prog);
 	if (!e) return null;
 	// the last path that is no part of the emulator itself (a core is a .dll)
-	const paths = [...opts.matchAll(/"([^"]+)"|(\S+)/g)].map((m) => m[1] ?? m[2]).filter((p) => /[\\/][^\\/]+\.\w{1,5}$/.test(p) && !/\.(dll|exe|cfg|ini)$/i.test(p));
+	const paths = [...all.matchAll(/"([^"]+)"|(\S+)/g)].map((m) => m[1] ?? m[2]).filter((p) => /[\\/][^\\/]+\.\w{1,5}$/.test(p) && !/\.(dll|exe|cfg|ini)$/i.test(p));
 	const file = paths.pop();
-	return file ? { exe: plain(exe), file: file.replace(/\//g, '\\'), opts, ends: !e.ends || e.ends.has.test(opts) } : null;
+	return file ? { exe: prog, file: file.replace(/\//g, '\\'), opts, ends: !e.ends || e.ends.has.test(all) } : null;
 }
 /** The options with the one that closes the emulator together with the game; unchanged when it is there. Pure. */
 export function endWithGame(exe: string, opts: string): string {

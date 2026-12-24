@@ -115,9 +115,11 @@ function tint(b: HTMLElement, beside: Element | null | undefined): void {
 const FOLD_MS = 900; // themes have arranged the page by now
 
 /** What is left of an element after every box around it has cut it off; null when nothing can be seen. */
-function shownPart(e: Element): { left: number; top: number; right: number; bottom: number } | null {
+type Part = { left: number; top: number; right: number; bottom: number; away?: boolean };
+function shownPart(e: Element): Part | null {
 	const r = e.getBoundingClientRect();
-	const b = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+	const b: Part = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+	let pane: { top: number; bottom: number } | null = null; // what can be seen of the box it scrolls in
 	let faint = 1;
 	if (getComputedStyle(e).visibility === 'hidden') return null;
 	let pos = 'static'; // an element that is placed freely is only cut off by the boxes it is placed in
@@ -133,10 +135,21 @@ function shownPart(e: Element): { left: number; top: number; right: number; bott
 		b.left = Math.max(b.left, q.left);
 		b.right = Math.min(b.right, q.right);
 		// what lies above or below in a page that scrolls is not cut off
-		if (x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(c.overflowY)) continue;
+		if (pane) {
+			// what lies around the scrolling box cuts that box, not the element: that one can be scrolled to
+			pane.top = Math.max(pane.top, q.top);
+			pane.bottom = Math.min(pane.bottom, q.bottom);
+			if (!breaks.edge) continue;
+		}
+		if (x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(c.overflowY)) {
+			pane = { top: q.top, bottom: q.bottom };
+			continue;
+		}
 		b.top = Math.max(b.top, q.top);
 		b.bottom = Math.min(b.bottom, q.bottom);
 	}
+	const mid = (b.top + b.bottom) / 2;
+	if (pane && (mid < pane.top || mid > pane.bottom)) b.away = true;
 	return b.right - b.left > Math.max(20, r.width - 3) && b.bottom - b.top > 16 ? b : null;
 }
 
@@ -145,6 +158,7 @@ export function standing(b: Element): 'ok' | 'idle' | 'hidden' | 'covered' {
 	if (getComputedStyle(b).pointerEvents === 'none') return 'idle';
 	const r = shownPart(b);
 	if (!r) return 'hidden';
+	if (r.away) return 'ok'; // below the edge of the window (a small one, or a tall banner): nothing lies over it, it only has to be scrolled to
 	const top = b.ownerDocument.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
 	return !top || b.contains(top) || top.contains(b) ? 'ok' : 'covered';
 }

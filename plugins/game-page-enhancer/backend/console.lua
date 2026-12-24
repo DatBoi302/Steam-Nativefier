@@ -277,6 +277,49 @@ function M.emu_of(exe)
 	end
 end
 
+--- RetroArch as Steam sells it, in every Steam library.
+local function from_steam()
+	local out = {}
+	local ok, libs = pcall(function() return require("workshop").libraries() end)
+	for _, l in ipairs(ok and libs or {}) do
+		out[#out + 1] = win(l) .. "\\steamapps\\common\\RetroArch\\retroarch.exe"
+	end
+	return out
+end
+
+--- The game file a shortcut hands to an emulator, or nil. The same rules as readStart in frontend/consoleLaunch.ts. Pure.
+function M.rom_of(exe, opts)
+	exe, opts = tostring(exe or ""), tostring(opts or "")
+	local prog, rest = exe:match('^%s*"([^"]+)"%s*(.*)$')
+	if not prog then
+		prog, rest = exe:match("^%s*(.-%.[eE][xX][eE])%s*(.*)$")
+	end
+	if not prog then
+		return nil
+	end
+	local all = rest .. " " .. opts
+	if not (M.emu_of(prog) or base(prog):lower() == "steam.exe" and all:find("%-applaunch%s+1118310%f[%D]")) then
+		return nil
+	end
+	local rom
+	local function look(p)
+		p = win(p):gsub("#[^\\]*$", "") -- (a file inside an archive)
+		local ext = p:match("^%a:\\.*%.(%w+)$")
+		if ext and #ext <= 5 and not ({ dll = 1, exe = 1, cfg = 1, ini = 1 })[ext:lower()] then
+			rom = p
+		end
+	end
+	for p in all:gsub('"([^"]*)"', function(p)
+		look(p)
+		return " "
+	end):gmatch("%S+") do
+		if not rom then
+			look(p)
+		end
+	end
+	return rom
+end
+
 --- A folder named after an emulator ("Dolphin-x64", "RetroArch-Win64").
 local function named(folder)
 	for _, e in ipairs(EMUS) do
@@ -303,6 +346,45 @@ local EXT = {
 	nes = 7, sfc = 3, smc = 3, gb = 4, gbc = 6, gba = 5, z64 = 2, n64 = 2, v64 = 2, nds = 18, sms = 11, gg = 15, pce = 8, a26 = 25, a78 = 51, lnx = 13, ngp = 14, ngc = 14, ws = 53, wsc = 53, vb = 28, gdi = 40,
 	gcm = GC, wbfs = WII, ["3ds"] = N3DS, cci = N3DS, cxi = N3DS, ["3dsx"] = N3DS, zcci = N3DS, zcxi = N3DS,
 }
+
+-- the parts of RetroArch that play a console, the best known first (file names without "_libretro.dll")
+local CORES = {
+	[7] = "mesen nestopia fceumm quicknes", [3] = "snes9x bsnes bsnes_hd_beta mesen-s bsnes_mercury_balanced snes9x2010 snes9x2005_plus", [4] = "gambatte sameboy mgba gearboy tgbdual",
+	[6] = "gambatte sameboy mgba gearboy tgbdual", [5] = "mgba vbam vba_next gpsp", [2] = "mupen64plus_next parallel_n64", [18] = "melondsds melonds desmume desmume2015",
+	[11] = "genesis_plus_gx picodrive gearsystem smsplus", [15] = "genesis_plus_gx gearsystem smsplus", [1] = "genesis_plus_gx picodrive blastem", [8] = "mednafen_pce mednafen_pce_fast",
+	[25] = "stella stella2014", [51] = "prosystem", [13] = "handy mednafen_lynx", [14] = "mednafen_ngp race", [53] = "mednafen_wswan", [28] = "mednafen_vb", [40] = "flycast",
+}
+-- what RetroArch calls its own lists, for a packed game whose name says nothing
+local LISTS = { { "super nintendo", 3 }, { "nintendo entertainment", 7 }, { "game boy advance", 5 }, { "game boy color", 6 }, { "game boy", 4 }, { "nintendo 64", 2 }, { "nintendo ds", 18 }, { "mega drive", 1 }, { "master system", 11 }, { "game gear", 15 }, { "dreamcast", 40 } }
+local function sys_of_list(name)
+	for _, l in ipairs(LISTS) do
+		if tostring(name or ""):lower():find(l[1], 1, true) and not tostring(name):lower():find("dsi", 1, true) then
+			return l[2]
+		end
+	end
+end
+--- The installed part for a console, out of a folder's file names. Pure.
+local function pick_core(sys, there)
+	for n in (CORES[sys] or ""):gmatch("%S+") do
+		if there[n .. "_libretro.dll"] then
+			return n .. "_libretro.dll"
+		end
+	end
+end
+local function core_for(p, sys)
+	if not p.cores then
+		p.cores = {}
+		local set_dir = first(p.ini or {}, "", "libretro_directory")
+		local dir = set_dir and set_dir ~= "default" and win((set_dir:gsub("^:", function() return p.home end))) or (p.home .. "\\cores")
+		for _, e in ipairs(text.list(dir) or {}) do
+			if not e.is_directory then
+				p.cores[e.name:lower()] = win(e.path)
+			end
+		end
+	end
+	local n = pick_core(sys, p.cores)
+	return n and p.cores[n]
+end
 
 --- What a disc picture says about itself: { sys, gid?, name? }, or nil. `get(from, n)` reads bytes. Pure.
 function M.header(get)
@@ -402,6 +484,9 @@ function M.programs(list, extra)
 		local p = { id = id, path = path, name = base(path):gsub("%.%w+$", ""), folders = {} }
 		if ok and home then
 			p.home = home
+			if by_id[id].playlists then
+				p.ini = ini
+			end
 			local ok2, f = pcall(e.folders, home, ini)
 			p.folders = ok2 and f or {}
 		end
@@ -419,6 +504,9 @@ function M.programs(list, extra)
 	end
 	for _, s in ipairs(list) do
 		try(s.exe_as)
+	end
+	for _, p in ipairs(from_steam()) do
+		try(p)
 	end
 	-- emulators mostly live side by side: "Emulators\This\this.exe", "Emulators\That\that.exe"
 	local roots = {}
@@ -450,7 +538,7 @@ end
 function M.look(steamid3, opts)
 	local list = importer.shortcuts(steamid3)
 	if not list then
-		return { ok = false, error = "Steam’s list of shortcuts could not be read." }
+		return { ok = false, error = "Steam\226\128\153s list of shortcuts could not be read." }
 	end
 	local t0 = os.clock()
 	local programs = M.programs(list, opts.programs)
@@ -478,6 +566,12 @@ function M.look(steamid3, opts)
 				return p
 			end
 		end
+		for _, p in ipairs(programs) do
+			local core = by_id[p.id].playlists and EXT[ext] == sys and core_for(p, sys)
+			if core then
+				return p, core
+			end
+		end
 	end
 	local function folder(dir, owner)
 		local files, lists_here = {}, {}
@@ -499,9 +593,12 @@ function M.look(steamid3, opts)
 				if not sys and e and e.sole and e.ext[f.ext] then
 					sys = e.sole
 				end
-				local p = sys and for_system(sys, f.ext, owner and { p = owner, e = e, systems = e.systems })
+				local p, core
+				if sys then
+					p, core = for_system(sys, f.ext, owner and { p = owner, e = e, systems = e.systems })
+				end
 				if p then
-					add(f, sys, gid, p)
+					add(f, sys, gid, p, core)
 				end
 			end
 		end
@@ -519,9 +616,13 @@ function M.look(steamid3, opts)
 						core = (core == "" or core == "DETECT") and tostring(j.default_core_path or "") or core
 						core = core:gsub("^:", function() return p.home end)
 						local file = type(it) == "table" and tostring(it.path or "") or ""
+						local sys = EXT[(file:match("%.(%w+)$") or ""):lower()] or sys_of_list(type(it) == "table" and it.db_name) or sys_of_list(l.name)
+						if not core:lower():match("%.dll$") and sys then
+							core = core_for(p, sys) or "" -- RetroArch writes DETECT for every game it found by itself
+						end
 						if core:lower():match("%.dll$") and file ~= "" and text.file_here((file:gsub("#.*$", ""))) and #games < MAX_FILES then
 							local n = base(file):gsub("%.%w+$", "")
-							add({ path = file, name = n, size = 0 }, EXT[(file:match("%.(%w+)$") or ""):lower()], nil, p, win(core), it.label ~= "" and type(it.label) == "string" and M.title(it.label) or nil)
+							add({ path = file, name = n, size = 0 }, sys, nil, p, win(core), it.label ~= "" and type(it.label) == "string" and M.title(it.label) or nil)
 						end
 					end
 				end
@@ -535,6 +636,9 @@ function M.look(steamid3, opts)
 		return a.title:lower() < b.title:lower()
 	end)
 	logger:info(string.format("console games: %d program(s), %d game(s), %.2f s cpu", #programs, #games, os.clock() - t0))
+	for _, p in ipairs(programs) do
+		p.ini, p.cores = nil, nil
+	end
 	return { ok = true, programs = programs, games = games }
 end
 
@@ -645,6 +749,10 @@ function M.selftest(wrong)
 	h = M.header(bytes(("\0"):rep(0x100) .. "NCSD\0\0\0\0\0\52\18\0\0\0\4\0" .. ("\0"):rep(0x40)))
 	want(h and h.sys == N3DS and h.gid == "00123400", "a 3DS game is not recognised")
 	want(M.header(bytes(("x"):rep(0x9000))) == nil and M.header(bytes("")) == nil, "any file is taken for a game")
+	want(pick_core(3, { ["mgba_libretro.dll"] = 1, ["bsnes_libretro.dll"] = 1, ["snes9x_libretro.dll"] = 1 }) == "snes9x_libretro.dll" and not pick_core(3, { ["mgba_libretro.dll"] = 1 }), "RetroArch does not get the part for a console")
+	want(sys_of_list("Nintendo - Super Nintendo Entertainment System.lpl") == 3 and sys_of_list("Nintendo - Game Boy Advance.lpl") == 5 and sys_of_list("Nintendo - Game Boy.lpl") == 4, "RetroArch's own lists are not told apart")
+	want(M.rom_of('"C:\\e\\retroarch.exe"', '-f -L "C:\\e\\cores\\snes9x_libretro.dll" "E:\\r\\A b.sfc"') == "E:\\r\\A b.sfc" and M.rom_of('"C:\\Steam\\steam.exe"', '-applaunch 1118310 -L c.dll E:/r/a.zip#a.sfc') == "E:\\r\\a.zip"
+		and not M.rom_of('"C:\\g\\game.exe"', '"E:\\r\\a.sfc"') and not M.rom_of('"C:\\Steam\\steam.exe"', '-applaunch 11183101 E:\\a.sfc'), "the game file of a shortcut is not read")
 	want(M.title("Star Wars - The Clone Wars (USA) (Rev 1)") == "Star Wars: The Clone Wars" and M.title("Legend of Diag, The - Part One [!]") == "The Legend of Diag: Part One", "a file name is not turned into a title")
 	local ini = M.ini("[General]\r\nISOPath0 = E:\\Games\r\n[GameList]\nRecursivePaths = A\nRecursivePaths = B\n")
 	want(ini.general.isopath0[1] == "E:\\Games" and #ini.gamelist.recursivepaths == 2, "an emulator's settings are not read")

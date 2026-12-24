@@ -266,7 +266,7 @@ try { $r.long_paths = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Con
 $b = @{ language = [string]$ExecutionContext.SessionState.LanguageMode }
 try { $b.smart_app = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $b.smart_app = 0 }
 try { $b.applocker = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2\Exe' -ErrorAction Stop).EnforcementMode } catch { $b.applocker = 0 }
-try { $b.restricted = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers' -ErrorAction Stop).DefaultLevel -eq 0 } catch { $b.restricted = $false }
+try { $lv = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers' -ErrorAction Stop).DefaultLevel; $b.restricted = $null -ne $lv -and [int]$lv -eq 0 } catch { $b.restricted = $false }
 try { $b.folders = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access' -ErrorAction Stop).EnableControlledFolderAccess } catch { $b.folders = 0 }
 try { $b.dotnet = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction Stop).Release } catch { $b.dotnet = 0 }
 $b.hosts = @()
@@ -912,7 +912,7 @@ function M.selftest()
 		{ "mac", "adapter 00-1A-2B-3C-4D-5E up", "00-1A-2B-3C-4D-5E" },
 		{ "short_user", "C:\\Users\\Al\\AppData\\x", "Users\\Al\\" },
 		{ "short_user_json", '{"p":"C:\\\\Users\\\\Bo\\\\AppData"}', "Bo" },
-		{ "accent_user", "C:\\Users\\José Ñandú\\Desktop", "Ñandú" },
+		{ "accent_user", "C:\\Users\\Jos\195\169 \195\145and\195\186\\Desktop", "\195\145and\195\186" },
 		{ "mixed", "C:\\Users\\Jane Doe\\x mail jane@x.io id 76561198000000001 token=abcdef", "jane@x.io" },
 	}
 	local failed = {}
@@ -937,14 +937,14 @@ function M.selftest()
 	end
 	-- a folder and file with accents and spaces must be written, listed, read and removed (non-English Windows)
 	do
-		local d = TMP .. "/selftest/Juegos ñ é"
+		local d = TMP .. "/selftest/Juegos \195\177 \195\169"
 		mkdirs(d)
-		local okw = write_all(d .. "/título ü.json", '{"n":"ñé"}')
+		local okw = write_all(d .. "/t\195\173tulo \195\188.json", '{"n":"\195\177\195\169"}')
 		local seen = false
 		for _, e in ipairs(list(d)) do
-			seen = seen or tostring(e.name) == "título ü.json"
+			seen = seen or tostring(e.name) == "t\195\173tulo \195\188.json"
 		end
-		local back = read_all(d .. "/título ü.json") == '{"n":"ñé"}'
+		local back = read_all(d .. "/t\195\173tulo \195\188.json") == '{"n":"\195\177\195\169"}'
 		rmtree(TMP .. "/selftest")
 		if not (okw and seen and back) then
 			failed[#failed + 1] = "accents:" .. tostring(okw) .. tostring(seen) .. tostring(back)

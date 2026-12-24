@@ -623,7 +623,7 @@ static partial class Saves
 			if (!Refuses(f.Length > 3 ? f.TrimEnd('\\') : f, "C:\\Games\\Harbor")) bad.Add("folder " + f);
 		foreach (string f in new string[] { local + "\\Harbor\\Saves", "C:\\Games\\Harbor\\Saves" }) if (Refuses(f, "C:\\Games\\Harbor")) bad.Add("refuses " + f);
 		foreach (string n in new string[] { "../a.sav", "a/../../b", "C:/a", "/a", "a:b", "con", "x/NUL.txt", "a//b", "a. ", "..\\a", "" }) if (Clean(n) != null) bad.Add("name " + n);
-		foreach (string n in new string[] { "slot 1/sävegame ゲーム.sav", "a\\b.dat" }) if (Clean(n) == null) bad.Add("refuses name " + n);
+		foreach (string n in new string[] { "slot 1/s\u00e4vegame \u30b2\u30fc\u30e0.sav", "a\\b.dat" }) if (Clean(n) == null) bad.Add("refuses name " + n);
 		if (Would(Made("a=1"), Made("a=1")) != "same") bad.Add("same");
 		if (Would(Made("a=1"), Made("a=2")) != "ask") bad.Add("different, not asked");
 		if (Would(Made("a=1", "b=1"), Made("a=1")) != "ask") bad.Add("more files here, not asked");

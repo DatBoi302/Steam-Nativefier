@@ -1,0 +1,43 @@
+/**
+ * Words that also stand on Steam's own pages, in the language Steam runs in: Steam's own texts are asked for them, so there is nothing to
+ * translate and nothing to keep up to date. A word Steam no longer has stays English.
+ */
+const TOKENS: Record<string, string> = {
+	'Store Page': 'AppDetails_Links_Store',
+	DLC: 'AppDetails_Links_DLC',
+	'Community Hub': 'AppDetails_Links_Community',
+	'Points Shop': 'AppDetails_Links_PointsShop',
+	Discussions: 'AppDetails_Link_Discussions',
+	Guides: 'AppDetails_Link_Guides',
+	Workshop: 'AppDetails_Link_Workshop',
+	Market: 'AppDetails_Link_Market',
+	Support: 'AppDetails_Link_Support',
+	'Size on Disk': 'Library_SortBySizeOnDisk',
+	Players: 'RemotePlay_Players',
+	News: 'Menu_News',
+	Links: 'AppDetails_SectionTitle_Links',
+	Achievements: 'AppDetails_SectionTitle_Achievements',
+	'Locked Achievements': 'AppDetails_Achievements_Locked',
+	'View My Achievements': 'AppDetails_ViewAllAchievements',
+	"You've unlocked %1$s/%2$s": 'AppDetails_PlayerUnlockedPercent',
+};
+
+export function steamWord(english: string, ...args: Array<string | number>): string {
+	const fill = (s: string) => s.replace(/%(\d)\$s/g, (_m, n) => String(args[Number(n) - 1] ?? ''));
+	try {
+		const t = TOKENS[english] && (globalThis as any).LocalizationManager?.LocalizeString?.('#' + TOKENS[english]);
+		if (typeof t === 'string' && t && !t.startsWith('#') && args.every((_a, i) => t.includes(`%${i + 1}$s`))) return fill(t);
+	} catch {
+		/* English then */
+	}
+	return fill(english);
+}
+
+/** For Run diagnostics: the words Steam does not know any more. */
+export const lostWords = (): string[] =>
+	Object.entries(TOKENS)
+		.filter(([, t]) => {
+			const s = (globalThis as any).LocalizationManager?.LocalizeString?.('#' + t);
+			return !s || String(s).startsWith('#');
+		})
+		.map(([w]) => w);

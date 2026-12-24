@@ -33,6 +33,8 @@ local function libraries()
 	return out
 end
 
+M.libraries = libraries
+
 function M.find(appid, dir)
 	local out, seen = {}, {}
 	local function add(p, source)

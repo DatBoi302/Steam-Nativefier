@@ -29,6 +29,10 @@ register({
 			const r = readStart(`"${exe}"`, startOptions(emu, DISC, 'C:\\e\\cores\\x_libretro.dll'));
 			want(r?.file === DISC && r.ends, `${emu}: its own start options are not read back, or it stays open after the game`);
 		}
+		const rom = 'D:\\r\\Diag Quest.sfc';
+		want(readStart('"C:\\Steam\\steam.exe"', `-applaunch 1118310 -L "cores\\snes9x_libretro.dll" "${rom}"`)?.file === rom, 'RetroArch started through Steam is not seen as a console game');
+		want(readStart(`"C:\\e\\retroarch.exe" -L "C:\\e\\cores\\x_libretro.dll" "${rom}"`, '-f')?.file === rom, 'a game that stands in the program field is not seen');
+		want(!readStart('"C:\\Steam\\steam.exe"', `-applaunch 620 "${rom}"`), 'any game started through Steam is taken for a console game');
 		const own = `-e "C:/No such/Diag Quest (USA).iso"`;
 		want(readStart(DOL, own)?.file === DISC && !readStart(DOL, own)?.ends, 'a shortcut made by hand is not seen as one that stays open');
 		const fixed = endWithGame(DOL, own);

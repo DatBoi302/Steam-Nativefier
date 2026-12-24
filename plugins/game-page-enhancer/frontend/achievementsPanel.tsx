@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { useEffect } from 'react';
 import { achievementHoverProps } from './achievementHover';
 import { openAchievementsOverlay } from './achievementsOverlay';
@@ -88,7 +89,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 			<div className={`${c.AppDetailsSectionContainer} ${c.AppDetailsSectionHasLabel} ${rightColumn ? c.RightColumnSection : ''} Panel`}>
 				<div className={`${sectionClass('Highlight')} ${nat('HighlightDiv')}`} role="button" style={{ cursor: 'pointer' }} onClick={open}>
 					<div className={nat('UnlockedLabel')}>
-						<span> {allDone ? `You've unlocked all achievements! ${earned}/${total}` : `You've unlocked ${partial ? earned : `${earned}/${total}`}`}</span>
+						<span> {allDone ? `You've unlocked all achievements! ${earned}/${total}` : partial ? `You've unlocked ${earned}` : steamWord("You've unlocked %1$s/%2$s", earned, total)}</span>
 						{!partial && !allDone && <span className={nat('UnlockedLabelPercent')}> ({pct}%)</span>}
 					</div>
 					{!partial && (
@@ -113,7 +114,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 					<Strip items={unlocked.slice(featured.length)} achieved onMore={open} />
 					{locked.length + hiddenLeft > 0 && (
 						<div className={`${nat('UnachievedSection')} ${nat('ShowDivider')}`}>
-							<div className={nat('Label', 'UnachievedSection')}>Locked Achievements</div>
+							<div className={nat('Label', 'UnachievedSection')}>{steamWord('Locked Achievements')}</div>
 							<Strip items={locked} achieved={false} onMore={open} hidden={hiddenLeft} />
 						</div>
 					)}
@@ -139,7 +140,7 @@ export function AchievementsPanel({ data, resolved, shortcutAppid, gameName, rig
 						</div>
 					)}
 					<button type="button" className={`${c.Button} ${nat('BottomRight')}`} role="button" style={{ padding: '0 22px', minWidth: 170 }} onClick={open}>
-						View My Achievements
+						{steamWord('View My Achievements')}
 					</button>
 				</div>
 			</div>

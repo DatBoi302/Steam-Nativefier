@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { getSectionClasses } from './dom';
 import { makeLinkHandlers, type LinkDescriptor } from './openLink';
@@ -48,7 +49,7 @@ export function LinksRow({ links, hidden }: { links: LinkDescriptor[]; /** keeps
 							<div key={l.label} className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
 								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l, 'native')}>
 									<div className={c.Link}>
-										<span className={c.Text}>{l.label}</span>
+										<span className={c.Text}>{steamWord(l.label)}</span>
 									</div>
 								</div>
 							</div>

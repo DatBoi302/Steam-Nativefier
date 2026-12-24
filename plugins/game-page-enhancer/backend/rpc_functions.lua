@@ -1035,9 +1035,19 @@ local function drive_online(drives, letter)
 	return drives[letter]
 end
 
-local function exe_missing(exe, drives, offline)
+local function exe_missing(exe, drives, offline, opts)
 	exe = tostring(exe or "")
-	local quoted = exe:match('^%s*"([^"]*)"')
+	-- a console game is its game file: gone, or on a drive that is not there, and the emulator has nothing to start
+	local rom = opts and require("console").rom_of(exe, opts)
+	if rom then
+		if not drive_online(drives, rom:sub(1, 1):upper()) or require("text").file_here(rom) == false then
+			return true
+		end
+	end
+	local quoted = exe:match('^%s*"([^"]*)"') or exe:match("^%s*(%a:.-%.[eE][xX][eE])%s+%S") -- (with its options behind it)
+	if opts and (quoted or exe):match("^%s*$") then
+		return true -- a shortcut that starts nothing
+	end
 	local path = (quoted or exe):gsub("^%s+", ""):gsub("%s+$", "")
 	path = path:gsub("%%([%w_]+)%%", function(name)
 		return os.getenv(name) or ("%" .. name .. "%")
@@ -1084,7 +1094,7 @@ function get_shortcut_install_status(steamid3, offset, limit)
 	local last = math.min(#entries, offset + limit)
 	for i = offset + 1, last do
 		local e = entries[i]
-		if e.appid and exe_missing(e.Exe or e.exe, drives, offline_set) then
+		if e.appid and exe_missing(e.Exe or e.exe, drives, offline_set, e.LaunchOptions or e.launchoptions or "") then
 			table.insert(missing, e.appid)
 		end
 	end
@@ -1107,7 +1117,7 @@ function check_shortcut_install(steamid3, shortcut_appid)
 		return json.encode({ ok = true, found = false })
 	end
 	local offline = {}
-	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline) })
+	return json.encode({ ok = true, found = true, missing = exe_missing(e.Exe or e.exe, {}, offline, e.LaunchOptions or e.launchoptions or "") })
 end
 
 --- Run diagnostics: a made-up program with letters of several alphabets in its name is judged like a real shortcut's, there and then gone.

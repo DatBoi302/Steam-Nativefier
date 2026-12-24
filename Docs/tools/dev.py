@@ -56,10 +56,20 @@ def types():
     return 'types', code == 0, out.strip()[-2500:]
 
 
+LUA_TOKEN = re.compile(rb'--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+
+
 def lua():
     code, out = run([sys.executable, KIT / 'lua_check.py', 'backend'], PLUGIN)
-    bad = [l for l in out.splitlines() if l.strip() and not l.startswith('OK') and '[notice]' not in l]
-    return 'lua', code == 0, '\n'.join(bad)[-2500:] if code else ''
+    bad = [l for l in out.splitlines() if l.strip() and not l.startswith('OK') and '[notice]' not in l] if code else []
+    # `starlight pack --release` breaks letters outside ASCII inside a Lua text (0.4.1-0.5.1: "Pokemon" with an accent matched nothing, only
+    # in the released file): they are written as byte codes ("\\195\\169"), in C# inside Lua as \\u00e9
+    for f in sorted((PLUGIN / 'backend').rglob('*.lua')):
+        src = f.read_bytes()
+        for m in LUA_TOKEN.finditer(src):
+            if not m.group(0).startswith(b'--') and re.search(rb'[\x80-\xff]', m.group(0)):
+                bad.append(f'{f.name}:{src.count(10, 0, m.start()) + 1}: a letter outside ASCII in a text (the release build breaks it): write its byte codes')
+    return 'lua', not bad and code == 0, '\n'.join(bad)[-2500:]
 
 
 def css():

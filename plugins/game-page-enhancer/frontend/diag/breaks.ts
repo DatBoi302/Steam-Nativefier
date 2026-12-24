@@ -39,10 +39,11 @@
  *   slowbar    the play bar searches the whole window in every frame, and forgets all numbers of a game but the last
  *   console    the option that closes an emulator with its game is never added, and disc fingerprints are worked out wrong
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
+ *   edge       a page menu button below the edge of the window counts as hidden
  *   artfoot    the artwork window does not adapt to a small Steam window
  *   watchers   old collections of Steam are never let go
  *   datafile   a damaged data file is written over
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { artfoot: false, watchers: false, datafile: false, signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { artfoot: false, edge: false, watchers: false, datafile: false, signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { useEffect, useState } from 'react';
 import { ActivityList, INITIAL_VISIBLE, LOAD_STEP, LoadMoreBar, loadNews, useLoadMore, type NewsItem } from './activityFeed';
 import { Section } from './ui';
@@ -86,7 +87,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 
 	const title = (
 		<>
-			{baseTitle}
+			{steamWord(baseTitle)}
 			{showChip && (
 				<span
 					className="gpe-news-chip"

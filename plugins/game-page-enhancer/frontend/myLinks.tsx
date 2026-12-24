@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { useEffect, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
@@ -47,7 +48,7 @@ export function MyLinksAside() {
 	return (
 		<div className="gw-sf gwv gwl-pv">
 			<div className="gwl-box">
-				<h3>Links</h3>
+				<h3>{steamWord('Links')}</h3>
 				<div className="gwl-btns">
 					{E.map((p) => (
 						<span key={p.name} data-link={p.name} className={hot === p.name ? 'hot' : ''} {...hotOn(p.name)}>{presetLabel(p.name)}</span>

@@ -1,3 +1,4 @@
+import { steamWord } from './steamWords';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
 import { getPreferredOpenMethod, openInBrowser, openInSteam } from './openLink';
@@ -34,7 +35,7 @@ function build(doc: Document, d: Data): HTMLElement {
 	el.style.cursor = 'pointer';
 	el.innerHTML =
 		`<div class="${cls('GameStatIcon')}">${ICON}</div>` +
-		`<div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">Players</div>` +
+		`<div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">${steamWord('Players').replace(/[<&]/g, '')}</div>` +
 		`<div class="${cls('PlayBarDetailLabel')}">${d.count.toLocaleString('en-US')}</div></div>`;
 	el.addEventListener('click', (e) => {
 		const link = { label: 'SteamDB charts', httpUrl: `https://steamdb.info/app/${d.real}/charts/` };
