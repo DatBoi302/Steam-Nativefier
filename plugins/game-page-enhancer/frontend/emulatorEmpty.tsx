@@ -46,7 +46,7 @@ function classify(p: Probe): { kind: Case; title: string; text: string } {
 	if (m.epic) return { kind: 'store', title: 'Epic Online Services, no Steam API', text: 'This build uses Epic’s services and no Steam DLL, so there is no Steam achievement system in it to hook.' };
 	if (m.ubisoft) return { kind: 'store', title: 'A Ubisoft build: no Steam API', text: 'This build uses Ubisoft’s services and no Steam DLL, so there is no Steam achievement system in it to hook.' };
 	if (m.xbox) return { kind: 'store', title: 'An Xbox / Microsoft Store build: no Steam API', text: 'This build uses Microsoft’s services and no Steam DLL, so there is no Steam achievement system in it to hook.' };
-	return { kind: 'none', title: 'No Steam API DLL in this folder', text: 'No steam_api DLL and no store SDK was found under the folder this shortcut points to. If the game has Steam achievements, its DLL may live outside that folder.' };
+	return { kind: 'none', title: 'This game does not use the Steam emulator', text: 'It only works for games made for Steam, and this folder has no Steam file (steam_api). Nothing is wrong and there is nothing to set.' };
 }
 
 export function EmptyEmulator({ appid, dir }: { appid: number; dir: string }) {

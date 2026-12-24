@@ -155,10 +155,10 @@ export function StoreAccountCards() {
 							</div>
 							<div className="gwc-r">
 								<b>{name}</b>
-								{a?.signedIn && <span className="gwc-ok">✓ Signed in</span>}
+								{a?.signedIn && <span className="gwc-ok">✓ Signed in{a.since ? ` since ${since(a.since)}` : ''}</span>}
 								{a?.needsSignIn && <span className="gwc-warn">Sign in again</span>}
 							</div>
-							<small>{!a ? 'Reading…' : a.needsSignIn ? `${name} ended the sign-in. Nothing was removed.` : a.signedIn ? `${n} game${n === 1 ? '' : 's'} in Steam` : a.available ? 'Sign in to see your games here' : 'Not available yet: the plugin’s itch.io app is still to be registered.'}</small>
+							<small>{!a ? 'Reading…' : a.needsSignIn ? `${name} ended the sign-in. Nothing was removed.` : a.signedIn ? `${n} game${n === 1 ? '' : 's'} in Steam${a.byKey ? '. Signed in with an API key' : ''}` : a.available ? 'Sign in to see your games here' : 'Not available yet: the plugin’s itch.io app is still to be registered.'}</small>
 							<div className="gwc-b">
 								{a?.signedIn ? (
 									<button
@@ -183,7 +183,6 @@ export function StoreAccountCards() {
 									</button>
 								)}
 							</div>
-							{a?.signedIn && <p className="gwc-since">{a.byKey ? 'Signed in with an API key. ' : ''}Stays signed in{a.since ? ` since ${since(a.since)}` : ''}.</p>}
 						</div>
 					);
 				})}

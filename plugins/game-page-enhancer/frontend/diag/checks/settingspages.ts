@@ -9,6 +9,8 @@ import { record } from '../../browserHistory';
 import { testBar } from '../../playbarHost';
 import { AREA_ALIAS, AREAS } from '../../settingsSchema';
 import { breaks } from '../breaks';
+import { answerOf } from '../../settingsKit';
+import { foldersToOffer } from '../../installLocations';
 import { F, P, S, W } from '../types';
 import { isShortcutApp } from '../../matchStore';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
@@ -266,5 +268,32 @@ register({
 		const data = { kept, ms_per_look: Math.round(ms * 1000) / 1000 };
 		if (kept.length !== 2) return F(`of two numbers that came in together ${kept.length} was kept: a page you come back to fills in late`, 'frontend/playbarHost.ts remember', data);
 		return ms > 0.05 ? W(`finding the play bar takes ${data.ms_per_look} ms, 150 times per page`, 'frontend/playbarHost.ts sectionsOf', data) : P(`${data.ms_per_look} ms per look`, data);
+	},
+});
+
+register({
+	id: 'import.offers',
+	group: 'settings window',
+	title: 'A store’s own folder is not offered when the folder around it is',
+	run: async () => {
+		const at = (...l: string[]) => l.map((path) => ({ path }));
+		const got = (roots: string[], chosen: string[] = []) => foldersToOffer(at(...roots), chosen).map((r) => r.path).join(' | ');
+		const cases: Array<[string, string]> = [
+			[got(['D:\\Games', 'D:\\Games\\Itch.io', 'D:\\Games\\GOG', 'D:\\Games\\Epic Games', 'E:\\Games\\VR']), 'D:\\Games | E:\\Games\\VR'],
+			[got(['D:\\Games\\itch.io', 'E:\\Old'], ['d:\\games\\']), 'E:\\Old'], // the folder around it is looked in already
+			[got(['F:\\GOG', 'F:\\Other']), 'F:\\GOG | F:\\Other'], // on its own it is a folder like any other
+		];
+		const bad = cases.filter(([a, b]) => a !== b);
+		return bad.length ? F(`offered: ${bad[0][0]}; expected: ${bad[0][1]}`, 'frontend/installLocations.tsx foldersToOffer') : P('three made-up PCs');
+	},
+});
+
+register({
+	id: 'ui.answers',
+	group: 'settings window',
+	title: 'A Test button says what came out',
+	run: async () => {
+		const said = [{ ok: true, message: 'Works' }, { ok: false, message: 'No' }, 'Done', undefined, { ok: true }].map((x) => answerOf(x)).map((x) => (x ? `${x.how}:${x.text}` : '-')).join(' ');
+		return said === 'ok:Works bad:No ok:Done - -' ? P('good, bad and no answer') : F(`the answers came out as: ${said}`, 'frontend/settingsKit.tsx answerOf');
 	},
 });

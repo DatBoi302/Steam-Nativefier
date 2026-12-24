@@ -181,11 +181,6 @@ export function ConsoleSetup() {
 					</div>
 				</div>
 			))}
-			<div className="gwi-act">
-				<button type="button" className="gs-btn" onClick={() => void addProgram()}>
-					Choose an emulator
-				</button>
-			</div>
 			{folders.map(({ f, p, own }) => (
 				<div key={p + f} className="gw-sf gwi-card">
 					<div className="gwi-top">
@@ -200,11 +195,14 @@ export function ConsoleSetup() {
 				</div>
 			))}
 			<div className="gwi-act">
+				<button type="button" className="gs-btn" onClick={() => void addProgram()}>
+					Choose an emulator
+				</button>
 				<button type="button" className="gs-btn" onClick={() => void addFolder()}>
 					Add a folder
 				</button>
 			</div>
-			<p className="gwi-hint" role="status">
+			<p className="gwi-empty" role="status">
 				{note || (loading ? 'Looking…' : !programs.length ? 'No emulator found yet. Choose its program, for example the .exe you start it with.' : `${games} game${games === 1 ? '' : 's'} found. A folder your emulator already knows needs no adding.`)}
 			</p>
 		</div>

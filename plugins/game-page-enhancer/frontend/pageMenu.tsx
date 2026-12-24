@@ -13,6 +13,7 @@ import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
 import { OverlayButton } from './overlayPicker';
+import { consoleName } from './overlays';
 import { Grow, useSlider } from './motion';
 import { keepPictures } from './pics';
 import { Collapse } from './ui';
@@ -116,7 +117,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 				<div className="gm-name">
 					<h2 title={name}>{name}</h2>
 					<p>
-						<b className={`gm-kind ${kind ?? 'steam'}`}>{kind ? KIND_NAMES[kind] : 'Steam'}</b>
+						<b className={`gm-kind ${kind ?? 'steam'}`}>{kind ? consoleName(appid) || KIND_NAMES[kind] : 'Steam'}</b>
 						<span>Changes here are for this game only</span>
 					</p>
 				</div>
@@ -193,7 +194,7 @@ export function PageMenu({ appid }: { appid: number }) {
 	const tabs = useMemo<Tab[]>(() => {
 		const t: Tab[] = ['game', 'art'];
 		if (shortcut && getAchievementsEnabled()) t.push('ach');
-		if (shortcut && row && (row.installs.length || row.dir)) t.push('emu');
+		if (shortcut && row && (row.installs.length || row.dir) && !consoleName(appid)) t.push('emu');
 		t.push('page');
 		return t;
 	}, [shortcut, appid, row, open]); // eslint-disable-line react-hooks/exhaustive-deps

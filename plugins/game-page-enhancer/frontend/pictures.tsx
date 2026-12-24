@@ -64,7 +64,7 @@ export function LitPane({ children, cap, k }: { children: ReactNode; cap: string
 		const doc = wrap.current?.ownerDocument;
 		if (!doc) return undefined;
 		const idOf = (t: EventTarget | null): string => {
-			const row = (t as HTMLElement | null)?.closest?.('.gw-pvl [data-r]') as HTMLElement | null;
+			const row = (t as HTMLElement | null)?.closest?.('.gw-pvl [data-r], .gw-cl [data-r]') as HTMLElement | null;
 			return row?.dataset.r ?? '';
 		};
 		const on = (e: Event): void => {

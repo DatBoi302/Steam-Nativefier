@@ -152,6 +152,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const [cf, setCf] = useState<(Confirm & { done: (ok: boolean) => void }) | null>(null);
 	const [saved, setSaved] = useState(false);
 	const [savedMsg, setSavedMsg] = useState('Saved');
+	const [savedBad, setSavedBad] = useState(false);
 	const [, bump] = useState(0);
 	const body = useRef<HTMLDivElement>(null);
 	const search = useRef<HTMLInputElement>(null);
@@ -167,11 +168,12 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const ui: Ui = useMemo(
 		() => ({
 			ask: (c) => new Promise<boolean>((done) => setCf({ ...c, done })),
-			saved: (msg) => {
+			saved: (msg, answer) => {
 				setSavedMsg(msg ?? 'Saved');
+				setSavedBad(answer === 'bad');
 				setSaved(true);
 				clearTimeout(savedT.current);
-				savedT.current = window.setTimeout(() => setSaved(false), 1100);
+				savedT.current = window.setTimeout(() => setSaved(false), answer ? 4500 : 1100);
 			},
 			scope: (id, dflt) => scopes[id] ?? dflt ?? 'all',
 			setScope: (id, s) => setScopes((o) => ({ ...o, [id]: s })),
@@ -386,7 +388,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							)}
 						</div>
 					</section>
-					<div className={`gs-saved ${saved ? 'on' : ''}`} role="status">{savedMsg}</div>
+					<div className={`gs-saved ${saved ? 'on' : ''} ${savedBad ? 'bad' : ''}`} role="status">{savedMsg}</div>
 					<div className={`gs-cf ${ask ? 'on' : ''} ${askLeaves ? 'leaving' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="gs-cft" onMouseDown={(e) => e.target === e.currentTarget && (cf?.done(false), setCf(null))}>
 						{ask && (
 							<div className="gs-cf-box">

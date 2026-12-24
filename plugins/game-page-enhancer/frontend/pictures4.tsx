@@ -99,8 +99,7 @@ export function MenusAside() {
 					<ul>
 						<Li>Discovery Queue</Li>
 						<Li>Wishlist</Li>
-						<Li f="mStore" on={rv('mStore', true)}>Plugins</Li>
-						<Li f="mStore" on={rv('mStore', true)}>Themes</Li>
+						<Li f="mStore" on={rv('mStore', true)}>Plugins & Themes</Li>
 						<Li f="mStore" on={rv('mStore', true)}>Free Games</Li>
 						<Li f="mShops" on={rv('mShops', true)}>Epic Games</Li>
 						<Li f="mShops" on={rv('mShops', true)}>GOG</Li>

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { cloudStat, isOn, known, onCloud, openCloud, STORE, turn, type Info, type Known } from './cloudSaves';
 import { menuView } from './cloudWindows';
 import { cloudGames } from './importer';
+import { iconOf } from './overlayPicker';
 import { Sw } from './settingsKit';
 
 /** Every game added as Epic or GOG, and whether its saves are synced (Settings > Stores > Cloud saves). Pages instead of a scroll bar. */
-const PER = 6;
+const ROW = 72;
+const fits = (h: number) => Math.min(10, Math.max(4, Math.floor(h / ROW)));
 export type CloudRow = { id: number; title: string; store: 'epic' | 'gog'; here?: boolean };
 export type PretendList = { games: CloudRow[]; info: (id: number) => Info; known: (id: number) => Known };
 
@@ -16,6 +18,12 @@ export function sortCloud(l: CloudRow[], on: (id: number) => boolean, asks: (id:
 	return l.slice().sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
 }
 
+/** The game's own icon; one without has its place, so the names stay in line. */
+const GameIcon = ({ id }: { id: number }) => {
+	const src = iconOf(id);
+	return <span className="gwu-ic">{src && <img src={src} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />}</span>;
+};
+
 export function CloudList({ pretend }: { pretend?: PretendList }) {
 	const [, tick] = useState(0);
 	const [page, setPage] = useState(0);
@@ -24,6 +32,13 @@ export function CloudList({ pretend }: { pretend?: PretendList }) {
 	const know = (id: number): Known => (pretend ? pretend.known(id) : known(id));
 	const [list] = useState(() => sortCloud(pretend?.games ?? cloudGames(), on, (id) => !!know(id).ask));
 	const [round, setRound] = useState(0);
+	const [PER, setPer] = useState(6);
+	const box = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		// what is left of the window under the first row: more games on a big screen, never a scroll bar
+		const page = box.current?.closest('.gw-body')?.getBoundingClientRect();
+		if (page && box.current) setPer(fits(page.bottom - box.current.getBoundingClientRect().top - 36));
+	}, []);
 	useEffect(() => onCloud(() => (tick((n) => n + 1), setRound((n) => n + 1))), []);
 	const pages = Math.max(1, Math.ceil(list.length / PER));
 	const show = list.slice(page * PER, page * PER + PER);
@@ -57,7 +72,7 @@ export function CloudList({ pretend }: { pretend?: PretendList }) {
 					</>
 				)}
 			</div>
-			<div className="gwu-list tall">
+			<div className="gwu-list tall" ref={box} style={{ height: Math.min(PER, list.length) * ROW - 8 }}>
 				{show.map((g) => {
 					const i = pretend ? pretend.info(g.id) : infos[g.id];
 					const k = know(g.id);
@@ -66,6 +81,7 @@ export function CloudList({ pretend }: { pretend?: PretendList }) {
 					const text = !v ? '' : i.why === 'notInstalled' ? 'Not installed' : !i.ok ? (v.ctl === 'yesno' && i.why === 'notSure' ? v.head : v.text) : s.tone === 'warn' && !k.ask && k.why ? v.last : s.text === 'Up to date' && k.last ? `Up to date. ${v.last}` : s.text;
 					return (
 						<div key={g.id} className="gw-sf gwu-row">
+							<GameIcon id={g.id} />
 							<div>
 								<b title={g.title}>{g.title}</b>
 								<span className={i?.ok && s.tone === 'warn' ? 'bad' : ''} title={text || undefined}>{`${STORE[g.store]}${text ? `, ${text[0].toLowerCase()}${text.slice(1)}` : ''}`}</span>

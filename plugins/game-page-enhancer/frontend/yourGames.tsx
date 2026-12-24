@@ -4,6 +4,7 @@ import { getArtState } from './artwork';
 import { getArtworkFor } from './autoArt';
 import { asJson } from './bridge';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
+import { consoleName } from './overlays';
 import { loadImportRecords } from './importer';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { SuggestionList, useLiveSearch } from './liveSearch';
@@ -298,7 +299,7 @@ export function YourGames() {
 								) : (
 									<span className="gwy-st gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }}>
 										<Glyph k={k} size={13} />
-										{s.missing ? 'Not installed' : KIND_NAMES[k]}
+										{s.missing ? 'Not installed' : consoleName(g.appid) || KIND_NAMES[k]}
 									</span>
 								)}
 							</button>
@@ -382,7 +383,7 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 					<h2 title={g.name}>{g.name}</h2>
 					<p className="gwy-mark gwy-st gwg-st" style={{ ['--c' as string]: KIND_COLOR[k] }}>
 						<Glyph k={k} />
-						{KIND_NAMES[k]}
+						{consoleName(g.appid) || KIND_NAMES[k]}
 					</p>
 				</div>
 				<dl className="gwy-kv">

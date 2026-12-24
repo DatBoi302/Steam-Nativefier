@@ -19,6 +19,8 @@
  *   overlays   a picture that arrives gets no mark of its store, the stores have no logo, a pick is not taken over
  *   homebrew   the plugin and theme list is not sorted, and a card does not move to the side
  *   slowpage   our work while a game page opens takes a second longer
+ *   answers    a Test button does not say what came out
+ *   offers     a store's own folder is offered as a folder to look in
  *   history    pages of the store window are not remembered
  *   places     the settings have a tab with two switches, called like another page
  *   slowbar    the play bar searches the whole window in every frame, and forgets all numbers of a game but the last
@@ -26,5 +28,5 @@
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

@@ -389,7 +389,9 @@ local function folder_games(folders, add, gog_ids, list_sc)
 	for _, root in ipairs(folders or {}) do
 		roots[#roots + 1] = root
 	end
-	-- the list grows: an "Itch.io" folder (where our downloads go) inside a game folder is a game folder of its own
+	-- the list grows: the "Itch.io" and "GOG" folders our downloads go to, inside a game folder, are game folders of their own. "Epic Games" is
+	-- left out: Epic's own list knows what is in there, and the folder itself is no game.
+	local STORE_DIRS = { ["itch.io"] = true, gog = true, ["epic games"] = false }
 	local at = 0
 	while at < #roots do
 		at = at + 1
@@ -400,8 +402,10 @@ local function folder_games(folders, add, gog_ids, list_sc)
 				local name = child.path and base(child.path) or ""
 				local low = name:lower()
 				stat.kids = stat.kids + 1
-				if child.is_directory and not child.is_symlink and low == "itch.io" then
-					roots[#roots + 1] = root .. "\\" .. name
+				if child.is_directory and not child.is_symlink and STORE_DIRS[low] ~= nil then
+					if STORE_DIRS[low] then
+						roots[#roots + 1] = root .. "\\" .. name
+					end
 				elseif child.is_directory and not child.is_symlink and name ~= "" and not low:match("^[%.%$]") and low ~= "steamlibrary" and low ~= "steamapps" then
 					-- `name` / `child.path` are in the Windows ANSI code page (they open files); `folder` / `title` are UTF-8 (they are compared with
 					-- the shortcuts, which Steam keeps in UTF-8, and go to the frontend)
@@ -508,10 +512,10 @@ function M.folder_roots(steamid3)
 	table.sort(out, function(a, b)
 		return a.games > b.games
 	end)
-	-- a folder inside another one that is listed already adds little: keep the top six
+	-- a folder inside another one that is listed already adds little: keep the top nine (the settings leave the stores' own out)
 	local keep = {}
 	for _, r in ipairs(out) do
-		if #keep >= 6 then
+		if #keep >= 9 then
 			break
 		end
 		r.path = real_case(r.path)

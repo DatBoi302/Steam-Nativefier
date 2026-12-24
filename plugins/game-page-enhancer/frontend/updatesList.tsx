@@ -53,7 +53,7 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 				)}
 				{rest.length > 0 && (
 					<button type="button" className="gs-btn" aria-pressed={elsewhere} title="Games on this PC that cannot be updated from here" onClick={() => (setOther(!other), setPage(0))}>
-						{elsewhere ? 'Show updates' : `Not from here: ${rest.length}`}
+						{elsewhere ? 'Show updates' : `Updated elsewhere: ${rest.length}`}
 					</button>
 				)}
 				<button type="button" className="gs-btn" disabled={c.looking} onClick={() => void lookForUpdates(true)}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { pickFailed, pickFolder } from './backupFolder';
 import { Img } from './coverFan';
 import { getImportFolders, getInstallLocations, addInstallLocation, getDownloadFolder, removeInstallLocation, setDownloadFolder, setImportFolders } from './prefs';
@@ -11,6 +12,22 @@ import { resolveSteamId3 } from './steamUser';
 /** Install locations (drives) and the folders to look for games in, in the settings window's own look. Same data and prefs as before. */
 
 const under = (g: ImportGame, root: string) => !!g.folder && g.folder.replace(/[\\/]+$/, '').toLowerCase().startsWith(root.replace(/[\\/]+$/, '').toLowerCase());
+
+const flat = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase();
+/**
+ * The folders worth offering: not the ones already looked in, and not a store's own folder ("D:\Games\Itch.io") when the folder around it is
+ * there too, because looking in that one looks in the store's folder as well (importer.lua `folder_games`). Pure.
+ */
+export function foldersToOffer<T extends { path: string }>(roots: T[], chosen: string[]): T[] {
+	const has = new Set([...roots.map((r) => r.path), ...chosen].map(flat));
+	return roots
+		.filter((r) => {
+			const [, around, name] = /^(.*)\\([^\\]+)$/.exec(flat(r.path)) ?? [];
+			const stores = !breaks.offers && /^(itch\.io|gog|epic games)$/.test(name ?? '') && has.has(around);
+			return !stores && !chosen.some((f) => flat(f) === flat(r.path));
+		})
+		.slice(0, 6);
+}
 
 const Folder = () => (
 	<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
@@ -176,11 +193,11 @@ export function LookFolders() {
 		if (!p) setMsg(pickFailed);
 		if (p && !folders.some((f) => norm(f) === norm(p))) void save([...folders, p.replace(/[\\/]+$/, '')]);
 	};
-	const offers = roots.filter((r) => !folders.some((f) => norm(f) === norm(r.path)));
+	const offers = foldersToOffer(roots, folders);
 	const scan = lastImportScan()?.games ?? [];
 	return (
 		<div className="gwi">
-			{!folders.length && <p className="gwi-empty">No folder yet. Add one, or pick one Steam already has games in.</p>}
+			<p className="gwi-empty">For games you put there yourself. New ones show up under Add games, Ready to add.</p>
 			{folders.map((f) => {
 				const found = scan.filter((g) => g.store === 'folder' && under(g, f));
 				const known = roots.find((r) => norm(r.path) === norm(f));
@@ -208,14 +225,14 @@ export function LookFolders() {
 						<b>{r.path}</b>
 						<span className="gwi-free">{r.games} in Steam</span>
 						<button type="button" className="gs-btn sm" onClick={() => toggle(r.path)} data-tip={`${r.games} of your Steam shortcuts are games in this folder: click to look for the others`}>
-							Look here too
+							{folders.length ? 'Look here too' : 'Look here'}
 						</button>
 					</div>
 				</div>
 			))}
 			{offers.length > 3 && (
 				<button type="button" className="gwi-link mut" onClick={() => setAll(!all)}>
-					{all ? 'Show fewer' : `${offers.length - 3} more folders with your games`}
+					{all ? 'Show fewer' : `${offers.length - 3} more with games of yours`}
 				</button>
 			)}
 			<div className="gwi-act">
@@ -224,7 +241,6 @@ export function LookFolders() {
 				</button>
 			</div>
 			{msg && <p className="gwi-empty">{msg}</p>}
-			<p className="gwi-empty">Each sub-folder not in Steam yet is listed under Ready to add.</p>
 		</div>
 	);
 }

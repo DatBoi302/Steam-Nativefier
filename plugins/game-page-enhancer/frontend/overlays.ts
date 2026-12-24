@@ -13,7 +13,7 @@ import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { gameKind, onKindsChanged } from './gameType';
 import { onListRows, rowAppId } from './libraryList';
-import { markOfConsole } from './consoleMarks';
+import { ANY, CONSOLE_MARKS, markOfConsole } from './consoleMarks';
 import { draw, drawPic, type Look, lookKey, LOOKS, type Mark, placeOwn, type Side, type Size, type Slot, SLOT_KEYS, slotOfShape, STORES } from './overlayArt';
 import { getConsoleSys, onConsoleSys } from './prefs';
 import { onRetroLink, retroLink } from './retro';
@@ -91,6 +91,11 @@ export function setGames(ids: number[], rule: GameRule | null): void {
 // ---------------------------------------------------------------------------------------------------------------- which mark
 
 /** The store a game's mark is for by itself: only games added through this plugin have one (gameType.ts). */
+/** "GameCube", or '' when it is no console game. */
+export const consoleName = (appid: number): string => {
+	const k = ownStore(appid);
+	return CONSOLE_MARKS[k] ? (k === ANY ? 'Console game' : CONSOLE_MARKS[k].name) : '';
+};
 export const ownStore = (appid: number): string => {
 	const k = gameKind(appid);
 	if (k !== 'standalone') return k;

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { breaks } from './diag/breaks';
 import { useSlider } from './motion';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
 import { Fold, usePresence } from './ui';
@@ -15,7 +16,8 @@ export interface Ui {
 	/** Asks first. Resolves true on OK. */
 	ask: (c: Confirm) => Promise<boolean>;
 	/** Shows the small "Saved" note (or this message instead). */
-	saved: (msg?: string) => void;
+	/** The note at the bottom. `answer`: it answers a button, so it stays long enough to read; 'bad' = it did not work. */
+	saved: (msg?: string, answer?: 'ok' | 'bad') => void;
 	/** The Steam / Non-Steam / All choice of a card or a row (kept only while the window is open). */
 	scope: (id: string, dflt?: ScopeSel) => ScopeSel;
 	setScope: (id: string, s: ScopeSel) => void;
@@ -71,22 +73,33 @@ export function ResetBtn({ onClick }: { onClick: () => void }) {
 
 // ---- buttons ------------------------------------------------------------------------------------------------------------------------
 
+/** What a button's work has to say: a text, or { ok, message } like every "Test" button. null = nothing. Pure. */
+export function answerOf(res: unknown): { text: string; how: 'ok' | 'bad' } | null {
+	if (typeof res === 'string') return res ? { text: res, how: 'ok' } : null;
+	const r = res as { ok?: unknown; message?: unknown } | null | undefined;
+	return !breaks.answers && r && typeof r.ok === 'boolean' && typeof r.message === 'string' && r.message ? { text: r.message, how: r.ok ? 'ok' : 'bad' } : null;
+}
+
 export function ActBtn({ a, cls = 'sm' }: { a: Act; cls?: string }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState(false);
+	const [how, setHow] = useState(''); // the button keeps the answer's colour until it is pressed again
 	const click = async () => {
 		if (a.off || busy) return;
 		if (a.confirm && !(await ui.ask(a.confirm))) return;
 		try {
 			setBusy(true);
+			setHow('');
 			const res = await a.run?.();
-			if (typeof res === 'string' && res) ui.saved(res);
+			const said = answerOf(res);
+			if (said) ui.saved(said.text, said.how);
+			if (said && typeof res === 'object') setHow(said.how);
 		} finally {
 			setBusy(false);
 		}
 	};
 	return (
-		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''}`} disabled={!!a.off} data-tip={a.off || undefined} aria-busy={busy || undefined} onClick={click}>
+		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''} ${how && `said-${how}`}`} disabled={!!a.off} data-tip={a.off || undefined} aria-busy={busy || undefined} onClick={click}>
 			{a.label}
 		</button>
 	);

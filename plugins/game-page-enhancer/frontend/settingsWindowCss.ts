@@ -1548,5 +1548,23 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gwe-auto { display: flex; align-items: center; gap: 9px; margin: 0 6px; font-size: 13px; color: var(--mut); white-space: nowrap; }
 .gpe-sw .gw-pvl { gap: 16px; padding-bottom: 16px; }
 .gpe-sw .gwe-scan .gwf { width: auto; padding-right: 8px; }
+.gpe-sw h3 { color: var(--tx) !important; } 
+.gpe-sw .gwu-ic { flex: none; width: 36px; height: 36px; border-radius: 5px; overflow: hidden; background: rgba(255,255,255,.05); }
+.gpe-sw .gwu-ic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.gpe-sw .gwc-art { height: 122px; }
+.gpe-sw .gwc-art .gwf img { width: 58px; height: 87px; }
+.gpe-sw .gwc-card { gap: 6px; padding-bottom: 14px; }
+.gpe-sw .gw-cl .gw-sf.gwv { padding: 0; gap: 8px; background: none; box-shadow: none; }
+.gpe-sw .gw-cl .gwv-in { background: #17181b; border-radius: 8px; box-shadow: 0 0 0 1px var(--line2); overflow: hidden; }
+.gpe-sw .gw-cl .gwv-cap { min-height: 0; }
+.gpe-sw .gw-cl .gwv-adp { min-height: 0; padding: 14px 16px; }
+.gpe-sw .gw-cl .gwv-shv { gap: 12px; }
+.gpe-sw .gw-cl .gwv-shv section > div > span { width: 56px; height: 84px; }
+.gpe-sw .gw-cl .gwv-tst { top: auto; bottom: 16px; }
+.gpe-sw .gwi > .gwi-link { justify-self: start; }
+.gpe-sw .gs-saved.bad::before { content: "\\2715 "; color: var(--warn); }
+.gpe-sw .gs-btn.said-ok { box-shadow: 0 0 0 1px var(--ok); color: var(--ok); }
+.gpe-sw .gs-btn.said-bad { box-shadow: 0 0 0 1px var(--warn); color: var(--warn); }
 
 `;
