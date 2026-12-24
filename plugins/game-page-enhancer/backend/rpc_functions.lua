@@ -4167,6 +4167,54 @@ function xbox_pass(market)
 	return xbox_call("pass", tostring(market or ""))
 end
 
+--- The number Xbox knows a game by, from its product id.
+---@ffi
+---@param id string
+---@return string json { title? }
+function xbox_title(id)
+	local ok, n = pcall(function()
+		return require("xbox").title_number(tostring(id or ""), true)
+	end)
+	return json.encode({ title = ok and n or nil, ok = ok })
+end
+
+--- Achievements from the signed-in Xbox account, as Xbox sends them (read only).
+---@ffi
+---@param title string Xbox's number of the game
+---@param what string "all" | "count" (how many are unlocked)
+---@param more string where the next part starts, or ""
+---@param lang string "en-US"
+---@return string json { ok, who?, data?, error? }
+function xbox_achievements(title, what, more, lang)
+	local ok, r = pcall(function()
+		return require("xboxlive").achievements(title, what, more, lang)
+	end)
+	if ok then
+		return r
+	end
+	logger:warn("[xbox] achievements failed: " .. tostring(r):sub(1, 200))
+	return json.encode({ ok = false, error = "refused" })
+end
+
+--- Run diagnostics: a made-up list of played games goes through the reader.
+---@ffi
+---@return string json { list }
+function xbox_live_probe()
+	local ok, r = pcall(function()
+		return require("xboxlive").read_played({ titles = {
+			{ titleId = "11", pfn = "Diag.Game_abc123", name = "PC", devices = { "PC", "XboxOne" } },
+			{ titleId = "12", pfn = "Diag.Console_abc123", name = "Console", devices = { "XboxOne" } },
+			{ titleId = "13", name = "Steam", devices = { "Win32" } },
+			{ titleId = "x", pfn = "Diag.Bad_abc123", name = "Bad", devices = { "PC" } },
+			"damaged",
+		} })
+	end)
+	local okk, lost = pcall(function()
+		return require("owned").probe_kept()
+	end)
+	return json.encode({ ok = ok, list = ok and r or nil, error = not ok and tostring(r) or nil, lost = okk and lost or tostring(lost) })
+end
+
 ---@ffi
 ---@return string json { game?, result?, check?, at? }
 function xbox_last_start()

@@ -8,9 +8,9 @@ import { dropStoreCookies } from './storeSignIn';
  * and the Setup window show the same thing, and the background pass that keeps the sign-ins alive (at start, then every few hours).
  */
 
-export type StoreId = 'epic' | 'gog' | 'itch';
-/** Every shop that can be opened and added from; Xbox has no sign-in of ours yet. */
-export type ShopId = StoreId | 'xbox';
+export type StoreId = 'epic' | 'gog' | 'itch' | 'xbox';
+/** Every shop that can be opened and added from. */
+export type ShopId = StoreId;
 export type AccountState = { signedIn: boolean; needsSignIn: boolean; available: boolean; name?: string; since?: number; byKey?: boolean };
 export type Accounts = Record<StoreId, AccountState>;
 

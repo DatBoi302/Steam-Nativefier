@@ -4,6 +4,8 @@ import { importRecords, lastImportScan } from '../../importer';
 import { splitStore } from '../../launchOptions';
 import { getXboxLayer } from '../../prefs';
 import { lastXbox, readProduct, startWhy, XBOX_WHY, xboxIdIn, xboxPage, xboxRefresh, xboxWhy, overlayKey } from '../../xbox';
+import { accountsNow } from '../../accounts';
+import { hasXboxList, isXboxGame, parseXbox, readKnown, refreshXbox, setXboxMock, small, xboxData } from '../../xboxLive';
 import { buildLinks } from '../../libraryLinks';
 import { entriesWithoutIcon } from '../../menuItems';
 import { breaks } from '../breaks';
@@ -38,6 +40,70 @@ register(
 			if (r.cli && !r.answers) return W('the Microsoft Store does not answer', 'store.exe show (backend/xbox.lua Probe)', facts);
 			if (r.answers && r.home !== 200) return W(`the shop's start page ${r.home ? 'is gone (' + r.home + ')' : 'does not answer'}`, 'frontend/xbox.ts XBOX_HOME', facts);
 			return P(`${lastImportScan()?.games.filter((x) => x.store === 'xbox' && x.installed).length ?? 0} installed, ${Object.values(importRecords()).filter((x) => x.store === 'xbox').length} added`, facts);
+		},
+	},
+	{
+		id: 'xbox.achievements',
+		group: 'achievements',
+		title: 'Xbox: achievements are read right, and the signed-in account gets an answer',
+		limitMs: 60_000,
+		run: async () => {
+			const bad: string[] = [];
+			const want = (ok: boolean, what: string): void => void (ok || bad.push(what));
+			const row = (id: string, state: string, more: object = {}) => ({ id, name: 'A' + id, progressState: state, isSecret: false, description: 'done', lockedDescription: 'do it', achievementType: 'Persistent', progression: { requirements: [{ current: '7', target: '20' }], timeUnlocked: '0001-01-01T00:00:00.0000000Z' }, ...more });
+			const l = parseXbox({ achievements: [row('1', 'NotStarted', { isSecret: true }), row('2', 'InProgress'), row('3', 'Achieved', { progression: { requirements: [], timeUnlocked: '2021-12-30T18:58:38.0470000Z' } }), row('4', 'NotStarted', { isRevoked: true }), row('5', 'Achieved', { achievementType: 'Challenge' })] });
+			want(l?.map((a) => a.id).join() === '3,1,2', 'the order is wrong, or a removed one is shown');
+			want(l?.[0].earned === true && l[0].time === 1640890718 && l[0].desc === 'done', 'an unlock or its time is lost');
+			want(l?.[1].hidden === true && l[1].time === undefined && l[1].desc === 'do it', 'a hidden one is not hidden, or "never" is read as a date');
+			want(l?.[2].progress?.cur === 7 && l[2].progress.max === 20, 'the progress is lost');
+			for (const x of [null, [], 'x', {}, { achievements: null }]) want(parseXbox(x) === null, `${JSON.stringify(x)} is taken for a list`);
+			want(!!small('http://images-eds.xboxlive.com/image?url=a')?.match(/^https:.*w=200/), 'pictures are asked for at full size');
+			want(Object.keys(readKnown('{"1":{"id":"A","title":"5","n":2},"2":{"title":"x"},"y":3}')).join() === '1' && !Object.keys(readKnown('{dam')).length, 'damaged notes about games are not left out');
+			const p = asJson<{ ok: boolean; list?: Array<{ family: string }>; error?: string; lost?: string }>(await backend.xbox_live_probe());
+			want(p.list?.length === 1 && p.list[0].family === 'Diag.Game_abc123', 'the list of played games lets a console or Steam game through: ' + (p.error ?? p.list?.length));
+			want(p.lost === '', `the list of games of ${p.lost ?? '?'} is not kept on disk (backend/owned.lua kept)`);
+			// a made-up unlock while a game with a short and one with a long list runs, on a game of the library; nothing is kept
+			const id = Object.keys(importRecords()).map(Number).find((x) => isXboxGame(x) && hasXboxList(x));
+			if (id) {
+				for (const size of [3, 150]) {
+					let open = 1;
+					let lists = 0;
+					try {
+						setXboxMock((_t, what) => {
+							if (what === 'count') return { titles: [{ achievement: { currentAchievements: open } }] };
+							lists++;
+							return { achievements: Array.from({ length: size }, (_, i) => row(String(i + 1), i < open ? 'Achieved' : 'NotStarted', i < open ? { progression: { requirements: [], timeUnlocked: `2026-01-0${i + 1}T00:00:00Z` } } : {})) };
+						});
+						await refreshXbox(id);
+						await refreshXbox(id); // a long list: from here on its count is known
+						const before = lists;
+						want(!(await refreshXbox(id)), `${size}: news without an unlock`);
+						want(size < 100 || lists === before, 'a long list is asked for again without an unlock');
+						open = 2;
+						want(await refreshXbox(id), `${size}: an unlock is not noticed`);
+						want((await xboxData(id)).earned === (breaks.xbox ? 0 : 2), `${size}: the unlock is not in the list`);
+					} finally {
+						setXboxMock(null);
+					}
+				}
+			}
+			if (bad.length) return F(bad.join('; '), 'frontend/xboxLive.ts parseXbox, look, backend/xboxlive.lua read_played', { bad });
+			const a = (await accountsNow())?.xbox;
+			if (!a?.signedIn) return a?.needsSignIn ? W('Microsoft ended the sign-in: sign in again', 'Settings > Stores > Accounts') : P('read right; nobody is signed in to Xbox, so Xbox itself was not asked');
+			// a free game of the Store (QUTAS67): asked for its list, nothing is kept
+			const t = Date.now();
+			const r = asJson<{ ok: boolean; data?: unknown; error?: string }>(await backend.xbox_achievements('1903125787', 'all', '', 'en-US'));
+			const facts = { answer: r.error ?? 'ok', ms: Date.now() - t, count: parseXbox(r.data)?.length, played_with: id ?? 'no Xbox game with achievements in Steam' };
+			const icon = parseXbox(r.data)?.[0]?.icon;
+			const seen = !icon || (await new Promise<boolean>((done) => {
+				const i = new Image();
+				i.onload = () => done(true);
+				i.onerror = () => done(false);
+				i.src = icon;
+			}));
+			if (!seen) return F('Xbox refuses the size the pictures are asked in: they stay blank', 'frontend/xboxLive.ts small', { ...facts, icon });
+			if (r.error === 'offline') return W('Xbox could not be reached', 'achievements.xboxlive.com', facts);
+			return r.ok && parseXbox(r.data) ? P('read right, and Xbox answers the signed-in account', facts) : F('Xbox refuses the signed-in account', 'backend/xboxlive.lua enter, ask', facts);
 		},
 	},
 	{

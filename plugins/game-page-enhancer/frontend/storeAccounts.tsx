@@ -16,6 +16,7 @@ const ROWS: Array<{ id: StoreId; letter: string; gives: string }> = [
 	{ id: 'epic', letter: 'E', gives: 'Lists the games you own in Add games and shows your Epic achievements on their pages.' },
 	{ id: 'gog', letter: 'G', gives: 'Lists the games you own in Add games and installs them without GOG Galaxy if you like.' },
 	{ id: 'itch', letter: 'i', gives: 'Lists the games you own in Add games and downloads them when you press Install.' },
+	{ id: 'xbox', letter: 'X', gives: 'Shows your Xbox achievements on their pages and lists the PC games you have played in Add games.' },
 ];
 
 const since = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -28,7 +29,7 @@ function help(a: AccountState | undefined, gives: string, name: string): string 
 	return gives;
 }
 
-const ITCH_TIP = 'Sign in is one click on itch.io’s own page; the plugin gets only your name, your owned games and their downloads, and you can remove it under itch.io’s Authorized applications. “Use my account instead” lets you paste an API key you made on itch.io; a key gives the plugin the same access you have, so keep it private.';
+const ITCH_TIP = 'Sign in is one click on itch.io’s own page; the plugin gets only your name, your owned games and their downloads, and you can remove it under itch.io’s Authorized applications. “Use a key” at the top of that page lets you paste an API key you made on itch.io; a key gives the plugin the same access you have, so keep it private.';
 
 export function StoreAccounts() {
 	const [, tick] = useState(0);
@@ -101,7 +102,7 @@ export function StoreAccounts() {
 
 // ---- the settings window's own look: one card per store ----------------------------------------------------------------------------------
 
-const COLORS: Record<StoreId, string> = { epic: '#d8dade', gog: '#b07cf0', itch: '#fa5c5c' };
+const COLORS: Record<StoreId, string> = { epic: '#d8dade', gog: '#b07cf0', itch: '#fa5c5c', xbox: '#5dc21e' };
 
 function countInSteam(kind: GameKind): number {
 	let n = 0;
@@ -120,6 +121,17 @@ function fanFor(id: StoreId): string[] {
 	const scan = lastImportScan()?.games ?? [];
 	return scan.filter((g) => g.store === id && g.cover).slice(0, 5).map((g) => g.cover as string);
 }
+
+const FACT = {
+	who: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500',
+	key: 'M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 12l8-8M16 7l3 3',
+	games: 'M4 5h6v14H4zM14 5h6v14h-6z',
+};
+const Fact = ({ d }: { d: string }) => (
+	<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+		<path d={d} />
+	</svg>
+);
 
 export function StoreAccountCards() {
 	const [, tick] = useState(0);
@@ -148,17 +160,31 @@ export function StoreAccountCards() {
 					return (
 						<div key={r.id} className={`gw-sf gwc-card ${a?.signedIn ? '' : 'out'}`} data-store={r.id} style={{ ['--c' as string]: COLORS[r.id] }}>
 							<div className="gwc-art">
-								<span className="gwc-lg">
-									<Glyph k={r.id} size={a?.signedIn ? 20 : 34} />
-								</span>
 								<Fan srcs={fan} />
+								<span className="gwc-lg">
+									<Glyph k={r.id} size={34} />
+								</span>
+								<span className={`gwc-st ${a?.signedIn ? 'on' : a?.needsSignIn ? 'warn' : ''}`} title={a?.signedIn && a.since ? `Since ${since(a.since)}` : undefined}>
+									{a?.signedIn ? 'Signed in' : a?.needsSignIn ? 'Sign in again' : 'Not signed in'}
+								</span>
 							</div>
-							<div className="gwc-r">
-								<b>{name}</b>
-								{a?.signedIn && <span className="gwc-ok">✓ Signed in{a.since ? ` since ${since(a.since)}` : ''}</span>}
-								{a?.needsSignIn && <span className="gwc-warn">Sign in again</span>}
-							</div>
-							<small>{!a ? 'Reading…' : a.needsSignIn ? `${name} ended the sign-in. Nothing was removed.` : a.signedIn ? `${n} game${n === 1 ? '' : 's'} in Steam${a.byKey ? '. Signed in with an API key' : ''}` : a.available ? 'Sign in to see your games here' : 'Not available yet: the plugin’s itch.io app is still to be registered.'}</small>
+							<b className="gwc-name">{name}</b>
+							{a?.signedIn ? (
+								<div className="gwc-facts">
+									{(a.name || a.byKey) && (
+										<span title={a.byKey ? 'Signed in with an API key' : 'Your account'}>
+											<Fact d={a.byKey ? FACT.key : FACT.who} />
+											<em>{a.name || 'API key'}</em>
+										</span>
+									)}
+									<span title="Games of this store in Steam">
+										<Fact d={FACT.games} />
+										{n} game{n === 1 ? '' : 's'}
+									</span>
+								</div>
+							) : (
+								<small>{!a ? 'Reading…' : a.needsSignIn ? 'The sign-in ended. Nothing was removed.' : !a.available ? 'Not available right now' : r.id === 'xbox' ? 'Sign in to see your achievements' : 'Sign in to see your games here'}</small>
+							)}
 							<div className="gwc-b">
 								{a?.signedIn ? (
 									<button
@@ -173,13 +199,8 @@ export function StoreAccountCards() {
 										{busy === r.id ? 'Signing out…' : 'Sign out'}
 									</button>
 								) : (
-									<button type="button" className="gs-btn pri" disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
+									<button type="button" className="gs-btn pri" data-tip={r.id === 'itch' ? ITCH_TIP : undefined} disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
 										Sign in
-									</button>
-								)}
-								{r.id === 'itch' && (
-									<button type="button" className="gs-btn gh" data-tip={ITCH_TIP} disabled={!a} onClick={() => openSignIn('itch', 'key')}>
-										Use my account instead
 									</button>
 								)}
 							</div>

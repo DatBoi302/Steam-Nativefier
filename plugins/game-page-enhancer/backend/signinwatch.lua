@@ -44,7 +44,7 @@ class GpeSignIn
 		store = args[0];
 		string runFile = args[1], runId = args[2], readyFile = args[3], answerFile = args[4];
 		DateTime until = DateTime.UtcNow.AddSeconds(int.Parse(args[5]));
-		TcpListener local = store == "itch" ? Listen() : null; // null: the port is taken, read the address bar instead
+		TcpListener local = store == "itch" || store == "xbox" ? Listen() : null; // null: the port is taken, read the address bar instead
 		List<string> browsers = Browsers();
 		// what is open already is an old answer. Two looks: Chromium shows its page only from the second one.
 		HashSet<string> old = new HashSet<string>();
@@ -98,7 +98,7 @@ class GpeSignIn
 				string line = new StreamReader(stream).ReadLine() ?? "";
 				string[] parts = line.Split(' ');
 				string path = parts.Length > 1 ? parts[1] : "";
-				bool ours = path.StartsWith("/itch?");
+				bool ours = path.StartsWith(store == "xbox" ? "/?" : "/itch?");
 				bool code = ours && Regex.IsMatch(path, "[?&]code=[^&]+");
 				string text = code ? "Done. Go back to Steam; you can close this tab." : "Nothing was signed in. Go back to Steam.";
 				string page = ours ? "<!doctype html><meta charset=utf-8><title>Steam Nativefier</title><body style=\"background:#14171c;color:#dcdedf;font:18px sans-serif;text-align:center;padding-top:18vh\">" + text : "";
@@ -106,7 +106,7 @@ class GpeSignIn
 				byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 " + (ours ? "200 OK" : "404 Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
 				stream.Write(head, 0, head.Length);
 				stream.Write(body, 0, body.Length);
-				return code ? "http://127.0.0.1:17854" + path : null;
+				return code ? (store == "xbox" ? "http://localhost:17854" : "http://127.0.0.1:17854") + path : null;
 			}
 		}
 		catch (Exception) { return null; }
@@ -194,6 +194,7 @@ class GpeSignIn
 		if (at.StartsWith("www.")) at = at.Substring(4);
 		bool code = Regex.IsMatch(at, "[?&]code=[^&]{8,}");
 		if (store == "gog") return code && at.StartsWith("embed.gog.com/on_login_success?") ? "https://" + at : null;
+		if (store == "xbox") return code && at.StartsWith("localhost:17854/?") ? "http://" + at : null;
 		if (store == "itch") return code && at.StartsWith("127.0.0.1:17854/itch?") ? "http://" + at : null;
 		if (!page || !at.StartsWith("epicgames.com/id/api/redirect")) return null;
 		if (!e.TryGetCurrentPattern(TextPattern.Pattern, out o)) return null;
@@ -295,7 +296,7 @@ end
 
 --- Starts watching for `store`'s answer. The browser is to be opened once poll() says ready.
 function M.start(store)
-	if store ~= "epic" and store ~= "gog" and store ~= "itch" then
+	if store ~= "epic" and store ~= "gog" and store ~= "itch" and store ~= "xbox" then
 		return { ok = false }
 	end
 	local exe = helper()

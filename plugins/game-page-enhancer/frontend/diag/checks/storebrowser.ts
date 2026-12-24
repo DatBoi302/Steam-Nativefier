@@ -5,7 +5,7 @@ import { getLibraryDocument } from '../../dom';
 import { getItchDark } from '../../prefs';
 import { breaks } from '../breaks';
 import { getAccounts } from '../../accounts';
-import { SESSION_COOKIES } from '../../storeSignIn';
+import { closeSignIn, openSignIn, SESSION_COOKIES, signInLog } from '../../storeSignIn';
 import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
 import { getCurrentPath, goQuietly } from '../../pageWatcher';
 import { isLabel } from '../../steamText';
@@ -264,6 +264,41 @@ register({
 	title: 'The Library tab and other Steam pages close the store view',
 	limitMs: 120_000,
 	run: async (c) => (await tour(c)).leave,
+});
+
+register({
+	id: 'sb.signin',
+	group: 'store browser',
+	title: 'Signing in offers its ways, and a freshly started store browser hears the answer',
+	limitMs: 60_000,
+	run: async (): Promise<Result> => {
+		if (isStoreBrowserOpen()) return S('the store browser is in use');
+		const doc = getLibraryDocument();
+		const from = getCurrentPath();
+		try {
+			const ways: Record<string, number> = {};
+			for (const s of ['itch', 'xbox'] as const) {
+				openSignIn(s);
+				await wait(400);
+				ways[s] = doc.querySelectorAll('.gpe-signin-way').length;
+				closeSignIn();
+			}
+			if (ways.itch !== 3 || ways.xbox !== 2) return F('the sign-in does not offer its ways', 'frontend/storeSignIn.tsx phase choose', { ways });
+			const had = signInLog().length;
+			const news = (what: string): boolean => signInLog().slice(had).some((l) => l.includes(what));
+			openSignIn('xbox', 'here');
+			for (let t = 0; t < 20_000 && !news('store browser'); t += 200) await wait(200);
+			if (!news('store browser open')) return W('the store browser did not start', 'backend/storebrowser.lua', { log: signInLog().slice(had) });
+			await wait(500);
+			browserGo('http://localhost:17854/?code=diag&state=of-another'); // caught by the helper; the wrong state keeps it from being used
+			for (let t = 0; t < 6000 && !news('not for this sign-in'); t += 200) await wait(200);
+			return news('not for this sign-in') ? P('every way is offered, and the answer arrives', { ways }) : F('the answer of a store is not heard: a click on the account seems to do nothing', 'frontend/storeSignIn.tsx signInInBrowser look, vendor/webview2/gpe_browser.cs NavigationStarting', { log: signInLog().slice(had) });
+		} finally {
+			closeSignIn();
+			if (isStoreBrowserOpen()) closeStoreBrowser();
+			if (from && getCurrentPath() !== from) goQuietly(from);
+		}
+	},
 });
 
 register({

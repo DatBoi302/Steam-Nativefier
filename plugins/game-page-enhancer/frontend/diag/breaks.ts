@@ -8,7 +8,7 @@
  *   wrongpage  the install window's settings buttons open the first page of Stores
  *   pausebtn   the buttons of Steam's Downloads page do nothing for our downloads (as before the queue)
  *   stores     two store downloads seem to run at once, and Epic seems to refuse the sign-in of a starting game; a drive that is not connected seems to be there
- *   xbox       what Windows has installed is not read, a refused start and a failed install are not explained
+ *   xbox       what Windows has installed is not read, a refused start and a failed install are not explained, every Xbox achievement reads as locked
  *   uninstwait the uninstall window stays open until the game is gone
  *   orphan     a download whose game left the library is put on Steam's Downloads page
  *   stray      a download whose game left the library runs on, and a finished one is forgotten before its game is set up
@@ -17,6 +17,7 @@
  *   uninstgone an uninstall is forgotten when Steam's window reloads, and its game can be started meanwhile
  *   slow       the time for a run is up at once
  *   scrollmem  a page left without scrolling keeps the place of the page before it, and scrolling is not heard
+ *   signin     a sign-in in a freshly started store browser stops listening for the answer
  *   reflection a theme that hides or resizes the reflection under Recent Games gets a store mark on the play button
  *   barfill    the button in the store view's address bar is written again on every look, and clicks on it get lost
  *   squares    the squares beside Developer do not say what they stand for
@@ -40,5 +41,5 @@
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

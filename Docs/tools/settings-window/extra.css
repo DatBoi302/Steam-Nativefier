@@ -241,7 +241,27 @@
 .gpe-sw .gwu-ic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* accounts: cards, switches and picture on one page */
 .gpe-sw .gwc-art { height: 122px; }
-.gpe-sw .gwc-art .gwf img { width: 58px; height: 87px; }
+.gpe-sw .gwc-art .gwf img { width: 52px; height: 78px; }
+.gpe-sw .gwc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.gpe-sw .gwc-card > :not(.gwc-art) { margin-inline: 14px; }
+.gpe-sw .gwc-card { justify-items: center; text-align: center; }
+.gpe-sw .gwc-art { justify-self: stretch; }
+.gpe-sw .gwc-card .gwc-lg { left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 14px; translate: -50% -50%; background: rgba(14,14,16,.9); box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.45); }
+.gpe-sw .gwc-card:not(.out) .gwf img { filter: brightness(.72); }
+.gpe-sw .gwc-st { position: absolute; right: 8px; top: 8px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 8px; border-radius: 99px; background: rgba(14,14,16,.88); color: #b9bcc4; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.gpe-sw .gwc-st::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #7b7f89; }
+.gpe-sw .gwc-st.on { color: #a6e8a0; }
+.gpe-sw .gwc-st.on::before { background: #59d04f; box-shadow: 0 0 6px rgba(89,208,79,.7); }
+.gpe-sw .gwc-st.warn { color: #ffd27a; }
+.gpe-sw .gwc-st.warn::before { background: #f0b030; }
+.gpe-sw .gwc-name { font-size: 17px; }
+.gpe-sw .gwc-card small, .gpe-sw .gwc-facts { min-height: 20px; line-height: 20px; }
+.gpe-sw .gwc-facts { display: flex; justify-content: center; gap: 14px; max-width: calc(100% - 28px); color: var(--mut); font-size: 13px; white-space: nowrap; }
+.gpe-sw .gwc-facts span { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.gpe-sw .gwc-facts svg { flex: none; opacity: .75; }
+.gpe-sw .gwc-facts em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
+.gpe-sw .gwc-b { justify-content: center; }
+.gpe-sw .gwc-b .gs-btn { min-width: 112px; justify-content: center; }
 .gpe-sw .gwc-card { gap: 6px; padding-bottom: 14px; }
 .gpe-sw .gw-cl .gw-sf.gwv { padding: 0; gap: 8px; background: none; box-shadow: none; }
 .gpe-sw .gw-cl .gwv-in { background: #17181b; border-radius: 8px; box-shadow: 0 0 0 1px var(--line2); overflow: hidden; }

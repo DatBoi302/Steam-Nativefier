@@ -188,7 +188,7 @@ static class Browser
 			c.NavigationStarting += (s, e) =>
 			{
 				string u = e.Uri ?? "";
-				if (u.StartsWith("http://127.0.0.1:17854/", StringComparison.Ordinal)) { e.Cancel = true; Send(new Dictionary<string, object> { { "t", "redirect" }, { "url", u } }); return; }
+				if (u.StartsWith("http://127.0.0.1:17854/", StringComparison.Ordinal) || u.StartsWith("http://localhost:17854/", StringComparison.Ordinal)) { e.Cancel = true; Send(new Dictionary<string, object> { { "t", "redirect" }, { "url", u } }); return; }
 				Send(NavState(true));
 			};
 			c.SourceChanged += (s, e) => Send(NavState(null));

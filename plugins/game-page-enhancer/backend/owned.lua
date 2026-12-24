@@ -1,5 +1,5 @@
 --[[
-	The games the signed-in accounts own on GOG, Epic and itch.io, for Settings > Add games. Cached in <data>/owned.json.
+	The games the signed-in accounts own on GOG, Epic and itch.io, and the PC games played on Xbox (it lists no purchases), for Settings > Add games. Cached in <data>/owned.json.
 
 	The backend answers one call at a time, so a sync is sliced: each call makes a few requests and says whether there is more. A store's
 	list is replaced only when its whole listing came through; a failed request keeps what was there. Epic's library holds ids only: the
@@ -15,7 +15,7 @@ local M = {}
 
 local MAX_AGE = 6 * 3600
 local PER_CALL = 5 -- requests in one call
-local ORDER = { "gog", "itch", "epic" }
+local ORDER = { "gog", "itch", "epic", "xbox" }
 
 local cache
 local failed = {} -- store -> true: not asked again in this round
@@ -42,9 +42,32 @@ local function load()
 	return cache
 end
 
+--- What goes to disk: every store's list and the names looked up, not the half-done work.
+local function kept(c)
+	local out = { titles = c.titles, products = c.products }
+	for _, s in ipairs(ORDER) do
+		out[s] = c[s]
+	end
+	return out
+end
+
+--- Run diagnostics: the stores whose list would not be kept.
+function M.probe_kept()
+	local c, lost = { titles = {}, products = { a = false } }, {}
+	for _, s in ipairs(ORDER) do
+		c[s] = { at = 1, games = {} }
+	end
+	local back = json.decode(json.encode(kept(c)))
+	for k in pairs(c) do
+		if back[k] == nil then
+			lost[#lost + 1] = k
+		end
+	end
+	return table.concat(lost, ", ")
+end
+
 local function save()
-	local c = load()
-	local ok, body = pcall(json.encode, { gog = c.gog, itch = c.itch, epic = c.epic, titles = c.titles })
+	local ok, body = pcall(json.encode, kept(load()))
 	if not ok then
 		return
 	end
@@ -259,10 +282,44 @@ function M.sync(first, force, known)
 	return { more = more, changed = changed, errors = errors }
 end
 
+--- Xbox: first the list of played PC games, then each one's product in the Store (remembered for good; false = not a game of the Store).
+function pages.xbox(_, work)
+	local xl = require("xboxlive")
+	local c = load()
+	c.products = type(c.products) == "table" and c.products or {}
+	if not work.played then
+		local list, err = xl.played()
+		if not list then
+			return nil, err
+		end
+		work.played, work.at = list, 0
+		return #list == 0
+	end
+	while work.at < #work.played do
+		work.at = work.at + 1
+		local g = work.played[work.at]
+		local p, asked = c.products[g.family], false
+		if p == nil then
+			p, asked = xl.product_of(g.family), true
+			if p == nil then
+				return nil, "no answer"
+			end
+			c.products[g.family] = p
+		end
+		if p then
+			work.games[#work.games + 1] = { id = p.id, title = p.title or g.name, cover = p.cover, family = g.family, page = "https://apps.microsoft.com/detail/" .. p.id }
+		end
+		if asked then
+			break
+		end
+	end
+	return work.at >= #work.played
+end
+
 --- The cached lists (no requests): { gog = games?, itch = games?, epic = records? } plus titles for Epic's items.
 function M.cached()
 	local c = load()
-	return { gog = c.gog and c.gog.games, itch = c.itch and c.itch.games, epic = c.epic and c.epic.games, titles = c.titles }
+	return { gog = c.gog and c.gog.games, itch = c.itch and c.itch.games, xbox = c.xbox and c.xbox.games, epic = c.epic and c.epic.games, titles = c.titles }
 end
 
 --- A signed-out store's list is forgotten.

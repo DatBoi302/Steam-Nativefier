@@ -515,6 +515,7 @@ function buildBaseCss(): string {
 		.gpe-ach img.gpe-desat, .gpe-hovercard img.gpe-desat { filter: grayscale(1); }
 		.gpe-achtip-bg img.gpe-greyed { filter: blur(10px) grayscale(1) brightness(.62) contrast(.95); }
 		.gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell, .gpe-ach .gpe-achcell.gpe-achcell.gpe-achcell:hover, .gpe-achcell.gpe-achcell.gpe-achcell:hover { border-color: transparent !important; outline: none !important; box-shadow: none !important; }
+		img[src*="images-eds-ssl.xboxlive.com/"] { object-fit: cover; } /* Xbox's achievement pictures are wide; Steam's place for them is a square */
 		.gpe-ach .AchievementIconWrapper img { display: block; width: 100%; height: 100%; object-fit: cover; }
 		.gpe-ach .AchievementListItemBase { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 
@@ -904,6 +905,15 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-itch-folder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
 .gpe-signin-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; }
 .gpe-signin-foot span { opacity: .6; }
+.gpe-signin-ways { display: grid; gap: 10px; width: 100%; }
+.gpe-signin-way { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.gpe-signin-way:hover:not(:disabled), .gpe-signin-way:focus-visible { outline: none; background: rgba(255,255,255,.09); border-color: var(--gpe-accent); }
+.gpe-signin-way:disabled { opacity: .5; cursor: default; }
+.gpe-signin-way.main { border-color: var(--gpe-accent); background: color-mix(in srgb, var(--gpe-accent) 14%, transparent); }
+.gpe-signin-way svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.gpe-signin-way span { display: grid; gap: 2px; min-width: 0; }
+.gpe-signin-way b { font-size: 14px; }
+.gpe-signin-way small { font-size: 12px; opacity: .65; }
 .gpe-signin-steps { margin: 0; padding-left: 20px; text-align: left; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; }
 .gpe-signin-paste { box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.35); color: inherit; font: inherit; }
 .gpe-signin-paste:focus { outline: none; border-color: var(--gpe-accent); }

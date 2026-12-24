@@ -29,6 +29,8 @@ export const STORE_BROWSER_CSS = `
 .gpe-store-seg button.on { background: var(--gpe-accent); color: #fff; }
 .gpe-store-seg button:disabled { opacity: .4; cursor: default; }
 .gpe-store-extra { display: inline-flex; }
+.gpe-store-key { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: rgba(255,255,255,.1); color: inherit; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.gpe-store-key:hover { background: rgba(255,255,255,.18); }
 .gpe-store-view { flex: 1; min-height: 0; display: grid; place-items: center; background-size: 100% 100%; background-repeat: no-repeat; }
 .gpe-store-note { opacity: .6; }
 .gpe-store-link { border: 0; background: none; color: var(--gpe-accent); font: inherit; cursor: pointer; text-decoration: underline; }

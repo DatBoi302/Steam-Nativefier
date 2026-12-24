@@ -4,11 +4,10 @@ import { asJson } from './bridge';
 import { fmtPercent, isRare, rarityTier } from './achievementParts';
 import { refreshAchievementsSection } from './libraryLinks';
 import { refreshEpicAchievements } from './epicAchievements';
-import { achGame, clearAchievementCache, getAchievements, isShortcutApp, shortcutOfLaunch, type Achievement } from './matchStore';
+import { achGame, clearAchievementCache, getAchievements, isShortcutApp, shortcutOfLaunch, sourceOf, type Achievement } from './matchStore';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY, releaseHeldForGame, showOverTrackedGame } from './fullscreenToasts';
 import { getSoundPlan, getTierPlan, patchSteamNotificationSounds, playFile, playSteamDefault } from './notifySound';
 import { getAchNotifyEnabled } from './prefs';
-import { retroDigest, retroLink } from './retro';
 import { resolveSteamId3 } from './steamUser';
 import { openGamePage } from './windowFront';
 
@@ -136,7 +135,8 @@ async function watch(shortcut: number, resolved: number, token: { stopped: boole
 				epicAt = Date.now();
 				await refreshEpicAchievements(resolved, shortcut).catch(() => false); // an Epic game: its unlocks come from the account
 			}
-			const d = retroLink(shortcut) ? await retroDigest(shortcut) : asJson<Digest>(await backend.get_achievement_digest(resolved, shortcut, id3));
+			const own = resolved === 0 ? sourceOf(shortcut) : undefined;
+			const d: Digest = own ? await own.digest(shortcut) : asJson<Digest>(await backend.get_achievement_digest(resolved, shortcut, id3));
 			if (token.stopped) return;
 			if (d.ok && d.found) {
 				const ids = d.ids ?? [];

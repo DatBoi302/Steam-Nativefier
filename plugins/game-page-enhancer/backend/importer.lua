@@ -664,13 +664,13 @@ function M.scan(steamid3, folders)
 		by_appid[s.appid] = s
 	end
 	-- signed in: the account's own list; else what GOG Galaxy's library shows
-	local own = { gog = lib.gog or (gx and gx.games) or {}, itch = lib.itch or {} }
-	for _, store in ipairs({ "gog", "itch" }) do
+	local own = { gog = lib.gog or (gx and gx.games) or {}, itch = lib.itch or {}, xbox = lib.xbox or {} }
+	for _, store in ipairs({ "gog", "itch", "xbox" }) do
 		for _, o in ipairs(own[store]) do
 			local key = store .. ":" .. o.id
 			if not have[key] and not (store == "gog" and gx and gx.dlc[o.id]) then
 				have[key] = true
-				local g = { store = store, id = o.id, title = o.title, cover = o.cover, page = o.page, installed = false, owned = true }
+				local g = { store = store, id = o.id, title = o.title, cover = o.cover, page = o.page, family = o.family, installed = false, owned = true }
 				local s = by_record[key] or existing(list, g)
 				if not s and by_id[key] then
 					s = by_appid[by_id[key]]

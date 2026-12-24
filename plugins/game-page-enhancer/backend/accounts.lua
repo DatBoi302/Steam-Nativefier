@@ -1,10 +1,10 @@
 --[[
-	Store sign-ins (Epic, GOG, itch.io). The frontend shows the store's own login page and hands the one-time code here; this module
+	Store sign-ins (Epic, GOG, itch.io, Xbox). The frontend shows the store's own login page and hands the one-time code here; this module
 	exchanges it, keeps the tokens encrypted (Windows DPAPI, current user) in <data>/accounts/<store>.dat, and keeps them alive.
 	A sign-in is kept until the store itself refuses it (owner decision): network trouble never signs anyone out.
 	Tokens and codes are never logged and never returned to the frontend (one exception: web_session).
 
-	Epic and GOG have no sign-up for third parties: these are their launchers' own public client ids. itch.io is our own OAuth app.
+	Epic and GOG have no sign-up for third parties: these are their launchers' own public client ids. itch.io and Xbox are our own OAuth apps.
 ]]
 
 local fs = require("fs")
@@ -15,10 +15,19 @@ local paths = require("paths")
 
 local M = {}
 
-local STORES = { "epic", "gog", "itch" }
+local STORES = { "epic", "gog", "itch", "xbox" }
 local ITCH_CLIENT = "272467ecb2d4b680db18716229e3cde4" -- public: PKCE, no secret -- the public client id of the "Steam Nativefier" OAuth app (itch.io/user/settings/oauth-apps)
 local ITCH_REDIRECT = "http://127.0.0.1:17854/itch"
 local ITCH_SCOPES = "profile:me profile:owned game:view:uploads"
+
+-- the "Steam Nativefier" app registered at Microsoft (personal accounts, public client: PKCE, no secret). Shared by every user of the plugin,
+-- so nothing but the achievements and the list of played games may ever need it
+local XBOX = {
+	id = "8c16b86c-c805-4a13-86a7-a1a85aa01b33",
+	api = "https://login.microsoftonline.com/consumers/oauth2/v2.0/",
+	redirect = "http://localhost:17854",
+	scope = "XboxLive.signin offline_access",
+}
 
 local EPIC = {
 	id = "34a02cf8f4414e29b15921876da36f9a",
@@ -228,7 +237,7 @@ function M.set_itch_client(id)
 	return true
 end
 
--- ---- the three stores ------------------------------------------------------------------------------------------------------------------
+-- ---- the stores -------------------------------------------------------------------------------------------------------------------------
 
 --- Takes a token answer into the record. Epic and GOG rotate the refresh token: keep the newest.
 local function absorb(t, body)
@@ -262,7 +271,22 @@ local function gog_token(params)
 	return call("https://auth.gog.com/token?" .. form(q))
 end
 
+local function xbox_token(params)
+	params[#params + 1] = { "client_id", XBOX.id }
+	params[#params + 1] = { "scope", XBOX.scope }
+	return call(XBOX.api .. "token", {
+		method = "POST",
+		headers = { ["Content-Type"] = "application/x-www-form-urlencoded" },
+		data = form(params),
+	})
+end
+
+--- -> name | nil, HTTP status, why (Xbox: "noProfile", "age", ...)
 local function name_of(store, t)
+	if store == "xbox" then
+		local p, why = require("xboxlive").enter(t.access)
+		return p and (p.name or "Xbox") or nil, p and 200 or 0, why
+	end
 	if store == "gog" then
 		local status, body = call("https://embed.gog.com/userData.json", bearer(t.access))
 		return status == 200 and body.username or nil, status
@@ -279,7 +303,7 @@ local function refused(store, status, body)
 	if status ~= 400 and status ~= 401 then
 		return false
 	end
-	if store == "gog" then
+	if store == "gog" or store == "xbox" then
 		return body.error == "invalid_grant"
 	end
 	local code = tostring(body.errorCode or "")
@@ -311,6 +335,8 @@ local function renew(store, t)
 	local status, body
 	if store == "epic" then
 		status, body = epic_token(params)
+	elseif store == "xbox" then
+		status, body = xbox_token(params)
 	else
 		status, body = gog_token(params)
 	end
@@ -371,6 +397,19 @@ function M.auth_url(store, challenge, state)
 				{ "code_challenge_method", "S256" },
 			})
 		return { ok = true, url = url, redirect = ITCH_REDIRECT }
+	elseif store == "xbox" then
+		local url = XBOX.api .. "authorize?"
+			.. form({
+				{ "client_id", XBOX.id },
+				{ "scope", XBOX.scope },
+				{ "response_type", "code" },
+				{ "redirect_uri", XBOX.redirect },
+				{ "state", state },
+				{ "prompt", "select_account" },
+				{ "code_challenge", challenge },
+				{ "code_challenge_method", "S256" },
+			})
+		return { ok = true, url = url, redirect = XBOX.redirect }
 	end
 	return { ok = false, error = "unknown store" }
 end
@@ -398,6 +437,8 @@ function M.finish(store, code, verifier)
 				{ "client_id", itch_client() },
 			}),
 		})
+	elseif store == "xbox" then
+		status, body = xbox_token({ { "grant_type", "authorization_code" }, { "code", code }, { "code_verifier", verifier }, { "redirect_uri", XBOX.redirect } })
 	else
 		return { ok = false, error = "unknown store" }
 	end
@@ -414,7 +455,12 @@ function M.finish(store, code, verifier)
 	if store == "itch" then
 		t.access_until, t.refresh = nil, nil
 	end
-	t.name = name_of(store, t) or t.name
+	local name, _, why = name_of(store, t)
+	if store == "xbox" and not name then -- a Microsoft account Xbox does not know would be a sign-in that shows nothing
+		return { ok = false, error = why, xbox = true }
+	end
+	t.name = name or t.name
+	require("xboxlive").forget()
 	if not save_tokens(store, t) then
 		return { ok = false, error = "The sign-in could not be saved on this PC." }
 	end
@@ -527,6 +573,7 @@ end
 
 --- Ends the session at the store where it has a call for that, then forgets it.
 function M.sign_out(store)
+	require("xboxlive").forget()
 	local t = load_tokens(store)
 	if t and not t.revoked then
 		if store == "epic" then

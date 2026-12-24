@@ -891,7 +891,7 @@ export const AREAS: Area[] = [
 		id: 'stores',
 		title: 'Stores',
 		icon: 'bag',
-		desc: 'Epic Games, GOG and itch.io: your games, sign-ins and giveaways.',
+		desc: 'Epic Games, GOG, itch.io and Xbox: your games, sign-ins and giveaways.',
 		tabs: [
 			{ id: 'acc', title: 'Accounts', cols: 2, cards: [{ ...importAccounts, headless: true, full: true }, grp('rules', 'When you get a new game', ['importNotify', 'importAuto', 'importCol', 'gogDirect']), { id: 'rulespic', title: 'New games', headless: true, custom: () => <AddedAside />, col: 2 }] },
 			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },

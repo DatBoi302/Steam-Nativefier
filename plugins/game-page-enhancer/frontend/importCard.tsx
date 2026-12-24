@@ -49,7 +49,7 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 					? 'You own this game on Steam too'
 					: t === 'notinst' || !x.installed
 						? x.owned
-							? `In your ${STORE_NAMES[x.store]} library`
+							? x.store === 'xbox' ? 'Played with your Xbox account' : `In your ${STORE_NAMES[x.store]} library`
 							: 'In your library, not installed'
 						: folderGame && x.exe
 							? x.exe
@@ -272,7 +272,8 @@ export function ImportList() {
 		await add([x]);
 	};
 	// only games whose Steam check is done: one still being checked might be owned on Steam
-	const ready = list.filter((x) => x.steam !== undefined && !twin(x));
+	// played on Xbox is not bought there (Game Pass, a friend's console): those are added one by one
+	const ready = list.filter((x) => x.steam !== undefined && !twin(x) && !(x.store === 'xbox' && x.owned));
 	const addAll = async () => {
 		const items = ready.slice();
 		if (!items.length) return;
@@ -321,7 +322,7 @@ export function ImportList() {
 					{loading ? 'Looking…' : 'Look again'}
 				</button>
 				{(tab === 'add' || tab === 'notinst') && ready.length > 1 && (
-					<button type="button" className="gs-btn" disabled={busy} data-tip={list.some((x) => x.steam === undefined) ? 'Only the games already checked against your Steam library are added' : undefined} onClick={() => void addAll()}>
+					<button type="button" className="gs-btn" disabled={busy} data-tip={[list.some((x) => x.steam === undefined) && 'Only the games already checked against your Steam library are added.', list.some((x) => x.store === 'xbox' && x.owned) && 'Xbox games are left out: Xbox tells what you played, not what you own. Add those one by one.'].filter(Boolean).join(' ') || undefined} onClick={() => void addAll()}>
 						Add all {ready.length}
 					</button>
 				)}

@@ -1,4 +1,4 @@
-import { type Achievement, type AchievementData, retroHook } from './matchStore';
+import { type Achievement, type AchievementData, addListSource } from './matchStore';
 import { breaks } from './diag/breaks';
 import { asJson } from './bridge';
 import { notifyPrefChanged } from './prefBus';
@@ -352,8 +352,7 @@ export async function retroInfo(shortcut: number): Promise<RetroInfo | undefined
 /** The picture of the game's box, when the site was asked about it before. */
 export const retroBox = async (game: number): Promise<string | undefined> => (await copyOf(game))?.info?.box;
 
-retroHook.link = (id) => !!retroLink(id) && !retroLink(id)!.none;
-retroHook.data = retroData;
+addListSource({ mine: (id) => !!retroLink(id), link: (id) => !!retroLink(id) && !retroLink(id)!.none, data: retroData, refresh: refreshRetro, digest: retroDigest });
 
 // debugging aid (CDP): `__gpeRetro.setMock((endpoint, params) => answer)` answers for the site, `null` ends it
 (globalThis as any).__gpeRetro = { setMock: setRetroMock, link: setRetroLink, get: retroLink, data: retroData, refresh: refreshRetro, info: retroInfo, identify: identifyRetro };

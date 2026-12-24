@@ -4,11 +4,13 @@ import { openAchievementsOverlay } from './achievementsOverlay';
 import { openNativeAchievements } from './nativeAchievements';
 import { asJson } from './bridge';
 import { openFolder, pickFolder } from './backupFolder';
-import { achGame, clearAchievementCache, getAchievements, getOverride, type AchievementData } from './matchStore';
+import { achGame, clearAchievementCache, getAchievements, getOverride, sourceOf, type AchievementData } from './matchStore';
 import { refreshCurrentPage } from './pageWatcher';
 import { getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode } from './prefs';
-import { refreshRetro, retroLink } from './retro';
+import { retroLink } from './retro';
 import { RetroCard } from './retroCard';
+import { XboxCard } from './xboxCard';
+import { isXboxGame } from './xboxLive';
 import { refreshAchievementsSection } from './libraryLinks';
 import { resolveSteamId3 } from './steamUser';
 import { copyKey } from './storeOrigin';
@@ -91,7 +93,7 @@ export function ProgressCard({ appid, name }: { appid: number; name: string }) {
 					onClick={() => {
 						clearAchievementCache();
 						setD(null);
-						void (game ? refreshRetro(appid, true).then((news) => news && refreshAchievementsSection()) : Promise.resolve()).then(() => (from === undefined ? { ok: true, found: false } : getAchievements(real, appid, true))).then(setD);
+						void (sourceOf(appid)?.refresh(appid, true).then((news) => news && refreshAchievementsSection()) ?? Promise.resolve()).then(() => (from === undefined ? { ok: true, found: false } : getAchievements(real, appid, true))).then(setD);
 					}}
 				>
 					Read unlocks again
@@ -106,6 +108,7 @@ export function SourceCard({ appid, name, onChange }: { appid: number; name: str
 	const [pick, setPick] = useState(false);
 	useEffect(() => setPick(false), [appid]);
 	const other = !!getOverride(appid);
+	if (isXboxGame(appid)) return <XboxCard appid={appid} onChange={onChange} />;
 	if (retroLink(appid) || pick || !other) return <RetroCard appid={appid} name={name} onBack={pick ? () => setPick(false) : undefined} onChange={() => (setPick(false), onChange())} />;
 	return <PathCard appid={appid} onConsole={() => setPick(true)} />;
 }

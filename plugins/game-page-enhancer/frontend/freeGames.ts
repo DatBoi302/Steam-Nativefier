@@ -16,10 +16,10 @@ import { lettersOf } from './plainText';
  * (or "Open Store Page" in Settings > Steam) opens the store page, where "Add to Account" is one click. Nothing is claimed by itself.
  */
 
-export type FreeItem = { appid: number; name: string; type?: string; owned: boolean; img?: string; store?: StoreId; url?: string; id?: string; ends?: string };
+export type FreeItem = { appid: number; name: string; type?: string; owned: boolean; img?: string; store?: keyof typeof FREE_STORES; url?: string; id?: string; ends?: string };
 /** What a game is remembered by: its AppID on Steam, "epic:…" / "gog:…" / "itch:…" elsewhere. */
 const seenKey = (i: FreeItem) => i.id ?? String(i.appid);
-export const FREE_STORES: Record<StoreId, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
+export const FREE_STORES: Record<Exclude<StoreId, 'xbox'>, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io' };
 /** `failed`: stores that could not be read this time (their items are the last ones known). `more`: itch.io has further pages. */
 export type FreeScan = { ok: boolean; items: FreeItem[]; at: number; error?: string; failed: string[]; more?: number };
 
@@ -61,7 +61,7 @@ export function openFree(i: FreeItem) {
 
 const plain = lettersOf;
 
-type Given = { store: StoreId; id: string; name: string; url: string; img?: string; ends?: string };
+type Given = { store: keyof typeof FREE_STORES; id: string; name: string; url: string; img?: string; ends?: string };
 type Answer = { ok: boolean; items?: Given[]; next?: number };
 
 /** The last list each store gave, kept over restarts: shown while a store cannot be read. */
