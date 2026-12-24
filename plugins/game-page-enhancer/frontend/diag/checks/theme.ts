@@ -1,8 +1,10 @@
 /** Our UI in the theme Steam wears (themeColors.ts, pageBurger.ts). The theme itself is never changed here: what a theme can do is imitated with a style of our own. */
 import { getLibraryDocument, placeRow, releaseRow } from '../../dom';
+import { standing } from '../../pageBurger';
 import { getCurrentAppid } from '../../pageWatcher';
 import { steamSel } from '../../steamSelectors';
 import { applyTheme, contrast, readTheme, theme, themed } from '../../themeColors';
+import { feedRoom } from '../../ui';
 import { breaks } from '../breaks';
 import { register } from '../runner';
 import { F, P, S, type Result } from '../types';
@@ -73,39 +75,49 @@ register({
 register({
 	id: 'theme.button',
 	group: 'theme',
-	title: 'The page menu’s button is there also when a theme hides Steam’s tab row',
-	limitMs: 30_000,
+	title: 'The page menu\u2019s button can be seen and pressed also when a theme hides the tab row, the play bar\u2019s buttons, or makes the row only as wide as its links',
+	limitMs: 40_000,
 	run: async (c): Promise<Result> => {
 		if (!(await onGamePage(c))) return S('no game page could be opened');
 		const doc = getLibraryDocument();
-		const seen = (): HTMLElement | undefined => [...doc.querySelectorAll<HTMLElement>('[data-gpe-burger]')].find((b) => b.getBoundingClientRect().width > 8);
-		for (let i = 0; i < 20 && !seen(); i++) await wait(150);
-		if (!seen()) return F('no button on this page', 'frontend/pageBurger.ts');
+		const seen = (): HTMLElement | undefined => [...doc.querySelectorAll<HTMLElement>('[data-gpe-burger]')].find((b) => standing(b) === 'ok');
 		const app = getCurrentAppid();
 		const h = (globalThis as any).MainWindowBrowserManager?.m_history;
-		const away = async (): Promise<void> => {
+		const open = async (): Promise<HTMLElement | undefined> => {
 			h.push('/library/collections');
-			await wait(700);
+			await wait(500);
 			h.push(`/library/app/${app}`);
-			await wait(300);
+			await wait(1900);
+			for (let i = 0; i < 22 && !seen(); i++) await wait(150);
+			return seen();
 		};
-		const st = doc.createElement('style');
-		st.textContent = `${steamSel('links', 'LinksSectionBody')} { display: none !important; }`;
-		doc.head.appendChild(st);
-		let how = '';
+		const row = steamSel('links', 'LinksSectionBody');
+		const bar = steamSel('playbar', 'AppButtonsContainer');
+		const main = steamSel('appMain', 'AppDetailsMain');
+		const st = doc.head.appendChild(doc.createElement('style'));
+		const said: string[] = [];
 		try {
-			await away();
-			for (let i = 0; i < 26 && !how; i++) {
-				await wait(150);
-				const b = seen();
-				if (b) how = b.classList.contains('inline') ? 'the play bar' : 'the corner of the page';
+			for (const [what, css, want] of [
+				['the row hidden', `${row} { display: none !important; }`, 'inline'],
+				['the play bar cut off too', `${row} { display: none !important; } ${bar} { width: 0 !important; min-width: 0 !important; overflow: hidden !important; flex: none !important; padding: 0 !important; }`, 'free'],
+				['a short row without links', `${main} ${row} { width: fit-content !important; min-width: 300px; margin-right: auto !important; } ${main} ${row} :is(a, [role=link], [role=button]):not(.gpe-burger) { visibility: hidden !important; }`, 'inline'],
+				['a row as wide as its links', `${main} ${row}:not(${steamSel('columns', 'ColumnContainer')} *) { width: fit-content !important; }`, ''],
+			] as const) {
+				st.textContent = css;
+				const b = await open();
+				if (!b) return F(`${what}: no button that can be pressed`, 'frontend/pageBurger.ts');
+				if (want && !b.classList.contains(want)) return F(`${what}: the button is not where it should be (${b.className})`, 'frontend/pageBurger.ts ensureInline');
+				if (!want && b.parentElement?.matches(row)) {
+					const right = Math.max(0, ...[...b.parentElement.querySelectorAll('a, [role=link]')].map((x) => x.getBoundingClientRect().right));
+					if (right > b.getBoundingClientRect().left + 9) return F(`${what}: the button lies on the last link`, 'frontend/pageBurger.ts makeRoom');
+				}
+				said.push(what);
 			}
 		} finally {
 			st.remove();
-			await away();
+			await open();
 		}
-		for (let i = 0; i < 20 && !seen(); i++) await wait(150);
-		return how ? P(`with the row hidden it moves to ${how}`) : F('a theme that hides the tab row takes the button with it', 'frontend/pageBurger.ts ensure()');
+		return P(`there with ${said.join(', ')}`);
 	},
 });
 
@@ -159,6 +171,53 @@ register({
 		if (!news) return S('no page with our News is open');
 		const has = (g: Element | null, name: string): boolean => !!g?.matches(steamSel('feed', name));
 		return has(news, 'ActivityFeedContainer') && news.querySelector(steamSel('feed', 'InnerContainer')) ? P('both classes are there') : F('Steam\u2019s Activity classes are missing', 'frontend/ui.tsx CopiedSection, steamSelectors.ts feed');
+	},
+});
+
+register({
+	id: 'theme.float',
+	group: 'theme',
+	title: 'A section title that a theme lets float never lies on the first news',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const body = doc.querySelector<HTMLElement>(`[data-gpe-feed] ${steamSel('feed', 'InnerContainer')}`);
+		const head = body?.parentElement?.previousElementSibling as HTMLElement | null | undefined;
+		if (!body || !head) return S('no page with our News is open');
+		const st = doc.head.appendChild(doc.createElement('style'));
+		st.textContent = 'html body ' + '[data-gpe-probe]'.repeat(6) + ' { position: absolute !important; height: 56px !important; }';
+		try {
+			head.setAttribute('data-gpe-probe', '');
+			feedRoom(body);
+			const first = body.firstElementChild?.getBoundingClientRect().top ?? 0;
+			const end = head.getBoundingClientRect().bottom;
+			return first >= end - 9 ? P('the first news starts below the title') : F(`the title lies ${Math.round(end - first)} px over the first news`, 'frontend/ui.tsx feedRoom');
+		} finally {
+			st.remove();
+			head.removeAttribute('data-gpe-probe');
+			feedRoom(body);
+		}
+	},
+});
+
+register({
+	id: 'theme.hidden',
+	group: 'theme',
+	title: 'Play bar values that ours replace stay hidden in a theme that lays the bar out itself',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const bar = doc.querySelector(steamSel('playbar', 'AppButtonsContainer'))?.parentElement;
+		if (!bar) return S('no game page is open');
+		const st = doc.head.appendChild(doc.createElement('style'));
+		st.textContent = '.gpe-probe-a.gpe-probe-b.gpe-probe-c { display: flex !important; }';
+		const e = bar.appendChild(doc.createElement('div'));
+		e.className = 'gpe-probe-a gpe-probe-b gpe-probe-c';
+		e.setAttribute('data-gpe-pb-hide', '');
+		try {
+			return getComputedStyle(e).display === 'none' ? P('hidden') : F('Steam\u2019s own value shows next to ours', 'frontend/playbarHost.ts HIDE');
+		} finally {
+			e.remove();
+			st.remove();
+		}
 	},
 });
 

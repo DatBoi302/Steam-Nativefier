@@ -368,7 +368,7 @@ function placeNote(doc: Document) {
 	have?.remove();
 	const el = doc.createElement('div');
 	el.className = NOTE + ' gpe-muted';
-	el.style.cssText = 'font-size:12px;line-height:1.4;margin:8px 0 10px;';
+	el.style.cssText = 'font-size:12px;line-height:1.4;margin:8px 0 10px;grid-column:1/-1;';
 	el.textContent = noteFor.text;
 	el.title = noteFor.title;
 	// above Steam's "View My Achievements" button, where our own section says it

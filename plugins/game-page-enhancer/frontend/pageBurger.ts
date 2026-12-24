@@ -19,7 +19,7 @@ import { themed } from './themeColors';
 const MARK = 'data-gpe-burger';
 const HOST = 'data-gpe-burger-host';
 const STYLE_ID = 'gpe-burger-styles';
-const STYLE_VERSION = '5';
+const STYLE_VERSION = '6';
 
 const EASE = 'cubic-bezier(.645,.045,.355,1)';
 
@@ -111,37 +111,97 @@ function tint(b: HTMLElement, beside: Element | null | undefined): void {
 	if (c) b.style.setProperty('--gpe-row', c.replace(/rgba\((.+),[^,]+\)/, 'rgb($1)'));
 }
 
-const FOLD_MS = 900; // a row still without a size after this is hidden by the theme
+const FOLD_MS = 900; // themes have arranged the page by now
+
+/** What is left of an element after every box around it has cut it off; null when nothing can be seen. */
+function shownPart(e: Element): { left: number; top: number; right: number; bottom: number } | null {
+	const r = e.getBoundingClientRect();
+	const b = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+	let faint = 1;
+	if (getComputedStyle(e).visibility === 'hidden') return null;
+	let pos = 'static'; // an element that is placed freely is only cut off by the boxes it is placed in
+	for (let x: Element | null = e; x; x = x.parentElement) {
+		const c = getComputedStyle(x);
+		faint *= Number(c.opacity);
+		const holds = c.position !== 'static' || c.transform !== 'none';
+		const passes = x !== e && (pos === 'fixed' ? c.transform === 'none' : pos === 'absolute' && !holds);
+		if (x === e || !passes) pos = c.position;
+		if (c.display === 'none' || faint < 0.15) return null;
+		if (x === e || passes || (c.overflowX === 'visible' && c.overflowY === 'visible')) continue;
+		const q = x.getBoundingClientRect();
+		b.left = Math.max(b.left, q.left);
+		b.right = Math.min(b.right, q.right);
+		// what lies above or below in a page that scrolls is not cut off
+		if (x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(c.overflowY)) continue;
+		b.top = Math.max(b.top, q.top);
+		b.bottom = Math.min(b.bottom, q.bottom);
+	}
+	return b.right - b.left > Math.max(20, r.width - 3) && b.bottom - b.top > 16 ? b : null;
+}
+
+/** Placed is not the same as there: can the button be seen whole, and pressed? `idle`: Steam's second, sticky play bar takes no clicks until one scrolls. */
+export function standing(b: Element): 'ok' | 'idle' | 'hidden' | 'covered' {
+	if (getComputedStyle(b).pointerEvents === 'none') return 'idle';
+	const r = shownPart(b);
+	if (!r) return 'hidden';
+	const top = b.ownerDocument.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+	return !top || b.contains(top) || top.contains(b) ? 'ok' : 'covered';
+}
+
+const linksOf = (row: Element): Element[] => Array.from(row.querySelectorAll('a, [role="link"], [role="button"]:not(.gpe-burger)')).filter((e) => e.getBoundingClientRect().width > 4 && getComputedStyle(e).visibility !== 'hidden');
+
+/** A row that is only as wide as its links has no free end: it gets one. */
+function makeRoom(row: HTMLElement, b: Element): void {
+	const at = b.getBoundingClientRect();
+	const last = Math.max(0, ...linksOf(row).filter((e) => Math.abs(e.getBoundingClientRect().top - at.top) < 40).map((e) => e.getBoundingClientRect().right));
+	if (last > at.left + 6) row.style.setProperty('padding-right', '46px', 'important');
+}
+
+/** Empty, and not reaching the end of the page: the button would float somewhere in the middle. */
+const strayRow = (row: Element, page: Element | null): boolean => {
+	if (!page || linksOf(row).length) return false;
+	return page.getBoundingClientRect().right - row.getBoundingClientRect().right > 160;
+};
 
 /** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. False: no row to use. */
 function ensure(doc: Document, appid: number): boolean {
 	if (getCurrentAppid() !== appid) return false;
 	// already standing in for a row the theme hides: nothing to measure again
-	if (doc.querySelector(`.gpe-burger.inline[data-fold], .gpe-burger.free[data-fold]`)) return true;
+	if (doc.querySelector('.gpe-burger[data-fold]')) return true;
+	// a theme that hid the row on the last page hides it on this one: no detour over the row first
+	const settled = Date.now() - pageStart > (rowHides ? 120 : FOLD_MS);
+	const page = doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
+	const colSel = steamSel('columns', 'ColumnContainer');
 	let rows = 0;
 	let hidden = 0;
-	const colSel = steamSel('columns', 'ColumnContainer');
-	doc.querySelectorAll(steamSel('links', 'LinksSectionBody')).forEach((body) => {
-		if (body.closest(colSel)) return; // the tab row only (the columns have link widgets of their own)
-		const had = body.querySelector<HTMLElement>(`[${MARK}]`);
-		if (Date.now() - pageStart > FOLD_MS && !breaks.burger && !had?.hasAttribute('data-seen') && !shows(body, 260)) {
-			hidden++;
-			had?.remove();
-			body.removeAttribute(HOST);
-			return;
+	doc.querySelectorAll<HTMLElement>(steamSel('links', 'LinksSectionBody')).forEach((row) => {
+		if (row.closest(colSel)) return; // the tab row only (the columns have link widgets of their own)
+		let b = row.querySelector<HTMLElement>(`[${MARK}]`);
+		if (!b) {
+			b = make(doc);
+			row.setAttribute(HOST, '1');
+			row.appendChild(b);
+		}
+		// links that come or go later change where the button belongs
+		const count = String(linksOf(row).length);
+		if (b.getAttribute('data-seen') !== count) {
+			tint(b, linksOf(row)[0] ?? row);
+			if (settled && !breaks.burger) {
+				const s = standing(b);
+				const gone = !shows(row, 260) || s === 'hidden' || s === 'covered';
+				if (gone || strayRow(row, page)) {
+					if (gone) rowHides = true;
+					hidden++;
+					b.remove();
+					row.removeAttribute(HOST);
+					return;
+				}
+				rowHides = false;
+				makeRoom(row, b);
+				b.setAttribute('data-seen', count);
+			}
 		}
 		rows++;
-		if (had) {
-			if (Date.now() - pageStart > FOLD_MS && !had.hasAttribute('data-seen')) {
-				had.setAttribute('data-seen', '');
-				tint(had, body.querySelector('a, [role="link"], [role="button"]:not(.gpe-burger)') ?? body);
-			}
-			return;
-		}
-		const b = make(doc);
-		tint(b, body.querySelector('a, [role="link"], [role="button"]:not(.gpe-burger)') ?? body);
-		body.setAttribute(HOST, '1');
-		body.appendChild(b);
 	});
 	// the tab row arrived after the play-bar copy was placed: one button is enough
 	if (rows) doc.querySelectorAll(`.gpe-burger.inline[${MARK}]`).forEach((b) => b.remove());
@@ -154,30 +214,70 @@ function ensure(doc: Document, appid: number): boolean {
 }
 
 /**
- * Every page gets a tab row (Steam's, or ours from libraryLinks, empty for an unmatched game). The play-bar copy is only for a row that
- * never comes, so it waits longer than a row can take to mount: placed earlier, the button would jump down when the row arrived.
+ * Every page gets a tab row (Steam's, or ours from libraryLinks, empty for an unmatched game). Another place is only for a row that never
+ * comes or that the theme hides. Tried in turn, each looked at before it counts: among the play bar's buttons, beside the one button of it a
+ * theme still shows, at the top right of the page.
  */
 function ensureInline(doc: Document, appid: number, fold = false) {
 	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
-	const put = (b: HTMLElement, how: string): HTMLElement => {
+	const put = (how: string, at: (b: HTMLElement) => void, beside?: Element | null): boolean => {
+		const b = make(doc);
 		b.classList.add(how);
 		if (fold) b.setAttribute('data-fold', '');
-		return b;
+		at(b);
+		if (beside) tint(b, beside);
+		const s = standing(b);
+		if (s === 'hidden' || s === 'covered') b.remove();
+		return s === 'ok';
 	};
+	const boxes = Array.from(doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')));
+	const has = Array.from(doc.querySelectorAll(`.gpe-burger.inline, .gpe-burger.free`));
+	if (has.some((b) => standing(b) === 'ok')) return sync(doc);
+	has.forEach((b) => b.remove());
 	let shown = false;
-	doc.querySelectorAll(steamSel('playbar', 'AppButtonsContainer')).forEach((box) => {
-		let b = box.querySelector<HTMLElement>(`[${MARK}]`);
-		if (!b) {
-			b = put(make(doc), 'inline');
-			tint(b, box.querySelector('svg')?.parentElement);
-			box.insertBefore(b, box.firstChild);
-		}
-		if (shows(b, 12)) shown = true;
-		else b.remove();
-	});
+	for (const box of boxes) if (put('inline', (b) => box.insertBefore(b, box.firstChild), box.querySelector('svg')?.parentElement)) shown = true;
+	if (!shown) {
+		const left = Array.from(doc.querySelectorAll(`${steamSel('playbar', 'MenuButton')}:not([data-gpe-info], [data-gpe-collapse-all])`)).filter((e) => standing(e) === 'ok');
+		const last = left[left.length - 1];
+		// in a row with the others; or, when the theme has put this one somewhere by itself, right beside it
+		const beside = (b: HTMLElement): void => {
+			last.after(b);
+			const g = last.getBoundingClientRect();
+			b.style.cssText = 'position: absolute; margin: 0; left: 0; top: 0;';
+			const o = b.getBoundingClientRect();
+			b.style.left = `${g.right + 8 - o.left}px`;
+			b.style.top = `${g.top + (g.height - o.height) / 2 - o.top}px`;
+		};
+		if (last) shown = put('inline', beside, last);
+	}
 	const page = doc.querySelector<HTMLElement>(steamSel('appMain', 'AppDetailsMain'));
-	if (!shown && page && !page.querySelector(`[${MARK}]`)) page.appendChild(put(make(doc), 'free'));
+	if (!shown && page)
+		put('free', (b) => {
+			page.appendChild(b);
+			// a collection's name can stand in that corner: below it then
+			const r = b.getBoundingClientRect();
+			const under = Array.from(page.querySelectorAll('span, div, a')).filter((e) => !b.contains(e) && !e.children.length && e.textContent?.trim()).map((e) => e.getBoundingClientRect()).filter((q) => q.width > 4 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom);
+			if (under.length) b.style.top = `${14 + Math.max(...under.map((q) => q.bottom)) - r.top + 8}px`;
+		});
 	sync(doc);
+}
+
+/** Themes that work with a script move things after the page has opened: is the button still there? If not, it is placed anew. */
+function again(doc: Document, appid: number): void {
+	if (getCurrentAppid() !== appid || breaks.burger) return;
+	const all = Array.from(doc.querySelectorAll<HTMLElement>(`[${MARK}]`));
+	const row = all.find((b) => b.hasAttribute('data-seen'));
+	// it left an empty row, and the links have come since
+	const late = !row && Array.from(doc.querySelectorAll(steamSel('links', 'LinksSectionBody'))).some((r) => !r.closest(steamSel('columns', 'ColumnContainer')) && shows(r, 260) && linksOf(r).length > 0);
+	if (late && !rowHides) {
+		all.forEach((b) => b.remove());
+		ensure(doc, appid);
+		return;
+	}
+	if (row) makeRoom(row.parentElement!, row);
+	if (!all.length || all.some((b) => standing(b) === 'ok')) return;
+	all.forEach((b) => (b.parentElement?.removeAttribute(HOST), b.remove()));
+	ensure(doc, appid);
 }
 
 let timers: Array<ReturnType<typeof setTimeout>> = [];
@@ -191,6 +291,8 @@ let queued = 0;
  */
 const NO_ROW_MS = 5500; // mounting our row gives up on the page's columns after 5 s
 let pageStart = 0;
+let rowHides = false; // what the theme did with the row on the last page
+let fresh = true; // a new page, not the same one looked at again
 function watch(doc: Document, appid: number) {
 	watcher?.disconnect();
 	const started = pageStart;
@@ -214,14 +316,23 @@ export function startPageBurger() {
 	subscribePageSettings(() => sync(getLibraryDocument()));
 	// every page starts with the panel closed
 	onNavigate((_appid, info) => {
-		if (!info.refresh) setPageSettingsOpen(false);
+		if (info.refresh) return;
+		fresh = true;
+		setPageSettingsOpen(false);
 	});
 	onAppPage((appid) => {
 		const doc = getLibraryDocument();
 		ensureStyle(doc);
 		timers.forEach(clearTimeout);
 		// the observer may have been attached before the page node existed: re-attach a few times (each is a no-op once the button is in place)
-		pageStart = Date.now();
+		if (fresh) {
+			pageStart = Date.now();
+			// Steam keeps parts of the page for the next game: a button that stood in for a row there is not the answer here
+			doc.querySelectorAll('.gpe-burger[data-fold], .gpe-burger.free').forEach((b) => b.remove());
+			doc.querySelectorAll('.gpe-burger[data-seen]').forEach((b) => b.removeAttribute('data-seen'));
+		}
+		fresh = false;
 		timers = [0, 300, 650, 1200, 2500, NO_ROW_MS].map((ms) => setTimeout(() => watch(doc, appid), ms));
+		timers.push(...[1500, 3000, 6000].map((ms) => setTimeout(() => again(doc, appid), ms)));
 	});
 }

@@ -333,7 +333,7 @@ function buildBaseCss(): string {
 		.gpe-btn:hover { background: rgba(255,255,255,0.14); border-color: var(--gpe-accent); }
 		.gpe-btn:active { transform: translateY(1px); background: rgba(255,255,255,0.22); }
 		.gpe-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
-		.gpe-btn.primary { background: var(--gpe-accent); border-color: transparent; color: #fff; }
+		.gpe-btn.primary { background: var(--gpe-accent); border-color: transparent; color: var(--gpe-on-acc, #fff) !important; }
 		.gpe-btn.primary:hover { filter: brightness(1.12); }
 		.gpe-btn.tone-green { color: #8fe0a8; border-color: rgba(100,210,140,0.38); background: rgba(80,200,120,0.10); }
 		.gpe-btn.tone-green:hover { background: rgba(80,200,120,0.24); border-color: rgba(100,210,140,0.8); }

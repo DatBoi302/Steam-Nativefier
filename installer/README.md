@@ -31,6 +31,9 @@ winget install JRSoftware.InnoSetup        # once
 .\installer\build.ps1 -Bundle path\to\dev.hudock.gamepageenhancer.star   # same, with the plugin embedded (offline / pre-release)
 ```
 
+Needs Inno Setup 6.7 or newer (dark look, background picture). The pictures in `art/` are drawn from the logo by `python installer/art/make_art.py`.
+`python installer/test/look.py OUT.png [--no-millennium | --install]` photographs every page on a hidden desktop, against a made-up Steam folder.
+
 The version shown in the installer is read from `plugins/game-page-enhancer/millennium.toml`.
 
 ## Release

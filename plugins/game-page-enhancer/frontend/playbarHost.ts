@@ -200,8 +200,8 @@ function ensureStyle(doc: Document) {
 	}
 	const iconSel = steamSel('playbar', 'GameStatIcon');
 	// themes that draw the stat icons as a white plate with a mask picked by the SVG's class (Zehn): our SVGs have no such class, so they would be white squares
-	const css = `[${HIDE}] { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg { background: none !important; -webkit-mask: none !important; mask: none !important; color: var(--gpe-pb-ink, #fff) !important; width: 16px !important; height: 16px !important; min-width: 16px; flex: none; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg > * { display: inline !important; }`;
-	const ver = String(steamSelectorEpoch());
+	const css = `html body ${`[${HIDE}]`.repeat(breaks.barhide ? 1 : 8)} { display: none !important; } @keyframes gpe-pb-in { from { opacity: 0; } to { opacity: 1; } } .gpe-pb-in { animation: gpe-pb-in .24s ease-out both; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg { background: none !important; -webkit-mask: none !important; mask: none !important; color: var(--gpe-pb-ink, #fff) !important; width: 16px !important; height: 16px !important; min-width: 16px; flex: none; } [data-gpe-pbmask] [${MARK}] ${iconSel} > svg > * { display: inline !important; }`;
+	const ver = steamSelectorEpoch() + (breaks.barhide ? 'x' : '');
 	if (st.getAttribute('data-v') === ver) return;
 	st.setAttribute('data-v', ver);
 	st.textContent = css;

@@ -43,7 +43,7 @@ export function AboutPage() {
 						<button type="button" className="gs-btn" onClick={link(REPO)}>GitHub</button>
 						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release notes</button>
 						<button type="button" className="gs-btn" onClick={link(REPO + '/issues')}>Report a bug</button>
-						<button type="button" className="gs-btn gh" onClick={() => openSetupWindow()}>Run the first setup again</button>
+						<button type="button" className="gs-btn gh" onClick={() => openSetupWindow()}>Open the setup window</button>
 					</div>
 				</div>
 			</div>

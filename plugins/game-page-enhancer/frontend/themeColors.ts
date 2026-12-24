@@ -177,27 +177,36 @@ function namedAccent(doc: Document, probe: HTMLElement, bg: Rgb): Rgb | null {
 const STEAM_DIALOG: Rgb = [37, 40, 46];
 const STEAM_PAGE: Rgb = [32, 36, 41];
 const near = (a: Rgb, b: Rgb, d: number): boolean => a.every((n, i) => Math.abs(n - b[i]) <= d);
-let lastGround: Rgb | null = null;
 
-/** The colour right behind our boxes on the game page, when it has one of its own. Kept while no game page is open. */
-function pageGround(doc: Document): Rgb | null {
-	const from = doc.querySelector<HTMLElement>('.gpe-host') ?? doc.querySelector<HTMLElement>(steamSel('appMain', 'AppDetailsMain'));
-	if (!from) return lastGround;
-	lastGround = null;
-	for (let e = from.parentElement; e; e = e.parentElement) {
-		const s = doc.defaultView!.getComputedStyle(e);
-		const c = paint(s, [0, 0, 0]);
+/** The game page's own look: the colour and corner of Steam's boxes on it, with everything behind them. Null: Steam's own, or a picture. Kept while no game page is open. */
+type Ground = { bg: Rgb; corner: number };
+let lastPage: Ground | null = null;
+function pageGround(doc: Document): Ground | null {
+	const w = doc.defaultView!;
+	const main = doc.querySelector<HTMLElement>(steamSel('appMain', 'AppDetailsMain'));
+	if (!main) return lastPage;
+	lastPage = null;
+	const box = Array.from(main.querySelectorAll<HTMLElement>(`${steamSel('columns', 'ColumnContainer')} ${steamSel('section', 'AppDetailsSectionContainer')}`)).find((e) => e.getBoundingClientRect().height > 20);
+	const layers: [Rgb, number][] = [];
+	for (let e: Element | null = box ?? doc.querySelector('.gpe-host') ?? main; e; e = e.parentElement) {
+		const s = w.getComputedStyle(e);
 		const own = read(s.backgroundColor);
-		if (!c || (s.backgroundImage === 'none' && (own?.[1] ?? 0) < 0.9)) continue;
-		// a middle tone leaves no room for quieter writing: one step darker (or lighter) until it does
-		let g = c;
-		const light = lumi(c) > 0.3;
-		const ink: Rgb = light ? [24, 26, 30] : [232, 234, 237];
-		for (let i = 0; i < 12 && contrast(ink, g) < 8; i++) g = mix(g, light ? [255, 255, 255] : [0, 0, 0], 0.08);
-		if (vivid(c) >= 14 || !near(c, STEAM_PAGE, 12)) lastGround = g;
-		break;
+		const drawn = s.backgroundImage === 'none' ? null : paint(s, [0, 0, 0]);
+		if (drawn) layers.push([drawn, 1]);
+		else if (own && own[1] > 0.02) layers.push(own);
+		// a picture: what it looks like is not known
+		if (/url\(/.test(s.backgroundImage) && !drawn && !(own && own[1] > 0.9)) return null;
+		if (layers.length && layers[layers.length - 1][1] > 0.9) break;
 	}
-	return lastGround;
+	if (!layers.length) return null;
+	const c = layers.reverse().reduce<Rgb>((under, [x, k]) => mix(under, x, k), [0, 0, 0]);
+	if (vivid(c) < 14 && near(c, STEAM_PAGE, 12)) return null;
+	// a middle tone leaves no room for quieter writing: one step darker (or lighter) until it does
+	let g = c;
+	const light = lumi(c) > 0.3;
+	const ink: Rgb = light ? [24, 26, 30] : [232, 234, 237];
+	for (let i = 0; i < 12 && contrast(ink, g) < 8; i++) g = mix(g, light ? [255, 255, 255] : [0, 0, 0], 0.08);
+	return (lastPage = { bg: g, corner: box ? parseFloat(w.getComputedStyle(box).borderTopLeftRadius) || 0 : 0 });
 }
 
 export function readTheme(doc: Document): Seen {
@@ -215,7 +224,8 @@ export function readTheme(doc: Document): Seen {
 		const sheet = surface(doc) ?? [23, 26, 33];
 		const seen = ['.DialogContent', '.DialogContent_InnerWidth', '.ModalPosition_Content', '.ModalPosition'].map((s) => paint(of(s), sheet)).find(Boolean) ?? sheet;
 		// a theme that colours the page and leaves Steam's dialogs as they were: the page says how it looks. The windows follow only when the whole app has that colour
-		const ground = breaks.ground ? null : pageGround(doc);
+		const own = breaks.ground ? null : pageGround(doc);
+		const ground = own?.bg ?? null;
 		const plain = near(seen, STEAM_DIALOG, 4);
 		const dialog = ground && plain && near(ground, sheet, 40) ? ground : seen;
 		const texts = ['.DialogBodyText', '.DialogHeader', '.Secondary', '.DialogInput', '.DialogBody'].map((s) => read(of(s).color)).filter((x): x is [Rgb, number] => !!x && x[1] > 0.5).map((x) => x[0]);
@@ -246,8 +256,8 @@ export function readTheme(doc: Document): Seen {
 		const window = { ...base, bg: dialog, tx: text(dialog) };
 		// the page looks like the windows, unless one is light and the other dark
 		const light = pageIsLight(doc) ?? theme?.light ?? lumi(sheet) > 0.3;
-		// the same when its dialogs are light and its pages dark, or the other way round
-		if (ground && ground !== dialog && (plain || light !== lumi(dialog) > 0.3) && light === lumi(ground) > 0.3) return { window, page: { ...base, bg: ground, tx: text(ground) }, light };
+		// the page menu stands between Steam's boxes: it is one of them
+		if (ground && light === lumi(ground) > 0.3) return { window, page: { ...base, bg: ground, tx: text(ground), corner: Math.max(r, own!.corner) }, light };
 		if (light === lumi(dialog) > 0.3) return { window, page: window, light };
 		const bg: Rgb = lumi(sheet) > 0.3 === light ? sheet : light ? [240, 241, 243] : [27, 30, 36];
 		return { window, page: { ...base, bg, tx: text(bg) }, light };
@@ -264,7 +274,7 @@ function words(l: Look): string {
 	for (let i = 0; i < 6 && contrast(acc, l.bg) < 2.2; i++) acc = mix(acc, light ? [0, 0, 0] : [255, 255, 255], 0.16);
 	const on = contrast([255, 255, 255], acc) >= 2.3 ? '#fff' : '#101215';
 	const deep = light ? mix(l.bg, l.tx, 0.14) : mix(l.bg, [0, 0, 0], 0.8);
-	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${l.corner < 1 ? 0 : l.corner < 3 ? 0.6 : 1}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${l.font ? ` --gpe-font: ${l.font.replace(/[{};]/g, '')};` : ''} --gpe-scheme: ${light ? 'light' : 'dark'};`;
+	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${l.corner < 1 ? 0 : l.corner < 3 ? 0.6 : l.corner < 11 ? 1 : 1.5}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${l.font ? ` --gpe-font: ${l.font.replace(/[{};]/g, '')};` : ''} --gpe-scheme: ${light ? 'light' : 'dark'};`;
 }
 
 const ID = 'gpe-theme';

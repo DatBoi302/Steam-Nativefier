@@ -406,10 +406,3 @@ function Setup() {
 		</div>
 	);
 }
-
-/** Opens the window once on a fresh install, a little after Steam's library has loaded. */
-export function startSetupFirstRun(seen: () => boolean) {
-	setTimeout(() => {
-		if (!seen()) openSetupWindow();
-	}, 25_000);
-}

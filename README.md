@@ -170,7 +170,7 @@ This is the big one.
 
 - **A live sample page** beside the settings, with art from your own library. Point at a setting and it lights up where it shows.
 - **Search** across every setting, and an overview with what's worth a look and what you changed.
-- **A setup window** the first time you start it. Pick Hands-off, Ask me or Manual and it sets everything up to match.
+- **A setup window** under Settings → About. Pick Hands-off, Ask me or Manual and it sets everything up to match.
 - **Settings backup**, automatic or by hand, and you choose what to restore.
 - **Run diagnostics** checks the whole plugin and gives you a report to attach when something breaks.
 - The plugin backs up your files before it changes them. Removing a module never deletes your covers, saves or backups.

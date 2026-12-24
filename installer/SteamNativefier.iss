@@ -41,6 +41,8 @@ AppPublisherURL=https://github.com/{#Repo}
 AppSupportURL=https://github.com/{#Repo}/issues
 ; Only the uninstaller lives here; the plugin goes into Steam's folder (chosen in code).
 DefaultDirName={localappdata}\Programs\Steam Nativefier
+; without this line Inno Setup never shows the first page
+DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no
@@ -52,7 +54,13 @@ OutputDir=Output
 OutputBaseFilename=SteamNativefierSetup
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+; the look: dark like Steam, pictures drawn from the logo by art\make_art.py (needs Inno Setup 6.7 or newer)
+WizardStyle=modern dark includetitlebar hidebevels
+WizardSizePercent=112,108
+WizardBackColor=#14171c
+WizardBackImageFile=art\back.png
+WizardImageFile=art\side.png
+WizardSmallImageFile=art\small.png
 SetupIconFile=steam-nativefier.ico
 UninstallDisplayIcon={uninstallexe}
 UninstallDisplayName=Steam Nativefier (Millennium plugin)
@@ -64,7 +72,12 @@ ShowLanguageDialog=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel2=This installs the Steam Nativefier plugin into Steam through Millennium.%n%nIt closes Steam for a moment, adds one plugin file, turns the plugin on, and starts Steam again. Your games and Steam settings are not touched.%n%nClick Next to continue.
+WelcomeLabel1=Steam Nativefier
+WelcomeLabel2=Gives games from Epic, GOG, itch.io and anywhere else a real Steam page: artwork, achievements, news and play time.%n%nSetup closes Steam for a moment, adds one plugin file, turns it on and can start Steam again. Your games and Steam settings are not touched.
+FinishedHeadingLabel=You're all set
+FinishedLabelNoIcons=Steam Nativefier is installed.%n%nExtras download inside Steam a few seconds after it starts.
+FinishedLabel=Steam Nativefier is installed.%n%nExtras download inside Steam a few seconds after it starts.
+ClickFinish=
 
 [Files]
 #ifdef Payload
@@ -99,7 +112,9 @@ var
   SteamWasRunning: Boolean;
   MillenniumPage: TWizardPage;
   MillenniumStatus: TNewStaticText;
-  ModulesPage: TInputOptionWizardPage;
+  MillenniumLink: TNewStaticText;
+  ModulesPage: TWizardPage;
+  ModuleBoxes: array[0..2] of TNewCheckBox;
   DownloadPage: TDownloadWizardPage;
 
 procedure GetSystemTimeAsFileTime(var ft: Int64);
@@ -538,7 +553,7 @@ begin
     try
       DownloadPage.Download;
     except
-      MsgBox('Could not download it (' + GetExceptionMessage + '). Use the website button instead.', mbError, MB_OK);
+      MsgBox('Could not download it (' + GetExceptionMessage + '). Use the website link instead.', mbError, MB_OK);
       Exit;
     end;
   finally
@@ -551,52 +566,83 @@ begin
   WizardForm.NextButton.Enabled := MillenniumPresent;
 end;
 
+// Text on a page; quiet = the greyer colour of explanations
+function AddText(Page: TWizardPage; const S: String; X, Y, W, H: Integer; Quiet: Boolean): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Page);
+  Result.Parent := Page.Surface;
+  Result.WordWrap := True;
+  Result.AutoSize := False;
+  Result.SetBounds(X, Y, W, H);
+  Result.Caption := S;
+  if Quiet then begin
+    Result.StyleElements := [seClient, seBorder];
+    Result.Font.Color := $B5AAA0;
+  end;
+end;
+
+// One extra: a ticked box with its name, the size at the right, one line about it below. Returns where the next one starts
+function AddModule(Index, Y: Integer; const Name, Size, About: String): Integer;
+var
+  c: TNewCheckBox;
+  s: TNewStaticText;
+begin
+  c := TNewCheckBox.Create(ModulesPage);
+  c.Parent := ModulesPage.Surface;
+  c.Caption := Name;
+  c.Font.Style := [fsBold];
+  c.Checked := True;
+  c.SetBounds(0, Y, ModulesPage.SurfaceWidth - ScaleX(170), ScaleY(20));
+  ModuleBoxes[Index] := c;
+  s := AddText(ModulesPage, Size, 0, Y + ScaleY(2), ScaleX(160), ScaleY(16), True);
+  s.AutoSize := True;
+  s.WordWrap := False;
+  s.Left := ModulesPage.SurfaceWidth - s.Width - ScaleX(4);
+  AddText(ModulesPage, About, ScaleX(20), Y + ScaleY(21), ModulesPage.SurfaceWidth - ScaleX(24), ScaleY(18), True);
+  Result := Y + ScaleY(50);
+end;
+
 procedure InitializeWizard;
 var
-  t: TNewStaticText;
   b: TNewButton;
+  y: Integer;
 begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), @OnDownloadProgress);
 
   MillenniumPage := CreateCustomPage(wpWelcome, 'Millennium is needed first',
     'Steam Nativefier is a plugin for Millennium, a free add-on loader for the Steam client.');
-  t := TNewStaticText.Create(MillenniumPage);
-  t.Parent := MillenniumPage.Surface;
-  t.WordWrap := True;
-  t.AutoSize := False;
-  t.SetBounds(0, 0, MillenniumPage.SurfaceWidth, ScaleY(110));
-  t.Caption := 'Millennium (steambrew.app) is not installed on this PC yet. It is open source and has its own installer, ' +
-    'which you can run from here. This setup never installs it without your click.' + #13#10#13#10 +
-    'Pick one: open the Millennium website to read about it, or let this setup download Millennium''s official installer and start it. ' +
-    'When Millennium is installed, the Next button turns on.';
+  AddText(MillenniumPage, 'It is not on this PC yet. It is open source and has its own installer, which only starts when you click below.' + #13#10#13#10 +
+    'Next turns on once Millennium is installed.', 0, 0, MillenniumPage.SurfaceWidth, ScaleY(72), False);
   MillenniumStatus := TNewStaticText.Create(MillenniumPage);
   MillenniumStatus.Parent := MillenniumPage.Surface;
   MillenniumStatus.WordWrap := True;
   MillenniumStatus.AutoSize := False;
-  MillenniumStatus.SetBounds(0, ScaleY(115), MillenniumPage.SurfaceWidth, ScaleY(32));
+  MillenniumStatus.SetBounds(0, ScaleY(80), MillenniumPage.SurfaceWidth, ScaleY(34));
   b := TNewButton.Create(MillenniumPage);
   b.Parent := MillenniumPage.Surface;
-  b.Caption := 'Open the Millennium website';
-  b.SetBounds(0, ScaleY(155), ScaleX(200), ScaleY(26));
-  b.OnClick := @OpenMillenniumSite;
-  b := TNewButton.Create(MillenniumPage);
-  b.Parent := MillenniumPage.Surface;
-  b.Caption := 'Install Millennium (official installer)';
-  b.SetBounds(ScaleX(210), ScaleY(155), ScaleX(240), ScaleY(26));
+  b.Caption := 'Install Millennium';
+  b.SetBounds(0, ScaleY(122), ScaleX(200), ScaleY(32));
   b.OnClick := @RunMillenniumInstaller;
+  // a text and not a link control: that one is dark blue on dark
+  MillenniumLink := TNewStaticText.Create(MillenniumPage);
+  MillenniumLink.Parent := MillenniumPage.Surface;
+  MillenniumLink.Caption := 'What is Millennium? (opens the website)';
+  MillenniumLink.StyleElements := [seClient, seBorder];
+  MillenniumLink.Font.Color := $F4C066;
+  MillenniumLink.Font.Style := [fsUnderline];
+  MillenniumLink.Cursor := crHand;
+  MillenniumLink.Left := ScaleX(2);
+  MillenniumLink.Top := ScaleY(166);
+  MillenniumLink.OnClick := @OpenMillenniumSite;
 
-  ModulesPage := CreateInputOptionPage(MillenniumPage.ID, 'Optional extras',
-    'Pick what to add. All of it is recommended and can be added or removed later in the plugin''s settings (Modules).',
-    'The plugin downloads these the first time Steam starts with it, and shows its progress in Steam.' + #13#10 + #13#10 +
-    'Heads up: Windows Security flags every Steam emulator, so it may block the emulator module with a "Threat blocked" message. ' +
-    'If it does: Windows Security > Protection history > the blocked item > Actions > Allow, then add it again in the plugin''s settings (Modules).',
-    False, False);
-  ModulesPage.Add('VHS Stylizer (Recommended) - turns game art into VHS tape covers. {#StylizerDl} download, {#StylizerDisk} on disk.');
-  ModulesPage.Add('Emulator module: Steam API (Recommended) - lets non-Steam games use Steam features such as achievements. {#EmuDl} download.');
-  ModulesPage.Add('Emulator module: exe unpacker (Recommended) - removes the copy-protection wrapper some game exes have. Under 1 MB.');
-  ModulesPage.Values[0] := True;
-  ModulesPage.Values[1] := True;
-  ModulesPage.Values[2] := True;
+  ModulesPage := CreateCustomPage(MillenniumPage.ID, 'Extras',
+    'All recommended. Add or remove them later in Settings, Modules.');
+  y := AddModule(0, 0, 'VHS Stylizer', '{#StylizerDl} download, {#StylizerDisk} on disk', 'Turns game art into VHS tape covers.');
+  y := AddModule(1, y, 'Emulator module: Steam API', '{#EmuDl} download', 'Lets non-Steam games use Steam features such as achievements.');
+  y := AddModule(2, y, 'Emulator module: exe unpacker', 'under 1 MB', 'Removes the copy-protection wrapper some game exes have.');
+  AddText(ModulesPage, 'Windows Security flags every Steam emulator and may block the Steam API module ("Threat blocked"). To allow it: ' +
+    'Windows Security > Protection history > the blocked item > Actions > Allow. Then add it again in the plugin''s settings.',
+    0, y + ScaleY(6), ModulesPage.SurfaceWidth, ScaleY(64), True);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -615,8 +661,10 @@ begin
     WizardForm.NextButton.Enabled := MillenniumPresent;
   end;
   if CurPageID = wpReady then
-    WizardForm.ReadyLabel.Caption := 'Ready to install into the Steam folder:' + #13#10#13#10 + SteamDir + #13#10#13#10 +
-      'Steam will be closed (you will be asked first) and can start again at the end.';
+    WizardForm.ReadyLabel.AutoSize := False;
+    WizardForm.ReadyLabel.Height := ScaleY(140);
+    WizardForm.ReadyLabel.Caption := 'Steam folder:  ' + SteamDir + #13#10#13#10 +
+      '1.  Close Steam (you are asked first)' + #13#10 + '2.  Add the plugin and turn it on' + #13#10 + '3.  Start Steam again, if you like';
 end;
 
 // ---------------------------------------------------------------------------------------------------------------- setup flow
@@ -646,6 +694,8 @@ end;
 function WantedModules: String;
 var
   arg: String;
+  all: TArrayOfString;
+  i: Integer;
 begin
   arg := ExpandConstant('{param:MODULES|-}');
   if arg <> '-' then begin
@@ -653,13 +703,15 @@ begin
     Exit;
   end;
   Result := '';
-  if WizardSilent or (ModulesPage = nil) or HasSwitch('NOMODULES') then begin
+  begin
     if not HasSwitch('NOMODULES') then Result := 'stylizer,gbe,steamless';
-    Exit;
   end;
-  if ModulesPage.Values[0] then Result := Result + ',stylizer';
-  if ModulesPage.Values[1] then Result := Result + ',gbe';
-  if ModulesPage.Values[2] then Result := Result + ',steamless';
+  if WizardSilent or (ModulesPage = nil) or (Result = '') then Exit;
+  // the boxes on the page stand in the order of these names
+  all := StringSplit(Result, [','], stExcludeEmpty);
+  Result := '';
+  for i := 0 to 2 do
+    if ModuleBoxes[i].Checked then Result := Result + ',' + all[i];
   if Result <> '' then Delete(Result, 1, 1);
 end;
 

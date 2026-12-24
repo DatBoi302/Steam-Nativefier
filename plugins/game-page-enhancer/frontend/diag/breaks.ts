@@ -20,6 +20,8 @@
  *   homebrew   the plugin and theme list is not sorted, and a card does not move to the side
  *   slowpage   our work while a game page opens takes a second longer
  *   rowleft    the page menu leaves its grid row on Steam's page when it closes
+ *   floatroom  a title that a theme lets float lies on the first news
+ *   barhide    a theme that sets how the play bar's values are laid out brings back the ones ours replace (reload the page after it)
  *   ground     a theme that colours only the page is read from Steam's grey dialog
  *   row        the page menu stays where a theme's grid puts it
  *   feed       our News without the classes of Steam's Activity
@@ -34,5 +36,5 @@
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { rowleft: false, ground: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { rowleft: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

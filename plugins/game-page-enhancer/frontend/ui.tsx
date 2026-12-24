@@ -59,9 +59,26 @@ export function Section(props: SectionProps) {
 	);
 }
 
+/** Room under a title that floats over the box it belongs to. */
+export function feedRoom(b: HTMLElement | null): void {
+	const h = b?.parentElement?.previousElementSibling;
+	if (!b || !h || breaks.floatroom) return;
+	const over = getComputedStyle(h).position === 'absolute' ? h.getBoundingClientRect().bottom - b.getBoundingClientRect().top : 0;
+	if (over > 8) b.style.setProperty('padding-top', `${Math.round(over)}px`, 'important');
+	else b.style.removeProperty('padding-top');
+}
+
 function CopiedSection({ title, headerRight, rightColumn, feed, children }: SectionProps) {
 	const c = getSectionClasses();
 	const f = (name: string): string => (feed && !breaks.feed ? steamClass('feed', name) : '');
+	// Steam's Activity starts with a box to write in; a theme that lets the title float counts on it. Ours starts with the news, so it leaves that room itself
+	const body = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!feed) return undefined;
+		feedRoom(body.current);
+		const t = window.setTimeout(() => feedRoom(body.current), 700);
+		return () => window.clearTimeout(t);
+	}, [feed]);
 	const headerClass = getNativeHeaderClass() ?? `${c.Reset} ${c.SectionHeader} ${c.PadLeft}`;
 	return (
 		<div className={`${c.AppDetailsSection} ${f('ActivityFeedContainer')} Panel`} data-gpe-feed={feed ? '' : undefined}>
@@ -72,7 +89,7 @@ function CopiedSection({ title, headerRight, rightColumn, feed, children }: Sect
 				{headerRight}
 			</h2>
 			<div className={`${c.AppDetailsSectionContainer} ${c.AppDetailsSectionHasLabel} ${rightColumn ? c.RightColumnSection : ''} Panel`}>
-				<div className={`${c.Body} ${f('InnerContainer')}`} style={{ display: 'block' }}>
+				<div ref={body} className={`${c.Body} ${f('InnerContainer')}`} style={{ display: 'block' }}>
 					{children}
 				</div>
 			</div>

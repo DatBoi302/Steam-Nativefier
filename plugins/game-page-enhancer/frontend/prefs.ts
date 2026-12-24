@@ -1018,7 +1018,6 @@ export function resetPrefs() {
 }
 
 /** The Setup window has been shown (it opens by itself once). */
-export const getSetupSeen = (): boolean => read('gpe-setup-seen') === 'true';
 export const setSetupSeen = () => write('gpe-setup-seen', 'true');
 
 // ---- update checks (updates.ts) ----

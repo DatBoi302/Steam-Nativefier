@@ -30,8 +30,7 @@ import { startAutoArt } from './autoArt';
 import { startCopyCheck } from './copyCheck';
 import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
-import { startSetupFirstRun } from './setupWindow';
-import { getSetupSeen } from './prefs';
+import './setupWindow'; // opened from About and the emulator panel; it no longer opens by itself
 import { startFirstRun } from './firstRun';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
@@ -135,7 +134,6 @@ run('trail', startTrail);
 run('updateChecks', startUpdateChecks); // first look after 90 s, then every 6 h; toast + Settings > Modules & backup
 run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
 run('openOnMonitor', startOpenOnMonitor);
-run('setupFirstRun', () => startSetupFirstRun(getSetupSeen));
 run('fullscreenToasts', applyFullscreenToastsSetting);
 run('firstRun', startFirstRun, { heavy: true }); // installs the modules the installer asked for (backend/firstrun.lua)
 		run('saveLocationMenu', startSaveLocationMenu);
