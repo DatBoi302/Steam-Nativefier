@@ -1,3 +1,4 @@
+import { BAR_ICON, fillBarButton } from '../../storeBar';
 import { asJson } from '../../bridge';
 import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeAddress, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
 import { getLibraryDocument } from '../../dom';
@@ -322,12 +323,11 @@ register({
 register({
 	id: 'sb.steambrew',
 	group: 'store browser',
-	title: 'The one-click install button on steambrew.app pages',
-	limitMs: 40_000,
+	title: 'Installing Millennium themes and plugins',
 	run: async (): Promise<Result> => {
 		const g = globalThis as any;
 		const ffi = g.MILLENNIUM_API?.ffi;
-		if (typeof ffi !== 'function') return F('Millennium offers no ffi to the plugin', 'frontend/steambrewInstall.ts coreFn');
+		if (typeof ffi !== 'function') return F('Millennium offers no ffi to the plugin', 'frontend/homebrew.ts coreFn');
 		const names = ['Core_InstallTheme', 'Core_InstallPlugin', 'Core_UninstallTheme', 'Core_UninstallPlugin', 'Core_FindAllThemes', 'Core_FindAllPlugins', 'Core_ChangePluginStatus'];
 		const missing = names.filter((n) => {
 			try {
@@ -336,33 +336,20 @@ register({
 				return true;
 			}
 		});
-		if (missing.length) return F(`Millennium has no: ${missing.join(', ')}`, 'frontend/steambrewInstall.ts: Millennium renamed its core functions', { missing });
+		if (missing.length) return F(`Millennium has no: ${missing.join(', ')}`, 'frontend/homebrew.ts: Millennium renamed its core functions', { missing });
 		const list = await ffi('core', 'Core_FindAllThemes')();
 		const plugins = await ffi('core', 'Core_FindAllPlugins')();
 		const arr = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v);
-		if (!Array.isArray(arr(list)) || !Array.isArray(arr(plugins))) return F('Core_FindAllThemes / Core_FindAllPlugins no longer answer a list', 'frontend/steambrewInstall.ts installedThemes / installedPlugins');
-		// the button itself: open a steambrew page in Steam's store view and wait for it to mount in the address bar (nothing is installed)
-		const mgr = g.MainWindowBrowserManager;
-		if (typeof mgr?.ShowURL !== 'function') return S('Steam’s store view cannot be opened here');
-		mgr.ShowURL('https://steambrew.app/theme/1QgVoMSH9za4WsTvcNLT', 'store');
-		const doc = getLibraryDocument();
-		let btn: Element | null = null;
-		for (let i = 0; i < 36 && !btn; i++) {
-			await wait(500);
-			btn = doc.querySelector('[data-gpe-sb-install]');
-		}
-		for (let i = 0; i < 20 && /Checking/.test(btn?.textContent ?? ''); i++) await wait(500); // the page's details are asked for first
-		const data = { functions: names.length, themes: (arr(list) as unknown[]).length, plugins: (arr(plugins) as unknown[]).length, button: btn?.textContent ?? null };
-		if (!btn) return F('the install button did not appear in the store view address bar', 'frontend/steambrewInstall.ts sync / barClasses (steamSelectors bag "browser"); sel.bags says whether the bar class resolves', data);
-		// a press is a click only when its target is still there at the release: the button's content must stand still
-		let redrawn = 0;
-		const eye = new ((doc.defaultView as any)?.MutationObserver ?? MutationObserver)((m: MutationRecord[]) => (redrawn += m.length));
-		eye.observe(btn, { childList: true, subtree: true });
-		await wait(1000);
-		eye.disconnect();
-		Object.assign(data, { redrawn_in_1s: redrawn });
-		if (redrawn > 4) return F(`the button redraws itself all the time (${redrawn} changes in a second): clicks on it get lost`, 'frontend/steambrewInstall.ts fillBarButton / watch (the bar is observed: repainting must not write when nothing changed)', data);
-		if (/could not|failed/i.test(btn.textContent ?? '')) return W(`the button shows: ${btn.textContent}`, 'frontend/steambrewInstall.ts lookUp (steambrew.app API)', data);
-		return P(`the button shows "${btn.textContent}"; ${names.length} Millennium install functions are there`, data);
+		if (!Array.isArray(arr(list)) || !Array.isArray(arr(plugins))) return F('Core_FindAllThemes / Core_FindAllPlugins no longer answer a list', 'frontend/homebrew.ts installedThemes / installedPlugins');
+		// the button itself, on a loose element: this never leads the user to a web page (the page has its own window now, homebrew.ts).
+		// A press is a click only when its target is still there at the release: the same content must not be written again
+		const b = getLibraryDocument().createElement('button');
+		fillBarButton(b, BAR_ICON.get, 'Install');
+		const first = b.firstChild;
+		fillBarButton(b, BAR_ICON.get, 'Install');
+		const data = { functions: names.length, themes: (arr(list) as unknown[]).length, plugins: (arr(plugins) as unknown[]).length };
+		if (b.textContent !== 'Install' || !first) return F('the button is not drawn', 'frontend/storeBar.ts fillBarButton', data);
+		if (b.firstChild !== first) return F('the button redraws itself all the time: clicks on it get lost', 'frontend/storeBar.ts fillBarButton', data);
+		return P(`${names.length} Millennium install functions are there, the button stands still`, data);
 	},
 });

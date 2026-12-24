@@ -180,15 +180,27 @@ export const spent = { seen: 0, marks: 0, ms: 0 };
 /** Boxes are measured once per kind of box, never per picture. */
 type Box = { use: boolean; radius: string };
 const boxes = new Map<string, Box>();
+/**
+ * The first card of Recent Games holds its picture twice: the second is the reflection behind the played time. Told by that, not by its size:
+ * themes stretch it, shrink it, or hide it.
+ */
+export function isReflection(img: HTMLImageElement): boolean {
+	const card = img.parentElement?.parentElement?.parentElement;
+	const first = card && Array.from(card.querySelectorAll('img')).find((i) => i.src === img.src);
+	return !!first && first !== img;
+}
+/** Measure again (a theme changed the boxes). */
+export const remeasure = (): void => boxes.clear();
 function boxOf(img: HTMLImageElement, box: HTMLElement, slot: Slot): Box {
 	const id = `${slot}|${box.className}|${img.className}`;
 	let b = boxes.get(id);
 	if (!b) {
 		const win = img.ownerDocument.defaultView as any;
 		const st = win.getComputedStyle(box);
-		// a mark needs a box it can lie in (the header's lies in the one above); a picture much larger than its box is the reflection under Recent Games
+		// a mark needs a box it can lie in (the header's lies in the one above), and a picture that is shown
 		const lies = slot === 'hero' || st.position !== 'static';
-		b = { use: lies && !(slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5), radius: win.getComputedStyle(img).borderTopLeftRadius };
+		const none = !breaks.reflection && (win.getComputedStyle(img).display === 'none' || (slot === 'wide' && isReflection(img)));
+		b = { use: lies && !none && !(slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5), radius: win.getComputedStyle(img).borderTopLeftRadius };
 		if (!img.offsetWidth) return b; // not drawn yet: measured again next time
 		boxes.set(id, b);
 	}

@@ -227,12 +227,12 @@ register({
 	title: 'A theme that colours the page and leaves Steam\u2019s dialogs grey is read from the page',
 	run: async (): Promise<Result> => {
 		const doc = getLibraryDocument();
-		const host = doc.querySelector<HTMLElement>('.gpe-host');
-		if (!host?.parentElement) return S('no game page is open');
-		// in place of a theme: a plain Steam dialog and a green page, for the time of one reading
+		const page = doc.querySelector<HTMLElement>(steamSel('appMain', 'AppDetailsMain'));
+		if (!page) return S('no game page is open');
+		// in place of a theme: a plain Steam dialog and a green page, for the time of one reading. The theme that is on may colour the boxes: they are cleared
 		const st = doc.createElement('style');
-		st.textContent = 'html body ' + '[data-gpe-probe]'.repeat(6) + ' * { background: rgb(37, 40, 46) !important; }';
-		const page = host.parentElement;
+		st.textContent = 'html body ' + '[data-gpe-probe]'.repeat(6) + ' * { background: rgb(37, 40, 46) !important; } html body ' + '[data-gpe-green]'.repeat(6) + ' * { background: none !important; transition: none !important; }';
+		page.setAttribute('data-gpe-green', '');
 		const was = page.getAttribute('style');
 		doc.head.appendChild(st);
 		page.style.setProperty('background', 'rgb(62, 90, 55)', 'important');
@@ -241,6 +241,7 @@ register({
 			return bg[1] - bg[0] > 12 && bg[1] - bg[2] > 12 ? P(`a green page gives a green menu (${bg.join(', ')})`) : F(`a green page gave ${bg.join(', ')}`, 'frontend/themeColors.ts pageGround');
 		} finally {
 			st.remove();
+			page.removeAttribute('data-gpe-green');
 			if (was === null) page.removeAttribute('style');
 			else page.setAttribute('style', was);
 			readTheme(doc);

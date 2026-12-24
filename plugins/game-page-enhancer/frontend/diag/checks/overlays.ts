@@ -3,7 +3,7 @@ import { getLibraryDocument } from '../../dom';
 import { draw, drawPic, LOOKS, logoPath, type Slot, SLOT_KEYS, CONSOLE_KEYS, STORE_KEYS as STORE_ONLY } from '../../overlayArt';
 import { closeOverlayPicker, openOverlayPicker } from '../../overlayPicker';
 import { PICS } from '../../overlayPics';
-import { cut, overlays, readAddress, readOverlays, spent, tryOverlays } from '../../overlays';
+import { cut, isReflection, overlays, readAddress, readOverlays, remeasure, spent, tryOverlays } from '../../overlays';
 import { goQuietly } from '../../pageWatcher';
 import { steamSel } from '../../steamSelectors';
 import { register } from '../runner';
@@ -91,8 +91,7 @@ register({
 		const look = (where: string): void => {
 			let reflections = 0;
 			for (const { slot, img, mark } of inView()) {
-				const box = img.parentElement!;
-				if (slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5) {
+				if (slot === 'wide' && isReflection(img)) {
 					reflections++;
 					if (mark) bad.push('the reflection under Recent Games has a mark');
 					continue;
@@ -137,6 +136,22 @@ register({
 			for (let i = 0; i < 30 && inView().filter((x) => x.slot === 'cover').length < 4; i++) await wait(200);
 			await wait(700);
 			look('library home');
+			// the same with the reflection hidden, as some themes do: a mark there would lie on the play button
+			const twin = [...doc.images].find((i) => readAddress(i.src)?.slot === 'wide' && isReflection(i));
+			if (twin) {
+				const st = doc.head.appendChild(doc.createElement('style'));
+				st.textContent = '[data-gpe-twin].' + [...twin.classList].join('.') + ' { display: none !important; }';
+				twin.setAttribute('data-gpe-twin', '');
+				try {
+					remeasure();
+					tryOverlays({ on: true, sty: false, games });
+					if (twin.parentElement?.querySelector(':scope > .gpe-ov')) bad.push('a mark lies on the play button of the first recent game');
+				} finally {
+					st.remove();
+					twin.removeAttribute('data-gpe-twin');
+					remeasure();
+				}
+			}
 			tryOverlays({ on: false });
 			if (doc.querySelector('i.gpe-ov:not(.solo)')) bad.push('switched off, marks stay');
 		} finally {

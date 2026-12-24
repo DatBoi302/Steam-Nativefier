@@ -18,7 +18,7 @@ import { startSettingsBackupAuto } from './settingsBackup';
 import { startMenuItems } from './menuItems';
 import { startOverlays } from './overlays';
 import { startHomebrew } from './homebrewWindow';
-import { startSteambrewInstall } from './steambrewInstall';
+import { startStoreBar } from './storeBar';
 import { startEpicAchievements } from './epicAchievements';
 import { startStoreAdd } from './storeAdd';
 import { startSteamTweaks } from './steamTweaks';
@@ -124,7 +124,7 @@ run('epicAchievements', startEpicAchievements); // unlocks of Epic games from th
 run('storeAdd', startStoreAdd); // Add to Steam, on the game pages of the Epic, GOG and itch.io shops
 run('overlays', startOverlays); // the store's mark on a game's pictures
 run('homebrew', startHomebrew); // the Plugins & themes window comes back after a reload it caused
-run('steambrewInstall', startSteambrewInstall); // one-click Install in the address bar on Millennium's plugin / theme pages
+run('storeBar', startStoreBar); // the address bar of Steam's store view: "Add" on a shop's game page (storeAdd.ts)
 run('steamTweaks', startSteamTweaks);
 run('launchGlobal', startLaunchGlobal);
 run('browserHistory', startBrowserHistory);

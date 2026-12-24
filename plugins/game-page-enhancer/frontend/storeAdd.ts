@@ -7,7 +7,7 @@ import { getStorefrontMenu } from './prefs';
 import { createElement, useEffect, useState } from 'react';
 import { closeStoreBrowser, isStoreBrowserOpen, onStoreBrowser, storeBarExtras, storeBrowserNav } from './storeBrowser';
 import { getLibraryDocument } from './dom';
-import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './steambrewInstall';
+import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './storeBar';
 
 /**
  * "Add to Steam" in Steam's address bar on a game's page in the Epic, GOG and itch.io shops (Store menu). It does what Settings > Add games
