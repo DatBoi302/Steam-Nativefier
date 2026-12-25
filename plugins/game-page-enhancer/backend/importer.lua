@@ -24,7 +24,6 @@ local Store  = require("store")
 local logger = require("logger")
 local stores = require("stores")
 local vdf    = require("vdf")
-local base64 = require("base64")
 local millennium = require("millennium")
 local ok_fs, fs = pcall(require, "fs")
 local text = require("text")
@@ -88,18 +87,8 @@ local function epic_owned()
 		return epic_cat or nil
 	end
 	epic_cat = false
-	local pd = os.getenv("ProgramData") or "C:\\ProgramData"
-	local f = io.open(pd .. "\\Epic\\EpicGamesLauncher\\Data\\Catalog\\catcache.bin", "rb")
-	if not f then
-		return nil
-	end
-	local raw = f:read("*a")
-	f:close()
-	local ok, items = pcall(function()
-		return json.decode(base64.decode(raw) or "")
-	end)
-	if not ok or type(items) ~= "table" then
-		logger:warn("importer: Epic catalog could not be read")
+	local items = require("epic_launcher").owned_items()
+	if not items then
 		return nil
 	end
 	local out = {}
@@ -786,7 +775,40 @@ static class GpeStore
 	}
 
 	// { install folder, namespace, catalog item } of an installed Epic game, or null
-	static string[] Epic(string app)
+	static string[] Epic(string app) { return EpicNew(app) ?? EpicOld(app); }
+
+	// the launcher of 2026: a log of installations, one JSON object a line, the last line of an installation wins; artifactId is the AppName of before
+	static string[] EpicNew(string app)
+	{
+		string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2\\installations.jsonl");
+		string text;
+		try
+		{
+			using (FileStream s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+			using (StreamReader r = new StreamReader(s, Encoding.UTF8)) text = r.ReadToEnd();
+		}
+		catch { return null; }
+		Dictionary<string, object> last = new Dictionary<string, object>();
+		foreach (string line in text.Split('\n'))
+		{
+			object o;
+			try { o = line.Trim() == "" ? null : Obj(line); } catch { continue; }
+			string id = Str(o, "installationId");
+			if (id != "") last[id] = o;
+		}
+		foreach (object o in last.Values)
+		{
+			if (!string.Equals(Str(o, "artifactId"), app, StringComparison.OrdinalIgnoreCase)) continue;
+			object gone = At(o, "deleted");
+			if (false.Equals(At(o, "complete")) || (gone != null && !false.Equals(gone))) continue;
+			string loc = Str(o, "dir");
+			if (loc == "" || !Directory.Exists(loc)) continue;
+			return new string[] { loc, Str(o, "namespace"), Str(o, "itemId") };
+		}
+		return null;
+	}
+
+	static string[] EpicOld(string app)
 	{
 		string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic\\EpicGamesLauncher\\Data\\Manifests");
 		if (!Directory.Exists(dir)) return null;
@@ -1418,6 +1440,11 @@ static class GpeStore
 		string app = args[1];
 		string mode = args.Length > 2 ? args[2] : "launch";
 		string[] m = Epic(app);
+		if (mode == "find") // Run diagnostics: where Epic's launcher has it installed. Nothing is opened
+		{
+			File.WriteAllText(Here("epic-find.txt"), m != null ? m[0] : "none", new UTF8Encoding(false));
+			return m != null ? 0 : 4;
+		}
 		if (Regex.IsMatch(app, "^[A-Za-z0-9_.\\-]+$") && (mode == "check" || (m == null && mode != "install")))
 		{
 			int? own = EpicOwn(app, mode == "check", extra);

@@ -150,6 +150,28 @@ register(
 		},
 	},
 	{
+		id: 'epic.launcher',
+		group: 'helpers',
+		title: 'Games of the Epic Games Launcher are found, by the plugin and by the program that starts them',
+		limitMs: 40_000,
+		run: async () => {
+			const r = asJson<any>(await backend.epic_launcher_check());
+			if (!r) return F('no answer', 'backend/epic_launcher.lua check');
+			const asked: Array<{ app: string; want: string; got: string }> = [r.helper ?? []].flat();
+			if (breaks.epicfind && asked[1]) asked[1].got = 'none';
+			const data = { launcher: r.launcher ?? null, installed: r.installed, lines: r.lines, read: r.read, owned: r.owned, details: r.details, asked: asked.length };
+			if (r.error) return F(`the check stopped: ${r.error}`, 'backend/epic_launcher.lua, backend/importer.lua launcher (gpe_store.exe)', data);
+			const same = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
+			const odd = asked.find((x) => !same(String(x.want), String(x.got)));
+			if (odd) return F(`the start program looks for a game in the wrong place (${odd.got === 'none' ? 'not found' : odd.got === 'no answer' ? 'no answer' : 'another folder'}): Play would open Epic’s install page`, 'backend/importer.lua EpicNew / EpicOld (C#)', data);
+			if (!r.launcher) return S('Epic’s launcher is not on this PC');
+			if (r.lines > 0 && r.read < r.lines) return F(`${r.lines - r.read} of ${r.lines} install records of the launcher are in a form we do not know`, 'Epic changed installations.jsonl: backend/epic_launcher.lua installs, backend/importer.lua EpicNew', data);
+			if (r.format && r.format !== 1) return W(`the launcher writes install records of form ${r.format}, we know form 1`, 'compare installations.jsonl with backend/epic_launcher.lua', data);
+			if (!r.owned) return W('the launcher’s list of owned games is empty', 'nobody signed in there, or Epic changed catalog-cache.json / library-cache.json (backend/epic_launcher.lua)', data);
+			return P(`${r.launcher} launcher: ${r.installed} installed, ${r.owned} owned items`, data);
+		},
+	},
+	{
 		id: 'module.legendary.start',
 		group: 'helpers',
 		title: 'An Epic game installed here would start signed in',

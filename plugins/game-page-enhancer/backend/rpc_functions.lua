@@ -4310,6 +4310,14 @@ function epic_try_signin()
 	return epic_call("try_signin")
 end
 
+--- For Run diagnostics: the games of Epic's own launcher, as the plugin and as the start helper see them.
+---@ffi
+---@return string json { launcher?, installed, lines?, read?, owned, details, helper, error? }
+function epic_launcher_check()
+	local ok, r = pcall(function() return require("epic_launcher").check() end)
+	return json.encode(ok and r or { error = tostring(r) })
+end
+
 --- For Run diagnostics: the module and its config folder.
 ---@ffi
 ---@return string json { present, version, config, writable, runs?, games }

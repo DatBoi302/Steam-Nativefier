@@ -272,36 +272,9 @@ local function load_records(max_age)
 			r.epic[#r.epic + 1] = e
 		end
 	end
-	-- Epic, old launcher: one JSON manifest per install
-	local pd = os.getenv("ProgramData") or "C:\\ProgramData"
-	local mdir = pd .. "\\Epic\\EpicGamesLauncher\\Data\\Manifests"
-	for lname, name in pairs(list(mdir)) do
-		if lname:match("%.item$") then
-			local m = read_json(mdir .. "\\" .. name)
-			if m and m.InstallLocation and (m.MainGameAppName == nil or m.MainGameAppName == "" or m.MainGameAppName == m.AppName) and not m.bIsIncompleteInstall then
-				add_epic({
-					app = m.AppName, ns = m.CatalogNamespace, item = m.CatalogItemId, title = m.DisplayName, folder = win(m.InstallLocation),
-					exe = (m.LaunchExecutable and m.LaunchExecutable ~= "") and join(m.InstallLocation, m.LaunchExecutable) or nil,
-				})
-			end
-		end
-	end
-	-- Epic, Preview launcher (replaces the old one): an append-only log, the last line per installation wins
-	local la = os.getenv("LOCALAPPDATA")
-	local log = la and read(la .. "\\com.epicgames.eglv2\\installations.jsonl", 8 * 1024 * 1024)
-	if log then
-		local last = {}
-		for line in log:gmatch("[^\r\n]+") do
-			local ok, v = pcall(json.decode, line)
-			if ok and type(v) == "table" and v.installationId then
-				last[v.installationId] = v
-			end
-		end
-		for _, v in pairs(last) do
-			if not v.deleted and (v.parentInstallationId == nil or v.parentInstallationId == "") and v.dir then
-				add_epic({ ns = v.namespace, item = v.itemId, folder = win(v.dir) })
-			end
-		end
+	-- Epic's own launcher, the new one and the one before it (epic_launcher.lua)
+	for _, m in ipairs(require("epic_launcher").installs()) do
+		add_epic({ app = m.app, ns = m.ns, item = m.item, title = m.title, folder = win(m.folder), exe = m.exe and join(m.folder, m.exe) or nil })
 	end
 	-- legendary (and the tools built on it): installed.json by app name
 	local home = os.getenv("USERPROFILE")

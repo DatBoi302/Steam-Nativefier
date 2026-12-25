@@ -260,33 +260,8 @@ local function from_itch(p, url)
 	p.sources[#p.sources + 1] = "itch.io"
 end
 
-local epic_items -- the Epic launcher's catalog, read once per Steam session
-
-local function epic_catalog()
-	if epic_items ~= nil then
-		return epic_items or nil
-	end
-	epic_items = false
-	local pd = os.getenv("ProgramData") or "C:\\ProgramData"
-	local f = io.open(pd .. "\\Epic\\EpicGamesLauncher\\Data\\Catalog\\catcache.bin", "rb")
-	if not f then
-		return nil
-	end
-	local raw = f:read("*a")
-	f:close()
-	local ok, items = pcall(function()
-		return json.decode(base64.decode(raw) or "")
-	end)
-	if ok and type(items) == "table" then
-		epic_items = items
-	else
-		logger:warn("storepage: Epic catalog could not be read")
-	end
-	return epic_items or nil
-end
-
 local function from_epic(p, app)
-	local items = epic_catalog()
+	local items = require("epic_launcher").catalog()
 	if not items then
 		return
 	end
