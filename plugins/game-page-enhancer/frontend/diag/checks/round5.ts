@@ -1,6 +1,7 @@
+import { pushFailed } from '../../playtime';
 import { asJson } from '../../bridge';
 import { iconIsOfficial, markFiller, unmarkApplied } from '../../artwork';
-import { artRules, freshMatches, type Held, heldIn, pickSgdb, planFor } from '../../autoArt';
+import { artRules, freshMatches, type Held, heldIn, pickSgdb, planFor, sourcesFor } from '../../autoArt';
 import { getLogoBox } from '../../logoPosition';
 import { getCurrentAppid } from '../../pageWatcher';
 import { getArtOnMatch, getOwnLogo } from '../../prefs';
@@ -72,6 +73,7 @@ register({
 			if ((ov.rt_last_time_played || 0) < (ov.rt_last_time_played_or_installed || 0) - 60) late.push(ov.display_name);
 		}
 		if (!n) return S('no non-Steam games');
+		if (pushFailed()) return F(`Steam was not told the play times: ${pushFailed()}`, 'frontend/playtime.ts tell');
 		return late.length ? F(`${late.length} games sort too low in "Last played"`, 'frontend/playtime.ts lastPlayed', { games: late.slice(0, 10) }) : P(`${n} games sort by their last start`);
 	},
 });
@@ -876,6 +878,8 @@ register({
 		same('Replace official', open({ official: true }), 'empty+wrong+official');
 		same('Replace custom', open({ custom: true, sgdb: true }), 'empty+wrong+custom');
 		same('Replace stylized', open({ stylized: true }), 'empty+wrong+stylized');
+		same('Steam first', sourcesFor(off).join(), 'steam,sgdb');
+		same('SteamGridDB first', sourcesFor({ ...off, sgdb: true }).join(), 'sgdb,steam');
 		const pic = (id: number, o: object) => ({ id, style: 'alternate', nsfw: false, humor: false, epilepsy: false, ...o }) as any;
 		same('the SteamGridDB pick', pickSgdb('capsule', [pic(1, { nsfw: true }), pic(2, { animated: true }), pic(3, { language: 'zh' }), pic(4, {}), pic(5, {})])?.id, 4);
 		const fresh = freshMatches(new Map([[1, 10], [2, 20]]), [[1, 10], [2, 21], [3, 30]]);

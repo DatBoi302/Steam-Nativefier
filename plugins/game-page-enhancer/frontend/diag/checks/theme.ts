@@ -109,12 +109,27 @@ register({
 				if (!b) return F(`${what}: no button that can be pressed`, 'frontend/pageBurger.ts');
 				if (want && !b.classList.contains(want)) return F(`${what}: the button is not where it should be (${b.className})`, 'frontend/pageBurger.ts ensureInline');
 				if (what.includes('edge') && !b.parentElement?.matches(row)) return F(`${what}: the button left the row (${b.className})`, 'frontend/pageBurger.ts shownPart');
-					if (!want && b.parentElement?.matches(row)) {
+				if (!want && b.parentElement?.matches(row)) {
 					const right = Math.max(0, ...[...b.parentElement.querySelectorAll('a, [role=link]')].map((x) => x.getBoundingClientRect().right));
 					if (right > b.getBoundingClientRect().left + 9) return F(`${what}: the button lies on the last link`, 'frontend/pageBurger.ts makeRoom');
 				}
 				said.push(what);
 			}
+			// a window over the page: the button stays in its row, and no other one appears
+			st.textContent = '';
+			const over = doc.body.appendChild(doc.createElement('div'));
+			over.style.cssText = 'position:fixed;inset:0;z-index:99999;opacity:0';
+			try {
+				h.push('/library/collections');
+				await wait(500);
+				h.push(`/library/app/${app}`);
+				await wait(4200);
+				const all = [...doc.querySelectorAll('[data-gpe-burger]')];
+				if (all.some((b) => !b.parentElement?.matches(row))) return F(`a window over the page: ${all.length} buttons, not only the one in the row`, 'frontend/pageBurger.ts underWindow');
+			} finally {
+				over.remove();
+			}
+			said.push('a window over the page');
 		} finally {
 			st.remove();
 			await open();

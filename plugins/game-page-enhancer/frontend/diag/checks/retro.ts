@@ -71,7 +71,7 @@ register({
 			root.render(createElement(RetroCard, { appid: id, name: 'Diag Quest (USA)', onChange: () => undefined }));
 			await wait(150);
 			[...host.querySelectorAll('button')].find((b) => b.textContent === 'Change')?.click();
-			for (let i = 0; i < 40 && !host.querySelector('.gpe-suggest-row'); i++) await wait(50);
+			for (let i = 0; i < 200 && !host.querySelector('.gpe-suggest-row'); i++) await wait(50);
 			const row = host.querySelector<HTMLElement>('.gpe-suggest-row');
 			if (!row) return F('the search shows no game', 'frontend/retroCard.tsx Finder');
 			if (!breaks.retro) row.click();

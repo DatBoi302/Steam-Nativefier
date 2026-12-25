@@ -42,7 +42,7 @@ const Star = ({ on }: { on: boolean }) => (
 
 function Covers({ games, max = 6 }: { games: ImportGame[]; max?: number }) {
 	const shown = games.filter((g) => g.cover).slice(0, max);
-	if (!shown.length) return <span className="gwi-none">{games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : 'No games found here'}</span>;
+	if (!shown.length) return <span className="gwi-none">{games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : 'No store games here'}</span>;
 	return (
 		<span className="gwi-cv">
 			{shown.map((g) => (

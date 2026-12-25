@@ -467,7 +467,7 @@ const artwork: Card = {
 	rows: [
 		{ id: 'slimArt', t: 'sw', label: 'Make big artwork lighter', tip: 'Pictures over 8 MB (big animated heroes) are saved as a lighter WebP that looks the same, so game pages open fast. The artwork panel can also do this for pictures you already have.', bind: val(P.getSlimArt, P.setSlimArt, true) },
 		{ id: 'artMatch', t: 'sw', label: 'Get artwork when a game is matched', tip: 'As soon as a non-Steam game gets its Steam match, its artwork is set. Games matched before stay as they are: pick them under Your games and choose Get artwork.', bind: val(P.getArtOnMatch, P.setArtOnMatch, false) },
-		{ id: 'artSgdb', t: 'seg', label: 'Take artwork from', tip: 'SteamGridDB: the best rated picture, in the styles and sizes you chose in the artwork window, never animated or adult. A place it has nothing for gets Steam’s picture.', opts: [{ v: 'steam', l: 'Steam' }, { v: 'sgdb', l: 'SteamGridDB' }], bind: val<string | number>(() => (P.artPreferSgdb.get() ? 'sgdb' : 'steam'), (v) => P.artPreferSgdb.set(v === 'sgdb'), 'steam'), keywords: 'sgdb source steam official prefer' },
+		{ id: 'artSgdb', t: 'seg', label: 'Take artwork from', tip: 'Which one is asked first. A place it has nothing for, often the logo or the hero, gets a picture from the other one. From SteamGridDB: the best rated picture, in the styles and sizes you chose in the artwork window, never animated or adult.', opts: [{ v: 'steam', l: 'Steam' }, { v: 'sgdb', l: 'SteamGridDB' }], bind: val<string | number>(() => (P.artPreferSgdb.get() ? 'sgdb' : 'steam'), (v) => P.artPreferSgdb.set(v === 'sgdb'), 'steam'), keywords: 'sgdb source steam official prefer' },
 		{ id: 'artRepOff', t: 'sw', label: 'Replace official artwork', tip: 'Pictures from Steam that were set earlier give way to the source chosen above.', bind: val(P.artReplaceOfficial.get, P.artReplaceOfficial.set, false), keywords: 'overwrite batch' },
 		{ id: 'artRepCus', t: 'sw', label: 'Replace custom artwork', tip: 'Also replaces pictures you set yourself. Each one is copied to the plugin’s art_originals folder first. A locked icon always stays.', bind: val(P.artReplaceCustom.get, P.artReplaceCustom.set, false), keywords: 'overwrite batch own' },
 		{ id: 'artRepSty', t: 'sw', label: 'Replace stylized artwork', tip: 'Also replaces covers made with the Stylizer. Each one is copied to the plugin’s art_originals folder first.', bind: val(P.artReplaceStylized.get, P.artReplaceStylized.set, false), keywords: 'overwrite batch vhs stylizer' },
@@ -743,7 +743,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	tags: ['Steam tags and features', null],
 	slimArt: [null, 'Over 8 MB becomes a WebP that looks the same.'],
 	artMatch: [null, 'For non-Steam games.'],
-	artSgdb: [null, 'Off: Steam’s official pictures.'],
+	artSgdb: [null, 'What it does not have comes from the other one.'],
 	artRepOff: ['Official artwork', 'Steam’s pictures set earlier.'],
 	artRepCus: ['Your own artwork', 'A copy is kept.'],
 	artRepSty: ['Stylized covers', 'A copy is kept.'],

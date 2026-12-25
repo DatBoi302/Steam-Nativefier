@@ -210,7 +210,9 @@ export const getRow = (appid: number): Row | undefined => rows.get(appid);
 export const isScanning = () => scanning;
 export const lastScan = () => scannedAt;
 
+let loadedAt = 0;
 async function loadGames(): Promise<Game[]> {
+	loadedAt = Date.now();
 	const id3 = await resolveSteamId3();
 	if (!id3) return [];
 	const r = asJson<{ ok: boolean; games?: Game[] }>(await backend.emu_game_dirs(id3));
@@ -257,8 +259,8 @@ export async function scanLibrary(onProgress?: (done: number, total: number) => 
 export async function scanGame(appid: number): Promise<Row | undefined> {
 	if (!games.length) await loadGames();
 	let g = games.find((x) => x.appid === appid);
-	if (!g) {
-		await loadGames();
+	if (!g && Date.now() - loadedAt > 15_000) {
+		await loadGames(); // added since? (asked for hundreds of removed games in a row, once is enough)
 		g = games.find((x) => x.appid === appid);
 	}
 	if (!g || !g.dir) return undefined;

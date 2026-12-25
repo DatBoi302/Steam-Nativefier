@@ -121,7 +121,9 @@ async function pass(): Promise<number> {
 	let done = 0;
 	try {
 		const seen = await marks();
+		const apps = (globalThis as any).appStore;
 		for (const [shortcut] of getAllMatches()) {
+			if (apps?.GetAppOverviewByAppID && !apps.GetAppOverviewByAppID(shortcut)) continue; // a match kept from a shortcut that is gone
 			try {
 				if (!(await enqueue(() => handle(shortcut, false, seen)))) continue;
 				done++;

@@ -1,3 +1,4 @@
+import { breaks } from './diag/breaks';
 import { redrawApps } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { registered } from './steamParts';
@@ -114,16 +115,31 @@ function redrawChanged(list: any[]) {
 	if (changed.length) redrawApps(changed.slice(0, REDRAW_MAX).map((ov) => ov.appid));
 }
 
+let failed = '';
+let retries = 0;
+/** For Run diagnostics: why Steam still does not know our play times, or ''. */
+export const pushFailed = (): string => failed;
+
+/** Right after Steam's start its collections may not be there yet ("t is not iterable"): told again a little later. */
+function tell(list: any[]): void {
+	try {
+		if (breaks.pttell) throw new Error('refused');
+		coll()?.OnAppOverviewChange?.(list);
+		failed = '';
+		retries = 0;
+	} catch (e) {
+		failed = String(e);
+		if (retries++ < 5) setTimeout((): void => push(), 4000 * retries);
+		else console.warn('[GamePageEnhancer] could not refresh the play times: ' + failed);
+	}
+}
+
 /** Writes the numbers into the overviews and tells Steam (list sort order, hover cards) they changed. */
 function push(appid?: number) {
 	const list = appid ? overviews().filter((o) => o.appid === appid) : overviews();
 	for (const ov of list) fill(ov);
 	if (list.length) {
-		try {
-			coll()?.OnAppOverviewChange?.(list);
-		} catch (e) {
-			console.warn('[GamePageEnhancer] could not refresh the play times: ' + String(e));
-		}
+		tell(list);
 		redrawChanged(list);
 	}
 }

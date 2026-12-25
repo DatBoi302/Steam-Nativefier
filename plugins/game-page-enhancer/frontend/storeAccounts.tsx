@@ -177,7 +177,7 @@ export function StoreAccountCards() {
 											<em>{a.name || 'API key'}</em>
 										</span>
 									)}
-									<span title="Games of this store in Steam">
+									<span title="Added through Stores. Shortcuts you made yourself are not counted.">
 										<Fact d={FACT.games} />
 										{n} game{n === 1 ? '' : 's'}
 									</span>

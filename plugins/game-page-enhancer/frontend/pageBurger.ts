@@ -165,6 +165,23 @@ export function standing(b: Element): 'ok' | 'idle' | 'hidden' | 'covered' {
 
 const linksOf = (row: Element): Element[] => Array.from(row.querySelectorAll('a, [role="link"], [role="button"]:not(.gpe-burger)')).filter((e) => e.getBoundingClientRect().width > 4 && getComputedStyle(e).visibility !== 'hidden');
 
+/**
+ * A window lies over the page (the achievements of the game, a dialog, our own settings): what can be seen now says nothing about the page.
+ * Until 0.5.2 that counted as "the theme hides the row", and a second and third button stood on top of the window.
+ */
+export function underWindow(doc: Document): boolean {
+	if (breaks.overwin) return false;
+	if (/^\/library\/app\/\d+\/./.test(String((globalThis as any).MainWindowBrowserManager?.m_lastLocation?.pathname ?? ''))) return true;
+	const w = doc.documentElement.clientWidth;
+	const h = doc.documentElement.clientHeight;
+	const page = doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
+	for (let e = doc.elementFromPoint(w / 2, h / 2); e && !(page && e.contains(page)); e = e.parentElement) {
+		const r = e.getBoundingClientRect();
+		if (getComputedStyle(e).position === 'fixed' && r.width > w * 0.9 && r.height > h * 0.8) return true;
+	}
+	return false;
+}
+
 /** A row that is only as wide as its links has no free end: it gets one. */
 function makeRoom(row: HTMLElement, b: Element): void {
 	const at = b.getBoundingClientRect();
@@ -207,6 +224,10 @@ function ensure(doc: Document, appid: number, quick = false): boolean {
 		if (b.getAttribute('data-seen') !== count) {
 			tint(b, linksOf(row)[0] ?? row);
 			if (settled && !breaks.burger) {
+				if (underWindow(doc)) {
+					measured.delete(b); // looked at again once the window is gone
+					return void rows++;
+				}
 				const s = standing(b);
 				const gone = !shows(row, 260) || s === 'hidden' || s === 'covered';
 				if (gone || strayRow(row, page)) {
@@ -239,7 +260,7 @@ function ensure(doc: Document, appid: number, quick = false): boolean {
  * theme still shows, at the top right of the page.
  */
 function ensureInline(doc: Document, appid: number, fold = false) {
-	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`)) return;
+	if (getCurrentAppid() !== appid || doc.querySelector(`[${HOST}] [${MARK}]`) || underWindow(doc)) return;
 	const put = (how: string, at: (b: HTMLElement) => void, beside?: Element | null): boolean => {
 		const b = make(doc);
 		b.classList.add(how);
@@ -284,7 +305,7 @@ function ensureInline(doc: Document, appid: number, fold = false) {
 
 /** Themes that work with a script move things after the page has opened: is the button still there? If not, it is placed anew. */
 function again(doc: Document, appid: number): void {
-	if (getCurrentAppid() !== appid || breaks.burger) return;
+	if (getCurrentAppid() !== appid || breaks.burger || underWindow(doc)) return;
 	const all = Array.from(doc.querySelectorAll<HTMLElement>(`[${MARK}]`));
 	const row = all.find((b) => b.hasAttribute('data-seen'));
 	// it left an empty row, and the links have come since

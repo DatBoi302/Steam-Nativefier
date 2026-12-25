@@ -1,5 +1,6 @@
 import { applyOfficial, type ArtSlot, type ArtState, getApplied, getArtSizes, getArtState, SLOTS } from './artwork';
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { getAllMatches, getOverride, isShortcutApp, onMatchesChanged } from './matchStore';
 import { artPreferSgdb, artReplaceCustom, artReplaceOfficial, artReplaceStylized, getArtOnMatch, isIconLocked } from './prefs';
 import { applySgdb, DEFAULT_FILTERS, loadFilters, loadPictures, type SgdbItem } from './sgdb';
@@ -19,6 +20,9 @@ import { getLook, isCoverFile, retireCover } from './stylizer';
 export type Held = 'empty' | 'wrong' | 'official' | 'sgdb' | 'custom' | 'stylized' | 'unsure';
 export type Rules = { sgdb: boolean; official: boolean; custom: boolean; stylized: boolean };
 export const artRules = (): Rules => ({ sgdb: artPreferSgdb.get(), official: artReplaceOfficial.get(), custom: artReplaceCustom.get(), stylized: artReplaceStylized.get() });
+
+/** Which source is asked first; the other one fills what it does not have (Steam often has no logo or hero for an older game). */
+export const sourcesFor = (r: Rules): Array<'steam' | 'sgdb'> => (breaks.artother ? ['steam'] : r.sgdb ? ['sgdb', 'steam'] : ['steam', 'sgdb']);
 
 /** `any`: take the other source when the preferred one has nothing. `only`: there is a picture already, so it only gives way to the preferred source. */
 export function planFor(held: Held, r: Rules): 'any' | 'only' | null {
@@ -132,10 +136,10 @@ async function fillGame(appid: number, real: number, still: () => boolean, newIc
 		const own = held === 'custom' || held === 'stylized' || held === 'unsure';
 		const keep = file ?? (slot === 'icon' && !newIcon ? state.icon : undefined); // an icon in Steam's folder; one from elsewhere stays where it is
 		if (keep && own && !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, keep.replace(/^.*[\\/]/, ''), true)).ok) continue;
-		const order = rules.sgdb ? [fromSgdb, fromSteam] : [fromSteam];
+		const order = sourcesFor(rules);
 		let done = false;
 		for (const from of plan === 'any' ? order : order.slice(0, 1)) {
-			done = from === fromSgdb ? await fromSgdb(slot, appid, real, !!file) : await fromSteam(slot, appid, real, file);
+			done = from === 'sgdb' ? await fromSgdb(slot, appid, real, !!file) : await fromSteam(slot, appid, real, file);
 			if (done) break;
 		}
 		if (!done) continue;
