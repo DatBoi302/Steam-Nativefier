@@ -61,7 +61,7 @@ export function careView(i: CareInput): View {
 		if (j.state === 'verifying') return { icon: 'sync', tone: 'spin', head: doing, text: 'Looking for files you changed, to copy them first.', acts: j.begun ? [] : [stop], pct: p };
 		return { icon: 'down', head: doing, text: j.total ? `${bytesText(j.done)} of ${bytesText(j.total)}. The game can start again when it is done.` : 'Getting ready…', acts: what === 'remove' ? [] : [{ label: j.state === 'pausing' ? 'Pausing…' : 'Pause', do: 'pause' }], pct: p };
 	}
-	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'Its files are not where they were', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Look again', do: 'look' }] };
+	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'Its files are not where they were', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Look Again', do: 'look' }] };
 	if (i.blocked) return { icon: 'warn', tone: 'warn', head: `${title} is running`, text: `Close it first, then press ${i.blocked === 'verify' ? 'Check files' : i.blocked === 'repair' ? 'Repair' : 'Update'} again.`, acts: i.blocked === 'update' || i.blocked === 'repair' ? [{ label: i.blocked === 'repair' ? 'Repair' : 'Update', do: i.blocked, main: true }] : [] };
 	const ready = u && { label: 'Update', do: 'update' as const, main: true };
 	const look: Act = { label: 'Look for updates', do: 'look' };
@@ -76,7 +76,7 @@ export function careView(i: CareInput): View {
 				tone: 'warn',
 				head: [d ? `${files(d)} ${d === 1 ? 'is' : 'are'} different` : '', m ? `${d ? m.toLocaleString() : files(m)} ${m === 1 ? 'is' : 'are'} missing` : ''].filter(Boolean).join(', '),
 				text: d ? `Damaged, or changed by you or a mod. Repair copies ${d === 1 ? 'it' : `the ${d.toLocaleString()}`} first, then brings the original${d + m === 1 ? '' : 's'} back.` : `Repair downloads ${m === 1 ? 'it' : 'them'} again.`,
-				acts: [...(i.fresh ? [] : [{ ...look, label: 'Look again' }]), { label: 'Repair', do: 'repair', main: true }],
+				acts: [...(i.fresh ? [] : [{ ...look, label: 'Look Again' }]), { label: 'Repair', do: 'repair', main: true }],
 			};
 		}
 		const copies: Act[] = copiesIn(last.note) ? [{ label: 'Show my copies', do: 'copies' }] : [];
@@ -96,9 +96,9 @@ export function careView(i: CareInput): View {
 	}
 	if (i.d && !i.d.updatable) return { icon: 'warn', head: 'It cannot be updated from here yet', text: 'It was installed before this was possible. Uninstall it and install it again once; saves stay.', acts: [] };
 	if (i.looking) return { icon: 'sync', tone: 'spin', head: 'Looking for a newer version…', text: `Asking ${s}.`, acts: [] };
-	if (i.missed) return { icon: 'warn', tone: 'warn', head: `${s} could not be asked`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then look again.` : 'It gave no answer. Your game is not affected.', acts: [{ label: 'Look again', do: 'look' }] };
+	if (i.missed) return { icon: 'warn', tone: 'warn', head: `${s} could not be asked`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then look again.` : 'It gave no answer. Your game is not affected.', acts: [{ label: 'Look Again', do: 'look' }] };
 	if (!i.at) return { icon: 'sync', head: 'Not looked for updates yet', text: `Ask ${s} if there is a newer version.`, acts: [{ ...look, main: true }] };
-	return { icon: 'ok', tone: 'ok', head: 'Up to date', text: `Looked ${low(when(i.at))}.`, acts: [{ label: 'Look again', do: 'look' }] };
+	return { icon: 'ok', tone: 'ok', head: 'Up To Date', text: `Looked ${low(when(i.at))}.`, acts: [{ label: 'Look Again', do: 'look' }] };
 }
 
 /** "Civilization VI : Rise and Fall" in the window of Sid Meier's Civilization VI is "Rise and Fall". */
@@ -124,7 +124,7 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 	return (
 		<div className="gf-box">
 			<header>
-				<h2>DLC you own</h2>
+				<h2>DLC You Own</h2>
 				{pages > 1 && (
 					<>
 						<span>{`${at + 1} of ${pages}`}</span>
@@ -142,7 +142,7 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 					{state === 'asking' ? 'Asking Epic which DLC you own…' : state === 'none' ? 'None that is a download of its own.' : state === 'signedOut' ? 'Sign in to Epic in Settings > Stores to see it.' : 'Epic did not answer.'}
 					{state !== 'asking' && state !== 'none' && (
 						<button type="button" className="gi-b" onClick={retry}>
-							Try again
+							Try Again
 						</button>
 					)}
 				</p>
@@ -344,10 +344,10 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 					<small>{other || store === 'xbox' ? '' : 'Files you changed are copied before anything replaces them.'}</small>
 				</div>
 				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
-					Open folder
+					Open Folder
 				</button>
 				<button type="button" className="gi-b" disabled={store === 'itch' || store === 'xbox' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' && store !== 'xbox' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
-					Check files
+					Check Files
 				</button>
 			</div>
 		</div>
@@ -368,9 +368,10 @@ const CSS = `
 .is-ok { --gf-t: #7cc576; } .is-warn { --gf-t: #e5b567; } .gf-st .gf-ic { grid-row: 1 / 3; align-self: center; width: 48px; height: 48px; border-radius: 50%; color: var(--gf-t, var(--gi-mut)); } .gf .gk-hd h1, .gf .gk-hd p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf .gk-hd p { min-height: 20px; font-variant-numeric: tabular-nums; }
 .gf .gi-body { flex: none; overflow: visible; }
+@media (max-height: 660px) { .gf .gi-body { flex: 0 1 auto; overflow-y: auto; } }
 .gf-st { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 2px 16px; align-content: center; align-items: center; height: 128px; padding: 14px 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: linear-gradient(90deg, color-mix(in srgb, var(--gf-t, transparent) 10%, transparent), transparent 55%), var(--gk-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gf-t, transparent) 24%, var(--gi-line)); }
-.gf-ok { color: #7cc576; } .gf-warn { color: #e5b567; } .gf-spin { color: var(--gi-mut); animation: gf-turn 1.100s linear infinite; }
-.gf-st h2 { margin: 0; overflow: hidden; font-size: 17px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.gf-ok { color: var(--gpe-good, #7cc576); } .gf-warn { color: var(--gpe-warn, #e5b567); } .gf-spin { color: var(--gi-mut); animation: gf-turn 1.100s linear infinite; }
+.gf-st h2 { margin: 0; overflow: hidden; font-size: 18px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .gf-st p { grid-column: 2; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 40px; color: var(--gi-mut); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .gf-act { display: flex; grid-area: 1 / 3 / 3 / 4; gap: 8px; } .gf-act .gi-b { min-width: 104px; height: 40px; font-weight: 600; }
 .gf-bar { position: absolute; left: 18px; right: 18px; bottom: 12px; height: 4px; overflow: hidden; border-radius: 4px; background: var(--gi-line); } .gf-bar.no { visibility: hidden; }
@@ -385,7 +386,7 @@ const CSS = `
 .gf-d span { margin-top: 2px; color: var(--gi-mut); font-size: 13px; font-variant-numeric: tabular-nums; } .gf-d .gi-b { flex: none; min-width: 84px; height: 40px; padding: 0 10px; font-weight: 600; } .gf-d .gi-b + .gi-b, .gf-d .gi-b:has(+ .gi-b) { min-width: 0; }
 .gf-none { display: flex; align-items: center; gap: 16px; margin: 0; min-height: 40px; color: var(--gi-mut); font-size: 14px; }
 .gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 208px; } .gf-why > div { display: flex; flex-direction: column; min-width: 0; padding: 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
-.gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 15px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 16px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .gf button:focus-visible { outline: 2px solid var(--gi-fg, #fff); outline-offset: 2px; }
 @keyframes gf-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gf-spin { animation: none; } .gf-bar i { transition: none; } }

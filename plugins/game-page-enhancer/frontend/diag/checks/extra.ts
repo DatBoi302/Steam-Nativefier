@@ -1,6 +1,7 @@
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
-import { lostWords, steamWord } from '../../steamWords';
+import { lostWords, steamDate, steamWord } from '../../steamWords';
+import { formatLastPlayed } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
 import { pageCosts } from '../../pageCost';
@@ -272,6 +273,19 @@ register({
 		if (steamWord("You've unlocked %1$s/%2$s", 3, 9).replace(/\D+/g, ' ').trim() !== '3 9') return F('the numbers are not filled in', 'frontend/steamWords.ts');
 		const t = otherTerms('Mother 1+2');
 		if (t[0] !== 'Mother 1' || otherTerms('Portal').length) return F(`other ways to ask: ${t.join(', ')}`, 'frontend/sgdb.ts otherTerms');
+		// a Steam in Italian: its dates are Italian on any PC, and another year is written short ("26 feb 2025")
+		const m = (globalThis as any).LocalizationManager;
+		const own = Object.getOwnPropertyDescriptor(m, 'GetPreferredLocales');
+		const [day, now] = [Date.UTC(2025, 1, 26, 12) / 1000, new Date(2026, 5, 1)];
+		let said: string[] = [];
+		try {
+			m.GetPreferredLocales = () => ['it-IT'];
+			said = [steamDate(day, true, now), formatLastPlayed(day, now), steamDate(day, true, new Date(2025, 5, 1))];
+		} finally {
+			if (own) Object.defineProperty(m, 'GetPreferredLocales', own);
+			else delete m.GetPreferredLocales;
+		}
+		if (said.join() !== '26 feb 2025,26 feb 2025,26 febbraio') return F(`dates in an Italian Steam: ${said.join(', ')}`, 'frontend/steamWords.ts steamDate');
 		return lost.length ? W(`Steam no longer has: ${lost.join(', ')} (English is shown)`, 'frontend/steamWords.ts TOKENS') : P('every word is there, titles are cut the right way');
 	},
 });

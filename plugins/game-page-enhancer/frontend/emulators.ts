@@ -24,6 +24,8 @@ export type Install = {
 	loose: EmuFile[];
 	values: Values;
 	has_achievements?: boolean;
+	/** Steam was asked and lists no achievements for this game */
+	no_achievements?: boolean;
 	has_stats?: boolean;
 	has_interfaces?: boolean;
 	/** gbe only: where the avatar in steam_settings came from ("steam" = the user's Steam picture) or "none" */

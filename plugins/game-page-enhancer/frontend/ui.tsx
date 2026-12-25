@@ -331,14 +331,14 @@ export function Segmented<T extends string | number>({
 	}, [idx, options.length]);
 
 	return (
-		<div className="gpe-seg" ref={root} role="radiogroup" aria-label={label}>
+		<span className="gpe-seg" ref={root} role="radiogroup" aria-label={label}>
 			<span className="gpe-seg-thumb" ref={thumb} />
 			{options.map((o) => (
 				<button key={String(o.data)} type="button" role="radio" aria-checked={o.data === value} className={`gpe-seg-btn ${o.data === value ? 'on' : ''}`} onClick={() => o.data !== value && onChange(o.data)}>
 					{o.label}
 				</button>
 			))}
-		</div>
+		</span>
 	);
 }
 
@@ -491,7 +491,7 @@ export const URL_TOKENS: Array<[string, string]> = [
 ];
 
 /** Tooltip of a token chip: what it means, plus what it turns into for this game. */
-function tokenTip(token: string, text: string, gameName: string, appid: number): string {
+export function tokenTip(token: string, text: string, gameName: string, appid: number): string {
 	const example = applyTemplate(token, appid, gameName);
 	return example ? `${text}
 For ${gameName}: ${example}` : text;

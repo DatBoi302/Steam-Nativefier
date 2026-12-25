@@ -29,7 +29,7 @@ function help(a: AccountState | undefined, gives: string, name: string): string 
 	return gives;
 }
 
-const ITCH_TIP = 'Sign in is one click on itch.io’s own page; the plugin gets only your name, your owned games and their downloads, and you can remove it under itch.io’s Authorized applications. “Use a key” at the top of that page lets you paste an API key you made on itch.io; a key gives the plugin the same access you have, so keep it private.';
+const ITCH_TIP = 'Sign in is one click on itch.io’s own page; the plugin gets only your name, your owned games and their downloads, and you can remove it under itch.io’s Authorized applications. “Use A Key” at the top of that page lets you paste an API key you made on itch.io; a key gives the plugin the same access you have, so keep it private.';
 
 export function StoreAccounts() {
 	const [, tick] = useState(0);
@@ -75,7 +75,7 @@ export function StoreAccounts() {
 									void signOut(r.id).finally(() => setBusy(''));
 								}}
 							>
-								{busy === r.id ? 'Signing out…' : 'Sign out'}
+								{busy === r.id ? 'Signing out…' : 'Sign Out'}
 							</Btn>
 						) : (
 							<>
@@ -196,11 +196,11 @@ export function StoreAccountCards() {
 											void signOut(r.id).finally(() => setBusy(''));
 										}}
 									>
-										{busy === r.id ? 'Signing out…' : 'Sign out'}
+										{busy === r.id ? 'Signing Out…' : 'Sign Out'}
 									</button>
 								) : (
 									<button type="button" className="gs-btn pri" data-tip={r.id === 'itch' ? ITCH_TIP : undefined} disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
-										Sign in
+										Sign In
 									</button>
 								)}
 							</div>

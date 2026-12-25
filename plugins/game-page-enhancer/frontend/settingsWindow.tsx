@@ -1,3 +1,4 @@
+import { worthTelling } from './tooltip';
 import { SafetyNotice } from './safetyNotice';
 import { escFor, openLayer, raiseLayer, topLayer } from './layers';
 import { BrandLogo } from './brandIcon';
@@ -17,6 +18,7 @@ import { searchText, type Area, type Card, type Confirm, type ScopeSel, type Tab
 import { onEmulatorData } from './emulators';
 import { GROUPS, ROWS as PROFILE_ROWS } from './profileRows';
 import { AREAS, AREA_ALIAS, ICONS, loadDynamic } from './settingsSchema';
+import { SYMBOLS } from './symbols';
 
 /**
  * The plugin's own settings window (replaces the Millennium settings page, which is now a stub with an "Open settings" button).
@@ -326,7 +328,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							</label>
 							<button type="button" className="gw-x" aria-label="Close" onClick={closeSettingsWindow}>
 								<svg viewBox="0 0 24 24">
-									<path d="M6 6l12 12M18 6L6 18" />
+									<path d={SYMBOLS.x} />
 								</svg>
 							</button>
 						</div>
@@ -564,7 +566,7 @@ export function Tip({ layer }: { layer: HTMLElement }) {
 		const hide = () => setOn(false);
 		const over = (e: Event) => {
 			const t = (e.target as HTMLElement)?.closest?.('[data-tip]') as HTMLElement | null;
-			if (t && layer.contains(t)) show(t);
+			if (t && layer.contains(t) && worthTelling(t, t.dataset.tip ?? '')) show(t);
 			else hide();
 		};
 		const focus = (e: Event) => {

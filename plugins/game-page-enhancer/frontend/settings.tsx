@@ -228,7 +228,7 @@ const MODES: Array<{ data: Mode; label: string }> = [
 	{ data: 'all', label: 'Show: All' },
 	{ data: 'unmatched', label: 'Show: No Match' },
 	{ data: 'excluded', label: 'Show: Excluded' },
-	{ data: 'missing', label: 'Show: Not Installed' },
+	{ data: 'missing', label: 'Show: not installed' },
 ];
 
 export const GamesTab = () => {

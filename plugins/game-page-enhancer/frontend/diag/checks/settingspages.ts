@@ -1,10 +1,11 @@
+import { keptLinks, putLinks } from '../../presetStore';
 import { getLibraryDocument } from '../../dom';
 import { choose, exampleGame, gamesWithPictures, getPick, setPick } from '../../exampleGame';
 import { register } from '../runner';
 import { ALL_SPECS, settingsWalk } from './walk';
 import { onGamePage } from './pages';
 import { litBoxes } from '../../pictures';
-import { getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList } from '../../prefs';
+import { getAchievementsEnabled, getBrowserHistoryKeep, getBrowserHistoryList, setBrowserHistoryList } from '../../prefs';
 import { record } from '../../browserHistory';
 import { testBar } from '../../playbarHost';
 import { AREA_ALIAS, AREAS } from '../../settingsSchema';
@@ -13,7 +14,7 @@ import { answerOf } from '../../settingsKit';
 import { foldersToOffer } from '../../installLocations';
 import { F, P, S, W } from '../types';
 import { isShortcutApp } from '../../matchStore';
-import { getCurrentAppid, goQuietly } from '../../pageWatcher';
+import { getCurrentAppid, goQuietly, refreshCurrentPage } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
 
 register({
@@ -54,19 +55,19 @@ register({
 
 /** [page, a setting on it, the picture's name]: the picture must draw, show art, and its frame must land on what the setting changes. */
 const PICTURES: Array<[spec: string, row: string, what: string]> = [
-	['layout.header', 'tall', 'Header & logo'],
-	['layout.playbar', 'pb-playtime', 'Play bar'],
+	['layout.header', 'tall', 'Header & Logo'],
+	['layout.playbar', 'pb-playtime', 'Play Bar'],
 	['layout.widgets', 'community', 'Widgets'],
 	['layout.widgets', 'nativeInfo', 'Widgets, two places at once'],
 	['layout.widgets', 'fold', 'Widgets, folding'],
-	['links.linkbox', 'lkCols', 'Links box'],
+	['links.linkbox', 'lkCols', 'Links Box'],
 	['links.news', 'newsMax', 'News'],
 	['ach.ach', 'achCol', 'Achievements'],
 	['steam.menus', 'mStore', 'Steam menus'],
-	['steam.launch', 'loOpts', 'Launch options'],
+	['steam.launch', 'loOpts', 'Launch Options'],
 	['stores.browser', 'bhOn', 'Browser'],
 	['notif.all', 'toast', 'Pop-ups'],
-	['lib.list', 'icons', 'Library list'],
+	['lib.list', 'icons', 'Library List'],
 	['notif.all', 'snd', 'Sounds'],
 	['stores.acc', 'importCol', 'New games from a store'],
 	['layout.widgets', 'tidy', 'Widgets, page buttons'],
@@ -133,7 +134,7 @@ register({
 	},
 });
 
-/** The page menu (hamburger on a game page): opens, shows the five-tab strip it should for this game, and closes again. Only on a game page. */
+/** The page menu (hamburger on a game page): opens, shows the tabs it should for this game, and closes again. Only on a game page. */
 register({
 	id: 'ui.pagemenu',
 	group: 'settings window',
@@ -181,7 +182,7 @@ async function tryMenu(): Promise<{ tabs: string[]; bad?: string; where?: string
 			tabs = buttons().map(label);
 		}
 		if (tabs.length < 3) return { tabs, bad: 'the menu did not draw its tabs (if the last tab used crashes, it never does)' };
-		for (const need of ['Game', 'Artwork', 'This page']) if (!tabs.includes(need)) return { tabs, bad: `the tab "${need}" is missing` };
+		for (const need of ['Game', 'Artwork', 'This Page']) if (!tabs.includes(need)) return { tabs, bad: `the tab "${need}" is missing` };
 		const empty: string[] = [];
 		for (const t of tabs) {
 			buttons().find((b) => label(b) === t)?.click();
@@ -189,6 +190,43 @@ async function tryMenu(): Promise<{ tabs: string[]; bad?: string; where?: string
 			for (let i = 0; i < 40 && (i < 3 || (buttons().length && !doc.querySelector('.gm-c')?.children.length)); i++) await pause(100);
 			if (!buttons().length) return { tabs, bad: `opening the tab "${t}" crashed the menu`, where: 'err.recent has the error; most likely a hook after an early return in a part of that tab' };
 			if (!doc.querySelector('.gm-c')?.children.length) empty.push(t);
+			if (t === 'Game' && isShortcutApp(getCurrentAppid() ?? 0) && getAchievementsEnabled()) {
+				const heads = Array.from(doc.querySelectorAll('.gm-c h3, .gm-c h4, .gm-c .gm-h, .gm-c .gm-ti')).map((x) => String(x.textContent).trim());
+				for (const need of [/^(Achievements|Console Game)/, /^Unlock Pop-Ups/]) if (!heads.some((h) => need.test(h))) return { tabs, bad: `the Game tab has no box "${need.source.replace(/[\^()]/g, '')}"`, where: 'frontend/pageMenu.tsx, pageMenuAch.tsx' };
+			}
+			if (t === 'This Page') {
+				const wrong = Array.from(doc.querySelectorAll<HTMLElement>('.gm-tri')).filter((x) => x.querySelectorAll('button svg').length !== 3 || x.querySelectorAll('[aria-checked=true]').length !== 1 || x.scrollWidth > x.clientWidth + 1);
+				if (wrong.length || !doc.querySelector('.gm-tri')) return { tabs, bad: `${wrong.length} switches of This page do not show one state of three`, where: 'frontend/linksSection.tsx GameSwitch' };
+				// a press plays the page again; the menu must stay the same element, else it blinks and nothing can slide
+				const menu = doc.querySelector('.gm');
+				refreshCurrentPage();
+				await pause(900);
+				if (doc.querySelector('.gm') !== menu) return { tabs, bad: 'the menu is built anew when a setting on it changes', where: 'frontend/gameInfoMount.tsx' };
+				// a switch and a link change their own part of the page, at once and without a flash
+				const box = doc.querySelector('[data-clb-links]');
+				const row = Array.from(doc.querySelectorAll('.gm-tri')).pop()?.parentElement?.children[2];
+				const was = row?.querySelector<HTMLElement>('[aria-checked=true]')?.dataset.k;
+				const press = async (k?: string) => (row?.querySelector<HTMLElement>(`[data-k=${k}]`)?.click(), await pause(700));
+				await press(was === 'on' ? 'off' : 'on');
+				await press(was);
+				if (box && !box.isConnected) return { tabs, bad: 'a switch builds the whole page anew, which flashes', where: 'frontend/linksSection.tsx FeatureSwitch' };
+				const appid = getCurrentAppid();
+				const chip = doc.querySelector<HTMLElement>('.gm-links .gm-chip.on');
+				if (box && appid && chip) {
+					const kept = keptLinks(appid);
+					const count = () => box.querySelectorAll('.gpe-cell').length;
+					const had = count();
+					try {
+						chip.click();
+						for (let i = 0; i < 20 && count() === had; i++) await pause(100);
+						if (count() === had) return { tabs, bad: 'a link switched off stays on the page', where: 'frontend/linksSection.tsx LinksGrid' };
+					} finally {
+						await putLinks(appid, kept);
+					}
+				}
+				const wide = new Set(Array.from(doc.querySelectorAll<HTMLElement>('.gm-links .gm-chip')).map((x) => Math.round(x.getBoundingClientRect().width / 3)));
+				if (wide.size > 1) return { tabs, bad: 'the links of This page are not equally wide', where: 'frontend/pageMenuCss.ts .gm-links' };
+			}
 		}
 		return empty.length ? { tabs, bad: `these tabs are empty: ${empty.join(', ')}` } : { tabs };
 	} finally {
@@ -206,6 +244,18 @@ register({
 		if (error) return F(error, 'frontend/settingsWindow.tsx');
 		if (out.length || shift.length) return F([out.length ? `sticks out: ${out.slice(0, 4).join('; ')}` : '', shift.length ? `moved on a second visit: ${shift.join(', ')}` : ''].filter(Boolean).join(' | '), 'Docs/tools/settings-window/source-v6.css (a grid child without min-width: 0, a scroll bar that comes and goes)', { out, shift });
 		return P(`${ALL_SPECS.length} pages: all inside their cards, ${c.full ? 'same place on a second visit' : 'one visit each'}`);
+	},
+});
+
+register({
+	id: 'ui.screens',
+	group: 'settings window',
+	title: 'Every setting can be reached on small and scaled-up screens',
+	limitMs: 150_000,
+	run: async (c) => {
+		const { error, small } = await settingsWalk(c);
+		if (error) return F(error, 'frontend/settingsWindow.tsx');
+		return small.length ? F(small.slice(0, 6).join('; '), 'Docs/tools/settings-window/source-v6.css, the @media sizes', { small }) : P(`${ALL_SPECS.length} pages on 7 window sizes, 1010 to 1536 px wide (1080p at 125, 150 and 175 %)`);
 	},
 });
 

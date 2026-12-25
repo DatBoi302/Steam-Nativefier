@@ -75,7 +75,7 @@ function Body({ of, close }: { of: For; close: () => void }) {
 		<footer>
 			<span>Your own: transparent PNGs in a folder.</span>
 			<button type="button" className="ovp-l" onClick={openFolder}>
-				Open folder
+				Open Folder
 			</button>
 		</footer>
 	);
@@ -255,7 +255,7 @@ const CSS = `
 .ovp-host { position: fixed; inset: 0; font: 13px/1.35 "Motiva Sans", "Segoe UI", Arial, sans-serif; color: #e8eaed; --acc: var(--gpe-accent, #df600c); }
 .ovp-host *, .ovp-host *::after { box-sizing: border-box; }
 .ovp-host.leaving { pointer-events: none; }
-.ovp { position: fixed; width: 392px; overflow: hidden auto; scrollbar-width: thin; padding: 12px; border-radius: 11px; background: #202024; box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 18px 50px rgba(0,0,0,.65); animation: ovp-in 150ms cubic-bezier(.2,0,0,1); transition: opacity 130ms ease-out, translate 130ms ease-out; }
+.ovp { position: fixed; width: 392px; overflow: hidden auto; scrollbar-width: thin; padding: 12px; border-radius: 8px; background: #202024; box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 18px 50px rgba(0,0,0,.65); animation: ovp-in 150ms cubic-bezier(.2,0,0,1); transition: opacity 130ms ease-out, translate 130ms ease-out; }
 .leaving .ovp { opacity: 0; translate: 0 -4px; }
 @keyframes ovp-in { from { opacity: 0; scale: .97; translate: 0 -4px; } }
 .ovp h5 { margin: 2px 2px 7px; font-size: 12px; font-weight: 600; color: #a0a6ae; text-transform: none; letter-spacing: 0; }
@@ -264,7 +264,7 @@ const CSS = `
 .ovp button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 .ovp-g { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .ovp-g.wide, .ovp-g.hero { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ovp-g button { min-width: 0; padding: 4px; border-radius: 7px; text-align: center; transition: background-color 120ms ease-out; }
+.ovp-g button { min-width: 0; padding: 4px; border-radius: 8px; text-align: center; transition: background-color 120ms ease-out; }
 .ovp-g button:hover, .ovp-s button:hover { background: rgba(255,255,255,.08); }
 .ovp-g button.on, .ovp-s button.on { box-shadow: inset 0 0 0 1.5px var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); }
 .ovp-g em { display: block; margin-top: 4px; overflow: hidden; font-size: 11px; font-style: normal; color: #a0a6ae; text-overflow: ellipsis; white-space: nowrap; }
@@ -272,7 +272,7 @@ const CSS = `
 .ovp-g .icon { width: 32px; margin: 4px auto; }
 .ovp-g.cover .ov-shot:not(.cover) { margin: 14px 0; }
 .ovp-s { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.ovp-s button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 7px; background: rgba(255,255,255,.04); font-size: 12px; white-space: nowrap; }
+.ovp-s button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 8px; background: rgba(255,255,255,.04); font-size: 12px; white-space: nowrap; }
 .ovp-off { opacity: .35; pointer-events: none; }
 .ovp > div { transition: opacity 150ms ease-out; }
 .ovp footer { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 9px 2px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; color: #a0a6ae; }

@@ -8,6 +8,7 @@ import { bytesText, readPlaces, samePlace, type Place } from './installPlaces';
 import { lastImportScan, onImportChange, scanImport, type ImportGame } from './importer';
 import { autoDownloadFolder } from './itchInstall';
 import { resolveSteamId3 } from './steamUser';
+import { SYMBOLS } from './symbols';
 
 /** Install locations (drives) and the folders to look for games in, in the settings window's own look. Same data and prefs as before. */
 
@@ -31,7 +32,7 @@ export function foldersToOffer<T extends { path: string }>(roots: T[], chosen: s
 
 const Folder = () => (
 	<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-		<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+		<path d={SYMBOLS.folder} />
 	</svg>
 );
 const Star = ({ on }: { on: boolean }) => (
@@ -90,7 +91,7 @@ export function InstallPlaces() {
 			<div className="gwi-head">
 				<span />
 					<button type="button" className="gwi-link" onClick={() => (setDownloadFolder(''), sync())}>
-						Pick the default for me
+						Pick The Default For Me
 					</button>
 			</div>
 			)}
@@ -113,7 +114,7 @@ export function InstallPlaces() {
 								</span>
 							) : (
 								<button type="button" className="gwi-link mut" onClick={() => (setDownloadFolder(isAuto && samePlace(p, auto) ? '' : p), sync())}>
-									<Star on={false} /> Make default
+									<Star on={false} /> Make Default
 								</button>
 							)}
 							<span className="gwi-free">{!d ? '' : !d.present ? 'Drive not connected' : d.free === undefined ? '' : `${bytesText(d.free)} free`}</span>
@@ -143,7 +144,7 @@ export function InstallPlaces() {
 			})}
 			<div className="gwi-act">
 				<button type="button" className="gs-btn" onClick={() => void add()}>
-					Add a location
+					Add A Location
 				</button>
 			</div>
 			{problem && <p className="gwi-empty">{problem}</p>}
@@ -197,7 +198,7 @@ export function LookFolders() {
 	const scan = lastImportScan()?.games ?? [];
 	return (
 		<div className="gwi">
-			<p className="gwi-empty">For games you put there yourself. New ones show up under Add games, Ready to add.</p>
+			<p className="gwi-empty">For games you put there yourself. New ones show up under “Add Games”, “Ready To Add”.</p>
 			{folders.map((f) => {
 				const found = scan.filter((g) => g.store === 'folder' && under(g, f));
 				const known = roots.find((r) => norm(r.path) === norm(f));
@@ -225,19 +226,19 @@ export function LookFolders() {
 						<b>{r.path}</b>
 						<span className="gwi-free">{r.games} in Steam</span>
 						<button type="button" className="gs-btn sm" onClick={() => toggle(r.path)} data-tip={`${r.games} of your Steam shortcuts are games in this folder: click to look for the others`}>
-							{folders.length ? 'Look here too' : 'Look here'}
+							{folders.length ? 'Look Here Too' : 'Look Here'}
 						</button>
 					</div>
 				</div>
 			))}
 			{offers.length > 3 && (
 				<button type="button" className="gwi-link mut" onClick={() => setAll(!all)}>
-					{all ? 'Show fewer' : `${offers.length - 3} more with games of yours`}
+					{all ? 'Show Fewer' : `${offers.length - 3} More With Games Of Yours`}
 				</button>
 			)}
 			<div className="gwi-act">
 				<button type="button" className="gs-btn" onClick={() => void browse()}>
-					Add a folder
+					Add A Folder
 				</button>
 			</div>
 			{msg && <p className="gwi-empty">{msg}</p>}

@@ -10,7 +10,7 @@ import { THROWAWAY, janitor } from './sandbox';
 import type { Out } from './types';
 
 /**
- * "Run diagnostics": one window, one click. Ready -> Running (progress, Cancel) -> Cleaning up -> Done. Closing the window while it runs cancels:
+ * "Run Diagnostics": one window, one click. Ready -> Running (progress, Cancel) -> Cleaning up -> Done. Closing the window while it runs cancels:
  * the run itself goes on until it has put everything back, so a closed window never leaves anything behind.
  */
 const MARKER = 'data-gpe-diag';
@@ -140,9 +140,9 @@ function DiagWindow() {
 	);
 
 	return (
-		<div className="gpe-emu-page gpe-setup gpe-dg" role="dialog" aria-label="Run diagnostics">
+		<div className="gpe-emu-page gpe-setup gpe-dg" role="dialog" aria-label="Run Diagnostics">
 			<div className="gpe-setup-top">
-				<span className="gpe-setup-brand">Run diagnostics</span>
+				<span className="gpe-setup-brand">Run Diagnostics</span>
 				<span className="gpe-dg-at">{prog?.done ?? 0} of {prog?.total ?? '?'}</span>
 				<span style={{ flex: 1 }} />
 				<button type="button" className="gpe-emu-page-x" aria-label="Close (Esc)" title={phase === 'running' ? 'Close (stops the run)' : 'Close (Esc)'} onClick={closeDiagWindow}>

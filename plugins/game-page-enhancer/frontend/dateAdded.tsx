@@ -1,3 +1,4 @@
+import { steamLocales } from './steamWords';
 import { asJson } from './bridge';
 import { registerStat } from './playbarHost';
 import { box } from './playbarPlaytime';
@@ -85,7 +86,7 @@ function recordOne(appid: number): Promise<void> {
 	return p;
 }
 
-const fmt = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const fmt = (t: number) => new Date(t * 1000).toLocaleDateString(steamLocales(), { year: 'numeric', month: 'short', day: 'numeric' });
 
 async function addedAt(appid: number): Promise<Info | null> {
 	if ((window as any).PLUGIN_LIST?.['date-added']) return null; // the stand-alone plugin already shows it

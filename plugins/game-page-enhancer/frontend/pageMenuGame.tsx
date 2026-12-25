@@ -1,84 +1,120 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { resolveStoreUrls } from './artwork';
 import { GamePic } from './gamePic';
+import { gameKind, KIND_NAMES } from './gameType';
+import { importRecords, linkOffer, linkStore, onImportChange, unlinkStore } from './importer';
 import { SuggestionList, useLiveSearch } from './liveSearch';
-import { PasteMatch } from './matchPanel';
-import { getMatchInfo, isExcluded, refreshOverrideCache, type GuessCandidate } from './matchStore';
+import { getAppInfo, getMatchInfo, isExcluded, parseAppId, refreshOverrideCache, type GuessCandidate } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { recomputeStat } from './playbarHost';
 import { formatDuration, minutesOf, parseDuration, setPlaytimeMinutes } from './playtime';
 import { getManualVersion, setManualVersion } from './prefs';
 import { originalName, renamedTo, setRename } from './renamer';
+import { InfoDot } from './ui';
 
 /** The Game tab of the page menu: the Steam page card (summary first; Change opens the search in place) and the Details lines (value + Rename / Edit that turns into its field). */
 
 const changed = () => refreshOverrideCache().then(refreshCurrentPage);
 const header = (id: number) => `https://shared.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`;
+/** The header Steam lists for this game first: newer games keep it in a folder of their own, where the fixed address finds nothing. */
+function useHeader(real: number): string[] {
+	const [found, setFound] = useState<{ real: number; urls: string[] } | null>(null);
+	useEffect(() => {
+		let dead = false;
+		if (real) void resolveStoreUrls(real).then((u) => !dead && setFound({ real, urls: (u.wide ?? []).slice(0, 2) }));
+		return () => {
+			dead = true;
+		};
+	}, [real]);
+	return found?.real === real ? [...found.urls, header(real)] : [];
+}
+
+/** A store link or an AppID in the search field: the game it stands for, one click away. */
+function ByNumber({ id, onPick }: { id: number; onPick: (c: { appid: number; name: string }) => void }) {
+	const [name, setName] = useState('');
+	useEffect(() => {
+		let dead = false;
+		setName('');
+		const timer = setTimeout((): void => void getAppInfo(id).then((i) => !dead && setName(i?.ok ? i.name ?? '' : '')).catch((): void => undefined), 250);
+		return () => {
+			dead = true;
+			clearTimeout(timer);
+		};
+	}, [id]);
+	return (
+		<button type="button" className="gm-btn2 pri" onClick={() => onPick({ appid: id, name })}>
+			Link To {name || `AppID ${id}`}
+		</button>
+	);
+}
 
 export function SteamPageCard({ appid, name, shortcut }: { appid: number; name: string; shortcut: boolean }) {
 	const current = getMatchInfo(appid);
+	const wide = useHeader(current?.appid ?? 0);
 	const [editing, setEditing] = useState(!current && !isExcluded(appid));
 	const [query, setQuery] = useState(name);
-	const [touched, setTouched] = useState(false);
-	const live = useLiveSearch(query, editing && (touched || !current));
+	const live = useLiveSearch(query, editing);
 	const [, bump] = useState(0);
 	useEffect(() => setEditing(!getMatchInfo(appid) && !isExcluded(appid)), [appid]);
 	if (!shortcut) return null;
-	const pick = (c: GuessCandidate): void => void backend.set_override(appid, c.appid, c.name).then(changed).then((): void => (setEditing(false), bump((n) => n + 1)));
+	const typed = editing ? parseAppId(query) : null;
+	const plainNumber = /^\d+$/.test(query.trim()); // may be a name too ("1954")
+	const pick = (c: Pick<GuessCandidate, 'appid' | 'name'>): void => void backend.set_override(appid, c.appid, c.name).then(changed).then((): void => (setEditing(false), bump((n) => n + 1)));
 	const how = !current ? '' : current.source === 'manual' ? 'Set by you' : current.source === 'store id' ? 'Matched by its store id' : `Matched by name${current.confidence ? `, ${Math.round(current.confidence * 100)} % sure` : ''}`;
 	const store = makeLinkHandlers({ label: 'Search the Steam store', httpUrl: `https://store.steampowered.com/search/?term=${encodeURIComponent(query.trim() || name)}` });
 	return (
-		<div className="gm-card">
+		<div className="gm-card" data-wide={(editing && (!!current || isExcluded(appid))) || undefined}>
 			<h3>
-				Steam page
-				{current && <span className="gm-ok">✓ Linked</span>}
-			</h3>
-			{editing ? (
-				<div className="gm-edit">
-					<input className="gm-in" value={query} placeholder="Search by game name" onChange={(e) => (setQuery(e.target.value), setTouched(true))} />
-					<SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />
-					<PasteMatch appid={appid} />
-					<div className="gm-btns">
-						<button type="button" className="gm-btn2" {...store}>
-							Steam store ↗
+				Steam Page
+				{current && !editing && <InfoDot text={how} />}
+				{editing ? (
+					<>
+						<button type="button" className="gm-btn2 gm-end" {...store}>
+							Steam Store ↗
 						</button>
-						{!current && !isExcluded(appid) && (
-							<button type="button" className="gm-btn2" title="For a game that is not on Steam at all: stops the search. SteamGridDB artwork keeps working" onClick={() => void backend.set_excluded(JSON.stringify([appid]), true).then(changed).then(() => (setEditing(false), bump((n) => n + 1)))}>
-								Not on Steam
+						{!current && !isExcluded(appid) ? (
+							<button type="button" className="gm-btn2 gm-end gm-next" title="Stops the search. SteamGridDB artwork keeps working" onClick={() => void backend.set_excluded(JSON.stringify([appid]), true).then(changed).then((): void => (setEditing(false), bump((n) => n + 1)))}>
+								Not On Steam
 							</button>
-						)}
-						{(current || isExcluded(appid)) && (
-							<button type="button" className="gm-btn2" onClick={() => setEditing(false)}>
+						) : (
+							<button type="button" className="gm-btn2 gm-end gm-next" onClick={() => setEditing(false)}>
 								Cancel
 							</button>
 						)}
-					</div>
+					</>
+				) : (
+					current && <span className="gm-ok">✓ Linked</span>
+				)}
+			</h3>
+			{editing ? (
+				<div className="gm-edit gm-find">
+					<input className="gm-in" value={query} placeholder="Name, store link or AppID" onChange={(e) => setQuery(e.target.value)} />
+					{typed && <ByNumber id={typed} onPick={pick} />}
+					{(!typed || plainNumber) && <SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={pick} />}
 				</div>
 			) : current ? (
 				<div className="gm-mt">
-					<GamePic appid={appid} real={current.appid} kind="wide" first={[header(current.appid)]} />
-					<div>
-						<b>{current.name ?? `AppID ${current.appid}`}</b>
-						<p className="gm-mut">{how}</p>
-						<div className="gm-btns">
-							<button type="button" className="gm-btn2" onClick={() => setEditing(true)}>
-								Change
-							</button>
-							<button type="button" className="gm-lk" onClick={() => void backend.set_override(appid, null as unknown as number, '').then(changed).then(() => bump((n) => n + 1))}>
-								Remove match
-							</button>
-						</div>
+					<div className="gm-mpic">{wide.length > 0 && <GamePic appid={appid} real={current.appid} kind="wide" first={wide} />}</div>
+					<b className="gm-one">{current.name ?? `AppID ${current.appid}`}</b>
+					<div className="gm-btns">
+						<button type="button" className="gm-btn2 sm" onClick={() => setEditing(true)}>
+							Change
+						</button>
+						<button type="button" className="gm-btn2 sm" onClick={() => void backend.set_override(appid, null as unknown as number, '').then(changed).then(() => bump((n) => n + 1))}>
+							Unlink
+						</button>
 					</div>
 				</div>
 			) : (
 				<>
-					<p className="gm-mut">Marked as not on Steam: no guessing. Artwork from SteamGridDB still works by the game’s name.</p>
+					<p className="gm-mut">Not on Steam. SteamGridDB artwork still works.</p>
 					<div className="gm-btns">
 						<button type="button" className="gm-btn2" onClick={() => setEditing(true)}>
 							Change
 						</button>
-						<button type="button" className="gm-lk" onClick={() => void backend.set_excluded(JSON.stringify([appid]), false).then(changed).then(() => bump((n) => n + 1))}>
-							Look on Steam again
+						<button type="button" className="gm-btn2" onClick={() => void backend.set_excluded(JSON.stringify([appid]), false).then(changed).then(() => bump((n) => n + 1))}>
+							Search Again
 						</button>
 					</div>
 				</>
@@ -122,11 +158,37 @@ function Line({ label, value, action, edit, onSave, onAuto, autoLabel, placehold
 			</button>
 			{onAuto && (
 				<button type="button" className="gm-lk" onClick={() => (onAuto(), setOpen(false))}>
-					{autoLabel ?? 'Back to automatic'}
+					{autoLabel ?? 'Back To Automatic'}
 				</button>
 			)}
 			{msg && <p className="gm-mut gm-msg">{msg}</p>}
 			{children}
+		</div>
+	);
+}
+
+/** Which store the user's own shortcut belongs to. Only there when a store has this game (or it was linked): a guess is offered, never applied. */
+function StoreLine({ appid, name }: { appid: number; name: string }) {
+	const [, bump] = useState(0);
+	const [busy, setBusy] = useState(false);
+	useEffect(() => onImportChange(() => bump((n) => n + 1)), []);
+	const linked = !!importRecords()[String(appid >>> 0)]?.linked;
+	const offer = linked ? undefined : linkOffer(appid, name);
+	if (!linked && !offer) return null;
+	const store = offer && offer.store !== 'folder' && offer.store !== 'console' ? KIND_NAMES[offer.store] : '';
+	const act = async (): Promise<void> => {
+		setBusy(true);
+		await (offer ? linkStore(appid, offer) : unlinkStore(appid)).catch(() => undefined);
+		setBusy(false);
+		refreshCurrentPage();
+	};
+	return (
+		<div className="gm-ln" data-gpe-storeline={linked ? 'linked' : 'offer'}>
+			<span className="gm-lbl">Store</span>
+			<b>{KIND_NAMES[gameKind(appid)]}</b>
+			<button type="button" className="gm-btn2 sm" disabled={busy} title={offer ? `“${offer.title}” is in your ${store} games. Link it if this is that copy: its play time and achievements then come from ${store}. How it starts stays as it is.` : 'Back to a standalone game. The shortcut stays as it is.'} onClick={() => void act()}>
+				{offer ? `Link To ${store}` : 'Unlink'}
+			</button>
 		</div>
 	);
 }
@@ -143,14 +205,15 @@ export function DetailsCard({ appid, shortcut }: { appid: number; shortcut: bool
 			<Line
 				label="Name"
 				value={shown}
-				action="Rename"
+				action="Edit"
 				edit={shown}
 				placeholder="Name in your library"
 				check={(t) => (t.trim() ? '' : 'Type a name.')}
 				onSave={(t) => (setRename(appid, t), bump((n) => n + 1))}
 				onAuto={renamedTo(appid) !== undefined ? () => (setRename(appid, null), bump((n) => n + 1)) : undefined}
-				autoLabel={renamedTo(appid) !== undefined ? `Back to “${real}”` : undefined}
+				autoLabel={renamedTo(appid) !== undefined ? `Back To “${real}”` : undefined}
 			/>
+			{shortcut && <StoreLine appid={appid} name={real || shown} />}
 			{shortcut && (
 				<>
 					<Line

@@ -1,0 +1,260 @@
+/**
+ * Steam's own button, main button and text field, exactly as the theme left them, handed on as custom properties. A style sheet of ours says
+ * `look: button;`, `look: main;` or `look: field;` (LOOKS in themeColors.ts) and is painted like Steam's: fill, edge, corner, shadow, writing, and the
+ * same again under the mouse. Size and spacing stay ours. No theme is known by name.
+ *
+ * Three things are put right, because a theme never thought of our places: writing that cannot be read on its fill, a button that cannot be seen on
+ * its ground, and a main button that looks like every other one.
+ */
+import { breaks } from './diag/breaks';
+
+type Rgb = [number, number, number];
+/** One of Steam's elements: the words for the style sheet. */
+type Dress = { fill: string; edge: [string, string, string]; corner: string; shadow: string; ink: string; weight: string; caps: string };
+type Pair = { rest: Dress; over: Dress };
+export type Worn = Record<'b' | 'm' | 'f', Pair>;
+export type Tools = { contrast: (a: Rgb, b: Rgb) => number };
+
+/** Where Steam's three stand in the probe. */
+const PLACES = { b: '.Secondary', m: '.Primary', f: '.DialogInput' } as const;
+const KEYS = ['b', 'm', 'f'] as const;
+
+// ---- colours: whatever the browser can paint, also oklch() and color-mix() ------------------------------------------------------------------
+
+let dot: CanvasRenderingContext2D | null = null;
+const seen = new Map<string, [number, number, number, number]>();
+/** -> r, g, b (0-255) and a (0-1). */
+export function pixel(c: string): [number, number, number, number] {
+	let v = seen.get(c);
+	if (!v) {
+		dot ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+		dot.clearRect(0, 0, 1, 1);
+		dot.fillStyle = '#000';
+		dot.fillStyle = c;
+		dot.fillRect(0, 0, 1, 1);
+		const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
+		if (seen.size > 400) seen.clear();
+		seen.set(c, (v = [r, g, b, a / 255]));
+	}
+	return v;
+}
+const COLOURS = /(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\((?:[^()]|\([^()]*\))*\)|#[0-9a-f]{3,8}\b/gi;
+const over = (under: Rgb, [r, g, b, a]: number[]): Rgb => [r, g, b].map((n, i) => n * a + under[i] * (1 - a)) as Rgb;
+/** What a `background` looks like on `under`: its colour, with the middle of its gradients on top. */
+export function painted(fill: string, under: Rgb): Rgb {
+	const all = (fill.match(COLOURS) ?? []).map(pixel);
+	if (!all.length) return under;
+	const base = over(under, all[all.length - 1]); // the colour is written last
+	const stops = all.slice(0, -1).filter((x) => x[3] > 0.02);
+	if (!stops.length) return base;
+	const laid = stops.map((s) => over(base, s));
+	return [0, 1, 2].map((i) => laid.reduce((n, c) => n + c[i], 0) / laid.length) as Rgb;
+}
+
+// ---- reading Steam's three ------------------------------------------------------------------------------------------------------------------
+
+const split = (s: string): string[] => s.split(/,(?![^(]*\))/).map((x) => x.trim());
+function dress(s: CSSStyleDeclaration): Dress {
+	// gradients carry colours with brackets of their own: cut only at commas outside all brackets
+	const images: string[] = [];
+	let depth = 0;
+	let part = '';
+	for (const c of s.backgroundImage) {
+		if (c === '(') depth++;
+		if (c === ')') depth--;
+		if (c === ',' && !depth) (images.push(part.trim()), (part = ''));
+		else part += c;
+	}
+	images.push(part.trim());
+	const at = (list: string, i: number): string => ((l) => l[i % l.length])(split(list));
+	const layers = images.filter((x) => x !== 'none').map((x, i) => `${x} ${at(s.backgroundPosition, i)} / ${at(s.backgroundSize, i)} ${at(s.backgroundRepeat, i)}, `);
+	return {
+		fill: `${layers.join('')}linear-gradient(${s.backgroundColor}, ${s.backgroundColor})`,
+		edge: [s.borderWidth, s.borderStyle, s.borderColor],
+		corner: s.borderRadius,
+		shadow: s.boxShadow,
+		ink: s.color,
+		weight: s.fontWeight,
+		caps: s.textTransform,
+	};
+}
+
+/** The rules of a sheet that speak about the mouse being over a button or a field, for an element that has the class `gpe-hv` instead. */
+const ABOUT = /button|input|Primary|Secondary|Focusable|_DialogLayout/i;
+function overRules(rules: CSSRuleList, win: Window, out: string[], outside: (href: string) => string): void {
+	for (const r of Array.from(rules) as any[]) {
+		if (r.styleSheet !== undefined) {
+			let inner: CSSRuleList | null = null;
+			try {
+				inner = r.styleSheet?.cssRules ?? null;
+			} catch {
+				/* another origin: asked for below */
+			}
+			if (inner) overRules(inner, win, out, outside);
+			else if (r.href) out.push(outside(r.styleSheet?.href ?? r.href));
+		} else if (r.selectorText) {
+			if (r.selectorText.includes(':hover') && ABOUT.test(r.selectorText) && !/url\(/.test(r.style.cssText)) out.push(`${r.selectorText.replace(/:hover/g, '.gpe-hv')} { ${r.style.cssText} }`);
+		} else if (r.cssRules && (!r.media || win.matchMedia(r.conditionText).matches)) overRules(r.cssRules, win, out, outside);
+	}
+}
+
+const texts = new Map<string, string>(); // sheets of another origin (a theme's own files), by address: their rules about the mouse
+const asked = new Set<string>();
+const known = new WeakMap<CSSStyleSheet, { n: number; css: string }>();
+async function fetchSheet(href: string, win: Window, depth = 0): Promise<string> {
+	const out: string[] = [];
+	const text = await (await win.fetch(href)).text();
+	for (const m of text.matchAll(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)/g)) if (depth < 4) out.push(await fetchSheet(new URL(m[1], href).href, win, depth + 1).catch(() => ''));
+	const sheet = new (win as any).CSSStyleSheet() as CSSStyleSheet;
+	sheet.replaceSync(text);
+	overRules(sheet.cssRules, win, out, () => '');
+	return out.join('\n');
+}
+
+/** All rules about the mouse, in the order Steam has them. What is not here yet is fetched, and `later` is called once it is. */
+function mouseRules(doc: Document, later: () => void): string {
+	const win = doc.defaultView!;
+	const wanted: string[] = [];
+	const outside = (href: string): string => {
+		if (!texts.has(href) && !asked.has(href)) (asked.add(href), wanted.push(href));
+		return texts.get(href) ?? '';
+	};
+	const out: string[] = [];
+	for (const s of Array.from(doc.styleSheets)) {
+		if (/^gpe-/.test((s.ownerNode as HTMLElement | null)?.id ?? '')) continue;
+		let rules: CSSRuleList;
+		try {
+			rules = s.cssRules;
+		} catch {
+			if (s.href) out.push(outside(s.href));
+			continue;
+		}
+		const had = known.get(s);
+		if (had && had.n === rules.length) {
+			out.push(had.css);
+			continue;
+		}
+		const mine: string[] = [];
+		const before = wanted.length;
+		overRules(rules, win, mine, outside);
+		// a sheet that waits for one of its imports is read again
+		if (wanted.length === before) known.set(s, { n: rules.length, css: mine.join('\n') });
+		out.push(mine.join('\n'));
+	}
+	if (wanted.length)
+		void Promise.all(wanted.map((h) => fetchSheet(h, win).then((t) => texts.set(h, t), () => texts.set(h, '')))).then(() => later());
+	return out.filter(Boolean).join('\n');
+}
+
+/** Reads the three in Steam's dialog that `readTheme` has put up out of sight. */
+export function readWorn(doc: Document, box: HTMLElement, later: () => void): Worn {
+	const win = doc.defaultView!;
+	const els = KEYS.map((k) => box.querySelector<HTMLElement>(PLACES[k])!);
+	for (const e of els) e.style.cssText = 'transition:none!important;animation:none!important';
+	const rest = els.map((e) => dress(win.getComputedStyle(e)));
+	const st = doc.createElement('style');
+	st.id = 'gpe-mouse';
+	st.textContent = mouseRules(doc, later);
+	doc.head.appendChild(st);
+	try {
+		for (const e of els) e.classList.add('gpe-hv');
+		const lit = els.map((e) => dress(win.getComputedStyle(e)));
+		return Object.fromEntries(KEYS.map((k, i) => [k, { rest: rest[i], over: lit[i] }])) as Worn;
+	} finally {
+		st.remove();
+	}
+}
+
+// ---- wearing them ---------------------------------------------------------------------------------------------------------------------------
+
+const vivid = (c: Rgb): number => Math.max(...c) - Math.min(...c);
+const near = (a: Rgb, b: Rgb, d: number): boolean => a.every((n, i) => Math.abs(n - b[i]) <= d);
+const css = (c: Rgb): string => `rgb(${c.map((n) => Math.round(n)).join(', ')})`;
+const flat = (c: string): string => `linear-gradient(${c}, ${c})`;
+
+/** Steam's own colours, untouched by any theme, and the grounds they were made for. Should Steam change them, they are copied like a theme's. */
+const STOCK = { b: /^linear-gradient\(rgb\(61, 68, 80\)/, m: /rgb\(71, 191, 255\).*rgb\(26, 68, 194\)/, f: /^linear-gradient\(rgba\(59, 63, 72, 0?\.5\)/ };
+const GROUNDS: Rgb[] = [[37, 40, 46], [32, 36, 41], [23, 26, 33], [27, 30, 36]];
+
+/** The three as custom properties for a ground of ours. */
+export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc: string }, { contrast }: Tools): string {
+	const w: Worn = structuredClone(worn);
+	const paint = (d: Dress): Rgb => painted(d.fill, on.bg);
+	const plain = (d: Dress): Dress => ({ ...d, shadow: 'none', edge: ['0px', 'none', 'transparent'] });
+	const quiet = (k: number, d: Dress): Dress => ({ ...plain(d), fill: flat(css(on.bg.map((n, i) => n + (on.tx[i] - n) * k) as Rgb)), ink: css(on.tx) });
+	const loud = (d: Dress, more: number): Dress => ({ ...plain(d), fill: flat(css(on.accent.map((n) => n + (255 - n) * more) as Rgb)), ink: on.onAcc });
+	// a theme that colours the app and forgets Steam's plain buttons and fields: Steam's blue-grey would stand out on its ground. They get the theme's colours
+	if (!breaks.stock && !GROUNDS.some((g) => near(on.bg, g, 10))) {
+		if (STOCK.b.test(w.b.rest.fill)) w.b = { rest: quiet(0.1, w.b.rest), over: quiet(0.18, w.b.over) };
+		if (STOCK.m.test(w.m.rest.fill)) w.m = { rest: loud(w.m.rest, 0), over: loud(w.m.over, 0.14) };
+		if (STOCK.f.test(w.f.rest.fill)) {
+			// a field is a well: darker than what it stands on, with a fine line around it
+			const well = (line: number, d: Dress): Dress => ({ ...plain(d), fill: flat(css(on.bg.map((n) => n * (contrast(on.bg, [0, 0, 0]) > 8 ? 0.93 : 0.45)) as Rgb)), ink: css(on.tx), shadow: `inset 0 0 0 1px color-mix(in srgb, ${css(on.tx)} ${line}%, transparent)` });
+			w.f = { rest: well(14, w.f.rest), over: well(26, w.f.over) };
+		}
+	}
+	// the same for the corner of a field: it goes with the buttons (a pill is too much for it)
+	const round = parseFloat(w.b.rest.corner) || 0;
+	if (!breaks.stock && w.f.rest.corner === '3px' && w.b.rest.corner !== '2px') w.f.rest.corner = `${round > 30 ? 8 : Math.min(round, 14)}px`;
+	const same = near(paint(w.b.rest), paint(w.m.rest), 12) && !breaks.look;
+	if (same) {
+		// a theme with one kind of button. The main one must stand out: a coloured kind stays the main one, else ours gets the accent
+		if (vivid(paint(w.m.rest)) >= 24) {
+			w.b = { rest: quiet(0.12, w.b.rest), over: quiet(0.2, w.b.over) };
+		} else {
+			w.m = { rest: loud(w.m.rest, 0), over: loud(w.m.over, 0.14) };
+		}
+	}
+	const out: string[] = [];
+	for (const k of KEYS) {
+		const lit = JSON.stringify(w[k].rest) === JSON.stringify(w[k].over);
+		for (const [state, d] of [['', w[k].rest], ['-o', w[k].over]] as const) {
+			const under = paint(d);
+			const ink = over(under, pixel(d.ink));
+			if (!breaks.look && contrast(ink, under) < 4.5) {
+				const better = ([[...on.tx], [255, 255, 255], [16, 18, 21]] as Rgb[]).sort((a, b) => contrast(b, under) - contrast(a, under))[0];
+				if (contrast(ink, under) < 3 || contrast(better, under) > 7) d.ink = css(better);
+			}
+			const drawn = (/[1-9]/.test(d.edge[0]) && !/^none$/.test(d.edge[1])) || d.shadow !== 'none';
+			if (!drawn && contrast(under, on.bg) < 1.08) d.shadow = 'inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent)';
+			const p = `--gpe-${k}${state}`;
+			out.push(`${p}-fill: ${solid(d.fill)}; ${p}-ew: ${d.edge[0]}; ${p}-es: ${d.edge[1]}; ${p}-ec: ${d.edge[2]}; ${p}-shadow: ${d.shadow}; ${p}-ink: ${d.ink}`);
+			if (!state) out.push(`${p}-corner: ${d.corner}; ${p}-weight: ${d.weight}; ${p}-caps: ${d.caps}`);
+		}
+		// the theme says nothing about the mouse: a little lighter on dark, a little darker on light
+		out.push(`--gpe-${k}-lift: ${lit ? (contrast(paint(w[k].rest), [0, 0, 0]) > 8 ? 'brightness(.93)' : 'brightness(1.18)') : 'none'}`);
+	}
+	// colours with a meaning, moved towards black or white until they can be read: on the ground, and on a button (`look: button` puts its own in their place)
+	for (const [name, c] of [['good', [95, 184, 90]], ['bad', [255, 107, 97]], ['warn', [229, 181, 75]]] as Array<[string, Rgb]>)
+		for (const [to, on1] of [['', on.bg], ['b-', paint(w.b.rest)]] as const) {
+			let x = c;
+			const end: Rgb = contrast([0, 0, 0], on1) > contrast([255, 255, 255], on1) ? [0, 0, 0] : [255, 255, 255];
+			for (let i = 0; i < 16 && contrast(x, on1) < 4.5 && !breaks.look; i++) x = x.map((n, k) => n + (end[k] - n) * 0.12) as Rgb;
+			out.push(`--gpe-${to}${name}: ${css(x)}`);
+		}
+	return out.join('; ') + ';';
+}
+
+/** A gradient of one colour is that colour. Written as a colour it fades under the mouse; a gradient jumps. */
+function solid(fill: string): string {
+	const m = /^linear-gradient\(([a-z]+\([^()]*\)), ([a-z]+\([^()]*\))\)$/.exec(fill);
+	return m && m[1] === m[2] && !breaks.look ? m[1] : fill;
+}
+
+/** The lines `look: button | main | field` stands for. */
+export function wornLook(k: 'b' | 'm' | 'f'): string {
+	const v = (s: string, d = ''): string => `var(--gpe-${k}${s}${d && `, ${d}`})`;
+	const face = (o: string): string => `background: ${v(`${o}-fill`, '#2a2b30')}; border-width: ${v(`${o}-ew`, '0')}; border-style: ${v(`${o}-es`, 'none')}; border-color: ${v(`${o}-ec`, 'transparent')}; box-shadow: ${v(`${o}-shadow`, 'none')}; color: ${v(`${o}-ink`, 'inherit')} !important`; // some themes force one colour on the writing of every button
+	return [
+		face(''),
+		`border-radius: ${v('-corner', '6px')}`,
+		`font-weight: ${v('-weight', '500')}`,
+		`text-transform: ${v('-caps', 'none')}`,
+		'transition: background .15s, border-color .15s, box-shadow .15s, color .15s, filter .15s, scale .15s, opacity .15s',
+		`&:hover { ${face('-o')}; filter: ${v('-lift', 'none')} }`,
+		'&:focus-visible { outline: 2px solid var(--gpe-accent, #1a9fff); outline-offset: 2px }',
+		k === 'b' ? '--gpe-good: var(--gpe-b-good); --gpe-bad: var(--gpe-b-bad); --gpe-warn: var(--gpe-b-warn)' : '',
+		k === 'f' ? '' : '&:active { scale: .97 }',
+		'&:disabled { opacity: .45; pointer-events: none }',
+	].filter(Boolean).join('; ');
+}

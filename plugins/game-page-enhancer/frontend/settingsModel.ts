@@ -58,7 +58,7 @@ export interface Act {
 }
 
 interface RowBase {
-	/** Stable id: search results, "Changed from default" and the Overview jumps all point at it. */
+	/** Stable id: search results, "Changed From Default" and the Overview jumps all point at it. */
 	id: string;
 	label: string;
 	tip?: string;

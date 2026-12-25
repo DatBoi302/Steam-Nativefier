@@ -4,6 +4,7 @@ import './diag'; // Run diagnostics: starts the log ring buffer at load and expo
 import './storeBrowser'; // the store browser panel (GOG, itch.io, Epic): __gpeStoreBrowser
 import { startDiagJanitor } from './diag/sandbox';
 import { startTrail } from './diag/trail';
+import './diag/kitSheet';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
 import { startAchievementLists } from './achievementLists';

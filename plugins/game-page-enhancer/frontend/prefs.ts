@@ -327,6 +327,24 @@ const readList = (key: string): string[] => {
 /** Importer: folders whose sub-folders are games (itch.io downloads, DRM-free copies...). None by default. */
 export const getImportFolders = () => readList('gpe-import-folders');
 export const setImportFolders = (v: string[]) => write('gpe-import-folders', JSON.stringify(v));
+/** Add games leaves these out of its lists and of "Add all": demo, test, tool. Nothing by default. */
+export const getImportWithout = () => readList('gpe-import-without');
+export const setImportWithout = (v: string[]) => write('gpe-import-without', JSON.stringify(v));
+/** Console games the user said a shortcut of theirs already starts: { game id: shortcut }. */
+export const getConsoleUse = (): Record<string, number> => {
+	try {
+		const v = JSON.parse(read('gpe-console-use') ?? '{}');
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+};
+export const setConsoleUse = (game: string, appid: number | null) => {
+	const all = getConsoleUse();
+	if (appid) all[game] = appid >>> 0;
+	else delete all[game];
+	write('gpe-console-use', JSON.stringify(all));
+};
 /** Console games: emulators and folders the user added to what is found by itself. */
 export const getConsolePrograms = () => readList('gpe-console-programs');
 export const setConsolePrograms = (v: string[]) => write('gpe-console-programs', JSON.stringify(v));
@@ -943,7 +961,7 @@ export function setPagePersist(appid: number, v: PagePersist) {
 const KEY_TOAST_GAME = 'gpe-toast-game';
 
 /**
- * Per-game choice for unlock toasts (game page menu > Achievements): `now` shows them at once whatever the screen holds, `close` keeps every
+ * Per-game choice for unlock toasts (game page menu > Game): `now` shows them at once whatever the screen holds, `close` keeps every
  * toast of this game back until it closes (for a game that drops out of fullscreen even when the fullscreen check misses it), `default`
  * follows the setting "When a game is fullscreen".
  */

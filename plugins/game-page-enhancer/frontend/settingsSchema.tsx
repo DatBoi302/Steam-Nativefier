@@ -45,6 +45,7 @@ import { syncStoreMeta } from './storeMeta';
 import { featureScope, ownScope, perKind, val } from './settingsBind';
 import * as C from './settingsCards';
 import type { Area, Card, Kind, Opt, Row, Tab } from './settingsModel';
+import { SYMBOLS } from './symbols';
 
 /**
  * Every setting of the plugin, declared ONCE. The settings window (settingsWindow.tsx) turns this into its pages, search, tooltips,
@@ -56,21 +57,21 @@ import type { Area, Card, Kind, Opt, Row, Tab } from './settingsModel';
 // ---- icons (24x24 strokes) ------------------------------------------------------------------------------------------------------------
 
 export const ICONS: Record<string, string> = {
-	home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+	home: '<path d="' + SYMBOLS.home + '"/>',
 	page: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11"/>',
-	clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-	link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-	trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>',
-	pad: '<path d="M7 7h10a5 5 0 0 1 4.9 4l.9 4.7a2.6 2.6 0 0 1-4.6 2L16.5 16h-9l-1.7 1.7a2.6 2.6 0 0 1-4.6-2L2.1 11A5 5 0 0 1 7 7zM8 9.7v3.6M6.2 11.5h3.6M15 12.7h.01M17.5 10.3h.01"/>',
-	chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
-	lib: '<path d="M4 4v16M9 4v16M14 6l5 14"/>',
+	clock: '<path d="' + SYMBOLS.clock + '"/>',
+	link: '<path d="' + SYMBOLS.link + '"/>',
+	trophy: '<path d="' + SYMBOLS.trophy + '"/>',
+	pad: '<path d="' + SYMBOLS.game + '"/>',
+	chip: '<path d="' + SYMBOLS.emulator + '"/>',
+	lib: '<path d="' + SYMBOLS.library + '"/>',
 	plus: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
-	steam: '<path d="M4 6h16M4 12h16M4 18h10"/>',
-	shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
-	bag: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>',
-	bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
-	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>',
-	code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
+	steam: '<path d="' + SYMBOLS.menu + '"/>',
+	shield: '<path d="' + SYMBOLS.shield + '"/>',
+	bag: '<path d="' + SYMBOLS.store + '"/>',
+	bell: '<path d="' + SYMBOLS.bell + '"/>',
+	info: '<path d="' + SYMBOLS.info + '"/>',
+	code: '<path d="' + SYMBOLS.code + '"/>',
 };
 
 // ---- dynamic option lists ---------------------------------------------------------------------------------------------------------------
@@ -102,7 +103,7 @@ function soundOpts(extra: Opt[], cur: string | number): Opt[] {
 
 const OPEN: Opt[] = [
 	{ v: 'steam', l: 'In Steam' },
-	{ v: 'browser', l: 'In browser' },
+	{ v: 'browser', l: 'In Browser' },
 ];
 const openMethod = (kind: 'native' | 'custom' | 'news') => val<string | number>(() => getPreferredOpenMethod(kind), (v) => setPreferredOpenMethod(v as OpenMethod, kind), 'steam', undefined, true);
 
@@ -113,7 +114,7 @@ const apply = (...f: Array<() => unknown>) => () => f.forEach((x) => void x());
 
 const headerLogo: Card = {
 	id: 'hdr',
-	title: 'Header & logo',
+	title: 'Header & Logo',
 	rows: [
 		{ id: 'hideNotice', t: 'sw', label: 'Hide Steam’s “non-Steam game” notice', tip: 'Replaces the “details unavailable” box with this plugin’s own sections.', bind: val(P.getHideNativeNotice, P.setHideNativeNotice, true, refreshCurrentPage) },
 		{ id: 'tall', t: 'sw', label: 'Taller header', tip: 'Non-Steam pages get a shorter header than Steam games. This gives them the same height.', bind: val(P.getHeaderBoostEnabled, P.setHeaderBoostEnabled, true, updatePageFlags) },
@@ -146,7 +147,7 @@ const headerLogo: Card = {
 
 const widgets: Card = {
 	id: 'widgets',
-	title: 'Buttons & widgets',
+	title: 'Buttons & Widgets',
 	rows: [
 		{ id: 'tidy', t: 'sw', label: 'Tidy page buttons', tip: 'Puts the page buttons in a fixed order: fold all, About, favourite, Manage. Extra buttons move into Manage.', bind: val(P.getTidyButtons, P.setTidyButtons, true, applyTidyButtons), applies: featureScope('tidy', applyTidyButtons) },
 		{ id: 'fold', t: 'scopeonly', label: 'Foldable widgets', tip: 'Click a widget’s title, or the button next to the heart, to fold it. Choose which pages get this.', applies: featureScope('fold', refreshCurrentPage) },
@@ -172,7 +173,7 @@ const widgets: Card = {
 
 const playTime: Card = {
 	id: 'ptime',
-	title: 'Play time',
+	title: 'Play Time',
 	rows: [
 		{ id: 'ptTrack', t: 'sw', label: 'Count play time for non-Steam games', badge: 'Non-Steam', tip: 'Steam keeps no play time for these games. The plugin counts it from launch to quit and feeds Steam’s own Play time and Last played boxes.', bind: val(getPlaytimeTracking, setPlaytimeTracking, true, undefined, true) },
 		{
@@ -193,7 +194,7 @@ const playTime: Card = {
 
 const linksBox: Card = {
 	id: 'lkbox',
-	title: 'Links box',
+	title: 'Links Box',
 	rows: [
 		{ id: 'lkShow', t: 'scopeonly', label: 'Show on', tip: 'Which game pages get the Links box in the right column. Switch single links off in the list below, or per game from the page gear.', applies: ownScope(P.getLinksScope, P.setLinksScope, refreshCurrentPage) },
 		{
@@ -210,7 +211,7 @@ const linksBox: Card = {
 
 const whenIClick: Card = {
 	id: 'click',
-	title: 'When I click',
+	title: 'When I Click',
 	rows: [
 		{ id: 'clkStore', t: 'seg', label: 'Steam page buttons', tip: 'What a left click on Store Page, DLC, Community Hub or Guides does. Right-click a button for every option.', opts: OPEN, bind: openMethod('native') },
 		{ id: 'clkLink', t: 'seg', label: 'Link buttons', tip: 'Left click on your own links: SteamDB, PCGamingWiki, Nexus, anything you added.', opts: OPEN, bind: openMethod('custom') },
@@ -220,7 +221,7 @@ const whenIClick: Card = {
 
 const news: Card = {
 	id: 'news',
-	title: 'News & updates',
+	title: 'News & Updates',
 	master: { id: 'newsOn', bind: val(P.getNewsEnabled, P.setNewsEnabled, true, refreshCurrentPage) },
 	rows: [
 		{
@@ -288,7 +289,7 @@ const achMain: Card = {
 			enabled: () => P.getAchievementsEnabled(),
 			btn: () => {
 				const n = dyn.dirs.split('\n').filter((x) => x.trim()).length;
-				return n ? `${n} folder${n === 1 ? '' : 's'}` : 'Add folders';
+				return n ? `${n} folder${n === 1 ? '' : 's'}` : 'Add Folders';
 			},
 			saveLabel: 'Save folders',
 			bind: val(
@@ -310,7 +311,7 @@ const achMain: Card = {
 const achNotify: Card = {
 	id: 'notify',
 	title: 'Notifications',
-	acts: [{ label: 'Test toast', run: () => void showTestAchievementToast() }],
+	acts: [{ label: 'Test Toast', run: () => void showTestAchievementToast() }],
 	rows: [
 		{ id: 'toast', t: 'sw', label: 'Show unlock toasts', badge: 'Non-Steam', tip: 'A Steam-style “Achievement unlocked” toast when a matched non-Steam game unlocks something. Steam draws its own toast for store games.', bind: val(P.getAchNotifyEnabled, P.setAchNotifyEnabled, true) },
 		{
@@ -320,7 +321,7 @@ const achNotify: Card = {
 			tip: 'A toast over a fullscreen game can knock some games out of fullscreen. Wait plays the sound now and shows the toast when you leave.',
 			opts: [
 				{ v: 'wait', l: 'Wait until I leave' },
-				{ v: 'now', l: 'Show right away' },
+				{ v: 'now', l: 'Show Right Away' },
 			],
 			bind: val<string | number>(P.getToastFsMode, (v) => P.setToastFsMode(v as P.ToastFsMode), 'wait'),
 		},
@@ -382,7 +383,7 @@ const achSounds: Card = {
 			sub: () => (dyn.sounds.length ? `${dyn.sounds.length} found in the sounds folder` : 'None in the sounds folder yet'),
 			acts: [
 				{ label: 'Scan', run: async () => (await loadDynamic(), `${dyn.sounds.length} sound${dyn.sounds.length === 1 ? '' : 's'} found`) },
-				{ label: 'Open folder', run: () => void openSoundsFolder() },
+				{ label: 'Open Folder', run: () => void openSoundsFolder() },
 			],
 		},
 		{ id: 'vol', t: 'rng', label: 'Volume', tip: 'Custom sounds only. Steam’s own sound has no volume setting.', min: 0, max: 100, step: 5, fmt: (v) => v + ' %', bind: val(P.getAchSoundVolume, P.setAchSoundVolume, 70) },
@@ -403,7 +404,7 @@ const emuAuto: Card = {
 
 const emuCopies: Card = {
 	id: 'emubk',
-	title: 'Steam emulator file copies',
+	title: 'Steam Emulator File Copies',
 	rows: [
 		{
 			id: 'emuDir',
@@ -424,7 +425,7 @@ const emuCopies: Card = {
 
 const statsKey: Card = {
 	id: 'statskey',
-	title: 'Stats list key',
+	title: 'Stats List Key',
 	rows: [
 		{
 			id: 'keySteam',
@@ -435,26 +436,26 @@ const statsKey: Card = {
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSteamKey, setSteamKey, ''),
-			acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.steam) }, { label: 'Test', run: async () => (await testSteamKey(getSteamKey(), '')) as any }],
+			acts: [{ label: 'Get A Key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.steam) }, { label: 'Test', run: async () => (await testSteamKey(getSteamKey(), '')) as any }],
 		},
 	],
 };
 
 const retro: Card = {
 	id: 'retro',
-	title: 'Console games',
+	title: 'Console Games',
 	rows: [
-		{ id: 'retroUser', t: 'inp', label: 'User name', keywords: 'retroachievements retro console', tip: 'For old console games played in an emulator. RetroAchievements is a free site that adds achievements to them. Your emulator signs in there and unlocks them; this only shows them in Steam. Games added under Console games find theirs by themselves. For others, open a game’s page settings, Achievements, and say which one it is.', ph: 'Your name there', bind: val(getRetroUser, setRetroUser, '') },
-		{ id: 'keyRetro', t: 'inp', label: 'Key', keywords: 'retroachievements retro console api key', tip: 'Free, on your settings page there, under Keys (Web API key). It can only read. It stays on this PC, goes only to RetroAchievements, and is left out of automatic backups.', pw: true, ph: 'Paste your key', bind: val(getRetroKey, setRetroKey, ''), acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, RETRO_KEY_PAGE) }, { label: 'Test', run: async () => (await testRetro()) as any }] },
+		{ id: 'retroUser', t: 'inp', label: 'User name', keywords: 'retroachievements retro console', tip: 'For old console games played in an emulator. RetroAchievements is a free site that adds achievements to them. Your emulator signs in there and unlocks them; this only shows them in Steam. Games added under Console games find theirs by themselves. For others, open Page Settings on a game, press “Console Game?” and say which one it is.', ph: 'Your name there', bind: val(getRetroUser, setRetroUser, '') },
+		{ id: 'keyRetro', t: 'inp', label: 'Key', keywords: 'retroachievements retro console api key', tip: 'Free, on your settings page there, under Keys (Web API key). It can only read. It stays on this PC, goes only to RetroAchievements, and is left out of automatic backups.', pw: true, ph: 'Paste your key', bind: val(getRetroKey, setRetroKey, ''), acts: [{ label: 'Get A Key', ghost: true, run: () => openInBrowser({}, RETRO_KEY_PAGE) }, { label: 'Test', run: async () => (await testRetro()) as any }] },
 	],
 };
 
 const libList: Card = {
 	id: 'liblist',
-	title: 'Library list',
+	title: 'Library List',
 	rows: [
-		{ id: 'missing', t: 'sw', label: 'Treat missing non-Steam games as uninstalled', tip: 'Dims games whose exe is gone, hides them from the “Installed” filter and marks their page “Not installed”. Checked at Steam start and when a page opens.', bind: val(P.getDimMissing, P.setDimMissing, true, apply(applyInstallDimming, updatePageFlags)), acts: [{ label: 'Check now', run: async () => (await refreshInstallStatus(), 'Checked') }] },
-		{ id: 'icons', t: 'sw', label: 'Remember game icons', tip: 'Keeps a non-Steam game’s list icon after its exe is gone, instead of Steam’s grey square.', sub: () => `${getCachedIconCount()} remembered so far`, bind: val(P.getKeepIcons, P.setKeepIcons, true, applyInstallDimming), acts: [{ label: 'Capture now', run: async () => (await captureIconsNow(), 'Icons captured') }] },
+		{ id: 'missing', t: 'sw', label: 'Treat missing non-Steam games as uninstalled', tip: 'Dims games whose exe is gone, hides them from the “Installed” filter and marks their page “Not Installed”. Checked at Steam start and when a page opens.', bind: val(P.getDimMissing, P.setDimMissing, true, apply(applyInstallDimming, updatePageFlags)), acts: [{ label: 'Check Now', run: async () => (await refreshInstallStatus(), 'Checked') }] },
+		{ id: 'icons', t: 'sw', label: 'Remember game icons', tip: 'Keeps a non-Steam game’s list icon after its exe is gone, instead of Steam’s grey square.', sub: () => `${getCachedIconCount()} remembered so far`, bind: val(P.getKeepIcons, P.setKeepIcons, true, applyInstallDimming), acts: [{ label: 'Capture Now', run: async () => (await captureIconsNow(), 'Icons captured') }] },
 		{ id: 'storeLookup', t: 'sw', label: 'Look up games by store id and name', badge: 'Non-Steam', tip: 'For a GOG or Epic Games Store copy, its store id is sent to GOG’s games database. A game that still has no Steam match is looked up by name on PCGamingWiki. Each game is asked once and the answer is kept. This finds the exact Steam match, and the description, developer and cover of games not on Steam. Off: only answers already kept are used.', bind: val(P.getStoreLookup, P.setStoreLookup, true, refreshCurrentPage), keywords: 'gog epic store id online lookup match' },
 		{ id: 'tags', t: 'sw', label: 'Steam tags & features for matched games', tip: 'Gives matched games their Steam tags and features, such as single-player or co-op, so Steam’s filters and collections include them.', bind: val(P.getStoreMetaEnabled, P.setStoreMetaEnabled, true, () => void syncStoreMeta()) },
 		{ id: 'sortNew', t: 'sw', label: 'Renamed games sort by their new name', tip: 'With this on, the library list is ordered by the names you gave in a game’s page settings.', sub: () => `${renamedCount()} renamed`, bind: val(getSortFollows, setSortFollows, true, undefined, true) },
@@ -480,7 +481,7 @@ const artwork: Card = {
 			pw: true,
 			ph: 'Paste your key',
 			bind: val(getSgdbKey, setSgdbKey, ''),
-			acts: [{ label: 'Get a key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.sgdb) }, { label: 'Test', run: async () => (await testSgdbKey(getSgdbKey())) as any }],
+			acts: [{ label: 'Get A Key', ghost: true, run: () => openInBrowser({}, KEY_PAGES.sgdb) }, { label: 'Test', run: async () => (await testSgdbKey(getSgdbKey())) as any }],
 		},
 	],
 };
@@ -490,7 +491,7 @@ const menus: Card = {
 	title: 'Menus',
 	rows: [
 		{ id: 'mStore', t: 'sw', label: 'Plugins & Themes and Free Games in the Store menu', tip: 'Two extra entries in the Store tab’s drop-down. The first opens a window with every plugin and theme on steambrew.app: look, install, update and remove without leaving Steam. Pages of steambrew.app in the Store tab get an Install button too.', bind: val(P.getStoreMenuLinks, P.setStoreMenuLinks, true, applyMenuItems) },
-		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG, itch.io and Xbox in the Store menu', tip: 'Opens each store inside Steam. Epic Games and GOG open signed in when you are signed in under Accounts. A game’s page gets an “Add to Steam” button at the top.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
+		{ id: 'mShops', t: 'sw', label: 'Epic Games, GOG, itch.io and Xbox in the Store menu', tip: 'Opens each store inside Steam. Epic Games and GOG open signed in when you are signed in under Accounts. A game’s page gets an “Add To Steam” button at the top.', bind: val(P.getStorefrontMenu, P.setStorefrontMenu, true, applyMenuItems) },
 		{ id: 'mNativefier', t: 'sw', label: 'Steam Nativefier in the Steam menu', tip: 'Opens these settings, right under “Millennium Library Manager”.', bind: val(P.getNativefierMenu, P.setNativefierMenu, true, applyMenuItems) },
 		{ id: 'mRestart', t: 'sw', label: 'Restart and Reload in the Steam menu', tip: '“Restart Steam” and “Reload UI” above “Exit”.', bind: val(P.getSteamMenuItems, P.setSteamMenuItems, true, applyMenuItems) },
 		{ id: 'devRestart', t: 'sw', child: true, enabled: () => P.getSteamMenuItems(), label: 'Restart in Dev Mode', tip: '“Restart in Dev Mode” in the Steam menu: restarts Steam with -dev (developer tools, F12). If Steam doesn’t come back, start it yourself.', bind: val(P.getDevRestartMenu, P.setDevRestartMenu, true, applyMenuItems) },
@@ -521,17 +522,17 @@ const menus: Card = {
 			tip: 'Two entries that pause or resume every download.',
 			bind: val(P.getDownloadMenu, P.setDownloadMenu, false, applyMenuItems),
 			acts: [
-				{ label: 'Pause all', run: () => void pauseAllDownloads(), ghost: true },
-				{ label: 'Resume all', run: () => void resumeAllDownloads(), ghost: true },
+				{ label: 'Pause All', run: () => void pauseAllDownloads(), ghost: true },
+				{ label: 'Resume All', run: () => void resumeAllDownloads(), ghost: true },
 			],
 		},
-		{ id: 'saveMenu', t: 'sw', label: 'Saved games in the game menu', tip: 'Adds “Open save location” and “Earlier saves” (copies of your saved game, and a way back to them) to Steam’s game menu.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
+		{ id: 'saveMenu', t: 'sw', label: 'Saved games in the game menu', tip: 'Adds “Open save location” and “Earlier Saves” (copies of your saved game, and a way back to them) to Steam’s game menu.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
 	],
 };
 
 const launch: Card = {
 	id: 'launch',
-	title: 'Launch options for every game',
+	title: 'Launch Options For Every Game',
 	rows: [
 		{ id: 'loOpts', t: 'inp', label: 'Options added to every game', tip: 'Added while a game launches, removed afterwards. A game can opt out in its page settings.', ph: 'e.g. -windowed -novid', wide: true, bind: val(P.getLaunchGlobal, P.setLaunchGlobal, '') },
 		{ id: 'loChips', t: 'custom', label: 'Quick flags', tip: 'Click a flag to add or remove it. Pick an engine to see its flags. “Common” works for most games, and a game page offers the right set for its engine by itself.', render: C.QuickFlagsRow, keywords: 'unity unreal source godot electron flags' },
@@ -542,7 +543,7 @@ const launch: Card = {
 
 const freeGames: Card = {
 	id: 'free',
-	title: 'Free games',
+	title: 'Free Games',
 	master: { id: 'freeOn', bind: val(P.getFreeGames, P.setFreeGames, false, () => P.getFreeGames() && void scanFreeGames(false, false)) },
 	rows: [
 		{
@@ -562,10 +563,10 @@ const freeGames: Card = {
 
 const browser: Card = {
 	id: 'browser',
-	title: 'Store & community browser',
+	title: 'Store & Community Browser',
 	rows: [
 		{ id: 'itchDark', t: 'sw', label: 'Dark itch.io', tip: 'Shows itch.io in its own dark theme. A game’s page keeps the look its maker chose. The moon in the store browser’s bar does the same.', bind: val(P.getItchDark, (v: boolean) => (P.setItchDark(v), sendToBrowser({ t: 'dark', on: v })), false) },
-		{ id: 'bhOn', t: 'sw', label: 'Browser history', tip: 'Right-click the address at the top of a page to see the last 20 pages, whichever store they are from. Ctrl+Shift+H shows them too.', keywords: 'browser history', bind: val(P.getBrowserHistory, P.setBrowserHistory, true), acts: [{ label: 'Clear', ghost: true, run: () => (clearBrowserHistory(), 'History cleared'), confirm: { title: 'Clear the browser history?', text: 'Forgets the last 20 store and community pages the list remembers.', ok: 'Clear' } }] },
+		{ id: 'bhOn', t: 'sw', label: 'Browser history', tip: 'Right-click the address at the top of a page to see the last 20 pages, whichever store they are from. Ctrl+Shift+H shows them too.', keywords: 'browser history', bind: val(P.getBrowserHistory, P.setBrowserHistory, true), acts: [{ label: 'Clear', ghost: true, run: () => (clearBrowserHistory(), 'History cleared'), confirm: { title: 'Clear The Browser History?', text: 'Forgets the last 20 store and community pages the list remembers.', ok: 'Clear' } }] },
 		{
 			id: 'bhClick',
 			t: 'seg',
@@ -574,8 +575,8 @@ const browser: Card = {
 			child: true,
 			enabled: () => P.getBrowserHistory(),
 			opts: [
-				{ v: 'copy', l: 'Copy link' },
-				{ v: 'menu', l: 'Show history' },
+				{ v: 'copy', l: 'Copy Link' },
+				{ v: 'menu', l: 'Show History' },
 			],
 			bind: val<string | number>(P.getBrowserHistoryClick, (v) => P.setBrowserHistoryClick(v as any), 'copy'),
 		},
@@ -608,7 +609,7 @@ const about: Card = {
 				{
 					label: 'Reset…',
 					danger: true,
-					confirm: { title: 'Reset display preferences?', text: 'Forgets how this window looks and the settings you changed. Matches, links, saved icons, fold memory and the emulator profile stay. API keys and backup folders are cleared.', ok: 'Reset', danger: true },
+					confirm: { title: 'Reset Display Preferences?', text: 'Forgets how this window looks and the settings you changed. Matches, links, saved icons, fold memory and the emulator profile stay. API keys and backup folders are cleared.', ok: 'Reset', danger: true },
 					run: () => (P.resetPrefs(), refreshCurrentPage(), 'Preferences reset'),
 				},
 			],
@@ -620,27 +621,27 @@ const about: Card = {
 
 const importAccounts: Card = {
 	id: 'accounts',
-	title: 'Store accounts',
+	title: 'Store Accounts',
 	custom: () => <StoreAccountCards />,
 	keywords: 'sign in log in login account epic gog itch itch.io store token sign out',
 };
-const consoleGames: Card = { id: 'consolegames', title: 'Console games', custom: () => <ConsoleGames />, keywords: 'emulator rom iso retro console games playstation gamecube nintendo 3ds add folder' };
-const importList: Card = { id: 'importlist', title: 'Games from other stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
+const consoleGames: Card = { id: 'consolegames', title: 'Console Games', custom: () => <ConsoleGames />, keywords: 'emulator rom iso retro console games playstation gamecube nintendo 3ds add folder' };
+const importList: Card = { id: 'importlist', title: 'Games From Other Stores', custom: () => <ImportList />, keywords: 'add games import gog epic other stores library install not installed' };
 const importFolders: Card = {
 	id: 'importfolders',
-	title: 'Game folders',
+	title: 'Game Folders',
 	custom: () => <LookFolders />,
 	keywords: 'folder folders itch itch.io drm free scan games directory add',
 };
 const importDownloads: Card = {
 	id: 'importdownloads',
-	title: 'Install locations',
+	title: 'Install Locations',
 	custom: () => <InstallPlaces />,
 	keywords: 'download location folder install path directory drive where games go',
 };
 const xboxCard: Card = {
 	id: 'xboxgames',
-	title: 'Xbox games',
+	title: 'Xbox Games',
 	keywords: 'xbox microsoft store game pass overlay shift tab in-game',
 	rows: [
 		{ id: 'xbLayer', t: 'sw', label: 'Steam overlay', d: 'For Xbox games, from the next start.', tip: 'Steam cannot put its overlay into these games, so it is shown above them. Nothing is changed in the game. Switch it off if a game does not like it.', bind: val(P.getXboxLayer, (on: boolean) => { P.setXboxLayer(on); syncXboxLayer(); }, true) },
@@ -657,21 +658,21 @@ const careRules: Card = {
 };
 const careList: Card = {
 	id: 'carelist',
-	title: 'All updates',
+	title: 'All Updates',
 	headless: true,
 	custom: () => <UpdatesList />,
 	keywords: 'update updates new version epic gog itch patch download repair verify files dlc',
 };
 const cloudCard: Card = {
 	id: 'cloudlist',
-	title: 'Cloud saves',
+	title: 'Cloud Saves',
 	headless: true,
 	custom: () => <CloudList />,
 	keywords: 'cloud save saves sync synced epic gog backup progress another pc',
 };
 const importOpts: Card = {
 	id: 'importopts',
-	title: 'When games are added',
+	title: 'When Games Are Added',
 	rows: [
 		{ id: 'importCol', t: 'sw', label: 'Put added games in a collection per store', tip: 'Games added from GOG go into a “GOG” collection, from Epic into “Epic Games”. The collection is made when it is missing.', bind: val(P.getImportCollections, P.setImportCollections, true) },
 		{ id: 'importNotify', t: 'sw', label: 'Tell me about new games from other stores', tip: 'When a game is installed from GOG or Epic and is not in Steam yet, a notification says so. Click it to add the game. Checked every 15 minutes.', bind: val(P.getImportNotify, P.setImportNotify, true) },
@@ -783,7 +784,7 @@ for (const [id, [l, d]] of Object.entries(CX)) {
 // two small wording changes of the concept, and rows that a "Reset all" must never touch
 (achNotify.rows!.find((r) => r.id === 'fs') as any).opts = [
 	{ v: 'wait', l: 'Wait' },
-	{ v: 'now', l: 'Show right away' },
+	{ v: 'now', l: 'Show Right Away' },
 ];
 for (const id of ['keySteam', 'keySgdb', 'emuDir']) ROWS.get(id)!.keep = true;
 (ROWS.get('lkCols') as any).pick = 'cols';
@@ -806,10 +807,10 @@ const achOnRow = masterRow(achMain, 'Show achievements', 'On games with a Steam 
 const freeOnRow = masterRow(freeGames, 'Tell me about free games');
 const kid = (id: string): Row => ({ ...row(id), child: true }) as Row;
 const swBind = (id: string) => (ROWS.get(id) as Extract<Row, { t: 'sw' }>).bind;
-/** Free games, one card per store. The rows stay on the card so search, "Changed from default" and reset find them. */
+/** Free games, one card per store. The rows stay on the card so search, "Changed From Default" and reset find them. */
 const freeBoard: Card = {
 	id: 'freeboard',
-	title: 'Free games',
+	title: 'Free Games',
 	headless: true,
 	full: true,
 	custom: () => <FreeBoard on={(freeOnRow as Extract<Row, { t: 'sw' }>).bind} stores={swBind('freeStores')} dlc={swBind('freeDlc')} />,
@@ -832,33 +833,33 @@ export const AREAS: Area[] = [
 	{ id: 'home', title: 'Overview', icon: 'home', tabs: [{ id: 'home', title: 'Overview', cards: [C.tilesCard, C.worthCard, C.changedCard] }] },
 	{
 		id: 'layout',
-		title: 'Page layout',
+		title: 'Page Layout',
 		icon: 'page',
-		group: 'Game pages',
+		group: 'Game Pages',
 		desc: 'How a game’s page looks.',
 		tabs: [
-			{ id: 'header', title: 'Header & logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo and notice', ['logoOurs', 'logoSize', 'hideNotice'])] },
-			{ id: 'playbar', title: 'Play bar', aside: BarAside, cards: [C.playbarCard, grp('ptime', 'Counting play time', ['ptTrack', 'ptImp'])] },
-			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On non-Steam pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary', 'emuWidget']), grp('wbtn', 'Buttons', ['tidy'])] },
+			{ id: 'header', title: 'Header & Logo', aside: PageAside, cards: [grp('hdr', 'Header', ['tall', 'hdrH', 'logoGrow']), grp('hdr2', 'Logo And Notice', ['logoOurs', 'logoSize', 'hideNotice'])] },
+			{ id: 'playbar', title: 'Play Bar', aside: BarAside, cards: [C.playbarCard, grp('ptime', 'Counting Play Time', ['ptTrack', 'ptImp'])] },
+			{ id: 'widgets', title: 'Widgets', aside: LeftAside, cards: [grp('fold', 'Folding', ['fold', 'foldAnim', 'foldMem']), grp('wnon', 'On Non-Steam Pages', ['community', 'aboutOpen', 'nativeInfo', 'nativeSummary', 'emuWidget']), grp('wbtn', 'Buttons', ['tidy'])] },
 		],
 	},
 	{
 		id: 'links',
-		title: 'Links & news',
+		title: 'Links & News',
 		icon: 'link',
-		group: 'Game pages',
+		group: 'Game Pages',
 		desc: 'The Links box and the news list on game pages.',
 		tabs: [
-			{ id: 'mylinks', title: 'My links', cards: [{ ...C.myLinksCard, headless: true }], aside: MyLinksAside },
-			{ id: 'linkbox', title: 'Links box', aside: LinksAside, cards: [grp('lkbox', 'The box', ['lkShow', 'lkCols']), grp('click', 'When I click', ['clkStore', 'clkLink', 'clkNews'])] },
-			{ id: 'news', title: 'News & updates', aside: NewsAside, cards: [grp('news', null, [newsOnRow, kid('newsContent'), kid('newsChip'), kid('newsMax')])] },
+			{ id: 'mylinks', title: 'My Links', cards: [{ ...C.myLinksCard, headless: true }], aside: MyLinksAside },
+			{ id: 'linkbox', title: 'Links Box', aside: LinksAside, cards: [grp('lkbox', 'The Box', ['lkShow', 'lkCols']), grp('click', 'When I Click', ['clkStore', 'clkLink', 'clkNews'])] },
+			{ id: 'news', title: 'News & Updates', aside: NewsAside, cards: [grp('news', null, [newsOnRow, kid('newsContent'), kid('newsChip'), kid('newsMax')])] },
 		],
 	},
 	{
 		id: 'ach',
 		title: 'Achievements',
 		icon: 'trophy',
-		group: 'Game pages',
+		group: 'Game Pages',
 		desc: 'Achievements on non-Steam games.',
 		tabs: [
 			{
@@ -866,23 +867,23 @@ export const AREAS: Area[] = [
 				title: 'Achievements',
 				aside: AchAside,
 				cards: [
-					grp('ach', 'On the page', [achOnRow, kid('achCol')]),
-					grp('achfind', 'Finding your unlocks', ['achAutoLists', 'achDirs', 'keySteam']),
-					grp('achnote', 'More about achievements', [link('achGo', 'Unlock pop-ups and sounds', 'With the other notifications.', 'notif.all'), link('achRetro', 'Old console games', 'With your RetroAchievements account.', 'console.setup')]),
+					grp('ach', 'On The Page', [achOnRow, kid('achCol')]),
+					grp('achfind', 'Finding Your Unlocks', ['achAutoLists', 'achDirs', 'keySteam']),
+					grp('achnote', 'More About Achievements', [link('achGo', 'Unlock pop-ups and sounds', 'With the other notifications.', 'notif.all'), link('achRetro', 'Old console games', 'With your RetroAchievements account.', 'console.setup')]),
 				],
 			},
 		],
 	},
 	{
 		id: 'lib',
-		title: 'Library & artwork',
+		title: 'Library & Artwork',
 		icon: 'lib',
-		group: 'Your games',
+		group: 'Your Games',
 		desc: 'Every game Steam did not install itself.',
 		tabs: [
-			{ id: 'games', title: 'Your games', cards: [{ id: 'yourgames', title: 'Your games', headless: true, fill: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
-			{ id: 'list', title: 'Library list', aside: ListAside, cards: [grp('lbl', 'In Steam’s list', ['missing', 'icons', 'sortNew']), grp('lbl2', 'Details from online', ['storeLookup', 'tags'])] },
-			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('artget', 'Getting artwork', ['artMatch', 'artSgdb']), grp('artrep', 'What it may replace', ['artRepOff', 'artRepCus', 'artRepSty']), grp('art', 'Looking after it', ['slimArt', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
+			{ id: 'games', title: 'Your Games', cards: [{ id: 'yourgames', title: 'Your Games', headless: true, fill: true, custom: () => <YourGames />, keywords: 'games covers filter standalone gog itch epic needs a match find on steam not on steam not installed search pick several' }] },
+			{ id: 'list', title: 'Library List', aside: ListAside, cards: [grp('lbl', 'In Steam’s List', ['missing', 'icons', 'sortNew']), grp('lbl2', 'Details From Online', ['storeLookup', 'tags'])] },
+			{ id: 'art', title: 'Artwork', cols: 2, cards: [{ id: 'artshow', title: 'Pictures', headless: true, full: true, custom: () => <ArtShowcase />, keywords: 'artwork pictures cover wide cover hero logo icon example game compare official' }, grp('artget', 'Getting Artwork', ['artMatch', 'artSgdb']), grp('artrep', 'What It May Replace', ['artRepOff', 'artRepCus', 'artRepSty']), grp('art', 'Looking After It', ['slimArt', 'keepArt']), grp('art2', 'SteamGridDB', ['keySgdb', link('artGo', 'Artwork backup', 'Copies of your pictures live with the other backups.', 'data.bk')])] },
 			{ id: 'ovl', title: 'Overlays', cards: [{ id: 'overlays', title: 'Overlays', headless: true, fill: true, full: true, custom: () => <OverlaysTab />, keywords: 'overlay store mark badge banner ribbon corner tag logo gog epic itch game pass ea ubisoft cover wide header icon exclude include' }] },
 			{ id: 'sty', title: 'Stylizer', cards: [{ ...C.stylizerCard, headless: true }] },
 		],
@@ -893,30 +894,30 @@ export const AREAS: Area[] = [
 		icon: 'bag',
 		desc: 'Epic Games, GOG, itch.io and Xbox: your games, sign-ins and giveaways.',
 		tabs: [
-			{ id: 'acc', title: 'Accounts', cols: 2, cards: [{ ...importAccounts, headless: true, full: true }, grp('rules', 'When you get a new game', ['importNotify', 'importAuto', 'importCol', 'gogDirect']), { id: 'rulespic', title: 'New games', headless: true, custom: () => <AddedAside />, col: 2 }] },
-			{ id: 'games', title: 'Add games', cards: [{ ...importList, headless: true }] },
-			{ id: 'free', title: 'Free games', cols: 2, cards: [freeBoard] },
-			{ id: 'care', title: 'Installs & updates', cols: 2, cards: [{ ...importDownloads, title: 'Where games are installed' }, { ...importFolders, title: 'Folders to look for games in' }, { ...careRules, title: 'Updates', headless: false, col: 2 }, { ...xboxCard, col: 2 }, { ...careList, col: 2 }] },
+			{ id: 'acc', title: 'Accounts', cols: 2, cards: [{ ...importAccounts, headless: true, full: true }, grp('rules', 'When You Get A New Game', ['importNotify', 'importAuto', 'importCol', 'gogDirect']), { id: 'rulespic', title: 'New Games', headless: true, custom: () => <AddedAside />, col: 2 }] },
+			{ id: 'games', title: 'Add Games', cards: [{ ...importList, headless: true }] },
+			{ id: 'free', title: 'Free Games', cols: 2, cards: [freeBoard] },
+			{ id: 'care', title: 'Installs & Updates', cols: 2, cards: [{ ...importDownloads, title: 'Where Games Are Installed' }, { ...importFolders, title: 'Folders To Look For Games In' }, { ...careRules, title: 'Updates', headless: false, col: 2 }, { ...xboxCard, col: 2 }, { ...careList, col: 2 }] },
 			{ id: 'browser', title: 'Browser', aside: AddrAside, cards: [grp('browser', 'History', ['bhOn', kid('bhClick'), kid('bhKeep')]), grp('browser2', 'Looks', ['itchDark'])] },
 		],
 	},
 	{
 		id: 'console',
-		title: 'Console games',
+		title: 'Console Games',
 		icon: 'pad',
 		desc: 'Your emulators and their games are found by themselves. Press Add, and a game is in Steam.',
 		tabs: [
 			{ id: 'games', title: 'Games', cards: [{ ...consoleGames, headless: true }] },
-			{ id: 'setup', title: 'Folders & account', cols: 2, cards: [{ id: 'consolesetup', title: 'Emulators and folders', custom: () => <ConsoleSetup />, keywords: 'emulator rom iso folder choose add program' }, grp('retro', 'Your RetroAchievements account', ['retroUser', 'keyRetro'], { col: 2 })] },
+			{ id: 'setup', title: 'Folders & Account', cols: 2, cards: [{ id: 'consolesetup', title: 'Emulators And Folders', custom: () => <ConsoleSetup />, keywords: 'emulator rom iso folder choose add program' }, grp('retro', 'Your RetroAchievements Account', ['retroUser', 'keyRetro'], { col: 2 })] },
 		],
 	},
 	{
 		id: 'emu',
-		title: 'Steam emulator',
+		title: 'Steam Emulator',
 		icon: 'chip',
 		desc: 'Your name, achievements and saves in standalone PC games.',
 		tabs: [
-			// each page draws its own switch; the row stays on the card so search, "Changed from default" and reset find it
+			// each page draws its own switch; the row stays on the card so search, "Changed From Default" and reset find it
 			{ id: 'prof', title: 'Profile', cards: [{ ...C.profileCard, headless: true, rows: [row('emuApply')] }] },
 			{ id: 'egames', title: 'Games', n: emuCount, cards: [{ ...C.emuGamesCard, headless: true, rows: [row('emuAuto')] }] },
 		],
@@ -925,16 +926,16 @@ export const AREAS: Area[] = [
 		id: 'steam',
 		title: 'Steam',
 		icon: 'steam',
-		group: 'Steam & this plugin',
+		group: 'Steam & This Plugin',
 		desc: 'Extras in Steam’s own menus and game launches.',
 		tabs: [
 			{
 				id: 'menus',
 				title: 'Menus',
 				aside: MenusAside,
-				cards: [grp('mstore', 'Store menu', ['mStore', 'mShops']), grp('mlib', 'Library menu', ['mRandom', kid('mFrom'), 'saveMenu']), grp('msteam', 'Steam menu', ['mNativefier', 'mRestart', kid('devRestart'), 'mDl'])],
+				cards: [grp('mstore', 'Store Menu', ['mStore', 'mShops']), grp('mlib', 'Library Menu', ['mRandom', kid('mFrom'), 'saveMenu']), grp('msteam', 'Steam Menu', ['mNativefier', 'mRestart', kid('devRestart'), 'mDl'])],
 			},
-			{ id: 'launch', title: 'Launch options', aside: LaunchAside, cards: [grp('launch', null, ['loOpts', 'loChips', 'loWhich']), grp('launch2', null, ['loAccept'])] },
+			{ id: 'launch', title: 'Launch Options', aside: LaunchAside, cards: [grp('launch', null, ['loOpts', 'loChips', 'loWhich']), grp('launch2', null, ['loAccept'])] },
 		],
 	},
 	{
@@ -948,18 +949,18 @@ export const AREAS: Area[] = [
 				title: 'Notifications',
 				aside: NotifAside,
 				cards: [
-					grp('tAch', 'Pop-ups', ['toast', 'fs', 'steamFs']),
-					grp('sAch', 'Achievement sounds', ['snd', kid('sndRare'), kid('sndUltra')], { scope: 3, scopeDef: 'ns' }),
-					grp('sElse', 'Other sounds', ['freeSnd', 'otherSnd', 'vol', 'sndScan']),
+					grp('tAch', 'Pop-Ups', ['toast', 'fs', 'steamFs']),
+					grp('sAch', 'Achievement Sounds', ['snd', kid('sndRare'), kid('sndUltra')], { scope: 3, scopeDef: 'ns' }),
+					grp('sElse', 'Other Sounds', ['freeSnd', 'otherSnd', 'vol', 'sndScan']),
 				],
 			},
 		],
 	},
 	{
 		id: 'data',
-		title: 'Modules & backup',
+		title: 'Modules & Backup',
 		icon: 'shield',
-		group: 'Steam & this plugin',
+		group: 'Steam & This Plugin',
 		desc: 'What is installed, and copies of everything that is yours.',
 		tabs: [
 			{ id: 'mods', title: 'Modules', cards: [{ ...C.modulesCard, headless: true }] },
@@ -996,7 +997,7 @@ C.bindAreas(() => AREAS);
 
 export type { Row };
 
-const cloudTab: Tab = { id: 'cloud', title: 'Cloud saves', cards: [cloudCard] };
+const cloudTab: Tab = { id: 'cloud', title: 'Cloud Saves', cards: [cloudCard] };
 /** Stores > Cloud saves is there once cloud saves are. Called at start: while the modules load, cloudSaves.ts is not ready yet. */
 export const startCloudTab = (): void => whenShown((on) => {
 	const tabs = AREAS.find((a) => a.id === 'stores')?.tabs;

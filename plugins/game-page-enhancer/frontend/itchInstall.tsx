@@ -537,7 +537,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								<>
 									{' · '}
 									<button type="button" className="gi-ln" onClick={() => (closeItchInstall(), g.launcher!.run())}>
-										Open in the Microsoft Store
+										Open In The Microsoft Store
 									</button>
 								</>
 							)}
@@ -545,7 +545,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								<>
 									{' · '}
 									<button type="button" className="gi-ln" onClick={(e) => openInBrowser(e as never, g.page!)}>
-										Open game page
+										Open Game Page
 									</button>
 								</>
 							)}
@@ -582,12 +582,12 @@ function Dialog({ g }: { g: ItchGame }) {
 								) : (
 									job.state !== 'unpacking' && (
 										<button type="button" className="gi-b pri" onClick={() => void resumeDownload(g.appid)}>
-											{job.state === 'queued' ? 'Download now' : 'Resume'}
+											{job.state === 'queued' ? 'Download Now' : 'Resume'}
 										</button>
 									)
 								)}
 								<button type="button" className="gi-b" onClick={() => void cancelDownload(g.appid).then(closeItchInstall)}>
-									Cancel download
+									Cancel Download
 								</button>
 							</div>
 						)}
@@ -616,7 +616,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								))}
 								{!showAllFiles && !!preferred(uploads) && uploads.length > 1 && (
 									<button type="button" className="gi-b sm" style={{ alignSelf: 'center' }} onClick={() => setShowAllFiles(true)}>
-										Other languages ({uploads.length - 1})
+										Other Languages ({uploads.length - 1})
 									</button>
 								)}
 							</>
@@ -708,7 +708,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								})}
 								<button type="button" className="gi-dv oth" onClick={() => void change()}>
 									<Glyph d={G.folder} />
-									Another folder…
+									Another Folder…
 								</button>
 								{once && sel === once.path && !places.some((x) => samePlace(x.path, once.path)) && (
 									<label className="gi-ck">
@@ -733,7 +733,7 @@ function Dialog({ g }: { g: ItchGame }) {
 								</div>
 								<div className="gi-ft in">
 									<button type="button" className="gi-b pri" disabled={busy} onClick={() => void getModule()}>
-										{modPct !== null ? `Downloading ${modPct}%` : 'Download and continue'}
+										{modPct !== null ? `Downloading ${modPct}%` : 'Download And Continue'}
 									</button>
 								</div>
 							</>

@@ -1,6 +1,7 @@
+import { soundMatches } from '../../matchStore';
 import { pushFailed } from '../../playtime';
 import { asJson } from '../../bridge';
-import { iconIsOfficial, markFiller, unmarkApplied } from '../../artwork';
+import { candidateUrls, iconIsOfficial, markFiller, officialNews, sigOf, SLOTS, smallTwin, stillOurs, unmarkApplied, viaBackend } from '../../artwork';
 import { artRules, freshMatches, type Held, heldIn, pickSgdb, planFor, sourcesFor } from '../../autoArt';
 import { getLogoBox } from '../../logoPosition';
 import { getCurrentAppid } from '../../pageWatcher';
@@ -890,6 +891,33 @@ register({
 });
 
 register({
+	id: 'art.news',
+	group: 'artwork',
+	title: 'Only a picture Steam really changed counts as an update',
+	run: async () => {
+		const bad: string[] = [];
+		const at = 'https://x/apps/1/';
+		if (smallTwin([at + 'aa/header_2x.jpg?t=5', at + 'bb/header.jpg?t=5', at + 'header.jpg']) !== at + 'bb/header.jpg?t=5') bad.push('the standard size of a double-size header is not found');
+		if (smallTwin([at + 'header.jpg'])) bad.push('a header without a double size got a twin');
+		if (!stillOurs('8:x', 5) || stillOurs('8:x', 900)) bad.push('a picture put over ours is not told apart by its size');
+		if (picSources(1, 2, 'wide').some((u) => /p\.(png|jpg)|600x900/.test(u))) bad.push('a tall cover stands in for a wide picture');
+		// live: Half-Life 2 has both sizes. A record of the small one must not read as news
+		const slot = SLOTS.find((s) => s.slot === 'wide')!;
+		const urls = await candidateUrls(slot, 220);
+		const twin = smallTwin(urls);
+		let seen = 'Steam did not answer';
+		if (twin) {
+			const pic = await viaBackend(twin);
+			if (pic) {
+				seen = await officialNews(slot, 220, sigOf(pic.b64));
+				if (seen === 'new') bad.push('the standard size of the same header reads as a new picture');
+			}
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/artwork.ts smallTwin / officialNews / stillOurs, gamePic.tsx picSources') : P(`the small header of a game with a double-size one: ${seen}`);
+	},
+});
+
+register({
 	id: 'logo.owner',
 	group: 'artwork',
 	title: 'Logo positions follow the "Move logos freely" switch',
@@ -930,5 +958,16 @@ register({
 		const a = (hidden: boolean, earned: boolean) => ({ id: 'x', name: 'x', hidden, earned }) as any;
 		const ok = !steamCanDraw([a(true, false), a(true, false)]) && steamCanDraw([a(true, false), a(true, true)]) && steamCanDraw([a(false, false)]);
 		return ok ? P('only the all-hidden list is kept from Steam') : F('wrong section chosen', 'frontend/nativeAchievements.ts steamCanDraw');
+	},
+});
+
+register({
+	id: 'match.sound',
+	group: 'game',
+	title: 'A damaged saved match does not reach the game page',
+	run: async () => {
+		const good = soundMatches({ a: { appid: 620, name: 'Portal 2' }, b: { appid: 'Portal 2', name: 5 }, c: { appid: 7, name: 1954 }, d: null, e: { source: 'excluded' } } as any) as Record<string, any>;
+		const ok = good.a?.name === 'Portal 2' && !good.b && good.c?.name === '1954' && !('d' in good) && !!good.e;
+		return ok ? P('a name that is a number becomes a text, a match without a real AppID is left out') : F('a damaged match gets through: ' + JSON.stringify(good), 'frontend/matchStore.ts soundMatches');
 	},
 });

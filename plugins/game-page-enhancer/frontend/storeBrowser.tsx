@@ -493,7 +493,7 @@ function Panel({ store }: { store: ShopId }) {
 					<span className="gpe-store-note">
 						The store browser stopped.{' '}
 						<button className="gpe-store-link" onClick={() => void reopen(store)}>
-							Open it again
+							Open It Again
 						</button>
 					</span>
 				)}

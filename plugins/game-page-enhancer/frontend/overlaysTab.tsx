@@ -89,7 +89,7 @@ function Looks({ c, samples }: { c: Overlays; samples: Sample[] }) {
 				</Row>
 				<Row label="Your own overlays" note="Transparent PNGs in this folder can be picked too.">
 					<button type="button" className="gs-btn" onClick={openFolder}>
-						Open folder
+						Open Folder
 					</button>
 				</Row>
 			</div>
@@ -163,7 +163,7 @@ function Games({ c, sel, pick }: { c: Overlays; sel: number; pick: (id: number) 
 								</div>
 								<button type="button" className="ovt-p" aria-haspopup="dialog" aria-label={`Overlay of ${g.name}`} onClick={(e) => (pick(g.appid), openOverlayPicker(e.currentTarget, { games: [g.appid] }))}>
 									{on && k ? <Chip k={k} size={18} /> : null}
-									{on ? `${k ? STORES[k].name : 'Your own'}, ${lookName(g.appid).toLowerCase()}` : 'None'}
+									{on ? `${k ? STORES[k].name : 'Your Own'}, ${lookName(g.appid).toLowerCase()}` : 'None'}
 								</button>
 								<span onClick={(e) => e.stopPropagation()}>
 									<Sw on={on} label={`Overlay on ${g.name}`} onChange={(v) => turn(g, v, box.current!.querySelector(`[data-app="${g.appid}"] .ovt-p`)!)} />

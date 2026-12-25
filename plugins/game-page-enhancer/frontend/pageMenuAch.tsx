@@ -1,24 +1,21 @@
 import { useEffect, useState } from 'react';
-import { AchIcon, isSecret } from './achievementParts';
-import { openAchievementsOverlay } from './achievementsOverlay';
-import { openNativeAchievements } from './nativeAchievements';
 import { asJson } from './bridge';
 import { openFolder, pickFolder } from './backupFolder';
 import { achGame, clearAchievementCache, getAchievements, getOverride, sourceOf, type AchievementData } from './matchStore';
 import { refreshCurrentPage } from './pageWatcher';
 import { getGameToastMode, getToastFsMode, setGameToastMode, type GameToastMode } from './prefs';
 import { retroLink } from './retro';
-import { RetroCard } from './retroCard';
+import { Closing, RetroCard } from './retroCard';
 import { XboxCard } from './xboxCard';
 import { isXboxGame } from './xboxLive';
 import { refreshAchievementsSection } from './libraryLinks';
 import { resolveSteamId3 } from './steamUser';
 import { copyKey } from './storeOrigin';
-import { renamedTo, originalName } from './renamer';
 import { useSlider } from './motion';
-import { Fold } from './ui';
+import { Sym } from './symbols';
+import { Fold, InfoDot } from './ui';
 
-/** The Achievements tab of the page menu: Progress (bar, See all, Read again), Where unlocks are read (short path, Change folder, Open, Found), Unlock pop-ups. */
+/** Achievements on the page menu's Game tab: where a game's unlocks come from (its account, a folder, a console game's site), and when the pop-ups show. The list itself is on the page. */
 
 type Loc = { path: string; source: string; earned: number };
 const short = (p: string) => {
@@ -26,91 +23,49 @@ const short = (p: string) => {
 	return parts.length > 3 ? '…\\' + parts.slice(-3).join('\\') : parts.join('\\');
 };
 
-export function ProgressCard({ appid, name }: { appid: number; name: string }) {
-	const [d, setD] = useState<AchievementData | null>(null);
-	const from = achGame(appid);
-	const real = from ?? 0;
-	const game = retroLink(appid)?.id;
-	useEffect(() => {
-		let on = true;
-		setD(null);
-		if (from === undefined) setD({ ok: true, found: false });
-		else void getAchievements(real, appid, true).then((x) => on && setD(x));
-		return () => {
-			on = false;
-		};
-	}, [from, real, game, appid]);
-	const e = d?.earned ?? 0;
-	const t = d?.total ?? d?.list?.length ?? 0;
-	const list = d?.list ?? [];
-	// the last unlocks first, then the ones most players have: what comes next
-	const strip = [...list.filter((a) => a.earned).sort((a, b) => (b.time ?? 0) - (a.time ?? 0)), ...list.filter((a) => !a.earned && !isSecret(a)).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))].slice(0, 10);
-	const open = (): void => {
-		if (!d) return;
-		void openNativeAchievements(appid, d, real).then((ok): void => {
-			if (!ok) openAchievementsOverlay({ data: d, resolved: real, shortcutAppid: appid, gameName: renamedTo(appid) ?? originalName(appid) ?? name });
-		});
+/** Reads the unlocks again, now. */
+export function ReadAgain({ appid }: { appid: number }) {
+	const [busy, setBusy] = useState(false);
+	const again = async (): Promise<void> => {
+		setBusy(true);
+		clearAchievementCache();
+		const from = achGame(appid);
+		try {
+			await sourceOf(appid)?.refresh(appid, true);
+			if (from !== undefined) await getAchievements(from, appid, true);
+			refreshAchievementsSection();
+		} finally {
+			setBusy(false);
+		}
 	};
 	return (
-		<div className="gm-card">
-			<h3>Progress</h3>
-			{!d ? (
-				<p className="gm-mut">Reading…</p>
-			) : !list.length && !d.found ? (
-				<p className="gm-mut">No achievements known for this game.</p>
-			) : (
-				<>
-					<div className="gm-big">
-						<b>{e}</b>
-						<span>{d.partial || !t ? 'unlocked' : `of ${t} unlocked`}</span>
-					</div>
-					{!d.partial && t > 0 && (
-						<div className="gm-bar">
-							<i style={{ width: `${(100 * e) / t}%` }} />
-						</div>
-					)}
-						{game && d.path && <p className="gm-mut">{d.path}</p>}
-					{strip.length > 0 && (
-						<div className="gm-achs" aria-hidden="true">
-							{strip.map((a) => (
-								<span key={a.id} title={a.name}>
-									<AchIcon a={a} size={44} />
-								</span>
-							))}
-						</div>
-					)}
-				</>
-			)}
-			<div className="gm-btns">
-				{list.length > 0 && (
-					<button type="button" className="gm-btn2" onClick={open}>
-						See all
-					</button>
-				)}
-				<button
-					type="button"
-					className="gm-lk"
-					onClick={() => {
-						clearAchievementCache();
-						setD(null);
-						void (sourceOf(appid)?.refresh(appid, true).then((news) => news && refreshAchievementsSection()) ?? Promise.resolve()).then(() => (from === undefined ? { ok: true, found: false } : getAchievements(real, appid, true))).then(setD);
-					}}
-				>
-					Read unlocks again
-				</button>
-			</div>
-		</div>
+		<button type="button" className={`gm-btn2 gm-ico gm-next gm-end${busy ? ' gm-busy' : ''}`} title="Read again" aria-label="Read the unlocks again" disabled={busy} onClick={() => void again().catch(() => undefined)}>
+			<Sym name="refresh" size={14} />
+		</button>
 	);
 }
 
-/** The second card: where the unlocks come from. A console game's site, or the folder on this PC; a game without a Steam page can only be the former. */
+/** Where the unlocks come from. A console game's site, an account, or the folder on this PC; a game without a Steam page can only be a console game. */
 export function SourceCard({ appid, name, onChange }: { appid: number; name: string; onChange: () => void }) {
 	const [pick, setPick] = useState(false);
 	useEffect(() => setPick(false), [appid]);
 	const other = !!getOverride(appid);
 	if (isXboxGame(appid)) return <XboxCard appid={appid} onChange={onChange} />;
-	if (retroLink(appid) || pick || !other) return <RetroCard appid={appid} name={name} onBack={pick ? () => setPick(false) : undefined} onChange={() => (setPick(false), onChange())} />;
-	return <PathCard appid={appid} onConsole={() => setPick(true)} />;
+	if (retroLink(appid) || pick) return <RetroCard appid={appid} name={name} onBack={pick ? () => setPick(false) : undefined} onChange={() => (setPick(false), onChange())} />;
+	if (other) return <PathCard appid={appid} onConsole={() => setPick(true)} />;
+	return (
+		<div className="gm-card">
+			<h3>
+				Achievements
+				<InfoDot text="They come with the Steam page. A console game gets them from RetroAchievements" />
+				<button type="button" className="gm-btn2 gm-end" onClick={() => setPick(true)}>
+					Console Game?
+				</button>
+			</h3>
+			<p className="gm-mut">Link the Steam page first</p>
+			<Closing appid={appid} />
+		</div>
+	);
 }
 
 export function PathCard({ appid, onConsole }: { appid: number; onConsole?: () => void }) {
@@ -119,6 +74,7 @@ export function PathCard({ appid, onConsole }: { appid: number; onConsole?: () =
 	const [path, setPath] = useState('');
 	const [locs, setLocs] = useState<Loc[]>([]);
 	const [edit, setEdit] = useState(false);
+	const [choose, setChoose] = useState(false);
 	const [text, setText] = useState('');
 	const [msg, setMsg] = useState('');
 	useEffect(() => {
@@ -137,6 +93,7 @@ export function PathCard({ appid, onConsole }: { appid: number; onConsole?: () =
 			setPath(v.trim());
 			setMsg(v.trim() ? 'Saved.' : 'Back to automatic.');
 			setEdit(false);
+			setChoose(false);
 			clearAchievementCache();
 			void getAchievements(real, appid).then(setInfo);
 			void refreshCurrentPage();
@@ -144,52 +101,66 @@ export function PathCard({ appid, onConsole }: { appid: number; onConsole?: () =
 	};
 	const current = path.trim() || info?.path || '';
 	const found = !!info?.found;
+	const account = /^[a-z]{2,}:/i.test(current) && !!info?.source; // "epic:…", "gog:…": the user's account there, not a folder
 	const change = async (): Promise<void> => {
 		const p = await pickFolder('Where this game keeps its unlocks', current);
 		if (p) save(p);
 		else setEdit(true);
 	};
+	if (choose)
+		return (
+			<div className="gm-card" data-wide>
+				<h3>
+					Choose A Save
+					<button type="button" className="gm-btn2 gm-end" onClick={() => setChoose(false)}>
+						Back
+					</button>
+				</h3>
+				<div className="gm-locs">
+					{locs.map((l) => (
+						<button key={l.path} type="button" className={`gm-loc${l.path === current ? ' on' : ''}`} title={l.path} onClick={() => save(l.path)}>
+							<span className="gm-one">{short(l.path)}</span>
+							<i>{l.earned} unlocked</i>
+						</button>
+					))}
+				</div>
+			</div>
+		);
 	return (
 		<div className="gm-card">
 			<h3>
-				Where unlocks are read
+				Achievements
 				{info && <span className={found ? 'gm-ok' : 'gm-no'}>{found ? '✓ Found' : 'Not found yet'}</span>}
+				<ReadAgain appid={appid} />
 			</h3>
-			<p className={current ? 'gm-path' : 'gm-mut'} title={current}>
-				{current ? short(current) : info ? 'Nothing found yet. Unlock something in the game, or choose the folder.' : 'Looking…'}
+			<p className={current ? 'gm-path' : 'gm-mut'} title={account ? undefined : [info?.source, current].filter(Boolean).join('\n')}>
+				{account ? `Your ${info!.source} account` : current ? short(current) : info ? 'Unlock something in the game, or choose the folder' : 'Looking…'}
 			</p>
-			{found && info?.source && <p className="gm-mut">{info.earned} unlocked · {info.source}</p>}
 			<div className="gm-btns">
 				<button type="button" className="gm-btn2" onClick={() => void change()}>
-					Change folder
+					{account ? 'Use A Folder' : 'Change Folder'}
 				</button>
-				{current && (
+				{locs.length > 1 && (
+					<button type="button" className="gm-btn2" onClick={() => setChoose(true)}>
+						Choose A Save ({locs.length})
+					</button>
+				)}
+				{current && !account && (
 					<button type="button" className="gm-btn2" onClick={() => openFolder(current.replace(/[\\/][^\\/]*\.[a-z0-9]+$/i, ''))}>
 						Open
 					</button>
 				)}
 				{path && (
-					<button type="button" className="gm-lk" onClick={() => save('')}>
-						Back to automatic
+					<button type="button" className="gm-btn2" onClick={() => save('')}>
+						Back To Automatic
 					</button>
 				)}
 				{onConsole && (
-					<button type="button" className="gm-lk" title="Show its achievements from RetroAchievements" onClick={onConsole}>
-						Console game?
+					<button type="button" className="gm-btn2" title="Show its achievements from RetroAchievements" onClick={onConsole}>
+						Console Game?
 					</button>
 				)}
 			</div>
-			{locs.length > 1 && (
-				<div className="gm-locs">
-					<p className="gm-mut">{locs.length} saves found. Pick the one to use:</p>
-					{locs.map((l) => (
-						<button key={l.path} type="button" className={`gm-loc${l.path === current ? ' on' : ''}`} title={l.path} onClick={() => save(l.path)}>
-							<span>{short(l.path)}</span>
-							<i>{l.earned} unlocked</i>
-						</button>
-					))}
-				</div>
-			)}
 			<Fold>{edit && (
 				<div className="gm-ln ed" style={{ marginTop: 8 }}>
 					<input className="gm-in" autoFocus value={text} placeholder="Folder or file path" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save(text)} />
@@ -210,20 +181,21 @@ export function PopupsCard({ appid }: { appid: number }) {
 	const [v, setV] = useState<GameToastMode>(getGameToastMode(appid));
 	const { box, bar } = useSlider();
 	const now = getToastFsMode() === 'wait' ? 'after the game closes' : 'right away';
-	const opts: [GameToastMode, string][] = [['default', 'Default'], ['now', 'Right away'], ['close', 'After closing']];
+	const opts: [GameToastMode, string][] = [['default', 'Global Default'], ['now', 'Right Away'], ['close', 'After Closing']];
 	return (
 		<div className="gm-card">
-			<h3>Unlock pop-ups</h3>
-			<p className="gm-mut">Some games leave fullscreen when a pop-up shows.</p>
-			<div className="gm-seg" role="radiogroup" aria-label="Unlock pop-ups for this game" ref={box}>
+			<h3>
+				Unlock Pop-Ups
+				<InfoDot text={`Some games leave fullscreen when a pop-up shows.\nGlobal default: ${now}`} />
+			</h3>
+			<span className="gm-seg" role="radiogroup" aria-label="Unlock pop-ups for this game" ref={box}>
 				<i className="gm-pill" ref={bar} />
 				{opts.map(([k, t]) => (
 					<button key={k} type="button" role="radio" aria-checked={v === k} className={v === k ? 'on' : ''} onClick={() => (setGameToastMode(appid, k), setV(k))}>
 						{t}
 					</button>
 				))}
-			</div>
-			<p className="gm-mut">{v === 'default' ? `Default means ${now}, as set in the settings.` : v === 'now' ? 'This game shows them right away.' : 'This game shows them when it closes.'}</p>
+			</span>
 		</div>
 	);
 }

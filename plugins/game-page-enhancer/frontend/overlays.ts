@@ -143,7 +143,7 @@ img ~ .gpe-ov, .gpe-ov.solo { display: block; }
 .ov-shot { position: relative; display: block; flex: none; overflow: hidden; border-radius: 4px; background: rgba(255,255,255,.05); }
 .ov-shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09); pointer-events: none; }
 .ov-shot > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ov-shot.cover { aspect-ratio: 2/3; } .ov-shot.wide { aspect-ratio: 16/9; } .ov-shot.hero { aspect-ratio: 3/1; } .ov-shot.icon { aspect-ratio: 1; border-radius: 3px; }
+.ov-shot.cover { aspect-ratio: 2/3; } .ov-shot.wide { aspect-ratio: 16/9; } .ov-shot.hero { aspect-ratio: 3/1; } .ov-shot.icon { aspect-ratio: 1; border-radius: 4px; }
 .ov-chip { display: inline-grid; place-items: center; flex: none; border-radius: 24%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }`;
 export function classOf(m: Mark): string {
 	const doc = getLibraryDocument();
@@ -178,7 +178,7 @@ export function readAddress(src: string): { appid: number; slot: Slot } | null {
 /** What the running costs were: read by Run diagnostics. */
 export const spent = { seen: 0, marks: 0, ms: 0 };
 /** Boxes are measured once per kind of box, never per picture. */
-type Box = { use: boolean; radius: string };
+type Box = { use: boolean; radius: string; loose: boolean };
 const boxes = new Map<string, Box>();
 /**
  * The first card of Recent Games holds its picture twice: the second is the reflection behind the played time. Told by that, not by its size:
@@ -198,9 +198,11 @@ function boxOf(img: HTMLImageElement, box: HTMLElement, slot: Slot): Box {
 		const win = img.ownerDocument.defaultView as any;
 		const st = win.getComputedStyle(box);
 		// a mark needs a box it can lie in (the header's lies in the one above), and a picture that is shown
-		const lies = slot === 'hero' || st.position !== 'static';
+		// (SpaceTheme takes the anchor off the big Recent Games card: a box that holds nothing but its picture gets it back from us)
+		const loose = slot !== 'hero' && st.position === 'static' && Array.from(box.children).every((e) => /^(IMG|INPUT)$/.test(e.tagName) || e.classList.contains('gpe-ov')) && Math.abs(img.offsetWidth - box.offsetWidth) < 3;
+		const lies = slot === 'hero' || st.position !== 'static' || loose;
 		const none = !breaks.reflection && (win.getComputedStyle(img).display === 'none' || (slot === 'wide' && isReflection(img)));
-		b = { use: lies && !none && !(slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5), radius: win.getComputedStyle(img).borderTopLeftRadius };
+		b = { use: lies && !none && !(slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5), radius: win.getComputedStyle(img).borderTopLeftRadius, loose };
 		if (!img.offsetWidth) return b; // not drawn yet: measured again next time
 		boxes.set(id, b);
 	}
@@ -233,6 +235,7 @@ function show(img: HTMLImageElement, slot: Slot, m: Mark | null): void {
 	if (!m) return was?.remove();
 	const b = boxOf(img, box, slot);
 	if (!b.use) return was?.remove();
+	if (b.loose && box.style.position !== 'relative') box.style.position = 'relative';
 	const cls = classOf(m);
 	// Steam puts another picture into the same box behind the mark, which shows only after a picture (BASE)
 	if (was && was.compareDocumentPosition(img) & 4) box.appendChild(was);

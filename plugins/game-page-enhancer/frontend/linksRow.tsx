@@ -22,31 +22,27 @@ import { makeLinkHandlers, type LinkDescriptor } from './openLink';
  */
 export function LinksRow({ links, hidden }: { links: LinkDescriptor[]; /** keeps the row's height without showing it: links still loading, or a page that has none */ hidden?: boolean }) {
 	const c = getSectionClasses();
-	// some themes drop the native spacing between the buttons (Material): when the chips of a line sit closer than 10 px a gap is added
+	// the space between the buttons is the theme's: their own margin, plus the row's gap only where the theme lays the row out itself (Steam places them by hand, there a gap does nothing)
 	const row = useRef<HTMLDivElement | null>(null);
-	const [gap, setGap] = useState(0);
+	const [byHand, setByHand] = useState(true);
 	useLayoutEffect(() => {
 		const el = row.current;
 		if (!el) return;
-		const cls = String(c.Link ?? '').split(' ')[0];
-		if (!cls) return;
-		const chips = Array.from(el.querySelectorAll(`.${CSS.escape(cls)}`)) as HTMLElement[];
-		let tight = false;
-		for (let i = 1; i < chips.length; i++) {
-			const a = chips[i - 1].getBoundingClientRect();
-			const b = chips[i].getBoundingClientRect();
-			if (Math.abs(a.top - b.top) < 4 && b.left - a.right < 10 && b.left - a.right > -50) tight = true;
-		}
-		if (tight && gap === 0) setGap(12);
-	}, [links, c, gap]);
+		const one = el.firstElementChild as HTMLElement | null;
+		if (!one) return;
+		one.style.position = '';
+		const pos = el.ownerDocument.defaultView?.getComputedStyle(one).position;
+		one.style.position = 'static';
+		setByHand(pos === 'absolute');
+	}, [links, c]);
 	// the HOST element carries `AppDetailsSection LinksSection Panel` + role=region (see libraryLinks.tsx), so this renders from the Container down
 	return (
 		<>
 			<div className={`${c.AppDetailsSectionContainer} ${c.RightColumnSection} Panel`}>
 				<div className={`${c.Body} ${c.LinksSectionBody}`}>
-					<div ref={row} className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center', columnGap: gap, visibility: hidden ? 'hidden' : undefined }}>
+					<div ref={row} className={`${c.Links} Panel`} style={{ display: 'flex', flexWrap: 'wrap', height: 'auto', alignItems: 'center', columnGap: byHand ? 0 : undefined, visibility: hidden ? 'hidden' : undefined }}>
 						{links.map((l) => (
-							<div key={l.label} className={c.LinkInner} style={{ position: 'static', marginInlineEnd: 0 }}>
+							<div key={l.label} className={c.LinkInner} style={{ position: 'static' }}>
 								<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} {...makeLinkHandlers(l, 'native')}>
 									<div className={c.Link}>
 										<span className={c.Text}>{steamWord(l.label)}</span>

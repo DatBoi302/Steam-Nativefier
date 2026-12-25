@@ -78,7 +78,7 @@ export function CloudList({ pretend }: { pretend?: PretendList }) {
 					const k = know(g.id);
 					const v = i && menuView(g.title, g.store, { ...i, on: on(g.id) }, k);
 					const s = cloudStat(on(g.id), k);
-					const text = !v ? '' : i.why === 'notInstalled' ? 'Not installed' : !i.ok ? (v.ctl === 'yesno' && i.why === 'notSure' ? v.head : v.text) : s.tone === 'warn' && !k.ask && k.why ? v.last : s.text === 'Up to date' && k.last ? `Up to date. ${v.last}` : s.text;
+					const text = !v ? '' : i.why === 'notInstalled' ? 'Not installed' : !i.ok ? (v.ctl === 'yesno' && i.why === 'notSure' ? v.head : v.text) : s.tone === 'warn' && !k.ask && k.why ? v.last : s.text === 'Up To Date' && k.last ? `Up to date. ${v.last}` : s.text;
 					return (
 						<div key={g.id} className="gw-sf gwu-row">
 							<GameIcon id={g.id} />

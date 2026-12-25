@@ -10,6 +10,7 @@ import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { EMU_PROFILE_DEFAULT, getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, setEmuAuto, setEmuAutoExtra, setEmuAutoField, setEmuProfile, type EmuProfile } from './prefs';
 import { ALL_ROWS, ID_OK, LEAVE, ROWS, type PRow, type Put } from './profileRows';
 import { ActBtn, Sw, useNav, useUi } from './settingsKit';
+import { SYMBOLS } from './symbols';
 
 /**
  * Emulators > Profile: your name and picture, what a game gets in the overlay and for its saves, and everything else by topic. One row per
@@ -18,19 +19,19 @@ import { ActBtn, Sw, useNav, useUi } from './settingsKit';
  */
 
 const ICON: Record<string, ReactNode> = {
-	bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4" />,
-	img: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="m4 16 5-5 4 4 3-3 4 4" /></>,
+	bell: <path d={SYMBOLS.bell} />,
+	img: <><path d={SYMBOLS.art} /></>,
 	page: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
 	trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 13v4M9 20h6" />,
-	link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
-	play: <path d="M8 5v14l11-7z" />,
-	shield: <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />,
+	link: <path d={SYMBOLS.link} />,
+	play: <path d={SYMBOLS.play} />,
+	shield: <path d={SYMBOLS.shield} />,
 	chip: <><rect x="7" y="7" width="10" height="10" rx="1" /><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" /></>,
 	cog: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>,
-	x: <path d="M6 6l12 12M18 6 6 18" />,
-	left: <path d="m15 6-6 6 6 6" />,
-	right: <path d="m9 6 6 6-6 6" />,
-	check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+	x: <path d={SYMBOLS.x} />,
+	left: <path d={SYMBOLS.left} />,
+	right: <path d={SYMBOLS.right} />,
+	check: <path d={SYMBOLS.check} />,
 };
 const Ic = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" aria-hidden="true">{ICON[n]}</svg>;
 
@@ -223,7 +224,7 @@ export function EmuProfilePage() {
 				<div className="gwe-st">
 					<span><b>{setRows.length}</b> set</span>
 					<span><b>{pinnedN}</b> always replaced</span>
-					{rows.length > 0 && <span><b>{rows.length}</b> game{rows.length === 1 ? '' : 's'} use it</span>}
+					{rows.length > 0 && <span><b>{rows.length}</b> {rows.length === 1 ? 'game uses it' : 'games use it'}</span>}
 				</div>
 			</div>
 			{scanned ? (
@@ -233,7 +234,7 @@ export function EmuProfilePage() {
 					<span className="gwe-ok">Every game matches</span>
 				)
 			) : (
-				<button type="button" className="gs-btn pri" onClick={() => void scanLibrary()}>Scan games</button>
+				<button type="button" className="gs-btn pri" onClick={() => void scanLibrary()}>Scan Games</button>
 			)}
 		</div>
 	);
@@ -244,7 +245,7 @@ export function EmuProfilePage() {
 			<h2>{cur.t}</h2>
 			<span className="gwe-dsc">{cur.d}</span>
 			<i className="gs-sp" />
-			<button type="button" className={`gwe-chip ${only ? 'on' : ''}`} aria-pressed={only} onClick={() => setOnly(!only)}><Ic n="check" />Only what I set, {countSet(cur, p)}</button>
+			<button type="button" className={`gwe-chip ${only ? 'on' : ''}`} aria-pressed={only} onClick={() => setOnly(!only)}><Ic n="check" />Only What I Set, {countSet(cur, p)}</button>
 			<span className="gwe-step">
 				{[-1, 1].map((d) => {
 					const n = all[(all.indexOf(cur) + all.length + d) % all.length];
@@ -268,7 +269,7 @@ export function EmuProfilePage() {
 						<Sw on={getEmuAuto()} label="Apply the profile by itself" onChange={(v) => (setEmuAuto(v), ui.saved())} />
 					</label>
 					{differing.length > 0 && <ApplyAll list={differing} ask={ui.ask} label={`Apply to ${differing.length} game${differing.length === 1 ? '' : 's'}…`} />}
-					<ActBtn a={{ label: 'Reset profile…', ghost: true, danger: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} cls="" />
+					<ActBtn a={{ label: 'Reset Profile…', ghost: true, danger: true, confirm: { title: 'Reset the profile?', text: `Every setting goes back to “${LEAVE}” and “Always replace” is cleared. Games are not changed.`, ok: 'Reset', danger: true }, run: resetAll }} cls="" />
 				</div>
 			)}
 			{hits && !cur ? (
@@ -303,12 +304,12 @@ export function EmuProfilePage() {
 							<div className="gw-sf gwe-rows">{[['username', 'Player name'], ['steamid', 'Steam ID'], ['avatar', 'Picture'], ['language', 'Language']].map(([i, l]) => <Row key={i} item={frontItem(i, l)} c={c} />)}</div>
 						</section>
 						<section className="gwe-sec">
-							<h3>In the game</h3>
+							<h3>In The Game</h3>
 							<div className="gw-sf gwe-rows">{[['overlay', 'Emulator overlay'], ['offline', 'Offline mode'], ['popups', 'Emulator’s own unlock pop-ups'], ['saves', 'Save folder name'], [FRONT[8], 'Save folder']].map(([i, l]) => <Row key={i} item={frontItem(i, l)} c={c} />)}</div>
 						</section>
 					</div>
 					<section className="gwe-sec">
-						<h3>Everything else, by topic</h3>
+						<h3>Everything Else, By Topic</h3>
 						{[true, false].map((vis) => (
 							<div key={String(vis)} className={`gwe-topics ${vis ? 'vis' : ''}`}>
 								{all.filter((t) => !!t.pv === vis).map((t) => {

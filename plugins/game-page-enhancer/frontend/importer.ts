@@ -11,7 +11,7 @@ import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
 import { startStoreUpdates, workBlocks } from './storeUpdates';
 import { cancelDownload, downloadOf, openItchInstall, openItchRemoval, startItchDownloads, whyText, type ItchResult } from './itchInstall';
-import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
+import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getImportWithout, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
 import { getOverride, refreshOverrideCache, shortcutOfLaunch } from './matchStore';
 import { registered } from './steamParts';
@@ -76,7 +76,7 @@ export type ImportGame = {
 	ownedOnSteam?: boolean;
 };
 export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
-export type ImportRecord = { store: string; id: string; made: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; family?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
+export type ImportRecord = { store: string; id: string; made: boolean; /** the user's own shortcut, linked to its store by them: name, play time and achievements only. It is never started, updated, moved or removed as ours */ linked?: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; family?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', xbox: 'Xbox', folder: 'Folder', console: 'Console games' };
 /** "from GOG", "from your game folders" */
@@ -97,6 +97,11 @@ export const onImportChange = (f: () => void) => {
 	return (): void => void listeners.delete(f);
 };
 export const lastImportScan = () => last;
+/** The record of a game this plugin put into the library. Everything that starts, installs, updates or removes a game asks this, never `records`. */
+const mine = (appid: number): ImportRecord | undefined => {
+	const r = records[String(appid >>> 0)];
+	return r?.made || (breaks.linkown && r) ? r : undefined;
+};
 
 export async function scanImport(): Promise<ImportScan> {
 	const sid = await resolveSteamId3();
@@ -466,6 +471,7 @@ const fresh = new Set<number>(); // downloaded just now: Steam writes the shortc
 /** True when this imported game should look uninstalled: the last scan did not find it installed. A GOG or itch.io game that was added
  * from disk is only marked when the scan says so outright (its folder may just have left the list of game folders). */
 function missing(rec: ImportRecord): boolean {
+	if (!rec.made) return false; // the user's own shortcut says itself what it starts
 	if (rec.store !== 'epic' && rec.store !== 'gog' && rec.store !== 'itch' && rec.store !== 'xbox') return false;
 	if (rec.store === 'xbox') return !!last?.stores?.xbox?.ok && !listed('xbox', rec.id).some((y) => y.installed); // never read yet: nothing is said
 	const hits = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id);
@@ -514,7 +520,7 @@ function watchEpicStarts() {
 	const G = globalThis as any;
 	G.__gpeEpicStarts?.unregister?.();
 	G.__gpeEpicStarts = registered('Epic games: signed-in start', sc().GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
-		const rec = e.bRunning ? records[String((shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0)] : undefined;
+		const rec = e.bRunning ? mine(shortcutOfLaunch(e.unAppID) || e.unAppID) : undefined;
 		if (!rec || !epicFolder(rec)) return;
 		const at = Date.now() / 1000;
 		void (async () => {
@@ -542,7 +548,7 @@ function watchXboxStarts() {
 	const G = globalThis as any;
 	G.__gpeXboxStarts?.unregister?.();
 	G.__gpeXboxStarts = registered('Xbox games: why one did not start', sc().GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
-		const rec = e.bRunning ? undefined : records[String((shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0)];
+		const rec = e.bRunning ? undefined : mine(shortcutOfLaunch(e.unAppID) || e.unAppID);
 		if (rec?.store !== 'xbox') return;
 		syncXboxLayer(); // Steam's shortcut may have been changed meanwhile
 		void backend
@@ -558,12 +564,12 @@ function watchXboxStarts() {
 
 /** A download ended: the shortcut starts the game from now on. */
 async function itchDownloaded(appid: number, r: ItchResult) {
-	const rec = records[String(appid)];
+	const rec = mine(appid);
 	if (!rec) return;
 	const title = rec.title ?? 'itch.io game';
 	const open = () => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', undefined, null);
-	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' || r.store === 'epic' || r.store === 'xbox' ? 'Not installed' : 'Download failed', title, r.error ? (r.store === 'xbox' && !breaks.xbox ? whyText('xbox', r.error) : r.error) : 'Try Install again', undefined, open);
+	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' || r.store === 'epic' || r.store === 'xbox' ? 'Not Installed' : 'Download failed', title, r.error ? (r.store === 'xbox' && !breaks.xbox ? whyText('xbox', r.error) : r.error) : 'Try Install again', undefined, open);
 	if (r.store === 'gog' || r.store === 'epic' || r.store === 'xbox') {
 		// its installer registered it (Epic: legendary's list of installed games): the shortcut finds the game that way
 		await scanImport();
@@ -591,7 +597,7 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 
 /** An update ended: when the new version calls its program something else, the shortcut starts that one. */
 async function itchUpdated(appid: number, folder: string, programs: string) {
-	const rec = records[String(appid)];
+	const rec = mine(appid);
 	const now = rec && folder ? await shortcutPaths(appid) : null;
 	if (!rec || !now?.exe) return;
 	const r = asJson<{ exe?: string; error?: string }>(await backend.care_program(now.exe, folder, programs, rec.title ?? ''));
@@ -614,7 +620,7 @@ export const gameFolder = (appid: number) => folderOf(records[String(appid >>> 0
 /** The store whose own launcher starts this game: it takes no launch options from outside. '' = the options reach the game. */
 const xboxFolder = (rec?: ImportRecord) => (rec?.store === 'xbox' && rec.made ? folderOf(rec) : undefined);
 export function passesNoOptions(appid: number): '' | 'epic' | 'gog' {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	if (rec?.store !== 'epic' && rec?.store !== 'gog') return '';
 	const x = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder);
 	return x && (rec.store === 'epic' ? !x.own : x.galaxy) ? rec.store : '';
@@ -624,7 +630,7 @@ const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? fo
 const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
 /** The store game behind a shortcut, when its files came from a download of this plugin (GOG: care.lua knows which ones did). */
 export function careIdOf(appid: number): { store: 'epic' | 'gog' | 'itch' | 'xbox'; game: string } | undefined {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	if (!rec) return undefined;
 	if (epicFolder(rec)) return { store: 'epic', game: rec.app ?? rec.id };
 	if (gogFolder(rec)) return { store: 'gog', game: rec.id };
@@ -647,7 +653,7 @@ export const cloudGames = (): Array<{ id: number; title: string; store: 'epic' |
 	});
 /** An added store game that is on this PC, and whether the store's own launcher put it there. undefined = not installed, or not a store game. */
 export function copyOf(appid: number): { store: 'epic' | 'gog' | 'itch' | 'xbox'; launcher: boolean; folder?: string; page?: string } | undefined {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	if (!rec || (rec.store !== 'epic' && rec.store !== 'gog' && rec.store !== 'itch' && rec.store !== 'xbox')) return undefined;
 	const x = listed(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id).find((y) => y.installed && y.folder);
 	if (!x && (rec.store !== 'itch' || rec.remote)) return undefined;
@@ -663,7 +669,7 @@ function halfDone(appid: number): boolean {
 }
 
 export const canUninstall = (appid: number) => {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid) && !removing.has(appid >>> 0);
 };
 
@@ -704,13 +710,13 @@ async function standIn(appid: number, rec: ImportRecord) {
 
 /** Whether an itch.io game from here has its files. One whose program is gone (deleted by hand) becomes "not installed". */
 export async function itchInstalled(appid: number): Promise<boolean> {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	if (!rec) return true;
 	if (!downloaded(rec)) return !rec.remote;
 	const p = await shortcutPaths(appid);
 	if (!p?.exe) return true;
 	const r = asJson<{ state: string }>(await backend.itch_file_state(p.exe));
-	if (r.state !== 'gone' || !downloaded(records[String(appid >>> 0)]) || downloadOf(appid)) return true;
+	if (r.state !== 'gone' || !downloaded(mine(appid)) || downloadOf(appid)) return true;
 	await standIn(appid, rec);
 	return false;
 }
@@ -782,7 +788,7 @@ export function keepRemoval(appid: number, r?: Removal): void {
 /** Does the uninstall, or goes on waiting for one that was started before a reload. The reason when it was not done. */
 async function remove(appid: number, r: Removal): Promise<string | undefined> {
 	const key = String(appid >>> 0);
-	const rec = records[key];
+	const rec = mine(appid);
 	if (!rec) return undefined;
 	const minutes = r.kind === 'itch' ? 5 : 20;
 	const app = rec.app ?? rec.id;
@@ -876,7 +882,7 @@ export function removeInBackground(appid: number, title: string, run: () => Prom
 const exeOf = (store: string, id: string) => listed(store, id).find((y) => y.installed && y.exe)?.exe;
 
 export async function uninstallGame(appid: number) {
-	const rec = records[String(appid >>> 0)];
+	const rec = mine(appid);
 	const gog = gogFolder(rec);
 	if (gog) return openItchRemoval({ appid, title: rec.title ?? 'GOG game', folder: gog, gog: true, run: () => begin(appid, { kind: 'gog', folder: gog, exe: exeOf('gog', rec.id) }) });
 	const xbox = xboxFolder(rec);
@@ -901,6 +907,64 @@ export async function loadImportRecords() {
 }
 
 export const importRecords = () => records;
+
+// ---- the user's own shortcut, linked to its store by them ------------------------------------------------------------------------------
+
+const LINKABLE = ['gog', 'epic', 'itch', 'xbox'];
+/** "Mother 1+2 (USA)" and "MOTHER 1 + 2" are one name. */
+export const nameKey = (t: string): string => t.toLowerCase().replace(/[([][^)\]]*[)\]]/g, '').replace(/[^\p{L}\p{N}+]/gu, '');
+
+/**
+ * Which store game a shortcut of the user's could be: the one the scan says it starts, else one of exactly its name. Only ever offered: a repack
+ * carries a store's files and a bought copy has the same name, so the user says which it is.
+ */
+export function linkOffer(appid: number, name: string, games: ImportGame[] = last?.games ?? [], recs: Record<string, ImportRecord> = records): ImportGame | undefined {
+	const id = appid >>> 0;
+	if (recs[String(id)]) return undefined;
+	const taken = new Set(Object.values(recs).map((r) => r.store + ':' + r.id));
+	const free = games.filter((x) => LINKABLE.includes(x.store) && !taken.has(hiddenKey(x)));
+	const key = nameKey(name);
+	return free.find((x) => (x.shortcut ?? 0) >>> 0 === id) ?? (key ? free.find((x) => !x.shortcut && nameKey(x.title) === key) : undefined);
+}
+
+async function relinked(appid: number): Promise<void> {
+	notifyKindsChanged();
+	await identifyStore(appid, true).catch(() => null);
+	applyInstallStates();
+	emit();
+}
+
+/** The user says: this shortcut is that store's game. Nothing about the shortcut itself changes. */
+export async function linkStore(appid: number, x: ImportGame): Promise<void> {
+	const id = appid >>> 0;
+	if (records[String(id)] || !LINKABLE.includes(x.store)) return;
+	const rec: ImportRecord = { store: x.store, id: x.id, made: false, linked: true, title: x.title, app: x.app, ns: x.ns, item: x.item, family: x.family, page: x.page, at: Math.floor(Date.now() / 1000) };
+	records[String(id)] = rec;
+	try {
+		await backend.import_remember(id, JSON.stringify(rec));
+	} catch (e) {
+		delete records[String(id)]; // not saved: it would be gone at the next start
+		throw e;
+	}
+	x.shortcut = id;
+	await relinked(id);
+	void Promise.resolve(backend.pt_inherit()).catch(() => null); // its play time in the store counts from now on
+}
+
+export async function unlinkStore(appid: number): Promise<void> {
+	const id = appid >>> 0;
+	if (!records[String(id)]?.linked) return;
+	delete records[String(id)];
+	await backend.import_remember(id, '');
+	await relinked(id);
+}
+
+/** What a library list holds besides games, told by the name (the stores mark none of it). '' = a game. Pure. */
+export function extraKind(title: string): '' | 'demo' | 'test' | 'tool' {
+	if (/\b(demo|prologue demo|trial( version)?)\s*$/i.test(title) || /\(demo\)/i.test(title)) return 'demo';
+	if (/\b(play\s?test|(open|closed) (beta|alpha)|test server|public test|ptr|technical test)\b/i.test(title)) return 'test';
+	return /\b(soundtrack|ost|art\s?book|wallpapers?|dedicated server|sdk|mod(ding)? ?kit|mod(ding)? tools?|toolkit|level editor|benchmark)\b/i.test(title) ? 'tool' : '';
+}
 registerImportRecords(() => records);
 
 // ---- the watcher: new installs from other stores ----------------------------------------------------------------------------------------
@@ -939,7 +1003,8 @@ export async function checkNewInstalls(): Promise<number> {
 	const first = !seen._init;
 	if (first) seen._init = Math.floor(Date.now() / 1000);
 	const hidden = new Set(getImportHidden());
-	const fresh = r.games.filter((x) => x.installed && !x.shortcut && !seen[x.store + ':' + x.id] && !hidden.has(hiddenKey(x)));
+	const out = new Set(getImportWithout());
+	const fresh = r.games.filter((x) => x.installed && !x.shortcut && !out.has(extraKind(x.title)) && !seen[x.store + ':' + x.id] && !hidden.has(hiddenKey(x)));
 	if (first) setImportSeen(seen);
 	if (!fresh.length) return 0;
 	await checkSteam(fresh);
@@ -1004,7 +1069,7 @@ export async function startImporter() {
 					await backend.import_remember(id, JSON.stringify(rec));
 				}
 			}
-			if (rec.store !== 'itch' || !rec.page || rec.icon) continue;
+			if (rec.store !== 'itch' || !rec.made || !rec.page || rec.icon) continue;
 			const p = rec.remote ? null : await shortcutPaths(Number(k) >>> 0);
 			await itchIcon(Number(k) >>> 0, p?.exe).catch(() => null);
 		}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getAccounts, loadAccounts, onAccounts } from './accounts';
+import { ReadAgain } from './pageMenuAch';
 import { refreshCurrentPage } from './pageWatcher';
 import { openSignIn } from './storeSignIn';
 import { refreshXbox, xboxError, xboxHasNone } from './xboxLive';
@@ -23,8 +24,13 @@ export function XboxCard({ appid, onChange }: { appid: number; onChange: () => v
 	return (
 		<div className="gm-card" data-gpe-xbox={a?.signedIn ? 'in' : 'out'}>
 			<h3>
-				Xbox account
-				{a?.signedIn && <span className="gm-ok">✓ Signed in</span>}
+				Achievements
+				{a?.signedIn && (
+					<>
+						<span className="gm-ok">✓ Xbox Account</span>
+						<ReadAgain appid={appid} />
+					</>
+				)}
 			</h3>
 			<p className="gm-mut">
 				{a?.signedIn
@@ -38,7 +44,7 @@ export function XboxCard({ appid, onChange }: { appid: number; onChange: () => v
 			{a && !a.signedIn && (
 				<div className="gm-btns">
 					<button type="button" className="gm-btn2" onClick={() => openSignIn('xbox')}>
-						Sign in
+						Sign In To Xbox
 					</button>
 				</div>
 			)}

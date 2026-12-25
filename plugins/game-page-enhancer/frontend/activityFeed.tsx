@@ -1,3 +1,4 @@
+import { steamDate } from './steamWords';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { asJson } from './bridge';
 import { getSectionClasses } from './dom';
@@ -168,13 +169,7 @@ export function NewsRow({ item, appid, index, leaving }: { item: NewsItem; appid
 }
 
 function dayLabel(epochSeconds: number): string {
-	try {
-		const d = new Date(epochSeconds * 1000);
-		const sameYear = d.getFullYear() === new Date().getFullYear();
-		return d.toLocaleDateString(undefined, sameYear ? { month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' });
-	} catch {
-		return '';
-	}
+	return steamDate(epochSeconds, true);
 }
 
 /**
@@ -305,7 +300,7 @@ export function LoadMoreBar({ remaining, step = LOAD_STEP, expanded, onMore, onL
 			)}
 			{expanded && (
 				<button type="button" className="gpe-btn ghost gpe-loadmore-btn" onClick={onLess}>
-					Show less
+					Show Less
 				</button>
 			)}
 		</div>

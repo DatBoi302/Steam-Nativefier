@@ -25,14 +25,14 @@ const STYLE_VERSION = '6';
 const EASE = 'cubic-bezier(.645,.045,.355,1)';
 
 const CSS = `
-[${HOST}] { position: relative; }
+[${HOST}] { position: relative; z-index: 0; } /* a layer of its own, or our button shows through Steam's play bar when the page is scrolled under it */
 .gpe-burger { position: absolute; right: 2px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
 	cursor: pointer; color: color-mix(in srgb, var(--gpe-row, #fff) 72%, transparent); outline: none; -webkit-tap-highlight-color: transparent; z-index: 3; user-select: none; -webkit-user-select: none; transition: color .25s ease; }
 .gpe-burger:hover, .gpe-burger:focus-visible { color: var(--gpe-accent, #fff); }
 /* a theme shows neither the tab row nor the play bar's buttons: the button floats at the top right of the page */
 .gpe-burger.free { position: absolute; right: 14px; top: 14px; margin: 0; z-index: 30; color: #fff; background: rgba(0,0,0,.55); }
 /* last resort, when no tab row ever appears (Steam changed its markup): the button joins the icons at the right of the play bar */
-.gpe-burger.inline { position: relative; right: auto; top: auto; order: 100; margin: 0 0 0 4px; width: 32px; height: 32px; flex: none; }
+.gpe-burger.inline { position: relative; right: auto; top: auto; order: 100; margin: 0 0 0 4px; width: 32px; height: 32px; flex: none; align-self: center; }
 .gpe-burger.inline svg { width: 40px; height: 40px; }
 .gpe-burger svg { width: 46px; height: 46px; overflow: visible; flex: none; transition: transform .8s ${EASE}; pointer-events: none; }
 .gpe-burger circle { display: none; fill: currentColor; fill-opacity: .13; opacity: 0; transform: scale(.35); transform-origin: 50px 50px; transition: opacity .3s ease, transform .5s cubic-bezier(.3,1.5,.5,1); }

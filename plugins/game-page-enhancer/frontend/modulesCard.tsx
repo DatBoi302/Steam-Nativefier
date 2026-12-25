@@ -12,6 +12,7 @@ import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './mod
 import { PLUGIN_VERSION } from './prefs';
 import { cometReady, cometService, downloadComet, downloadLegendary } from './epicModule';
 import { Fold } from './ui';
+import { SYMBOLS } from './symbols';
 
 
 /** One line drawing per module (24 x 24): a tape, a chip, a download, an opened box. */
@@ -196,7 +197,7 @@ export function ModulesCard() {
 			if (!i) return [];
 			const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
 			const sizes = m.id === 'steamless' ? 'under 1 MB' : sizeLine(m.download, m.installed ? undefined : m.unpacked).replace(/\.$/, '');
-			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], [m.need ? 'Needs one Windows permission' : 'Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not installed', sizes].filter(Boolean).join(', ');
+			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], [m.need ? 'Needs one Windows permission' : 'Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not Installed', sizes].filter(Boolean).join(', ');
 			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], keeps: i.keeps }];
 		}),
 	];
@@ -206,7 +207,7 @@ export function ModulesCard() {
 				{pending.length > 0 && <b>{pending.length} update{pending.length === 1 ? '' : 's'}</b>}
 				{pending.length > 0 && (
 					<button type="button" className="gs-btn pri" disabled={!!busy} onClick={updateAll}>
-						Update all
+						Update All
 					</button>
 				)}
 				{restart && (
@@ -215,7 +216,7 @@ export function ModulesCard() {
 					</button>
 				)}
 				<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
-					{busy === 'check' ? 'Checking…' : 'Check now'}
+					{busy === 'check' ? 'Checking…' : 'Check Now'}
 				</button>
 				<i className="gs-sp" />
 				<span className="gwm-auto">Check for updates automatically</span>
@@ -236,7 +237,7 @@ export function ModulesCard() {
 										<b>{r.name}</b>
 										<small>{r.state}</small>
 									</span>
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d={SYMBOLS.fold} /></svg>
 								</button>
 								{!busy && r.mod && !r.mod.installed && (
 									<button type="button" className="gs-btn pri" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” (Developer) first' : undefined} onClick={() => install(r.mod!)}>
@@ -273,34 +274,34 @@ export function ModulesCard() {
 								{open && (
 									<div className="gwm-d">
 										<section>
-											<h4>What it does</h4>
+											<h4>What It Does</h4>
 											<p>{r.text}</p>
-											<h4>Removing it</h4>
+											<h4>Removing It</h4>
 											<p>{r.mod ? r.keeps : 'The plugin itself cannot be removed from here.'}</p>
 											<div className="gwm-act">
 												{r.id === 'stylizer' && r.mod?.installed && (
 													<>
 														<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
-															Install from a file…
+															Install From A File…
 														</button>
 														<button type="button" className="gs-btn gh" onClick={() => nav.go('lib.sty')}>
-															Manage the module
+															Manage The Module
 														</button>
 													</>
 												)}
 												{r.id === 'stylizer' && !r.mod?.installed && (
 													<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
-														Install from a file…
+														Install From A File…
 													</button>
 												)}
 												{!busy && it?.update && !it.skipped && (
 													<button type="button" className="gs-btn gh" onClick={() => skipUpdate(r.id as UpdId)} title="Do not offer this version again">
-														Skip this version
+														Skip This Version
 													</button>
 												)}
 												{release(r.id) && (
 													<button type="button" className="gs-btn gh" onClick={(e) => openInBrowser(e as never, release(r.id)!)}>
-														Release page
+														Release Page
 													</button>
 												)}
 											</div>
@@ -308,17 +309,17 @@ export function ModulesCard() {
 										<section>
 											{r.notes ? (
 												<>
-													<h4>What’s new in {pluginItem?.latest}</h4>
+													<h4>What’s New In {pluginItem?.latest}</h4>
 													<p>{r.notes}</p>
 												</>
 											) : it?.update && it.notes ? (
 												<>
-													<h4>What’s new in {it.latest}</h4>
+													<h4>What’s New In {it.latest}</h4>
 													<p>{it.notes}</p>
 												</>
 											) : r.id === 'gbe' ? (
 												<>
-													<h4>Newest release</h4>
+													<h4>Newest Release</h4>
 													<Releases detail />
 												</>
 											) : (

@@ -1,3 +1,4 @@
+import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { findByLabel } from './steamText';
 import { openLogoEditor } from './logoEditor';
@@ -130,8 +131,21 @@ function fixInk(doc: Document) {
  */
 function fixHeartGap(doc: Document) {
 	const names = ['--gpe-heart-gap', '--gpe-fold-gap', '--gpe-info-gap'];
+	const now = rowLook(doc);
+	if (now && now === evenAs) return; // the buttons stand as they stood after the last measuring: nothing to do, and measuring restyles the page
 	const found = tidyActive() ? heartGaps(doc, names) : {};
 	if (found) for (const n of names) setRoot(doc.documentElement, n, found[n] ?? '');
+	evenAs = rowLook(doc);
+}
+
+let evenAs = '';
+/** Where the round buttons stand, seen from the first one. Only reads. '' = no row on the screen. */
+function rowLook(doc: Document): string {
+	for (const row of Array.from(doc.querySelectorAll<HTMLElement>(steamSel('playbar', 'AppButtonsContainer')))) {
+		const at = Array.from(row.children).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+		if (at.length > 1) return `${tidyActive()} ${breaks.foldgap} ` + at.map((r) => `${Math.round(r.left - at[0].left)}+${Math.round(r.width)}`).join(' ');
+	}
+	return '';
 }
 
 /** The gaps the buttons need; null when there is no row to measure (then the ones in use stay, so the next page opens with them). */
@@ -154,11 +168,12 @@ function heartGaps(doc: Document, names: string[]): Record<string, string> | nul
 		// only a plain row of neighbouring buttons: a theme that lays the row out its own way (far apart, overlapping) is left alone
 		if (toHeart < -1 || toHeart > 24 || toGear < -1 || toGear > 24) return {};
 		const gaps: Record<string, string> = {};
+		const rowGap = breaks.foldgap ? 0 : parseFloat(doc.defaultView?.getComputedStyle(row).columnGap ?? '') || 0; // a theme that spaces the row itself (SpaceTheme): only what is missing is added
 		// one even gap between every button: Steam's own "i" can sit flush against the heart (native game pages), then all of them get 8 px
 		const want = Math.max(toHeart, 8);
 		if (toHeart < want - 1) gaps['--gpe-info-gap'] = `${Math.round(want - toHeart)}px`;
 		// the fold button's margin is ours alone (!important in CSS; it may still be animating in when measured), so it simply gets the same gap
-		if (row.querySelector('[data-gpe-collapse-all]')) gaps['--gpe-fold-gap'] = `${Math.round(want)}px`;
+		if (row.querySelector('[data-gpe-collapse-all]')) gaps['--gpe-fold-gap'] = `${Math.round(Math.max(0, want - rowGap))}px`;
 		if (toGear < want - 1) gaps['--gpe-heart-gap'] = `${Math.round(want - toGear)}px`;
 		return gaps;
 	}
@@ -212,13 +227,21 @@ export function applyTidyButtons() {
 	}
 }
 
+const settle = (doc: Document) => doc?.documentElement && timed('play bar buttons', () => (fixGlyphThemes(doc), fixHeartGap(doc), fixInk(doc)));
+
+/** The setting changed for the page that is open: only the buttons move, nothing else on the page is touched. */
+export function tidyNow() {
+	applyTidyButtons();
+	settle(getLibraryDocument());
+}
+
 export function startPageButtons() {
 	applyTidyButtons();
 	onAppPage(() => {
 		applyTidyButtons();
 		const doc = getLibraryDocument();
 		// the play bar is built a moment after the page opens
-		for (const ms of [500, 1800, 4000]) setTimeout(() => doc?.documentElement && timed('play bar buttons', () => (fixGlyphThemes(doc), fixHeartGap(doc), fixInk(doc))), ms);
+		for (const ms of [500, 1800, 4000]) setTimeout(() => settle(doc), ms);
 	});
 }
 

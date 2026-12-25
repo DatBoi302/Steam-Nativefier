@@ -42,6 +42,21 @@ export function isOurs(el: Element): boolean {
 	return false;
 }
 
+const flat = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+const isCut = (x: Element): boolean => (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 2) && x.clientWidth > 0 && getComputedStyle(x).overflowX !== 'visible';
+
+/** A tooltip never repeats what can be read already: one that says the same as its element only shows while that text is cut off. */
+export function worthTelling(el: HTMLElement, text: string): boolean {
+	if (!flat(el.innerText).includes(flat(text))) return true;
+	return isCut(el) || [...el.querySelectorAll('*')].some((x) => isCut(x) && flat(x.textContent).includes(flat(text)));
+}
+
+/** A name that ends in "..." shows itself in full, without a `title` in the code. */
+function cutText(el: HTMLElement | null): string {
+	if (!el || el.scrollWidth <= el.clientWidth + 1 || !isOurs(el) || /^(INPUT|TEXTAREA)$/.test(el.tagName)) return '';
+	return getComputedStyle(el).textOverflow === 'ellipsis' ? (el.innerText ?? '').trim() : '';
+}
+
 const DELAY_MS = 380;
 
 let installedDoc: Document | undefined;
@@ -100,7 +115,7 @@ export function probeTip(loose = false): string[] {
 	const doc = getLibraryDocument();
 	const bad: string[] = [];
 	const host = doc.createElement('div');
-	host.style.cssText = 'position:fixed;left:-400px;top:40px;width:10px;height:10px;visibility:hidden';
+	host.style.cssText = 'position:fixed;left:-900px;top:40px;width:10px;height:10px';
 	const el = doc.createElement('span');
 	host.appendChild(el);
 	doc.body.appendChild(host);
@@ -112,6 +127,14 @@ export function probeTip(loose = false): string[] {
 		}
 		host.className = 'steam-x';
 		if (isOurs(el)) bad.push('a text of Steam is taken over');
+		host.className = 'gm-x';
+		el.style.cssText = 'display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:400px';
+		el.textContent = 'A name to read';
+		if (loose || worthTelling(el, 'A name to read')) bad.push('a tooltip repeats a text that can be read');
+		if (!worthTelling(el, 'Something else')) bad.push('an explanation is not shown');
+		el.style.width = '30px';
+		if (!worthTelling(el, 'A name to read') || !cutText(el)) bad.push('a name that is cut off cannot be read in full');
+		el.style.cssText = el.textContent = '';
 		if (!current) {
 			show(el, 'One line of text that is long enough to need a second one, and then a little more.');
 			const lines = tip!.offsetHeight / (parseFloat(doc.defaultView!.getComputedStyle(tip!).lineHeight) || 16);
@@ -132,8 +155,15 @@ function install(doc: Document) {
 		'mouseover',
 		(e) => {
 			const target = e.target as Element | null;
-			const holder = target?.closest?.('[title],[data-gpe-tip]');
+			const holder = target?.closest?.('[title],[data-gpe-tip]') as HTMLElement | null;
 			if (!holder || !isOurs(holder)) {
+				const cut = target !== current && !target?.closest?.('[data-tip]') ? cutText(target as HTMLElement | null) : '';
+				if (cut) {
+					hide();
+					current = target!;
+					timer = setTimeout(() => current === target && show(target!, cut), DELAY_MS);
+					return;
+				}
 				if (current && !(current as Element).contains(target)) hide();
 				return;
 			}
@@ -145,6 +175,7 @@ function install(doc: Document) {
 			}
 			const text = holder.getAttribute('data-gpe-tip');
 			if (!text) return;
+			if (!worthTelling(holder, text)) return hide();
 			hide();
 			current = holder;
 			timer = setTimeout(() => current === holder && show(holder, text), DELAY_MS);

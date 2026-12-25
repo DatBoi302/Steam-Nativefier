@@ -71,7 +71,7 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 				<i className="gs-sp" />
 				<span className="gwr-when">{!master ? 'Free games are off' : busy || !scan ? 'Checking the stores…' : ago(scan.at)}</span>
 				<button type="button" className="gs-btn" disabled={!master || busy} onClick={() => void check()}>
-					Check now
+					Check Now
 				</button>
 			</div>
 			<div className="gwr-bar sub">
@@ -92,7 +92,7 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 				<i className="gs-sp" />
 				{n && (
 					<button type="button" className="gs-btn gh sm" onClick={() => void showSampleFreeToast()}>
-						Show a sample pop-up
+						Show A Sample Pop-Up
 					</button>
 				)}
 			</div>
@@ -121,7 +121,7 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 								{i.type === 'dlc' ? ' · DLC' : i.type === 'software' ? ' · Software' : ''}
 							</small>
 							<button type="button" className={`gs-btn sm ${i.owned ? 'gh' : ''}`} onClick={() => openFree(i)}>
-								{i.owned ? 'In your library' : 'Claim'}
+								{i.owned ? 'In Your Library' : 'Claim'}
 							</button>
 						</div>
 					))}
@@ -130,7 +130,7 @@ export function FreeBoard({ on, stores, dlc }: { on: Bind<boolean>; stores: Bind
 			{s === 'itch' && !!scan?.more && items.length > 0 && (
 				<div className="gwr-more">
 					<button type="button" className="gs-btn" disabled={adding === 'busy'} onClick={() => (setAdding('busy'), void moreItch().then((ok) => setAdding(ok ? '' : 'failed')))}>
-						{adding === 'busy' ? 'Looking…' : 'Show more'}
+						{adding === 'busy' ? 'Looking…' : 'Show More'}
 					</button>
 					{adding === 'failed' && <small>That did not work. Try once more.</small>}
 				</div>

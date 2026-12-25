@@ -207,19 +207,20 @@ function ensureStyle(doc: Document) {
 	st.textContent = css;
 }
 
-const maskChecked = new WeakSet<Document>();
+const maskChecked = new WeakMap<Document, string>();
 /** Does the theme paint Steam's own stat icons as a coloured plate with a mask? Then ours (an outline in currentColor) gets that colour instead. */
-function checkMaskedIcons(doc: Document) {
-	if (maskChecked.has(doc)) return;
+export function checkMaskedIcons(doc: Document) {
+	const worn = doc.getElementById('gpe-theme')?.textContent ?? ''; // another theme is another question
+	if (breaks.pbmask ? maskChecked.has(doc) : maskChecked.get(doc) === worn) return;
 	const native = doc.querySelector(`${steamSel('playbar', 'GameStat')}:not([${MARK}]) ${steamSel('playbar', 'GameStatIcon')} > svg`);
 	if (!native) return; // nothing of Steam's to look at yet: try again on the next pass
-	maskChecked.add(doc);
+	maskChecked.set(doc, worn);
 	const cs = (doc.defaultView as any).getComputedStyle(native);
 	const mask = cs.maskImage || cs.webkitMaskImage || 'none';
 	if (mask !== 'none') {
 		doc.documentElement.setAttribute('data-gpe-pbmask', '1');
 		doc.documentElement.style.setProperty('--gpe-pb-ink', cs.backgroundColor);
-	}
+	} else doc.documentElement.removeAttribute('data-gpe-pbmask');
 }
 
 // ---- keeping the row right ----------------------------------------------------------------------------------------------------

@@ -1,0 +1,24 @@
+{
+ "limits": {
+  "drawing": 138,
+  "press": 33,
+  "field": 7,
+  "tint": 15,
+  "meaning": 4,
+  "text": 33,
+  "corner": 48,
+  "slow": 8,
+  "all": 1,
+  "title": 0,
+  "replay": 34
+ },
+ "start": {
+  "homebrew": 26,
+  "windows": 78,
+  "emulators": 33,
+  "pagemenu": 37,
+  "gamepage": 169,
+  "library": 21,
+  "settings": 388
+ }
+}

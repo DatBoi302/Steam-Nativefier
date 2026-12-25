@@ -246,7 +246,9 @@ function set_override(shortcut_appid, appid, name)
 	if appid == nil then
 		return overrides:delete(key)
 	end
-	return overrides:set(key, { appid = appid, source = "manual", name = name })
+	-- a name in the place of the number made the page of that game fail
+	if type(appid) ~= "number" then return false end
+	return overrides:set(key, { appid = appid, source = "manual", name = name ~= nil and tostring(name) or nil })
 end
 
 --- Store an automatically-guessed AppID, distinct from a manual override so the
@@ -539,6 +541,22 @@ function delete_preset(name)
 		if p.name ~= name or p.default then
 			table.insert(kept, p)
 		end
+	end
+	-- its on / off per game goes with it, else a later link of the same name would take that over
+	local games_state, touched = presets_store:get("game_state", {}), false
+	local still = false
+	for _, p in ipairs(kept) do
+		still = still or p.name == name -- a built-in one stays, and so do its choices
+	end
+	if not still then
+		for _, rec in pairs(games_state) do
+			if type(rec) == "table" and type(rec.preset_overrides) == "table" and rec.preset_overrides[name] ~= nil then
+				rec.preset_overrides[name], touched = nil, true
+			end
+		end
+	end
+	if touched then
+		presets_store:set("game_state", games_state)
 	end
 	return presets_store:set("presets", kept)
 end

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameLabel } from './matchStore';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { getLook } from './stylizer';
-import { applyOfficial, candidateUrls, clearArtwork, fetchOfficial, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, iconIsOfficial, isOurOfficial, sigOf, SLOTS, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
+import { applyOfficial, candidateUrls, clearArtwork, getApplied, getArtSizes, getArtState, lightenArt, getIconUrls, iconIsOfficial, isOurOfficial, officialNews, SLOTS, stillOurs, type ApplyResult, type ArtSlot, type ArtState, type SlotInfo } from './artwork';
 import { hidePeek, showPeek } from './artPeek';
 import { LIGHTEN_FROM } from './slimArt';
 import { currentIconSrc, forgetIcon, hasSavedIcon, onInstallStatus, pinCurrentIcon } from './libraryList';
@@ -134,18 +134,24 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 		let dead = false;
 		void (async () => {
 			const out: Partial<Record<ArtSlot, boolean>> = {};
+			let sharper = 0;
 			for (const info of SLOTS) {
-				if (info.slot === 'icon' || !isOfficial(info)) continue;
-				const pic = await fetchOfficial(info, real);
-				if (pic && sigOf(pic.b64) !== getApplied(appid)[info.slot]?.sig) out[info.slot] = true;
+				const sig = getApplied(appid)[info.slot]?.sig ?? '';
+				if (dead || info.slot === 'icon' || !isOfficial(info) || !stillOurs(sig, sizes[info.slot])) continue;
+				const news = await officialNews(info, real, sig);
+				if (news === 'new') out[info.slot] = true;
+				// the same picture in Steam's double size: nothing to decide, so it is simply taken
+				else if (news === 'sharper' && !dead && (await applyOfficial(info, appid, real, true, art[info.slot])) === 'applied') sharper++;
 			}
-			if (!dead) setUpd(out);
+			if (dead) return;
+			setUpd(out);
+			if (sharper) afterChange();
 		})();
 		return () => {
 			dead = true;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [art, real, appid, native]);
+	}, [art, sizes, real, appid, native]);
 
 	useEffect(() => {
 		const on = (): void => void refreshRef.current(true);
@@ -286,9 +292,10 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 					// an icon has no file of its own to look at: it is Steam's only when we put it there (or the game is a Steam game)
 					const iconOfficial = info.slot === 'icon' && (native || iconIsOfficial(appid, real));
 					const same = info.slot === 'icon' ? iconOfficial && !!shown : !custom && !!shown;
+					const fresher = isOfficial(info) && !!upd[info.slot];
 					const cards = [
 						{ label: 'Now', note: state, kind: 'current' as const, url: shown, empty: 'Nothing set' },
-						...(steamUrl || same ? [{ label: fromStore ? 'From its store' : 'Official', note: same ? 'The same picture' : undefined, kind: 'official' as const, url: same && info.slot !== 'icon' ? shown : (steamUrl ?? shown) }] : []),
+						...(steamUrl || same ? [{ label: fromStore ? 'From its store' : 'Official', note: fresher ? 'Steam has a new one' : same ? 'The same picture' : undefined, kind: 'official' as const, url: same && !fresher && info.slot !== 'icon' ? shown : (steamUrl ?? shown) }] : []),
 					];
 					const peek = {
 						onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) => {
@@ -330,7 +337,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 									)}
 									{canReset && (
 										<button type="button" className="gm-b" aria-label={`${info.label}: use the official picture`} disabled={busy || art === null} onClick={() => void one(info)}>
-											{confirming ? 'Sure?' : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-apply') : 'Official'}
+											{confirming ? 'Sure?' : isOfficial(info) ? (upd[info.slot] ? 'Update' : 'Re-Apply') : 'Official'}
 										</button>
 									)}
 								</div>
@@ -339,7 +346,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								{info.slot === 'hero' ? 'Page Header' : info.label}
 							</figcaption>
 							<div className="gm-ex">
-								<span className={`gm-st ${st ? st.tone ?? '' : custom ? 'my' : ''}`} role={st ? 'status' : undefined}>
+								<span className={`gm-st ${st ? st.tone ?? '' : custom ? 'my' : fresher ? 'new' : ''}`} role={st ? 'status' : undefined}>
 									{st ? st.text : state}
 								</span>
 								{info.slot !== 'icon' && hasFile(info) && (sizes[info.slot] ?? 0) > LIGHTEN_FROM && (
@@ -364,7 +371,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 								{info.slot === 'icon' && native && (
 									<>
 										<label className="gm-lk">
-											Choose picture…
+											Choose Picture…
 											<input
 												type="file"
 												accept="image/png,image/jpeg,image/webp,image/x-icon"
@@ -379,7 +386,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 										</label>
 										{iconSwapped && !custom && (
 											<button type="button" className="gm-lk" disabled={busy} onClick={() => void restoreIcon()}>
-												Restore Steam’s icon
+												Restore Steam’s Icon
 											</button>
 										)}
 									</>
@@ -411,7 +418,7 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native, slot: 'capsule' })}>
 					Browse SteamGridDB
 				</Btn>
-				<Btn onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>Open in the Stylizer</Btn>
+				<Btn onClick={() => openStylizer({ appid, real, name: gameLabel(appid, real), native })}>Open In The Stylizer</Btn>
 				{trailing}
 				<span className="gm-sum" role="status">
 					{summary}
@@ -420,17 +427,17 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 				{!native && !bare && customCount > 0 && (
 					<label className="gm-rep">
 						<Switch label="All official also replaces my own pictures" checked={replaceAll} onChange={setReplaceAll} />
-						Replace mine too
+						Replace Mine Too
 					</label>
 				)}
 				{!(bare && !fromStore) && !(native && customCount === 0) && (
 					<Btn disabled={allDisabled} onClick={() => void all()}>
-						{armed === 'all' ? 'Sure? Click again' : 'Use all official'}
+						{armed === 'all' ? 'Sure? Click Again' : 'Use All Official'}
 					</Btn>
 				)}
 				{customCount > 0 && (
 					<Btn disabled={busy || art === null} onClick={() => void resetAll()}>
-						{armReset ? 'Sure? Click again' : 'Remove my pictures'}
+						{armReset ? 'Sure? Click Again' : 'Remove My Pictures'}
 					</Btn>
 				)}
 			</div>

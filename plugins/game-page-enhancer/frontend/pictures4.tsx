@@ -635,7 +635,7 @@ export function DiagAside() {
 			? 'The newest run in this session. Point at a square to see what it is.'
 			: kept
 				? `Your last run, ${new Date(kept.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Point at a square to see what it is.`
-				: 'Nothing checked yet on this PC. Press Run diagnostics.';
+				: 'Nothing checked yet on this PC. Press Run Diagnostics.';
 	return (
 		<LitPane k="diag" cap={cap}>
 			<div className="gwv-dgp">

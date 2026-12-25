@@ -49,20 +49,20 @@ const topic = (id: string, t: string, d: string, icon: string, pv: Topic['pv'], 
 const FAMS: Record<string, string> = { 'Online patch': 'onlinefix', 'DLC unlocker': 'cream', 'steam_emu.ini': 'codex', 'steam_api.ini': 'skidrow', 'SteamConfig.ini': 'ali213' };
 
 export const TOPICS: Topic[] = [
-	topic('pop', 'Pop-ups', 'Where they appear, how long they stay, how they look.', 'bell', 'pop', [
+	topic('pop', 'Pop-Ups', 'Where they appear, how long they stay, how they look.', 'bell', 'pop', [
 		['Where they appear', 'Achievement popup position>Achievements', 'Invitation popup position>Invitations', 'Chat popup position>Chat', pair('Distance from the edge', 'Popup margin X', 'Popup margin Y')],
 		['Look', col('Colour', 'Notification'), 'Popup corner rounding>Rounded corners', 'Icon size', 'Bold achievement title>Bold title'],
 		['How long they stay', 'Achievement popup time (s)>Achievements', 'Progress popup time (s)>Progress', 'Invitation popup time (s)>Invitations', 'Chat popup time (s)>Chat', 'Screenshot popup time (s)>Screenshots', 'Popup animation (s)>Slide in and out', 'Delay between achievement popups (s)>Gap between two unlocks'],
 		['Do not show', 'Hide achievement progress popups>Achievement progress', 'Hide friend popups>Friends', 'Hide local-save warning>Local save warning', 'Hide bad-AppID warning>Wrong app id warning', 'Hide all warnings>Any warning'],
 	]),
-	topic('look', 'Overlay colours and text', 'The emulator’s Shift+Tab window.', 'img', 'look', [
+	topic('look', 'Overlay Colours And Text', 'The emulator’s Shift+Tab window.', 'img', 'look', [
 		['Colours', col('Background', 'Background'), col('Buttons', 'Element'), col('Buttons, pointer over', 'ElementHovered'), col('Buttons, pressed', 'ElementActive')],
 		['Text', 'Font size>Size', 'Achievement title font size>Achievement title size', 'Achievement description font size>Achievement text size', pair('Letter spacing', 'Font Glyph Extra Spacing x', 'Font Glyph Extra Spacing y')],
 		['Fonts', 'Font file>Everything', 'Achievement title font file>Achievement titles', 'Achievement description font file>Achievement text'],
 		['Open from the start', 'Show achievement list>Achievement list', 'Unlocked achievements expanded>Unlocked ones', 'Locked achievements expanded>Locked ones', 'Show notification history>Notification history', 'Show playtime in user info>Play time beside your name'],
 		['Dates', 'Unlock date format>Unlocks', 'Screenshot date format>Screenshots'],
 	]),
-	topic('hud', 'Overlay contents', 'Frame rate on screen, buttons and hotkeys.', 'page', 'hud', [
+	topic('hud', 'Overlay Contents', 'Frame rate on screen, buttons and hotkeys.', 'page', 'hud', [
 		['Always on screen', 'Always show FPS>Frames per second', 'Always show frame time>Frame time', 'Always show playtime>Play time', 'Always show user info>Your name and id'],
 		['How that looks', col('Text', 'Stats Text'), col('Behind it', 'Stats Background'), 'FPS font size>Text size', pair('Position', 'Stats Pos x', 'Stats Pos y'), 'FPS averaging window>Frames averaged'],
 		['Buttons in the overlay', 'Show button: achievements>Achievements', 'Show button: user info>User info', 'Show button: screenshots>Screenshots', 'Show button: notification history>Notification history', 'Show button: settings>Settings', 'Show button: copy ID>Copy ID', 'Show button: test achievement>Test achievement'],
@@ -70,7 +70,7 @@ export const TOPICS: Topic[] = [
 		['Hotkeys and screenshots', 'Overlay hotkey>Open the overlay', 'Screenshot hotkey>Take a screenshot', 'Overlay screenshots>Allow screenshots'],
 		['If the overlay does not start', 'Overlay hook delay (s)>Wait before starting', 'Renderer detection timeout (s)>Give up after', 'Icons on the GPU>Keep icons on the graphics card'],
 	]),
-	topic('ach', 'Achievements and stats', 'How unlocks, progress and play time are kept.', 'trophy', undefined, [
+	topic('ach', 'Achievements And Stats', 'How unlocks, progress and play time are kept.', 'trophy', undefined, [
 		['Unlocks', 'Achievement progress from stats>Progress from stats', 'Keep only higher progress', 'Icons loaded per page', 'Allow unknown stats', 'Achievements bypass'],
 		['Play time', 'Record playtime>Record play time', 'Pause total playtime when unfocused>Pause the total in the background', 'Pause session playtime when unfocused>Pause the session in the background'],
 		['Leaderboards', 'No new leaderboards', 'Share leaderboards'],
@@ -81,18 +81,18 @@ export const TOPICS: Topic[] = [
 		['Lobbies and players', 'Disable lobby creation>No new lobbies', 'Voice chat', 'Block unknown clients'],
 		['Servers', 'Disable server query>Turn server queries off', 'Real server list type', 'Server details via source query'],
 	]),
-	topic('game', 'Game, DLC and controller', 'Branch, DLC, saves and the hardware a game sees.', 'play', undefined, [
+	topic('game', 'Game, DLC And Controller', 'Branch, DLC, saves and the hardware a game sees.', 'play', undefined, [
 		['DLC and version', 'Unlock every DLC', 'Beta branch', 'Branch', 'Pre-owned IDs', 'Free weekend', '32-bit inventory item IDs'],
 		['Hardware the game sees', 'Steam hardware', 'Hardware preset', 'Pretend to run on Proton', 'Report as Steam Deck (old)'],
 		['Controller', 'Steam Input', 'Controller type'],
 		['Save folders', 'Create default save folder', 'Create specific save folders'],
 	]),
-	topic('acc', 'Account and compatibility', 'For the rare game that will not start or sign in.', 'shield', undefined, [
+	topic('acc', 'Account And Compatibility', 'For the rare game that will not start or sign in.', 'shield', undefined, [
 		['Account', 'Show account avatar>Show your picture', 'Country', 'Alternate SteamID64>Second Steam ID', 'Calls before the swap>Calls before switching to it'],
 		['Tickets', 'Auth ticket', 'New app ticket', 'GC token'],
 		['When something breaks', 'Skip SteamOverlayGameId variable', 'Crash log file'],
 	]),
-	topic('oth', 'Other emulators', 'Five older ones, each with its own short list.', 'chip', undefined, [
+	topic('oth', 'Other Emulators', 'Five older ones, each with its own short list.', 'chip', undefined, [
 		['Online patch', 'BuildId>Build ID', 'Install folder', 'Unlock every DLC', 'Purchase time', 'Extra protection', 'Photon integration', 'Emulate ticket', 'Remote Play'],
 		['DLC unlocker', 'Extra protection', 'Forceoffline>Force offline', 'Wrappermode>Wrapper mode', 'Wrapperremotestorage>Wrapper: cloud storage', 'Wrapperuserstats>Wrapper: stats', 'Wrapperugc>Wrapper: workshop', 'Saveindirectory>Save in the game’s folder', 'Forcefullsavepath>Force the full save path', 'Disableuserinterface>Disable user interface'],
 		['steam_emu.ini', 'Lobbies', 'Self protection', 'Block connection', 'Legacy callbacks'],

@@ -14,7 +14,7 @@ import { registered } from './steamParts';
 import { resolveSteamId3 } from './steamUser';
 
 /**
- * "Earlier saves" of a game: copies of its save folder, and bringing one back (backend savecopies.lua does the work and keeps the rules).
+ * "Earlier Saves" of a game: copies of its save folder, and bringing one back (backend savecopies.lua does the work and keeps the rules).
  * One history per save folder, so every copy of the game that uses it is named before anything is replaced.
  */
 
@@ -276,7 +276,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	return (
 		<div className="gi gk" role="dialog" aria-label={`Earlier saves of ${title}`}>
 			<div className="gk-hd">
-				<h1>{back || view ? 'Which save do you want to use?' : 'Earlier saves'}</h1>
+				<h1>{back || view ? 'Which save do you want to use?' : 'Earlier Saves'}</h1>
 				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
@@ -291,7 +291,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 						<p className="gi-note">{shared ? 'The emulator keeps the saves of all its games in one place, so they are not copied for one game alone. “Open save location” shows the folder.' : registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied here.' : 'No save folder is known for this game, or it has no saves on this PC yet.'}</p>
 						{!shared && (
 							<div className="gi-ft in">
-								<button type="button" className="gi-b" onClick={() => void choose()}>Choose the folder</button>
+								<button type="button" className="gi-b" onClick={() => void choose()}>Choose The Folder</button>
 							</div>
 						)}
 					</>
@@ -305,7 +305,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 								<small className="gk-in">{p.folder}</small>
 							</button>
 						))}
-						<button type="button" className="gi-dv oth" onClick={() => void choose()}>Choose another folder</button>
+						<button type="button" className="gi-dv oth" onClick={() => void choose()}>Choose Another Folder</button>
 					</>
 				)}
 				{place && !guess && !back && !view && (
@@ -338,7 +338,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 											</small>
 										</div>
 										{!c.now && !c.bad && place.source !== 'cloud' && (
-											<button type="button" className="gi-b sm" disabled={!!busy} onClick={() => start(c)}>Bring back</button>
+											<button type="button" className="gi-b sm" disabled={!!busy} onClick={() => start(c)}>Bring Back</button>
 										)}
 									</div>
 								))}
@@ -374,7 +374,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 				{view === 'use' && other && (
 					<>
 						{here.filter((x) => other.place.folder !== place?.folder || x.part !== other.part).length > 1 && (
-							<div className="gk-parts" role="radiogroup" aria-label="Which save makes room">
+							<span className="gk-parts" role="radiogroup" aria-label="Which save makes room">
 								<p>Which one do you play with now?</p>
 								{here.filter((x) => other.place.folder !== place?.folder || x.part !== other.part).map((x) => (
 									<label className="gi-op" key={x.part}>
@@ -385,7 +385,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 										</span>
 									</label>
 								))}
-							</div>
+							</span>
 						)}
 						<div className="gk-two">
 							<section className="gk-side" aria-label="Your save now">
@@ -399,7 +399,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 									{target && <li>{size(target.files, target.bytes)}{other.bytes < target.bytes * 0.9 && ', the larger one'}</li>}
 									{target && <li>{target.part ? partName(target.part, mine) : placeName(place!)}</li>}
 								</ul>
-								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>{target ? 'Keep this save' : 'Go back'}</button>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>{target ? 'Keep This Save' : 'Go Back'}</button>
 							</section>
 							<section className="gk-side" aria-label="The other save">
 								<header>
@@ -412,7 +412,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 									<li>{size(other.files, other.bytes)}{target && target.bytes < other.bytes * 0.9 && ', the larger one'}</li>
 									<li>{whose(other)}</li>
 								</ul>
-								<button type="button" className="gi-b" disabled={!!busy} onClick={take}>Use this save</button>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={take}>Use This Save</button>
 							</section>
 						</div>
 						{strange && <div className="gi-warn">The files of these two saves are of different kinds, so the game may not see this one.</div>}
@@ -429,7 +429,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 				{back && (
 					<>
 						{pick.length > 0 && (
-							<div className="gk-parts" role="radiogroup" aria-label="What to bring back">
+							<span className="gk-parts" role="radiogroup" aria-label="What to bring back">
 								<p>Several saves share this folder. What should come back?</p>
 								{['', ...pick].map((p) => (
 									<label className="gi-op" key={p || 'all'}>
@@ -440,7 +440,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 										</span>
 									</label>
 								))}
-							</div>
+							</span>
 						)}
 						<div className="gk-two">
 							<section className="gk-side" aria-label="Your save now">
@@ -455,7 +455,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 									{!!back.changed && <li>{n(back.changed, 'file', 'files')} changed since the copy</li>}
 									{!!back.gone && <li>{n(back.gone, 'file', 'files')} the copy does not have</li>}
 								</ul>
-								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setBack(null)}>{has ? 'Keep this save' : 'Go back'}</button>
+								<button type="button" className="gi-b" disabled={!!busy} onClick={() => setBack(null)}>{has ? 'Keep This Save' : 'Go Back'}</button>
 							</section>
 							<section className="gk-side" aria-label="The earlier save">
 								<header>
@@ -469,7 +469,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 									{KIND[back.kind] && <li>{KIND[back.kind]}</li>}
 									{!!back.more && <li>{n(back.more, 'file', 'files')} your save now does not have</li>}
 								</ul>
-								<button type="button" className="gi-b pri" disabled={!!busy || part === null} onClick={bring}>Bring back this save</button>
+								<button type="button" className="gi-b pri" disabled={!!busy || part === null} onClick={bring}>Bring Back This Save</button>
 							</section>
 						</div>
 						{back.playing && <div className="gi-warn">This copy was made while the game was running, so it may hold a half-written save.</div>}
@@ -493,13 +493,13 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 				{bad && !busy && <div className="gi-warn" role="alert">{bad}</div>}
 				{bad && !busy && !st && place && !guess && (
 					<div className="gi-ft in">
-						<button type="button" className="gi-b" onClick={() => void choose()}>Choose the folder</button>
+						<button type="button" className="gi-b" onClick={() => void choose()}>Choose The Folder</button>
 					</div>
 				)}
 			</div>
 			<div className="gk-ft">
 				<div>
-					{view === 'pick' && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void browse()}>Choose another folder…</button>}
+					{view === 'pick' && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void browse()}>Choose Another Folder…</button>}
 					{st && !back && !view && <span>{st.copies.length ? `${st.copies.length} ${st.copies.length === 1 ? 'copy' : 'copies'}, ${bytesText(st.total)}` : 'No copies yet'}</span>}
 					{place && !guess && !view && (
 						<small>
@@ -508,19 +508,19 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 							{!back && place.source === 'you' && (
 								<>
 									{' · '}
-									<button type="button" className="gi-ln" disabled={!!busy} onClick={() => void use('')}>Find it again</button>
+									<button type="button" className="gi-ln" disabled={!!busy} onClick={() => void use('')}>Find It Again</button>
 								</>
 							)}
 						</small>
 					)}
 				</div>
-				{view === 'pick' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>Go back</button>}
+				{view === 'pick' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>Go Back</button>}
 				{!back && !view && st && (
 					<>
-						{place?.source !== 'cloud' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => (setNote(''), setBad(''), setView('pick'))}>Use another save…</button>}
-						{!!st.copies.length && <button type="button" className="gi-b" onClick={() => openFolder(st.history)}>Open folder</button>}
+						{place?.source !== 'cloud' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => (setNote(''), setBad(''), setView('pick'))}>Use Another Save…</button>}
+						{!!st.copies.length && <button type="button" className="gi-b" onClick={() => openFolder(st.history)}>Open Folder</button>}
 						<button type="button" className="gi-b pri" disabled={!!busy || !has} onClick={() => void run('Copying and checking…', 'copy', {}, (r) => (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.'))}>
-							Make a copy
+							Make A Copy
 						</button>
 					</>
 				)}
@@ -541,7 +541,7 @@ export const GK_CSS = `
 .gk { width: min(700px, 100%); --gk-pad: 28px; --gk-card: color-mix(in srgb, var(--gi-fg, #dcdedf) 6%, transparent); }
 .gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
-.gk-hd h1 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
+.gk-hd h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
 .gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut) !important; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .gk-hd .gi-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gk-hd .gi-x svg { width: 20px; height: 20px; }
 .gk .gi-g { padding: 0 0 4px; border: 0; }
@@ -561,30 +561,30 @@ export const GK_CSS = `
 .gk-pl { min-width: 0; padding: 12px 16px; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
 .gk-pl:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 11%, transparent); }
 .gk-pl.on { background: color-mix(in srgb, var(--gi-acc) 13%, transparent); box-shadow: inset 0 0 0 1px var(--gi-acc); }
-.gk-pl b { display: block; font-size: 14.5px; font-weight: 600; }
-.gk-pl small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 12.5px; overflow-wrap: anywhere; }
+.gk-pl b { display: block; font-size: 14px; font-weight: 600; }
+.gk-pl small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 13px; overflow-wrap: anywhere; }
 .gk-list { display: flex; flex-direction: column; flex: none; margin: 0 calc(var(--gk-pad) * -1); border-bottom: 1px solid var(--gi-line); }
 .gk-row { display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 12px var(--gk-pad); border-top: 1px solid var(--gi-line); box-sizing: border-box; }
 .gk-row:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 3%, transparent); }
 .gk-row > div { flex: 1; min-width: 0; }
-.gk-row b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gk-row b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gk-row small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 13px; line-height: 1.4; text-wrap: pretty; font-variant-numeric: tabular-nums; }
 .gk-row .gi-b { flex: none; height: 36px; font-size: 14px; }
 .gk-tag { flex: none; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--gi-fg, #dcdedf) 9%, transparent); color: var(--gi-mut); font-style: normal; font-size: 12px; font-weight: 500; line-height: 17px; white-space: nowrap; }
-.gk-tag.on { background: rgba(124,197,118,.16); color: #b5e3b0; }
-.gk-tag.warn { background: rgba(229,181,103,.16); color: #e9c07c; }
+.gk-tag.on { background: rgba(124,197,118,.16); color: var(--gpe-good, #b5e3b0); }
+.gk-tag.warn { background: rgba(229,181,103,.16); color: var(--gpe-warn, #e9c07c); }
 .gk-safe { display: flex; flex: none; gap: 11px; padding: 13px 15px; border-radius: calc(var(--gi-radius, 3px) * 2); background: rgba(124,197,118,.11); color: #cfe9cc; font-size: 14px; line-height: 1.45; }
-.gk-safe svg { width: 20px; height: 20px; flex: none; color: #7cc576; }
+.gk-safe svg { width: 20px; height: 20px; flex: none; color: var(--gpe-good, #7cc576); }
 .gk-safe span { text-wrap: pretty; }
 .gk-parts { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .gk-parts p { margin: 0 0 4px; font-weight: 600; }
 .gk-parts .gi-op { border-radius: calc(var(--gi-radius, 3px) * 2); }
 .gk-more p { margin: 0; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; } .gk-more p + p { margin-top: 6px; }
-.gk .gi-note { text-align: left; } .gk .gk-ok { color: #b5e3b0; font-weight: 600; }
+.gk .gi-note { text-align: left; } .gk .gk-ok { color: var(--gpe-good, #b5e3b0); font-weight: 600; }
 .gk .gi-warn { text-align: left; border-radius: calc(var(--gi-radius, 3px) * 2); }
 .gk-ft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 18px var(--gk-pad) 24px; }
 .gk-ft > div { flex: 1; min-width: 200px; } .gk-ft span { display: block; font-variant-numeric: tabular-nums; }
-.gk-ft small { display: block; margin-top: 2px; color: var(--gi-mut); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.gk-ft small { display: block; margin-top: 2px; color: var(--gi-mut); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .gk-ft .gi-b { flex: none; height: 40px; }
 @media (max-width: 620px) { .gk { --gk-pad: 18px; } .gk-two, .gk-two.three { grid-template-columns: 1fr; } }
 `;

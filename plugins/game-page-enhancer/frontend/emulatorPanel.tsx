@@ -255,6 +255,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 	const setup = inst.family === 'gbe' && !!inst.settings && inst.live !== false;
 	const issues = mergeIssues(installs);
 	const canInject = inst.family === 'gbe' && !!inst.settings && !inst.has_achievements && !setup;
+	const lacksList = canInject && !inst.no_achievements;
 
 	const v = inst.values;
 	// another copy only gets a new DLL where it already has gbe_fork's: Steam's original is not swapped out from the side
@@ -276,7 +277,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 			<div className="gm-grid">
 				<div className="gm-card">
 					<h3>
-						Steam API module
+						Steam API Module
 						<InfoDot text={`${FAMILY_NAMES[inst.family]}${inst.dll?.built ? `, built ${dateOf(inst.dll.built)}` : ''}. ${familyNote(inst.family)}`} />
 						<span className={pendingNames.length ? 'gm-no' : 'gm-ok'} title={pendingNames.length ? `Differs from your profile: ${pendingNames.join(', ')}` : 'Every setting your profile sets is already the same here'}>
 							{pendingNames.length ? `${pendingNames.length} setting${pendingNames.length === 1 ? ' differs' : 's differ'}` : '✓ Matches your profile'}
@@ -291,7 +292,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 					{installs.length > 1 && <OtherFolders appid={appid} installs={installs} />}
 					<div className="gm-btns">
 						<button type="button" className="gm-btn2" disabled={busy} title="Your emulator profile: name, language, avatar and every other setting your games get" onClick={() => openEmulatorProfile('profile')}>
-							Open profile
+							Open Profile
 						</button>
 						<button
 							type="button"
@@ -302,25 +303,25 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 								setEditing((e) => !e);
 							}}
 						>
-							{editing ? 'Hide this game’s settings' : 'This game’s settings'}
+							{editing ? 'Hide This Game’s Settings' : 'This Game’s Settings'}
 						</button>
 						{canApply && (
 							<button type="button" className="gm-btn2" disabled={busy} title="Preview the changes before anything is written" onClick={() => void showPlan()}>
-								Apply profile ({pendingNames.length})
+								Apply Profile ({pendingNames.length})
 							</button>
 						)}
 						{outdated.length > 0 && (
 							<button type="button" className="gm-btn2" disabled={busy} title={`Update to ${cachedRelease()?.tag} (a backup is kept)`} onClick={() => void updateDll(outdated)}>
-								Update module
+								Update Module
 							</button>
 						)}
 						{inst.family === 'gbe' && (
-							<button type="button" className="gm-lk" disabled={busy} aria-expanded={avatarOpen} onClick={() => setAvatarOpen((o) => !o)}>
+							<button type="button" className="gm-btn2" disabled={busy} aria-expanded={avatarOpen} onClick={() => setAvatarOpen((o) => !o)}>
 								Avatar
 							</button>
 						)}
-						<button type="button" className="gm-lk" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
-							Open in a window
+						<button type="button" className="gm-btn2" onClick={() => openEmulatorEditor(appid, inst.dir, inst.family)}>
+							Open In A Window
 						</button>
 					</div>
 					<Collapse open={!!preview}>
@@ -423,10 +424,10 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 					/>
 					<div className="gm-btns">
 						{setup && <SnapshotUpdateButton appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
-						{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
+						{lacksList && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
 						{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 					</div>
-					{canInject && !realId && <p className="gm-mut">Match this game to its Steam page (Game tab) to add its achievements.</p>}
+					{lacksList && !realId && <p className="gm-mut">Match this game to its Steam page (Game tab) to add its achievements.</p>}
 					{msg && <p className="gm-mut">{msg}</p>}
 				</div>
 				<div className="gm-card">
@@ -442,21 +443,21 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 						<span className="gm-lbl">Game folder</span>
 						<b title={inst.dir}>{folderShort}</b>
 						<button type="button" className="gm-btn2 sm" disabled={busy} onClick={() => void rescan()}>
-							Scan again
+							Scan Again
 						</button>
 					</div>
 					<div className="gm-btns">
 						<button type="button" className="gm-btn2" onClick={() => openFolder(inst.dir)}>
-							Open folder
+							Open Folder
 						</button>
 						<button type="button" className="gm-btn2" disabled={busy || installs.every((i) => i.files.length === 0)} title="Remove comments and blank lines (backup kept)" onClick={() => void tidy()}>
-							Tidy files
+							Tidy Files
 						</button>
-						<button type="button" className="gm-lk" disabled={busy || !canReplaceDll} title={canReplaceDll ? `Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)` : 'The module cannot be put back for this install'} onClick={() => void updateDll(replaceable)}>
-							Put the module back
+						<button type="button" className="gm-btn2" disabled={busy || !canReplaceDll} title={canReplaceDll ? `Reinstall ${cachedRelease()?.tag} even if it’s current (backup kept)` : 'The module cannot be put back for this install'} onClick={() => void updateDll(replaceable)}>
+							Put The Module Back
 						</button>
-						<button type="button" className="gm-lk" title="Backup folders, automation, your name, API keys" onClick={openSetupWindow}>
-							Setup window
+						<button type="button" className="gm-btn2" title="Backup folders, automation, your name, API keys" onClick={openSetupWindow}>
+							Setup Window
 						</button>
 					</div>
 				</div>
@@ -611,7 +612,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 					</Btn>
 				)}
 				{setup && <SnapshotUpdateButton appid={appid} installs={installs} refreshKey={inst} onMsg={setMsg} onDone={after} />}
-				{canInject && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
+				{lacksList && realId && <InjectControls appid={appid} resolved={realId} install={inst} compact onMsg={setMsg} onDone={() => void after().then(refreshPageAchievements)} />}
 				{inst.family === 'gbe' && !!realId && !setup && <StatsControl appid={appid} realId={realId} inst={inst} onMsg={setMsg} onDone={() => void after()} />}
 				<span className="gpe-emu-spacer" />
 				{/* the icon rail keeps the same six slots on every card: what an emulator can't do stays in place, disabled */}
@@ -653,7 +654,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 				<Btn className="gpe-emu-ib" aria-label="User Config Panel" title="Backup folders, automation, your name, API keys" onClick={openSetupWindow}>
 						<Icon name="sliders" />
 					</Btn>
-					<Btn className="gpe-emu-ib" aria-label="Open folder" title="Open the folder" onClick={() => openFolder(inst.dir)}>
+					<Btn className="gpe-emu-ib" aria-label="Open Folder" title="Open the folder" onClick={() => openFolder(inst.dir)}>
 					<Icon name="folder" />
 				</Btn>
 			</div>
@@ -682,7 +683,7 @@ function InstallCard({ appid, installs, inMenu = false }: { appid: number; insta
 				</div>
 			</Collapse>
 			
-			{canInject && !realId && <Muted style={{ marginTop: 8 }}>Match this game to its Steam page (Page Settings → Game match) to add its achievements.</Muted>}
+			{lacksList && !realId && <Muted style={{ marginTop: 8 }}>Match this game to its Steam page (Page Settings → Game match) to add its achievements.</Muted>}
 			{editorEver && (
 				<Collapse open={editing}>
 					<div className="gpe-emu-editor">
@@ -722,7 +723,7 @@ function OtherFolders({ appid, installs }: { appid: number; installs: Install[] 
 			<button type="button" className="gpe-emu-also" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={others.map((i) => i.dir).join('\n')}>
 				<Icon name="chevron" size={14} />
 				<span>
-					Also in {others.length} other folder{others.length === 1 ? '' : 's'}
+					Also In {others.length} other folder{others.length === 1 ? '' : 's'}
 				</span>
 				<span className="gpe-emu-also-note">changes here go to every folder</span>
 			</button>
@@ -739,7 +740,7 @@ function OtherFolders({ appid, installs }: { appid: number; installs: Install[] 
 								<Btn onClick={() => openEmulatorEditor(appid, i.dir, i.family)} aria-label="All settings of this copy" title="All settings as this copy has them. Save writes every folder.">
 									<Icon name="external" />
 								</Btn>
-								<Btn onClick={() => openFolder(i.dir)} aria-label="Open folder" title="Open the folder">
+								<Btn onClick={() => openFolder(i.dir)} aria-label="Open Folder" title="Open the folder">
 									<Icon name="folder" />
 								</Btn>
 							</div>
@@ -789,7 +790,7 @@ function ShadowedInstall({ appid, inst }: { appid: number; inst: Install }) {
 								Clean up
 							</Btn>
 						)}
-						<Btn disabled={busy} onClick={() => openFolder(inst.dir)} aria-label="Open folder" title="Open the folder">
+						<Btn disabled={busy} onClick={() => openFolder(inst.dir)} aria-label="Open Folder" title="Open the folder">
 							<Icon name="folder" />
 						</Btn>
 					</div>
@@ -844,7 +845,7 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 			);
 		return (
 			<Collapse open={open}>
-				<Section title="Steam emulator">
+				<Section title="Steam Emulator">
 					<div className="gpe-emu-wrap">
 						<EmptyEmulator appid={appid} dir={row.dir} />
 					</div>
@@ -867,7 +868,7 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 	if (inMenu) return cards;
 	return (
 		<Collapse open={shown}>
-			<Section title="Steam emulator">
+			<Section title="Steam Emulator">
 				<div className="gpe-emu-wrap">
 					{groups.map((g) => (
 						<InstallCard key={g[0].dir + g[0].family} appid={appid} installs={g} />

@@ -1,9 +1,9 @@
 import { asJson } from './bridge';
 import { consoleOf, CONSOLES, endWithGame, startOptions } from './consoleLaunch';
 import { fillArt, fillIcon } from './fillerArt';
-import { addGame, addToCollection, importRecords, STORE_NAMES, undoImport } from './importer';
+import { addGame, addToCollection, importRecords, nameKey, STORE_NAMES, undoImport } from './importer';
 import { isExcluded, refreshOverrideCache } from './matchStore';
-import { getConsoleFolders, getConsolePrograms, getImportCollections, setConsoleSys } from './prefs';
+import { getConsoleFolders, getConsolePrograms, getConsoleUse, getImportCollections, setConsoleSys, setConsoleUse } from './prefs';
 import { hasRetroAccount, identifyRetro, refreshRetro, retroBox, retroLink, setRetroLink, type Known } from './retro';
 import { resolveSteamId3 } from './steamUser';
 
@@ -15,7 +15,7 @@ import { resolveSteamId3 } from './steamUser';
  */
 
 export type Program = { id: string; path: string; name: string; folders: string[] };
-export type ConsoleGame = { id: string; file: string; name: string; title: string; sys?: number; gid?: string; size: number; emu: string; exe: string; core?: string; shortcut?: number; shortcut_name?: string; opts?: string; known?: Known };
+export type ConsoleGame = { /** the user said this shortcut of theirs is the game */ linked?: boolean; id: string; file: string; name: string; title: string; sys?: number; gid?: string; size: number; emu: string; exe: string; core?: string; shortcut?: number; shortcut_name?: string; opts?: string; known?: Known };
 export type Look = { ok: boolean; error?: string; programs: Program[]; games: ConsoleGame[] };
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v : []);
@@ -37,6 +37,12 @@ export async function lookForGames(): Promise<Look> {
 	if (mine !== turn) return last ?? now;
 	const before = new Map((last?.games ?? []).map((g) => [g.id, g.known]));
 	for (const g of now.games) g.known = before.get(g.id);
+	const use = getConsoleUse();
+	const shortcuts = ownShortcuts();
+	for (const g of now.games) {
+		const s = !g.shortcut && use[g.id] ? shortcuts.find((x) => x.id === use[g.id]) : undefined;
+		if (s) (g.shortcut = s.id), (g.shortcut_name = s.name), (g.linked = true);
+	}
 	last = now;
 	emit();
 	void name(now);
@@ -51,12 +57,44 @@ async function name(l: Look): Promise<void> {
 	}
 }
 
+type Own = { id: number; name: string };
+const ownShortcuts = (): Own[] => ((globalThis as any).appStore?.allApps ?? []).filter((a: any) => a.app_type === 1073741824).map((a: any) => ({ id: a.appid >>> 0, name: String(a.display_name) }));
+
+/** A shortcut of the user's with this game's name that no other game here has: started some other way (another copy, a script), so only they know it is the same. */
+export function shortcutLike(g: ConsoleGame, games: ConsoleGame[] = last?.games ?? [], own: Own[] = ownShortcuts(), taken: Record<string, unknown> = importRecords()): Own | undefined {
+	if (g.shortcut) return undefined;
+	const names = new Set([g.title, g.name, g.known?.title ?? ''].map(nameKey).filter((x) => x.length > 1));
+	return own.find((s) => names.has(nameKey(s.name)) && !taken[String(s.id)] && !games.some((x) => (x.shortcut ?? 0) >>> 0 === s.id));
+}
+
+/** The user's shortcut is this game: it gets the achievements and what it lacks. Name, pictures and how it starts stay. */
+export async function takeShortcut(g: ConsoleGame, s: Own): Promise<void> {
+	setConsoleUse(g.id, s.id);
+	g.shortcut = s.id;
+	g.shortcut_name = s.name;
+	g.linked = true;
+	await dress(s.id, g, false);
+	if (getImportCollections()) await addToCollection(s.id, STORE_NAMES.console);
+	emit();
+}
+/** Takes that back: the shortcut stays, without this game's achievements. */
+export async function letShortcutGo(g: ConsoleGame): Promise<void> {
+	if (!g.shortcut || !g.linked) return;
+	const id = g.shortcut >>> 0;
+	setConsoleUse(g.id, null);
+	setRetroLink(id, null);
+	setConsoleSys(id, null);
+	await notOnSteam(id, false);
+	g.shortcut = g.shortcut_name = g.opts = g.linked = undefined;
+	emit();
+}
+
 export const titleOf = (g: ConsoleGame) => g.known?.title ?? g.title;
 export const consoleName = (g: ConsoleGame) => (g.sys && CONSOLES[g.sys]) || g.known?.sysName || 'Console game';
 /** What a shortcut that is there still lacks. */
 const dressing = new Set<number>();
 export const isDressing = (g: ConsoleGame) => dressing.has((g.shortcut ?? 0) >>> 0);
-export const lacks = (g: ConsoleGame): boolean => !!g.shortcut && !isDressing(g) && (endWithGame(g.exe, g.opts ?? '') !== (g.opts ?? '') || (!!g.known && !retroLink(g.shortcut)));
+export const lacks = (g: ConsoleGame): boolean => !!g.shortcut && !isDressing(g) && ((!g.linked && endWithGame(g.exe, g.opts ?? '') !== (g.opts ?? '')) || (!!g.known && !retroLink(g.shortcut)));
 export const madeByUs = (g: ConsoleGame) => !!g.shortcut && !!importRecords()[String(g.shortcut >>> 0)]?.made;
 
 async function notOnSteam(appid: number, on: boolean): Promise<void> {

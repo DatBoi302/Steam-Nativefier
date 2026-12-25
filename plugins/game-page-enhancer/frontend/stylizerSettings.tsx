@@ -69,7 +69,7 @@ export function StylizerCard() {
 					<div className="gws-b">
 						{!busy && have && (
 							<button type="button" className="gs-btn pri" disabled={!chosen} title={chosen ? `Opens ${nameOf(chosen)}` : 'Stylize one game’s cover from its artwork first'} onClick={openIt}>
-								Open the Stylizer
+								Open The Stylizer
 							</button>
 						)}
 						{!busy && st && !st.installed && st.can_download && (
@@ -83,7 +83,7 @@ export function StylizerCard() {
 							</button>
 						)}
 						<button type="button" className="gs-btn gh" onClick={() => nav.go('data.mods', 'mod-stylizer')}>
-							Manage the module
+							Manage The Module
 						</button>
 					</div>
 					<p className="gws-st">{state}</p>
@@ -91,7 +91,7 @@ export function StylizerCard() {
 					{library.length > 0 && (
 						<>
 							<h3>
-								Your tapes <small>{library.length}</small>
+								Your Tapes <small>{library.length}</small>
 							</h3>
 							<div className="gws-lib" ref={strip} role="group" aria-label="Your stylized covers">
 								{library.map((id) => (
@@ -100,7 +100,7 @@ export function StylizerCard() {
 									</button>
 								))}
 							</div>
-							<p className="gws-st">Click one to see it before and after. Open the Stylizer then starts with that game.</p>
+							<p className="gws-st">Click one to see it before and after. Open The Stylizer then starts with that game.</p>
 						</>
 					)}
 				</div>
@@ -127,7 +127,7 @@ export function StylizerCard() {
 									setLooks(0);
 								}}
 							>
-								Forget all
+								Forget All
 							</button>
 						</div>
 					</div>

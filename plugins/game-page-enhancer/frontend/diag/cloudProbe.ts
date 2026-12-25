@@ -39,7 +39,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	want(!after({ last, ask }, { ok: true, did: 'upload', here }, now).ask, 'an answered question stays');
 	want(after({ last }, { ok: false, why: 'offline' }, now + 9).last?.at === now, 'a failed sync counts as the last one');
 	want(after({ last, why: 'offline' }, { ok: true, did: 'nothing', here }, now).why === undefined, 'an old failure stays after a good sync');
-	want(cloudStat(false, { last }).text === 'Off' && cloudStat(true, { last }).icon === 'ok' && cloudStat(true, {}).icon !== 'ok' && cloudStat(true, { last, why: 'offline' }).icon !== 'ok' && cloudStat(true, { last, ask }).tone === 'warn', 'Cloud status says "Up to date" when it is not');
+	want(cloudStat(false, { last }).text === 'Off' && cloudStat(true, { last }).icon === 'ok' && cloudStat(true, {}).icon !== 'ok' && cloudStat(true, { last, why: 'offline' }).icon !== 'ok' && cloudStat(true, { last, ask }).tone === 'warn', 'Cloud status says "Up To Date" when it is not');
 
 	const c1 = { game: 'D', at: now };
 	want(!afterAll([{ ...c1, why: 'wrongFolder' }, { ...c1, stored: true }])?.why && afterAll([{ ...c1, why: 'wrongFolder' }])?.why === 'wrongFolder' && afterAll([{ ...c1, stored: true }, { ...c1, why: 'full' }])?.why === 'full', 'a copy after playing is called failed, or good, when it is not');
@@ -64,7 +64,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 		states++;
 		const w = menuView(m.title, m.store, m.info, m.known);
 		want(!!w.head && !!w.text && !!w.last && !odd.test(JSON.stringify(w)), `${w.head}: no words for it`);
-		want(!w.now || (m.info.ok && m.info.on), 'a game that is not synced offers "Sync now"');
+		want(!w.now || (m.info.ok && m.info.on), 'a game that is not synced offers "Sync Now"');
 	}
 
 	// from Play to the start: whatever the store does, the game starts
@@ -98,7 +98,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	await play('the backend is gone', { sync: () => ({ done: Promise.reject(new Error('gone')), stop: async () => true }) });
 	await play('an error in our own code', { sync: () => { throw new Error('x'); } });
 	await play('the window cannot be shown', { sync: () => job(ask), ask: () => Promise.reject(new Error('x')) });
-	await play('"Play without syncing"', { sync: () => job(ask) });
+	await play('"Play Without Syncing"', { sync: () => job(ask) });
 	await play('the question is closed', { sync: () => job(ask), ask: async () => 'close' }, 'closed');
 	const placed = Date.now();
 	await play('files are being put in place', { sync: () => job(good, async () => false, 65) });
@@ -153,7 +153,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 		await look('Which save?', () => openWhich(0, { title: 'Diagnostic', store: 'gog', ask, play: true, bad: cloudWhy('gog', 'cloudDamaged') }));
 		want(heights[0] > 0 && heights.every((h) => h === heights[0]), `"Which save?" changes its height: ${heights.join(', ')}`);
 		const from = heights.length;
-		for (const m of menus) await look('Cloud saves', () => openCloudWindow(0, m));
+		for (const m of menus) await look('Cloud Saves', () => openCloudWindow(0, m));
 		want(heights.slice(from).every((h) => h === heights[from]), `the Cloud saves window changes its height: ${heights.slice(from).join(', ')}`);
 		closeItchInstall(undefined, true);
 	}

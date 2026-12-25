@@ -3,7 +3,7 @@ import { Collapse } from './ui';
 
 /**
  * The moving parts every menu of the plugin shares, so nothing jumps and it all moves alike:
- *   useSlider    the marker that slides to the chosen tab / segment
+ *   useSlider    the marker that slides to the chosen tab / segment (`jelly`: it stretches over, squashes against the edge and settles)
  *   Grow         a box whose height follows its content smoothly (another tab, an editor that opens, results that arrive)
  *   Drop         a heading that folds its content open (instead of <details>, which snaps)
  *   useLast      keeps the last value of something for as long as its exit animation runs
@@ -36,7 +36,16 @@ function soon(measure: () => (() => void) | undefined): void {
 }
 
 /** Put `box` on the strip and `bar` on an absolutely placed element in it (left / top 0, transform-origin 0 0): the bar takes the place of the strip's `.on`. `strip`: changes when the strip is a new element. */
-export function useSlider(strip?: unknown, down = false) {
+/** Stretched over both places, pressed against the far edge, one small swing back. Never outside the place it goes to, so a tight strip cuts nothing off. */
+function jellyFrames(from: { pos: number; size: number }, pos: number, size: number): Keyframe[] {
+	const right = pos > from.pos;
+	const span = Math.max(from.pos + from.size, pos + size) - Math.min(from.pos, pos);
+	const at = (x: number, w: number, flat: number, offset: number): Keyframe => ({ offset, translate: `${x}px ${((1 - flat) * 50).toFixed(1)}%`, scale: `${w / size} ${flat}`, easing: 'cubic-bezier(.3,.1,.4,1)' });
+	const edge = (w: number): number => (right ? pos + size - w : pos); // held at the edge it runs into
+	return [at(from.pos, from.size, 1, 0), at(Math.min(from.pos, pos), span * 0.96, 0.8, 0.34), at(edge(size * 0.8), size * 0.8, 1, 0.62), at(edge(size), size, 0.93, 0.82), at(pos, size, 1, 1)];
+}
+
+export function useSlider(strip?: unknown, down = false, jelly = false) {
 	const box = useRef<HTMLDivElement>(null);
 	const bar = useRef<HTMLElement>(null);
 	const at = useRef<{ el: HTMLElement; pos: number; size: number; slide?: Animation } | null>(null);
@@ -62,10 +71,10 @@ export function useSlider(strip?: unknown, down = false) {
 			const move = (n: number) => (down ? `0 ${n}px` : `${n}px 0`);
 			was?.slide?.cancel();
 			p.animate([down ? { translate: move(pos) } : { translate: move(pos), width: `${size}px` }], { duration: 0, fill: 'forwards' });
-			const slide = from && !still(p) ? p.animate([{ translate: move(from.pos), scale: `${from.size / size} 1` }, { translate: move(pos), scale: '1 1' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }) : undefined;
+			const slide = from && !still(p) ? jelly && !down ? p.animate(jellyFrames(from, pos, size), { duration: 440 }) : p.animate([{ translate: move(from.pos), scale: `${from.size / size} 1` }, { translate: move(pos), scale: '1 1' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }) : undefined;
 			at.current = { el: p, pos, size, slide };
 		};
-	}, [down]);
+	}, [down, jelly]);
 	useLayoutEffect(() => soon(measure));
 	useEffect(() => {
 		// fonts, counts and the layout settle after the first paint

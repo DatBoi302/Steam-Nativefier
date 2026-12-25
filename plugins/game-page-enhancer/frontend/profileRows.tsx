@@ -148,7 +148,7 @@ const OWN: PRow[] = [
 			<Seg
 				opts={[
 					KEEP,
-						{ v: 'steam', l: 'Steam picture' },
+						{ v: 'steam', l: 'Steam Picture' },
 						{ v: 'file', l: 'File' },
 				]}
 				value={p.avatarMode}

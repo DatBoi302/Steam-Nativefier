@@ -30,14 +30,17 @@ const topSplit = (s: string) => {
 /** What each rule with `:hover` / `:active` reacts to: the selector up to the element that carries the state, without the state. */
 function reacting(doc: Document, state: string): string[] {
 	const out = new Set<string>();
-	const walk = (rules: CSSRuleList) => {
+	// `look: button` writes its hover as a rule within the rule (`&:hover`): the outer selector takes the place of the &
+	const walk = (rules: CSSRuleList, outer = '') => {
 		for (const r of Array.from(rules) as any[]) {
 			if (!r.selectorText) {
-				if (r.cssRules) walk(r.cssRules);
+				if (r.cssRules) walk(r.cssRules, outer);
 				continue;
 			}
+			const full: string = outer ? r.selectorText.replace(/&/g, `:is(${outer})`) : r.selectorText;
+			if (r.cssRules?.length) walk(r.cssRules, full);
 			if (!r.selectorText.includes(state) || !VISIBLE.test(r.style.cssText)) continue;
-			for (const sel of topSplit(r.selectorText)) {
+			for (const sel of topSplit(full)) {
 				const at = sel.replace(/:not\([^)]*\)/g, (m) => m.replace(/:/g, '~')).indexOf(state);
 				if (at < 0) continue;
 				let end = at + state.length;

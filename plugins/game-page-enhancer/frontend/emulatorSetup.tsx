@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type PlanItem, type SaveStatus } from './emulators';
+import { addAchievements, addIcons, addStats, applyChanges, cachedRelease, carryUnlocks, getRow, getSchemaCount, getSteamStats, isOlderBuild, mySteamIds, onEmulatorData, planFor, replaceDll, saveStatus, scanGame, type Change, type Install, type PlanItem, type SaveStatus } from './emulators';
 import { snapshotSaveAll } from './emulatorSnapshot';
 import { folderName } from './emulatorGroup';
 import { getEmuAutoSetup, getEmuProfile, getEmuSnapshots, type EmuProfile } from './prefs';
@@ -114,7 +114,7 @@ function profileSteps(plan?: PlanItem): Step[] {
 /** What one gbe_fork install still needs beyond the profile. */
 function gbeSteps(inst: Install, { appid, realId, keyed, statCount, status }: StepContext): Step[] {
 	if (!isLiveGbe(inst) || !inst.settings) return [];
-	const needsList = !inst.has_achievements && !!realId;
+	const needsList = !inst.has_achievements && !inst.no_achievements && !!realId;
 	const needsStats = !inst.has_stats && (inst.has_achievements || needsList);
 	const settings = inst.settings;
 	const out: Step[] = [];
@@ -283,7 +283,9 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 		};
 	}, [primary, appid, realId, dataTick]);
 
-	const needsStats = installs.some((i) => isLiveGbe(i) && !i.has_stats && (i.has_achievements || !!realId));
+	/** Of the family of the first live install, and live itself. */
+	const works = (i: Install) => !!primary && i.family === primary.family && !!i.settings && i.live !== false;
+	const needsStats = installs.some((i) => works(i) && !i.has_stats && (i.has_achievements || (!i.no_achievements && !!realId)));
 	useEffect(() => {
 		if (!needsStats || !keyed || !realId) return undefined;
 		let dead = false;
@@ -296,8 +298,25 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 		};
 	}, [needsStats, keyed, realId]);
 
+	// Does Steam list achievements for this game at all? Asked once per game and session; when the answer is not what the scan knew, the game is read again.
+	const noList = installs.find((i) => works(i) && !i.has_achievements);
+	const [listAsked, setListAsked] = useState(0);
+	useEffect(() => {
+		if (!noList || !realId) return undefined;
+		let dead = false;
+		void getSchemaCount(realId)
+			.then(async (n) => {
+				if (!noList.no_achievements === !n) await scanGame(appid);
+			})
+			.catch(() => undefined)
+			.finally(() => !dead && setListAsked(realId));
+		return () => {
+			dead = true;
+		};
+	}, [!!noList, realId, appid]);
+
 	/** Everything the steps are worked out from is in. Before that nothing is offered and nothing runs by itself: a step that a late answer takes back was never one. */
-	const ready = setupReady({ plans, needsStatus: !!primary && !!realId && !!getRow(appid)?.dir, status: status ?? statusFailed, needsStats: needsStats && keyed && !!realId, statsAnswered: statsAsked === realId });
+	const ready = (!noList || !realId || listAsked === realId) && setupReady({ plans, needsStatus: !!primary && !!realId && !!getRow(appid)?.dir, status: status ?? statusFailed, needsStats: needsStats && keyed && !!realId, statsAnswered: statsAsked === realId });
 	const stepsOf = (list: Install[]) =>
 		mergeSteps(
 			list.map((inst) => ({

@@ -53,11 +53,11 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 				)}
 				{rest.length > 0 && (
 					<button type="button" className="gs-btn" aria-pressed={elsewhere} title="Games on this PC that cannot be updated from here" onClick={() => (setOther(!other), setPage(0))}>
-						{elsewhere ? 'Show updates' : `Updated elsewhere: ${rest.length}`}
+						{elsewhere ? 'Show Updates' : `Updated Elsewhere: ${rest.length}`}
 					</button>
 				)}
 				<button type="button" className="gs-btn" disabled={c.looking} onClick={() => void lookForUpdates(true)}>
-					{c.looking ? 'Looking…' : 'Look now'}
+					{c.looking ? 'Looking…' : 'Look Now'}
 				</button>
 			</div>
 			<div className="gwu-list">
@@ -90,7 +90,7 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 							</div>
 							{id && (
 								<button type="button" className="gs-btn" onClick={() => openGameFiles(id)}>
-									Game files
+									Game Files
 								</button>
 							)}
 							{!job && (

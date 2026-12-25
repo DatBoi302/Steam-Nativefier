@@ -126,7 +126,7 @@ function ArtRules() {
 			className="gwy-rules"
 			head={
 				<>
-				Artwork rules
+				Artwork Rules
 				<small>
 					{P.artPreferSgdb.get() ? 'SteamGridDB' : 'Steam'} · replaces {over.length === 3 ? 'everything' : over.length ? over.join(', ') : 'nothing'}
 				</small>
@@ -265,19 +265,19 @@ export function YourGames() {
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
 						<path d="M3 8.5l3.2 3L13 4.5" />
 					</svg>
-					Needs a match {needN}
+					Needs A Match {needN}
 				</button>
 				<span className="gwy-more">
 					<Sel label="More filters" value={more} onChange={(v) => setMore(String(v))} opts={[{ v: '', l: 'More filters' }, { v: 'missing', l: 'Not installed' }, { v: 'off', l: 'Marked not on Steam' }]} />
 				</span>
 				{need && needList.length > 0 && (
 					<button type="button" className="gs-btn" aria-busy={!!busy || undefined} onClick={() => matchThem(needList)}>
-						Match all
+						Match All
 					</button>
 				)}
 				<span className="gwy-sp" />
 				<button type="button" className="gs-btn gh" aria-pressed={tools} onClick={() => setTools(!tools)}>
-					{tools ? 'Back to covers' : 'Match tools'}
+					{tools ? 'Back To Covers' : 'Match Tools'}
 				</button>
 				<input className="gs-inp gwy-q" placeholder="Search" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
 			</div>
@@ -320,14 +320,14 @@ export function YourGames() {
 								<h2>{picked.length} games picked</h2>
 								<div className="gwy-act">
 									<button type="button" className="gs-btn pri" onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid)).map((r) => r.g))}>
-										Find on Steam
+										Find On Steam
 									</button>
 									<button type="button" className="gs-btn" title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
-										Get artwork
+										Get Artwork
 									</button>
 									<OverlayButton ids={picked} className="gs-btn" />
 									<button type="button" className="gs-btn" onClick={() => markOff(picked)}>
-										Not on Steam
+										Not On Steam
 									</button>
 									<button type="button" className="gs-btn gh" onClick={() => setPicked([])}>
 										Clear
@@ -412,31 +412,31 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 					{picking ? null : matched ? (
 						<>
 							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
-								Open page
+								Open Page
 							</button>
 							<button type="button" className="gs-btn" disabled={busy} onClick={() => void onArt().then(() => setLook((n) => n + 1))}>
-								Get artwork
+								Get Artwork
 							</button>
 							<button type="button" className="gs-btn gh" onClick={() => setPicking(true)}>
-								Change match
+								Change Match
 							</button>
 						</>
 					) : s.need ? (
 						<>
 							<button type="button" className="gs-btn" disabled={busy} title="Takes the best fitting Steam page by itself" onClick={onFind}>
-								Match for me
+								Match For Me
 							</button>
 							<button type="button" className="gs-btn gh" title="Stops the search for this game" onClick={onOff}>
-								Not on Steam
+								Not On Steam
 							</button>
 						</>
 					) : (
 						<>
 							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
-								Open page
+								Open Page
 							</button>
 							<button type="button" className="gs-btn gh" onClick={onFind}>
-								Find on Steam
+								Find On Steam
 							</button>
 						</>
 					)}

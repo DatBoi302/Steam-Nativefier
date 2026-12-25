@@ -9,7 +9,7 @@ import { getLook, isCoverFile, retireCover } from './stylizer';
 
 /**
  * Artwork for non-Steam games without opening the artwork window: the moment a game gets its Steam match (Settings, Artwork; off by
- * default), and for the games picked under "Your games". Both follow the same choices: Steam or SteamGridDB first, and which pictures may be
+ * default), and for the games picked under "Your Games". Both follow the same choices: Steam or SteamGridDB first, and which pictures may be
  * replaced. Nothing that holds a picture is touched unless its kind is switched on, and the user's own pictures are copied away first.
  *
  * It listens to the match list itself, not to the places that make a match (page visit, settings, pasted address, store id), so a new way of

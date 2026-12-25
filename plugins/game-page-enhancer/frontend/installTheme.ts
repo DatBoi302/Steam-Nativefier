@@ -45,7 +45,7 @@ export const INSTALL_CSS = `
 .gi-art { position: relative; display: grid; place-items: center; width: 130px; height: 61px; flex: none; overflow: hidden; border-radius: var(--gi-radius, 3px); background: var(--gi-soft); }
 .gi-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; }
 .gi-art em { font-style: normal; font-size: 22px; font-weight: 700; color: var(--gi-mut); }
-.gi-g > div { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.gi-g > div { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .gi-g small { display: block; margin-top: 2px; color: var(--gi-mut); font-weight: 400; font-size: 13px; }
 .gi-g > b { color: var(--gi-mut); font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gi-g + * { margin-top: 2px; }
@@ -60,7 +60,7 @@ export const INSTALL_CSS = `
 .gi-op > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .gi-op small { color: var(--gi-mut); font-size: 13px; white-space: nowrap; }
 .gi-op b { display: block; font-weight: 600; }
-.gi-op em { display: block; font-style: normal; color: var(--gi-mut); font-size: 12.5px; line-height: 1.4; margin-top: 3px; }
+.gi-op em { display: block; font-style: normal; color: var(--gi-mut); font-size: 13px; line-height: 1.4; margin-top: 3px; }
 .gi-op.mid { flex-direction: column; align-items: center; gap: 6px; padding: 14px 14px 15px; text-align: center; }
 .gi-op.mid b { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 14px; }
 .gi-op.mid em { margin: 0; text-wrap: balance; }
@@ -81,9 +81,9 @@ export const INSTALL_CSS = `
 .gi-dv:disabled { opacity: .5; cursor: default; }
 .gi-dv:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 11%, transparent); }
 .gi-dv.on { background: var(--gi-acc); color: var(--gi-acc-fg, #fff); }
-.gi-dv > small { display: block; margin: 3px 0 0 26px; font-size: 12.5px; line-height: 1.35; color: var(--gi-mut); overflow-wrap: anywhere; } .gi-dv.on > small { color: inherit; opacity: .88; }
+.gi-dv > small { display: block; margin: 3px 0 0 26px; font-size: 13px; line-height: 1.35; color: var(--gi-mut); overflow-wrap: anywhere; } .gi-dv.on > small { color: inherit; opacity: .88; }
 .gi-dv.oth { display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--gi-mut); } .gi-dv.oth:hover { color: var(--gi-fg); }
-.gi-dv > b { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.gi-dv > b { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .gi-dv > b span, .gi-dv > b i { display: inline-flex; align-items: center; gap: 10px; } .gi-dv > b i { gap: 7px; }
 .gi-dv > b i { font-style: normal; font-size: 13px; color: var(--gi-mut); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gi-dv.on > b i { color: inherit; }
@@ -91,20 +91,17 @@ export const INSTALL_CSS = `
 .gi-bar { position: relative; display: block; height: 4px; margin: 8px 0 2px; border-radius: 2px; background: var(--gi-line); overflow: hidden; }
 .gi-bar > i { position: absolute; inset: 0 auto 0 0; background: var(--gi-mut); }
 .gi-bar > i + i, .gi-bar > i.me { background: var(--gi-acc); }
-.gi-job { padding: 6px 0 2px; text-align: center; font-variant-numeric: tabular-nums; } .gi-job b { font-size: 15px; font-weight: 600; } .gi-job .gi-bar { height: 6px; margin: 12px 0 8px; border-radius: 3px; } .gi-job .gi-bar > i { transition: width .9s linear; } .gi-job small { color: var(--gi-mut); font-size: 13px; }
+.gi-job { padding: 6px 0 2px; text-align: center; font-variant-numeric: tabular-nums; } .gi-job b { font-size: 16px; font-weight: 600; } .gi-job .gi-bar { height: 6px; margin: 12px 0 8px; border-radius: 99px; } .gi-job .gi-bar > i { transition: width .9s linear; } .gi-job small { color: var(--gi-mut); font-size: 13px; }
 .gi-dv.on .gi-bar { background: color-mix(in srgb, currentColor 25%, transparent); } .gi-dv.on .gi-bar > i { background: color-mix(in srgb, currentColor 55%, transparent); } .gi-dv.on .gi-bar > i + i { background: currentColor; }
 .gi-bar.bad > i + i { background: #ffc82c !important; }
 .gi-warn { padding: 9px 14px; text-align: center; text-wrap: pretty; border-radius: var(--gi-radius, 3px); background: color-mix(in srgb, #e0a21f 18%, transparent); color: inherit; font-size: 13px; }
-.gi-path { margin: -2px 0 0; color: var(--gi-mut); font-size: 12.5px; text-align: center; overflow-wrap: anywhere; }
+.gi-path { margin: -2px 0 0; color: var(--gi-mut); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .gi-dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 2px 0 0; font-size: 14px; line-height: 1.45; } .gi-dl dt { color: var(--gi-mut); } .gi-dl dd { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; } .gi-dl .path { font-size: 13px; line-height: 1.56; }
 .gi-note { margin: 0; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-align: center; text-wrap: pretty; }
 .gi-ft { display: flex; gap: 10px; justify-content: center; padding: 16px 24px 22px; } .gi-ft.in { padding: 6px 0 18px; }
 .gi-ft .gi-b { flex: 0 1 calc(50% - 5px); }
-.gi-b { height: 38px; padding: 0 18px; border: 0; border-radius: var(--gi-radius, 3px); background: var(--gi-btn, var(--gi-soft)); color: var(--gi-fg, inherit); font: inherit; font-size: 14px; cursor: pointer; transition: filter .15s, scale .1s; }
-.gi-b:active:not(:disabled) { scale: .98; }
-.gi-b:hover:not(:disabled) { filter: brightness(1.15); }
-.gi-b:disabled { opacity: .45; cursor: default; }
-.gi-b.pri { background: var(--gi-acc); color: var(--gi-acc-fg, #fff); font-weight: 600; }
+.gi-b { height: 38px; padding: 0 18px; font-size: 14px; cursor: pointer; look: button; }
+.gi-b.pri { look: main; }
 .gi-b.sm { height: 28px; padding: 0 14px; font-size: 13px; }
 .gi-spin { width: 30px; height: 30px; margin: 12px auto; border-radius: 50%; border: 3px solid var(--gi-line); border-top-color: var(--gi-acc); animation: gi-sp .9s linear infinite; }
 @keyframes gi-sp { to { transform: rotate(360deg); } }

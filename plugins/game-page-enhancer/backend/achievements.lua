@@ -1294,6 +1294,12 @@ function M.remember_game(appid, opts)
 	return { steam = schema and #schema or 0, game = own and #own or 0, known = n }
 end
 
+--- Did Steam answer that this game has no achievements? Reads the kept answer only (asked again after EMPTY_TTL), never the network.
+function M.steam_has_none(appid)
+	local c = load_cached_schema(string.format("%d", tonumber(appid) or 0))
+	return c ~= nil and (c.fetched_at or 0) > 0 and #(c.list or {}) == 0
+end
+
 --- The game's achievement list as Steam publishes it (cached copy, stale copy when offline): { id, name, desc, hidden, icon, icongray }[].
 function M.schema_entries(appid)
 	local list, source = load_schema(tostring(appid))

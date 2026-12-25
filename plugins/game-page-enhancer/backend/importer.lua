@@ -525,7 +525,7 @@ function M.scan(steamid3, folders)
 	local by_record = {}
 	for _, s in ipairs(list) do
 		local rec = made[tostring(s.appid)]
-		if type(rec) == "table" and rec.made == true and rec.store and rec.id then
+		if type(rec) == "table" and (rec.made == true or rec.linked == true) and rec.store and rec.id then
 			by_record[rec.store .. ":" .. tostring(rec.id)] = s
 		end
 	end

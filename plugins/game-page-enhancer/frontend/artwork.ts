@@ -1,6 +1,7 @@
 import { refreshShortcutIcon } from './appOverviewRefresh';
 import { asJson } from './bridge';
 import { forgetIcon, rememberNewIcon } from './libraryList';
+import { breaks } from './diag/breaks';
 import { getSlimArt, isIconLocked } from './prefs';
 import { SLIM_FROM, slimPicture } from './slimArt';
 import { setSteamIcon } from './steamIcon';
@@ -309,6 +310,28 @@ export async function fetchOfficial(slot: SlotInfo, real: number): Promise<Pictu
 	return null;
 }
 
+/** The standard-size file beside a double-size one ("header_2x.jpg" -> "header.jpg"; each can sit in a hash folder of its own), '' when there is none. Pure. */
+export function smallTwin(urls: string[]): string {
+	const name = (u: string): string => u.replace(/[?#].*$/, '').replace(/^.*\//, '');
+	const big = name(urls[0] ?? '');
+	return /_2x\.\w+$/.test(big) ? (urls.find((u) => name(u) === big.replace(/_2x(\.\w+)$/, '$1')) ?? '') : '';
+}
+
+/**
+ * Is Steam's picture still the one we set (`sig`)? "sharper": the same picture, which Steam also has in double size (set before the plugin asked for
+ * those): that is no news for the user. "new": Steam really shows another picture now.
+ */
+export async function officialNews(slot: SlotInfo, real: number, sig: string): Promise<'same' | 'sharper' | 'new'> {
+	const now = await fetchOfficial(slot, real);
+	if (!now || sigOf(now.b64) === sig) return 'same';
+	const twin = breaks.artsharp ? '' : smallTwin(await candidateUrls(slot, real));
+	const small = twin ? ((await viaWindow(twin)) ?? (await viaBackend(twin))) : null;
+	return small && sigOf(small.b64) === sig ? 'sharper' : 'new';
+}
+
+/** Is the file in this slot, by its size, still the one the record is about? (another picture put there since can have the same file type) */
+export const stillOurs = (sig: string, bytes: number | undefined): boolean => !!bytes && Math.ceil(bytes / 3) * 4 === Number(sig.split(':')[0]);
+
 export type ApplyResult = 'applied' | 'missing' | 'failed' | 'locked';
 
 /**
@@ -537,9 +560,9 @@ export async function autoUpdateOfficial(target: number, real: number) {
 	const applied = getApplied(target);
 	const state = await getArtState(target);
 	if (!state) return;
+	const sizes = await getArtSizes(target);
 	for (const info of SLOTS) {
-		if (info.slot === 'icon' || !isOurOfficial(target, info.slot, state[info.slot])) continue;
-		const pic = await fetchOfficial(info, real);
-		if (pic && sigOf(pic.b64) !== applied[info.slot]?.sig) await applyOfficial(info, target, real, true);
+		if (info.slot === 'icon' || !isOurOfficial(target, info.slot, state[info.slot]) || !stillOurs(applied[info.slot].sig, sizes[info.slot])) continue;
+		if ((await officialNews(info, real, applied[info.slot].sig)) !== 'same') await applyOfficial(info, target, real, true);
 	}
 }

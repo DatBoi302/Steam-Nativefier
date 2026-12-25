@@ -1,14 +1,15 @@
 import { picLoad } from './pics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAccounts, onAccounts, type StoreId } from './accounts';
-import { addGame, checkSteam, hiddenKey, importRecords, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
-import { getImportHidden, setImportHidden } from './prefs';
+import { addGame, checkSteam, extraKind, hiddenKey, importRecords, linkStore, nameKey, unlinkStore, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
+import { getImportHidden, getImportWithout, setImportHidden, setImportWithout } from './prefs';
 import { Seg, Sel, useUi } from './settingsKit';
 import { Glyph } from './storeGlyphs';
 import { canPause, cancelDownload, downloadOf, downloadText, downloadWhy, onDownloads, pauseDownload, resumeDownload } from './itchInstall';
 import { gameStorePage, openStorefront } from './storefront';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
+import { SYMBOLS } from './symbols';
 
 /**
  * Settings > Add games: every game from another store found on this PC (GOG, Epic), in the Epic launcher's library or owned by a
@@ -30,9 +31,10 @@ function Pic({ x, big }: { x: ImportGame; big?: boolean }) {
 	return <div className={big ? 'gwd-hero' : 'gwd-pic'}>{src && <img alt="" key={src} {...picLoad(src)} src={src} onError={() => setFailed((f) => [...f, src])} />}</div>;
 }
 
-function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; twin: boolean; busy: boolean; open: boolean; onToggle: () => void; onAdd: (x: ImportGame) => void; onRemove: (x: ImportGame) => void; onHide: (x: ImportGame, hide: boolean) => void }) {
+function Row({ x, t, twin, busy, open, onToggle, onLink, onAdd, onRemove, onHide }: { x: ImportGame; t: Tab; twin: boolean; busy: boolean; open: boolean; onToggle: () => void; onLink: (x: ImportGame, on: boolean) => void; onAdd: (x: ImportGame) => void; onRemove: (x: ImportGame) => void; onHide: (x: ImportGame, hide: boolean) => void }) {
 	const folderGame = x.store === 'folder' || x.store === 'itch';
 	const made = !!x.shortcut && !!importRecords()[String(x.shortcut)]?.made;
+	const linked = !!x.shortcut && !!importRecords()[String(x.shortcut)]?.linked;
 	const page = gameStorePage(x.store, x.title, x.page);
 	const job = downloadOf(x.shortcut);
 	const sub = job
@@ -44,7 +46,9 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 					? `In Steam as “${x.shortcut_name}”`
 					: made
 						? 'Added by Steam Nativefier'
-						: 'Already in your Steam library'
+						: linked
+							? 'Your own shortcut, linked'
+							: 'Your own shortcut, not linked to the store'
 				: t === 'steam'
 					? 'You own this game on Steam too'
 					: t === 'notinst' || !x.installed
@@ -71,14 +75,14 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 						</small>
 					</span>
 					<svg className="gwd-chev" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="m6 9 6 6 6-6" />
+						<path d={SYMBOLS.fold} />
 					</svg>
 				</button>
 				{job ? (
 					<>
 						{job.state === 'paused' || job.state === 'queued' ? (
 							<button type="button" className="gs-btn" onClick={() => void resumeDownload(x.shortcut!)}>
-								{job.state === 'queued' ? 'Download now' : 'Resume'}
+								{job.state === 'queued' ? 'Download Now' : 'Resume'}
 							</button>
 						) : (
 							canPause(job) && (
@@ -99,18 +103,32 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 							Remove
 						</button>
 					) : (
-						<button type="button" className="gs-btn" onClick={() => openGamePage(x.shortcut!)}>
-							Open
-						</button>
+						<>
+							{x.store !== 'folder' && (
+								<button type="button" className="gs-btn gh" disabled={busy} data-tip={linked ? 'Back to a standalone game. The shortcut stays.' : `Your shortcut counts as your ${STORE_NAMES[x.store]} game then: play time and achievements come from there. How it starts stays as it is.`} onClick={() => onLink(x, !linked)}>
+									{linked ? 'Unlink' : 'Link'}
+								</button>
+							)}
+							<button type="button" className="gs-btn" onClick={() => openGamePage(x.shortcut!)}>
+								Open
+							</button>
+						</>
 					)
 				) : t === 'hidden' ? (
 					<button type="button" className="gs-btn" disabled={busy} onClick={() => onHide(x, false)}>
-						Show again
+						Show Again
 					</button>
 				) : (
-					<button type="button" className="gs-btn" disabled={busy} onClick={() => onAdd(x)}>
-						{t === 'steam' ? 'Add anyway' : 'Add'}
-					</button>
+					<>
+						{twin && x.store !== 'folder' && (
+							<button type="button" className="gs-btn gh" disabled={busy} data-tip={`Only if your shortcut is your ${STORE_NAMES[x.store]} copy: play time and achievements then come from there. How it starts stays as it is.`} onClick={() => onLink(x, true)}>
+								Use The One I Have
+							</button>
+						)}
+						<button type="button" className="gs-btn" disabled={busy} onClick={() => onAdd(x)}>
+							{twin ? 'Add A New One' : t === 'steam' ? 'Add Anyway' : 'Add'}
+						</button>
+					</>
 				)}
 			</div>
 			<Fold>
@@ -129,12 +147,12 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 							<div className="gwd-btns">
 								{(t === 'add' || t === 'notinst') && !job && (
 									<button type="button" className="gs-btn pri" disabled={busy} onClick={() => onAdd(x)}>
-										Add to Steam
+										Add To Steam
 									</button>
 								)}
 								{page && (
 									<button type="button" className="gs-btn gh" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x.store as StoreId, page))}>
-										Store page
+										Store Page
 									</button>
 								)}
 								{t !== 'in' && t !== 'hidden' && (
@@ -152,6 +170,7 @@ function Row({ x, t, twin, busy, open, onToggle, onAdd, onRemove, onHide }: { x:
 }
 
 const PAGE = 40;
+const EXTRAS: [string, string][] = [['demo', 'Demos'], ['test', 'Playtests'], ['tool', 'Tools & extras']];
 
 export function ImportList() {
 	const ui = useUi();
@@ -237,7 +256,10 @@ export function ImportList() {
 	}, []);
 
 	// a GOG game some other shortcut already starts (a copy from elsewhere) is not a GOG game of ours: not listed as one
-	const all = (scan?.games ?? []).filter((x) => x.store !== 'gog' || !x.shortcut || !!importRecords()[String(x.shortcut >>> 0)]);
+	const [without, setWithout] = useState(getImportWithout);
+	const listed = (scan?.games ?? []).filter((x) => x.store !== 'gog' || !x.shortcut || !!importRecords()[String(x.shortcut >>> 0)]);
+	const extras = EXTRAS.filter(([k]) => without.includes(k) || listed.some((x) => !x.shortcut && extraKind(x.title) === k));
+	const all = listed.filter((x) => x.shortcut || !without.includes(extraKind(x.title)));
 	// the stores found, for the store filter (shown once games of two or more stores are listed)
 	const storesFound = Array.from(new Set(all.map((x) => x.store))).sort((a, b) => (STORE_NAMES[a] ?? a).localeCompare(STORE_NAMES[b] ?? b));
 	const games = store === 'all' ? all : all.filter((x) => x.store === store);
@@ -245,9 +267,20 @@ export function ImportList() {
 	const query = q.trim().toLowerCase();
 	const list = games.filter((x) => tabOf(x, hidden) === tab && (!query || x.title.toLowerCase().includes(query))).sort((a, b) => a.title.localeCompare(b.title));
 	// shortcuts are never linked to a game by name, but a second one of the same name is not made in bulk
-	const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-	const shortcutNames = useMemo(() => new Set<string>(((globalThis as any).appStore?.allApps ?? []).filter((a: any) => a.app_type === 1073741824).map((a: any) => squash(String(a.display_name)))), [scan]);
-	const twin = (x: ImportGame) => !x.shortcut && !x.installed && shortcutNames.has(squash(x.title));
+	// (one that has a record already is another store's copy, not this one)
+	const names = useMemo(() => new Map<string, number>(((globalThis as any).appStore?.allApps ?? []).filter((a: any) => a.app_type === 1073741824).map((a: any) => [nameKey(String(a.display_name)), a.appid >>> 0])), [scan]);
+	const twinOf = (x: ImportGame): number => (x.shortcut ? 0 : (names.get(nameKey(x.title)) ?? 0));
+	const twin = (x: ImportGame) => !!twinOf(x) && !importRecords()[String(twinOf(x))];
+	const link = async (x: ImportGame, on: boolean) => {
+		const id = x.shortcut ?? twinOf(x);
+		if (!id) return;
+		setBusy(true);
+		await (on ? linkStore(id, x) : unlinkStore(id)).catch(() => undefined);
+		setBusy(false);
+		const done = !!importRecords()[String(id)]?.linked === on;
+		setNote(!done ? `${x.title} could not be ${on ? 'linked' : 'unlinked'}. Try again.` : on ? `${x.title} is linked to ${STORE_NAMES[x.store]}.` : `${x.title} is a standalone game again.`);
+		bump();
+	};
 	const checking = games.some((x) => !x.shortcut && x.steam === undefined);
 
 	const add = async (items: ImportGame[]) => {
@@ -296,9 +329,9 @@ export function ImportList() {
 	});
 	const epic = scan?.stores?.epic;
 	const tabs = [
-		{ v: 'notinst', l: `Not installed ${count('notinst')}` },
-		{ v: 'add', l: `Ready to add ${count('add')}` },
-		{ v: 'steam', l: `Also on Steam ${count('steam')}` },
+		{ v: 'notinst', l: `Not Installed ${count('notinst')}` },
+		{ v: 'add', l: `Ready To Add ${count('add')}` },
+		{ v: 'steam', l: `Also On Steam ${count('steam')}` },
 		{ v: 'in', l: `In Steam ${count('in')}` },
 		{ v: 'hidden', l: `Hidden ${count('hidden')}` },
 	];
@@ -310,7 +343,7 @@ export function ImportList() {
 					<Sel
 						label="Store"
 						value={store}
-						opts={[{ v: 'all', l: 'All stores' }, ...storesFound.map((s) => ({ v: s, l: `${STORE_NAMES[s] ?? s} ${all.filter((x) => x.store === s).length}` }))]}
+						opts={[{ v: 'all', l: 'All Stores' }, ...storesFound.map((s) => ({ v: s, l: `${STORE_NAMES[s] ?? s} ${all.filter((x) => x.store === s).length}` }))]}
 						onChange={(v) => (setStore(String(v)), setShown(PAGE))}
 					/>
 				)}
@@ -319,17 +352,25 @@ export function ImportList() {
 					<input value={q} placeholder="Search" onChange={(e) => (setQ(e.target.value), setShown(PAGE))} style={{ paddingLeft: 12 }} />
 				</div>
 				<button type="button" className="gs-btn" disabled={loading || busy} onClick={() => void refresh().then(() => readOwned(true))}>
-					{loading ? 'Looking…' : 'Look again'}
+					{loading ? 'Looking…' : 'Look Again'}
 				</button>
 				{(tab === 'add' || tab === 'notinst') && ready.length > 1 && (
 					<button type="button" className="gs-btn" disabled={busy} data-tip={[list.some((x) => x.steam === undefined) && 'Only the games already checked against your Steam library are added.', list.some((x) => x.store === 'xbox' && x.owned) && 'Xbox games are left out: Xbox tells what you played, not what you own. Add those one by one.'].filter(Boolean).join(' ') || undefined} onClick={() => void addAll()}>
-						Add all {ready.length}
+						Add All {ready.length}
 					</button>
 				)}
 			</div>
 			{scan && !scan.ok && <p className="gwd-msg">{scan.error ?? 'Could not read the games of other stores.'}</p>}
 			{epic && !epic.ok && <p className="gwd-msg">{epic.reason ?? 'Epic’s library could not be read.'}</p>}
-			{(note || checking || reading) && <p className="gwd-msg">{note || (reading ? 'Reading your store libraries…' : 'Checking which games you own on Steam…')}</p>}
+			<div className="gwd-line">
+				{(tab === 'add' || tab === 'notinst') && extras.length > 0 && <span>Also list</span>}
+				{(tab === 'add' || tab === 'notinst') && extras.map(([k, l]) => (
+					<button type="button" key={k} className="gs-chip" aria-pressed={!without.includes(k)} data-tip={without.includes(k) ? `${l} are left out of this list and of Add all.` : `Click to leave ${l.toLowerCase()} out of this list and of Add all.`} onClick={() => { const v = without.includes(k) ? without.filter((y) => y !== k) : [...without, k]; setWithout(v); setImportWithout(v); }}>
+						{l}
+					</button>
+				))}
+				<p className="gwd-msg" role="status">{note || (reading ? 'Reading your store libraries…' : checking ? 'Checking which games you own on Steam…' : `${list.length} game${list.length === 1 ? '' : 's'}`)}</p>
+			</div>
 			{undo && (
 				<p className="gwd-msg gwd-undo">
 					<span>{undo.title} is hidden. The Hidden tab above keeps it.</span>
@@ -343,12 +384,12 @@ export function ImportList() {
 			)}
 			{list.slice(0, shown).map((x) => {
 				const k = x.store + ':' + x.id;
-				return <Row key={k} x={x} t={tabOf(x, hidden)} twin={twin(x)} busy={busy} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? '' : k)} onAdd={(y) => void addOne(y)} onRemove={(y) => void remove(y)} onHide={hide} />;
+				return <Row key={k} x={x} t={tabOf(x, hidden)} twin={twin(x)} busy={busy} open={openKey === k} onLink={(y, on) => void link(y, on)} onToggle={() => setOpenKey(openKey === k ? '' : k)} onAdd={(y) => void addOne(y)} onRemove={(y) => void remove(y)} onHide={hide} />;
 			})}
 			{list.length > shown && (
 				<div className="gwd-more">
 					<button type="button" className="gs-btn" onClick={() => setShown(shown + PAGE)}>
-						Show more ({list.length - shown})
+						Show More ({list.length - shown})
 					</button>
 				</div>
 			)}

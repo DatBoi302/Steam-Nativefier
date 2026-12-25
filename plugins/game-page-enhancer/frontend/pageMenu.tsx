@@ -1,69 +1,84 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GamePic, useArtStamp } from './gamePic';
-import { getLibraryDocument, placeRow, releaseRow } from './dom';
+import { bringIntoView, getLibraryDocument, placeRow, releaseRow } from './dom';
 import { getRow } from './emulators';
 import { EmulatorSection } from './emulatorPanel';
 import { gameKind, KIND_NAMES, onKindsChanged } from './gameType';
 import { getAchievementsEnabled } from './prefs';
 import { DetailsCard, SteamPageCard } from './pageMenuGame';
-import { PopupsCard, ProgressCard, SourceCard } from './pageMenuAch';
+import { PopupsCard, SourceCard } from './pageMenuAch';
+import { breaks } from './diag/breaks';
 import { getDisplayName, getOverride, isShortcutApp } from './matchStore';
 import { LaunchOptions } from './launchOptionsPanel';
 import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
 import { OverlayButton } from './overlayPicker';
-import { consoleName } from './overlays';
+import { consoleName, ownStore } from './overlays';
+import { logoPath, STORES } from './overlayArt';
+import { Glyph } from './storeGlyphs';
 import { Grow, useSlider } from './motion';
 import { keepPictures } from './pics';
-import { Collapse } from './ui';
+import { Collapse, InfoDot } from './ui';
 import { PAGE_MENU_CSS } from './pageMenuCss';
 import { themed } from './themeColors';
+import { Sym, type SymbolName } from './symbols';
+import { addLinkFor } from './myLinks';
 
 /**
  * The page menu behind the hamburger on a game page (round 4A): a row right under the tabs with the game's cover, name and type, "All settings",
- * and tabs for Game, Artwork, Achievements, Emulator and This page. It holds every control of the old panels (they are the same components,
+ * and tabs for Game (its Steam page, achievements, details, launch), Artwork, Steam Emulator and This Page. It holds every control of the old panels (they are the same components,
  * placed by what they are about) and opens and closes with the one animation of `Collapse`, so nothing else on the page jumps. A tab with nothing
  * to set for this game (Steam games have no emulator, no unlock folder) is not shown.
  */
 
-type Tab = 'game' | 'art' | 'ach' | 'emu' | 'page';
+type Tab = 'game' | 'art' | 'emu' | 'page';
 
-const ICON: Record<Tab, string> = {
-	game: 'M4 4h16v16H4zM8 9h8M8 13h5',
-	art: 'M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4',
-	ach: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a3 3 0 0 0 4 3M16 6h4v1a3 3 0 0 1-4 3M12 13v4M8 20h8',
-	emu: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
-	page: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
-};
-const TITLE: Record<Tab, string> = { game: 'Game', art: 'Artwork', ach: 'Achievements', emu: 'Steam emulator', page: 'This page' };
+const ICON: Record<Tab, SymbolName> = { game: 'game', art: 'art', emu: 'emulator', page: 'page' };
+const TITLE: Record<Tab, string> = { game: 'Game', art: 'Artwork', emu: 'Steam Emulator', page: 'This Page' };
 
-const Ico = ({ d }: { d: string }) => (
-	<svg viewBox="0 0 24 24" aria-hidden="true" className="gm-i">
-		<path d={d} />
-	</svg>
-);
-const Card = ({ title, status, children }: { title: string; status?: string; children: ReactNode }) => (
+const Card = ({ title, status, note, children }: { title: string; status?: string; note?: ReactNode; children: ReactNode }) => (
 	<div className="gm-card">
 		<h3>
 			{title}
 			{status && <span className="gm-ok">✓ {status}</span>}
+			{note}
 		</h3>
 		{children}
 	</div>
 );
 
+/** Where the game is from, as the mark of its store or console (the ones the overlays draw); a game from nowhere has the plain pad. */
+function KindMark({ appid }: { appid: number }) {
+	const kind = isShortcutApp(appid) ? gameKind(appid) : null;
+	const key = kind ? ownStore(appid) : 'steam';
+	const name = kind ? consoleName(appid) || KIND_NAMES[kind] : 'Steam';
+	const d = key ? logoPath(key) : '';
+	return (
+		<b className={`gm-kind ${key || 'standalone'}`} role="img" aria-label={name} title={name} style={key && STORES[key] ? { color: STORES[key].dot } : undefined}>
+			<Glyph k={d ? key : 'standalone'} path={d} size={18} />
+		</b>
+	);
+}
+
 let lastTab: Tab = 'game';
+const redraws = new Set<() => void>();
+/** The page was played again for a changed setting: the open menu draws itself anew, in place. */
+export const redrawPageMenu = (): void => redraws.forEach((f) => f());
 
 function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] }) {
 	const [tab, setTab] = useState<Tab>(tabs.includes(lastTab) ? lastTab : 'game');
 	const [dir, setDir] = useState(0);
 	const { box, bar } = useSlider();
-	const [, bump] = useState(0);
+	const [turn, bump] = useState(0);
 	const shortcut = isShortcutApp(appid);
 	const real = shortcut ? getOverride(appid) ?? 0 : appid;
-	const kind = shortcut ? gameKind(appid) : null;
 	useEffect(() => onKindsChanged(() => bump((n) => n + 1)), []);
+	useEffect(() => {
+		const f = () => bump((n) => n + 1);
+		redraws.add(f);
+		return () => void redraws.delete(f);
+	}, []);
 	useEffect(() => {
 		lastTab = tab;
 	}, [tab]);
@@ -91,34 +106,44 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 		if (tab === 'game')
 			return (
 				<div className="gm-grid">
-					<SteamPageCard appid={appid} name={name} shortcut={shortcut} />
-					<DetailsCard appid={appid} shortcut={shortcut} />
+					{shortcut && (
+						<div className="gm-stack gm-left">
+							<SteamPageCard appid={appid} name={name} shortcut={shortcut} />
+							{getAchievementsEnabled() && !breaks.achbox && <SourceCard appid={appid} name={name} onChange={() => bump((n) => n + 1)} />}
+						</div>
+					)}
+					<div className="gm-stack">
+						<DetailsCard appid={appid} shortcut={shortcut} />
+						{shortcut && getAchievementsEnabled() && <PopupsCard appid={appid} />}
+					</div>
 					<Card title="Launch">
 						<LaunchOptions appid={appid} />
 					</Card>
 				</div>
 			);
 		if (tab === 'art') return <ArtPart appid={appid} real={real} shortcut={shortcut} />;
-		if (tab === 'ach')
-			return (
-				<div className="gm-grid">
-					<ProgressCard appid={appid} name={name} />
-					<SourceCard appid={appid} name={name} onChange={() => bump((n) => n + 1)} />
-					<PopupsCard appid={appid} />
-				</div>
-			);
 		if (tab === 'emu') return <EmulatorSection appid={appid} inMenu />;
 		return (
-			<div className="gm-grid two">
-				<Card title="Links on this game">
-					<Part appid={appid} name={name} part="links" />
+			<div className="gm-grid two gm-side">
+				<Card title="Widgets On This Page" note={<InfoDot text={'−  Global default\n✓  On\n✕  Off'} />}>
+					<Part appid={appid} part="widgets" />
 				</Card>
-				<Card title="Widgets on this page">
-					<Part appid={appid} name={name} part="widgets" />
+				<Card
+						title="Links On This Game"
+						note={
+							<>
+								<InfoDot text="Click to show or hide" />
+								<button type="button" className="gm-btn2 gm-end" onClick={() => void import('./settingsWindow').then((m) => (addLinkFor({ appid, real: shortcut ? real || appid : appid, name }), m.openSettingsWindow('links.mylinks')))}>
+									<Sym name="plus" size={14} /> Add A Link
+								</button>
+							</>
+						}
+					>
+					<Part appid={appid} part="links" />
 				</Card>
 			</div>
 		);
-	}, [tab, appid, name, shortcut, real]);
+	}, [tab, appid, name, shortcut, real, turn]);
 	return (
 		<div className="gm" ref={top}>
 			<div className="gm-tint" style={{ backgroundImage: `url(${cover})` }} />
@@ -129,7 +154,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 				<div className="gm-name">
 					<h2 title={name}>{name}</h2>
 					<p>
-						<b className={`gm-kind ${kind ?? 'steam'}`}>{kind ? consoleName(appid) || KIND_NAMES[kind] : 'Steam'}</b>
+						<KindMark appid={appid} />
 						<span>Changes here are for this game only</span>
 					</p>
 				</div>
@@ -137,13 +162,13 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 					<i className="gm-tb" ref={bar} />
 					{tabs.map((t) => (
 						<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => (setDir(Math.sign(tabs.indexOf(t) - tabs.indexOf(tab))), setTab(t))}>
-							<Ico d={ICON[t]} />
+							<Sym name={ICON[t]} className="gm-i" />
 							{TITLE[t]}
 						</button>
 					))}
 				</div>
 				<button type="button" className="gm-btn" onClick={allSettings}>
-					All settings
+					All Settings
 				</button>
 			</div>
 			<Grow className="gm-body">
@@ -155,9 +180,9 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	);
 }
 
-function Part({ appid, name, part }: { appid: number; name: string; part: MenuPart }) {
+function Part({ appid, part }: { appid: number; part: MenuPart }) {
 	const [, bump] = useState(0);
-	return <ManagePanel appid={appid} displayName={name} part={part} onChange={() => bump((n) => n + 1)} />;
+	return <ManagePanel appid={appid} part={part} onChange={() => bump((n) => n + 1)} />;
 }
 
 function ArtPart({ appid, real, shortcut }: { appid: number; real: number; shortcut: boolean }) {
@@ -197,13 +222,13 @@ export function PageMenu({ appid }: { appid: number }) {
 		const row = box.current?.closest<HTMLElement>('[data-gpe-order]');
 		const page = row?.parentElement ?? null;
 		if (row) placeRow(row);
-		const t = setTimeout(() => {
-			const view = getLibraryDocument().defaultView;
-			const still = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-			box.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
-		}, 340);
+		// the first time on a page it unfolds later than the next times: looked at again until it stands, unless the wheel was used meanwhile
+		const ts = [340, 640, 1000].map((ms) => setTimeout(() => bringIntoView(box.current), ms));
+		const stop = () => ts.forEach(clearTimeout);
+		page?.addEventListener('wheel', stop, { once: true, passive: true });
 		return () => {
-			clearTimeout(t);
+			stop();
+			page?.removeEventListener('wheel', stop);
 			if (row) releaseRow(row, page, 420); // once it has folded
 		};
 	}, [open]);
@@ -211,15 +236,13 @@ export function PageMenu({ appid }: { appid: number }) {
 	const name = getDisplayName(appid) ?? (shortcut ? `Game ${appid}` : `App ${appid}`);
 	const row = getRow(appid);
 	const tabs = useMemo<Tab[]>(() => {
-		const t: Tab[] = ['game', 'art'];
-		if (shortcut && getAchievementsEnabled()) t.push('ach');
-		if (shortcut && row && (row.installs.length || row.dir) && !consoleName(appid)) t.push('emu');
-		t.push('page');
+		const t: Tab[] = ['game', 'art', 'page'];
+		if (shortcut && row && (row.installs.length || row.dir) && !consoleName(appid)) t.push('emu'); // last: the first three stand in the same place on every game
 		return t;
 	}, [shortcut, appid, row, open]); // eslint-disable-line react-hooks/exhaustive-deps
 	if (!ever) return null;
 	return (
-		<div ref={box} style={{ scrollMargin: '48px 0 12px' }}>
+		<div ref={box}>
 			<Collapse open={open}>
 				<Body appid={appid} name={name} tabs={tabs} />
 			</Collapse>

@@ -36,15 +36,16 @@ export function blockersOf(row: Row): Blocker[] {
 	}
 	if (fixesOf(inst, (l) => PATH_FIXES.has(l)).length) out.push({ id: 'path', text: 'The config still holds the template’s example save path: unlocks would be saved inside the game folder', fixable: true });
 	if (inst.family === 'gbe' && inst.settings && !inst.has_achievements) {
-		out.push({ id: 'list', text: 'No achievement list (steam_settings/achievements.json): nothing can unlock', fixable: !!getOverride(row.appid) });
+		// a game without achievements on Steam misses nothing
+		if (!inst.no_achievements) out.push({ id: 'list', text: 'No achievement list (steam_settings/achievements.json): nothing can unlock', fixable: !!getOverride(row.appid) });
 	}
 	return out;
 }
 
 export const TITLES: Record<BlockerId, { title: string; hint: string; action?: string }> = {
-	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace the DLL' },
-	list: { title: 'No achievement list', hint: 'The emulator only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add the lists' },
-	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix the save paths' },
+	dll: { title: 'Steam’s own DLL is still in place', hint: 'The emulator’s files are there, but the game loads Steam’s original DLL, so no unlock is ever saved.', action: 'Replace The DLL' },
+	list: { title: 'No achievement list', hint: 'The emulator only unlocks what steam_settings/achievements.json names. Needs the game’s Steam match.', action: 'Add The Lists' },
+	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix The Save Paths' },
 	stub: { title: 'Wrapped in Steam’s copy protection', hint: 'Open the game’s page: its Emulator widget can unpack the exe.' },
 };
 

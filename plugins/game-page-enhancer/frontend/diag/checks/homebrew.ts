@@ -46,7 +46,7 @@ register({
 register({
 	id: 'hb.lists',
 	group: 'plugins and themes',
-	title: 'What is installed: themes, plugins, in use, and every order',
+	title: 'What is installed: themes, plugins, enabled, updates, and every order',
 	limitMs: 40_000,
 	run: async (): Promise<Result> => {
 		const where = 'frontend/homebrew.ts shown';
@@ -55,12 +55,19 @@ register({
 		const all = allItems().filter((i) => state.here.has(i.id));
 		if (!all.length) return F('nothing is installed, yet this plugin runs', 'frontend/homebrew.ts lookHere');
 		const bad: string[] = [];
-		const list = (sort: Parameters<typeof shown>[1], kind: '' | Item['kind'] = '', used = false): Item[] => (kind ? [kind] : (['theme', 'plugin'] as const)).flatMap((k) => shown(k, sort, '', '', used ? 'use' : 'here'));
+		const list = (sort: Parameters<typeof shown>[1], kind: '' | Item['kind'] = ''): Item[] => (kind ? [kind] : (['theme', 'plugin'] as const)).flatMap((k) => shown(k, sort, '', '', 'here'));
 		for (const k of ['theme', 'plugin'] as const) {
 			const n = list('popular', k);
 			if (n.some((i) => i.kind !== k) || n.length !== all.filter((i) => i.kind === k).length) bad.push(`"${k}" shows ${n.length} of ${all.filter((i) => i.kind === k).length}`);
 		}
-		if (list('popular', '', true).some((i) => !inUse(i)) || !list('popular', '', true).length) bad.push('"In use" shows something else');
+		const on = shown('plugin', 'popular', '', '', 'use');
+		if (on.some((i) => !inUse(i)) || !on.length) bad.push('"Enabled" shows something else');
+		// themes have no such filter: one saved while it was there behaves like none
+		if (shown('theme', 'popular', '', '', 'use').length !== shown('theme', 'popular', '', '').length) bad.push('an old "In use" filter hides themes');
+		for (const k of ['theme', 'plugin'] as const) {
+			const news = shown(k, 'popular', '', '', 'upd');
+			if (news.some((i) => !state.here.get(i.id)?.update) || news.length !== all.filter((i) => i.kind === k && state.here.get(i.id)?.update).length) bad.push(`"Updates" of ${k}s shows something else`);
+		}
 		// updates stand in front in every order; behind them the order counts
 		const rest = (n: Item[]): Item[] => n.filter((i) => !state.here.get(i.id)?.update);
 		const rises = (n: Item[], f: (a: Item, b: Item) => number): boolean => n.every((x, k) => !k || f(n[k - 1], x) <= 0);
@@ -73,7 +80,7 @@ register({
 		if (!rises(rest(list('eman', kind)), (a, b) => b.name.localeCompare(a.name))) bad.push('Z-A is out of order');
 		}
 		for (const s of ['popular', 'new', 'old', 'name', 'eman'] as const) if (list(s).length !== all.length) bad.push(`${s} loses cards`);
-		return bad.length ? F(bad.join('; '), where) : P(`${list('name', 'theme').length} themes and ${list('name', 'plugin').length} plugins, ${list('name', '', true).length} in use, five orders`);
+		return bad.length ? F(bad.join('; '), where) : P(`${list('name', 'theme').length} themes and ${list('name', 'plugin').length} plugins, ${on.length} enabled, five orders`);
 	},
 });
 

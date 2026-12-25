@@ -1,3 +1,4 @@
+import { breaks } from '../breaks';
 import { getLibraryDocument } from '../../dom';
 import type { Ctx } from '../types';
 
@@ -11,16 +12,16 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** The hand-made settings pages: each must open and draw its own marker element. The window is closed again afterwards. */
 const MARKERS: Array<[spec: string, marker: string, what: string]> = [
 	['home.home', '.gw-hero', 'Overview hero'],
-	['links.mylinks', '.gwl-row', 'My links'],
-	['layout.playbar', '.gwp-row', 'Play bar'],
-	['lib.games', '.gwy-bar', 'Your games'],
+	['links.mylinks', '.gwl-row', 'My Links'],
+	['layout.playbar', '.gwp-row', 'Play Bar'],
+	['lib.games', '.gwy-bar', 'Your Games'],
 	['lib.art', '.gwa-fr', 'Artwork'],
 	['lib.sty', '.gws-hero', 'Stylizer'],
-	['stores.games', '.gwd-bar', 'Add games'],
-	['stores.free', '.gwr .gs-seg', 'Free games'],
+	['stores.games', '.gwd-bar', 'Add Games'],
+	['stores.free', '.gwr .gs-seg', 'Free Games'],
 	['stores.acc', '.gwc-card', 'Accounts'],
-	['stores.care', '.gwi-card, .gwi-empty', 'Installs & updates'],
-	['console.games', '[data-gpe-consoletab]', 'Console games'],
+	['stores.care', '.gwi-card, .gwi-empty', 'Installs & Updates'],
+	['console.games', '[data-gpe-consoletab]', 'Console Games'],
 	['console.setup', '[data-gpe-consolesetup]', 'Console games, Folders & account'],
 	['emu.egames', '.gwe-bar, .gwe-scan', 'Steam emulator, Games'],
 	['emu.prof', '.gwe-hero', 'Steam emulator, Profile'],
@@ -102,6 +103,53 @@ async function longest<T>(win: Window, go: () => void, done: () => Promise<T>): 
 	return [Math.round(Math.max(worst, win.performance.now() - last)), r];
 }
 
+/** Steam's window in CSS px on common screens: 1080p at 125, 150 and 175 %, a 1366 laptop, and Steam made small. The breakpoints lie between them. */
+const SCREENS: Array<[number, number]> = [[1536, 824], [1366, 728], [1301, 700], [1280, 680], [1200, 660], [1097, 577], [1010, 560]];
+
+/** Settings nobody can get to: squashed flat, or under an edge that does not scroll. (At 150 % half the pages showed only their sample.) */
+function unreachable(doc: Document): string[] {
+	const body = doc.querySelector<HTMLElement>('.gpe-sw .gw-body');
+	const view = doc.defaultView;
+	if (!body || !view) return ['no page'];
+	const bad = new Set<string>();
+	const name = (e: Element) => (e.getAttribute('data-r') || e.textContent?.trim() || e.className).slice(0, 28);
+	body.querySelectorAll<HTMLElement>('[data-r], .gw-sf, button, input').forEach((el) => {
+		if (el.closest('.gw-pva') || !el.offsetWidth || !el.offsetHeight) return;
+		let r = el.getBoundingClientRect();
+		for (let a = el.parentElement; a && body.contains(a); a = a.parentElement) {
+			const y = view.getComputedStyle(a).overflowY;
+			if (y === 'visible') continue;
+			if (!a.clientHeight) return; // shut on purpose (a fold)
+			const b = a.getBoundingClientRect();
+			if (y === 'auto' || y === 'scroll') {
+				if (a.scrollHeight > a.clientHeight + 2 && a.clientHeight < 120) return void bad.add(`${name(el)}: only ${a.clientHeight} px of its list to see`);
+				r = b;
+			} else if (r.bottom > b.bottom + 2 && r.height > 2) return void bad.add(`${name(el)}: cut off`);
+		}
+	});
+	return [...bad];
+}
+
+/** Every screen of SCREENS on the page that is open. Asks for the layout only, so it costs milliseconds. */
+function onSmallScreens(doc: Document): string[] {
+	const h = doc.querySelector<HTMLElement>('.gpe-sw:not(.leaving)');
+	if (!h) return ['no settings window'];
+	const keep = h.style.cssText;
+	const bad: string[] = [];
+	try {
+		for (const [w, hi] of SCREENS) {
+			h.style.cssText = `${keep};right:auto;bottom:auto;width:${w}px;height:${hi}px`;
+			if (breaks.squash) h.querySelector<HTMLElement>('.gw-pvl')?.style.setProperty('height', '30px');
+			const found = [...unreachable(doc), ...sticks(doc)];
+			if (found.length) bad.push(`${w}x${hi} ${found.slice(0, 3).join(', ')}`);
+		}
+	} finally {
+		h.style.cssText = keep;
+		h.querySelector<HTMLElement>('.gw-pvl')?.style.removeProperty('height');
+	}
+	return bad;
+}
+
 /** Called on every page of a full walk, once the page holds still. */
 export interface Looker {
 	start: (doc: Document) => void;
@@ -116,6 +164,8 @@ export interface Walk {
 	drew: number;
 	/** what sticks out of its card */
 	out: string[];
+	/** settings that cannot be reached on a small or scaled-up screen */
+	small: string[];
 	/** pages that looked different on the second visit (full run only) */
 	shift: string[];
 	/** the longest pause of each page in ms; empty when Steam draws no frames (its window is hidden) */
@@ -126,7 +176,7 @@ export interface Walk {
 export const settingsWalk = (c: Ctx): Promise<Walk> => (c.shared.settingsWalk ??= walk(c.full));
 
 async function walk(full: boolean): Promise<Walk> {
-	const w: Walk = { missing: [], drew: 0, out: [], shift: [], pauses: {} };
+	const w: Walk = { missing: [], drew: 0, out: [], small: [], shift: [], pauses: {} };
 	const s = (globalThis as any).__gpeSettings;
 	const doc = getLibraryDocument();
 	const win = doc.defaultView;
@@ -154,6 +204,7 @@ async function walk(full: boolean): Promise<Walk> {
 				else w.missing.push(mark[2]);
 			}
 			for (const b of sticks(doc)) w.out.push(`${spec}: ${b}`);
+			for (const b of onSmallScreens(doc)) w.small.push(`${spec} ${b}`);
 			first.set(spec, at);
 		}
 		// the second visit tests our own style sheet: only in the run made before a release

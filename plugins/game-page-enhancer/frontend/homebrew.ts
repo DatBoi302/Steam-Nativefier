@@ -413,21 +413,21 @@ async function lookAdded(): Promise<void> {
 
 export type Sort = 'popular' | 'new' | 'old' | 'name' | 'eman';
 /** What of a list is shown: everything on the site, what is installed here, or only what is in use. */
-export type Only = '' | 'here' | 'use';
+export type Only = '' | 'here' | 'use' | 'upd';
 export const inUse = (i: Item): boolean => ['on', 'use'].includes(state.here.get(i.id)?.at ?? '');
 /** How the lists were last looked at: kept while Steam runs, so also over the reload that turning a plugin on brings. */
 const VIEW = 'gpe-homebrew-view';
 export type View = { sort: Sort; only: Only };
 export function readView(): View {
 	const v = parse(sessionStorage.getItem(VIEW) ?? 'null');
-	return { sort: ['popular', 'new', 'old', 'name', 'eman'].includes(v?.sort) ? v.sort : 'popular', only: ['here', 'use'].includes(v?.only) ? v.only : '' };
+	return { sort: ['popular', 'new', 'old', 'name', 'eman'].includes(v?.sort) ? v.sort : 'popular', only: ['here', 'use', 'upd'].includes(v?.only) ? v.only : '' };
 }
 export const saveView = (v: View): void => sessionStorage.setItem(VIEW, JSON.stringify(v));
 export type Tab = 'theme' | 'plugin' | 'github';
 export function shown(tab: Tab, sort: Sort, tag: string, find: string, only: Only = ''): Item[] {
 	const q = low(find).trim();
 	return allItems()
-		.filter((i) => i.kind === tab && (breaks.homebrew || (only === 'use' ? inUse(i) : only ? state.here.has(i.id) : !i.id.startsWith('here:') && !i.github)))
+		.filter((i) => i.kind === tab && (breaks.homebrew || (only === 'use' && tab === 'plugin' ? inUse(i) : only === 'upd' ? !!state.here.get(i.id)?.update : only && !(only === 'use') ? state.here.has(i.id) : !i.id.startsWith('here:') && !i.github)))
 		.filter((i) => !tag || i.tags.some((t) => low(t) === low(tag)))
 		.filter((i) => !q || low(`${i.name} ${i.by} ${i.tags.join(' ')} ${i.text}`).includes(q))
 		.sort((a, b) => {

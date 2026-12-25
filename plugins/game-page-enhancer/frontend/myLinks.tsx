@@ -2,11 +2,12 @@ import { steamWord } from './steamWords';
 import { useEffect, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
-import { applyTemplate, getPresetCache, presetLabel, readLink, refreshPresetCache, TOKEN_PATTERN, type Preset } from './presetStore';
+import { addPreset, applyTemplate, getPresetCache, presetLabel, previewTemplate, readLink, refreshPresetCache, TOKEN_PATTERN, type Preset } from './presetStore';
 import { Seg } from './settingsKit';
+import { tokenTip, URL_TOKENS } from './ui';
 
 /**
- * Settings -> Links & news -> My links. The list of link buttons the Links box shows: two lists ("On every game", "On games I pick"),
+ * Settings -> Links & news -> My links. The list of link buttons the Links box shows: two lists ("On Every Game", "On Games I Pick"),
  * each row folds out to its address, the tokens it can hold, where it shows, Test and Remove. Re-order by dragging the grip (also
  * between the two lists) or with the arrow keys on the grip. Data and saving are the preset store's; nothing here keeps its own copy
  * of the links beyond the order being dragged.
@@ -14,7 +15,96 @@ import { Seg } from './settingsKit';
 
 const SAMPLE_GAME = 'Elden Ring';
 const SAMPLE_APPID = 1245620;
-const TOKENS = ['{appid}', '{query}', '{slug}', '{nexus}'];
+type ForGame = { appid: number; real: number; name: string };
+/** The game whose menu asked for "Add a link": the next time My links opens, its address box is ready for that game. */
+let asked: ForGame | null = null;
+export const addLinkFor = (g: ForGame): void => void (asked = g);
+
+/** The words an address can hold, filled in for each game. A click puts one where the cursor is. */
+function Tokens({ input, value, set, game, disabled }: { input: React.RefObject<HTMLInputElement | null>; value: string; set: (v: string) => void; game: ForGame; disabled?: boolean }) {
+	return (
+		<div className="gwl-toks" aria-label="Filled in for each game">
+			{URL_TOKENS.map(([t, text]) => (
+				<button
+					key={t}
+					type="button"
+					disabled={disabled}
+					data-tip={tokenTip(t, text, game.name, game.real)}
+					onClick={() => {
+						const el = input.current;
+						const a = el?.selectionStart ?? value.length;
+						set(value.slice(0, a) + t + value.slice(el?.selectionEnd ?? a));
+						// back into the field (leaving it is what saves a row)
+						setTimeout(() => (el?.focus(), el?.setSelectionRange(a + t.length, a + t.length)), 0);
+					}}
+				>
+					{t}
+				</button>
+			))}
+		</div>
+	);
+}
+
+type Where = 'every' | 'pick' | 'game';
+/** Add a link: the only place for it. The line under the address always stands there, so nothing moves while typing. */
+function AddLink({ reload }: { reload: () => Promise<void> }) {
+	const [game] = useState(() => asked);
+	const at: ForGame = game ?? { appid: SAMPLE_APPID, real: SAMPLE_APPID, name: SAMPLE_GAME };
+	const [name, setName] = useState('');
+	const [addr, setAddr] = useState('');
+	const [picked, setPicked] = useState<Where | null>(null);
+	const [msg, setMsg] = useState('');
+	const [seen, setSeen] = useState('');
+	const input = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		asked = null;
+		if (game) input.current?.focus();
+	}, []);
+	const url = readLink(addr);
+	const filled = !!url && TOKEN_PATTERN.test(url);
+	// a plain address is about one game (a manual, a map), one with a {word} fits them all
+	const where: Where = picked ?? (game && !filled ? 'game' : 'every');
+	useEffect(() => {
+		let dead = false;
+		setSeen('');
+		if (filled) void previewTemplate(url!, at.real, at.name).then((u) => !dead && setSeen(u ?? ''));
+		return () => void (dead = true);
+	}, [addr]);
+	const type = (v: string) => (setAddr(v), setMsg(''));
+	const add = () => {
+		if (!url) return setMsg('That is not a web address. Paste one like https://example.com/page.');
+		const label = name.trim() || domain(url);
+		if (getPresetCache().some((p) => p.name.toLowerCase() === label.toLowerCase() || presetLabel(p.name).toLowerCase() === label.toLowerCase())) return setMsg(`There is already a link called “${label}”. Give this one another name.`);
+		const done = where === 'game' && game ? addPreset(label, url, false, game.appid) : backend.save_preset(label, url, where === 'every').then(() => undefined);
+		void done.then(reload).then(() => {
+			setName('');
+			setAddr('');
+			setPicked(null);
+			setMsg(`Added “${label}” ${where === 'game' ? `to ${game!.name}` : where === 'every' ? 'to every game' : 'to the games you pick'}.`);
+		});
+	};
+	const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && add();
+	return (
+		<section className="gwl-grp">
+			<h2>Add A Link</h2>
+			<div className="gw-sf gwl-new">
+				<div className="gwl-add">
+					<input ref={input} className="gs-inp" aria-label="Address" placeholder="Paste a web address" value={addr} onChange={(e) => type(e.target.value)} onKeyDown={enter} />
+					<input className="gs-inp" aria-label="Name" placeholder="Name" value={name} onChange={(e) => (setName(e.target.value), setMsg(''))} onKeyDown={enter} />
+					<button type="button" className="gs-btn pri" onClick={add}>
+						Add
+					</button>
+				</div>
+				<Tokens input={input} value={addr} set={type} game={at} />
+				<p className="gwl-see" role="status" title={msg || seen}>
+					{msg || (seen ? `${at.name}: ${seen}` : filled ? 'Looking it up…' : 'Click a {word} to have it filled in for each game.')}
+				</p>
+				<Seg label="Show on" opts={[...(game ? [{ v: 'game', l: 'This game' }] : []), { v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={where} onChange={(v) => setPicked(v as Where)} />
+			</div>
+		</section>
+	);
+}
+
 const domain = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('?')[0];
 
 /** The list the left side edits, shared with the picture half (settings window: one tab, two halves). */
@@ -73,9 +163,6 @@ export function MyLinksAside() {
 export function MyLinks() {
 	const [list, setList] = useState<Preset[]>(() => getPresetCache().slice());
 	const [open, setOpen] = useState<Record<string, boolean>>({});
-	const [name, setName] = useState('');
-	const [addr, setAddr] = useState('');
-	const [msg, setMsg] = useState('');
 	const [drag, setDrag] = useState<string | null>(null);
 	const [live, setLive] = useState('');
 	const order = useRef<Preset[]>(list);
@@ -180,21 +267,9 @@ export function MyLinks() {
 		const next = [...a, ...b];
 		setList(next);
 		order.current = next;
-		const where = a.some((x) => x.name === p.name) ? 'On every game' : 'On games I pick';
+		const where = a.some((x) => x.name === p.name) ? 'On Every Game' : 'On Games I Pick';
 		setLive(`${presetLabel(p.name)}: ${where}, number ${(a.some((x) => x.name === p.name) ? a : b).findIndex((x) => x.name === p.name) + 1}`);
 		void save(next, before).then(() => requestAnimationFrame(() => grips.current.get(p.name)?.focus()));
-	};
-
-	const add = () => {
-		const n = name.trim();
-		const t = readLink(addr);
-		if (!t) return setMsg('That is not a web address. Paste one like https://example.com/page.');
-		const label = n || domain(t);
-		void backend.save_preset(label, t, true).then(reload).then(() => {
-			setName('');
-			setAddr('');
-			setMsg(TOKEN_PATTERN.test(t) ? `Added “${label}”.` : `Added “${label}”: the same page on every game. Put {appid} or {query} in the address to make it per game.`);
-		});
 	};
 
 	const E = list.filter(every);
@@ -225,19 +300,9 @@ export function MyLinks() {
 	return (
 		<div className="gwl">
 			<div className="gwl-stack">
-				<section className="gwl-grp">
-					<h2>Add a link</h2>
-					<div className="gw-sf gwl-add">
-						<input className="gs-inp" aria-label="Address" placeholder="Paste a web address" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-						<input className="gs-inp" aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-						<button type="button" className="gs-btn pri" onClick={add}>
-							Add
-						</button>
-					</div>
-					{msg && <p className="gwl-msg">{msg}</p>}
-				</section>
-				{group('every', 'On every game', 'Shown in the Links box of every game page.', E)}
-				{group('pick', 'On games I pick', 'Hidden until you switch it on in a game’s own menu.', P)}
+				<AddLink reload={reload} />
+				{group('every', 'On Every Game', 'Shown in the Links box of every game page.', E)}
+				{group('pick', 'On Games I Pick', 'Hidden until you switch it on in a game’s own menu.', P)}
 				<span className="gwl-live" aria-live="polite">
 					{live}
 				</span>
@@ -249,6 +314,7 @@ export function MyLinks() {
 function Row({ p, open, dragging, toggle, grip, keys, reg, regGrip, edit, setEvery, remove }: { p: Preset; open: boolean; dragging: boolean; toggle: () => void; grip: (e: React.PointerEvent) => void; keys: (e: React.KeyboardEvent) => void; reg: (el: HTMLElement | null) => void; regGrip: (el: HTMLElement | null) => void; edit: (u: string) => void; setEvery: (v: boolean) => void; remove: () => void }) {
 	const label = presetLabel(p.name);
 	const [url, setUrl] = useState(p.url_template);
+	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => setUrl(p.url_template), [p.url_template]);
 	const on = p.enabled_by_default ?? false;
 	const lit = useHot() === p.name;
@@ -272,16 +338,10 @@ function Row({ p, open, dragging, toggle, grip, keys, reg, regGrip, edit, setEve
 			<div className="gwl-more-w" aria-hidden={!open} inert={!open || undefined}>
 				<div>
 					<div className="gwl-led">
-						<input className="gs-inp" aria-label={`${label} address`} value={url} readOnly={!!p.default} onChange={(e) => setUrl(e.target.value)} onBlur={() => edit(url)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-						<div className="gwl-toks" aria-label="Filled in for each game">
-							{TOKENS.map((t) => (
-								<button key={t} type="button" disabled={!!p.default} onClick={() => setUrl((u) => u + t)}>
-									{t}
-								</button>
-							))}
-						</div>
+						<input ref={input} className="gs-inp" aria-label={`${label} address`} value={url} readOnly={!!p.default} onChange={(e) => setUrl(e.target.value)} onBlur={() => edit(url)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+						<Tokens input={input} value={url} set={setUrl} game={{ appid: SAMPLE_APPID, real: SAMPLE_APPID, name: SAMPLE_GAME }} disabled={!!p.default} />
 						<div className="gwl-ctl">
-							<Seg label="Show on" opts={[{ v: 'every', l: 'Every game' }, { v: 'pick', l: 'Games I pick' }]} value={on ? 'every' : 'pick'} onChange={(v) => setEvery(v === 'every')} />
+							<Seg label="Show on" opts={[{ v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={on ? 'every' : 'pick'} onChange={(v) => setEvery(v === 'every')} />
 							<span className="gwl-sp" />
 							<button type="button" className="gs-btn gh" onClick={(e) => { const u = applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME); if (u) openInBrowser(e, u); }}>
 								Test

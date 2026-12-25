@@ -4,6 +4,7 @@ import { breaks } from './diag/breaks';
 import { useSlider } from './motion';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
 import { Fold, usePresence } from './ui';
+import { SYMBOLS } from './symbols';
 
 /**
  * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
@@ -41,7 +42,7 @@ export const useNav = () => useContext(NavCtx);
 
 export const CHEV = (
 	<svg className="gs-chev" viewBox="0 0 24 24">
-		<path d="M6 9l6 6 6-6" />
+		<path d={SYMBOLS.fold} />
 	</svg>
 );
 
@@ -60,9 +61,10 @@ export function InfoDot({ tip }: { tip?: string }) {
 	);
 }
 
-export function ResetBtn({ onClick }: { onClick: () => void }) {
+/** Always in the row, unseen while the setting is at its default: nothing moves when it shows up. */
+export function ResetBtn({ on, onClick }: { on: boolean; onClick: () => void }) {
 	return (
-		<button className="gs-rst" type="button" aria-label="Back to default" data-tip="Back to default" onClick={onClick}>
+		<button className={on ? 'gs-rst' : 'gs-rst off'} disabled={!on} type="button" aria-label="Back to default" data-tip="Back to default" onClick={onClick}>
 			<svg viewBox="0 0 24 24">
 				<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6" />
 				<path d="M4 4v4.6h4.6" />
@@ -83,7 +85,8 @@ export function answerOf(res: unknown): { text: string; how: 'ok' | 'bad' } | nu
 export function ActBtn({ a, cls = 'sm' }: { a: Act; cls?: string }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState(false);
-	const [how, setHow] = useState(''); // the button keeps the answer's colour until it is pressed again
+	const [how, setHow] = useState(''); // the button keeps the answer (a mark, its colour, the words in its tooltip) until it is pressed again
+	const [words, setWords] = useState('');
 	const click = async () => {
 		if (a.off || busy) return;
 		if (a.confirm && !(await ui.ask(a.confirm))) return;
@@ -93,13 +96,13 @@ export function ActBtn({ a, cls = 'sm' }: { a: Act; cls?: string }) {
 			const res = await a.run?.();
 			const said = answerOf(res);
 			if (said) ui.saved(said.text, said.how);
-			if (said && typeof res === 'object') setHow(said.how);
+			if (said && typeof res === 'object') (setHow(said.how), setWords(said.text));
 		} finally {
 			setBusy(false);
 		}
 	};
 	return (
-		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''} ${how && `said-${how}`}`} disabled={!!a.off} data-tip={a.off || undefined} aria-busy={busy || undefined} onClick={click}>
+		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''} ${how && `said-${how}`}`} disabled={!!a.off} data-tip={a.off || (how && words) || undefined} aria-busy={busy || undefined} onClick={click}>
 			{a.label}
 		</button>
 	);
@@ -114,7 +117,7 @@ export function Sw({ on, onChange, label }: { on: boolean; onChange: (v: boolean
 // ---- segmented control with the jelly pill ----------------------------------------------------------------------------------------
 
 export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; cls?: string; scopeAttr?: boolean }) {
-	const { box, bar } = useSlider();
+	const { box, bar } = useSlider(undefined, false, true);
 	const key = (e: React.KeyboardEvent) => {
 		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
 		const i = opts.findIndex((o) => o.v === value);
@@ -123,14 +126,14 @@ export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opt
 		e.preventDefault();
 	};
 	return (
-		<div ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
+		<span ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
 			<i ref={bar} className="gs-pill" />
 			{opts.map((o, i) => (
 				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value || (!i && !opts.some((x) => x.v === value)) ? 0 : -1} data-tip={o.tip} aria-label={o.tip} onClick={() => onChange(o.v)}>
 					{o.l}
 				</button>
 			))}
-		</div>
+		</span>
 	);
 }
 
@@ -344,14 +347,14 @@ export function Combo({ value, onCommit, ph, label, mono, sugg, browse }: { valu
 			{value && (
 				<button type="button" className="gs-cbtn" aria-label="Clear" data-tip="Clear" onClick={() => onCommit('')}>
 					<svg viewBox="0 0 24 24">
-						<path d="M6 6l12 12M18 6L6 18" />
+						<path d={SYMBOLS.x} />
 					</svg>
 				</button>
 			)}
 			{browse && (
 				<button type="button" className="gs-cbtn" aria-label="Browse" data-tip="Browse…" onClick={() => void browse()}>
 					<svg viewBox="0 0 24 24">
-						<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+						<path d={SYMBOLS.folder} />
 					</svg>
 				</button>
 			)}
@@ -440,7 +443,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 					{r.play && (
 						<button type="button" className="gs-btn sm gh gs-play" aria-label="Play sound" onClick={() => r.play!(val, shown)}>
 							<svg viewBox="0 0 24 24">
-								<path d="M8 5l11 7-11 7z" />
+								<path d={SYMBOLS.play} />
 							</svg>
 						</button>
 					)}
@@ -496,7 +499,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 					<span className="t">{r.label}</span>
 					<InfoDot tip={r.tip} />
 				</div>
-				<div className="gs-ctl">{changed && <ResetBtn onClick={() => (r.chips.forEach((c) => c.bind.set(c.bind.def, 'steam')), act())} />}</div>
+				<div className="gs-ctl"><ResetBtn on={changed} onClick={() => (r.chips.forEach((c) => c.bind.set(c.bind.def, 'steam')), act())} /></div>
 				<div className="gs-chips" style={{ flexBasis: '100%', padding: '0 0 6px' }}>
 					{r.chips.map((c) => (
 						<button key={c.l} type="button" className="gs-chip" aria-pressed={!!c.bind.get('steam')} onClick={() => (c.bind.set(!c.bind.get('steam'), 'steam'), act())}>
@@ -536,7 +539,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 					)}
 				</div>
 				<div className="gs-ctl">
-					{changed && <ResetBtn onClick={() => (resetRow(r), act())} />}
+					<ResetBtn on={changed} onClick={() => (resetRow(r), act())} />
 					{control}
 				</div>
 			</div>

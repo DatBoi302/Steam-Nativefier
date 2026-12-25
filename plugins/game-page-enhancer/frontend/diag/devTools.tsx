@@ -50,9 +50,9 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 			)}
 			{part !== 'odd' && (
 				<>
-			<SettingRow label="Run diagnostics" description="A minute or two. Uploads nothing; changes nothing of yours.">
+			<SettingRow label="Run Diagnostics" description="A minute or two. Uploads nothing; changes nothing of yours.">
 				<Btn variant="primary" onClick={() => void openDiagWindow()}>
-					Run diagnostics
+					Run Diagnostics
 				</Btn>
 			</SettingRow>
 			<SettingRow label="Last report" description="The file to send when something does not work.">
@@ -64,7 +64,7 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 						})
 					}
 				>
-					Open folder
+					Open Folder
 				</Btn>
 			</SettingRow>
 				</>

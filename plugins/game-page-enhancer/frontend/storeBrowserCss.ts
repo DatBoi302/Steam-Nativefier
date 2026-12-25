@@ -23,8 +23,8 @@ export const STORE_BROWSER_CSS = `
 .gpe-store-load { position: absolute; left: 0; bottom: 0; width: 30%; height: 2px; background: var(--gpe-accent); animation: gpe-store-load 1.1s ease-in-out infinite; }
 @keyframes gpe-store-load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) { .gpe-store-load { width: 100%; animation: none; opacity: .6; } }
-.gpe-store-seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(255,255,255,.07); }
-.gpe-store-seg button { border: 0; border-radius: 5px; padding: 5px 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.gpe-store-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,.07); }
+.gpe-store-seg button { border: 0; border-radius: 6px; padding: 5px 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .gpe-store-seg button:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 .gpe-store-seg button.on { background: var(--gpe-accent); color: #fff; }
 .gpe-store-seg button:disabled { opacity: .4; cursor: default; }

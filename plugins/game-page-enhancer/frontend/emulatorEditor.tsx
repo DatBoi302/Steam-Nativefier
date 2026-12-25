@@ -266,7 +266,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 							Discard
 						</button>
 						<button type="button" className="gs-btn pri" disabled={!dirty.length || busy} onClick={() => void save()}>
-							Save changes{dirty.length ? ` (${dirty.length})` : ''}
+							Save Changes{dirty.length ? ` (${dirty.length})` : ''}
 						</button>
 					</>
 				}
@@ -283,7 +283,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 							{shown.slice(0, cap).map(windowRow)}
 							{shown.length > cap && (
 								<button type="button" className="gs-btn sm" style={{ margin: 10 }} onClick={() => setCap(1e9)}>
-									Show all {shown.length}
+									Show All {shown.length}
 								</button>
 							)}
 						</div>
@@ -341,7 +341,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 			})}
 			{shown.length > cap && (
 				<button type="button" className="gpe-emu-chip" onClick={() => setCap(1e9)}>
-					Show all {shown.length}
+					Show All {shown.length}
 				</button>
 			)}
 			{files && shown.length === 0 && names.length > 0 && <Muted>No setting matches “{query}”.</Muted>}

@@ -18,7 +18,7 @@ interface Kept {
 const KEY = 'gpe-diag-last';
 const MAX_DETAIL = 260;
 
-const SAYS: Record<Status, string> = { P: 'Passed', I: 'Good to know', W: 'Worth a look', F: 'Failed', S: 'Not run' };
+const SAYS: Record<Status, string> = { P: 'Passed', I: 'Good to know', W: 'Worth A Look', F: 'Failed', S: 'Not run' };
 const LOOK: Record<Status, string> = { P: 'ok', I: 'i', W: 'w', F: 'f', S: '' };
 
 export const squareOf = (o: Out): Square => ({ id: o.id, s: o.status, title: o.title, detail: o.detail ? (o.detail.length > MAX_DETAIL ? o.detail.slice(0, MAX_DETAIL) + '…' : o.detail) : undefined });

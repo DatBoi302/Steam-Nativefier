@@ -117,7 +117,7 @@ export function PlaybarCard() {
 				}}
 			/>
 				<button type="button" className="gwp-rst" disabled={isDefault} onClick={() => commit(defaults(scope), new Set())}>
-					Reset order
+					Reset Order
 				</button>
 			</div>
 			<div className="gw-sf">

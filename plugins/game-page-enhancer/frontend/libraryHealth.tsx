@@ -56,7 +56,7 @@ export function useHealth(): { groups: HealthGroup[]; loading: boolean; scanned:
 			if (r.installs.some((i) => isOlderBuild(i))) older.push({ appid: r.appid, name: r.name, note: 'emulator DLL older than the newest release' });
 		}
 		return [
-			{ id: 'missing', title: 'Not installed', hint: 'The game’s exe is gone.', items: pick((e) => e.appid !== undefined && missing.has(e.appid)) },
+			{ id: 'missing', title: 'Not Installed', hint: 'The game’s exe is gone.', items: pick((e) => e.appid !== undefined && missing.has(e.appid)) },
 			{ id: 'nomatch', title: 'No Steam match', hint: 'No Store / Community links, News or achievements for these.', items: pick((e) => !e.override?.appid && e.override?.source !== 'excluded') },
 			{ id: 'excluded', title: 'Excluded', hint: 'Skipped by automatic matching.', items: pick((e) => e.override?.source === 'excluded') },
 			{ id: 'issues', title: 'Steam emulator issues', hint: 'Something in the Steam emulator’s files looks wrong.', items: issues },

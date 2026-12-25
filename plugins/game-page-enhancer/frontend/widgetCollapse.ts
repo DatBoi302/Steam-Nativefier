@@ -52,7 +52,7 @@ function buildCss(): string {
 [${COLL}][${TARGET}] > h2 .gpe-chev .gpe-cv { --a: 42deg; --vy: 1.2px; }
 [${COLL}][${MOVING}] > h2 .gpe-chev { color: var(--gpe-accent, inherit); animation: gpeChevPop .7s cubic-bezier(.3,.9,.3,1) both; }
 @keyframes gpeChevPop { 0% { transform: scale(1); } 30% { transform: scale(1.45); } 100% { transform: scale(1); } }
-[${COLL}] > h2 .gpe-chev:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 3px; }
+[${COLL}] > h2 .gpe-chev:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 4px; }
 [${FOLDED}] > ${container} { display: none !important; }
 [${COLL}] > h2 ${labelText} { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 ${labelText} { opacity: .68; letter-spacing: .04em; }
@@ -429,16 +429,18 @@ function scanNow(root: Element, appid: number) {
 	root.querySelectorAll(sectionSel()).forEach((s) => decorate(s, appid));
 	// The native Community Content header sits 10px inside its section (side margins), so its title line came out shorter than every other widget's:
 	// move the margins into padding, the header then spans the section and the line reaches its edges.
-	root.querySelectorAll(`[${COLL}] > h2`).forEach((node) => {
-		if (straightened.has(node)) return;
-		straightened.add(node);
-		const h = node as HTMLElement;
+	// all are asked before the first one is changed: asking after a change makes Steam restyle the page again
+	const fresh = Array.from(root.querySelectorAll<HTMLElement>(`[${COLL}] > h2`)).filter((h) => !straightened.has(h));
+	const asked = fresh.map((h) => {
+		straightened.add(h);
 		const cs = h.ownerDocument.defaultView!.getComputedStyle(h);
-		const ml = parseFloat(cs.marginLeft) || 0;
-		const mr = parseFloat(cs.marginRight) || 0;
+		const [ml, mr, pl, pr] = [cs.marginLeft, cs.marginRight, cs.paddingLeft, cs.paddingRight].map((v) => parseFloat(v) || 0);
+		return { h, ml, mr, pl, pr };
+	});
+	asked.forEach(({ h, ml, mr, pl, pr }) => {
 		if (!(ml || mr)) return;
-		h.style.setProperty('padding-left', `${(parseFloat(cs.paddingLeft) || 0) + ml}px`, 'important');
-		h.style.setProperty('padding-right', `${(parseFloat(cs.paddingRight) || 0) + mr}px`, 'important');
+		h.style.setProperty('padding-left', `${pl + ml}px`, 'important');
+		h.style.setProperty('padding-right', `${pr + mr}px`, 'important');
 		h.style.setProperty('margin-left', '0', 'important');
 		h.style.setProperty('margin-right', '0', 'important');
 	});
@@ -470,6 +472,23 @@ function watchColumns(doc: Document, appid: number) {
 		.catch(() => undefined);
 }
 
+/** Folding on or off for this page. Also called when the setting changes while the page is open: nothing else on it is touched. */
+export function applyFold(appid: number) {
+	const doc = getLibraryDocument();
+	if (!inScope('fold', isShortcutApp(appid), appid)) {
+		// Settings -> Game Page: Foldable Widgets = Steam games / Non-Steam games / Both. Steam re-uses page nodes between games: remove what an earlier page left
+		observer?.disconnect();
+		observer = undefined;
+		observedRoot = undefined;
+		teardownFold(doc);
+		return;
+	}
+	ensureStyle(doc);
+	loadState(appid);
+	watchColumns(doc, appid);
+	mountAllButton(doc, appid);
+}
+
 export function startWidgetCollapse() {
 	onNavigate((appid) => {
 		if (appid !== stateApp) {
@@ -479,19 +498,5 @@ export function startWidgetCollapse() {
 			observedRoot = undefined;
 		}
 	});
-	onAppPage((appid) => {
-		const doc = getLibraryDocument();
-		if (!inScope('fold', isShortcutApp(appid), appid)) {
-			// Settings -> Game Page: Foldable Widgets = Steam games / Non-Steam games / Both. Steam re-uses page nodes between games: remove what an earlier page left
-			observer?.disconnect();
-			observer = undefined;
-			observedRoot = undefined;
-			teardownFold(doc);
-			return;
-		}
-		ensureStyle(doc);
-		loadState(appid);
-		watchColumns(doc, appid);
-		mountAllButton(doc, appid);
-	});
+	onAppPage(applyFold);
 }

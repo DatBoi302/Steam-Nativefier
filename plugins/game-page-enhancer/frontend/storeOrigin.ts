@@ -118,11 +118,12 @@ export function identifyStore(appid: number, force = false): Promise<StoreOrigin
 	const id = appid >>> 0;
 	const running = pending.get(id);
 	if (running && !force) return running;
-	const p = (async () => {
+	const p: Promise<StoreOrigin | null> = (async () => {
 		const d = await readDetails(id);
 		if (!d) return null;
 		const r = asJson<{ ok: boolean; r?: StoreOrigin }>(await backend.store_identify(id, unq(d.strShortcutExe), unq(d.strShortcutStartDir), d.strShortcutLaunchOptions ?? '', force));
 		if (!r.ok || !r.r) return null;
+		if (pending.get(id) !== p) return origins.get(id) ?? null; // asked again since (just linked or unlinked): that answer counts
 		raw.set(id, r.r);
 		const o = strictOrigin(id, r.r);
 		const was = origins.get(id);
@@ -131,7 +132,7 @@ export function identifyStore(appid: number, force = false): Promise<StoreOrigin
 		return o;
 	})()
 		.catch(() => null)
-		.finally(() => pending.delete(id));
+		.finally(() => void (pending.get(id) === p && pending.delete(id)));
 	pending.set(id, p);
 	return p;
 }

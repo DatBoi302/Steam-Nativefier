@@ -13,9 +13,9 @@ export const STORE_PATHS = PATHS;
 
 export const KIND_COLOR: Record<GameKind, string> = { standalone: '#8d939b', gog: '#b07cf0', itch: '#fa5c5c', epic: '#d8dade', xbox: '#2fb52f' };
 
-export function Glyph({ k, size = 15 }: { k: string; size?: number }) {
+export function Glyph({ k, size = 15, path }: { k: string; size?: number; /** a mark from somewhere else (a console's) */ path?: string }) {
 	const pad = k === 'standalone';
-	const d = pad ? PAD : PATHS[k];
+	const d = path || (pad ? PAD : PATHS[k]);
 	if (!d) return null;
 	return (
 		<svg className={pad ? 'gl o' : 'gl'} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={pad ? { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 } : { fill: 'currentColor' }}>

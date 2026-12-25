@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from focus import Watch
+import uicheck
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins' / 'game-page-enhancer'
@@ -100,7 +101,7 @@ def hooks(files=None):
 
 def check():
     with ThreadPoolExecutor() as pool:
-        results = [f.result() for f in [pool.submit(types), pool.submit(lua), pool.submit(hooks)]]
+        results = [f.result() for f in [pool.submit(types), pool.submit(lua), pool.submit(hooks), pool.submit(uicheck.gate)]]
     for name, ok, out in results:
         print(f'{"ok  " if ok else "FAIL"} {name}' + ('' if ok else '\n' + out))
     if not all(r[1] for r in results):

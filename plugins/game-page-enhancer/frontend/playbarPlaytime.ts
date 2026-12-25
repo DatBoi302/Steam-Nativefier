@@ -2,6 +2,8 @@ import { isShortcutApp } from './matchStore';
 import { registerStat } from './playbarHost';
 import { playtimeSummary } from './playtime';
 import { steamClass } from './steamSelectors';
+import { steamDate, steamWord } from './steamWords';
+import { SYMBOLS } from './symbols';
 
 /**
  * "Play time" and "Last played" for non-Steam games whose numbers Steam's own boxes do not show.
@@ -14,7 +16,7 @@ import { steamClass } from './steamSelectors';
  * ordered and hidden through the same play bar settings as Steam's own (ids `playtime` / `lastplayed`).
  */
 
-const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + SYMBOLS.info + '"/></svg>';
 const CAL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
 
 type Info = { text: string; tip: string; over?: boolean };
@@ -31,10 +33,9 @@ export function formatLastPlayed(epoch: number, now = new Date()): string {
 	const d = new Date(epoch * 1000);
 	const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
 	const diff = Math.round((day(now) - day(d)) / 86_400_000);
-	if (diff === 0) return 'Today';
-	if (diff === 1) return 'Yesterday';
-	const base = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-	return d.getFullYear() === now.getFullYear() ? base : `${base}, ${d.getFullYear()}`;
+	if (diff === 0) return steamWord('Today');
+	if (diff === 1) return steamWord('Yesterday');
+	return steamDate(epoch, false, now);
 }
 
 export function box(doc: Document, label: string, icon: string, info: Info): HTMLElement {

@@ -12,6 +12,7 @@ import { XBOX_HOME } from './xbox';
 import { xboxLiveWhy } from './xboxLive';
 import { Btn } from './ui';
 import { askBrowser, browserGo, isStoreBrowserOpen, onStoreBrowser, onStoreRedirect, openStoreBrowser, setStoreBanner, storeBrowserNav, closeStoreBrowser, storeBarExtras } from './storeBrowser';
+import { SYMBOLS } from './symbols';
 
 /**
  * The sign-in window: the store's OWN login page in a Steam browser view laid over our card, the header showing the page's real host.
@@ -457,8 +458,7 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 		<div className={`gpe-signin ${phase === 'loading' || phase === 'page' ? '' : 'fit'}`} role="dialog" aria-label={`Sign in to ${name}`}>
 			<div className="gpe-signin-top">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<rect x="5" y="11" width="14" height="10" rx="2" />
-					<path d="M8 11V8a4 4 0 0 1 8 0v3" />
+					<path d={SYMBOLS.lock} />
 				</svg>
 				<div className="gpe-signin-title">
 					<b>Sign in to {name}</b>
@@ -631,7 +631,7 @@ storeBarExtras.push({
 	render: () =>
 		keyWay ? (
 			<button type="button" className="gpe-store-key" title="Paste an API key you made on itch.io. A key gives the same access as you have, so keep it private" onClick={() => keyWay?.()}>
-				Use a key
+				Use A Key
 			</button>
 		) : null,
 });

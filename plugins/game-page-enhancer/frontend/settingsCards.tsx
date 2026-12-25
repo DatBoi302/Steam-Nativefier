@@ -26,6 +26,7 @@ import { StylizerCard } from './stylizerSettings';
 import { ModulesCard } from './modulesCard';
 import { DevToolsCard } from './diag/devTools';
 import { Fold } from './ui';
+import { SYMBOLS } from './symbols';
 
 /**
  * The cards that are not a plain list of rows. Some are new (the Overview); the rest wrap the panels the Millennium settings page already
@@ -110,7 +111,7 @@ function Hero() {
 		<div className="gw-hero">
 			{ex ? <Img className="gw-hero-bg" src={`https://steamloopback.host/customimages/${ex}_hero.png`} fallback={`https://steamloopback.host/customimages/${ex}_hero.jpg`} /> : null}
 			<div className="gw-hero-t">
-				<h2>{games.length ? `${games.length} games beside your Steam ones` : 'No non-Steam games yet'}</h2>
+				<h2>{games.length ? `${games.length} Games Beside Your Steam Ones` : 'No Non-Steam Games Yet'}</h2>
 				{games.length > 0 && (
 					<p>
 						{linked} {linked === 1 ? 'has' : 'have'} {linked === 1 ? 'its' : 'their'} Steam page{own ? `, ${own} use${own === 1 ? 's' : ''} their store’s own` : ''}.
@@ -207,14 +208,14 @@ function Worth() {
 				text="A scan finds games whose emulator files look wrong and builds that can be updated."
 				act={
 					<button type="button" className="gs-btn sm pri" disabled={scanning} onClick={() => void scanLibrary()}>
-						{scanning ? 'Scanning…' : 'Scan games'}
+						{scanning ? 'Scanning…' : 'Scan Games'}
 					</button>
 				}
 			/>,
 		);
 	else if (n('issues'))
-		rows.push(<Todo key="iss" k="w" fan={<Tiles ids={['cog']} />} n={n('issues')} title="Steam emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." act={<button type="button" className="gs-btn sm pri" onClick={() => (setGamesFilter('fix'), nav.go('emu.egames'))}>Review and fix</button>} />);
-	if (needsMatchCount()) rows.push(<Todo key="nm" k="w" n={needsMatchCount()} fan={<Fan srcs={needIds().map(coverOf)} />} title="Standalone games without a Steam match" text="No Store links, news or achievements yet." act={go('Match games', 'lib.games', 'Non-Steam games', true)} />);
+		rows.push(<Todo key="iss" k="w" fan={<Tiles ids={['cog']} />} n={n('issues')} title="Steam emulator problems" text="No achievement list, Steam’s DLL still in place, or a protected exe." act={<button type="button" className="gs-btn sm pri" onClick={() => (setGamesFilter('fix'), nav.go('emu.egames'))}>Review And Fix</button>} />);
+	if (needsMatchCount()) rows.push(<Todo key="nm" k="w" n={needsMatchCount()} fan={<Fan srcs={needIds().map(coverOf)} />} title="Standalone games without a Steam match" text="No Store links, news or achievements yet." act={go('Match Games', 'lib.games', 'Non-Steam games', true)} />);
 	if (scanned && n('older')) rows.push(<Todo key="old" k="i" fan={<Tiles ids={['cog']} />} n={n('older')} title="Older emulator build" text="Built before the newest emulator release." act={go('Open', 'data.mods', 'mod-gbe')} />);
 	if (free) rows.push(<Todo key="free" k="i" n={free} fan={<Fan srcs={freeImgs()} />} title={free === 1 ? 'Free game right now' : 'Free games right now'} text="Store offers you can claim." act={go('Open', 'stores.free')} />);
 	const old = bk?.at ? Date.now() - bk.at.getTime() > 30 * 86400_000 : false;
@@ -232,14 +233,14 @@ function Worth() {
 		return (
 			<div className="gw-ok">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d="M5 12.5l4.5 4.5L19 7.5" />
+					<path d={SYMBOLS.check} />
 				</svg>
 				All good: nothing needs a look.
 			</div>
 		);
 	return <div className="gw-todos">{rows}</div>;
 }
-export const worthCard: Card = { id: 'attn', title: 'Worth a look', custom: Worth, keywords: 'emulator problems no match older build free games backup scan' };
+export const worthCard: Card = { id: 'attn', title: 'Worth A Look', custom: Worth, keywords: 'emulator problems no match older build free games backup scan' };
 
 const CHANGED_CAP = 5;
 
@@ -292,30 +293,30 @@ function Changed() {
 			<div className="gs-row gw-more">
 				{items.length > CHANGED_CAP ? (
 					<button type="button" className="gs-btn sm gh" aria-expanded={all} onClick={() => setAll(!all)}>
-						{all ? 'Show fewer' : `Show all ${items.length}`}
+						{all ? 'Show Fewer' : `Show All ${items.length}`}
 					</button>
 				) : (
 					<span />
 				)}
 				<span className="gs-sp" />
 				<button type="button" className="gs-btn sm gh" onClick={() => void resetAll()}>
-					Reset all…
+					Reset All…
 				</button>
 			</div>
 		</>
 	);
 }
-export const changedCard: Card = { id: 'changed', title: 'Changed from default', custom: Changed, keywords: 'changed default reset' };
+export const changedCard: Card = { id: 'changed', title: 'Changed From Default', custom: Changed, keywords: 'changed default reset' };
 
 // ---- wrapped panels ---------------------------------------------------------------------------------------------------------------------
 
 const wrap = (id: string, title: string, C: () => ReactNode, keywords: string): Card => ({ id, title, custom: () => <>{C()}</>, keywords });
 
-export const playbarCard: Card = wrap('pbitems', 'Play bar items', () => <PlaybarCard />, 'play bar items order cloud last played play time achievements version size players');
+export const playbarCard: Card = wrap('pbitems', 'Play Bar Items', () => <PlaybarCard />, 'play bar items order cloud last played play time achievements version size players');
 export const myLinksCard: Card = wrap('mylinks', 'My links', () => <MyLinks />, 'links steamdb pcgamingwiki add link test reorder');
 export const stylizerCard: Card = wrap('stylizer', 'Stylizer', () => <StylizerCard />, 'stylizer vhs covers drafts install remove');
 export const devDiagCard: Card = wrap('devdiag', 'Diagnostics', () => <DevToolsCard part="diag" />, 'diagnostics run report last send bug');
-export const devOddCard: Card = wrap('devodd', 'Act strangely on purpose', () => <DevToolsCard part="odd" />, 'pretend no modules break class names folder window test purpose');
+export const devOddCard: Card = wrap('devodd', 'Act Strangely On Purpose', () => <DevToolsCard part="odd" />, 'pretend no modules break class names folder window test purpose');
 export const modulesCard: Card = wrap('modules', 'Modules', () => <ModulesCard />, 'modules add-ons downloads install remove uninstall stylizer emulator steamless pretend fresh test');
 export const backupsCard: Card = wrap('backups', 'Backups', () => <BackupsPage />, 'backups settings artwork emulator copies restore folder automatic daily');
 export const aboutCard: Card = wrap('aboutpage', 'About', () => <AboutPage />, 'about version github release notes bug first setup artwork random example game');
@@ -327,7 +328,7 @@ function Match() {
 	const n = (id: string) => (loading ? '…' : groups.find((g) => g.id === id)?.items.length ?? 0);
 	const act = (
 		<button type="button" className="gs-btn sm pri" aria-expanded={open} onClick={() => setOpen(!open)}>
-			{open ? 'Close the list' : 'Open match list'}
+			{open ? 'Close The List' : 'Open Match List'}
 		</button>
 	);
 	return (

@@ -3,9 +3,10 @@
  * made-up game as a throwaway shortcut and takes it away again. Emulators, game files and the user's shortcuts are only read.
  */
 import { asJson } from '../../bridge';
-import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame } from '../../consoleGames';
+import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame, shortcutLike } from '../../consoleGames';
 import { consoleOf, endWithGame, readStart, startOptions } from '../../consoleLaunch';
-import { importRecords } from '../../importer';
+import { gameKind } from '../../gameType';
+import { canUninstall, careIdOf, cloudStoreOf, copyOf, extraKind, importRecords, linkOffer, passesNoOptions } from '../../importer';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
 import { ANY, markOfConsole } from '../../consoleMarks';
@@ -45,6 +46,39 @@ register({
 		if (!back.ok) bad.push(back.error ?? 'the backend could not test itself');
 		bad.push(...(Array.isArray(back.bad) ? back.bad : []));
 		return bad.length ? F(bad.slice(0, 4).join('; '), 'frontend/consoleLaunch.ts, retro.ts knownAs, backend/console.lua') : P('start options of 6 emulators, disc headers, names, settings files and fingerprints');
+	},
+});
+
+register({
+	id: 'store.link',
+	group: 'stores',
+	title: 'A shortcut of your own can be linked to its store, and is never handled as ours',
+	run: () => {
+		const bad: string[] = [];
+		const x = (o: object) => ({ store: 'epic', id: 'a1', title: 'Blood West', installed: false, ...o }) as any;
+		if (linkOffer(7, 'Blood West™', [x({})], {})?.id !== 'a1') bad.push('the store game of the same name is not offered');
+		if (linkOffer(7, 'Something', [x({ shortcut: 7 })], {})?.id !== 'a1') bad.push('the store game this shortcut starts is not offered');
+		if (linkOffer(7, 'Blood West', [x({ shortcut: 9 })], {})) bad.push('a game another shortcut starts is offered');
+		if (linkOffer(7, 'Blood West', [x({})], { 9: { store: 'epic', id: 'a1', made: true } })) bad.push('a game that is in the library already is offered');
+		if (linkOffer(7, 'Blood', [x({})], {})) bad.push('half a name is enough');
+		const kinds = ['Portal Demo', 'Demon Souls', 'Foo Playtest', 'Foo Soundtrack', 'Ghost Recon', 'The Editor'].map((t) => extraKind(t) || '-').join();
+		if (kinds !== 'demo,-,test,tool,-,-') bad.push(`demos and tools told by name: ${kinds}`);
+		const g = (o: object) => ({ id: 'r', file: '', name: 'Mother 1+2 (Japan)', title: 'Mother 1+2', size: 1, emu: '', exe: '', ...o }) as any;
+		if (shortcutLike(g({}), [], [{ id: 5, name: 'MOTHER 1 + 2' }], {})?.id !== 5) bad.push('a shortcut with the console game’s name is not offered');
+		if (shortcutLike(g({}), [g({ shortcut: 5 })], [{ id: 5, name: 'Mother 1+2' }], {})) bad.push('a shortcut of another console game is offered');
+		// a linked record beside the real ones for a moment: nothing that updates, moves or removes games may see it
+		const recs = importRecords();
+		const own = Object.entries(recs).find(([, r]) => r.made && r.store !== 'folder' && copyOf(Number(Object.keys(recs).find((k) => recs[k] === r))));
+		if (own) {
+			recs['1'] = { ...own[1], made: false, linked: true };
+			try {
+				if (gameKind(1) !== own[1].store) bad.push('a linked shortcut does not count as its store’s game');
+				if (canUninstall(1) || careIdOf(1) || copyOf(1) || cloudStoreOf(1) || passesNoOptions(1)) bad.push('a linked shortcut would be updated or uninstalled like one of ours');
+			} finally {
+				delete recs['1'];
+			}
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/importer.ts linkOffer / mine / extraKind, consoleGames.ts shortcutLike') : P(`offers by name and start; ${Object.values(recs).filter((r) => r.linked).length} linked; ${own ? 'a linked copy is left alone' : 'no installed store game to try the rest with'}`);
 	},
 });
 

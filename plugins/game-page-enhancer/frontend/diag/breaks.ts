@@ -40,6 +40,18 @@
  *   console    the option that closes an emulator with its game is never added, and disc fingerprints are worked out wrong
  *   retro      every achievement of a console game reads as locked, and a game taken from the search is not kept
  *   edge       a page menu button below the edge of the window counts as hidden
+ *   artsharp   a picture Steam also has in double size counts as a new picture
+ *   replay     a switch on the page menu plays the whole page again, and the Links box does not hear of a change
+ *   look       Steam's button look is copied without putting right what cannot be read
+ *   chosen     a theme's button picture lies over the colour of what is chosen
+ *   achbox     the Achievements box is missing on the page menu's Game tab
+ *   faint      links a theme writes too dim stay as they are
+ *   pbmask     the play bar's symbols are looked at once per start, not after another theme (white squares in Zehn)
+ *   dialog     a theme that forgot Steam's dialogs leaves our windows blue-grey under its own buttons
+ *   stock      a theme that forgot Steam's buttons leaves ours blue-grey, and tabs get its round corners
+ *   oddmatch   a damaged saved match (its name is no text) reaches the game page
+ *   tri        no state of a per-game switch is marked
+ *   linkown    a shortcut the user linked to its store is treated as one of ours (updates, uninstalls)
  *   artother   a picture the chosen source does not have is not looked for in the other one
  *   overwin    a window over the game page counts as a theme that hides the row
  *   pttell     Steam refuses the play times
@@ -48,5 +60,5 @@
  *   datafile   a damaged data file is written over
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { epicfind: false, artother: false, overwin: false, pttell: false, artfoot: false, edge: false, watchers: false, datafile: false, signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
+export const breaks = { dates: false, squash: false, infoorder: false, menuframe: false, barelinks: false, foldgap: false, hiddenscroll: false, stock: false, dialog: false, faint: false, pbmask: false, achbox: false, chosen: false, oddmatch: false, look: false, epicfind: false, artother: false, linkown: false, tri: false, replay: false, artsharp: false, overwin: false, pttell: false, artfoot: false, edge: false, watchers: false, datafile: false, signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, offers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

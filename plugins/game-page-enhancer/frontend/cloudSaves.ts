@@ -293,7 +293,7 @@ export function cloudStat(on: boolean, k: Known): Stat {
 	if (k.busy) return { icon: 'sync', text: 'Syncing' };
 	if (k.ask) return { icon: 'warn', text: 'Choose a save', tone: 'warn' };
 	if (k.why || !k.last) return { icon: 'warn', text: 'Not synced yet', tone: 'warn' };
-	return { icon: 'ok', text: 'Up to date', tone: 'ok' };
+	return { icon: 'ok', text: 'Up To Date', tone: 'ok' };
 }
 let openIt: (appid: number) => void = () => undefined;
 export const openCloud = (appid: number): void => openIt(appid);

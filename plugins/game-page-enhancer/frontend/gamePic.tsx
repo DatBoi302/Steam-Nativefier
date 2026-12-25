@@ -36,7 +36,7 @@ const own = (appid: number, kind: PicKind) => ['png', 'jpg'].map((ext) => `https
 const official = (real: number, kind: PicKind) => (real > 0 ? OFFICIAL[kind].map((f) => `https://shared.steamstatic.com/store_item_assets/steam/apps/${real}/${f}`) : []);
 
 export function picSources(appid: number, real: number, kind: PicKind, first: string[] = []): string[] {
-	const other: PicKind[] = kind === 'cover' ? ['wide'] : kind === 'wide' ? ['hero', 'cover'] : ['wide'];
+	const other: PicKind[] = kind === 'cover' ? ['wide'] : kind === 'wide' ? ['hero'] : ['wide']; // a tall cover never fills a wide frame: only a slice of it would show
 	return [...first, ...(appid ? own(appid, kind) : []), ...official(real, kind), ...other.flatMap((k) => [...(appid ? own(appid, k) : []), ...official(real, k)])];
 }
 

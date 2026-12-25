@@ -1,4 +1,5 @@
 import { findClassModule } from 'millennium';
+import { bringIntoView } from './dom';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setStat } from './playbarHost';
 import { steamClass, steamPair } from './steamSelectors';
@@ -41,7 +42,7 @@ function build(doc: Document, { earned, total }: Progress): HTMLElement {
 		`</div></div>`;
 	el.addEventListener('click', () => {
 		const target = doc.querySelector('[data-gpe-ach]');
-		(target as HTMLElement | null)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		bringIntoView(target as HTMLElement | null, 'center');
 	});
 	return el;
 }

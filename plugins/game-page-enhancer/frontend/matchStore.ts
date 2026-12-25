@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { storeFacts } from './webFetch';
 import { resolveSteamId3 } from './steamUser';
 
@@ -52,13 +53,24 @@ export function retryLoad(attempt: () => Promise<boolean>, onRecovered?: () => v
 	}, RETRY_MS[i]);
 }
 
+/** The saved matches without damaged ones: a name that is no text, or an AppID that is no number, made the page's Links box fail and stay off. Pure. */
+export function soundMatches(info: Record<string, MatchInfo>): Record<string, MatchInfo> {
+	if (breaks.oddmatch) return info;
+	const out: Record<string, MatchInfo> = {};
+	for (const [k, v] of Object.entries(info)) {
+		if (!v || typeof v !== 'object' || (v.appid !== undefined && v.appid !== null && typeof v.appid !== 'number')) continue;
+		out[k] = v.name === undefined || v.name === null || typeof v.name === 'string' ? v : { ...v, name: String(v.name) }; // a game called "1954" arrives as a number
+	}
+	return out;
+}
+
 function loadOverrides(): Promise<boolean> {
 	return Promise.all([
 		backend
 			.get_override_info()
 			.then(asJson<Record<string, MatchInfo>>)
 			.then((info) => {
-				cache = info ?? {};
+				cache = soundMatches(info ?? {});
 				console.log('[GamePageEnhancer] match cache loaded: ' + Object.keys(cache).length + ' match(es)');
 			}),
 		backend

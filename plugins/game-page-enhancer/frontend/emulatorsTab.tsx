@@ -88,13 +88,13 @@ export function Releases({ embedded, detail }: { embedded?: boolean; detail?: bo
 				<p>{note || err || `${relLine} ${instLine}`}</p>
 				<div className="gwm-act">
 					<button type="button" className="gs-btn gh" disabled={!rel?.url} onClick={(e) => rel?.url && openInBrowser(e, rel.url)}>
-						Release page
+						Release Page
 					</button>
 					<button type="button" className="gs-btn" disabled={busy || !rel} data-tip="Into the plugin folder; nothing in your games changes" onClick={() => void download()}>
-						{rel?.downloaded ? 'Download again' : 'Download'}
+						{rel?.downloaded ? 'Download Again' : 'Download'}
 					</button>
 					<button type="button" className="gs-btn" disabled={busy || !rel?.downloaded || outdated.length === 0} data-tip={rel?.downloaded ? 'Each original DLL is kept as .gpe-bak' : 'Download the release first'} onClick={() => void updateAll()}>
-						{`Update outdated (${outdated.length})`}
+						{`Update Outdated (${outdated.length})`}
 					</button>
 				</div>
 			</>
@@ -127,7 +127,7 @@ export function Releases({ embedded, detail }: { embedded?: boolean; detail?: bo
 					relText,
 					<>
 						{gb('Release page', (e) => rel?.url && openInBrowser(e, rel.url), { off: !rel?.url, gh: true })}
-						{gb(busy ? 'Working…' : 'Check now', () => void check(), { off: busy })}
+						{gb(busy ? 'Working…' : 'Check Now', () => void check(), { off: busy })}
 						{gb(rel?.downloaded ? 'Download again' : 'Download', () => void download(), { off: busy || !rel, tip: 'Into the plugin folder; nothing in your games changes' })}
 					</>,
 				)}

@@ -93,7 +93,7 @@ export function ApplyAll({ list, ask, label, idle }: { list: Diff; ask: Ui['ask'
 	};
 	return (
 		<button type="button" className="gs-btn pri" disabled={!!busy || !list.length} onClick={() => void run()}>
-			{busy || label || `Apply to ${list.length} game${list.length === 1 ? '' : 's'}…`}
+			{busy || label || `Apply To ${list.length} Game${list.length === 1 ? '' : 's'}…`}
 		</button>
 	);
 }

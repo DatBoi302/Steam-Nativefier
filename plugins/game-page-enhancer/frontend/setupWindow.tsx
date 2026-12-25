@@ -37,6 +37,7 @@ import {
 } from './prefs';
 import { backupSettingsNow } from './settingsBackup';
 import { Fold, Btn, Muted, Segmented, Switch, TextInput } from './ui';
+import { SYMBOLS } from './symbols';
 
 /**
  * The Setup window: one place to say how much the plugin may do by itself, where the safe copies go, and which keys to use. Nothing here is
@@ -115,7 +116,7 @@ type Preset = 'hands' | 'ask' | 'manual';
 const PRESETS: Array<{ id: Preset; title: string; text: string }> = [
 	{ id: 'hands', title: 'Hands-off', text: 'Heals, updates and backs up by itself' },
 	{ id: 'ask', title: 'Ask me', text: 'Keeps copies, tells me, I press the button' },
-	{ id: 'manual', title: 'Manual', text: 'Nothing runs unless I start it' },
+	{ id: 'manual', title: 'Manual', text: 'Nothing Runs Unless I Start It' },
 ];
 
 function applyPreset(p: Preset) {
@@ -212,7 +213,7 @@ const FINE: Array<{ label: string; help: string; get: () => boolean; set: (v: bo
 
 const Chev = () => (
 	<svg className="gpe-setup-chev" viewBox="0 0 24 24" aria-hidden="true">
-		<path d="M9 6l6 6-6 6" />
+		<path d={SYMBOLS.right} />
 	</svg>
 );
 
@@ -281,7 +282,7 @@ function Setup() {
 						</div>
 						<button type="button" className="gpe-setup-fold" aria-expanded={fine} onClick={() => setFine(!fine)}>
 							<Chev />
-							Fine-tune
+							Fine-Tune
 							<span className="gpe-setup-help">{FINE.filter((f) => f.get()).length} of {FINE.length} on</span>
 						</button>
 						<Fold>
@@ -302,7 +303,7 @@ function Setup() {
 					</Row>
 					<button type="button" className="gpe-setup-fold" aria-expanded={adv} onClick={() => setAdv(!adv)}>
 						<Chev />
-						Advanced: a separate folder for each
+						Advanced: A Separate Folder For Each
 					</button>
 					<Fold>
 						{adv && (

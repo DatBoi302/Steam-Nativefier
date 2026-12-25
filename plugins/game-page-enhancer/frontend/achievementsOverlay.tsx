@@ -21,23 +21,23 @@ const CSS = `
 .ga { position: absolute; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; gap: 10px; padding: 40px 24px 0; box-sizing: border-box; background: rgba(10,10,12,.55); backdrop-filter: blur(12px) brightness(.6); color: #e8eaed; font-size: 14px; animation: ga-in .18s ease-out; }
 @keyframes ga-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ga { animation: none; } }
-.ga-page { position: relative; display: flex; flex-direction: column; width: min(1100px, 100% - 60px); height: calc(100% - 24px); overflow: hidden; border-radius: 10px; background: #16171a; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 24px 60px rgba(0,0,0,.5); }
+.ga-page { position: relative; display: flex; flex-direction: column; width: min(1100px, 100% - 60px); height: calc(100% - 24px); overflow: hidden; border-radius: 8px; background: #16171a; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 24px 60px rgba(0,0,0,.5); }
 .ga-head { position: relative; display: flex; align-items: flex-end; gap: 18px; padding: 22px 24px 18px; overflow: hidden; }
 .ga-head::before { content: ""; position: absolute; inset: -30px; background: var(--ga-hero) center 35% / cover; filter: blur(22px) saturate(1.2); opacity: .35; }
 .ga-head > * { position: relative; }
-.ga-cover { flex: none; width: 92px; height: 138px; border-radius: 5px; object-fit: cover; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
-.ga-head h2 { margin: 0 0 10px; font-size: 24px; font-weight: 700; color: #fff; }
+.ga-cover { flex: none; width: 92px; height: 138px; border-radius: 6px; object-fit: cover; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.ga-head h2 { margin: 0 0 10px; font-size: 22px; font-weight: 700; color: #fff; }
 .ga-sum { display: flex; justify-content: space-between; margin-bottom: 7px; font-variant-numeric: tabular-nums; color: #c3c7cd; }
 .ga-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
 .ga-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gpe-accent, #1a9fff); }
 .ga-tools { display: flex; align-items: center; gap: 8px; padding: 12px 24px; border-bottom: 1px solid rgba(255,255,255,.07); }
 .ga-tools button { height: 32px; padding: 0 14px; border: 0; border-radius: 6px; background: none; color: #9aa0a8; font: inherit; font-weight: 600; cursor: pointer; transition: color .15s, background-color .15s; }
 .ga-tools button:hover { color: #fff; background: rgba(255,255,255,.07); }
-.ga-tools button[aria-selected=true] { color: #fff; background: rgba(255,255,255,.12); }
-.ga-tools input { margin: 0 0 0 auto !important; width: 240px; height: 32px; padding: 0 12px; box-sizing: border-box; border: 0; border-radius: 6px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); color: #fff; font: inherit; }
+.ga-tools button[aria-selected=true] { look: chosen; }
+.ga-tools input { margin: 0 0 0 auto !important; width: 240px; height: 32px; padding: 0 12px; box-sizing: border-box; look: field; }
 .ga-list { flex: 1; min-height: 0; overflow: auto; padding: 8px 24px 24px; }
 .ga-list h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: #9aa0a8; }
-.ga-row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; margin-bottom: 6px; padding: 8px 14px 8px 8px; box-sizing: border-box; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.035); content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.ga-row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; margin-bottom: 6px; padding: 8px 14px 8px 8px; box-sizing: border-box; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.035); content-visibility: auto; contain-intrinsic-size: auto 64px; }
 .ga-row > i { position: absolute; inset: 0 auto 0 0; background: rgba(255,255,255,.045); }
 .ga-row > * { position: relative; }
 .ga-ic, .ga-ic > * { flex: none; width: 48px !important; height: 48px !important; overflow: hidden; border-radius: 4px; }
@@ -48,8 +48,7 @@ const CSS = `
 .ga-tx span { color: #9aa0a8; font-size: 13px; }
 .ga-r { flex: none; min-width: 130px; text-align: right; color: #9aa0a8; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ga-r .ga-bar { width: 130px; height: 5px; margin: 5px 0 0 auto; }
-.ga-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; background: rgba(255,255,255,.07); color: #fff; cursor: pointer; transition: background-color .15s; }
-.ga-x:hover { background: rgba(255,255,255,.16); }
+.ga-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; cursor: pointer; look: button; }
 .ga-x svg { width: 16px; height: 16px; }
 .ga :focus-visible { outline: 2px solid var(--gpe-accent, #1a9fff); outline-offset: 1px; }
 `;
@@ -162,7 +161,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 						Mine
 					</button>
 					<button type="button" role="tab" aria-selected={tab === 'global'} onClick={() => setTab('global')}>
-						All players
+						All Players
 					</button>
 					<input type="text" placeholder="Search achievements" aria-label="Search achievements" value={query} onChange={(e) => setQuery(e.target.value)} />
 				</div>
@@ -178,7 +177,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 							{secrets > 0 && <h3>{secrets === 1 ? '1 hidden achievement left' : `${secrets} hidden achievements left`}</h3>}
 						</>
 					)}
-					{!shown.length && <h3>No achievement matches “{query}”.</h3>}
+					{!shown.length && <h3>No Achievement Matches “{query}”.</h3>}
 				</div>
 			</div>
 			<button type="button" className="ga-x" aria-label="Close (Esc)" onClick={closeAchievementsOverlay}>

@@ -5,6 +5,7 @@ import { openStorefront } from './storefront';
 import { pauseAllDownloads, pickRandomGame, resumeAllDownloads } from './libraryTools';
 import { closeSteamMenus } from './saveLocation';
 import { hasSteamClass, steamSel } from './steamSelectors';
+import { SYMBOLS } from './symbols';
 
 const itemSel = () => steamSel('ctxMenu', 'contextMenuItem');
 const isItem = (el: Element | null | undefined) => hasSteamClass(el, 'ctxMenu', 'contextMenuItem');
@@ -157,9 +158,9 @@ const ICONS: Record<string, string> = {
 	GOG: svg('<circle cx="12" cy="12" r="9"/><path d="M15 9.500A4 4 0 1 0 16 13h-3"/>'),
 	'itch.io': svg('<path d="M4 4h16l1 4a2.500 2.500 0 0 1-4.500 1 2.500 2.500 0 0 1-4.500 0 2.500 2.500 0 0 1-4.500 0A2.500 2.500 0 0 1 3 8z"/><path d="M5 11v9h14v-9M10 20v-5h4v5"/>'),
 	Xbox: svg('<circle cx="12" cy="12" r="9"/><path d="M6.500 5.500c4 1.500 8.500 7.500 11 12.500M17.500 5.500c-4 1.500-8.500 7.500-11 12.500"/>'),
-	'Plugins & Themes': svg('<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'),
+	'Plugins & Themes': svg('<path d="' + SYMBOLS.plug + '"/>'),
 	'Free Games': svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
-	'Steam Nativefier': svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+	'Steam Nativefier': svg('<path d="' + SYMBOLS.cog + '"/>'),
 	'Restart Steam': svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
 	'Reload UI': svg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'),
 	'Restart in Dev Mode': svg('<path d="M4 17l6-6-6-6M12 19h8"/>'),
@@ -197,16 +198,35 @@ function skinIconColor(doc: Document, first: HTMLElement): string | null {
 	return b.backgroundColor || null;
 }
 
+/** The room a list needs: itself and the frame a theme puts around it (SpaceTheme: 8 px on each side; without it the last entry was cut off). */
+export function roomFor(list: HTMLElement): { w: number; h: number } {
+	let w = list.offsetWidth;
+	let h = list.offsetHeight;
+	if (breaks.menuframe) return { w, h };
+	const view = list.ownerDocument.defaultView;
+	const n = (v: string) => parseFloat(v) || 0;
+	for (let e: HTMLElement | null = list; view && e && e !== e.ownerDocument.body; e = e.parentElement) {
+		const c = view.getComputedStyle(e);
+		w += n(c.marginLeft) + n(c.marginRight);
+		h += n(c.marginTop) + n(c.marginBottom);
+		if (e === list) continue;
+		w += n(c.paddingLeft) + n(c.paddingRight) + n(c.borderLeftWidth) + n(c.borderRightWidth);
+		h += n(c.paddingTop) + n(c.paddingBottom) + n(c.borderTopWidth) + n(c.borderBottomWidth);
+	}
+	return { w: Math.ceil(w), h: Math.ceil(h) };
+}
+
 /** Makes the popup window as tall / wide as its list (Steam sized it for the list as it was). */
 function fit(doc: Document) {
 	try {
 		const w = doc.defaultView as any;
 		const c = doc.querySelector(steamSel('ctxMenu', 'contextMenuContents')) as HTMLElement | null;
 		if (!w || !c || w.outerHeight < 20) return; // a hidden popup reports 0
-		const dh = c.offsetHeight - w.innerHeight;
-		const dw = c.offsetWidth - w.innerWidth;
+		const room = roomFor(c);
+		const dh = room.h - w.innerHeight;
+		const dw = room.w - w.innerWidth;
 		// `window.resizeTo` is ignored on these popups; Steam's own call (the one its context menus use) works
-		if (dh > 0 || dw > 0) w.SteamClient?.Window?.ResizeTo?.(Math.max(c.offsetWidth, w.innerWidth), Math.max(c.offsetHeight, w.innerHeight), true);
+		if (dh > 0 || dw > 0) w.SteamClient?.Window?.ResizeTo?.(Math.max(room.w, w.innerWidth), Math.max(room.h, w.innerHeight), true);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not resize a menu: ' + String(e));
 	}

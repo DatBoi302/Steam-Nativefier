@@ -646,7 +646,7 @@ function scheduleOverviews() {
 	if (overviewTimer === undefined) overviewTimer = setTimeout(applyOverviews, 250);
 }
 
-/** "Not installed": a ring with a slash through it (drawn in currentColor so the red tint comes from CSS). */
+/** "Not Installed": a ring with a slash through it (drawn in currentColor so the red tint comes from CSS). */
 const MISSING_ICON = '<circle cx="128" cy="128" r="78" fill="none" stroke="currentColor" stroke-width="24"/><path d="M73 183L183 73" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>';
 
 /**
@@ -715,7 +715,7 @@ function syncPlayButton(attempt = 0) {
 				}
 				container.setAttribute('data-gpe-missing', isMissing || removing.has(appid) ? '1' : '0');
 				container.setAttribute('data-gpe-install', install ? '1' : '0');
-				if (isMissing) container.setAttribute('data-gpe-tip', 'Not installed');
+				if (isMissing) container.setAttribute('data-gpe-tip', 'Not Installed');
 				else container.removeAttribute('data-gpe-tip');
 				swapPlayIcon(container, isMissing);
 				if (!node || node.nodeType !== 3) return;

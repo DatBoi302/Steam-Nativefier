@@ -2,6 +2,7 @@
  * Words that also stand on Steam's own pages, in the language Steam runs in: Steam's own texts are asked for them, so there is nothing to
  * translate and nothing to keep up to date. A word Steam no longer has stays English.
  */
+import { breaks } from './diag/breaks';
 const TOKENS: Record<string, string> = {
 	'Store Page': 'AppDetails_Links_Store',
 	DLC: 'AppDetails_Links_DLC',
@@ -14,6 +15,8 @@ const TOKENS: Record<string, string> = {
 	Support: 'AppDetails_Link_Support',
 	'Size on Disk': 'Library_SortBySizeOnDisk',
 	Players: 'RemotePlay_Players',
+	Today: 'Time_Today',
+	Yesterday: 'Time_Yesterday',
 	News: 'Menu_News',
 	Links: 'AppDetails_SectionTitle_Links',
 	Achievements: 'AppDetails_SectionTitle_Achievements',
@@ -31,6 +34,24 @@ export function steamWord(english: string, ...args: Array<string | number>): str
 		/* English then */
 	}
 	return fill(english);
+}
+
+/** The language Steam's own dates are in (its setting, not the PC's). */
+export function steamLocales(): string[] | undefined {
+	try {
+		const l = !breaks.dates && (globalThis as any).LocalizationManager?.GetPreferredLocales?.();
+		return Array.isArray(l) && l.length ? l : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** A day the way Steam writes it: "Dec 7", with `long` "December 7"; another year is always short, "Feb 26, 2025". */
+export function steamDate(epoch: number, long = false, now = new Date()): string {
+	const d = new Date(epoch * 1000);
+	if (isNaN(+d)) return '';
+	const same = d.getFullYear() === now.getFullYear();
+	return d.toLocaleDateString(steamLocales(), { month: long && same ? 'long' : 'short', day: 'numeric', ...(same ? {} : { year: 'numeric' }) });
 }
 
 /** For Run diagnostics: the words Steam does not know any more. */

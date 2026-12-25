@@ -923,7 +923,13 @@ local function summarize(game_dir, inst, opts)
 				out.stub = { exe = norm(opts.exe), state = "unpacked" }
 			end
 		end
-		if not inst.has_achievements then
+		-- Steam was asked before (at most a day ago when it had none) and lists no achievements: nothing is missing. A list added later shows up by itself.
+		local real = tonumber(opts and opts.appid) or tonumber(vals.appid)
+		if not inst.has_achievements and real then
+			local ok_a, none = pcall(function() return require("achievements").steam_has_none(real) end)
+			out.no_achievements = (ok_a and none) or nil
+		end
+		if not inst.has_achievements and not out.no_achievements then
 			issue("info", "No achievement list (steam_settings/achievements.json) yet, so the emulator cannot unlock any achievements. Set up (below) adds it.")
 		end
 		-- steam_interfaces.txt: gbe_fork is told which interface versions the game's SDK uses; without it some games fail to start

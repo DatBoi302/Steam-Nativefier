@@ -234,14 +234,14 @@ function SettingsCard() {
 			}
 		>
 			{!restoring ? (
-				<button type="button" className="gs-btn pri" onClick={() => void saveNow()}>Back up now</button>
+				<button type="button" className="gs-btn pri" onClick={() => void saveNow()}>Back Up Now</button>
 			) : loaded ? (
 				<>
-					<button type="button" className="gs-btn pri" onClick={() => void restoreNow()}>Restore picked</button>
+					<button type="button" className="gs-btn pri" onClick={() => void restoreNow()}>Restore Picked</button>
 					<button type="button" className="gs-btn" onClick={() => setLoaded(null)}>Back</button>
 				</>
 			) : (
-				<button type="button" className="gs-btn" onClick={() => fileRef.current?.click()}>From a file…</button>
+				<button type="button" className="gs-btn" onClick={() => fileRef.current?.click()}>From A File…</button>
 			)}
 			<button type="button" className="gs-btn" onClick={() => (setRestoring((x) => !x), setLoaded(null))}>{restoring ? 'Close' : 'Restore…'}</button>
 		</Card>
@@ -311,13 +311,13 @@ function ArtCard() {
 		>
 			{rs?.ok ? (
 				<>
-					<button type="button" className="gs-btn" disabled={busy || !rs.missing.length} onClick={() => void restore(rs.missing, false)}>{`Restore missing (${rs.missing.length})`}</button>
-					<button type="button" className="gs-btn" disabled={busy || !(rs.missing.length + rs.differ.length)} onClick={() => void restore([...rs.missing, ...rs.differ], true)}>{`Restore all (${rs.missing.length + rs.differ.length})…`}</button>
+					<button type="button" className="gs-btn" disabled={busy || !rs.missing.length} onClick={() => void restore(rs.missing, false)}>{`Restore Missing (${rs.missing.length})`}</button>
+					<button type="button" className="gs-btn" disabled={busy || !(rs.missing.length + rs.differ.length)} onClick={() => void restore([...rs.missing, ...rs.differ], true)}>{`Restore All (${rs.missing.length + rs.differ.length})…`}</button>
 					<button type="button" className="gs-btn" disabled={busy} onClick={() => setRs(null)}>Close</button>
 				</>
 			) : (
 				<>
-					<button type="button" className="gs-btn" disabled={busy} onClick={() => void back()}>{busy ? 'Working…' : 'Back up now'}</button>
+					<button type="button" className="gs-btn" disabled={busy} onClick={() => void back()}>{busy ? 'Working…' : 'Back Up Now'}</button>
 					<button type="button" className="gs-btn" disabled={busy} onClick={() => void scanRestore(getArtBackupFolder()).then(setRs)}>Restore…</button>
 				</>
 			)}
@@ -340,7 +340,7 @@ function EmuCard() {
 	return (
 		<Card
 			art={<Hero appid={hero} />}
-			title="Steam emulator files"
+			title="Steam Emulator Files"
 			state={msg || (covered.length ? `${covered.length} ${covered.length === 1 ? 'game' : 'games'} covered` : 'No games scanned yet')}
 			holds="Steam emulator files, restored from the game page widget."
 			folder={folder}
@@ -403,10 +403,10 @@ function SavesCard() {
 	return (
 		<Card
 			art={<Hero appid={hero?.appid} />}
-			title="Saved games"
+			title="Saved Games"
 			state={state}
 			warn={failed || use?.drive === false}
-			holds="Checked copies, for “Earlier saves” in a game’s menu."
+			holds="Checked copies, for “Earlier Saves” in a game’s menu."
 			folder={folder}
 			onFolder={(v) => void move(v)}
 			def={folder ? '' : use?.root}
@@ -414,7 +414,7 @@ function SavesCard() {
 			chips={
 				<div className="gwb-chips">
 					<span>{use?.top?.length ? 'Largest' : 'The first copy is made after you play.'}</span>
-					{use?.top?.length ? use.top.map((x) => <i key={x.game} className="gwb-tag">{x.game}<em>{bytesText(x.bytes)}</em></i>) : null}
+					{use?.top?.length ? use.top.map((x) => <i key={x.game} className="gwb-tag" data-tip={x.game.length > 18 ? x.game : undefined}>{x.game}<em>{bytesText(x.bytes)}</em></i>) : null}
 				</div>
 			}
 			sw={

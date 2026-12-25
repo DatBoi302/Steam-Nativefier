@@ -1,3 +1,4 @@
+import { steamLocales } from './steamWords';
 import { useState } from 'react';
 import type { Achievement } from './matchStore';
 import { nat, nc } from './nativeClasses';
@@ -8,7 +9,7 @@ export const fmtDate = (t?: number, withTime = false) => {
 	if (!t) return '';
 	try {
 		return new Date(t * 1000).toLocaleDateString(
-			undefined,
+			steamLocales(),
 			withTime ? { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', year: 'numeric' },
 		);
 	} catch {

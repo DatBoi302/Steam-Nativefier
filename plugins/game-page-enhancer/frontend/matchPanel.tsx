@@ -242,7 +242,7 @@ function StoreArtOffer({ appid, displayName }: { appid: number; displayName: str
 export function UnmatchedPanel({ appid, displayName }: { appid: number; displayName: string }) {
 	const outcome = autoGuessOutcome.get(appid);
 	return (
-		<Section title="Find this game on Steam">
+		<Section title="Find This Game On Steam">
 			<Muted style={{ marginBottom: 8 }}>
 				{!outcome?.done
 					? `Looking for “${displayName}” on Steam…`

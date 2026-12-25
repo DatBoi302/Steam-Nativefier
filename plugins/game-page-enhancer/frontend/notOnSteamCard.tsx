@@ -183,7 +183,7 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 	// pictures without a text: the facts stand beside them
 	const beside = !!page?.screenshots?.length && !page.about && !page.short_description;
 	return (
-		<Section title="About this game">
+		<Section title="About This Game">
 			<div className="gpe-nos">
 				{page && <StoreText key={page.key} page={page} facts={facts_} />}
 				{!beside && facts_}
@@ -192,9 +192,9 @@ function NotOnSteamCard({ appid }: { appid: number }) {
 						<b>{play ? 'Console game' : excluded ? 'Not on Steam' : 'No Steam match'}</b>
 						<span>{play ? 'Its achievements come from RetroAchievements, artwork from SteamGridDB. If the same game is on Steam too, you can match it.' : excluded ? 'Marked as not on Steam, so the plugin does not guess a store page. Artwork from SteamGridDB still works by name.' : shop ? `From ${page?.store === 'xbox' ? 'the Xbox store' : 'itch.io'}. If it is on Steam too, match it to get its links${page?.store === 'xbox' ? ' and news' : ', news and achievements'}.` : 'Linked to a Steam store page, this game gets its links, news and achievements.'}</span>
 					</div>
-					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match anyway…' : 'Match on Steam…'}</Btn>
+					<Btn onClick={() => requestPageSettings()}>{excluded ? 'Match Anyway…' : 'Match on Steam…'}</Btn>
 					<Btn variant="primary" onClick={() => openSgdbBrowser({ appid, name: getDisplayName(appid) ?? '', native: false, slot: 'capsule' })}>
-						Artwork from SteamGridDB…
+						Artwork From SteamGridDB…
 					</Btn>
 				</div>
 			</div>

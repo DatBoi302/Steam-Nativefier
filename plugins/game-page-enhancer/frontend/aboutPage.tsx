@@ -41,25 +41,25 @@ export function AboutPage() {
 					<p>Version {PLUGIN_VERSION}, by DatBoi302{emu ? ` · Steam emulator ${emu}` : ''}. Makes every game feel like a Steam game.</p>
 					<div className="gwo-b">
 						<button type="button" className="gs-btn" onClick={link(REPO)}>GitHub</button>
-						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release notes</button>
-						<button type="button" className="gs-btn" onClick={link(REPO + '/issues')}>Report a bug</button>
-						<button type="button" className="gs-btn gh" onClick={() => openSetupWindow()}>Open the setup window</button>
+						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release Notes</button>
+						<button type="button" className="gs-btn" onClick={link(REPO + '/issues')}>Report A Bug</button>
+						<button type="button" className="gs-btn gh" onClick={() => openSetupWindow()}>Open The Setup Window</button>
 					</div>
 				</div>
 			</div>
 			<section className="gwe-sec">
-				<h3>Artwork in this window</h3>
+				<h3>Artwork In This Window</h3>
 				<div className="gw-sf gwo-art">
 					<div className="gwo-hero">
 						{id ? <Img src={hero(id, 'png')} fallback={hero(id, 'jpg')} /> : null}
 						{id ? <img className="gwo-lg" src={logo(id)} alt="" draggable={false} /> : null}
 					</div>
 					<div className="gwo-bar">
-						<Seg opts={[{ v: 'random', l: 'Random' }, { v: 'one', l: 'One game' }]} value={mode} onChange={(v) => (v === 'random' ? (setPick(0), bump((n) => n + 1)) : id && (setPick(id), bump((n) => n + 1)))} label="Which game" />
+						<Seg opts={[{ v: 'random', l: 'Random' }, { v: 'one', l: 'One Game' }]} value={mode} onChange={(v) => (v === 'random' ? (setPick(0), bump((n) => n + 1)) : id && (setPick(id), bump((n) => n + 1)))} label="Which game" />
 						<span className="gwo-note">{mode === 'one' ? `Always ${(name ?? 'this game').replace(/\.+$/, '')}.` : 'A different game each time this window opens, the same on every page.'}</span>
 						<i className="gs-sp" />
 						<div className="gs-search gwe-q"><input value={q} placeholder="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
-						<button type="button" className="gs-btn gh" onClick={() => void choose()} disabled={mode === 'one'}>Another game</button>
+						<button type="button" className="gs-btn gh" onClick={() => void choose()} disabled={mode === 'one'}>Another Game</button>
 					</div>
 					<div className="gwo-strip" ref={strip} role="listbox" aria-label="Games with pictures">
 						{list.map((g) => (

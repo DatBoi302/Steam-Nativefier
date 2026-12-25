@@ -84,7 +84,7 @@ export function getSaveLocations(appid: number): Promise<Location[]> {
 		const play = shortcut ? await consoleOf(appid) : null;
 		// a console game's saves are where its emulator keeps them
 		if (play) return (asJson<{ saves?: { path: string; kind: 'folder' | 'file' }[] }>(await backend.console_file(play.exe, play.file)).saves ?? []).map((s): Location => ({ ...s, source: 'Saves' }));
-		// the folders of "Earlier saves" come first, this version's own on top; the wider search only adds what they do not cover
+		// the folders of "Earlier Saves" come first, this version's own on top; the wider search only adds what they do not cover
 		const [raw, id3, known] = await Promise.all([gameInfoOf(appid), resolveSteamId3(), findPlaces(appid).catch(() => ({ places: [] }))]);
 		const helper = isHelperDir(raw.dir); // a store game starts through our helper: its folder says nothing about the game
 		const info = { dir: gameFolder(appid) || (helper ? '' : raw.dir), exe: helper ? '' : raw.exe };

@@ -648,6 +648,12 @@ function M.identify(appid, exe, dir, options, force)
 		logger:warn("stores: detect failed for " .. key .. ": " .. tostring(r))
 		return { error = true }
 	end
+	-- the user said which store game this shortcut of theirs is: that holds whatever its files say
+	local own = type(made) == "table" and made[key]
+	if type(own) == "table" and own.linked == true and M.NAMES[own.store] and not (r.store == own.store and r.sure ~= false) then
+		r = { store = own.store, name = M.NAMES[own.store], id = own.app or own.id, ns = own.ns, title = own.title, url = own.page, folder = r.folder,
+			stub = r.stub, launcher = r.launcher, via = "linked", sure = true, reason = "linked by the user" }
+	end
 	db():set(key, { v = VERSION, sig = sig, at = now, r = r })
 	db():save()
 	return r

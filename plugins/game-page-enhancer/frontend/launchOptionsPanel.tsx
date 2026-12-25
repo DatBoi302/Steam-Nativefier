@@ -96,7 +96,7 @@ export function LaunchOptions({ appid }: { appid: number }) {
 		<div>
 			<TextInput
 				value={opts}
-				placeholder={loaded ? 'Launch options, e.g. -windowed' : 'Reading…'}
+				placeholder={loaded ? 'Options, e.g. -windowed' : 'Reading…'}
 				spellCheck={false}
 				onChange={(e) => setOpts(e.target.value)}
 				onBlur={() => commit(opts.trim())}
@@ -128,12 +128,12 @@ export function LaunchOptions({ appid }: { appid: number }) {
 			)}
 			{monitors.length > 1 && (
 				<>
-					<p className="gm-mut" style={{ margin: '12px 0 0' }}>
+					<p className="gm-mut gm-dot" style={{ margin: '12px 0 0' }}>
 						Open on
-						<InfoDot text="A few seconds after the game starts, its window is moved to the monitor you pick. Works for windowed and borderless games; 'Windows decides' leaves it alone." />
+						<InfoDot text="A few seconds after the game starts, its window is moved to the monitor you pick. Works for windowed and borderless games; 'Windows Decides' leaves it alone." />
 					</p>
-					<div className="gm-mons" role="radiogroup" aria-label="Open on monitor">
-						{[{ k: '', t: 'Windows decides' }, ...monitors.map((m) => ({ k: monitorKey(m), t: monitorLabel(m, monitors) }))].map((o, i) => (
+					<span className="gm-mons" role="radiogroup" aria-label="Open on monitor">
+						{[{ k: '', t: 'Windows Decides' }, ...monitors.map((m) => ({ k: monitorKey(m), t: monitorLabel(m, monitors) }))].map((o, i) => (
 							<button
 								key={o.k || 'auto'}
 								type="button"
@@ -148,16 +148,21 @@ export function LaunchOptions({ appid }: { appid: number }) {
 								<span className="gm-scr" style={i === 0 && hero ? { backgroundImage: `url(${hero})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
 									{i === 0 ? '' : i}
 								</span>
-								{o.t}
+								<span className="gm-one">{o.t.replace(' monitor', '')}</span>
 							</button>
 						))}
-					</div>
+					</span>
 				</>
 			)}
 			<div className="gm-sw" style={{ marginTop: 10 }}>
 				<span title="Your global launch options, added while this game launches">Add my options for every game</span>
-				{!globalText && <small>none set yet</small>}
-				<Switch label="Add my options for every game" checked={!off && !!globalText} disabled={!globalText} onChange={(v) => (setGlobalOff(appid, !v), setOff(!v))} />
+				{globalText ? (
+					<Switch label="Add my options for every game" checked={!off} onChange={(v) => (setGlobalOff(appid, !v), setOff(!v))} />
+				) : (
+					<button type="button" className="gm-lk" onClick={() => void import('./settingsWindow').then((m) => m.openSettingsWindow('steam.launch'))}>
+						Set Them
+					</button>
+				)}
 			</div>
 			{globalText && <p className="gm-mut" style={{ margin: '2px 0 0' }}>{getLaunchGlobalScope() === (isShortcutApp(appid) ? 'steam' : 'nonsteam') ? 'Set to apply to the other kind of game only.' : globalText}</p>}
 		</div>

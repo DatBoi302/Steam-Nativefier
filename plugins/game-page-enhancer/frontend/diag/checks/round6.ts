@@ -16,7 +16,7 @@ const until = async (test: () => unknown, ms: number): Promise<boolean> => {
 register({
 	id: 'ui.match',
 	group: 'settings window',
-	title: 'Your games: "Change match" searches in place, and the artwork rules are there',
+	title: 'Your games: "Change Match" searches in place, and the artwork rules are there',
 	limitMs: 20000,
 	run: async () => {
 		const win = (globalThis as any).__gpeSettings as { open: (s: string) => void; close?: () => void } | undefined;
@@ -34,17 +34,17 @@ register({
 			const cards = all('.gwy-cov > button').filter((b) => getOverride(Number(b.dataset.app)));
 			if (!cards.length) return S('no game with a Steam match among the first ones');
 			cards[0].click();
-			const change = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Change match');
-			if (!(await until(change, 2000))) return F('a matched game has no "Change match" button', `${where} Detail`);
+			const change = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Change Match');
+			if (!(await until(change, 2000))) return F('a matched game has no "Change Match" button', `${where} Detail`);
 			change()!.click();
 			const field = () => doc.querySelector<HTMLInputElement>('.gwy-pick input');
-			if (!(await until(field, 2000))) return F('"Change match" did not open the search', `${where} Picker`);
+			if (!(await until(field, 2000))) return F('"Change Match" did not open the search', `${where} Picker`);
 			if (!field()!.value) return F('the search opened empty', `${where} Picker`);
 			all('.gwy-pick button').find((b) => b.textContent?.trim() === 'Cancel')?.click();
-			const page = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Open page');
+			const page = () => all('.gwy-act button').find((b) => b.textContent?.trim() === 'Open Page');
 			if (!(await until(page, 2000))) return F('Cancel did not bring the buttons back', `${where} Detail`);
 			page()!.click();
-			return (await until(() => !doc.querySelector('.gw'), 3000)) ? P('search opens with the name filled in, "Open page" shuts the window') : F('"Open page" left the settings window open', 'frontend/windowFront.ts openGamePage');
+			return (await until(() => !doc.querySelector('.gw'), 3000)) ? P('search opens with the name filled in, "Open Page" shuts the window') : F('"Open Page" left the settings window open', 'frontend/windowFront.ts openGamePage');
 		} finally {
 			win?.close?.();
 		}

@@ -124,7 +124,7 @@ function Which({ title, store, first, play, bad: bad0, pick, leave, shown, close
 					<small>The whole save is switched, all slots together.</small>
 				</div>
 				<button type="button" className="gi-b" disabled={!!busy} onClick={leave}>
-					{play ? 'Play without syncing' : 'Decide later'}
+					{play ? 'Play Without Syncing' : 'Decide Later'}
 				</button>
 			</div>
 		</div>
@@ -191,7 +191,7 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 	return (
 		<div className="gi gk cw" role="dialog" aria-label={`Cloud saves of ${title}`}>
 			<div className="gk-hd">
-				<h1>Cloud saves</h1>
+				<h1>Cloud Saves</h1>
 				<p className="cw-one" title={v.sub}>{v.sub}</p>
 				<button type="button" className="gi-x" aria-label="Close" onClick={() => closeItchInstall()}>
 					<XGlyph />
@@ -219,7 +219,7 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 						<span>{v.last}</span>
 					</div>
 					{v.choose ? (
-						<button type="button" className="gi-b" onClick={() => !pretend && openWhich(appid)}>Choose a save</button>
+						<button type="button" className="gi-b" onClick={() => !pretend && openWhich(appid)}>Choose A Save</button>
 					) : (
 						v.tone && <Glyph d={icon} cls={`cw-${v.tone}`} />
 					)}
@@ -229,8 +229,8 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 				<div>
 					<small>{v.foot}</small>
 				</div>
-				<button type="button" className="gi-b" onClick={() => !pretend && openSaveCopies(appid)}>Earlier saves</button>
-				<button type="button" className="gi-b pri" disabled={!v.now} onClick={() => void act(() => syncNow(appid))}>Sync now</button>
+				<button type="button" className="gi-b" onClick={() => !pretend && openSaveCopies(appid)}>Earlier Saves</button>
+				<button type="button" className="gi-b pri" disabled={!v.now} onClick={() => void act(() => syncNow(appid))}>Sync Now</button>
 			</div>
 		</div>
 	);
@@ -301,14 +301,14 @@ const CSS = `
 .cw-l { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .cw-side dl { display: grid; grid-template-columns: 52px 1fr; gap: 6px 10px; margin: 12px 0 18px; font-size: 14px; line-height: 22px; font-variant-numeric: tabular-nums; }
 .cw-side dt { color: var(--gi-mut); } .cw-side dd { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 22px; }
-.cw .gk-safe { min-height: 44px; align-items: center; } .gk-safe.cw-bad { background: rgba(229,181,103,.13); color: #f0d9ae; } .gk-safe.cw-bad svg { color: #e5b567; }
+.cw .gk-safe { min-height: 44px; align-items: center; } .gk-safe.cw-bad { background: rgba(229,181,103,.13); color: var(--gpe-warn, #f0d9ae); } .gk-safe.cw-bad svg { color: var(--gpe-warn, #e5b567); }
 .cw-row { display: flex; align-items: center; gap: 12px; height: 92px; padding: 0 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
-.cw-row > div { flex: 1; min-width: 0; } .cw-row b { display: block; font-size: 15px; font-weight: 600; }
-.cw-row span { display: -webkit-box; margin-top: 3px; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--gi-mut); font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.cw-row > div { flex: 1; min-width: 0; } .cw-row b { display: block; font-size: 16px; font-weight: 600; }
+.cw-row span { display: -webkit-box; margin-top: 3px; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--gi-mut); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .cw-row .gi-b { flex: none; height: 40px; font-weight: 600; } .cw-row > svg { flex: none; width: 24px; height: 24px; }
-.cw-ok { color: #7cc576; } .cw-warn { color: #e5b567; } .cw-busy { color: var(--gi-mut); animation: cw-turn 1.1s linear infinite; }
+.cw-ok { color: var(--gpe-good, #7cc576); } .cw-warn { color: var(--gpe-warn, #e5b567); } .cw-busy { color: var(--gi-mut); animation: cw-turn 1.1s linear infinite; }
 .cw-sw { position: relative; flex: none; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--gi-fg, #dcdedf) 24%, transparent); cursor: pointer; transition: background-color .15s; }
-.cw-sw::before { content: ""; position: absolute; inset: -8px; } .cw-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.cw .cw-sw::before { content: ""; position: absolute; inset: -8px; } .cw-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .cw-sw[aria-checked=true] { background: var(--gi-acc); } .cw-sw[aria-checked=true]::after { transform: translateX(20px); }
 .cw button:focus-visible { outline: 2px solid var(--gi-fg, #fff); outline-offset: 2px; }
 @keyframes cw-turn { to { transform: rotate(360deg); } }

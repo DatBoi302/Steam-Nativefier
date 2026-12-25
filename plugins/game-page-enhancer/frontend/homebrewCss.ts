@@ -12,12 +12,12 @@ export const HOMEBREW_CSS = `
 .hb-host button:disabled { cursor: default; }
 .hb-host :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .hb-host i, .hb-host em { font-style: normal; }
-.hb-w { width: min(1760px, 93vw); height: min(1120px, 91vh); display: flex; flex-direction: column; background: var(--bg); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2), 0 30px 90px rgba(0,0,0,.7); animation: hb-up 260ms cubic-bezier(.2,0,0,1) backwards; }
+.hb-w { width: min(1760px, 93vw); height: min(1120px, 91vh); display: flex; flex-direction: column; background: var(--bg); border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2), 0 30px 90px rgba(0,0,0,.7); animation: hb-up 260ms cubic-bezier(.2,0,0,1) backwards; }
 .hb-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .hb-w > header { display: flex; align-items: center; gap: 14px; padding: 18px 20px 0; background: none; }
-.hb-w h1 { flex: 1; min-width: 0; margin: 0; font-size: 19px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
-.hb-w h1 small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; color: var(--mut); }
+.hb-w h1 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
+.hb-w h1 small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--mut); }
 .hb-find { display: flex; align-items: center; gap: 8px; width: 250px; height: 34px; padding: 0 11px; border-radius: 8px; background: rgba(255,255,255,.05); box-shadow: 0 0 0 1px var(--line); color: var(--mut); transition: box-shadow 150ms ease-out, opacity 200ms ease-out; }
 .hb-find:focus-within { box-shadow: 0 0 0 1px var(--acc); }
 .hb-find.off { opacity: 0; pointer-events: none; }
@@ -29,14 +29,14 @@ export const HOMEBREW_CSS = `
 .hb-tabs { position: relative; display: flex; gap: 4px; padding: 14px 20px 0; border-bottom: 1px solid var(--line2); }
 .hb-tabs button { position: relative; height: 38px; padding: 0 18px; border: 0; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.03); color: var(--mut); font-weight: 500; transition: background-color 200ms ease-out, color 200ms ease-out; }
 .hb-tabs button:hover { color: var(--tx); background: rgba(255,255,255,.06); }
-.hb-tabs button.on { color: var(--tx); background: color-mix(in srgb, var(--acc) 17%, transparent); }
+.hb-tabs button { z-index: 1; } .hb-tabs button.on { color: var(--tx); background: none; }
 .hb-tabs button > i { display: inline-block; min-width: 16px; margin-left: 6px; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
-.hb-mark { position: absolute; left: 0; top: 14px; z-index: 1; width: 100px; height: 2px; background: var(--acc); transform-origin: 0 0; transition: transform var(--move); pointer-events: none; }
+.hb-mark { position: absolute; left: 0; top: 14px; bottom: -1px; width: 0; box-sizing: border-box; border: 1px solid var(--line2); border-bottom: 0; border-radius: 8px 8px 0 0; background: linear-gradient(color-mix(in srgb, var(--acc) 15%, var(--bg)), var(--bg) 85%); box-shadow: inset 0 2px 0 var(--acc); pointer-events: none; transform-origin: 0 0; } .hb-mark.off { opacity: 0; }
 .hb-dot { position: absolute; right: 8px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 70%, transparent); scale: 0; opacity: 0; transition: scale 300ms cubic-bezier(.3,1.5,.5,1), opacity 160ms ease-out; }
 .hb-dot.in { scale: 1; opacity: 1; }
 
 .hb-bar { display: flex; align-items: center; gap: 6px; height: 56px; flex: none; padding: 0 20px; overflow: hidden; }
-.hb-host .hb-chip { flex: none; height: 30px; border: 0; border-radius: 7px; padding: 0 11px; background: rgba(255,255,255,.05); color: var(--mut); white-space: nowrap; transition: background-color 150ms ease-out, color 150ms ease-out, scale 120ms ease-out; }
+.hb-host .hb-chip { flex: none; height: 30px; border: 0; border-radius: 8px; padding: 0 11px; background: rgba(255,255,255,.05); color: var(--mut); white-space: nowrap; transition: background-color 150ms ease-out, color 150ms ease-out, scale 120ms ease-out; }
 .hb-host .hb-chip:hover { color: var(--tx); background: rgba(255,255,255,.1); }
 .hb-host .hb-chip:active { scale: .96; }
 .hb-host .hb-chip.on { color: #fff; background: color-mix(in srgb, var(--acc) 38%, transparent); }
@@ -51,12 +51,12 @@ export const HOMEBREW_CSS = `
 
 .hb-w main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .hb-list { position: absolute; inset: 0 auto 0 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; transition: width var(--move); }
-.hb-c { position: absolute; left: 0; top: 0; display: flex; gap: 12px; padding: 13px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line); overflow: hidden; cursor: pointer; contain: layout paint style; transition: background-color 150ms ease-out, box-shadow 200ms ease-out; }
+.hb-c { position: absolute; left: 0; top: 0; display: flex; gap: 12px; padding: 13px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); overflow: hidden; cursor: pointer; contain: layout paint style; transition: background-color 150ms ease-out, box-shadow 200ms ease-out; }
 .hb-c:hover { background: #202025; box-shadow: 0 0 0 1px var(--line2); }
 .hb-c.sel { z-index: 2; background: #202025; box-shadow: inset 0 0 0 2px var(--acc); }
-.hb-c.sel::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--acc); pointer-events: none; }
+.hb-c.sel::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 2px var(--acc); pointer-events: none; }
 .hb-c.pic { flex-direction: column; gap: 0; padding: 0; }
-.hb-pic { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 9px; overflow: hidden; background: #26262b; color: #55555e; }
+.hb-pic { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; overflow: hidden; background: #26262b; color: #55555e; }
 .hb-c.pic .hb-pic { width: 100%; border-radius: 0; transition: height var(--move); }
 .hb-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 260ms ease-out, scale 400ms cubic-bezier(.2,0,0,1); }
 .hb-pic img.in, .hb-big img.in { opacity: 1; }
@@ -69,12 +69,12 @@ export const HOMEBREW_CSS = `
 .hb-c.side .hb-ds { height: 0; margin: 0; opacity: 0; }
 .hb-ft { display: flex; align-items: center; gap: 8px; margin-top: auto; height: 30px; }
 .hb-ft > span:first-child { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hb-host .hb-b { position: relative; flex: none; display: inline-grid; place-items: center; min-width: 82px; height: 30px; padding: 0 13px; border: 0; border-radius: 7px; background: rgba(255,255,255,.09); font-weight: 500; white-space: nowrap; overflow: hidden; transition: background-color 150ms ease-out, scale 120ms ease-out; }
+.hb-host .hb-b { position: relative; flex: none; display: inline-grid; place-items: center; min-width: 82px; height: 30px; padding: 0 13px; border: 0; border-radius: 8px; background: rgba(255,255,255,.09); font-weight: 500; white-space: nowrap; overflow: hidden; transition: background-color 150ms ease-out, scale 120ms ease-out; }
 .hb-host .hb-b:hover { background: rgba(255,255,255,.16); }
 .hb-host .hb-b:active { scale: .96; }
 .hb-host .hb-b.pri { background: var(--acc); color: var(--gpe-accent-ink, #fff); }
 .hb-host .hb-b.pri:hover { background: color-mix(in srgb, var(--acc) 86%, #fff); }
-.hb-host .hb-b.pri:disabled { opacity: .45; }
+.hb-host .hb-b:disabled:not(.run, .ok) { opacity: .45; }
 .hb-host .hb-b.ok { background: none; color: var(--ok); scale: 1; }
 .hb-host .hb-b.big { min-width: 108px; height: 36px; }
 .hb-host .hb-b.run { background: rgba(255,255,255,.09); scale: 1; cursor: default; font-variant-numeric: tabular-nums; }
@@ -88,25 +88,25 @@ export const HOMEBREW_CSS = `
 .hb-dt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hb-dh { display: flex; align-items: center; gap: 12px; height: 66px; flex: none; padding: 0 18px; border-bottom: 1px solid var(--line); }
 .hb-dh > div { flex: 1; min-width: 0; }
-.hb-dh b { display: block; font-size: 17px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-dh b { display: block; font-size: 18px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb-dh > div > span { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hb-dh em { color: #ff9a8a; }
+.hb-dh em { color: var(--gpe-bad, #ff9a8a); }
 .hb-dh > div, .hb-db > * { animation: hb-up 300ms cubic-bezier(.2,0,0,1) backwards; }
 .hb-db > *:nth-child(2) { animation-delay: 40ms; }
 .hb-db > *:nth-child(3) { animation-delay: 80ms; }
 .hb-db > *:nth-child(n+4) { animation-delay: 120ms; }
 .hb-db { flex: 1; min-height: 0; overflow: hidden auto; padding: 16px 18px 24px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
-.hb-big { height: clamp(220px, 40vh, 460px); margin-bottom: 14px; border-radius: 10px; overflow: hidden; background: #1c1c20; }
+.hb-big { height: clamp(220px, 40vh, 460px); margin-bottom: 14px; border-radius: 8px; overflow: hidden; background: #1c1c20; }
 .hb-db > * { max-width: 1000px; margin-inline: auto; }
-.hb-big img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; opacity: 0; transition: opacity 300ms ease-out; }
-.hb-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: 14px; border-radius: 9px; overflow: hidden; background: var(--line); }
+.hb-big img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 8px; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; opacity: 0; transition: opacity 300ms ease-out; }
+.hb-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: 14px; border-radius: 8px; overflow: hidden; background: var(--line); }
 .hb-facts div { min-width: 0; padding: 9px 12px; background: var(--card); }
-.hb-facts span { display: block; font-size: 11.5px; color: var(--dim); }
+.hb-facts span { display: block; font-size: 12px; color: var(--dim); }
 .hb-facts b { display: block; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb-lk { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .hb-md { color: #c9cdd3; line-height: 1.55; overflow-wrap: anywhere; user-select: text; }
-.hb-md h2, .hb-md h3 { margin: 18px 0 6px; font-size: 15px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
-.hb-md h3 { font-size: 13.5px; }
+.hb-md h2, .hb-md h3 { margin: 18px 0 6px; font-size: 16px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
+.hb-md h3 { font-size: 14px; }
 .hb-md > :first-child { margin-top: 0; }
 .hb-md p { margin: 8px 0; }
 .hb-md ul, .hb-md ol { margin: 6px 0; padding-left: 20px; }
@@ -119,7 +119,7 @@ export const HOMEBREW_CSS = `
 .hb-md table { width: 100%; margin: 8px 0; border-collapse: collapse; }
 .hb-md th, .hb-md td { padding: 6px 9px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 .hb-md th { color: var(--tx); font-weight: 600; }
-.hb-sk i { display: block; height: 11px; margin: 12px 0; border-radius: 5px; background: rgba(255,255,255,.07); animation: hb-wait 900ms ease-in-out infinite alternate; }
+.hb-sk i { display: block; height: 11px; margin: 12px 0; border-radius: 99px; background: rgba(255,255,255,.07); animation: hb-wait 900ms ease-in-out infinite alternate; }
 .hb-sk i:nth-child(1) { width: 38%; height: 15px; } .hb-sk i:nth-child(3) { width: 88%; } .hb-sk i:nth-child(4) { width: 64%; }
 
 .hb-none { display: grid; justify-items: center; gap: 14px; padding: 90px 0; color: var(--dim); }
@@ -127,7 +127,7 @@ export const HOMEBREW_CSS = `
 .hb-gh h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
 .hb-gh p { margin: 6px 0; color: var(--mut); }
 .hb-gh .hb-find { width: 100%; height: 44px; margin: 20px 0 0; padding-right: 7px; }
-.hb-gh .hb-why { height: 38px; color: #ff9a8a; }
-.hb-warn { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 9px; background: rgba(240,180,60,.09); color: #e9cf9a; text-align: left; }
+.hb-gh .hb-why { height: 38px; color: var(--gpe-bad, #ff9a8a); }
+.hb-warn { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 8px; background: rgba(240,180,60,.09); color: var(--gpe-warn, #e9cf9a); text-align: left; }
 @media (prefers-reduced-motion: reduce) { .hb-host *, .hb-host { animation: none !important; transition: none !important; } }
 `;

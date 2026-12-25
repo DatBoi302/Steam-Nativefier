@@ -197,7 +197,7 @@ function wrapClient(): void {
 	swap('ResumeAppUpdate', (id) => void (completed.has(id) || breaks.pausebtn || src?.resume(id)));
 	swap('QueueAppUpdate', (id) => void (completed.has(id) || src?.move(id, 999)));
 	swap('SetQueueIndex', (id, _orig, rest) => void src?.move(id, Math.max(0, Number(rest[0]) - firstPlace(theirsNow()))));
-	// the Pause / Resume button of the one on top and "Pause all" name no game. Steam is only told when it has something to pause itself:
+	// the Pause / Resume button of the one on top and "Pause All" name no game. Steam is only told when it has something to pause itself:
 	// its switch stays set for whatever it downloads next
 	const all = d.EnableAllDownloads;
 	if (typeof all === 'function') {

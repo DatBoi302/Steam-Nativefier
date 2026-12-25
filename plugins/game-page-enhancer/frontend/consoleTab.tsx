@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { pickFailed, pickFolder } from './backupFolder';
-import { addConsoleGame, consoleName, type ConsoleGame, isDressing, lacks, lastLook, lookForGames, madeByUs, onConsoleGames, removeConsoleGame, setUpShortcut, titleOf } from './consoleGames';
+import { addConsoleGame, consoleName, type ConsoleGame, isDressing, lacks, lastLook, letShortcutGo, lookForGames, madeByUs, onConsoleGames, removeConsoleGame, setUpShortcut, shortcutLike, takeShortcut, titleOf } from './consoleGames';
 import { usePrefTick } from './prefBus';
 import { getConsoleFolders, getConsolePrograms, setConsoleFolders, setConsolePrograms } from './prefs';
 import { pickFile } from './profileRows';
@@ -15,11 +15,14 @@ import { openGamePage } from './windowFront';
 
 const same = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
 
-function Row({ g, busy, run }: { g: ConsoleGame; busy: boolean; run: (g: ConsoleGame, what: 'add' | 'fix' | 'remove') => void }) {
+type Work = 'add' | 'fix' | 'remove' | 'use' | 'drop';
+
+function Row({ g, busy, run }: { g: ConsoleGame; busy: boolean; run: (g: ConsoleGame, what: Work) => void }) {
 	const k = g.known;
 	const mine = madeByUs(g);
 	const todo = lacks(g);
-	const facts = [consoleName(g), !k ? '' : !k.n ? 'No achievements yet' : `${k.n} achievements`, k?.unlike ? 'This copy may not unlock them' : '', g.shortcut ? (todo ? 'In your library, setup not finished' : isDressing(g) ? 'In your library, getting its artwork' : 'In your library') : ''].filter(Boolean);
+	const like = shortcutLike(g);
+	const facts = [consoleName(g), !k ? '' : !k.n ? 'No achievements yet' : `${k.n} achievements`, k?.unlike ? 'This copy may not unlock them' : '', g.shortcut ? (todo ? 'In your library, setup not finished' : isDressing(g) ? 'In your library, getting its artwork' : g.linked ? 'In your library, your own shortcut' : 'In your library') : like ? `You already have “${like.name}” in Steam` : ''].filter(Boolean);
 	return (
 		<div className="gw-sf gwd-row" data-gpe-console={g.shortcut ? (todo ? 'todo' : 'in') : 'new'}>
 			<div className="gwd-head">
@@ -32,7 +35,7 @@ function Row({ g, busy, run }: { g: ConsoleGame; busy: boolean; run: (g: Console
 				</span>
 				{todo && (
 					<button type="button" className="gs-btn pri" disabled={busy} data-tip="Closes the emulator together with the game and adds its achievements. Name and artwork stay." onClick={() => run(g, 'fix')}>
-						Finish setup
+						Finish Setup
 					</button>
 				)}
 				{g.shortcut ? (
@@ -40,8 +43,20 @@ function Row({ g, busy, run }: { g: ConsoleGame; busy: boolean; run: (g: Console
 						Open
 					</button>
 				) : (
-					<button type="button" className="gs-btn" disabled={busy} onClick={() => run(g, 'add')}>
-						Add
+					<>
+						{like && (
+							<button type="button" className="gs-btn pri" disabled={busy} data-tip="Your shortcut gets the achievements. Its name, artwork and how it starts stay as they are." onClick={() => run(g, 'use')}>
+								Use The One I Have
+							</button>
+						)}
+						<button type="button" className="gs-btn" disabled={busy} onClick={() => run(g, 'add')}>
+							{like ? 'Add A New One' : 'Add'}
+						</button>
+					</>
+				)}
+				{g.linked && (
+					<button type="button" className="gs-btn gh" disabled={busy} data-tip="The shortcut stays in Steam, without this game’s achievements." onClick={() => run(g, 'drop')}>
+						Unlink
 					</button>
 				)}
 				{mine && (
@@ -82,9 +97,10 @@ export function ConsoleGames() {
 	const games = l?.games ?? [];
 	const programs = l?.programs ?? [];
 	const fresh = games.filter((g) => !g.shortcut);
+	const sure = fresh.filter((g) => !shortcutLike(g)); // "Add all" makes no second shortcut of a game that seems to be there
 	const checking = hasRetroAccount() && games.some((g) => g.sys && !g.known) && !loading;
 
-	const work = async (items: ConsoleGame[], what: 'add' | 'fix' | 'remove') => {
+	const work = async (items: ConsoleGame[], what: Work) => {
 		setBusy(true);
 		const failed: string[] = [];
 		let n = 0;
@@ -92,6 +108,8 @@ export function ConsoleGames() {
 			try {
 				if (what === 'add') await addConsoleGame(g);
 				else if (what === 'remove') await removeConsoleGame(g);
+				else if (what === 'use') await takeShortcut(g, shortcutLike(g)!);
+				else if (what === 'drop') await letShortcutGo(g);
 				else if (!(await setUpShortcut(g.shortcut!, g))) throw new Error('Steam did not take the start options');
 				n++;
 				if (items.length > 1) setNote(`Adding… ${n} of ${items.length}`);
@@ -102,14 +120,14 @@ export function ConsoleGames() {
 		}
 		setBusy(false);
 		const one = titleOf(items[0]);
-		setNote(failed.length ? `That did not work for ${failed.join(', ')}.` : what === 'remove' ? `${one} is no longer in Steam. The game file stays.` : what === 'fix' ? `${one} is ready.` : n === 1 ? `${one} is in your library. Its artwork follows in a moment.` : `${n} games are in your library. Their artwork follows one by one.`);
+		setNote(failed.length ? `That did not work for ${failed.join(', ')}.` : what === 'remove' ? `${one} is no longer in Steam. The game file stays.` : what === 'fix' || what === 'use' ? `${one} is ready.` : what === 'drop' ? `${one} is no longer linked. Your shortcut stays.` : n === 1 ? `${one} is in your library. Its artwork follows in a moment.` : `${n} games are in your library. Their artwork follows one by one.`);
 	};
-	const run = async (g: ConsoleGame, what: 'add' | 'fix' | 'remove') => {
+	const run = async (g: ConsoleGame, what: Work) => {
 		if (what === 'remove' && !(await ui.ask({ title: 'Remove from Steam?', text: `${titleOf(g)} leaves your Steam library. The game file and its saves stay.`, ok: 'Remove', danger: true }))) return;
 		await work([g], what);
 	};
 	const addAll = async () => {
-		if (await ui.ask({ title: `Add ${fresh.length} games?`, text: `${fresh.length} console games go into your Steam library, with name, artwork and achievements. You can remove them here again.`, ok: `Add ${fresh.length}` })) await work(fresh, 'add');
+		if (await ui.ask({ title: `Add ${sure.length} games?`, text: `${sure.length} console games go into your Steam library, with name, artwork and achievements. You can remove them here again.${sure.length < fresh.length ? ` ${fresh.length - sure.length} that you seem to have in Steam already are left for you to choose.` : ''}`, ok: `Add ${sure.length}` })) await work(sure, 'add');
 	};
 	const said = note || (loading ? 'Looking for your games…' : l && !l.ok ? (l.error ?? 'Could not look for console games.') : !programs.length ? 'No emulator found yet.' : !games.length ? 'No games found in your folders.' : checking ? 'Checking which games these are…' : !hasRetroAccount() ? 'With a free RetroAchievements account they get their official names and achievements.' : `${games.length - fresh.length} of ${games.length} in your library.`);
 	return (
@@ -121,15 +139,15 @@ export function ConsoleGames() {
 				<i className="gs-sp" />
 				{!loading && (!games.length || !hasRetroAccount()) && (
 					<button type="button" className={`gs-btn ${games.length ? '' : 'pri'}`} onClick={() => nav.go('console.setup')}>
-						{games.length ? 'Set it up' : programs.length ? 'Add a folder' : 'Choose an emulator'}
+						{games.length ? 'Set It Up' : programs.length ? 'Add A Folder' : 'Choose An Emulator'}
 					</button>
 				)}
 				<button type="button" className="gs-btn" disabled={loading || busy} onClick={() => (setNote(''), void look())}>
-					Look again
+					Look Again
 				</button>
-				{fresh.length > 1 && (
+				{sure.length > 1 && (
 					<button type="button" className="gs-btn pri" disabled={busy || loading || checking} onClick={() => void addAll()}>
-						Add all {fresh.length}
+						Add All {sure.length}
 					</button>
 				)}
 			</div>
@@ -196,10 +214,10 @@ export function ConsoleSetup() {
 			))}
 			<div className="gwi-act">
 				<button type="button" className="gs-btn" onClick={() => void addProgram()}>
-					Choose an emulator
+					Choose An Emulator
 				</button>
 				<button type="button" className="gs-btn" onClick={() => void addFolder()}>
-					Add a folder
+					Add A Folder
 				</button>
 			</div>
 			<p className="gwi-empty" role="status">

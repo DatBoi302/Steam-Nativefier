@@ -4,18 +4,19 @@ import { consoleOf } from './consoleLaunch';
 import { clearNativeAchievements } from './nativeAchievements';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
+import { ReadAgain } from './pageMenuAch';
 import { usePrefTick } from './prefBus';
 import { findRetro, hasRetroAccount, identifyRetro, type Known, refreshRetro, retroError, retroGames, type RetroGame, retroGameUrl, retroLink, retroSystems, setRetroLink } from './retro';
 import { Select } from './ui';
 
 /**
- * "Console game" in the page menu's Achievements tab: the user says which console game this shortcut starts (console first, because the site only
+ * A console game, in the box "Achievements" on the page menu's Game tab: the user says which console game this shortcut starts (console first, because the site only
  * lists games per console; then a search in that list), and its achievements come from RetroAchievements (retro.ts). Nothing is guessed but the
  * console, from the file the shortcut opens, and that only fills in the field.
  */
 
 /** For a shortcut whose emulator stays open after the game: Steam goes on counting. One click adds the option that closes both. */
-function Closing({ appid }: { appid: number }) {
+export function Closing({ appid }: { appid: number }) {
 	const [state, setState] = useState<'' | 'open' | 'busy' | 'done' | 'failed'>('');
 	useEffect(() => {
 		let on = true;
@@ -31,7 +32,7 @@ function Closing({ appid }: { appid: number }) {
 			{state !== 'done' && (
 				<div className="gm-btns">
 					<button type="button" className="gm-btn2" disabled={state === 'busy'} onClick={() => (setState('busy'), void closeWithGame(appid).catch(() => false).then((ok) => setState(ok ? 'done' : 'failed')))}>
-						Close both together
+						Close Both Together
 					</button>
 				</div>
 			)}
@@ -91,10 +92,21 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 		void (g ? refreshRetro(appid, true) : Promise.resolve(false)).then(() => (onChange(), refreshCurrentPage()));
 	};
 	return (
-		<div className="gm-card" data-gpe-retro={link ? 'linked' : ready ? 'pick' : 'account'}>
+		<div className="gm-card" data-gpe-retro={link ? 'linked' : ready ? 'pick' : 'account'} data-wide={edit || !link || undefined}>
 			<h3>
-				Console game
-				{link && !edit && <span className="gm-ok">✓ Linked</span>}
+				{link && !edit ? 'Achievements' : 'Console Game'}
+				{link && !edit ? (
+					<>
+						<span className="gm-ok">✓ Linked</span>
+						<ReadAgain appid={appid} />
+					</>
+				) : (
+					(edit || onBack) && (
+						<button type="button" className="gm-btn2 gm-end" onClick={edit ? () => setEdit(false) : onBack}>
+							Back
+						</button>
+					)
+				)}
 			</h3>
 			{link && !edit ? (
 				<>
@@ -114,33 +126,28 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 							</button>
 						) : (
 							<button type="button" className="gm-btn2" onClick={settings}>
-								Add account
+								Add Account
 							</button>
 						)}
 						<button type="button" className="gm-btn2" onClick={(e) => openInBrowser(e, retroGameUrl(link.id))}>
-							View online ↗
+							View Online ↗
 						</button>
-						<button type="button" className="gm-lk" onClick={() => set(null)}>
+						<button type="button" className="gm-btn2" onClick={() => set(null)}>
 							Remove
 						</button>
 					</div>
 				</>
 			) : !ready ? (
 				<>
-					<p className="gm-mut">Old console games can have achievements too, from the free site RetroAchievements. Your emulator unlocks them, this page shows them.</p>
+					<p className="gm-mut">Old console games have achievements on the free site RetroAchievements. Your emulator unlocks them, this page shows them.</p>
 					<div className="gm-btns">
 						<button type="button" className="gm-btn2" onClick={settings}>
-							Add account
+							Add Account
 						</button>
-						{onBack && (
-							<button type="button" className="gm-lk" onClick={onBack}>
-								Back
-							</button>
-						)}
 					</div>
 				</>
 			) : (
-				<Finder appid={appid} name={name} start={link?.sys} onPick={set} onBack={edit ? () => setEdit(false) : onBack} />
+				<Finder appid={appid} name={name} start={link?.sys} onPick={set} />
 			)}
 			<Closing appid={appid} />
 		</div>
@@ -148,7 +155,7 @@ export function RetroCard({ appid, name, onBack, onChange }: { appid: number; na
 }
 
 const ROWS = 4;
-function Finder({ appid, name, start, onPick, onBack }: { appid: number; name: string; start?: number; onPick: (g: RetroGame, sys: number, sysName: string) => void; onBack?: () => void }) {
+function Finder({ appid, name, start, onPick }: { appid: number; name: string; start?: number; onPick: (g: RetroGame, sys: number, sysName: string) => void }) {
 	const [systems, setSystems] = useState<{ id: number; name: string }[]>([]);
 	const [sys, setSys] = useState(start ?? lastSys);
 	const [games, setGames] = useState<RetroGame[] | null>(null);
@@ -221,13 +228,6 @@ function Finder({ appid, name, start, onPick, onBack }: { appid: number; name: s
 					</div>
 				)}
 			</div>
-			{onBack && (
-				<div className="gm-btns">
-					<button type="button" className="gm-lk" onClick={onBack}>
-						Back
-					</button>
-				</div>
-			)}
 		</div>
 	);
 }

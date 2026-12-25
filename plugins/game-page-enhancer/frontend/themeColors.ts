@@ -11,6 +11,7 @@
  */
 import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
+import { readWorn, wornLook, wornWords, type Worn } from './steamLook';
 import { steamSel } from './steamSelectors';
 
 // ---------------------------------------------------------------------------------------------------------------- the style sheets
@@ -56,11 +57,14 @@ const PLAIN = /(^|;)\s*background(-color)?\s*:\s*#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}
 function block(body: string): string {
 	const own = PLAIN.exec(body);
 	const solid = (SOLID.test(body) && !/background[^;]*color-mix\([^;]*(transparent|--bg|--card)/.test(body)) || (!!own && !grey(hex(own[3])[0]));
+	// a thin scroll bar without a colour is Steam's white one
+	if (/scrollbar-width\s*:\s*thin/.test(body) && !/scrollbar-color/.test(body)) body = `${body.replace(/;?\s*$/, '')}; scrollbar-color: rgba(255,255,255,.22) transparent; `;
 	return body.replace(/(^|;)(\s*(?:\/\*[^*]*\*\/\s*)?)([\w-]+)(\s*:\s*)([^;]+)/g, (all, start, space, prop: string, colon, value: string) => {
 		if (SKIP.test(prop) || /url\(/.test(value)) return all;
 		if (/^border-(?:.*-)?radius$/.test(prop))
 			// small corners follow the theme's, pills and round things only change where the theme has no round corners at all
-			return `${start}${space}${prop}${colon}${value.replace(/(\d*\.?\d+)px/g, (m: string, n: string) => (+n === 0 ? m : `calc(${m} * var(--gpe-${+n < 10 ? 'corner' : 'pill'}, 1))`))}`;
+			// corners on one side only (a tab) must stay so: a theme may round every button there is, with !important
+			return `${start}${space}${prop}${colon}${value.replace(/(\d*\.?\d+)px/g, (m: string, n: string) => (+n === 0 ? m : `calc(${m} * var(--gpe-${+n < 10 ? 'corner' : 'pill'}, 1))`))}${/(^| )0(px)?( |$)/.test(value.trim()) && / /.test(value.trim()) && !/!important/.test(value) && !breaks.stock ? ' !important' : ''}`;
 		const mixed = /color-mix/.test(value);
 		return `${start}${space}${prop}${colon}${value.replace(COLOUR, (m: string, h: string | undefined, r: string, g: string, b: string, a: string | undefined) => {
 			const [c, alpha] = h ? hex(h) : [[+r, +g, +b] as Rgb, a === undefined ? 1 : +a];
@@ -69,13 +73,36 @@ function block(body: string): string {
 	});
 }
 
+/**
+ * Looks that many elements share, written once. A style sheet says `look: chosen;` and gets these lines, so a change here changes all of them.
+ * `--c` is the colour: the theme's accent unless the element sets one with a meaning (green = on, red = off).
+ */
+const LOOKS: Record<string, string> = {
+	chosen: [
+		'--k: var(--c, var(--gpe-accent, #1a9fff))',
+		'color: var(--gpe-ink, #fff) !important',
+		'background-color: oklch(from var(--k) min(l, .6) c h / calc(var(--strong, .62) * var(--gpe-tint, 1)))',
+		'background-image: none', // a theme's button can be a picture of a gradient, which would lie over the colour
+		'box-shadow: none',
+		'&:hover { --strong: .85 }', // the same colour, stronger: it fades like every other hover
+	].join('; '),
+	// painted like Steam's own, whatever the theme made of them (steamLook.ts); size and spacing stay with the class
+	button: wornLook('b'),
+	main: wornLook('m'),
+	field: wornLook('f'),
+};
+const looks = (css: string): string => css.replace(/\blook\s*:\s*(\w+)/g, (all, name: string) => (breaks.chosen ? LOOKS[name]?.replace('background-image: none; ', '') : LOOKS[name]) ?? all);
+
 const done = new Map<string, string>();
 /** A style sheet of ours, following the theme. A block that must keep its colours (it lies on a picture) starts with the comment "keep". */
 export function themed(css: string): string {
-	if (breaks.theme) return css;
+	if (breaks.theme) return looks(css);
 	let out = done.get(css);
 	if (out === undefined) {
 		out = css.replace(/\{([^{}]*)\}/g, (all, body: string) => (/^\s*\/\* ?keep/.test(body) ? all : `{${block(body)}}`));
+		// a theme may size every heading and paragraph there is, with !important (SpaceTheme, Zehn). Its font and weight are welcome, our size and spacing stay
+		if (!breaks.stock) out = out.replace(/((?:\bh[1-4]|(?<![\w.#-])p)\s*)\{([^{}]*)\}/g, (_, h: string, body: string) => `${h}{${body.replace(/((?:^|;)\s*(?:font-size|margin[\w-]*|line-height)\s*:[^;!]+)(?=;|$)/g, '$1 !important')}}`);
+		out = looks(out);
 		if (done.size > 40) done.clear();
 		done.set(css, out);
 	}
@@ -108,7 +135,7 @@ function paint(s: CSSStyleDeclaration, under: Rgb): Rgb | null {
 	return c;
 }
 
-export type Seen = { window: Look; page: Look; light: boolean };
+export type Seen = { window: Look; page: Look; light: boolean; worn: Worn };
 export type Look = { bg: Rgb; tx: Rgb; accent: Rgb; corner: number; font: string; from: string };
 
 /** Steam's own dialog, out of sight, with the names themes style it by. */
@@ -158,20 +185,85 @@ function pageIsLight(doc: Document): boolean | null {
 function namedAccent(doc: Document, probe: HTMLElement, bg: Rgb): Rgb | null {
 	const w = doc.defaultView!;
 	const votes = new Map<string, number>();
+	const root = w.getComputedStyle(doc.documentElement);
+	// one probe per name, all put in at once: a probe that is recoloured and asked again and again makes Steam restyle everything every time (40 ms each)
+	const asked: Array<[string, HTMLElement]> = [];
+	const all1 = doc.createDocumentFragment();
 	for (const [k] of (doc.documentElement as any).computedStyleMap() as Iterable<[string, unknown]>) {
 		if (!/^--.*(accent|primary)/i.test(k) || /^--(gpe-|SystemAccent|color-accent-\d|virtualmenu)|(^--|-)on-|text|ink|rgb|bg|background|surface|border|shadow/i.test(k)) continue;
 		// some write the three numbers only, to add their own opacity: `194, 20, 20`
-		const bare = /^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/.test(w.getComputedStyle(doc.documentElement).getPropertyValue(k));
-		probe.style.color = '';
-		probe.style.color = bare ? `rgb(var(${k}))` : `var(${k})`;
-		if (!probe.style.color) continue;
-		const s = w.getComputedStyle(probe).color;
+		const bare = /^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/.test(root.getPropertyValue(k));
+		const one = probe.cloneNode(false) as HTMLElement;
+		one.style.color = '';
+		one.style.color = bare ? `rgb(var(${k}))` : `var(${k})`;
+		if (!one.style.color) continue;
+		all1.appendChild(one);
+		asked.push([k, one]);
+	}
+	probe.parentElement!.appendChild(all1);
+	for (const [k, one] of asked) {
+		const s = w.getComputedStyle(one).color;
 		votes.set(s, (votes.get(s) ?? 0) + (/(accent|primary)(-?colou?r)?(-?1)?$/i.test(k) ? 3 : 1));
 	}
+	for (const [, one] of asked) one.remove();
 	probe.style.color = 'rgb(1, 2, 3)'; // what a name without a colour falls back to is the writing around it: no vote
 	const plain = w.getComputedStyle(probe.parentElement!).color;
-	const best = [...votes].filter(([s]) => s !== plain).map(([s, n]) => ({ n, c: read(s) })).filter((x) => x.c && x.c[1] > 0.9 && vivid(x.c[0]) >= 20 && contrast(x.c[0], bg) > 1.35).sort((a, b) => b.n - a.n)[0];
-	return best && best.n >= 2 ? best.c![0] : null;
+	const all = [...votes].filter(([s]) => s !== plain).map(([s, n]) => ({ n, c: read(s) })).filter((x) => x.c && x.c[1] > 0.9 && vivid(x.c[0]) >= 20 && contrast(x.c[0], bg) > 1.35).sort((a, b) => b.n - a.n);
+	const best = all[0];
+	if (!best || best.n < 2) return null;
+	// two names with the same say (a theme's own default, and the colour the user picked): the one that is on the screen
+	const even = all.filter((x) => x.n === best.n).map((x) => x.c![0]);
+	return even.length > 1 && !breaks.stock ? onScreen(doc, even) : best.c![0];
+}
+
+const settled = new Map<string, Rgb>(); // by the colours that stood for election: a page that shows none of them does not change the answer
+function onScreen(doc: Document, even: Rgb[]): Rgb {
+	const w = doc.defaultView!;
+	const seen = even.map(() => 0);
+	const els = doc.body.querySelectorAll('*');
+	for (let i = 0; i < els.length && i < 3000; i++) {
+		if (/\b(gpe|gm|gs|gw|hb)-/.test(els[i].getAttribute('class') ?? '')) continue;
+		const s = w.getComputedStyle(els[i]);
+		for (const v of new Set([s.color, s.backgroundColor, s.borderBottomColor])) {
+			const c = read(v);
+			if (c && c[1] > 0.05) even.forEach((e, k) => near(e, c[0], 4) && seen[k]++);
+		}
+	}
+	const key = even.map((e) => e.join()).sort().join('|');
+	const top = Math.max(...seen);
+	if (top) settled.set(key, even[seen.indexOf(top)]);
+	return settled.get(key) ?? even[0];
+}
+
+/** The strong colour that Steam's own texts have most often, without Steam's own blues and greens. A page that shows none of it does not change the
+ *  answer; before any page has, the clearest strong colour the theme gives a name to (OldSteam: `--Maize`). */
+function strongest(doc: Document, probe: HTMLElement, bg: Rgb): Rgb | null {
+	const w = doc.defaultView!;
+	const n = new Map<string, number>();
+	const els = doc.body.querySelectorAll('*');
+	for (let i = 0; i < els.length && i < 3000; i++) {
+		if (/\b(gpe|gm|gs|gw|hb)-/.test(els[i].getAttribute('class') ?? '')) continue;
+		const c = w.getComputedStyle(els[i]).color;
+		n.set(c, (n.get(c) ?? 0) + 1);
+	}
+	const own: Rgb[] = [[26, 159, 255], [102, 192, 244], [89, 191, 64], [87, 203, 222], [144, 186, 60], [163, 207, 6]];
+	const top = [...n].map(([c, k]) => ({ k, c: read(c) })).filter((x) => x.k >= 4 && x.c && x.c[1] > 0.8 && vivid(x.c[0]) >= 60 && !own.some((o) => near(o, x.c![0], 12))).sort((a, b) => b.k - a.k)[0];
+	const key = 'text ' + bg.join();
+	if (top) settled.set(key, top.c![0]);
+	const kept = settled.get(key);
+	if (kept) return kept;
+	let best: Rgb | null = null;
+	let say = 0;
+	for (const [k] of (doc.documentElement as any).computedStyleMap() as Iterable<[string, unknown]>) {
+		if (!/^--/.test(k) || /^--(gpe-|SystemAccent|color-|virtualmenu|gp|st-)/i.test(k)) continue;
+		probe.style.color = 'rgb(1, 2, 3)';
+		probe.style.color = `var(${k}, rgb(1, 2, 3))`;
+		const c = read(w.getComputedStyle(probe).color);
+		if (!c || c[1] < 0.9 || vivid(c[0]) < 60 || own.some((o) => near(o, c[0], 12))) continue;
+		const n = vivid(c[0]) * contrast(c[0], bg);
+		if (n > say) [best, say] = [c[0], n];
+	}
+	return best;
 }
 
 const STEAM_DIALOG: Rgb = [37, 40, 46];
@@ -227,7 +319,11 @@ export function readTheme(doc: Document): Seen {
 		const own = breaks.ground ? null : pageGround(doc);
 		const ground = own?.bg ?? null;
 		const plain = near(seen, STEAM_DIALOG, 4);
-		const dialog = ground && plain && near(ground, sheet, 40) ? ground : seen;
+		// a theme (OldSteam) that colours the page and its buttons alike and forgot the dialogs: its buttons stood green on a blue-grey window of ours
+		const press = paint(of('.Secondary'), sheet);
+		const dressed = !breaks.dialog && !!ground && !!press && !near(press, [61, 68, 80], 12) && vivid(ground) > 8 && near(press, ground, 24);
+		const dialog = ground && plain && (near(ground, sheet, 40) || dressed) ? ground : seen;
+		const worn = readWorn(doc, box, () => applyTheme(doc));
 		const texts = ['.DialogBodyText', '.DialogHeader', '.Secondary', '.DialogInput', '.DialogBody'].map((s) => read(of(s).color)).filter((x): x is [Rgb, number] => !!x && x[1] > 0.5).map((x) => x[0]);
 		const text = (bg: Rgb): Rgb => {
 			const found = [...texts].sort((a, b) => contrast(b, bg) - contrast(a, bg))[0];
@@ -250,23 +346,31 @@ export function readTheme(doc: Document): Seen {
 			['main button', paint(button, dialog)],
 			['link', read(of('a').color)?.[0] ?? null],
 		];
-		const hit = tries.find(([, c]) => c && vivid(c) >= 20 && contrast(c, dialog) > 1.35) ?? ['Steam', [26, 159, 255] as Rgb];
+		let hit = tries.find(([, c]) => c && vivid(c) >= 20 && contrast(c, dialog) > 1.35) ?? ['Steam', [26, 159, 255] as Rgb];
+		// a main button that is hardly coloured says little: the strongest colour the theme writes with on the screen is what it marks things with
+		if (!breaks.stock && (hit[0] === 'main button' || hit[0] === 'link') && vivid(hit[1]!) < 40) {
+			const loudest = strongest(doc, probe, dialog);
+			if (loudest) hit = ['the writing on the screen', loudest];
+		}
 		const r = parseFloat(of('.Secondary').borderTopLeftRadius) || 0;
 		const base = { accent: hit[1] as Rgb, corner: r, font: of('.DialogBodyText').fontFamily, from: hit[0] as string };
 		const window = { ...base, bg: dialog, tx: text(dialog) };
 		// the page looks like the windows, unless one is light and the other dark
 		const light = pageIsLight(doc) ?? theme?.light ?? lumi(sheet) > 0.3;
 		// the page menu stands between Steam's boxes: it is one of them
-		if (ground && light === lumi(ground) > 0.3) return { window, page: { ...base, bg: ground, tx: text(ground), corner: Math.max(r, own!.corner) }, light };
-		if (light === lumi(dialog) > 0.3) return { window, page: window, light };
+		if (ground && light === lumi(ground) > 0.3) return { window, page: { ...base, bg: ground, tx: text(ground), corner: Math.max(r, own!.corner) }, light, worn };
+		if (light === lumi(dialog) > 0.3) return { window, page: window, light, worn };
 		const bg: Rgb = lumi(sheet) > 0.3 === light ? sheet : light ? [240, 241, 243] : [27, 30, 36];
-		return { window, page: { ...base, bg, tx: text(bg) }, light };
+		return { window, page: { ...base, bg, tx: text(bg) }, light, worn };
 	} finally {
 		box.remove();
 	}
 }
 
-function words(l: Look): string {
+/** How round we are, for how round the theme's buttons are: Steam's own 2px is 0.6, 8px is 1 and from there it grows along, up to twenty. Pills say nothing about boxes. */
+export const cornerScale = (px: number): number => +(px > 30 ? 1.5 : px < 2 ? px * 0.3 : px < 8 ? 0.6 + (px - 2) / 15 : Math.min(px, 20) / 8).toFixed(3);
+
+function words(l: Look, worn: Worn): string {
 	const light = lumi(l.bg) > 0.3;
 	const ink: Rgb = light ? [0, 0, 0] : [255, 255, 255];
 	// the accent is also written with: where it hardly shows on the background it moves towards the text
@@ -274,17 +378,22 @@ function words(l: Look): string {
 	for (let i = 0; i < 6 && contrast(acc, l.bg) < 2.2; i++) acc = mix(acc, light ? [0, 0, 0] : [255, 255, 255], 0.16);
 	const on = contrast([255, 255, 255], acc) >= 2.3 ? '#fff' : '#101215';
 	const deep = light ? mix(l.bg, l.tx, 0.14) : mix(l.bg, [0, 0, 0], 0.8);
-	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${l.corner < 1 ? 0 : l.corner < 3 ? 0.6 : l.corner < 11 ? 1 : 1.5}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${l.font ? ` --gpe-font: ${l.font.replace(/[{};]/g, '')};` : ''} --gpe-scheme: ${light ? 'light' : 'dark'};`;
+	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-tint: ${light ? 0.55 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${cornerScale(l.corner)}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${l.font ? ` --gpe-font: ${l.font.replace(/[{};]/g, '')};` : ''} --gpe-scheme: ${light ? 'light' : 'dark'}; ${wornWords(worn, { bg: l.bg, tx: l.tx, accent: acc, onAcc: on }, { contrast })}`;
 }
 
 const ID = 'gpe-theme';
 export let theme: Seen | null = null;
 
 /** Reads the theme and writes the custom properties; cheap to call again (nothing is written when nothing changed). */
-export function applyTheme(doc: Document): void {
+export function applyTheme(doc: Document, visit = false): void {
 	if (!doc.body || !doc.defaultView) return;
+	if (!visit) known.clear();
 	try {
-		theme = readTheme(doc);
+		// reading costs a restyle of the whole window: a page that looks like one we read already gets that answer
+		const look = looksLike(doc);
+		const kept = known.get(look);
+		theme = kept ?? readTheme(doc);
+		if (!kept) known.size > 20 && known.clear(), known.set(look, theme);
 	} catch (e) {
 		console.log('[Steam Nativefier] the theme could not be read: ' + e);
 		return;
@@ -295,14 +404,31 @@ export function applyTheme(doc: Document): void {
 		st.id = ID;
 		doc.head.appendChild(st);
 	}
-	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${words(theme.window)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page)} }`;
-	if (st.textContent !== text) st.textContent = text;
-	// Steam writes its links in see-through white. A theme that makes the page light without thinking of them leaves ours unreadable
+	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${words(theme.window, theme.worn)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }`;
+	if (st.textContent !== text) {
+		st.textContent = text;
+		doc.documentElement.removeAttribute('data-gpe-faint'); // another theme: look again
+	}
+	checkFaint(doc);
+}
+
+const known = new Map<string, Seen>(); // until a style sheet changes (every call that is not a visit)
+/** All a theme's look can hang on besides its style sheets (those are watched): the page's root and what the open page is painted with. Only reads, so it is cheap. */
+function looksLike(doc: Document): string {
+	const own = (e: HTMLElement) => `${e.className}|${(e.getAttribute('style') ?? '').replace(/--gpe-[^;]*;?\s*/g, '')}`;
+	return JSON.stringify([own(doc.documentElement), own(doc.body), surface(doc), pageGround(doc), pageIsLight(doc)]);
+}
+
+/** Can the links of our Links box be read? Asked when the box is drawn and when the theme changes. */
+export function checkFaint(doc: Document): void {
+	const doc1 = doc.documentElement;
+	if (!theme || breaks.faint) return;
+	// Steam writes its links in see-through white, and themes dim them further. Where that can hardly be read (light themes that forgot them,
+	// SpaceTheme's grey on black) our own links are written stronger
+	if (doc1.hasAttribute('data-gpe-faint')) return;
 	const link = doc.querySelector<HTMLElement>(`.gpe-host ${steamSel('links', 'Text')}`);
 	const c = link && read(getComputedStyle(link).color);
-	const faint = !!c && theme.light && contrast(mix(theme.page.bg, c[0], c[1]), theme.page.bg) < 2;
-	if (faint) doc.documentElement.setAttribute('data-gpe-faint', '');
-	else if (!doc.documentElement.hasAttribute('data-gpe-faint') || !theme.light) doc.documentElement.removeAttribute('data-gpe-faint');
+	if (c && contrast(mix(theme.page.bg, c[0], c[1]), theme.page.bg) < (theme.light ? 2 : 3.2)) doc1.setAttribute('data-gpe-faint', '');
 }
 
 const watchers = new WeakMap<Document, MutationObserver>();
@@ -317,7 +443,11 @@ export function followTheme(doc: Document): void {
 	};
 	const watcher = new (doc.defaultView as any).MutationObserver((l: MutationRecord[]) => {
 		for (const m of l)
-			for (const n of [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)]) {
+			// a sheet written anew in place (the sliders and colours of a theme)
+			if (m.target !== doc.head) {
+				const at = (m.target.nodeType === 1 ? m.target : m.target.parentElement) as HTMLElement | null;
+				if (at?.nodeName === 'STYLE' && !at.id.startsWith('gpe-')) return again();
+			} else for (const n of [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)]) {
 				const e = n as HTMLElement;
 				if (!/^(LINK|STYLE)$/.test(e.nodeName) || String(e.id).startsWith('gpe-')) continue;
 				e.addEventListener?.('load', again, { once: true });
@@ -325,8 +455,8 @@ export function followTheme(doc: Document): void {
 			}
 	}) as MutationObserver;
 	// some themes colour themselves after the open game, and only an open page tells whether it is light
-	onAppPage(() => setTimeout(() => applyTheme(doc), 900));
+	onAppPage(() => setTimeout(() => applyTheme(doc, true), 900));
 	watchers.set(doc, watcher);
-	watcher.observe(doc.head, { childList: true });
+	watcher.observe(doc.head, { childList: true, subtree: true, characterData: true });
 }
-(globalThis as any).__gpeTheme = { read: () => theme, apply: applyTheme, themed, readTheme };
+(globalThis as any).__gpeTheme = { read: () => theme, apply: applyTheme, themed, readTheme, looksLike };

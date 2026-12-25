@@ -37,7 +37,7 @@ function loadPresets(): Promise<boolean> {
 }
 
 export function refreshPresetCache(): Promise<void> {
-	return loadPresets().then(() => undefined);
+	return loadPresets().then(() => void window.dispatchEvent(new Event('gpe-links'))); // the Links box on the page draws itself again
 }
 
 /** Start-up load: if the backend does not answer, tries again in the background and calls `onRecovered` once it worked. Always resolves. */
@@ -167,6 +167,10 @@ export function getLinksForApp(appid: number, displayName: string): LinkDescript
 	}
 	return links;
 }
+
+/** Run diagnostics: a game's own choices as they are kept, to put them back after a test. */
+export const keptLinks = (appid: number): GameState => gameStateCache[String(appid)] ?? {};
+export const putLinks = (appid: number, kept: GameState): Promise<void> => backend.set_game_preset_state(String(appid), kept).then(refreshPresetCache);
 
 /** Turn one preset on/off for one game only. */
 export function setPresetForGame(appid: number, presetName: string, enabled: boolean): Promise<void> {

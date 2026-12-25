@@ -12,6 +12,7 @@ import { allItems, cameBack, detailsOf, install, inUse, load, lookHere, lookUp, 
 import { HOMEBREW_CSS } from './homebrewCss';
 import { readmeParts } from './homebrewText';
 import { escFor, openLayer, raiseLayer } from './layers';
+import { useSlider } from './motion';
 import { themed } from './themeColors';
 
 const MOVE = { duration: 340, easing: 'cubic-bezier(.2,0,0,1)' };
@@ -71,7 +72,7 @@ function Main({ i, big, go }: { i: Item; big?: boolean; go: (f: () => unknown) =
 	const again = w?.error;
 	if (h?.update) return b(again ? 'Try again' : 'Update', () => update(i), 'pri', again);
 	if (!h) return b(again ? 'Try again' : 'Install', () => install(i), big ? 'pri' : '', again);
-	if (h.at === 'use') return b('In use', undefined, 'ok');
+	if (h.at === 'use') return b('Enabled', undefined, 'ok');
 	if (h.at === 'theme') return b('Use', () => wear(i), big ? 'pri' : '', again ?? 'Steam’s window reloads for it');
 	if (h.at === 'off') return b('Turn on', () => switchOn(i, true), big ? 'pri' : '', again);
 	return b('On', undefined, 'ok');
@@ -137,7 +138,7 @@ function Remove({ i, h, go }: { i: Item; h: Here; go: (f: () => unknown) => void
 	if (h.ours || h.at === 'use') return null;
 	return (
 		<button type="button" className={`hb-chip ${sure ? 'danger' : ''}`} onClick={() => (sure ? go(() => remove(i)) : setSure(true))}>
-			{sure ? 'Really remove?' : 'Remove'}
+			{sure ? 'Really Remove?' : 'Remove'}
 		</button>
 	);
 }
@@ -176,7 +177,7 @@ export function DetailsPane({ i, shut, tagged, go }: { i: Item; shut: () => void
 				<div className="hb-lk">
 					{sourceOf(i) && <button type="button" className="hb-chip" onClick={() => openWeb(sourceOf(i))}>GitHub</button>}
 					{pageOf(i) && <button type="button" className="hb-chip" onClick={() => openWeb(pageOf(i))}>steambrew.app</button>}
-					{h?.at === 'on' && !h.ours && <button type="button" className="hb-chip" onClick={() => go(() => switchOn(i, false))}>Turn off</button>}
+					{h?.at === 'on' && !h.ours && <button type="button" className="hb-chip" onClick={() => go(() => switchOn(i, false))}>Turn Off</button>}
 					{h && <Remove i={i} h={h} go={go} />}
 					{i.tags.slice(0, 6).map((t) => (
 						<button type="button" key={t} className="hb-chip tag" onClick={() => tagged(t)}>
@@ -211,13 +212,13 @@ function FromGitHub({ found, go }: { found: (i: Item) => void; go: (f: () => unk
 	};
 	return (
 		<div className="hb-gh">
-			<h2>Add from GitHub</h2>
+			<h2>Add From GitHub</h2>
 			<p>For plugins and themes that are not on steambrew.app. Paste a link or owner/name.</p>
 			<form className="hb-find" onSubmit={(e) => (e.preventDefault(), go(ask))}>
 				<Icon d={P.link} />
 				<input value={text} onChange={(e) => setText(e.target.value)} placeholder="github.com/owner/name" aria-label="GitHub link" spellCheck={false} />
 				<button type="submit" className="hb-b pri" disabled={busy || !text.trim()}>
-					{busy ? 'Looking…' : 'Look up'}
+					{busy ? 'Looking…' : 'Look Up'}
 				</button>
 			</form>
 			<p className="hb-why" role="alert">{why}</p>
@@ -244,8 +245,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 	const [width, setWidth] = useState(0);
 	const main = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLDivElement>(null);
-	const tabs = useRef<HTMLDivElement>(null);
-	const mark = useRef<HTMLElement>(null);
+	const { box: tabs, bar: mark } = useSlider(host);
 	const before = useRef<{ at: Map<string, Rect>; sel?: string } | null>(null);
 	const tabOf = useRef<Tab>(first);
 
@@ -328,13 +328,6 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 		}
 	}, [order]);
 
-	// the marker under the tabs glides to the open one
-	useLayoutEffect(() => {
-		const b = tabs.current?.querySelector<HTMLElement>('.on');
-		const m = mark.current;
-		if (b && m) m.style.transform = `translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth / 100})`;
-	}, [tab, width, state.items.length]);
-
 	const goTab = (t: Tab): void => t !== tab && from(() => (setTab(t), setSel(null), setTag('')));
 	const view = (v: Partial<View>): void => from(() => (saveView({ sort, only, ...v }), setView({ sort, only, ...v })));
 	const pick = (i: Item | null): void => from(() => setSel((s) => (i && s?.id === i.id ? null : i)));
@@ -366,7 +359,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 		<div className="hb-w" role="dialog" aria-label="Plugins and themes">
 			<header>
 				<h1>
-					Plugins &amp; themes
+					Plugins &amp; Themes
 					<small>{state.live ? 'Everything on steambrew.app, installed with Millennium’s own installer.' : `steambrew.app cannot be reached. This is the list from ${new Date(state.listAt).toLocaleDateString()}.`}</small>
 				</h1>
 				<label className={`hb-find ${tab === 'github' ? 'off' : ''}`}>
@@ -390,8 +383,8 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 			<div className="hb-bar">
 				{tab !== 'github' && (
 					<>
-						{([['here', 'Installed', mine.length], ['use', 'In use', mine.filter(inUse).length]] as [Only, string, number][]).map(([k, l, n]) => (
-							<button type="button" key={k} data-only={k} className={`hb-chip ${only === k ? 'on' : ''}`} aria-pressed={only === k} title={k === 'here' ? 'Only what is on this PC' : tab === 'theme' ? 'The theme Steam wears now' : 'Only plugins that are on'} onClick={() => view({ only: only === k ? '' : k })}>
+						{([['here', 'Installed', mine.length], ...(tab === 'plugin' ? [['use', 'Enabled', mine.filter(inUse).length]] : []), ['upd', 'Updates', news(tab)]] as [Only, string, number][]).map(([k, l, n]) => (
+							<button type="button" key={k} data-only={k} className={`hb-chip ${only === k ? 'on' : ''}`} aria-pressed={only === k} title={k === 'here' ? 'Only what is on this PC' : k === 'upd' ? 'Only what has an update' : 'Only plugins that are on'} onClick={() => view({ only: only === k ? '' : k })}>
 								{l} <i>{n}</i>
 							</button>
 						))}
@@ -408,7 +401,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 							</button>
 						))}</div>}
 						<span className="hb-sp" />
-						{newer.length > 1 ? <button type="button" className="hb-b pri" disabled={[...state.work.values()].some((w) => !w.error)} onClick={() => go(() => updateAll(newer))}>Update all</button> : <span className="hb-dim">{rows.length ? `${rows.length} shown` : ''}</span>}
+						{newer.length > 1 ? <button type="button" className="hb-b pri" disabled={[...state.work.values()].some((w) => !w.error)} onClick={() => go(() => updateAll(newer))}>Update All</button> : <span className="hb-dim">{rows.length ? `${rows.length} shown` : ''}</span>}
 					</>
 				)}
 			</div>
@@ -422,7 +415,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 						</div>
 					) : (
 						<div className="hb-none">
-							{state.loading ? 'Loading…' : state.failed && !only ? <>steambrew.app cannot be reached.<button type="button" className="hb-b" onClick={() => void load()}>Try again</button></> : 'Nothing found.'}
+							{state.loading ? 'Loading…' : state.failed && !only ? <>steambrew.app cannot be reached.<button type="button" className="hb-b" onClick={() => void load()}>Try Again</button></> : 'Nothing found.'}
 						</div>
 					)}
 				</div>

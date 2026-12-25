@@ -9,6 +9,7 @@ import { attachMagnet, attachSpotlight } from './magnetHover';
 import { onNavigate } from './pageWatcher';
 import { InfoDot, UiCtx, type Ui } from './settingsKit';
 import { Tip } from './settingsWindow';
+import { SYMBOLS } from './symbols';
 
 /**
  * The dedicated window for every setting of one game's emulator: categories on the left, the settings of the chosen one on the right, one
@@ -136,14 +137,13 @@ export function EditorWindow(p: {
 					<div className="ep-top-r">
 						<label className="gs-search">
 							<svg viewBox="0 0 24 24">
-								<circle cx="11" cy="11" r="7" />
-								<path d="M20 20l-3.5-3.5" />
+								<path d={SYMBOLS.search} />
 							</svg>
 							<input value={p.query} onChange={(e) => p.onQuery(e.target.value)} placeholder="Search settings" spellCheck={false} autoComplete="off" />
 						</label>
 						<button type="button" className="gs-x gpe-x" aria-label="Close" onClick={p.onClose}>
 							<svg viewBox="0 0 24 24">
-								<path d="M6 6l12 12M18 6L6 18" />
+								<path d={SYMBOLS.x} />
 							</svg>
 						</button>
 					</div>

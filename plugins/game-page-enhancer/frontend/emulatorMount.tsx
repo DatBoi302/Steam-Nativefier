@@ -1,6 +1,6 @@
 import { EmulatorSection } from './emulatorPanel';
 import { applyChanges, differences, planFor, scanGame } from './emulators';
-import { getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
+import { bringIntoView, getLibraryDocument, mountInLeftColumn, removeHosts } from './dom';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { setPageSettingsOpen } from './pageSettingsStore';
@@ -35,7 +35,7 @@ export function showEmulatorSection() {
 	setPageSettingsOpen(true);
 	setTimeout(() => {
 		const el = getLibraryDocument().querySelector(`[${EMU_MARKER}]`) as HTMLElement | null;
-		el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		bringIntoView(el, 'start');
 	}, 320);
 }
 

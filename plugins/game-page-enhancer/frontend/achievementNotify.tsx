@@ -192,7 +192,7 @@ function onLifetime(n: { unAppID: number; bRunning: boolean }) {
 		keepUnlocks(shortcut); // whatever the notification setting is: the game may be uninstalled next
 		if (prev) prev.stopped = true;
 		running.delete(shortcut);
-		releaseHeldForGame(shortcut); // toasts kept back until this game closes (game page menu > Achievements)
+		releaseHeldForGame(shortcut); // toasts kept back until this game closes (game page menu > Game)
 		return;
 	}
 	if (prev || !getAchNotifyEnabled() || !isShortcutApp(shortcut)) return;

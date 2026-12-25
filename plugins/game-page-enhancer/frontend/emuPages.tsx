@@ -10,6 +10,7 @@ import { getEmuAutoSetup, getEmuProfile, setEmuAutoSetup } from './prefs';
 import { Seg, Sw, useNav, useUi } from './settingsKit';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
+import { SYMBOLS } from './symbols';
 
 /**
  * The Emulators pages of the settings window: Games (every game with an emulator and what it needs) and Profile (the emulator profile that used
@@ -143,7 +144,7 @@ export function EmuGamesPage() {
 						<small>{known.n ? `Last time ${known.n} games used the Steam emulator. A scan checks each can save its unlocks and matches your profile.` : 'A scan finds the games that use the Steam emulator, and checks that each can save its unlocks and matches your profile.'}</small>
 					</div>
 					<button type="button" className="gs-btn pri" disabled={scanning} onClick={() => void scanLibrary()}>
-						{scanning ? 'Scanning…' : 'Scan games'}
+						{scanning ? 'Scanning…' : 'Scan Games'}
 					</button>
 				</div>
 			</div>
@@ -176,11 +177,11 @@ export function EmuGamesPage() {
 				</div>
 				{older.length > 1 && (
 					<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void updateAll()}>
-						Update all {older.length}
+						Update All {older.length}
 					</button>
 				)}
 				<button type="button" className="gs-btn" disabled={scanning || !!busy} onClick={() => void scanLibrary()}>
-					{scanning ? 'Scanning…' : 'Scan again'}
+					{scanning ? 'Scanning…' : 'Scan Again'}
 				</button>
 			</div>
 			{(busy || msg) && <p className="gwe-msg">{busy ? `Working: ${busy}` : msg}</p>}
@@ -200,7 +201,7 @@ export function EmuGamesPage() {
 								{s.kind === 'differ' && (
 									<button type="button" className="gwe-chev" aria-expanded={openId === id} aria-label="Show what would change" onClick={() => void preview(s.row)}>
 										<svg viewBox="0 0 24 24">
-											<path d="m6 9 6 6 6-6" />
+											<path d={SYMBOLS.fold} />
 										</svg>
 									</button>
 								)}
@@ -241,13 +242,13 @@ export function EmuGamesPage() {
 				{!list.length && <p className="gwe-none">{query ? 'No game matches that.' : 'Nothing here.'}</p>}
 				{rest > 0 && (
 					<button type="button" className="gwe-more" onClick={() => setShown(shown + SHOWN)}>
-						{filter === 'all' && !query ? `${rest} more, all fine` : `Show ${Math.min(rest, SHOWN)} more (${rest})`}
+						{filter === 'all' && !query ? `${rest} more, all fine` : `Show ${Math.min(rest, SHOWN)} More (${rest})`}
 					</button>
 				)}
 			</div>
 			{n('differ') > 0 && filter === 'differ' && <ApplyAll list={states.filter((s) => s.kind === 'differ').map((s) => ({ row: s.row, what: s.what, fams: unique(s.row.installs.map((i) => i.family)) as Family[] }))} ask={ui.ask} />}
 			<button type="button" className="gwi-link mut" style={{ justifySelf: 'start' }} onClick={() => nav.go('emu.prof')}>
-				Open the emulator profile
+				Open The Emulator Profile
 			</button>
 		</div>
 	);
