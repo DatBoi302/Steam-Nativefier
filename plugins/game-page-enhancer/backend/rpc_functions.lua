@@ -3533,6 +3533,7 @@ end
 ---@param item string the catalog item id
 ---@return string json { ok, error? }
 function import_install(store, app, ns, item)
+	logger:info("opening the store's own program to install a game: " .. tostring(store or "")) -- the last line there is when the PC goes down with it
 	local ok, r, err = pcall(importer.install, tostring(store or ""), tostring(app or ""), tostring(ns or ""), tostring(item or ""))
 	return json.encode({ ok = ok and r == true, error = ok and err or tostring(r) })
 end

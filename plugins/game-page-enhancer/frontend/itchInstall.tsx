@@ -292,7 +292,7 @@ function How({ g, direct, set }: { g: ItchGame; direct: boolean; set: (v: boolea
 	return (
 			<div className="gi-two">
 				{row(false, `Through ${name}`, /website/i.test(name) ? 'Opens your GOG library, where you download the installer yourself.' : 'Installs the game and keeps it updated, with cloud saves and achievements.')}
-			{row(true, `Without ${name}`, epic ? 'Installed from here by legendary, a separate program. No updates by itself and no cloud saves.' : 'GOG’s own installer, downloaded and run from here. No updates by itself, cloud saves or GOG achievements.')}
+			{row(true, `Without ${name}`, epic ? 'Installed and updated from Steam by legendary, a separate program. Cloud saves are a switch per game.' : 'GOG’s own installer, run from here. Updates and cloud saves work from Steam; new GOG achievements need Comet.')}
 			</div>
 	);
 }

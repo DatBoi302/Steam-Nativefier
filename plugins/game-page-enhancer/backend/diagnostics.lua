@@ -263,6 +263,13 @@ try { $p = Get-Process -Name steam -ErrorAction Stop | Sort-Object StartTime | S
 try { $cl = (Get-CimInstance Win32_Process -Filter "Name='steam.exe'" | Select-Object -First 1).CommandLine; $r.steam_flags = @([regex]::Matches([string]$cl, '(?<=\s)-{1,2}[A-Za-z][A-Za-z0-9_-]*(?=\s|$)') | ForEach-Object { $_.Value }) } catch {}
 try { $r.long_paths = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction Stop).LongPathsEnabled } catch {}
 # what can stop programs we build, or keep us from writing saves: Smart App Control, AppLocker / software restriction, controlled folder access, a hosts file that blocks a store
+# did Windows itself go down lately, or the graphics driver? (a frozen or blue PC is never one of our programs alone, and leaves no line in our log)
+$c = @{ down = @(); gpu = 0; codes = @() }
+$since = (Get-Date).AddDays(-14)
+try { $c.down = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } -MaxEvents 10 -ErrorAction Stop | ForEach-Object { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm') }) } catch {}
+try { $c.codes = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = $since } -MaxEvents 5 -ErrorAction Stop | ForEach-Object { [regex]::Match($_.Message, '0x[0-9a-fA-F]{8}').Value }) } catch {}
+try { $c.gpu = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Display'; Id = 4101; StartTime = $since } -MaxEvents 10 -ErrorAction Stop).Count } catch {}
+$r.crashes = $c
 $b = @{ language = [string]$ExecutionContext.SessionState.LanguageMode }
 try { $b.smart_app = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $b.smart_app = 0 }
 try { $b.applocker = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2\Exe' -ErrorAction Stop).EnforcementMode } catch { $b.applocker = 0 }

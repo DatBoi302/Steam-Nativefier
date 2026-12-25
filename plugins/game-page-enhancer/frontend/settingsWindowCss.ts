@@ -119,8 +119,8 @@ export const SETTINGS_WINDOW_CSS = `
 .gs-ctl{ display: flex; flex: none; align-items: center; gap: 8px; }
 .gs-rowwrap{ flex-wrap: wrap; }
 .gs-rowwrap .gs-lab{ flex-basis: 100%; }
-.gs-rowwrap .gs-ctl{ flex: 1; }
-.gs-rowwrap .gs-inp{ flex: 1; width: auto; }
+.gs-rowwrap .gs-ctl{ flex: 1; min-width: 0; }
+.gs-rowwrap .gs-inp{ flex: 1; width: auto; min-width: 0; }
 .gs-badge{ padding: 1px 7px; border-radius: 4px; background: rgba(255,255,255,.07); color: var(--mut); font-size: 11.5px; font-weight: 600; }
 .gs-diff{ color: var(--warn); font-size: 12px; cursor: help; }
 .gs-dot{ display: none; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--line2); }
@@ -563,7 +563,7 @@ export const SETTINGS_WINDOW_CSS = `
 @keyframes gw-grow{ from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce){.gw-split i{ animation: none; }}
 .gwl{ display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; align-items: start; width: 100%; }
-.gwl-stack{ display: grid; gap: 22px; min-width: 0; }
+.gwl-stack{ display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
 .gwl-grp h2{ margin: 0 0 8px 2px; font-size: 14px; font-weight: 700; }
 .gwl-grp > p{ margin: -5px 0 9px 2px; color: var(--mut) !important; font-size: 13px; }
 .gwl-add{ display: flex; gap: 8px; padding: 12px; }
@@ -1013,6 +1013,8 @@ export const SETTINGS_WINDOW_CSS = `
 .gwb-tag em{ color: var(--mut); font-style: normal; font-variant-numeric: tabular-nums; }
 .gwb-rs > span{ display: block; text-align: center; color: var(--mut); font-size: 13px; line-height: 32px; }
 .gwb-bt{ display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; margin-top: auto; white-space: nowrap; }
+.gwb-sw{ min-width: 0; }
+.gwb-sw .gwb-ln > span{ min-width: 0; white-space: normal; line-height: 1.25; }
 .gwb-sw:not(:first-child){ margin-left: 18px; }
 .gwb-ln,.gwb-room{ display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .gwb-room{ gap: 7px; }
@@ -1594,5 +1596,13 @@ export const SETTINGS_WINDOW_CSS = `
 .gwv-dgg .i { background: #56606e; }
 .gwv-dgh .wa.f { color: color-mix(in srgb, #d9453a 65%, var(--tx)); }
 .gwv-dgg i:hover { box-shadow: 0 0 0 2px var(--tx); }
+
+
+@media (max-width: 1500px) { .gpe-sw .gwl { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1300px) {
+	.gpe-sw .gw-page.gw-c2, .gpe-sw .gw-pane.gw-pv { grid-template-columns: minmax(0, 1fr); }
+	.gpe-sw .gwc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.gpe-sw .gwu { grid-template-columns: minmax(0, 1fr); }
+}
 
 `;

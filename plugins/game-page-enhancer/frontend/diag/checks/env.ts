@@ -220,6 +220,19 @@ register(
 		},
 	},
 	{
+		id: 'env.crashes',
+		group: 'environment',
+		title: 'Windows went down, or the graphics driver restarted, in the last 14 days',
+		run: async (c) => {
+			const x = (await c.env()).os?.crashes;
+			if (!x) return S('PowerShell did not answer');
+			const down: string[] = [x.down ?? []].flat();
+			const codes: string[] = [x.codes ?? []].flat();
+			if (!down.length && !x.gpu) return P('neither');
+			return I([down.length ? `Windows stopped without shutting down ${down.length} time(s), last ${down[0]}${codes.length ? ` (${codes.join(', ')})` : ''}` : '', x.gpu ? `the graphics driver restarted ${x.gpu} time(s)` : ''].filter(Boolean).join('; ') + ' (a driver or the hardware)', x);
+		},
+	},
+	{
 		id: 'env.blocks',
 		group: 'environment',
 		title: 'Windows rules that stop our helpers or saves',

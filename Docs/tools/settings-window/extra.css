@@ -282,3 +282,11 @@
 .gwv-dgg .i { background: #56606e; }
 .gwv-dgh .wa.f { color: color-mix(in srgb, #d9453a 65%, var(--tx)); }
 .gwv-dgg i:hover { box-shadow: 0 0 0 2px var(--tx); }
+
+/* a small Steam window (a laptop, 125 % scaling and up): cards stand under each other instead of sticking out. The settings window is 56 px narrower than Steam's */
+@media (max-width: 1500px) { .gpe-sw .gwl { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1300px) {
+	.gpe-sw .gw-page.gw-c2, .gpe-sw .gw-pane.gw-pv { grid-template-columns: minmax(0, 1fr); }
+	.gpe-sw .gwc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.gpe-sw .gwu { grid-template-columns: minmax(0, 1fr); }
+}
