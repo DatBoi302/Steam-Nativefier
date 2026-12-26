@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { breaks } from './diag/breaks';
 import { probeWindow } from './gameWindow';
 import { openGamePage } from './windowFront';
 import { getFullscreenToastsAll, getGameToastMode, getToastFsMode, getToastOverTracked } from './prefs';
@@ -59,7 +60,7 @@ export function allowToastOverFullscreen(ms: number) {
 		const store: StoreEx | undefined = g.NotificationStore;
 		if (store) {
 			patchClear(store);
-			store.__gpeHoldUntil = Date.now() + ms;
+			store.__gpeHoldUntil = Math.max(Date.now(), store.__gpeHoldUntil ?? 0) + ms; // toasts wait for each other: each one adds its time
 		}
 		void useFullMonitor().catch(() => undefined);
 	} catch (e) {
@@ -97,18 +98,29 @@ export function applyFullscreenToastsSetting() {
  * the OTHER monitor leaves it alone. Steam gives no way to ask where the game's window is (`DefaultMonitorHasFullscreenWindow()` is true for a
  * game on any screen), so the description of the setting says so.
  */
-export function showOverTrackedGame(ms: number, appid?: number) {
+export function showOverTrackedGame(ms: number, appid?: number, f = (globalThis as any).FocusedAppWindowStore) {
 	const per = appid ? getGameToastMode(appid) : 'default';
 	if (per === 'close' || (per === 'default' && !getToastOverTracked())) return;
-	const g = globalThis as any;
-	const f = g.FocusedAppWindowStore;
-	const was = f?.m_unFocusedOverlayAppID;
-	if (!was) return;
+	if (!f || (!f.m_unFocusedOverlayAppID && !over)) return;
+	// two unlocks at once: the second toast is drawn after the first, so the time is added up
+	const was = f.m_unFocusedOverlayAppID || over!.was;
+	const until = Math.max(Date.now(), breaks.twins ? 0 : (over?.until ?? 0)) + ms;
+	clearTimeout(over?.timer);
 	f.m_unFocusedOverlayAppID = 0;
-	setTimeout(() => {
-		if (f.m_unFocusedOverlayAppID === 0) f.m_unFocusedOverlayAppID = was;
-	}, ms);
+	const timer = setTimeout(() => {
+		over = undefined;
+		// not for a game that was closed meanwhile: Steam would send its toasts to an overlay that is gone
+		if (f.m_unFocusedOverlayAppID === 0 && stillRuns(was)) f.m_unFocusedOverlayAppID = was;
+	}, until - Date.now());
+	over = { was, until, timer };
 }
+let over: { was: number; until: number; timer: ReturnType<typeof setTimeout> } | undefined;
+/** Run diagnostics: is the window of a toast still open? */
+export const overGameNow = (): boolean => !!over;
+const stillRuns = (appid: number): boolean => {
+	const all = (globalThis as any).SteamUIStore?.RunningApps;
+	return !Array.isArray(all) || all.some((a: any) => a?.appid >>> 0 === appid >>> 0);
+};
 
 // ---- holding notifications back while a game fills the screen -----------------------------------------------------------------------
 

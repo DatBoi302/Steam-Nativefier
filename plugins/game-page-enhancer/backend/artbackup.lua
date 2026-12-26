@@ -17,6 +17,7 @@
 local json       = require("json")
 local logger     = require("logger")
 local millennium = require("millennium")
+local store      = require("store")
 
 local ok_fs, fs = pcall(require, "fs")
 
@@ -78,7 +79,8 @@ local function read_all(path)
 end
 
 local function load_manifest(root)
-	local ok, m = pcall(json.decode, read_all(root .. "/manifest.json") or "null")
+	-- only the .tmp is there: Steam ended between the two steps of the last save (store.lua put)
+	local ok, m = pcall(json.decode, read_all(root .. "/manifest.json") or read_all(root .. "/manifest.json.tmp") or "null")
 	if not ok or type(m) ~= "table" or type(m.files) ~= "table" then
 		return { files = {}, last = 0 }
 	end
@@ -86,13 +88,7 @@ local function load_manifest(root)
 end
 
 local function save_manifest(root, m)
-	local f = io.open(root .. "/manifest.json", "wb")
-	if not f then
-		return false
-	end
-	f:write(json.encode(m))
-	f:close()
-	return true
+	return store.put(root .. "/manifest.json", json.encode(m))
 end
 
 local function file_size(path)
@@ -142,6 +138,58 @@ local function copy_file(src, dst)
 	return true, total
 end
 
+--- Do the two files hold the same?
+local function same(a, b)
+	local size = file_size(a)
+	if not size or size ~= file_size(b) then
+		return false
+	end
+	local fa, fb = io.open(a, "rb"), io.open(b, "rb")
+	local equal = fa ~= nil and fb ~= nil
+	while equal do
+		local x, y = fa:read(1024 * 1024), fb:read(1024 * 1024)
+		equal = x == y
+		if not x then
+			break
+		end
+	end
+	if fa then
+		fa:close()
+	end
+	if fb then
+		fb:close()
+	end
+	return equal
+end
+
+--- Copies beside `dst` first and swaps it in once it is whole: a full disk never leaves half a picture in its place.
+--- `keep`: where the file that is replaced goes; without it, it is gone.
+local function swap_in(src, dst, keep)
+	local part = dst .. ".part"
+	local good, n = copy_file(src, part)
+	if good and exists(dst) then
+		if keep then
+			os.remove(keep)
+			good = os.rename(dst, keep)
+		else
+			good = os.remove(dst)
+		end
+		n = good and n or "the old file is in use"
+	end
+	if good then
+		good = os.rename(part, dst)
+		n = good and n or "cannot write"
+	end
+	if not good then
+		os.remove(part)
+		if keep and not exists(dst) and exists(keep) then
+			os.rename(keep, dst)
+		end
+		return false, n
+	end
+	return true, n
+end
+
 local function stamp()
 	return os.date("%Y%m%d-%H%M%S")
 end
@@ -170,7 +218,7 @@ function M.scan(id3, extra)
 			out.bytes = out.bytes + size
 			local rec = man.files[name]
 			local t = mtime(gd .. "/" .. name)
-			if not rec or not exists(root .. "/current/" .. name) then
+			if not rec or file_size(root .. "/current/" .. name) ~= rec.size then -- never copied, or the copy is gone or damaged
 				out.new = out.new + 1
 				out.todo[#out.todo + 1] = { name = name, size = size }
 			elseif rec.size ~= size or rec.mtime ~= t then
@@ -202,17 +250,20 @@ function M.copy(id3, extra, names)
 		end
 		done = done + 1
 		if sane_name(name) and exists(gd .. "/" .. name) then
-			local dst = root .. "/current/" .. name
-			if exists(dst) then
+			local src, dst = gd .. "/" .. name, root .. "/current/" .. name
+			local good, n
+			if same(src, dst) then -- only its date is new, or the record was lost: nothing to copy, nothing for the history
+				good, n = true, file_size(dst)
+			elseif exists(dst) then
 				hist = hist or (root .. "/history/" .. stamp())
 				if mkdirs(hist) then
-					if exists(hist .. "/" .. name) then
-						os.remove(hist .. "/" .. name)
-					end
-					os.rename(dst, hist .. "/" .. name)
+					good, n = swap_in(src, dst, hist .. "/" .. name)
+				else
+					good, n = false, "could not keep the older copy"
 				end
+			else
+				good, n = swap_in(src, dst)
 			end
-			local good, n = copy_file(gd .. "/" .. name, dst)
 			if good then
 				man.files[name] = { size = n, mtime = mtime(gd .. "/" .. name), at = os.time() }
 				copied = copied + 1
@@ -239,14 +290,14 @@ function M.finish(id3, extra)
 	if mkdirs(root .. "/extras") then
 		local src = millennium.steam_path() .. "/userdata/" .. k .. "/config/shortcuts.vdf"
 		local dst = root .. "/extras/shortcuts.vdf"
-		if exists(src) and file_size(src) ~= file_size(dst) then
+		if exists(src) and not same(src, dst) then
 			if exists(dst) then
 				local h = root .. "/history/" .. stamp()
 				if mkdirs(h) then
 					os.rename(dst, h .. "/shortcuts.vdf")
 				end
 			end
-			copy_file(src, dst)
+			swap_in(src, dst)
 		end
 	end
 	local n, b = 0, 0
@@ -304,6 +355,7 @@ function M.restore(id3, extra, names)
 		return { ok = false, error = "no folder to restore into" }
 	end
 	local hist
+	local man = load_manifest(root)
 	local done, restored, bytes, failed = 0, 0, 0, {}
 	for _, name in ipairs(names) do
 		if bytes >= SLICE_BYTES or done >= SLICE_FILES then
@@ -313,14 +365,20 @@ function M.restore(id3, extra, names)
 		local src = root .. "/current/" .. name
 		if sane_name(name) and exists(src) then
 			local dst = gd .. "/" .. name
-			local safe = true
-			if exists(dst) then
+			local safe, rec = true, man.files[name]
+			local broken = rec and file_size(src) ~= rec.size
+			if not broken and exists(dst) then
 				hist = hist or (root .. "/history/" .. stamp() .. "-before-restore")
 				safe = mkdirs(hist) and copy_file(dst, hist .. "/" .. name)
 			end
-			if safe then
-				local good, n = copy_file(src, dst)
+			if broken then
+				failed[#failed + 1] = name .. " (the copy is damaged)"
+			elseif safe then
+				local good, n = swap_in(src, dst)
 				if good then
+					if rec then
+						rec.mtime = mtime(dst) -- the same picture, so not "changed" at the next backup
+					end
 					restored = restored + 1
 					bytes = bytes + n
 				else
@@ -330,6 +388,9 @@ function M.restore(id3, extra, names)
 				failed[#failed + 1] = name .. " (could not keep the current file)"
 			end
 		end
+	end
+	if restored > 0 then
+		save_manifest(root, man)
 	end
 	return { ok = #failed == 0, done = done, restored = restored, bytes = bytes, failed = failed }
 end

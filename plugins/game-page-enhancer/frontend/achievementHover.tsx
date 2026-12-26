@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { AchIcon, fmtCount, fmtDate, fmtPercent, isRare, isSecret } from './achievementParts';
+import { breaks } from './diag/breaks';
 import { ensureStyles, getLibraryDocument } from './dom';
+import { getCurrentPath } from './pageWatcher';
 import type { Achievement } from './matchStore';
 
 /**
@@ -21,9 +23,11 @@ let root: Root | undefined;
 let host: HTMLElement | undefined;
 let showTimer: ReturnType<typeof setTimeout> | undefined;
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
+let watch: ReturnType<typeof setInterval> | undefined;
 
 const set = (next: HoverState) => {
 	state = next;
+	if (!next) clearInterval(watch);
 	listeners.forEach((l) => l());
 };
 
@@ -45,8 +49,13 @@ export function showAchievementHover(a: Achievement, el: Element) {
 	clearTimeout(showTimer);
 	const delay = state ? 0 : 260; // moving between icons switches instantly
 	showTimer = setTimeout(() => {
+		if (!el.isConnected) return set(null);
 		ensureHost();
 		set({ a, rect: el.getBoundingClientRect() });
+		// a page that is left with the mouse on the icon never says "the mouse left"
+		clearInterval(watch);
+		const path = getCurrentPath();
+		watch = setInterval(() => !breaks.peek && !(el.isConnected && el.getClientRects().length && getCurrentPath() === path) && set(null), 200);
 	}, delay);
 }
 

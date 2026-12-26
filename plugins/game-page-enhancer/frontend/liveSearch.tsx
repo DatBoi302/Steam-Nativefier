@@ -15,7 +15,7 @@ type SearchResponse = { ok: boolean; results?: GuessCandidate[]; error?: string 
 
 export function useLiveSearch(query: string, enabled = true): { results: GuessCandidate[]; loading: boolean; error?: string } {
 	const q = query.trim();
-	const [state, setState] = useState<{ results: GuessCandidate[]; loading: boolean; error?: string }>({ results: [], loading: false });
+	const [state, setState] = useState<{ results: GuessCandidate[]; loading: boolean; error?: string; q?: string }>({ results: [], loading: false });
 
 	useEffect(() => {
 		if (!enabled || q.length < 2) {
@@ -24,7 +24,7 @@ export function useLiveSearch(query: string, enabled = true): { results: GuessCa
 		}
 		const hit = cache.get(q.toLowerCase());
 		if (hit) {
-			setState({ results: hit, loading: false });
+			setState({ results: hit, loading: false, q });
 			return undefined;
 		}
 		let cancelled = false;
@@ -37,12 +37,12 @@ export function useLiveSearch(query: string, enabled = true): { results: GuessCa
 					if (cancelled) return;
 					if (r.ok) {
 						cache.set(q.toLowerCase(), r.results ?? []);
-						setState({ results: r.results ?? [], loading: false });
+						setState({ results: r.results ?? [], loading: false, q });
 					} else {
-						setState({ results: [], loading: false, error: r.error });
+						setState({ results: [], loading: false, error: r.error, q });
 					}
 				})
-				.catch((e: unknown) => !cancelled && setState({ results: [], loading: false, error: String(e) }));
+				.catch((e: unknown) => !cancelled && setState({ results: [], loading: false, error: String(e), q }));
 		}, 300);
 		return () => {
 			cancelled = true;
@@ -50,7 +50,8 @@ export function useLiveSearch(query: string, enabled = true): { results: GuessCa
 		};
 	}, [q, enabled]);
 
-	return state;
+	// before the search has even begun there is no answer yet: "No games found" would flash
+	return q.length >= 2 && enabled && state.q !== q ? { ...state, loading: true, error: undefined } : state;
 }
 
 const thumb = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;

@@ -1,6 +1,8 @@
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
 import { lostWords, steamDate, steamWord } from '../../steamWords';
+import { overGameNow, showOverTrackedGame } from '../../fullscreenToasts';
+import { getToastOverTracked } from '../../prefs';
 import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
@@ -311,6 +313,27 @@ register({
 		const solid = time.querySelector('svg')?.getAttribute('fill') === 'currentColor';
 		if (!solid || last.querySelector('svg')) return F(solid ? 'Last Played has an icon, Steam\u2019s has none' : 'the clock is not the solid one of Steam', 'frontend/playbarPlaytime.ts');
 		return P('a solid clock, and no icon on Last Played');
+	},
+});
+/** On a made-up focus record, nothing of Steam's is touched. Break: `twins`. */
+register({
+	id: 'toast.twins',
+	group: 'library',
+	title: 'Two unlocks right after each other both get their time over a game',
+	run: async () => {
+		if (!getToastOverTracked()) return S('showing over games is switched off');
+		if (overGameNow()) return S('a real toast is up right now');
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const f = { m_unFocusedOverlayAppID: 7 };
+		showOverTrackedGame(400, undefined, f);
+		showOverTrackedGame(400, undefined, f);
+		await wait(600);
+		const second = overGameNow();
+		await wait(400);
+		const src = 'frontend/fullscreenToasts.ts showOverTrackedGame';
+		if (!second) return F('the second toast has no time of its own', src);
+		if (overGameNow() || f.m_unFocusedOverlayAppID) return F('it does not end, or names a game that is closed', src);
+		return P('the time is added up, and a closed game is not put back');
 	},
 });
 register({

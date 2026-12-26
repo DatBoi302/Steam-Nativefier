@@ -1,3 +1,4 @@
+import { hideAchievementHover, showAchievementHover } from '../../achievementHover';
 import { hidePeek, showPeek } from '../../artPeek';
 import { getLibraryDocument } from '../../dom';
 import { addGame, copiesOf, correctScan, doubles, type ImportGame, type ImportRecord } from '../../importer';
@@ -91,6 +92,30 @@ register({
 	},
 });
 
+/** The same for the card over an achievement. Break: `peek`. */
+register({
+	id: 'ach.hover.left',
+	group: 'game',
+	title: 'The card over an achievement goes when the page under the mouse is left',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const at = doc.createElement('div');
+		at.style.cssText = 'position:fixed;left:40%;top:40%;width:20px;height:20px;opacity:0;pointer-events:none';
+		doc.body.appendChild(at);
+		const card = () => doc.querySelector('.gpe-achtip');
+		try {
+			showAchievementHover({ id: 'diag', name: 'Diagnostic', earned: false } as any, at);
+			for (let i = 0; i < 20 && !card(); i++) await wait(50);
+			if (!card()) return F('no card appeared', 'frontend/achievementHover.tsx showAchievementHover');
+			at.remove();
+			for (let i = 0; i < 8 && card(); i++) await wait(100);
+			return card() ? F('it stays on the screen', 'frontend/achievementHover.tsx watch') : P('gone by itself');
+		} finally {
+			at.remove();
+			hideAchievementHover();
+		}
+	},
+});
 register({
 	id: 'perf.rest',
 	group: 'performance',

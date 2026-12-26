@@ -7,7 +7,7 @@
  */
 
 const done = new Map<string, string>(); // source url -> url to show (itself when already grey, else a greyscale data URL)
-const failed = new Set<string>();
+const failed = new Map<string, number>(); // when: a hiccup of the net is tried again a minute later
 const SAT_LIMIT = 28; // max channel spread of the 95th-percentile pixel: JPEG noise on grey art stays far below this
 
 const readable = (url: string) => url.replace('://shared.cloudflare.steamstatic.com/', '://shared.fastly.steamstatic.com/');
@@ -59,7 +59,7 @@ export function greyOf(url: string | undefined): string | undefined {
 
 /** Measures / converts the pictures not seen yet. True when anything new became known (the caller re-seeds). */
 export async function prepareGrey(urls: Array<string | undefined>): Promise<boolean> {
-	const todo = [...new Set(urls.filter((u): u is string => !!u && !done.has(u) && !failed.has(u) && !u.startsWith('data:image/svg')))];
+	const todo = [...new Set(urls.filter((u): u is string => !!u && !done.has(u) && Date.now() - (failed.get(u) ?? 0) > 60_000 && !u.startsWith('data:image/svg')))];
 	if (!todo.length) return false;
 	let i = 0;
 	const worker = async () => {
@@ -68,7 +68,7 @@ export async function prepareGrey(urls: Array<string | undefined>): Promise<bool
 			try {
 				await convert(u);
 			} catch {
-				failed.add(u);
+				failed.set(u, Date.now());
 			}
 		}
 	};
@@ -77,4 +77,4 @@ export async function prepareGrey(urls: Array<string | undefined>): Promise<bool
 }
 
 // debugging aid (CDP): `__gpeGrey.size()`, `__gpeGrey.get(url)`
-(globalThis as any).__gpeGrey = { size: () => done.size, failed: () => [...failed], get: (u: string) => done.get(u) };
+(globalThis as any).__gpeGrey = { size: () => done.size, failed: () => [...failed.keys()], get: (u: string) => done.get(u) };
