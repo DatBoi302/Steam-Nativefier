@@ -13,13 +13,10 @@ plugins/game-page-enhancer/
   custom_sounds/   the user's own sound files (git-ignored; the deployed copy lives under Steam/millennium/plugins/<id>/custom_sounds)
 installer/    Inno Setup installer + release scripts (see installer/README.md)
 Docs/
-  Handoff.md             state, open work, working agreements, handy tools
   Millennium-Notes.md    what this repo needs to know about working with Millennium
   Emulators.md           the emulator module: what it does, safety rules
-  Settings-Overhaul.md   the settings window + emulator profile window: decisions, gotchas, open items
   tools/emulator-catalog/  survey of installs -> frontend/emulatorCatalog.ts (hand-synced in part: do not regenerate blindly)
-  tools/settings-window/   css_to_plugin.py: mock-up v3.html + extra.css -> frontend/settingsWindowCss.ts (generated, never hand-edit)
-  archive/               history: old handoff rounds, old plans, long dev notes
+  tools/settings-window/   css_to_plugin.py: source-v6.css + extra.css -> frontend/settingsWindowCss.ts (generated, never hand-edit)
 ```
 
 ## Module map
