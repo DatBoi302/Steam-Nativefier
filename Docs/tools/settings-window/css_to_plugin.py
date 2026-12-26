@@ -94,5 +94,8 @@ extra = re.sub(r'/\*.*?\*/', '', extra, flags=re.S).replace('\\', '\\\\').replac
 # sizes are asked of the host, not of the screen: a check can make it as small as any PC's window, and a theme's own frame counts
 SIZE = re.compile(r'@media (?=\((?:max|min)-(?:width|height):)')
 text, extra = SIZE.sub('@container gpesw ', text), SIZE.sub('@container gpesw ', extra)
+# at 95 % zoom a window can be 1300.98 px wide: "up to 1300" and "from 1301" would both not count
+above = lambda css: re.sub(r'\(min-width: ?(\d+)px\)', lambda m: f'(width > {int(m[1]) - 1}px)', css)
+text, extra = above(text), above(extra)
 open(OUT, 'w', encoding='utf-8', newline='\n').write(head + text + '\n' + extra + '\n`;\n')
 print(OUT, len(text) // 1024, 'KB', len([r for r in rules if r]), 'rules')

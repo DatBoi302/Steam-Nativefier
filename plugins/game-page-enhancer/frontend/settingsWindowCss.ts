@@ -553,7 +553,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwl-stack{ display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
 .gwl-grp h2{ margin: 0 0 8px 2px; font-size: 14px; font-weight: 700; }
 .gwl-grp > p{ margin: -5px 0 9px 2px; color: var(--mut) !important; font-size: 13px; }
-.gwl-new{ display: grid; gap: 10px; padding: 12px; justify-items: start; }
+.gwl-new{ display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; justify-items: start; }
 .gwl-new > .gwl-add{ width: 100%; }
 .gwl-see{ width: 100%; height: 18px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; color: var(--mut) !important; font-size: 13px; }
 .gwl-add{ display: flex; gap: 8px; }
@@ -1298,7 +1298,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwv-estp em{ font-style: normal; margin-left: auto; color: var(--gpe-good, #6cc04a); }
 .gwv-estp u{  margin-left: auto; padding: 2px 8px; border-radius: 3px; background: #303238; color: var(--tx); text-decoration: none; }
 .gwv-estp.on{ color: var(--tx); }
-@container gpesw (min-width: 1301px){.gw-body.gw-split2{ overflow: hidden; scrollbar-gutter: auto; }
+@container gpesw (width > 1300px){.gw-body.gw-split2{ overflow: hidden; scrollbar-gutter: auto; }
 .gw-pv{ min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .gw-pvl,.gw-pva{ min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }}
 
@@ -1454,7 +1454,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gwu-head > div { flex: 1; min-width: 0; }
 .gpe-sw .gwu-head b { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gpe-sw .gwu-head span { color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
-.gpe-sw .gwu-list { display: grid; grid-auto-rows: 64px; gap: 8px; align-content: start; height: 280px; }
+.gpe-sw .gwu-list { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 64px; gap: 8px; align-content: start; height: 280px; }
 .gpe-sw .gwu-list.tall { height: 424px; }
 .gpe-sw .gwu-row > div.gwu-sw { display: grid; flex: none; } .gpe-sw .gwu-sw.no { visibility: hidden; }
 .gpe-sw .gwu-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
