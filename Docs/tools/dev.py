@@ -233,7 +233,8 @@ def go(full):
 
 def ship(args):
     dry = '--dry' in args
-    args = [a for a in args if a != '--dry']
+    local = '--local' in args
+    args = [a for a in args if a not in ('--dry', '--local')]
     if '-m' not in args:
         sys.exit('ship needs -m "message"')
     at = args.index('-m')
@@ -271,6 +272,9 @@ def ship(args):
         git(*AUTHOR, 'commit', '-q', '-m', f'{message}\n\n{TRAILER}')
     finally:
         git('reset', '-q')  # after a commit this changes nothing; otherwise the index is as it was
+    if local:
+        print('ok   committed, not pushed: ' + git('log', '--oneline', '-1').strip())
+        return
     env = {k: v for k, v in os.environ.items() if k not in ('GITHUB_TOKEN', 'GH_TOKEN')}
     code, out = run(['git', 'push', '-q', 'origin', 'master'], env=env)
     print('FAIL push:\n' + out if code else 'ok   pushed ' + git('log', '--oneline', '-1').strip())

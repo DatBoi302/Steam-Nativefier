@@ -1,9 +1,9 @@
+import { breaks } from './diag/breaks';
 import { isShortcutApp } from './matchStore';
 import { registerStat } from './playbarHost';
 import { playtimeSummary } from './playtime';
 import { steamClass } from './steamSelectors';
 import { steamDate, steamWord } from './steamWords';
-import { SYMBOLS } from './symbols';
 
 /**
  * "Play time" and "Last played" for non-Steam games whose numbers Steam's own boxes do not show.
@@ -16,8 +16,8 @@ import { SYMBOLS } from './symbols';
  * ordered and hidden through the same play bar settings as Steam's own (ids `playtime` / `lastplayed`).
  */
 
-const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + SYMBOLS.info + '"/></svg>';
-const CAL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
+/** Steam's own box has a solid clock here, and no icon at all on "Last Played". */
+const CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 6.5h2v5l3.6 2.4-1.1 1.7L11 12.6z"/></svg>';
 
 type Info = { text: string; tip: string; over?: boolean };
 
@@ -43,9 +43,12 @@ export function box(doc: Document, label: string, icon: string, info: Info): HTM
 	const el = doc.createElement('div');
 	el.className = `${cls('GameStat')} ${cls('ClickablePlayBarItem')}`; // not `LastPlayed` / `Playtime`: other plugins hide unmarked boxes that carry them
 	el.title = info.tip;
-	el.innerHTML = `<div class="${cls('GameStatIcon')}">${icon}</div><div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">${label}</div><div class="${cls('PlayBarDetailLabel')}">${info.text.replace(/</g, '&lt;')}</div></div>`;
+	el.innerHTML = `${icon && `<div class="${cls('GameStatIcon')}">${icon}</div>`}<div class="${cls('GameStatRight')}"><div class="${cls('PlayBarLabel')}">${label}</div><div class="${cls('PlayBarDetailLabel')}">${info.text.replace(/</g, '&lt;')}</div></div>`;
 	return el;
 }
+
+export const playTimeBox = (doc: Document, info: Info): HTMLElement => box(doc, 'Play Time', breaks.pticon ? CLOCK.replace('currentColor', 'none') : CLOCK, info);
+export const lastPlayedBox = (doc: Document, info: Info): HTMLElement => box(doc, 'Last Played', '', info);
 
 /** Minutes Steam itself counted for this shortcut (0 = it shows no box of its own). */
 function steamMinutes(appid: number): Promise<number> {
@@ -77,7 +80,7 @@ registerStat<Info>({
 	label: 'Play time',
 	scopes: ['nonsteam'],
 	refreshMs: 60_000,
-	build: (doc, info) => box(doc, 'Play Time', CLOCK, info),
+	build: playTimeBox,
 	compute: async (appid) => {
 		const s = await ours(appid);
 		return s ? { text: formatPlayTime(s.f), tip: s.w ? `${formatPlayTime(s.w)} in the last two weeks` : 'Counted by this plugin', over: s.steam > 0 } : null;
@@ -89,7 +92,7 @@ registerStat<Info>({
 	label: 'Last played',
 	scopes: ['nonsteam'],
 	refreshMs: 60_000,
-	build: (doc, info) => box(doc, 'Last Played', CAL, info),
+	build: lastPlayedBox,
 	compute: async (appid) => {
 		const s = await ours(appid);
 		return s && s.l ? { text: formatLastPlayed(s.l), tip: new Date(s.l * 1000).toLocaleString(), over: s.steam > 0 } : null;

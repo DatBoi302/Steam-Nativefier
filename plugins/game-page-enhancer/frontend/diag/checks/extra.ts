@@ -1,7 +1,7 @@
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
 import { lostWords, steamDate, steamWord } from '../../steamWords';
-import { formatLastPlayed } from '../../playbarPlaytime';
+import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
 import { pageCosts } from '../../pageCost';
@@ -298,6 +298,19 @@ register({
 		}
 		if (said.join() !== '26 feb 2025,26 feb 2025,26 febbraio') return F(`dates in an Italian Steam: ${said.join(', ')}`, 'frontend/steamWords.ts steamDate');
 		return lost.length ? W(`Steam no longer has: ${lost.join(', ')} (English is shown)`, 'frontend/steamWords.ts TOKENS') : P('every word is there, titles are cut the right way');
+	},
+});
+/** Steam's own boxes: a solid clock on Play Time, no icon on Last Played (a script once gave ours the info sign). Break: `pticon`. */
+register({
+	id: 'playtime.icon',
+	group: 'library',
+	title: 'Our play time box looks like Steam\u2019s',
+	run: () => {
+		const info = { text: '1 hour', tip: '' };
+		const [time, last] = [playTimeBox(document, info), lastPlayedBox(document, info)];
+		const solid = time.querySelector('svg')?.getAttribute('fill') === 'currentColor';
+		if (!solid || last.querySelector('svg')) return F(solid ? 'Last Played has an icon, Steam\u2019s has none' : 'the clock is not the solid one of Steam', 'frontend/playbarPlaytime.ts');
+		return P('a solid clock, and no icon on Last Played');
 	},
 });
 register({
