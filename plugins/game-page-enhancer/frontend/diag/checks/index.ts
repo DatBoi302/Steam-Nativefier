@@ -22,6 +22,7 @@ import './steamdl';
 import './round6';
 import './feel';
 import './smooth';
+import './reports';
 import './walk';
 import { leakAfter, leakBefore } from './extra';
 import { CHECKS } from '../runner';

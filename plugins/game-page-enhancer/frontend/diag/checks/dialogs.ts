@@ -21,6 +21,7 @@ async function folderWindow(c: Ctx, tag: string, initial: string): Promise<Resul
 	if (helper.seen && helper.closed && settled) return P('Steam opened the folder window; the helper closed it and the answer came back', { start_folder: initial ? 'given' : 'none' });
 	if (helper.seen && !settled) return W('the folder window opened but its answer never came back after it was closed', 'frontend/backupFolder.tsx pickFolder: the promise from OpenFileDialog did not settle', { start_folder: initial ? 'given' : 'none' });
 	if (helper.seen) return W('the folder window opened but the helper could not close it', 'backend/diagnostics.lua close_window', { start_folder: initial ? 'given' : 'none' });
+	if (!settled) return W('Steam is still waiting for its folder window, but the helper cannot see it: most likely it is open (close it by hand)', 'backend/diagnostics.lua close_window; an antivirus can keep a program from seeing other windows (Kaspersky: seen 2026-12-25)', { start_folder: initial ? 'given' : 'none' });
 	return F(`Steam did not open its folder window${initial ? '' : ' without a start folder'}${why ? ' (' + why + ')' : ''}`, 'frontend/backupFolder.tsx:41: strInitialFile must be left out, never set to undefined; users with no game folder yet see a button that does nothing', { start_folder: initial ? 'given' : 'none', pick_failed: why || null });
 }
 

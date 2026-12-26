@@ -117,14 +117,31 @@ function redrawChanged(list: any[]) {
 
 let failed = '';
 let retries = 0;
+/** For Run diagnostics: does the way we tell Steam suit a collection that fills itself by a filter? Any library can have one. */
+export function probeTell(): string {
+	const c = coll();
+	if (typeof G.__gpePtOrig !== 'function' && typeof c?.OnAppOverviewChange !== 'function') return 'Steam has no such call any more';
+	let got: unknown[] = [];
+	const had = Object.prototype.hasOwnProperty.call(c, 'OnAppOverviewChange');
+	const was = c.OnAppOverviewChange;
+	try {
+		c.OnAppOverviewChange = (...a: unknown[]): void => void (got = a);
+		coll()?.OnAppOverviewChange?.([], ...(breaks.ptone ? [] : [[]]));
+	} finally {
+		if (had) c.OnAppOverviewChange = was;
+		else delete c.OnAppOverviewChange;
+	}
+	return Array.isArray(got[1]) ? '' : 'the list of removed games is missing';
+}
+
 /** For Run diagnostics: why Steam still does not know our play times, or ''. */
 export const pushFailed = (): string => failed;
 
-/** Right after Steam's start its collections may not be there yet ("t is not iterable"): told again a little later. */
+/** Two lists, changed and removed: without the second one Steam fails at the first collection that fills itself by a filter ("t is not iterable"). Told again a little later when it fails. */
 function tell(list: any[]): void {
 	try {
 		if (breaks.pttell) throw new Error('refused');
-		coll()?.OnAppOverviewChange?.(list);
+		coll()?.OnAppOverviewChange?.(list, ...(breaks.ptone ? [] : [[]]));
 		failed = '';
 		retries = 0;
 	} catch (e) {

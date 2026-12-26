@@ -100,7 +100,9 @@ if (!g.__gpeRingOn) {
 	try {
 		// the shared Steam context hears every plugin's errors: one that comes from another plugin's folder is not ours
 		const from = (stack: string): string | null => {
-			const m = /\/plugins\/([^/]+)\//.exec(stack);
+			const m = /\/(?:plugins|star)\/([^/]+)\//.exec(stack);
+			// every line of it is Steam's own code: said, but not counted as a fault of ours
+			if (!m && /steamloopback\.host\/[\w~-]+\.js/.test(stack) && !/gamepageenhancer/i.test(stack)) return 'Steam itself';
 			return m && !/gamepageenhancer/i.test(m[1]) ? m[1] : null;
 		};
 		g.addEventListener?.('error', (e: ErrorEvent) => {

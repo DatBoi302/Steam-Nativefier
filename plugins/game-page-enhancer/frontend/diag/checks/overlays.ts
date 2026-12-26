@@ -200,7 +200,7 @@ register({
 			await press('Ribbon');
 			const now = overlays().games[String(id)];
 			if (now?.s !== 'xbox' || now.l !== 'ribbon') bad.push(`Xbox and Ribbon were picked, it holds ${JSON.stringify(now ?? null)}`);
-			if (box.getBoundingClientRect().height !== r.height && box.scrollHeight > box.clientHeight + 1) bad.push('it changes its size while picking');
+			if (box.getBoundingClientRect().height !== r.height && box.scrollHeight > box.clientHeight + 1) bad.push(`it changes its size while picking (${Math.round(r.height)} to ${Math.round(box.getBoundingClientRect().height)} px, ${box.scrollHeight} wanted, window ${win.innerHeight})`);
 			await press('Automatic');
 			await press('As set');
 			if (overlays().games[String(id)]) bad.push('back to automatic leaves a rule behind');

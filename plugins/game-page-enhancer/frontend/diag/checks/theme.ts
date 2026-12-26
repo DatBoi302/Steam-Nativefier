@@ -1,6 +1,6 @@
 /** Our UI in the theme Steam wears (themeColors.ts, pageBurger.ts). The theme itself is never changed here: what a theme can do is imitated with a style of our own. */
 import { keepBelowInfo, bringIntoView, getLibraryDocument, placeRow, releaseRow } from '../../dom';
-import { standing } from '../../pageBurger';
+import { standing, underWindow } from '../../pageBurger';
 import { getCurrentAppid } from '../../pageWatcher';
 import { steamClass, steamSel } from '../../steamSelectors';
 import { bareLinks } from '../../linksSection';
@@ -170,7 +170,15 @@ register({
 			] as const) {
 				st.textContent = css;
 				const b = await open();
-				if (!b) return F(`${what}: no button that can be pressed`, 'frontend/pageBurger.ts');
+				if (!b) {
+					// two users' reports said only "no button": what is there, and what lies over it
+					const all = [...doc.querySelectorAll<HTMLElement>('[data-gpe-burger]')].map((e) => {
+						const r = e.getBoundingClientRect();
+						const over = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+						return `${e.className.replace('gpe-burger', '').trim() || 'row'} ${standing(e)} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}${over && !e.contains(over) ? ` under <${over.tagName.toLowerCase()} class="${String(over.getAttribute('class') ?? '').slice(0, 60)}">` : ''}`;
+					});
+					return F(`${what}: no button that can be pressed`, 'frontend/pageBurger.ts', { buttons: all, page: String(h?.location?.pathname ?? '').replace(/\d+/, getCurrentAppid() === app ? 'same game' : 'another game'), play_bars: doc.querySelectorAll(bar).length, window_over: underWindow(doc) });
+				}
 				if (want && !b.classList.contains(want)) return F(`${what}: the button is not where it should be (${b.className})`, 'frontend/pageBurger.ts ensureInline');
 				if (what.includes('edge') && !b.parentElement?.matches(row)) return F(`${what}: the button left the row (${b.className})`, 'frontend/pageBurger.ts shownPart');
 				if (!want && b.parentElement?.matches(row)) {

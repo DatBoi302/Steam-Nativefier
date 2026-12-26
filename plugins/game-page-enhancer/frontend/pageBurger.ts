@@ -1,5 +1,5 @@
 import { breaks } from './diag/breaks';
-import { timed } from './pageCost';
+import { restOf, timed } from './pageCost';
 import { getLibraryDocument } from './dom';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings, togglePageSettings } from './pageSettingsStore';
@@ -347,7 +347,10 @@ function watch(doc: Document, appid: number) {
 	};
 	const view = doc.defaultView ?? window;
 	watcher = new MutationObserver(() => {
-		if (!queued) queued = view.requestAnimationFrame(() => check());
+		if (queued) return;
+		const rest = restOf('page menu button');
+		if (!rest) queued = view.requestAnimationFrame(() => check());
+		else (queued = 1), setTimeout(() => check(), rest);
 	});
 	watcher.observe(doc.body, { childList: true, subtree: true });
 	check(false);

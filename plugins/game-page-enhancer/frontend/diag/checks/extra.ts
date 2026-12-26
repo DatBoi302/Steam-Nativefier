@@ -160,15 +160,26 @@ register(
 			} catch (e) {
 				return F('localStorage cannot be read: ' + String(e), 'frontend/prefs.ts');
 			}
-			// Chromium allows about 5.2 million characters per origin; the whole Steam UI shares it
-			const quota = 5242880;
+			// how much more fits is tried out: Steam's limit is not Chromium's usual 5.2 million characters (a full 7.5 million was reported as "144 %")
+			let room = 0;
+			try {
+				for (const n of [250_000, 1_000_000, 3_000_000]) {
+					localStorage.setItem('gpe-probe-room', 'x'.repeat(breaks.storage ? 1e9 : n));
+					room = n;
+				}
+			} catch {
+				/* that is the limit */
+			} finally {
+				localStorage.removeItem('gpe-probe-room');
+			}
 			const all = sizes.reduce((x, y) => x + y[1], 0);
 			const ours = sizes.filter(([k]) => /^gpe/i.test(k)).reduce((x, y) => x + y[1], 0);
 			const top = sizes.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k.replace(/\d{5,}/g, '#').slice(0, 40)} ${Math.round(n / 1024)}K`);
-			const data = { chars_used: all, chars_ours: ours, quota_chars: quota, percent: Math.round((all / quota) * 100), largest: top };
+			const data = { chars_used: all, chars_ours: ours, room_chars: room, largest: top };
+			const mb = (n: number): string => (n / 1e6).toFixed(1);
 			const hint = 'the largest key is the one to cap or move to a file in the plugin data folder (frontend/libraryList.ts keeps list icons as data URLs in one key)';
-			if (all > quota * 0.95) return F(`saved settings are ${data.percent}% full: the next save of anything may fail (largest: ${top[0]})`, hint, data);
-			return all > quota * 0.7 ? W(`saved settings are ${data.percent}% full (largest: ${top[0]})`, hint, data) : P(`${data.percent}% of the space is used`, data);
+			if (!room) return F(`saved settings are full at ${mb(all)} million letters: the next save of anything may fail (largest: ${top[0]})`, hint, data);
+			return room < 3_000_000 || ours > 4_000_000 ? W(`saved settings hold ${mb(all)} million letters, ${room < 3_000_000 ? 'little room is left' : 'most of them ours'} (largest: ${top[0]})`, hint, data) : P(`${mb(all)} million letters, and there is room for more`, data);
 		},
 	},
 	{

@@ -1,7 +1,7 @@
 import { setPageSettingsOpen } from './pageSettingsStore';
 import { Millennium } from 'millennium';
 import { getLibraryDocument } from './dom';
-import { timed } from './pageCost';
+import { restOf, timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
 import { isShortcutApp } from './matchStore';
@@ -465,7 +465,7 @@ function watchColumns(doc: Document, appid: number) {
 					queued = false;
 					const current = getCurrentAppid();
 					if (current && root.isConnected) scan(root, current);
-				}, 60);
+				}, Math.max(60, restOf('folding sections')));
 			});
 			observer.observe(root, { childList: true, subtree: true });
 		})

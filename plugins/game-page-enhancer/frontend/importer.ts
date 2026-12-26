@@ -109,6 +109,7 @@ export async function scanImport(): Promise<ImportScan> {
 	const folders = getImportFolders();
 	const r = asJson<ImportScan>(await backend.import_scan(sid, folders.length ? JSON.stringify(folders) : ''));
 	r.games = r.games ?? [];
+	correctScan(r.games);
 	// folder games have no store id to look up: nothing to check on Steam. The others keep what an earlier scan found out.
 	const before = new Map((last?.games ?? []).map((x) => [hiddenKey(x), x]));
 	for (const x of r.games) {
@@ -351,8 +352,61 @@ async function matchByName(appid: number, title: string): Promise<{ appid: numbe
 	return real ? { appid: real } : null;
 }
 
-/** Adds one game; resolves the new shortcut's appid. `dress`: what is done to it in its turn instead of matching it to Steam. */
-export async function addGame(x: ImportGame, dress?: (appid: number) => Promise<unknown>): Promise<number> {
+// ---- one shortcut per game --------------------------------------------------------------------------------------------------------------
+// The scan reads Steam's own file of shortcuts, which Steam writes a while after a change. Until then a game just added looks as if it were
+// not in Steam: with 200 games somebody added everything twice (December 2026). So our own records, checked against the running library, decide.
+
+type Which = { store: string; id: string; app?: string };
+const gone = new Set<number>(); // removed in this session: the file may still name them
+const low = (s: unknown): string => String(s ?? '').toLowerCase();
+const isSame = (a: Which, b: Which): boolean => a.store === b.store && (low(a.id) === low(b.id) || (!!a.app && low(a.app) === low(b.app)));
+const isLive = (id: number, rec: ImportRecord): boolean => !gone.has(id) && (!!g().appStore?.GetAppOverviewByAppID?.(id) || Date.now() / 1000 - (rec.at ?? 0) < 120);
+
+/** Every shortcut the importer made for this game that is in the library now; the oldest first. */
+export const copiesOf = (x: Which, all: Record<string, ImportRecord> = records, live = isLive): number[] =>
+	Object.entries(all)
+		.filter(([k, r]) => r.made && isSame(r, x) && live(Number(k) >>> 0, r))
+		.sort((a, b) => (a[1].at ?? 0) - (b[1].at ?? 0))
+		.map(([k]) => Number(k) >>> 0);
+
+/** What the file does not know yet: games added a moment ago are in Steam, removed ones are not. */
+export function correctScan(games: ImportGame[], find = copiesOf, left: Set<number> = gone): void {
+	if (breaks.twice) return;
+	for (const x of games) {
+		if (x.shortcut && left.has(x.shortcut >>> 0)) x.shortcut = x.shortcut_name = x.imported = undefined;
+		const id = x.shortcut ? undefined : find(x)[0];
+		if (id) (x.shortcut = id), (x.shortcut_name = x.title), (x.imported = true);
+	}
+}
+
+/** Games of a store that stand in the library more than once, by our own doing. */
+export function doubles(): Array<{ title: string; ids: number[] }> {
+	const out = new Map<string, { title: string; ids: number[] }>();
+	for (const r of Object.values(records)) {
+		const key = `${r.store}:${low(r.app ?? r.id)}`;
+		if (!r.made || out.has(key)) continue;
+		const ids = copiesOf(r);
+		if (ids.length > 1) out.set(key, { title: r.title ?? r.id, ids });
+	}
+	return [...out.values()];
+}
+
+const adding = new Map<string, Promise<number>>();
+/** Adds one game; resolves its shortcut's appid. One that is in the library already, or is being added right now, is not added again. */
+export function addGame(x: ImportGame, dress?: (appid: number) => Promise<unknown>): Promise<number> {
+	const key = `${x.store}:${low(x.app ?? x.id)}`;
+	const have = adding.get(key);
+	if (have) return have;
+	correctScan([x]);
+	const there = breaks.twice ? undefined : copiesOf(x)[0];
+	if (there) return Promise.resolve(there);
+	const now = addNew(x, dress).finally(() => adding.delete(key));
+	adding.set(key, now);
+	return now;
+}
+
+/** `dress`: what is done to it in its turn instead of matching it to Steam. */
+async function addNew(x: ImportGame, dress?: (appid: number) => Promise<unknown>): Promise<number> {
 	let exe = '';
 	let dir = '';
 	let args = '';
@@ -385,6 +439,7 @@ export async function addGame(x: ImportGame, dress?: (appid: number) => Promise<
 	}
 	const appid = Number(await sc().Apps.AddShortcut(x.title, quote(exe), quote(dir), args)) >>> 0;
 	if (!appid) throw new Error('Steam did not add ' + x.title);
+	gone.delete(appid);
 	// AddShortcut takes its name from the exe and may drop the options: set every field explicitly
 	sc().Apps.SetShortcutName(appid, x.title);
 	if (dir) sc().Apps.SetShortcutStartDir?.(appid, quote(dir));
@@ -427,7 +482,14 @@ export async function addGame(x: ImportGame, dress?: (appid: number) => Promise<
 
 /** Removes shortcuts the importer made (never the user's own: those have no record with `made`). */
 export async function undoImport(appids: number[]) {
+	// a game that was added twice leaves completely: the other copy would show up as "still in Steam"
+	const all = new Set<number>();
 	for (const id of appids) {
+		const rec = records[String(id >>> 0)];
+		all.add(id >>> 0);
+		if (rec?.made && !breaks.twice) copiesOf(rec).forEach((c) => all.add(c));
+	}
+	for (const id of all) {
 		const rec = records[String(id >>> 0)];
 		if (!rec?.made) continue;
 		if (downloadOf(id)) await cancelDownload(id).catch(() => undefined);
@@ -443,6 +505,7 @@ export async function undoImport(appids: number[]) {
 			/* already gone */
 		}
 		delete records[String(id >>> 0)];
+		gone.add(id >>> 0);
 		try {
 			await backend.import_remember(id >>> 0, '');
 			await backend.set_override(id >>> 0, null as any, null as any);

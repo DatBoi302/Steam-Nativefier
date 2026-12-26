@@ -260,10 +260,11 @@ export async function pinCurrentIcon(appid: number): Promise<boolean> {
 /** List icons are drawn at 16-32 px; 64 keeps them sharp at 200 % scale. A full-size icon (256 px, ~190 KB as a data URL) once filled the saved-settings store. */
 const ICON_MAX = 64;
 const ICON_BIG = 12000; // letters: more than a 64 px picture takes
+const isOld = (v: string): boolean => v.length >= ICON_BIG || (v.length > 2500 && v.startsWith('data:image/png'));
 /** For Run diagnostics: remembered icons that are still full size. */
 export const bigIcons = () => (shrunk ? Object.values(icons()).filter((v) => typeof v === 'string' && v.length > ICON_BIG * 3).length : 0);
 
-/** Re-encodes whatever Steam drew (usually a 32px BMP) as a PNG of at most ICON_MAX px: ~1-4 KB instead of ~6-190 KB. */
+/** Re-encodes whatever Steam drew (usually a 32px BMP) as a WebP of at most ICON_MAX px: ~2 KB. As PNG a library of 600 games took 5.7 MB, read at every start. */
 function toPng(doc: Document, src: string): Promise<string | undefined> {
 	return new Promise((resolve) => {
 		const img = new (doc.defaultView as any).Image() as HTMLImageElement;
@@ -278,7 +279,7 @@ function toPng(doc: Document, src: string): Promise<string | undefined> {
 				const g = c.getContext('2d')!;
 				g.imageSmoothingQuality = 'high';
 				g.drawImage(img, 0, 0, c.width, c.height);
-				resolve(c.toDataURL('image/png'));
+				resolve(c.toDataURL('image/webp', 0.92));
 			} catch {
 				resolve(undefined);
 			}
@@ -296,14 +297,14 @@ const converting = new Set<number>();
  * were never on screen does nothing), so the cache grows as games scroll past; "Capture Now" scrolls the list once to do all.
  */
 let shrunk = false;
-/** Once per start: icons remembered before ICON_MAX existed are made small again (same picture, a fraction of the space). */
+/** Once per start: icons remembered at full size, or as PNG, are made small (same picture, a fraction of the space). */
 async function shrinkBigIcons(doc: Document): Promise<void> {
 	if (shrunk) return;
 	shrunk = true;
 	const cache = icons();
 	let changed = 0;
 	for (const [k, v] of Object.entries(cache)) {
-		if (typeof v !== 'string' || v.length < ICON_BIG) continue;
+		if (typeof v !== 'string' || !isOld(v)) continue;
 		const png = await toPng(doc, v);
 		if (png && png.length < v.length && cache[k] === v) {
 			cache[k] = png;

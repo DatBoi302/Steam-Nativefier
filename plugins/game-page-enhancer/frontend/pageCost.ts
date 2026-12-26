@@ -16,9 +16,21 @@ export function timed<T>(part: string, work: () => T): T {
 		return work();
 	} finally {
 		const ms = performance.now() - t + (breaks.slowpage ? 1000 : 0);
+		setLast(part, ms);
 		const c = costs.get(part) ?? { ms: 0, n: 0, max: 0 };
 		costs.set(part, { ms: c.ms + ms, n: c.n + 1, max: Math.max(c.max, ms) });
 	}
 }
+
+const last = new Map<string, number>();
+/**
+ * How long a part rests before it looks at the page again after a change there. On most PCs a look takes 1 to 5 ms and it answers in the next
+ * frame. Where asking Steam for sizes is dear (one user: 60 ms a time, 20 times a page, theme and 14 plugins), it takes a tenth of the time at most.
+ */
+export const restOf = (part: string): number => {
+	const ms = last.get(part) ?? 0;
+	return breaks.norest || ms < 8 ? 0 : Math.min(1500, ms * 10);
+};
+export const setLast = (part: string, ms: number): void => void last.set(part, ms);
 
 (globalThis as any).__gpePageCosts = pageCosts;

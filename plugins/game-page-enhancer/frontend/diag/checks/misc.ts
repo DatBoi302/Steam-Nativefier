@@ -526,7 +526,7 @@ register(
 			const data = { log_lines_read: all.length, distinct: groups.size, groups: list, errors_from_other_plugins: others };
 			if (errs.length) return F(`${errs.length} kind(s) of error in the log, first: ${errs[0].sample.slice(0, 150)} (x${errs[0].n})`, 'log/timeline.log shows what was done before it; the message names the file', data);
 			if (list.length) return W(`${list.length} kind(s) of warning in the log, first: ${list[0].sample.slice(0, 150)} (x${list[0].n})`, 'log/timeline.log; each line says what failed', data);
-			return others.length ? I(`nothing of ours; another plugin raised errors: ${others.join(', ')}`, data) : P(`nothing in ${all.length} lines`, data);
+			return others.length ? I(`nothing of ours; errors came from ${others.join(', ')}`, data) : P(`nothing in ${all.length} lines`, data);
 		},
 	},
 );

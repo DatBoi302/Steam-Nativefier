@@ -39,6 +39,8 @@ function Fig({ g, s }: { g: G; s: (typeof SHAPES)[number] }) {
 		const el = frame.current;
 		if (!el) return;
 		const official = real ? (await candidateUrls(info, real).catch(() => []))[0] ?? null : null;
+		// the answer can come after the mouse has left: nothing would close the preview then
+		if (!el.isConnected || !(el.matches(':hover') || el.contains(el.ownerDocument.activeElement))) return;
 		showPeek(el, {
 			title: `${g.name}: ${s.label}`,
 			fit: info.peek,

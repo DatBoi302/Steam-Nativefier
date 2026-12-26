@@ -1,4 +1,6 @@
+import { breaks } from './diag/breaks';
 import { ensureStyles, getLibraryDocument } from './dom';
+import { getCurrentPath } from './pageWatcher';
 
 /**
  * The big hover preview of the Game Artwork rows: a floating card to the left of the settings panel (roughly the middle left of the
@@ -38,6 +40,19 @@ let showTimer: ReturnType<typeof setTimeout> | undefined;
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 let anim: Animation | undefined;
 let token = 0;
+let watching: ReturnType<typeof setInterval> | undefined;
+
+/** Leaving the page takes the small picture away from under the mouse, and then nothing says "the mouse left": the big one stayed on the screen. */
+function watch(anchor: Element, card: HTMLElement): void {
+	clearInterval(watching);
+	const path = getCurrentPath();
+	watching = setInterval(() => {
+		if (el !== card) return clearInterval(watching);
+		if (breaks.peek || (anchor.isConnected && anchor.getClientRects().length && getCurrentPath() === path)) return;
+		clearInterval(watching);
+		hidePeek();
+	}, 120);
+}
 
 const reduce = (doc: Document) => !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -153,6 +168,7 @@ export function showPeek(anchor: Element, o: PeekOptions, doc: Document = getLib
 		card.style.visibility = 'hidden';
 		doc.body.appendChild(card);
 		el = card;
+		watch(anchor, card);
 		const r = card.getBoundingClientRect();
 		const left = over ? Math.max(12, over.left + (over.width - r.width) / 2) : Math.max(12, Math.min(panel.left - r.width - 28, view.innerWidth - r.width - 12));
 		const top = over ? Math.max(12, over.top + (over.height - r.height) / 2) : Math.max(12, Math.min((view.innerHeight - r.height) / 2, view.innerHeight - r.height - 12));

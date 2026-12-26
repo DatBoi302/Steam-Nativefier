@@ -4,6 +4,7 @@ import './diag'; // Run diagnostics: starts the log ring buffer at load and expo
 import './storeBrowser'; // the store browser panel (GOG, itch.io, Epic): __gpeStoreBrowser
 import { startDiagJanitor } from './diag/sandbox';
 import { startTrail } from './diag/trail';
+import { startStalls } from './stalls';
 import './diag/kitSheet';
 import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
@@ -132,6 +133,7 @@ run('browserHistory', startBrowserHistory);
 run('freeGames', startFreeGames, { heavy: true });
 run('copyCheck', startCopyCheck);
 run('trail', startTrail);
+run('stalls', startStalls); // who makes Steam stand still
 run('updateChecks', startUpdateChecks); // first look after 90 s, then every 6 h; toast + Settings > Modules & backup
 run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
 run('openOnMonitor', startOpenOnMonitor);

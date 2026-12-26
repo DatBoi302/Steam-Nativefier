@@ -1,7 +1,7 @@
 import { picLoad } from './pics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAccounts, onAccounts, type StoreId } from './accounts';
-import { addGame, checkSteam, extraKind, hiddenKey, importRecords, linkStore, nameKey, unlinkStore, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
+import { addGame, checkSteam, copiesOf, extraKind, hiddenKey, importRecords, linkStore, nameKey, unlinkStore, lastImportScan, onImportChange, scanImport, STORE_NAMES, syncOwned, undoImport, type ImportGame, type ImportScan } from './importer';
 import { getImportHidden, getImportWithout, setImportHidden, setImportWithout } from './prefs';
 import { Seg, Sel, useUi } from './settingsKit';
 import { Glyph } from './storeGlyphs';
@@ -316,7 +316,8 @@ export function ImportList() {
 	};
 	const remove = async (x: ImportGame) => {
 		if (!x.shortcut) return;
-		if (!(await ui.ask({ title: 'Remove from Steam?', text: `${x.title} is removed from your Steam library. The game itself stays installed.`, ok: 'Remove', danger: true }))) return;
+		const n = copiesOf(x).length;
+		if (!(await ui.ask({ title: 'Remove from Steam?', text: `${x.title} is removed from your Steam library${n > 1 ? ` (it is there ${n} times)` : ''}. The game itself stays installed.`, ok: 'Remove', danger: true }))) return;
 		setBusy(true);
 		await undoImport([x.shortcut]);
 		setBusy(false);
