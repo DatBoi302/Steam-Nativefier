@@ -119,6 +119,8 @@ export interface Card {
 	shut?: boolean;
 	/** The page is as tall as the window and this card scrolls inside itself. */
 	fill?: boolean;
+	/** Left out of the search: it only repeats other pages. */
+	nosearch?: boolean;
 	/** Hides the card header (a custom card draws its own). */
 	headless?: boolean;
 	/** What the search matches on a custom card (rows are searched by their own text). */

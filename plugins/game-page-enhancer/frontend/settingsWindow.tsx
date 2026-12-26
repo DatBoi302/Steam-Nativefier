@@ -248,10 +248,10 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		if (!query) return null;
 		const out: Hit[] = [];
 		for (const a of AREAS) {
-			if (a.id === 'home') continue; // the Overview only repeats other pages
 			for (const t of a.tabs) {
 				const where = a.tabs.length > 1 ? `${a.title}, ${t.title}` : a.title;
 				for (const c of t.cards) {
+					if (c.nosearch) continue;
 					const cm = `${c.title} ${t.title} ${a.title}`.toLowerCase().includes(query);
 					if (!c.rows) {
 						if (cm || (c.keywords ?? '').toLowerCase().includes(query)) out.push({ key: `${a.id}.${t.id}.${c.id}`, label: c.title || t.title, where, spec: `${a.id}.${t.id}`, target: c.id });

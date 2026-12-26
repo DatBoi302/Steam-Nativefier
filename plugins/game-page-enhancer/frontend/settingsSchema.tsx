@@ -830,7 +830,7 @@ setRowReader((id, kind = 'ns') => {
 const emuCount = () => (lastScan() > 0 ? getRows().filter((r) => r.installs.length).length : undefined);
 
 export const AREAS: Area[] = [
-	{ id: 'home', title: 'Overview', icon: 'home', tabs: [{ id: 'home', title: 'Overview', cards: [C.tilesCard, C.worthCard, C.changedCard] }] },
+	{ id: 'home', title: 'Overview', icon: 'home', tabs: [{ id: 'home', title: 'Overview', cards: [C.tilesCard, { ...C.modulesCard, headless: true }] }] },
 	{
 		id: 'layout',
 		title: 'Page Layout',
@@ -958,12 +958,11 @@ export const AREAS: Area[] = [
 	},
 	{
 		id: 'data',
-		title: 'Modules & Backup',
+		title: 'Backups',
 		icon: 'shield',
 		group: 'Steam & This Plugin',
-		desc: 'What is installed, and copies of everything that is yours.',
+		desc: 'Copies of everything that is yours.',
 		tabs: [
-			{ id: 'mods', title: 'Modules', cards: [{ ...C.modulesCard, headless: true }] },
 			{ id: 'bk', title: 'Backups', cards: [{ ...C.backupsCard, headless: true, full: true, fill: true }] },
 		],
 	},
@@ -980,6 +979,7 @@ export const AREAS: Area[] = [
 /** Old area ids (links from menus, notes, other code) and where they live now: area or area.tab. */
 export const AREA_ALIAS: Record<string, string> = {
 	import: 'stores.games',
+	'data.mods': 'home.home',
 	playbar: 'layout.playbar',
 	'stores.console': 'console.games',
 	'ach.retro': 'console.setup',
@@ -991,9 +991,6 @@ export const AREA_ALIAS: Record<string, string> = {
 	'notif.toasts': 'notif.all',
 	'notif.sounds': 'notif.all',
 };
-
-// the Overview is derived from AREAS (it lists changed rows), so it needs them first
-C.bindAreas(() => AREAS);
 
 export type { Row };
 

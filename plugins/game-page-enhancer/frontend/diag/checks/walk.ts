@@ -12,6 +12,7 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** The hand-made settings pages: each must open and draw its own marker element. The window is closed again afterwards. */
 const MARKERS: Array<[spec: string, marker: string, what: string]> = [
 	['home.home', '.gw-hero', 'Overview hero'],
+	['home.home', '.gwm-m', 'Modules'],
 	['links.mylinks', '.gwl-row', 'My Links'],
 	['layout.playbar', '.gwp-row', 'Play Bar'],
 	['lib.games', '.gwy-bar', 'Your Games'],
@@ -25,12 +26,11 @@ const MARKERS: Array<[spec: string, marker: string, what: string]> = [
 	['console.setup', '[data-gpe-consolesetup]', 'Console games, Folders & account'],
 	['emu.egames', '.gwe-bar, .gwe-scan', 'Steam emulator, Games'],
 	['emu.prof', '.gwe-hero', 'Steam emulator, Profile'],
-	['data.mods', '.gwm-m', 'Modules'],
 	['data.bk', '.gwb-card', 'Backups'],
 	['about.about', '.gwo-top', 'About'],
 ];
 
-export const ALL_SPECS = 'about.about ach.ach console.games console.setup data.bk data.mods dev.dev emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.ovl lib.sty links.linkbox links.mylinks links.news notif.all steam.launch steam.menus stores.acc stores.browser stores.care stores.cloud stores.free stores.games'.split(' ');
+export const ALL_SPECS = 'about.about ach.ach console.games console.setup data.bk dev.dev emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.ovl lib.sty links.linkbox links.mylinks links.news notif.all steam.launch steam.menus stores.acc stores.browser stores.care stores.cloud stores.free stores.games'.split(' ');
 
 /** Rectangles of the page frame and its cards (what a revisit must give back unchanged). */
 /** Pages that fill from a live scan: their cards come and go while they load, so only the frame itself is compared. */

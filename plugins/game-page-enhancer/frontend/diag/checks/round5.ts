@@ -428,7 +428,7 @@ register({
 		const doc = getLibraryDocument();
 		if (doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return S('Windows is set to show no animations');
 		await fresh();
-		s.open('data.mods');
+		s.open('home.home');
 		try {
 			if (!(await until(() => !!doc.querySelector('.gwm-tg')))) return F('the module list did not appear', 'frontend/modulesCard.tsx');
 			await sleep(400);
