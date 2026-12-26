@@ -84,7 +84,7 @@ export const SETTINGS_WINDOW_CSS = `
 /* Centre without transform: translate(-50%,-50%) lands the window on a half pixel whenever the free space is odd, and every glyph in it goes soft. */
 .gpe-sw .gs { max-width: calc(100% - 56px); inset: 0; margin: auto; transform: none; animation: gpe-sw-in 280ms var(--ease) backwards; }
 @supports (left: round(down, 1.5px, 1px)) {
-.gpe-sw .gs { inset: auto; left: round(down, calc((100% - var(--w)) / 2), 1px); top: round(down, calc((100% - var(--h)) / 2), 1px); --w: min(1500px, calc(100% - 56px)); --h: min(880px, calc(100% - 32px)); width: var(--w); height: var(--h); }
+.gpe-sw .gs { inset: auto; left: round(down, calc((100% - var(--w)) / 2), 1px); top: round(down, calc((100% - var(--h)) / 2), 1px); --w: min(1560px, calc(100% - 56px)); --h: min(964px, calc(100% - 32px)); width: var(--w); height: var(--h); }
 }
 @keyframes gpe-sw-in { from { opacity: 0; scale: .98; } }
 .gpe-sw, .gpe-sw .gs { text-rendering: optimizeLegibility; }
