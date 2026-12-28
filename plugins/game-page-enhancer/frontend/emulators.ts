@@ -59,6 +59,8 @@ export const FAMILY_NAMES: Record<Family, string> = {
 	onlinefix: 'Online patch',
 	cream: 'DLC unlocker',
 };
+/** The emulator our own module brings. */
+export const OWN_FAMILY = (Object.keys(FAMILY_NAMES) as Family[])[0];
 
 /** Steam's own language names (what every emulator expects) with the label shown in the picker. */
 export const LANGUAGES: Array<{ data: string; label: string }> = [
@@ -255,6 +257,13 @@ export async function scanLibrary(onProgress?: (done: number, total: number) => 
 		scanning = false;
 		emit();
 	}
+}
+
+/** Waits until every game was looked at once since Steam started: before that, the rows say nothing about games that are missing in them. */
+export async function scannedOnce(onProgress?: (done: number, total: number) => void): Promise<boolean> {
+	for (let i = 0; scanning && i < 600; i++) await new Promise((r) => setTimeout(r, 200));
+	if (!scannedAt) await scanLibrary(onProgress);
+	return !!scannedAt;
 }
 
 /** Re-scans one game (opened page, after a change). */

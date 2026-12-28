@@ -1,3 +1,4 @@
+import { breaks } from './diag/breaks';
 import { worthTelling } from './tooltip';
 import { SafetyNotice } from './safetyNotice';
 import { escFor, openLayer, raiseLayer, topLayer } from './layers';
@@ -13,7 +14,8 @@ import { choose as chooseExample } from './exampleGame';
 import { ensureLibraryShown } from './pageWatcher';
 import { usePrefTick } from './prefBus';
 import { PLUGIN_VERSION } from './prefs';
-import { ActBtn, NavCtx, ScopeCtl, SettingRow, Svg, UiCtx, useUi, type Ui } from './settingsKit';
+import { ActBtn, InfoDot, NavCtx, ScopeCtl, SettingRow, Svg, UiCtx, useUi, type Ui } from './settingsKit';
+import { TitleRow, openSub, subNow } from './settingsGroup';
 import { searchText, type Area, type Card, type Confirm, type ScopeSel, type Tab } from './settingsModel';
 import { onEmulatorData } from './emulators';
 import { GROUPS, ROWS as PROFILE_ROWS } from './profileRows';
@@ -192,6 +194,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		if (page) target = undefined;
 		const cur = now.current;
 		const ca = AREAS.find((x) => x.id === cur.area)!;
+		openSub('');
 		setDir(a.id === cur.area ? Math.sign(a.tabs.indexOf(t) - ca.tabs.findIndex((x) => x.id === cur.tab)) : 0);
 		setQ('');
 		setArea(a.id);
@@ -200,13 +203,13 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 			requestAnimationFrame(() => body.current?.scrollTo({ top: 0 }));
 			return;
 		}
+		setFlash(target); // a folded setting opens by this, before it is looked for
 		// wait for the page to render, then scroll to and light up the row (or the group with that title)
 		setTimeout(() => {
 			const b = body.current;
 			const el = b?.querySelector<HTMLElement>(`[data-r="${CSS.escape(target)}"]`) ?? [...(b?.querySelectorAll<HTMLElement>('.gw-grp') ?? [])].find((c) => c.dataset.c === target || c.querySelector('h2')?.textContent === target);
 			if (!el) return;
 			el.scrollIntoView({ block: 'center' });
-			setFlash(target);
 			// focus the control itself, never the info dot (it would pop its tooltip) or the hidden reset arrow
 			el.querySelector<HTMLElement>('.gs-ctl .gs-sw, .gs-ctl .gs-seg button.on, .gs-ctl .gs-pk button.on, .gs-ctl .gs-sel, .gs-ctl input, .gs-ctl .gs-btn:not(.gs-rst), h2 .gs-btn')?.focus({ preventScroll: true });
 			setTimeout(() => setFlash(null), 1600);
@@ -215,7 +218,8 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	useEffect(() => {
 		bind(go);
 		if (target0) go(area0 ?? 'home', target0);
-		return () => bind(() => {});
+		// a window opened again while this one still fades out keeps its own way in
+		return () => void ((host === layer || !host) && bind(() => {}));
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// keys: Esc (menu > dialog > search > window), / for search
@@ -280,6 +284,12 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 
 	const cur = AREAS.find((a) => a.id === area) ?? AREAS[0];
 	const curTab = cur.tabs.find((t) => t.id === tab) ?? cur.tabs[0];
+	const sub = subNow();
+	const Sub = curTab.subs?.[sub.sub];
+	// in from the right, back from the left; nothing moves until a page was opened once
+	const subs = useRef({ was: '', dir: 0 });
+	if (subs.current.was !== sub.sub) subs.current = { was: sub.sub, dir: sub.sub ? 1 : -1 };
+	const subDir = curTab.subs ? subs.current.dir : 0;
 	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => (t === 'diff' ? setGamesFilter('differ') : t === 'check' ? setGamesFilter('fix') : null, go(t === 'profile' ? 'emu.prof' : 'emu.egames')) }), [go, flash]);
 	// one custom card alone on its tab is a page of its own (a list): it starts at the top and fills down, it is not centred
 	const split = curTab.cards.some((c) => c.col);
@@ -298,11 +308,10 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 						<div className="gw-foot">v{PLUGIN_VERSION}</div>
 					</aside>
 					<section className="gw-main">
-						<div className="gw-head">
-							<div className="gw-ttl">
-								<h1>{query ? (total ? `Results for “${q.trim()}”` : 'No matches') : cur.title}</h1>
-								{!query && cur.desc && <p>{cur.desc}</p>}
-							</div>
+						<div className="gw-head" style={breaks.topbar && cur.tabs.length < 2 ? { height: 84 } : undefined}>
+							{/* which page this is stands at the left; the tabs have this place to themselves, so every page is equally high */}
+							<h1 className="gw-h1">{query ? (total ? `Results for “${q.trim()}”` : 'No matches') : cur.title}</h1>
+							<Tabs area={cur} tab={curTab.id} off={!!hits} onPick={(t) => go(`${cur.id}.${t}`)} />
 							<label className="gw-find">
 								<svg viewBox="0 0 24 24">
 									<circle cx="11" cy="11" r="6" />
@@ -326,13 +335,12 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 								/>
 								<kbd>/</kbd>
 							</label>
-							<button type="button" className="gw-x" aria-label="Close" onClick={closeSettingsWindow}>
+							<button type="button" className="gw-x gpe-x" aria-label="Close" onClick={closeSettingsWindow}>
 								<svg viewBox="0 0 24 24">
 									<path d={SYMBOLS.x} />
 								</svg>
 							</button>
 						</div>
-						<Tabs area={cur} tab={curTab.id} off={!!hits} onPick={(t) => go(`${cur.id}.${t}`)} />
 						<div className={`gw-body ${hits ? '' : curTab.aside ? 'gw-split2' : curTab.cards.some((c) => c.fill) ? 'gw-fill' : ''}`} ref={body} onPointerDownCapture={() => hold(body.current?.querySelector('.gw-pane') as HTMLElement | null)}>
 							<SafetyNotice />
 							{hits ? (
@@ -340,7 +348,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 									{total ? (
 										<section className="gw-grp">
 											<h2>
-												<span>Settings</span>
+												<span>{`Results for “${q.trim()}”`}</span>
 											</h2>
 											<div className="gw-sf">
 												{hits.map((h) => (
@@ -363,16 +371,14 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 									)}
 								</div>
 							) : (
-								<div className={`gw-pane ${curTab.aside ? 'gw-pv' : curTab.cols ? 'gw-page gw-c2' : page ? 'gw-page' : 'gw-solo'}`} key={cur.id + '.' + curTab.id} style={{ ['--dir' as string]: dir * 18 + 'px' }}>
+								<div className={`gw-pane ${curTab.aside ? 'gw-pv' : curTab.cols ? 'gw-page gw-c2' : page ? 'gw-page' : 'gw-solo'}`} key={cur.id + '.' + (curTab.aside && !breaks.pvstay ? 'pv' : curTab.morph && !breaks.tabjump ? 'morph' : curTab.id)} style={{ ['--dir' as string]: dir * 18 + 'px' }}>
 									{curTab.aside ? (
 										<>
-											<div className="gw-pvl">
-												{curTab.cards.map((c) => (
-													<Group key={c.id} card={c} flash={flash} />
-												))}
+											<div className={`gw-pvl ${dir || subDir ? 'sw' : ''} ${Sub ? 'gwo-sub' : ''}`} key={curTab.id + (Sub ? sub.sub : '')} style={subDir ? { ['--dir' as string]: subDir * 18 + 'px' } : undefined}>
+												{Sub ? <Sub /> : curTab.cards.map((c) => <Group key={c.id} card={c} flash={flash} />)}
 											</div>
 											<aside className="gw-pva">
-												<curTab.aside />
+												<curTab.aside tab={curTab.id} />
 											</aside>
 										</>
 									) : (
@@ -469,7 +475,7 @@ function navKey(e: React.KeyboardEvent, onPick: (id: string) => void) {
 
 function Tabs({ area, tab, off, onPick }: { area: Area; tab: string; off: boolean; onPick: (t: string) => void }) {
 	const { box, bar } = useSlider(area.id);
-	if (area.tabs.length < 2) return <div className="gw-tabs gw-one" />;
+	if (area.tabs.length < 2) return <div className="gw-tabs" />;
 	const key = (e: React.KeyboardEvent) => {
 		if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
 		const bs = [...(box.current?.querySelectorAll<HTMLElement>('button') ?? [])];
@@ -482,7 +488,7 @@ function Tabs({ area, tab, off, onPick }: { area: Area; tab: string; off: boolea
 		e.preventDefault();
 	};
 	return (
-		<div className="gw-tabs" ref={box} role="tablist" onKeyDown={key} key={area.id}>
+		<div className={`gw-tabs ${breaks.tabwide ? 'loose' : ''}`} ref={box} role="tablist" onKeyDown={key} key={area.id}>
 			{area.tabs.map((t) => {
 				const on = !off && t.id === tab;
 				const n = t.n?.();
@@ -504,11 +510,21 @@ function Group({ card, flash }: { card: Card; flash: string | null }) {
 	const ui = useUi();
 	const Custom = card.custom;
 	return (
-		<section className={`gw-grp ${Custom ? 'gw-cg' : ''} ${card.full ? 'gw-full' : ''}`} data-c={card.id}>
+		<section className={`gw-grp ${Custom ? 'gw-cg' : ''} ${card.lines && !card.headless ? 'gw-lines' : ''} ${card.full ? 'gw-full' : ''}`} data-c={card.id}>
 			{!card.headless && (
 				<h2>
 					<span>{card.title}</span>
-					<i className="gs-sp" />
+					<InfoDot tip={card.tip} />
+					{card.titleRow ? (
+						<TitleRow r={card.titleRow} />
+					) : card.lines && card.scope ? (
+						<span className="gw-tl">
+							<i className="gs-sp" />
+							<ScopeCtl view value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />
+						</span>
+					) : (
+						<i className="gs-sp" />
+					)}
 					{card.acts?.map((a) => (
 						<ActBtn key={a.label} a={a} cls={`sm ${a.primary ? 'pri' : 'gh'}`} />
 					))}
@@ -525,7 +541,7 @@ function Group({ card, flash }: { card: Card; flash: string | null }) {
 									<b className="t">For</b>
 								</div>
 								<div className="gs-ctl">
-									<ScopeCtl value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />
+									<ScopeCtl view value={ui.scope(card.id, card.scopeDef ?? 'all')} onChange={(s) => ui.setScope(card.id, s)} two={card.scope === 2} />
 								</div>
 							</div>
 						)}

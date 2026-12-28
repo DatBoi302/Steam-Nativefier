@@ -41,6 +41,7 @@ RULES = {
     'slow': ('a change that takes longer than half a second', r'transition:([^;}`]*)', slow),
     'all': ('transition: all', r'transition:\s*all', lambda m: True),
     'title': ('a title or tab that Does Not Start Every Word With A Capital', r"\b(?:title|name): '([^'$]{3,60})'", lambda m: any(w[0].islower() for w in re.sub(NAMES, '', m[1]).split())),
+    'close': ('a close X without the shared hover spin (class gpe-x)', r'<button\b(?![^>]*\b(?:gpe-x|gpe-emu-page-x)\b)[^>]*aria-label="Close\b', lambda m: True),
     'replay': ('the whole page is built again for one change', r'\brefreshCurrentPage\b(?!\s*\})', lambda m: True),
 }
 # where a drawing or a definition belongs, and brand marks

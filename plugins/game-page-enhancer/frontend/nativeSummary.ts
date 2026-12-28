@@ -1,6 +1,6 @@
 import { patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
 import { steamPart } from './steamParts';
-import { getNativeSummary } from './prefs';
+import { getNativeSummary, getNonSteamWidgets } from './prefs';
 
 /**
  * Steam's Post-Game Summary (screenshots and clips from the last sessions) on non-Steam pages. The page never lists the section for a
@@ -31,7 +31,7 @@ async function clipsOf(appid: number, since: number): Promise<any[]> {
 
 export async function showPostGameSummary(appid: number): Promise<void> {
 	if (appid < SHORTCUT_MIN) return;
-	if (!getNativeSummary()) {
+	if (!getNativeSummary() || !getNonSteamWidgets()) {
 		if (wanted.delete(appid)) rerenderPage(appid);
 		return;
 	}

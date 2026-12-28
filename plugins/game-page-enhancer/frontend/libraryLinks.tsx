@@ -31,7 +31,7 @@ import { CommunityHub, getNativeCommunityContent } from './communityHub';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode, getNonSteamWidgets } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 import { breaks } from './diag/breaks';
@@ -165,7 +165,7 @@ async function injectAchievementsPending(appid: number, resolved: number) {
 /** Mounts the Achievements section (right or left column, per the user's setting) when a save exists for this game. */
 function injectAchievements(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
-	if (!getAchievementsEnabled()) {
+	if (!getAchievementsEnabled() || !getNonSteamWidgets()) {
 		clearNativeAchievements(appid);
 		return removePlaybarAchievements(doc);
 	}
@@ -235,6 +235,7 @@ async function injectAbout(appid: number, resolved: number, info: AppInfo, page?
 async function injectStorePage(appid: number, displayName: string) {
 	const page = await getStorePage(appid, displayName);
 	if (!page || getCurrentAppid() !== appid || getOverride(appid)) return;
+	if (!getNonSteamWidgets()) return;
 	mountInfoButton(getLibraryDocument(), appid);
 	await injectAbout(appid, 0, page, page);
 }
@@ -246,13 +247,15 @@ function injectMatched(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	console.log('[GamePageEnhancer] injectMatched: page appid=' + appid + ' resolved=' + resolved);
 
-	mountInfoButton(doc, appid);
+	const widgets = getNonSteamWidgets();
+	if (widgets) mountInfoButton(doc, appid);
 
 	mountLinksRow(appid, () => <MatchedLinks appid={appid} resolved={resolved} />);
 	// the lookup is cached and fast, and on failure the row just omits DLC
-	void getAppInfo(resolved).then((info) => injectAbout(appid, resolved, info));
+	if (widgets) void getAppInfo(resolved).then((info) => injectAbout(appid, resolved, info));
 
 	injectAchievements(appid, achGame(appid) ?? resolved);
+	if (!widgets) return;
 
 	if (getNewsEnabled()) {
 		const mode = getNewsMode();

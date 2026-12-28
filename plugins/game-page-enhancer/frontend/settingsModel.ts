@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { SymbolName } from './symbols';
 
 /**
  * The settings window's data model. Every setting is declared ONCE (settingsSchema.tsx) as a row that knows how to read and write its real pref;
@@ -15,6 +16,10 @@ export type ScopeSel = 'steam' | 'ns' | 'all';
 export interface Opt<T extends string | number = string | number> {
 	v: T;
 	l: string;
+	/** A count behind the name. It has a fixed room: a new number moves nothing. */
+	n?: string;
+	/** A symbol instead of the name (`tip` says what it means). */
+	sym?: SymbolName;
 	/** A tooltip for the option (a segmented control that shows a short symbol instead of a long word). */
 	tip?: string;
 }
@@ -53,8 +58,12 @@ export interface Act {
 	danger?: boolean;
 	primary?: boolean;
 	ghost?: boolean;
+	/** Opens one of Steam's windows: the button spins until it answers, or until the user is back here (that window may never answer). */
+	asks?: boolean;
 	/** greyed out, with this tooltip */
 	off?: string;
+	/** Drawn as this symbol; `label` is then its tooltip. For what everyone knows: look again, open the folder, throw away. */
+	icon?: SymbolName;
 }
 
 interface RowBase {
@@ -123,6 +132,12 @@ export interface Card {
 	nosearch?: boolean;
 	/** Hides the card header (a custom card draws its own). */
 	headless?: boolean;
+	/** Stands on the title line, for the whole group. */
+	titleRow?: Row;
+	/** An info dot on the title line. */
+	tip?: string;
+	/** Built by lineCard: the check `ui.lines` measures its edges. */
+	lines?: boolean;
 	/** What the search matches on a custom card (rows are searched by their own text). */
 	keywords?: string;
 }
@@ -137,7 +152,11 @@ export interface Tab {
 	/** Reserved: the live picture beside the settings (round 3 of the redesign). */
 	pv?: string;
 	/** A picture column beside the cards (the live preview of round 3 lands here); the cards keep the left column. */
-	aside?: ComponentType;
+	aside?: ComponentType<{ tab?: string }>;
+	/** Pages behind a line (settingsGroup.tsx openSub): one takes the place of the cards, the picture stays. */
+	subs?: Record<string, ComponentType>;
+	/** Looks like the tab beside it: the page does not slide, it turns into the other one (glide.ts useHandover). */
+	morph?: boolean;
 	/** Lay the cards out in two columns (a `full` card spans both). */
 	cols?: 2;
 }
@@ -151,7 +170,6 @@ export interface Area {
 	/** A separator line goes above this entry. */
 	sep?: boolean;
 	/** The line under the page title. */
-	desc?: string;
 	tabs: Tab[];
 }
 

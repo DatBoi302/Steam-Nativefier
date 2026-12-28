@@ -105,7 +105,7 @@ function Which({ title, store, first, play, bad: bad0, pick, leave, shown, close
 			<div className="gk-hd">
 				<h1>{v.head}</h1>
 				<p>{v.text}</p>
-				<button type="button" className="gi-x" aria-label="Close" onClick={() => closeItchInstall()}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={() => closeItchInstall()}>
 					<XGlyph />
 				</button>
 			</div>
@@ -193,7 +193,7 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 			<div className="gk-hd">
 				<h1>Cloud Saves</h1>
 				<p className="cw-one" title={v.sub}>{v.sub}</p>
-				<button type="button" className="gi-x" aria-label="Close" onClick={() => closeItchInstall()}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={() => closeItchInstall()}>
 					<XGlyph />
 				</button>
 			</div>

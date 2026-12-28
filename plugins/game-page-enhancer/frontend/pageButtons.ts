@@ -8,7 +8,7 @@ import { showEmulatorSection } from './emulatorMount';
 import { getCurrentAppid } from './pageWatcher';
 import { requestPageSettings } from './pageSettingsStore';
 import { isShortcutApp } from './matchStore';
-import { getOwnLogo, getTidyButtons, inScope } from './prefs';
+import { getOwnLogo, getTidyButtons, inScope, playbarFor } from './prefs';
 import { openSgdbBrowser, openStylizer } from './sgdbBrowser';
 import { gameLabel, getOverride } from './matchStore';
 import { steamSel, steamSelectorEpoch } from './steamSelectors';
@@ -102,7 +102,8 @@ function ensureHoverStyle(doc: Document) {
 function tidyActive(): boolean {
 	if (!getTidyButtons()) return false;
 	const appid = getCurrentAppid();
-	return inScope('tidy', appid !== null && appid !== undefined && isShortcutApp(appid), appid);
+	const shortcut = appid !== null && appid !== undefined && isShortcutApp(appid);
+	return playbarFor(shortcut) && inScope('tidy', shortcut, appid);
 }
 
 /** A value on the whole window makes Steam style every element again (40 ms on a big library): written only when it is another one. */
@@ -112,17 +113,22 @@ function setRoot(root: HTMLElement, name: string, value: string) {
 	else root.style.removeProperty(name);
 }
 
-/** On a theme with light round buttons (Material) the drawn fold icon takes the button's own ink instead of white. */
-function fixInk(doc: Document) {
+/** The drawn fold icon has the ink of Steam's icons beside it, whatever the theme gave them. */
+export function fixInk(doc: Document) {
 	const ctn = steamSel('playbar', 'AppButtonsContainer');
-	const btn = Array.from(doc.querySelectorAll(`${ctn} ${steamSel('playbar', 'FavoriteButton')}, ${ctn} ${steamSel('playbar', 'MenuButton')}`)).find((b) => b.getBoundingClientRect().width > 0 && !b.hasAttribute('data-gpe-collapse-all'));
-	if (!btn) return;
-	const cs = doc.defaultView?.getComputedStyle(btn);
-	const bg = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(cs?.backgroundColor ?? '');
-	const solid = !!cs && !!bg && !(bg[4] !== undefined && Number(bg[4]) < 0.5);
-	const lum = !bg ? 0 : (0.2126 * Number(bg[1]) + 0.7152 * Number(bg[2]) + 0.0722 * Number(bg[3])) / 255;
-	// a theme with light round buttons (Material): our drawn icon takes the button's own ink instead of white
-	setRoot(doc.documentElement, '--gpe-btn-ink', solid && lum > 0.55 ? cs.color : '');
+	const w = doc.defaultView;
+	const btn = Array.from(doc.querySelectorAll<HTMLElement>(`${ctn} ${steamSel('playbar', 'MenuButton')}:not([data-gpe-collapse-all], [data-gpe-info], ${steamSel('playbar', 'Favorited')})`)).find((b) => b.offsetWidth > 0 && !b.matches(':hover'));
+	if (!btn || !w) return;
+	setRoot(doc.documentElement, '--gpe-btn-ink', breaks.foldink ? '' : iconInk(btn, w));
+}
+/** What the icon of a button is drawn with: the fill of its shape, its line, or (a theme with an icon font) the writing before it. */
+export function iconInk(btn: HTMLElement, w: Window): string {
+	const svg = btn.querySelector('svg');
+	if (!svg || !svg.getBoundingClientRect().width || w.getComputedStyle(svg).visibility === 'hidden') return w.getComputedStyle(btn, '::before').color;
+	const shape = w.getComputedStyle(svg.querySelector('path, circle, rect, polygon') ?? svg);
+	const own = w.getComputedStyle(svg);
+	const c = [shape.fill, shape.stroke].find((x) => x && x !== 'none' && !/, 0\)$/.test(x)) ?? own.color;
+	return Number(own.opacity) < 1 ? `color-mix(in srgb, ${c} ${Math.round(Number(own.opacity) * 100)}%, transparent)` : c;
 }
 
 /**

@@ -452,18 +452,33 @@ end
 
 local MAX_FILES = 3000
 
-local function walk(dir, depth, out)
-	for _, e in ipairs(text.list(dir) or {}) do
+-- what a folder of the user is looked through for: endings of one console, discs that say what they are, and lists of discs
+local GAME = { iso = true, rvz = true, wia = true, ciso = true, m3u = true }
+for ext in pairs(EXT) do
+	GAME[ext] = true
+end
+
+--- `mixed`: a folder of the user, with PC games in it as well. A folder in it that holds a program is a PC game: nothing in there is looked at.
+local function walk(dir, depth, out, mixed, list, inner)
+	local here = (list or text.list)(dir) or {}
+	if mixed and inner then
+		for _, e in ipairs(here) do
+			if not e.is_directory and e.name:lower():match("%.exe$") and not M.emu_of(e.name) then
+				return
+			end
+		end
+	end
+	for _, e in ipairs(here) do
 		if #out >= MAX_FILES then
 			return
 		end
 		if e.is_directory then
 			if depth > 0 and not e.is_symlink and not e.name:match("^[%.%$]") then
-				walk(e.path, depth - 1, out)
+				walk(e.path, depth - 1, out, mixed, list, true)
 			end
 		else
 			local ext = e.name:match("%.(%w+)$")
-			if ext then
+			if ext and (not mixed or GAME[ext:lower()]) then
 				out[#out + 1] = { path = e.path, name = e.name:sub(1, #e.name - #ext - 1), ext = ext:lower(), size = e.size, dir = dir }
 			end
 		end
@@ -471,7 +486,8 @@ local function walk(dir, depth, out)
 end
 
 --- The emulators found: { { id, path, home, folders } }. `extra`: programs the user picked.
-function M.programs(list, extra)
+--- `dirs`: folders the user added; an emulator may lie in one, or one level deeper in a folder named after it.
+function M.programs(list, extra, dirs)
 	local out, have = {}, {}
 	local function try(path)
 		path = win(path)
@@ -501,6 +517,14 @@ function M.programs(list, extra)
 	end
 	for _, p in ipairs(extra or {}) do
 		try(p)
+	end
+	for _, d in ipairs(dirs or {}) do
+		look_in(win(d))
+		for _, e in ipairs(text.list(win(d)) or {}) do
+			if e.is_directory and named(e.name:lower()) then
+				look_in(e.path)
+			end
+		end
 	end
 	for _, s in ipairs(list) do
 		try(s.exe_as)
@@ -533,15 +557,35 @@ function M.programs(list, extra)
 	return out
 end
 
---- { ok, programs, games = { { id, file, name, title, sys?, gid?, size, emu, exe, core?, shortcut?, shortcut_name?, opts? } } }
---- opts = { programs = {..}, folders = {..} }: what the user added.
+--- The emulators without those the user hid (`skip`: their paths), and how many that were. Pure.
+function M.without(programs, skip)
+	local off, out = {}, {}
+	for _, s in ipairs(skip or {}) do
+		off[key(win(s))] = true
+	end
+	for _, p in ipairs(programs) do
+		if not off[key(p.path)] then
+			out[#out + 1] = p
+		end
+	end
+	return out, #programs - #out
+end
+
+--- { ok, programs, hidden, games = { { id, file, name, title, sys?, gid?, size, emu, exe, core?, shortcut?, shortcut_name?, opts? } } }
+--- opts = { programs = {..}, folders = {..}, emus = {..}, skip = {..} }: what the user added; `skip`: emulators they hid; `emus`: folders looked in for an emulator only.
 function M.look(steamid3, opts)
 	local list = importer.shortcuts(steamid3)
 	if not list then
 		return { ok = false, error = "Steam\226\128\153s list of shortcuts could not be read." }
 	end
 	local t0 = os.clock()
-	local programs = M.programs(list, opts.programs)
+	local dirs = {}
+	for _, from in ipairs({ opts.folders or {}, opts.emus or {} }) do
+		for _, d in ipairs(from) do
+			dirs[#dirs + 1] = d
+		end
+	end
+	local programs, hidden = M.without(M.programs(list, opts.programs, dirs), opts.skip)
 	local games, have = {}, {}
 	local function add(f, sys, gid, p, core, title)
 		if have[key(f.path)] then
@@ -575,7 +619,7 @@ function M.look(steamid3, opts)
 	end
 	local function folder(dir, owner)
 		local files, lists_here = {}, {}
-		walk(dir, 3, files)
+		walk(dir, 3, files, owner == nil)
 		for _, f in ipairs(files) do
 			if f.ext == "m3u" then
 				lists_here[f.dir] = true
@@ -639,7 +683,7 @@ function M.look(steamid3, opts)
 	for _, p in ipairs(programs) do
 		p.ini, p.cores = nil, nil
 	end
-	return { ok = true, programs = programs, games = games }
+	return { ok = true, programs = programs, hidden = hidden, games = games }
 end
 
 -- ---- the fingerprint the site knows a game by ----------------------------------------------------------------------------------------------
@@ -749,11 +793,23 @@ function M.selftest(wrong)
 	h = M.header(bytes(("\0"):rep(0x100) .. "NCSD\0\0\0\0\0\52\18\0\0\0\4\0" .. ("\0"):rep(0x40)))
 	want(h and h.sys == N3DS and h.gid == "00123400", "a 3DS game is not recognised")
 	want(M.header(bytes(("x"):rep(0x9000))) == nil and M.header(bytes("")) == nil, "any file is taken for a game")
+	local tree = {
+		["G"] = { { name = "Quest", path = "G\\Quest", is_directory = true }, { name = "Roms", path = "G\\Roms", is_directory = true }, { name = "setup.exe", path = "G\\setup.exe" } },
+		["G\\Quest"] = { { name = "quest.exe", path = "G\\Quest\\quest.exe" }, { name = "bonus.gba", path = "G\\Quest\\bonus.gba" } },
+		["G\\Roms"] = { { name = "Diag.gba", path = "G\\Roms\\Diag.gba" }, { name = "read me.txt", path = "G\\Roms\\read me.txt" } },
+	}
+	local seen_here = {}
+	walk("G", 3, seen_here, not wrong, function(d) return tree[d] end)
+	want(#seen_here == 1 and seen_here[1].name == "Diag", "files of a PC game are taken for console games")
 	want(pick_core(3, { ["mgba_libretro.dll"] = 1, ["bsnes_libretro.dll"] = 1, ["snes9x_libretro.dll"] = 1 }) == "snes9x_libretro.dll" and not pick_core(3, { ["mgba_libretro.dll"] = 1 }), "RetroArch does not get the part for a console")
 	want(sys_of_list("Nintendo - Super Nintendo Entertainment System.lpl") == 3 and sys_of_list("Nintendo - Game Boy Advance.lpl") == 5 and sys_of_list("Nintendo - Game Boy.lpl") == 4, "RetroArch's own lists are not told apart")
 	want(M.rom_of('"C:\\e\\retroarch.exe"', '-f -L "C:\\e\\cores\\snes9x_libretro.dll" "E:\\r\\A b.sfc"') == "E:\\r\\A b.sfc" and M.rom_of('"C:\\Steam\\steam.exe"', '-applaunch 1118310 -L c.dll E:/r/a.zip#a.sfc') == "E:\\r\\a.zip"
 		and not M.rom_of('"C:\\g\\game.exe"', '"E:\\r\\a.sfc"') and not M.rom_of('"C:\\Steam\\steam.exe"', '-applaunch 11183101 E:\\a.sfc'), "the game file of a shortcut is not read")
 	want(M.title("Star Wars - The Clone Wars (USA) (Rev 1)") == "Star Wars: The Clone Wars" and M.title("Legend of Diag, The - Part One [!]") == "The Legend of Diag: Part One", "a file name is not turned into a title")
+	local left, gone = M.without({ { path = "C:\\A\\one.exe" }, { path = "C:\\B\\two.exe" } }, not wrong and { "c:/a/ONE.exe", "C:\\C\\three.exe" } or {})
+	if #left ~= 1 or gone ~= 1 or left[1].path ~= "C:\\B\\two.exe" then
+		bad[#bad + 1] = "a hidden emulator is still used"
+	end
 	local ini = M.ini("[General]\r\nISOPath0 = E:\\Games\r\n[GameList]\nRecursivePaths = A\nRecursivePaths = B\n")
 	want(ini.general.isopath0[1] == "E:\\Games" and #ini.gamelist.recursivepaths == 2, "an emulator's settings are not read")
 	want(M.fingerprint(4, "gb", bytes("abc"), 3) == "900150983cd24fb0d6963f7d28e17f72", "a fingerprint is wrong")

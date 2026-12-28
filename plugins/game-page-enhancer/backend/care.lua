@@ -50,6 +50,16 @@ function M.list_file(appid)
 	return win(paths.data("downloads")) .. "\\itch-" .. appid .. ".list"
 end
 
+--- The itch.io install in this folder -> appid, title | nil
+function M.at(folder)
+	installs:get("") -- (reads the file)
+	for appid, r in pairs(installs.data or {}) do
+		if type(r) == "table" and r.store == "itch" and win(r.folder):lower() == win(folder):lower() then
+			return appid, r.title
+		end
+	end
+end
+
 --- Where a changed file goes before it is replaced.
 function M.replaced_dir()
 	local ok, r = pcall(function() return require("savecopies").root().root end)

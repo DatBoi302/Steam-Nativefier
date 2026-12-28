@@ -468,13 +468,20 @@ local function real_case(path)
 	return out
 end
 
+--- Does the program a shortcut starts still exist? Old shortcuts stay in Steam for years: they name drives and folders that are long gone.
+local function alive(s)
+	return s.exe_as:match("^%a:[/\\]") ~= nil and file_exists((s.exe_as:gsub("/", "\\")))
+end
+
 --- Folders that hold several of the user's shortcut games (`D:\\Games`): offered as folders to scan. `{ { path, games } }`, most first.
-function M.folder_roots(steamid3)
-	local list_sc = shortcuts(steamid3) or {}
+--- Only games that are there count. `list_sc`, `is_alive`: made-up ones for the tests.
+function M.folder_roots(steamid3, list_sc, is_alive)
+	list_sc = list_sc or shortcuts(steamid3) or {}
+	is_alive = is_alive or alive
 	local kids = {}
 	for _, s in ipairs(list_sc) do
 		local p = s.dir ~= "" and s.dir or (s.exe:match("^(.*)/[^/]+$") or "")
-		if p ~= "" and not p:find("/steamapps/", 1, true) then
+		if p ~= "" and not p:find("/steamapps/", 1, true) and is_alive(s) then
 			local parts = {}
 			for c in p:gmatch("[^/]+") do
 				parts[#parts + 1] = c
@@ -511,6 +518,64 @@ function M.folder_roots(steamid3)
 		keep[#keep + 1] = r
 	end
 	return keep
+end
+
+--- Where the games of the shortcuts are, for the storage picture: { { appid, folder } }. `known`: { [appid] = folder } from the stores' own
+--- records. A shortcut may start something deep inside its game, so the folder right under "D:\\Games" counts. Games inside Steam's own
+--- folders are left out (Steam counts them), and so is a folder inside another one of the list.
+function M.on_disk(steamid3, known, list_sc, is_alive, roots)
+	list_sc = list_sc or shortcuts(steamid3) or {}
+	is_alive = is_alive or alive
+	local tops = {}
+	for _, r in ipairs(roots or M.folder_roots(steamid3, list_sc, is_alive)) do
+		tops[#tops + 1] = norm(r.path)
+	end
+	table.sort(tops, function(a, b)
+		return #a > #b
+	end)
+	local is_top = {}
+	for _, r in ipairs(tops) do
+		is_top[r] = true
+	end
+	local STORES = { ["itch.io"] = true, gog = true, ["epic games"] = true }
+	local function top(p)
+		for _, r in ipairs(tops) do
+			if p ~= r and inside(p, r) then
+				local first, rest = p:sub(#r + 2):match("^([^/]+)/?(.*)$")
+				local second = STORES[first] and rest:match("^[^/]+")
+				if STORES[first] and not second then
+					return nil
+				end
+				return r .. "/" .. first .. (second and "/" .. second or "")
+			end
+		end
+		return p
+	end
+	local out, ids = {}, {}
+	for _, s in ipairs(list_sc) do
+		local id = string.format("%.0f", (tonumber(s.appid) or 0) % 4294967296)
+		local own = known and known[id]
+		local at = s.dir ~= "" and s.dir or (s.exe:match("^(.*)/[^/]+$") or "")
+		if at:find("/steamapps", 1, true) then
+			at = "" -- before `top`: "D:\\Games\\Steam" would stand for a tool somewhere in it
+		end
+		local p = own and norm(own) or is_alive(s) and top(at) or nil
+		if p and p:match("^%a:/[^/]+") and not is_top[p] and not paths.is_system_dir((p:gsub("/", "\\"))) and not ids[p] then
+			ids[p] = id
+			out[#out + 1] = { appid = id, folder = p }
+		end
+	end
+	local left = {}
+	for _, g in ipairs(out) do
+		local within = false
+		for _, o in ipairs(out) do
+			within = within or (o ~= g and inside(g.folder, o.folder))
+		end
+		if not within then
+			left[#left + 1] = { appid = g.appid, folder = (g.folder:gsub("/", "\\")) }
+		end
+	end
+	return left
 end
 
 --- Every store game found, with `shortcut` (appid) when Steam already has it. `{ ok, stores = { gog = {..}, epic = {..} }, games = [..] }`.
@@ -626,7 +691,7 @@ function M.scan(steamid3, folders)
 	for _, x in ipairs(here or {}) do
 		add({ store = "xbox", id = x.id, title = x.title, installed = true, folder = x.folder, family = x.family, xbox = x.xbox, cover = x.cover ~= "" and x.cover or nil })
 	end
-	status.xbox = { ok = here ~= nil, installed = #(here or {}) }
+	status.xbox = { ok = here ~= nil, installed = #(here or {}), none = lib.xbox_none }
 
 	-- the folders the user chose
 	if type(folders) == "table" and #folders > 0 then

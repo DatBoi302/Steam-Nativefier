@@ -7,12 +7,53 @@ import { isShortcutApp } from './matchStore';
 import { getGameMonitor, setGameMonitor } from './prefs';
 import { passesNoOptions } from './importer';
 import { listMonitors, loadMonitorNames, monitorKey, monitorLabel, programFolder, type Monitor } from './gameWindow';
+import { canLaunchFix, hasLaunchFix, onLaunchFix, setLaunchFix } from './launchFix';
 import { InfoDot, Switch, TextInput } from './ui';
 
 /**
  * "Launch Options" in a game's Page Settings: the text Steam adds after the game's exe, with one-click chips for the flags the game's engine
  * understands (found from the files in its folder). The text is Steam's own record, so it shows in the game's Properties as well.
  */
+
+/** The launch fix (launchFix.ts) turned on or off by hand; only there for a game it can do something for. */
+function LaunchFix({ appid }: { appid: number }) {
+	const [can, setCan] = useState(hasLaunchFix(appid));
+	const [on, setOn] = useState(hasLaunchFix(appid));
+	const [busy, setBusy] = useState(false);
+	const [msg, setMsg] = useState('');
+	useEffect(() => {
+		let alive = true;
+		const see = (): void => setOn(hasLaunchFix(appid));
+		setMsg('');
+		setCan(hasLaunchFix(appid));
+		see();
+		void canLaunchFix(appid).then((c) => alive && setCan(c)).catch(() => undefined);
+		const off = onLaunchFix(see);
+		return () => {
+			alive = false;
+			off();
+		};
+	}, [appid]);
+	if (!can) return null;
+	const turn = async (v: boolean): Promise<void> => {
+		setBusy(true);
+		setMsg('');
+		setMsg(await setLaunchFix(appid, v).catch(() => 'That did not work.'));
+		setBusy(false);
+	};
+	return (
+		<>
+			<div className="gm-sw" data-gpe-launchfix={on ? 'on' : 'off'}>
+				<span className="gm-dot">
+					Launch fix
+					<InfoDot text="For a game that closes by itself right after starting. A small helper then starts it with its Steam AppID. Your saves come along when you turn it on or off." />
+				</span>
+				<Switch label="Launch fix" checked={on} disabled={busy} onChange={(v) => void turn(v)} />
+			</div>
+			{msg && <p className="gm-mut" role="status" style={{ margin: '2px 0 0' }}>{msg}</p>}
+		</>
+	);
+}
 
 export function LaunchOptions({ appid }: { appid: number }) {
 	const [opts, setOpts] = useState('');
@@ -165,6 +206,7 @@ export function LaunchOptions({ appid }: { appid: number }) {
 				)}
 			</div>
 			{globalText && <p className="gm-mut" style={{ margin: '2px 0 0' }}>{getLaunchGlobalScope() === (isShortcutApp(appid) ? 'steam' : 'nonsteam') ? 'Set to apply to the other kind of game only.' : globalText}</p>}
+			{isShortcutApp(appid) && <LaunchFix appid={appid} />}
 		</div>
 	);
 }

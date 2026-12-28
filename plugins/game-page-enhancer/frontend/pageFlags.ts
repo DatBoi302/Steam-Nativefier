@@ -1,9 +1,11 @@
+import { breaks } from './diag/breaks';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
 import { applyLogoBox, getLogoBox } from './logoPosition';
+import { steamClass, steamSel } from './steamSelectors';
 import { getCurrentAppid, onNavigate } from './pageWatcher';
-import { getDimMissing, getHeaderBoost, getHeaderBoostEnabled, getHideNativeNotice, getLogoDefault, getLogoScale, getOwnLogo } from './prefs';
+import { getDimMissing, getHeaderPct, getHeaderWho, getHideNativeNotice, getLogoDefault, getLogoScale, getNonSteamWidgets, getOwnLogo } from './prefs';
 
 /**
  * Page-level switches as attributes on `<html>` of the library window:
@@ -25,6 +27,30 @@ function flag(root: HTMLElement, name: string, on: boolean) {
 	else root.removeAttribute(name);
 }
 
+/**
+ * The header of a game page as Steam and the theme make it, without us: a Steam game's height, that of a non-Steam game (24vw), and the most it may be.
+ * Steam stops at 320px and some themes lift that, so it is read from an empty header out of sight.
+ */
+export function headerSizes(doc: Document): { steam: number; plain: number; cap: number } {
+	const real = doc.querySelector(steamSel('topCap', 'TopCapsule'));
+	const e = doc.createElement('div');
+	e.className = real?.className ?? steamClass('topCap', 'TopCapsule'); // a theme may give the header another height by its other classes or by what it stands in
+	e.setAttribute('data-gpe-probe', '');
+	e.style.cssText = 'position:fixed!important;left:-4000px!important;top:0!important;width:900px;height:var(--header-height,24vw)!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important';
+	// the height the open page's header was given, however the theme picked it
+	const said = real && doc.defaultView!.getComputedStyle(real).getPropertyValue('--header-height').trim();
+	if (said) e.style.setProperty('--header-height', said, 'important');
+	(real?.parentElement ?? doc.body).appendChild(e);
+	try {
+		const max = doc.defaultView!.getComputedStyle(e).maxHeight;
+		const cap = max.endsWith('px') ? parseFloat(max) : 99999;
+		const plain = Math.min(doc.defaultView!.innerWidth * 0.24, cap);
+		return { steam: e.getBoundingClientRect().height || plain, plain, cap };
+	} finally {
+		e.remove();
+	}
+}
+
 /** Recomputes every flag for the open page (call after a preference or the install state changed). */
 export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	const doc = getLibraryDocument();
@@ -32,8 +58,13 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	const root = doc.documentElement;
 	const shortcut = !!appid && isShortcutApp(appid);
 	flag(root, 'data-gpe-ns', shortcut);
-	flag(root, 'data-gpe-hide-notice', shortcut && getHideNativeNotice());
-	flag(root, 'data-gpe-hdr', shortcut && getHeaderBoostEnabled());
+	flag(root, 'data-gpe-hide-notice', shortcut && getHideNativeNotice() && getNonSteamWidgets());
+	const who = getHeaderWho();
+	const pct = getHeaderPct();
+	// a Steam game's own header is 100 %: nothing to do there
+	const header = !!appid && (who === 'all' || who === (shortcut ? 'nonsteam' : 'steam')) && (shortcut || pct !== 100);
+	if (header) root.style.setProperty('--gpe-hdr-cap', breaks.hdrcap ? '320px' : `${headerSizes(doc).cap}px`);
+	flag(root, 'data-gpe-hdr', header);
 	flag(root, 'data-gpe-logo-scale', getLogoScale());
 	flag(root, 'data-gpe-missing-page', shortcut && getDimMissing() && getMissingShortcuts().has(appid as number));
 	const ownLogo = getOwnLogo();
@@ -44,7 +75,7 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 		root.style.setProperty('--gpe-logo-k', String(k));
 		root.setAttribute('data-gpe-logo-k', '1');
 	} else root.removeAttribute('data-gpe-logo-k');
-	root.style.setProperty('--gpe-hdr-k', String(Math.max(-1, Math.min(1, getHeaderBoost() / 100))));
+	root.style.setProperty('--gpe-hdr-k', String(pct / 100));
 }
 
 export function startPageFlags() {

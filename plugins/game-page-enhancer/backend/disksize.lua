@@ -34,7 +34,8 @@ function M.stat(path)
 end
 
 --- One slice of a measurement. `restart` starts over. Returns { done, bytes, files } (bytes / files so far while not done), or nil + a reason.
-function M.measure(path, restart)
+--- `most`: entries per slice.
+function M.measure(path, restart, most)
 	if not ok_fs then
 		return nil, "no fs"
 	end
@@ -49,7 +50,7 @@ function M.measure(path, restart)
 		w = { pending = { path }, total = 0, files = 0 }
 		walks[path] = w
 	end
-	local budget = BUDGET
+	local budget = most or BUDGET
 	while #w.pending > 0 and budget > 0 do
 		local current = table.remove(w.pending)
 		local ok, entries = pcall(fs.list, current)

@@ -51,7 +51,6 @@ import { startPageFlags } from './pageFlags';
 import { startSaveLocationMenu } from './saveLocation';
 import { startCloudWindows } from './cloudWindows';
 import { startCloudSaves } from './cloudSaves';
-import { startCloudTab } from './settingsSchema';
 import { startSaveCopies } from './saveCopies';
 import { startScrollMemory } from './scrollMemory';
 import { startStatsHarmony } from './statsHarmony';
@@ -142,7 +141,6 @@ run('firstRun', startFirstRun, { heavy: true }); // installs the modules the ins
 		run('saveLocationMenu', startSaveLocationMenu);
 		run('saveCopies', startSaveCopies);
 		run('cloudWindows', startCloudWindows);
-		run('cloudTab', startCloudTab);
 		run('cloudSaves', startCloudSaves);
 		run('statsHarmony', startStatsHarmony);
 		run('widgetCollapse', startWidgetCollapse);

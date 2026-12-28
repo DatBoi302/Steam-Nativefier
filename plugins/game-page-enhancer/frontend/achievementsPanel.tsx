@@ -1,5 +1,6 @@
 import { steamWord } from './steamWords';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { breaks } from './diag/breaks';
 import { achievementHoverProps } from './achievementHover';
 import { openAchievementsOverlay } from './achievementsOverlay';
 import { openNativeAchievements, refreshNativeAchievements } from './nativeAchievements';
@@ -27,11 +28,28 @@ const STRIP = 7; // icons per strip before the "+N" chip, like Steam's right col
 
 /** `hidden` = still-locked secret achievements: never shown as icons, they only add to the "+N" count (like Steam). */
 function Strip({ items, achieved, onMore, hidden = 0 }: { items: Achievement[]; achieved: boolean; onMore: () => void; hidden?: number }) {
+	const box = useRef<HTMLDivElement | null>(null);
+	const [room, setRoom] = useState(STRIP + 1); // cells that fit in one line, the "+N" chip counted: a theme with a narrow column or wide padding has fewer
+	useLayoutEffect(() => {
+		const e = box.current;
+		if (!e || breaks.achfit) return undefined;
+		const fit = () => {
+			const s = e.ownerDocument.defaultView!.getComputedStyle(e);
+			const cell = e.querySelector<HTMLElement>('.gpe-achcell')?.parentElement?.offsetWidth ?? 0;
+			const wide = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+			if (cell && wide > 0) setRoom(Math.max(2, Math.min(STRIP + 1, Math.floor((wide + 1) / cell))));
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(e);
+		return () => ro.disconnect();
+	}, []);
 	if (items.length + hidden === 0) return null;
-	const shown = items.slice(0, STRIP);
+	const all = items.length + hidden;
+	const shown = items.slice(0, Math.min(STRIP, all > Math.min(STRIP, room) ? room - 1 : room));
 	const rest = items.length - shown.length + hidden;
 	return (
-		<div className={nat('Additional')}>
+		<div className={nat('Additional')} ref={box}>
 			<div className={nat('InnerContainer', 'ItemWrapper')}>
 				{shown.map((a) => (
 					<div key={a.id} className={nat('ItemWrapper')}>

@@ -1,9 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Img } from './coverFan';
+import { breaks } from './diag/breaks';
+import { getLibraryDocument } from './dom';
 import { useExampleGame } from './exampleGame';
+import { AchPic, useUnlocks } from './exampleUnlocks';
+import { useSlide } from './motion';
 import { usePrefTick } from './prefBus';
-import { playbarStats, usePlaybarTick } from './playbarSettings';
-import { getPresetCache, presetLabel } from './presetStore';
+import { headerSizes } from './pageFlags';
+import { PageKind, playbarScopeOn, playbarStats, shownIsShortcut, usePlaybarTick } from './playbarSettings';
+import { getPresetCache, presetLabel, type Preset } from './presetStore';
+import { Sym } from './symbols';
 
 /**
  * Round 3: the live pictures beside the settings. A picture reads the owner's real values (through the row's own bind), redraws when a
@@ -22,13 +28,21 @@ export const rv = <T,>(id: string, def: T, kind: 'steam' | 'ns' = 'ns'): T => {
 };
 
 const NOTE: Record<string, string> = {
+	updLook: 'Checked for the games you installed from Add Games.',
+	updAuto: 'Off: you press Update yourself.',
+	updList: 'Games with a newer version, and the ones that are not checked.',
+	importCol: 'A collection in Steam for each store: GOG, Epic Games, and so on.',
+	gogDirect: 'Off: games that GOG Galaxy knows start through it.',
+	xbLayer: 'Shown over the game; nothing in the game is changed.',
 	achAutoLists: 'This changes how unlocks are found, nothing on the page itself.',
 	achDirs: 'This changes where unlocks are looked for, nothing on the page itself.',
 	keySteam: 'The key is only used to read a game’s stats list; the page looks the same.',
+	keySgdb: 'The key only lets the plugin ask SteamGridDB more often.',
+	icons: 'This keeps the small icon in Steam’s list once a game’s files are gone.',
 	foldMem: 'Remembering folds shows when you come back to a game, not here.',
-	clkStore: 'This changes what a click does, not how the page looks. The small mark on a button shows where it leads.',
-	clkLink: 'This changes what a click does, not how the page looks. The small mark on a button shows where it leads.',
-	clkNews: 'This changes what a click does, not how the page looks. The small mark on a post shows where it leads.',
+	clkStore: 'This changes what a click does, not how the page looks. A small globe marks what opens in your browser.',
+	clkLink: 'This changes what a click does, not how the page looks. A small globe marks what opens in your browser.',
+	clkNews: 'This changes what a click does, not how the page looks. A small globe marks what opens in your browser.',
 };
 const DEFAULT_NOTE = 'This setting changes something you cannot see in this picture.';
 
@@ -36,7 +50,7 @@ const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').ma
 
 /** Where the frames of a setting belong, in window pixels: never past the picture's own edge, where they would be cut off. */
 export function litBoxes(w: HTMLElement, id: string): DOMRect[] {
-	const all = [...w.querySelectorAll<HTMLElement>(`[data-f~="${CSS.escape(id)}"]`)].filter((e) => e.getClientRects().length);
+	const all = [...w.querySelectorAll<HTMLElement>(`[data-f~="${CSS.escape(id)}"]`)].filter((e) => e.getClientRects().length && !e.closest('.gwv-part.off'));
 	const els = all.filter((e) => !all.some((o) => o !== e && o.contains(e))); // a part of something framed needs no frame of its own
 	const groups = new Map<Element | null, DOMRect[]>();
 	for (const e of els) groups.set(e.parentElement, [...(groups.get(e.parentElement) ?? []), e.getBoundingClientRect()]);
@@ -52,7 +66,7 @@ export function litBoxes(w: HTMLElement, id: string): DOMRect[] {
 }
 
 /** The frames around the lit places, plus the caption. `children` is the picture; elements carry data-f="rowId otherRowId". */
-export function LitPane({ children, cap, k }: { children: ReactNode; cap: string; k: string }) {
+export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap: string; k: string; foot?: ReactNode }) {
 	const wrap = useRef<HTMLDivElement | null>(null);
 	const pool = useRef<HTMLElement | null>(null);
 	const [lit, setLit] = useState('');
@@ -133,7 +147,8 @@ export function LitPane({ children, cap, k }: { children: ReactNode; cap: string
 				{children}
 				<span className="gwv-focs" ref={(e) => void (pool.current = e)} aria-hidden="true" />
 			</div>
-			<p className="gwv-cap">{miss ? (lit.startsWith('pb-') ? 'This one is switched off, so the play bar leaves it out.' : NOTE[lit] ?? DEFAULT_NOTE) : cap}</p>
+			{foot}
+			<p className="gwv-cap">{miss ? (lit.startsWith('pb-') || wrap.current?.querySelector(`.gwv-part.off [data-f~="${CSS.escape(lit)}"]`) ? 'Switched off, so the page leaves it out.' : lit.startsWith('lk:') ? 'Hidden until you switch it on for a game.' : NOTE[lit] ?? DEFAULT_NOTE) : cap}</p>
 		</div>
 	);
 }
@@ -141,37 +156,41 @@ export function LitPane({ children, cap, k }: { children: ReactNode; cap: string
 export const heroUrl = (id: number, ext: string) => `https://steamloopback.host/customimages/${id}_hero.${ext}`;
 export const logoUrl = (id: number) => `https://steamloopback.host/customimages/${id}_logo.png`;
 
-const Mark = ({ browser }: { browser: boolean }) => (
+const Mark = () => (
 	<s className="gwv-og" aria-hidden="true">
-		{browser ? (
-			<svg viewBox="0 0 24 24">
-				<circle cx="12" cy="12" r="9" />
-				<path d="M3 12h18M12 3c3 2.5 4 5.5 4 9s-1 6.5-4 9c-3-2.5-4-5.5-4-9s1-6.5 4-9z" />
-			</svg>
-		) : (
-			<svg viewBox="0 0 24 24">
-				<circle cx="12" cy="12" r="9" />
-				<circle cx="15" cy="9.5" r="2.4" />
-				<path d="m6 13 4 1.6" />
-			</svg>
-		)}
+		<svg viewBox="0 0 24 24">
+			<circle cx="12" cy="12" r="9" />
+			<path d="M3 12h18M12 3c3 2.5 4 5.5 4 9s-1 6.5-4 9c-3-2.5-4-5.5-4-9s1-6.5 4-9z" />
+		</svg>
 	</s>
 );
 
-const Card = ({ title, f, k, children, chip, shut, z }: { title: string; f?: string; k: string; children: ReactNode; chip?: boolean; shut?: boolean; z?: boolean }) => (
-	<div className={`gwv-card${z ? ' z' : ''}`} data-z="" data-k={k} data-f={f}>
+/** A piece of the page that a setting puts there or takes away: it folds open and shut, so nothing under it jumps. */
+const Part = ({ on, children }: { on: boolean; children: ReactNode }) => (
+	<div className={`gwv-part${on ? '' : ' off'}`} aria-hidden={!on}>
+		<div>{children}</div>
+	</div>
+);
+
+/** A section of the page: Steam's title line above Steam's box. The arrow is there when these pages fold. */
+const Card = ({ title, f, k, children, chip, shut }: { title: string; f?: string; k: string; children: ReactNode; chip?: boolean; shut?: boolean }) => (
+	<div className="gwv-sec" data-z="" data-k={k} data-f={f}>
 		<b data-f="fold foldAnim foldMem">
 			{title}
 			{chip && (
-				<span className="gwv-new" data-f="newsChip">
+				<span className="gwv-new" data-f="newsNew newsChip">
 					NEW
 				</span>
 			)}
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="m6 9 6 6 6-6" />
-			</svg>
+			{forKind('fold', 'all') && (
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="m6 9 6 6 6-6" />
+				</svg>
+			)}
 		</b>
-		{!shut && <div>{children}</div>}
+		<Part on={!shut}>
+			<div className="gwv-box">{children}</div>
+		</Part>
 	</div>
 );
 
@@ -187,7 +206,7 @@ const POSTS: [string, 'u' | 'o' | 'p', string][] = [
 ];
 const POST_KIND = { u: 'Patch notes', o: 'Official post', p: 'Press' };
 const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date', cloudsync: 'Up to date', dateadded: 'Dec 11' };
-const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players online', cloud: 'Cloud', cloudsync: 'Cloud', dateadded: 'Added' };
+const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players', cloud: 'Cloud', cloudsync: 'Cloud', dateadded: 'Added' };
 
 /** A crop of the game's own art, used for the shots, posts and community pictures. */
 const crop = (id: number | null, i: number, size = 260): CSSProperties => ({
@@ -196,195 +215,200 @@ const crop = (id: number | null, i: number, size = 260): CSSProperties => ({
 	backgroundPosition: `${[8, 92, 50, 30, 70][i % 5]}% ${[30, 60, 90, 40, 75][i % 5]}%`,
 });
 
-/** The sample game page, drawn from the real values of the page settings. `hl` = the part this tab is about (the rest dims a little). */
-export function PageBase({ hl = '' }: { hl?: '' | 'bar' | 'links' | 'news' | 'ach' | 'left' | 'emu' }) {
+/** Does an Off / Steam / Non-Steam / All choice cover the page that is drawn? */
+const forKind = (id: string, def: string): boolean => ['all', shownIsShortcut() ? 'nonsteam' : 'steam'].includes(String(rv(id, def)));
+/** What Steam's own bar has when ours is switched off. */
+/** One box with two ids, one for each kind of game: it stays where it is when the other kind is shown. */
+export const SAME: Record<string, string> = breaks.kindflash ? {} : { cloudsync: 'cloud' };
+const STEAM_STATS = ['cloud', 'lastplayed', 'playtime', 'achievements'];
+const TABS = ['Store Page', 'Community Hub', 'Guides', 'DLC', 'Support', 'Workshop', 'Discussions'];
+
+/** THE game page picture: one sample page with everything the page settings can change on it. */
+/** `links`: the Links tab shows all of them, in the order they have in the hand. */
+export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	usePrefTick();
 	usePlaybarTick();
 	const id = useExampleGame();
-	const tall = rv('tall', true);
-	const boost = rv('hdrH', 100);
-	const grow = rv('logoGrow', false);
-	const logoSize = Number(rv('logoSize', 0)) || 0;
-	const h = tall ? 125 + Math.max(0, boost) * 0.5 : 125;
-	const scale = (logoSize || 1) * (grow && tall ? 1 + Math.max(boost, 0) / 330 : 1);
+	const [won] = useUnlocks(id);
+	const page = useRef<HTMLDivElement | null>(null);
+	useSlide(page);
+	const logoSize = Number(rv('logoSizeOn', false) && forKind('logoWho', 'all') ? rv('logoAmount', 1.5) : 0);
 	const cols = Math.max(1, Number(rv('lkCols', 3)) || 3);
-	const links = getPresetCache()
-		.filter((p) => p.enabled_by_default)
-		.slice(0, cols * 2);
-	const news = rv('newsOn', true);
-	const max = Number(rv('newsMax', 15)) || 15;
+	const links = (given ?? getPresetCache()).filter((p) => p.enabled_by_default).slice(0, given ? 60 : cols * 2);
+	const own = shownIsShortcut();
+	const tall = forKind('tall', 'nonsteam');
+	const high = (Number(rv('hdrH', 100)) || 100) / 100;
+	const sizes = useMemo(() => headerSizes(getLibraryDocument()), []);
+	const scale = (logoSize || 1) * (rv('logoGrow', false) && tall ? high : 1);
+	// a Steam game has Steam's own sections, whatever is chosen for non-Steam pages
+	const widgets = !own || rv('nsWidgets', true);
+	const has = (k: string): boolean => widgets && (!own || !!rv(k, true));
 	const mode = rv<string>('newsContent', 'updates');
-	const posts = POSTS.filter((p) => (mode === 'updates' ? p[1] === 'u' : mode === 'news' ? p[1] !== 'p' : true)).slice(0, hl === 'news' ? (window.innerHeight < 900 ? 2 : 4) : 1);
-	const ach = rv('achOn', true);
-	const side = rv<string>('achCol', 'right');
-	const wide = hl === 'ach' ? 3 : 1;
-	const browser = (k: string) => String(rv(k, '')).toLowerCase().includes('browser');
-	const marks = hl === 'links';
-	const stats = playbarStats().filter((x) => STAT_VALUE[x.id]);
-	const emuApply = rv('emuApply', false);
-	const emuAuto = rv('emuAuto', false);
-	const Step = ({ t, on, f, a, b }: { t: string; on: boolean; f: string; a: string; b: string }) => (
-		<span className={`gwv-estp${on ? ' on' : ''}`} data-f={f}>
-			{on && (
-				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d="m5 12.5 4.5 4.5L19 7.5" />
-				</svg>
-			)}
-			<span>{t}</span>
-			{on ? <em>{b}</em> : <u>{a}</u>}
-		</span>
-	);
-	const EmuCard =
-		hl === 'left' && rv('emuWidget', false) ? (
-			<Card title="Steam emulator" k="ew" f="emuWidget" z>
-				<Step t="Your profile" on={emuApply} f="emuApply" a="Apply" b="Applied" />
-				{['Save path', 'Achievement list', 'Stats', 'Old unlocks'].map((x) => (
-					<Step key={x} t={x} on={emuAuto} f="emuAuto" a="Set up" b="Done" />
-				))}
-			</Card>
-		) : null;
-	const AchCard = ach ? (
-		<Card title="Achievements" k="ach" f="achOn achCol" z={hl === 'ach'}>
+	const posts = POSTS.filter((p) => (own && mode === 'updates' ? p[1] === 'u' : own && mode === 'news' ? p[1] === 'o' : true)).slice(0, 2);
+	const bar = playbarScopeOn();
+	const stats = playbarStats().filter((x) => STAT_VALUE[x.id] && (bar || STEAM_STATS.includes(x.id)));
+	const tidy = bar && forKind('tidy', 'off');
+	const handled = forKind('linkHandling', 'all');
+	const browser = (k: string) => handled && String(rv(k, '')).toLowerCase().includes('browser');
+	const ach = has('achOn');
+	const side = own ? rv<string>('achCol', 'right') : 'right';
+	const about = widgets && forKind('aboutOpen', 'off');
+	const ofLinks = forKind('lkShow', 'all');
+	const AchCard = (
+		<Card title="Achievements" k="ach" f="achOn achCol nsWidgets">
 			<small className="gwv-sub">9 of 24 unlocked</small>
 			<span className="gwv-bar">
 				<i />
 			</span>
-			{[
-				['First delivery', '78 % of players'],
-				['Night shift', '12 % of players'],
-				['No brakes', 'Locked'],
-			]
-				.slice(0, wide)
-				.map(([n, s], i) => (
-					<span key={n} className={`gwv-ach${i === 2 ? ' no' : ''}`}>
-						<i />
-						<span>
-							{n}
-							<small>{s}</small>
-						</span>
-					</span>
-				))}
+			<span className="gwv-ach">
+				<AchPic u={won} />
+				<span>
+					{won.name}
+					<small>{won.pct} % of players</small>
+				</span>
+			</span>
 		</Card>
-	) : null;
+	);
 	return (
-		<LitPane k="page" cap="A sample page with your own settings. Point at a setting to see where it shows.">
-			<div className="gwv-page">
-				<div className={`gwv-hero${hl === 'bar' ? '' : ''}`} data-z="" data-f="tall hdrH" style={{ height: h }}>
+		<LitPane k="page" foot={<PageKind />} cap="A sample page with your own settings. Point at a setting to see where it shows.">
+			<div className="gwv-page" ref={page}>
+				<div className="gwv-hero" data-f="tall hdrH" style={{ height: 160 * (tall ? high : own ? sizes.plain / sizes.steam : 1) }}>
 					{id ? <Img src={heroUrl(id, 'png')} fallback={heroUrl(id, 'jpg')} /> : null}
-					{id ? <img className="gwv-logo" data-f="logoGrow logoSize" src={logoUrl(id)} alt="" draggable={false} style={{ scale: String(scale) }} /> : null}
+					{own && <small className="gwv-tag">NON-STEAM</small>}
+					{id ? <img className="gwv-logo" data-f="logoGrow logoSizeOn logoAmount logoWho logoOurs" src={logoUrl(id)} alt="" draggable={false} style={{ scale: String(scale) }} /> : null}
 				</div>
-				<div className={`gwv-play${hl === 'bar' ? ' z' : ''}`} data-z="" data-f="playbar">
+				<div className="gwv-play" data-f="playbarOn pbItems">
 					<span className="gwv-pl">PLAY</span>
 					{stats.map((x) => (
-						<div key={x.id} data-k={`pb${x.id}`} data-f={`pb-${x.id}${x.id === 'playtime' ? ' ptTrack ptImp' : ''}`}>
+						<div key={SAME[x.id] ?? x.id} data-s={`pb${SAME[x.id] ?? x.id}`} data-f={`pb-${x.id}${x.id === 'playtime' ? ' ptTrack ptImp' : ''}`}>
 							<small>{STAT_LABEL[x.id] ?? x.label}</small>
 							{STAT_VALUE[x.id]}
 						</div>
 					))}
-					{hl === 'left' && (
-						<span className="gwv-inf" data-f="nativeInfo">
-							<svg viewBox="0 0 24 24" aria-hidden="true">
-								<circle cx="12" cy="12" r="9" />
-								<path d="M12 11v5M12 8h.01" />
-							</svg>
-						</span>
-					)}
+					<span className="gwv-ics" aria-hidden="true">
+						{forKind('fold', 'all') && (
+							<i data-f="fold">
+								<Sym name="fold" size={10} />
+							</i>
+						)}
+						<i data-f="aboutOpen" className={about ? 'on' : ''}>
+							<Sym name="info" size={10} />
+						</i>
+						<i>
+							<Sym name="heart" size={10} />
+						</i>
+						<i>
+							<Sym name="cog" size={10} />
+						</i>
+					</span>
 				</div>
-				{hl === 'left' && (
-					<div className="gwv-tabs z" data-f="tidy">
-						{(rv('tidy', false) ? ['Store Page', 'Community Hub', 'Guides', 'Manage ▾'] : ['Guides', 'Store Page', 'DLC', 'Support', 'Community Hub', 'Workshop', 'Discussions']).map((t) => (
-							<span key={t}>{t}</span>
-						))}
+				<Part on={about}>
+					<div className="gwv-about" data-k="about" data-f="aboutOpen nativeInfo nsWidgets">
+						<i style={crop(id, 2, 700)} />
+						<span>
+							{[96, 88, 62].map((w) => (
+								<u key={w} style={{ width: `${w}%` }} />
+							))}
+						</span>
+						<span>
+							{[70, 84, 52].map((w) => (
+								<u key={w} style={{ width: `${w}%` }} />
+							))}
+						</span>
+						<span className="r">
+							{['Single-Player', 'Achievements', 'Cloud Saves', 'Controller'].map((t) => (
+								<small key={t}>{t}</small>
+							))}
+						</span>
 					</div>
-				)}
-				{!rv('hideNotice', true) && (
-					<div className="gwv-ntc" data-z="" data-f="hideNotice">
+				</Part>
+				<div className="gwv-tabs" data-f="tidy clkStore linkHandling">
+					{(tidy ? [...TABS.slice(0, 3), 'Manage ▾'] : TABS).map((t) => (
+						<span key={t} data-s={`tab${t}`}>
+							{t}
+							{!t.startsWith('Manage') && browser('clkStore') && <Mark />}
+						</span>
+					))}
+				</div>
+				<Part on={own && (!widgets || !!rv('showNotice', false))}>
+					<div className="gwv-ntc" data-f="showNotice">
 						<b>This is a non-Steam game</b>
 						<span>Steam has no details to show for it.</span>
 					</div>
-				)}
-				<div className="gwv-cols" style={{ gridTemplateColumns: cols >= 4 ? '1fr 56%' : cols === 3 ? '1fr 46%' : undefined }}>
+				</Part>
+				<div className="gwv-cols">
 					<div>
-						{rv('nativeSummary', true) && (
-							<Card title="Your last session" k="post" f="nativeSummary" z={hl === 'left'}>
+						<Part on={has('nativeSummary')}>
+							<Card title="Post-Game Summary" k="post" f="nativeSummary nsWidgets">
 								<span className="gwv-shs">
 									{[0, 1, 2].map((i) => (
 										<i key={i} style={crop(id, i)} />
 									))}
 								</span>
 							</Card>
-						)}
-						{(rv('aboutOpen', false) || rv('nativeInfo', true)) && (
-							<Card title="About" k="about" f="aboutOpen nativeInfo" shut={!rv('aboutOpen', false)} z={hl === 'left'}>
-								<span className="gwv-ln" style={{ width: '95%' }} />
-								<span className="gwv-ln" style={{ width: '70%' }} />
-							</Card>
-						)}
-						{news && (
-							<Card title="News & updates" k="news" f="newsOn newsContent newsMax" chip={rv<string>('newsChip', 'viewed') !== 'never'} z={hl === 'news' || hl === 'links'}>
-								{posts.map((p, i) => (
-									<span key={p[0]} className="gwv-post" data-f="newsContent newsMax clkNews">
+						</Part>
+						<Part on={has('newsOn')}>
+							<Card title={own ? 'News' : 'Activity'} k="news" f="newsOn newsContent newsMax nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
+								{posts.map((post, i) => (
+									<span key={post[0]} className="gwv-post" data-f="newsContent clkNews linkHandling">
 										<i style={crop(id, i + 1, 300)} />
 										<span>
 											<strong>
-												{p[0]}
-												{marks && <Mark browser={browser('clkNews')} />}
+												{post[0]}
+												{browser('clkNews') && <Mark />}
 											</strong>
 											<small>
-												<em className={p[1]}>{POST_KIND[p[1]]}</em>
-												{p[2]}
+												<em className={post[1]}>{POST_KIND[post[1]]}</em>
+												{post[2]}
 											</small>
 										</span>
 									</span>
 								))}
-								{hl === 'news' && (
-									<span className="gwv-lm" data-f="newsMax">
-										<u>Load more</u>
-										<span>
-											{Array.from({ length: Math.max(1, Math.min(6, Math.round(max / 5))) }, (_, i) => (
-												<i key={i} className={i ? '' : 'on'} />
-											))}
-										</span>
-										up to {max}
-									</span>
-								)}
 							</Card>
-						)}
-						{side === 'left' && AchCard}
-						{rv('community', true) && hl !== 'news' && (
-							<Card title="Community content" k="comm" f="community" z={hl === 'left'}>
+						</Part>
+						<Part on={ach && side === 'left'}>{AchCard}</Part>
+						<Part on={has('community')}>
+							<Card title="Community Content" k="comm" f="community nsWidgets">
 								<span className="gwv-shs">
 									{[3, 4, 2].map((i) => (
 										<i key={i} style={crop(id, i)} />
 									))}
 								</span>
 							</Card>
-						)}
+						</Part>
 					</div>
 					<div>
-						<Card title="Links" k="links" f="lkShow" z={hl === 'links'}>
-							<span className="gwv-lk" data-f="lkCols clkLink" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-								{links.map((p) => (
-									<span key={p.name}>
-										{presetLabel(p.name)}
-										{marks && <Mark browser={browser('clkLink')} />}
+						<Part on={ofLinks}>
+							<Card title="Links" k="links" f="lkShow addLinks">
+								<span className={`gwv-lk c${cols}`} data-f="lkCols clkLink linkHandling" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+									{links.map((p) => (
+										<span key={p.name} data-s={`lk${p.name}`} data-f={`lk:${encodeURIComponent(p.name)}`}>
+											<span>
+												{presetLabel(p.name).replace(/([a-z]{2})(?=[A-Z][a-zA-Z])/g, '$1\u200b')}
+												{browser('clkLink') && <Mark />}
+											</span>
+										</span>
+									))}
+									{!links.length && <span>No links yet</span>}
+								</span>
+							</Card>
+						</Part>
+						<Part on={own && widgets && !!rv('emuWidget', false)}>
+							<Card title="Steam emulator" k="ew" f="emuWidget nsWidgets">
+								{['Your profile', 'Achievement list'].map((t) => (
+									<span key={t} className="gwv-estp on">
+										<svg viewBox="0 0 24 24" aria-hidden="true">
+											<path d="m5 12.5 4.5 4.5L19 7.5" />
+										</svg>
+										<span>{t}</span>
 									</span>
 								))}
-								{!links.length && <span>No links yet</span>}
-							</span>
-						</Card>
-						{EmuCard}
-						{side !== 'left' && AchCard}
+							</Card>
+						</Part>
+						<Part on={ach && side !== 'left'}>{AchCard}</Part>
 					</div>
 				</div>
 			</div>
 		</LitPane>
 	);
 }
-
-export const PageAside = () => <PageBase />;
-export const BarAside = () => <PageBase hl="bar" />;
-export const LeftAside = () => <PageBase hl="left" />;
-export const LinksAside = () => <PageBase hl="links" />;
-export const NewsAside = () => <PageBase hl="news" />;
-export const AchAside = () => <PageBase hl="ach" />;

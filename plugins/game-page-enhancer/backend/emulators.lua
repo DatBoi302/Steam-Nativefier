@@ -104,6 +104,19 @@ local function write_bytes(path, bytes)
 	return read_bytes(path) == bytes, "verify failed"
 end
 
+--- The same, but what is there stays whole until the new one is (a full drive must not empty the only copy).
+local function swap_bytes(path, bytes)
+	local ok, err = write_bytes(path .. ".gpe-new", bytes)
+	if ok then
+		os.remove(path)
+		ok, err = os.rename(path .. ".gpe-new", path)
+	end
+	if not ok then
+		os.remove(path .. ".gpe-new")
+	end
+	return ok and true or false, err
+end
+
 --- Names (lower case) of the only files this module reads or writes.
 local ALLOWED = {}
 for _, n in ipairs({
@@ -2293,17 +2306,20 @@ function M.snapshot_save(key, game_dir, settings_dir, root)
 			if sub ~= "" then
 				mkdirs(dest .. "/" .. sub)
 			end
-			if write_bytes(dest .. "/" .. f.rel, bytes) then
+			if swap_bytes(dest .. "/" .. f.rel, bytes) then
 				written = written + 1
 			end
 		end
+	end
+	if written < #keep then
+		return { ok = false, error = (#keep - written) .. " file(s) could not be copied" }
 	end
 	local rel = norm(ss):sub(#norm(game_dir):gsub("/$", "") + 2)
 	local entries = {}
 	for _, f in ipairs(keep) do
 		entries[#entries + 1] = { rel = f.rel, size = f.size }
 	end
-	local ok = write_bytes(sd .. "/manifest.json", json.encode({ key = tostring(key), at = os.time(), settings_rel = rel, files = entries }))
+	local ok = swap_bytes(sd .. "/manifest.json", json.encode({ key = tostring(key), at = os.time(), settings_rel = rel, files = entries }))
 	if not ok then
 		return { ok = false, error = "could not write the snapshot list" }
 	end
@@ -2371,7 +2387,7 @@ function M.snapshot_restore(key, game_dir, mode, root)
 			end
 			if gone or diff then
 				local bytes = read_bytes(src)
-				if bytes then
+				if bytes and (bytes ~= "" or (f.size or 0) == 0) then -- (an emptied copy is no copy)
 					local sub = dirname(f.rel)
 					if sub ~= "" then
 						mkdirs(ss .. "/" .. sub)
@@ -2395,16 +2411,16 @@ end
 
 --- Copies the snapshots of the plugin's own folder that the chosen folder does not have yet into it (the old ones stay where they were).
 ---@return table { ok, copied, failed }
-function M.snapshot_migrate(root)
-	local dest_root = snap_root(root)
-	if dest_root == SNAP_DIR then
+function M.snapshot_migrate(root, from)
+	local dest_root, src_root = snap_root(root), snap_root(from)
+	if dest_root:lower() == src_root:lower() then
 		return { ok = true, copied = 0, failed = 0 }
 	end
 	local copied, failed = 0, 0
-	for _, e in ipairs(list(SNAP_DIR)) do
+	for _, e in ipairs(list(src_root)) do
 		local key = tostring(e.name)
-		if e.is_directory and snap_key(key) and exists(SNAP_DIR .. "/" .. key .. "/manifest.json") and not exists(dest_root .. "/" .. key .. "/manifest.json") then
-			local src, dst = SNAP_DIR .. "/" .. key, dest_root .. "/" .. key
+		if e.is_directory and snap_key(key) and exists(src_root .. "/" .. key .. "/manifest.json") and not exists(dest_root .. "/" .. key .. "/manifest.json") then
+			local src, dst = src_root .. "/" .. key, dest_root .. "/" .. key
 			local okj, man = pcall(json.decode, read_bytes(src .. "/manifest.json") or "null")
 			local good = okj and type(man) == "table" and type(man.files) == "table" and mkdirs(dst .. "/steam_settings")
 			if good then
@@ -2415,7 +2431,7 @@ function M.snapshot_migrate(root)
 						if sub ~= "" then
 							mkdirs(dst .. "/steam_settings/" .. sub)
 						end
-						if not (bytes and write_bytes(dst .. "/steam_settings/" .. f.rel, bytes)) then
+						if not (bytes and write_bytes(dst .. "/steam_settings/" .. f.rel, bytes) and read_bytes(dst .. "/steam_settings/" .. f.rel) == bytes) then
 							good = false
 						end
 					end

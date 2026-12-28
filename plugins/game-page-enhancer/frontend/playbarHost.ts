@@ -4,7 +4,7 @@ import { breaks } from './diag/breaks';
 import { isShortcutApp } from './matchStore';
 import { countPage, timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
-import { getPlaybarHidden, getPlaybarOrder, type StatScope } from './prefs';
+import { getPlaybarHidden, getPlaybarOrder, playbarFor, type StatScope } from './prefs';
 import { hasSteamClass, steamSel, steamSelectorEpoch } from './steamSelectors';
 
 /**
@@ -272,6 +272,17 @@ function put(doc: Document) {
 	const { order, hidden } = getPlaybarLayout(scope);
 	const sections = sectionsOf(doc);
 	if (!sections.length) return;
+	if (!playbarFor(scope !== 'steam')) {
+		// switched off for these pages: the bar as Steam draws it
+		for (const section of sections) {
+			section.querySelectorAll(`[${MARK}]`).forEach((n) => n.remove());
+			for (const item of itemsOf(section)) {
+				(item as HTMLElement).style.removeProperty('order');
+				item.removeAttribute(HIDE);
+			}
+		}
+		return;
+	}
 	ensureStyle(doc);
 	checkMaskedIcons(doc);
 	for (const section of sections) {
@@ -317,6 +328,7 @@ function ask(appid: number) {
 	const scope = scopeOf(appid);
 	const { hidden } = getPlaybarLayout(scope);
 	const p = pageFor(appid);
+	if (!playbarFor(scope !== 'steam')) return;
 	for (const [id, def] of defs) {
 		if (!def.compute || !def.scopes.includes(scope) || hidden.has(id) || p.asked.has(id)) continue;
 		p.asked.add(id);

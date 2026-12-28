@@ -7,12 +7,19 @@
  * its ground, and a main button that looks like every other one.
  */
 import { breaks } from './diag/breaks';
+import { steamClass } from './steamSelectors';
 
 type Rgb = [number, number, number];
 /** One of Steam's elements: the words for the style sheet. */
 type Dress = { fill: string; edge: [string, string, string]; corner: string; shadow: string; ink: string; weight: string; caps: string };
 type Pair = { rest: Dress; over: Dress };
-export type Worn = Record<'b' | 'm' | 'f', Pair>;
+/** Steam's switch, measured: size, where the knob stands off and on, and what each part is painted with. `on` null: Steam's stock blue, so ours is the accent. */
+type Switch = { w: number; h: number; r: string; off: string; on: string | null; line: string; kw: number; kh: number; kr: string; y: number; x: [number, number]; k: [string, string] };
+/** Steam's scroll bar. The style sheets of ours leave it alone, so it is the theme's by itself; this only tells whether there is one to see. */
+type Bar = { w: number; thumb: string };
+/** Steam's context menu: what it is painted with, its corner, its writing. */
+type Menu = { fill: string; corner: string; ink: string };
+export type Worn = Record<'b' | 'm' | 'f', Pair> & { sw?: Switch | null; bar?: Bar; menu?: Menu | null };
 export type Tools = { contrast: (a: Rgb, b: Rgb) => number };
 
 /** Where Steam's three stand in the probe. */
@@ -54,7 +61,7 @@ export function painted(fill: string, under: Rgb): Rgb {
 // ---- reading Steam's three ------------------------------------------------------------------------------------------------------------------
 
 const split = (s: string): string[] => s.split(/,(?![^(]*\))/).map((x) => x.trim());
-function dress(s: CSSStyleDeclaration): Dress {
+export function dress(s: CSSStyleDeclaration): Dress {
 	// gradients carry colours with brackets of their own: cut only at commas outside all brackets
 	const images: string[] = [];
 	let depth = 0;
@@ -146,6 +153,67 @@ function mouseRules(doc: Document, later: () => void): string {
 	return out.filter(Boolean).join('\n');
 }
 
+const T = (n: string): string => steamClass('toggle', n);
+/** Steam's switch, off and on, for the box `readTheme` puts up. */
+export const switchProbe = (): string => ['', ` ${T('On')}`].map((on) => `<div data-sw class="${T('Toggle')}${on}"><div class="${T('ToggleRail')}"></div><div class="${T('ToggleSwitch')}"></div></div>`).join('');
+
+/** Null: the theme made something else of it (a tick box, a picture), or Steam's classes were not found: then ours keeps Steam's plain shape. */
+function readSwitch(win: Window, box: HTMLElement): Switch | null {
+	const [off, on] = [...box.querySelectorAll<HTMLElement>('[data-sw]')].map((e) => {
+		const [rail, knob] = [...e.children] as HTMLElement[];
+		const [a, r, k] = [e, rail, knob].map((x) => x.getBoundingClientRect());
+		return { a, r, k, rail: win.getComputedStyle(rail), fill: win.getComputedStyle(rail, '::before'), knob: win.getComputedStyle(knob) };
+	});
+	if (!off || !on || breaks.ownswitch) return null;
+	const { r, k } = off;
+	if (r.width < 24 || r.width > 64 || r.height < 12 || r.height > 30 || k.width < 5 || k.height < 5 || k.width > r.width * 0.75 || k.height > r.height + 8) return null;
+	const x: [number, number] = [k.left - r.left, on.k.left - on.r.left];
+	const fill = (s: CSSStyleDeclaration): string => solid(dress(s).fill);
+	const shows = (f: string): boolean => (f.match(COLOURS) ?? []).some((c) => pixel(c)[3] > 0.5);
+	if (x[1] - x[0] < 6 || !shows(fill(off.knob))) return null;
+	// what fills the rail when on: a piece that slides in (Steam), else the rail itself
+	const lit = [on.fill.content !== 'none' && fill(on.fill), fill(on.rail) !== fill(off.rail) && fill(on.rail)].find((f) => f && shows(f)) || null;
+	const edge = parseFloat(off.rail.borderTopWidth) || 0;
+	return {
+		w: r.width, h: r.height, r: off.rail.borderTopLeftRadius, off: fill(off.rail), on: lit && /^rgb\(26, 159, 255\)$/.test(lit) ? null : lit,
+		line: edge ? `inset 0 0 0 ${edge}px ${off.rail.borderTopColor}` : 'none',
+		kw: k.width, kh: k.height, kr: off.knob.borderTopLeftRadius, y: k.top - r.top, x, k: [fill(off.knob), fill(on.knob)],
+	};
+}
+
+const M = (n: string): string => steamClass('ctxMenu', n);
+/** Steam's context menu with one entry, for the same box. */
+export const menuProbe = (): string => `<div data-mn class="${M('ContextMenuPopup')}" style="position: static"><div class="${M('contextMenu')}" style="position: static"><div class="${M('contextMenuContents')}"><div class="${M('contextMenuItem')} contextMenuItem">Play</div></div></div></div>`;
+
+export function readMenu(win: Window, box: HTMLElement): Menu | null {
+	const e = box.querySelector<HTMLElement>('[data-mn]');
+	const item = e?.querySelector<HTMLElement>('.contextMenuItem');
+	if (!e || !item || breaks.ownmenu) return null;
+	// the window of the menu, the menu, what is in it: themes paint one of the three
+	const menu = e.firstElementChild!;
+	const layer = win.getComputedStyle(menu, '::after'); // Zehn paints a layer of its own in there
+	const all = [win.getComputedStyle(e), win.getComputedStyle(menu), ...(layer.content !== 'none' ? [layer] : []), win.getComputedStyle(menu.firstElementChild!)].map(dress);
+	const shown = all.filter((d) => (d.fill.match(COLOURS) ?? []).some((c) => pixel(c)[3] > 0.05));
+	if (!shown.length) return null;
+	const d = shown[shown.length - 1];
+	return { fill: d.fill, corner: [d, ...all].find((x) => parseFloat(x.corner))?.corner ?? '0px', ink: win.getComputedStyle(item).color };
+}
+
+function readBar(win: Window, box: HTMLElement): Bar {
+	const b = win.document.createElement('div');
+	b.style.cssText = 'width:80px;height:60px;overflow:hidden scroll';
+	b.innerHTML = '<div style="height:400px"></div>';
+	box.appendChild(b);
+	const bar = { w: b.offsetWidth - b.clientWidth, thumb: dress(win.getComputedStyle(b, '::-webkit-scrollbar-thumb')).fill };
+	b.remove();
+	return bar;
+}
+/** A theme may hide the bar, or show it only under the mouse. Ours tells that there is more to see, so then it gets a plain one. */
+export function plainBar(bar: Bar | undefined, bg: Rgb, { contrast }: Tools): string {
+	if (!bar || (bar.w >= 5 && contrast(painted(bar.thumb, bg), bg) >= 1.12)) return '';
+	return `.gpe-sw ::-webkit-scrollbar { display: block !important; width: 12px !important; background: none !important; } .gpe-sw ::-webkit-scrollbar-thumb { border: 3px solid transparent !important; border-radius: 6px !important; background: color-mix(in srgb, var(--gpe-tx) 32%, transparent) padding-box !important; }`;
+}
+
 /** Reads the three in Steam's dialog that `readTheme` has put up out of sight. */
 export function readWorn(doc: Document, box: HTMLElement, later: () => void): Worn {
 	const win = doc.defaultView!;
@@ -159,7 +227,7 @@ export function readWorn(doc: Document, box: HTMLElement, later: () => void): Wo
 	try {
 		for (const e of els) e.classList.add('gpe-hv');
 		const lit = els.map((e) => dress(win.getComputedStyle(e)));
-		return Object.fromEntries(KEYS.map((k, i) => [k, { rest: rest[i], over: lit[i] }])) as Worn;
+		return { ...Object.fromEntries(KEYS.map((k, i) => [k, { rest: rest[i], over: lit[i] }])), sw: readSwitch(win, box), bar: readBar(win, box), menu: readMenu(win, box) } as Worn;
 	} finally {
 		st.remove();
 	}
@@ -206,6 +274,15 @@ export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc
 		}
 	}
 	const out: string[] = [];
+	if (w.menu) {
+		const under = painted(w.menu.fill, on.bg);
+		const ink = contrast(over(under, pixel(w.menu.ink)), under) < 3 ? css(contrast([255, 255, 255], under) > 4 ? [255, 255, 255] : [16, 18, 21]) : w.menu.ink;
+		out.push(`--pg-mn: ${w.menu.fill}`, `--pg-mn-ink: ${ink}`, `--pg-mn-r: ${w.menu.corner}`);
+		// our own entries stand out from Steam's, and a menu as dark as what is behind it still has an edge
+		const far = contrast([255, 255, 255], under) > contrast([16, 18, 21], under) ? '#fff' : '#101215';
+		out.push(`--pg-mn-on: color-mix(in srgb, ${ink} 30%, ${far})`);
+		if (contrast(under, on.bg) < 1.25) out.push(`--pg-mn-e: color-mix(in srgb, ${css(on.tx)} 18%, transparent)`);
+	}
 	for (const k of KEYS) {
 		const lit = JSON.stringify(w[k].rest) === JSON.stringify(w[k].over);
 		for (const [state, d] of [['', w[k].rest], ['-o', w[k].over]] as const) {
@@ -232,6 +309,17 @@ export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc
 			for (let i = 0; i < 16 && contrast(x, on1) < 4.5 && !breaks.look; i++) x = x.map((n, k) => n + (end[k] - n) * 0.12) as Rgb;
 			out.push(`--gpe-${to}${name}: ${css(x)}`);
 		}
+	const s = w.sw;
+	if (s) {
+		const n = (x: number): string => `${+x.toFixed(2)}px`;
+		const rail = painted(s.off, on.bg);
+		out.push(`--gpe-sw-w: ${n(s.w)}; --gpe-sw-h: ${n(s.h)}; --gpe-sw-r: ${s.r}; --gpe-sw-line: ${s.line === 'none' && contrast(rail, on.bg) < 1.12 ? 'inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent)' : s.line}; --gpe-kn-w: ${n(s.kw)}; --gpe-kn-h: ${n(s.kh)}; --gpe-kn-r: ${s.kr}; --gpe-kn-y: ${n(s.y)}; --gpe-kn-x: ${n(s.x[0])}; --gpe-kn-x1: ${n(s.x[1])}`);
+		// its colours, as long as they show on our ground: Steam's white film is nothing on a light one
+		if (contrast(painted(s.k[0], rail), rail) >= 1.3) out.push(`--gpe-sw-off: ${s.off}; --gpe-kn: ${s.k[0]}`);
+		const track = s.on ? painted(s.on, on.bg) : on.accent;
+		if (s.on && contrast(track, on.bg) >= 1.3) out.push(`--gpe-sw-on: ${s.on}`);
+		if (contrast(painted(s.k[1], track), track) >= 1.3) out.push(`--gpe-kn1: ${s.k[1]}`);
+	}
 	return out.join('; ') + ';';
 }
 

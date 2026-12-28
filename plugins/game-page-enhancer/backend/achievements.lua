@@ -940,7 +940,7 @@ end
 
 --- Where the live gbe_fork install of a game saves when Steam starts it (`launch_id`, the shortcut's id) and when it sees its real AppID
 --- (launcher.lua): { from = dir, to = dir } or nil when the live install is not gbe_fork.
-function M.gbe_save_dirs(game_dir, appid, launch_id)
+function M.save_dirs(game_dir, appid, launch_id)
 	local ok, rows = pcall(emulators.scan, { { key = 1, dir = game_dir, appid = appid } })
 	local pick
 	for _, s in ipairs(ok and rows and rows[1] and rows[1].installs or {}) do
@@ -953,7 +953,7 @@ function M.gbe_save_dirs(game_dir, appid, launch_id)
 	end
 	local real = tostring((pick.values and pick.values.appid) or appid)
 	local from = emulators.save_target(pick, real, launch_id)
-	local to = emulators.save_target(pick, real, nil)
+	local to = emulators.save_target(pick, tostring(appid), nil) -- (the launcher's AppID wins over steam_appid.txt)
 	if not from or not to or from.dir == to.dir then
 		return nil
 	end

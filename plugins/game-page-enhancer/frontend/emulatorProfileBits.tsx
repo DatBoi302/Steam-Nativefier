@@ -70,7 +70,7 @@ export const unique = <T,>(a: T[]) => [...new Set(a)];
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Footer button: previews nothing itself; the confirm text says what happens, then every differing game is written (backups first). */
-export function ApplyAll({ list, ask, label, idle }: { list: Diff; ask: Ui['ask']; label?: string; idle?: boolean }) {
+export function ApplyAll({ list, ask, label, idle, plain }: { list: Diff; ask: Ui['ask']; label?: string; idle?: boolean; plain?: boolean }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState('');
 	if (!list.length && !idle) return null;
@@ -92,7 +92,7 @@ export function ApplyAll({ list, ask, label, idle }: { list: Diff; ask: Ui['ask'
 		ui.saved(`Updated ${files} file${files === 1 ? '' : 's'}${failed ? `, ${failed} could not be written` : ''}`);
 	};
 	return (
-		<button type="button" className="gs-btn pri" disabled={!!busy || !list.length} onClick={() => void run()}>
+		<button type="button" className={`gs-btn ${plain ? '' : 'pri'}`} disabled={!!busy || !list.length} onClick={() => void run()}>
 			{busy || label || `Apply To ${list.length} Game${list.length === 1 ? '' : 's'}…`}
 		</button>
 	);

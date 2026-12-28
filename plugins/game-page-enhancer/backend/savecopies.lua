@@ -576,19 +576,34 @@ static class Keep
 			if (!cloud && c.Kind == "cloud") { stay[c.Id] = true; cloud = true; }
 			long w = c.At.Ticks / TimeSpan.TicksPerDay / 7;
 			if (weeks.Count < 8 && !weeks.Contains(w)) { weeks.Add(w); stay[c.Id] = true; }
-			if (c.Shrank && i > 0 && losses++ < 5) stay[good[i - 1].Id] = true;
+			if (c.Shrank && i > 0 && losses++ < 5) stay[good[i - 1].Id] = stay[c.Id] = true; // (this one too: without it nobody knows any more that something was lost)
 		}
-		// over the limit: the oldest automatic ones go first; never the first, the two newest or the newest save that was replaced
+		// over the limit: first what a newer copy holds as well, then the oldest automatic ones. Never the first, the two newest, a save that was
+		// replaced in the last 30 days, or the last one before the save lost most of its files: that may be the only good one
 		long used = 0;
 		foreach (Copy c in good) if (stay.ContainsKey(c.Id) && !c.Kept) used += c.Bytes;
 		string last = "", sky = "";
 		foreach (Copy c in good) if (c.Kind == "before") last = c.Id; else if (c.Kind == "cloud") sky = c.Id;
-		for (int i = 1; cap > 0 && used > cap && i < good.Count - (Weak("cap") ? 0 : 2); i++)
+		string whole = "", less = "";
+		for (int i = 1; i < good.Count; i++) if (good[i].Shrank && !Weak("whole")) { whole = good[i - 1].Id; less = good[i].Id; }
+		for (int pass = 0; pass < 2 && cap > 0 && used > cap; pass++)
 		{
-			Copy c = good[i];
-			if (!stay.ContainsKey(c.Id) || (!Weak("cap") && (c.Kept || c.Id == last || c.Id == sky))) continue;
-			stay.Remove(c.Id);
-			used -= c.Bytes;
+			Dictionary<string, bool> newer = new Dictionary<string, bool>();
+			if (pass == 0) for (int i = good.Count - 1; i > 0; i--)
+			{
+				if (!stay.ContainsKey(good[i].Id)) continue;
+				string d = Digest(good[i].Files);
+				if (newer.ContainsKey(d)) newer["=" + good[i].Id] = true; else newer[d] = true;
+			}
+			for (int i = 1; used > cap && i < good.Count - (Weak("cap") ? 0 : 2); i++)
+			{
+				Copy c = good[i];
+				if (!stay.ContainsKey(c.Id) || (!Weak("cap") && c.Kept)) continue;
+				bool twice = c.Id != less && newer.ContainsKey("=" + c.Id), replaced = c.Kind == "before" && (DateTime.UtcNow - c.At).TotalDays < 30 && !Weak("replaced");
+				if (pass == 0 ? !twice : !Weak("cap") && (c.Id == last || c.Id == sky || c.Id == whole || c.Id == less || replaced)) continue;
+				stay.Remove(c.Id);
+				used -= c.Bytes;
+			}
 		}
 		foreach (Copy c in good) if (!stay.ContainsKey(c.Id)) go.Add(c);
 		return go;
@@ -1130,7 +1145,7 @@ static class Keep
 		{
 			// a game started in between and made a new, empty save: kept as a copy, then the real one goes back
 			bool stored;
-			string aside = target + ".gpe-old-found";
+			string aside = target + ".gpe-old-found-" + DateTime.UtcNow.Ticks.ToString("x");
 			Copy c = Make(root, Str(o, "folder"), Str(o, "game"), "found", false, out stored);
 			Rename(target, aside);
 			Rename(old, target);
@@ -1231,20 +1246,21 @@ static class Keep
 	{
 		long copies = 0, bytes = 0, at = 0;
 		string game = "";
-		List<object> all = new List<object>();
+		List<object> all = new List<object>(), each = new List<object>();
 		Dictionary<string, long> games = new Dictionary<string, long>(); // a game can have more than one save folder
 		foreach (string h in Histories(root))
 		{
-			long mine = 0;
+			long mine = 0, last = 0; int n = 0, hurt = 0;
 			string name = Path.GetFileName(h); name = name.Substring(0, name.Length - 13);
-			foreach (Copy c in Copies(h)) { copies++; mine += c.Bytes; if (c.Bad == null && Unix(c.At) > at) { at = Unix(c.At); game = name; } }
+			foreach (Copy c in Copies(h)) { copies++; n++; mine += c.Bytes; if (c.Bad != null) { hurt++; continue; } last = Math.Max(last, Unix(c.At)); if (Unix(c.At) > at) { at = Unix(c.At); game = name; } }
+			if (n > 0) each.Add(Map("game", name, "dir", h, "copies", n, "damaged", hurt, "bytes", mine, "at", last));
 			long had;
 			if (mine > 0) games[name] = mine + (games.TryGetValue(name, out had) ? had : 0);
 			bytes += mine;
 		}
 		foreach (KeyValuePair<string, long> g in games) all.Add(Map("game", g.Key, "bytes", g.Value));
 		all.Sort(delegate(object a, object b) { return Num(b, "bytes").CompareTo(Num(a, "bytes")); });
-		return Map("ok", true, "root", root, "there", IsDir(root), "drive", IsDir(Path.GetPathRoot(root)), "games", games.Count, "copies", copies, "bytes", bytes, "at", at, "game", game, "top", all.GetRange(0, Math.Min(3, all.Count)));
+		return Map("ok", true, "root", root, "there", IsDir(root), "drive", IsDir(Path.GetPathRoot(root)), "games", games.Count, "copies", copies, "bytes", bytes, "at", at, "game", game, "top", all.GetRange(0, Math.Min(3, all.Count)), "each", each);
 	}
 	/// Another folder for the copies: every good one is copied over and read back. The old folder stays as it is, nothing is removed.
 	static Dictionary<string, object> Relocate(string from, string root)
@@ -1332,7 +1348,10 @@ static class Keep
 			}
 			RemoveDirectoryW(Wide(h)); // these two only when empty
 		}
+		RemoveDirectoryW(Wide(from + "\\Replaced files")); // (care.lua keeps replaced game files there or beside it; all of these only when empty)
 		RemoveDirectoryW(Wide(from));
+		string above = Path.GetDirectoryName(from);
+		if (above != null && Path.GetFileName(above) == "Steam Nativefier") { RemoveDirectoryW(Wide(above + "\\Replaced files")); RemoveDirectoryW(Wide(above)); }
 		return Map("ok", true, "gone", gone, "left", left);
 	}
 	static long Unix(DateTime d) { return (long)(d - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
@@ -1408,7 +1427,7 @@ static class Keep
 		{
 			MakeDir(save + "\\slot 1"); MakeDir(root);
 			File.WriteAllText(root + "\\.test", "");
-			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin", "seen", "xbox" } : new string[0];
+			string[] off = loose ? new string[] { "verify", "guard", "heal", "names", "late", "parts", "cap", "unlike", "twin", "seen", "xbox", "whole", "replaced" } : new string[0];
 			object[] offs = Array.ConvertAll<string, object>(off, delegate(string s) { return s; });
 			Func<string, Dictionary<string, object>> job = delegate(string op) { return Map("op", op, "root", root, "folder", save, "game", "Probe", "notes", d + "\\notes", "weak", offs); };
 			Action<string, Action> group = delegate(string what, Action a) { try { a(); } catch (Exception e) { bad.Add(what + ": " + e.GetType().Name + " " + e.Message); } };
@@ -1508,6 +1527,19 @@ static class Keep
 				m["op"] = "retire";
 				r = Try(m);
 				if (!Yes(r, "ok") || Num(r, "left") != 1 || Num(r, "gone") < 1) bad.Add("after a move the old copies were not handled right: " + Num(r, "gone") + " gone, " + Num(r, "left") + " left " + Str(r, "why"));
+			});
+			group("the last good save", delegate()
+			{
+				string other = d + "\\Emptied\\Saves"; MakeDir(other);
+				Dictionary<string, object> j = job("copy"); j["folder"] = other; j["cap"] = 1500; j["kind"] = "auto";
+				File.WriteAllText(other + "\\a.sav", new string('a', 900)); Try(j);
+				File.WriteAllText(other + "\\a.sav", new string('b', 1400));
+				string whole = Str(Try(j), "id");
+				for (int i = 0; i < 6; i++) { File.WriteAllText(other + "\\a.sav", new string((char)('c' + i), 300 + i)); Try(j); }
+				Dictionary<string, object> l = job("list"); l["folder"] = other;
+				bool there = false;
+				foreach (object c in At(Try(l), "copies") as List<object>) if (Str(c, "id") == whole && whole != "") there = true;
+				if (!there) bad.Add("after a save was emptied, its last good copy was cleaned up");
 			});
 			group("an Xbox save", delegate()
 			{

@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Fan, Img } from './coverFan';
 import { ApplyAll, unique } from './emulatorProfileBits';
 import { blockersOf, liveInstall, runAddLists, runFixPaths, runReplaceDlls, TITLES, type BlockerId } from './emulatorHealth';
 import { fieldMeta, isOn } from './emulatorMeta';
 import { applyChanges, cachedRelease, type Change, differences, getRows, isOlderBuild, isScanning, lastScan, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type Row } from './emulators';
+import { useGlide } from './glide';
 import { usePrefTick } from './prefBus';
 import { getEmuAutoSetup, getEmuProfile, setEmuAutoSetup } from './prefs';
 
-import { Seg, Sw, useNav, useUi } from './settingsKit';
+import { Seg, Sw, useUi } from './settingsKit';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
 import { SYMBOLS } from './symbols';
@@ -56,7 +57,7 @@ const open = openGamePage;
 
 // ---- Games -----------------------------------------------------------------------------------------------------------------------------------
 
-type State = { row: Row; kind: 'fix' | 'older' | 'differ' | 'ok'; text: string; blockers: BlockerId[]; what: string[] };
+export type State = { row: Row; kind: 'fix' | 'older' | 'differ' | 'ok'; text: string; blockers: BlockerId[]; what: string[] };
 
 function stateOf(row: Row): State {
 	const p = getEmuProfile();
@@ -69,11 +70,16 @@ function stateOf(row: Row): State {
 	return { row, kind: 'ok', text: 'Matches your profile', blockers: [], what };
 }
 
+/** Which games a filter lists. A game that needs a fix or an update can differ from the profile as well: under that filter it is listed for what differs. */
+export function under(states: State[], f: GameFilter): State[] {
+	if (f === 'differ') return states.filter((s) => s.what.length).map((s) => ({ ...s, kind: 'differ', text: `Differs: ${s.what.join(', ')}`, blockers: [] }));
+	return f === 'all' ? states : states.filter((s) => s.kind === f);
+}
+
 const ORDER = { fix: 0, older: 1, differ: 2, ok: 3 } as const;
 
 export function EmuGamesPage() {
 	useView();
-	const nav = useNav();
 	const ui = useUi();
 	const [, tick] = useState(0);
 	const [q, setQ] = useState('');
@@ -88,9 +94,11 @@ export function EmuGamesPage() {
 	const scanning = isScanning();
 	const all = getRows().filter((r) => r.installs.length);
 	const states = useMemo(() => all.map(stateOf).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.row.name.localeCompare(b.row.name)), [all.length, lastScan(), JSON.stringify(getEmuProfile()), cachedRelease()?.tag]); // eslint-disable-line react-hooks/exhaustive-deps
-	const n = (k: State['kind']) => states.filter((s) => s.kind === k).length;
+	const n = (k: GameFilter) => under(states, k).length;
 	const query = q.trim().toLowerCase();
-	const list = states.filter((s) => (filter === 'all' || s.kind === filter) && (!query || s.row.name.toLowerCase().includes(query)));
+	const list = under(states, filter).filter((s) => !query || s.row.name.toLowerCase().includes(query));
+	const box = useRef<HTMLDivElement>(null);
+	const shot = useGlide(box, `${filter} ${query}`);
 	const older = states.filter((s) => s.kind === 'older');
 
 	const finish = (r: { done: number; failed: string[] }, what: string) => setMsg(`${r.done} ${what}${r.done === 1 ? '' : 's'} done${r.failed.length ? `; not done: ${r.failed.slice(0, 4).join('; ')}` : ''}. Every changed file is kept as a .gpe-bak; Undo is on each game’s page.`);
@@ -112,7 +120,7 @@ export function EmuGamesPage() {
 			setBusy('');
 		}
 	};
-	const label = (s: State) => (s.kind === 'differ' ? 'Apply' : s.kind === 'older' ? 'Update' : s.kind === 'ok' ? 'Open page' : s.blockers.includes('dll') ? 'Replace the DLL' : s.blockers.includes('list') ? 'Add the list' : s.blockers.includes('path') ? 'Fix the path' : 'Open page');
+	const label = (s: State) => (s.kind === 'differ' ? 'Apply' : s.kind === 'older' ? 'Update' : s.kind === 'ok' ? 'Open Page' : s.blockers.includes('dll') ? 'Replace The DLL' : s.blockers.includes('list') ? 'Add The List' : s.blockers.includes('path') ? 'Fix The Path' : 'Open Page');
 	const direct = (s: State) => s.kind === 'ok' || (s.kind === 'fix' && !s.blockers.some((b) => ['dll', 'list', 'path'].includes(b)));
 	const updateAll = async () => {
 		if (!older.length) return;
@@ -154,26 +162,27 @@ export function EmuGamesPage() {
 	const visible = filter === 'all' && !query ? [...todo, ...fine.slice(0, Math.max(0, shown - todo.length))] : list.slice(0, shown);
 	const rest = list.length - visible.length;
 	return (
-		<div className="gwe">
+		<div className="gwe gwe-use">
 			<div className="gwe-bar">
 				<Seg
+					view
 					opts={[
-						{ v: 'all', l: `All ${states.length}` },
-						{ v: 'fix', l: `Need a fix ${n('fix')}` },
-						{ v: 'older', l: `Older build ${n('older')}` },
-						{ v: 'differ', l: `Differ from your profile ${n('differ')}` },
+						{ v: 'all', l: 'All', n: String(n('all')) },
+						{ v: 'fix', l: 'Need A Fix', n: String(n('fix')) },
+						{ v: 'older', l: 'Older Build', n: String(n('older')) },
+						{ v: 'differ', l: 'Differ From Profile', n: String(n('differ')) },
 					]}
 					value={filter}
-					onChange={(v) => (setGamesFilter(v as GameFilter), setShown(SHOWN))}
+					onChange={(v) => (shot(), box.current?.scrollTo({ top: 0 }), setGamesFilter(v as GameFilter), setShown(SHOWN))}
 					label="Which games"
 				/>
 				<i className="gs-sp" />
 				<label className="gwe-auto" data-tip="Does a game’s waiting steps when you open its page: save path, achievement list, stats, old unlocks. Each step is backed up first.">
-					<span>By itself</span>
+					<span>Set up by itself</span>
 					<Sw on={getEmuAutoSetup()} label="Set games up by themselves" onChange={(v) => (setEmuAutoSetup(v), ui.saved())} />
 				</label>
 				<div className="gs-search gwe-q">
-					<input value={q} placeholder="Search" onChange={(e) => (setQ(e.target.value), setShown(SHOWN))} style={{ paddingLeft: 12 }} />
+					<input value={q} placeholder="Search" onChange={(e) => (shot(), setQ(e.target.value), setShown(SHOWN))} style={{ paddingLeft: 12 }} />
 				</div>
 				{older.length > 1 && (
 					<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void updateAll()}>
@@ -185,11 +194,11 @@ export function EmuGamesPage() {
 				</button>
 			</div>
 			{(busy || msg) && <p className="gwe-msg">{busy ? `Working: ${busy}` : msg}</p>}
-			<div className="gw-sf gwe-list">
+			<div className="gw-sf gwe-list" ref={box}>
 				{visible.map((s) => {
 					const id = s.row.appid;
 					return (
-						<div key={id} className={`gwe-g ${openId === id ? 'open' : ''}`}>
+						<div key={id} data-k={id} className={`gwe-g ${openId === id ? 'open' : ''}`}>
 							<div className="gwe-gh">
 								<span className="gwe-cv">
 									<Img src={cover(id)} fallback={cover(id).replace(/p\.png$/, 'p.jpg')} />
@@ -246,10 +255,7 @@ export function EmuGamesPage() {
 					</button>
 				)}
 			</div>
-			{n('differ') > 0 && filter === 'differ' && <ApplyAll list={states.filter((s) => s.kind === 'differ').map((s) => ({ row: s.row, what: s.what, fams: unique(s.row.installs.map((i) => i.family)) as Family[] }))} ask={ui.ask} />}
-			<button type="button" className="gwi-link mut" style={{ justifySelf: 'start' }} onClick={() => nav.go('emu.prof')}>
-				Open The Emulator Profile
-			</button>
+			{n('differ') > 0 && filter === 'differ' && <ApplyAll list={under(states, 'differ').map((s) => ({ row: s.row, what: s.what, fams: unique(s.row.installs.map((i) => i.family)) as Family[] }))} ask={ui.ask} />}
 		</div>
 	);
 }

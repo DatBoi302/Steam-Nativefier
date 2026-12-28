@@ -1,11 +1,10 @@
-import { after, beforePlay, cloudMenuOn, cloudStat, isLive, previewCloud, cloudWhy, hold, REASONS, type Answer, type Io, type Job, type Pick, type Reason } from '../cloudSaves';
+import { after, beforePlay, cloudMenuOn, cloudStat, isLive, previewCloud, cloudWhy, hold, shown as cloudShown, REASONS, type Answer, type Io, type Job, type Pick, type Reason } from '../cloudSaves';
 import { askView, menuView, openCloudWindow, openWhich, type PretendMenu } from '../cloudWindows';
-import { sortCloud } from '../cloudList';
 import { getLibraryDocument } from '../dom';
+import { cloudFirst } from '../savesPage';
 import { closeItchInstall } from '../itchInstall';
 import { withNew } from '../playbarHost';
 import { afterAll } from '../saveCopies';
-import { AREAS } from '../settingsSchema';
 
 /** Run diagnostics: Cloud status, its windows and the way from Play to the start, on made-up answers. No store is asked and no game is started. */
 export async function probeCloud(): Promise<{ bad: string[]; states: number; starts: number; heights?: number[] }> {
@@ -39,6 +38,7 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	want(!after({ last, ask }, { ok: true, did: 'upload', here }, now).ask, 'an answered question stays');
 	want(after({ last }, { ok: false, why: 'offline' }, now + 9).last?.at === now, 'a failed sync counts as the last one');
 	want(after({ last, why: 'offline' }, { ok: true, did: 'nothing', here }, now).why === undefined, 'an old failure stays after a good sync');
+	want(cloudStat(true, { why: 'noCloud' }).tone === undefined, 'a game without cloud saves is shown as a problem');
 	want(cloudStat(false, { last }).text === 'Off' && cloudStat(true, { last }).icon === 'ok' && cloudStat(true, {}).icon !== 'ok' && cloudStat(true, { last, why: 'offline' }).icon !== 'ok' && cloudStat(true, { last, ask }).tone === 'warn', 'Cloud status says "Up To Date" when it is not');
 
 	const c1 = { game: 'D', at: now };
@@ -121,15 +121,15 @@ export async function probeCloud(): Promise<{ bad: string[]; states: number; sta
 	want(!press(), 'our own start is held back again');
 
 	// the list in Settings, and the ways in
-	const games = [...'dcba'].map((x, n) => ({ id: n, title: x, store: 'epic' as const }));
-	want(sortCloud(games, (i) => i < 2, (i) => i === 0).map((g) => g.title).join('') === 'dcab', 'the list of synced games: what waits for the user is not first');
-	const tab = (): boolean => !!AREAS.find((a) => a.id === 'stores')?.tabs.some((t) => t.id === 'cloud');
+	const games = [...'dcba'].map((x, n) => ({ id: n, name: x, here: false }));
+	want(cloudFirst(games, (i) => i < 2, (i) => i === 0).map((g) => g.name).join('') === 'dcab', 'the list of synced games: what waits for the user is not first');
+	const tab = cloudShown; // Backups > Saved Games lists them
 	want(tab() === isLive() && !cloudMenuOn(id), 'cloud saves are offered although they are not live, or for any game');
 	if (!isLive() && !getLibraryDocument().querySelector('.gpe-sw')) {
 		previewCloud(true);
 		const there = tab();
 		previewCloud(false);
-		want(there && !tab(), 'Settings > Stores > Cloud saves does not come and go with cloud saves');
+		want(there && !tab(), 'Settings > Backups > Cloud Saves does not come and go with cloud saves');
 	}
 
 	const all = ['a', 'b', 'c', 'd'];

@@ -3,6 +3,9 @@ import { getLibraryDocument } from '../../dom';
 import { draw, drawPic, LOOKS, logoPath, type Slot, SLOT_KEYS, CONSOLE_KEYS, STORE_KEYS as STORE_ONLY } from '../../overlayArt';
 import { closeOverlayPicker, openOverlayPicker } from '../../overlayPicker';
 import { PICS } from '../../overlayPics';
+import { overlayRows } from '../../artPage';
+import { breaks } from '../breaks';
+import { resetRow, rowChanged } from '../../settingsModel';
 import { cut, isReflection, overlays, readAddress, readOverlays, remeasure, spent, tryOverlays } from '../../overlays';
 import { goQuietly } from '../../pageWatcher';
 import { steamSel } from '../../steamSelectors';
@@ -214,5 +217,35 @@ register({
 		}
 		if (localStorage.getItem('gpe-overlays') !== stored) bad.push('trying it changed the stored settings');
 		return bad.length ? F(bad.slice(0, 4).join('; '), 'frontend/overlayPicker.tsx, frontend/overlays.ts setOverlays') : P('store and look are taken over at once, and given back');
+	},
+});
+
+register({
+	id: 'ovl.settings',
+	group: 'overlays',
+	title: 'The overlay settings write what they show',
+	run: (): Result => {
+		const bad: string[] = [];
+		const stored = localStorage.getItem('gpe-overlays');
+		try {
+			tryOverlays({ ...readOverlays(null) });
+			const rows = overlayRows();
+			// as it comes from the factory nothing is "changed"
+			for (const r of rows) if (rowChanged(r)) bad.push(`“${r.label}” counts as changed on a new install`);
+			for (const r of rows) {
+				const b = (r as any).bind;
+				const other = typeof b.def === 'boolean' ? !b.def : (r as any).opts.find((x: any) => x.v !== b.def).v;
+				if (!breaks.ovlrows) b.set(other, 'ns');
+				if (b.get('ns') !== other) bad.push(`“${r.label}” is not taken over`);
+			}
+			const c = overlays();
+			if (!breaks.ovlrows && (c.sty || c.auto || !c.on || SLOT_KEYS.some((s) => c.slots[s]))) bad.push('a setting is stored the wrong way round');
+			rows.forEach(resetRow);
+			if (JSON.stringify(overlays()) !== JSON.stringify(readOverlays(null))) bad.push('a reset does not bring back the factory settings');
+		} finally {
+			tryOverlays(null);
+		}
+		if (localStorage.getItem('gpe-overlays') !== stored) bad.push('trying it changed the stored settings');
+		return bad.length ? F(bad.slice(0, 4).join('; '), 'frontend/artPage.tsx overlayLines') : P(`${overlayRows().length} settings write, read and reset`);
 	},
 });

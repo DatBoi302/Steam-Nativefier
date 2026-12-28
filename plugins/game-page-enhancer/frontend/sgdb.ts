@@ -60,7 +60,7 @@ async function api<T>(endpoint: string): Promise<Api<T>> {
 		return { ok: true, data: j.data as T, page: j.page, total: j.total };
 	}
 	const key = getSgdbKey();
-	if (!key) return { ok: false, error: 'Add your SteamGridDB API key in the plugin settings (Game Page, API Keys).', noKey: true };
+	if (!key) return { ok: false, error: 'Add your SteamGridDB API key in the plugin settings (Stores, Accounts).', noKey: true };
 	try {
 		const r = asJson<{ ok: boolean; status?: number; body?: string; error?: string }>(await backend.sgdb_call(endpoint, key));
 		if (!r.ok || typeof r.body !== 'string') return { ok: false, error: r.error ?? 'SteamGridDB did not answer.', noKey: r.status === 401 || r.status === 403 };

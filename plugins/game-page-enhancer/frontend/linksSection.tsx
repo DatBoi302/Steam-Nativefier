@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
 import { getSectionClasses } from './dom';
-import { checkFaint } from './themeColors';
+import { applyTheme, checkFaint } from './themeColors';
 import { isShortcutApp } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { getRow } from './emulators';
@@ -53,6 +53,8 @@ function dressLinks(grid: HTMLElement) {
 	if (breaks.barelinks || !bareLinks(grid)) return;
 	const row = grid.ownerDocument.querySelector('[data-gpe-links] [role="link"]');
 	grid.dataset.dress = row && [row, row.parentElement, row.firstElementChild].some(painted) ? 'full' : 'hover';
+	// the small page in the settings copies the links: read once more when they are dressed and their colours have faded in
+	if (grid.dataset.dress === 'full') setTimeout(() => grid.isConnected && applyTheme(grid.ownerDocument, true), 400);
 }
 
 const painted = (e: Element | null): boolean => {

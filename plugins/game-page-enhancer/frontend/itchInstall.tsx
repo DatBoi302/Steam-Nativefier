@@ -13,7 +13,7 @@ import { breaks } from './diag/breaks';
 import { onNavigate } from './pageWatcher';
 import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { lacksRoom, readPlaces, roomNeeded, samePlace, spaceText, type Place } from './installPlaces';
-import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, setKeptFolder } from './prefs';
+import { addInstallLocation, getDownloadFolder, getImportFolders, getInstallLocations, getKeptFolder, getScanInstalls, setKeptFolder } from './prefs';
 import { resolveSteamId3 } from './steamUser';
 import { INSTALL_CSS, themeVars } from './installTheme';
 import { themed } from './themeColors';
@@ -233,6 +233,15 @@ export async function autoDownloadFolder(): Promise<string> {
 	}
 }
 
+/** Every folder games are looked for in: those under Scan for games, and the install locations while that is on. The folders emulators name are added by the backend. */
+export async function searchFolders(): Promise<string[]> {
+	const all = [...getImportFolders(), ...(getScanInstalls() && !breaks.scaninst ? await installFolders() : [])];
+	const flat = (f: string) => f.replace(/[\\/]+$/, '').toLowerCase();
+	return all.filter((f, i) => f && all.findIndex((x) => flat(x) === flat(f)) === i);
+}
+/** The install locations as Settings lists them: the default one too, also when it was found by itself. */
+export const installFolders = async (): Promise<string[]> => [...getInstallLocations(), ...(getDownloadFolder() ? [] : [await autoDownloadFolder()])].filter(Boolean);
+
 // ---- the dialog ----------------------------------------------------------------------------------------------------------------------
 
 /** Steam's own language, as the names GOG gives its installers ("English", "Deutsch", "español"…). */
@@ -273,7 +282,7 @@ function targetOf(root: string, title: string, store: string): string {
 export const openSettingsOver = (page: 'stores.storage' | 'stores.acc', back?: () => void): void =>
 	void import('./settingsWindow').then((m) => {
 		if (back) m.onSettingsClosed(back);
-		m.openSettingsWindow(page);
+		m.openSettingsWindow(page, page === 'stores.storage' ? 'instPlaces' : undefined);
 	});
 
 /** Through the store's launcher, or without it: what each means (one line each). */
@@ -521,7 +530,7 @@ function Dialog({ g }: { g: ItchGame }) {
 		<div className="gi" role="dialog" aria-label={`Install ${g.title}`}>
 			<div className="gi-top">
 				<h1>Install</h1>
-				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
 					<Glyph d={G.x} />
 				</button>
 			</div>
@@ -784,7 +793,7 @@ function Remove({ r }: { r: ItchRemoval }) {
 		<div className="gi" role="dialog" aria-label={`Uninstall ${r.title}`}>
 			<div className="gi-top">
 				<h1>Uninstall</h1>
-				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
 					<Glyph d={G.x} />
 				</button>
 			</div>
@@ -792,9 +801,9 @@ function Remove({ r }: { r: ItchRemoval }) {
 				<GameHead appid={r.appid} title={r.title} sub={r.gog ? 'Installed from GOG' : r.epic ? 'Installed from Epic Games' : r.xbox ? 'Installed from the Microsoft Store' : 'Downloaded from itch.io'} />
 				<dl className="gi-dl">
 					<dt>Removed</dt>
-					<dd>{r.gog || r.epic || r.xbox ? 'The game’s files' : 'The whole folder, with any saves in it. It goes to the Recycle Bin.'}</dd>
+					<dd>{r.gog || r.epic || r.xbox ? 'The game’s files' : 'The game’s folder. It goes to the Recycle Bin.'}</dd>
 					<dt>Kept</dt>
-					<dd>{r.xbox ? 'A copy of your saved games, and its place in your library' : r.gog || r.epic ? 'Your saved games, and its place in your library' : 'Its place in your library, ready to install again'}</dd>
+					<dd>{r.xbox ? 'A copy of your saved games, and its place in your library' : r.gog || r.epic ? 'Your saved games, and its place in your library' : 'A copy of your saved games, put back when you install it again'}</dd>
 					<dt>Folder</dt>
 					<dd className="path">{r.folder}</dd>
 				</dl>

@@ -34,6 +34,7 @@ export const SYMBOLS = {
 	/** Pause */
 	pause: 'M9 6v12M15 6v12',
 	/** Search */
+	heart: 'M12 20 4.6 12.6a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.5z',
 	search: 'M16 16l4.5 4.5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
 	/** Filter */
 	filter: 'M4 6h16M7 12h10M10 18h4',
@@ -42,6 +43,8 @@ export const SYMBOLS = {
 	/** Open the folder */
 	folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
 	/** Opens outside Steam */
+	eye: 'M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+	eyeoff: 'M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM4 20L20 4',
 	external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
 	/** Pin, keep */
 	pin: 'M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1z',
@@ -78,6 +81,10 @@ export const SYMBOLS = {
 	/** News */
 	news: 'M5 4h11v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM16 9h4v9a2 2 0 0 1-4 0M7.5 8h5M7.5 12h5M7.5 16h3',
 	/** Library */
+	/** Shown as covers */
+	grid: 'M4 4h6v7H4zM14 4h6v7h-6zM4 15h6v5H4zM14 15h6v5h-6z',
+	/** Shown as a list */
+	rows: 'M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1',
 	library: 'M4 4v16M9 4v16M14 5l5 14.5',
 	/** Stores */
 	store: 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0',

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { asJson } from './bridge';
 import { allowToastOverFullscreen, holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
-import { getFreeDlc, getFreeGames, getFreeSeen, getFreeSound, getFreeStores, setFreeSeen } from './prefs';
+import { getFreeGames, getFreeSeen, getFreeSound, setFreeSeen } from './prefs';
 import { playChoice } from './notifySound';
 import { bringSteamToFront } from './windowFront';
 import { afterFirstRun } from './firstRun';
@@ -111,7 +111,6 @@ function withOwned(items: Given[]): FreeItem[] {
 		.sort((x, y) => x.store.localeCompare(y.store) || Number(x.owned) - Number(y.owned));
 }
 async function otherStores(force: boolean): Promise<{ items: FreeItem[]; failed: string[]; more?: number }> {
-	if (!getFreeStores()) return { items: [], failed: [] };
 	const r = await readOtherStores(force);
 	return { ...r, items: withOwned(r.items) };
 }
@@ -138,7 +137,7 @@ function askAgain(tries = 0) {
 	const failed = last?.failed.filter((s) => s !== 'steam') ?? [];
 	if (!failed.length || tries > 2) return;
 	retry = setTimeout(async () => {
-		if (!last || !getFreeGames() || !getFreeStores()) return;
+		if (!last) return;
 		const r = await readOtherStores(true, failed);
 		last = { ...last, items: [...last.items.filter((i) => !i.store || !failed.includes(i.store)), ...withOwned(r.items)], failed: [...last.failed.filter((s) => s === 'steam'), ...r.failed], more: failed.includes('itch') ? r.more : last.more };
 		window.dispatchEvent(new Event(EVENT));
@@ -179,9 +178,6 @@ async function isOwned(it: { appid: number; type?: string; parent?: number }): P
 	return it.parent ? ownsDlc(it.parent, it.appid) : false;
 }
 
-/** Games are always wanted; DLC and software only when the user asked for them (the library does not tell whether a DLC is owned). */
-const wanted = (type?: string) => type === 'game' || (getFreeDlc() && (type === 'dlc' || type === 'software' || type === undefined || type === ''));
-
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
 
 function toastFor(item: FreeItem) {
@@ -210,9 +206,8 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 	busy = true;
 	try {
 		const r = asJson<{ ok: boolean; items: Array<{ appid: number; name: string; type?: string; parent?: number; img?: string }>; at?: number; error?: string }>(await backend.free_games_scan(force));
-		const wantedItems = (r.items ?? []).filter((i) => wanted(i.type));
 		const items: FreeItem[] = [];
-		for (const i of wantedItems) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
+		for (const i of Array.isArray(r.items) ? r.items : []) items.push({ appid: i.appid, name: i.name, type: i.type, owned: await isOwned(i), img: i.img });
 		const others = await otherStores(force);
 		items.push(...others.items);
 		last = { ok: !!r.ok || items.length > 0, items, at: Date.now(), error: r.error, failed: [...(r.ok ? [] : ['steam']), ...others.failed], more: others.more };
@@ -221,12 +216,12 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 			const seen = getFreeSeen();
 			const month = Date.now() - 30 * 24 * 3600_000;
 			for (const k of Object.keys(seen)) if (seen[k] < month) delete seen[k];
-			const fresh = items.filter((i) => !i.owned && i.store !== 'itch' && !seen[seenKey(i)]);
+			const fresh = items.filter((i) => !i.owned && i.type === 'game' && i.store !== 'itch' && !seen[seenKey(i)]);
 			fresh.slice(0, 3).forEach((i) => void holdWhileFullscreen({ name: i.name, later: () => toastFor(i) }).then((held) => !held && toastFor(i)));
 			if (fresh.length > 3) {
 				const more = () => {
 					const toaster = (globalThis as any).__TOASTER_INSTANCE as Toaster | undefined;
-					toaster?.toast({ title: 'Free games', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Steam > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
+					toaster?.toast({ title: 'Free games', body: `${fresh.length - 3} more free games`, subtext: 'See Settings > Stores > Free Games', duration: 8000, showNewIndicator: false, [OWN_TOAST_KEY]: true });
 				};
 				// held back over a fullscreen game like the three before it
 				void holdWhileFullscreen({ name: 'More free games', later: more }).then((held) => !held && more());
@@ -244,7 +239,15 @@ export async function scanFreeGames(force: boolean, notify: boolean): Promise<Fr
 	}
 }
 
-/** Two minutes after start and then every six hours, when "Look for Free Games" is on. */
+/** The notification was just switched on: what is free now stands in the list already, only what comes after it is new. */
+export async function startTelling() {
+	const now = await scanFreeGames(false, false);
+	const seen = getFreeSeen();
+	for (const i of now.items) seen[seenKey(i)] ??= Date.now();
+	setFreeSeen(seen);
+}
+
+/** Two minutes after start and then every six hours, when the notification is on. Without it the stores are read when the page is opened. */
 export function startFreeGames() {
 	const run = () =>
 		afterFirstRun(() => {

@@ -1,4 +1,5 @@
 
+import { isShortcutApp } from './matchStore';
 import { getAboutOpenDefault } from './prefs';
 
 /** Open/closed state of the About panel per game page, shared between the toggle (in the links row) and the panel itself -- two separate React roots. */
@@ -6,7 +7,7 @@ const open = new Map<number, boolean>();
 const listeners = new Set<() => void>();
 
 export function isAboutOpen(appid: number): boolean {
-	return open.get(appid) ?? getAboutOpenDefault();
+	return open.get(appid) ?? getAboutOpenDefault(isShortcutApp(appid));
 }
 
 export function toggleAbout(appid: number) {

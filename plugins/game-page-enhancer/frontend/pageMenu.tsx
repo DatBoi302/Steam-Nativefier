@@ -3,7 +3,9 @@ import { GamePic, useArtStamp } from './gamePic';
 import { bringIntoView, getLibraryDocument, placeRow, releaseRow } from './dom';
 import { getRow } from './emulators';
 import { EmulatorSection } from './emulatorPanel';
-import { gameKind, KIND_NAMES, onKindsChanged } from './gameType';
+import { onKindsChanged } from './gameType';
+import { KindMark } from './kindMark';
+import { consoleName } from './overlays';
 import { getAchievementsEnabled } from './prefs';
 import { DetailsCard, SteamPageCard } from './pageMenuGame';
 import { PopupsCard, SourceCard } from './pageMenuAch';
@@ -14,9 +16,6 @@ import { LogoButtons, ManagePanel, type MenuPart } from './linksSection';
 import { isPageSettingsOpen, setPageSettingsOpen, subscribePageSettings } from './pageSettingsStore';
 import { ArtworkEditor } from './artworkPanel';
 import { OverlayButton } from './overlayPicker';
-import { consoleName, ownStore } from './overlays';
-import { logoPath, STORES } from './overlayArt';
-import { Glyph } from './storeGlyphs';
 import { Grow, useSlider } from './motion';
 import { keepPictures } from './pics';
 import { Collapse, InfoDot } from './ui';
@@ -47,19 +46,6 @@ const Card = ({ title, status, note, children }: { title: string; status?: strin
 		{children}
 	</div>
 );
-
-/** Where the game is from, as the mark of its store or console (the ones the overlays draw); a game from nowhere has the plain pad. */
-function KindMark({ appid }: { appid: number }) {
-	const kind = isShortcutApp(appid) ? gameKind(appid) : null;
-	const key = kind ? ownStore(appid) : 'steam';
-	const name = kind ? consoleName(appid) || KIND_NAMES[kind] : 'Steam';
-	const d = key ? logoPath(key) : '';
-	return (
-		<b className={`gm-kind ${key || 'standalone'}`} role="img" aria-label={name} title={name} style={key && STORES[key] ? { color: STORES[key].dot } : undefined}>
-			<Glyph k={d ? key : 'standalone'} path={d} size={18} />
-		</b>
-	);
-}
 
 let lastTab: Tab = 'game';
 const redraws = new Set<() => void>();

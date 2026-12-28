@@ -194,7 +194,16 @@ local function gog()
 		local name = slug:gsub("_", " "):gsub("(%a)([%w]*)", function(a, b)
 			return a:upper() .. b
 		end)
-		out[#out + 1] = { store = "gog", id = "gog:" .. slug, name = name, url = "https://www.gog.com/en/" }
+		-- its real title and its picture stand in the catalogue; without an answer the name made from the address stays
+		local img
+		local found = decoded("https://catalog.gog.com/v1/catalog?limit=20&productType=in:game,pack&query=like:" .. slug:gsub("_", "%%20"))
+		for _, p in ipairs(found and type(found.products) == "table" and found.products or {}) do
+			if tostring(p.slug or ""):gsub("%-", "_") == slug then
+				name = type(p.title) == "string" and p.title or name
+				img = type(p.coverHorizontal) == "string" and p.coverHorizontal or nil
+			end
+		end
+		out[#out + 1] = { store = "gog", id = "gog:" .. slug, name = name, url = "https://www.gog.com/en/", img = img }
 	end
 	return out
 end

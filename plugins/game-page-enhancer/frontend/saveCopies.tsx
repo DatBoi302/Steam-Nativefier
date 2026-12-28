@@ -7,7 +7,7 @@ import { bytesText } from './installPlaces';
 import { gameFolder } from './importer';
 import { gameKind, KIND_NAMES } from './gameType';
 import { gameLabel, getOverride, isShortcutApp, shortcutOfLaunch } from './matchStore';
-import { getSaveCopiesAuto, getSaveCopiesCap } from './prefs';
+import { getSaveCopiesCap, getSaveRules, getSaveWho, type SaveWho } from './prefs';
 import { gameInfoOf } from './saveLocation';
 import { isHelperDir } from './storeOrigin';
 import { registered } from './steamParts';
@@ -22,8 +22,8 @@ export type Place = { folder: string; source: 'xbox' | 'wiki' | 'near' | 'cloud'
 /** One save in a folder: an account's or store's own part, or ('') all of it. */
 type Unit = { part: string; files: number; bytes: number; at: number; ext: string[] };
 type Other = Unit & { place: Place };
-type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[]; changed: number; gone: number; more: number };
-type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[]; units: Unit[]; xbox?: boolean };
+export type Row = { id: string; at: number; kind: string; files: number; bytes: number; bad?: string; first: boolean; kept: boolean; playing: boolean; shrank: boolean; links: number; now: boolean; parts: string[]; changed: number; gone: number; more: number };
+export type State = { folder: string; exists: boolean; history: string; running: string; files?: number; bytes?: number; at?: number; parts?: string[]; why?: string; what?: string; copies: Row[]; total: number; left: string[]; units: Unit[]; xbox?: boolean };
 type Answer = { done: boolean; ok?: boolean; why?: string; what?: string } & Partial<State> & { stored?: boolean; same?: boolean; files?: number };
 
 const g = () => globalThis as any;
@@ -76,8 +76,33 @@ export async function saveJob(op: string, j: object): Promise<Answer> {
 	return { done: true, ok: false, why: 'failed' };
 }
 
+const ruleOf = (appid: number) => getSaveRules()[appid >>> 0] ?? {};
+/** Is this game's save copied after playing? Its own choice first, then the global default. */
+export const ruled = (own: boolean | undefined, who: SaveWho, shortcut: boolean): boolean => own ?? (who === 'all' || who === (shortcut ? 'ns' : 'steam'));
+export const autoFor = (appid: number): boolean => ruled(ruleOf(appid).auto, getSaveWho(), isShortcutApp(appid));
+/** Room for the automatic copies of a game, in MB (0 = no limit). */
+export const capFor = (appid: number): number => ruleOf(appid).cap ?? getSaveCopiesCap();
+
+const OF = 'gpe-saves-of';
+/** Which game a folder of copies belongs to: said whenever one is used, so a renamed game keeps its copies in the list. */
+export const ownerOf = (): Record<string, number> => {
+	try {
+		return JSON.parse(localStorage.getItem(OF) ?? '{}') ?? {};
+	} catch {
+		return {};
+	}
+};
+export const historyKey = (dir: string): string => /\[([0-9a-f]{10})\]/.exec(dir)?.[1] ?? '';
+export function remember(dir: string | undefined, appid: number): void {
+	const k = historyKey(dir ?? '');
+	const all = ownerOf();
+	if (!k || all[k] === appid) return;
+	all[k] = appid;
+	localStorage.setItem(OF, JSON.stringify(all));
+}
+
 /** Every copy of this game in the library: the same Steam game, native or as a shortcut. */
-function copiesOf(appid: number): number[] {
+export function copiesOf(appid: number): number[] {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
 	if (!real) return [appid];
 	const all: number[] = list<any>(g().appStore?.allApps).map((a) => a.appid >>> 0).filter((id) => id === real || (isShortcutApp(id) && getOverride(id) === real));
@@ -114,8 +139,8 @@ export function when(at: number): string {
 	const date = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : d.toLocaleDateString([], { month: 'long', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 	return `${date}, ${time}`;
 }
-const size = (n?: number, b?: number) => `${n ?? 0} ${n === 1 ? 'file' : 'files'}, ${bytesText(b ?? 0)}`;
-const KIND: Record<string, string> = { you: 'Made by you', auto: 'Made after playing', before: 'The save that was replaced', sync: 'Made before a cloud sync', cloud: 'The save from the cloud', found: 'Found after a restore was cut off' };
+export const size = (n?: number, b?: number) => `${n ?? 0} ${n === 1 ? 'file' : 'files'}, ${bytesText(b ?? 0)}`;
+export const KIND: Record<string, string> = { you: 'Made by you', auto: 'Made after playing', before: 'The save that was replaced', sync: 'Made before a cloud sync', cloud: 'The save from the cloud', found: 'Found after a restore was cut off' };
 
 /** An account's or store's own part of the folder, in words. `mine`: this Steam account. */
 function partName(p: string, mine: string): string {
@@ -127,14 +152,16 @@ function partName(p: string, mine: string): string {
 	if (/^\d+$/.test(n)) return `Account …${n.slice(-4)}`;
 	return /gog|galaxy/i.test(n) ? `GOG’s own save (${n})` : /epic|eos|egs/i.test(n) ? `Epic’s own save (${n})` : `Steam’s own save (${n})`;
 }
-const placeName = (p: Place) => (p.store ? `${p.store}’s own folder` : p.source === 'xbox' ? 'The Xbox save folder' : p.source === 'you' ? 'The folder you chose' : p.source === 'other' ? 'Another folder' : p.name ? `The folder “${p.name}”` : 'The usual folder');
-const asState = (r: Answer): State => ({ ...(r as State), copies: list(r.copies), parts: list(r.parts), left: list(r.left), units: list<Unit>(r.units).map((u) => ({ ...u, ext: list(u.ext) })) });
+export const placeName = (p: Place) => (p.store ? `${p.store}’s own folder` : p.source === 'xbox' ? 'The Xbox save folder' : p.source === 'you' ? 'The folder you chose' : p.source === 'other' ? 'Another folder' : p.name ? `The folder “${p.name}”` : 'The usual folder');
+export const asState = (r: Answer): State => ({ ...(r as State), copies: list(r.copies), parts: list(r.parts), left: list(r.left), units: list<Unit>(r.units).map((u) => ({ ...u, ext: list(u.ext) })) });
 /** Is there something to choose? One account alone is simply the save; a store's folder inside the general one is a second save. */
 const choices = (all: string[], copy: string[]) => (all.length === 1 && /^(\d+|([0-9a-f]{16}_)?[0-9a-f]{32})$/i.test(base(all[0].replace(/^\*/, ''))) ? [] : copy.filter((p) => !p.startsWith('*')));
 /** Only the names the current folder and the copy both know or either has: all of it is replaced. */
 export const touched = (now: string[], copy: string[]) => [...new Set([...now, ...copy])];
 
-function Saves({ appid, title }: { appid: number; title: string }) {
+/** Where the window opens: at the comparison of one copy, or at the choice of another save. */
+export type StartAt = { folder?: string; copy?: string; pick?: boolean };
+function Saves({ appid, title, at: begin }: { appid: number; title: string; at?: StartAt }) {
 	const [places, setPlaces] = useState<Place[] | null>(null);
 	const [registry, setRegistry] = useState(false);
 	const [shared, setShared] = useState(false);
@@ -152,12 +179,13 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 	const [to, setTo] = useState('');
 	const [extra, setExtra] = useState<Other[]>([]);
 	const live = useRef(true);
+	const first = useRef(begin);
 	const place = places?.[at];
 	const guess = place?.source === 'guess';
 
 	const send = async (op: string, extra: object = {}) => {
 		const a = await about(appid);
-		return saveJob(op, { folder: place?.folder, game: title, installs: a.installs, playing: a.playing, ...extra });
+		return saveJob(op, { folder: place?.folder, game: title, installs: a.installs, playing: a.playing, cap: capFor(appid) * MB, ...extra });
 	};
 	const load = async () => {
 		const r = await send('list');
@@ -165,7 +193,13 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		if (!r.ok) return setSt(null), setBad(saveWhy(r.why, r.what));
 		setBad('');
 		setSt(asState(r));
+		if (asState(r).copies.length) remember(r.history, appid);
 		setSeen((s) => ({ ...s, [place!.folder]: asState(r) }));
+		const go = first.current;
+		first.current = undefined;
+		const one = go?.copy && asState(r).copies.find((c) => c.id === go.copy);
+		if (one) setBack(one), setPart(choices(touched(list(r.parts), one.parts), one.parts).length ? null : '');
+		else if (go?.pick) setView('pick');
 	};
 	const find = async () => {
 		setPlaces(null);
@@ -177,6 +211,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		const r = await findPlaces(appid).catch((): Awaited<ReturnType<typeof findPlaces>> => ({ places: [], registry: false }));
 		if (!live.current) return;
 		setShared(!!r.shared);
+		if (first.current?.folder) setAt(Math.max(0, r.places.findIndex((x) => x.folder === first.current!.folder)));
 		setPlaces(r.places);
 		setRegistry(r.registry);
 		for (const p of r.places.slice(1).filter((x) => x.source !== 'guess')) {
@@ -200,6 +235,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 
 	const use = async (folder: string) => {
 		await backend.save_choose(appid, folder);
+		window.dispatchEvent(new Event('gpe-saves-changed'));
 		await find();
 	};
 	const choose = async () => {
@@ -215,6 +251,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		await load().catch(() => undefined); // the list stays as it was; the buttons must come back
 		if (!live.current) return;
 		setBusy('');
+		window.dispatchEvent(new Event('gpe-saves-changed'));
 		if (r.ok) setNote(done(r)), setBack(null), setView('');
 		else setBad(saveWhy(r.why, r.what));
 	};
@@ -277,7 +314,7 @@ function Saves({ appid, title }: { appid: number; title: string }) {
 		<div className="gi gk" role="dialog" aria-label={`Earlier saves of ${title}`}>
 			<div className="gk-hd">
 				<h1>{back || view ? 'Which save do you want to use?' : 'Earlier Saves'}</h1>
-				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
 				{back && <p>{has ? `${title} can go back to an earlier save. Compare the two first.` : `${title} has no save in its folder right now.`}</p>}
@@ -589,9 +626,9 @@ export const GK_CSS = `
 @media (max-width: 620px) { .gk { --gk-pad: 18px; } .gk-two, .gk-two.three { grid-template-columns: 1fr; } }
 `;
 
-export function openSaveCopies(appid: number): void {
+export function openSaveCopies(appid: number, at?: StartAt): void {
 	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
-	openCard(<Saves appid={appid} title={gameLabel(appid, real)} />, GK_CSS);
+	openCard(<Saves appid={appid} title={gameLabel(appid, real)} at={at} />, GK_CSS);
 }
 
 const LAST = 'gpe-saves-last';
@@ -623,10 +660,11 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 	await pause(wait);
 	const places = (await findPlaces(appid)).places.filter((p) => ['xbox', 'wiki', 'near', 'you'].includes(p.source));
 	for (const p of places) {
-		for (let n = 0; n < 5 && getSaveCopiesAuto(); n++) {
+		for (let n = 0; n < 5 && autoFor(appid); n++) {
 			const a = await about(appid);
 			if (a.playing) return afterAll(all); // started again: the copy is made when that ends
-			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto', reserve: 1024 * MB });
+			const r = await saveJob('copy', { folder: p.folder, game: title, installs: a.installs, kind: 'auto', reserve: 1024 * MB, cap: capFor(appid) * MB });
+			if (r.ok) remember((r as { dir?: string }).dir, appid);
 			if (!r.ok && LATER.includes(r.why ?? '') && n < 4) {
 				await pause(20_000);
 				continue;
@@ -651,9 +689,9 @@ export function startSaveCopies(): void {
 	const G = g();
 	G.__gpeSaveWatch?.unregister?.();
 	G.__gpeSaveWatch = registered('a copy of the save after playing', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
-		if (e.bRunning || !getSaveCopiesAuto()) return;
+		if (e.bRunning) return;
 		const id = (shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0;
-		if (!id || copying.has(id)) return;
+		if (!id || !autoFor(id) || copying.has(id)) return;
 		const job = copyAfterPlaying(id)
 			.catch((x): void => console.warn('[GamePageEnhancer] automatic copy of a save: ' + String(x)))
 			.finally(() => copying.delete(id));
@@ -661,4 +699,4 @@ export function startSaveCopies(): void {
 	});
 }
 
-g().__gpeSaveCopies = { open: openSaveCopies, close: closeItchInstall, places: findPlaces, about, job: saveJob, after: copyAfterPlaying, last: lastAutoCopy };
+g().__gpeSaveCopies = { open: openSaveCopies, close: closeItchInstall, places: findPlaces, about, job: saveJob, after: copyAfterPlaying, last: lastAutoCopy, autoFor, capFor };

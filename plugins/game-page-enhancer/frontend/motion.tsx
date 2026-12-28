@@ -152,3 +152,46 @@ export function useLast<T>(v: T | null, ms = 170): [T | null, boolean] {
 	}, [v, ms]);
 	return [last.current, !v && !!last.current];
 }
+
+/** Children marked `data-s` slide from where they were to where they are now (the play bar's stats, the links). One with `data-held` is in the user's hand and is left alone. */
+export function useSlide(ref: { current: HTMLElement | null }): void {
+	const was = useRef(new Map<string, [number, number]>());
+	useLayoutEffect(() => {
+		const now = new Map<string, [number, number]>();
+		for (const e of ref.current?.querySelectorAll<HTMLElement>('[data-s]') ?? []) {
+			const k = e.dataset.s!;
+			const at: [number, number] = [e.offsetLeft, e.offsetTop];
+			const old = was.current.get(k);
+			now.set(k, at);
+			if (still(e) || !was.current.size || e.dataset.held !== undefined) continue;
+			if (!old) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+			else if (old[0] !== at[0] || old[1] !== at[1]) e.animate([{ translate: `${old[0] - at[0]}px ${old[1] - at[1]}px` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.2, 0, 0, 1)' });
+		}
+		was.current = now;
+	});
+}
+
+/**
+ * Like useSlide, for a list whose lines also open and shut: things glide only when told so. Call what comes back right before the change; the next draw
+ * takes everything marked `data-s` from where the eye last saw it (also in the middle of a glide) to its new place. `ref` must be what they are placed in.
+ */
+export function useGlide(ref: { current: HTMLElement | null }): () => void {
+	const was = useRef<Map<string, number> | null>(null);
+	useLayoutEffect(() => {
+		const old = was.current;
+		was.current = null;
+		if (!old) return;
+		for (const e of ref.current?.querySelectorAll<HTMLElement>('[data-s]') ?? []) {
+			if (still(e) || e.dataset.held !== undefined) continue;
+			const from = old.get(e.dataset.s!);
+			if (from === undefined) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+			else if (Math.abs(from - e.offsetTop) > 0.6) e.animate([{ translate: `0 ${from - e.offsetTop}px` }, { translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.2, 0, 0, 1)' });
+		}
+	});
+	return () => {
+		const b = ref.current;
+		if (!b) return;
+		const top = b.getBoundingClientRect().top - b.scrollTop;
+		was.current = new Map([...b.querySelectorAll<HTMLElement>('[data-s]')].map((e) => [e.dataset.s!, e.getBoundingClientRect().top - top]));
+	};
+}

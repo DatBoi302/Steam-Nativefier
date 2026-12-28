@@ -1,5 +1,5 @@
 /**
- * Store overlays: a small mark of the store on a game's pictures. How a mark looks: overlayArt.ts. The settings: overlaysTab.tsx.
+ * Store overlays: a small mark of the store on a game's pictures. How a mark looks: overlayArt.ts. The settings: artPage.tsx.
  *
  * A mark is an element of ours laid over the picture Steam draws. No picture file is ever written, so switching off leaves nothing behind,
  * and moving pictures, Stylizer covers and SteamGridDB pictures need no special care.
@@ -13,6 +13,7 @@ import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { gameKind, onKindsChanged } from './gameType';
 import { onListRows, rowAppId } from './libraryList';
+import { notifyPrefChanged } from './prefBus';
 import { ANY, CONSOLE_MARKS, markOfConsole } from './consoleMarks';
 import { draw, drawPic, type Look, lookKey, LOOKS, type Mark, placeOwn, type Side, type Size, type Slot, SLOT_KEYS, slotOfShape, STORES } from './overlayArt';
 import { getConsoleSys, onConsoleSys } from './prefs';
@@ -70,6 +71,7 @@ export function tryOverlays(v: Partial<Overlays> | null): void {
 	trying = !!v;
 	cfg = { ...readOverlays(v ? null : localStorage.getItem(KEY)), ...v };
 	refresh();
+	notifyPrefChanged(); // the settings show what is, also after a check
 }
 export function setOverlays(v: Partial<Overlays>): void {
 	if (breaks.overlays) return;
@@ -258,7 +260,7 @@ function keepInView(el: HTMLElement): void {
 	el.style.translate = over > 0 ? `${-over}px 0` : '';
 }
 
-/** Our own windows draw their marks themselves (`overlaysTab.tsx` Shot), or show a picture as it is. */
+/** Our own windows draw their marks themselves (`artPage.tsx` Shot), or show a picture as it is. */
 const OURS = '[data-gpe-layer], [class^="gpe-"], .gm-art';
 function put(img: HTMLImageElement): void {
 	const at = readAddress(img.src);

@@ -59,8 +59,9 @@ register(
 			for (const x of [null, [], 'x', {}, { achievements: null }]) want(parseXbox(x) === null, `${JSON.stringify(x)} is taken for a list`);
 			want(!!small('http://images-eds.xboxlive.com/image?url=a')?.match(/^https:.*w=200/), 'pictures are asked for at full size');
 			want(Object.keys(readKnown('{"1":{"id":"A","title":"5","n":2},"2":{"title":"x"},"y":3}')).join() === '1' && !Object.keys(readKnown('{dam')).length, 'damaged notes about games are not left out');
-			const p = asJson<{ ok: boolean; list?: Array<{ family: string }>; error?: string; lost?: string }>(await backend.xbox_live_probe());
-			want(p.list?.length === 1 && p.list[0].family === 'Diag.Game_abc123', 'the list of played games lets a console or Steam game through: ' + (p.error ?? p.list?.length));
+			const p = asJson<{ ok: boolean; got?: { ids: string; pc: string; console: boolean; bundle: boolean; app: boolean; broken: boolean }; error?: string; lost?: string }>(await backend.xbox_live_probe(breaks.xboxloose));
+			want(p.got?.ids === '9DIAGOWNED01 9DIAGOWNED02', 'the list of owned games is not only what was bought: ' + (p.error ?? p.got?.ids));
+			want(p.got?.pc === 'https://a/b' && !p.got.console && !p.got.bundle && !p.got.app && !p.got.broken, 'a game for consoles only, a bundle or a program is offered: ' + JSON.stringify(p.got ?? p.error));
 			want(p.lost === '', `the list of games of ${p.lost ?? '?'} is not kept on disk (backend/owned.lua kept)`);
 			// a made-up unlock while a game with a short and one with a long list runs, on a game of the library; nothing is kept
 			const id = Object.keys(importRecords()).map(Number).find((x) => isXboxGame(x) && hasXboxList(x));
@@ -87,7 +88,7 @@ register(
 					}
 				}
 			}
-			if (bad.length) return F(bad.join('; '), 'frontend/xboxLive.ts parseXbox, look, backend/xboxlive.lua read_played', { bad });
+			if (bad.length) return F(bad.join('; '), 'frontend/xboxLive.ts parseXbox, look, backend/xboxlive.lua read_entitlements, read_product', { bad });
 			const a = (await accountsNow())?.xbox;
 			if (!a?.signedIn) return a?.needsSignIn ? W('Microsoft ended the sign-in: sign in again', 'Settings > Stores > Accounts') : P('read right; nobody is signed in to Xbox, so Xbox itself was not asked');
 			// a free game of the Store (QUTAS67): asked for its list, nothing is kept

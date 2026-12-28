@@ -214,14 +214,15 @@ function M.unwrap(dir)
 end
 
 --- Copies a folder tree (robocopy, no window). Existing files in `dst` are kept; with `newer`, files that are newer in `src` replace them.
-function M.copy_tree(src, dst, newer)
+--- `since`: only what was written from that day on.
+function M.copy_tree(src, dst, newer, since)
 	if not ok_proc or not proc.run_wait then
 		return false
 	end
 	local w = function(p)
 		return '"' .. norm(p):gsub("/", "\\") .. '"'
 	end
-	local ran, code = proc.run_wait("robocopy " .. w(src) .. " " .. w(dst) .. (newer and " /E /XO" or " /E /XC /XN /XO") .. " /R:1 /W:1 /NP /NJH /NJS", 120000)
+	local ran, code = proc.run_wait("robocopy " .. w(src) .. " " .. w(dst) .. (newer and " /E /XO" or " /E /XC /XN /XO") .. (since and os.date(" /MAXAGE:%Y%m%d", since) or "") .. " /R:1 /W:1 /NP /NJH /NJS", 120000)
 	return ran and (tonumber(code) or 8) < 8
 end
 

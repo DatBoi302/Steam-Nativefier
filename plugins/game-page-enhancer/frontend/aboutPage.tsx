@@ -6,7 +6,7 @@ import { Img } from './coverFan';
 import { useDragStrip } from './dragStrip';
 import { cachedRelease } from './emulators';
 import { openInBrowser } from './openLink';
-import { PLUGIN_VERSION, getSpotlight, setSpotlight } from './prefs';
+import { bannerMostPlayed, PLUGIN_VERSION, getSpotlight, setSpotlight } from './prefs';
 import { Seg, Sw, useUi } from './settingsKit';
 import { openSetupWindow } from './setupWindow';
 
@@ -19,6 +19,7 @@ const logo = (id: number) => `https://steamloopback.host/customimages/${id}_logo
 export function AboutPage() {
 	const ui = useUi();
 	const [spot, setSpot] = useState(getSpotlight());
+	const [most, setMost] = useState(bannerMostPlayed.get());
 	const id = useExampleGame();
 	const [, bump] = useState(0);
 	const [q, setQ] = useState('');
@@ -26,7 +27,9 @@ export function AboutPage() {
 	const mode = pick ? 'one' : 'random';
 	const all = gamesWithPictures().sort((a, b) => a.name.localeCompare(b.name));
 	const query = q.trim().toLowerCase();
-	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).slice(0, 80);
+	// the game that was picked before stands first, or it could be far off in the row; a pick made now stays where it is
+	const [first] = useState(pick);
+	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).sort((a, b) => Number(b.appid === first) - Number(a.appid === first)).slice(0, 80);
 	const name = all.find((g) => g.appid === id)?.name;
 	const emu = cachedRelease()?.tag;
 	const strip = useRef<HTMLDivElement | null>(null);
@@ -38,7 +41,8 @@ export function AboutPage() {
 				<span className="gwo-logo" aria-hidden="true"><BrandLogo /></span>
 				<div>
 					<h2>Steam Nativefier</h2>
-					<p>Version {PLUGIN_VERSION}, by DatBoi302{emu ? ` · Steam emulator ${emu}` : ''}. Makes every game feel like a Steam game.</p>
+					<p>Makes every game feel like a Steam game.</p>
+					<p className="gwo-ver">Version {PLUGIN_VERSION} by DatBoi302{emu ? `, with Steam emulator ${emu.replace(/^release-/, '').replace(/_/g, '-')}` : ''}</p>
 					<div className="gwo-b">
 						<button type="button" className="gs-btn" onClick={link(REPO)}>GitHub</button>
 						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release Notes</button>
@@ -48,17 +52,21 @@ export function AboutPage() {
 				</div>
 			</div>
 			<section className="gwe-sec">
-				<h3>Artwork In This Window</h3>
+				<h3>Settings Menu Artwork</h3>
 				<div className="gw-sf gwo-art">
 					<div className="gwo-hero">
-						{id ? <Img src={hero(id, 'png')} fallback={hero(id, 'jpg')} /> : null}
-						{id ? <img className="gwo-lg" src={logo(id)} alt="" draggable={false} /> : null}
+						{id ? (
+							<div className="gwo-now" key={id}>
+								<Img src={hero(id, 'png')} fallback={hero(id, 'jpg')} />
+								<img className="gwo-lg" src={logo(id)} alt="" draggable={false} />
+							</div>
+						) : null}
 					</div>
 					<div className="gwo-bar">
 						<Seg opts={[{ v: 'random', l: 'Random' }, { v: 'one', l: 'One Game' }]} value={mode} onChange={(v) => (v === 'random' ? (setPick(0), bump((n) => n + 1)) : id && (setPick(id), bump((n) => n + 1)))} label="Which game" />
-						<span className="gwo-note">{mode === 'one' ? `Always ${(name ?? 'this game').replace(/\.+$/, '')}.` : 'A different game each time this window opens, the same on every page.'}</span>
+						<span className="gwo-note">{mode === 'one' ? `Always ${(name ?? 'this game').replace(/\.+$/, '')}.` : 'A new game each time you open the settings.'}</span>
 						<i className="gs-sp" />
-						<div className="gs-search gwe-q"><input value={q} placeholder="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
+						<div className="gs-search gwe-q"><input value={q} placeholder="Search your library" aria-label="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
 						<button type="button" className="gs-btn gh" onClick={() => void choose()} disabled={mode === 'one'}>Another Game</button>
 					</div>
 					<div className="gwo-strip" ref={strip} role="listbox" aria-label="Games with pictures">
@@ -68,6 +76,13 @@ export function AboutPage() {
 							</button>
 						))}
 						{!list.length && <span className="gwo-note">No game matches that.</span>}
+					</div>
+					<div className="gwo-fx">
+						<div>
+							<b>Show your most played game on the Overview</b>
+							<small>Off: the Overview shows the game above.</small>
+						</div>
+						<Sw on={most} label="Show your most played game on the Overview" onChange={(v) => (bannerMostPlayed.set(v), setMost(v), ui.saved())} />
 					</div>
 				</div>
 			</section>

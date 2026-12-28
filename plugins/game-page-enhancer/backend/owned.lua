@@ -1,5 +1,5 @@
 --[[
-	The games the signed-in accounts own on GOG, Epic and itch.io, and the PC games played on Xbox (it lists no purchases), for Settings > Add games. Cached in <data>/owned.json.
+	The games the signed-in accounts own on GOG, Epic, itch.io and Xbox, for Settings > Add Games. Cached in <data>/owned.json.
 
 	The backend answers one call at a time, so a sync is sliced: each call makes a few requests and says whether there is more. A store's
 	list is replaced only when its whole listing came through; a failed request keeps what was there. Epic's library holds ids only: the
@@ -15,6 +15,7 @@ local M = {}
 
 local MAX_AGE = 6 * 3600
 local PER_CALL = 5 -- requests in one call
+local XBOX_AT_ONCE = 8 -- products in one question: about 55 KB each
 local ORDER = { "gog", "itch", "epic", "xbox" }
 
 local cache
@@ -38,13 +39,18 @@ local function load()
 		end
 	end
 	cache.titles = type(cache.titles) == "table" and cache.titles or {}
+	if cache.xbox and not cache.shop then
+		cache.xbox = nil -- up to v0.5.5 this was the list of games *played*
+	end
+	cache.products = nil
+	cache.shop = type(cache.shop) == "table" and cache.shop or {}
 	cache.work = {} -- half-done listings are never trusted across a restart
 	return cache
 end
 
 --- What goes to disk: every store's list and the names looked up, not the half-done work.
 local function kept(c)
-	local out = { titles = c.titles, products = c.products }
+	local out = { titles = c.titles, shop = c.shop }
 	for _, s in ipairs(ORDER) do
 		out[s] = c[s]
 	end
@@ -53,7 +59,7 @@ end
 
 --- Run diagnostics: the stores whose list would not be kept.
 function M.probe_kept()
-	local c, lost = { titles = {}, products = { a = false } }, {}
+	local c, lost = { titles = {}, shop = { a = false } }, {}
 	for _, s in ipairs(ORDER) do
 		c[s] = { at = 1, games = {} }
 	end
@@ -237,6 +243,9 @@ function M.sync(first, force, known)
 			while budget > 0 do
 				budget = budget - 1
 				local done, err = pages[s](token, work)
+				if s == "xbox" then
+					budget = 0 -- big answers: one in each call, so that other questions get their turn
+				end
 				if done == nil then
 					failed[s], c.work[s] = true, nil
 					errors[s] = err
@@ -244,7 +253,8 @@ function M.sync(first, force, known)
 					break
 				end
 				if done then
-					c[s] = { at = os.time(), games = work.games }
+					-- `none`: there was nothing to read the list from; asked again soon
+					c[s] = { at = os.time() - (work.none and MAX_AGE - 60 or 0), games = work.games, none = work.none }
 					c.work[s] = nil
 					changed = true
 					break
@@ -278,44 +288,48 @@ function M.sync(first, force, known)
 	return { more = more, changed = changed, errors = errors }
 end
 
---- Xbox: first the list of played PC games, then each one's product in the Store (remembered for good; false = not a game of the Store).
+--- Xbox: the ids the Store app keeps, then what the catalogue says of each (remembered for good; false = nothing for Windows).
 function pages.xbox(_, work)
 	local xl = require("xboxlive")
 	local c = load()
-	c.products = type(c.products) == "table" and c.products or {}
-	if not work.played then
-		local list, err = xl.played()
-		if not list then
-			return nil, err
+	if not work.ids then
+		work.ids = xl.owned_ids()
+		if not work.ids then
+			work.none = true
+			return true
 		end
-		work.played, work.at = list, 0
-		return #list == 0
 	end
-	while work.at < #work.played do
-		work.at = work.at + 1
-		local g = work.played[work.at]
-		local p, asked = c.products[g.family], false
-		if p == nil then
-			p, asked = xl.product_of(g.family), true
-			if p == nil then
-				return nil, "no answer"
-			end
-			c.products[g.family] = p
+	local ask = {}
+	for _, id in ipairs(work.ids) do
+		if c.shop[id] == nil and #ask < XBOX_AT_ONCE then
+			ask[#ask + 1] = id
 		end
+	end
+	if #ask > 0 then
+		local got = xl.products_of(ask)
+		if not got then
+			return nil, "no answer"
+		end
+		for id, p in pairs(got) do
+			c.shop[id] = p
+		end
+		if #ask == XBOX_AT_ONCE then
+			return false
+		end
+	end
+	for _, id in ipairs(work.ids) do
+		local p = c.shop[id]
 		if p then
-			work.games[#work.games + 1] = { id = p.id, title = p.title or g.name, cover = p.cover, family = g.family, page = "https://apps.microsoft.com/detail/" .. p.id }
-		end
-		if asked then
-			break
+			work.games[#work.games + 1] = { id = p.id, title = p.title, cover = p.cover, family = p.family, page = "https://apps.microsoft.com/detail/" .. p.id }
 		end
 	end
-	return work.at >= #work.played
+	return true
 end
 
 --- The cached lists (no requests): { gog = games?, itch = games?, epic = records? } plus titles for Epic's items.
 function M.cached()
 	local c = load()
-	return { gog = c.gog and c.gog.games, itch = c.itch and c.itch.games, xbox = c.xbox and c.xbox.games, epic = c.epic and c.epic.games, titles = c.titles }
+	return { gog = c.gog and c.gog.games, itch = c.itch and c.itch.games, xbox = c.xbox and c.xbox.games, epic = c.epic and c.epic.games, titles = c.titles, xbox_none = c.xbox and c.xbox.none or nil }
 end
 
 --- A signed-out store's list is forgotten.

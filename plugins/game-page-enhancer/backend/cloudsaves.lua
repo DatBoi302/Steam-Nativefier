@@ -524,7 +524,7 @@ static partial class Saves
 			{
 				string folder = Resolve(store, p[1], install, account);
 				folders.Add(folder);
-				Guard(folder, install, inc.Count > 0);
+				Guard(folder, install, inc.Count > 0 && !inc.Exists(delegate(string one) { return Regex.IsMatch(one, @"^[*?./]+$"); }));
 				foreach (Entry x in Local(folder, inc, exc)) { if (several) x.Name = p[0] + "/" + x.Name; here.Add(x); }
 			}
 			g["here"] = Side(here);

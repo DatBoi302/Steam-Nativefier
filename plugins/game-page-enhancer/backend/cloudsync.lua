@@ -1094,7 +1094,8 @@ local function plain(p)
 	return (win(p):lower():gsub("\\+$", ""))
 end
 
-local switches = Store.new(paths.data("cloud_sync.json")) -- { games = { [shortcut] = true }, gog = { [id] = folder }, said = { [id] = { folder, yes } } }: off for every game until somebody turns it on
+-- { games = { [shortcut] = true | false }, default = true, gog = { [id] = folder }, said = { [id] = { folder, yes } } }: off for every game until somebody turns it on
+local switches = Store.new(paths.data("cloud_sync.json"))
 
 --- May this game be synced? Only a game the user added as Epic or GOG, installed by this plugin. `ctx`: what is installed, by store. -> game | nil, why
 function M.eligible(rec, ctx)
@@ -1161,11 +1162,20 @@ local function look(shortcut)
 	return rec, game, why, ctx
 end
 
---- What the windows show: { live, store?, title?, on, ok, why? }. No store is asked.
+--- Is a game synced? What was chosen for it counts first; the global default only reaches a game that may be synced at all.
+function M.wanted(own, default, may)
+	if own ~= nil then
+		return own == true
+	end
+	return default == true and may == true
+end
+
+--- What the windows show: { live, store?, title?, on, own?, ok, why? }. No store is asked.
 function M.info(shortcut)
 	local rec, game, why = look(shortcut)
 	rec = type(rec) == "table" and rec or {}
-	return { live = LIVE, store = rec.store, title = rec.title, on = M.enabled(shortcut), ok = game ~= nil, why = why }
+	local own = switches:get("games", {})[tostring(shortcut)]
+	return { live = LIVE, store = rec.store, title = rec.title, on = M.wanted(own, switches:get("default", false), game ~= nil), own = own, ok = game ~= nil, why = why }
 end
 
 --- The user's answer to "Is this copy from your GOG account?". Kept apart from what our own install wrote down, and only for the folder it is in now.
@@ -1180,25 +1190,48 @@ function M.vouch(shortcut, yes)
 	return { ok = true }
 end
 
---- The games that are synced: { live, on = "id,id" }.
+--- The games that are synced, and the global default: { live, on = "id,id", default }.
 function M.all_on()
-	local on = {}
-	for k, v in pairs(switches:get("games", {})) do
+	local on, own, default = {}, switches:get("games", {}), switches:get("default", false) == true
+	for k, v in pairs(own) do
 		if v == true then
 			on[#on + 1] = tostring(k)
 		end
 	end
-	return { live = LIVE, on = table.concat(on, ",") }
+	if default then
+		for k, rec in pairs(require("importer").all()) do
+			if own[k] == nil and type(rec) == "table" and (rec.store == "epic" or rec.store == "gog") and M.enabled(k) then
+				on[#on + 1] = tostring(k)
+			end
+		end
+	end
+	return { live = LIVE, on = table.concat(on, ","), default = default }
 end
 
 function M.enabled(shortcut)
-	return switches:get("games", {})[tostring(shortcut)] == true
+	local own = switches:get("games", {})[tostring(shortcut)]
+	local default = switches:get("default", false) == true
+	local game
+	if own == nil and default then
+		_, game = look(shortcut)
+	end
+	return M.wanted(own, default, game ~= nil)
 end
 
-function M.enable(shortcut, on)
+--- `to`: "on", "off", or anything else to follow the global default again.
+function M.enable(shortcut, to)
 	local all = switches:get("games", {})
-	all[tostring(shortcut)] = on == true and true or nil
+	if to == "on" or to == "off" then
+		all[tostring(shortcut)] = to == "on"
+	else
+		all[tostring(shortcut)] = nil
+	end
 	switches:set("games", all)
+	return { ok = true }
+end
+
+function M.set_default(on)
+	switches:set("default", on == true)
 	return { ok = true }
 end
 
@@ -1244,6 +1277,11 @@ function M.probe(loose)
 	want({ store = "epic", id = "2", made = true }, "theirs", "an Epic game while GOG games start without Galaxy")
 	ctx.direct = nil
 	want({ store = "gog", id = "3", made = true }, "notInstalled", "a game that is not installed")
+	for _, c in ipairs({ { false, true, true, false }, { nil, true, false, false }, { nil, true, true, true }, { nil, false, true, false }, { true, false, true, true } }) do
+		if M.wanted(loose and true or c[1], c[2], c[3]) ~= c[4] then
+			bad[#bad + 1] = "the global default for syncing: " .. tostring(c[1]) .. ", " .. tostring(c[2]) .. ", " .. tostring(c[3])
+		end
+	end
 	-- the way to the helper and back, with sending not allowed: it has to refuse before it reads or asks anything
 	local cs = require("cloudsaves")
 	local started = cs.sync({ id = "probe", store = "gog", install = "C:\\Harbor" }, { dry = true, title = "Probe" })

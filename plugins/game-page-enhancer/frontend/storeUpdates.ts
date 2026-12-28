@@ -86,6 +86,8 @@ export function keeperOf(copy: { store: CareStore; launcher: boolean } | undefin
 }
 export const keeper = (appid: number): Keeper | undefined => keeperOf(copyOf(appid), !!careGame(appid), !!known.mine);
 export const KEEPER: Record<Exclude<Keeper, 'here'>, string> = { epic: 'Epic Games Launcher updates it', gog: 'GOG Galaxy updates it', hand: 'You update it yourself' };
+/** Installed by this plugin before it noted what it installs: which version is there is not known. */
+export const early = (appid: number): boolean => keeper(appid) === 'hand' && !!careIdOf(appid);
 /** The games on this PC that cannot be updated from here. */
 export const others = (): Array<{ id: number; title: string; by: Exclude<Keeper, 'here'>; store: CareStore }> =>
 	copies()

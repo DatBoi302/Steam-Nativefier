@@ -323,6 +323,75 @@ function M.status(extra)
 	return { exists = n > 0, root = root, files = n, bytes = b, last = man.last or 0 }
 end
 
+--- Every file a backup holds, as paths under its folder.
+local function held(root)
+	local out = {}
+	local function add(sub)
+		local ok, l = pcall(fs.list, root .. "/" .. sub)
+		for _, e in ipairs(ok and type(l) == "table" and l or {}) do
+			local name = tostring(e.name)
+			if not e.is_directory and (sane_name(name) or name == "shortcuts.vdf") then
+				out[#out + 1] = sub .. "/" .. name
+			end
+		end
+	end
+	add("current")
+	add("extras")
+	local ok, l = pcall(fs.list, root .. "/history")
+	for _, e in ipairs(ok and type(l) == "table" and l or {}) do
+		if e.is_directory and tostring(e.name):match("^[%w%-]+$") then
+			add("history/" .. tostring(e.name))
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+--- Copies a whole backup (also pictures Steam no longer has, and the history) into another folder: a slice per call, from `start`. Every file is
+--- read back. What is there already stays, and the old folder is never touched. The record goes last: half a backup is not taken for one.
+---@return table { ok, next, total, copied, failed = { name }, error? }
+function M.carry(from, to, start)
+	local a, b = root_of(from), root_of(to)
+	if not ok_fs or not a or not b then
+		return { ok = false, error = "That folder cannot be used" }
+	end
+	if a:lower() == b:lower() or not exists(a .. "/manifest.json") then
+		return { ok = true, next = 0, total = 0, copied = 0, failed = {} }
+	end
+	local list = held(a)
+	local at, copied, bytes, failed = tonumber(start) or 0, 0, 0, {}
+	local n = 0
+	while at < #list and bytes < SLICE_BYTES and n < SLICE_FILES do
+		at, n = at + 1, n + 1
+		local rel = list[at]
+		local src, dst = a .. "/" .. rel, b .. "/" .. rel
+		if not exists(dst) then
+			local good, size = false, "could not create the folder"
+			if mkdirs((dst:gsub("/[^/]*$", ""))) then
+				good, size = swap_in(src, dst)
+			end
+			if good and same(src, dst) then
+				copied, bytes = copied + 1, bytes + size
+			else
+				failed[#failed + 1] = rel .. " (" .. tostring(size) .. ")"
+				break
+			end
+		end
+	end
+	if #failed == 0 and at >= #list then
+		local old, new = load_manifest(a), load_manifest(b)
+		for name, rec in pairs(old.files) do
+			if not new.files[name] and file_size(b .. "/current/" .. name) == rec.size then
+				new.files[name] = rec
+			end
+		end
+		new.last = math.max(tonumber(new.last) or 0, tonumber(old.last) or 0)
+		mkdirs(b)
+		save_manifest(b, new)
+	end
+	return { ok = #failed == 0, next = at, total = #list, copied = copied, failed = failed, error = failed[1] }
+end
+
 --- Files of the backup that are gone from Steam's folder (`missing`) or differ from the copy (`differ`, by size), to restore.
 function M.restore_scan(id3, extra)
 	local gd, root = grid_dir(id3), root_of(extra)

@@ -1,7 +1,7 @@
 import { steamWord } from './steamWords';
 import { asJson } from './bridge';
 import { getOverride, isShortcutApp } from './matchStore';
-import { getPreferredOpenMethod, openInBrowser, openInSteam } from './openLink';
+import { clickMethod, openInBrowser, openInSteam } from './openLink';
 import { registerStat } from './playbarHost';
 import { steamClass } from './steamSelectors';
 
@@ -39,7 +39,7 @@ function build(doc: Document, d: Data): HTMLElement {
 		`<div class="${cls('PlayBarDetailLabel')}">${d.count.toLocaleString('en-US')}</div></div>`;
 	el.addEventListener('click', (e) => {
 		const link = { label: 'SteamDB charts', httpUrl: `https://steamdb.info/app/${d.real}/charts/` };
-		if (getPreferredOpenMethod('custom') === 'steam') openInSteam(e as any, link);
+		if (clickMethod('custom') === 'steam') openInSteam(e as any, link);
 		else openInBrowser(e as any, link.httpUrl);
 	});
 	return el;

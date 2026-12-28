@@ -74,6 +74,7 @@ register({
 		judge('one kind of button', odd, [36, 31, 29], [235, 224, 221]);
 		// a theme that colours the app and leaves Steam's buttons and fields as they were
 		const left = structuredClone(theme.worn);
+		left.menu = null; // Steam's own menu may have that colour, the small ones copy it
 		for (const o of ['rest', 'over'] as const) {
 			left.b[o].fill = 'linear-gradient(rgb(61, 68, 80), rgb(61, 68, 80))';
 			left.m[o].fill = 'linear-gradient(90deg, rgb(71, 191, 255) 0%, rgb(26, 68, 194) 60%) 25% 50% / 330% 100% repeat, linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))';
@@ -351,6 +352,8 @@ register({
 		}
 		const grid = doc.querySelector<HTMLElement>('.gpe-grid');
 		if (grid && bareLinks(grid) && !grid.dataset.dress) bad.push('the Links box is bare words in this theme');
+		const word = grid?.dataset.dress === 'full' ? grid.querySelector<HTMLElement>('.gpe-cell > div > div > span') : null;
+		if (word && word.ownerDocument.defaultView!.getComputedStyle(word).color !== word.ownerDocument.defaultView!.getComputedStyle(word.parentElement!).color) bad.push("the links look like buttons but do not have the buttons' text colour");
 		const t = doc.createElement('div');
 		t.style.cssText = 'position:fixed;left:0;top:0;width:40px;height:100px;overflow:hidden;opacity:0;pointer-events:none';
 		t.innerHTML = '<div style="height:110px;overflow-y:auto"><div style="height:400px"></div><p style="height:20px;margin:0"></p><div style="height:400px"></div></div>';

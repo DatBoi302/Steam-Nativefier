@@ -84,6 +84,50 @@ try:
     ok('restoring onto a full drive leaves the picture in Steam alone', (grid / 'a.png').read_bytes() == b'something else entirely')
     r = h.pyify(art.restore('1', where, h.to_lua_list(['a.png', 'b.png'])))
     ok('restoring puts both back, and they do not count as changed', r['ok'] and (grid / 'b.png').read_bytes() == b'other picture' and (grid / 'a.png').read_bytes() == b'second, longer picture' and todo() == [])
+
+    def carry(to):
+        at, r = 0, {}
+        while True:
+            r = h.pyify(art.carry(where, to.as_posix(), at))
+            if not r['ok'] or r['next'] >= r['total']:
+                return r
+            at = r['next']
+
+    def tree(at):
+        return {p.relative_to(at).as_posix(): p.read_bytes() for p in at.rglob('*.png')}
+
+    was, two, three = tree(root), base / 'second', base / 'third'
+    cut(True)
+    r = carry(two)
+    cut(False)
+    ok('a move that breaks off is no backup, and the old one is untouched', not r['ok'] and not (two / 'manifest.json').exists() and tree(root) == was)
+    r = carry(two)
+    ok('a move carries every picture and the history', r['ok'] and tree(two) == was and tree(root) == was)
+    where = two.as_posix()
+    ok('the moved backup is taken for one', todo() == [] and h.pyify(art.status(where))['exists'])
+    (three / 'current').mkdir(parents=True)
+    (three / 'current/a.png').write_bytes(b'mine, do not touch')
+    r = carry(three)
+    ok('a picture that is there already stays', r['ok'] and (three / 'current/a.png').read_bytes() == b'mine, do not touch')
+
+    sb = h.req('settingsbackup')
+    src, dst = base / 'set', base / 'set2'
+    src.mkdir()
+    for n in ('steam-nativefier-settings-20260101-120000.json', 'steam-nativefier-settings-20260102-120000.json'):
+        (src / n).write_bytes(b'{"a": 1}')
+    held = h.pyify(sb.list(src.as_posix())).get('files') or []
+    ok('the settings copies are seen', len(held) == 2)
+    h.lua.execute('''__open = __open or io.open
+        io.open = function(p, m)
+            local f, e = __open(p, m)
+            if f and m == "wb" then return { write = function(_, d) f:write(d:sub(1, 2)) return f end, close = function() return f:close() end } end
+            return f, e
+        end''')
+    r = h.pyify(sb.transfer(src.as_posix(), dst.as_posix(), 'move'))
+    h.lua.execute('io.open = __open')
+    ok('a settings copy that breaks off is said, and the old one stays', not r['ok'] and len(h.pyify(sb.list(src.as_posix())).get('files') or []) == len(held))
+    r = h.pyify(sb.transfer(src.as_posix(), dst.as_posix(), 'copy'))
+    ok('settings copies are carried', r['ok'] and r['count'] == len(held))
 finally:
     shutil.rmtree(base, ignore_errors=True)
 sys.exit(1 if bad else 0)

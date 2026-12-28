@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { ActivityList, INITIAL_VISIBLE, LOAD_STEP, LoadMoreBar, loadNews, useLoadMore, type NewsItem } from './activityFeed';
 import { Section } from './ui';
 import { makeLinkHandlers } from './openLink';
-import { getNewsBadge, getNewsSeen, setNewsSeen, type NewsMode } from './prefs';
+import { usePrefTick } from './prefBus';
+import { getNewsSeen, newsBadgeOn, setNewsSeen, type NewsMode } from './prefs';
 
 /**
  * "Updates" / "News" section for non-Steam games -- what a real Steam game's
@@ -66,7 +67,8 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	}, [appid, mode, count, cacheKey]);
 
 	const baseTitle = mode === 'updates' && !(state.kind === 'ok' && state.fallback) ? 'Updates' : 'News';
-	const badge = getNewsBadge();
+	usePrefTick();
+	const badge = newsBadgeOn(true); // this panel stands on non-Steam pages only
 	// what was already seen when this page opened: the chip stays for the whole visit and is gone on the next one
 	const more = useLoadMore(state.kind === 'ok' ? state.items.length : 0, INITIAL_VISIBLE, LOAD_STEP, `news|${appid}|${mode}`);
 	const [seen, setSeen] = useState(() => getNewsSeen(appid));
@@ -74,7 +76,7 @@ export function NewsPanel({ appid, mode, count }: { appid: number; mode: NewsMod
 	const newest = Math.max(0, ...items.map((i) => i.date));
 	const recentCut = Date.now() / 1000 - RECENT_DAYS * 86400;
 	const unseen = items.filter((i) => i.date > recentCut && i.date > seen).length;
-	const showChip = badge === 'time' ? newest > recentCut : badge === 'off' ? false : unseen > 0;
+	const showChip = badge === 'time' ? newest > recentCut : !!badge && unseen > 0;
 
 	useEffect(() => {
 		setSeen(getNewsSeen(appid));

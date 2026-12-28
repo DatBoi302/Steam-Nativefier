@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { asJson } from '../bridge';
 import { openFolder } from '../backupFolder';
-import { SettingRow } from '../settings';
+import { ListLine } from '../settingsGroup';
 import { Sw } from '../settingsKit';
 import { Btn } from '../ui';
 import { breaks } from './breaks';
@@ -29,10 +29,10 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 		<>
 			{part !== 'diag' && (
 				<>
-			<SettingRow label="Pretend no modules are installed" description="Nothing is moved or deleted.">
+			<ListLine lead={null} name="Pretend no modules are installed" note="Nothing is deleted">
 				<Sw on={!!fresh} label="Pretend no modules are installed" onChange={() => (fresh === null ? undefined : pretend())} />
-			</SettingRow>
-			<SettingRow label="Break Steam’s class names" description="Game pages stay empty until a UI reload.">
+			</ListLine>
+			<ListLine lead={null} name="Break Steam’s class names" note="Until a UI reload">
 				<Sw
 					on={sel}
 					label="Break Steam’s class names"
@@ -42,20 +42,20 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 						setSel(v);
 					}}
 				/>
-			</SettingRow>
-			<SettingRow label="Break the folder window" description="Steam shows nothing until a UI reload.">
+			</ListLine>
+			<ListLine lead={null} name="Break the folder window" note="Until a UI reload">
 				<Sw on={fol} label="Break the folder window" onChange={(v) => ((breaks.folder = v), setFol(v))} />
-			</SettingRow>
+			</ListLine>
 				</>
 			)}
 			{part !== 'odd' && (
 				<>
-			<SettingRow label="Run Diagnostics" description="A minute or two. Uploads nothing; changes nothing of yours.">
+			<ListLine lead={null} name="Run Diagnostics" note="A minute or two">
 				<Btn variant="primary" onClick={() => void openDiagWindow()}>
-					Run Diagnostics
+					Run
 				</Btn>
-			</SettingRow>
-			<SettingRow label="Last report" description="The file to send when something does not work.">
+			</ListLine>
+			<ListLine lead={null} name="Last report" note="The file to send">
 				<Btn
 					onClick={() =>
 						void backend.diag_last().then((x: any) => {
@@ -66,10 +66,10 @@ export function DevToolsCard({ part = 'all' }: { part?: 'diag' | 'odd' | 'all' }
 				>
 					Open Folder
 				</Btn>
-			</SettingRow>
+			</ListLine>
 				</>
 			)}
-			{msg && <div style={{ fontSize: 12, opacity: 0.7, margin: '2px 0 8px' }}>{msg}</div>}
+			{msg && <p className="gwo-said" role="status">{msg}</p>}
 		</>
 	);
 }

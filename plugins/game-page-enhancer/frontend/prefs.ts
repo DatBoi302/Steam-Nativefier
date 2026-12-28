@@ -1,4 +1,5 @@
 import { notifyPrefChanged } from './prefBus';
+import { breaks } from './diag/breaks';
 /**
  * Small client-side UI preferences (localStorage, not the Lua backend -- these
  * are pure presentation settings, not data worth backing up or syncing).
@@ -54,14 +55,20 @@ export function setNewsCount(count: number) {
 	write(KEY_NEWS_COUNT, String(count));
 }
 
-export type NewsBadge = 'viewed' | 'click' | 'time' | 'off';
+export type NewsBadge = 'viewed' | 'click' | 'time';
+/** Which game pages have the NEW chip. Up to v0.5.5 "never show" was one of the NewsBadge choices. */
+export type NewsBadgeWho = 'off' | 'steam' | 'nonsteam' | 'all';
+export const getNewsBadgeWho = (): NewsBadgeWho => (read('gpe-news-badge-who') as NewsBadgeWho | null) ?? (read(KEY_NEWS_BADGE) === 'off' ? 'off' : 'all');
+export const setNewsBadgeWho = (v: NewsBadgeWho) => write('gpe-news-badge-who', v);
+/** Null: no chip on this kind of page. */
+export const newsBadgeOn = (shortcut: boolean): NewsBadge | null => (['all', shortcut ? 'nonsteam' : 'steam'].includes(getNewsBadgeWho()) ? getNewsBadge() : null);
 const KEY_NEWS_BADGE = 'gpe-news-badge';
 const KEY_NEWS_SEEN = 'gpe-news-seen';
 
-/** When the NEW chip on the News header goes away: after the game page was viewed, only when clicked, by age alone (14 days), or never shown. */
+/** When the NEW chip on the News header goes away: after the game page was viewed, only when clicked, or by age alone (14 days). */
 export const getNewsBadge = (): NewsBadge => {
 	const v = read(KEY_NEWS_BADGE);
-	return v === 'click' || v === 'time' || v === 'off' ? v : 'viewed';
+	return v === 'click' || v === 'time' ? v : 'viewed';
 };
 export const setNewsBadge = (v: NewsBadge) => write(KEY_NEWS_BADGE, v);
 
@@ -149,26 +156,23 @@ export const getTierSound = (tier: SoundTier, kind: SoundKind = 'nonsteam'): str
 	kind === 'steam' ? read(`gpe-ach-sound-${tier}-steam`) ?? read('gpe-ach-sound-' + tier) ?? 'same' : read('gpe-ach-sound-' + tier) ?? 'same';
 export const setTierSound = (tier: SoundTier, v: string, kind: SoundKind = 'nonsteam') => write(kind === 'steam' ? `gpe-ach-sound-${tier}-steam` : 'gpe-ach-sound-' + tier, v);
 
-export type NotifScope = 'steam' | 'same' | 'none';
-/** What Steam's OTHER notification toasts (friends, downloads...) sound like: Steam's own, the sound chosen above, or silent. */
-export const getNotifScope = (): NotifScope => {
-	const v = read(KEY_NOTIF_SCOPE);
-	return v === 'same' || v === 'none' ? v : 'steam';
-};
+/** 'steam' (its own), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */
+export type NotifScope = string;
+/** What Steam's OTHER notification toasts (friends, downloads...) sound like. */
+export const getNotifScope = (): NotifScope => read(KEY_NOTIF_SCOPE) || 'steam';
 export const setNotifScope = (v: NotifScope) => write(KEY_NOTIF_SCOPE, v);
 
 const KEY_NATIVE_ACH_SOUND = 'gpe-ach-sound-native';
 
 /**
  * Sound of the achievement toasts of games from Steam's store (Steam draws those itself; non-Steam games use the sound above):
- * `native` (Steam's own), `none`, `same` (the sound chosen for non-Steam games) or a built-in / custom_sounds file like `getAchSoundChoice`.
+ * `native` (Steam's own), `none` or a built-in / custom_sounds file like `getAchSoundChoice`.
  * Until it is chosen it follows "Other Steam Notifications", which used to cover these toasts, so nothing changes on update.
  */
 export const getNativeAchSound = (): string => {
-	const v = read(KEY_NATIVE_ACH_SOUND);
-	if (v) return v;
-	const scope = getNotifScope();
-	return scope === 'none' ? 'none' : scope === 'same' ? 'same' : 'native';
+	const v = read(KEY_NATIVE_ACH_SOUND) || getNotifScope();
+	// 'same' was a choice of its own once: it reads as the sound it stood for
+	return v === 'same' ? getAchSoundChoice() : v === 'steam' ? 'native' : v;
 };
 export const setNativeAchSound = (v: string) => write(KEY_NATIVE_ACH_SOUND, v);
 
@@ -207,16 +211,18 @@ export const setLogoDefault = (scope: 'steam' | 'nonsteam', v: number) => write(
 const KEY_HEADER_ON = 'gpe-header-boost-on';
 const KEY_HEADER_K = 'gpe-header-boost';
 
-/** Taller artwork header on non-Steam game pages (Steam gives them a shorter one than real games). On by default. */
-export const getHeaderBoostEnabled = () => read(KEY_HEADER_ON) !== 'false';
-export const setHeaderBoostEnabled = (on: boolean) => write(KEY_HEADER_ON, String(on));
-/** -100..100: 0 = Steam's own non-Steam header height, 100 = exactly a real game's header height (the max), negative = shorter. */
-export function getHeaderBoost(): number {
-	const raw = read(KEY_HEADER_K);
-	const n = Number(raw);
-	return raw !== null && Number.isFinite(n) ? Math.max(-100, Math.min(100, Math.round(n))) : 100;
+/** Which game pages get our header height. Was an on / off switch for non-Steam pages up to v0.5.5 (KEY_HEADER_ON). */
+export type HeaderWho = 'off' | 'steam' | 'nonsteam' | 'all';
+export const getHeaderWho = (): HeaderWho => (read('gpe-header-who') as HeaderWho | null) ?? (read(KEY_HEADER_ON) === 'false' ? 'off' : 'nonsteam');
+export const setHeaderWho = (v: HeaderWho) => write('gpe-header-who', v);
+/** 50..200 % of a Steam game's header in this theme. Up to v0.5.5 it was -100..100 (KEY_HEADER_K), where 100 was a Steam game's and 0 roughly 60 % of it. */
+export function getHeaderPct(): number {
+	const now = read('gpe-header-pct');
+	const old = read(KEY_HEADER_K);
+	const n = now !== null ? Number(now) : old !== null ? Math.round((100 - (100 - Number(old)) * 0.4) / 5) * 5 : 100;
+	return Number.isFinite(n) ? Math.max(50, Math.min(200, Math.round(n))) : 100;
 }
-export const setHeaderBoost = (n: number) => write(KEY_HEADER_K, String(n));
+export const setHeaderPct = (n: number) => write('gpe-header-pct', String(n));
 
 const KEY_HIDE_NOTICE = 'gpe-hide-native-notice';
 const KEY_LINK_COLUMNS = 'gpe-link-columns';
@@ -245,22 +251,29 @@ const KEY_LINKS_SCOPE = 'gpe-links-scope';
 const KEY_ABOUT_OPEN = 'gpe-about-open-default';
 
 /** Which game pages get the right-column Links box (the extra links: Nexus, SteamDB, ...). */
-export function getLinksScope(): LinksScope {
+export function getLinksScope(): LinksScope | 'off' {
 	const v = read(KEY_LINKS_SCOPE);
-	return v === 'nonsteam' || v === 'steam' ? v : 'all';
+	return v === 'nonsteam' || v === 'steam' || v === 'off' ? v : 'all';
 }
 
-export function setLinksScope(scope: LinksScope) {
+export function setLinksScope(scope: LinksScope | 'off') {
 	write(KEY_LINKS_SCOPE, scope);
 }
 
-export function getAboutOpenDefault(): boolean {
-	return read(KEY_ABOUT_OPEN) === 'true';
+/** Which pages open the About panel by themselves. 'true' is what the on/off switch before this wrote: every page. */
+export function getAboutScope(): ScopeOrOff {
+	const v = read(KEY_ABOUT_OPEN);
+	return v === 'true' || v === 'all' ? 'all' : v === 'steam' || v === 'nonsteam' ? v : 'off';
 }
 
-export function setAboutOpenDefault(open: boolean) {
-	write(KEY_ABOUT_OPEN, String(open));
+export function setAboutScope(scope: ScopeOrOff) {
+	write(KEY_ABOUT_OPEN, scope);
 }
+
+export const getAboutOpenDefault = (shortcut: boolean): boolean => {
+	const s = getAboutScope();
+	return s === 'all' || s === (shortcut ? 'nonsteam' : 'steam');
+};
 
 const KEY_STORE_LOOKUP = 'gpe-store-lookup';
 
@@ -294,28 +307,12 @@ export const setConsoleSys = (appid: number, sys: number | null): void => {
 };
 export const getImportCollections = () => read('gpe-import-collections') !== 'false';
 export const setImportCollections = (on: boolean) => write('gpe-import-collections', String(on));
-/** Importer watcher: tell the user about games installed from another store that are not in Steam yet. On by default. */
-export const getImportNotify = () => read('gpe-import-notify') !== 'false';
-export const setImportNotify = (on: boolean) => write('gpe-import-notify', String(on));
-/** Importer watcher: add such games by itself (games also owned on Steam are never added by themselves). Off by default. */
 export const getGogDirect = () => read('gpe-gog-direct') === 'true';
 export const setGogDirect = (on: boolean) => {
 	write('gpe-gog-direct', String(on));
 	void backend.comet_module(on ? 'direct_on' : 'direct_off'); // the launcher reads it from a file
 };
 
-export const getImportAuto = () => read('gpe-import-auto') === 'true';
-export const setImportAuto = (on: boolean) => write('gpe-import-auto', String(on));
-/** Importer watcher: the store games already told about ("store:id" -> when). */
-export const getImportSeen = (): Record<string, number> => {
-	try {
-		const v = JSON.parse(read('gpe-import-seen') ?? '{}');
-		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-	} catch {
-		return {};
-	}
-};
-export const setImportSeen = (v: Record<string, number>) => write('gpe-import-seen', JSON.stringify(v));
 const readList = (key: string): string[] => {
 	try {
 		const v = JSON.parse(read(key) ?? '[]');
@@ -325,8 +322,25 @@ const readList = (key: string): string[] => {
 	}
 };
 /** Importer: folders whose sub-folders are games (itch.io downloads, DRM-free copies...). None by default. */
-export const getImportFolders = () => readList('gpe-import-folders');
-export const setImportFolders = (v: string[]) => write('gpe-import-folders', JSON.stringify(v));
+/** Scan for games: one list for PC and console games. Up to v0.5.5 console games had a list of their own (`gpe-console-folders`): it is read along until the first change. */
+export const getImportFolders = (): string[] => {
+	const flat = (f: string) => f.replace(/[\\/]+$/, '').toLowerCase();
+	const all = [...readList('gpe-import-folders'), ...readList('gpe-console-folders')];
+	return all.filter((f, i) => all.findIndex((x) => flat(x) === flat(f)) === i);
+};
+export const setImportFolders = (v: string[]) => {
+	write('gpe-import-folders', JSON.stringify(v));
+	write('gpe-console-folders', '[]');
+};
+/** Games are looked for where games are installed to, as well. */
+export const getScanInstalls = (): boolean => read('gpe-scan-installs') !== 'false';
+export const setScanInstalls = (on: boolean) => write('gpe-scan-installs', String(on));
+/** Emulators the user hid: they are not used, and their folders are not looked in. */
+export const getHiddenEmulators = () => readList('gpe-console-hidden');
+export const setHiddenEmulators = (v: string[]) => write('gpe-console-hidden', JSON.stringify(v));
+/** Folders the user does not want suggested under Scan for games. */
+export const getHiddenSuggestions = () => readList('gpe-suggest-hidden');
+export const setHiddenSuggestions = (v: string[]) => write('gpe-suggest-hidden', JSON.stringify(v));
 /** Add games leaves these out of its lists and of "Add all": demo, test, tool. Nothing by default. */
 export const getImportWithout = () => readList('gpe-import-without');
 export const setImportWithout = (v: string[]) => write('gpe-import-without', JSON.stringify(v));
@@ -348,8 +362,6 @@ export const setConsoleUse = (game: string, appid: number | null) => {
 /** Console games: emulators and folders the user added to what is found by itself. */
 export const getConsolePrograms = () => readList('gpe-console-programs');
 export const setConsolePrograms = (v: string[]) => write('gpe-console-programs', JSON.stringify(v));
-export const getConsoleFolders = () => readList('gpe-console-folders');
-export const setConsoleFolders = (v: string[]) => write('gpe-console-folders', JSON.stringify(v));
 /** The folder downloaded games go into (each in its own sub-folder); '' = automatic (the game folder with the most games). */
 export const getDownloadFolder = () => {
 	try {
@@ -432,6 +444,8 @@ export function setNativeSummary(on: boolean) {
  * store only) or `nonsteam` (shortcuts only). Same vocabulary as the Links box (`LinksScope`).
  */
 export type Scope = LinksScope;
+/** A scope that can also be switched off altogether. */
+export type ScopeOrOff = Scope | 'off';
 export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound';
 const KEY_SCOPE = 'gpe-scope-';
 
@@ -470,8 +484,34 @@ export function setFeatureOverride(appid: number, feature: ScopeFeature, v: 'def
 	write(KEY_FEATURE_GAME, JSON.stringify(all));
 }
 
+/** Folding can be off altogether, which `getScope` (Steam / Non-Steam / Both) does not know. */
+export const getFoldScope = (): ScopeOrOff => (read(KEY_SCOPE + 'fold') === 'off' ? 'off' : getScope('fold'));
+export const setFoldScope = (scope: ScopeOrOff) => write(KEY_SCOPE + 'fold', scope);
+
+/** Which pages get our additions to the play bar (and the tidy page buttons) at all. Play time is counted either way. */
+export const getPlaybarFeatures = (): ScopeOrOff => {
+	const v = read('gpe-playbar-on');
+	return v === 'false' || v === 'off' ? 'off' : v === 'steam' || v === 'nonsteam' ? v : 'all';
+};
+export const setPlaybarFeatures = (scope: ScopeOrOff) => write('gpe-playbar-on', scope);
+const covers = (scope: ScopeOrOff, shortcut: boolean): boolean => breaks.masters || scope === 'all' || scope === (shortcut ? 'nonsteam' : 'steam');
+export const playbarFor = (shortcut: boolean): boolean => covers(getPlaybarFeatures(), shortcut);
+
+/** The pages the click defaults are meant for. On the others a left click opens links in Steam, like Steam's own. */
+export const getLinkHandling = (): ScopeOrOff => {
+	const v = read('gpe-link-handling');
+	return v === 'off' || v === 'steam' || v === 'nonsteam' ? v : 'all';
+};
+export const setLinkHandling = (scope: ScopeOrOff) => write('gpe-link-handling', scope);
+export const linkHandlingFor = (shortcut: boolean): boolean => covers(getLinkHandling(), shortcut);
+
+/** Off: none of our sections on non-Steam pages, whatever their own switches say (those keep their value). */
+export const getNonSteamWidgets = (): boolean => breaks.masters || read('gpe-nonsteam-widgets') !== 'false';
+export const setNonSteamWidgets = (on: boolean) => write('gpe-nonsteam-widgets', String(on));
+
 /** The global Steam / Non-Steam / Both choice alone (what a game's `default` means). */
 export const scopeApplies = (feature: ScopeFeature, shortcut: boolean): boolean => {
+	if (read(KEY_SCOPE + feature) === 'off') return false;
 	const s = getScope(feature);
 	return s === 'all' || (s === 'nonsteam') === shortcut;
 };
@@ -696,13 +736,13 @@ export const getDownloadMenu = (): boolean => read('gpe-dl-menu') === 'true';
 export const setDownloadMenu = (on: boolean) => write('gpe-dl-menu', String(on));
 
 /** Free games of the store: look for them (default off), include DLC and software (default off), the games already announced (appid -> time). */
+/** Your Games: as covers or as a tight list. */
+export const getGamesView = (): 'covers' | 'list' => (read('gpe-games-view') === 'list' ? 'list' : 'covers');
+export const setGamesView = (v: 'covers' | 'list') => write('gpe-games-view', v);
 export const getFreeGames = (): boolean => read('gpe-free-on') === 'true';
 export const setFreeGames = (on: boolean) => write('gpe-free-on', String(on));
-export const getFreeDlc = (): boolean => read('gpe-free-dlc') === 'true';
-export const setFreeDlc = (on: boolean) => write('gpe-free-dlc', String(on));
+/** A pop-up for each new one; off = they are only listed. */
 /** Epic, GOG and itch.io give-aways too. */
-export const getFreeStores = (): boolean => read('gpe-free-stores') !== 'false';
-export const setFreeStores = (on: boolean) => write('gpe-free-stores', String(on));
 export const getFreeSeen = (): Record<string, number> => {
 	try {
 		const v = JSON.parse(read('gpe-free-seen') ?? '{}');
@@ -761,8 +801,35 @@ export const getUpdatesLook = (): boolean => read('gpe-upd-look') !== 'false';
 export const setUpdatesLook = (on: boolean) => write('gpe-upd-look', String(on));
 export const getUpdatesAuto = (): boolean => read('gpe-upd-auto') === 'true';
 export const setUpdatesAuto = (on: boolean) => write('gpe-upd-auto', String(on));
-export const getSaveCopiesAuto = (): boolean => read('gpe-saves-auto') !== 'false';
-export const setSaveCopiesAuto = (on: boolean) => write('gpe-saves-auto', String(on));
+/** Whose saves are copied after playing. Before there was a choice it was one switch (`gpe-saves-auto`), which still says on or off. */
+export type SaveWho = 'off' | 'steam' | 'ns' | 'all';
+export const getSaveWho = (): SaveWho => {
+	const v = read('gpe-saves-who');
+	return v === 'off' || v === 'steam' || v === 'ns' || v === 'all' ? v : read('gpe-saves-auto') === 'false' ? 'off' : 'all';
+};
+export const setSaveWho = (v: SaveWho): void => (write('gpe-saves-who', v), write('gpe-saves-auto', String(v !== 'off')));
+export const getSaveCopiesAuto = (): boolean => getSaveWho() !== 'off';
+/** What one game does instead of the global default. */
+export type SaveRule = { auto?: boolean; cap?: number };
+export const getSaveRules = (): Record<string, SaveRule> => {
+	try {
+		return JSON.parse(read('gpe-saves-game') ?? '{}') ?? {};
+	} catch {
+		return {};
+	}
+};
+export function setSaveRule(ids: number[], patch: SaveRule): void {
+	const all = getSaveRules();
+	for (const id of ids) {
+		const r = { ...all[id], ...patch };
+		if (r.auto === undefined && r.cap === undefined) delete all[id];
+		else all[id] = r;
+	}
+	write('gpe-saves-game', JSON.stringify(all));
+}
+/** One folder for all backups, each kind in a folder of its own inside it (backupHome.ts). */
+export const getBackupHome = (): string => read('gpe-backup-home') ?? '';
+export const setBackupHome = (v: string) => write('gpe-backup-home', v.trim());
 export const getSaveCopiesCap = (): number => {
 	const n = Number(read('gpe-saves-cap') ?? 2048);
 	return Number.isFinite(n) && n >= 0 ? n : 2048;
@@ -887,6 +954,10 @@ export const setArtOnMatch = (v: boolean) => write(KEY_ART_MATCH, String(v));
 /** Where artwork for many games comes from, and which pictures it may replace (autoArt.ts). All off: Steam's pictures, empty places only. */
 const artFlag = (key: string) => ({ get: (): boolean => read(key) === 'true', set: (v: boolean) => write(key, String(v)) });
 export const artPreferSgdb = artFlag('gpe-art-prefer-sgdb');
+/** On: only the preferred source; what it does not have stays empty. */
+export const artNoFallback = artFlag('gpe-art-no-fallback');
+/** On: the Overview's banner always shows the most played game. */
+export const bannerMostPlayed = artFlag('gpe-banner-most-played');
 export const artReplaceOfficial = artFlag('gpe-art-replace-official');
 export const artReplaceCustom = artFlag('gpe-art-replace-custom');
 export const artReplaceStylized = artFlag('gpe-art-replace-stylized');
@@ -1001,7 +1072,7 @@ export function setEmuShow(appid: number, v: PagePersist) {
 
 export function emuAlwaysShown(appid: number): boolean {
 	const v = getEmuShow(appid);
-	return v === 'default' ? getEmuShowDefault() : v === 'on';
+	return v === 'default' ? getEmuShowDefault() && getNonSteamWidgets() : v === 'on';
 }
 
 /** Whether this game page remembers which widgets are collapsed. */

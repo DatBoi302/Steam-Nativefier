@@ -117,30 +117,40 @@ function M.transfer(from_folder, to_folder, mode)
 	if not exists(b) then
 		return { ok = false, error = "could not create the folder" }
 	end
-	local n = 0
+	local n, failed = 0, 0
 	for _, e in ipairs(list_names(a)) do
 		local src = io.open(a .. "/" .. e.name, "rb")
 		if src then
 			local body = src:read("*a")
 			src:close()
-			local dst = io.open(b .. "/" .. e.name, "wb")
+			local to = b .. "/" .. e.name
+			local dst = body and io.open(to, "wb")
 			if dst then
-				local ok = dst:write(body)
+				dst:write(body)
 				dst:close()
-				if ok then
-					n = n + 1
-					if mode == "move" then
-						os.remove(a .. "/" .. e.name)
-					end
-				end
 			end
+			local back = dst and io.open(to, "rb") -- a full drive often shows only now
+			local good = back and back:read("*a") == body
+			if back then
+				back:close()
+			end
+			if good then
+				n = n + 1
+				if mode == "move" then
+					os.remove(a .. "/" .. e.name)
+				end
+			else
+				failed = failed + 1
+			end
+		else
+			failed = failed + 1
 		end
 	end
 	local names = list_names(b)
 	for i = KEEP + 1, #names do
 		os.remove(b .. "/" .. names[i].name)
 	end
-	return { ok = true, count = n }
+	return { ok = failed == 0, count = n, failed = failed, error = failed > 0 and (failed .. " could not be copied") or nil }
 end
 
 return M

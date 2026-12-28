@@ -13,28 +13,27 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const MARKERS: Array<[spec: string, marker: string, what: string]> = [
 	['home.home', '.gw-hero', 'Overview hero'],
 	['home.home', '.gwm-m', 'Modules'],
-	['links.mylinks', '.gwl-row', 'My Links'],
-	['layout.playbar', '.gwp-row', 'Play Bar'],
-	['lib.games', '.gwy-bar', 'Your Games'],
-	['lib.art', '.gwa-fr', 'Artwork'],
-	['lib.sty', '.gws-hero', 'Stylizer'],
-	['stores.games', '.gwd-bar', 'Add Games'],
-	['stores.free', '.gwr .gs-seg', 'Free Games'],
+	['layout.links', '.gwl-row', 'My Links'],
+	['layout.game', '.gw-drag .gw-chip', 'Play Bar'],
+	['lib.games', '.gwy-bar', 'Games'],
+	['art.art', '.gw-grp[data-c=artget]', 'Artwork'],
+	['lib.add', '.gwj .gwy-bar', 'Add Games'],
+	['stores.free', '.gwr-by button', 'Free Games'],
 	['stores.acc', '.gwc-card', 'Accounts'],
-	['stores.care', '.gwi-card, .gwi-empty', 'Installs & Updates'],
-	['console.games', '[data-gpe-consoletab]', 'Console Games'],
-	['console.setup', '[data-gpe-consolesetup]', 'Console games, Folders & account'],
+	['inst.inst', '.gwi .gw-item, .gwi-empty', 'Installs & Updates'],
+	['inst.inst', '[data-gpe-consolesetup]', 'Emulators and folders'],
 	['emu.egames', '.gwe-bar, .gwe-scan', 'Steam emulator, Games'],
 	['emu.prof', '.gwe-hero', 'Steam emulator, Profile'],
-	['data.bk', '.gwb-card', 'Backups'],
+	['data.bk', '.gwk-bk', 'Backups'],
+	['data.saves', '.gwk-list', 'Saved Games'],
 	['about.about', '.gwo-top', 'About'],
 ];
 
-export const ALL_SPECS = 'about.about ach.ach console.games console.setup data.bk dev.dev emu.egames emu.prof home.home layout.header layout.playbar layout.widgets lib.art lib.games lib.list lib.ovl lib.sty links.linkbox links.mylinks links.news notif.all steam.launch steam.menus stores.acc stores.browser stores.care stores.cloud stores.free stores.games'.split(' ');
+export const ALL_SPECS = 'about.about data.bk data.saves dev.dev emu.egames emu.prof home.home launch.launch layout.game layout.links art.art lib.games menus.menus notif.all stores.acc inst.inst stores.free lib.add'.split(' ');
 
 /** Rectangles of the page frame and its cards (what a revisit must give back unchanged). */
 /** Pages that fill from a live scan: their cards come and go while they load, so only the frame itself is compared. */
-const LIVE = new Set(['stores.games', 'emu.egames', 'lib.games', 'stores.acc', 'stores.free', 'stores.cloud', 'stores.care', 'console.games', 'console.setup', 'emu.prof']);
+const LIVE = new Set(['lib.add', 'emu.egames', 'lib.games', 'stores.acc', 'stores.free', 'data.saves', 'inst.inst', 'emu.prof']);
 const frame = (doc: Document, live = false) => {
 	const out: string[] = [];
 	doc.querySelectorAll(live ? '.gw-pane, .gw-pvl, .gw-pva' : '.gw-pane, .gw-pvl, .gw-pva, .gw-pane .gw-sf').forEach((e, i) => {

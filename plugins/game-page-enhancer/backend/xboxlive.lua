@@ -1,5 +1,5 @@
 --[[
-	Xbox with the user's sign-in (accounts.lua, our own app at Microsoft): the games they played and their achievements. Read only: nothing
+	Xbox with the user's sign-in (accounts.lua, our own app at Microsoft): their achievements, and the games they own. Read only: nothing
 	here can unlock or change anything.
 
 	The Microsoft sign-in is turned into an Xbox pass, good for hours, kept in memory only. Tokens never leave the backend; the frontend gets
@@ -134,49 +134,76 @@ function M.achievements(title, what, more, lang)
 	return '{"ok":true,"who":' .. json.encode(tostring(p.xid)) .. ',"data":' .. body .. "}"
 end
 
---- The PC games this account played, newest first: { { title, family, name, cover? } } | nil, why
-function M.played()
-	local body, why = ask(function(xid)
-		return "https://titlehub.xboxlive.com/users/xuid(" .. xid .. ")/titles/titlehistory/decoration/image"
-	end, "2")
-	if not body then
-		return nil, why
-	end
-	return M.read_played(decode(body))
-end
+-- ---- what the account owns ------------------------------------------------------------------------------------------------------------------
+--
+-- Xbox itself only tells what was *played* (titlehub): Game Pass games that are gone, and Steam copies that sign in to Xbox (Age of Empires,
+-- Halo). Its list of purchases answers Microsoft's own programs only. The Microsoft Store app keeps that list on the PC, for the account it is
+-- signed in with, which is also the one Windows installs games for.
 
---- Pure. A console-only game, or a program Windows merely saw running ("Win32": from other stores), is not one.
-function M.read_played(t)
-	if type(t.titles) ~= "table" then
-		return nil, "refused"
-	end
-	local out = {}
-	for _, g in ipairs(t.titles) do
-		local pc = false
-		for _, d in ipairs(type(g) == "table" and type(g.devices) == "table" and g.devices or {}) do
-			pc = pc or d == "PC"
-		end
-		if pc and type(g.pfn) == "string" and g.pfn:match("^[%w%.%-]+_%w+$") and number(g.titleId) then
-			out[#out + 1] = { title = tostring(g.titleId), family = g.pfn, name = tostring(g.name or "") }
-		end
-	end
-	return out
-end
+local STORE_CACHE = "\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalCache"
+local FOR_GOOD = 20 -- years. What was bought ends in 90 years or never; what comes with a subscription ends with it
 
---- The Store's product for a package family, from Microsoft's public catalogue: { id, title, cover? } | false = none | nil = no answer
-function M.product_of(family)
-	local status, body = send("https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId=PackageFamilyName&value=" .. family .. "&market=US&languages=en-US&fieldsTemplate=details", {})
-	if status == 404 then
-		return false
-	end
-	if status ~= 200 then
+--- Pure. The products in the Store app's list that are games, bought or claimed for good: { id, ... }, when it was last brought up to date.
+--- `loose` (Run diagnostics) leaves the rules out.
+function M.read_entitlements(body, year, loose)
+	local t = decode((body:gsub("^\239\187\191", "")))
+	if type(t.Entitlements) ~= "table" then
 		return nil
 	end
-	local p = decode(body)
-	p = type(p.Products) == "table" and p.Products[1] or type(p.Product) == "table" and p.Product or nil
-	local l = p and type(p.LocalizedProperties) == "table" and p.LocalizedProperties[1] or nil
-	if not l or not p.ProductId or p.ProductKind and p.ProductKind ~= "Game" then
-		return false -- a program (the Minecraft Launcher counts as a game there, a companion app does not)
+	local out, seen = {}, {}
+	for _, e in ipairs(t.Entitlements) do
+		local id = type(e) == "table" and tostring(e.ProductId or ""):upper() or ""
+		local ends = type(e) == "table" and tonumber(tostring(e.EndDateUtc or ""):match("^(%d%d%d%d)")) or 0
+		local fits = type(e) == "table" and e.ProductKind == "Game" and e.Status == "Active" and e.IsTrial ~= true and ends >= year + FOR_GOOD
+		if id:match("^%w%w%w%w%w%w%w%w%w%w%w%w$") and not seen[id] and (fits or loose) then
+			seen[id] = true
+			out[#out + 1] = id
+		end
+	end
+	return out, tostring(t.LastFullSync or "")
+end
+
+--- The Store's ids of the games owned on Xbox and PC | nil = the Store app was never opened here (or keeps its list elsewhere now).
+function M.owned_ids()
+	local home = os.getenv("LOCALAPPDATA")
+	local ok_fs, fs = pcall(require, "fs")
+	local ok, files = pcall(function()
+		return ok_fs and home and fs.list(home .. STORE_CACHE) or {}
+	end)
+	local best, at
+	for _, e in ipairs(ok and type(files) == "table" and files or {}) do
+		if tostring(e.path or ""):match("_PersistentEntitlementsCache%.json$") then
+			local f = io.open(e.path, "rb")
+			local ids, when
+			if f then
+				ids, when = M.read_entitlements(f:read("*a") or "", tonumber(os.date("%Y")))
+				f:close()
+			end
+			-- one file for each account that was signed in there: the one brought up to date last is in use
+			if ids and (not at or when > at) then
+				best, at = ids, when
+			end
+		end
+	end
+	return best
+end
+
+--- Pure. One product of Microsoft's public catalogue: { id, title, cover?, family } | false = no game that runs on Windows. A bundle has no
+--- packages; its games are owned one by one as well.
+function M.read_product(p)
+	local l = type(p.LocalizedProperties) == "table" and p.LocalizedProperties[1] or nil
+	local family = type(p.Properties) == "table" and p.Properties.PackageFamilyName or nil
+	local pc = false
+	for _, s in ipairs(type(p.DisplaySkuAvailabilities) == "table" and p.DisplaySkuAvailabilities or {}) do
+		local props = type(s.Sku) == "table" and type(s.Sku.Properties) == "table" and s.Sku.Properties or {}
+		for _, k in ipairs(type(props.Packages) == "table" and props.Packages or {}) do
+			for _, d in ipairs(type(k.PlatformDependencies) == "table" and k.PlatformDependencies or {}) do
+				pc = pc or d.PlatformName == "Windows.Desktop" or d.PlatformName == "Windows.Universal"
+			end
+		end
+	end
+	if not l or not pc or p.ProductKind ~= "Game" or type(family) ~= "string" or type(l.ProductTitle) ~= "string" then
+		return false
 	end
 	local cover
 	for _, kind in ipairs({ "Poster", "BoxArt" }) do
@@ -186,7 +213,27 @@ function M.product_of(family)
 			end
 		end
 	end
-	return { id = p.ProductId, title = l.ProductTitle, cover = cover }
+	return { id = p.ProductId, title = l.ProductTitle, cover = cover, family = family }
+end
+
+--- What the public catalogue says of these ids: { [id] = product | false } | nil = no answer
+function M.products_of(ids)
+	local status, body = send("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" .. table.concat(ids, ",") .. "&market=US&languages=en-US&fieldsTemplate=details", {})
+	if status ~= 200 then
+		return nil
+	end
+	local list = decode(body).Products
+	if type(list) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for _, id in ipairs(ids) do
+		out[id] = false
+	end
+	for _, p in ipairs(list) do
+		out[tostring(p.ProductId):upper()] = M.read_product(p)
+	end
+	return out
 end
 
 return M

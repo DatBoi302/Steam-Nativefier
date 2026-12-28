@@ -35,7 +35,7 @@ register({
 		const mine = doubles();
 		if (bad.length) return F(bad.join('; '), where);
 		return mine.length
-			? W(`${mine.length} game(s) are in Steam more than once, added by the plugin before 0.5.5: ${mine.slice(0, 5).map((d) => `${d.title} x${d.ids.length}`).join(', ')}`, 'Settings > Stores > Add Games > In Steam: Remove takes all copies of a game away', { games: mine.length })
+			? W(`${mine.length} game(s) are in Steam more than once, added by the plugin before 0.5.5: ${mine.slice(0, 5).map((d) => `${d.title} x${d.ids.length}`).join(', ')}`, 'Settings > Games > Add Games > In Steam: Remove takes all copies of a game away', { games: mine.length })
 			: P('new, moved, removed and other stores\u2019 games are told apart; none is in Steam twice');
 	},
 });

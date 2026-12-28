@@ -76,6 +76,11 @@ export const HOMEBREW_CSS = `
 .hb-host .hb-b.pri:hover { background: color-mix(in srgb, var(--acc) 86%, #fff); }
 .hb-host .hb-b:disabled:not(.run, .ok) { opacity: .45; }
 .hb-host .hb-b.ok { background: none; color: var(--ok); scale: 1; }
+.hb-host .hb-b.can > span { grid-area: 1 / 1; transition: opacity .15s; }
+.hb-host .hb-b.can > span:last-child { opacity: 0; color: var(--tx); }
+.hb-host .hb-b.can:is(:hover, :focus-visible) { background: rgba(255,255,255,.1); }
+.hb-host .hb-b.can:is(:hover, :focus-visible) > span:first-child { opacity: 0; }
+.hb-host .hb-b.can:is(:hover, :focus-visible) > span:last-child { opacity: 1; }
 .hb-host .hb-b.big { min-width: 108px; height: 36px; }
 .hb-host .hb-b.run { background: rgba(255,255,255,.09); scale: 1; cursor: default; font-variant-numeric: tabular-nums; }
 .hb-b.run::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--acc) 60%, transparent); transform: translateX(calc(var(--p) - 100%)); transition: transform 300ms ease-out; }

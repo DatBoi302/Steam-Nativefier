@@ -6,8 +6,7 @@ import { appidOf } from './launchGlobal';
 import { shortcutOfLaunch } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
 import { registerStat, setPlaybarAbsent, setStat } from './playbarHost';
-import { getSaveCopiesCap } from './prefs';
-import { about, copyDone, saveWhy } from './saveCopies';
+import { about, capFor, copyDone, saveWhy } from './saveCopies';
 import { registered } from './steamParts';
 import { running, statBox } from './storeUpdates';
 
@@ -19,7 +18,8 @@ import { running, statBox } from './storeUpdates';
 export type Side = { files: number; size: number; at?: number };
 export type Reason = 'both' | 'damagedHere' | 'damagedCloud' | 'first' | 'hidden' | 'unfinished' | 'split';
 export type Answer = { done?: boolean; ok: boolean; why?: string; what?: string; did?: 'nothing' | 'remember' | 'upload' | 'download' | 'ask'; here?: Side; cloud?: Side; facts?: string; reason?: Reason; moved?: boolean };
-export type Info = { live: boolean; on: boolean; ok: boolean; why?: string };
+/** `own`: what was chosen for this game; without it the global default counts. */
+export type Info = { live: boolean; on: boolean; own?: boolean; ok: boolean; why?: string };
 export type Last = { at: number; files: number; size: number };
 /** One game: the last sync that was checked, a question that waits, or why the last try did not work. */
 export type Known = { last?: Last; ask?: Answer; why?: string; what?: string; busy?: boolean };
@@ -35,6 +35,8 @@ const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 let live = false;
 let on = new Set<number>();
+let byDefault = false;
+export const cloudDefault = (): boolean => byDefault;
 const jobs = new Map<number, Job>();
 const subs = new Set<() => void>();
 export const onCloud = (f: () => void): (() => void) => {
@@ -63,7 +65,7 @@ export const isOn = (appid: number): boolean => on.has(appid >>> 0);
 export const isLive = (): boolean => live;
 /** The UI is there: live, or looked at before that (`preview`, which syncs nothing: the backend refuses). */
 let preview = false;
-const shown = (): boolean => live || preview;
+export const shown = (): boolean => live || preview;
 let onShown: (on: boolean) => void = () => undefined;
 export function whenShown(f: typeof onShown): void {
 	onShown = f;
@@ -79,16 +81,24 @@ export function previewCloud(to: boolean): void {
 	emit();
 }
 async function load(): Promise<void> {
-	const r = asJson<{ live?: boolean; on?: string }>(await backend.cloud_on());
+	const r = asJson<{ live?: boolean; on?: string; default?: boolean }>(await backend.cloud_on());
 	live = r?.live === true;
+	byDefault = r?.default === true;
 	show();
 	on = new Set(String(r?.on ?? '').split(',').filter(Boolean).map((x) => Number(x) >>> 0));
 	emit();
 }
-export async function turn(appid: number, to: boolean): Promise<void> {
-	await backend.cloud_enable(appid >>> 0, to);
+/** `to` undefined: this game follows the global default again. */
+export async function turn(appid: number, to?: boolean): Promise<void> {
+	await backend.cloud_enable(appid >>> 0, to === undefined ? '' : to ? 'on' : 'off');
 	await load();
 }
+export async function turnAll(to: boolean): Promise<void> {
+	await backend.cloud_default(to);
+	await load();
+}
+/** With the global default on, a game that was installed since then joins in. */
+const joined = async (appid: number): Promise<void> => (byDefault && !isOn(appid) && cloudStoreOf(appid) ? load() : undefined);
 
 /** The next state after an answer. A failed try keeps what was known, a question waits until it is answered. */
 export function after(k: Known, a: Answer, now: number): Known {
@@ -150,7 +160,7 @@ function sync(appid: number, playing: boolean, pick?: Pick, facts?: string): Job
 	const ticket = new Promise<string>((r) => (named = r));
 	const run = async (): Promise<Answer> => {
 		if (now) await now.done;
-		const r = asJson<{ ok: boolean; ticket?: string; why?: string }>(await backend.cloud_sync(id, JSON.stringify({ title: careTitle(id), playing, cap: getSaveCopiesCap() * 1048576, pick, facts })));
+		const r = asJson<{ ok: boolean; ticket?: string; why?: string }>(await backend.cloud_sync(id, JSON.stringify({ title: careTitle(id), playing, cap: capFor(id) * 1048576, pick, facts })));
 		if (!r?.ok || !r.ticket) return { ok: false, why: r?.why ?? 'failed' };
 		named(r.ticket);
 		for (let n = 0, t0 = Date.now(); Date.now() - t0 < 30 * 60_000; n++) {
@@ -191,12 +201,12 @@ const never = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(u
 async function inTime(j: Job, ms: number, place: number): Promise<Answer> {
 	const a = await (breaks.cloudwait ? j.done : Promise.race([j.done, never(ms)]));
 	if (a) return a;
-	const stopped = await Promise.race([j.stop().catch(() => false), never(place / 4)]);
+	const stopped = await Promise.race([j.stop().catch(() => false), never(Math.min(place / 4, 5000))]);
 	return (stopped ? undefined : await Promise.race([j.done, never(place)])) ?? { ok: false, why: 'slow' };
 }
 
 /** From Play to the start. Every way out starts the game, except closing the question. */
-export async function beforePlay(io: Io, t = { sync: 8000, pick: 120_000, place: 20_000 }): Promise<'played' | 'closed'> {
+export async function beforePlay(io: Io, t = { sync: 8000, pick: 120_000, place: 120_000 }): Promise<'played' | 'closed'> {
 	try {
 		const a = await inTime(io.sync(), t.sync, t.place);
 		for (let q: Answer | undefined = a.ok && a.did === 'ask' ? a : undefined, bad: Answer | undefined; q; ) {
@@ -267,14 +277,14 @@ export function startCloudSaves(): void {
 	G.__gpeCloudStarts?.unregister?.();
 	G.__gpeCloudStarts = registered('cloud saves before playing', A?.Apps, 'RegisterForGameActionStart', (action: number, game: string | number, what: string) => {
 		const id = appidOf(game) >>> 0;
-		if (!live || !on.has(id) || running(id)) return;
+		if (!live || !on.has(id) || running(id) || known(id).why === 'noCloud') return; // (asked again after playing)
 		const seen = getLibraryDocument()?.hasFocus() === true;
 		hold(action, id, what, { on: true, cancel: (a) => A.Apps.CancelGameAction(a), io: { sync: (p, f) => sync(id, false, p, f), ask: (a, bad) => askWindow(id, a, bad, seen), run: () => startGame(id) } });
 	});
 	G.__gpeCloudEnds?.unregister?.();
 	G.__gpeCloudEnds = registered('cloud saves after playing', A?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
 		const id = (shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0;
-		if (!e.bRunning && live && on.has(id)) void afterPlaying(id).catch((x) => console.warn('[GamePageEnhancer] cloud save after playing: ' + String(x)));
+		if (!e.bRunning && live && cloudStoreOf(id)) void joined(id).then(() => (isOn(id) ? afterPlaying(id) : undefined)).catch((x) => console.warn('[GamePageEnhancer] cloud save after playing: ' + String(x)));
 	});
 }
 
@@ -291,6 +301,7 @@ export type Stat = { icon: keyof typeof CLOUD_ICONS; text: string; tone?: 'ok' |
 export function cloudStat(on: boolean, k: Known): Stat {
 	if (!on) return { icon: 'off', text: 'Off' };
 	if (k.busy) return { icon: 'sync', text: 'Syncing' };
+	if (k.why === 'noCloud') return { icon: 'off', text: 'Has none' };
 	if (k.ask) return { icon: 'warn', text: 'Choose a save', tone: 'warn' };
 	if (k.why || !k.last) return { icon: 'warn', text: 'Not synced yet', tone: 'warn' };
 	return { icon: 'ok', text: 'Up To Date', tone: 'ok' };
@@ -321,6 +332,6 @@ function addStat(): void {
 		scopes: ['nonsteam'],
 		build: (doc, s) =>
 			statBox(doc, { d: CLOUD_ICONS[s.icon], label: 'Cloud status', text: s.text, color: s.tone === 'warn' ? '#f0b45a' : s.tone === 'ok' ? '#7cc576' : '', title: 'Open Cloud saves', spin: s.icon === 'sync' }, () => openCloud(getCurrentAppid() ?? 0)),
-		compute: async (appid: number) => statFor(appid),
+		compute: async (appid: number) => (await joined(appid).catch(() => undefined), statFor(appid)),
 	});
 }

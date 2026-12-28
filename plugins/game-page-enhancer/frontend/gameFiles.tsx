@@ -9,7 +9,7 @@ import { GK_CSS, when } from './saveCopies';
 import { openStorefront } from './storefront';
 import { getOverride } from './matchStore';
 import { GamePic } from './gamePic';
-import { CARE_ICONS, careGame, careState, KEEPER, keeper, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
+import { CARE_ICONS, careGame, careState, early, KEEPER, keeper, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
 
 /**
  * "Game files": one window for a game this plugin installed. Is there a newer version, are its files as the store delivered them, which DLC
@@ -176,15 +176,15 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 }
 
 /** A game that is on this PC but was not installed from here: who looks after it, and how to change that. */
-export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean): View {
+export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean, old = false): View {
 	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: 'It was installed there, so updates, repairs and DLC come from there too.', acts: [] };
-	return { icon: 'down', head: 'You update this game yourself', text: `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
+	return { icon: 'down', head: 'You update this game yourself', text: old ? 'It was installed before updates were tracked. Reinstall it to get them here.' : `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
 }
 type Row = [icon: string, head: string, text: string];
 const CHANGE: Row[] = [
 	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
 	[ICON.shield, 'Copy your saves', '“Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
-	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Stores > Add games.'],
+	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Games > Add Games.'],
 ];
 
 const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
@@ -257,7 +257,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 	const title = d?.title ?? careTitle(appid) ?? 'This game';
 	const c = careState();
 	const last = pretend ? pretend.last : lastWork(appid);
-	const v = other ? otherView(other, store, !!(copy?.page || pretend)) : careView({
+	const v = other ? otherView(other, store, !!(copy?.page || pretend), !pretend && early(appid)) : careView({
 		...(pretend ?? { store, d, job, update: updateFor(appid), last, fresh: !!last && last.at >= opened, looking: c.looking, at: c.at, missed: c.missed?.find((m) => m.store === store)?.why }),
 		title,
 		blocked: pretend?.blocked ?? (blocked && running(appid) ? blocked : undefined),
@@ -296,7 +296,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 				</span>
 				<h1 title={title}>{title}</h1>
 				<p>{sub}</p>
-				<button type="button" className="gi-x" aria-label="Close" onClick={closeItchInstall}>
+				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
 			</div>

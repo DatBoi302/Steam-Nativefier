@@ -1,7 +1,7 @@
 /** The "Plugins & themes" window (homebrew.ts, homebrewWindow.tsx, backend/homebrew.lua). Nothing is installed, changed or removed here. */
 import { asJson } from '../../bridge';
 import { getLibraryDocument } from '../../dom';
-import { allItems, inUse, load, lookHere, shown, state, type Item } from '../../homebrew';
+import { canTurnOff, allItems, inUse, load, lookHere, shown, state, type Item } from '../../homebrew';
 import { closeHomebrew, openHomebrew } from '../../homebrewWindow';
 import { breaks } from '../breaks';
 import { register } from '../runner';
@@ -62,6 +62,9 @@ register({
 		}
 		const on = shown('plugin', 'popular', '', '', 'use');
 		if (on.some((i) => !inUse(i)) || !on.length) bad.push('"Enabled" shows something else');
+		const mine = [...state.here.values()].filter((x) => x.ours);
+		if (mine.some((x) => breaks.turnself || canTurnOff(x))) bad.push('"Turn Off" is offered for this plugin itself');
+		if (on.some((i) => !state.here.get(i.id)?.ours && !canTurnOff(state.here.get(i.id)))) bad.push('an enabled plugin has no "Turn Off"');
 		// themes have no such filter: one saved while it was there behaves like none
 		if (shown('theme', 'popular', '', '', 'use').length !== shown('theme', 'popular', '', '').length) bad.push('an old "In use" filter hides themes');
 		for (const k of ['theme', 'plugin'] as const) {

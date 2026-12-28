@@ -1,4 +1,7 @@
 import { showCursorMenu } from './cursorMenu';
+import { isShortcutApp } from './matchStore';
+import { getCurrentAppid } from './pageWatcher';
+import { linkHandlingFor } from './prefs';
 
 /**
  * Shared link-opening logic for every button in this plugin.
@@ -39,6 +42,11 @@ export function getPreferredOpenMethod(kind: LinkKind = 'custom'): OpenMethod {
 	} catch {
 		return 'steam';
 	}
+}
+
+/** What a left click does on the page that is open: the saved choice where link handling applies, else Steam's own way. */
+export function clickMethod(kind: LinkKind = 'custom', shortcut = isShortcutApp(getCurrentAppid() ?? 0)): OpenMethod {
+	return linkHandlingFor(shortcut) ? getPreferredOpenMethod(kind) : 'steam';
 }
 
 export function setPreferredOpenMethod(method: OpenMethod, kind: LinkKind = 'custom') {
@@ -176,7 +184,7 @@ function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) 
 }
 
 function showLinkMenu(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }, link: LinkDescriptor, kind: LinkKind) {
-	const preferred = getPreferredOpenMethod(kind);
+	const preferred = clickMethod(kind);
 	showCursorMenu(e, [
 		{ label: 'Open in Steam', tag: preferred === 'steam' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'steam', link) },
 		{ label: 'Open in Browser', tag: preferred === 'browser' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'browser', link) },
@@ -192,7 +200,7 @@ export function makeLinkHandlers(link: LinkDescriptor, kind: LinkKind = 'custom'
 	return {
 		onClick: (e: React.MouseEvent) => {
 			e.preventDefault();
-			openWithMethod(e, getPreferredOpenMethod(kind), link);
+			openWithMethod(e, clickMethod(kind), link);
 		},
 		onContextMenu: (e: React.MouseEvent) => {
 			e.preventDefault();
@@ -200,13 +208,13 @@ export function makeLinkHandlers(link: LinkDescriptor, kind: LinkKind = 'custom'
 				showLinkMenu(e, link, kind);
 			} catch (err) {
 				console.warn('[GamePageEnhancer] context menu failed, opening the other option instead: ' + String(err));
-				openWithMethod(e, getPreferredOpenMethod(kind) === 'steam' ? 'browser' : 'steam', link);
+				openWithMethod(e, clickMethod(kind) === 'steam' ? 'browser' : 'steam', link);
 			}
 		},
 		onKeyDown: (e: React.KeyboardEvent) => {
 			if (e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();
-				openWithMethod(e, getPreferredOpenMethod(kind), link);
+				openWithMethod(e, clickMethod(kind), link);
 			}
 		},
 	};

@@ -11,7 +11,8 @@
  */
 import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
-import { readWorn, wornLook, wornWords, type Worn } from './steamLook';
+import { pageLook } from './pageLook';
+import { menuProbe, plainBar, readWorn, switchProbe, wornLook, wornWords, type Worn } from './steamLook';
 import { steamSel } from './steamSelectors';
 
 // ---------------------------------------------------------------------------------------------------------------- the style sheets
@@ -83,7 +84,7 @@ const LOOKS: Record<string, string> = {
 		'color: var(--gpe-ink, #fff) !important',
 		'background-color: oklch(from var(--k) min(l, .6) c h / calc(var(--strong, .62) * var(--gpe-tint, 1)))',
 		'background-image: none', // a theme's button can be a picture of a gradient, which would lie over the colour
-		'box-shadow: none',
+		'box-shadow: none !important',
 		'&:hover { --strong: .85 }', // the same colour, stronger: it fades like every other hover
 	].join('; '),
 	// painted like Steam's own, whatever the theme made of them (steamLook.ts); size and spacing stay with the class
@@ -93,18 +94,23 @@ const LOOKS: Record<string, string> = {
 };
 const looks = (css: string): string => css.replace(/\blook\s*:\s*(\w+)/g, (all, name: string) => (breaks.chosen ? LOOKS[name]?.replace('background-image: none; ', '') : LOOKS[name]) ?? all);
 
+/** A shadow that is a line (a ring, a hairline), or none at all; soft shadows are the theme's to take. */
+const RING = /((?:^|;)\s*box-shadow\s*:\s*(?:none|(?=[^;]*(?:0 0 0 [\d.]+px|0 -?1px 0 ))[^;!]+?))\s*(?=;|$)/g;
+
 const done = new Map<string, string>();
 /** A style sheet of ours, following the theme. A block that must keep its colours (it lies on a picture) starts with the comment "keep". */
 export function themed(css: string): string {
 	if (breaks.theme) return looks(css);
-	let out = done.get(css);
+	let out = breaks.rings ? undefined : done.get(css);
 	if (out === undefined) {
 		out = css.replace(/\{([^{}]*)\}/g, (all, body: string) => (/^\s*\/\* ?keep/.test(body) ? all : `{${block(body)}}`));
 		// a theme may size every heading and paragraph there is, with !important (SpaceTheme, Zehn). Its font and weight are welcome, our size and spacing stay
 		if (!breaks.stock) out = out.replace(/((?:\bh[1-4]|(?<![\w.#-])p)\s*)\{([^{}]*)\}/g, (_, h: string, body: string) => `${h}{${body.replace(/((?:^|;)\s*(?:font-size|margin[\w-]*|line-height)\s*:[^;!]+)(?=;|$)/g, '$1 !important')}}`);
-		out = looks(out);
+		// a theme may take every shadow away (Zehn). The thin lines round our buttons and fields are drawn as shadows: they stay. Not inside @keyframes, where !important kills the line
+		if (!breaks.rings) out = out.replace(/([^{}]*)\{([^{}]*)\}/g, (all, sel: string, body: string) => (/^\s*(?:\d|from\b|to\b)/.test(sel) ? all : `${sel}{${body.replace(RING, '$1 !important')}}`));
+			out = looks(out);
 		if (done.size > 40) done.clear();
-		done.set(css, out);
+		if (!breaks.rings) done.set(css, out);
 	}
 	return out;
 }
@@ -309,7 +315,7 @@ export function readTheme(doc: Document): Seen {
 	box.setAttribute('data-gpe-probe', '');
 	box.setAttribute('aria-hidden', 'true');
 	box.style.cssText = 'position:fixed!important;left:-4000px!important;top:0!important;width:900px;height:600px;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important';
-	box.innerHTML = PROBE;
+	box.innerHTML = PROBE + switchProbe() + menuProbe();
 	doc.body.appendChild(box);
 	try {
 		const of = (sel: string): CSSStyleDeclaration => w.getComputedStyle(box.querySelector(sel)!);
@@ -404,7 +410,8 @@ export function applyTheme(doc: Document, visit = false): void {
 		st.id = ID;
 		doc.head.appendChild(st);
 	}
-	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${words(theme.window, theme.worn)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }`;
+	const own = words(theme.window, theme.worn);
+	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${own} }\n.gwv-page { ${words(theme.page, theme.worn)} --pg-ground: ${css(theme.page.bg)}; --pg-tx: ${css(theme.page.tx)}; ${pageLook(doc, own)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }\n${plainBar(theme.worn?.bar, theme.window.bg, { contrast })}`;
 	if (st.textContent !== text) {
 		st.textContent = text;
 		doc.documentElement.removeAttribute('data-gpe-faint'); // another theme: look again

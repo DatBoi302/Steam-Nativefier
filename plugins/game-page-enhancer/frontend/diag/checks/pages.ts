@@ -142,7 +142,7 @@ const missingResult = (c: Ctx, v: Visit, want: string[], what: string, kind: str
 /** One part of a game page: its marker(s) and the reason it is NOT expected on this page (null: expected). Decided from settings and data, never from what happened to show up. */
 type Part = { id: string; label: string; marks: string[]; skip: (x: { ns: boolean; matched: boolean; appid: number; kind: string }) => string | null; soft?: string };
 const PARTS: Part[] = [
-	{ id: 'links', label: 'links box', marks: ['data-gpe-links', 'data-clb-links'], skip: ({ ns }) => (getLinksScope() === 'all' || (getLinksScope() === 'nonsteam') === ns ? null : 'the links box is set to the other kind of game') },
+	{ id: 'links', label: 'links box', marks: ['data-gpe-links', 'data-clb-links'], skip: ({ ns }) => (getLinksScope() === 'off' ? 'the links box is switched off' : getLinksScope() === 'all' || (getLinksScope() === 'nonsteam') === ns ? null : 'the links box is set to the other kind of game') },
 	{ id: 'gameinfo', label: 'game info', marks: ['data-gpe-gameinfo'], skip: () => null },
 	{ id: 'playbar', label: 'play bar', marks: ['data-gpe-pb'], skip: () => null },
 	{ id: 'news', label: 'news', marks: ['data-gpe-news'], skip: ({ ns, matched }) => (!getNewsEnabled() ? 'news is switched off' : !ns ? 'Steam shows its own news' : !matched ? 'no Steam match, so no news' : null) },

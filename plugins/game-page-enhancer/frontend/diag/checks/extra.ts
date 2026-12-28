@@ -1,8 +1,16 @@
+import { pageParts } from '../../pageLook';
+import { applyTheme } from '../../themeColors';
+import { pixel, switchProbe } from '../../steamLook';
+import { steamSel } from '../../steamSelectors';
+import { fixInk, iconInk } from '../../pageButtons';
+import { headerSizes, updatePageFlags } from '../../pageFlags';
+import { getLibraryDocument } from '../../dom';
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
 import { lostWords, steamDate, steamWord } from '../../steamWords';
 import { overGameNow, showOverTrackedGame } from '../../fullscreenToasts';
-import { getToastOverTracked } from '../../prefs';
+import { getToastOverTracked, getNonSteamWidgets, playbarFor } from '../../prefs';
+import { clickMethod } from '../../openLink';
 import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
@@ -343,5 +351,160 @@ register({
 	run: () => {
 		const n = bigIcons();
 		return n ? F(`${n} remembered icon(s) are full size and fill the saved settings`, 'frontend/libraryList.ts shrinkBigIcons') : P('none is full size');
+	},
+});
+/** The three choices that stand above others on the Game Page settings are listened to. Values are put back. Break: `masters`. */
+register({
+	id: 'page.masters',
+	group: 'library',
+	title: 'Play Bar, Link handling and Non-Steam widgets do what they say',
+	run: () => {
+		const keys = ['gpe-playbar-on', 'gpe-link-handling', 'gpe-nonsteam-widgets', 'gpe-preferred-open-method'];
+		const was = keys.map((k): string | null => localStorage.getItem(k));
+		const set = (...v: string[]): void => keys.forEach((k, i) => localStorage.setItem(k, v[i]));
+		const bad: string[] = [];
+		const want = (ok: boolean, what: string): void => {
+			if (!ok) bad.push(what);
+		};
+		try {
+			set('steam', 'steam', 'false', 'browser');
+			want(playbarFor(false) && !playbarFor(true), 'Play Bar: Steam');
+			want(clickMethod('custom', false) === 'browser' && clickMethod('custom', true) === 'steam', 'Link handling: Steam');
+			want(!getNonSteamWidgets(), 'Non-Steam widgets: off');
+			set('off', 'off', 'true', 'browser');
+			want(!playbarFor(false) && !playbarFor(true), 'Play Bar: Off');
+			want(clickMethod('custom', false) === 'steam' && clickMethod('custom', true) === 'steam', 'Link handling: Off');
+			want(getNonSteamWidgets(), 'Non-Steam widgets: on');
+		} finally {
+			keys.forEach((k, i): void => (was[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, was[i]!)));
+		}
+		return bad.length ? F(`not listened to: ${bad.join(', ')}`, 'frontend/prefs.ts covers') : P('all three follow the choice');
+	},
+});
+/** Needs a game page open; reads only. Break: `wrapper` (then open another game). */
+register({
+	id: 'page.wrapper',
+	group: 'game page',
+	title: 'Our boxes stand in the same wrapper as Steam’s, so a theme dresses both alike',
+	run: async () => {
+		const hosts = [...getLibraryDocument().querySelectorAll<HTMLElement>('.gpe-host[data-gpe-box]')].filter((e) => e.offsetWidth);
+		if (!hosts.length) return S('no game page with a box of ours is open');
+		const bare = hosts.filter((h) => {
+			const steam = [...h.parentElement!.children].filter((e) => e.classList.length && !e.hasAttribute('data-gpe-order'));
+			const shared = steam.length > 1 ? [...steam[0].classList].filter((c) => /^[\w-]{10,}-$/.test(c) && steam.every((e) => e.classList.contains(c))) : [];
+			return shared.some((c) => !h.classList.contains(c));
+		});
+		return bare.length ? F(`${bare.length} of our boxes without Steam's wrapper`, 'frontend/dom.ts wearWrapper') : P(`${hosts.length} boxes`);
+	},
+});
+
+/** Break: `ownswitch`. A theme that makes a tick box of Steam's switch has nothing to copy. */
+register({
+	id: 'theme.switch',
+	group: 'library',
+	title: 'Our switches have the shape of Steam’s, as the theme left it',
+	run: () => {
+		const d = getLibraryDocument();
+		applyTheme(d);
+		const box = d.createElement('div');
+		box.className = 'ModalDialogPopup';
+		box.style.cssText = 'position:fixed;left:-4000px;top:0;visibility:hidden';
+		box.innerHTML = switchProbe();
+		d.body.appendChild(box);
+		try {
+			const [rail, knob] = [...box.querySelector('[data-sw]')!.children].map((e) => e.getBoundingClientRect());
+			if (!rail.width) return W('Steam’s switch was not found, ours has its plain shape', 'frontend/steamSelectors.ts toggle');
+			if (rail.width < 24 || rail.width > 64 || knob.width < 5) return S('this theme has no switch, but a box to tick');
+			const v = (n: string): number => parseFloat(getComputedStyle(d.documentElement).getPropertyValue(n));
+			const said = [v('--gpe-sw-w'), v('--gpe-sw-h'), v('--gpe-kn-w'), v('--gpe-kn-h')];
+			const real = [rail.width, rail.height, knob.width, knob.height];
+			return real.some((n, i) => !(Math.abs(n - said[i]) < 1)) ? F(`Steam's is ${real.map(Math.round).join(' x ')}, ours ${said.join(' x ')}`, 'frontend/steamLook.ts readSwitch') : P(`${real.map(Math.round).join(' x ')}`);
+		} finally {
+			box.remove();
+		}
+	},
+});
+
+/** Break: `foldink`. */
+register({
+	id: 'page.foldink',
+	group: 'game page',
+	title: 'The fold-all icon has the colour of the icons beside it',
+	run: () => {
+		const d = getLibraryDocument();
+		const w = d.defaultView!;
+		const mine = [...d.querySelectorAll<HTMLElement>('[data-gpe-collapse-all]')].find((e) => e.offsetWidth && !e.matches(':hover'));
+		if (!mine) return S('no game page with the fold button is open');
+		const other = [...d.querySelectorAll<HTMLElement>(`${steamSel('playbar', 'AppButtonsContainer')} ${steamSel('playbar', 'MenuButton')}:not([data-gpe-collapse-all], [data-gpe-info], ${steamSel('playbar', 'Favorited')})`)].find((e) => e.offsetWidth && !e.matches(':hover'));
+		if (!other) return S('no icon of Steam beside it');
+		fixInk(d);
+		const e = d.createElement('i');
+		e.style.color = iconInk(other, w);
+		mine.appendChild(e);
+		const want = pixel(w.getComputedStyle(e).color);
+		e.remove();
+		const fa = mine.querySelector<HTMLElement>('.gpe-fa')!;
+		const t = fa.style.transition;
+		fa.style.transition = 'none';
+		const have = pixel(w.getComputedStyle(fa).color);
+		fa.style.transition = t;
+		return want.some((n, i) => Math.abs(n - have[i]) > (i === 3 ? 0.1 : 12)) ? F(`beside it ${want.join()}, ours ${have.join()}`, 'frontend/pageButtons.ts fixInk') : P(want.join());
+	},
+});
+
+/** Break: `hdrcap`. The height is only tried on for a moment. */
+register({
+	id: 'page.header',
+	group: 'game page',
+	title: 'The header of a game page takes the height that is set',
+	run: async () => {
+		const d = getLibraryDocument();
+		const root = d.documentElement;
+		const e = [...d.querySelectorAll<HTMLElement>(`${steamSel('topCap', 'TopCapsule')}:not([data-gpe-probe])`)].find((x) => x.offsetWidth);
+		if (!e) return S('no game page is open');
+		const { steam, cap } = headerSizes(d);
+		try {
+			root.style.setProperty('--gpe-hdr-cap', `${cap}px`);
+			root.style.setProperty('--gpe-hdr-k', '1.5');
+			root.setAttribute('data-gpe-hdr', '1');
+			const want = Math.min(steam * 1.5, Math.max(steam, d.defaultView!.innerHeight * 0.8));
+			// Steam moves to a new height
+			for (let i = 0; i < 15 && Math.abs(e.getBoundingClientRect().height - want) > 3; i++) await new Promise((r) => setTimeout(r, 100));
+			const have = e.getBoundingClientRect().height;
+			return Math.abs(want - have) > 3 ? F(`${Math.round(have)} px high instead of ${Math.round(want)}`, 'frontend/dom.ts data-gpe-hdr, pageFlags.ts headerSizes') : P(`${Math.round(steam)} px, 150 % is ${Math.round(have)} px`);
+		} finally {
+			updatePageFlags();
+		}
+	},
+});
+
+/** Break: `achfit` (reload the page after it). */
+register({
+	id: 'page.achfit',
+	group: 'game page',
+	title: 'The row of achievement icons stays inside its box',
+	run: () => {
+		const cells = [...getLibraryDocument().querySelectorAll<HTMLElement>('.gpe-host .gpe-achcell')].filter((e) => e.offsetWidth);
+		if (!cells.length) return S('no page with our achievement icons is open');
+		const over = Math.max(...cells.map((c) => c.closest('.gpe-host')!).map((h) => Math.max(...[...h.querySelectorAll<HTMLElement>('.gpe-achcell')].map((c) => (c.closest('.gpe-achcell')!.parentElement!.parentElement!.lastElementChild as HTMLElement).getBoundingClientRect().right)) - h.getBoundingClientRect().right));
+		return over > 1 ? F(`${Math.round(over)} px over the edge`, 'frontend/achievementsPanel.tsx Strip') : P(`${cells.length} icons`);
+	},
+});
+
+/** Reads what the settings window put into the page, touches nothing. Break: `pagelook` (then the theme is read again). */
+register({
+	id: 'ui.page.look',
+	group: 'library',
+	title: 'The small page in the settings wears the look of Steam’s page',
+	run: () => {
+		const d = getLibraryDocument();
+		const p = pageParts(d);
+		if (!p.box || !p.title) return S('no game page is open');
+		applyTheme(d);
+		const words = d.getElementById('gpe-theme')?.textContent ?? '';
+		const none = (['box', 'play', 'row', 'title'] as const).filter((k) => p[k] && !words.includes(`--pg-${k}: `));
+		if (none.length) return F(`not copied: ${none.join(', ')}`, 'frontend/pageLook.ts');
+		const lost = (['play', 'row'] as const).filter((k) => !p[k]);
+		return lost.length ? F(`not found on Steam's page: ${lost.join(', ')}`, 'frontend/pageLook.ts pageParts') : P('boxes, titles, Play button and links row');
 	},
 });

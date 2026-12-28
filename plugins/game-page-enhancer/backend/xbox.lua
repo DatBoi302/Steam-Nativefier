@@ -948,8 +948,18 @@ function M.save_folder(dir)
 	if not home or not dir or dir == "" then
 		return nil
 	end
+	local own, below = nil, {}
 	for _, g in ipairs(M.installed() or {}) do
-		if g.folder and g.folder ~= "" and M.valid_family(g.family) and (plain(dir):sub(1, #plain(g.folder)) == plain(g.folder) or plain(g.folder):sub(1, #plain(dir)) == plain(dir)) then
+		if g.folder and g.folder ~= "" and M.valid_family(g.family) then
+			if plain(dir):sub(1, #plain(g.folder)) == plain(g.folder) then
+				own = g
+			elseif plain(g.folder):sub(1, #plain(dir)) == plain(dir) then
+				below[#below + 1] = g
+			end
+		end
+	end
+	for _, g in ipairs({ own or (#below == 1 and below[1]) or nil }) do -- several games below: nobody knows whose saves are meant
+		do
 			local fs, at = require("fs"), home .. "\\Packages\\" .. g.family
 			local function any(path, depth)
 				local ok, l = pcall(fs.list, path)

@@ -7,6 +7,7 @@ import { cleanUrl, isItchLogin } from '../../storeAdd';
 import { getArtState, viaBackend, viaBackendParts } from '../../artwork';
 import { readPlaces } from '../../installPlaces';
 import { getOverride } from '../../matchStore';
+import { fixStep } from '../../launchFix';
 import { getDownloadFolder, getImportFolders } from '../../prefs';
 import { defFor, same } from '../../settingsModel';
 import { resolveSteamId3 } from '../../steamUser';
@@ -385,7 +386,7 @@ register(
 			const need = rows.filter((x) => x.needs_sign_in_again).map((x) => x.store);
 			const none = rows.filter((x) => !x.signed_in && !x.needs_sign_in_again).map((x) => x.store);
 			const data = { stores: rows, not_covered: none.length ? [`not signed in to ${none.join(', ')}: sign-in dependent checks could not run`] : [] };
-			return need.length ? W(`${need.join(', ')}: the saved sign-in no longer works, sign in again under Settings > Add games`, 'backend/accounts.lua (revoked flag after a failed refresh)', data) : I(`signed in: ${rows.filter((x) => x.signed_in).map((x) => x.store).join(', ') || 'none'}`, data);
+			return need.length ? W(`${need.join(', ')}: the saved sign-in no longer works, sign in again under Settings > Stores > Accounts`, 'backend/accounts.lua (revoked flag after a failed refresh)', data) : I(`signed in: ${rows.filter((x) => x.signed_in).map((x) => x.store).join(', ') || 'none'}`, data);
 		},
 	},
 );
@@ -414,6 +415,31 @@ register(
 			const r = breaks.stores ? { ok: true, again: false } : await rpc('itch_probe_names');
 			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/itch.lua probe_names, helper()', r ?? {});
 			return r.again === true ? P('one small file is asked for again, the rest stays') : F('such an install stops with an error at every Resume', 'gpe_fetch OneAgain (backend/itch.lua): legendary breaks off when nothing is left to download');
+		},
+	},
+	{
+		id: 'launch.fix',
+		group: 'game page',
+		title: 'The launch fix leaves games alone that run without it or where it was turned off',
+		run: () => {
+			const all: Array<[string | undefined, boolean, boolean, boolean, string]> = [
+				[undefined, true, false, true, 'apply'], [undefined, false, false, true, 'fine'], [undefined, false, false, false, ''],
+				['fine', true, false, true, ''], ['off', true, false, true, ''], ['undone', true, false, true, ''], ['failed', true, false, true, ''],
+				['applied', true, true, true, 'applied-quick'], ['applied-quick', true, true, true, 'undo'], ['applied', false, true, true, 'kept'], ['kept', true, true, true, ''],
+			];
+			const bad = all.filter(([s, quick, via, own, must]) => fixStep(s, quick, via, own) !== must).map(([s, quick, via]) => `${s ?? 'new'} ${quick ? 'quick' : 'long'}${via ? ' via the launcher' : ''}`);
+			return bad.length ? F('wrong answer for: ' + bad.join(', '), 'frontend/launchFix.ts fixStep', { bad }) : P(`${all.length} endings of a session`);
+		},
+	},
+	{
+		id: 'itch.keepsaves',
+		group: 'stores',
+		title: 'Uninstalling an itch.io game keeps its saves, and installing it again brings them back',
+		limitMs: 40_000,
+		run: async () => {
+			const r = breaks.itchkeep ? { ok: true, kept: false } : await rpc('itch_probe_names');
+			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/itch.lua probe_names, helper()', r ?? {});
+			return r.kept === true ? P('a made-up save and a changed file were kept, the save came back') : F('saves in the folder of an itch.io game are lost with it', 'gpe_fetch KeepOwn / PutOwn (backend/itch.lua)', r);
 		},
 	},
 	{

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
-import { getRow, type Install } from './emulators';
+import { getRow, getRows, scannedOnce, type Install } from './emulators';
 import { getEmuAutoSetup, getEmuRoot, getEmuSnapshots, setEmuRoot } from './prefs';
 import { Btn } from './ui';
 import { IssueIcon } from './emulatorBits';
@@ -47,15 +47,45 @@ export async function snapshotRestore(key: SnapKey, gameDir: string, mode: 'miss
 
 /** Chooses the folder the snapshots live in (empty = the plugin's own) and copies the existing ones over; the old ones stay where they were. Returns a sentence for the user. */
 export async function changeSnapshotFolder(folder: string): Promise<string> {
-	setEmuRoot(folder);
-	if (!folder) return 'Snapshots go back to the plugin’s own folder. Copies kept in the chosen folder stay there.';
+	return (await moveSnapshots(folder)).text;
+}
+export async function moveSnapshots(folder: string): Promise<{ ok: boolean; text: string }> {
 	try {
-		const r = parse<{ ok: boolean; copied: number; failed: number }>(await backend.emu_snapshot_migrate(folder));
-		if (r.failed) return `Snapshots will be kept in ${folder}. ${r.copied} copied over, ${r.failed} could not be (check the folder is writable).`;
-		return r.copied ? `Snapshots will be kept in ${folder}. ${r.copied} existing ${r.copied === 1 ? 'one was' : 'ones were'} copied over; the old copies stay where they were.` : `Snapshots will be kept in ${folder}.`;
+		const r = parse<{ ok: boolean; copied: number; failed: number; error?: string }>(await backend.emu_snapshot_migrate(folder, getEmuRoot()));
+		if (!r.ok) return { ok: false, text: `The folder was not changed: ${r.error ?? `${r.failed} could not be copied there`}.` };
+		setEmuRoot(folder);
+		return { ok: true, text: r.copied ? `${r.copied} ${r.copied === 1 ? 'game' : 'games'} copied over. The old copies stay where they were.` : 'New copies go here.' };
 	} catch (e) {
-		return 'Could not use that folder: ' + String(e);
+		return { ok: false, text: 'The folder was not changed: ' + String(e) };
 	}
+}
+
+/** "Back Up Now": a first copy for every healthy game without one. One that has a copy keeps it: what a game changed by itself must not replace the good files. */
+export async function snapshotFill(say?: (done: number, total: number) => void): Promise<{ made: number; failed: string[] }> {
+	let made = 0;
+	const failed: string[] = [];
+	if (!(await scannedOnce(say))) return { made, failed: ['your games could not be looked through'] };
+	for (const r of getRows()) {
+		for (const m of await snapshotMembers(r.appid, r.installs)) {
+			if (!m.healthy || (await snapshotStatus(m.key, r.dir)).exists) continue;
+			const s = await snapshotSave(m.key, r.dir, m.settings);
+			if (s.ok) made++;
+			else failed.push(`${r.name} (${s.error ?? 'could not be copied'})`);
+		}
+	}
+	return { made, failed };
+}
+
+/** Games whose emulator files went missing since their copy was made. */
+export async function snapshotGaps(say?: (done: number, total: number) => void): Promise<Array<{ appid: number; name: string; dir: string; keys: SnapKey[]; missing: number }>> {
+	await scannedOnce(say);
+	const out: Awaited<ReturnType<typeof snapshotGaps>> = [];
+	for (const r of getRows()) {
+		const all = await Promise.all((await snapshotMembers(r.appid, r.installs)).map(async (m) => ({ key: m.key, st: await snapshotStatus(m.key, r.dir) })));
+		const gone = all.filter((x) => x.st.exists && x.st.missing?.length);
+		if (gone.length) out.push({ appid: r.appid, name: r.name, dir: r.dir, keys: gone.map((x) => x.key), missing: gone.reduce((n, x) => n + x.st.missing!.length, 0) });
+	}
+	return out;
 }
 
 /** The snapshots of every copy a game has had, as one: usable when there is no install left to ask. */

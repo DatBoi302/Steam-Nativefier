@@ -10,8 +10,8 @@ import { afterFirstRun } from './firstRun';
 import { holdWhileFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { setStoreNotInstalled, setStoreRemoving } from './libraryList';
 import { startStoreUpdates, workBlocks } from './storeUpdates';
-import { cancelDownload, downloadOf, openItchInstall, openItchRemoval, startItchDownloads, whyText, type ItchResult } from './itchInstall';
-import { getImportAuto, getImportCollections, getImportFolders, getImportHidden, getImportNotify, getImportSeen, getImportWithout, getStoreLookup, isIconLocked, setImportSeen, setKeptFolder } from './prefs';
+import { cancelDownload, downloadOf, openItchInstall, openItchRemoval, searchFolders, startItchDownloads, whyText, type ItchResult } from './itchInstall';
+import { getImportCollections, getStoreLookup, isIconLocked, setKeptFolder } from './prefs';
 import { refreshPlaytime } from './playtime';
 import { getOverride, refreshOverrideCache, shortcutOfLaunch } from './matchStore';
 import { registered } from './steamParts';
@@ -75,7 +75,7 @@ export type ImportGame = {
 	steam?: number;
 	ownedOnSteam?: boolean;
 };
-export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean }>; games: ImportGame[] };
+export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, { ok: boolean; installed?: number; owned?: number; reason?: string; galaxy?: boolean; /** Xbox: the Store app has no list of what is owned */ none?: boolean }>; games: ImportGame[] };
 export type ImportRecord = { store: string; id: string; made: boolean; /** the user's own shortcut, linked to its store by them: name, play time and achievements only. It is never started, updated, moved or removed as ours */ linked?: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; family?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', xbox: 'Xbox', folder: 'Folder', console: 'Console games' };
@@ -106,7 +106,7 @@ const mine = (appid: number): ImportRecord | undefined => {
 export async function scanImport(): Promise<ImportScan> {
 	const sid = await resolveSteamId3();
 	if (!sid) return { ok: false, error: 'Could not tell which Steam account is signed in.', games: [] };
-	const folders = getImportFolders();
+	const folders = await searchFolders();
 	const r = asJson<ImportScan>(await backend.import_scan(sid, folders.length ? JSON.stringify(folders) : ''));
 	r.games = r.games ?? [];
 	correctScan(r.games);
@@ -1052,46 +1052,10 @@ export function toast(title: string, body: string, subtext: string, cover?: stri
 	void holdWhileFullscreen({ name: title, later: show }).then((held) => !held && show());
 }
 
-/**
- * Looks for games installed from another store that Steam does not have yet. Each is told about (or added, when "add by itself" is on) once;
- * games also owned on Steam are left out. The first run tells about what is already there in one summary.
- */
-export async function checkNewInstalls(): Promise<number> {
-	const r = await scanImport();
+/** Reads what the other stores have installed, so installed and uninstalled games look right. Never adds a game and never tells about one: adding is the user's own click. */
+export async function readInstalls(): Promise<void> {
+	await scanImport();
 	applyInstallStates();
-	if (!r.ok) return 0;
-	const notify = getImportNotify();
-	const auto = getImportAuto();
-	const seen = getImportSeen();
-	const first = !seen._init;
-	if (first) seen._init = Math.floor(Date.now() / 1000);
-	const hidden = new Set(getImportHidden());
-	const out = new Set(getImportWithout());
-	const fresh = r.games.filter((x) => x.installed && !x.shortcut && !out.has(extraKind(x.title)) && !seen[x.store + ':' + x.id] && !hidden.has(hiddenKey(x)));
-	if (first) setImportSeen(seen);
-	if (!fresh.length) return 0;
-	await checkSteam(fresh);
-	const wanted = fresh.filter((x) => !x.ownedOnSteam);
-	for (const x of fresh) seen[x.store + ':' + x.id] = Math.floor(Date.now() / 1000);
-	setImportSeen(seen);
-	if (!wanted.length) return 0;
-	if (auto && !first) {
-		const added: ImportGame[] = [];
-		for (const x of wanted.filter((y) => !isFolderGame(y)).slice(0, 10)) {
-			try {
-				await addGame(x);
-				added.push(x);
-			} catch (e) {
-				console.warn('[GamePageEnhancer] import: could not add ' + x.title + ': ' + String(e));
-			}
-		}
-		if (added.length && notify) toast('Added to your library', added.length === 1 ? added[0].title : `${added.length} games`, `From ${[...new Set(added.map((x) => fromWhere(x.store)))].join(' and ')}`, added[0].cover);
-		return added.length;
-	}
-	if (!notify) return 0;
-	if (wanted.length === 1) toast(`New game from ${fromWhere(wanted[0].store)}`, wanted[0].title, 'Not in your Steam library yet · click to add it', wanted[0].cover);
-	else toast('Games from other stores', `${wanted.length} games can be added`, 'Not in your Steam library yet · click to see them');
-	return 0;
 }
 
 export async function startImporter() {
@@ -1155,7 +1119,7 @@ export async function startImporter() {
 		.pt_inherit()
 		.then((r) => (asJson<{ raised?: number }>(r).raised ? refreshPlaytime() : undefined))
 		.catch(() => null);
-	const run = (): void => void checkNewInstalls().catch((e): void => console.warn('[GamePageEnhancer] import watcher: ' + String(e)));
+	const run = (): void => void readInstalls().catch((e): void => console.warn('[GamePageEnhancer] import watcher: ' + String(e)));
 	run();
 	setInterval(run, WATCH_MS);
 }
@@ -1171,5 +1135,5 @@ export async function startImporter() {
 	uninstall: uninstallGame,
 	removeInBackground,
 	installed: itchInstalled,
-	check: checkNewInstalls,
+	check: readInstalls,
 };

@@ -37,7 +37,7 @@ export function StatsControl({ appid, realId, inst, onMsg, onDone }: { appid: nu
 		return (
 			<Btn
 				disabled={busy}
-				title="Lets counter achievements use any stat the game defines. With a Steam Web API key (Settings > API Keys) the game’s real stats list is written instead."
+				title="Lets counter achievements use any stat the game defines. With a Steam Web API key (Settings > Stores > Accounts) the game’s real stats list is written instead."
 				onClick={async () => {
 					setBusy(true);
 					try {

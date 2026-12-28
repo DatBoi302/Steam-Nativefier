@@ -5,6 +5,7 @@ import { gameKind, onKindsChanged, type GameKind } from './gameType';
 import { lastImportScan, onImportChange } from './importer';
 import { Glyph } from './storeGlyphs';
 import { openSignIn } from './storeSignIn';
+import { KeyCards } from './keyAccounts';
 import { Btn } from './ui';
 
 /**
@@ -16,7 +17,7 @@ const ROWS: Array<{ id: StoreId; letter: string; gives: string }> = [
 	{ id: 'epic', letter: 'E', gives: 'Lists the games you own in Add games and shows your Epic achievements on their pages.' },
 	{ id: 'gog', letter: 'G', gives: 'Lists the games you own in Add games and installs them without GOG Galaxy if you like.' },
 	{ id: 'itch', letter: 'i', gives: 'Lists the games you own in Add games and downloads them when you press Install.' },
-	{ id: 'xbox', letter: 'X', gives: 'Shows your Xbox achievements on their pages and lists the PC games you have played in Add games.' },
+	{ id: 'xbox', letter: 'X', gives: 'Lists the PC games you own in Add games and shows your Xbox achievements on their pages.' },
 ];
 
 const since = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -28,8 +29,6 @@ function help(a: AccountState | undefined, gives: string, name: string): string 
 	if (!a.available) return 'Not available yet: the plugin’s itch.io app is still to be registered.';
 	return gives;
 }
-
-const ITCH_TIP = 'Sign in is one click on itch.io’s own page; the plugin gets only your name, your owned games and their downloads, and you can remove it under itch.io’s Authorized applications. “Use A Key” at the top of that page lets you paste an API key you made on itch.io; a key gives the plugin the same access you have, so keep it private.';
 
 export function StoreAccounts() {
 	const [, tick] = useState(0);
@@ -199,7 +198,7 @@ export function StoreAccountCards() {
 										{busy === r.id ? 'Signing Out…' : 'Sign Out'}
 									</button>
 								) : (
-									<button type="button" className="gs-btn pri" data-tip={r.id === 'itch' ? ITCH_TIP : undefined} disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
+									<button type="button" className="gs-btn pri" disabled={!a || !a.available} onClick={() => openSignIn(r.id)}>
 										Sign In
 									</button>
 								)}
@@ -208,11 +207,22 @@ export function StoreAccountCards() {
 					);
 				})}
 			</div>
+		</div>
+	);
+}
+
+/** The second row of cards, and the one note for all of them. */
+export function KeyAccountCards() {
+	return (
+		<div className="gwc">
+			<div className="gwc-grid">
+				<KeyCards />
+			</div>
 			<p className="gwc-note">
 				<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
 					<path d="M8 1.5 2.5 3.5v4c0 3.2 2.3 5.7 5.5 7 3.2-1.300 5.500-3.800 5.500-7v-4z" />
 				</svg>
-				You sign in on the store’s own page. This plugin never sees your password; the sign-in is stored encrypted on this PC.
+				You sign in on the store’s own page. This plugin never sees your password. Sign-ins and keys stay on this PC.
 			</p>
 		</div>
 	);

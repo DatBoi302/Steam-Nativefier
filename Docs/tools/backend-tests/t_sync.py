@@ -34,7 +34,7 @@ itch.shared.status_of = function() return { state = "done", folder = where, done
 require("downloads").status()
 want(sync.start(111, {}).why, "off", "after our own install: off until it is turned on")
 want(reached, nil, "a game that is off was synced")
-sync.enable(111, true)
+sync.enable(111, "on")
 want(sync.start(111, {}).why, "reached", "turned on: it is asked")
 where = "E:\\Repacks\\Harbor"
 want(sync.start(111, {}).why, "notSure", "a repack took over the registry entry")

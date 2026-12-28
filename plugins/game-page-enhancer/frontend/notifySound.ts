@@ -129,7 +129,7 @@ function playOnce(path: string) {
 /** Plays a sound choice of a setting: 'native' (Steam's), 'same' (the achievement sound), 'none', or a built-in / custom_sounds file. */
 export async function playChoice(c: string) {
 	if (c === 'none') return;
-	if (c === 'native') return playSteamDefault();
+	if (c === 'native' || c === 'steam') return playSteamDefault();
 	if (c === 'same') return playPlan();
 	await playFile(c);
 }
@@ -186,7 +186,7 @@ export function patchSteamNotificationSounds(): () => void {
 			const plan = getSoundPlan();
 			if (plan.steam) return id;
 			if (plan.path) playOnce(plan.path);
-		}
+		} else if (scope !== 'none') playOnce(scope);
 		return null;
 	};
 	return () => {

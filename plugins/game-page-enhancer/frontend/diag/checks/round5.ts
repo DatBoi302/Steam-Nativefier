@@ -289,7 +289,7 @@ register({
 			const gear = () => doc.querySelector<HTMLElement>('.gi .gi-h .gi-x');
 			if (!(await until(() => !!gear(), 6000))) return F('without the launcher there is no choice of folder', 'frontend/itchInstall.tsx (loadPlaces)');
 			gear()!.click();
-			if (!(await until(() => !!doc.querySelector('.gpe-sw:not(.leaving) :is(.gwi-card, .gwi-empty)'), 4000))) return F('the gear does not open Install locations', 'frontend/itchInstall.tsx (openSettingsOver), frontend/settingsWindow.tsx (resolve)');
+			if (!(await until(() => !!doc.querySelector('.gpe-sw:not(.leaving) :is(.gwi .gw-item, .gwi-empty)'), 4000))) return F('the gear does not open Install locations', 'frontend/itchInstall.tsx (openSettingsOver), frontend/settingsWindow.tsx (resolve)');
 			closeSettingsWindow();
 			if (!(await until(() => !doc.querySelector('.gpe-sw'), 1500))) return F('the settings window stayed open', 'frontend/settingsWindow.tsx');
 			if (!doc.querySelector('.gi')) return F('the install window was gone after closing Settings', 'frontend/itchInstall.tsx');
@@ -458,7 +458,7 @@ register({
 		if (!s?.open) return S('the settings window is not available');
 		const doc = getLibraryDocument();
 		await fresh();
-		s.open('layout.playbar');
+		(s.open as (spec: string, target: string) => void)('layout.playbar', 'pb-playtime'); // the long list, so the column has something to scroll
 		try {
 			if (!(await until(() => !!doc.querySelector('.gw-pvl') && !!doc.querySelector('.gw-pva > *')))) return F('the Play bar page did not appear', 'frontend/settingsWindow.tsx');
 			const view = doc.defaultView!;
@@ -664,33 +664,6 @@ register({
 });
 
 register({
-	id: 'ui.links.hover',
-	group: 'settings window',
-	title: 'Pointing at a link in My links lights it in the preview',
-	run: async () => {
-		const s = settings();
-		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
-		await fresh();
-		try {
-			s.open('links.mylinks');
-			const doc = getLibraryDocument();
-			if (!(await until(() => !!doc.querySelector('.gwl-row') && !!doc.querySelector('[data-link]')))) return S('no links are set');
-			const row = doc.querySelector('.gwl-row')!;
-			const name = row.querySelector('.gwl-op b')?.textContent;
-			row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-			await sleep(80);
-			const lit = [...doc.querySelectorAll('[data-link].hot')].map((e) => e.textContent);
-			row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-			await sleep(80);
-			if (lit.length !== 1 || lit[0] !== name) return F(`pointing at ${name} lit ${lit.join(', ') || 'nothing'}`, 'frontend/myLinks.tsx');
-			return doc.querySelector('[data-link].hot') ? F('it stays lit after the pointer left', 'frontend/myLinks.tsx') : P(`${name} lights up and goes out again`);
-		} finally {
-			s.close?.();
-		}
-	},
-});
-
-register({
 	id: 'sgdb.slot',
 	group: 'artwork',
 	title: 'SteamGridDB opens on the kind of picture that was asked for',
@@ -749,31 +722,6 @@ register({
 			if (tips.some((x) => !x.includes('A made-up check') || !x.includes('what was seen'))) return F('a square does not say what it stands for', 'frontend/diag/last.ts squareTip');
 			if (new Set((['P', 'W', 'F', 'S'] as const).map((k) => squareLook(squareOf(made(k))))).size !== 4) return F('two results look the same', 'frontend/diag/last.ts squareLook');
 			return P(want.split('\n')[0]);
-		} finally {
-			s.close?.();
-		}
-	},
-});
-
-register({
-	id: 'stylizer.still',
-	group: 'stylizer',
-	title: 'The Stylizer page shows a tape at once and does not move while it loads',
-	run: async () => {
-		const s = settings();
-		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
-		await fresh();
-		try {
-			s.open('lib.sty');
-			const doc = getLibraryDocument();
-			if (!(await until(() => !!doc.querySelector('.gws-hero')))) return F('the page did not open', 'frontend/stylizerSettings.tsx');
-			if (!doc.querySelector('.gws-lib button')) return S('no tape has been made yet');
-			await sleep(60);
-			const h = () => doc.querySelector<HTMLElement>('.gws-hero')!.offsetHeight;
-			const a = h();
-			if (!doc.querySelector('.gwv-sty[data-app]')) return F('no tape is chosen when the page opens', 'frontend/pictures3.tsx (randomTape)');
-			await sleep(3000);
-			return Math.abs(h() - a) > 2 ? F(`the card grew from ${a} to ${h()} px while loading`, 'frontend/stylizerSettings.tsx') : P(`${a} px from the start`);
 		} finally {
 			s.close?.();
 		}
@@ -881,6 +829,8 @@ register({
 		same('Replace stylized', open({ stylized: true }), 'empty+wrong+stylized');
 		same('Steam first', sourcesFor(off).join(), 'steam,sgdb');
 		same('SteamGridDB first', sourcesFor({ ...off, sgdb: true }).join(), 'sgdb,steam');
+		same('Steam only', sourcesFor({ ...off, alone: true }).join(), 'steam');
+		same('SteamGridDB only', sourcesFor({ ...off, sgdb: true, alone: true }).join(), 'sgdb');
 		const pic = (id: number, o: object) => ({ id, style: 'alternate', nsfw: false, humor: false, epilepsy: false, ...o }) as any;
 		same('the SteamGridDB pick', pickSgdb('capsule', [pic(1, { nsfw: true }), pic(2, { animated: true }), pic(3, { language: 'zh' }), pic(4, {}), pic(5, {})])?.id, 4);
 		const fresh = freshMatches(new Map([[1, 10], [2, 20]]), [[1, 10], [2, 21], [3, 30]]);

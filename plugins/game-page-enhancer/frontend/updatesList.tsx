@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { bytesText } from './installPlaces';
 import { downloadOf, downloadText, onDownloads } from './itchInstall';
 import { when } from './saveCopies';
-import { careState, KEEPER, lastWork, lookForUpdates, onCare, openGameFiles, others, running, SHORT, shortcutFor, shortVersion, startWork, STORE, type Update } from './storeUpdates';
+import { IcBtn } from './settingsKit';
+import { Seg } from './settingsKit';
+import { careState, early, KEEPER, lastWork, lookForUpdates, onCare, openGameFiles, others, running, SHORT, shortcutFor, shortVersion, startWork, STORE, type Update } from './storeUpdates';
 
-/** Every game this plugin installed that has a newer version (Settings > Stores > Updates). Pages instead of a scroll bar. */
-const PER = 4;
+/** Every game this plugin installed that has a newer version (Settings > Installs & Updates > Game updates). Pages instead of a scroll bar. */
+const PER = 8;
 const MISS: Record<string, string> = { signedOut: 'nobody is signed in' };
 
 export function UpdatesList({ pretend }: { pretend?: Update[] }) {
@@ -35,10 +37,10 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 	const missed = (c.missed ?? []).map((m) => `${SHORT[m.store]} (${MISS[m.why] ?? 'no answer'})`).join(', ');
 	return (
 		<div className="gwu">
-			<div className="gwu-head">
+			<div className="gw-sf gwu-head">
 				<div>
-					<b>{elsewhere ? `${rest.length} not updated from here` : list.length ? `${list.length} update${list.length === 1 ? '' : 's'}` : c.looking ? 'Looking…' : c.at ? 'Everything is up to date' : 'Not looked yet'}</b>
-					<span>{elsewhere ? 'They were installed another way.' : missed ? `Not asked: ${missed}` : c.at ? `Looked ${when(c.at).replace(/^(Today|Yesterday)/, (m) => m.toLowerCase())}` : 'Games this plugin installed from Epic, GOG and itch.io.'}</span>
+					<b>{elsewhere ? 'Not checked here' : list.length ? `${list.length} update${list.length === 1 ? '' : 's'}` : c.looking ? 'Looking…' : c.at ? 'Everything is up to date' : 'Not looked yet'}</b>
+					<span>{elsewhere ? 'Whether they have an update is not known.' : missed ? `Not asked: ${missed}` : c.at ? `Looked ${when(c.at).replace(/^(Today|Yesterday)/, (m) => m.toLowerCase())}` : 'Games this plugin installed from Epic, GOG and itch.io.'}</span>
 				</div>
 				{pages > 1 && (
 					<>
@@ -51,22 +53,16 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 						</button>
 					</>
 				)}
-				{rest.length > 0 && (
-					<button type="button" className="gs-btn" aria-pressed={elsewhere} title="Games on this PC that cannot be updated from here" onClick={() => (setOther(!other), setPage(0))}>
-						{elsewhere ? 'Show Updates' : `Updated Elsewhere: ${rest.length}`}
-					</button>
-				)}
-				<button type="button" className="gs-btn" disabled={c.looking} onClick={() => void lookForUpdates(true)}>
-					{c.looking ? 'Looking…' : 'Look Now'}
-				</button>
+				{rest.length > 0 && <Seg view label="Which games" value={elsewhere ? 'other' : 'here'} onChange={(v) => (setOther(v === 'other'), setPage(0))} opts={[{ v: 'here', l: `Updates ${list.length}` }, { v: 'other', l: `Not Checked ${rest.length}` }]} />}
+				<IcBtn cls="" icon="refresh" label="Look now" disabled={c.looking} onClick={() => void lookForUpdates(true)} />
 			</div>
-			<div className="gwu-list">
+			<div className="gwu-list tall">
 				{elsewhere &&
 					rest.slice(at * PER, at * PER + PER).map((g) => (
 						<div key={g.id} className="gw-sf gwu-row">
 							<div>
 								<b title={g.title}>{g.title}</b>
-								<span>{`${STORE[g.store]}, ${KEEPER[g.by][0] === 'Y' ? 'you update it yourself' : KEEPER[g.by]}`}</span>
+								<span>{g.by !== 'hand' ? KEEPER[g.by] : early(g.id) ? 'Installed before updates were tracked. Reinstall it to get them here.' : `Not installed from here. Its ${STORE[g.store]} page has new versions.`}</span>
 							</div>
 							<button type="button" className="gs-btn" onClick={() => openGameFiles(g.id)}>
 								Details

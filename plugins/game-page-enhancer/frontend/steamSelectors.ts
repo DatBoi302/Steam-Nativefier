@@ -31,6 +31,7 @@ const SPECS = {
 	appMain: { keys: ['AppDetailsMain', 'AchievementsOverlayContainer', 'CloseButton'], fallbackKeys: ['AppDetailsMain', 'MainPanel'], probeKey: 'AppDetailsMain' },
 	overview: { keys: ['AppDetailsOverviewPanel', 'Container', 'Glassy', 'PlayBar'], fallbackKeys: ['AppDetailsOverviewPanel'], apiKey: 'appDetailsClasses', probeKey: 'AppDetailsOverviewPanel' },
 	playbar: { keys: ['AppButtonsContainer', 'MenuButton', 'FavoriteButton', 'InPage'], fallbackKeys: ['AppButtonsContainer'], apiKey: 'playSectionClasses', probeKey: 'AppButtonsContainer' },
+	toggle: { keys: ['Toggle', 'ToggleRail', 'ToggleSwitch', 'On'], fallbackKeys: ['ToggleRail', 'ToggleSwitch'], probeKey: 'ToggleRail' },
 	topCap: { keys: ['TopCapsule', 'BoxSizerContainer', 'BoxSizerValidRegion', 'TitleLogo'], fallbackKeys: ['TopCapsule', 'BoxSizerValidRegion'], probeKey: 'TopCapsule' },
 	playBtn: { keys: ['PlayButtonContainer', 'PlayButton', 'ButtonText'], fallbackKeys: ['PlayButtonContainer'], probeKey: 'PlayButtonContainer' },
 	section: { keys: ['AppDetailsSection', 'AppDetailsSectionContainer', 'RightColumnSection', 'Body'], fallbackKeys: ['AppDetailsSection', 'Body'], probeKey: 'AppDetailsSection' },

@@ -180,7 +180,7 @@ function AchievementsPage({ data, resolved, shortcutAppid, gameName }: Props) {
 					{!shown.length && <h3>No Achievement Matches “{query}”.</h3>}
 				</div>
 			</div>
-			<button type="button" className="ga-x" aria-label="Close (Esc)" onClick={closeAchievementsOverlay}>
+			<button type="button" className="ga-x gpe-x" aria-label="Close (Esc)" onClick={closeAchievementsOverlay}>
 				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
 					<path d="M2 2l12 12M14 2L2 14" />
 				</svg>

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { CATALOG, type CatalogKey } from './emulatorCatalog';
+import { breaks } from './diag/breaks';
 import { boolString, fieldMeta, groupOf, isOn, POSITIONS } from './emulatorMeta';
-import { FAMILY_NAMES, LANGUAGES, myAccountName, steamLanguage, type Family } from './emulators';
+import { FAMILY_NAMES, OWN_FAMILY, LANGUAGES, myAccountName, steamLanguage, type Family } from './emulators';
 import { pickFolder } from './backupFolder';
 import type { EmuField, EmuProfile } from './prefs';
 import { Combo, Sel, Seg } from './settingsKit';
@@ -24,6 +25,10 @@ export interface PRow {
 	tip: string;
 	/** Which emulators read it, as a short line under the label. */
 	applies: string;
+	/** The same setting in other emulators' files: this row writes them too, and they have no row of their own (SAME). */
+	also?: string[];
+	/** How this emulator writes on and off (extras that are switches). */
+	word?: (on: boolean) => string;
 	/** The value the emulator uses when the key is absent (extras only; the live pictures draw it for a setting that is not set). */
 	def?: string;
 	/** Is the setting something other than "leave as is"? */
@@ -268,7 +273,7 @@ function extraRow(family: Family, file: string, k: CatalogKey): PRow {
 				/>
 			);
 	}
-	return { id, label: meta.label, tip, applies: '', def: k.def, set: (p) => val(p) !== undefined, show, control };
+	return { id, label: meta.label, tip, applies: '', def: k.def, word: meta.type === 'bool' ? (on) => boolString(tf ? 'true' : '1', on) : undefined, set: (p) => val(p) !== undefined, show, control };
 }
 
 export const ROWS: Record<string, PRow> = {};
@@ -309,6 +314,50 @@ for (const family of Object.keys(CATALOG) as Family[]) {
 	}
 	for (const [title, ids] of byGroup) GROUPS.push({ id: `${family}:${title}`, title, section: FAMILY_NAMES[family], rows: ids, emu: true });
 }
+
+// ---- one box for a setting several emulators keep, each under a name of its own ------------------------------------------------------------
+// (name, Steam ID, language, overlay and offline are shared by the emulators' own code already; these are the rest)
+
+export const SAME: Array<[string, ...string[]]> = [
+	['offline', 'cream|cream_api.ini|steam|forceoffline'],
+	[`${OWN_FAMILY}|configs.app.ini|app::dlcs|unlock_all`, 'onlinefix|onlinefix.ini|Main|UnlockAllDLC'],
+	['onlinefix|onlinefix.ini|Main|BuildId', 'skidrow|steam_api.ini|GameSettings|AppBuildId'],
+	['onlinefix|onlinefix.ini|Misc|ExtraProtection', 'cream|cream_api.ini|steam|extraprotection'],
+];
+const WORDS = Object.fromEntries(SAME.flat().map((id) => [id, ROWS[id]?.word]));
+/** What is chosen for one stored setting: 'on' / 'off' for a switch, else its text; null = leave as is. */
+export const chosen = (p: EmuProfile, id: string): string | null => {
+	if (id === 'offline') return p.offline === 'keep' ? null : p.offline;
+	const v = p.extra?.[id];
+	return v === undefined ? null : WORDS[id] ? (isOn(v) ? 'on' : 'off') : v;
+};
+const write = (p: EmuProfile, id: string, v: string | null): EmuProfile => ({ ...p, ...(id === 'offline' ? { offline: (v ?? 'keep') as EmuProfile['offline'] } : setX(p, id, v === null ? null : WORDS[id] ? WORDS[id]!(v === 'on') : v)) });
+/** Writes one choice to every emulator that has the setting. */
+export const choose = (p: EmuProfile, ids: string[], v: string | null): EmuProfile => (breaks.emusame ? ids.slice(0, 1) : ids).reduce((q, id) => write(q, id, v), p);
+for (const ids of SAME) {
+	const [id, ...also] = ids;
+	const own = ROWS[id];
+	if (!own || also.some((o) => !ROWS[o])) continue;
+	// set for one of the others only (before they shared a box): that is the value shown
+	const seen = (p: EmuProfile): EmuProfile => {
+		const other = chosen(p, id) === null ? also.map((o) => chosen(p, o)).find((v) => v !== null) : undefined;
+		return other ? write(p, id, other) : p;
+	};
+	ROWS[id] = {
+		...own,
+		also,
+		set: (p) => own.set(seen(p)),
+		show: (p) => own.show(seen(p)),
+		control: (p, put) =>
+			own.control(seen(p), (patch) => {
+				const next = { ...seen(p), ...patch };
+				const { offline, extra } = choose(next, ids, chosen(next, id));
+				put({ offline, extra });
+			}),
+	};
+	for (const o of also) delete ROWS[o];
+}
+for (const g of GROUPS) g.rows = g.rows.filter((id) => ROWS[id]);
 
 /** Every row, for the search box. */
 export const ALL_ROWS = Object.values(ROWS);

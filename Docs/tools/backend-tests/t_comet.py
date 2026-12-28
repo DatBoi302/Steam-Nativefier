@@ -25,7 +25,8 @@ def heard():
     try: return open(W+'\\game\\heard').read()
     except OSError: return 'not started'
 try:
-    s=open(os.path.join(B,'importer.lua'),encoding='utf-8').read(); s=s[s.index('LAUNCH_SOURCE = [==[')+20:]; cs('gpe_store',s[:s.index(']==]')],['/r:System.Management.dll','/r:System.Security.dll','/r:System.ServiceProcess.dll','/r:System.Web.Extensions.dll']); cs('fake',FAKE); cs('game1',GAME)
+    x=open(os.path.join(B,'xbox_layer.lua'),encoding='utf-8').read(); x=x[x.index('[==[')+4:]
+    s=open(os.path.join(B,'importer.lua'),encoding='utf-8').read(); s=s[s.index('LAUNCH_SOURCE = [==[')+20:]; cs('gpe_store',s[:s.index(']==]')]+x[:x.index(']==]')],['/r:System.Management.dll','/r:System.Security.dll','/r:System.ServiceProcess.dll','/r:System.Web.Extensions.dll']); cs('fake',FAKE); cs('game1',GAME)
     if busy(): print('port 9977 is taken (Galaxy runs): not tried'); sys.exit(2)
     if 'service' in sys.argv: # as administrator; a made-up name, Galaxy's own is only looked at
         N='GpeTestStandIn1'; ex=W+'\\gpe_store.exe'; F=os.environ['ProgramFiles']+'\\Steam Nativefier\\'+N+'.exe'; go=lambda *a: subprocess.run([ex,'comet',*a],timeout=60).returncode; st=lambda *a: subprocess.run(['sc.exe',*a],capture_output=True,text=True).stdout

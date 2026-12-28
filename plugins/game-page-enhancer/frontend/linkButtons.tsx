@@ -26,7 +26,7 @@ export function startLinkButtonsFeature() {
 
 		const scope = getLinksScope();
 		const shortcut = isShortcutApp(appid);
-		if ((scope === 'nonsteam' && !shortcut) || (scope === 'steam' && shortcut)) return;
+		if (scope === 'off' || (scope === 'nonsteam' && !shortcut) || (scope === 'steam' && shortcut)) return;
 
 		// For a matched non-Steam game this is its official Steam title -- what
 		// Nexus / PCGamingWiki / etc. actually list -- not the shortcut's own name.

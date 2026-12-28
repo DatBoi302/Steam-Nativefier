@@ -44,7 +44,7 @@ function M.read_key(key, key_file)
 		end
 		return nil, "The key file does not hold a 32-character Steam Web API key."
 	end
-	return nil, "Add your Steam Web API key in the plugin settings (API Keys)."
+	return nil, "Add your Steam Web API key in the plugin settings (Stores, Accounts)."
 end
 
 --- One GET; the URL (with the key in it) never leaves this function. Returns status, body.

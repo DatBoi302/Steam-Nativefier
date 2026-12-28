@@ -1,59 +1,83 @@
-import { steamWord } from './steamWords';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { breaks } from './diag/breaks';
+import { useGlide } from './motion';
 import { openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
+import { PageAside } from './pictures';
 import { addPreset, applyTemplate, getPresetCache, presetLabel, previewTemplate, readLink, refreshPresetCache, TOKEN_PATTERN, type Preset } from './presetStore';
-import { Seg } from './settingsKit';
-import { tokenTip, URL_TOKENS } from './ui';
+import { CHEV, InfoDot, Seg, useUi } from './settingsKit';
+import { Sym } from './symbols';
+import { Collapse, URL_TOKENS } from './ui';
 
 /**
- * Settings -> Links & news -> My links. The list of link buttons the Links box shows: two lists ("On Every Game", "On Games I Pick"),
- * each row folds out to its address, the tokens it can hold, where it shows, Test and Remove. Re-order by dragging the grip (also
- * between the two lists) or with the arrow keys on the grip. Data and saving are the preset store's; nothing here keeps its own copy
- * of the links beyond the order being dragged.
+ * Settings -> Game Page -> Links. "Add A Link" stays in reach at the top; under it the two lists ("On Every Game", "On Games I Pick") share one
+ * scroll box. A line is dragged to its place (also into the other list) or moved with the arrow keys on its grip; the arrow left of the name opens its
+ * address. The picture is the game page every page setting has. Data and saving are the preset store's; nothing here keeps its own copy of the
+ * links beyond the order being dragged.
  */
 
 const SAMPLE_GAME = 'Elden Ring';
 const SAMPLE_APPID = 1245620;
 type ForGame = { appid: number; real: number; name: string };
-/** The game whose menu asked for "Add a link": the next time My links opens, its address box is ready for that game. */
+/** The game whose menu asked for "Add a link": the next time this tab opens, its address box is ready for that game. */
 let asked: ForGame | null = null;
 export const addLinkFor = (g: ForGame): void => void (asked = g);
 
-/** The words an address can hold, filled in for each game. A click puts one where the cursor is. */
-function Tokens({ input, value, set, game, disabled }: { input: React.RefObject<HTMLInputElement | null>; value: string; set: (v: string) => void; game: ForGame; disabled?: boolean }) {
+const every = (p: Preset): boolean => p.enabled_by_default ?? false;
+const domain = (u: string): string => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('?')[0];
+/** A link's own name in `data-r` and `data-f`: pointing at the line frames the button in the picture. */
+export const linkMark = (name: string): string => `lk${breaks.linkmark ? '-' : ':'}${encodeURIComponent(name)}`;
+
+/** The list the left half edits, shared with the picture: it follows while a link is still being dragged. */
+let shared: Preset[] | null = null;
+const subs = new Set<() => void>();
+const share = (l: Preset[] | null): void => ((shared = l), subs.forEach((f) => f()));
+/** One picture for both tabs of Game Page: it stays where it is when the tab changes. */
+export function GameAside({ tab }: { tab?: string }) {
+	const [, n] = useState(0);
+	useEffect(() => {
+		const f = () => n((x) => x + 1);
+		subs.add(f);
+		return () => void subs.delete(f);
+	}, []);
+	return <PageAside links={tab === 'links' ? shared ?? getPresetCache() : undefined} />;
+}
+
+/** What an address can hold, written the way it comes out: the shape says what it is for. A click puts it where the cursor is. */
+function Tokens({ input, value, set }: { input: React.RefObject<HTMLInputElement | null>; value: string; set: (v: string) => void }) {
 	return (
-		<div className="gwl-toks" aria-label="Filled in for each game">
-			{URL_TOKENS.map(([t, text]) => (
+		<div className="gwl-toks" role="group" aria-label="Filled in for each game">
+			{URL_TOKENS.map(([t]) => (
 				<button
 					key={t}
 					type="button"
-					disabled={disabled}
-					data-tip={tokenTip(t, text, game.name, game.real)}
+					className="gs-btn sm"
+					aria-label={`Insert ${t}`}
+					onMouseDown={(e) => e.preventDefault()} // the cursor stays in the field: leaving it is what saves a line
 					onClick={() => {
 						const el = input.current;
 						const a = el?.selectionStart ?? value.length;
 						set(value.slice(0, a) + t + value.slice(el?.selectionEnd ?? a));
-						// back into the field (leaving it is what saves a row)
 						setTimeout(() => (el?.focus(), el?.setSelectionRange(a + t.length, a + t.length)), 0);
 					}}
 				>
-					{t}
+					{t === '{nexus}' ? 'Nexus' : t === '{appid}' ? 'App ID' : applyTemplate(t, SAMPLE_APPID, 'My Game')}
 				</button>
 			))}
 		</div>
 	);
 }
 
+type Note = { text: string; bad?: boolean; undo?: () => void } | null;
 type Where = 'every' | 'pick' | 'game';
-/** Add a link: the only place for it. The line under the address always stands there, so nothing moves while typing. */
-function AddLink({ reload }: { reload: () => Promise<void> }) {
+
+/** The only place to add a link. The line under it always stands there, so nothing moves while typing; it also answers what happens in the lists. */
+function AddLink({ reload, note, say }: { reload: () => Promise<void>; note: Note; say: (n: Note) => void }) {
 	const [game] = useState(() => asked);
 	const at: ForGame = game ?? { appid: SAMPLE_APPID, real: SAMPLE_APPID, name: SAMPLE_GAME };
 	const [name, setName] = useState('');
 	const [addr, setAddr] = useState('');
 	const [picked, setPicked] = useState<Where | null>(null);
-	const [msg, setMsg] = useState('');
 	const [seen, setSeen] = useState('');
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => {
@@ -70,121 +94,89 @@ function AddLink({ reload }: { reload: () => Promise<void> }) {
 		if (filled) void previewTemplate(url!, at.real, at.name).then((u) => !dead && setSeen(u ?? ''));
 		return () => void (dead = true);
 	}, [addr]);
-	const type = (v: string) => (setAddr(v), setMsg(''));
+	const type = (v: string) => (setAddr(v), say(null));
 	const add = () => {
-		if (!url) return setMsg('That is not a web address. Paste one like https://example.com/page.');
+		if (!url) return input.current?.focus(), say({ text: 'That is not a web address.', bad: true });
 		const label = name.trim() || domain(url);
-		if (getPresetCache().some((p) => p.name.toLowerCase() === label.toLowerCase() || presetLabel(p.name).toLowerCase() === label.toLowerCase())) return setMsg(`There is already a link called “${label}”. Give this one another name.`);
+		if (getPresetCache().some((p) => p.name.toLowerCase() === label.toLowerCase() || presetLabel(p.name).toLowerCase() === label.toLowerCase())) return say({ text: `“${label}” is taken. Give it another name.`, bad: true });
 		const done = where === 'game' && game ? addPreset(label, url, false, game.appid) : backend.save_preset(label, url, where === 'every').then(() => undefined);
 		void done.then(reload).then(() => {
 			setName('');
 			setAddr('');
 			setPicked(null);
-			setMsg(`Added “${label}” ${where === 'game' ? `to ${game!.name}` : where === 'every' ? 'to every game' : 'to the games you pick'}.`);
+			say({ text: `Added “${label}”${where === 'game' ? ` to ${game!.name}` : ''}.` });
 		});
 	};
 	const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && add();
+	const line = note?.text ?? (seen ? `${at.name}: ${seen}` : filled ? 'Looking it up…' : 'Click one to add each game’s own name, spelled that way.');
 	return (
-		<section className="gwl-grp">
-			<h2>Add A Link</h2>
+		<section className="gw-grp gwl-fix">
+			<h2>
+				<span>Add A Link</span>
+				<span className="gw-tl">
+					<i className="gs-sp" />
+					<Seg label="Show on" opts={[...(game ? [{ v: 'game', l: 'This Game' }] : []), { v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={where} onChange={(v) => setPicked(v as Where)} />
+				</span>
+			</h2>
 			<div className="gw-sf gwl-new">
 				<div className="gwl-add">
-					<input ref={input} className="gs-inp" aria-label="Address" placeholder="Paste a web address" value={addr} onChange={(e) => type(e.target.value)} onKeyDown={enter} />
-					<input className="gs-inp" aria-label="Name" placeholder="Name" value={name} onChange={(e) => (setName(e.target.value), setMsg(''))} onKeyDown={enter} />
+					<input ref={input} className="gs-inp" aria-label="Address" placeholder="Paste a web address" spellCheck={false} value={addr} onChange={(e) => type(e.target.value)} onKeyDown={enter} />
+					<input className="gs-inp" aria-label="Name" placeholder="Name" value={name} onChange={(e) => (setName(e.target.value), say(null))} onKeyDown={enter} />
 					<button type="button" className="gs-btn pri" onClick={add}>
 						Add
 					</button>
 				</div>
-				<Tokens input={input} value={addr} set={type} game={at} />
-				<p className="gwl-see" role="status" title={msg || seen}>
-					{msg || (seen ? `${at.name}: ${seen}` : filled ? 'Looking it up…' : 'Click a {word} to have it filled in for each game.')}
+				<Tokens input={input} value={addr} set={type} />
+				<p className={`gwl-see ${note?.bad ? 'bad' : ''}`} role="status">
+					<span>{line}</span>
+					{note?.undo && (
+						<button type="button" className="gwl-undo" onClick={note.undo}>
+							Undo
+						</button>
+					)}
 				</p>
-				<Seg label="Show on" opts={[...(game ? [{ v: 'game', l: 'This game' }] : []), { v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={where} onChange={(v) => setPicked(v as Where)} />
 			</div>
 		</section>
 	);
 }
 
-const domain = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('?')[0];
-
-/** The list the left side edits, shared with the picture half (settings window: one tab, two halves). */
-let shared: Preset[] = [];
-const subs = new Set<() => void>();
-/** The link under the pointer (or the keyboard) in either half: both light it up. */
-let hot = '';
-const setHot = (name: string) => hot !== name && ((hot = name), subs.forEach((f) => f()));
-const hotOn = (name: string) => ({ onMouseEnter: () => setHot(name), onMouseLeave: () => setHot('') });
-function useHot(): string {
-	const [, n] = useState(0);
-	useEffect(() => {
-		const f = () => n((x) => x + 1);
-		subs.add(f);
-		return () => void subs.delete(f);
-	}, []);
-	return hot;
-}
-const share = (l: Preset[]) => ((shared = l), subs.forEach((f) => f()));
-
-export function MyLinksAside() {
-	const [, n] = useState(0);
-	useEffect(() => {
-		const f = () => n((x) => x + 1);
-		subs.add(f);
-		return () => void subs.delete(f);
-	}, []);
-	const l = shared.length ? shared : getPresetCache();
-	const E = l.filter((p) => p.enabled_by_default ?? false);
-	const P = l.filter((p) => !(p.enabled_by_default ?? false));
-	return (
-		<div className="gw-sf gwv gwl-pv">
-			<div className="gwl-box">
-				<h3>{steamWord('Links')}</h3>
-				<div className="gwl-btns">
-					{E.map((p) => (
-						<span key={p.name} data-link={p.name} className={hot === p.name ? 'hot' : ''} {...hotOn(p.name)}>{presetLabel(p.name)}</span>
-					))}
-					{E.length === 0 && <em>No links on every game.</em>}
-				</div>
-				<div className="gwl-more">
-					<p>You can still add these from a game’s own menu:</p>
-					<div className="gwl-chips">
-						{P.map((p) => (
-							<span key={p.name} data-link={p.name} className={hot === p.name ? 'hot' : ''} {...hotOn(p.name)}>{presetLabel(p.name)}</span>
-						))}
-						{P.length === 0 && <span>None left</span>}
-					</div>
-				</div>
-			</div>
-			<p className="gwl-cap">This is how the Links box lists them. Drag links between the two lists to see it change.</p>
-		</div>
-	);
-}
+const START = 5; // px the mouse travels before a press is a drag
 
 export function MyLinks() {
+	const ui = useUi();
 	const [list, setList] = useState<Preset[]>(() => getPresetCache().slice());
-	const [open, setOpen] = useState<Record<string, boolean>>({});
-	const [drag, setDrag] = useState<string | null>(null);
+	const [open, setOpen] = useState('');
+	const [held, setHeld] = useState('');
 	const [live, setLive] = useState('');
+	const [note, say] = useState<Note>(null);
 	const order = useRef<Preset[]>(list);
-	order.current = list;
-	useEffect(() => share(list), [list]);
+	const box = useRef<HTMLDivElement | null>(null);
+	const pickTitle = useRef<HTMLHeadingElement | null>(null);
 	const rows = useRef(new Map<string, HTMLElement>());
-	const zones = useRef(new Map<string, HTMLElement>());
 	const grips = useRef(new Map<string, HTMLElement>());
+	const hand = useRef<{ name: string; y: number; dy: number; at?: Animation } | null>(null);
 	const off = useRef<(() => void) | null>(null);
+	const dragged = useRef(false); // the click that ends a drag opens nothing
+	const mark = useGlide(box);
 
-	const every = (p: Preset) => p.enabled_by_default ?? false;
+	const show = (next: Preset[]) => {
+		mark();
+		order.current = next;
+		setList(next);
+	};
 	const reload = () =>
 		refreshPresetCache().then(() => {
-			setList(getPresetCache().slice());
+			show(getPresetCache().slice());
 			refreshCurrentPage();
 		});
+	useEffect(() => share(list), [list]);
 	useEffect(() => {
 		let dead = false;
-		void refreshPresetCache().then(() => !dead && setList(getPresetCache().slice()));
+		void refreshPresetCache().then(() => !dead && !hand.current && show(getPresetCache().slice()));
 		return () => {
 			dead = true;
 			off.current?.(); // a drag still going when the window closes
+			share(null);
 		};
 	}, []);
 
@@ -196,165 +188,253 @@ export function MyLinks() {
 		}
 		await backend.reorder_presets(JSON.stringify(next.map((p) => p.name)));
 		await reload();
+		ui.saved();
 	};
 
-	const startDrag = (n: string) => (e: React.PointerEvent) => {
-		if (e.button !== 0) return;
-		e.preventDefault();
-		const doc = (e.currentTarget as HTMLElement).ownerDocument;
+	/** Hangs the held line under the mouse, wherever its place in the list is now. */
+	const hang = () => {
+		const h = hand.current;
+		const e = h && rows.current.get(h.name);
+		const b = box.current;
+		if (!h || !e || !b) return;
+		const y = Math.max(0, Math.min(b.scrollHeight - e.offsetHeight, h.y - h.dy - b.getBoundingClientRect().top + b.scrollTop));
+		const next = e.animate([{ translate: `0 ${y - e.offsetTop}px` }, { translate: `0 ${y - e.offsetTop}px` }], { duration: 1, fill: 'forwards' });
+		h.at?.cancel();
+		h.at = next;
+	};
+	useLayoutEffect(hang);
+
+	/** Puts the held line where its middle is: which list, and before which line. */
+	const place = () => {
+		const h = hand.current;
+		const b = box.current;
+		const e = h && rows.current.get(h.name);
+		if (!h || !b || !e || breaks.linkdrag) return;
+		const mid = h.y - h.dy - b.getBoundingClientRect().top + b.scrollTop + e.offsetHeight / 2;
+		const cur = order.current;
+		const it = cur.find((p) => p.name === h.name)!;
+		const t = pickTitle.current!;
+		const flag = mid < t.offsetTop + t.offsetHeight / 2;
+		const above = (p: Preset) => ((r) => !!r && r.offsetTop + r.offsetHeight / 2 < mid)(rows.current.get(p.name));
+		const others = cur.filter((p) => p !== it);
+		const mine = others.filter((p) => every(p) === flag);
+		mine.splice(mine.filter(above).length, 0, every(it) === flag ? it : { ...it, enabled_by_default: flag });
+		const rest = others.filter((p) => every(p) !== flag);
+		const next = flag ? [...mine, ...rest] : [...rest, ...mine];
+		if (next.some((p, i) => p.name !== cur[i].name || every(p) !== every(cur[i]))) show(next);
+	};
+
+	const down = (name: string) => (e: React.PointerEvent<HTMLElement>) => {
+		dragged.current = false;
+		if (e.button !== 0 || (e.target as HTMLElement).closest('.gwl-ib, input')) return;
+		const doc = e.currentTarget.ownerDocument; // listen on the document: another order moves the line's DOM node
+		const top = rows.current.get(name)!.getBoundingClientRect().top;
+		const y0 = e.clientY;
+		const id = e.pointerId;
 		const before = order.current.map((p) => ({ ...p }));
-		setDrag(n);
-		const move = (ev: PointerEvent) => {
-			const cur = order.current;
-			const from = cur.findIndex((p) => p.name === n);
-			let to = from;
-			let flag = every(cur[from]);
-			for (let i = 0; i < cur.length; i++) {
-				const r = rows.current.get(cur[i].name)?.getBoundingClientRect();
-				if (r && ev.clientY >= r.top && ev.clientY < r.bottom && cur[i].name !== n) {
-					to = i;
-					flag = every(cur[i]);
-				}
-			}
-			for (const [k, z] of zones.current) {
-				const r = z.getBoundingClientRect();
-				if (r.height && ev.clientY >= r.top && ev.clientY < r.bottom && ev.clientX >= r.left && ev.clientX < r.right && !z.querySelector('[data-row]')) flag = k === 'every';
-			}
-			if (to === from && flag === every(cur[from])) return;
-			const next = cur.slice();
-			const [it] = next.splice(from, 1);
-			next.splice(to, 0, { ...it, enabled_by_default: flag });
-			order.current = next;
-			setList(next);
+		let roll = 0;
+		const near = () => {
+			const b = box.current;
+			const h = hand.current;
+			if (!b || !h) return;
+			const r = b.getBoundingClientRect();
+			const by = h.y < r.top + 30 ? h.y - r.top - 30 : h.y > r.bottom - 30 ? h.y - r.bottom + 30 : 0;
+			if (by) ((b.scrollTop += Math.max(-12, Math.min(12, by / 3))), place(), hang());
+			roll = doc.defaultView!.requestAnimationFrame(near);
 		};
-		const end = () => {
+		const move = (ev: PointerEvent) => {
+			if (ev.pointerId !== id) return;
+			if (!hand.current) {
+				if (Math.abs(ev.clientY - y0) < START) return;
+				dragged.current = true;
+				hand.current = { name, y: ev.clientY, dy: y0 - top };
+				setOpen('');
+				setHeld(name);
+				near();
+			}
+			hand.current.y = ev.clientY;
+			place();
+			hang();
+		};
+		const end = (ev?: PointerEvent) => {
+			if (ev && ev.pointerId !== id) return;
 			doc.removeEventListener('pointermove', move);
 			doc.removeEventListener('pointerup', end);
 			doc.removeEventListener('pointercancel', end);
+			doc.defaultView?.cancelAnimationFrame(roll);
 			off.current = null;
-			setDrag(null);
-			void save(order.current, before);
+			const h = hand.current;
+			hand.current = null;
+			if (!h) return;
+			// from the hand into its place
+			const el = rows.current.get(name);
+			const was = el && getComputedStyle(el).translate;
+			h.at?.cancel();
+			if (el && was && was !== 'none') el.animate([{ translate: was }, { translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2, 0, 0, 1)' });
+			setHeld('');
+			if (order.current.some((p, i) => p.name !== before[i].name || every(p) !== every(before[i]))) void save(order.current, before);
 		};
 		doc.addEventListener('pointermove', move);
 		doc.addEventListener('pointerup', end);
 		doc.addEventListener('pointercancel', end);
-		off.current = end;
+		off.current = () => end();
 	};
 
-	/** Arrow keys on the grip: up / down within a list, over the edge into the other list. */
-	const keyMove = (p: Preset) => (e: React.KeyboardEvent) => {
-		const up = e.key === 'ArrowUp';
-		if (!up && e.key !== 'ArrowDown') return;
+	/** Arrow keys on the grip: up and down within a list, over the edge into the other list. */
+	const keys = (p: Preset) => (e: React.KeyboardEvent) => {
+		const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+		if (!d) return;
 		e.preventDefault();
-		const E = order.current.filter(every);
-		const P = order.current.filter((x) => !every(x));
-		const mine = every(p) ? E : P;
-		const i = mine.findIndex((x) => x.name === p.name);
-		let a = E.slice();
-		let b = P.slice();
-		if (every(p)) {
-			if (up && i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]];
-			else if (!up && i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]];
-			else if (!up) (a = a.filter((x) => x.name !== p.name), (b = [{ ...p, enabled_by_default: false }, ...b]));
-			else return;
-		} else {
-			if (up && i > 0) [b[i - 1], b[i]] = [b[i], b[i - 1]];
-			else if (!up && i < b.length - 1) [b[i + 1], b[i]] = [b[i], b[i + 1]];
-			else if (up) (b = b.filter((x) => x.name !== p.name), (a = [...a, { ...p, enabled_by_default: true }]));
-			else return;
-		}
 		const before = order.current.map((x) => ({ ...x }));
-		const next = [...a, ...b];
-		setList(next);
-		order.current = next;
-		const where = a.some((x) => x.name === p.name) ? 'On Every Game' : 'On Games I Pick';
-		setLive(`${presetLabel(p.name)}: ${where}, number ${(a.some((x) => x.name === p.name) ? a : b).findIndex((x) => x.name === p.name) + 1}`);
-		void save(next, before).then(() => requestAnimationFrame(() => grips.current.get(p.name)?.focus()));
+		const lists = [before.filter(every), before.filter((x) => !every(x))];
+		const at = every(p) ? 0 : 1;
+		const i = lists[at].findIndex((x) => x.name === p.name);
+		const to = i + d;
+		if (to >= 0 && to < lists[at].length) lists[at].splice(to, 0, ...lists[at].splice(i, 1));
+		else if (at + d === 0 || at + d === 1) lists[at + d].splice(d > 0 ? 0 : lists[at + d].length, 0, { ...lists[at].splice(i, 1)[0], enabled_by_default: at + d === 0 });
+		else return;
+		const next = lists.flat();
+		show(next);
+		const now = next.find((x) => x.name === p.name)!;
+		setLive(`${presetLabel(p.name)}: ${every(now) ? 'On Every Game' : 'On Games I Pick'}, number ${lists[every(now) ? 0 : 1].indexOf(now) + 1}`);
+		const focus = () => (grips.current.get(p.name)?.focus({ preventScroll: true }), rows.current.get(p.name)?.scrollIntoView({ block: 'nearest' }));
+		requestAnimationFrame(focus);
+		void save(next, before).then(() => requestAnimationFrame(focus));
 	};
 
-	const E = list.filter(every);
-	const P = list.filter((x) => !every(x));
-	const edit = async (p: Preset, url: string) => {
+	/** True: saved, or nothing to save. */
+	const edit = async (p: Preset, url: string): Promise<boolean> => {
 		const t = readLink(url);
-		if (!t || t === p.url_template) return;
+		if (!t) return say({ text: 'That is not a web address. The old one is back.', bad: true }), false;
+		if (t === p.url_template) return true;
 		await backend.save_preset(p.name, t, every(p));
 		await reload();
+		ui.saved();
+		return true;
+	};
+	const remove = async (p: Preset) => {
+		const names = order.current.map((x) => x.name);
+		await backend.delete_preset(p.name);
+		await reload();
+		say({
+			text: `Removed “${presetLabel(p.name)}”.`,
+			undo: () =>
+				void backend
+					.save_preset(p.name, p.url_template, every(p))
+					.then(() => backend.reorder_presets(JSON.stringify(names)))
+					.then(reload)
+					.then(() => say({ text: `“${presetLabel(p.name)}” is back.` })),
+		});
 	};
 
-	const group = (key: 'every' | 'pick', title: string, text: string, items: Preset[]) => (
-		<section className="gwl-grp">
-			<h2>{title}</h2>
-			<p>{text}</p>
-			<div className="gw-sf gwl-drop" ref={(el) => {
-					if (el) zones.current.set(key, el);
-					else zones.current.delete(key);
-				}}>
+	const group = (title: string, items: Preset[], tip?: string) => (
+		<section className="gw-grp">
+			<h2 data-s={title} ref={tip ? pickTitle : undefined}>
+				<span>{title}</span>
+				<InfoDot tip={tip} />
+			</h2>
+			<div className="gw-sf">
 				{items.map((p) => (
-					<Row key={p.name} p={p} open={!!open[p.name]} dragging={drag === p.name} toggle={() => setOpen((o) => ({ ...o, [p.name]: !o[p.name] }))} grip={startDrag(p.name)} keys={keyMove(p)} reg={(el) => void (el ? rows.current.set(p.name, el) : rows.current.delete(p.name))} regGrip={(el) => void (el ? grips.current.set(p.name, el) : grips.current.delete(p.name))} edit={(u) => edit(p, u)} setEvery={(v) => void backend.save_preset(p.name, p.url_template, v).then(reload)} remove={() => void backend.delete_preset(p.name).then(reload)} />
+					<Line
+						key={p.name}
+						p={p}
+						open={open === p.name}
+						held={held === p.name}
+						toggle={() => !dragged.current && setOpen((o) => (o === p.name ? '' : p.name))}
+						down={down(p.name)}
+						keys={keys(p)}
+						reg={(el) => void (el ? rows.current.set(p.name, el) : rows.current.delete(p.name))}
+						regGrip={(el) => void (el ? grips.current.set(p.name, el) : grips.current.delete(p.name))}
+						edit={(u) => edit(p, u)}
+						setEvery={(v) => void backend.save_preset(p.name, p.url_template, v).then(reload).then(() => ui.saved())}
+						remove={() => void remove(p)}
+					/>
 				))}
-				{items.length === 0 && <p className="gwl-empty">Drag a link here.</p>}
+				{!items.length && <p className="gwl-empty">Drag A Link Here</p>}
 			</div>
 		</section>
 	);
 
 	return (
-		<div className="gwl">
-			<div className="gwl-stack">
-				<AddLink reload={reload} />
-				{group('every', 'On Every Game', 'Shown in the Links box of every game page.', E)}
-				{group('pick', 'On Games I Pick', 'Hidden until you switch it on in a game’s own menu.', P)}
-				<span className="gwl-live" aria-live="polite">
-					{live}
-				</span>
+		<div className={`gwl ${held ? 'gwl-hold' : ''}`}>
+			<AddLink reload={reload} note={note} say={say} />
+			<div className={`gwl-lists ${breaks.ownbar ? 'gwl-ownbar' : ''}`} ref={box}>
+				{group('On Every Game', list.filter(every))}
+				{group('On Games I Pick', list.filter((p) => !every(p)), 'Switch them on in a game’s own menu.')}
 			</div>
+			<span className="gwl-live" aria-live="polite">
+				{live}
+			</span>
 		</div>
 	);
 }
 
-function Row({ p, open, dragging, toggle, grip, keys, reg, regGrip, edit, setEvery, remove }: { p: Preset; open: boolean; dragging: boolean; toggle: () => void; grip: (e: React.PointerEvent) => void; keys: (e: React.KeyboardEvent) => void; reg: (el: HTMLElement | null) => void; regGrip: (el: HTMLElement | null) => void; edit: (u: string) => void; setEvery: (v: boolean) => void; remove: () => void }) {
+type LineProps = { p: Preset; open: boolean; held: boolean; toggle: () => void; down: (e: React.PointerEvent<HTMLElement>) => void; keys: (e: React.KeyboardEvent) => void; reg: (el: HTMLElement | null) => void; regGrip: (el: HTMLElement | null) => void; edit: (u: string) => Promise<boolean>; setEvery: (v: boolean) => void; remove: () => void };
+function Line({ p, open, held, toggle, down, keys, reg, regGrip, edit, setEvery, remove }: LineProps) {
 	const label = presetLabel(p.name);
+	const own = !p.default;
 	const [url, setUrl] = useState(p.url_template);
 	const input = useRef<HTMLInputElement>(null);
+	const root = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setUrl(p.url_template), [p.url_template]);
-	const on = p.enabled_by_default ?? false;
-	const lit = useHot() === p.name;
+	useEffect(() => {
+		if (!open) return undefined;
+		const t = setTimeout(() => root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320);
+		return () => clearTimeout(t);
+	}, [open]);
 	return (
-		<div {...hotOn(p.name)} onFocus={() => setHot(p.name)} onBlur={() => setHot('')} className={`gwl-row ${lit ? 'hot' : ''} ${open ? 'open' : ''} ${dragging ? 'drag' : ''}`} data-row ref={reg}>
-			<div className="gwl-top">
-				<button type="button" className="gwl-grip" ref={regGrip} aria-label={`Move ${label}: drag, or press Up or Down`} title="Drag to re-order, or press Up / Down" onPointerDown={grip} onKeyDown={keys}>
-					<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true" fill="currentColor">
-						<circle cx="2" cy="2" r="1.2" /><circle cx="6" cy="2" r="1.2" /><circle cx="2" cy="7" r="1.2" /><circle cx="6" cy="7" r="1.2" /><circle cx="2" cy="12" r="1.2" /><circle cx="6" cy="12" r="1.2" />
-					</svg>
+		<div className={`gw-line gwl-row ${open ? 'open' : ''}`} data-r={linkMark(p.name)} data-s={p.name} data-held={held || undefined} ref={(el) => ((root.current = el), reg(el))}>
+			<div className="gw-lh has" onPointerDown={down} onClick={(e) => !(e.target as HTMLElement).closest('button') && toggle()}>
+				<button type="button" className="gw-arr" aria-expanded={open} aria-label={`Address of ${label}`} onClick={toggle}>
+					{CHEV}
 				</button>
-				<button type="button" className="gwl-op" aria-expanded={open} onClick={toggle}>
-					<span className="gwl-tile">{label[0]}</span>
-					<b>{label}</b>
-					<small>{domain(p.url_template)}</small>
-					<svg className="gwl-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-						<path d="M4 6l4 4 4-4" />
-					</svg>
-				</button>
-			</div>
-			<div className="gwl-more-w" aria-hidden={!open} inert={!open || undefined}>
-				<div>
-					<div className="gwl-led">
-						<input ref={input} className="gs-inp" aria-label={`${label} address`} value={url} readOnly={!!p.default} onChange={(e) => setUrl(e.target.value)} onBlur={() => edit(url)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-						<Tokens input={input} value={url} set={setUrl} game={{ appid: SAMPLE_APPID, real: SAMPLE_APPID, name: SAMPLE_GAME }} disabled={!!p.default} />
-						<div className="gwl-ctl">
-							<Seg label="Show on" opts={[{ v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={on ? 'every' : 'pick'} onChange={(v) => setEvery(v === 'every')} />
-							<span className="gwl-sp" />
-							<button type="button" className="gs-btn gh" onClick={(e) => { const u = applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME); if (u) openInBrowser(e, u); }}>
-								Test
+				<div className="gs-row">
+					<div className="gs-lab">
+						<b className="t">{label}</b>
+						<small>{domain(p.url_template)}</small>
+					</div>
+					<div className="gs-ctl">
+						{own && (
+							<button type="button" className="gwl-ib dn" aria-label={`Remove ${label}`} data-tip="Remove" onClick={remove}>
+								<Sym name="trash" />
 							</button>
-							{!p.default && (
-								<button type="button" className="gs-btn gh dn" onClick={remove}>
-									Remove
-								</button>
-							)}
-						</div>
+						)}
+						<button type="button" className="gwl-ib" aria-label={`Open ${label} for ${SAMPLE_GAME}`} data-tip="Try It" onClick={(e) => ((u) => u && openInBrowser(e, u))(applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME))}>
+							<Sym name="external" />
+						</button>
+						<button type="button" className="gwl-grip" ref={regGrip} aria-label={`Move ${label}: drag, or press Up or Down`} onKeyDown={keys}>
+							<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true" fill="currentColor">
+								{[2, 7, 12].flatMap((y) => [2, 6].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" />))}
+							</svg>
+						</button>
 					</div>
 				</div>
 			</div>
+			<Collapse open={open}>
+				<div className="gw-kids">
+					<div className="gs-row">
+						<div className="gs-lab">
+							<b className="t">Show on</b>
+						</div>
+						<div className="gs-ctl">
+							<Seg label="Show on" opts={[{ v: 'every', l: 'Every Game' }, { v: 'pick', l: 'Games I Pick' }]} value={every(p) ? 'every' : 'pick'} onChange={(v) => setEvery(v === 'every')} />
+						</div>
+					</div>
+					<div className="gs-row gwl-ad">
+						<div className="gs-lab">
+							<b className="t">Address</b>
+						</div>
+						<div className="gs-ctl">
+							{own ? (
+								<input ref={input} className="gs-inp" aria-label={`${label} address`} spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={() => void edit(url).then((ok) => ok || setUrl(p.url_template))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+							) : (
+								<span className="gwl-url">{p.url_template}</span>
+							)}
+						</div>
+					</div>
+					{own && <Tokens input={input} value={url} set={setUrl} />}
+				</div>
+			</Collapse>
 		</div>
 	);
 }

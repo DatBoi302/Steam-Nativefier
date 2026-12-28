@@ -1,8 +1,9 @@
 import { picLoad, startAt } from './pics';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getArtState } from './artwork';
 import { getArtworkFor } from './autoArt';
 import { asJson } from './bridge';
+import { lacks, lastLook, letShortcutGo, lookForGames, setUpShortcut } from './consoleGames';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { consoleName } from './overlays';
 import { loadImportRecords } from './importer';
@@ -14,18 +15,21 @@ import { refreshCurrentPage } from './pageWatcher';
 import { needsMatch } from './needsMatch';
 import { usePrefTick } from './prefBus';
 import * as P from './prefs';
-import { matchCard } from './settingsCards';
+import { breaks } from './diag/breaks';
+import { fitsSearch } from './gameSearch';
+import { useGlide, useHandover } from './glide';
+import { hours } from './libraryStats';
 import { Seg, Sel, Sw } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
 import { Drop } from './motion';
-import { Fold } from './ui';
+import { Sym } from './symbols';
 import { openGamePage } from './windowFront';
 import { OverlayButton } from './overlayPicker';
 
 /**
- * Settings -> Library & artwork -> Your games: every non-Steam game as a cover, with the filters and the detail beside it.
+ * Settings > Non-Steam Games > Games: every non-Steam game, as covers or as a tight list that sorts, with the filters and the detail beside it.
  * Data comes from Steam's own app list (synchronous) and the plugin's match cache; a game's kind comes from gameType.ts only.
  * Covers are drawn in portions as the list is scrolled, each in a box of its final size, so nothing jumps.
  */
@@ -33,7 +37,10 @@ import { OverlayButton } from './overlayPicker';
 type Game = { appid: number; name: string };
 const SHORTCUT = 1073741824;
 const PORTION = 60;
-const KINDS: GameKind[] = ['standalone', 'gog', 'itch', 'epic', 'xbox'];
+/** The filters, as on Add Games. A console game is a standalone one to everything else (gameType.ts); here it has a place of its own. */
+type Shelf = GameKind | 'console';
+const SHELVES: Shelf[] = ['standalone', 'gog', 'itch', 'epic', 'xbox', 'console'];
+const shelfName = (s: Shelf) => (s === 'console' ? 'Console' : KIND_NAMES[s]);
 const SORT = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 const loopback = (file: string, stamp?: number) => `https://steamloopback.host/customimages/${file}${stamp ? '?t=' + stamp : ''}`;
@@ -58,7 +65,7 @@ const stampOf = (appid: number): number => {
 };
 
 /** A picture of the game's own art: tries .png then .jpg of the grid name, else leaves a flat box. */
-function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string }) {
+export function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string }) {
 	const at = (e: string) => loopback(`${appid}${slot}.${e}`, stampOf(appid));
 	const first = () => (['png', 'jpg'] as const)[startAt([at('png'), at('jpg')])];
 	const [ext, setExt] = useState<'png' | 'jpg' | null>(first);
@@ -66,6 +73,20 @@ function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | 
 	if (!ext) return <i className={`gwy-none ${className ?? ''}`}>{alt}</i>;
 	return <img className={className} alt={alt} {...picLoad(at(ext))} draggable={false} src={at(ext)} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
 }
+
+/** What Steam's own list knows of a game. */
+const playedOf = (appid: number): { min: number; last: number } => {
+	const a = (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid);
+	return { min: Number(a?.minutes_playtime_forever) || 0, last: Number(a?.rt_last_time_played) || 0 };
+};
+const dayText = (t: number): string => {
+	if (!t) return '';
+	const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t * 1000).setHours(0, 0, 0, 0)) / 864e5);
+	return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+type SortBy = 'name' | 'store' | 'time' | 'last';
+const COLUMNS: Array<[SortBy, string]> = [['name', 'Name'], ['store', 'Store'], ['time', 'Play Time'], ['last', 'Last Played']];
+let lastSort: { by: SortBy; back: boolean } = { by: 'name', back: false }; // kept while Steam runs
 
 type State = { need: boolean; label: string; missing: boolean; off: boolean };
 function stateOf(g: Game, kind: GameKind): State {
@@ -107,11 +128,10 @@ async function findOnSteam(g: Game, id3: string): Promise<boolean> {
 	return !!(r.ok && r.applied);
 }
 
-const Tools = matchCard.custom;
-
 /** The artwork rules, beside the games they work on. The same settings as on the Artwork tab (prefs.ts holds them once). */
 const RULES = [
-	{ l: 'Get artwork when a game is matched', get: P.getArtOnMatch, set: P.setArtOnMatch },
+	{ l: 'Fall back to the other source', get: () => !P.artNoFallback.get(), set: (v: boolean) => P.artNoFallback.set(!v) },
+	{ l: 'Get artwork automatically', get: P.getArtOnMatch, set: P.setArtOnMatch },
 	{ l: 'Replace official artwork', ...P.artReplaceOfficial },
 	{ l: 'Replace custom artwork', ...P.artReplaceCustom },
 	{ l: 'Replace stylized artwork', ...P.artReplaceStylized },
@@ -134,8 +154,8 @@ function ArtRules() {
 			}
 		>
 			<div className="gwy-from">
-				Take artwork from
-				<Seg opts={FROM} value={P.artPreferSgdb.get() ? 'sgdb' : 'steam'} onChange={(v) => (P.artPreferSgdb.set(v === 'sgdb'), bump((n) => n + 1))} label="Take artwork from" cls="sm" />
+				Preferred source
+				<Seg opts={FROM} value={P.artPreferSgdb.get() ? 'sgdb' : 'steam'} onChange={(v) => (P.artPreferSgdb.set(v === 'sgdb'), bump((n) => n + 1))} label="Preferred source" cls="sm" />
 			</div>
 			{RULES.map((r) => (
 				<label key={r.l}>
@@ -143,64 +163,83 @@ function ArtRules() {
 					<Sw on={r.get()} onChange={(v) => (r.set(v), bump((n) => n + 1))} label={r.l} />
 				</label>
 			))}
-			<p>Empty places are always filled. Your own artwork is copied to a safe folder first, and a locked icon always stays.</p>
+			<p>Your own artwork is copied to a safe folder first, and a locked icon always stays.</p>
 		</Drop>
 	);
 }
 
 /** Search for the right Steam page in place: suggestions while typing, or a pasted store link. */
-function Picker({ g, onDone, onCancel }: { g: Game; onDone: () => void; onCancel?: () => void }) {
+function Picker({ g, onDone }: { g: Game; onDone: () => void }) {
 	const [query, setQuery] = useState(g.name);
 	const live = useLiveSearch(query, true);
 	return (
 		<div className="gwy-pick">
 			<input className="gs-inp" value={query} placeholder="Search Steam by name" aria-label="Search Steam by name" onChange={(e) => setQuery(e.target.value)} />
-			<SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={(c) => void backend.set_override(g.appid, c.appid, c.name).then(onDone)} />
+			<div className="gwy-hits"><SuggestionList query={query} results={live.results} loading={live.loading} error={live.error} onPick={(c) => void backend.set_override(g.appid, c.appid, c.name).then(onDone)} /></div>
 			<PasteMatch appid={g.appid} />
-			{onCancel && (
-				<button type="button" className="gs-btn gh" onClick={onCancel}>
-					Cancel
-				</button>
-			)}
 		</div>
 	);
 }
 
 export function YourGames() {
 	const games = useGames();
-	const [kind, setKind] = useState<'all' | GameKind>('all');
-	const [need, setNeed] = useState(false);
+	const [kind, setKind] = useState<'all' | Shelf>('all');
 	const [more, setMore] = useState('');
+	const [view, setView] = useState(P.getGamesView);
+	const [sort, setSort] = useState(lastSort);
 	const [q, setQ] = useState('');
 	const [picked, setPicked] = useState<number[]>([]);
 	const [shown, setShown] = useState(PORTION);
 	const [busy, setBusy] = useState('');
-	const [tools, setTools] = useState(false);
 	const last = useRef<number | null>(null);
 	const grid = useRef<HTMLDivElement>(null);
 	const end = useRef<HTMLDivElement>(null);
+	const page = useRef<HTMLDivElement>(null);
+	useHandover(page, '.gwy-cov');
 
-	const rows = games.map((g) => ({ g, k: gameKind(g.appid) }));
+	const rows = games.map((g) => {
+		const k = gameKind(g.appid);
+		const sys = consoleName(g.appid);
+		return { g, k, sys, on: (sys && !breaks.noconsole ? 'console' : k) as Shelf };
+	});
 	const states = new Map<number, State>();
 	for (const r of rows) states.set(r.g.appid, stateOf(r.g, r.k));
 	const counts: Record<string, number> = { all: rows.length };
-	for (const k of KINDS) counts[k] = rows.filter((r) => r.k === k).length;
-	const needN = rows.filter((r) => states.get(r.g.appid)!.need).length;
+	for (const k of SHELVES) counts[k] = rows.filter((r) => r.on === k).length;
+	const has = (f: (s: State) => boolean) => rows.filter((r) => f(states.get(r.g.appid)!)).length;
 
 	const text = q.trim().toLowerCase();
 	const list = rows.filter((r) => {
 		const s = states.get(r.g.appid)!;
-		if (need ? !s.need : kind !== 'all' && r.k !== kind) return false;
+		if (kind !== 'all' && r.on !== kind) return false;
+		if (more === 'need' && !s.need) return false;
 		if (more === 'missing' && !s.missing) return false;
 		if (more === 'off' && !s.off) return false;
-		return !text || r.g.name.toLowerCase().includes(text);
+		return !text || fitsSearch(text, r.g.name, KIND_NAMES[r.k], r.sys);
 	});
 
+	const asList = view === 'list';
+	if (asList && sort.by !== 'name' && !breaks.gamesort) {
+		const val = new Map(list.map((r) => [r.g.appid, sort.by === 'store' ? SHELVES.indexOf(r.on) : playedOf(r.g.appid)[sort.by === 'time' ? 'min' : 'last']]));
+		list.sort((a, b) => val.get(a.g.appid)! - val.get(b.g.appid)!); // equal ones stay sorted by name
+		if (sort.by !== 'store') list.sort((a, b) => val.get(b.g.appid)! - val.get(a.g.appid)!);
+	}
+	if (asList && sort.back) list.reverse();
+
 	// the filter changed: back to the first portion, scrolled to the top
-	useEffect(() => {
-		setShown(PORTION);
-		grid.current?.scrollTo?.({ top: 0 });
-	}, [kind, need, more, text]);
+	useEffect(() => setShown(PORTION), [kind, more, text, sort]);
+	useLayoutEffect(() => void (grid.current && (grid.current.scrollTop = 0)), [kind, more, text, sort]);
+	useLayoutEffect(() => {
+		// the other view: the picked game stays in sight
+		const on = picked.length ? grid.current?.querySelector('.on') : null;
+		if (on) on.scrollIntoView({ block: 'nearest' });
+		else if (grid.current) grid.current.scrollTop = 0;
+	}, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+	const shot = useGlide(grid, [view, kind, more, text, sort.by, sort.back].join('|'));
+	const sortBy = (by: SortBy) => {
+		shot();
+		setSort((lastSort = { by, back: sort.by === by && !sort.back }));
+	};
 	// the next portion appears when the end of the list comes near
 	useEffect(() => {
 		const el = end.current;
@@ -236,7 +275,11 @@ export function YourGames() {
 		let i = 0;
 		for (const g of targets) {
 			setBusy(`Looking on Steam… ${++i} of ${targets.length}`);
+			// one marked "Not on Steam" may be looked for again; it keeps the mark when nothing is found
+			const off = isExcluded(g.appid);
+			if (off) await backend.set_excluded(JSON.stringify([g.appid]), false);
 			if (await findOnSteam(g, id3).catch(() => false)) ok++;
+			else if (off) await backend.set_excluded(JSON.stringify([g.appid]), true);
 		}
 		await changed();
 		setBusy(`${ok} of ${targets.length} matched`);
@@ -258,40 +301,53 @@ export function YourGames() {
 	const needList = rows.filter((r) => states.get(r.g.appid)!.need).map((r) => r.g);
 
 	return (
-		<div className="gwy">
+		<div className="gwy" ref={page}>
 			<div className="gwy-bar">
-				<Seg cls="gwy-seg" label="Kind of game" value={need ? '' : kind} onChange={(v) => (setNeed(false), setKind(v as 'all' | GameKind))} opts={(['all', ...KINDS] as const).map((k) => ({ v: k, l: `${k === 'all' ? 'All' : KIND_NAMES[k]} ${counts[k]}` }))} />
-				<button type="button" className={`gwy-chip ${need ? 'on' : ''}`} aria-pressed={need} onClick={() => setNeed(!need)}>
-					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-						<path d="M3 8.5l3.2 3L13 4.5" />
-					</svg>
-					Needs A Match {needN}
-				</button>
+				<Seg view cls="gwy-seg" label="Store" value={kind} onChange={(v) => (shot(), setKind(v as 'all' | Shelf))} opts={(['all', ...SHELVES] as const).map((k) => ({ v: k, l: k === 'all' ? 'All' : shelfName(k), n: String(counts[k]) }))} />
 				<span className="gwy-more">
-					<Sel label="More filters" value={more} onChange={(v) => setMore(String(v))} opts={[{ v: '', l: 'More filters' }, { v: 'missing', l: 'Not installed' }, { v: 'off', l: 'Marked not on Steam' }]} />
+					<Sel
+						label="Show"
+						value={more}
+						onChange={(v) => (shot(), setMore(String(v)))}
+						opts={[
+							{ v: '', l: `All (${rows.length})` },
+							{ v: 'need', l: `Needs a match (${has((s) => s.need)})` },
+							{ v: 'missing', l: `Not Installed (${has((s) => s.missing)})` },
+							{ v: 'off', l: `Not on Steam (${has((s) => s.off)})` },
+						]}
+					/>
 				</span>
-				{need && needList.length > 0 && (
+				{more === 'need' && needList.length > 0 && (
 					<button type="button" className="gs-btn" aria-busy={!!busy || undefined} onClick={() => matchThem(needList)}>
 						Match All
 					</button>
 				)}
 				<span className="gwy-sp" />
-				<button type="button" className="gs-btn gh" aria-pressed={tools} onClick={() => setTools(!tools)}>
-					{tools ? 'Back To Covers' : 'Match Tools'}
-				</button>
-				<input className="gs-inp gwy-q" placeholder="Search" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
+				<input className="gs-inp gwy-q" placeholder="Search" data-tip="Name, store or console" aria-label="Search games by name, store or console" value={q} onChange={(e) => (shot(), setQ(e.target.value))} />
+				<Seg view cls="gwy-view" label="View" value={view} onChange={(v) => (shot(), P.setGamesView(v as 'covers' | 'list'), setView(v as 'covers' | 'list'))} opts={[{ v: 'covers', l: 'Covers', tip: 'Covers', sym: 'grid' }, { v: 'list', l: 'List', tip: 'List', sym: 'rows' }]} />
 			</div>
-			{tools ? (
-				<div className="gwy-tools">{Tools && <Tools card={matchCard} />}</div>
-			) : (
 			<div className="gwy-split">
-				<div className="gwy-cov" ref={grid}>
+				<div className="gwy-l">
+				{asList && (
+					<div className="gwy-head">
+						<div>
+							{COLUMNS.map(([by, name]) => (
+								<button key={by} type="button" className={sort.by === by ? `on ${sort.back ? 'back' : ''}` : ''} aria-pressed={sort.by === by} onClick={() => sortBy(by)}>
+									{name}
+									<Sym name="fold" size={12} />
+								</button>
+							))}
+						</div>
+					</div>
+				)}
+				<div className={`gwy-cov ${asList ? 'list' : ''}`} ref={grid}>
 					{list.slice(0, shown).map(({ g, k }) => {
 						const s = states.get(g.appid)!;
+						const p = asList ? playedOf(g.appid) : null;
 						return (
-							<button key={g.appid} data-app={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
+							<button key={g.appid} data-k={g.appid} data-app={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
 								<span className="gwy-img">
-									<Pic appid={g.appid} slot="p" alt={g.name} />
+									<Pic appid={g.appid} slot="p" alt={asList ? '' : g.name} />
 								</span>
 								<b>{g.name}</b>
 								{s.need ? (
@@ -302,11 +358,14 @@ export function YourGames() {
 										{s.missing ? 'Not installed' : consoleName(g.appid) || KIND_NAMES[k]}
 									</span>
 								)}
+								{p && <span className="gwy-num">{p.min ? hours(p.min) : ''}</span>}
+								{p && <span className="gwy-num">{dayText(p.last)}</span>}
 							</button>
 						);
 					})}
 					{list.length === 0 && <p className="gwy-empty">{games.length ? 'No game fits these filters.' : 'Reading your library…'}</p>}
 					<div ref={end} className="gwy-end" />
+				</div>
 				</div>
 				<div className="gwy-det-w">
 					{picked.length > 1 ? (
@@ -319,16 +378,18 @@ export function YourGames() {
 								</div>
 								<h2>{picked.length} games picked</h2>
 								<div className="gwy-act">
-									<button type="button" className="gs-btn pri" onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid)).map((r) => r.g))}>
+									<button type="button" className="gs-btn pri" onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid) && !r.sys).map((r) => r.g))}>
 										Find On Steam
 									</button>
 									<button type="button" className="gs-btn" title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
 										Get Artwork
 									</button>
 									<OverlayButton ids={picked} className="gs-btn" />
-									<button type="button" className="gs-btn" onClick={() => markOff(picked)}>
-										Not On Steam
-									</button>
+									{!picked.every(isExcluded) && (
+										<button type="button" className="gs-btn" title="Stops the search for these games" onClick={() => markOff(picked)}>
+											Not On Steam
+										</button>
+									)}
 									<button type="button" className="gs-btn gh" onClick={() => setPicked([])}>
 										Clear
 									</button>
@@ -343,7 +404,6 @@ export function YourGames() {
 					<ArtRules />
 				</div>
 			</div>
-			)}
 			<p className="gwy-tip" aria-live="polite">
 				{busy || 'Hold Ctrl or Shift to pick several games.'}
 			</p>
@@ -362,16 +422,34 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 			dead = true;
 		};
 	}, [g.appid, look]);
+	// a console game: its setup is finished or undone here, once it is in Steam
+	const isConsole = !!consoleName(g.appid);
+	const cg = isConsole ? lastLook()?.games.find((c) => c.shortcut && c.shortcut >>> 0 === g.appid) : undefined;
+	useEffect(() => {
+		if (isConsole && !lastLook()) void lookForGames().then(() => setLook((n) => n + 1), () => undefined);
+	}, [isConsole]);
+	const [note, setNote] = useState('');
+	const setup = cg && (lacks(cg) ? { l: 'Finish Setup', tip: 'Closes the emulator with the game and adds its achievements', run: () => setUpShortcut(cg.shortcut!, cg) } : cg.linked ? { l: 'Unlink', tip: 'The shortcut stays, without these achievements', run: () => letShortcutGo(cg) } : undefined);
 	const done = () => {
 		setPicking(false);
 		void onChanged();
 	};
 	const info = getMatchInfo(g.appid);
+	const played = playedOf(g.appid);
 	const matched = !!getOverride(g.appid);
 	const from = matched ? 'Steam' : s.need ? 'Nothing yet' : KIND_NAMES[k];
 	const search = picking || s.need;
+	// the same lines for every game, so nothing moves from one to the next
+	const facts: Array<[string, string]> = [
+		['Page details from', from],
+		['Matched by', matched ? (info?.source === 'store id' ? 'Store id' : info?.source === 'manual' ? 'You' : 'Name') : ''],
+		['Artwork set', art === null ? '' : `${art} of 5`],
+		['Play time', played.min ? hours(played.min) : ''],
+		['Last played', dayText(played.last)],
+		['Installed', s.missing ? 'No' : 'Yes'],
+	];
 	return (
-		<div className={`gwy-det ${search ? 'pk' : ''}`}>
+		<div className="gwy-det">
 			<div className="gwy-hi">
 				<Pic appid={g.appid} slot="_hero" />
 			</div>
@@ -387,29 +465,24 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 					</p>
 				</div>
 				<dl className="gwy-kv">
-					<dt>Page details from</dt>
-					<dd>{from}</dd>
-					{matched && (
-						<>
-							<dt>Matched by</dt>
-							<dd>{info?.source === 'store id' ? 'Store id' : info?.source === 'manual' ? 'You' : 'Name'}</dd>
-						</>
-					)}
-					{art !== null && (
-						<>
-							<dt>Artwork set</dt>
-							<dd>{art} of 5</dd>
-						</>
-					)}
-					{s.missing && (
-						<>
-							<dt>Installed</dt>
-							<dd>No</dd>
-						</>
-					)}
+					{(breaks.panelhop ? facts.filter((f) => f[1]) : facts).map(([name, value]) => (
+						<Fragment key={name}>
+							<dt>{name}</dt>
+							<dd className={value ? '' : 'no'}>{value || '–'}</dd>
+						</Fragment>
+					))}
 				</dl>
 				<div className="gwy-act">
-					{picking ? null : matched ? (
+					{picking ? (
+						<>
+							<button type="button" className="gs-btn" onClick={() => setPicking(false)}>
+								Cancel
+							</button>
+							<button type="button" className="gs-btn gh" onClick={() => void backend.set_override(g.appid, null as unknown as number, '').then(done)}>
+								Remove Match
+							</button>
+						</>
+					) : matched ? (
 						<>
 							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
 								Open Page
@@ -435,13 +508,21 @@ function Detail({ g, k, s, busy, onFind, onOff, onArt, onChanged }: { g: Game; k
 							<button type="button" className="gs-btn" onClick={() => openGamePage(g.appid)}>
 								Open Page
 							</button>
-							<button type="button" className="gs-btn gh" onClick={onFind}>
-								Find On Steam
-							</button>
+							{setup ? (
+								<button type="button" className="gs-btn" disabled={busy} data-tip={note || setup.tip} onClick={() => void Promise.resolve(setup.run()).then((ok) => (setNote(ok === false ? 'Steam did not take the start options' : ''), lookForGames()), (e: unknown) => setNote('That did not work: ' + String(e))).then(() => setLook((n) => n + 1))}>
+									{note ? 'Try Again' : setup.l}
+								</button>
+							) : (
+								!isConsole && (
+									<button type="button" className="gs-btn gh" disabled={busy} title="Looks for its Steam page by name" onClick={onFind}>
+										Find On Steam
+									</button>
+								)
+							)}
 						</>
 					)}
 				</div>
-				{s.need && !picking ? <Picker g={g} onDone={done} /> : <Fold>{picking && <Picker g={g} onDone={done} onCancel={() => setPicking(false)} />}</Fold>}
+				{search && <Picker g={g} onDone={done} />}
 			</div>
 		</div>
 	);

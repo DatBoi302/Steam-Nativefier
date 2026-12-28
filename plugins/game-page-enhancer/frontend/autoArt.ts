@@ -2,7 +2,7 @@ import { applyOfficial, type ArtSlot, type ArtState, getApplied, getArtSizes, ge
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
 import { getAllMatches, getOverride, isShortcutApp, onMatchesChanged } from './matchStore';
-import { artPreferSgdb, artReplaceCustom, artReplaceOfficial, artReplaceStylized, getArtOnMatch, isIconLocked } from './prefs';
+import { artNoFallback, artPreferSgdb, artReplaceCustom, artReplaceOfficial, artReplaceStylized, getArtOnMatch, isIconLocked } from './prefs';
 import { applySgdb, DEFAULT_FILTERS, loadFilters, loadPictures, type SgdbItem } from './sgdb';
 import { resolveSteamId3 } from './steamUser';
 import { getLook, isCoverFile, retireCover } from './stylizer';
@@ -18,11 +18,11 @@ import { getLook, isCoverFile, retireCover } from './stylizer';
 
 /** What a slot holds. `wrong`: ours, from another match, or a stand-in. `sgdb`: put there by this file. `unsure`: a stylized cover or the user's own. */
 export type Held = 'empty' | 'wrong' | 'official' | 'sgdb' | 'custom' | 'stylized' | 'unsure';
-export type Rules = { sgdb: boolean; official: boolean; custom: boolean; stylized: boolean };
-export const artRules = (): Rules => ({ sgdb: artPreferSgdb.get(), official: artReplaceOfficial.get(), custom: artReplaceCustom.get(), stylized: artReplaceStylized.get() });
+export type Rules = { sgdb: boolean; official: boolean; custom: boolean; stylized: boolean; /** only the preferred source */ alone?: boolean };
+export const artRules = (): Rules => ({ sgdb: artPreferSgdb.get(), official: artReplaceOfficial.get(), custom: artReplaceCustom.get(), stylized: artReplaceStylized.get(), alone: artNoFallback.get() });
 
-/** Which source is asked first; the other one fills what it does not have (Steam often has no logo or hero for an older game). */
-export const sourcesFor = (r: Rules): Array<'steam' | 'sgdb'> => (breaks.artother ? ['steam'] : r.sgdb ? ['sgdb', 'steam'] : ['steam', 'sgdb']);
+/** Which source is asked first; the other one fills what it does not have (Steam often has no logo or hero for an older game), unless switched off. */
+export const sourcesFor = (r: Rules): Array<'steam' | 'sgdb'> => (breaks.artother ? ['steam'] : r.sgdb ? ['sgdb', 'steam'] : ['steam', 'sgdb']).slice(0, r.alone && !breaks.artalone ? 1 : 2) as Array<'steam' | 'sgdb'>;
 
 /** `any`: take the other source when the preferred one has nothing. `only`: there is a picture already, so it only gives way to the preferred source. */
 export function planFor(held: Held, r: Rules): 'any' | 'only' | null {

@@ -355,15 +355,21 @@ export const switchOn = (i: Item, on: boolean): Promise<boolean> =>
 		if (!!(await pluginHere(i.key))?.enabled !== on) throw new Error(on ? 'Millennium did not turn it on' : 'Millennium did not turn it off');
 	});
 
-/** Makes a theme the one Steam wears; Steam's window reloads for it, as with Millennium's own list. */
-export const wear = (i: Item): Promise<boolean> =>
-	job(i, 'Applying', async () => {
-		const native = state.here.get(i.id)?.native;
+/** Millennium's name for "no theme". */
+const NONE = 'default';
+/** Makes a theme the one Steam wears, or takes it off (`on` false: Steam's own look); Steam's window reloads for it, as with Millennium's own list. */
+export const wear = (i: Item, on = true): Promise<boolean> =>
+	job(i, on ? 'Applying' : 'Turning off', async () => {
+		const native = on ? state.here.get(i.id)?.native : NONE;
 		await call('Core_ChangeActiveTheme', native);
-		if ((await call('Core_GetActiveTheme'))?.native !== native) throw new Error('Millennium kept the old theme');
+		if (((await call('Core_GetActiveTheme'))?.native ?? NONE) !== native) throw new Error('Millennium kept the old theme');
 		comeBack();
 		g.SteamClient.Browser.RestartJSContext();
 	});
+
+/** Can it be switched off from here? Not this plugin: the window would go with it. */
+export const canTurnOff = (h?: Here): boolean => !!h && !h.ours && (h.at === 'on' || h.at === 'use');
+export const turnOff = (i: Item): Promise<boolean> => (i.kind === 'theme' ? wear(i, false) : switchOn(i, false));
 
 export const remove = (i: Item): Promise<boolean> =>
 	job(i, 'Removing', async () => {

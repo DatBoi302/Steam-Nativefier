@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import { checkRelease, downloadRelease, steamlessDownload } from './emulators';
-import { Sw, useNav, useUi } from './settingsKit';
+import { Sw, useUi } from './settingsKit';
 import { getUpdateChecks, setUpdateChecks } from './prefs';
 import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
 import { BrandLogo } from './brandIcon';
 import { openInBrowser } from './openLink';
-import { Releases } from './emulatorsTab';
 import { installStylizerZip } from './stylizerSettings';
-import { LEGENDARY_NAME, MODULE_NAMES, mb, sizeLine, type ModuleId } from './moduleNames';
+import { LEGENDARY_NAME, MODULE_NAMES, mb, type ModuleId } from './moduleNames';
 import { PLUGIN_VERSION } from './prefs';
 import { cometReady, cometService, downloadComet, downloadLegendary } from './epicModule';
 import { Fold } from './ui';
-import { SYMBOLS } from './symbols';
+import { Sym, SYMBOLS } from './symbols';
 
 
 /** One line drawing per module (24 x 24): a tape, a chip, a download, an opened box. */
@@ -33,31 +32,36 @@ const GLYPH: Record<string, string> = {
 type Mod = { id: ModuleId | 'legendary' | 'comet'; installed: boolean; version?: string; bytes?: number; download?: number; unpacked?: number; need?: boolean; service?: string };
 type List = { ok: boolean; pretend_fresh?: boolean; modules?: Mod[]; error?: string };
 
-const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; text: string; keeps: string }> = {
+const INFO: Record<ModuleId | 'legendary' | 'comet', { name: string; /** in the row */ sub: string; /** when opened */ text: string; keeps: string }> = {
 	stylizer: {
 		name: MODULE_NAMES.stylizer,
-		text: 'Makes VHS tape box covers from any picture.',
-		keeps: 'Covers you applied, saved covers, exports and your original pictures stay.',
+		sub: 'Covers that look like VHS tape boxes',
+		text: 'Makes a tape box out of any picture. You find it under Change Artwork in a game’s menu.',
+		keeps: 'Your covers and original pictures stay.',
 	},
 	gbe: {
 		name: MODULE_NAMES.gbe,
-		text: 'Lets non-Steam games use Steam features such as achievements: “Replace DLL” copies it into a game.',
-		keeps: 'Games that already use it keep working, and their backups and Undo stay.',
+		sub: 'Steam features for non-Steam games',
+		text: 'Gives a game achievements, the overlay and its own profile. It is copied into a game only when you ask for it.',
+		keeps: 'Games that use it keep working, with their backups.',
 	},
 	legendary: {
 		name: LEGENDARY_NAME,
-		text: 'Installs Epic games from inside Steam, without the Epic launcher. A separate free program (GPL-3.0), downloaded from its official project and checked before it is used.',
-		keeps: 'Games it installed, and your saved games, stay.',
+		sub: 'Epic games without the Epic launcher',
+		text: 'Downloads, updates and starts your Epic games from inside Steam. A free program (GPL-3.0) from its official project, checked before it is used.',
+		keeps: 'Installed games and your saves stay.',
 	},
 	comet: {
 		name: 'GOG achievements: Comet',
-		text: 'Lets GOG games that work with it earn achievements without GOG Galaxy. A separate free program (Apache-2.0), downloaded from its official project and checked before it is used. Without GOG Galaxy on this PC, Windows asks once for permission.',
-		keeps: 'Achievements you earned are in your GOG account and stay.',
+		sub: 'GOG achievements without GOG Galaxy',
+		text: 'Lets GOG games unlock achievements on your account. A free program (Apache-2.0) from its official project, checked before it is used. Windows may ask once for permission.',
+		keeps: 'Achievements you earned stay in your GOG account.',
 	},
 	steamless: {
 		name: MODULE_NAMES.steamless,
-		text: 'Removes the copy-protection wrapper some game exes have, so the Steam API module can load.',
-		keeps: 'Exes it already unpacked, and their backups, stay.',
+		sub: 'For games the Steam API module cannot load in',
+		text: 'Takes the copy-protection wrapper off a game’s exe, so the Steam API module can load.',
+		keeps: 'Unpacked games and their backups stay.',
 	},
 };
 
@@ -71,20 +75,16 @@ const RELEASES: Record<string, string> = {
 	steamless: 'https://github.com/atom0s/Steamless/releases',
 };
 
-/** One line for the Modules card: what is installed, what is available. */
-function updText(it: UpdItem | undefined, installedLabel: string): string {
-	if (!it) return installedLabel;
-	if (it.restart) return `${installedLabel} · ${it.latest} installed, restart Steam to use it`;
-	if (it.update && it.skipped) return `${installedLabel} · ${it.latest} skipped`;
-	if (it.update) return `${installedLabel} · ${it.latest} available${it.size ? ` (${mb(it.size)} download)` : ''}`;
-	if (it.pinned) return `${installedLabel} · newest release`;
-	if (it.latest) return `${installedLabel} · up to date`;
-	return it.why === 'none' ? `${installedLabel} · no update info yet` : it.why === 'offline' ? `${installedLabel} · could not check` : installedLabel;
+/** What stands at the end of a row: a word and its colour. */
+function stateOf(it: UpdItem | undefined): [text: string, tone: 'ok' | 'new' | ''] {
+	if (it?.restart) return ['Restart to finish', 'new'];
+	if (it?.update) return it.skipped ? [`${it.latest} skipped`, ''] : [`${it.latest} is out`, 'new'];
+	if (it?.why === 'offline') return ['Could not check', ''];
+	return [it?.latest && !it.pinned ? 'Up to date' : 'Installed', 'ok'];
 }
 
 export function ModulesCard() {
 	const ui = useUi();
-	const nav = useNav();
 	const [openId, setOpenId] = useState('');
 	const [list, setList] = useState<List | null>(null);
 	const [busy, setBusy] = useState('');
@@ -131,8 +131,8 @@ export function ModulesCard() {
 		return `${INFO.comet.name} is ready.`;
 	};
 
-	const install = (m: Mod) => {
-		if (m.id === 'stylizer') return nav.go('lib.sty'); // the Stylizer's own page has the download progress
+	const install = (m: Mod): void => {
+		if (m.id === 'stylizer') return void installStylizerZip().then((t) => (setMsg(t), void refresh())); // its own page, with the download, is cut
 		void run(m.id, async () => {
 			if (m.id === 'comet') {
 				const c = await downloadComet((p) => setMsg(`Downloading ${p}%`));
@@ -188,147 +188,111 @@ export function ModulesCard() {
 			await checkUpdates(true, false);
 			return `${n} of ${pending.length} updated.`;
 		});
-	const pluginItem = upd.items.plugin;
-	const release = (id: string) => RELEASES[id];
-	const rows: Array<{ id: string; name: string; text: string; state: string; mod?: Mod; item?: UpdItem; keeps: string; notes?: string }> = [
-		{ id: 'plugin', name: UPD_NAMES.plugin, text: 'This plugin: game pages, stores, artwork and everything else in this window.', state: busy === 'plugin' ? 'Working…' : updText(pluginItem, `Version ${upd.current || pluginItem?.installed || PLUGIN_VERSION}`), item: pluginItem, keeps: 'An update replaces only the plugin file; your settings, covers and downloads stay.', notes: pluginItem?.update ? pluginItem.notes : undefined },
-		...(list?.modules ?? []).flatMap((m) => {
-			const i = INFO[m.id];
+	const plugin = upd.items.plugin;
+	const rows: Array<{ id: string; name: string; sub: string; text: string; keeps: string; ver: string; size: string; mod?: Mod; item?: UpdItem }> = [
+		{ id: 'plugin', name: UPD_NAMES.plugin, sub: 'This plugin', text: 'Game pages, stores, artwork and everything else in this window.', keeps: 'An update never touches your settings, covers or downloads.', ver: upd.current || plugin?.installed || PLUGIN_VERSION, size: '', item: plugin },
+		...(list?.modules ?? []).flatMap((x) => {
+			const i = INFO[x.id];
 			if (!i) return [];
-			const onDisk = m.bytes ? `${mb(m.bytes)} on disk` : '';
-			const sizes = m.id === 'steamless' ? 'under 1 MB' : sizeLine(m.download, m.installed ? undefined : m.unpacked).replace(/\.$/, '');
-			const state = busy === m.id ? 'Working…' : m.installed ? updText(m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], [m.need ? 'Needs one Windows permission' : 'Installed', m.version, onDisk].filter(Boolean).join(' · ')) : ['Not Installed', sizes].filter(Boolean).join(', ');
-			return [{ id: m.id, name: i.name, text: i.text, state, mod: m, item: m.id === 'legendary' || m.id === 'comet' ? undefined : upd.items[m.id], keeps: i.keeps }];
+			const down = x.id === 'steamless' ? '<1 MB' : mb(x.download);
+			return [{ id: x.id, ...i, ver: x.installed ? (x.version ?? '').replace(/^release-/, '').replace(/_/g, '-') : '', size: x.installed ? mb(x.bytes) : down, mod: x, item: x.id === 'legendary' || x.id === 'comet' ? undefined : upd.items[x.id] }];
 		}),
 	];
 	return (
 		<div className="gwm">
 			<div className="gwm-bar">
-				{pending.length > 0 && <b>{pending.length} update{pending.length === 1 ? '' : 's'}</b>}
+				<h2>Modules</h2>
+				<span className="gwm-msg" role="status" data-tip={msg.length > 70 ? msg : undefined}>{msg}</span>
 				{pending.length > 0 && (
-					<button type="button" className="gs-btn pri" disabled={!!busy} onClick={updateAll}>
+					<button type="button" className="gs-btn sm pri" disabled={!!busy} onClick={updateAll}>
 						Update All
 					</button>
 				)}
 				{restart && (
-					<button type="button" className="gs-btn pri" onClick={restartSteam}>
+					<button type="button" className="gs-btn sm pri" onClick={restartSteam}>
 						Restart Steam
 					</button>
 				)}
-				<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
-					{busy === 'check' ? 'Checking…' : 'Check Now'}
-				</button>
-				<i className="gs-sp" />
 				<span className="gwm-auto">Check for updates automatically</span>
 				<Sw on={auto} label="Check for updates automatically" onChange={(v) => (setAuto(v), setUpdateChecks(v))} />
+				<button type="button" className={`gs-btn gs-ic gwm-ck ${busy === 'check' ? 'busy' : ''}`} disabled={!!busy} aria-label="Check now" data-tip="Check now" onClick={() => void run('check', async () => ((await checkUpdates(true, false)).ok ? 'Checked just now.' : 'Could not check right now.'))}>
+					<Sym name="refresh" />
+				</button>
 			</div>
-			{msg && <p className="gwm-msg">{msg}</p>}
-			<div className="gwm-list">
+			<div className="gwm-list gw-sf">
 				{rows.map((r) => {
 					const it = r.item;
 					const open = openId === r.id;
-					const upBtn = !busy && it?.update && !it.skipped && !it.restart;
+					const here = !r.mod || r.mod.installed;
+					const [word, tone] = here ? (r.mod?.need ? (['Needs permission', 'new'] as const) : stateOf(it)) : (['Not installed', ''] as const);
+					const doing = busy === r.id;
+					const news = it?.update && it.notes ? it.notes : '';
+					const act = doing ? null : !here ? (
+						<button type="button" className="gs-btn sm pri" disabled={fresh} data-tip={fresh ? 'Turn off “Pretend no modules” (Developer) first' : undefined} onClick={() => install(r.mod!)}>
+							Install
+						</button>
+					) : it?.restart ? (
+						<button type="button" className="gs-btn sm pri" onClick={restartSteam}>
+							Restart Steam
+						</button>
+					) : r.mod?.need ? (
+						<button type="button" className="gs-btn sm pri" data-tip="Windows asks once, for a small service games look for" onClick={() => void run(r.id, allowComet)}>
+							Allow
+						</button>
+					) : it?.update && !it.skipped ? (
+						<button type="button" className="gs-btn sm pri" onClick={() => doUpdate(r.id as UpdId)}>
+							Update
+						</button>
+					) : null;
 					return (
-						<div key={r.id} className={`gw-sf gwm-m ${open ? 'open' : ''}`} data-r={`mod-${r.id}`}>
-							<div className="gwm-h">
-								<button type="button" className="gwm-tg" aria-expanded={open} onClick={() => setOpenId(open ? '' : r.id)}>
-									<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandLogo /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
-									<span className="gwm-tx">
-										<b>{r.name}</b>
-										<small>{r.state}</small>
-									</span>
+						<div key={r.id} className={`gwm-m gw-line ${open ? 'open' : ''} ${here ? '' : 'off'}`} data-r={`mod-${r.id}`}>
+							<div className="gwm-h gw-lh has" onClick={(e) => !(e.target as HTMLElement).closest('.gwm-end button') && setOpenId(open ? '' : r.id)}>
+								<button type="button" className="gwm-tg gw-arr" aria-expanded={open} aria-label={`About ${r.name}`}>
 									<svg viewBox="0 0 24 24" aria-hidden="true"><path d={SYMBOLS.fold} /></svg>
 								</button>
-								{!busy && r.mod && !r.mod.installed && (
-									<button type="button" className="gs-btn pri" disabled={fresh} title={fresh ? 'Turn off “Pretend no modules” (Developer) first' : undefined} onClick={() => install(r.mod!)}>
-										Install
-									</button>
-								)}
-								{upBtn && (
-									<button type="button" className="gs-btn pri" onClick={() => doUpdate(r.id as UpdId)} title={it?.notes || undefined}>
-										Update
-									</button>
-								)}
-								{!busy && it?.restart && (
-									<button type="button" className="gs-btn pri" onClick={restartSteam}>
-										Restart Steam
-									</button>
-								)}
-								{!busy && it?.update && it.skipped && (
-									<button type="button" className="gs-btn" onClick={() => unskipUpdate(r.id as UpdId)} title="Offer this version again">
-										Unskip
-									</button>
-								)}
-								{!busy && r.mod?.need && (
-									<button type="button" className="gs-btn pri" onClick={() => void run(r.id, allowComet)} title="Games look for Comet through a small Windows service. Windows asks once.">
-										Allow
-									</button>
-								)}
-								{!busy && r.mod?.installed && (
-									<button type="button" className="gs-btn gh" onClick={() => void remove(r.mod!)} title={r.keeps}>
-										Remove…
-									</button>
-								)}
+								<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandLogo /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
+								<b>{r.name}</b>
+								<small>{r.sub}</small>
+								<span className="gwm-n">{r.ver}</span>
+								<span className="gwm-n">{r.size}</span>
+								<span className="gwm-end">
+									{act ?? (
+										<em className={doing ? '' : tone}>
+											{!doing && tone === 'ok' && <Sym name="check" size={14} />}
+											{doing ? 'Working…' : word}
+										</em>
+									)}
+								</span>
 							</div>
 							<Fold>
 								{open && (
-									<div className="gwm-d">
-										<section>
-											<h4>What It Does</h4>
-											<p>{r.text}</p>
-											<h4>Removing It</h4>
-											<p>{r.mod ? r.keeps : 'The plugin itself cannot be removed from here.'}</p>
-											<div className="gwm-act">
-												{r.id === 'stylizer' && r.mod?.installed && (
-													<>
-														<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
-															Install From A File…
-														</button>
-														<button type="button" className="gs-btn gh" onClick={() => nav.go('lib.sty')}>
-															Manage The Module
-														</button>
-													</>
-												)}
-												{r.id === 'stylizer' && !r.mod?.installed && (
-													<button type="button" className="gs-btn" disabled={!!busy} onClick={() => void installStylizerZip().then((m) => (setMsg(m), void refresh()))}>
-														Install From A File…
-													</button>
-												)}
-												{!busy && it?.update && !it.skipped && (
-													<button type="button" className="gs-btn gh" onClick={() => skipUpdate(r.id as UpdId)} title="Do not offer this version again">
-														Skip This Version
-													</button>
-												)}
-												{release(r.id) && (
-													<button type="button" className="gs-btn gh" onClick={(e) => openInBrowser(e as never, release(r.id)!)}>
-														Release Page
-													</button>
-												)}
-											</div>
-										</section>
-										<section>
-											{r.notes ? (
-												<>
-													<h4>What’s New In {pluginItem?.latest}</h4>
-													<p>{r.notes}</p>
-												</>
-											) : it?.update && it.notes ? (
-												<>
-													<h4>What’s New In {it.latest}</h4>
-													<p>{it.notes}</p>
-												</>
-											) : r.id === 'gbe' ? (
-												<>
-													<h4>Newest Release</h4>
-													<Releases detail />
-												</>
-											) : (
-												<>
-													<h4>Updates</h4>
-													<p>{r.state}.</p>
-												</>
+									<div className="gwm-d gw-kids">
+										<div className="gwm-tx">
+											{news ? <p className="gwm-new"><b>New in {it!.latest}</b> {news}</p> : <p>{r.text}</p>}
+											<p className="gwm-kp"><Sym name="shield" size={14} />{r.keeps}</p>
+										</div>
+										<div className="gwm-act">
+											{RELEASES[r.id] && (
+												<button type="button" className="gs-btn sm" onClick={(e) => openInBrowser(e as never, RELEASES[r.id])}>
+													<Sym name="external" size={14} /> Release Page
+												</button>
 											)}
-										</section>
+											{r.id === 'stylizer' && (
+												<button type="button" className="gs-btn sm" disabled={!!busy} onClick={() => void installStylizerZip().then((x) => (setMsg(x), void refresh()))}>
+													<Sym name="folder" size={14} /> From A File…
+												</button>
+											)}
+											{it?.update && (
+												<button type="button" className="gs-btn sm" disabled={!!busy} onClick={() => (it.skipped ? unskipUpdate : skipUpdate)(r.id as UpdId)}>
+													{it.skipped ? 'Offer It Again' : 'Skip This Version'}
+												</button>
+											)}
+											{r.mod?.installed && (
+												<button type="button" className="gs-btn sm" disabled={!!busy} onClick={() => void remove(r.mod!)}>
+													<Sym name="trash" size={14} /> Remove…
+												</button>
+											)}
+										</div>
 									</div>
 								)}
 							</Fold>

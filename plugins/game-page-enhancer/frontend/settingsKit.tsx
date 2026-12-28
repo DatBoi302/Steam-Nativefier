@@ -4,7 +4,7 @@ import { breaks } from './diag/breaks';
 import { useSlider } from './motion';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
 import { Fold, usePresence } from './ui';
-import { SYMBOLS } from './symbols';
+import { SYMBOLS, type SymbolName } from './symbols';
 
 /**
  * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
@@ -82,28 +82,53 @@ export function answerOf(res: unknown): { text: string; how: 'ok' | 'bad' } | nu
 	return !breaks.answers && r && typeof r.ok === 'boolean' && typeof r.message === 'string' && r.message ? { text: r.message, how: r.ok ? 'ok' : 'bad' } : null;
 }
 
+/** A button that is a symbol everyone knows; its name is the tooltip. */
+export function IcBtn({ icon, label, onClick, disabled, on, cls = 'sm' }: { icon: SymbolName; label: string; onClick: () => void; disabled?: boolean; on?: boolean; cls?: string }) {
+	return (
+		<button type="button" className={`gs-btn gs-ic ${cls} ${icon === 'play' ? 'gs-solid' : ''}`} aria-label={label} aria-pressed={on} data-tip={label} disabled={disabled} onClick={onClick}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d={SYMBOLS[icon]} />
+			</svg>
+		</button>
+	);
+}
+
 export function ActBtn({ a, cls = 'sm' }: { a: Act; cls?: string }) {
 	const ui = useUi();
 	const [busy, setBusy] = useState(false);
 	const [how, setHow] = useState(''); // the button keeps the answer (a mark, its colour, the words in its tooltip) until it is pressed again
 	const [words, setWords] = useState('');
-	const click = async () => {
+	const turn = useRef(0);
+	const click = async (e: React.MouseEvent<HTMLButtonElement>) => {
 		if (a.off || busy) return;
+		const win = e.currentTarget.ownerDocument.defaultView;
 		if (a.confirm && !(await ui.ask(a.confirm))) return;
+		const mine = ++turn.current;
+		// Steam's folder window does not always say that it was closed. Being back in this window says it too; a late answer still counts
+		const back = () => mine === turn.current && setBusy(false);
+		const signs = a.asks && !breaks.pickspin ? ['focus', 'pointerdown'] : [];
 		try {
 			setBusy(true);
+			signs.forEach((s) => win?.addEventListener(s, back));
 			setHow('');
 			const res = await a.run?.();
 			const said = answerOf(res);
 			if (said) ui.saved(said.text, said.how);
 			if (said && typeof res === 'object') (setHow(said.how), setWords(said.text));
 		} finally {
-			setBusy(false);
+			signs.forEach((s) => win?.removeEventListener(s, back));
+			back();
 		}
 	};
 	return (
-		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''} ${how && `said-${how}`}`} disabled={!!a.off} data-tip={a.off || (how && words) || undefined} aria-busy={busy || undefined} onClick={click}>
-			{a.label}
+		<button type="button" className={`gs-btn ${cls} ${a.primary ? 'pri' : ''} ${a.ghost ? 'gh' : ''} ${a.danger ? 'dn' : ''} ${a.icon ? 'gs-ic' : ''} ${a.icon === 'play' ? 'gs-solid' : ''} ${how && `said-${how}`}`} disabled={!!a.off} data-tip={a.off || (how && words) || (a.icon && a.label) || undefined} aria-label={a.icon && a.label} aria-busy={busy || undefined} onClick={click}>
+			{a.icon ? (
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d={SYMBOLS[a.icon]} />
+				</svg>
+			) : (
+				a.label
+			)}
 		</button>
 	);
 }
@@ -116,7 +141,8 @@ export function Sw({ on, onChange, label }: { on: boolean; onChange: (v: boolean
 
 // ---- segmented control with the jelly pill ----------------------------------------------------------------------------------------
 
-export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; cls?: string; scopeAttr?: boolean }) {
+/** `view`: the choice only says what is on screen (which games are listed, which page the picture shows). It is not a setting, so it stays grey. */
+export function Seg({ opts, value, onChange, label, cls = '', scopeAttr, view }: { opts: Opt[]; value: string | number; onChange: (v: string | number) => void; label: string; cls?: string; scopeAttr?: boolean; view?: boolean }) {
 	const { box, bar } = useSlider(undefined, false, true);
 	const key = (e: React.KeyboardEvent) => {
 		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -125,12 +151,22 @@ export function Seg({ opts, value, onChange, label, cls = '', scopeAttr }: { opt
 		if (n && n.v !== value) onChange(n.v);
 		e.preventDefault();
 	};
+	// what is set has the theme's colour, like a switch. Off, "leave it as it is" and a mere view are grey
+	const now = opts.find((o) => o.v === value);
+	const lit = !view && !!now && now.l !== 'Off' && now.v !== 'keep' && !breaks.segcolour;
 	return (
-		<span ref={box} className={`gs-seg ${cls}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} onKeyDown={key}>
+		<span ref={box} className={`gs-seg ${cls} ${lit ? 'lit' : ''}`} role="radiogroup" aria-label={label} data-scope={scopeAttr ? '1' : undefined} data-view={view || undefined} onKeyDown={key}>
 			<i ref={bar} className="gs-pill" />
 			{opts.map((o, i) => (
 				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} className={o.v === value ? 'on' : ''} tabIndex={o.v === value || (!i && !opts.some((x) => x.v === value)) ? 0 : -1} data-tip={o.tip} aria-label={o.tip} onClick={() => onChange(o.v)}>
-					{o.l}
+					{o.sym ? (
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d={SYMBOLS[o.sym]} />
+						</svg>
+					) : (
+						o.l
+					)}
+					{o.n !== undefined && <em className="gs-n">{o.n}</em>}
 				</button>
 			))}
 		</span>
@@ -168,8 +204,8 @@ const SCOPE3: Opt[] = [
 const SCOPE2: Opt[] = SCOPE3.slice(0, 2);
 
 /** The one Steam / Non-Steam / All control (a row, a card header, beside a value). */
-export function ScopeCtl({ value, onChange, two }: { value: ScopeSel; onChange: (s: ScopeSel) => void; two?: boolean }) {
-	return <Seg opts={two ? SCOPE2 : SCOPE3} value={value} onChange={(v) => onChange(v as ScopeSel)} label="Applies to" cls="gs-scope sm" scopeAttr />;
+export function ScopeCtl({ value, onChange, two, view }: { value: ScopeSel; onChange: (s: ScopeSel) => void; two?: boolean; view?: boolean }) {
+	return <Seg opts={two ? SCOPE2 : SCOPE3} value={value} onChange={(v) => onChange(v as ScopeSel)} label="Applies to" cls="gs-scope sm" scopeAttr view={view} />;
 }
 
 // ---- dropdown ---------------------------------------------------------------------------------------------------------------------------
@@ -292,13 +328,12 @@ export function Rng({ value, min, max, step, fmt, onChange, label }: { value: nu
 }
 
 /** A text box that writes when you leave it or press Enter (a key typed half-way is never saved). */
-export function Inp({ value, onCommit, ph, pw, wide, label, mono }: { value: string; onCommit: (v: string) => void; ph?: string; pw?: boolean; wide?: boolean; label: string; mono?: boolean }) {
+export function Inp({ value, onCommit, onType, onEnter, ph, pw, wide, label, mono }: { value: string; onCommit: (v: string) => void; onType?: (v: string) => void; onEnter?: () => void; ph?: string; pw?: boolean; wide?: boolean; label: string; mono?: boolean }) {
 	const [v, setV] = useState(value);
 	const [show, setShow] = useState(false);
 	useEffect(() => setV(value), [value]);
 	const commit = () => v !== value && onCommit(v);
-	return (
-		<>
+	const box = (
 			<input
 				className={`gs-inp ${wide ? 'wide' : ''} ${mono ? 'mono' : ''}`}
 				type={pw && !show ? 'password' : 'text'}
@@ -306,16 +341,21 @@ export function Inp({ value, onCommit, ph, pw, wide, label, mono }: { value: str
 				placeholder={ph}
 				spellCheck={false}
 				aria-label={label}
-				onChange={(e) => setV(e.target.value)}
+				onChange={(e) => (setV(e.target.value), onType?.(e.target.value))}
 				onBlur={commit}
-				onKeyDown={(e) => e.key === 'Enter' && (commit(), (e.target as HTMLElement).blur())}
+				onKeyDown={(e) => e.key === 'Enter' && (commit(), onEnter?.(), (e.target as HTMLElement).blur())}
 			/>
-			{pw && (
-				<button type="button" className="gs-btn sm" onClick={() => setShow((s) => !s)}>
-					{show ? 'Hide' : 'Show'}
-				</button>
-			)}
-		</>
+	);
+	if (!pw) return box;
+	return (
+		<div className="gs-combo gs-key">
+			{box}
+			<button type="button" className="gs-cbtn" aria-label={show ? 'Hide' : 'Show'} data-tip={show ? 'Hide' : 'Show'} onClick={() => setShow((s) => !s)}>
+				<svg viewBox="0 0 24 24">
+					<path d={SYMBOLS[show ? 'eyeoff' : 'eye']} />
+				</svg>
+			</button>
+		</div>
 	);
 }
 
@@ -398,14 +438,15 @@ function useKinds(b: Bind<any> | undefined, scopeId: string | null, dflt: ScopeS
 	return { sel, shown, write, differ };
 }
 
-export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boolean }) {
+/** `also`: settings drawn beside this one (chips): its reset arrow puts them back too. */
+export function SettingRow({ r, card, flash, also }: { r: Row; card: Card; flash?: boolean; also?: Row[] }) {
 	const ui = useUi();
 	const nav = useNav();
 	const isPerKind = 'bind' in r && !!(r.bind as Bind<any>).perKind;
 	const ownScope = isPerKind && !card.scope; // a per-kind row outside a scoped card carries its own control
 	const scopeId = isPerKind ? (card.scope ? card.id : 'r:' + r.id) : null;
 	const { sel, shown, write, differ } = useKinds('bind' in r ? (r.bind as Bind<any>) : undefined, scopeId, card.scopeDef);
-	const changed = rowChanged(r);
+	const changed = rowChanged(r) || !!also?.some(rowChanged);
 	const off = r.enabled ? !r.enabled() : false;
 	const val = 'bind' in r ? (r.bind as Bind<any>).get(shown) : undefined;
 	const sub = typeof r.sub === 'function' ? r.sub() : r.sub;
@@ -432,7 +473,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 		case 'seg':
 			control = (
 				<>
-					{ownScope && !r.stack && <ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
+					{((ownScope && !r.stack) || breaks.twochoice) && <ScopeCtl view value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
 					{r.pick ? <Pick opts={r.opts} value={val} onChange={put} label={r.label} kind={r.pick} /> : <Seg opts={r.opts} value={val} onChange={put} label={r.label} />}
 				</>
 			);
@@ -454,7 +495,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 		case 'rng':
 			control = (
 				<>
-					{ownScope && <ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
+					{ownScope && <ScopeCtl view value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />}
 					<Rng value={val} min={r.min} max={r.max} step={r.step} fmt={r.fmt} onChange={put} label={r.label} />
 				</>
 			);
@@ -513,7 +554,7 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 	const stacked = isPerKind && 'stack' in r && r.stack;
 	return (
 		<>
-			<div className={`gs-row ${r.child ? 'gs-child' : ''} ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''} ${r.t === 'inp' && (r.wide || r.browse) ? 'gs-rowwrap' : ''}`} data-r={r.id}>
+			<div className={`gs-row ${r.child ? 'gs-child' : ''} ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''} ${r.t === 'inp' && !r.pw && (r.wide || r.browse) ? 'gs-rowwrap' : ''}`} data-r={r.id}>
 				<div className={`gs-lab ${stacked ? 'gs-stack' : ''}`}>
 					<div className="gs-lab-l">
 						<span className="t">{r.label}</span>
@@ -534,12 +575,12 @@ export function SettingRow({ r, card, flash }: { r: Row; card: Card; flash?: boo
 						)}
 					{stacked && (
 						<div className="gs-lab-sc">
-							<ScopeCtl value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />
+							<ScopeCtl view value={sel} onChange={(s) => ui.setScope('r:' + r.id, s)} />
 						</div>
 					)}
 				</div>
 				<div className="gs-ctl">
-					<ResetBtn on={changed} onClick={() => (resetRow(r), act())} />
+					{r.t !== 'custom' && <ResetBtn on={changed} onClick={() => ([r, ...(also ?? [])].forEach(resetRow), act())} />}
 					{control}
 				</div>
 			</div>

@@ -36,6 +36,7 @@ local winprobe = require("winprobe")
 local base64 = require("base64")
 local emulators = require("emulators")
 local disksize = require("disksize")
+local text = require("text")
 local sgdb = require("sgdb")
 local playtime = require("playtime")
 local gameversion = require("version")
@@ -2582,9 +2583,10 @@ end
 
 ---@ffi
 ---@param root string the chosen snapshot folder
+---@param from string where they are now ("" = the plugin's own folder)
 ---@return string json { ok: boolean, copied: number, failed: number }
-function emu_snapshot_migrate(root)
-	local ok, res = pcall(emulators.snapshot_migrate, root)
+function emu_snapshot_migrate(root, from)
+	local ok, res = pcall(emulators.snapshot_migrate, root, from)
 	return json.encode(ok and res or { ok = false, copied = 0, failed = 0, error = tostring(res) })
 end
 
@@ -3052,6 +3054,17 @@ function art_backup_status(extra)
 	return json.encode(ok and res or { exists = false, error = tostring(res) })
 end
 
+--- A whole artwork backup into another folder, a slice per call.
+---@ffi
+---@param from string
+---@param to string
+---@param start number
+---@return string json { ok, next, total, copied, failed: string[], error? }
+function art_backup_carry(from, to, start)
+	local ok, res = pcall(artbackup.carry, from, to, start)
+	return json.encode(ok and res or { ok = false, error = tostring(res) })
+end
+
 ---@ffi
 ---@param steamid3 string
 ---@param extra string
@@ -3227,16 +3240,33 @@ function launch_fix_apply(appid, shortcut_appid, exe, game_dir)
 			sid = sid + 4294967296
 		end
 		local key = string.format("%d", sid)
+		local dir = tostring(exe):gsub("\\", "/"):gsub('^"', ""):gsub('"$', ""):match("^(.*)/[^/]*$")
+		for other, e in pairs(launch_fix.data or {}) do
+			if other ~= key and type(e) == "table" and dir and tostring(e.dir):lower() == dir:lower() and e.appid ~= tonumber(appid) and launcher.is_wrapped(e.dir) then
+				return { ok = false, error = "another entry starts this game with another AppID" } -- (its saves would move to that one)
+			end
+		end
+		-- the saves first: a game that starts in an empty folder looks as if everything was lost
+		local fs = require("fs")
+		local dirs = achievements.save_dirs(tostring(game_dir or ""), appid, key)
+		local was, moved = launch_fix:get(key, nil), false
+		if dirs and type(was) == "table" and was.appid and was.appid ~= tonumber(appid) then
+			-- a corrected match: what was played under the wrong AppID since then comes along
+			local before = achievements.save_dirs(tostring(game_dir or ""), was.appid, key)
+			if before and before.to ~= dirs.to and fs.exists(before.to) and not launcher.copy_tree(before.to, dirs.to, false, was.at) then
+				return { ok = false, error = "the saves could not be copied" }
+			end
+		end
+		if dirs and fs.exists(dirs.from) then
+			moved = launcher.copy_tree(dirs.from, dirs.to)
+			if not moved then
+				return { ok = false, error = "the saves could not be copied" }
+			end
+		end
 		local w = launcher.wrap(exe, appid)
 		if not w.ok then
 			return w
 		end
-		local dirs = achievements.gbe_save_dirs(tostring(game_dir or ""), appid, key)
-		local moved = false
-		if dirs then
-			moved = launcher.copy_tree(dirs.from, dirs.to)
-		end
-		local dir = tostring(exe):gsub("\\", "/"):gsub('^"', ""):gsub('"$', ""):match("^(.*)/[^/]*$")
 		launch_fix:set(key, { exe = tostring(exe):gsub('^"', ""):gsub('"$', ""), dir = dir, game_dir = tostring(game_dir or ""), appid = tonumber(appid), at = os.time() })
 		return { ok = true, launcher = w.launcher, moved = moved }
 	end)
@@ -3261,14 +3291,23 @@ function launch_fix_undo(shortcut_appid)
 	if not e then
 		return json.encode({ ok = false })
 	end
-	pcall(launcher.unwrap, e.dir)
-	-- progress made while the launcher ran lives under the real AppID: copy what is newer back to the folder the game uses again
-	pcall(function()
-		local dirs = achievements.gbe_save_dirs((e.game_dir and e.game_dir ~= "") and e.game_dir or e.dir, e.appid, key)
-		if dirs then
-			launcher.copy_tree(dirs.to, dirs.from, true)
-		end
+	-- progress made while the launcher ran lives under the real AppID: copy what is newer back to the folder the game uses again. When that
+	-- does not work the launcher stays, so the game goes on where its saves are
+	local fine, copied = pcall(function()
+		local dirs = achievements.save_dirs((e.game_dir and e.game_dir ~= "") and e.game_dir or e.dir, e.appid, key)
+		return not dirs or not require("fs").exists(dirs.to) or launcher.copy_tree(dirs.to, dirs.from, true)
 	end)
+	if not fine or not copied then
+		logger:error("launch_fix_undo: the saves could not be copied back: " .. tostring(copied))
+		return json.encode({ ok = false })
+	end
+	local shared = false
+	for other, x in pairs(launch_fix.data or {}) do
+		shared = shared or other ~= key and type(x) == "table" and tostring(x.dir):lower() == tostring(e.dir):lower()
+	end
+	if not shared then
+		pcall(launcher.unwrap, e.dir)
+	end
 	launch_fix:delete(key)
 	return json.encode({ ok = true, exe = e.exe })
 end
@@ -3469,11 +3508,11 @@ end
 --- The emulators and console games on this PC, and the shortcuts that start them already. Read only.
 ---@ffi
 ---@param steamid3 string the logged-in user's SteamID3
----@param opts string json { programs?: string[], folders?: string[] } what the user added
+---@param opts string json { programs?: string[], folders?: string[], emus?: string[], skip?: string[] } what the user added; emus: folders looked in for an emulator only; skip: emulators they hid
 ---@return string json { ok, programs, games, error? }
 function console_look(steamid3, opts)
 	local o = decoded(opts)
-	local ok, r = pcall(console.look, tostring(steamid3 or ""), { programs = few(o.programs), folders = few(o.folders) })
+	local ok, r = pcall(console.look, tostring(steamid3 or ""), { programs = few(o.programs), folders = few(o.folders), emus = few(o.emus), skip = few(o.skip) })
 	return json.encode(ok and r or { ok = false, error = tostring(r) })
 end
 
@@ -3514,6 +3553,48 @@ end
 function import_roots(steamid3)
 	local ok, r = pcall(importer.folder_roots, tostring(steamid3 or ""))
 	return json.encode({ ok = ok, roots = ok and r or {}, error = not ok and tostring(r) or nil })
+end
+
+-- The storage picture (Settings > Stores > Installs): what every folder with a non-Steam game takes. Kept per folder.
+local folder_store = Store.new(paths.data("folder_sizes.json")) -- { [folder] = { bytes, lwt } }
+
+--- Every folder with a non-Steam game on this PC; `bytes` = what it took when it was measured, `fresh` = not changed since then.
+---@ffi
+---@param steamid3 string
+---@param known string json { [appid] = folder } from the stores' records
+---@return string json { ok, games: { appid, folder, bytes?, fresh }[] }
+function disk_games(steamid3, known)
+	local ok, r = pcall(function()
+		local okk, k = pcall(json.decode, tostring(known or "{}"))
+		local out = {}
+		for _, g in ipairs(importer.on_disk(tostring(steamid3 or ""), okk and type(k) == "table" and k or {})) do
+			local lwt = disksize.stat(text.to_acp(g.folder))
+			if lwt and not disksize.stat(text.to_acp(g.folder .. "\\steamapps")) then -- a Steam library is no game
+				local rec = folder_store:get(g.folder)
+				local has = type(rec) == "table"
+				out[#out + 1] = { appid = g.appid, folder = g.folder, bytes = has and rec.bytes or nil, fresh = has and rec.lwt == lwt }
+			end
+		end
+		return out
+	end)
+	return json.encode({ ok = ok, games = ok and r or {}, error = not ok and tostring(r) or nil })
+end
+
+--- One slice of measuring such a folder; the caller repeats until done = true. The result is kept.
+---@ffi
+---@param folder string
+---@param restart boolean
+---@return string json { ok, done?, bytes? }
+function disk_measure(folder, restart)
+	folder = tostring(folder)
+	local ok, r = pcall(disksize.measure, text.to_acp(folder), restart and true or false, 1200)
+	if not ok or not r then
+		return json.encode({ ok = false })
+	end
+	if r.done then
+		folder_store:set(folder, { bytes = r.bytes, lwt = disksize.stat(text.to_acp(folder)) or 0 })
+	end
+	return json.encode({ ok = true, done = r.done, bytes = r.bytes })
 end
 
 --- Remembers (or with an empty `rec`, forgets) a shortcut the importer made or linked.
@@ -4227,23 +4308,36 @@ function xbox_achievements(title, what, more, lang)
 	return json.encode({ ok = false, error = "refused" })
 end
 
---- Run diagnostics: a made-up list of played games goes through the reader.
+--- Run diagnostics: a made-up list of the Store app and made-up products go through the readers. `loose` = without the rules (its break).
 ---@ffi
----@return string json { list }
-function xbox_live_probe()
+---@param loose boolean
+---@return string json { ids, games }
+function xbox_live_probe(loose)
 	local ok, r = pcall(function()
-		return require("xboxlive").read_played({ titles = {
-			{ titleId = "11", pfn = "Diag.Game_abc123", name = "PC", devices = { "PC", "XboxOne" } },
-			{ titleId = "12", pfn = "Diag.Console_abc123", name = "Console", devices = { "XboxOne" } },
-			{ titleId = "13", name = "Steam", devices = { "Win32" } },
-			{ titleId = "x", pfn = "Diag.Bad_abc123", name = "Bad", devices = { "PC" } },
-			"damaged",
-		} })
+		local xl = require("xboxlive")
+		local function own(id, more)
+			local e = { ProductId = id, ProductKind = "Game", Status = "Active", IsTrial = false, EndDateUtc = "9999-12-31T00:00:00" }
+			for k, v in pairs(more or {}) do
+				e[k] = v
+			end
+			return e
+		end
+		local ids = xl.read_entitlements("\239\187\191" .. json.encode({ LastFullSync = "2026-01-01", Entitlements = {
+			own("9DIAGOWNED01"), own("9DIAGOWNED01"), own("9DIAGOWNED02", { EndDateUtc = "2115-01-01T00:00:00" }),
+			own("9DIAGPASS001", { EndDateUtc = "2027-03-01T00:00:00" }), own("9DIAGTRIAL01", { IsTrial = true }), own("9DIAGADDON01", { ProductKind = "Durable" }),
+			own("9DIAGBACK001", { Status = "Revoked" }), own("bad id"), "damaged",
+		} }), 2026, loose == true)
+		local function product(on, kind)
+			local packages = on and { { PlatformDependencies = { { PlatformName = on } } } } or nil
+			return xl.read_product({ ProductId = "X", ProductKind = kind or "Game", Properties = { PackageFamilyName = "Diag.Game_abc123" }, LocalizedProperties = { { ProductTitle = "Diag", Images = { { ImagePurpose = "Poster", Uri = "//a/b" } } } }, DisplaySkuAvailabilities = { { Sku = { Properties = { Packages = packages } } } } })
+		end
+		local pc = product("Windows.Desktop")
+		return { ids = table.concat(ids, " "), pc = pc and pc.cover or "", console = product("Windows.Xbox") ~= false, bundle = product(nil) ~= false, app = product("Windows.Desktop", "Application") ~= false, broken = xl.read_entitlements("{dam", 2026) ~= nil }
 	end)
 	local okk, lost = pcall(function()
 		return require("owned").probe_kept()
 	end)
-	return json.encode({ ok = ok, list = ok and r or nil, error = not ok and tostring(r) or nil, lost = okk and lost or tostring(lost) })
+	return json.encode({ ok = ok, got = ok and r or nil, error = not ok and tostring(r) or nil, lost = okk and lost or tostring(lost) })
 end
 
 ---@ffi
@@ -4499,24 +4593,32 @@ end
 --- May this game be synced, and is it on? No store is asked.
 ---@ffi
 ---@param appid number
----@return string json { live, store?, title?, on, ok, why? }
+---@return string json { live, store?, title?, on, own?, ok, why? }
 function cloud_info(appid)
 	return sync_call("info", string.format("%.0f", tonumber(appid) or 0))
 end
 
 --- Every game that is synced.
 ---@ffi
----@return string json { live, on = "id,id" }
+---@return string json { live, on = "id,id", default }
 function cloud_on()
 	return sync_call("all_on")
 end
 
 ---@ffi
 ---@param appid number
+---@param to string "on", "off", or "" to follow the global default
+---@return string json { ok }
+function cloud_enable(appid, to)
+	return sync_call("enable", string.format("%.0f", tonumber(appid) or 0), tostring(to or ""))
+end
+
+--- Whether Epic and GOG games sync unless something else was chosen for a game.
+---@ffi
 ---@param on boolean
 ---@return string json { ok }
-function cloud_enable(appid, on)
-	return sync_call("enable", string.format("%.0f", tonumber(appid) or 0), on == true or on == "true")
+function cloud_default(on)
+	return sync_call("set_default", on == true or on == "true")
 end
 
 --- The answer to "Is this copy from your GOG account?".

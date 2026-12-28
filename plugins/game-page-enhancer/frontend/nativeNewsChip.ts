@@ -4,10 +4,10 @@ import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
-import { getNewsBadge, getNewsSeen, setNewsSeen } from './prefs';
+import { getNewsSeen, newsBadgeOn, setNewsSeen } from './prefs';
 
 /**
- * The NEW chip of our News widget, on the "Activity" heading of a Steam game's own page: same setting (`getNewsBadge`), same "seen"
+ * The NEW chip of our News widget, on the "Activity" heading of a Steam game's own page: same setting (`newsBadgeOn`), same "seen"
  * memory per game, same rules (a post from the last 14 days the user has not seen yet; "viewed" = the page was open a few seconds).
  * The news are only asked for once per game per session.
  */
@@ -36,17 +36,17 @@ function findHeading(doc: Document): HTMLElement | null {
 
 function place(appid: number, newest: number) {
 	const doc = getLibraryDocument();
-	const badge = getNewsBadge();
+	const badge = newsBadgeOn(false);
 	const recent = newest > Date.now() / 1000 - RECENT_DAYS * 86400;
 	const seen = getNewsSeen(appid);
-	const show = badge === 'time' ? recent : badge === 'off' ? false : recent && newest > seen;
+	const show = !badge ? false : badge === 'time' ? recent : recent && newest > seen;
 	const head = findHeading(doc);
 	if (!head || !show || head.querySelector(`[${CHIP}]`)) return !!head;
 	const chip = doc.createElement('span');
 	chip.setAttribute(CHIP, '1');
 	chip.className = 'gpe-news-chip';
 	chip.textContent = 'NEW';
-	chip.style.cssText = 'margin-inline-start:8px;padding:1px 6px;border-radius:3px;font-size:10px;letter-spacing:.5px;background:var(--SystemAccentColor,#1a9fff);color:#fff;vertical-align:middle;';
+	chip.style.cssText = 'margin-inline-start:8px;padding:1px 6px;border-radius:3px;font-size:10px;letter-spacing:.5px;background:var(--gpe-accent,#1a9fff);color:var(--gpe-on-acc,#fff);vertical-align:middle;';
 	if (badge !== 'time') {
 		chip.style.cursor = 'pointer';
 		chip.title = 'Mark as read';
@@ -60,6 +60,13 @@ function place(appid: number, newest: number) {
 	}
 	head.appendChild(chip);
 	return true;
+}
+
+/** After the setting changed: the open page's chip comes or goes, nothing else is built again (our News widget follows by itself). */
+export function redoNewsChip(): void {
+	getLibraryDocument().querySelectorAll(`[${CHIP}]`).forEach((e) => e.remove());
+	const appid = getCurrentAppid();
+	if (appid && !isShortcutApp(appid)) void newestPost(appid).then((n) => n && getCurrentAppid() === appid && place(appid, n));
 }
 
 export function startNativeNewsChip() {

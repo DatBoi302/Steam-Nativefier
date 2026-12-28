@@ -370,6 +370,7 @@ function buildBaseCss(): string {
 		.gpe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(112px, calc((100% - (var(--gpe-cols, 3) - 1) * 6px) / var(--gpe-cols, 3))), 1fr)); gap: 6px; } /* the chosen column count, fewer when a cell would be under 112 px (a theme's narrow column) */
 		.gpe-grid > .gpe-cell { min-width: 0; overflow: hidden; }
 		.gpe-grid[data-dress] .gpe-cell > div > div { look: button; }
+		${breaks.linkink ? '' : '.gpe-grid:is([data-dress=full], [data-dress]:hover) .gpe-cell > div > div:is([data-dress=full] *, :hover) > span { color: inherit !important; }'} /* on a button the button's own ink counts, not the page's */
 		.gpe-grid[data-dress=hover] .gpe-cell > div > div:not(:hover) { background: none; border-color: transparent; box-shadow: none; }
 		.gpe-grid.live > .gpe-cell { transition: opacity .25s; @starting-style { opacity: 0; } }
 		.gpe-grid .gpe-cell > div { width: 100%; box-sizing: border-box; } .gpe-grid.gpe-grid.gpe-grid.gpe-grid .gpe-cell > div > div { padding-left: 0 !important; padding-right: 0 !important; } .gpe-grid .gpe-cell > div > div > span { padding-left: 2px !important; padding-right: 2px !important; } /* a theme's wide padding cut the last letter off */
@@ -476,9 +477,11 @@ function buildBaseCss(): string {
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
 		@keyframes gpe-check-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
 		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-check-pop .22s ease-out; }
-		html[data-gpe-hdr] ${topCap} { --gpe-hdr-h: calc(24vw + (var(--header-height, 24vw) - 24vw) * var(--gpe-hdr-k, 1)); height: var(--gpe-hdr-h) !important; }
+		html[data-gpe-hdr] ${topCap}:not([data-gpe-probe]) { --gpe-hdr-s: min(var(--header-height, 24vw), var(--gpe-hdr-cap, 320px)); --gpe-hdr-base: var(--gpe-hdr-s); --gpe-hdr-h: min(calc(var(--gpe-hdr-s) * var(--gpe-hdr-k, 1)), max(var(--gpe-hdr-s), 80vh)); height: var(--gpe-hdr-h) !important; max-height: ${breaks.hdrcap ? '320px' : 'none'} !important; }
+		html[data-gpe-hdr][data-gpe-ns] ${topCap} { --gpe-hdr-base: min(24vw, var(--gpe-hdr-cap, 320px)); }
+		html[data-gpe-hdr] ${topCap} > * { max-height: none !important; } /* Steam stops the header at 320px, twice */
 		/* the logo's box is the header minus 16px top and bottom and the logo is sized in % of it: left alone it would grow with the taller header. Keep it the size it had (24vw header), still 16px above the bottom, unless the user wants it to scale */
-		html[data-gpe-hdr]:not([data-gpe-logo-scale]) ${topCap} ${boxContainer} { top: auto !important; bottom: 16px !important; height: min(calc(24vw - 32px), calc(var(--gpe-hdr-h) - 32px)) !important; }
+		html[data-gpe-hdr]:not([data-gpe-logo-scale]) ${topCap} ${boxContainer} { top: auto !important; bottom: 16px !important; height: calc(min(var(--gpe-hdr-base), var(--gpe-hdr-h)) - 32px) !important; }
 		/* a non-Steam game whose exe is gone: a muted red, no-hover, not-allowed Play button (Steam's own hover / focus glow removed) */
 		html[data-gpe-missing-page] ${playBtnCtn}, html[data-gpe-missing-page] ${playBtnCtn} * { cursor: not-allowed !important; }
 		html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:hover, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:active, html[data-gpe-missing-page] ${playBtnCtn} ${playBtn}:focus { background: rgba(170,52,52,0.16) !important; box-shadow: inset 0 0 0 1px rgba(214,84,84,0.5) !important; border-color: rgba(214,84,84,0.5) !important; color: var(--gpe-bad, #e56a64) !important; filter: none !important; }
@@ -569,8 +572,8 @@ function buildBaseCss(): string {
 .gpe-x:hover svg { transform: rotate(180deg); }
 .gpe-emu-page-title { font-size: 18px; font-weight: 600; }
 .gpe-emu-page-sub { font-size: 12px; opacity: .6; margin-top: 2px; }
-.gpe-emu-page-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #dcdedf; appearance: none; border-radius: 50%; cursor: pointer; opacity: .65; transition: opacity .12s, background-color .12s, transform .2s; }
-.gpe-emu-page-x:hover { opacity: 1; background: rgba(255,255,255,.1); transform: rotate(90deg); }
+.gpe-emu-page-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #dcdedf; appearance: none; border-radius: 50%; cursor: pointer; opacity: .65; transition: opacity .12s, background-color .12s, transform .45s cubic-bezier(.34,1.56,.64,1); }
+.gpe-emu-page-x:hover { opacity: 1; background: rgba(255,255,255,.1); transform: rotate(180deg); }
 .gpe-emu-page-x:focus-visible { opacity: 1; outline: 2px solid var(--gpe-accent); outline-offset: 1px; }
 .gpe-emu-page-x span { position: absolute; left: 50%; top: 50%; width: 14px; height: 1.8px; margin: -.9px 0 0 -7px; background: currentColor; border-radius: 1px; transform: rotate(45deg); }
 .gpe-emu-page-x span + span { transform: rotate(-45deg); }
@@ -1048,6 +1051,20 @@ const STATIC_STYLE_VERSION = (() => {
 
 
 /**
+ * Steam puts every box of the column into a wrapper, and some themes paint and space that one (Zehn). Its class has no name to look it up by, so it is
+ * the one all of Steam's boxes in the column share.
+ */
+function wearWrapper(host: HTMLElement, col: Element, tries = 6): void {
+	host.dataset.gpeBox = '';
+	if (breaks.wrapper) return;
+	const kids = Array.from(col.children).filter((e) => e.classList.length && !e.classList.contains('gpe-host') && !e.hasAttribute('data-gpe-order'));
+	const [first, ...rest] = kids;
+	const shared = first ? Array.from(first.classList).filter((c) => /^[\w-]{10,}-$/.test(c) && rest.every((e) => e.classList.contains(c))) : [];
+	if (shared.length && rest.length) host.classList.add(...shared);
+	else if (tries && host.isConnected) setTimeout(() => wearWrapper(host, col, tries - 1), 250);
+}
+
+/**
  * Inserts a section into the right column above the native sections (Notes /
  * Screenshots ...). Our own hosts sort among themselves by `order` (lower =
  * higher up): the Links box is 0, Achievements 1.
@@ -1075,6 +1092,7 @@ export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Om
 				if (later) col.insertBefore(host, later);
 				else if (lastEarlier) col.insertBefore(host, lastEarlier.nextSibling);
 				else col.insertBefore(host, col.firstChild);
+				wearWrapper(host, col);
 				const root = createRoot(host);
 				roots.set(host, root);
 					liveHosts.add(host);

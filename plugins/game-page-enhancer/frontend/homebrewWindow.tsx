@@ -8,7 +8,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createRoot, type Root } from 'react-dom/client';
 import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
-import { allItems, cameBack, detailsOf, install, inUse, load, lookHere, lookUp, onHomebrew, pageOf, readView, remove, saveView, shown, sourceOf, state, switchOn, topTags, update, updateAll, updatesOf, wear, whereIs, type Details, type Here, type Item, type Only, type Sort, type Tab, type View } from './homebrew';
+import { allItems, cameBack, canTurnOff, detailsOf, install, inUse, load, lookHere, lookUp, onHomebrew, pageOf, readView, remove, saveView, shown, sourceOf, state, switchOn, topTags, turnOff, update, updateAll, updatesOf, wear, whereIs, type Details, type Here, type Item, type Only, type Sort, type Tab, type View } from './homebrew';
 import { HOMEBREW_CSS } from './homebrewCss';
 import { readmeParts } from './homebrewText';
 import { escFor, openLayer, raiseLayer } from './layers';
@@ -72,10 +72,16 @@ function Main({ i, big, go }: { i: Item; big?: boolean; go: (f: () => unknown) =
 	const again = w?.error;
 	if (h?.update) return b(again ? 'Try again' : 'Update', () => update(i), 'pri', again);
 	if (!h) return b(again ? 'Try again' : 'Install', () => install(i), big ? 'pri' : '', again);
-	if (h.at === 'use') return b('Enabled', undefined, 'ok');
 	if (h.at === 'theme') return b('Use', () => wear(i), big ? 'pri' : '', again ?? 'Steam’s window reloads for it');
 	if (h.at === 'off') return b('Turn on', () => switchOn(i, true), big ? 'pri' : '', again);
-	return b('On', undefined, 'ok');
+	// what is on says so, and under the mouse what a click does. Both words lie on each other, so the button keeps its size
+	if (big || !canTurnOff(h)) return b('On', undefined, 'ok');
+	return (
+		<button type="button" className="hb-b ok can" aria-label={`Turn off ${i.name}`} title={again} onClick={(e) => (e.stopPropagation(), go(() => turnOff(i)))}>
+			<span>{again ? 'Try again' : 'On'}</span>
+			<span>Turn Off</span>
+		</button>
+	);
 }
 
 // ---------------------------------------------------------------------------------------------------------------- a card
@@ -163,7 +169,7 @@ export function DetailsPane({ i, shut, tagged, go }: { i: Item; shut: () => void
 					<span>{w?.error ? <em role="alert">{`${w.error[0].toUpperCase()}${w.error.slice(1)}`}</em> : i.by ? `by ${i.by}` : i.kind === 'theme' ? 'Theme' : 'Plugin'}</span>
 				</div>
 				<Main i={i} big go={go} />
-				<button type="button" className="hb-x" aria-label="Close details" onClick={shut}>
+				<button type="button" className="hb-x gpe-x" aria-label="Close details" onClick={shut}>
 					<Icon d={P.x} />
 				</button>
 			</div>
@@ -177,7 +183,7 @@ export function DetailsPane({ i, shut, tagged, go }: { i: Item; shut: () => void
 				<div className="hb-lk">
 					{sourceOf(i) && <button type="button" className="hb-chip" onClick={() => openWeb(sourceOf(i))}>GitHub</button>}
 					{pageOf(i) && <button type="button" className="hb-chip" onClick={() => openWeb(pageOf(i))}>steambrew.app</button>}
-					{h?.at === 'on' && !h.ours && <button type="button" className="hb-chip" onClick={() => go(() => switchOn(i, false))}>Turn Off</button>}
+					{canTurnOff(h) && <button type="button" className="hb-chip" onClick={() => go(() => turnOff(i))}>Turn Off</button>}
 					{h && <Remove i={i} h={h} go={go} />}
 					{i.tags.slice(0, 6).map((t) => (
 						<button type="button" key={t} className="hb-chip tag" onClick={() => tagged(t)}>
@@ -366,7 +372,7 @@ function App({ first, open, bind }: { first: Tab; open?: string; bind: (f: { tab
 					<Icon d={P.find} />
 					<input value={find} onChange={(e) => { const v = e.target.value; from(() => setFind(v)); }} placeholder="Search name, maker or tag" aria-label="Search" spellCheck={false} disabled={tab === 'github'} />
 				</label>
-				<button type="button" className="hb-x" aria-label="Close" onClick={() => closeHomebrew()}>
+				<button type="button" className="hb-x gpe-x" aria-label="Close" onClick={() => closeHomebrew()}>
 					<Icon d={P.x} />
 				</button>
 			</header>

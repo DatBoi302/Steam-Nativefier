@@ -122,7 +122,7 @@ static partial class GpeFetch
 
 	delegate HttpWebResponse Opener(long from, string tag, bool again);
 
-	static string Read(string file) { try { return File.ReadAllText(file); } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; } }
+	static string Read(string file) { if (file == "") return ""; try { return File.ReadAllText(file); } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; } }
 
 	static void Drop(string file) { foreach (string f in new string[] { file, file + ".tag", file + ".ok" }) try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
@@ -320,10 +320,24 @@ static partial class GpeFetch
 			Directory.CreateDirectory(Path.GetDirectoryName(list));
 			File.WriteAllText(list, "a:UnityCrashHandler64.exe\nb:readme.txt\nc:" + name + ".exe\n", new UTF8Encoding(false));
 			bool again = OneAgain(conf, "App") && Read(list) == "a:UnityCrashHandler64.exe\nc:" + name + ".exe\n";
-			File.WriteAllText(answer, name + "\n" + found + "\n" + (again ? "again" : "") + "\n", new UTF8Encoding(false));
+			// uninstalled and installed again: a save and a changed file are kept, the game's own files are not
+			string mine = dest + ".kept", came = dest + ".list", rows = "";
+			List<string> all = new List<string>();
+			Under(dest, "", all);
+			foreach (string n in all) { FileInfo i = new FileInfo(Inside(dest, n)); rows += Sha(i.FullName) + "\t" + i.Length + "\t" + i.LastWriteTimeUtc.Ticks + "\t" + n + "\n"; }
+			File.WriteAllText(came, rows, new UTF8Encoding(false));
+			Directory.CreateDirectory(Path.Combine(dest, "saves"));
+			File.WriteAllText(Path.Combine(dest, "saves\\one.sav"), "one");
+			File.WriteAllText(Path.Combine(dest, "readme.txt"), "changed");
+			bool kept = KeepOwn(dest, came, mine, name) == 2;
+			File.Delete(Path.Combine(dest, "saves\\one.sav"));
+			kept = kept && PutOwn(dest, mine, name) == 1 && Read(Path.Combine(dest, "saves\\one.sav")) == "one";
+			File.WriteAllText(answer, name + "\n" + found + "\n" + (again ? "again" : "") + "\n" + (kept ? "kept" : "") + "\n", new UTF8Encoding(false));
 		}
 		finally
 		{
+			if (File.Exists(dest + ".list")) File.Delete(dest + ".list");
+			if (Directory.Exists(dest + ".kept")) Directory.Delete(dest + ".kept", true);
 			if (File.Exists(zip)) File.Delete(zip);
 			if (Directory.Exists(dest)) Directory.Delete(dest, true);
 		}
@@ -797,6 +811,79 @@ static partial class GpeFetch
 			}
 	}
 
+	const string Own = "Uninstalled ";
+	/// Where the files of one game are kept: a folder with its name.
+	static string Shelf(string replaced, string name) { return Path.Combine(replaced, System.Text.RegularExpressions.Regex.Replace(name, "[<>:\"/\\\\|?*\\x00-\\x1f\\s]+", " ").Trim(' ', '.')); }
+
+	static void Under(string dir, string at, List<string> names) // links are not followed
+	{
+		DirectoryInfo d = new DirectoryInfo(dir);
+		foreach (FileInfo i in d.GetFiles()) names.Add(at + i.Name);
+		foreach (DirectoryInfo s in d.GetDirectories()) if ((s.Attributes & FileAttributes.ReparsePoint) == 0) Under(s.FullName, at + s.Name + "/", names);
+	}
+
+	/// Before a game's folder goes: a checked copy of what the store did not deliver (saves, settings, changed files). Throws when it cannot be made,
+	/// and then nothing is removed. Without a list (installed before there was one) what was written after the install counts.
+	static int KeepOwn(string dir, string list, string replaced, string name)
+	{
+		if (Weak("keep")) return 0;
+		Dictionary<string, string[]> came = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+		foreach (string l in Read(list).Split('\n')) { string[] c = l.Split('\t'); if (c.Length == 4) came[c[3]] = c; }
+		DateTime made = Directory.GetCreationTimeUtc(dir).AddMinutes(10);
+		List<string> all = new List<string>(), own = new List<string>();
+		Under(dir, "", all);
+		long bytes = 0;
+		foreach (string n in all)
+		{
+			FileInfo i = new FileInfo(Inside(dir, n));
+			string[] c;
+			if (came.Count == 0) { if (i.Length > 64L << 20 || i.LastWriteTimeUtc < made && i.CreationTimeUtc < made) continue; }
+			else if (i.Length > Huge || came.TryGetValue(n, out c) && (i.Length + "|" + i.LastWriteTimeUtc.Ticks == c[1] + "|" + c[2] || c[0] != "-" && i.Length.ToString() == c[1] && Sha(i.FullName) == c[0])) continue;
+			own.Add(n); bytes += i.Length;
+		}
+		if (own.Count == 0) return 0;
+		string at = Shelf(replaced, name), day = Own + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), to = Path.Combine(at, day);
+		for (int n = 2; Directory.Exists(to); n++) to = Path.Combine(at, day + " (" + n + ")");
+		Directory.CreateDirectory(at);
+		if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(at))).AvailableFreeSpace < bytes + (50L << 20)) throw new Exception("there is no room to keep your saves");
+		string part = to + ".part";
+		foreach (string n in own)
+		{
+			string from = Inside(dir, n), t = Inside(part, n), was = Sha(from);
+			Directory.CreateDirectory(Path.GetDirectoryName(t));
+			File.Copy(from, t, true);
+			File.SetAttributes(t, FileAttributes.Normal);
+			using (FileStream f = new FileStream(t, FileMode.Open, FileAccess.ReadWrite)) f.Flush(true);
+			File.SetLastWriteTimeUtc(t, File.GetLastWriteTimeUtc(from));
+			if (Sha(t) != was || Sha(from) != was) throw new Exception("your saves could not be copied safely");
+		}
+		Directory.Move(part, to);
+		return own.Count;
+	}
+
+	/// After a new install: what the last uninstall kept goes back, only where the game has no file of that name. The copy stays.
+	static int PutOwn(string dir, string replaced, string name)
+	{
+		string at = Shelf(replaced, name), last = "";
+		if (!Directory.Exists(at)) return 0;
+		foreach (string d in Directory.GetDirectories(at, Own + "*")) if (!d.EndsWith(".part") && string.CompareOrdinal(d, last) > 0) last = d;
+		if (last == "") return 0;
+		List<string> all = new List<string>();
+		Under(last, "", all);
+		int n = 0;
+		foreach (string f in all)
+		{
+			string t = Inside(dir, f);
+			if (File.Exists(t)) continue;
+			Directory.CreateDirectory(Path.GetDirectoryName(t));
+			File.Copy(Inside(last, f), t + ".gpe-new", true);
+			if (Sha(t + ".gpe-new") != Sha(Inside(last, f))) { File.Delete(t + ".gpe-new"); throw new Exception("not the same"); } // (then the note says where they all are)
+			File.Move(t + ".gpe-new", t);
+			n++;
+		}
+		return n;
+	}
+
 	static string kept; // the folder of this job's copies
 	/// A checked copy of one file of the game before it goes. Throws when it cannot be made: then the file stays, and nothing goes on.
 	static void KeepFile(Dictionary<string, string> job, string root, string name)
@@ -805,7 +892,7 @@ static partial class GpeFetch
 		string from = Inside(root, name);
 		if (kept == null)
 		{
-			string at = Path.Combine(job["replaced"], System.Text.RegularExpressions.Regex.Replace(job["name"], "[<>:\"/\\\\|?*\\x00-\\x1f\\s]+", " ").Trim(' ', '.')), day = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
+			string at = Shelf(job["replaced"], job["name"]), day = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
 			for (int n = 1; kept == null || Directory.Exists(kept); n++) kept = Path.Combine(at, day + (n == 1 ? "" : " (" + n + ")"));
 		}
 		string to = Inside(kept, name);
@@ -1396,6 +1483,7 @@ static partial class GpeFetch
 		if (!low.EndsWith(".exe")) Flatten();
 		if (game != null) Swap(job, game, dest);
 		else if (job.ContainsKey("list")) try { WriteList(dest, job["list"], null); } catch (Exception) { } // no list: it cannot be updated later, but it is installed
+		if (game == null) try { int back = PutOwn(dest, job["replaced"], name); if (back > 0) note = back + (back == 1 ? " file of yours is" : " files of yours are") + " back, kept since it was uninstalled"; } catch (Exception) { note = "Your files from before are in " + Shelf(job["replaced"], name); }
 		if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + kept;
 		programs = Programs(dest);
 		state = "done";
@@ -1416,7 +1504,7 @@ static partial class GpeFetch
 	static extern int SHFileOperation(ref FileOp op);
 
 	// Moves one game folder to the Recycle Bin. The job file holds the folder and the program in it that the shortcut started.
-	static string Recycle(string dir, string exe)
+	static string Recycle(string dir, string exe, string list, string replaced, string name)
 	{
 		dir = Path.GetFullPath(dir).TrimEnd('\\');
 		if (!Directory.Exists(dir)) return "ok"; // already gone
@@ -1430,6 +1518,8 @@ static partial class GpeFetch
 			string p = Environment.GetFolderPath(s);
 			if (p != "" && (p + "\\").StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) return "that is a Windows folder";
 		}
+		NotRunning(dir);
+		KeepOwn(dir, list, replaced, name);
 		FileOp op = new FileOp();
 		op.func = 3; // delete
 		op.from = dir + "\0";
@@ -1480,7 +1570,8 @@ static partial class GpeFetch
 			{
 				string[] l = File.ReadAllLines(args[1], Encoding.UTF8);
 				File.Delete(args[1]);
-				result = args[0] == "--recycle" ? Recycle(l[0], l[1]) : args[0] == "--gog-files-remove" ? GogFilesRemove(l[0], l[1]) : GogRemove(l[0], l[1], Path.Combine(Path.GetDirectoryName(args[1]), "gog-uninstall.log"));
+				if (l.Length > 5 && File.Exists(Path.Combine(Path.GetDirectoryName(args[1]), ".test"))) weak.Add(l[5]);
+				result = args[0] == "--recycle" ? Recycle(l[0], l[1], l[2], l[3], l[4]) : args[0] == "--gog-files-remove" ? GogFilesRemove(l[0], l[1]) : GogRemove(l[0], l[1], Path.Combine(Path.GetDirectoryName(args[1]), "gog-uninstall.log"));
 			}
 			catch (Exception e) { result = e.Message; }
 			File.WriteAllText(args[1] + ".done", result, new UTF8Encoding(false));
@@ -1956,12 +2047,12 @@ function M.probe_names()
 	local dir, answer = file_of("probe", "dir"), file_of("probe", "txt")
 	os.remove(answer)
 	require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --probe "' .. dir .. '" "' .. answer .. '"', 15000)
-	local name, listed, again = (read(answer) or ""):match("^([^\n]+)\n([^\n]*)\n([^\n]*)\n")
+	local name, listed, again, kept = (read(answer) or ""):match("^([^\n]+)\n([^\n]*)\n([^\n]*)\n([^\n]*)\n")
 	os.remove(answer)
 	if not name then
 		return { ok = false, error = "the helper gave no answer" }
 	end
-	return { ok = true, name = name, listed = listed, again = again == "again", picked = require("importer").pick_program(listed, dir, name) }
+	return { ok = true, name = name, listed = listed, again = again == "again", kept = kept == "kept", picked = require("importer").pick_program(listed, dir, name) }
 end
 
 --- Is the program a shortcut starts still there? { state = "here" | "gone" | "unknown" } (unknown: its drive is not connected, or a path
@@ -1982,7 +2073,7 @@ function M.file_state(exe)
 end
 
 --- Starts the helper on one removal; its answer comes through `uninstall_state`.
-local function remove_job(verb, first, second)
+local function remove_job(verb, ...)
 	local tool = helper()
 	local ok_fs, fs = pcall(require, "fs")
 	if ok_fs then
@@ -1990,7 +2081,7 @@ local function remove_job(verb, first, second)
 	end
 	local job = file_of("uninstall", "txt")
 	os.remove(job .. ".done")
-	if not tool or not write(job, first .. "\n" .. second .. "\n") then
+	if not tool or not write(job, table.concat({ ... }, "\n") .. "\n") then
 		return { ok = false, error = "the helper could not be made" }
 	end
 	if not require("proc").spawn_hidden('"' .. tool:gsub("/", "\\") .. '" ' .. verb .. ' "' .. job .. '"') then
@@ -2000,13 +2091,16 @@ local function remove_job(verb, first, second)
 	return { ok = true }
 end
 
---- Moves a downloaded game's folder to the Recycle Bin (in the helper; `uninstall_state` tells how it went).
+--- Moves a downloaded game's folder to the Recycle Bin (in the helper; `uninstall_state` tells how it went). What the store did not deliver
+--- (saves, settings) is copied to the folder for replaced files first, and goes back with the next install.
 function M.uninstall(folder, exe)
 	folder, exe = tostring(folder or ""):gsub("/", "\\"), tostring(exe or ""):gsub("/", "\\")
 	if not folder:match("^%a:\\[^\\]") or folder:find('[<>"|%?%*%c]') or exe:find("%c") or paths.is_system_dir(folder) then
 		return { ok = false, error = "that folder cannot be removed" }
 	end
-	return remove_job("--recycle", folder, exe)
+	local care = require("care")
+	local appid, title = care.at(folder)
+	return remove_job("--recycle", folder, exe, appid and care.list_file(appid) or "", care.replaced_dir(), safe_name(title or folder:match("([^\\]+)\\*$"):gsub(" %(itch%.io[ %d]*%)$", ""), "Game"))
 end
 
 --- Uninstalls a GOG game with the uninstaller GOG put in its folder (registry: only where that install really is; a copied folder's
@@ -2015,7 +2109,7 @@ function M.gog_uninstall(game)
 	game = tostring(game or "")
 	for _, r in ipairs(require("stores").records(0).gog or {}) do
 		if tostring(r.id) == game and r.list then -- put there file by file (gogfiles.lua): our own list says what goes
-			return remove_job("--gog-files-remove", r.folder, r.list:gsub("/", "\\"))
+			return remove_job("--gog-files-remove", r.folder, (r.list:gsub("/", "\\")))
 		elseif tostring(r.id) == game then
 			local exe = tostring(r.uninstaller or ""):gsub('"', ""):gsub("/", "\\")
 			local dir, name = exe:match("^(.*)\\([^\\]+)$")

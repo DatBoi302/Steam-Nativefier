@@ -13,7 +13,7 @@ import { ALL_SPECS, lookers, settingsWalk } from './walk';
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const VISIBLE = /background|color|shadow|filter|opacity|translate|transform|scale|outline|decoration|border|stroke|fill/;
 /** The control fills its row, and the row is what lights up. */
-const ROWS = '.gwd-row, .gwl-row, .gwm-m, .gm-rep';
+const ROWS = '.gwl-row, .gwm-m, .gm-rep';
 
 const topSplit = (s: string) => {
 	const out: string[] = [];
@@ -46,6 +46,7 @@ function reacting(doc: Document, state: string): string[] {
 				let end = at + state.length;
 				for (let d = 0; end < sel.length && (d || !/[\s>+~]/.test(sel[end])); end++) d += sel[end] === '(' ? 1 : sel[end] === ')' ? -1 : 0;
 				const s = (sel.slice(0, at) + sel.slice(at + state.length, end)).replace(/::[\w-]+/g, '').trim();
+				if (s.split('(').length !== s.split(')').length) continue; // cut inside a bracket (`:has(button:hover)`): it would swallow every selector after it
 				try {
 					if (s) doc.body.matches(s), out.add(s);
 				} catch {
