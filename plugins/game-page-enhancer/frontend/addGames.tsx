@@ -17,7 +17,9 @@ import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { gameStorePage, openStorefront } from './storefront';
 import { Sym } from './symbols';
 import { openGamePage } from './windowFront';
-import { Pic } from './yourGames';
+import { useRowArt } from './rowArt';
+import { NoArt, Pic } from './yourGames';
+import { Nothing } from './nothing';
 
 /**
  * Settings > Non-Steam Games > Add Games: every game found on this PC, in the library of a signed-in store or in an emulator's folders, as one list with the same
@@ -68,18 +70,20 @@ const recordOf = (x?: ImportGame) => (x?.shortcut ? importRecords()[String(x.sho
 export const resetAddShow = (): void => void (lastShow = undefined);
 
 /** The first of these pictures that loads. */
-function Shot({ srcs, store }: { srcs: string[]; store: string }) {
+function Shot({ srcs, store, name, row }: { srcs: string[]; store: string; name?: string; row?: boolean }) {
 	const [failed, setFailed] = useState<string[]>([]);
 	const src = srcs.find((s) => s && !failed.includes(s));
-	return src ? <img alt="" key={src} {...picLoad(src)} draggable={false} src={src} onError={() => setFailed((f) => [...f, src])} /> : <i className="gwy-none"><Glyph k={glyph(store)} /></i>;
+	return src ? <img alt="" key={src} {...picLoad(src, row)} draggable={false} src={src} onError={() => setFailed((f) => [...f, src])} /> : <NoArt k={glyph(store)} name={name} />;
 }
 /** Its picture: the game's own artwork once it is in Steam, before that Steam's or the store's. */
-function Art({ i, big }: { i: Item; big?: boolean }) {
+function Art({ i, big, name, row }: { i: Item; big?: boolean; /** what a cover without a picture says */ name?: boolean; row?: boolean }) {
 	const id = i.x?.shortcut ?? i.g?.shortcut;
-	if (id) return <Pic appid={id >>> 0} slot={big ? '_hero' : 'p'} />;
+	if (id) return <Pic appid={id >>> 0} slot={big ? '_hero' : 'p'} alt={name ? i.title : ''} row={row} />;
 	const cdn = (f: string) => (i.x?.steam ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${i.x.steam}/${f}.jpg` : '');
-	return <Shot store={i.store} srcs={[...(big ? [cdn('library_hero'), cdn('header')] : [cdn('library_600x900'), cdn('header')]), i.x?.cover ?? '', i.g?.known?.icon ?? '']} />;
+	return <Shot store={i.store} name={name ? i.title : undefined} row={row} srcs={[...(big ? [cdn('library_hero'), cdn('header')] : [cdn('library_600x900'), cdn('header')]), i.x?.cover ?? '', i.g?.known?.icon ?? '']} />;
 }
+
+const artOf = (i: Item): string | undefined => (i.x?.shortcut ?? i.g?.shortcut ? String((i.x?.shortcut ?? i.g!.shortcut!) >>> 0) : i.x?.steam ? `0:${i.x.steam}` : undefined);
 
 /** Everything that can be listed: the stores' games and the console games, each with where it stands. */
 function useItems(hiddenList: string[], say: (s: string) => void, before: () => void) {
@@ -228,7 +232,7 @@ function Detail({ i, act }: { i: Item; act: Do }) {
 			</div>
 			<div className="gwy-in tl">
 				<span className="gwy-cv">
-					<Art i={i} />
+					<Art i={i} name />
 				</span>
 				<div className="gwy-ti">
 					<h2 title={i.title}>{i.title}</h2>
@@ -326,6 +330,7 @@ export function AddGames({ card }: { card: Card }) {
 	const end = useRef<HTMLDivElement>(null);
 	const page = useRef<HTMLDivElement>(null);
 	useHandover(page, '.gwy-cov');
+	const art = useRowArt(grid);
 	useEffect(() => {
 		if (nav.flash === 'console') setStore('console'), setShow('');
 	}, [nav.flash]);
@@ -476,12 +481,12 @@ export function AddGames({ card }: { card: Card }) {
 							</span>
 						</div>
 					</div>
-					<div className={`gwy-cov ${asList ? 'list' : 'tiles'}`} ref={grid}>
+					<div className={`gwy-cov ${asList ? 'list' : 'tiles'}`} ref={grid} {...art}>
 						{list.slice(0, shown).map((i) => (
-							<div key={i.k} data-k={i.k} data-store={i.store} className={`gwj-row ${picked.includes(i.k) || (!picked.length && i === sel) ? 'on' : ''} ${i.where === 'notinst' || i.where === 'hidden' ? 'gone' : ''}`}>
+							<div key={i.k} data-k={i.k} data-art={asList ? artOf(i) : undefined} data-store={i.store} className={`gwj-row ${picked.includes(i.k) || (!picked.length && i === sel) ? 'on' : ''} ${i.where === 'notinst' || i.where === 'hidden' ? 'gone' : ''}`}>
 								<button type="button" className="gwj-pick" title={i.title} aria-pressed={picked.includes(i.k)} onClick={(e) => click(i.k, e)}>
 									<span className="gwy-img">
-										<Art i={i} />
+										<Art i={i} row name={!asList} />
 									</span>
 									<span className="gwj-ti">
 										<b>{i.title}</b>
@@ -503,7 +508,7 @@ export function AddGames({ card }: { card: Card }) {
 						))}
 						{!list.length && (
 							<div className="gwy-empty" data-k={`none ${store} ${show}`}>
-								<p>{none}</p>
+								{loading || !scan ? <p>{none}</p> : <Nothing>{none}</Nothing>}
 								{help && (
 									<button type="button" className="gs-btn" onClick={() => nav.go(help[1])}>
 										{help[0]}

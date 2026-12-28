@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Fan, Img } from './coverFan';
+import { CoverBelt } from './belt';
+import { appsOfKind, Fan, Img } from './coverFan';
+import { mixed } from './exampleGame';
 import { ApplyAll, unique } from './emulatorProfileBits';
 import { blockersOf, liveInstall, runAddLists, runFixPaths, runReplaceDlls, TITLES, type BlockerId } from './emulatorHealth';
 import { fieldMeta, isOn } from './emulatorMeta';
-import { applyChanges, cachedRelease, type Change, differences, getRows, isOlderBuild, isScanning, lastScan, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type Row } from './emulators';
+import type { GameKind } from './gameType';
+import { applyChanges, cachedRelease, type Change, differences, getRows, isOlderBuild, isScanning, lastScan, scanProgress, onEmulatorData, planFor, scanGame, scanLibrary, type Family, type Row } from './emulators';
 import { useGlide } from './glide';
 import { usePrefTick } from './prefBus';
 import { getEmuAutoSetup, getEmuProfile, setEmuAutoSetup } from './prefs';
@@ -12,6 +15,7 @@ import { Seg, Sw, useUi } from './settingsKit';
 import { Fold } from './ui';
 import { openGamePage } from './windowFront';
 import { SYMBOLS } from './symbols';
+import { Nothing } from './nothing';
 
 /**
  * The Emulators pages of the settings window: Games (every game with an emulator and what it needs) and Profile (the emulator profile that used
@@ -142,14 +146,21 @@ export function EmuGamesPage() {
 		if (scanned && all.length) localStorage.setItem(LAST, JSON.stringify({ ids: all.slice(0, 14).map((r) => r.appid), n: all.length }));
 	}, [scanned, all.length]); // eslint-disable-line react-hooks/exhaustive-deps
 	const known = lastKnown();
+	const covers = useMemo(() => (known.ids.length ? mixed(known.ids, (i) => i) : appsOfKind('standalone' as GameKind, 14)).map(cover), [known.ids.join()]);
+	const at = scanProgress();
 	if (!scanned)
 		return (
 			<div className="gwe">
 				<div className="gw-sf gwe-scan">
-					{known.ids.length > 0 && <Fan srcs={known.ids.slice(0, 5).map(cover)} />}
+					{covers.length > 0 && (
+						<span className={`gwe-look ${scanning ? 'on' : ''}`}>
+							<Fan srcs={covers} />
+							{scanning && <CoverBelt srcs={covers} />}
+						</span>
+					)}
 					<div>
 						<b>{scanning ? 'Scanning your games…' : 'Not scanned yet'}</b>
-						<small>{known.n ? `Last time ${known.n} games used the Steam emulator. A scan checks each can save its unlocks and matches your profile.` : 'A scan finds the games that use the Steam emulator, and checks that each can save its unlocks and matches your profile.'}</small>
+						<small>{scanning && at.total ? `${at.done} of ${at.total} games looked at` : known.n ? `Last time ${known.n} games used the Steam emulator. A scan checks each can save its unlocks and matches your profile.` : 'A scan finds the games that use the Steam emulator, and checks that each can save its unlocks and matches your profile.'}</small>
 					</div>
 					<button type="button" className="gs-btn pri" disabled={scanning} onClick={() => void scanLibrary()}>
 						{scanning ? 'Scanning…' : 'Scan Games'}
@@ -248,7 +259,7 @@ export function EmuGamesPage() {
 						</div>
 					);
 				})}
-				{!list.length && <p className="gwe-none">{query ? 'No game matches that.' : 'Nothing here.'}</p>}
+				{!list.length && <Nothing>{query ? 'No game matches that.' : 'Nothing here.'}</Nothing>}
 				{rest > 0 && (
 					<button type="button" className="gwe-more" onClick={() => setShown(shown + SHOWN)}>
 						{filter === 'all' && !query ? `${rest} more, all fine` : `Show ${Math.min(rest, SHOWN)} More (${rest})`}

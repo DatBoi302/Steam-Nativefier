@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type Drive, type DiskGame, type Part, PARTS, useDrives } from './drives';
+import { breaks } from './diag/breaks';
+import { GamePic } from './gamePic';
 import { KIND_NAMES } from './gameType';
 import { onImportChange } from './importer';
 import { autoDownloadFolder } from './itchInstall';
 import { bytesText } from './installPlaces';
+import { getOverride, isShortcutApp } from './matchStore';
 import { LitPane } from './pictures';
 import { getDownloadFolder, getImportFolders, getInstallLocations } from './prefs';
 import { usePrefTick } from './prefBus';
@@ -65,6 +68,21 @@ function Big({ games }: { games: DiskGame[] }) {
 	);
 }
 
+/** The three largest games of a drive, the largest at the edge. */
+const DriveArt = ({ games }: { games: DiskGame[] }) => (
+	<span className="gwx-art" aria-hidden="true">
+		{!breaks.drivebare &&
+			games
+				.slice(0, 3)
+				.reverse()
+				.map((g) => (
+					<span key={g.id}>
+						<GamePic appid={isShortcutApp(g.id) ? g.id : 0} real={isShortcutApp(g.id) ? getOverride(g.id) ?? 0 : g.id} kind="cover" />
+					</span>
+				))}
+	</span>
+);
+
 /** The folder new games go to now. */
 export function useTarget(): string {
 	usePrefTick();
@@ -92,6 +110,7 @@ export function InstallsAside() {
 				<div className="gwx-drives" role="group" aria-label="Drive">
 					{(drives ?? []).slice(0, 5).map((x) => (
 						<button type="button" key={x.letter} className={x === d ? 'on' : ''} aria-pressed={x === d} aria-label={`Drive ${x.letter}, ${bytesText(x.free)} free`} onClick={() => setPicked(x.letter)}>
+							<DriveArt games={x.top} />
 							<span className="ring">
 								<Ring d={x} thick={14} />
 								<b>{x.letter}:</b>

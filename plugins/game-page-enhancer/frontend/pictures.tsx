@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Img } from './coverFan';
+import { coverOf, Img } from './coverFan';
 import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
-import { useExampleGame } from './exampleGame';
+import { mixed, useStar } from './exampleGame';
+import { getOverride } from './matchStore';
+import { useShots } from './shots';
 import { AchPic, useUnlocks } from './exampleUnlocks';
 import { useSlide } from './motion';
 import { usePrefTick } from './prefBus';
@@ -215,6 +217,14 @@ const crop = (id: number | null, i: number, size = 260): CSSProperties => ({
 	backgroundPosition: `${[8, 92, 50, 30, 70][i % 5]}% ${[30, 60, 90, 40, 75][i % 5]}%`,
 });
 
+/** One of its small pictures: a screenshot of the game, else a part of its own artwork; empty while Steam is asked, so nothing is swapped. */
+function Bit({ shots, n, id }: { shots: string[] | null; n: number; id: number }) {
+	const [gone, setGone] = useState('');
+	const u = shots?.[n];
+	const real = !!u && gone !== u;
+	return <i style={shots && !real ? crop(id, n, [260, 420, 180, 330, 520, 230, 300, 460][n]) : undefined}>{real && <Img key={u} src={u} onMissing={() => setGone(u)} />}</i>;
+}
+
 /** Does an Off / Steam / Non-Steam / All choice cover the page that is drawn? */
 const forKind = (id: string, def: string): boolean => ['all', shownIsShortcut() ? 'nonsteam' : 'steam'].includes(String(rv(id, def)));
 /** What Steam's own bar has when ours is switched off. */
@@ -228,8 +238,10 @@ const TABS = ['Store Page', 'Community Hub', 'Guides', 'DLC', 'Support', 'Worksh
 export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	usePrefTick();
 	usePlaybarTick();
-	const id = useExampleGame();
+	const id = useStar();
 	const [won] = useUnlocks(id);
+	const all = useShots(getOverride(id) ?? 0);
+	const shots = useMemo(() => all && mixed(all, (u) => u), [all]);
 	const page = useRef<HTMLDivElement | null>(null);
 	useSlide(page);
 	const logoSize = Number(rv('logoSizeOn', false) && forKind('logoWho', 'all') ? rv('logoAmount', 1.5) : 0);
@@ -304,7 +316,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 				</div>
 				<Part on={about}>
 					<div className="gwv-about" data-k="about" data-f="aboutOpen nativeInfo nsWidgets">
-						<i style={crop(id, 2, 700)} />
+						<i>{id ? <Img src={coverOf(id)} fallback={coverOf(id).replace(/p\.png$/, 'p.jpg')} /> : null}</i>
 						<span>
 							{[96, 88, 62].map((w) => (
 								<u key={w} style={{ width: `${w}%` }} />
@@ -342,7 +354,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 							<Card title="Post-Game Summary" k="post" f="nativeSummary nsWidgets">
 								<span className="gwv-shs">
 									{[0, 1, 2].map((i) => (
-										<i key={i} style={crop(id, i)} />
+										<Bit key={i} shots={shots} n={i} id={id} />
 									))}
 								</span>
 							</Card>
@@ -351,7 +363,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 							<Card title={own ? 'News' : 'Activity'} k="news" f="newsOn newsContent newsMax nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
 								{posts.map((post, i) => (
 									<span key={post[0]} className="gwv-post" data-f="newsContent clkNews linkHandling">
-										<i style={crop(id, i + 1, 300)} />
+										<Bit shots={shots} n={3 + i} id={id} />
 										<span>
 											<strong>
 												{post[0]}
@@ -370,8 +382,8 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 						<Part on={has('community')}>
 							<Card title="Community Content" k="comm" f="community nsWidgets">
 								<span className="gwv-shs">
-									{[3, 4, 2].map((i) => (
-										<i key={i} style={crop(id, i)} />
+									{[5, 6, 7].map((i) => (
+										<Bit key={i} shots={shots} n={i} id={id} />
 									))}
 								</span>
 							</Card>

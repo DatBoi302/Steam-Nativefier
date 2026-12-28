@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAccounts, loadAccounts, onAccounts, signOut, STORE_NAMES, type AccountState, type StoreId } from './accounts';
 import { Fan, appsOfKind, coverOf } from './coverFan';
+import { mixed } from './exampleGame';
 import { gameKind, onKindsChanged, type GameKind } from './gameType';
 import { lastImportScan, onImportChange } from './importer';
 import { Glyph } from './storeGlyphs';
@@ -115,10 +116,10 @@ function countInSteam(kind: GameKind): number {
 
 /** Covers for a store's fan: games of yours that came from it, else the covers its own scan found. */
 function fanFor(id: StoreId): string[] {
-	const own = appsOfKind(id, 5).map(coverOf);
+	const own = appsOfKind(id, 9).map(coverOf);
 	if (own.length) return own;
 	const scan = lastImportScan()?.games ?? [];
-	return scan.filter((g) => g.store === id && g.cover).slice(0, 5).map((g) => g.cover as string);
+	return mixed(scan.filter((g) => g.store === id && g.cover), (g) => g.cover as string).slice(0, 9).map((g) => g.cover as string);
 }
 
 const FACT = {

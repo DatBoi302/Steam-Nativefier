@@ -12,7 +12,7 @@
 import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
 import { pageLook } from './pageLook';
-import { menuProbe, plainBar, readWorn, switchProbe, wornLook, wornWords, type Worn } from './steamLook';
+import { menuProbe, pagesProbe, plainBar, readWorn, switchProbe, wornLook, wornWords, type Worn } from './steamLook';
 import { steamSel } from './steamSelectors';
 
 // ---------------------------------------------------------------------------------------------------------------- the style sheets
@@ -315,7 +315,7 @@ export function readTheme(doc: Document): Seen {
 	box.setAttribute('data-gpe-probe', '');
 	box.setAttribute('aria-hidden', 'true');
 	box.style.cssText = 'position:fixed!important;left:-4000px!important;top:0!important;width:900px;height:600px;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important';
-	box.innerHTML = PROBE + switchProbe() + menuProbe();
+	box.innerHTML = PROBE + switchProbe() + menuProbe() + pagesProbe();
 	doc.body.appendChild(box);
 	try {
 		const of = (sel: string): CSSStyleDeclaration => w.getComputedStyle(box.querySelector(sel)!);
@@ -373,8 +373,8 @@ export function readTheme(doc: Document): Seen {
 	}
 }
 
-/** How round we are, for how round the theme's buttons are: Steam's own 2px is 0.6, 8px is 1 and from there it grows along, up to twenty. Pills say nothing about boxes. */
-export const cornerScale = (px: number): number => +(px > 30 ? 1.5 : px < 2 ? px * 0.3 : px < 8 ? 0.6 + (px - 2) / 15 : Math.min(px, 20) / 8).toFixed(3);
+/** How round our boxes are: as round as the theme's buttons (Steam's own: 2px, like its boxes), up to twenty. We draw them with 8px, smaller things with less. Pills say nothing about boxes. */
+export const cornerScale = (px: number): number => +(px > 30 ? 1.5 : Math.min(px, 20) / 8).toFixed(3);
 
 function words(l: Look, worn: Worn): string {
 	const light = lumi(l.bg) > 0.3;

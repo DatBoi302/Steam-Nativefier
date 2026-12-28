@@ -21,7 +21,7 @@ const CSS = `
 .ga { position: absolute; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; gap: 10px; padding: 40px 24px 0; box-sizing: border-box; background: rgba(10,10,12,.55); backdrop-filter: blur(12px) brightness(.6); color: #e8eaed; font-size: 14px; animation: ga-in .18s ease-out; }
 @keyframes ga-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ga { animation: none; } }
-.ga-page { position: relative; display: flex; flex-direction: column; width: min(1100px, 100% - 60px); height: calc(100% - 24px); overflow: hidden; border-radius: 8px; background: #16171a; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 24px 60px rgba(0,0,0,.5); }
+.ga-page { position: relative; display: flex; flex-direction: column; width: min(1100px, 100% - 60px); height: calc(100% - 24px); overflow: hidden; border-radius: var(--gpe-win-r, 8px); background: #16171a; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 24px 60px rgba(0,0,0,.5); }
 .ga-head { position: relative; display: flex; align-items: flex-end; gap: 18px; padding: 22px 24px 18px; overflow: hidden; }
 .ga-head::before { content: ""; position: absolute; inset: -30px; background: var(--ga-hero) center 35% / cover; filter: blur(22px) saturate(1.2); opacity: .35; }
 .ga-head > * { position: relative; }

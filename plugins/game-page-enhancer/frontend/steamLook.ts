@@ -7,7 +7,7 @@
  * its ground, and a main button that looks like every other one.
  */
 import { breaks } from './diag/breaks';
-import { steamClass } from './steamSelectors';
+import { steamClass, steamHash } from './steamSelectors';
 
 type Rgb = [number, number, number];
 /** One of Steam's elements: the words for the style sheet. */
@@ -19,7 +19,9 @@ type Switch = { w: number; h: number; r: string; off: string; on: string | null;
 type Bar = { w: number; thumb: string };
 /** Steam's context menu: what it is painted with, its corner, its writing. */
 type Menu = { fill: string; corner: string; ink: string };
-export type Worn = Record<'b' | 'm' | 'f', Pair> & { sw?: Switch | null; bar?: Bar; menu?: Menu | null };
+export type Worn = Record<'b' | 'm' | 'f', Pair> & { sw?: Switch | null; bar?: Bar; menu?: Menu | null; win?: number; page?: Page | null };
+/** The page that is open in the list of Steam's own Settings window, and the colour of its icon. */
+type Page = { on: Dress; icon: string };
 export type Tools = { contrast: (a: Rgb, b: Rgb) => number };
 
 /** Where Steam's three stand in the probe. */
@@ -199,6 +201,20 @@ export function readMenu(win: Window, box: HTMLElement): Menu | null {
 	return { fill: d.fill, corner: [d, ...all].find((x) => parseFloat(x.corner))?.corner ?? '0px', ink: win.getComputedStyle(item).color };
 }
 
+const L = (n: string): string => steamClass('pages', n);
+/** The list of pages of Steam's Settings window with one page open, for the same box. */
+export const pagesProbe = (): string => `<div class="${L('PagedSettingsDialog')}"><div data-pg class="${L('PagedSettingsDialog_PageListColumn')}" style="width: 200px"><div class="${L('PagedSettingsDialog_PageList')}"><div class="${L('PagedSettingsDialog_PageListItem')}"></div><div data-pg-on class="${L('PagedSettingsDialog_PageListItem')} ${L('Active')}"><div class="${L('PageListItem_Icon')}"></div><div class="${L('PageListItem_Title')}">x</div></div></div></div></div>`;
+function readPage(win: Window, box: HTMLElement): Page | null {
+	const e = box.querySelector<HTMLElement>('[data-pg-on]');
+	if (!e || !steamHash('pages', 'PagedSettingsDialog_PageListItem')) return null;
+	return { on: dress(win.getComputedStyle(e)), icon: win.getComputedStyle(e.firstElementChild!).color };
+}
+/** How round Steam's windows are: whichever of the layers of a dialog the theme rounds. */
+function readWindow(win: Window, box: HTMLElement): number {
+	const all = [box, ...['.ModalPosition', '.ModalPosition_Content', '.DialogContent', '.DialogContent_InnerWidth'].map((s) => box.querySelector<HTMLElement>(s)!)];
+	return Math.min(20, Math.max(...all.map((e) => (e && parseFloat(win.getComputedStyle(e).borderTopLeftRadius)) || 0)));
+}
+
 function readBar(win: Window, box: HTMLElement): Bar {
 	const b = win.document.createElement('div');
 	b.style.cssText = 'width:80px;height:60px;overflow:hidden scroll';
@@ -227,7 +243,7 @@ export function readWorn(doc: Document, box: HTMLElement, later: () => void): Wo
 	try {
 		for (const e of els) e.classList.add('gpe-hv');
 		const lit = els.map((e) => dress(win.getComputedStyle(e)));
-		return { ...Object.fromEntries(KEYS.map((k, i) => [k, { rest: rest[i], over: lit[i] }])), sw: readSwitch(win, box), bar: readBar(win, box), menu: readMenu(win, box) } as Worn;
+		return { ...Object.fromEntries(KEYS.map((k, i) => [k, { rest: rest[i], over: lit[i] }])), sw: readSwitch(win, box), bar: readBar(win, box), menu: readMenu(win, box), win: readWindow(win, box), page: readPage(win, box) } as Worn;
 	} finally {
 		st.remove();
 	}
@@ -282,6 +298,19 @@ export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc
 		const far = contrast([255, 255, 255], under) > contrast([16, 18, 21], under) ? '#fff' : '#101215';
 		out.push(`--pg-mn-on: color-mix(in srgb, ${ink} 30%, ${far})`);
 		if (contrast(under, on.bg) < 1.25) out.push(`--pg-mn-e: color-mix(in srgb, ${css(on.tx)} 18%, transparent)`);
+	}
+	if (w.win !== undefined && !breaks.roundwin) out.push(`--gpe-win-r: ${w.win}px`);
+	if (w.page && !breaks.roundwin) {
+		const { on: d, icon } = w.page;
+		out.push(`--gpe-pg-r: ${d.corner}`);
+		const under = paint(d);
+		const forgot = STOCK.b.test(d.fill) && !GROUNDS.some((g) => near(on.bg, g, 10)); // the theme colours the app and left Steam's list as it was
+		const drawn = (/[1-9]/.test(d.edge[0]) && d.edge[1] !== 'none') || d.shadow !== 'none';
+		// one that cannot be told from the others is no mark: then ours stays
+		if (!forgot && (drawn || contrast(under, on.bg) >= 1.12)) {
+			const read = (c: string): string => (contrast(over(under, pixel(c)), under) >= 3 ? c : css(contrast([255, 255, 255], under) > contrast([16, 18, 21], under) ? [255, 255, 255] : [16, 18, 21]));
+			out.push(`--gpe-pg: ${solid(d.fill)}; --gpe-pg-ew: ${d.edge[0]}; --gpe-pg-es: ${d.edge[1]}; --gpe-pg-ec: ${d.edge[2]}; --gpe-pg-shadow: ${d.shadow}; --gpe-pg-ink: ${read(d.ink)}; --gpe-pg-ic: ${read(icon)}`);
+		}
 	}
 	for (const k of KEYS) {
 		const lit = JSON.stringify(w[k].rest) === JSON.stringify(w[k].over);

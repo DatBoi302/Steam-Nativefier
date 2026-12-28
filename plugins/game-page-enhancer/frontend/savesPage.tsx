@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadSavesRoot } from './backupHome';
+import { Leaves } from './glide';
 import { openFolder, pickFolder } from './backupFolder';
 import { Where } from './backupsPage';
 import { resolveStoreUrls } from './artwork';
@@ -15,10 +16,12 @@ import { gameLabel, getOverride, isShortcutApp } from './matchStore';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { getSaveCopiesCap, getSaveRules, getSaveWho, setSaveCopiesCap, setSaveRule, setSaveWho, type SaveWho } from './prefs';
 import { about, asState, capFor, copiesOf, findPlaces, historyKey, KIND, lastAutoCopy, openSaveCopies, ownerOf, placeName, remember, saveJob, saveWhy, size, when, type Place, type State } from './saveCopies';
+import { useRowArt } from './rowArt';
 import { InfoDot, Seg, Sel, useUi } from './settingsKit';
 import { setSteamCloud, steamCloud } from './steamCloud';
 import { Sym, SYMBOLS } from './symbols';
 import { Fold } from './ui';
+import { Nothing } from './nothing';
 
 /**
  * Backups > Saved Games: every game with copies of its save, Steam and non-Steam, and the cloud saves of Epic and GOG games. A click on a game turns
@@ -166,6 +169,7 @@ function Games({ use, bad, onPick, again }: { use: Use | null; bad: string; onPi
 	const [high, setHigh] = useState(600);
 	const box = useRef<HTMLDivElement>(null);
 	const sky = cloudShown();
+	const art = useRowArt(box);
 	useEffect(() => onCloud(() => setRound((n) => n + 1)), []);
 	useLayoutEffect(() => {
 		const el = box.current!;
@@ -205,6 +209,7 @@ function Games({ use, bad, onPick, again }: { use: Use | null; bad: string; onPi
 	};
 	return (
 		<>
+			<Leaves part=".gwk-sv" step={() => 1} />
 			<div className="gw-sf gwk-rule">
 				<div className={`gw-line ${open ? 'open' : ''}`}>
 					<div className="gw-lh has" onClick={(e) => !(e.target as HTMLElement).closest('.gs-ctl') && setOpen(!open)}>
@@ -246,15 +251,15 @@ function Games({ use, bad, onPick, again }: { use: Use | null; bad: string; onPi
 				<Seg view label="Which games" value={show} onChange={(v) => ((kept.show = v as Show), setShow(v as Show), toTop())} opts={[{ v: 'copies', l: `With Copies ${groups.copies.length}` }, ...(sky ? [{ v: 'cloud', l: `Cloud Saves ${groups.cloud.length}` }] : []), { v: 'all', l: `All Installed ${groups.all.length}` }]} />
 				<input className="gs-inp" placeholder="Search" aria-label="Search games" value={q} onChange={(e) => ((kept.q = e.target.value), setQ(e.target.value), toTop())} />
 			</div>
-			<div className="gwk-list gw-sf" ref={box} onScroll={(e) => ((kept.top = e.currentTarget.scrollTop), setTop(e.currentTarget.scrollTop))}>
-				{use && !list.length && <p className="gwk-none">{q ? 'No game with that name.' : show === 'cloud' ? 'Games you add as Epic or GOG appear here.' : 'The first copy is made after you play.'}</p>}
+			<div className="gwk-list gw-sf" ref={box} {...art} onScroll={(e) => ((kept.top = e.currentTarget.scrollTop), setTop(e.currentTarget.scrollTop))}>
+				{use && !list.length && <Nothing>{q ? 'No game with that name.' : show === 'cloud' ? 'Games you add as Epic or GOG appear here.' : 'The first copy is made after you play.'}</Nothing>}
 				<div style={{ height: list.length * ROW }}>
 					{list.slice(from, from + Math.ceil(high / ROW) + 7).map((g, n) => {
 						const sid = g.cloud ? g.id : g.ids.find((i) => sky && cloudStoreOf(i));
 						const c = sid ? cloudStat(isOn(sid), known(sid)) : null;
 						const go = (): void => (g.id ? onPick(g.id) : openFolder(g.dir!));
 						return (
-							<button type="button" key={g.id || g.dir} className="gwk-g" style={{ transform: `translateY(${(from + n) * ROW}px)` }} onClick={go}>
+							<button type="button" key={g.id || g.dir} className="gwk-g" data-art={g.id || undefined} style={{ transform: `translateY(${(from + n) * ROW}px)` }} onClick={go}>
 								<i>{g.id ? <Pic id={g.id} kind="cover" /> : <GonePic name={g.name} />}</i>
 								<span><b>{g.name}</b><small>{g.ids.length ? <Marks g={g} /> : kindOf(0)}</small></span>
 								<em className={`sky ${c?.tone ?? ''}`}>{c && <><Sym name={CLOUD_SYM[c.icon]} size={15} /> {c.text}</>}</em>
@@ -358,6 +363,7 @@ function OneGame({ id, onBack }: { id: number; onBack: () => void }) {
 	const none = !found ? '' : found.shared ? 'The emulator keeps the saves of all its games in one place, so they are not copied for one game alone.' : !place ? (found.registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied.' : 'No save folder is known yet. Play the game once, or choose the folder.') : guess ? 'The save folder is not known for sure. Choose it once.' : st && !rows.length ? (has ? 'No copies yet.' : 'There is no saved game in this folder yet.') : '';
 	return (
 		<div className="gwk-one">
+			<Leaves part=".gwk-sv" step={() => -1} />
 			<div className="gw-hero gwk-game">
 				<div className="gwk-bg" aria-hidden="true"><Pic id={id} kind="hero" /></div>
 				<div className="gwk-l">

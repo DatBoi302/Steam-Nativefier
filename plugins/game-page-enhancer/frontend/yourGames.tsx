@@ -18,15 +18,17 @@ import * as P from './prefs';
 import { breaks } from './diag/breaks';
 import { fitsSearch } from './gameSearch';
 import { useGlide, useHandover } from './glide';
-import { hours } from './libraryStats';
+import { hours } from './libraryCards';
 import { Seg, Sel, Sw } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
 import { Drop } from './motion';
+import { useRowArt } from './rowArt';
 import { Sym } from './symbols';
 import { openGamePage } from './windowFront';
 import { OverlayButton } from './overlayPicker';
+import { Nothing } from './nothing';
 
 /**
  * Settings > Non-Steam Games > Games: every non-Steam game, as covers or as a tight list that sorts, with the filters and the detail beside it.
@@ -64,14 +66,22 @@ const stampOf = (appid: number): number => {
 	}
 };
 
-/** A picture of the game's own art: tries .png then .jpg of the grid name, else leaves a flat box. */
-export function Pic({ appid, slot, className, alt = '' }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string }) {
+/** Stands in for artwork a game does not have: the mark of its store and its name on the theme's own panel, never an empty or black box. */
+export const NoArt = ({ k, name, className = '' }: { k: string; name?: string; className?: string }) => (
+	<i className={`gwy-none ${breaks.blackart ? 'black' : ''} ${className}`} style={{ ['--c' as string]: KIND_COLOR[k as GameKind] ?? 'var(--acc)' }}>
+		<Glyph k={k} />
+		{name && <span>{name}</span>}
+	</i>
+);
+
+/** A picture of the game's own art: tries .png then .jpg of the grid name, else its stand-in. `row`: in a list. */
+export function Pic({ appid, slot, className, alt = '', row }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string; row?: boolean }) {
 	const at = (e: string) => loopback(`${appid}${slot}.${e}`, stampOf(appid));
 	const first = () => (['png', 'jpg'] as const)[startAt([at('png'), at('jpg')])];
 	const [ext, setExt] = useState<'png' | 'jpg' | null>(first);
 	useEffect(() => setExt(first()), [appid]); // eslint-disable-line react-hooks/exhaustive-deps
-	if (!ext) return <i className={`gwy-none ${className ?? ''}`}>{alt}</i>;
-	return <img className={className} alt={alt} {...picLoad(at(ext))} draggable={false} src={at(ext)} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
+	if (!ext) return <NoArt k={gameKind(appid)} name={alt} className={className} />;
+	return <img className={className} alt={alt} {...picLoad(at(ext), row)} draggable={false} src={at(ext)} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
 }
 
 /** What Steam's own list knows of a game. */
@@ -196,6 +206,7 @@ export function YourGames() {
 	const end = useRef<HTMLDivElement>(null);
 	const page = useRef<HTMLDivElement>(null);
 	useHandover(page, '.gwy-cov');
+	const art = useRowArt(grid);
 
 	const rows = games.map((g) => {
 		const k = gameKind(g.appid);
@@ -340,14 +351,14 @@ export function YourGames() {
 						</div>
 					</div>
 				)}
-				<div className={`gwy-cov ${asList ? 'list' : ''}`} ref={grid}>
+				<div className={`gwy-cov ${asList ? 'list' : ''}`} ref={grid} {...art}>
 					{list.slice(0, shown).map(({ g, k }) => {
 						const s = states.get(g.appid)!;
 						const p = asList ? playedOf(g.appid) : null;
 						return (
-							<button key={g.appid} data-k={g.appid} data-app={g.appid} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
+							<button key={g.appid} data-k={g.appid} data-app={g.appid} data-art={asList ? g.appid : undefined} type="button" className={`${(picked.includes(g.appid) || (picked.length === 0 && g.appid === selId)) ? 'on' : ''} ${s.missing ? 'gone' : ''}`} title={g.name} aria-pressed={picked.includes(g.appid)} onClick={(e) => click(g.appid, e)}>
 								<span className="gwy-img">
-									<Pic appid={g.appid} slot="p" alt={asList ? '' : g.name} />
+									<Pic row appid={g.appid} slot="p" alt={asList ? '' : g.name} />
 								</span>
 								<b>{g.name}</b>
 								{s.need ? (
@@ -363,7 +374,7 @@ export function YourGames() {
 							</button>
 						);
 					})}
-					{list.length === 0 && <p className="gwy-empty">{games.length ? 'No game fits these filters.' : 'Reading your library…'}</p>}
+					{list.length === 0 && <div className="gwy-empty">{games.length ? <Nothing>{q.trim() ? 'No game fits this search.' : 'No game fits these filters.'}</Nothing> : <p>Reading your library…</p>}</div>}
 					<div ref={end} className="gwy-end" />
 				</div>
 				</div>

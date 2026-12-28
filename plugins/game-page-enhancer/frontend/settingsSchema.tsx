@@ -1,3 +1,4 @@
+import { MOVES, PACES } from './aboutPage';
 import { ArtAside, GamesPage, overlayLines, ovlOn, StorePage } from './artPage';
 import { syncXboxLayer } from './xbox';
 import { YourGames } from './yourGames';
@@ -610,6 +611,9 @@ const about: Card = {
 	title: 'About',
 	rows: [
 		{ id: 'ver', t: 'info', label: 'Steam Nativefier', sub: () => `Version ${P.PLUGIN_VERSION}${cachedRelease() ? ' · emulator ' + (cachedRelease() as any).tag : ''}` },
+		{ id: 'backdrop', t: 'sw', label: 'Blurred artwork', keywords: 'background blur hero wash', tip: 'The colours of the artwork behind the sidebar and the top bar of this window.', bind: val(P.getBackdrop, P.setBackdrop, true) },
+		{ id: 'pagemove', t: 'seg', label: 'Page moves', keywords: 'transition animation deal slide cube effect', tip: 'How one page of this window turns into the next.', opts: MOVES, bind: val<string | number>(P.getPageMove, (v) => P.setPageMove(v as P.PageMove), 'deal') },
+		{ id: 'movepace', t: 'seg', label: 'Speed of page moves', keywords: 'transition animation slow fast', tip: 'How fast the pages of this window move.', opts: PACES, bind: val<string | number>(P.getMovePace, (v) => P.setMovePace(v as P.MovePace), 'normal') },
 		{ id: 'spotlight', t: 'sw', label: 'Pointer spotlight', tip: 'A soft light that follows the pointer in this window and the emulator profile window.', bind: val(P.getSpotlight, P.setSpotlight, false) },
 		{
 			id: 'reset',

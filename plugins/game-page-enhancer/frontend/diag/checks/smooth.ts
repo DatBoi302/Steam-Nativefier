@@ -1,6 +1,7 @@
 import { getLibraryDocument } from '../../dom';
 import { getCurrentAppid } from '../../pageWatcher';
 import { isPageSettingsOpen, setPageSettingsOpen } from '../../pageSettingsStore';
+import { breaks } from '../breaks';
 import { register } from '../runner';
 import { F, P, S, W } from '../types';
 import { FROZEN, settingsWalk } from './walk';
@@ -9,6 +10,57 @@ import { FROZEN, settingsWalk } from './walk';
  * Is it quick, and does nothing blink? Opens the settings pages and the page menu's Artwork tab and looks at the frames: a page that freezes the window,
  * a tab marker that is not the size of its tab, artwork that is swapped for other artwork after it was shown.
  */
+
+/**
+ * What our `:has()` rules cost: a change they watch for (an element of a name that stands in their brackets comes or goes), with and without them. A loose one makes the
+ * browser style the whole window again. The names of those that cost more than 4 ms per change. Break: `slowhas`.
+ */
+const WITH_PAGE = new Set(['gwl', 'gwe-epg']); // these come once, together with the page they shape: that change is wanted
+function slowHas(doc: Document, at: Element): string[] {
+	const el = doc.getElementById('gpe-styles') as HTMLStyleElement | null;
+	const sheet = el?.sheet;
+	if (!el || !sheet) return [];
+	if (breaks.slowhas) sheet.insertRule('.gs:has(.gs-dd) * { outline-color: red; }', sheet.cssRules.length);
+	const out: Array<[parent: any, at: number, css: string]> = [];
+	const mine = (r: any): boolean => !!r.selectorText && /:has\(/.test(r.selectorText) && /\.(gs|gw|ep|ms)/.test(r.selectorText);
+	const names = new Set<string>();
+	const walk = (p: any, drop: boolean): void => {
+		for (let i = p.cssRules.length - 1; i >= 0; i--) {
+			const r = p.cssRules[i];
+			if (mine(r)) {
+				for (const m of r.selectorText.matchAll(/:has\(([^)]*)/g)) for (const c of m[1].matchAll(/\.([\w-]+)/g)) if (!WITH_PAGE.has(c[1])) names.add(c[1]);
+				if (drop) out.push([p, i, r.cssText]), p.deleteRule(i);
+			} else if (r.cssRules && !r.selectorText) walk(r, drop);
+		}
+	};
+	const view = doc.defaultView!;
+	const far = doc.querySelector('.gw-ni') ?? at;
+	const cost = (name: string): number => {
+		const t: number[] = [];
+		const e = doc.createElement('i');
+		e.className = name;
+		e.style.display = 'none';
+		for (let i = 0; i < 9; i++) {
+			const from = performance.now();
+			if (i % 2) e.remove();
+			else at.appendChild(e);
+			void view.getComputedStyle(at).color;
+			void view.getComputedStyle(far).color;
+			t.push(performance.now() - from);
+		}
+		e.remove();
+		return t.sort((a, b) => a - b)[4];
+	};
+	walk(sheet, false);
+	try {
+		const withs = [...names].map((n) => [n, cost(n)] as const);
+		walk(sheet, true);
+		return withs.map(([n, ms]) => [n, ms - cost(n)] as const).filter(([, ms]) => ms > 4).map(([n, ms]) => `:has(.${n}) costs ${ms.toFixed(1)} ms per change`);
+	} finally {
+		for (const [p, i, css] of out.reverse()) p.insertRule(css, i); // each where it was; the same text written again would not bring them back
+		if (breaks.slowhas) sheet.deleteRule(sheet.cssRules.length - 1);
+	}
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 register({
@@ -29,16 +81,13 @@ register({
 		let menu = 'the page menu was not looked at (no game page is open)';
 		const wasOpen = isPageSettingsOpen();
 		try {
-			// a :has() that matches loosely makes every change in the window restyle all of it
-			const has: string[] = [];
-			const walk = (rules: any): void => {
-				for (const r of Array.from(rules ?? []) as any[]) {
-					if (!r.selectorText) walk(r.cssRules);
-					else if (/:has\(/.test(r.selectorText) && /\.(gs|gw|ep|ms)/.test(r.selectorText)) has.push(r.selectorText);
-				}
-			};
-			walk((doc.getElementById('gpe-styles') as HTMLStyleElement | null)?.sheet?.cssRules);
-			if (has.length) bad.push(`slow :has() rules: ${has.slice(0, 3).join(' ; ')}`);
+			s.open('art.art');
+			await wait(900);
+			const line = doc.querySelector('.gpe-sw .gw-lh .gs-ctl');
+			if (line) bad.push(...slowHas(doc, line));
+			else bad.push('the Artwork page has no line to measure on');
+			s.close?.();
+			await wait(300);
 
 			const w = await settingsWalk(c);
 			for (const [p, ms] of Object.entries(w.pauses)) {

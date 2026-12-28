@@ -25,7 +25,7 @@ const still = (el: Element) => !!el.ownerDocument.defaultView?.matchMedia?.('(pr
  * pages with many selectors for seconds. They move by animation only, never by inline style: Steam has a rule that looks at every `style` in the page.
  */
 const waiting = new Set<() => (() => void) | undefined>();
-function soon(measure: () => (() => void) | undefined): void {
+export function soon(measure: () => (() => void) | undefined): void {
 	if (!waiting.size)
 		queueMicrotask(() => {
 			const all = [...waiting];

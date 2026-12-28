@@ -12,7 +12,7 @@ export const HOMEBREW_CSS = `
 .hb-host button:disabled { cursor: default; }
 .hb-host :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .hb-host i, .hb-host em { font-style: normal; }
-.hb-w { width: min(1760px, 93vw); height: min(1120px, 91vh); display: flex; flex-direction: column; background: var(--bg); border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2), 0 30px 90px rgba(0,0,0,.7); animation: hb-up 260ms cubic-bezier(.2,0,0,1) backwards; }
+.hb-w { width: min(1760px, 93vw); height: min(1120px, 91vh); display: flex; flex-direction: column; background: var(--bg); border-radius: var(--gpe-win-r, 8px); overflow: hidden; box-shadow: 0 0 0 1px var(--line2), 0 30px 90px rgba(0,0,0,.7); animation: hb-up 260ms cubic-bezier(.2,0,0,1) backwards; }
 .hb-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .hb-w > header { display: flex; align-items: center; gap: 14px; padding: 18px 20px 0; background: none; }

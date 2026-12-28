@@ -6,21 +6,27 @@ import { BrandLogo } from './brandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
+import { Leaves, stage, type Way } from './glide';
+import { moveTime, settle } from './moves';
+import { drawOverview } from './libraryCards';
+import { followOverview } from './overviewArt';
 import { useLast, useSlider } from './motion';
 import { keepPictures } from './pics';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setGamesFilter, setProfileFocus } from './emuPages';
-import { choose as chooseExample } from './exampleGame';
+import { openCast } from './exampleGame';
 import { ensureLibraryShown } from './pageWatcher';
 import { usePrefTick } from './prefBus';
-import { PLUGIN_VERSION } from './prefs';
 import { ActBtn, InfoDot, NavCtx, ScopeCtl, SettingRow, Svg, UiCtx, useUi, type Ui } from './settingsKit';
 import { TitleRow, openSub, subNow } from './settingsGroup';
 import { searchText, type Area, type Card, type Confirm, type ScopeSel, type Tab } from './settingsModel';
 import { onEmulatorData } from './emulators';
 import { GROUPS, ROWS as PROFILE_ROWS } from './profileRows';
 import { AREAS, AREA_ALIAS, ICONS, loadDynamic } from './settingsSchema';
+import { ACT_MS, EXTRAS } from './navActs';
 import { SYMBOLS } from './symbols';
+import { Backdrop, Foot } from './windowArt';
+import { Nothing } from './nothing';
 
 /**
  * The plugin's own settings window (replaces the Millennium settings page, which is now a stub with an "Open settings" button).
@@ -83,7 +89,9 @@ function comeBack(area?: string, target?: string) {
 }
 
 function mountWindow(area?: string, target?: string) {
-	void chooseExample();
+	void openCast();
+	drawOverview();
+	followOverview();
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	void loadDynamic();
@@ -138,6 +146,7 @@ function hold(pane: HTMLElement | null) {
 	if (!pane || pane.dataset.held || !pane.classList.contains('gw-solo')) return;
 	const first = pane.firstElementChild as HTMLElement | null;
 	if (!first) return;
+	settle(); // a page on its way is measured where it will stand
 	const top = first.getBoundingClientRect().top - pane.getBoundingClientRect().top;
 	pane.dataset.held = '1';
 	pane.style.alignContent = 'start';
@@ -149,7 +158,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const start = resolve(area0 ?? 'home');
 	const [area, setArea] = useState(start.a.id);
 	const [tab, setTab] = useState(start.t.id);
-	const [dir, setDir] = useState(0);
+	const [dir, setDir] = useState<Way>({ x: 0, y: 0 });
 	const [q, setQ] = useState('');
 	const [flash, setFlash] = useState<string | null>(null);
 	const [scopes, setScopes] = useState<Record<string, ScopeSel>>({});
@@ -195,7 +204,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		const cur = now.current;
 		const ca = AREAS.find((x) => x.id === cur.area)!;
 		openSub('');
-		setDir(a.id === cur.area ? Math.sign(a.tabs.indexOf(t) - ca.tabs.findIndex((x) => x.id === cur.tab)) : 0);
+		setDir(a.id === cur.area ? { x: Math.sign(a.tabs.indexOf(t) - ca.tabs.findIndex((x) => x.id === cur.tab)), y: 0 } : { x: 0, y: Math.sign(AREAS.indexOf(a) - AREAS.indexOf(ca)) });
 		setQ('');
 		setArea(a.id);
 		setTab(t.id);
@@ -213,7 +222,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 			// focus the control itself, never the info dot (it would pop its tooltip) or the hidden reset arrow
 			el.querySelector<HTMLElement>('.gs-ctl .gs-sw, .gs-ctl .gs-seg button.on, .gs-ctl .gs-pk button.on, .gs-ctl .gs-sel, .gs-ctl input, .gs-ctl .gs-btn:not(.gs-rst), h2 .gs-btn')?.focus({ preventScroll: true });
 			setTimeout(() => setFlash(null), 1600);
-		}, 80);
+		}, 80 + moveTime());
 	}, []);
 	useEffect(() => {
 		bind(go);
@@ -290,6 +299,14 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 	const subs = useRef({ was: '', dir: 0 });
 	if (subs.current.was !== sub.sub) subs.current = { was: sub.sub, dir: sub.sub ? 1 : -1 };
 	const subDir = curTab.subs ? subs.current.dir : 0;
+	// the page that goes moves the same way as the one that comes
+	const way = useRef<Way>({ x: 0, y: 0 });
+	const searching = useRef(false);
+	const searched = !!hits || searching.current;
+	searching.current = !!hits;
+	Object.assign(stage, { body, way });
+	// the results come down out of the search box and go back up
+	way.current = searched ? { x: 0, y: hits ? -1 : 1 } : subDir ? { x: subDir, y: 0, deep: subDir } : dir;
 	const nav = useMemo(() => ({ go, flash, profile: (t: 'profile' | 'diff' | 'check') => (t === 'diff' ? setGamesFilter('differ') : t === 'check' ? setGamesFilter('fix') : null, go(t === 'profile' ? 'emu.prof' : 'emu.egames')) }), [go, flash]);
 	// one custom card alone on its tab is a page of its own (a list): it starts at the top and fills down, it is not centred
 	const split = curTab.cards.some((c) => c.col);
@@ -299,13 +316,14 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 		<UiCtx.Provider value={ui}>
 			<NavCtx.Provider value={nav}>
 				<div className={`gs gw ${query ? 'gw-searching' : ''}`} role="dialog" aria-label="Steam Nativefier settings">
+					<Backdrop />
 					<aside className="gw-side">
 						<div className="gw-brand">
 							<BrandLogo />
 							<b>Steam Nativefier</b>
 						</div>
 						<Sidebar area={area} off={!!hits} onPick={(id) => go(id)} />
-						<div className="gw-foot">v{PLUGIN_VERSION}</div>
+						<Foot close={closeSettingsWindow} />
 					</aside>
 					<section className="gw-main">
 						<div className="gw-head" style={breaks.topbar && cur.tabs.length < 2 ? { height: 84 } : undefined}>
@@ -345,6 +363,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 							<SafetyNotice />
 							{hits ? (
 								<div className="gw-pane gw-solo gw-res" key="res">
+									<Leaves />
 									{total ? (
 										<section className="gw-grp">
 											<h2>
@@ -367,14 +386,16 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 											</div>
 										</section>
 									) : (
-										<p className="gw-none">No setting matches “{q.trim()}”. Try a shorter word.</p>
+										<Nothing>No setting matches “{q.trim()}”. Try a shorter word.</Nothing>
 									)}
 								</div>
 							) : (
-								<div className={`gw-pane ${curTab.aside ? 'gw-pv' : curTab.cols ? 'gw-page gw-c2' : page ? 'gw-page' : 'gw-solo'}`} key={cur.id + '.' + (curTab.aside && !breaks.pvstay ? 'pv' : curTab.morph && !breaks.tabjump ? 'morph' : curTab.id)} style={{ ['--dir' as string]: dir * 18 + 'px' }}>
+								<div className={`gw-pane ${curTab.aside ? 'gw-pv' : curTab.cols ? 'gw-page gw-c2' : page ? 'gw-page' : 'gw-solo'}`} key={cur.id + '.' + (curTab.aside && !breaks.pvstay ? 'pv' : curTab.morph && !breaks.tabjump ? 'morph' : curTab.id)}>
+									<Leaves />
 									{curTab.aside ? (
 										<>
-											<div className={`gw-pvl ${dir || subDir ? 'sw' : ''} ${Sub ? 'gwo-sub' : ''}`} key={curTab.id + (Sub ? sub.sub : '')} style={subDir ? { ['--dir' as string]: subDir * 18 + 'px' } : undefined}>
+											<div className={`gw-pvl ${Sub ? 'gwo-sub' : ''}`} key={curTab.id + (Sub ? sub.sub : '')}>
+												<Leaves part=".gw-pvl" />
 												{Sub ? <Sub /> : curTab.cards.map((c) => <Group key={c.id} card={c} flash={flash} />)}
 											</div>
 											<aside className="gw-pva">
@@ -447,13 +468,28 @@ function Sidebar({ area, off, onPick }: { area: string; off: boolean; onPick: (i
 	);
 }
 
+/** The icon with each of its strokes on its own, so the bell's clapper can swing and the bag's handle can lift (extra.css, .gw-ni.act svg). */
+const partsOf = (icon: string): string => (ICONS[icon] ?? '').replace(/<path d="([^"]+)"\/>/g, (_, d: string) => d.split(/(?=M)/).map((p) => `<path${icon === 'art' && p.startsWith('M4 16') ? ' class="hill" pathLength="1"' : ''} d="${p}"/>`).join(''));
+
 function NavItem({ lab, a, on, onPick }: { lab: React.ReactNode; a: Area; on: boolean; onPick: (id: string) => void }) {
+	// the act goes on when another page is opened, or a pile of fallen lines would jump back into an icon
+	const [act, setAct] = useState(on);
+	const btn = useRef<HTMLButtonElement>(null);
+	const icon = useMemo(() => <Svg d={partsOf(a.icon) + (EXTRAS[a.id] ?? '')} />, [a]); // the same element: drawn again its strokes are new ones, and the act starts over
+	useEffect(() => void (on && setAct(true)), [on]);
+	useEffect(() => {
+		if (!act) return undefined;
+		// as long as this icon's own act lasts: from then on a click plays it again, before that a click leaves it alone
+		const ends = (btn.current?.querySelector('svg')?.getAnimations({ subtree: true }) ?? []).map((x) => Number(x.effect?.getComputedTiming().endTime) || 0);
+		const t = setTimeout(() => setAct(false), Math.min(ACT_MS, Math.max(0, ...ends) + 40));
+		return () => clearTimeout(t);
+	}, [act]);
 	return (
 		<>
 			{lab}
 			{a.sep && <hr />}
-			<button type="button" role="tab" aria-selected={on} className={`gw-ni ${on ? 'on' : ''}`} data-a={a.id} onClick={() => onPick(a.id)}>
-				<Svg d={ICONS[a.icon] ?? ''} />
+			<button ref={btn} type="button" role="tab" aria-selected={on} className={`gw-ni ${on ? 'on' : ''} ${act && !breaks.iconstill ? 'act' : ''}`} data-a={a.id} onClick={() => (on && setAct(true), onPick(a.id))}>
+				{icon}
 				{a.title}
 			</button>
 		</>

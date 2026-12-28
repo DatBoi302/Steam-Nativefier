@@ -918,6 +918,18 @@ export const getVersionPrefix = (): boolean => read('gpe-ver-prefix') !== 'false
  *  everyone who had the old default-on value starts with it off. */
 export const getSpotlight = (): boolean => read('gpe-spotlight-on') === 'true';
 export const setSpotlight = (v: boolean) => write('gpe-spotlight-on', String(v));
+/** The game's artwork, blurred, under the sidebar and the top bar of the settings window. On by default. */
+/** How a page of the settings turns into the next one (moves.ts), and how fast. */
+export type PageMove = 'deal' | 'slide' | 'cube';
+export type MovePace = 'slow' | 'normal' | 'fast';
+const oneOf = <T extends string>(all: readonly T[], v: string | null): T => (all.includes(v as T) ? (v as T) : all[0]);
+export const getPageMove = (): PageMove => oneOf(['deal', 'slide', 'cube'], read('gpe-page-move'));
+export const setPageMove = (v: PageMove) => write('gpe-page-move', v);
+export const getMovePace = (): MovePace => oneOf(['normal', 'slow', 'fast'], read('gpe-move-pace'));
+export const setMovePace = (v: MovePace) => write('gpe-move-pace', v);
+
+export const getBackdrop = (): boolean => read('gpe-backdrop') !== 'false';
+export const setBackdrop = (v: boolean) => write('gpe-backdrop', String(v));
 /** The "latest" / "update" note after a Steam game's build number (on by default; its colour stays either way). */
 export const getVersionNote = (): boolean => read('gpe-ver-note') !== 'false';
 /** A long value wraps onto a second line (default) or is cut with an ellipsis (the full text stays in the tooltip). */
@@ -956,8 +968,14 @@ const artFlag = (key: string) => ({ get: (): boolean => read(key) === 'true', se
 export const artPreferSgdb = artFlag('gpe-art-prefer-sgdb');
 /** On: only the preferred source; what it does not have stays empty. */
 export const artNoFallback = artFlag('gpe-art-no-fallback');
-/** On: the Overview's banner always shows the most played game. */
-export const bannerMostPlayed = artFlag('gpe-banner-most-played');
+/** On: the settings window wears the artwork of the game the Overview's box tells about, whatever is picked in About (overviewArt.ts). */
+export const influenceArt = artFlag('gpe-overview-art');
+/** The box at the right of the Overview's banner is folded away, so its picture shows. */
+export const overviewFolded = artFlag('gpe-overview-folded');
+/** Which card that box shows (libraryCards.ts); '' = another one each time the window opens. */
+export const overviewCard = { get: (): string => read('gpe-overview-card') ?? '', set: (v: string) => write('gpe-overview-card', v) };
+/** The year whose Steam anniversary was shown with confetti already (anniversary.tsx). */
+export const anniversarySeen = { get: (): string => read('gpe-anniversary-seen') ?? '', set: (v: string) => write('gpe-anniversary-seen', v) };
 export const artReplaceOfficial = artFlag('gpe-art-replace-official');
 export const artReplaceCustom = artFlag('gpe-art-replace-custom');
 export const artReplaceStylized = artFlag('gpe-art-replace-stylized');

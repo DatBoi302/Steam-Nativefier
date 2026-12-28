@@ -45,7 +45,7 @@ RULES = {
     'replay': ('the whole page is built again for one change', r'\brefreshCurrentPage\b(?!\s*\})', lambda m: True),
 }
 # where a drawing or a definition belongs, and brand marks
-HOME = {'drawing': r'symbols\.tsx|[mM]arks?\.|logo|Logo|pictures|storeMark|brand|Glyphs|overlayArt', 'replay': r'pageWatcher|index\.tsx', 'field': r'themeColors|steamLook'}
+HOME = {'drawing': r'symbols\.tsx|nothing\.tsx|navActs\.ts|[mM]arks?\.|logo|Logo|pictures|storeMark|brand|Glyphs|overlayArt', 'replay': r'pageWatcher|index\.tsx', 'field': r'themeColors|steamLook'}
 ONLY = {'title': r'settingsSchema'}
 AREAS = [  # first match counts
     ('homebrew', r'^homebrew'),

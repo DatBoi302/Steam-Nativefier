@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resolveStoreUrls } from './artwork';
 import { ANY } from './consoleMarks';
 import { coverOf, Img } from './coverFan';
-import { gamesWithPictures, storeGames, useExampleGame } from './exampleGame';
+import { deck, storeGames, useExampleGame, useGuest } from './exampleGame';
 import { getOverride } from './matchStore';
 import { draw, lookKey, LOOKS, type Slot, SLOT_KEYS, STORES } from './overlayArt';
 import { Chip, choiceName, lookName, openFolder, openOverlayPicker, setGames, Shot, useOverlays } from './overlayPicker';
@@ -18,6 +18,7 @@ import { InfoDot, ResetBtn, Seg, Sw, useNav, useUi } from './settingsKit';
 import { resetRow, rowChanged, type Bind, type Row } from './settingsModel';
 import { getLook, looksApps, looksCount } from './stylizer';
 import { Sym } from './symbols';
+import { Nothing } from './nothing';
 
 const AUTO = ['gog', 'epic', 'itch', 'xbox', ANY];
 const SHORTCUT = 1073741824;
@@ -27,7 +28,7 @@ type Sample = Game & { k: string };
 
 /** One game for each store: the user's own; a store without one borrows another game. */
 function readSamples(): Sample[] {
-	const any = gamesWithPictures();
+	const any = deck(4);
 	return AUTO.flatMap((k, i) => {
 		const own = k === ANY ? any.find((g) => lookKey(ownStore(g.appid)) === ANY) : storeGames(k, 1)[0];
 		const g = own ?? any[i * 7] ?? any[i];
@@ -52,7 +53,7 @@ function Looks() {
 	const c = useOverlays();
 	const ui = useUi();
 	const { flash } = useNav();
-	const [id] = useState(() => readSamples()[0]?.appid ?? 0);
+	const id = useGuest(4);
 	return (
 		<div className={`gwo-looks ${flash === look.id ? 'gs-flash' : ''}`} data-r={look.id} role="group" aria-label="Style">
 			{LOOKS.map(([l, n]) => (
@@ -230,7 +231,7 @@ export function GamesPage() {
 						);
 					})}
 				</div>
-				{!list.length && <p className="ovt-empty">{q ? 'No game with that name.' : show === 'off' ? 'No game is hidden.' : show === 'hand' ? 'You have not picked one yet.' : 'No game is marked.'}</p>}
+				{!list.length && <Nothing>{q ? 'No game with that name.' : show === 'off' ? 'No game is hidden.' : show === 'hand' ? 'You have not picked one yet.' : 'No game is marked.'}</Nothing>}
 			</div>
 		</>
 	);
@@ -260,14 +261,14 @@ export function ArtAside() {
 	useEffect(() => void loadOwn(false), []);
 	useEffect(() => {
 		let live = true;
-		const real = gamesWithPictures().map((g) => getOverride(g.appid) ?? 0).find((x) => x > 0);
+		const real = deck(5).map((g) => getOverride(g.appid) ?? 0).find((x) => x > 0);
 		if (real) void resolveStoreUrls(real).then((u) => live && setSteam(u.capsule?.[u.capsule.length - 1] ?? ''));
 		return () => {
 			live = false;
 		};
 	}, []);
-	const own = useMemo(() => gamesWithPictures().slice(3).find((g) => !looksApps().includes(g.appid))?.appid ?? 0, []);
-	const sty = useMemo(() => looksApps().find((a) => gamesWithPictures().some((g) => g.appid === a)) ?? 0, []);
+	const own = useMemo(() => deck(6).find((g) => !looksApps().includes(g.appid))?.appid ?? 0, []);
+	const sty = useMemo(() => deck(6).find((g) => looksApps().includes(g.appid))?.appid ?? 0, []);
 	const mark = (k: string, s: Slot) => (c.on && c.slots[s] ? markOf(k, s, c.pick[`${lookKey(k)}:${s}`] ?? '') : null);
 	// in the games list a picture wears what the game really has; elsewhere the example shows its store, or GOG
 	const real = sub === 'games';

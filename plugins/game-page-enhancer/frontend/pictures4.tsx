@@ -5,7 +5,7 @@ import { Img, coverOf } from './coverFan';
 import { lastKept, lookTip, squareLook, squareOf, squareTip } from './diag/last';
 import { CHECKS, lastRun } from './diag/runner';
 import { isRunActive } from './diag/sandbox';
-import { gamesWithPictures, storeGames, useExampleGame } from './exampleGame';
+import { deck, gamesWithPictures, storeGames, useGuest } from './exampleGame';
 import { getOverride } from './matchStore';
 import { playChoice } from './notifySound';
 import { heroUrl, logoUrl, LitPane, rv } from './pictures';
@@ -24,7 +24,7 @@ import type { GameKind } from './gameType';
 
 const cover = (id: number) => <Img src={coverOf(id)} fallback={coverOf(id).replace(/p\.png$/, 'p.jpg')} />;
 const lib = (n: number, skip = 0): { appid: number; name: string }[] => {
-	const all = gamesWithPictures();
+	const all = deck();
 	if (!all.length) return [];
 	return Array.from({ length: n }, (_, i) => all[(i + skip) % all.length]);
 };
@@ -152,7 +152,7 @@ const Mouse = ({ right, text }: { right: boolean; text: string }) => (
 
 function AddrPic() {
 	usePrefTick();
-	const id = useExampleGame();
+	const id = useGuest(0);
 	const on = rv('bhOn', true);
 	const keep = rv('bhKeep', true);
 	const copyLeft = String(rv('bhClick', 'copy')).toLowerCase().includes('copy');
@@ -223,7 +223,7 @@ export const MenusAside = () => (
 
 function LaunchPic() {
 	usePrefTick();
-	const id = useExampleGame();
+	const id = useGuest(1);
 	const t = String(rv('loOpts', '')).trim().split(/\s+/).filter(Boolean);
 	const windowed = t.includes('-windowed') || t.includes('--windowed') || (t[t.indexOf('-screen-fullscreen') + 1] === '0' && t.includes('-screen-fullscreen'));
 	const border = t.includes('-popupwindow') || t.includes('-noborder');
@@ -296,7 +296,7 @@ const Toast = ({ t, n, kind = '', f, art }: { t: string; n: string; kind?: strin
 
 function ToastPic() {
 	usePrefTick();
-	const id = useExampleGame();
+	const id = useGuest(2);
 	const ach = rv('toast', true);
 	const now = !/wait/i.test(String(rv('fs', 'now')));
 	const steamFs = rv('steamFs', false);
@@ -309,7 +309,7 @@ function ToastPic() {
 					<div className="gwv-mon on big">
 						<div style={hero(id)}>
 							<div className="gwv-tsk">
-								{steamFs && <Toast t="A friend is playing" n="Mini Motorways" kind="fr" f="steamFs" art={games[0] ? cover(games[0].appid) : undefined} />}
+								{steamFs && <Toast t="A friend is playing" n={games[0]?.name ?? 'Mini Motorways'} kind="fr" f="steamFs" art={games[0] ? cover(games[0].appid) : undefined} />}
 								{now && unlock}
 							</div>
 							{ach && (
@@ -374,7 +374,7 @@ function WaveBars({ path, vol }: { path: string; vol: number }) {
 
 function SoundPic() {
 	usePrefTick();
-	const id = useExampleGame();
+	const id = useGuest(3);
 	const games = lib(3, 2);
 	const epicG = storeGames('epic', 1)[0];
 	const vol = Number(rv('vol', 70)) || 0;
@@ -456,7 +456,7 @@ function ListPic() {
 	const rows = all.map((g, i) => ({ g, ren: i === 3 ? 'start.exe' : '', gone: i === 4 }));
 	rows.sort((a, b) => (sortNew ? a.g.name : a.ren || a.g.name).localeCompare(sortNew ? b.g.name : b.ren || b.g.name));
 	const pick = tags ? all.slice(0, 6) : [];
-	const sel = useMemo(() => gamesWithPictures().find((g) => facts(g.appid).length), []) ?? all[2]; // one we know something about
+	const sel = useMemo(() => deck().slice(8).find((g) => facts(g.appid).length), []) ?? deck()[9] ?? all[2]; // one we know something about, and not one of the list
 	return (
 			<div className="gwv-fr gwv-lbx">
 				<ul ref={box}>

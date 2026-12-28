@@ -564,7 +564,7 @@ function buildBaseCss(): string {
 .gpe-emu-page-host.leaving { animation: gpe-emu-out .18s ease-in both; }
 @keyframes gpe-emu-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gpe-emu-out { from { opacity: 1; } to { opacity: 0; } }
-.gpe-emu-page { color: #e8eaed; width: min(1180px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; border-radius: 8px; background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; animation: gpe-emu-card .28s cubic-bezier(.2,.8,.25,1) both; }
+.gpe-emu-page { color: #e8eaed; width: min(1180px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; border-radius: var(--gpe-win-r, 8px); background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; animation: gpe-emu-card .28s cubic-bezier(.2,.8,.25,1) both; }
 @keyframes gpe-emu-card { from { transform: translateY(18px) scale(.985); opacity: 0; } to { transform: none; opacity: 1; } }
 .gpe-emu-page-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
 /* every close X of the plugin carries gpe-x: one hover spin for all of them, so a restyled window cannot lose it */
@@ -986,6 +986,23 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-dg-path span { display: block; color: rgba(255,255,255,.6); }
 .gpe-dg-list { text-align: left; max-height: 210px; overflow: auto; }
 .gpe-dg-list div + div { margin-top: 5px; }
+.gpe-belt { position: relative; display: block; width: 100%; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); animation: gpe-belt-in .3s ease-out; }
+.gpe-belt::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--gpe-accent); }
+.gpe-belt-run { display: flex; width: max-content; animation: gpe-belt linear infinite; will-change: transform; }
+.gpe-belt-run > span { flex: none; }
+.gpe-dg .gpe-papers { height: 92px; margin: 0 0 14px; container-type: inline-size; -webkit-mask: linear-gradient(90deg, #000 70%, transparent); mask: linear-gradient(90deg, #000 70%, transparent); }
+.gpe-papers::after { left: 0; top: 14px; bottom: 14px; margin: 0; }
+.gpe-papers > .gpe-belt-run { align-items: center; height: 100%; }
+.gpe-papers i { display: block; animation: gpe-belt-bob 1.9s ease-in-out infinite alternate; }
+.gpe-paper { position: absolute; left: -36px; top: 50%; margin-top: -16px; opacity: 0; animation: gpe-throw 13s linear infinite; }
+.gpe-paper > i { animation: gpe-tumble 13s linear infinite; }
+.gpe-papers svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+@keyframes gpe-belt { from { transform: translateX(-50%); } to { transform: none; } }
+@keyframes gpe-throw { 0% { transform: none; opacity: 0; animation-timing-function: cubic-bezier(.12,.6,.4,1); } 1% { opacity: .9; } 9% { opacity: .9; } 15%, 100% { transform: translateX(var(--far)); opacity: 0; } }
+@keyframes gpe-tumble { 0% { transform: translateY(var(--y0)); animation-timing-function: ease-out; } 6% { transform: translateY(var(--up)) rotate(calc(var(--r) * .5)); animation-timing-function: ease-in; } 15%, 100% { transform: translateY(var(--y1)) rotate(var(--r)); } }
+@keyframes gpe-belt-in { from { opacity: 0; } }
+@keyframes gpe-belt-bob { from { transform: translateY(-4px) rotate(-6deg); } to { transform: translateY(4px) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .gpe-belt, .gpe-belt * { animation: none !important; } }
 .gpe-dg-bar { height: 8px; margin: 14px 0; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
 .gpe-dg-bar i { display: block; height: 100%; background: var(--gpe-accent); transition: width .2s; }
 .gpe-dg-last { min-height: 90px; font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.72); }

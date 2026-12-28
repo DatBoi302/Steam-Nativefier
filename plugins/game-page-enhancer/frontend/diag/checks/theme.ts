@@ -161,6 +161,9 @@ register({
 		const main = steamSel('appMain', 'AppDetailsMain');
 		const st = doc.head.appendChild(doc.createElement('style'));
 		const said: string[] = [];
+		// started from Run Diagnostics, its window lies over the page, and under a window the button rightly stays where it is (two users' reports): look through it
+		const through = doc.head.appendChild(doc.createElement('style'));
+		through.textContent = '[data-gpe-diag], [data-gpe-diag] * { pointer-events: none !important; }';
 		try {
 			for (const [what, css, want] of [
 				['the row hidden', `${row} { display: none !important; }`, 'inline'],
@@ -200,6 +203,7 @@ register({
 				const all = [...doc.querySelectorAll('[data-gpe-burger]')];
 				if (all.some((b) => !b.parentElement?.matches(row))) return F(`a window over the page: ${all.length} buttons, not only the one in the row`, 'frontend/pageBurger.ts underWindow');
 			} finally {
+			through.remove();
 				over.remove();
 			}
 			said.push('a window over the page');

@@ -146,6 +146,9 @@ const rows = new Map<number, Row>();
 let games: Game[] = [];
 let scanning = false;
 let scannedAt = 0;
+let looked = { done: 0, total: 0 };
+/** How far the scan is that runs right now. */
+export const scanProgress = () => looked;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 /** Something about a game's emulator changed outside a scan (unlocks copied over ...): every widget showing it reads again. */
@@ -244,9 +247,11 @@ export async function scanLibrary(onProgress?: (done: number, total: number) => 
 		const list = (await loadGames()).filter((g) => g.dir);
 		rows.clear();
 		const step = 10;
+		looked = { done: 0, total: list.length };
 		for (let i = 0; i < list.length; i += step) {
 			await scanBatch(list.slice(i, i + step));
-			onProgress?.(Math.min(list.length, i + step), list.length);
+			looked = { done: Math.min(list.length, i + step), total: list.length };
+			onProgress?.(looked.done, looked.total);
 			emit();
 			await new Promise((r) => setTimeout(r, 15));
 		}

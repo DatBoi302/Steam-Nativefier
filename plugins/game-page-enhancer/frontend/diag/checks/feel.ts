@@ -13,7 +13,7 @@ import { ALL_SPECS, lookers, settingsWalk } from './walk';
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const VISIBLE = /background|color|shadow|filter|opacity|translate|transform|scale|outline|decoration|border|stroke|fill/;
 /** The control fills its row, and the row is what lights up. */
-const ROWS = '.gwl-row, .gwm-m, .gm-rep';
+const ROWS = '.gwl-row, .gwj-row, .gw-lh, .gwm-m, .gm-rep';
 
 const topSplit = (s: string) => {
 	const out: string[] = [];

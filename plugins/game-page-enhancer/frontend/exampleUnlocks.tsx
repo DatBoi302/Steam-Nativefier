@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gamesWithPictures } from './exampleGame';
+import { deck, mixed } from './exampleGame';
 import { achGame, getAchievements, type Achievement } from './matchStore';
 import { Sym } from './symbols';
 
@@ -11,12 +11,12 @@ export type Unlock = { name: string; icon?: string; pct: string };
 const SAMPLE: Unlock[] = [{ name: 'Night shift', pct: '12' }, { name: 'Hundred boxes', pct: '6' }, { name: 'No brakes', pct: '0.8' }];
 const TIERS: Array<(p: number) => boolean> = [(p) => p >= 10, (p) => p >= 2 && p < 10, (p) => p < 2];
 
-const found = new Map<number, Promise<Unlock[] | null>>();
-function unlocksOf(id: number): Promise<Unlock[] | null> {
+const found = new Map<number, Promise<Achievement[]>>();
+function unlocksOf(id: number): Promise<Achievement[]> {
 	let p = found.get(id);
 	if (!p) {
 		const real = achGame(id);
-		p = real === undefined ? Promise.resolve(null) : getAchievements(real, id).then((d) => pick(d.list ?? []), () => null);
+		p = real === undefined ? Promise.resolve([]) : getAchievements(real, id).then((d) => d.list ?? [], () => []);
 		found.set(id, p);
 	}
 	return p;
@@ -45,10 +45,10 @@ export function useUnlocks(id: number): Unlock[] {
 	useEffect(() => {
 		let dead = false;
 		void (async () => {
-			const others = gamesWithPictures().map((g) => g.appid).filter((x) => x !== id && achGame(x) !== undefined);
+			const others = deck(2).map((g) => g.appid).filter((x) => x !== id && achGame(x) !== undefined);
 			let part: Unlock[] | null = null;
 			for (const g of [id, ...others.slice(0, 5)]) {
-				const got = g ? await unlocksOf(g) : null;
+				const got = g ? pick(mixed(await unlocksOf(g), (a) => a.name)) : null;
 				if (dead) return;
 				if (got && got.every((x, i) => x.name !== SAMPLE[i].name)) return setU(got); // all three tiers are real
 				part ??= got;

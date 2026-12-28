@@ -217,6 +217,11 @@ def live(prefixes):
         diag(prefixes)
 
 
+def party():
+    """The hidden Steam anniversary, on any day: only in the running Steam, gone with the next reload, nothing of it is in a menu."""
+    print(cdp('__gpePeek.on=true;__gpeSettings.close();setTimeout(()=>__gpeSettings.open("home.home"),500);"the anniversary is on until Steam reloads the plugin"'))
+
+
 def redo(more):
     if not LAST.exists():
         sys.exit('no whole run to repair: use go')
@@ -284,7 +289,7 @@ def ship(args):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     what, rest = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
-    todo = {'check': lambda: check(), 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'go': lambda: go('full' in rest), 'redo': lambda: redo(rest), 'screen': lambda: whole(True, True), 'ship': lambda: ship(rest)}.get(what)
+    todo = {'check': lambda: check(), 'party': party, 'live': lambda: live(rest), 'diag': lambda: diag(rest), 'pcs': lambda: pcs(), 'run': lambda: whole('full' in rest), 'go': lambda: go('full' in rest), 'redo': lambda: redo(rest), 'screen': lambda: whole(True, True), 'ship': lambda: ship(rest)}.get(what)
     if not todo:
         sys.exit(__doc__)
     todo()

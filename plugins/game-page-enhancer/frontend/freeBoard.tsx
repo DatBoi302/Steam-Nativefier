@@ -7,6 +7,7 @@ import { useGlide } from './glide';
 import { IcBtn, Seg, Sw, useNav, useUi } from './settingsKit';
 import type { Card, Row } from './settingsModel';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
+import { Nothing } from './nothing';
 
 /** Settings > Stores > Free Games: the list of what is free right now, of all stores or one. The games are the page; its one setting stands beside the refresh button. */
 
@@ -128,7 +129,7 @@ export function FreeGames({ card }: { card: Card }) {
 				))}
 				{!items.length && (
 					<li className="gwr-none" data-k={`none ${show} ${kind}`}>
-						<p>{empty}</p>
+						{scan && !silent.length ? <Nothing>{empty}</Nothing> : <p>{empty}</p>}
 					</li>
 				)}
 				{more && (

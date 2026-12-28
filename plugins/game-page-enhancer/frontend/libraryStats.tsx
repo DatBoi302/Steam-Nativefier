@@ -1,72 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnniversaryCard, anniversaryTitle, anniversaryToday, Confetti, confettiDue, endAnniversary } from './anniversary';
 import { breaks } from './diag/breaks';
-import { gamesWithPictures, useExampleGame } from './exampleGame';
+import { artOf, gamesWithPictures, useArtGame } from './exampleGame';
 import { GamePic } from './gamePic';
-import { gameKind, KIND_NAMES, onKindsChanged, type GameKind } from './gameType';
+import { KIND_NAMES, onKindsChanged } from './gameType';
 import { loadImportRecords } from './importer';
-import { bytesText } from './installPlaces';
+import { drawnFact, drawnNumbers, hours, ORDER, readLibrary, type Store } from './libraryCards';
 import { gameLabel, getOverride, isShortcutApp, onMatchesChanged } from './matchStore';
-import { bannerMostPlayed } from './prefs';
-import { Seg } from './settingsKit';
+import { followOverview } from './overviewArt';
+import { overviewFolded } from './prefs';
+import { useRowArt } from './rowArt';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
+import { Sym } from './symbols';
 
 /**
- * The banner of the Overview: the whole library in numbers, Steam and every other store. Only reads what Steam already holds in memory.
+ * The banner of the Overview: the whole library, Steam and every other store. What it tells beside the count and the stores is drawn at random each time the
+ * window opens (libraryCards.ts). The box at the right folds away, so the picture shows.
  */
 
-type Store = 'steam' | GameKind;
-const ORDER: Store[] = ['steam', 'standalone', 'gog', 'epic', 'itch', 'xbox'];
 const COLOR: Record<Store, string> = { ...KIND_COLOR, steam: '#66c0f4' };
 const NAME: Record<Store, string> = { ...KIND_NAMES, steam: 'Steam' };
-const GAME = 1;
-const SHORTCUT = 1073741824;
-
-type Played = { id: number; name: string; store: Store; min: number };
-export type Library = { games: number; min: number; recent: number; installed: number; bytes: number; never: number; perfect: number; ach: number; by: Record<Store, { n: number; min: number }>; ever: Played[]; lately: Played[] };
-
-const G = globalThis as any;
-const topOf = (l: Played[]): Played[] => l.filter((x) => x.min > 0).sort((a, b) => b.min - a.min).slice(0, 5);
-
-export function readLibrary(): Library {
-	const by = Object.fromEntries(ORDER.map((k) => [k, { n: 0, min: 0 }])) as Library['by'];
-	const l: Library = { games: 0, min: 0, recent: 0, installed: 0, bytes: 0, never: 0, perfect: 0, ach: 0, by, ever: [], lately: [] };
-	const ever: Played[] = [];
-	const lately: Played[] = [];
-	try {
-		for (const a of G.appStore?.allApps ?? []) {
-			if (a.app_type !== GAME && a.app_type !== SHORTCUT) continue;
-			const id = a.appid >>> 0;
-			const store: Store = a.app_type === GAME ? 'steam' : gameKind(id);
-			const min = Number(a.minutes_playtime_forever) || 0;
-			const two = Number(a.minutes_playtime_last_two_weeks) || 0;
-			l.games++;
-			l.min += min;
-			l.recent += two;
-			if (a.installed) {
-				l.installed++;
-				if (store === 'steam') l.bytes += Number(a.size_on_disk) || 0; // Steam knows no size of the others
-			}
-			if (!min && !a.rt_last_time_played) l.never++;
-			by[store].n++;
-			by[store].min += min;
-			const p = { id, name: String(a.display_name), store };
-			ever.push({ ...p, min });
-			lately.push({ ...p, min: two });
-		}
-		for (const v of G.appAchievementProgressCache?.m_achievementProgress?.mapCache?.values?.() ?? []) {
-			l.ach += Number(v?.unlocked) || 0;
-			if (v?.all_unlocked && v.total > 0) l.perfect++;
-		}
-	} catch {
-		/* Steam is still loading: what was counted so far */
-	}
-	l.ever = topOf(ever);
-	l.lately = topOf(lately);
-	return l;
-}
-
 const num = (n: number): string => n.toLocaleString();
-export const hours = (min: number): string => (min >= 600 ? `${num(Math.round(min / 60))} h` : min >= 60 ? `${(min / 60).toFixed(1)} h` : `${min} min`);
 
 /** A number that says something, with what it counts and one more fact under it. */
 export const Stat = ({ n, l, s }: { n: string; l: string; s?: string }) => (
@@ -79,7 +33,10 @@ export const Stat = ({ n, l, s }: { n: string; l: string; s?: string }) => (
 
 export function LibraryStats() {
 	const [round, tick] = useState(0);
-	const [lately, setLately] = useState(false);
+	const [folded, setFolded] = useState(overviewFolded.get);
+	const [drawn, setDrawn] = useState(0);
+	const box = useRef<HTMLDivElement>(null);
+	const art = useRowArt(box);
 	useEffect(() => {
 		let dead = false;
 		const again = (): void => void (!dead && tick((n) => n + 1));
@@ -93,29 +50,36 @@ export function LibraryStats() {
 		};
 	}, []);
 	const l = useMemo(readLibrary, [round]);
-	const top = lately && l.lately.length ? l.lately : l.ever;
-	const first = top[0];
-	// another game each time the window opens, like the other pages; the most played one when About says so or no game has pictures of its own
-	const example = useExampleGame();
-	const same = bannerMostPlayed.get() || !gamesWithPictures().length;
-	const bg = same ? first?.id ?? 0 : example;
-	const real = isShortcutApp(bg) ? getOverride(bg) ?? 0 : bg;
+	const fact = drawnFact(l);
+	const party = useMemo(() => anniversaryToday(l), [l, drawn]);
+	useEffect(() => followOverview(l), [l, drawn]);
+	const fly = useRef(false);
+	if (party && !fly.current && confettiDue(party)) fly.current = true;
+	useEffect(() => void (fly.current && setFolded(false)), [!party]); // eslint-disable-line react-hooks/exhaustive-deps
+	const title = party ? anniversaryTitle(party) : fact?.title;
+	const most = useMemo(() => [...l.apps].sort((a, b) => b.min - a.min)[0], [l]);
+	// another game each time the window opens, like the other pages; the most played one when no game has pictures of its own
+	const wears = useArtGame();
+	const bg = !wears.led && !gamesWithPictures().length ? most?.id ?? 0 : wears.id;
+	const fold = (to: boolean): void => {
+		overviewFolded.set(to);
+		setFolded(to);
+	};
 	return (
-		<div className="gw-hero gwk-lib" style={breaks.homegrow ? { height: 640 } : undefined}>
+		<div className={`gw-hero gwk-lib ${folded || !title ? 'folded' : ''} ${breaks.foldgrow ? 'loose' : ''}`} style={breaks.homegrow ? { height: 640 } : undefined}>
 			{bg > 0 && (
 				<div className="gwk-bg" key={bg} aria-hidden="true">
-					<GamePic appid={isShortcutApp(bg) ? bg : 0} real={real} kind="hero" />
+					<GamePic {...artOf(bg)} kind="hero" />
 				</div>
 			)}
 			<div className="gwk-l">
 				<h2>
 					{num(l.games)} <span>{l.games === 1 ? 'Game' : 'Games'} In Your Library</span>
 				</h2>
-				<div className="gwk-stats">
-					<Stat n={hours(l.min)} l="Played" s={l.recent ? `${hours(l.recent)} in two weeks` : undefined} />
-					<Stat n={num(l.installed)} l="Installed" s={l.bytes ? `Steam’s take ${bytesText(l.bytes)}` : undefined} />
-					<Stat n={num(l.never)} l="Never Played" s={l.games ? `${Math.round((l.never / l.games) * 100)} % of all` : undefined} />
-					{l.ach > 0 && <Stat n={num(l.ach)} l="Steam Achievements" s={`${num(l.perfect)} perfect ${l.perfect === 1 ? 'game' : 'games'}`} />}
+				<div className={`gwk-stats ${breaks.statwide ? 'loose' : ''}`}>
+					{drawnNumbers(l).map((x) => (
+						<Stat key={x.id + drawn} n={x.n} l={x.l} s={x.s} />
+					))}
 				</div>
 				<div className="gwk-split" aria-hidden="true">
 					{ORDER.filter((k) => l.by[k].n).map((k) => (
@@ -133,23 +97,35 @@ export function LibraryStats() {
 					))}
 				</div>
 			</div>
-			{first && (
-				<div className="gwk-top">
-					<div className="gwk-toph">
-						<h3>Most Played</h3>
-						{l.lately.length > 0 && <Seg view label="Most played" value={lately ? 'two' : 'all'} onChange={(v) => setLately(v === 'two')} opts={[{ v: 'all', l: 'All Time' }, { v: 'two', l: 'Two Weeks' }]} />}
+			{party && fly.current && <Confetti colors={[...ORDER.map((k) => COLOR[k]), 'var(--acc)', 'var(--tx)', '#ffd34d', '#ff6fae']} games={l.apps.filter((a) => a.store === 'steam' && a.min).sort((a, b) => b.min - a.min).slice(0, 14).map((a) => a.id)} />}
+			{title && (
+				<>
+					<div className="gwk-top" ref={box} inert={folded} {...art}>
+						<div className="gwk-toph">
+							<h3 key={title}>{title}</h3>
+							<button type="button" className="gwk-ib" aria-label="Show something else" data-tip="Show something else" onClick={() => (party ? endAnniversary() : drawnFact(l, true), setDrawn((n) => n + 1))}>
+								<Sym name="dice" size={16} />
+							</button>
+							<button type="button" className="gwk-ib" aria-label="Fold away" data-tip="Fold away" onClick={() => fold(true)}>
+								<Sym name="right" size={16} />
+							</button>
+						</div>
+						{party && <AnniversaryCard a={party} l={l} />}
+						{!party && fact && <ol key={fact.id + drawn}>
+							{fact.lines.map((g, i) => (
+								<li key={i} data-art={g.id || undefined} className={g.w === undefined ? 'flat' : ''} style={{ ['--i' as string]: i, ['--c' as string]: g.store ? COLOR[g.store] : 'var(--acc)', ['--w' as string]: `${Math.max(2, (g.w ?? 0) * 100)}%` }}>
+									{g.store && <Glyph k={g.store} size={14} />}
+									<span>{isShortcutApp(g.id) ? gameLabel(g.id, getOverride(g.id) ?? 0) : g.name}</span>
+									<b>{g.text}</b>
+									<i />
+								</li>
+							))}
+						</ol>}
 					</div>
-					<ol>
-						{top.map((g, i) => (
-							<li key={i} style={{ ['--c' as string]: COLOR[g.store], ['--w' as string]: `${Math.max(2, (g.min / first.min) * 100)}%` }}>
-								<Glyph k={g.store} size={14} />
-								<span>{isShortcutApp(g.id) ? gameLabel(g.id, getOverride(g.id) ?? 0) : g.name}</span>
-								<b>{hours(g.min)}</b>
-								<i />
-							</li>
-						))}
-					</ol>
-				</div>
+					<button type="button" className="gwk-tab" aria-label={`Show ${title}`} data-tip={title} inert={!folded} onClick={() => fold(false)}>
+						<Sym name="left" size={16} />
+					</button>
+				</>
 			)}
 		</div>
 	);

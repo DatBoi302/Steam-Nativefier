@@ -55,6 +55,7 @@ const settled = async (doc: Document, live: boolean, max: number): Promise<strin
 		same = now.length && now.join('|') === last ? same + 1 : 0;
 		last = now.join('|');
 	}
+	for (let i = 0; i < 30 && doc.querySelector('.gw-main [data-gpe-moving]'); i++) await pause(50); // its pieces are still on their way
 	return now;
 };
 

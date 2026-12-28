@@ -22,6 +22,7 @@ import './steamdl';
 import './round6';
 import './feel';
 import './smooth';
+import './polish';
 import './reports';
 import './walk';
 import { leakAfter, leakBefore } from './extra';
@@ -31,8 +32,8 @@ import { CHECKS } from '../runner';
  * Rules in our own code and style sheets: they give the same answer on every PC, so they belong in the run made before a release (`__gpeDiag.run(true)`,
  * dev.py), not in the one a user waits for. Anything that depends on the skin, the language, the scale, the library, Windows or the network stays in both.
  */
-const DEV = `ui.frames ui.feel ui.rows ui.search ui.pictures ui.fold ui.preview.still ui.focus ui.strip ui.links.hover ui.example ui.match ui.pagemenu.tabs art.peek sgdb.slot sgdb.fit
-	stylizer.pool stylizer.sizes stylizer.made stylizer.still emu.ready emu.options kind.rule links.plain itch.login-route itch.key itch.view art.fresh art.icon.official art.match
+const DEV = `ui.party ui.influence ui.nothing ui.cast ui.backdrop ui.moves ui.acts ui.frames ui.feel ui.rows ui.search ui.pictures ui.fold ui.preview.still ui.focus ui.strip ui.links.hover ui.example ui.match ui.pagemenu.tabs art.peek sgdb.slot sgdb.fit
+	stylizer.pool stylizer.sizes stylizer.made emu.ready emu.options kind.rule links.plain itch.login-route itch.key itch.view art.fresh art.icon.official art.match
 	achievements.allhidden diag.ids sb.fallbacks shortcut.names set.fresh module.fresh fresh.folders acct.fresh`.split(/\s+/);
 /** These make things fail on purpose. */
 const PROVOKES = 'itch.key sb.fallbacks backend.mistakes files.names diag.hears itch.names install.names'.split(' ');

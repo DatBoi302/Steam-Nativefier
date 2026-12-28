@@ -5,6 +5,7 @@ import { ensureStyles, getLibraryDocument } from '../dom';
 import { escFor, openLayer, raiseLayer } from '../layers';
 import { ensureLibraryShown } from '../pageWatcher';
 import { Btn } from '../ui';
+import { PaperBelt } from '../belt';
 import { control, runDiagnostics, type Progress, type RunResult } from './runner';
 import { THROWAWAY, janitor } from './sandbox';
 import type { Out } from './types';
@@ -163,6 +164,7 @@ function DiagWindow() {
 				)}
 				{phase === 'running' && (
 					<>
+						<PaperBelt />
 						<div className="gpe-dg-h">Checking {GROUPS[prog?.group ?? ''] ?? 'the plugin'}…</div>
 						<div className="gpe-dg-p">{prog?.done ?? 0} of {prog?.total ?? '?'}</div>
 						<div className="gpe-dg-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

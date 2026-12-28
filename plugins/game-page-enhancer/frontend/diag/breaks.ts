@@ -2,6 +2,11 @@
  * "Break it on purpose" (Developer tools): each switch brings a bug we already had back, so Run diagnostics can be shown to catch it.
  * Not saved anywhere: a UI reload clears both.
  *   pticon     our play time box carries another icon than Steam's
+ *   leadoff    the artwork of the settings window ignores the Overview's box
+ *   iconstill  the icons of the sidebar stand still
+ *   sameart    one game for every preview and the library in Steam's order, so no picture of the settings window ever changes
+ *   wideskip   a wide picture not seen yet is passed over for the page header that was
+ *   barenone   a list with nothing in it has words only
  *   twins      two toasts right after each other get the time of one
  *   selectors  Steam's class names do not resolve (every bag lookup comes back empty)
  *   folder     the folder window gets `strInitialFile: undefined`, which makes Steam open nothing
@@ -121,8 +126,24 @@
  *   stall      the stall recorder has nothing to hear
  *   norest     a part that is slow on this PC does not rest
  *   storage    nothing more fits into the saved settings
+ *   statwide   the numbers of the Overview are as wide as their words
+ *   foldgrow   folding the Overview's box moves what is beside it
+ *   rowart     a line shows no artwork when it is pointed at
+ *   topart     no artwork in the top bar of the settings
+ *   whoami     nobody at the foot of the sidebar
+ *   noexit     a page that is left is gone at once
+ *   seethrough the page that goes is still half there when the next one comes
+ *   fangap     a missing cover leaves a gap that closes: the others move
+ *   pvtwice    a tab change draws the live preview twice while it fades: its buttons light up
+ *   roundwin   our window and the picked page have corners of our own instead of Steam's
+ *   coverflat  a lifted cover has no room and is cut off
+ *   paperrow   the papers of Run Diagnostics walk in a straight line, none is thrown
+ *   drivebare  drives show none of their games
+ *   slowhas    a style rule makes a change in the window restyle all of it
+ *   picpop     pictures that arrive late do not fade in
+ *   blackart   a game without artwork gets a black box
  * `fake` (test aid, not in the UI): pretend a game / a download / a render is going, to see the run refuse to start.
  */
-export const breaks = { ptone: false,
+export const breaks = { iconstill: false, seethrough: false, sameart: false, wideskip: false, coverflat: false, paperrow: false, drivebare: false, slowhas: false, fangap: false, pvtwice: false, roundwin: false, ptone: false, statwide: false, foldgrow: false, rowart: false, topart: false, whoami: false, noexit: false, leadoff: false, barenone: false, picpop: false, blackart: false,
 	noconsole: false, emusame: false, emuscroll: false, emupane: false, emudiffer: false, scaninst: false, xboxloose: false, placerows: false, pickspin: false, suggest: false, suggesthide: false, freepage: false, freeshift: false, gamesort: false, addempty: false, addnohide: false, tabjump: false, addhop: false, addstore: false, addicons: false, panelhop: false, emurows: false, deadroots: false, drivesum: false, artalone: false, ovlrows: false, pticon: false, itchkeep: false, launchfix: false, kindmark: false, pvstay: false, logohop: false, homegrow: false, listhop: false, tabwide: false, backuphome: false, cardgrow: false, masters: false, pagelook: false, lines: false, rings: false, longtip: false, ownswitch: false, ownbar: false, topbar: false, linkmark: false, linkdrag: false, twochoice: false, flat: false, segcolour: false, ownmenu: false, kindflash: false, hdrcap: false, foldink: false, achfit: false, wrapper: false, linkink: false, turnself: false, twins: false, peek: false, twice: false, stall: false, norest: false, storage: false, dates: false, squash: false, infoorder: false, menuframe: false, barelinks: false, foldgap: false, hiddenscroll: false, stock: false, dialog: false, faint: false, pbmask: false, achbox: false, chosen: false, oddmatch: false, look: false, epicfind: false, artother: false, linkown: false, tri: false, replay: false, artsharp: false, overwin: false, pttell: false, artfoot: false, edge: false, watchers: false, datafile: false, signin: false, xbox: false, squares: false, rowleft: false, reflection: false, barfill: false, ground: false, floatroom: false, barhide: false, row: false, feed: false, burger: false, theme: false, answers: false, history: false, places: false, slowbar: false, console: false, retro: false, overlays: false, homebrew: false, slowpage: false, scrollmem: false, selectors: false, folder: false, deaf: false, layers: false, wrongpage: false, pausebtn: false, stores: false, uninstwait: false, orphan: false, stray: false, uninstgone: false, halfstart: false, cloudwait: false, slow: false, fake: '' as '' | 'game' | 'download' | 'render' };
 (globalThis as any).__gpeBreak = breaks;

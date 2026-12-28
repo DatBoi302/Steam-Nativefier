@@ -1,26 +1,41 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BrandLogo } from './brandIcon';
 import { coverOf } from './coverFan';
-import { choose, gamesWithPictures, getPick, setPick, useExampleGame } from './exampleGame';
+import { artOf, choose, gamesWithPictures, getPick, setPick, useArtGame } from './exampleGame';
 import { Img } from './coverFan';
+import { GamePic } from './gamePic';
+import { followOverview } from './overviewArt';
 import { useDragStrip } from './dragStrip';
 import { cachedRelease } from './emulators';
 import { openInBrowser } from './openLink';
-import { bannerMostPlayed, PLUGIN_VERSION, getSpotlight, setSpotlight } from './prefs';
-import { Seg, Sw, useUi } from './settingsKit';
+import { facts, readLibrary } from './libraryCards';
+import { showMove } from './glide';
+import { getBackdrop, getMovePace, getPageMove, influenceArt, overviewCard, PLUGIN_VERSION, getSpotlight, setBackdrop, setMovePace, setPageMove, setSpotlight, type MovePace, type PageMove } from './prefs';
+import { IcBtn, Seg, Sel, Sw, useUi } from './settingsKit';
 import { openSetupWindow } from './setupWindow';
 
 /** Settings > About: this plugin (version and links), the artwork this window draws its example game with, and the window's effects. */
 
 const REPO = 'https://github.com/DatBoi302/Steam-Nativefier';
-const hero = (id: number, ext: string) => `https://steamloopback.host/customimages/${id}_hero.${ext}`;
-const logo = (id: number) => `https://steamloopback.host/customimages/${id}_logo.png`;
+/** The user's own logo, then the official one. */
+const logos = (id: number): string[] => {
+	const { appid, real } = artOf(id);
+	return [appid && `https://steamloopback.host/customimages/${appid}_logo.png`, real && `https://shared.steamstatic.com/store_item_assets/steam/apps/${real}/logo.png`].filter((x): x is string => !!x);
+};
+
+export const MOVES = [{ v: 'deal', l: 'Deal' }, { v: 'slide', l: 'Slide' }, { v: 'cube', l: 'Cube' }];
+export const PACES = [{ v: 'slow', l: 'Slow' }, { v: 'normal', l: 'Normal' }, { v: 'fast', l: 'Fast' }];
 
 export function AboutPage() {
 	const ui = useUi();
 	const [spot, setSpot] = useState(getSpotlight());
-	const [most, setMost] = useState(bannerMostPlayed.get());
-	const id = useExampleGame();
+	const [move, setMove] = useState(getPageMove());
+	const [pace, setPace] = useState(getMovePace());
+	const [wash, setWash] = useState(getBackdrop());
+	const [follow, setFollow] = useState(influenceArt.get());
+	const [card, setCard] = useState(overviewCard.get());
+	const cards = useMemo(() => [{ v: '', l: 'Random' }, ...facts(readLibrary(), 0.5).map((f) => ({ v: f.id, l: f.title }))], []);
+	const { id, led } = useArtGame();
 	const [, bump] = useState(0);
 	const [q, setQ] = useState('');
 	const pick = getPick();
@@ -30,7 +45,6 @@ export function AboutPage() {
 	// the game that was picked before stands first, or it could be far off in the row; a pick made now stays where it is
 	const [first] = useState(pick);
 	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).sort((a, b) => Number(b.appid === first) - Number(a.appid === first)).slice(0, 80);
-	const name = all.find((g) => g.appid === id)?.name;
 	const emu = cachedRelease()?.tag;
 	const strip = useRef<HTMLDivElement | null>(null);
 	useDragStrip(strip);
@@ -57,19 +71,32 @@ export function AboutPage() {
 					<div className="gwo-hero">
 						{id ? (
 							<div className="gwo-now" key={id}>
-								<Img src={hero(id, 'png')} fallback={hero(id, 'jpg')} />
-								<img className="gwo-lg" src={logo(id)} alt="" draggable={false} />
+								<GamePic {...artOf(id)} kind="hero" />
+								{logos(id).length > 0 && <Img className="gwo-lg" src={logos(id)[0]} fallback={logos(id)[1]} />}
 							</div>
 						) : null}
 					</div>
 					<div className="gwo-bar">
-						<Seg opts={[{ v: 'random', l: 'Random' }, { v: 'one', l: 'One Game' }]} value={mode} onChange={(v) => (v === 'random' ? (setPick(0), bump((n) => n + 1)) : id && (setPick(id), bump((n) => n + 1)))} label="Which game" />
-						<span className="gwo-note">{mode === 'one' ? `Always ${(name ?? 'this game').replace(/\.+$/, '')}.` : 'A new game each time you open the settings.'}</span>
+						<IcBtn icon="dice" label="Shuffle the artwork" disabled={mode === 'one' && !led} onClick={() => (led ? followOverview(undefined, true) : void choose())} />
+						<span className={`gwo-by ${led ? 'led' : ''}`} inert={led}>
+							<Seg opts={[{ v: 'random', l: 'Random' }, { v: 'one', l: 'Custom' }]} value={mode} onChange={(v) => (v === 'random' ? (setPick(0), bump((n) => n + 1)) : id && (setPick(id), bump((n) => n + 1)))} label="Which game" />
+						</span>
+						<label className="gwo-set" data-tip="What the box on the Overview shows">
+							<span>Overview Widget</span>
+							<Sel label="Overview Widget" opts={cards} value={cards.some((c) => c.v === card) ? card : ''} onChange={(v) => (overviewCard.set(String(v)), setCard(String(v)), followOverview(), ui.saved())} />
+						</label>
+						<label className="gwo-set" data-tip="The artwork follows the game in the Overview Widget, also over a custom one">
+							<span>Influence Artwork</span>
+							<Sw on={follow} label="Influence Artwork" onChange={(v) => (influenceArt.set(v), setFollow(v), followOverview(), ui.saved())} />
+						</label>
+						<label className="gwo-set" data-tip="The artwork, blurred, behind the sidebar and the top bar">
+							<span>Blurred Artwork</span>
+							<Sw on={wash} label="Blurred Artwork" onChange={(v) => (setBackdrop(v), setWash(v), ui.saved())} />
+						</label>
 						<i className="gs-sp" />
-						<div className="gs-search gwe-q"><input value={q} placeholder="Search your library" aria-label="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
-						<button type="button" className="gs-btn gh" onClick={() => void choose()} disabled={mode === 'one'}>Another Game</button>
+						<div className={`gs-search gwe-q ${led ? 'led' : ''}`} inert={led}><input value={q} placeholder="Search your library" aria-label="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
 					</div>
-					<div className="gwo-strip" ref={strip} role="listbox" aria-label="Games with pictures">
+					<div className={`gwo-strip ${led ? 'led' : ''}`} inert={led} ref={strip} role="listbox" aria-label="Games with pictures">
 						{list.map((g) => (
 							<button key={g.appid} type="button" className={g.appid === pick ? 'on' : ''} aria-pressed={g.appid === pick} title={g.name} onClick={() => (setPick(g.appid), bump((n) => n + 1))}>
 								<Img src={coverOf(g.appid)} fallback={coverOf(g.appid).replace(/p\.png$/, 'p.jpg')} />
@@ -77,23 +104,26 @@ export function AboutPage() {
 						))}
 						{!list.length && <span className="gwo-note">No game matches that.</span>}
 					</div>
-					<div className="gwo-fx">
-						<div>
-							<b>Show your most played game on the Overview</b>
-							<small>Off: the Overview shows the game above.</small>
-						</div>
-						<Sw on={most} label="Show your most played game on the Overview" onChange={(v) => (bannerMostPlayed.set(v), setMost(v), ui.saved())} />
-					</div>
 				</div>
 			</section>
 			<section className="gwe-sec">
 				<h3>Effects</h3>
-				<div className="gw-sf gwo-fx">
-					<div>
-						<b>Pointer spotlight</b>
-						<small>A soft light that follows the pointer.</small>
+				<div className="gw-sf">
+					<div className="gwo-fx">
+						<div>
+							<b>Page moves</b>
+							<small>How one page of this window turns into the next.</small>
+						</div>
+						<Seg opts={MOVES} value={move} label="Page moves" onChange={(v) => (setPageMove(v as PageMove), setMove(v as PageMove), ui.saved(), showMove())} />
+						<Seg opts={PACES} value={pace} label="Speed of page moves" onChange={(v) => (setMovePace(v as MovePace), setPace(v as MovePace), ui.saved(), showMove())} />
 					</div>
-					<Sw on={spot} label="Pointer spotlight" onChange={(v) => (setSpotlight(v), setSpot(v), ui.saved())} />
+					<div className="gwo-fx">
+						<div>
+							<b>Pointer spotlight</b>
+							<small>A soft light that follows the pointer.</small>
+						</div>
+						<Sw on={spot} label="Pointer spotlight" onChange={(v) => (setSpotlight(v), setSpot(v), ui.saved())} />
+					</div>
 				</div>
 			</section>
 		</div>

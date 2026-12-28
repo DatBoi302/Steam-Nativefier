@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { breaks } from './diag/breaks';
+import { Leaves } from './glide';
 import { Img } from './coverFan';
 import { ApplyAll, PIN, ProfileAvatar, unique } from './emulatorProfileBits';
 import { colourOf, EmuPreview, heroUrl, valueOf } from './emuPreview';
-import { useExampleGame } from './exampleGame';
+import { useGuest } from './exampleGame';
 import { setGamesFilter, takeFocusRow, useView } from './emuPages';
 import { ADVANCED, FRONT, TOPICS, type Topic, type TopicItem } from './emuTopics';
 import { isOn } from './emulatorMeta';
@@ -14,6 +15,7 @@ import { ALL_ROWS, ID_OK, LEAVE, ROWS, type PRow, type Put } from './profileRows
 import { ActBtn, Seg, SettingRow, Sw, useNav, useUi } from './settingsKit';
 import type { Card } from './settingsModel';
 import { SYMBOLS } from './symbols';
+import { Nothing } from './nothing';
 
 /**
  * Steam Emulator > Profile: who you are, the settings most people come for (emuTopics.ts FRONT), and everything else by topic. One row per
@@ -237,7 +239,7 @@ export function EmuProfilePage({ card }: { card: Card }) {
 	const query = q.trim().toLowerCase();
 	const hits = query ? ALL_ROWS.filter((r) => `${r.label} ${r.tip}`.toLowerCase().includes(query)).slice(0, 60) : null;
 	const cur = ALL.find((t) => t.id === topic);
-	const hero = useExampleGame();
+	const hero = useGuest(5);
 
 	const banner = (
 		<div className="gw-sf gwe-hero">
@@ -271,7 +273,8 @@ export function EmuProfilePage({ card }: { card: Card }) {
 	// the topic comes in from the right, the profile back from the left
 	return (
 		<div className="gwe gwe-pf" ref={top}>
-			<div className={`gwe-view ${dir.current ? 'sw' : ''}`} key={cur?.id ?? ''} style={{ ['--dir' as string]: `${dir.current * 18}px` }}>
+			<div className="gwe-view" key={cur?.id ?? ''}>
+				<Leaves part=".gwe-pf" step={() => dir.current} />
 				{cur ? (
 					<>
 						<div className="gwe-bar2">
@@ -316,7 +319,7 @@ export function EmuProfilePage({ card }: { card: Card }) {
 						{hits ? (
 							<section className="gwe-sec gwe-in" key="hits">
 								<h3>Search <small>{hits.length} match{hits.length === 1 ? '' : 'es'}</small></h3>
-								{hits.length ? <div className="gw-sf gwe-rows">{hits.map((r) => <Row key={r.id} item={plain(r)} c={c} />)}</div> : <p className="gwe-none">Nothing matches that.</p>}
+								{hits.length ? <div className="gw-sf gwe-rows">{hits.map((r) => <Row key={r.id} item={plain(r)} c={c} />)}</div> : <Nothing>Nothing matches that.</Nothing>}
 							</section>
 						) : (
 							<div className="gwe-front gwe-in" key="front">

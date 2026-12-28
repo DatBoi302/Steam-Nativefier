@@ -154,7 +154,7 @@ register({
 		try {
 			if (!(await until(() => doc.querySelector('.gwj[data-gpe-add=ready]'), 25000))) return W('the games were not read in time', where + ' useItems');
 			await pause(300);
-			const big = all('.gwj .gwy-l svg, .gwj .gwy-bar svg').map((e) => e.getBoundingClientRect()).find((r) => r.width > 24 || r.height > 24);
+			const big = all('.gwj .gwy-l svg, .gwj .gwy-bar svg').filter((e) => !e.closest('.gwy-none')).map((e) => e.getBoundingClientRect()).find((r) => r.width > 24 || r.height > 24);
 			if (big) return F(`a symbol is ${Math.round(big.width)} x ${Math.round(big.height)} px`, 'Docs/tools/settings-window/extra.css: another page uses the same class names');
 			let tabs = all('.gwj .gwy-seg button');
 			if (tabs.length !== 7) return F(`${tabs.length} store filters instead of 7`, where);

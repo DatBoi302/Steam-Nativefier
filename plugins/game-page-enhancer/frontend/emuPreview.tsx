@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Img } from './coverFan';
-import { useExampleGame } from './exampleGame';
+import { useGuest } from './exampleGame';
 import type { EmuProfile } from './prefs';
 import { ALL_ROWS, ROWS } from './profileRows';
 
@@ -32,7 +32,7 @@ export function heroUrl(id: number, ext: string) {
 }
 
 export function EmuPreview({ k, p, mini }: { k: 'pop' | 'look' | 'hud'; p: EmuProfile; mini?: boolean }) {
-	const id = useExampleGame();
+	const id = useGuest(5);
 	const V = (l: string) => valueOf(p, l);
 	const base = num(V('Font size'), 16);
 	const K = 0.74;
