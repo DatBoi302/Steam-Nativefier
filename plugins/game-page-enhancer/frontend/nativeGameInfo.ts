@@ -3,6 +3,7 @@ import { steamPart } from './steamParts';
 import { resolveStoreUrls } from './artwork';
 import { getAboutClasses, getLibraryDocument } from './dom';
 import type { AppInfo } from './matchStore';
+import { hookProps } from './propsHook';
 import { pageOf, patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nativeSections';
 import { getCurrentAppid } from './pageWatcher';
 import { getNativeGameInfo } from './prefs';
@@ -63,28 +64,7 @@ function patchContainer(): boolean {
 	if (Container) return true;
 	const C = collapsePart();
 	if (!C) return false;
-	const proto = C.prototype;
-	// a hot reload wraps Steam's own descriptor (if it ever has one) again, never our previous one
-	const base: PropertyDescriptor | undefined = C.__gpeBaseProps !== undefined ? C.__gpeBaseProps || undefined : Object.getOwnPropertyDescriptor(proto, 'props');
-	C.__gpeBaseProps = base ?? null;
-	Object.defineProperty(proto, 'props', {
-		configurable: true,
-		get(this: any) {
-			const raw = base?.get ? base.get.call(this) : this.__gpeRawProps;
-			try {
-				const o = raw?.overview;
-				if (!o || !wanted.has(o.appid)) return raw;
-				if (this.__gpePatched?.raw !== raw) this.__gpePatched = { raw, out: { ...raw, overview: proxyOf(o) } };
-				return this.__gpePatched.out;
-			} catch {
-				return raw;
-			}
-		},
-		set(this: any, v: any) {
-			if (base?.set) base.set.call(this, v);
-			else this.__gpeRawProps = v;
-		},
-	});
+	hookProps(C, ({ overview: o }) => (o && wanted.has(o.appid) ? { overview: proxyOf(o) } : null));
 	Container = C;
 	return true;
 }

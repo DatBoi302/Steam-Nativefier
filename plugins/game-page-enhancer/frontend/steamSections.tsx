@@ -112,7 +112,8 @@ function makeEntry(real: number, shortcut: number): any {
 	return entry;
 }
 
-function hold(real: number, shortcut: number): () => void {
+/** While a section of the matched game is on screen: the stand-in answers for it. */
+export function hold(real: number, shortcut: number): () => void {
 	const h = held.get(real) ?? { users: 0, entry: breaks.standin ? null : makeEntry(real, shortcut), details: breaks.standin ? null : { [STAND_IN]: true, unAppID: real, strDisplayName: getDisplayName(shortcut) ?? '', bAvailableContentOnStore: false, vecDLC: [] } };
 	h.users++;
 	held.set(real, h);
