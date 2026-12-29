@@ -10,6 +10,7 @@ import { beginBoot, checkRenderError, endBoot, run } from './safety';
 import { startAchievementMemory } from './achievementMemory';
 import { startAchievementLists } from './achievementLists';
 import { definePlugin } from 'millennium';
+import { startBigPicture } from './bigPicture';
 import { startNativeAchievements } from './nativeAchievements';
 import { startLaunchFix } from './launchFix';
 import { startLibraryLinksFeature } from './libraryLinks';
@@ -115,6 +116,7 @@ async function initializePlugin() {
 		run('pageFlags', startPageFlags);
 		run('achievementNotifications', startAchievementNotifications);
 		run('achievementMemory', startAchievementMemory, { heavy: true }); // once a day: every matched game's achievement list into the permanent memory
+		run('bigPicture', startBigPicture); // the same data on Big Picture's game pages
 		run('nativeAchievements', startNativeAchievements); // Steam's own achievements section / play bar stat for non-Steam games
 		run('achievementLists', startAchievementLists, { heavy: true }); // a matched game's emulator gets its achievement list; a corrected match gets the right one
 		run('launchFix', startLaunchFix);

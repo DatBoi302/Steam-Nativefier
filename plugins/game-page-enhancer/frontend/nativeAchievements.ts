@@ -428,6 +428,14 @@ export async function showNativeSection(appid: number, data: AchievementData, re
 	return false;
 }
 
+/** The same without looking whether it was drawn: Big Picture's window is not ours to look into, and there is no section of our own to fall back on. */
+export function offerNativeSection(appid: number, data: AchievementData, real?: number): boolean {
+	if (!steamCanDraw(data.list ?? []) || !seedNativeAchievements(appid, data, real) || !patchSections()) return false;
+	sectionWanted.add(appid);
+	rerenderPage(appid);
+	return true;
+}
+
 /** Our own section is used for this game (left column chosen, pending list): Steam's is taken off the page again. */
 export function hideNativeSection(appid: number) {
 	if (noteFor?.appid === appid) setSourceNote(getLibraryDocument(), appid, '', '');

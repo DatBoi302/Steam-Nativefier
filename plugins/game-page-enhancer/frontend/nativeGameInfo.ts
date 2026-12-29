@@ -455,6 +455,18 @@ export async function showNativeGameInfo(appid: number, resolved: number, info: 
 	}
 }
 
+/** The facts alone, for Big Picture: its Game Info tab is always there and reads them from Steam's stores. `hideNativeGameInfo` takes them back. */
+export async function offerNativeGameInfo(appid: number, resolved: number, info: AppInfo, still: () => boolean): Promise<boolean> {
+	if (broken || !getNativeGameInfo() || appid < SHORTCUT_MIN || !info.ok) return false;
+	const old = seeded.get(appid);
+	if (old && old.sig !== signature(info, resolved)) unseed(appid);
+	const facts = resolved ? await storeFacts(resolved) : {};
+	if (!still() || !patchSections() || !patchContainer() || !seed(appid, info, resolved, facts)) return false;
+	wanted.add(appid);
+	rerenderPage(appid);
+	return true;
+}
+
 /** The user went to another page: the pages left behind give Steam's stores back (they are filled again on the next visit). */
 export function leaveNativeGameInfo(current: number) {
 	[...wanted].filter((id) => id !== current).forEach(hideNativeGameInfo);

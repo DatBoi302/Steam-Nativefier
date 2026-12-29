@@ -10,6 +10,7 @@
  * to make already-open pages pick them up without navigating away and back.
  */
 
+import { breaks } from './diag/breaks';
 import { guard } from './safety';
 import { getLibraryDocument } from './dom';
 import { steamSel } from './steamSelectors';
@@ -30,6 +31,9 @@ let lastLibraryPath = '';
 let refreshFor = '';
 let currentAppid: number | null = null;
 let started = false;
+const bigHandlers: ((appid: number | null) => void)[] = [];
+let bigAppid: number | null = null;
+let wasBig = false;
 
 export function onAppPage(handler: AppPageHandler) {
 	handlers.push(guard(handler));
@@ -43,6 +47,36 @@ export function onNavigate(handler: NavigateHandler) {
 /** Runs for EVERY router location, also when only the state changed on the same path (Steam's article popover opens that way). Only fires for history events, not the poll. */
 export function onLocation(handler: LocationHandler) {
 	locationHandlers.push(guard(handler));
+}
+
+/** Runs when a game page is opened in Big Picture, and with null when Big Picture is left. Its window has a history of its own and none of our desktop elements. */
+export function onBigPage(handler: (appid: number | null) => void): void {
+	bigHandlers.push(guard(handler));
+}
+
+/** Is Steam in Big Picture? Its desktop window does not exist then. */
+export const inBigPicture = (): boolean => (globalThis as any).SteamUIStore?.MainInstanceUIMode === 4;
+
+/** The game page open in Big Picture, else null. */
+export const getBigAppid = (): number | null => bigAppid;
+
+/** The path open in Big Picture, or null when Steam is not in it. `ui` = Steam's `SteamUIStore`; Run diagnostics hands in a made-up one. */
+export function bigPath(ui: any): string | null {
+	if (ui?.MainInstanceUIMode !== 4 || breaks.bigpage) return null;
+	return String(ui.WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname ?? '');
+}
+
+/** A plain read every tick: the window comes and goes, and its tabs change the path without changing the game. */
+function lookAtBigPicture(): void {
+	const at = bigPath((globalThis as any).SteamUIStore);
+	const on = at !== null;
+	if (!on && !wasBig) return;
+	const now = appidFromPath(at ?? '');
+	const left = wasBig && !on;
+	wasBig = on;
+	if (!left && now === bigAppid) return;
+	bigAppid = now;
+	if (now || left) for (const handler of bigHandlers) handler(now);
 }
 
 /** The router path handled last (set before the navigate handlers run). */
@@ -89,7 +123,7 @@ export async function ensureLibraryShown(): Promise<void> {
 	await new Promise((r) => setTimeout(r, 150)); // let the browser view hide before the overlay animates in
 }
 
-function appidFromPath(pathname: string): number | null {
+export function appidFromPath(pathname: string): number | null {
 	const m = pathname.match(/^\/library\/app\/(\d+)/);
 	return m ? Number(m[1]) : null;
 }
@@ -185,6 +219,7 @@ export function startPageWatcher() {
 			}
 		}
 		handlePath(manager?.m_lastLocation?.pathname);
+		lookAtBigPicture();
 	};
 	tick();
 	setInterval(tick, 250);

@@ -1,3 +1,5 @@
+import { healAddress } from '../../bigPicture';
+import { appidFromPath, bigPath, inBigPicture } from '../../pageWatcher';
 import { getLibraryDocument } from '../../dom';
 import { getAppInfo, getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
 import { refreshSocial } from '../../libraryLinks';
@@ -257,5 +259,32 @@ register({
 		if (view && !bar.contains(there)) return F('folded, its bar is gone too', 'frontend/widgetCollapse.ts KEEP_CLIP', data);
 		if (shut > seen.height + 24 || seen.height < 10) return F(`folded it is ${shut} px high, its bar ${Math.round(seen.height)}`, 'frontend/widgetCollapse.ts setFolded keep', data);
 		return Math.abs(sec.offsetHeight - open) > 2 ? F('it does not open to its old height', 'frontend/widgetCollapse.ts setFolded', data) : P(`${open} px open, ${shut} px folded`, data);
+	},
+});
+
+/** Big Picture without going there: a made-up window store is read, and a made-up page is put right. Breaks: `bigpage`, `bigaddress`. */
+register({
+	id: 'page.big',
+	group: 'game page',
+	title: 'Big Picture: game pages are noticed, and Steam can reload afterwards',
+	run: () => {
+		const store = Object.getPrototypeOf((globalThis as any).SteamUIStore?.WindowStore ?? {});
+		if (!('GamepadUIMainWindowInstance' in store)) return F('Steam’s window store has no Big Picture window any more', 'frontend/pageWatcher.ts bigPath');
+		const ui = { MainInstanceUIMode: 4, WindowStore: { GamepadUIMainWindowInstance: { m_history: { location: { pathname: '/library/app/123/tab/GameInfo' } } } } };
+		if (appidFromPath(bigPath(ui) ?? '') !== 123) return F('a game page in Big Picture is not noticed', 'frontend/pageWatcher.ts bigPath');
+		if (bigPath({ ...ui, MainInstanceUIMode: 7 }) !== null) return F('the desktop is taken for Big Picture', 'frontend/pageWatcher.ts bigPath');
+		const home = 'https://steamloopback.host/index.html?A=1';
+		let now = '';
+		const page = (pathname: string): any => ({
+			location: { pathname, origin: 'https://steamloopback.host' },
+			performance: { getEntriesByType: () => [{ name: home }] },
+			history: { replaceState: (_a: unknown, _b: string, url: string) => (now = url) },
+		});
+		healAddress(page('/index.html'));
+		if (now) return F('the address is changed when nothing is wrong with it', 'frontend/bigPicture.ts healAddress');
+		healAddress(page('/routes/library/app/123/tab/GameInfo'));
+		if (now !== home) return F('the address Big Picture leaves behind stays: the next reload opens a Save As window', 'frontend/bigPicture.ts healAddress');
+		if (!inBigPicture() && location.pathname.startsWith('/routes/')) return F('Steam’s page has a Big Picture address right now', 'frontend/bigPicture.ts healAddress');
+		return P('pages noticed, address put back');
 	},
 });
