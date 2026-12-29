@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { coverOf, Img } from './coverFan';
 import { breaks } from './diag/breaks';
-import { FEED_DEFAULT, getFeed } from './prefs';
+import { FEED_DEFAULT, getFeed, getFriendStores } from './prefs';
 import { getLibraryDocument } from './dom';
 import { mixed, useStar } from './exampleGame';
 import { getOverride } from './matchStore';
@@ -532,12 +532,17 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 							</Card>
 						</Part>
 						<Part on={has('friendsBox')}>
-							<Card title="Friends Who Play" k="friends" f="friendsBox nsWidgets">
+							<Card title="Friends Who Play" k="friends" f="friendsBox friendsFrom nsWidgets">
 								<small className="gwv-sub">5 friends have played</small>
 								<span className="gwv-frs">
-									{[0, 1, 2, 3, 4].map((i) => (
-										<Bit key={i} shots={shots} n={i} id={id} />
-									))}
+									{[0, 1, 2, 3, 4].map((i) => {
+										const from = own ? (['xbox', 'epic'] as const)[i - 3] : undefined;
+										return (
+											<span key={i} className="gwv-mate" data-s={from && getFriendStores().includes(from) ? from : undefined}>
+												<Bit shots={shots} n={i} id={id} />
+											</span>
+										);
+									})}
 								</span>
 							</Card>
 						</Part>

@@ -10,6 +10,12 @@ const PATHS: Record<string, string> = {
 };
 const PAD = 'M7 7h10a5 5 0 0 1 4.900 5.900l-.6 3a2.600 2.600 0 0 1-4.600 1L15 15H9l-1.700 1.900a2.600 2.600 0 0 1-4.600-1l-.6-3A5 5 0 0 1 7 7zM8 9.800v3M6.500 11.300h3M16 11.300h.1';
 export const STORE_PATHS = PATHS;
+/** For marks of about 10 px, where the words inside a logo turn to dust: Epic's shield with its E alone. */
+const SMALL_PATHS: Record<string, string> = {
+	epic: 'M4 0h16a2 2 0 0 1 2 2v16.500c0 1.200-.5 1.700-1.500 2.200L12 24l-8.500-3.300C2.500 20.200 2 19.700 2 18.500V2a2 2 0 0 1 2-2zM7 4v13h10v-3H10.500v-2H16V9h-5.500V7H17V4z',
+};
+/** A picture, not a drawing in the page: themes recolour every svg, and a store's colours have a meaning. */
+export const smallLogo = (s: string): string => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${SMALL_PATHS[s] ? '<path fill="#17181c" d="M5 2h14v17H5z"/>' : ''}<path fill="#fff" fill-rule="evenodd"${SMALL_PATHS[s] ? ' stroke="#17181c" stroke-opacity=".55" stroke-width="1.400" paint-order="stroke"' : ''} d="${SMALL_PATHS[s] ?? PATHS[s]}"/></svg>`);
 
 export const KIND_COLOR: Record<GameKind, string> = { standalone: '#8d939b', gog: '#b07cf0', itch: '#fa5c5c', epic: '#d8dade', xbox: '#2fb52f' };
 

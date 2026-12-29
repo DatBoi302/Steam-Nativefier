@@ -134,6 +134,30 @@ function M.achievements(title, what, more, lang)
 	return '{"ok":true,"who":' .. json.encode(tostring(p.xid)) .. ',"data":' .. body .. "}"
 end
 
+-- ---- friends (storefriends.lua) -----------------------------------------------------------------------------------------------------------------
+
+--- The account's people as Xbox sends them | nil, why
+function M.friends()
+	local body, why = ask(function()
+		return "https://peoplehub.xboxlive.com/users/me/people/social/decoration/presenceDetail"
+	end, "5")
+	return body and decode(body) or nil, why
+end
+
+--- The minutes these people played, for a game's title numbers | nil, why
+function M.minutes(ids, titles)
+	local p, why = current()
+	if not p then
+		return nil, why
+	end
+	local stats = {}
+	for _, t in ipairs(titles) do
+		stats[#stats + 1] = { name = "MinutesPlayed", titleId = t }
+	end
+	local status, body = send("https://userstats.xboxlive.com/batch", { ["Authorization"] = p.auth, ["x-xbl-contract-version"] = "2" }, { arrangebyfield = "xuid", xuids = ids, stats = stats })
+	return status == 200 and decode(body) or nil, status ~= 200 and "offline" or nil
+end
+
 -- ---- what the account owns ------------------------------------------------------------------------------------------------------------------
 --
 -- Xbox itself only tells what was *played* (titlehub): Game Pass games that are gone, and Steam copies that sign in to Xbox (Age of Empires,

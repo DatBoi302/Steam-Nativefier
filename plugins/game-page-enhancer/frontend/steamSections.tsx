@@ -2,6 +2,7 @@ import { Component, createElement, useEffect, useState, type ComponentType, type
 import { openEventPopover } from './activityFeed';
 import { ContextBridge } from './contextBridge';
 import { breaks } from './diag/breaks';
+import { FriendsBox } from './friendsBox';
 import { getDisplayName, type AchievementData } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { holdOwnActivity, onOwnCard, openOwnList, pressLink, setOwnActivity } from './ownActivity';
@@ -204,7 +205,7 @@ export function SteamSection({ name, appid, real, fallback = null, more, own }: 
 			{/* the bridge looks for Steam's tree from its parent upwards, so nothing of ours stands around it */}
 			<ContextBridge change={nav}>
 				<div className="gpe-steamsec" data-n={name} style={{ display: 'contents' }} onClickCapture={click}>
-					{createElement(Native, { ...props, ...more })}
+					{name === 'friends' ? <FriendsBox native={Native} props={{ ...props, ...more }} real={real} appid={appid} /> : createElement(Native, { ...props, ...more })}
 				</div>
 			</ContextBridge>
 		</Guard>

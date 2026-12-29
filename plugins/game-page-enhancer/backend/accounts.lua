@@ -460,6 +460,7 @@ function M.finish(store, code, verifier)
 	end
 	t.name = name or t.name
 	require("xboxlive").forget()
+	pcall(function() require("storefriends").forget(store) end)
 	if not save_tokens(store, t) then
 		return { ok = false, error = "The sign-in could not be saved on this PC." }
 	end
@@ -592,6 +593,7 @@ function M.sign_out(store)
 			})
 		end
 	end
+	pcall(function() require("storefriends").forget(store) end)
 	for _, s in ipairs(STORES) do
 		if s == store then
 			drop_tokens(s)

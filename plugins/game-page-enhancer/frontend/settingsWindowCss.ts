@@ -2434,4 +2434,9 @@ export const SETTINGS_WINDOW_CSS = `
 
 .gpe-sw [data-gpe-moving] { overflow: hidden !important; }
 
+
+.gwv-mate { position: relative; display: flex; }
+.gwv-mate[data-s]::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 2px; background: #107c10; animation: gw-show .2s ease-out; }
+.gwv-mate[data-s=epic]::after { background: #f2f3f5; }
+
 `;

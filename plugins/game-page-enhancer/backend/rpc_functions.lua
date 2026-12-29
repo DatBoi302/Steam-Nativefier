@@ -898,6 +898,33 @@ function gog_unlocks_probe(loose)
 	return json.encode(ok and r or { bad = {}, error = tostring(r) })
 end
 
+--- Friends from the signed-in Xbox or Epic account who played the game (read only).
+---@ffi
+---@param who string "xbox" | "epic"
+---@param appid number the Steam game
+---@param sandbox string Epic's own id of the game when it is known, else ""
+---@param online boolean false: do not look the game up
+---@return string json { ok, people?, more?, why? }
+function store_friends(who, appid, sandbox, online)
+	local ok, r = pcall(function()
+		return require("storefriends").of(who, string.format("%d", appid), sandbox ~= "" and sandbox or nil, online)
+	end)
+	if ok then
+		return json.encode(r)
+	end
+	logger:warn("[friends] " .. tostring(who) .. " failed: " .. tostring(r):sub(1, 200))
+	return json.encode({ ok = false, why = "refused" })
+end
+
+--- Run diagnostics: the rules for friends of other stores, on made-up answers.
+---@ffi
+---@param loose boolean one of them broken on purpose (has to be noticed)
+---@return string json { bad: string[], error?: string }
+function store_friends_probe(loose)
+	local ok, r = pcall(require("storefriends").probe, loose == true)
+	return json.encode({ bad = ok and r or {}, error = not ok and tostring(r) or nil })
+end
+
 --- Every achievement save found for a game (several emulators / old copies can each have one), most unlocks first.
 ---@ffi
 ---@param appid number the real Steam AppID

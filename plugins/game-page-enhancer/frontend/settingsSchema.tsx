@@ -26,6 +26,7 @@ import { applyTidyButtons } from './pageButtons';
 import { updatePageFlags } from './pageFlags';
 import { refreshCurrentPage } from './pageWatcher';
 import { getPlaytimeTracking, importOtherPlaytimes, lastImport, setPlaytimeTracking } from './playtime';
+import { forgetStoreFriends } from './storeFriends';
 import * as P from './prefs';
 import { forgetAllLooks, looksCount } from './stylizer';
 import { AddGames } from './addGames';
@@ -174,6 +175,16 @@ const widgets: Card = {
 		{ id: 'foldMem', t: 'sw', label: 'Remember folded widgets', keywords: 'persistent default', tip: 'Each game remembers which widgets you folded. Turn it off and every visit starts with all widgets open. A game can override this from its gear menu.', bind: val(P.getCollapsePersist, P.setCollapsePersist, true) },
 		{ id: 'community', t: 'sw', label: 'Community content', tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.', bind: val(P.getCommunityHubEnabled, P.setCommunityHubEnabled, true, refreshCurrentPage) },
 		{ id: 'friendsBox', t: 'sw', label: 'Friends who play', keywords: 'friends playing own wishlist', tip: 'Steam’s own box: friends who are playing, have played, or want the matched game.', bind: val(P.getFriendsBox, P.setFriendsBox, true, refreshSocial) },
+		{
+			id: 'friendsFrom',
+			t: 'chips',
+			inline: true,
+			label: 'Friends also from',
+			keywords: 'xbox epic games friends other stores badge platform avatar who play',
+			tip: 'Friends from the accounts you signed in to under Stores. A small badge on their picture tells the store. Xbox tells the hours they played, Epic their achievements.',
+			enabled: () => P.getFriendsBox(),
+			chips: ([['xbox', 'Xbox'], ['epic', 'Epic Games']] as const).map(([k, l]) => ({ l, bind: val(() => P.getFriendStores().includes(k), (on: boolean) => P.setFriendStore(k, on), true, () => (forgetStoreFriends(), refreshSocial())) })),
+		},
 		{ id: 'ownUnlocks', t: 'sw', label: 'Include my unlocks', keywords: 'your unlocks in activity own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
 		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
 		{ id: 'workshopBox', t: 'sw', label: 'Workshop', keywords: 'mods subscribed items trending', tip: 'Steam’s own box, for games that have a Workshop: a popular item, what you subscribed to and the way there. Subscribing needs the game on Steam.', bind: val(P.getWorkshopBox, P.setWorkshopBox, true, refreshSocial) },
@@ -875,6 +886,7 @@ export const AREAS: Area[] = [
 							kid('newsContent'),
 							kid('ownUnlocks'),
 							kid('statusBox'),
+							kid('friendsFrom'),
 							as(kid('achCol'), 'Achievements stand'),
 						],
 					},

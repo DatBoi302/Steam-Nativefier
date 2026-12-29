@@ -1,15 +1,18 @@
 import { hookProps } from '../../propsHook';
 import { healAddress, withPlaytime } from '../../bigPicture';
 import { appidFromPath, bigPath, inBigPicture } from '../../pageWatcher';
-import { getLibraryDocument } from '../../dom';
+import { getLibraryDocument, sweepDetached } from '../../dom';
 import { getAppInfo, getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
 import { refreshSocial } from '../../libraryLinks';
 import { feedStatus, onOwnCard, ownActivityStatus } from '../../ownActivity';
 import { isLabel } from '../../steamText';
-import { getCurrentAppid, goQuietly } from '../../pageWatcher';
-import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
+import { getCurrentAppid, goQuietly, refreshCurrentPage } from '../../pageWatcher';
+import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getFriendStores, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
+import { setFriendsMock, storeFriendsStatus } from '../../storeFriends';
+import { breaks } from '../breaks';
+import { asJson } from '../../bridge';
 import { register } from '../runner';
 import { F, P, S } from '../types';
 
@@ -79,6 +82,70 @@ register({
 		if (bare.length) return F(`an empty box takes room: ${bare.join(', ')}`, 'frontend/dom.ts .gpe-steamsec:empty', data);
 		if (friends > 0 && !text('friends')) return F(`Steam names ${friends} friends, the box is empty`, 'frontend/steamSections.tsx', data);
 		return P(`${want.join(', ')} by Steam; ${friends < 0 ? 'friends not asked' : friends + ' friends'}`, data);
+	},
+});
+
+/** Takes one of our boxes off the open page the way Steam does with an old page's column: it has to stand there again. Break: `hostlost`. */
+register({
+	id: 'page.keep',
+	group: 'game page',
+	title: 'A box that went away with the old page is put on the new one',
+	run: async () => {
+		const page = await matchedPage();
+		const box = page && getLibraryDocument().querySelector<HTMLElement>(`.gpe-host[data-appid="${page.appid}"]`);
+		if (!page || !box) return S('no page of a matched non-Steam game with a box of ours to look at');
+		const mark = [...box.attributes].map((a) => a.name).find((n) => /^data-(gpe|clb)-/.test(n) && n !== 'data-gpe-order' && n !== 'data-gpe-box') ?? '';
+		const there = (): number => getLibraryDocument().querySelectorAll(`.gpe-host[${mark}]`).length;
+		const before = there();
+		box.parentElement?.removeChild(box);
+		sweepDetached();
+		for (let i = 0; i < 25 && there() < before; i++) await wait(100);
+		const data = { mark, before, after: there() };
+		if (data.after === before) return P(mark.replace('data-', ''), data);
+		refreshCurrentPage();
+		return F('it did not come back', 'frontend/dom.ts sweepDetached, keepHost', data);
+	},
+});
+
+/** Made-up people on the open page, no store is asked. Breaks: `friendsadd`, `friendtwice`, `badgeshape`, `friendloose`. */
+register({
+	id: 'page.friends',
+	group: 'game page',
+	title: 'Friends from Xbox and Epic stand in Steam’s own friends box, once each, with their badge',
+	limitMs: 20_000,
+	run: async () => {
+		const r = asJson<{ bad?: string[]; error?: string }>(await backend.store_friends_probe(breaks.friendloose === true));
+		const bad = Array.isArray(r?.bad) ? r.bad : [];
+		if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/storefriends.lua', r);
+		const page = await matchedPage();
+		if (!page) return S('the rules hold; no non-Steam game is matched to look at');
+		if (!getNonSteamWidgets() || !inScope('friends', true, page.appid)) return S('the rules hold; the friends box is switched off');
+		const stores = getFriendStores();
+		const people = (): HTMLElement[] => [...(host('friends')?.querySelectorAll<HTMLElement>('.gpe-sf[role=link]') ?? [])];
+		const count = (): number => [...(host('friends')?.querySelectorAll('div') ?? [])].map((e) => (e.children.length ? 0 : Number(/^\d+/.exec(e.textContent ?? '')?.[0] ?? 0))).reduce((a, b) => a + b, 0);
+		try {
+			setFriendsMock([]);
+			await wait(500);
+			const before = count();
+			setFriendsMock([
+				{ store: 'xbox', id: '1', name: 'Check One', min: 90, now: true },
+				{ store: 'epic', id: 'a', name: 'Check 1', n: 3, of: 9, tag: 'check one' },
+				{ store: 'epic', id: 'b', name: 'Check Two' },
+			]);
+			for (let i = 0; i < 40 && people().length < 2; i++) await wait(100);
+			await wait(300);
+			const at = people();
+			const data = { real: page.real, people: at.length, badges: at.map((e) => e.querySelectorAll('.gpe-sf-b').length), count: [before, count()], stores, ...storeFriendsStatus() };
+			if (!at.length) return F('they are not in the box', 'frontend/friendsBox.tsx Box, addPeople, TakeForm', data);
+			if (at.length !== 2) return F(`2 people stand there as ${at.length}`, 'frontend/storeFriends.ts join', data);
+			if (count() - before !== 2) return F(`Steam’s count went up by ${count() - before}, not by 2`, 'frontend/friendsBox.tsx addPeople', data);
+			if (data.badges.join() !== '2,1') return F(`badges: ${data.badges.join(', ')} instead of 2, 1`, 'frontend/friendsBox.tsx Badges', data);
+			if (at.some((e) => !e.querySelector('.avatarHolder'))) return F('a picture is missing', 'frontend/friendsBox.tsx avatar', data);
+			if (at.some((e) => !e.style.getPropertyValue('--sf-r'))) return F('the badge does not take the corners of the picture', 'frontend/friendsBox.tsx useShape', data);
+			return P(`2 people, 3 badges, ${stores.length ? 'also from ' + stores.join(' and ') : 'both stores switched off'}`, data);
+		} finally {
+			setFriendsMock(null);
+		}
 	},
 });
 

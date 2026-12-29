@@ -122,11 +122,37 @@ const roots = new WeakMap<Element, Root>();
 /** Every host with a live React root. Steam re-creates the page's columns when a game opens: our hosts go away with them WITHOUT being unmounted, and a root that stays alive keeps its subscriptions and re-renders for nothing on every later change. */
 const liveHosts = new Set<Element>();
 
-/** Unmounts the roots whose host left the document with a replaced column. Run before every mount. */
-function sweepDetached() {
+/** How to put a host back: the page it belongs to, and the same mount once more. */
+const again = new WeakMap<Element, { appid: number; mount: () => void }>();
+
+/**
+ * Unmounts the roots whose host left the document with a replaced column. Run before every mount, and shortly after one: while Steam is slow to
+ * change pages the old page's column still stands there, and what was put into it goes away with it. Those are put into the new one.
+ */
+export function sweepDetached() {
+	const back: (() => void)[] = [];
 	liveHosts.forEach((h) => {
-		if (!h.isConnected) unmountHost(h);
+		if (h.isConnected) return;
+		const a = again.get(h);
+		if (a && a.appid === getCurrentAppid() && !breaks.hostlost) back.push(a.mount);
+		unmountHost(h);
 	});
+	back.forEach((mount) => mount());
+}
+
+const looks = new Set<number>();
+/** Notes a new host, and looks after it while the page can still be changing. */
+function keepHost(host: Element, appid: number, mount: () => void) {
+	liveHosts.add(host);
+	again.set(host, { appid, mount });
+	for (const ms of [400, 1200, 3000]) {
+		if (looks.has(ms)) continue;
+		looks.add(ms);
+		setTimeout(() => {
+			looks.delete(ms);
+			sweepDetached();
+		}, ms);
+	}
 }
 
 function unmountHost(host: Element) {
@@ -143,6 +169,7 @@ function unmountHost(host: Element) {
 /** Removes every injected host with this marker from the document (e.g. before re-injecting after a settings change). */
 export function removeHosts(doc: Document, marker: string) {
 	doc.querySelectorAll(`[${marker}]`).forEach(unmountHost);
+	liveHosts.forEach((h) => h.hasAttribute(marker) && !h.isConnected && unmountHost(h));
 }
 
 type MountOptions = {
@@ -257,7 +284,8 @@ export function bringIntoView(el: Element | null | undefined, block: 'nearest' |
 	if (Math.abs(by) > 1) box.scrollBy({ top: by, behavior: smooth && !still ? 'smooth' : 'auto' });
 }
 
-export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostClass, onHost }: MountOptions) {
+export function mountRowBeforeColumns(o: MountOptions) {
+	const { doc, marker, appid, order, render, hostClass, onHost } = o;
 	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, steamSel('columns', 'ColumnContainer'), 5000)
@@ -284,7 +312,7 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 				onHost?.(host);
 				const root = createRoot(host);
 				roots.set(host, root);
-					liveHosts.add(host);
+				keepHost(host, appid, () => mountRowBeforeColumns(o));
 				root.render(render());
 			});
 		})
@@ -293,7 +321,8 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 
 /** Appends a section to the end of the left column (where the native "news/updates" content lives on a real game's page). */
 /** `boxed`: the host wears the wrapper Steam puts around each section (for a section Steam itself draws; the class is read off the right column, a non-Steam page has none on the left). */
-export function mountInLeftColumn({ doc, marker, appid, render, order = 0, boxed }: Omit<MountOptions, 'order'> & { order?: number; boxed?: boolean }) {
+export function mountInLeftColumn(o: Omit<MountOptions, 'order'> & { order?: number; boxed?: boolean }) {
+	const { doc, marker, appid, render, order = 0, boxed } = o;
 	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, steamSel('columns', 'LeftColumn'), 5000)
@@ -317,7 +346,7 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0, boxed
 				if (right) wearWrapper(host, right);
 				const root = createRoot(host);
 				roots.set(host, root);
-					liveHosts.add(host);
+				keepHost(host, appid, () => mountInLeftColumn(o));
 				root.render(render());
 			});
 		})
@@ -369,6 +398,19 @@ function buildBaseCss(): string {
 		.gpe-host:has(> .gpe-steamsec) { font-size: inherit; }
 		.gpe-host:has(> .gpe-steamsec:is([data-n=activity], [data-n=activityrollup])) { display: block; }
 		.gpe-host:has(> .gpe-steamsec:empty) { display: none; } /* Steam drew nothing: no empty tile in a theme that makes a grid of the boxes */
+		/* a friend of another store in Steam's friends box (friendsBox.tsx): a corner of the picture makes room for the badge, so any background fits */
+		.gpe-sf { position: relative; width: fit-content; cursor: pointer; --sf-r: 0%; --b: 13px; --out: 3px; }
+		.gpe-sf .avatarHolder { -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) calc(100% + var(--out) + 1px) calc(0px - var(--out) - 1px) / calc((var(--b) + 2px) * var(--n, 1)) calc(var(--b) + 2px) no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
+		.gpe-sf[data-n='2'] { --n: 2; }
+		.gpe-steamsec div:has(> .gpe-sf) { box-sizing: content-box !important; padding: 4px 4px 0 0 !important; margin: -4px -4px 0 0 !important; } /* Steam's rows fade out and end at the picture's edge, where the badge stands */
+		.gpe-sf[data-round=true] { --out: 2px; --cut: calc(var(--b) / 2 + 1px); --mid: calc(var(--b) / 2 - var(--out)); }
+		.gpe-sf[data-round=true] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; } /* larger than the picture: a theme's online dot hangs over its edge */
+		.gpe-sf[data-round=true][data-n='2'] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat, radial-gradient(circle var(--cut) at calc(100% - var(--mid) - var(--b) - 9px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; -webkit-mask-composite: source-in; mask-composite: intersect; }
+		.gpe-sf-b { position: absolute; z-index: 1; top: calc(0px - var(--out)); right: calc(var(--at, 0) * (var(--b) + 1px) - var(--out)); width: var(--b); height: var(--b); border-radius: var(--sf-r); display: grid; place-items: center; pointer-events: none; color: #fff !important; background: #107c10 !important; } /* a store's colours have a meaning: no theme changes them */
+		.gpe-sf-b img { width: 9px; height: 9px; display: block; }
+		.gpe-sf-b[data-s=epic] { background: none !important; border-radius: 0; } /* the shield is the badge */
+		.gpe-sf-b[data-s=epic] img { width: 100%; height: 100%; }
+		.gpe-sf[data-pic=epic] .avatar { object-view-box: inset(14.700%); } /* Epic's pictures are discs: the part that fills a square, a round theme rounds it again */
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
 		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -1094,7 +1136,8 @@ function wearWrapper(host: HTMLElement, col: Element, tries = 6): void {
  * higher up): the Links box is 0, Friends who play 0.5, Achievements 1. From COLUMN_END on they stand below the native ones.
  */
 export const COLUMN_END = 50;
-export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
+export function mountInRightColumn(o: Omit<MountOptions, 'order'> & { order?: number }) {
+	const { doc, marker, appid, render, order = 0 } = o;
 	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, steamSel('columns', 'RightColumn'), 5000)
@@ -1121,7 +1164,7 @@ export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Om
 				wearWrapper(host, col);
 				const root = createRoot(host);
 				roots.set(host, root);
-					liveHosts.add(host);
+				keepHost(host, appid, () => mountInRightColumn(o));
 				root.render(render());
 			});
 		})

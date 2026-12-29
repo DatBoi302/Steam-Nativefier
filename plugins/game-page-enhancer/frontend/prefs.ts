@@ -589,6 +589,9 @@ export const setStatusBox = (on: boolean) => write('gpe-status-box', String(on))
 /** Steam's "Friends who play" on matched non-Steam pages (default on). */
 export const getFriendsBox = (): boolean => read('gpe-friends-box') !== 'false';
 export const setFriendsBox = (on: boolean) => write('gpe-friends-box', String(on));
+/** Friends of which signed-in stores stand in that box too (default: all). */
+export const getFriendStores = (): Array<'xbox' | 'epic'> => (['xbox', 'epic'] as const).filter((s) => read('gpe-friends-' + s) !== 'false');
+export const setFriendStore = (s: 'xbox' | 'epic', on: boolean) => write('gpe-friends-' + s, String(on));
 /** Steam's Workshop box there, for a game that has a Workshop (default on). */
 export const getWorkshopBox = (): boolean => read('gpe-workshop-box') !== 'false';
 export const setWorkshopBox = (on: boolean) => write('gpe-workshop-box', String(on));
