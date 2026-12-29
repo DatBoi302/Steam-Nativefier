@@ -1,4 +1,5 @@
-import { healAddress } from '../../bigPicture';
+import { hookProps } from '../../propsHook';
+import { healAddress, withPlaytime } from '../../bigPicture';
 import { appidFromPath, bigPath, inBigPicture } from '../../pageWatcher';
 import { getLibraryDocument } from '../../dom';
 import { getAppInfo, getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
@@ -6,7 +7,7 @@ import { refreshSocial } from '../../libraryLinks';
 import { feedStatus, onOwnCard, ownActivityStatus } from '../../ownActivity';
 import { isLabel } from '../../steamText';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
-import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getReviewBox, inScope, getFeed, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
+import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { register } from '../runner';
@@ -262,7 +263,7 @@ register({
 	},
 });
 
-/** Big Picture without going there: a made-up window store is read, and a made-up page is put right. Breaks: `bigpage`, `bigaddress`. */
+/** NEVER opens Big Picture (it takes the screen and the keyboard; the owner, 2026-12-29): made-up pages and a made-up window store. Breaks: `bigpage`, `bigaddress`, `bigtime`. */
 register({
 	id: 'page.big',
 	group: 'game page',
@@ -285,6 +286,23 @@ register({
 		healAddress(page('/routes/library/app/123/tab/GameInfo'));
 		if (now !== home) return F('the address Big Picture leaves behind stays: the next reload opens a Save As window', 'frontend/bigPicture.ts healAddress');
 		if (!inBigPicture() && location.pathname.startsWith('/routes/')) return F('Steam’s page has a Big Picture address right now', 'frontend/bigPicture.ts healAddress');
-		return P('pages noticed, address put back');
+		const bar = (appid: number): any => withPlaytime({ overview: { appid, minutes_playtime_forever: 90, rt_last_time_played: 1.7e9 }, details: { nPlaytimeForever: 0, rtLastTimePlayed: 0 } })?.details;
+		const pages = getPlaybarHidden('nonsteam');
+		if (!pages.includes('playtime') && bar(3e9)?.nPlaytimeForever !== 90) return F('the play bar does not get the play time', 'frontend/bigPicture.ts withPlaytime');
+		if (!pages.includes('lastplayed') && bar(3e9)?.rtLastTimePlayed !== 1.7e9) return F('the play bar does not get last played', 'frontend/bigPicture.ts withPlaytime');
+		if (bar(620)) return F('a Steam game’s numbers are touched', 'frontend/bigPicture.ts withPlaytime');
+		const seen: unknown[] = [];
+		class Probe {
+			props: any;
+			componentDidUpdate(before: any) {
+				seen.push(before.appid, this.props.appid);
+			}
+		}
+		hookProps(Probe, (props) => (props.appid === 1 ? { appid: 2 } : null));
+		const probe: any = Object.create(Probe.prototype);
+		probe.props = { appid: 1 };
+		probe.componentDidUpdate({ appid: 1 });
+		if (seen.join() !== '2,2') return F(`a component of Steam gets game ${seen[1]}, and ${seen[0]} as the one before`, 'frontend/propsHook.ts');
+		return P('pages noticed, play time given, address put back');
 	},
 });

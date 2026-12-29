@@ -1,4 +1,5 @@
 import { achGame, getAchievements, getAppInfo, getDisplayName, getOverride } from './matchStore';
+import { getNativeCommunityContent } from './communityHub';
 import { breaks } from './diag/breaks';
 import { offerNativeSection } from './nativeAchievements';
 import { hideNativeGameInfo, offerNativeGameInfo } from './nativeGameInfo';
@@ -6,7 +7,7 @@ import { patchSections, provideSection, rerenderPage, SHORTCUT_MIN } from './nat
 import { showPostGameSummary } from './nativeSummary';
 import { getBigAppid, inBigPicture, onBigPage } from './pageWatcher';
 import { hookProps } from './propsHook';
-import { getAchievementsEnabled, getNonSteamWidgets, getOwnUnlocks, getStatusBox, inScope } from './prefs';
+import { getAchievementsEnabled, getCommunityHubEnabled, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, playbarFor, getStatusBox, inScope } from './prefs';
 import { getStorePage } from './storePage';
 import { holdOwnActivity, pressLink, setOwnActivity } from './ownActivity';
 import { steamPart } from './steamParts';
@@ -27,6 +28,32 @@ const activityBox = steamPart<any>('activity box', 'Activity on non-Steam games 
 provideSection('activity', (appid) => isSocial(appid) && inScope('activity', true, appid) && !!activityBox());
 // Steam draws it from the friends that are handed over with the achievements, and nothing without them
 provideSection('friends', (appid) => isSocial(appid) && inScope('friends', true, appid));
+
+let hub: unknown = null;
+provideSection('community', (appid) => {
+	if (!isSocial(appid) || !getCommunityHubEnabled()) return false;
+	const Hub = getNativeCommunityContent(); // Steam loads it with the first game page: looked for here, not when the page opens
+	if (Hub && hub !== Hub) {
+		hookProps(Hub, (props) => (social && Number(props.appid) === social.appid ? { appid: social.real } : null));
+		hub = Hub;
+	}
+	return !!Hub;
+});
+
+const statsBar = steamPart<any>('play bar numbers', 'Play time and last played on non-Steam games in Big Picture', (e) => typeof e?.prototype?.BUserHasContentToClaim === 'function');
+/** Steam's play bar reads both numbers from the game's details, which know nothing of a shortcut; its library entry has them (`playtime.ts`). */
+export function withPlaytime(props: any): Record<string, unknown> | null {
+	const { overview: o, details: d } = props;
+	if (!d || !(Number(o?.appid) >= SHORTCUT_MIN) || breaks.bigtime) return null;
+	const hidden = playbarFor(true) ? getPlaybarHidden('nonsteam') : [];
+	return {
+		details: Object.create(d, {
+			// not a number = Steam leaves this one out and still shows last played, which it hides at 0
+			nPlaytimeForever: { get: () => (hidden.includes('playtime') ? NaN : Math.max(d.nPlaytimeForever || 0, o.minutes_playtime_forever || 0)) },
+			rtLastTimePlayed: { get: () => (hidden.includes('lastplayed') ? 0 : Math.max(d.rtLastTimePlayed || 0, o.rt_last_time_played || 0)) },
+		}),
+	};
+}
 
 /** A click on a post goes to the page of its game, which a game that is not in the library does not have: it opens over the page that is open. */
 function patchNavigator(): void {
@@ -113,6 +140,8 @@ function opened(appid: number | null): void {
 	}
 	if (!appid && !inBigPicture()) healAddress();
 	if (!appid || appid < SHORTCUT_MIN) return;
+	const Bar = statsBar();
+	if (Bar) hookProps(Bar, (props) => (inBigPicture() ? withPlaytime(props) : null));
 	patchSections(); // before the page is first drawn, so it is known when the data arrives
 	if (!getNonSteamWidgets()) return;
 	const given: Given = (last = { appid, achievements: '...', info: '...', activity: '...' });
