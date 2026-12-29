@@ -139,12 +139,11 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	if (tall && appid === getCurrentAppid()) fitHeader(doc);
 }
 
-export function startPageFlags() {
-	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
-	onNavigate((appid) => updatePageFlags(appid));
-	onInstallStatus(() => updatePageFlags());
-	onAppPage(() => fitHeader());
-	const doc = getLibraryDocument();
+const followed = new WeakSet<Document>();
+/** The header follows the window's size and its picture. Asked again on every page: a trip to Big Picture gives the library a new window. */
+function followHeader(doc: Document): void {
+	if (followed.has(doc) || !doc.defaultView) return;
+	followed.add(doc);
 	let due = 0;
 	const again = () => {
 		if (due || !doc.documentElement.hasAttribute('data-gpe-hdr')) return;
@@ -153,8 +152,16 @@ export function startPageFlags() {
 			fitHeader(doc);
 		});
 	};
-	doc.defaultView!.addEventListener('resize', again);
+	doc.defaultView.addEventListener('resize', again);
 	// some themes take the header's height from its picture
 	const loaded = (ev: Event) => (ev.target as HTMLElement)?.closest?.(steamSel('topCap', 'TopCapsule')) && again();
 	doc.addEventListener('load', loaded, true);
+}
+
+export function startPageFlags() {
+	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
+	onNavigate((appid) => updatePageFlags(appid));
+	onInstallStatus(() => updatePageFlags());
+	onAppPage(() => (followHeader(getLibraryDocument()), fitHeader()));
+	followHeader(getLibraryDocument());
 }
