@@ -1,7 +1,9 @@
 import { openAchievementsOverlay } from './achievementsOverlay';
 import { breaks } from './diag/breaks';
+import { loadNews, type NewsItem } from './activityFeed';
 import { getDisplayName, type Achievement, type AchievementData } from './matchStore';
 import { openNativeAchievements } from './nativeAchievements';
+import { getFeed, getOwnUnlocks, type FeedKind } from './prefs';
 
 /**
  * The owner's own unlocks as cards in Steam's Activity on a matched non-Steam page.
@@ -11,15 +13,18 @@ import { openNativeAchievements } from './nativeAchievements';
  * Steam's own object is never written to: what it saves and sends stays its own, and nobody else sees these cards. A new place unlocks are read from
  * needs nothing here: whatever `getAchievements` answers with a time is shown.
  *
+ * Articles of other sites ("Press") become cards the same way, and what the owner does not want to see (prefs.ts `getFeed`) is left out of the answer.
+ *
  * The cards take no votes and comments: those live on Steam's servers under an unlock Steam does not know.
  */
 
 const g = globalThis as any;
 const UNLOCKED = 2; // Steam's event types, as its feed has them
 const POSTED = 1002;
+const UPDATES = [12, 13, 14]; // small, regular and major update
 const DAY = 86400;
 
-type Held = { real: number; users: number; list: Achievement[]; view: any; sig: string; last: any[]; both: WeakMap<object, { n: string; day: any }>; wrapped: WeakMap<object, any> };
+type Held = { real: number; users: number; feed: FeedKind[]; own: boolean; list: Achievement[]; press: NewsItem[]; view: any; sig: string; last: any[]; made: Map<number, { n: string; day: any }>; wrapped: WeakMap<object, any> };
 const held = new Map<number, Held>();
 const me = (): string => String(g.App?.m_CurrentUser?.strSteamID ?? '');
 /** Some emulators write milliseconds. */
@@ -28,7 +33,7 @@ const seconds = (t?: number): number => (!t ? 0 : t > 1e12 ? Math.floor(t / 1000
 function fill(h: Held): void {
 	if (!h.view) return;
 	const got = h.list.filter((a) => a.earned && seconds(a.time) > DAY).sort((a, b) => seconds(b.time) - seconds(a.time));
-	const sig = got.map((a) => a.id + seconds(a.time)).join('|');
+	const sig = got.map((a) => a.id + seconds(a.time)).join('|') + '#' + h.press.map((n) => n.gid).join();
 	if (sig === h.sig) return;
 	h.sig = sig;
 	const v = h.view;
@@ -40,40 +45,65 @@ function fill(h: Held): void {
 		// asynchronous by name only: an unlock is in its day when the call returns
 		Promise.resolve(v.AddUserNewsEvent(event)).catch((e: unknown) => console.warn('[GamePageEnhancer] own unlock not shown: ' + String(e)));
 	}
+	for (const n of h.press) {
+		const event = { eventtype: () => POSTED, eventtime: () => n.date, event_post_time: () => n.date, event_last_mod_time: () => n.date, steamid_actor: () => me(), gameid: () => String(h.real), clan_announcementid: () => n.gid, toObject: () => ({ press: n.gid }) };
+		// what Steam's card draws; `eType` 28 = news, and the word over the title comes from it, so the site's name stands before the text
+		const text = n.text.length > 190 ? n.text.slice(0, 190).replace(/\s+\S*$/, '') + '…' : n.text;
+		const looks = { gid: n.gid, gidAnnouncement: n.gid, unTimeLastMod: n.date, appid: h.real, clanAccountID: 0, eType: 28, strCategory: n.feed || 'Press', strTitle: n.title, strSummary: n.feed ? `${n.feed} · ${text}` : text, strSubTitle: '', rtPostTime: n.date, rgCapsuleImages: n.thumb ? [n.thumb] : [] };
+		Promise.resolve(v.AddUserNewsEvent(event, looks)).catch((e: unknown) => console.warn('[GamePageEnhancer] article not shown: ' + String(e)));
+	}
 	for (const d of v.m_mapActivityByDay.values()) for (const e of d.allEvents) e.commentThreads.splice(0);
 }
 
+/** The articles on screen, by the id their card has. */
+const pressUrl = new Map<string, string>();
+export const pressLink = (gid: string): string | undefined => pressUrl.get(gid);
+
 const isMine = (e: any): boolean => e.eEventType === UNLOCKED && e.steamIDActor?.ConvertTo64BitString?.() === me();
 
+/** Which check box an event belongs to; the owner's own unlocks have a switch of their own. */
+function wanted(h: Held, e: any): boolean {
+	if (breaks.feedall) return true;
+	if (isMine(e)) return h.own;
+	if (e.eEventType !== POSTED) return h.feed.includes('friends');
+	if (pressUrl.has(e.announcementGID)) return h.feed.includes('press');
+	return h.feed.includes(UPDATES.includes(e.preview?.eType) ? 'updates' : 'news');
+}
+
+/** The days as they are shown: Steam's and ours together, without what is switched off. A day that stays as it is stays the same object. */
 function days(s: any, h: Held): any[] {
 	const theirs: any[] = s.appActivityByDay;
-	if (breaks.ownact || !h.view.m_mapActivityByDay.size) return theirs;
-	const all = new Map<number, any>();
-	for (const [k, d] of s.m_mapActivityByDay) if (d.BHasEvents()) all.set(Number(k), d);
+	const ours: Map<number, any> = breaks.ownact || !h.view ? new Map() : h.view.m_mapActivityByDay;
+	const his = new Map<number, any>();
+	for (const [k, d] of s.m_mapActivityByDay) if (d.BHasEvents()) his.set(Number(k), d);
 	// older than what Steam has read so far: shown once "Load More" gets there, or it would stand between news that are not there yet
 	const from = s.m_bNoMoreHistoryAvailable || !theirs.length ? 0 : s.GetOldestActivityTime();
-	for (const [k, d] of h.view.m_mapActivityByDay) {
-		const key = Number(k);
-		if (key + DAY <= from) continue;
-		const his = all.get(key);
-		if (!his) all.set(key, d);
-		else if (!his.allEvents.some(isMine)) all.set(key, together(h, his, d)); // also owned on Steam: Steam's card of that day is enough
+	const out: any[] = [];
+	const keys = new Set([...his.keys(), ...[...ours.keys()].map(Number).filter((k) => k + DAY > from)]);
+	for (const key of [...keys].sort((a, b) => b - a)) {
+		const day = his.get(key);
+		const all: any[] = day?.allEvents ?? [];
+		const known = all.some(isMine); // also owned on Steam: Steam's card of that day is enough
+		const mine: any[] = (ours.get(key)?.allEvents ?? []).filter((e: any) => !known || !isMine(e));
+		const show = [...all, ...mine].filter((e) => wanted(h, e));
+		if (!show.length) continue;
+		if (day && !mine.length && show.length === all.length) {
+			out.push(day);
+			continue;
+		}
+		const n = show.map((e) => e.unUniqueID).join();
+		let made = h.made.get(key);
+		if (made?.n !== n) {
+			const d = new (day ?? ours.get(key)).constructor();
+			for (const e of show) d.AddEvent(e);
+			d.SortEvents();
+			h.made.set(key, (made = { n, day: d }));
+		}
+		out.push(made!.day);
 	}
-	const out = [...all].sort((a, b) => b[0] - a[0]).map(([, d]) => d);
 	// the same answer for the same days: Steam draws the list again for every new one
 	if (out.length !== h.last.length || out.some((d, i) => d !== h.last[i])) h.last = out;
 	return h.last;
-}
-
-function together(h: Held, a: any, b: any): any {
-	const n = `${h.sig.length}:${a.allEvents.length}:${b.allEvents.length}`;
-	const had = h.both.get(a);
-	if (had?.n === n) return had.day;
-	const day = new a.constructor();
-	for (const e of [...a.allEvents, ...b.allEvents]) day.AddEvent(e);
-	day.SortEvents();
-	h.both.set(a, { n, day });
-	return day;
 }
 
 function wrap(s: any, h: Held): any {
@@ -82,6 +112,7 @@ function wrap(s: any, h: Held): any {
 	const p = new Proxy(s, {
 		get(t, k) {
 			if (k === 'appActivityByDay') return days(t, h);
+			if (k === 'BHasEvents') return () => days(t, h).length > 0;
 			if (k === 'lastAddedEventType') return days(t, h)[0]?.events[0]?.eEventType ?? 0;
 			if (k === 'lastAddedPartnerEvent') return days(t, h).flatMap((d) => d.events).find((e) => e.eEventType === POSTED) ?? null;
 			const v = t[k];
@@ -125,10 +156,32 @@ function patchStore(): boolean {
 
 /** While a page's Activity is on screen: call before its first render, and what comes back when it leaves. */
 export function holdOwnActivity(real: number): () => void {
-	const h: Held = held.get(real) ?? { real, users: 0, list: [], view: null, sig: '', last: [], both: new WeakMap(), wrapped: new WeakMap() };
+	const h: Held = held.get(real) ?? { real, users: 0, feed: [], own: false, list: [], press: [], view: null, sig: '', last: [], made: new Map(), wrapped: new WeakMap() };
 	h.users++;
+	h.feed = getFeed();
+	h.own = getOwnUnlocks();
+	if (h.feed.includes('press')) void addPress(h);
 	if (patchStore()) held.set(real, h);
 	return () => void (!--h.users && held.delete(real));
+}
+
+const pressOf = new Map<number, { at: number; items: NewsItem[] }>();
+async function addPress(h: Held): Promise<void> {
+	try {
+		let hit = pressOf.get(h.real);
+		if (!hit || Date.now() - hit.at > 30 * 60_000) {
+			const got = await loadNews(h.real, 'all', 50);
+			if (!got.ok) return;
+			// an `eid`, or this name of the feed: the developer's own post, which Steam's list has
+			hit = { at: Date.now(), items: (got.items ?? []).filter((n) => n.gid && n.date && !n.eid && n.feed !== 'Community Announcements') };
+			pressOf.set(h.real, hit);
+		}
+		for (const n of hit.items) pressUrl.set(n.gid, n.url);
+		h.press = hit.items;
+		fill(h);
+	} catch (e) {
+		console.warn('[GamePageEnhancer] articles for Activity: ' + String(e));
+	}
 }
 
 /** The unlocks of the game on screen, at first and after every new one. Nothing happens when its Activity is not shown. */
@@ -154,6 +207,14 @@ export function onOwnCard(e: Element | null): boolean {
 	for (let i = 0; f && i < 40; i++, f = f.return) if (f.memoizedProps?.maxshown && f.memoizedProps.event) return isMine(f.memoizedProps.event);
 	return false;
 }
+
+/** For Run diagnostics: how many events of each kind are on screen, and what is ticked. */
+export const feedStatus = (real: number) => {
+	const h = held.get(real);
+	const n: Record<FeedKind | 'own', number> = { friends: 0, updates: 0, news: 0, press: 0, own: 0 };
+	for (const e of h?.last.flatMap((d) => d.allEvents) ?? []) n[isMine(e) ? 'own' : e.eEventType !== POSTED ? 'friends' : pressUrl.has(e.announcementGID) ? 'press' : UPDATES.includes(e.preview?.eType) ? 'updates' : 'news']++;
+	return { held: !!h, ticked: h?.feed ?? [], shown: n, articles: h?.press.length ?? 0 };
+};
 
 /** For Run diagnostics. */
 export const ownActivityStatus = (real: number) => {

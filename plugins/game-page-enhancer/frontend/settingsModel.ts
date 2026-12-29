@@ -83,8 +83,6 @@ interface RowBase {
 	keywords?: string;
 	/** True: another line of the same fold stands in its place now (they never apply together). */
 	hidden?: () => boolean;
-	/** Among the options that fold out: a chip in one row with its likes, below the others. */
-	asChip?: boolean;
 	/** The one short visible line under the label (the long `tip` stays in the info dot). */
 	d?: string;
 	/** A key, folder or other thing a "Reset all" must never touch (also left out of the changed list). */
@@ -103,7 +101,7 @@ export type Row =
 	| (RowBase & { t: 'scopeonly' })
 	| (RowBase & { t: 'info' })
 	| (RowBase & { t: 'area'; bind: Bind<string>; btn: () => string; saveLabel?: string })
-	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean> }> })
+	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean>; tip?: string }>; /** Few and short: they stand where other settings have their control. */ inline?: boolean })
 	| (RowBase & { t: 'go'; go: string; goLabel?: string })
 	| (RowBase & { t: 'custom'; render: ComponentType });
 

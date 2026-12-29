@@ -208,6 +208,8 @@ export const playbarStats = (): { id: string; label: string }[] => {
 	return layout.order.filter((id) => !layout.hidden.has(id)).map((id) => ({ id, label: infoOf(id).label }));
 };
 
+export const playbarTally = (): string => `${playbarStats().length} of ${getPlaybarLayout(scope).order.length}`;
+
 /** Whether our play bar is switched on for the games of the chosen list. */
 export const playbarScopeOn = (): boolean => playbarFor(shownIsShortcut());
 

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { coverOf, Img } from './coverFan';
 import { breaks } from './diag/breaks';
+import { FEED_DEFAULT, getFeed } from './prefs';
 import { getLibraryDocument } from './dom';
 import { mixed, useStar } from './exampleGame';
 import { getOverride } from './matchStore';
@@ -116,21 +117,34 @@ export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap?:
 		const some = boxes.length > 0;
 		setMiss((m) => (m === (!!lit && !some) ? m : !!lit && !some));
 		const q = w.getBoundingClientRect();
-		while (p.children.length < boxes.length) p.appendChild(p.ownerDocument.createElement('i')).className = 'gwv-foc';
+		while (p.children.length < boxes.length) {
+			const i = p.ownerDocument.createElement('i');
+			i.className = 'gwv-foc';
+			p.appendChild(i);
+		}
+		// All is measured by now, and a frame moves by animation only. Written as inline styles each frame made Steam restyle its whole window, some of them twice:
+		// up to 0.7 s for one row (2026-12-29).
 		[...p.children].forEach((c, i) => {
 			const f = c as HTMLElement;
 			const a = boxes[i];
-			if (!a) return f.classList.remove('on');
-			const fresh = !f.classList.contains('on');
-			if (fresh || reduced()) f.style.transition = 'none';
-			f.style.translate = `${a.left - q.left - w.clientLeft}px ${a.top - q.top - w.clientTop}px`;
-			f.style.width = `${a.width}px`;
-			f.style.height = `${a.height}px`;
-			if (fresh || reduced()) {
-				void f.offsetWidth;
-				f.style.transition = '';
+			const fresh = !('on' in f.dataset);
+			if (!a) {
+				if (!fresh) delete f.dataset.on;
+				return;
 			}
-			f.classList.add('on');
+			const to = { translate: `${a.left - q.left - w.clientLeft}px ${a.top - q.top - w.clientTop}px`, width: `${a.width}px`, height: `${a.height}px` };
+			const key = Object.values(to).join();
+			if (f.dataset.on === key) return;
+			// without a first keyframe it goes on from where it is seen, also in the middle of a move
+			f.animate(to, { duration: fresh || reduced() ? 0 : 220, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' });
+			f.dataset.on = key;
+			if (breaks.slowframe)
+				for (const on of [false, true]) {
+					f.classList.toggle('on', on);
+					f.style.transition = on ? '' : 'none';
+					Object.assign(f.style, to);
+					void f.offsetWidth;
+				}
 		});
 	};
 	useLayoutEffect(place); // after every draw: the picture may have just changed under the frame
@@ -205,17 +219,14 @@ const Card = ({ title, f, k, children, chip, shut }: { title: string; f?: string
 	</div>
 );
 
-const POSTS: [string, 'u' | 'o' | 'p', string][] = [
-	['Update 1.0.3', 'u', 'Yesterday'],
-	['Winter event', 'o', 'Dec 12'],
-	['Review round-up', 'p', 'Dec 10'],
-	['Update 1.0.2', 'u', 'Dec 4'],
-	['From the developers', 'o', 'Nov 28'],
-	['Update 1.0.1', 'u', 'Nov 20'],
-	['Now on sale', 'p', 'Nov 14'],
-	['Update 1.0', 'u', 'Nov 2'],
+/** One of each kind: a check box adds or takes its own. */
+const POSTS: [string, 'updates' | 'news' | 'press', string][] = [
+	['Update 1.0.3', 'updates', 'Yesterday'],
+	['Winter event', 'news', 'Dec 12'],
+	['Review round-up', 'press', 'Dec 10'],
 ];
-const POST_KIND = { u: 'Patch notes', o: 'Official post', p: 'Press' };
+const POST_KIND = { updates: 'Patch notes', news: 'Official post', press: 'Press' };
+const POST_CLS = { updates: 'u', news: 'o', press: 'p' };
 const STAT_VALUE: Record<string, string> = { lastplayed: 'Today', playtime: '6.5 h', achievements: '9/24', version: '1.0.3', size: '465 MB', players: '910', cloud: 'Up to date', cloudsync: 'Up to date', dateadded: 'Dec 11' };
 const STAT_LABEL: Record<string, string> = { lastplayed: 'Last played', playtime: 'Play time', achievements: 'Achievements', version: 'Version', size: 'Size on disk', players: 'Players', cloud: 'Cloud', cloudsync: 'Cloud', dateadded: 'Added' };
 
@@ -255,7 +266,9 @@ export function fitPage(page: HTMLElement): void {
 	const hero = page.querySelector<HTMLElement>('.gwv-hero');
 	const cols = page.querySelector<HTMLElement>('.gwv-cols');
 	if (!hero || !cols) return;
-	const need = (e: Element, all: boolean): number => (e.classList.contains('gwv-part') ? (!all && e.classList.contains('off') ? 0 : (e.firstElementChild?.scrollHeight ?? 0)) : (e as HTMLElement).offsetHeight);
+	/** What is off inside a box (a kind of post in Activity) needs its room as well. */
+	const inner = (e: Element): number => [...e.querySelectorAll('.gwv-part.off')].reduce((n, x) => n + (x.firstElementChild?.scrollHeight ?? 0), 0);
+	const need = (e: Element, all: boolean): number => (all && e.querySelector('.gwv-part.off') ? inner(e) : 0) + (e.classList.contains('gwv-part') ? (!all && e.classList.contains('off') ? 0 : (e.firstElementChild?.scrollHeight ?? 0)) : (e as HTMLElement).offsetHeight);
 	const above = (all: boolean): number => [...page.children].filter((e) => e !== hero && e !== cols).reduce((n, e) => n + need(e, all), 0);
 	const inCols = (all: boolean): number => 8 + Math.max(...[...cols.children].map((c, i) => [...c.children].filter((e) => !(all && !i && e.querySelector('[data-k=ach]'))).reduce((n, e) => n + (need(e, all) ? need(e, all) + COL_GAP : 0), 0)));
 	// a transform and not `zoom`: Steam's browser reports places inside a zoomed box wrongly, and the frames around the lit pieces are put by them
@@ -311,9 +324,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	// a Steam game has Steam's own sections, whatever is chosen for non-Steam pages
 	const widgets = !own || rv('nsWidgets', true);
 	const has = (k: string): boolean => widgets && (!own || !!rv(k, true));
-	const mode = own ? rv<string>('newsContent', 'steam') : 'steam';
-	const feed = mode === 'steam'; // Steam's own Activity: friends stand between the news
-	const posts = POSTS.filter((p) => (mode === 'updates' ? p[1] === 'u' : mode === 'news' ? p[1] === 'o' : feed ? p[1] === 'u' : true)).slice(0, feed ? 1 : 2);
+	const feed = own ? getFeed() : FEED_DEFAULT;
 	const bar = playbarScopeOn();
 	const stats = playbarStats().filter((x) => STAT_VALUE[x.id] && (bar || STEAM_STATS.includes(x.id)));
 	const tidy = bar && forKind('tidy', 'off');
@@ -408,7 +419,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 								<span>Steam has no details to show for it.</span>
 							</div>
 						</Part>
-						<Part on={feed && has('newsOn') && (!own || !!rv('featBox', true))}>
+						<Part on={has('newsOn') && (!own || !!rv('featBox', true))}>
 							<div className="gwv-feat" data-k="feat" data-f="featBox">
 								<b data-f="fold foldAnim foldMem">
 									FEATURED
@@ -440,9 +451,9 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 							</Card>
 						</Part>
 						<Part on={has('newsOn')}>
-							<Card title={feed ? 'Activity' : 'News'} k="news" f="newsOn newsContent statusBox newsMax nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
-								{feed && (!own || !!rv('statusBox', true)) && <span className="gwv-say" data-f="statusBox">Say something about this game to your friends…</span>}
-								{feed && (
+							<Card title="Activity" k="news" f="newsOn newsContent statusBox nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
+								{(!own || !!rv('statusBox', true)) && <span className="gwv-say" data-f="statusBox">Say something about this game to your friends…</span>}
+								<Part on={feed.includes('friends')}>
 									<span className="gwv-ach" data-f="newsContent">
 										<AchPic u={won} />
 										<span>
@@ -450,8 +461,8 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 											<small>{won.name}</small>
 										</span>
 									</span>
-								)}
-								{feed && own && (
+								</Part>
+								{own && (
 									<Part on={!!rv('ownUnlocks', true)}>
 										<span className="gwv-ach" data-f="ownUnlocks">
 											<AchPic u={won} />
@@ -462,8 +473,9 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 										</span>
 									</Part>
 								)}
-								{posts.map((post, i) => (
-									<span key={post[0]} className="gwv-post" data-f="newsContent clkNews linkHandling">
+								{POSTS.map((post, i) => (
+									<Part key={post[0]} on={feed.includes(post[1])}>
+									<span className="gwv-post" data-f="newsContent clkNews linkHandling">
 										<Bit shots={shots} n={3 + i} id={id} />
 										<span>
 											<strong>
@@ -471,11 +483,12 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 												{browser('clkNews') && <Mark />}
 											</strong>
 											<small>
-												<em className={post[1]}>{POST_KIND[post[1]]}</em>
+												<em className={POST_CLS[post[1]]}>{POST_KIND[post[1]]}</em>
 												{post[2]}
 											</small>
 										</span>
 									</span>
+									</Part>
 								))}
 							</Card>
 						</Part>
@@ -535,6 +548,17 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 									{[4, 5, 6, 7].map((i) => (
 										<Bit key={i} shots={shots} n={i} id={id} />
 									))}
+								</span>
+							</Card>
+						</Part>
+						<Part on={own && widgets && !!rv('workshopBox', true)}>
+							<Card title="Workshop" k="workshop" f="workshopBox nsWidgets">
+								<span className="gwv-post">
+									<Bit shots={shots} n={2} id={id} />
+									<span>
+										<strong>Better maps</strong>
+										<small>Popular item</small>
+									</span>
 								</span>
 							</Card>
 						</Part>

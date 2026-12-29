@@ -5,7 +5,7 @@ import { steamSection } from './steamSections';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
-import { getNewsMode, getNewsSeen, inScope, newsBadgeOn, setNewsSeen } from './prefs';
+import { getNewsSeen, inScope, newsBadgeOn, setNewsSeen } from './prefs';
 
 /**
  * The NEW chip of our News widget, on the "Activity" heading of a Steam game's own page: same setting (`newsBadgeOn`), same "seen"
@@ -36,7 +36,7 @@ function findHeading(doc: Document): HTMLElement | null {
 }
 
 /** The game whose news the open page's Activity shows: a Steam game itself, the matched game where Steam's Activity stands on a non-Steam page (our list has a chip of its own), else 0. */
-const newsOf = (page: number): number => (!isShortcutApp(page) ? page : getNewsMode() === 'steam' && inScope('activity', true, page) && steamSection('activity') ? getOverride(page) ?? 0 : 0);
+const newsOf = (page: number): number => (!isShortcutApp(page) ? page : inScope('activity', true, page) && steamSection('activity') ? getOverride(page) ?? 0 : 0);
 
 function place(appid: number, newest: number, page: number) {
 	const doc = getLibraryDocument();

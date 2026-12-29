@@ -223,7 +223,7 @@ const PICTURES: Array<[spec: string, row: string, what: string]> = [
 	['layout.game', 'nativeInfo', 'Widgets, two places at once'],
 	['layout.game', 'fold', 'Widgets, folding'],
 	['layout.game', 'lkCols', 'Links Box'],
-	['layout.game', 'newsMax', 'News'],
+	['layout.game', 'workshopBox', 'Workshop'],
 	['layout.game', 'achCol', 'Achievements'],
 	['menus.menus', 'mStore', 'Steam menus'],
 	['launch.launch', 'loOpts', 'Launch Options'],
@@ -282,7 +282,7 @@ register({
 					if (row.startsWith('pb-') || spec === 'layout.game') bad.push(`${what}: ${row} lights nothing`);
 					continue; // elsewhere a setting with no visible effect lights nothing, and the caption says so
 				}
-				const on = [...pv.querySelectorAll<HTMLElement>('.gwv-foc.on')].map((f) => f.getBoundingClientRect());
+				const on = [...pv.querySelectorAll<HTMLElement>('.gwv-foc[data-on]')].map((f) => f.getBoundingClientRect());
 				const want = litBoxes(pv, row);
 				if (on.length !== want.length) bad.push(`${what}: ${on.length} frames for ${want.length} places`);
 				else {
@@ -889,12 +889,12 @@ register({
 			const name = row.querySelector('.t')!.textContent!;
 			row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 			await wait(350);
-			const on = d.querySelector('.gw-pva .gwv-foc.on')?.getBoundingClientRect();
+			const on = d.querySelector('.gw-pva .gwv-foc[data-on]')?.getBoundingClientRect();
 			const at = on && [...d.querySelectorAll<HTMLElement>('.gw-pva .gwv-lk > span')].find((e) => ((r) => Math.abs(r.left - on.left) < 12 && Math.abs(r.top - on.top) < 12)(e.getBoundingClientRect()));
 			row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
 			await wait(400);
 			if (at?.textContent?.replace(/\u200b/g, '') !== name) return F(`pointing at ${name} framed ${at?.textContent ?? 'nothing'}`, 'frontend/myLinks.tsx linkMark, pictures.tsx');
-			return d.querySelector('.gw-pva .gwv-foc.on') ? F('the frame stays after the mouse left', 'frontend/pictures.tsx LitPane') : P(`${name} is framed and let go again`);
+			return d.querySelector('.gw-pva .gwv-foc[data-on]') ? F('the frame stays after the mouse left', 'frontend/pictures.tsx LitPane') : P(`${name} is framed and let go again`);
 		} finally {
 			(globalThis as any).__gpeSettings?.close?.();
 		}

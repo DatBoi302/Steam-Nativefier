@@ -45,7 +45,7 @@ import { featureScope, ownScope, perKind, val } from './settingsBind';
 import * as C from './settingsCards';
 import { refreshSocial, refreshAchievementsSection } from './libraryLinks';
 import { applyPlaybarLayout } from './playbarHost';
-import { PlaybarChips, PlaybarScope } from './playbarSettings';
+import { PlaybarChips, PlaybarScope, playbarTally } from './playbarSettings';
 import { lineCard, oneChoice } from './settingsGroup';
 import { useNav, useUi } from './settingsKit';
 import type { Area, Card, Kind, Opt, Row, ScopeSel } from './settingsModel';
@@ -174,8 +174,9 @@ const widgets: Card = {
 		{ id: 'foldMem', t: 'sw', label: 'Remember folded widgets', keywords: 'persistent default', tip: 'Each game remembers which widgets you folded. Turn it off and every visit starts with all widgets open. A game can override this from its gear menu.', bind: val(P.getCollapsePersist, P.setCollapsePersist, true) },
 		{ id: 'community', t: 'sw', label: 'Community content', tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.', bind: val(P.getCommunityHubEnabled, P.setCommunityHubEnabled, true, refreshCurrentPage) },
 		{ id: 'friendsBox', t: 'sw', label: 'Friends who play', keywords: 'friends playing own wishlist', tip: 'Steam’s own box: friends who are playing, have played, or want the matched game.', bind: val(P.getFriendsBox, P.setFriendsBox, true, refreshSocial) },
-		{ id: 'ownUnlocks', t: 'sw', label: 'Your unlocks in Activity', keywords: 'own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
+		{ id: 'ownUnlocks', t: 'sw', label: 'Include my unlocks', keywords: 'your unlocks in activity own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
 		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
+		{ id: 'workshopBox', t: 'sw', label: 'Workshop', keywords: 'mods subscribed items trending', tip: 'Steam’s own box, for games that have a Workshop: a popular item, what you subscribed to and the way there. Subscribing needs the game on Steam.', bind: val(P.getWorkshopBox, P.setWorkshopBox, true, refreshSocial) },
 		{ id: 'cardsBox', t: 'sw', label: 'Trading cards', keywords: 'badge', tip: 'Steam’s own box for the matched game. A copy that is not Steam’s earns no cards.', bind: val(P.getCardsBox, P.setCardsBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'reviewBox', t: 'sw', label: 'My review', keywords: 'recommend rating', tip: 'Steam’s own box for the matched game. Steam takes reviews only from owners.', bind: val(P.getReviewBox, P.setReviewBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'aboutOpen', t: 'seg', label: 'Open About by default', tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', refreshCurrentPage) },
@@ -239,20 +240,15 @@ const news: Card = {
 	rows: [
 		{
 			id: 'newsContent',
-			t: 'sel',
-			label: 'Content',
-			keywords: 'news updates friends feed official posts patch notes',
-			tip: '“Friends & News” is Steam’s own Activity, as on a Steam game’s page. The others list news only; without patch notes, “Updates” shows the latest official posts.',
+			t: 'chips',
+			inline: true,
+			label: 'Activity shows',
+			keywords: 'content news updates friends feed official posts patch notes press articles all',
+			tip: 'Updates are patch notes, News the developer’s other posts. Press adds articles of other sites, which Steam’s own list does not have.',
 			enabled: () => P.getNewsEnabled(),
-			opts: [
-				{ v: 'steam', l: 'Friends & News' },
-				{ v: 'updates', l: 'Updates' },
-				{ v: 'news', l: 'Official' },
-				{ v: 'all', l: 'All News' },
-			],
-			bind: val<string | number>(P.getNewsMode, (v) => P.setNewsMode(v as P.NewsMode), 'steam', refreshSocial),
+			chips: ([['friends', 'Friends'], ['updates', 'Updates'], ['news', 'News'], ['press', 'Press']] as const).map(([k, l]) => ({ l, bind: val(() => P.getFeed().includes(k), (on: boolean) => P.setFeed(k, on), P.FEED_DEFAULT.includes(k), refreshSocial) })),
 		},
-		{ id: 'statusBox', t: 'sw', label: 'Box to write to friends', keywords: 'say something about this game status post', tip: 'Steam’s own box on top of Activity. What you post there is seen by your friends, under the Steam version of the game.', enabled: () => P.getNewsEnabled() && P.getNewsMode() === 'steam', bind: val(P.getStatusBox, P.setStatusBox, true, refreshSocial) },
+		{ id: 'statusBox', t: 'sw', label: 'Activity messaging box', keywords: 'box to write to friends say something about this game status post', tip: 'Steam’s own box on top of Activity. What you post there is seen by your friends, under the Steam version of the game.', enabled: () => P.getNewsEnabled(), bind: val(P.getStatusBox, P.setStatusBox, true, refreshSocial) },
 		{ id: 'newsNew', t: 'seg', label: 'NEW chip', keywords: 'news badge activity', tip: 'Shows on the News or Activity header for posts from the last 14 days that you haven’t seen.', opts: PAGES, bind: val<string | number>(P.getNewsBadgeWho, (v) => P.setNewsBadgeWho(v as P.NewsBadgeWho), 'all', redoNewsChip) },
 		{
 			id: 'newsChip',
@@ -268,7 +264,6 @@ const news: Card = {
 			],
 			bind: val<string | number>(P.getNewsBadge, (v) => P.setNewsBadge(v as P.NewsBadge), 'viewed', redoNewsChip),
 		},
-		{ id: 'newsMax', t: 'rng', label: 'Posts to list', tip: 'The first 5 show. “Load more” shows the rest.', enabled: () => P.getNewsEnabled() && P.getNewsMode() !== 'steam', min: 5, max: 50, step: 5, bind: val(P.getNewsCount, P.setNewsCount, 15, refreshSocial) },
 	],
 };
 
@@ -831,8 +826,6 @@ const barItems: Row = { id: 'pbItems', t: 'custom', render: PlaybarScope, label:
 const achRow: Row = { ...achOnRow, d: undefined, label: 'Achievements', keywords: 'show achievements on the page', tip: 'The Achievements section on non-Steam games with a Steam page.', child: true, enabled: nsOn };
 
 /** A setting as a chip: a short title, its explanation under the mouse. */
-/** What only Steam's own Activity has. */
-const ofSteam = (): boolean => P.getNewsMode() === 'steam';
 const chip = (r: Row, label: string): Row & { t: 'sw' } => ({ ...r, label, keywords: `${r.label} ${r.keywords ?? ''}`, enabled: nsOn, child: undefined }) as Row & { t: 'sw' };
 /** The same setting with a name that fits its line; the old name stays findable. */
 const as = (r: Row, label: string, more?: Partial<Row>): Row => ({ ...r, label, keywords: `${r.label} ${r.keywords ?? ''}`, ...more }) as Row;
@@ -846,6 +839,10 @@ function BarChips() {
 	useUi();
 	return <PlaybarChips off={!barOn()} flash={useNav().flash} />;
 }
+
+/** Everything that can stand on a non-Steam page: one place for all of it. */
+const PAGE_WIDGETS = () => [chip(activity, 'Activity'), chip(row('friendsBox'), 'Friends'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('featBox'), 'Featured'), chip(row('workshopBox'), 'Workshop'), chip(row('cardsBox'), 'Trading Cards'), chip(row('reviewBox'), 'My Review'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')];
+const tally = (of: Array<Row & { t: 'sw' }>): string => `${of.filter((c) => c.bind.get('ns')).length} of ${of.length}`;
 
 /** On a title: what stands here is the default, each game can have its own. */
 const PER_GAME = 'Can be changed per game, in its settings menu.';
@@ -865,22 +862,20 @@ export const AREAS: Area[] = [
 					{ r: as(row('logoOurs'), 'Move logos freely') },
 				]),
 				lineCard('pbar', 'Play Bar', [
-					{ r: barItems, panel: () => <BarChips />, holds: (id) => id.startsWith('pb-') },
+					{ r: barItems, tuck: true, tally: playbarTally, panel: () => <BarChips />, holds: (id) => id.startsWith('pb-') },
 					{ r: row('tidy', { enabled: barOn }) },
 				], playbarOn),
 				lineCard('wid', 'Widgets', [
 					{
 						r: nsWidgets,
-						chips: [chip(activity, 'Activity'), chip(row('friendsBox'), 'Friends'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')],
+						tuck: true,
+						tally: () => tally(PAGE_WIDGETS()),
+						chips: PAGE_WIDGETS(),
 						under: [
-							as(kid('newsContent'), 'Activity shows', { t: 'seg' } as Partial<Row>),
-							{ ...kid('statusBox'), hidden: () => P.getNewsMode() !== 'steam' } as Row,
-							{ ...kid('newsMax'), hidden: () => P.getNewsMode() === 'steam' } as Row,
+							kid('newsContent'),
+							kid('ownUnlocks'),
+							kid('statusBox'),
 							as(kid('achCol'), 'Achievements stand'),
-							as(kid('ownUnlocks'), 'Your Unlocks', { asChip: true, enabled: ofSteam }),
-							as(kid('featBox'), 'Featured', { asChip: true, enabled: ofSteam }),
-							as(kid('cardsBox'), 'Trading Cards', { asChip: true }),
-							as(kid('reviewBox'), 'My Review', { asChip: true }),
 						],
 					},
 					{ r: row('newsNew'), under: [kid('newsChip')] },

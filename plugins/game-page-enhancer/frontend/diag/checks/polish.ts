@@ -195,6 +195,51 @@ register({
 	},
 });
 
+/** The mouse going down the rows of the Game Page: each lights its place in the picture. Break: `slowframe`. */
+register({
+	id: 'ui.hover',
+	group: 'settings window',
+	title: 'Pointing at one setting after the other does not make the window stutter',
+	limitMs: 20_000,
+	run: async () => {
+		const s = win();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		const d = getLibraryDocument();
+		const v = d.defaultView!;
+		const frame = (): Promise<number> => new Promise((r) => v.requestAnimationFrame(r));
+		try {
+			s.open('layout.game');
+			await wait(1200);
+			const rows = [...d.querySelectorAll<HTMLElement>('.gw-pvl [data-r]')].filter((e) => e.getClientRects().length);
+			if (rows.length < 10) return F(`only ${rows.length} rows`, 'frontend/settingsSchema.tsx');
+			const took: Array<[number, string]> = [];
+			let lit = 0;
+			// what made it slow with a real mouse; a mouse made up here does not hover, so the time alone does not show it
+			let styled = 0;
+			const mo = new (v as any).MutationObserver((l: MutationRecord[]): void => void (styled += l.filter((m) => (m.target as Element).matches('.gwv-foc')).length));
+			mo.observe(d.querySelector('.gw-pva')!, { attributes: true, attributeFilter: ['style', 'class'], subtree: true });
+			for (const r of rows) {
+				const t = await frame();
+				r.dispatchEvent(new (v as any).MouseEvent('mouseover', { bubbles: true }));
+				await frame();
+				took.push([(await frame()) - t, r.dataset.r!]);
+				if (d.querySelector('.gwv-foc[data-on]')) lit++;
+			}
+			mo.disconnect();
+			took.sort((a, b) => a[0] - b[0]);
+			const mid = Math.round(took[took.length >> 1][0]);
+			// one slow frame can be anything the PC does; a tenth of the rows cannot
+			const [slow, which] = took[Math.floor(took.length * 0.9)];
+			if (!lit) return F('no row lights anything', 'frontend/pictures.tsx LitPane');
+			const text = `${rows.length} rows, ${mid} ms in the middle, ${Math.round(slow)} ms for the slow ones (${which})`;
+			if (styled) return F(`the frame was moved with ${styled} inline styles or classes`, 'frontend/pictures.tsx LitPane place: animations only');
+			return slow > 90 ? F(text, 'frontend/pictures.tsx LitPane place: inline styles or forced layouts') : P(text);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
 /** As fast as a hand can click, and faster, on a PC that is busy. Break: `twoghosts`. */
 register({
 	id: 'ui.fast',

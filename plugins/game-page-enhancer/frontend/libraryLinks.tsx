@@ -34,7 +34,7 @@ import { redoNewsChip } from './nativeNewsChip';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getFeaturedBox, getListMode, getNewsCount, getNewsMode, getNonSteamWidgets, getOwnUnlocks, getReviewBox, getStatusBox, inScope } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getFeaturedBox, getListMode, getNewsCount, getNonSteamWidgets, getOwnUnlocks, getReviewBox, getStatusBox, getWorkshopBox, inScope } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 import { breaks } from './diag/breaks';
@@ -61,6 +61,7 @@ const FRIENDS_MARKER = 'data-gpe-friends';
 const CARDS_MARKER = 'data-gpe-cards';
 const REVIEW_MARKER = 'data-gpe-review';
 const FEATURED_MARKER = 'data-gpe-featured';
+const WORKSHOP_MARKER = 'data-gpe-workshop';
 
 /**
  * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
@@ -253,24 +254,28 @@ async function injectStorePage(appid: number, displayName: string) {
 function injectSocial(appid: number, resolved: number) {
 	const doc = getLibraryDocument();
 	if (inScope('activity', true, appid)) {
-		const mode = getNewsMode();
 		const news = <NewsPanel appid={resolved} mode={getListMode()} count={getNewsCount()} />;
 		const box = getStatusBox();
 		const own = () => getAchievements(achGame(appid) ?? resolved, appid);
 		// on top of the column, as on a Steam game's page; Activity leaves the featured post out, so the two go together
-		if (mode === 'steam' && getFeaturedBox()) mountInLeftColumn({ doc, marker: FEATURED_MARKER, appid, order: 1, boxed: true, render: () => <SteamSection name="activityrollup" appid={appid} real={resolved} /> });
+		if (getFeaturedBox()) mountInLeftColumn({ doc, marker: FEATURED_MARKER, appid, order: 1, boxed: true, render: () => <SteamSection name="activityrollup" appid={appid} real={resolved} /> });
 		mountInLeftColumn({
 			doc,
 			marker: NEWS_MARKER,
 			appid,
 			order: 20,
-			boxed: mode === 'steam',
-			render: () => (mode === 'steam' ? <SteamSection name="activity" appid={appid} real={resolved} fallback={news} more={{ showTextBox: box }} own={getOwnUnlocks() ? own : undefined} /> : news),
+			boxed: true,
+			render: () => <SteamSection name="activity" appid={appid} real={resolved} fallback={news} more={{ showTextBox: box }} own={getOwnUnlocks() ? own : undefined} />,
 		});
 	}
 	// both draw nothing when there is nothing to show, as on a Steam game's page
 	if (inScope('friends', true, appid)) mountInRightColumn({ doc, marker: FRIENDS_MARKER, appid, order: 0.5, render: () => <SteamSection name="friends" appid={appid} real={resolved} /> });
 	if (getCardsBox()) mountInRightColumn({ doc, marker: CARDS_MARKER, appid, order: COLUMN_END, render: () => <SteamSection name="cards" appid={appid} real={resolved} /> });
+	if (getWorkshopBox())
+		void getAppInfo(resolved).then((info) => {
+			if (!info?.has_workshop || !getWorkshopBox() || !getNonSteamWidgets() || getCurrentAppid() !== appid || getOverride(appid) !== resolved) return;
+			mountInRightColumn({ doc, marker: WORKSHOP_MARKER, appid, order: COLUMN_END + 0.5, render: () => <SteamSection name="workshop" appid={appid} real={resolved} /> });
+		}, () => undefined);
 	if (getReviewBox()) mountInRightColumn({ doc, marker: REVIEW_MARKER, appid, order: COLUMN_END + 1, render: () => <SteamSection name="review" appid={appid} real={resolved} /> });
 }
 
@@ -279,7 +284,7 @@ export function refreshSocial() {
 	const appid = getCurrentAppid();
 	const resolved = appid && isShortcutApp(appid) ? getOverride(appid) : 0;
 	if (!appid || !resolved || !getNonSteamWidgets()) return;
-	for (const m of [FEATURED_MARKER, NEWS_MARKER, FRIENDS_MARKER, CARDS_MARKER, REVIEW_MARKER]) removeHosts(getLibraryDocument(), m);
+	for (const m of [FEATURED_MARKER, NEWS_MARKER, FRIENDS_MARKER, CARDS_MARKER, WORKSHOP_MARKER, REVIEW_MARKER]) removeHosts(getLibraryDocument(), m);
 	injectSocial(appid, resolved);
 	redoNewsChip();
 }
@@ -373,6 +378,8 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, FRIENDS_MARKER);
 		removeHosts(doc, CARDS_MARKER);
 		removeHosts(doc, REVIEW_MARKER);
+		removeHosts(doc, WORKSHOP_MARKER);
+		removeHosts(doc, FEATURED_MARKER);
 		removeHosts(doc, INFO_MARKER);
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
 		if (!isShortcutApp(appid) || achGame(appid) === undefined) removePlaybarAchievements(doc);

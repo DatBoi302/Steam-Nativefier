@@ -1,9 +1,10 @@
 import { getLibraryDocument } from '../../dom';
-import { getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
-import { onOwnCard, ownActivityStatus } from '../../ownActivity';
+import { getAppInfo, getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
+import { refreshSocial } from '../../libraryLinks';
+import { feedStatus, onOwnCard, ownActivityStatus } from '../../ownActivity';
 import { isLabel } from '../../steamText';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
-import { getCardsBox, getNewsMode, getNonSteamWidgets, getOwnUnlocks, getReviewBox, inScope } from '../../prefs';
+import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getReviewBox, inScope, getFeed, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { register } from '../runner';
@@ -35,7 +36,7 @@ const matchedPage = async (): Promise<{ appid: number; real: number } | null> =>
 register({
 	id: 'steam.sections',
 	group: 'game page',
-	title: 'Steam still has the sections we borrow (Featured, Activity, Friends who play, Trading cards, My review)',
+	title: 'Steam still has the sections we borrow (Featured, Activity, Friends who play, Trading cards, Workshop, My review)',
 	run: () => {
 		const s = sectionStatus();
 		return s.found.length === NAMES.length ? P(s.found.join(', '), s) : F(`${s.problem}; found: ${s.found.join(', ') || 'none'}. Pages show our news list instead`, 'frontend/steamSections.tsx pageLayout, read', s);
@@ -53,7 +54,7 @@ register({
 		if (!page) return S('not covered on this PC: no non-Steam game is matched');
 		if (!getNonSteamWidgets()) return S('widgets on non-Steam pages are switched off');
 		const want: string[] = [];
-		if (inScope('activity', true, page.appid) && getNewsMode() === 'steam') want.push('activity');
+		if (inScope('activity', true, page.appid)) want.push('activity');
 		if (inScope('friends', true, page.appid)) want.push('friends');
 		if (getCardsBox()) want.push('cards');
 		if (getReviewBox()) want.push('review');
@@ -126,7 +127,7 @@ register({
 	title: 'Your own unlocks stand in Activity, and never in what Steam saves',
 	limitMs: 25_000,
 	run: async () => {
-		if (!getNonSteamWidgets() || !getOwnUnlocks() || getNewsMode() !== 'steam') return S('switched off');
+		if (!getNonSteamWidgets() || !getOwnUnlocks()) return S('switched off');
 		const it = await withUnlock();
 		if (!it) return S('not covered on this PC: no matched game has an unlock with a date');
 		if (getCurrentAppid() !== it.appid) goQuietly('/library/app/' + it.appid);
@@ -161,6 +162,68 @@ register({
 			if (now === start) g.__gpeAchOverlay.close();
 		}
 		return P(`${s.shown} day${s.shown > 1 ? 's' : ''} with your unlocks (${s.with_time} of ${s.unlocked} have a date)`, data);
+	},
+});
+
+/** Ticks each kind alone for a moment and puts the choice back. Break: `feedall`. */
+register({
+	id: 'page.feed',
+	group: 'game page',
+	title: 'Activity shows the kinds of news that are ticked, and no others',
+	limitMs: 25_000,
+	run: async () => {
+		const page = await matchedPage();
+		if (!page) return S('not covered on this PC: no non-Steam game is matched');
+		if (!getNonSteamWidgets() || !inScope('activity', true, page.appid)) return S('Activity is switched off');
+		const was = localStorage.getItem('gpe-activity-shows');
+		const seen: Record<string, number> = {};
+		const bad: string[] = [];
+		const kinds: FeedKind[] = ['friends', 'updates', 'news', 'press'];
+		try {
+			for (const only of kinds) {
+				for (const k of kinds) if (getFeed().includes(k) !== (k === only)) setFeed(k, k === only);
+				refreshSocial();
+				let s = feedStatus(page.real);
+				for (let i = 0; i < (only === 'press' ? 40 : 15) && !s.shown[only]; i++) await wait(100), (s = feedStatus(page.real));
+				seen[only] = s.shown[only];
+				const other = kinds.filter((k) => k !== only && s.shown[k]);
+				if (other.length) bad.push(`with only ${only} ticked it shows ${other.join(', ')}`);
+				if (only === 'press' && s.articles && !s.shown.press) {
+					const act = g.appActivityStore.GetAppActivity(page.real);
+					if (act?.m_bNoMoreHistoryAvailable) bad.push(`${s.articles} articles, none shown`);
+				}
+			}
+			if (bad.length) return F(bad.join('; '), 'frontend/ownActivity.ts wanted, days', seen);
+			return Object.values(seen).some(Boolean) ? P(kinds.map((k) => `${k} ${seen[k]}`).join(', '), seen) : S('this game has no activity');
+		} finally {
+			if (was === null) localStorage.removeItem('gpe-activity-shows');
+			else localStorage.setItem('gpe-activity-shows', was);
+			refreshSocial();
+		}
+	},
+});
+
+/** Reads the store's facts of up to 40 matched games to find one with a Workshop. Break: `steamsec`. */
+register({
+	id: 'page.workshop',
+	group: 'game page',
+	title: 'Steam’s Workshop box stands on the page of a game that has one',
+	limitMs: 40_000,
+	run: async () => {
+		if (!getNonSteamWidgets() || !getWorkshopBox()) return S('switched off');
+		const now = openPage();
+		const all = getAllMatches().filter(([a, r]) => r > 0 && isShortcutApp(a) && g.appStore?.GetAppOverviewByAppID?.(a)).map(([appid, real]) => ({ appid, real }));
+		const recent = (x: { appid: number }): number => g.appStore.GetAppOverviewByAppID(x.appid)?.rt_last_time_played ?? 0;
+		let it: { appid: number; real: number } | undefined;
+		for (const x of [...(now ? [now] : []), ...all.sort((a, b) => recent(b) - recent(a)).slice(0, 40)]) if ((await getAppInfo(x.real).catch(() => null))?.has_workshop) { it = x; break; }
+		if (!it) return S('not covered: none of the last 40 matched games has a Workshop');
+		if (getCurrentAppid() !== it.appid) goQuietly('/library/app/' + it.appid);
+		const box = (): HTMLElement | null => (getCurrentAppid() === it!.appid ? host('workshop') : null);
+		for (let i = 0; i < 40 && !box()?.innerText?.trim(); i++) await wait(200);
+		const s = (sectionStatus().shown as any).workshop;
+		const data = { ...it, letters: box()?.innerText?.trim().length ?? 0, ...s };
+		if (!box()) return F('it was not put on the page', 'frontend/libraryLinks.tsx injectSocial', data);
+		return s?.by === 'steam' && data.letters ? P(`${data.letters} letters`, data) : F(s?.why || 'the box is empty', 'frontend/steamSections.tsx SteamSection details', data);
 	},
 });
 

@@ -183,13 +183,13 @@ export function Pick({ opts, value, onChange, label, kind }: { opts: Opt[]; valu
 		e.preventDefault();
 	};
 	return (
-		<span className="gs-pk" role="radiogroup" aria-label={label} onKeyDown={key}>
+		<span className={`gs-pk ${kind}`} role="radiogroup" aria-label={label} onKeyDown={key}>
 			{opts.map((o) => (
-				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} tabIndex={o.v === value ? 0 : -1} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>
+				<button key={String(o.v)} type="button" role="radio" aria-checked={o.v === value} tabIndex={o.v === value ? 0 : -1} className={o.v === value ? 'on' : ''} aria-label={o.l} data-tip={kind === 'side' ? o.l : undefined} onClick={() => onChange(o.v)}>
 					<span className={`gs-th ${kind === 'cols' ? 'c' + o.v : o.v}`} aria-hidden="true">
-						{kind === 'cols' ? Array.from({ length: +o.v * 2 }, (_, i) => <i key={i} className="a" />) : [<i key="l" className={o.v === 'left' ? 'a' : ''} />, <i key="r" className={o.v === 'right' ? 'a' : ''} />]}
+						{kind === 'cols' ? Array.from({ length: +o.v * 2 }, (_, i) => <i key={i} className="a" />) : [<i key="l" className={o.v === 'left' ? 'a' : ''}>{o.v === 'left' && o.l[0]}</i>, <i key="r" className={o.v === 'right' ? 'a' : ''}>{o.v === 'right' && o.l[0]}</i>]}
 					</span>
-					{o.l}
+					{kind === 'cols' && o.l}
 				</button>
 			))}
 		</span>
@@ -439,6 +439,21 @@ function useKinds(b: Bind<any> | undefined, scopeId: string | null, dflt: ScopeS
 }
 
 /** `also`: settings drawn beside this one (chips): its reset arrow puts them back too. */
+/** A tick on Steam's own button = on, an outline = off. `children`: what stands at the right (a grip). */
+export function Chip({ id, label, on, off, flash, onClick, children, ...more }: { id: string; label: string; on: boolean; off?: boolean; flash?: boolean; onClick: () => void; children?: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'id' | 'children'>) {
+	return (
+		<button type="button" {...more} className={`gw-chip ${on ? 'on' : ''} ${flash ? 'gs-flash' : ''} ${more.className ?? ''}`} data-r={id} aria-pressed={on} disabled={off} onClick={onClick}>
+			<em>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d={SYMBOLS.check} />
+				</svg>
+			</em>
+			<span>{label}</span>
+			{children}
+		</button>
+	);
+}
+
 export function SettingRow({ r, card, flash, also }: { r: Row; card: Card; flash?: boolean; also?: Row[] }) {
 	const ui = useUi();
 	const nav = useNav();
@@ -533,7 +548,15 @@ export function SettingRow({ r, card, flash, also }: { r: Row; card: Card; flash
 			break;
 		}
 	}
-	if (r.t === 'chips') {
+	if (r.t === 'chips' && r.inline)
+		control = (
+			<div className="gw-cks" role="group" aria-label={r.label}>
+				{r.chips.map((c) => (
+					<Chip key={c.l} id={r.id} label={c.l} on={!!c.bind.get('ns')} data-tip={c.tip} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), act())} />
+				))}
+			</div>
+		);
+	else if (r.t === 'chips') {
 		return (
 			<div className={`gs-row ${changed ? 'is-chg' : ''} ${off ? 'gs-off' : ''} ${flash ? 'gs-flash' : ''}`} data-r={r.id} style={{ flexWrap: 'wrap' }}>
 				<div className="gs-lab">

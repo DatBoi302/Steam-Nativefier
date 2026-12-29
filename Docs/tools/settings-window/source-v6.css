@@ -921,8 +921,8 @@ kbd { font-style: normal; font-weight: 600; font-size: 11px; line-height: 1; }
 .gwv-in { /* native: a page in small */ position: relative; overflow: hidden; border-radius: 6px; background: #101114; }
 .gwv-cap { /* native: a page in small */ margin: 0; color: var(--mut) !important; font-size: 12.5px; text-align: center; min-height: 2.6em; }
 .gwv-focs { display: contents; }
-.gwv-foc { /* native: a page in small */ position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-radius: 7px; border: 1.5px solid var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); box-shadow: 0 0 0 1px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: translate var(--t2) cubic-bezier(.2,.7,.2,1), width var(--t2) cubic-bezier(.2,.7,.2,1), height var(--t2) cubic-bezier(.2,.7,.2,1), opacity var(--t1) linear; z-index: 5; }
-.gwv-foc.on { opacity: 1; }
+.gwv-foc { /* native: a page in small */ position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border-radius: 7px; border: 1.5px solid var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); box-shadow: 0 0 0 1px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity var(--t1) linear; z-index: 5; }
+.gwv-foc[data-on] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .gwv-foc { transition: opacity var(--t1) linear; } }
 .gwv-page { /* native: a page in small */ font-size: 11px; }
 .gwv-hero { position: relative; overflow: hidden; background: #26272c; transition: height var(--t3) var(--ease); }

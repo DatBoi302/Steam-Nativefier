@@ -6,8 +6,11 @@ import { breaks } from './diag/breaks';
  * Link-opening preference lives in openLink.ts.
  */
 
-/** `steam`: Steam's own Activity (news and friends). The others: our list, news only. */
-export type NewsMode = 'steam' | 'updates' | 'news' | 'all';
+/** What our own news list holds. It stands in where Steam's Activity can't be drawn. */
+export type NewsMode = 'updates' | 'news' | 'all';
+/** What Activity shows on a non-Steam page, each on its own: friends' events, patch notes, the developer's other posts, articles of other sites. */
+export type FeedKind = 'friends' | 'updates' | 'news' | 'press';
+export const FEED_DEFAULT: FeedKind[] = ['friends', 'updates', 'news'];
 
 const KEY_NEWS_ENABLED = 'gpe-news-enabled';
 const KEY_NEWS_MODE = 'gpe-news-mode';
@@ -38,19 +41,21 @@ export function setNewsEnabled(enabled: boolean) {
 	write(KEY_NEWS_ENABLED, String(enabled));
 }
 
-/** The filter of our own news list. It also stands in where Steam's Activity can't be drawn. */
-export function getListMode(): Exclude<NewsMode, 'steam'> {
-	const v = read(KEY_NEWS_MODE);
-	return v === 'news' || v === 'all' ? v : 'updates';
+export function getFeed(): FeedKind[] {
+	const v = read('gpe-activity-shows');
+	if (v !== null) return v.split(',').filter(Boolean) as FeedKind[];
+	if (read('gpe-activity') !== 'list') return FEED_DEFAULT;
+	// one of the three news lists was chosen before these were check boxes (between v0.5.5 and the next version)
+	const was = read(KEY_NEWS_MODE);
+	return was === 'all' ? ['updates', 'news', 'press'] : was === 'news' ? ['updates', 'news'] : ['updates'];
 }
-
-/** Steam's own Activity unless our list was chosen since there is a choice (after v0.5.5): a filter set before that is kept for the list. */
-export const getNewsMode = (): NewsMode => (read('gpe-activity') === 'list' ? getListMode() : 'steam');
-
-export function setNewsMode(mode: NewsMode) {
-	if (mode !== 'steam') write(KEY_NEWS_MODE, mode);
-	write('gpe-activity', mode === 'steam' ? 'steam' : 'list');
-}
+export const setFeed = (kind: FeedKind, on: boolean): void => {
+	const now = new Set(getFeed());
+	if (on) now.add(kind);
+	else now.delete(kind);
+	write('gpe-activity-shows', [...now].join());
+};
+export const getListMode = (): NewsMode => ((f) => (f.includes('press') ? 'all' : f.includes('news') ? 'news' : 'updates'))(getFeed());
 
 export function getNewsCount(): number {
 	const n = Number(read(KEY_NEWS_COUNT));
@@ -584,6 +589,9 @@ export const setStatusBox = (on: boolean) => write('gpe-status-box', String(on))
 /** Steam's "Friends who play" on matched non-Steam pages (default on). */
 export const getFriendsBox = (): boolean => read('gpe-friends-box') !== 'false';
 export const setFriendsBox = (on: boolean) => write('gpe-friends-box', String(on));
+/** Steam's Workshop box there, for a game that has a Workshop (default on). */
+export const getWorkshopBox = (): boolean => read('gpe-workshop-box') !== 'false';
+export const setWorkshopBox = (on: boolean) => write('gpe-workshop-box', String(on));
 /** Steam's Trading cards and My review there: off unless switched on, both only do something for the Steam copy of a game. */
 export const OWNER_BOXES = false;
 export const getReviewBox = (): boolean => (read('gpe-review-box') ?? String(OWNER_BOXES)) === 'true';

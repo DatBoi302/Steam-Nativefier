@@ -3,11 +3,12 @@ import { openEventPopover } from './activityFeed';
 import { ContextBridge } from './contextBridge';
 import { breaks } from './diag/breaks';
 import { getDisplayName, type AchievementData } from './matchStore';
-import { holdOwnActivity, onOwnCard, openOwnList, setOwnActivity } from './ownActivity';
+import { makeLinkHandlers } from './openLink';
+import { holdOwnActivity, onOwnCard, openOwnList, pressLink, setOwnActivity } from './ownActivity';
 import { steamPart } from './steamParts';
 
 /**
- * Sections of a Steam game's page that Steam never shows for a non-Steam game (Featured, Activity, Friends who play, Trading cards, My review), drawn by Steam's
+ * Sections of a Steam game's page that Steam never shows for a non-Steam game (Featured, Activity, Friends who play, Trading cards, Workshop, My review), drawn by Steam's
  * own components for the matched game.
  *
  * Steam does not export those components, but it does export the page layout that uses them: a plain function that returns the page as
@@ -20,9 +21,9 @@ import { steamPart } from './steamParts';
  *  - its library page: a click on a post would go there. The section gets a navigator that opens the post on the page that is open.
  */
 
-export type SectionName = 'activityrollup' | 'activity' | 'friends' | 'cards' | 'review';
+export type SectionName = 'activityrollup' | 'activity' | 'friends' | 'cards' | 'workshop' | 'review';
 /** `activityrollup` is what Steam calls Featured. */
-export const NAMES: SectionName[] = ['activityrollup', 'activity', 'friends', 'cards', 'review'];
+export const NAMES: SectionName[] = ['activityrollup', 'activity', 'friends', 'cards', 'workshop', 'review'];
 const g = globalThis as any;
 
 const pageLayout = steamPart<(p: any) => any>(
@@ -151,6 +152,8 @@ function navigatorFor(real: number) {
 			App: {
 				value: (id: number, to?: { gidPartnerEvent?: string }, ...more: unknown[]) => {
 					if (Number(id) === real) {
+						const article = to?.gidPartnerEvent && pressLink(to.gidPartnerEvent);
+						if (article) return makeLinkHandlers({ label: '', httpUrl: article }, 'news').onClick({ preventDefault() {} } as any);
 						if (to?.gidPartnerEvent) return void openEventPopover(real, to.gidPartnerEvent);
 						if (isStandIn(g.appStore?.GetAppOverviewByAppID?.(real))) return undefined;
 					}
@@ -166,7 +169,7 @@ export function SteamSection({ name, appid, real, fallback = null, more, own }: 
 	// held before the first render of Steam's part, let go when the section leaves
 	const [release] = useState(() => hold(real, appid));
 	useEffect(() => release, [release]);
-	const [leave] = useState(() => (own ? holdOwnActivity(real) : undefined));
+	const [leave] = useState(() => (name === 'activity' ? holdOwnActivity(real) : undefined));
 	useEffect(() => {
 		let on = true;
 		void own?.().then((d) => on && setOwnActivity(real, d), () => undefined);
@@ -183,7 +186,11 @@ export function SteamSection({ name, appid, real, fallback = null, more, own }: 
 		e.stopPropagation();
 		void own().then((d) => openOwnList(appid, real, d));
 	};
-	const [details] = useState(() => Object.create(g.appDetailsStore?.GetAppDetails?.(appid) ?? {}, { unAppID: { value: real } }));
+	const [details] = useState(() => Object.create(g.appDetailsStore?.GetAppDetails?.(appid) ?? {}, {
+		unAppID: { value: real },
+		// Steam's Workshop box asks these; it is only put up for a game that has a Workshop
+		...(name === 'workshop' ? { bWorkshopVisible: { value: true }, strDisplayName: { value: getDisplayName(appid) ?? '' }, strStoreHeaderImage: { value: `https://shared.steamstatic.com/store_item_assets/steam/apps/${real}/header.jpg` } } : {}),
+	}));
 	const note = (err: string): void => void shown.set(name, { appid, real, by: 'ours', why: err });
 	if (!Native) {
 		note(why);

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { breaks } from './diag/breaks';
 import { reveal } from './motion';
-import { CHEV, InfoDot, ResetBtn, Seg, SettingRow, Sw, useNav, useUi } from './settingsKit';
+import { Chip, CHEV, InfoDot, ResetBtn, Seg, SettingRow, Sw, useNav, useUi } from './settingsKit';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { resetRow, rowChanged, type Card, type Opt, type Row, type ScopeSel } from './settingsModel';
-import { Sym, SYMBOLS } from './symbols';
+import { Sym } from './symbols';
 import { Collapse } from './ui';
 
 /**
@@ -25,6 +25,9 @@ export interface Line {
 	/** Something of its own under the line (the play bar's chips); `holds`: which settings are in it, for links and the search. */
 	panel?: () => ReactNode;
 	holds?: (id: string) => boolean;
+	/** The chips or the panel fold away with the options; `tally` stands beside the name ("6 of 12"). */
+	tuck?: boolean;
+	tally?: () => string;
 	/** Drawn instead of the usual line; `also`: the other settings in it. */
 	draw?: ComponentType;
 	also?: Row[];
@@ -80,32 +83,19 @@ export function useOpen(): string {
 	return openId;
 }
 
-/** A tick on Steam's own button = on, an outline = off. `children`: what stands at the right (a grip). */
-export function Chip({ id, label, on, off, flash, onClick, children, ...more }: { id: string; label: string; on: boolean; off?: boolean; flash?: boolean; onClick: () => void; children?: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'id' | 'children'>) {
-	return (
-		<button type="button" {...more} className={`gw-chip ${on ? 'on' : ''} ${flash ? 'gs-flash' : ''} ${more.className ?? ''}`} data-r={id} aria-pressed={on} disabled={off} onClick={onClick}>
-			<em>
-				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d={SYMBOLS.check} />
-				</svg>
-			</em>
-			<span>{label}</span>
-			{children}
-		</button>
-	);
-}
+export { Chip };
 
 function OneLine({ card, line }: { card: Card; line: Line }) {
 	const ui = useUi();
 	const { flash } = useNav();
 	usePrefTick(); // chips and drawn lines read their values here
-	const { r, under, fold: List, chips, panel, holds, draw: Draw, off, into } = line;
-	const folds = !!under || !!List;
+	const { r, under, fold: List, chips, panel, holds, draw: Draw, off, into, tuck, tally } = line;
+	const folds = !!under || !!List || !!tuck;
 	const open = useOpen() === r.id;
 	const box = useRef<HTMLDivElement | null>(null);
 	const [found, setFound] = useState(''); // came here from the search: shown although another line has its place now, until the fold is shut
 	useEffect(() => {
-		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id))) {
+		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id) || (tuck && (holds?.(flash) || chips?.some((c) => c.id === flash))))) {
 			setOpen(r.id);
 			setFound(flash);
 		}
@@ -123,6 +113,13 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 		else if (folds) toggle();
 	};
 	if (line.show && !line.show()) return null;
+	const which = chips && (
+		<div className="gw-chips">
+			{chips.map((c) => (
+				<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} off={c.enabled ? !c.enabled() : false} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
+			))}
+		</div>
+	);
 	return (
 		<div className={`gw-line ${open ? 'open' : ''}`} ref={box}>
 			{Draw ? (
@@ -136,19 +133,15 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 						{CHEV}
 					</button>
 				)}
-				<SettingRow r={r} card={card} flash={flash === r.id || (!!flash && !!holds?.(flash))} also={chips} />
+				<SettingRow r={tally ? { ...r, badge: tally() } : r} card={card} flash={flash === r.id || (!!flash && !!holds?.(flash))} also={chips} />
 			</div>
 			)}
-			{chips && (
-				<div className="gw-chips">
-					{chips.map((c) => (
-						<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} off={c.enabled ? !c.enabled() : false} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
-					))}
-				</div>
-			)}
-			{panel?.()}
-			{(under || List) && (
+			{!tuck && which}
+			{!tuck && panel?.()}
+			{(under || List || tuck) && (
 				<Collapse open={open}>
+					{tuck && which}
+					{tuck && panel?.()}
 					{!under ? null : line.tight ? (
 						<div className="gw-chips three">
 							{(under as Array<Row & { t: 'sw' }>).map((c) => (
@@ -157,16 +150,9 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 						</div>
 					) : (
 						<div className="gw-kids">
-							{under.filter((u) => !u.asChip && (!u.hidden?.() || flash === u.id || found === u.id)).map((u) => (
+							{under.filter((u) => !u.hidden?.() || flash === u.id || found === u.id).map((u) => (
 								<SettingRow key={u.id} r={u} card={card} flash={flash === u.id} />
 							))}
-							{under.some((u) => u.asChip) && (
-								<div className="gw-chips">
-									{(under.filter((u) => u.asChip) as Array<Row & { t: 'sw' }>).map((c) => (
-										<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} off={c.enabled ? !c.enabled() : false} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
-									))}
-								</div>
-							)}
 						</div>
 					)}
 					{List && <List />}
