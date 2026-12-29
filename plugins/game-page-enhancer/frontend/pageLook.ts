@@ -7,7 +7,8 @@ import { breaks } from './diag/breaks';
 import { dress } from './steamLook';
 import { steamSel } from './steamSelectors';
 
-const KEY = 'gpe-page-look';
+const KEY = 'gpe-page-look2';
+localStorage.removeItem('gpe-page-look'); // up to 2026-12-29 it could hold the blue Install button as Play
 const KEEP = 8;
 
 const load = (): Record<string, string> => {
@@ -56,12 +57,20 @@ function plateOf(box: HTMLElement): HTMLElement {
 	return box;
 }
 
-function readPage(doc: Document): string {
+/** The button is green only for a game that can be started: blue says Install, grey that the game is gone. */
+export const canPlay = (play: Element): boolean => breaks.playblue || (!!play.closest(steamSel('playBtn', 'Green')) && !play.ownerDocument.documentElement.hasAttribute('data-gpe-missing-page'));
+
+/** `before`: what was read last in this theme, for what this page does not show. */
+function readPage(doc: Document, before: string): string {
 	const w = doc.defaultView!;
 	const p = pageParts(doc);
 	const out: string[] = [];
 	for (const k of ['box', 'play', 'row', 'link'] as const) {
 		const e = k === 'box' && p.box ? plateOf(p.box) : p[k];
+		if (k === 'play' && (!e || !canPlay(e))) {
+			out.push(...before.split('; ').filter((s) => s.startsWith('--pg-play')));
+			continue;
+		}
 		if (!e) continue;
 		if (k === 'box' && e !== p.box) {
 			// the page behind the plates: elsewhere it is told from the box itself
@@ -87,7 +96,7 @@ export function pageLook(doc: Document, theme: string): string {
 	if (breaks.pagelook) return '';
 	const all = load();
 	const name = nameOf(theme);
-	const now = readPage(doc);
+	const now = readPage(doc, all[name] ?? '');
 	if (now && now !== all[name]) {
 		delete all[name];
 		all[name] = now;

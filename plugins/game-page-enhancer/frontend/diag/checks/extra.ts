@@ -1,4 +1,4 @@
-import { pageParts } from '../../pageLook';
+import { canPlay, pageParts } from '../../pageLook';
 import { applyTheme } from '../../themeColors';
 import { pixel, switchProbe } from '../../steamLook';
 import { steamSel } from '../../steamSelectors';
@@ -499,7 +499,7 @@ register({
 	},
 });
 
-/** Reads what the settings window put into the page, touches nothing. Break: `pagelook` (then the theme is read again). */
+/** Reads what the settings window put into the page, touches nothing. Break: `pagelook`, `playblue` (then the theme is read again). */
 register({
 	id: 'ui.page.look',
 	group: 'library',
@@ -510,7 +510,11 @@ register({
 		if (!p.box || !p.title) return S('no game page is open');
 		applyTheme(d);
 		const words = d.getElementById('gpe-theme')?.textContent ?? '';
-		const none = (['box', 'play', 'row', 'title'] as const).filter((k) => p[k] && !words.includes(`--pg-${k}: `));
+		const words2 = /--pg-play: ([^;]+)/.exec(words)?.[1];
+		// `Green` asked here again: the break switches the reader's own question off
+		const start = !p.play || !!p.play.closest(steamSel('playBtn', 'Green'));
+		if (!start && words2 && words2.includes(d.defaultView!.getComputedStyle(p.play!).backgroundImage.slice(0, 60))) return F('Play in the small page wears the colour of Install', 'frontend/pageLook.ts canPlay');
+		const none = (['box', 'play', 'row', 'title'] as const).filter((k) => p[k] && !(k === 'play' && !canPlay(p.play!)) && !words.includes(`--pg-${k}: `));
 		if (none.length) return F(`not copied: ${none.join(', ')}`, 'frontend/pageLook.ts');
 		const lost = (['play', 'row'] as const).filter((k) => !p[k]);
 		return lost.length ? F(`not found on Steam's page: ${lost.join(', ')}`, 'frontend/pageLook.ts pageParts') : P('boxes, titles, Play button and links row');

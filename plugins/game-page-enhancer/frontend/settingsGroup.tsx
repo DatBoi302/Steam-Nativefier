@@ -95,7 +95,7 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 	const box = useRef<HTMLDivElement | null>(null);
 	const [found, setFound] = useState(''); // came here from the search: shown although another line has its place now, until the fold is shut
 	useEffect(() => {
-		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id) || (tuck && (holds?.(flash) || chips?.some((c) => c.id === flash))))) {
+		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id) || (tuck && (flash === r.id || holds?.(flash) || chips?.some((c) => c.id === flash))))) {
 			setOpen(r.id);
 			setFound(flash);
 		}
