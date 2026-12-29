@@ -15,6 +15,8 @@ import { getSaveLocations } from '../../saveLocation';
 import { probeTip } from '../../tooltip';
 import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
+import { shopTarget } from '../../storeAdd';
+import { removable } from '../../yourGames';
 
 declare const backend: any;
 
@@ -349,6 +351,58 @@ register(
 			const bad = Array.isArray(r?.bad) ? r.bad : [];
 			if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/gogach.lua merge, backend/cloudsaves.lua Unlocks', r);
 			return P('ten rules tried on made-up answers, two games at once among them');
+		},
+	},
+	{
+		id: 'stores.remove',
+		group: 'stores',
+		title: 'Removing several games at once takes only those the plugin added',
+		run: () => {
+			const recs = importRecords();
+			const rec = { store: 'gog', id: '1', title: '__gpe_diag__' };
+			try {
+				recs['1'] = { ...rec, made: true } as any;
+				recs['2'] = { ...rec, made: false, linked: true } as any;
+				const got = removable([1, 2, 3]);
+				return got.join() === '1' ? P('one of three made-up ones') : F(`it would take ${got.length} of three, only one is ours`, 'frontend/yourGames.tsx removable', { got });
+			} finally {
+				delete recs['1'];
+				delete recs['2'];
+			}
+		},
+	},
+	{
+		id: 'stores.address',
+		group: 'stores',
+		title: 'Add to Steam knows a game’s page in each shop, also its deeper pages',
+		run: () => {
+			const want: Array<[string, string]> = [
+				['https://name.itch.io/game', 'itch game'],
+				['https://name.itch.io/game/download/abc-123?x=1', 'itch game'],
+				['https://name.itch.io/game/devlog/9/news', 'itch game'],
+				['https://name.itch.io/', ''],
+				['https://itch.io/games/free', ''],
+				['https://www.gog.com/en/game/tyrian_2000', 'gog tyrian_2000'],
+				['https://store.epicgames.com/en-US/p/some-game-1a2b3c', 'epic some-game-1a2b3c'],
+				['https://store.epicgames.com/en-US/free-games', ''],
+			];
+			const wrong = want.filter(([u, w]) => {
+				const t = shopTarget(breaks.stores ? u + '/x' : u);
+				return (t ? `${t.store} ${t.slug}` : '') !== w;
+			});
+			return wrong.length ? F(wrong.map(([u]) => u).join(', '), 'frontend/storeAdd.ts shopTarget', { wrong }) : P(`${want.length} addresses`);
+		},
+	},
+	{
+		id: 'stores.connected',
+		group: 'stores',
+		title: 'Launchers connected to each other: a game of one never counts as a game of another',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; error?: string }>(await backend.store_connect_probe(breaks.connected === true));
+			const bad = Array.isArray(r?.bad) ? r.bad : [];
+			if (bad.length) return F(bad.join('; '), 'backend/galaxy.lua gog_id, backend/stores.lua foreign_folder', r);
+			if (r?.error) return S('could not try it: ' + r.error);
+			return P('seven made-up entries in Galaxy, four folders in Epic’s list');
 		},
 	},
 	{

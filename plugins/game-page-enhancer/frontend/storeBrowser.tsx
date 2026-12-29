@@ -5,6 +5,7 @@ import { STORE_NAMES, type ShopId } from './accounts';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
+import { breaks } from './diag/breaks';
 import { historyOpener, record, showHistoryMenu } from './browserHistory';
 import { getBrowserHistory, getItchDark, setItchDark } from './prefs';
 import { getCurrentPath, goQuietly, onLocation, onNavigate } from './pageWatcher';
@@ -161,6 +162,9 @@ function place(doc: Document) {
 	if (host.parentElement !== doc.body) doc.body.appendChild(host);
 	const top = Math.round(pageNode(doc)?.getBoundingClientRect().top ?? 0);
 	if (host.style.top !== `${top}px`) host.style.top = `${top}px`;
+	const w = doc.defaultView;
+	// the shop is a window of its own over Steam's: it leaves the edges free that resize Steam's window
+	host.classList.toggle('loose', !!w && !breaks.storeedge && (w.outerWidth < w.screen.availWidth - 2 || w.outerHeight < w.screen.availHeight - 2));
 }
 function tick() {
 	const doc = host?.ownerDocument;
@@ -405,13 +409,15 @@ export function storeAddress(text: string, store: ShopId): string {
 }
 
 /** Title and address of the page; a click turns it into a search box of the same size. */
-function Field({ store, title, where, busy }: { store: ShopId; title: string; where: string; busy: boolean }) {
+function Field({ store, title, where, url, busy }: { store: ShopId; title: string; where: string; url: string; busy: boolean }) {
 	const [typing, setTyping] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
-		if (typing) box.current?.focus();
+		if (!typing) return;
+		box.current?.focus();
+		box.current?.select(); // typing replaces it, Ctrl+C copies it, a second click puts the cursor in it
 	}, [typing]);
-	const hint = `Search ${STORE_NAMES[store]}, or paste an address${getBrowserHistory() ? '. Right-click: pages you were on' : ''}`;
+	const hint = `Search ${STORE_NAMES[store]}, or paste an address${getBrowserHistory() ? '. Right-click: copy it, or go back to pages you were on' : ''}`;
 	return (
 		<div
 			className="gpe-store-field"
@@ -425,6 +431,8 @@ function Field({ store, title, where, busy }: { store: ShopId; title: string; wh
 				<input
 					ref={box}
 					type="text"
+					defaultValue={url}
+					spellCheck={false}
 					aria-label={hint}
 					placeholder={hint}
 					onBlur={() => setTyping(false)}
@@ -476,7 +484,7 @@ function Panel({ store }: { store: ShopId }) {
 				<Btn d={IC.back} label="Back" disabled={!nav.canBack || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'back' })} />
 				<Btn d={IC.fwd} label="Forward" disabled={!nav.canForward || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'forward' })} />
 				<Btn d={nav.loading ? IC.stop : IC.reload} label={nav.loading ? 'Stop' : 'Reload'} disabled={phase !== 'ready'} onClick={() => sendToBrowser({ t: nav.loading ? 'stop' : 'reload' })} />
-				<Field store={now} title={banner || nav.title || STORE_NAMES[now]} where={banner ? 'Sign-in' : where} busy={nav.loading && phase === 'ready'} />
+				<Field store={now} title={banner || nav.title || STORE_NAMES[now]} where={banner ? 'Sign-in' : where} url={nav.url} busy={nav.loading && phase === 'ready'} />
 				{storeBarExtras.map((x, i) => (
 					<span key={i} className="gpe-store-extra">
 						{x.render(nav)}

@@ -1,16 +1,16 @@
 import { Millennium } from 'millennium';
 import { isAboutOpen, setAboutOpen } from './aboutStore';
+import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
-import { getCurrentAppid, onAppPage } from './pageWatcher';
+import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { hasSteamClass, steamSel } from './steamSelectors';
 
 /**
- * Steam keeps ONE expanded / folded state for the About panel of real games: open it on one game and the next game's page
- * opens expanded too (and a closed panel can stay "open" for a few pages). That reads as a bug, so on real games the panel
- * follows the same rule as our own: per game, remembered for the session, starting from the "Open the About Panel by
- * Default" setting. Steam's info button is the only control -- when the remembered state differs from what Steam shows on
- * arrival, the button is pressed once (a short fold / unfold), and presses by the user are recorded.
+ * Steam remembers per game whether the About panel is open (a set on its page component, until it restarts), but the component itself stays
+ * when one game's page follows another's, and with it the panel of the game before. So on real games the panel follows the same rule as our
+ * own: per game, remembered for the session, starting from the "Keep About open" setting. The state is put on Steam's component, without its
+ * animation; the info button is pressed only when the component is not found (that shows a short fold, and on a scrolled page it only scrolls).
  */
 
 const infoSel = () => `${steamSel('playbar', 'AppButtonsContainer')} ${steamSel('playbar', 'MenuButton')}:has(.SVGIcon_Information, ${steamSel('playbar', 'InfoIcon')}):not([data-gpe-info])`;
@@ -45,6 +45,28 @@ function install(doc: Document) {
 	);
 }
 
+type Page = { state?: any; setState(s: any): void; constructor: { s_setGameInfoVisible?: Set<number> } };
+let known: Set<number> | undefined;
+
+/** Steam's page component around the panel. */
+function pageOf(panel: Element): Page | null {
+	const key = Object.keys(panel).find((k) => k.startsWith('__reactFiber$'));
+	for (let f = key && (panel as any)[key], i = 0; f && i < 60; f = f.return, i++) {
+		const s = f.stateNode as Page | null;
+		if (typeof s?.setState === 'function' && typeof s.state?.bShowGameInfo === 'boolean' && 'suppressTransition' in s.state) {
+			known = s.constructor.s_setGameInfoVisible instanceof Set ? s.constructor.s_setGameInfoVisible : undefined;
+			return s;
+		}
+	}
+	return null;
+}
+
+/** What Steam starts a page with that it builds anew. */
+function tellSteam(appid: number): void {
+	if (isAboutOpen(appid)) known?.add(appid);
+	else known?.delete(appid);
+}
+
 function align(appid: number) {
 	const doc = getLibraryDocument();
 	if (installedDoc !== doc) install(doc);
@@ -60,7 +82,12 @@ function align(appid: number) {
 					if (++tries < 20) setTimeout(attempt, 100);
 					return;
 				}
-				if (nativeOpen(doc) !== isAboutOpen(appid)) button.click();
+				const want = isAboutOpen(appid);
+				const page = breaks.aboutclick ? null : pageOf(panel);
+				tellSteam(appid);
+				if (page) {
+					if (page.state.bShowGameInfo !== want) page.setState({ bShowGameInfo: want, suppressTransition: true });
+				} else if (nativeOpen(doc) !== want) button.click();
 			};
 			attempt();
 		})
@@ -68,6 +95,7 @@ function align(appid: number) {
 }
 
 export function startNativeAbout() {
+	onNavigate((appid) => void (appid && !isShortcutApp(appid) && tellSteam(appid)));
 	onAppPage((appid) => {
 		if (!isShortcutApp(appid)) align(appid);
 	});

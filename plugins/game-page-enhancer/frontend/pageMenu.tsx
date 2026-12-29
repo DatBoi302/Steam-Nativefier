@@ -86,7 +86,7 @@ function Body({ appid, name, tabs }: { appid: number; name: string; tabs: Tab[] 
 	const stamp = useArtStamp(appid);
 	const cover = shortcut ? `https://steamloopback.host/customimages/${appid}p.png?v=${stamp}` : `https://shared.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 	const allSettings = () => {
-		void import('./settingsWindow').then((m) => m.openSettingsWindow());
+		void import('./settingsWindow').then((m) => m.openSettingsWindow('layout.game'));
 	};
 	const content = useMemo(() => {
 		if (tab === 'game')

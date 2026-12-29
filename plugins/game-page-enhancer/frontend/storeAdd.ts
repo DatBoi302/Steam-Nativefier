@@ -21,7 +21,7 @@ import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './
 
 type Store = 'epic' | 'gog' | 'itch' | 'xbox';
 type Target = { store: Store; url: string; slug: string };
-type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number };
+type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number; /** the files are not on itch.io */ away?: boolean };
 
 const MARK = 'data-gpe-store-add';
 const g = globalThis as any;
@@ -30,9 +30,11 @@ const plain = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^\p{
 
 /** The address of the shop page on show: the store browser's when its panel is open, else Steam's own browser's. */
 const hereUrl = (): string => (isStoreBrowserOpen() ? storeBrowserNav().url : String(g.MainWindowBrowserManager?.m_URL ?? ''));
-function target(): Target | null {
-	const u = hereUrl().split(/[?#]/)[0];
-	let m = u.match(/^https:\/\/([\w-]+)\.itch\.io\/([\w-]+)\/?$/);
+const target = (): Target | null => shopTarget(hereUrl());
+/** Which game an address of a shop stands for. Pure. */
+export function shopTarget(url: string): Target | null {
+	const u = url.split(/[?#]/)[0];
+	let m = u.match(/^https:\/\/([\w-]+)\.itch\.io\/([\w-]+)(?:\/.*)?$/); // also its deeper pages: /download/..., /purchase, /devlog/...
 	if (m && m[1] !== 'www') return { store: 'itch', url: `https://${m[1]}.itch.io/${m[2]}`, slug: m[2] };
 	m = u.match(/^https:\/\/www\.gog\.com\/(?:[a-z]{2}(?:-[A-Za-z]+)?\/)?game\/(\w+)\/?$/);
 	if (m) return { store: 'gog', url: u, slug: m[1] };
@@ -71,10 +73,11 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 			if (downloadOf(have) || (await itchInstalled(have))) return { url: t.url, phase: 'in', text: 'In your library · Open', appid: have };
 			return { url: t.url, phase: 'ready', text: 'Install', appid: have, game: { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, page: t.url } };
 		}
-		const r = asJson<{ ok: boolean; reason?: string; owned?: boolean; uploads?: Array<{ demo: boolean }> }>(await backend.itch_uploads(p.id));
+		const r = asJson<{ ok: boolean; reason?: string; owned?: boolean; external?: boolean; uploads?: Array<{ demo: boolean }> }>(await backend.itch_uploads(p.id));
 		if (r.reason === 'signedOut') return { url: t.url, phase: 'signin', text: 'Sign in to itch.io to add it' };
 		if (!r.ok) return no('itch.io did not answer');
 		const files = Array.isArray(r.uploads) ? r.uploads : [];
+		if (!files.length && r.external) return { url: t.url, phase: 'claim', text: 'Download is on another site · Open in browser', away: true };
 		if (!files.length) return p.free || r.owned ? no('No Windows download here', false) : { url: t.url, phase: 'claim', text: 'Buy or claim it in your browser' };
 		const game: ImportGame = { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, cover: p.cover, page: t.url, owned: r.owned };
 		return { url: t.url, phase: 'ready', text: files.every((f) => f.demo) ? 'Add the demo to Steam' : 'Add to Steam', game };
@@ -142,6 +145,7 @@ async function click(): Promise<void> {
 	if (!s || !t || s.url !== t.url || s.phase === 'look' || s.phase === 'busy') return;
 	if (s.phase === 'claim') {
 		g.SteamClient?.System?.OpenInSystemBrowser?.(s.url);
+		if (s.away) return;
 		return put({ url: s.url, phase: 'no', text: 'Claimed it? Check again', retry: true });
 	}
 	if (s.phase === 'signin') {

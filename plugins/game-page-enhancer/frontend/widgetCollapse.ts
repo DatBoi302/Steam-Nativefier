@@ -85,12 +85,13 @@ function buildCss(): string {
 @property --gpe-g { syntax: '<length>'; inherits: false; initial-value: 0px; }
 [${FOLDED}] { margin-bottom: var(--gpe-gap, 10px) !important; }
 [${COLL}][${MOVING}] { margin-bottom: var(--gpe-g) !important; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--gpe-btn-ink, rgba(255,255,255,.55)); transition: color .15s ease, transform .2s ease; }
-[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 20px; height: 9px; --l: 6.2px; --t: 2.1px; --vy: 2px; }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: var(--gpe-btn-ink, rgba(255,255,255,.55)); transition: color .15s ease, transform .2s ease; }
+/* one exact shape per arrow: turned bars are drawn on whole pixels, so an arrow stood crooked until it moved */
+[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { width: 20px; height: 10px; background: currentColor; clip-path: path('M6.21 1.74 L10.00 5.15 L13.79 1.74 C14.78 0.85 16.12 2.34 15.13 3.23 L10.00 7.85 L4.87 3.23 C3.88 2.34 5.22 0.85 6.21 1.74 Z'); transition: clip-path .64s cubic-bezier(.58,0,.22,1.14); }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv > i { display: none; }
 /* open: the two chevrons point at each other (everything folds in); all folded: they point apart (everything opens out) */
-[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b { --a: -42deg; --vy: -2px; }
-[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.a { --a: -42deg; --vy: -2px; }
-[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.b { --a: 42deg; --vy: 2px; }
+[${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv.b, [${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.a { clip-path: path('M6.21 8.26 L10.00 4.85 L13.79 8.26 C14.78 9.15 16.12 7.66 15.13 6.77 L10.00 2.15 L4.87 6.77 C3.88 7.66 5.22 9.15 6.21 8.26 Z'); }
+[${COLLAPSE_ALL_MARKER}][${ALL_FOLDED}] .gpe-fa .gpe-cv.b { clip-path: path('M6.21 1.74 L10.00 5.15 L13.79 1.74 C14.78 0.85 16.12 2.34 15.13 3.23 L10.00 7.85 L4.87 3.23 C3.88 2.34 5.22 0.85 6.21 1.74 Z'); }
 [${COLLAPSE_ALL_MARKER}]:hover .gpe-fa, [${COLLAPSE_ALL_MARKER}]:focus-visible .gpe-fa { color: var(--gpe-accent, #fff); }
 /* hover: the chevrons squeeze together and spring apart, over and over (open) / drift apart and settle back (all folded) */
 [${COLLAPSE_ALL_MARKER}]:hover .gpe-fa .gpe-cv.a { animation: gpeFaA 1.1s cubic-bezier(.45,0,.3,1) infinite; }
@@ -100,7 +101,7 @@ function buildCss(): string {
 @keyframes gpeFaA { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(3.4px) scaleX(.82); } 70% { transform: translateY(-.6px) scaleX(1.06); } }
 @keyframes gpeFaB { 0%, 100% { transform: translateY(0) scaleX(1); } 45% { transform: translateY(-3.4px) scaleX(.82); } 70% { transform: translateY(.6px) scaleX(1.06); } }
 [${COLLAPSE_ALL_MARKER}]:active .gpe-fa { transform: scale(.86); }
-@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 ${labelText} { transition: none; animation: none !important; } [${COLL}] > h2::after, [${COLL}] > h2::before { transition: none; } [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { [${COLL}] > h2 .gpe-chev, [${COLL}] > h2 ${labelText} { transition: none; animation: none !important; } [${COLL}] > h2::after, [${COLL}] > h2::before { transition: none; } [${COLLAPSE_ALL_MARKER}] .gpe-fa .gpe-cv { animation: none !important; transition: none; } }
 `;
 }
 

@@ -6,7 +6,7 @@ import { asJson } from './bridge';
 import { lacks, lastLook, letShortcutGo, lookForGames, setUpShortcut } from './consoleGames';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { consoleName } from './overlays';
-import { loadImportRecords } from './importer';
+import { importRecords, loadImportRecords, undoImport } from './importer';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { SuggestionList, useLiveSearch } from './liveSearch';
 import { PasteMatch } from './matchPanel';
@@ -20,7 +20,7 @@ import { fitsSearch } from './gameSearch';
 import { useArtStamp } from './gamePic';
 import { useGlide, useHandover } from './glide';
 import { hours } from './libraryCards';
-import { Seg, Sel, Sw } from './settingsKit';
+import { Seg, Sel, Sw, useUi } from './settingsKit';
 import { Glyph, KIND_COLOR } from './storeGlyphs';
 import { resolveSteamId3 } from './steamUser';
 import { matchByStoreId } from './storeOrigin';
@@ -185,7 +185,11 @@ function Picker({ g, onDone }: { g: Game; onDone: () => void }) {
 	);
 }
 
+/** Which of these the plugin added to Steam itself. */
+export const removable = (ids: number[]): number[] => ids.filter((id) => breaks.removeown || importRecords()[String(id >>> 0)]?.made);
+
 export function YourGames() {
+	const ui = useUi();
 	const games = useGames();
 	const [kind, setKind] = useState<'all' | Shelf>('all');
 	const [more, setMore] = useState('');
@@ -303,10 +307,36 @@ export function YourGames() {
 		setPicked([]);
 	};
 
+	// only what the plugin added: a shortcut of the user's own is never taken away in bulk
+	const ours = removable(picked);
+	const takeOut = async () => {
+		const n = ours.length;
+		const rest = picked.length - n;
+		const text = `${n === 1 ? 'It leaves' : 'They leave'} your Steam library. The ${n === 1 ? 'game itself and its' : 'games themselves and their'} saves stay.${rest ? ` ${rest === 1 ? 'The other one was' : `The other ${rest} were`} not added by the plugin and ${rest === 1 ? 'stays' : 'stay'}.` : ''}`;
+		if (!(await ui.ask({ title: `Remove ${n} ${n === 1 ? 'game' : 'games'} from Steam?`, text, ok: `Remove ${n}`, danger: true }))) return;
+		let done = 0;
+		for (const id of ours) {
+			setBusy(`Removing… ${done + 1} of ${n}`);
+			await undoImport([id]).then(() => done++).catch((e) => console.warn('[GamePageEnhancer] remove: ' + String(e)));
+		}
+		setPicked([]);
+		setBusy(done === n ? `${n} ${n === 1 ? 'game is' : 'games are'} no longer in Steam.` : `${done} of ${n} removed.`);
+		setTimeout(() => setBusy(''), 5000);
+	};
+
 	const needList = rows.filter((r) => states.get(r.g.appid)!.need).map((r) => r.g);
 
 	return (
-		<div className="gwy" ref={page}>
+		<div
+			className="gwy"
+			ref={page}
+			tabIndex={-1}
+			onKeyDown={(e) => {
+				if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a' || (e.target as Element).closest('input, textarea')) return;
+				e.preventDefault();
+				setPicked(list.map((r) => r.g.appid));
+			}}
+		>
 			<div className="gwy-bar">
 				<Seg view cls="gwy-seg" label="Store" value={kind} onChange={(v) => (shot(), setKind(v as 'all' | Shelf))} opts={(['all', ...SHELVES] as const).map((k) => ({ v: k, l: k === 'all' ? 'All' : shelfName(k), n: String(counts[k]) }))} />
 				<span className="gwy-more">
@@ -395,6 +425,11 @@ export function YourGames() {
 											Not On Steam
 										</button>
 									)}
+									{ours.length > 0 && (
+										<button type="button" className="gs-btn" disabled={!!busy} title="Only games the plugin added. The games and their saves stay." onClick={() => void takeOut()}>
+											Remove {ours.length} From Steam
+										</button>
+									)}
 									<button type="button" className="gs-btn gh" onClick={() => setPicked([])}>
 										Clear
 									</button>
@@ -410,7 +445,7 @@ export function YourGames() {
 				</div>
 			</div>
 			<p className="gwy-tip" aria-live="polite">
-				{busy || 'Hold Ctrl or Shift to pick several games.'}
+				{busy || 'Hold Ctrl or Shift to pick several games, Ctrl+A picks all shown.'}
 			</p>
 		</div>
 	);

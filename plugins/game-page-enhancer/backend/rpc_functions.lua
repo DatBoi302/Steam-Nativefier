@@ -916,6 +916,22 @@ function store_friends(who, appid, sandbox, online)
 	return json.encode({ ok = false, why = "refused" })
 end
 
+--- Run diagnostics: other launchers connected to GOG Galaxy or shown in Epic's launcher, on made-up entries.
+---@ffi
+---@param loose boolean one of the rules broken on purpose (has to be noticed)
+---@return string json { bad: string[], error?: string }
+function store_connect_probe(loose)
+	local ok, r, why = pcall(require("galaxy").probe, loose == true)
+	local bad = ok and r or {}
+	local foreign = require("stores").foreign_folder
+	for path, want in pairs({ ["D:\\Steam\\steamapps\\common\\Game"] = true, ["C:/XboxGames/Game/Content"] = true, ["D:\\Epic Games\\Game"] = false, ["D:\\steamapps common\\Game"] = false }) do
+		if foreign(path) ~= want then
+			bad[#bad + 1] = "Epic's list: " .. path
+		end
+	end
+	return json.encode({ bad = bad, error = not ok and tostring(r) or not r and tostring(why) or nil })
+end
+
 --- Run diagnostics: the rules for friends of other stores, on made-up answers.
 ---@ffi
 ---@param loose boolean one of them broken on purpose (has to be noticed)

@@ -1755,6 +1755,7 @@ function M.uploads(game)
 	if not body then
 		return { ok = false, reason = "offline" }
 	end
+	local external = false -- the author keeps the files on another site: itch.io only links there
 	local out = {}
 	for _, u in ipairs(type(body.uploads) == "table" and body.uploads or {}) do
 		local name = type(u.filename) == "string" and u.filename or ""
@@ -1770,6 +1771,7 @@ function M.uploads(game)
 		for _, p in ipairs(KINDS) do
 			kind = kind or low:match(p) ~= nil
 		end
+		external = external or u.storage == "external"
 		if kind and u.storage ~= "external" and (u.type == nil or u.type == "default") and (windows or not other) then
 			out[#out + 1] = {
 				id = string.format("%.0f", tonumber(u.id) or 0),
@@ -1792,7 +1794,7 @@ function M.uploads(game)
 	if #out > 0 then
 		helper()
 	end
-	return { ok = true, key = key, owned = key ~= nil, uploads = out }
+	return { ok = true, key = key, owned = key ~= nil, uploads = out, external = external }
 end
 
 --- What an itch.io game page is: { ok, id, title, cover, free }.

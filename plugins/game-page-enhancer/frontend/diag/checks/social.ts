@@ -13,6 +13,8 @@ import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { setFriendsMock, storeFriendsStatus } from '../../storeFriends';
 import { breaks } from '../breaks';
 import { asJson } from '../../bridge';
+import { isAboutOpen, setAboutOpen } from '../../aboutStore';
+import { steamSel } from '../../steamSelectors';
 import { register } from '../runner';
 import { F, P, S } from '../types';
 
@@ -82,6 +84,47 @@ register({
 		if (bare.length) return F(`an empty box takes room: ${bare.join(', ')}`, 'frontend/dom.ts .gpe-steamsec:empty', data);
 		if (friends > 0 && !text('friends')) return F(`Steam names ${friends} friends, the box is empty`, 'frontend/steamSections.tsx', data);
 		return P(`${want.join(', ')} by Steam; ${friends < 0 ? 'friends not asked' : friends + ' friends'}`, data);
+	},
+});
+
+/** Opens About on one Steam game, goes to a second, and watches its panel. Both are put back. Break: `aboutclick`. */
+register({
+	id: 'page.about',
+	group: 'game page',
+	title: 'About, open on one Steam game, does not open and shut on the next',
+	limitMs: 20_000,
+	run: async () => {
+		const back = getCurrentAppid();
+		const two = (g.appStore?.allApps ?? []).filter((a: any) => a.app_type === 1 && a.installed && !isShortcutApp(a.appid)).slice(0, 2).map((a: any) => a.appid as number);
+		if (two.length < 2) return S('fewer than two Steam games installed');
+		const [a, b] = two;
+		const was = two.map((x: number) => isAboutOpen(x));
+		const height = (): number => Math.max(0, ...[...getLibraryDocument().querySelectorAll(`${steamSel('gameInfoOuter', 'AppGameInfoContainer')}:not([data-gpe-about])`)].map((e) => e.getBoundingClientRect().height));
+		const go = async (x: number): Promise<number[]> => {
+			goQuietly('/library/app/' + x);
+			const seen: number[] = [];
+			for (let i = 0; i < 40; i++) {
+				await wait(50);
+				if (getCurrentAppid() === x) seen.push(Math.round(height()));
+			}
+			return seen;
+		};
+		try {
+			setAboutOpen(a, true);
+			setAboutOpen(b, false);
+			const first = await go(a);
+			const next = await go(b);
+			const data = { first: first[first.length - 1], next: next.filter((h, i) => h !== next[i - 1]).slice(0, 8) };
+			if (!data.first) return F('About does not open on the first game', 'frontend/nativeAbout.ts align', data);
+			if (next[next.length - 1]) return F('About stays open on the next game', 'frontend/nativeAbout.ts align', data);
+			const long = next.filter((h) => h > 0).length;
+			return long > 3 ? F(`About stood open on the next game for ${long * 50} ms`, 'frontend/nativeAbout.ts align, pageOf', data) : P('open on the first, shut on the next', data);
+		} finally {
+			setAboutOpen(a, was[0]);
+			setAboutOpen(b, was[1]);
+			if (back) goQuietly('/library/app/' + back);
+			else goQuietly('/library/home');
+		}
 	},
 });
 

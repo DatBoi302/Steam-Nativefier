@@ -243,6 +243,12 @@ local function reg_export(key)
 end
 
 --- `max_age`: seconds the last read may be old (a scan for games passes a few: one installed a minute ago must count)
+--- Epic's launcher can show the games of Steam and the Xbox app. One of those is never an Epic game, whatever list it stands in.
+function M.foreign_folder(folder)
+	local f = norm(folder) .. "/"
+	return f:find("/steamapps/common/", 1, true) ~= nil or f:find("/windowsapps/", 1, true) ~= nil or f:find("/xboxgames/", 1, true) ~= nil
+end
+
 local function load_records(max_age)
 	local now = os.time()
 	if records.at > now - (max_age or RECORDS_TTL) then
@@ -268,7 +274,7 @@ local function load_records(max_age)
 	end
 
 	local function add_epic(e)
-		if e.folder and is_dir(e.folder) then
+		if e.folder and is_dir(e.folder) and not M.foreign_folder(e.folder) then
 			r.epic[#r.epic + 1] = e
 		end
 	end

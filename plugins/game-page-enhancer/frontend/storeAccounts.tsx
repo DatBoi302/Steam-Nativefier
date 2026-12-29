@@ -15,10 +15,10 @@ import { Btn } from './ui';
  */
 
 const ROWS: Array<{ id: StoreId; letter: string; gives: string }> = [
-	{ id: 'epic', letter: 'E', gives: 'Lists the games you own in Add games and shows your Epic achievements on their pages.' },
-	{ id: 'gog', letter: 'G', gives: 'Lists the games you own in Add games and installs them without GOG Galaxy if you like.' },
-	{ id: 'itch', letter: 'i', gives: 'Lists the games you own in Add games and downloads them when you press Install.' },
-	{ id: 'xbox', letter: 'X', gives: 'Lists the PC games you own in Add games and shows your Xbox achievements on their pages.' },
+	{ id: 'epic', letter: 'E', gives: 'Lists the games on your account in Add games. Shows your achievements and the friends who played.' },
+	{ id: 'gog', letter: 'G', gives: 'Lists the games on your account in Add games, and installs them without GOG Galaxy if you like.' },
+	{ id: 'itch', letter: 'i', gives: 'Lists the games on your account in Add games, and downloads them when you press Install.' },
+	{ id: 'xbox', letter: 'X', gives: 'Lists the PC games you own in Add games. Shows your achievements and the friends who played.' },
 ];
 
 const since = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -177,9 +177,9 @@ export function StoreAccountCards() {
 											<em>{a.name || 'API key'}</em>
 										</span>
 									)}
-									<span title="Added through Stores. Shortcuts you made yourself are not counted.">
+									<span title="Games added to Steam from this store. What you own is under Add Games; shortcuts you made yourself are not counted.">
 										<Fact d={FACT.games} />
-										{n} game{n === 1 ? '' : 's'}
+										{n} in Steam
 									</span>
 								</div>
 							) : (

@@ -57,26 +57,32 @@ function open(url: string, own?: boolean) {
 	}
 }
 
+/** Copies without a field to select from: Steam's menu closes as soon as something else has the focus. */
+function copyText(doc: Document, text: string): boolean {
+	let done = false;
+	const put = (e: ClipboardEvent) => {
+		e.clipboardData?.setData('text/plain', text);
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		done = true;
+	};
+	doc.addEventListener('copy', put, true);
+	try {
+		doc.execCommand('copy');
+	} finally {
+		doc.removeEventListener('copy', put, true);
+	}
+	return done;
+}
+
 /** A small "Link copied" label over the address text for a moment. */
 function copyLink(target: Element) {
 	const g = globalThis as any;
 	const url: string = g.MainWindowBrowserManager?.m_URL ?? '';
 	if (!/^https?:\/\//i.test(url)) return;
 	const doc = target.ownerDocument;
-	const write = () => {
-		const ta = doc.createElement('textarea');
-		ta.value = url;
-		ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
-		doc.body.appendChild(ta);
-		ta.select();
-		try {
-			doc.execCommand('copy');
-		} finally {
-			ta.remove();
-		}
-	};
 	try {
-		write();
+		copyText(doc, url);
 	} catch (e) {
 		console.warn('[GamePageEnhancer] could not copy the link: ' + String(e));
 		return;
@@ -126,6 +132,20 @@ function onClick(ev: MouseEvent) {
 	showHistoryMenu(target, ev.clientX, ev.clientY);
 }
 
+const armed = new WeakSet<HTMLElement>();
+/** Listeners of the element itself: Steam's item takes any button as a choice and closes the menu, before React hears of it. */
+function copyOnRight(el: HTMLElement, url: string) {
+	if (armed.has(el)) return;
+	armed.add(el);
+	for (const n of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'auxclick']) el.addEventListener(n, (e) => (e as MouseEvent).button === 2 && e.stopPropagation());
+	el.addEventListener('contextmenu', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		el.textContent = copyText(el.ownerDocument, url) ? 'Address copied' : 'Could not copy it';
+		setTimeout(() => (el.textContent = shortUrl(url)), 1200);
+	});
+}
+
 /** The history list in Steam's own popup menu (or the in-window one), anchored at `target`. */
 export function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 	const items = list();
@@ -135,8 +155,11 @@ export function showHistoryMenu(target: Element, clientX = 0, clientY = 0) {
 	if (api?.showContextMenu && api.Menu && api.MenuItem && react?.createElement) {
 		try {
 			const h = react.createElement;
+			// a right click copies the page's address; the list stays open and says so in the same place
+			const line = (url: string) =>
+				h('span', { ref: (el: HTMLElement | null) => el && copyOnRight(el, url), style: { display: 'block' }, title: 'Click: go there. Right-click: copy the address' }, shortUrl(url));
 			const kids = items.length
-				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url, i.own) }, shortUrl(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
+				? [...items.slice(0, MAX).map((i) => h(api.MenuItem, { key: i.url, onClick: () => open(i.url, i.own) }, line(i.url))), h(api.MenuItem, { key: '__clear', onClick: clearBrowserHistory }, 'Clear History')]
 				: [h(api.MenuItem, { key: '__none', disabled: true }, 'No pages yet')];
 			api.showContextMenu(h(api.Menu, { label: 'History' }, ...kids), target, { bForcePopup: true, bOverlapHorizontal: true });
 			for (let ms = 100; ms <= 3000; ms += 150) setTimeout(fitHistoryPopup, ms);

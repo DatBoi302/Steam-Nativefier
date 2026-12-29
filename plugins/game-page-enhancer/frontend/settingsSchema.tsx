@@ -587,7 +587,7 @@ const browser: Card = {
 			id: 'bhClick',
 			t: 'seg',
 			label: 'Left click on the address',
-			tip: 'What a left click does on a Store or Community page. The right click does the other one. In the Epic, GOG, itch.io and Xbox windows a left click searches, and a right click shows the history.',
+			tip: 'What a left click does on a Store or Community page. The right click does the other one. In the Epic, GOG, itch.io and Xbox windows a left click edits the address, and a right click shows the history. A right click on a page in the history copies its address.',
 			child: true,
 			enabled: () => P.getBrowserHistory(),
 			opts: [

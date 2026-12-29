@@ -71,9 +71,20 @@ end
 --- GOG Galaxy's database file (shown to the user as where GOG unlocks come from).
 M.db_file = db_path
 
+local test_db -- Run diagnostics: a made-up database in memory instead of Galaxy's
+local loose_ids = false
+
+--- A key of Galaxy's -> the GOG id, or nil. People connect Epic, Xbox, Steam and more to Galaxy: their games stand in the same tables.
+local function gog_id(key)
+	if loose_ids then
+		return tostring(key or ""):match("_(%d+)$")
+	end
+	return tostring(key or ""):match("^gog_(%d+)$")
+end
+
 --- True when GOG Galaxy's database exists on this PC.
 function M.present()
-	return exists(db_path())
+	return test_db ~= nil or exists(db_path())
 end
 
 --- Runs one query with text parameters; `row(get)` is called per row, `get(col)` -> string|nil. Returns true or nil, error.
@@ -83,19 +94,22 @@ local function query(sql, params, row)
 		return nil, "no sqlite"
 	end
 	local path = db_path()
-	if not exists(path) then
+	if not test_db and not exists(path) then
 		return nil, "no galaxy"
 	end
 	local ffi, sq = L.ffi, L.sq
-	local pdb = ffi.new("gpe_sqlite3*[1]")
-	local uri = "file:" .. path:gsub("\\", "/") .. "?mode=ro"
-	if sq.sqlite3_open_v2(uri, pdb, OPEN_READONLY + OPEN_URI, nil) ~= SQLITE_OK then
-		if pdb[0] ~= nil then
-			sq.sqlite3_close_v2(pdb[0])
+	local db = test_db
+	if not db then
+		local pdb = ffi.new("gpe_sqlite3*[1]")
+		local uri = "file:" .. path:gsub("\\", "/") .. "?mode=ro"
+		if sq.sqlite3_open_v2(uri, pdb, OPEN_READONLY + OPEN_URI, nil) ~= SQLITE_OK then
+			if pdb[0] ~= nil then
+				sq.sqlite3_close_v2(pdb[0])
+			end
+			return nil, "cannot open"
 		end
-		return nil, "cannot open"
+		db = pdb[0]
 	end
-	local db = pdb[0]
 	sq.sqlite3_busy_timeout(db, 1500)
 	local pst = ffi.new("gpe_sqlite3_stmt*[1]")
 	local okq, err = pcall(function()
@@ -119,7 +133,9 @@ local function query(sql, params, row)
 	if pst[0] ~= nil then
 		sq.sqlite3_finalize(pst[0])
 	end
-	sq.sqlite3_close_v2(db)
+	if db ~= test_db then
+		sq.sqlite3_close_v2(db)
+	end
 	if not okq then
 		return nil, tostring(err)
 	end
@@ -164,7 +180,7 @@ end
 function M.playtimes()
 	local out = {}
 	query("SELECT releaseKey, MAX(minutesInGame) FROM GameTimes WHERE releaseKey LIKE 'gog_%' GROUP BY releaseKey", {}, function(get)
-		local id, m = (get(0) or ""):match("^gog_(%d+)$"), tonumber(get(1))
+		local id, m = gog_id(get(0)), tonumber(get(1))
 		if id and m and m > 0 then
 			out[id] = m
 		end
@@ -197,7 +213,7 @@ function M.library()
 			.. "WHERE p.releaseKey LIKE 'gog_%' AND t.type IN ('title', 'originalTitle', 'originalImages', 'allGameReleases')",
 		{},
 		function(get)
-			local id = (get(0) or ""):match("^gog_(%d+)$")
+			local id = gog_id(get(0))
 			local okj, v = pcall(json.decode, get(2) or "")
 			if not id or not okj or type(v) ~= "table" then
 				return
@@ -224,7 +240,7 @@ function M.library()
 		return nil
 	end
 	query("SELECT releaseKey FROM ReleaseProperties WHERE isDlc = 1", {}, function(get)
-		local id = (get(0) or ""):match("^gog_(%d+)$")
+		local id = gog_id(get(0))
 		if id then
 			dlc[id] = true
 		end
@@ -234,7 +250,7 @@ function M.library()
 			.. "WHERE l.releaseKey LIKE 'gog_%' AND r.isDlc = 0 AND r.isVisibleInLibrary = 1",
 		{},
 		function(get)
-			local id = (get(0) or ""):match("^gog_(%d+)$")
+			local id = gog_id(get(0))
 			local i = id and info[id]
 			if i and i.title then
 				games[#games + 1] = { id = id, title = i.title, cover = i.cover, steam = i.steam }
@@ -277,6 +293,58 @@ function M.achievements(id)
 		end)
 	end
 	return any and state_by or nil
+end
+
+--- Run diagnostics: a made-up Galaxy with other launchers connected to it. Never touches Galaxy's own file. -> what went wrong | nil, why
+function M.probe(loose)
+	local L = lib()
+	if not L then
+		return nil, "no sqlite"
+	end
+	local pdb = L.ffi.new("gpe_sqlite3*[1]")
+	if L.sq.sqlite3_open_v2(":memory:", pdb, 0x00000006, nil) ~= SQLITE_OK then
+		return nil, "no database in memory"
+	end
+	test_db, loose_ids = pdb[0], loose == true
+	local bad = {}
+	local ok, err = pcall(function()
+		local function run(sql)
+			local done, why = query(sql, {}, function() end)
+			if not done then
+				error(why)
+			end
+		end
+		run("CREATE TABLE GamePieces (releaseKey TEXT, gamePieceTypeId INT, value TEXT)")
+		run("CREATE TABLE GamePieceTypes (id INT, type TEXT)")
+		run("CREATE TABLE ReleaseProperties (releaseKey TEXT, isDlc INT, isVisibleInLibrary INT)")
+		run("CREATE TABLE LibraryReleases (releaseKey TEXT)")
+		run("CREATE TABLE GameTimes (releaseKey TEXT, minutesInGame INT)")
+		run("INSERT INTO GamePieceTypes VALUES (1, 'title')")
+		-- `gogs_5`: the _ in LIKE 'gog_%' stands for any letter
+		for _, k in ipairs({ "gog_1", "epic_2", "xboxone_3", "steam_4", "gogs_5", "psn_6", "gog_x7" }) do
+			run("INSERT INTO GamePieces VALUES ('" .. k .. "', 1, '{\"title\":\"T\"}')")
+			run("INSERT INTO ReleaseProperties VALUES ('" .. k .. "', 0, 1)")
+			run("INSERT INTO LibraryReleases VALUES ('" .. k .. "')")
+			run("INSERT INTO GameTimes VALUES ('" .. k .. "', 60)")
+		end
+		local lib_ = M.library()
+		if not lib_ or #lib_.games ~= 1 or lib_.games[1].id ~= "1" then
+			bad[#bad + 1] = "a game of another launcher counts as a GOG game (" .. (lib_ and #lib_.games or 0) .. " instead of 1)"
+		end
+		local n = 0
+		for _ in pairs(M.playtimes()) do
+			n = n + 1
+		end
+		if n ~= 1 then
+			bad[#bad + 1] = "play time of another launcher counts as GOG's"
+		end
+	end)
+	L.sq.sqlite3_close_v2(test_db)
+	test_db, loose_ids = nil, false
+	if not ok then
+		return nil, tostring(err)
+	end
+	return bad
 end
 
 return M
