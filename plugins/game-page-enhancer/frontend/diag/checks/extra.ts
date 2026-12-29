@@ -3,7 +3,7 @@ import { applyTheme } from '../../themeColors';
 import { pixel, switchProbe } from '../../steamLook';
 import { steamSel } from '../../steamSelectors';
 import { fixInk, iconInk } from '../../pageButtons';
-import { headerSizes, updatePageFlags } from '../../pageFlags';
+import { fitHeader, headerHeight, headerSizes, updatePageFlags } from '../../pageFlags';
 import { getLibraryDocument } from '../../dom';
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
@@ -462,16 +462,24 @@ register({
 		const root = d.documentElement;
 		const e = [...d.querySelectorAll<HTMLElement>(`${steamSel('topCap', 'TopCapsule')}:not([data-gpe-probe])`)].find((x) => x.offsetWidth);
 		if (!e) return S('no game page is open');
-		const { steam, cap } = headerSizes(d);
+		const said: string[] = [];
 		try {
-			root.style.setProperty('--gpe-hdr-cap', `${cap}px`);
-			root.style.setProperty('--gpe-hdr-k', '1.5');
 			root.setAttribute('data-gpe-hdr', '1');
-			const want = Math.min(steam * 1.5, Math.max(steam, d.defaultView!.innerHeight * 0.8));
-			// Steam moves to a new height
-			for (let i = 0; i < 15 && Math.abs(e.getBoundingClientRect().height - want) > 3; i++) await new Promise((r) => setTimeout(r, 100));
-			const have = e.getBoundingClientRect().height;
-			return Math.abs(want - have) > 3 ? F(`${Math.round(have)} px high instead of ${Math.round(want)}`, 'frontend/dom.ts data-gpe-hdr, pageFlags.ts headerSizes') : P(`${Math.round(steam)} px, 150 % is ${Math.round(have)} px`);
+			for (const k of [0.6, 1.5]) {
+				fitHeader(d, k);
+				const { steam } = headerSizes(d);
+				const set = parseFloat(root.style.getPropertyValue('--gpe-hdr-h'));
+				if (set === steam) return S(`${Math.round(steam)} px, the theme keeps its page at fixed places`);
+				const want = headerHeight(steam, k, d.defaultView!.innerHeight);
+				// Steam moves to a new height
+				for (let i = 0; i < 15 && Math.abs(e.getBoundingClientRect().height - want) > 3; i++) await new Promise((r) => setTimeout(r, 100));
+				const box = e.getBoundingClientRect();
+				if (Math.abs(want - box.height) > 3) return F(`${Math.round(box.height)} px high instead of ${Math.round(want)}`, 'frontend/pageFlags.ts fitHeader, dom.ts data-gpe-hdr');
+				const low = Math.max(0, ...[...e.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).filter((r) => r.width > box.width * 0.8).map((r) => r.bottom - box.top));
+				if (low && low < box.height * 0.95) return F(`the picture ends ${Math.round(box.height - low)} px above the end of the header`, 'frontend/pageFlags.ts fitHeader');
+				said.push(`${k * 100} % is ${Math.round(box.height)} px`);
+			}
+			return P(`${Math.round(headerSizes(d).steam)} px, ${said.join(', ')}`);
 		} finally {
 			updatePageFlags();
 		}

@@ -120,7 +120,8 @@ export function isShortcutApp(appid: number): boolean {
 export function shortcutOfLaunch(id: number): number {
 	if (isShortcutApp(id)) return id;
 	const store: any = window.appStore;
-	if (!id || id > 0xffffff || store?.GetAppOverviewByAppID?.(id)) return 0;
+	const entry = store?.GetAppOverviewByAppID?.(id);
+	if (!id || id > 0xffffff || (entry && !entry.__gpeStandIn)) return 0; // the stand-in of steamSections.tsx is no game in the library
 	const started = (a: number): number => store?.GetAppOverviewByAppID?.(a)?.rt_last_time_played_or_installed ?? 0;
 	const matched = getAllMatches()
 		.filter(([a, real]) => real === id && isShortcutApp(a))

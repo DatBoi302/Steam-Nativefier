@@ -3320,6 +3320,8 @@ function launch_fix_list()
 	for _, e in pairs(all) do
 		if type(e) == "table" then -- a hand-edited launch_fix.json must not take the backend down
 			e.wrapped = launcher.is_wrapped(e.dir)
+			-- the game is there, our launcher beside it is not (deleted by hand, or by a virus scanner): the shortcut cannot start
+			e.gone = not e.wrapped and require("fs").exists(tostring(e.exe or ""))
 		end
 	end
 	return json.encode({ ok = true, games = all })

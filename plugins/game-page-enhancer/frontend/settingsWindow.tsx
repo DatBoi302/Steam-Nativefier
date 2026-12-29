@@ -10,7 +10,8 @@ import { Leaves, stage, type Way } from './glide';
 import { moveTime, settle } from './moves';
 import { drawOverview } from './libraryCards';
 import { followOverview } from './overviewArt';
-import { useLast, useSlider } from './motion';
+import { reveal, useLast, useSlider } from './motion';
+import { nc } from './nativeClasses';
 import { keepPictures } from './pics';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setGamesFilter, setProfileFocus } from './emuPages';
@@ -218,7 +219,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 			const b = body.current;
 			const el = b?.querySelector<HTMLElement>(`[data-r="${CSS.escape(target)}"]`) ?? [...(b?.querySelectorAll<HTMLElement>('.gw-grp') ?? [])].find((c) => c.dataset.c === target || c.querySelector('h2')?.textContent === target);
 			if (!el) return;
-			el.scrollIntoView({ block: 'center' });
+			reveal(el as HTMLElement, 'center');
 			// focus the control itself, never the info dot (it would pop its tooltip) or the hidden reset arrow
 			el.querySelector<HTMLElement>('.gs-ctl .gs-sw, .gs-ctl .gs-seg button.on, .gs-ctl .gs-pk button.on, .gs-ctl .gs-sel, .gs-ctl input, .gs-ctl .gs-btn:not(.gs-rst), h2 .gs-btn')?.focus({ preventScroll: true });
 			setTimeout(() => setFlash(null), 1600);
@@ -639,7 +640,7 @@ export function Tip({ layer }: { layer: HTMLElement }) {
 		};
 	}, [layer]);
 	return (
-		<div ref={el} className={`gs-tip ${on && text ? 'on' : ''}`} role="tooltip" style={{ width: 'max-content', whiteSpace: text.length <= 36 ? 'nowrap' : undefined }}>
+		<div ref={el} className={`${nc('tip', 'TextToolTip')} gs-tip ${on && text ? 'on' : ''}`} role="tooltip" style={{ width: 'max-content', whiteSpace: text.length <= 36 ? 'nowrap' : undefined }}>
 			{text}
 		</div>
 	);

@@ -3,10 +3,11 @@ import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
 import { getSectionClasses } from './dom';
 import { applyTheme, checkFaint } from './themeColors';
-import { isShortcutApp } from './matchStore';
+import { getOverride, isShortcutApp } from './matchStore';
+import { refreshSocial } from './libraryLinks';
 import { makeLinkHandlers } from './openLink';
 import { getRow } from './emulators';
-import { getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getOwnLogo, getPagePersist, scopeApplies, setEmuShow, setFeatureOverride, setPagePersist, type PagePersist, type ScopeFeature } from './prefs';
+import { getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getNonSteamWidgets, getOwnLogo, getPagePersist, scopeApplies, setEmuShow, setFeatureOverride, setPagePersist, type PagePersist, type ScopeFeature } from './prefs';
 import { refreshCurrentPage } from './pageWatcher';
 import { breaks } from './diag/breaks';
 import { Grow, useSlider } from './motion';
@@ -143,7 +144,7 @@ export function GameSwitch({ label, value, dflt, onSet }: { label: string; value
 }
 
 /** What a change needs: only its own part of the page. Playing the whole page again (refreshCurrentPage) flashes. */
-const APPLY: Partial<Record<ScopeFeature, (appid: number) => void>> = { fold: applyFold, tidy: tidyNow };
+const APPLY: Partial<Record<ScopeFeature, (appid: number) => void>> = { fold: applyFold, tidy: tidyNow, activity: () => refreshSocial(), friends: () => refreshSocial() };
 
 function FeatureSwitch({ appid, feature, label }: { appid: number; feature: ScopeFeature; label: string }) {
 	const [v, setV] = useState(getFeatureOverride(appid, feature));
@@ -235,6 +236,12 @@ export function ManagePanel({ appid, part, onChange }: { appid: number; part: Me
 							setPersist(v);
 						}}
 					/>
+					{shortcut && !!getOverride(appid) && getNonSteamWidgets() && (
+						<>
+							<FeatureSwitch appid={appid} feature="activity" label="Activity" />
+							<FeatureSwitch appid={appid} feature="friends" label="Friends who play" />
+						</>
+					)}
 					<FeatureSwitch appid={appid} feature="tidy" label="Tidy page buttons" />
 					<FeatureSwitch appid={appid} feature="savemenu" label="Save location in the menu" />
 					{hasEmulator && (

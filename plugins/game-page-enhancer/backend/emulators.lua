@@ -880,8 +880,47 @@ local function original_dll(dll)
 	return nil
 end
 
+--- Every value of an install's ini files, for the comparison with the profile: { [file name] = { ["section|key"] = value } }, all names lower case.
+local function ini_values(inst, docs)
+	local out
+	for _, f in ipairs(inst.files) do
+		local d = docs[f.role] or load_ini(f.path)
+		if d then
+			local t = {}
+			for _, l in ipairs(d.lines) do
+				if l.t == "kv" then
+					t[(tostring(l.sec) .. "|" .. tostring(l.key)):lower()] = l.val
+				end
+			end
+			out = out or {}
+			out[basename(f.path):lower()] = t
+		end
+	end
+	return out
+end
+
+--- The config files a profile may create: an install our own setup makes starts with `steam_appid.txt` alone, and a repack often has none either, so
+--- there was nothing to write the profile into. Only for the build that reads them (the old one has one-line files), and not the overlay's: a
+--- profile does not switch the overlay on in a game that has none.
+local CREATABLE = { { "user", "configs.user.ini" }, { "main", "configs.main.ini" } }
+local function missing_files(inst)
+	local out = {}
+	if FAMILY_LABEL[inst.family] ~= "steam_settings" or not inst.settings or not inst.dll then
+		return out
+	end
+	local ok, _, variant = pcall(dll_kind, inst.dll)
+	if ok and variant == "gse" then
+		for _, c in ipairs(CREATABLE) do
+			if not find_file(inst, c[1]) then
+				out[#out + 1] = { role = c[1], path = norm(inst.settings) .. "/" .. c[2], name = c[2], backup = false }
+			end
+		end
+	end
+	return out
+end
+
 local function summarize(game_dir, inst, opts)
-	local vals = read_values(inst)
+	local vals, docs = read_values(inst)
 	local out = {
 		family = inst.family,
 		label = FAMILY_LABEL[inst.family],
@@ -905,6 +944,14 @@ local function summarize(game_dir, inst, opts)
 			return { path = inst.dll, bits = bits, built = built, kind = kind, variant = variant, kind_label = KIND_LABEL[kind or ""], loader = inst.loader ~= nil or nil }
 		end)() or nil,
 		loader = inst.loader and { game_exe = inst.loader.game_exe, target = inst.loader.target } or nil,
+		ini = ini_values(inst, docs),
+		makes = (function()
+			local names = {}
+			for _, f in ipairs(missing_files(inst)) do
+				names[#names + 1] = f.name
+			end
+			return #names > 0 and names or nil
+		end)(),
 		issues = {},
 	}
 	local function issue(sev, text, fix)
@@ -1187,6 +1234,10 @@ function M.plan(dir, profile, only_rel)
 		if not only_rel or inst.rel == only_rel then
 			local item = { family = inst.family, label = FAMILY_LABEL[inst.family], rel = inst.rel, changes = {} }
 			local vals, docs = read_values(inst)
+			for _, f in ipairs(missing_files(inst)) do
+				inst.files[#inst.files + 1] = f
+				docs[f.role] = parse_ini("")
+			end
 			local map = MAP[inst.family] or {}
 			for setting, targets in pairs(map) do
 				local want = wanted(profile, setting)
@@ -1207,7 +1258,7 @@ function M.plan(dir, profile, only_rel)
 				end
 			end
 			-- the profile's extra settings: { family, file, sec, key, val } for any key of any of an emulator's ini files. Only files the install
-				-- already has are written (a profile never creates one); a value that already matches changes nothing.
+				-- has (or `missing_files` may make) are written; a value that already matches changes nothing.
 				for _, x in ipairs(type(profile.extra) == "table" and profile.extra or {}) do
 					if type(x) == "table" and x.family == inst.family and type(x.file) == "string" and type(x.sec) == "string" and type(x.key) == "string" and x.val ~= nil then
 						for _, f in ipairs(inst.files) do

@@ -4,6 +4,7 @@ import './selectors';
 import './misc';
 import './more';
 import './pages';
+import './social';
 import './dialogs';
 import './extra';
 import './storebrowser';
@@ -38,7 +39,7 @@ const DEV = `ui.party ui.influence ui.nothing ui.cast ui.backdrop ui.moves ui.ac
 /** These make things fail on purpose. */
 const PROVOKES = 'itch.key sb.fallbacks backend.mistakes files.names diag.hears itch.names install.names'.split(' ');
 /** Quick, and what a report is read for first: never dropped when the time is up. */
-const ALWAYS = 'env.versions diag.hears page.errors steam.parts steam.globals err.recent leak.after'.split(' ');
+const ALWAYS = 'env.versions diag.hears page.errors steam.parts steam.globals steam.sections err.recent leak.after'.split(' ');
 
 /**
  * What a check has on the screen while it runs, one place after the other, so a run never comes back to a place it has left. Everything that shows

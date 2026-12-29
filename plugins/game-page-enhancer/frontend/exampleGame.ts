@@ -48,6 +48,7 @@ export function setPick(id: number) {
 
 /** Does this game have all four pictures? (loads each, png then jpg). */
 const has = new Map<number, Promise<boolean>>();
+window.addEventListener('gpe-art-changed', () => has.clear());
 const loads = (u: string, wide = 2): Promise<boolean> =>
 	new Promise((ok) => {
 		const i = new Image();

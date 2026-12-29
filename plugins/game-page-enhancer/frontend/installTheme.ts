@@ -32,7 +32,7 @@ export function themeVars(doc: Document): Record<string, string> {
 export const INSTALL_CSS = `
 .gi { --gi-line: color-mix(in srgb, var(--gi-fg, #dcdedf) 14%, transparent); --gi-soft: color-mix(in srgb, var(--gi-fg, #dcdedf) 6%, transparent); --gi-mut: color-mix(in srgb, var(--gi-fg, #dcdedf) 62%, transparent);
 	--gi-acc: var(--gpe-accent, #1a9fff);
-	width: min(520px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-sizing: border-box; border-radius: calc(var(--gi-radius, 3px) * 3); background: var(--gi-bg, #1b1c1f); color: var(--gi-fg, #dcdedf); font-family: var(--gi-font, inherit); font-size: 14px; text-align: left;
+	width: min(520px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-sizing: border-box; border-radius: var(--gpe-win-r, 8px); background: var(--gi-bg, #1b1c1f); color: var(--gi-fg, #dcdedf); font-family: var(--gi-font, inherit); font-size: 14px; text-align: left;
 	box-shadow: 0 0 0 1px var(--gi-line), 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
 .gi * { box-sizing: border-box; }
 .gi-top { position: relative; margin: 0 24px; padding: 18px 40px 12px; border-bottom: 1px solid var(--gi-line); text-align: center; }
@@ -40,7 +40,7 @@ export const INSTALL_CSS = `
 .gi-x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--gi-radius, 3px); background: none; color: var(--gi-mut); font-size: 16px; cursor: pointer; transition: background .15s, color .15s; }
 .gi-x:hover { background: var(--gi-soft); color: var(--gi-fg); }
 .gi-top .gi-x { position: absolute; right: -8px; top: 18px; } .gi-top .gi-x svg { width: 22px; height: 22px; }
-.gi-body { display: flex; flex-direction: column; gap: 14px; padding: 0 24px 4px; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--gi-line) transparent; }
+.gi-body { display: flex; flex-direction: column; gap: 14px; padding: 0 24px 4px; overflow-y: auto; min-height: 0; }
 .gi-g { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gi-line); }
 .gi-art { position: relative; display: grid; place-items: center; width: 130px; height: 61px; flex: none; overflow: hidden; border-radius: var(--gi-radius, 3px); background: var(--gi-soft); }
 .gi-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; }

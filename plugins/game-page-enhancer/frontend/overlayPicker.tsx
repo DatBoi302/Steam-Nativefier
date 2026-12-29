@@ -252,10 +252,10 @@ export const lookName = (appid: number): string => choiceName(overlays().games[S
 export { setGames };
 
 const CSS = `
-.ovp-host { position: fixed; inset: 0; font: 13px/1.35 "Motiva Sans", "Segoe UI", Arial, sans-serif; color: #e8eaed; --acc: var(--gpe-accent, #df600c); }
+.ovp-host { position: fixed; inset: 0; font: 13px/1.35 var(--gpe-font, "Motiva Sans", "Segoe UI", Arial, sans-serif); color: #e8eaed; --acc: var(--gpe-accent, #df600c); }
 .ovp-host *, .ovp-host *::after { box-sizing: border-box; }
 .ovp-host.leaving { pointer-events: none; }
-.ovp { position: fixed; width: 392px; overflow: hidden auto; scrollbar-width: thin; padding: 12px; border-radius: 8px; background: #202024; box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 18px 50px rgba(0,0,0,.65); animation: ovp-in 150ms cubic-bezier(.2,0,0,1); transition: opacity 130ms ease-out, translate 130ms ease-out; }
+.ovp { position: fixed; width: 392px; overflow: hidden auto; padding: 12px; border-radius: var(--gpe-win-r, 8px); background: #202024; box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 18px 50px rgba(0,0,0,.65); animation: ovp-in 150ms cubic-bezier(.2,0,0,1); transition: opacity 130ms ease-out, translate 130ms ease-out; }
 .leaving .ovp { opacity: 0; translate: 0 -4px; }
 @keyframes ovp-in { from { opacity: 0; scale: .97; translate: 0 -4px; } }
 .ovp h5 { margin: 2px 2px 7px; font-size: 12px; font-weight: 600; color: #a0a6ae; text-transform: none; letter-spacing: 0; }

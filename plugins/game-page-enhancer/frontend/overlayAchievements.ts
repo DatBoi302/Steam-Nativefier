@@ -20,9 +20,12 @@ import { registerSteamPart } from './steamParts';
 const g = globalThis as any;
 const running = new Set<number>();
 const preparing = new Set<number>();
+/** Achievements that could not be loaded: the toolbar asks at every draw, so not again for a while. */
+const failed = new Map<number, number>();
+const RETRY = 5 * 60_000;
 const undo: Array<() => void> = [];
 const state = { toolbar: false, details: false };
-let timer: ReturnType<typeof setInterval> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
 /** how often Steam reached our hooks (0 = the overlay never asked), and the last events */
 const calls = { toolbar: 0, details: 0 };
 const log: string[] = [];
@@ -43,8 +46,11 @@ async function prepare(appid: number) {
 	try {
 		const data = await getAchievements(real, appid);
 		const ok = !!data?.list?.length && seedNativeAchievements(appid, data, real);
+		if (ok) failed.delete(appid);
+		else failed.set(appid, Date.now());
 		note(`prepare ${appid}: ${data?.list?.length ?? 0} achievements, seeded ${ok}`);
 	} catch (e) {
+		failed.set(appid, Date.now());
 		console.warn('[GamePageEnhancer] overlay achievements: ' + String(e));
 	} finally {
 		preparing.delete(appid);
@@ -79,7 +85,7 @@ function ours(app: any): boolean {
 		const have = !!shown(appid);
 		note(`toolbar asked ${appid}: ${have ? 'show' : 'not seeded'}`);
 		if (have) return true;
-		void prepare(appid);
+		if (Date.now() - (failed.get(appid) ?? 0) > RETRY) void prepare(appid);
 		return false;
 	} catch {
 		return false;
@@ -136,7 +142,7 @@ function hookDetails(): boolean {
 }
 
 export function stopOverlayAchievements() {
-	clearInterval(timer);
+	clearTimeout(timer);
 	while (undo.length) undo.pop()!();
 	state.toolbar = state.details = false;
 	delete g.__gpeOverlayOverview;
@@ -145,6 +151,12 @@ export function stopOverlayAchievements() {
 export function startOverlayAchievements() {
 	g.__gpeOverlayStop?.(); // hooks of an earlier load of this plugin
 	g.__gpeOverlayStop = stopOverlayAchievements;
+	// Steam loads the overlay's code with a game, and looking through all of its modules takes 20 to 50 ms: only while a shortcut runs, fewer and fewer times
+	const look = (n = 0): void => {
+		clearTimeout(timer);
+		if ((hookDetails() && running.size && hookToolbar()) || !running.size || n > 7) return;
+		timer = setTimeout(() => look(n + 1), 3000 * 2 ** n);
+	};
 	g.__gpeOverlayOverview = (appid: number) => !!shown(Number(appid));
 	try {
 		const reg = registered('overlay achievements: game starts and stops', g.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (n: { unAppID: number; bRunning: boolean }) => {
@@ -153,6 +165,7 @@ export function startOverlayAchievements() {
 			if (n.bRunning) {
 				running.add(n.unAppID);
 				void prepare(n.unAppID);
+				look();
 			} else running.delete(n.unAppID);
 		});
 		undo.push(() => reg?.unregister?.());
@@ -164,15 +177,7 @@ export function startOverlayAchievements() {
 	} catch (e) {
 		console.warn('[GamePageEnhancer] overlay achievements: could not watch games starting: ' + String(e));
 	}
-	// Steam's overlay module may not be loaded yet
-	let tries = 0;
-	const attempt = () => [hookToolbar(), hookDetails()].every(Boolean);
-	if (attempt()) return;
-	// looking through all of Steam's modules takes 100 ms: fewer and fewer times (3 s to 13 minutes after the start)
-	const again = (): void => {
-		if (!attempt() && ++tries < 9) timer = setTimeout(again, 3000 * 2 ** tries);
-	};
-	timer = setTimeout(again, 3000);
+	look();
 }
 
 // debugging aid (CDP): `__gpeOverlay.status()`, `await __gpeOverlay.pretendRunning(appid)` (as if that shortcut had started; `.stopped(appid)` undoes it)

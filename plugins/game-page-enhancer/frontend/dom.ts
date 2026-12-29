@@ -292,7 +292,8 @@ export function mountRowBeforeColumns({ doc, marker, appid, order, render, hostC
 }
 
 /** Appends a section to the end of the left column (where the native "news/updates" content lives on a real game's page). */
-export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
+/** `boxed`: the host wears the wrapper Steam puts around each section (for a section Steam itself draws; the class is read off the right column, a non-Steam page has none on the left). */
+export function mountInLeftColumn({ doc, marker, appid, render, order = 0, boxed }: Omit<MountOptions, 'order'> & { order?: number; boxed?: boolean }) {
 	sweepDetached();
 	ensureStyles(doc);
 	Millennium.findElement(doc, steamSel('columns', 'LeftColumn'), 5000)
@@ -312,6 +313,8 @@ export function mountInLeftColumn({ doc, marker, appid, render, order = 0 }: Omi
 				// sections are mounted as their data arrives, so order among OUR hosts by `order`, not by arrival
 				const later = Array.from(col.querySelectorAll(':scope > [data-gpe-order]')).find((el) => Number(el.getAttribute('data-gpe-order')) > order);
 				col.insertBefore(host, later ?? null);
+				const right = boxed && doc.querySelector(steamSel('columns', 'RightColumn'));
+				if (right) wearWrapper(host, right);
 				const root = createRoot(host);
 				roots.set(host, root);
 					liveHosts.add(host);
@@ -362,6 +365,10 @@ function buildBaseCss(): string {
 		html[data-gpe-hide-notice] ${leftCol} > ${appSec} { display: none !important; } /* Steam's "information is unavailable" box on a non-Steam page */
 		.gpe-host > [data-gpe-feed] { max-width: 100% !important; margin-bottom: 0; } /* our host already has the column's width */
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
+		/* Steam's own section inside (steamSections.tsx): the host is nothing but its place, so Steam's and the theme's sizes come out as on a Steam game's page */
+		.gpe-host:has(> .gpe-steamsec) { font-size: inherit; }
+		.gpe-host:has(> .gpe-steamsec[data-n=activity]) { display: block; }
+		.gpe-host:has(> .gpe-steamsec:empty) { display: none; } /* Steam drew nothing: no empty tile in a theme that makes a grid of the boxes */
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
 		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -383,7 +390,7 @@ function buildBaseCss(): string {
 		.gpe-btn.tone-green { --gpe-b-ink: var(--gpe-b-good); --gpe-b-o-ink: var(--gpe-b-good); }
 		.gpe-btn.tone-red { --gpe-b-ink: var(--gpe-b-bad); --gpe-b-o-ink: var(--gpe-b-bad); }
 		.gpe-btn.tone-amber { --gpe-b-ink: var(--gpe-b-warn); --gpe-b-o-ink: var(--gpe-b-warn); }
-		.gpe-btn.tone-accent { --gpe-b-ink: var(--gpe-accent); --gpe-b-o-ink: var(--gpe-accent); }
+		.gpe-btn.tone-accent { --gpe-b-ink: var(--gpe-b-acc); --gpe-b-o-ink: var(--gpe-b-acc); }
 		.gpe-btn.ghost { --gpe-b-fill: none; --gpe-b-ew: 0; --gpe-b-shadow: none; --gpe-b-ink: currentColor; padding: 0 8px; }
 		.gpe-gear { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: -3px 0; padding: 0; border: none; border-radius: 4px; background: none; color: inherit; cursor: pointer; opacity: .55; transition: opacity .15s, background-color .15s; }
 		.gpe-gear:hover { opacity: 1; background: rgba(255,255,255,0.1); }
@@ -477,8 +484,9 @@ function buildBaseCss(): string {
 		.gpe-check.on { background: var(--gpe-accent); border-color: var(--gpe-accent); }
 		@keyframes gpe-check-pop { 0% { transform: rotate(45deg) scale(.2); } 60% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(45deg) scale(1); } }
 		.gpe-check.on::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: gpe-check-pop .22s ease-out; }
-		html[data-gpe-hdr] ${topCap}:not([data-gpe-probe]) { --gpe-hdr-s: min(var(--header-height, 24vw), var(--gpe-hdr-cap, 320px)); --gpe-hdr-base: var(--gpe-hdr-s); --gpe-hdr-h: min(calc(var(--gpe-hdr-s) * var(--gpe-hdr-k, 1)), max(var(--gpe-hdr-s), 80vh)); height: var(--gpe-hdr-h) !important; max-height: ${breaks.hdrcap ? '320px' : 'none'} !important; }
-		html[data-gpe-hdr][data-gpe-ns] ${topCap} { --gpe-hdr-base: min(24vw, var(--gpe-hdr-cap, 320px)); }
+		html[data-gpe-hdr] ${topCap}:not([data-gpe-probe]):not(#gpe-x):not(#gpe-x) { height: var(--gpe-hdr-h) !important; min-height: 0 !important; max-height: ${breaks.hdrcap ? '320px' : 'none'} !important; } /* the ids: themes set this height with rules of any strength */
+		html[data-gpe-hdr] [data-gpe-hdr-fit]:not(#gpe-x):not(#gpe-x) { height: 100% !important; min-height: 0 !important; }
+		html[data-gpe-hdr] img[data-gpe-hdr-fit]:not(#gpe-x):not(#gpe-x) { width: 100% !important; object-fit: cover !important; }
 		html[data-gpe-hdr] ${topCap} > * { max-height: none !important; } /* Steam stops the header at 320px, twice */
 		/* the logo's box is the header minus 16px top and bottom and the logo is sized in % of it: left alone it would grow with the taller header. Keep it the size it had (24vw header), still 16px above the bottom, unless the user wants it to scale */
 		html[data-gpe-hdr]:not([data-gpe-logo-scale]) ${topCap} ${boxContainer} { top: auto !important; bottom: 16px !important; height: calc(min(var(--gpe-hdr-base), var(--gpe-hdr-h)) - 32px) !important; }
@@ -515,7 +523,7 @@ function buildBaseCss(): string {
 		.gpe-bulk-note { font-size: 12px; opacity: .75; animation: gpe-fade .25s ease-out; }
 		.gpe-bulkbar { position: sticky; top: 0; z-index: 7; backdrop-filter: blur(10px); background: rgba(14,14,14,0.86) !important; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
 		.gpe-bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 4px 8px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.28); animation: gpe-drop .12s ease-out; }
-		:where(.gpe-tip) { background: #23262e; color: #d6d7d8; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; padding: 6px 10px; font-size: 12px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+		:where(.gpe-tip, .gs-tip) { background: #23262e; color: #d6d7d8; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; padding: 6px 10px; font-size: 12px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
 		.gpe-tip { position: fixed !important; z-index: 100000; display: none; max-width: 300px; width: max-content; margin: 0 !important; white-space: normal; pointer-events: none; animation: gpe-tip-in .1s ease-out; }
 		@keyframes gpe-tip-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 		.gpe-loc-list { display: flex; flex-direction: column; gap: 6px; }
@@ -529,7 +537,7 @@ function buildBaseCss(): string {
 		.gpe-loc-path { font-size: 11px; opacity: .55; margin-top: 2px; word-break: break-all; }
 		.gpe-ach-loc { height: 28px; font-size: 11px; white-space: nowrap; }
 		.gpe-hovercard { width: 386px; max-width: calc(100vw - 24px); box-sizing: border-box; pointer-events: none; animation: gpe-hover-in .18s ease-out; }
-		.gpe-achtip { position: relative; overflow: hidden; background: #121212; border: 1px solid #262626; border-radius: 6px; filter: drop-shadow(0 0 10px rgba(0,0,0,.565)); font-family: "Motiva Sans", Twemoji, "Noto Sans", Helvetica, sans-serif; }
+		.gpe-achtip { position: relative; overflow: hidden; background: #121212; border: 1px solid #262626; border-radius: 6px; filter: drop-shadow(0 0 10px rgba(0,0,0,.565)); font-family: var(--gpe-font, "Motiva Sans"), Twemoji, "Noto Sans", Helvetica, sans-serif; }
 		.gpe-achtip-bg { position: absolute; inset: 0; overflow: hidden; }
 		.gpe-achtip-bg img { position: absolute; top: -24px; left: -48px; width: 288px; height: 288px; object-fit: cover; filter: blur(10px) saturate(2); opacity: .4; }
 		.gpe-achtip-top { position: relative; display: flex; gap: 12px; padding: 12px; }
@@ -921,7 +929,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-peek.col .gpe-peek-row { flex-direction: column; align-items: center; }
 .gpe-sgdb-hoverable { cursor: zoom-in; }
 .gpe-under { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }
-.gpe-signin { width: min(520px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; border-radius: 8px; background: rgb(20,20,20); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+.gpe-signin { width: min(520px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; border-radius: var(--gpe-win-r, 8px); background: rgb(20,20,20); color: #e8eaed; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
 .gpe-signin-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .gpe-signin-top > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; opacity: .7; }
 .gpe-signin-title { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
@@ -948,8 +956,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-signin-way b { font-size: 14px; }
 .gpe-signin-way small { font-size: 12px; opacity: .65; }
 .gpe-signin-steps { margin: 0; padding-left: 20px; text-align: left; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; }
-.gpe-signin-paste { box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.35); color: inherit; font: inherit; }
-.gpe-signin-paste:focus { outline: none; border-color: var(--gpe-accent); }
+.gpe-signin-paste { box-sizing: border-box; width: 100%; padding: 9px 12px; font-size: 13px; look: field; }
 .gpe-signin-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .gpe-signin-ring { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--gpe-accent); animation: gpe-signin-spin 1s linear infinite; }
 @keyframes gpe-signin-spin { to { transform: rotate(360deg); } }
@@ -1084,8 +1091,9 @@ function wearWrapper(host: HTMLElement, col: Element, tries = 6): void {
 /**
  * Inserts a section into the right column above the native sections (Notes /
  * Screenshots ...). Our own hosts sort among themselves by `order` (lower =
- * higher up): the Links box is 0, Achievements 1.
+ * higher up): the Links box is 0, Friends who play 0.5, Achievements 1. From COLUMN_END on they stand below the native ones.
  */
+export const COLUMN_END = 50;
 export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Omit<MountOptions, 'order'> & { order?: number }) {
 	sweepDetached();
 	ensureStyles(doc);
@@ -1103,12 +1111,13 @@ export function mountInRightColumn({ doc, marker, appid, render, order = 0 }: Om
 				host.setAttribute('data-appid', String(appid));
 				host.setAttribute('data-gpe-order', String(order));
 				host.className = 'gpe-host';
-				const ours = Array.from(col.querySelectorAll(':scope > [data-gpe-order]'));
+				const all = Array.from(col.querySelectorAll(':scope > [data-gpe-order]'));
+				const ours = all.filter((el) => Number(el.getAttribute('data-gpe-order')) < COLUMN_END === order < COLUMN_END); // those above Steam's sections, or those below
 				const later = ours.find((el) => Number(el.getAttribute('data-gpe-order')) > order);
 				const lastEarlier = ours.length ? ours[ours.length - 1] : null;
 				if (later) col.insertBefore(host, later);
 				else if (lastEarlier) col.insertBefore(host, lastEarlier.nextSibling);
-				else col.insertBefore(host, col.firstChild);
+				else col.insertBefore(host, order < COLUMN_END ? col.firstChild : null);
 				wearWrapper(host, col);
 				const root = createRoot(host);
 				roots.set(host, root);

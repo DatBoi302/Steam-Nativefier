@@ -142,9 +142,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--st-line); }
 .gpe-st .gst-frow:first-child { border-top: 0; }
 .gpe-st .gst-frow .fl { width: 84px; color: var(--st-mut); font-size: 11px; flex: none; }
-.gpe-st .gst-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid var(--st-line); font-size: 11.5px; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s, opacity .15s; }
-.gpe-st .gst-chip:hover { border-color: var(--gpe-accent); }
-.gpe-st .gst-chip.on { background: color-mix(in srgb, var(--gpe-accent) 30%, transparent); border-color: var(--gpe-accent); color: #fff; }
+.gpe-st .gst-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; font-size: 11.5px; white-space: nowrap; cursor: pointer; look: button; }
+.gpe-st .gst-chip.on { look: chosen; }
 .gpe-st .gst-chip.rnd.on { background: rgba(255,255,255,.13); border-color: var(--st-line2); }
 .gpe-st .gst-chip.static { cursor: default; height: 20px; font-size: 10.5px; padding: 0 7px; }
 .gpe-st .gst-chip.static:hover { border-color: var(--st-line); }

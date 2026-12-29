@@ -114,9 +114,11 @@ export function LibraryStats() {
 						{!party && fact && <ol key={fact.id + drawn}>
 							{fact.lines.map((g, i) => (
 								<li key={i} data-art={g.id || undefined} className={g.w === undefined ? 'flat' : ''} style={{ ['--i' as string]: i, ['--c' as string]: g.store ? COLOR[g.store] : 'var(--acc)', ['--w' as string]: `${Math.max(2, (g.w ?? 0) * 100)}%` }}>
-									{g.store && <Glyph k={g.store} size={14} />}
+									{g.w === undefined && g.id > 0 && <em><GamePic {...artOf(g.id)} kind="wide" /></em>}
+								{g.store && <Glyph k={g.store} size={14} />}
 									<span>{isShortcutApp(g.id) ? gameLabel(g.id, getOverride(g.id) ?? 0) : g.name}</span>
-									<b>{g.text}</b>
+									{/* Steam knows no size of games it did not install: the store says something instead of nothing */}
+								<b className={g.text ? '' : 'q'}>{g.text || (g.store ? NAME[g.store] : '')}</b>
 									<i />
 								</li>
 							))}

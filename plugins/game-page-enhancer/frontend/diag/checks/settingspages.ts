@@ -218,6 +218,8 @@ const PICTURES: Array<[spec: string, row: string, what: string]> = [
 	['layout.game', 'tall', 'Header & Logo'],
 	['layout.game', 'pb-playtime', 'Play Bar'],
 	['layout.game', 'community', 'Widgets'],
+	['layout.game', 'friendsBox', 'Friends who play'],
+	['layout.game', 'statusBox', 'Activity'],
 	['layout.game', 'nativeInfo', 'Widgets, two places at once'],
 	['layout.game', 'fold', 'Widgets, folding'],
 	['layout.game', 'lkCols', 'Links Box'],

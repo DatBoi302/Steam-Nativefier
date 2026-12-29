@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { breaks } from './diag/breaks';
+import { reveal } from './motion';
 import { CHEV, InfoDot, ResetBtn, Seg, SettingRow, Sw, useNav, useUi } from './settingsKit';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { resetRow, rowChanged, type Card, type Opt, type Row, type ScopeSel } from './settingsModel';
@@ -102,13 +103,17 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 	const folds = !!under || !!List;
 	const open = useOpen() === r.id;
 	const box = useRef<HTMLDivElement | null>(null);
+	const [found, setFound] = useState(''); // came here from the search: shown although another line has its place now, until the fold is shut
 	useEffect(() => {
-		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id))) setOpen(r.id);
+		if (flash && (under?.some((u) => u.id === flash) || (List && flash === r.id))) {
+			setOpen(r.id);
+			setFound(flash);
+		}
 	}, [flash]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => {
-		if (!open) return undefined;
+		if (!open) return setFound('');
 		// options that open under the lower edge come into view once they are there
-		const t = setTimeout(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320);
+		const t = setTimeout(() => reveal(box.current, 'nearest', true), 320);
 		return () => clearTimeout(t);
 	}, [open]);
 	const toggle = () => setOpen(open ? '' : r.id);
@@ -152,7 +157,7 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 						</div>
 					) : (
 						<div className="gw-kids">
-							{under.map((u) => (
+							{under.filter((u) => !u.hidden?.() || flash === u.id || found === u.id).map((u) => (
 								<SettingRow key={u.id} r={u} card={card} flash={flash === u.id} />
 							))}
 						</div>
@@ -220,6 +225,9 @@ const TIPS: Record<string, string> = {
 	tidy: 'Extra buttons move into Manage.',
 	ptTrack: 'Steam keeps none for non-Steam games.',
 	newsNew: 'For posts from the last 14 days.',
+	statusBox: 'All your friends see what you post.',
+	cardsBox: 'Only the Steam copy of a game earns them.',
+	reviewBox: 'Steam takes reviews only from owners.',
 	linkHandling: 'A right click shows every choice.',
 	foldAnim: 'Fade can flash black on some PCs.',
 	bhKeep: 'The 20 newest pages.',

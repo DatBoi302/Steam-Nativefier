@@ -106,7 +106,7 @@ const MarkedNow = () => {
 export const overlayLines: Line[] = [
 	{ r: look, draw: Looks, off: () => !on() },
 	{ r: size, also: [side], draw: SizeSide, off: () => !on() },
-	{ r: { id: 'ovlSlots', t: 'info', label: 'Show overlays on' }, draw: () => null, chips: SLOT_KEYS.map(slot) },
+	{ r: { id: 'ovlSlots', t: 'info', label: 'Show overlays on' }, chips: SLOT_KEYS.map(slot) },
 	{ r: { id: 'ovlAuto', t: 'sw', label: 'Mark store games automatically', keywords: 'gog epic itch xbox console overlay', enabled: on, bind: of((c) => c.auto, (v) => ({ auto: v }), true) } },
 	// stored the other way round: "not on Stylizer covers"
 	{ r: { id: 'ovlSty', t: 'sw', label: 'Show on Stylizer covers', keywords: 'vhs overlay', enabled: on, bind: of((c) => !c.sty, (v) => ({ sty: !v }), false) }, show: () => looksCount() > 0 },

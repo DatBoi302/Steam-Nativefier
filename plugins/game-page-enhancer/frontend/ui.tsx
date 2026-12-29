@@ -322,12 +322,25 @@ export function Segmented<T extends string | number>({
 	useLayoutEffect(() => {
 		const r = root.current;
 		const t = thumb.current;
-		if (!r || !t) return;
+		if (!r || !t) return undefined;
 		const btn = r.querySelectorAll<HTMLElement>('.gpe-seg-btn')[idx];
-		if (!btn) return;
-		const to = { left: btn.offsetLeft, width: btn.offsetWidth };
-		jellyMove(t, prev.current, to);
-		prev.current = to;
+		if (!btn) return undefined;
+		const place = (from: { left: number; width: number } | null) => {
+			const to = { left: btn.offsetLeft, width: btn.offsetWidth };
+			if (from && from.left === to.left && from.width === to.width) return;
+			jellyMove(t, from, to);
+			prev.current = to;
+		};
+		place(prev.current);
+		// a theme's font can arrive after the first paint: put in place again, without the move
+		const RO = (r.ownerDocument.defaultView as any)?.ResizeObserver;
+		if (!RO) return undefined;
+		const ro = new RO(() => {
+			const now = prev.current;
+			if (!now || now.left !== btn.offsetLeft || now.width !== btn.offsetWidth) place(null);
+		});
+		r.querySelectorAll('.gpe-seg-btn').forEach((b) => ro.observe(b));
+		return () => ro.disconnect();
 	}, [idx, options.length]);
 
 	return (

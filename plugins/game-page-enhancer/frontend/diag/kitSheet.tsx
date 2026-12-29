@@ -122,7 +122,7 @@ const ROWS = (): Array<[string, Cells]> => [
 	['Progress', [null, null, null, null, <span className="gi-bar" style={{ width: 110 }}><i className="me" style={{ width: '40%' }} /></span>, <span className="hb-b run" style={{ '--p': '40%' } as any}><span>40%</span></span>, null]],
 	['Open list', [null, null, <div className="gs-menu" ref={flat}><button type="button" className="on">Left</button><button type="button" {...st('hover')}>Right</button></div>, null, null, null, null]],
 	['Right click', [null, null, null, null, null, null, <div className={`${nc('menu', 'contextMenuContents')} gpe-cm`} ref={flat}><div className={`${nc('menu', 'contextMenuItem')} gpe-select-item`}>Open</div><div className={`${nc('menu', 'contextMenuItem')} gpe-select-item hi`}>Copy</div></div>]],
-	['Tooltip', [null, null, <div className="gs-tip on" ref={flat}>More</div>, null, null, null, <div className={`${nc('tip', 'TextToolTip')} gpe-tip`} ref={flat}>More</div>]],
+	['Tooltip', [null, null, <div className={`${nc('tip', 'TextToolTip')} gs-tip on`} ref={flat}>More</div>, null, null, null, <div className={`${nc('tip', 'TextToolTip')} gpe-tip`} ref={flat}>More</div>]],
 	['Box', [null, null, <div className="gs-card" style={{ padding: 10 }}>Title</div>, <div className="gm-card" style={{ padding: 10 }}>Title</div>, null, <div className="hb-c" style={{ padding: 10 }}>Title</div>, null]],
 ];
 

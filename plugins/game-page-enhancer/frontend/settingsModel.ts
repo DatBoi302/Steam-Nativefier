@@ -81,6 +81,8 @@ interface RowBase {
 	applies?: Applies;
 	/** Extra words the search should match. */
 	keywords?: string;
+	/** True: another line of the same fold stands in its place now (they never apply together). */
+	hidden?: () => boolean;
 	/** The one short visible line under the label (the long `tip` stays in the info dot). */
 	d?: string;
 	/** A key, folder or other thing a "Reset all" must never touch (also left out of the changed list). */

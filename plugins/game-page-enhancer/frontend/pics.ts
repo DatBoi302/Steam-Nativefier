@@ -22,6 +22,9 @@ export function keepPicture(url: string, doc: Document, pixels = 0): void {
 	if (kept.size > KEEP) kept.delete(kept.keys().next().value as string);
 }
 
+/** An address with no picture behind it, tried outside the page (rowArt.ts). */
+export const missedPicture = (url: string): void => void (known.delete(url), bad.add(url));
+
 /** Remembers every picture that loads under `host` (one listener; it goes with the element). */
 export function keepPictures(host: HTMLElement): void {
 	const on = (type: 'load' | 'error', f: (url: string) => void) => host.addEventListener(type, (e) => (e.target as Element).tagName === 'IMG' && f((e.target as HTMLImageElement).src), true);
@@ -35,7 +38,7 @@ export function keepPictures(host: HTMLElement): void {
 		},
 		true,
 	);
-	on('error', (url) => (known.delete(url), bad.add(url)));
+	on('error', missedPicture);
 }
 
 const bare = (u: string): string => u.replace(/\.(png|jpg)(?=\?|$)/, '');

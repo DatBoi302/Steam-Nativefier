@@ -344,9 +344,9 @@ function OneGame({ id, onBack }: { id: number; onBack: () => void }) {
 		if (!place) return;
 		setBusy(true);
 		setMsg('Copying and checking…');
-		const r = await job('copy', place);
+		const r = await job('copy', place).catch(() => undefined);
 		if (!live.current) return;
-		setMsg(r.ok ? (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.') : saveWhy(r.why, r.what));
+		setMsg(r?.ok ? (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.') : saveWhy(r?.why, r?.what));
 		setBusy(false);
 		window.dispatchEvent(new Event('gpe-saves-changed'));
 	};

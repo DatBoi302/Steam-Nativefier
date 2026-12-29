@@ -9,7 +9,7 @@ import { showPostGameSummary } from './nativeSummary';
 import { mountPlaybarAchievements, removePlaybarAchievements } from './playbarAchievements';
 import { isAboutOpen, subscribeAbout } from './aboutStore';
 import { asJson } from './bridge';
-import { getAboutClasses, getLibraryDocument, getSectionClasses, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
+import { COLUMN_END, getAboutClasses, getLibraryDocument, getSectionClasses, mountInLeftColumn, mountInRightColumn, mountRowBeforeColumns, removeHosts } from './dom';
 import { closeAchievementsOverlay } from './achievementsOverlay';
 import { LinksRow } from './linksRow';
 import { matchByStoreId, useStoreLink } from './storeOrigin';
@@ -28,10 +28,12 @@ import {
 } from './matchStore';
 import { UnmatchedPanel } from './matchPanel';
 import { CommunityHub, getNativeCommunityContent } from './communityHub';
+import { SteamSection } from './steamSections';
+import { redoNewsChip } from './nativeNewsChip';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCommunityHubEnabled, getNewsCount, getNewsEnabled, getNewsMode, getNonSteamWidgets } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getListMode, getNewsCount, getNewsMode, getNonSteamWidgets, getReviewBox, getStatusBox, inScope } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 import { breaks } from './diag/breaks';
@@ -54,6 +56,9 @@ const MATCH_MARKER = 'data-gpe-match';
 const ABOUT_MARKER = 'data-gpe-about';
 const ACH_MARKER = 'data-gpe-ach';
 const HUB_MARKER = 'data-gpe-hub';
+const FRIENDS_MARKER = 'data-gpe-friends';
+const CARDS_MARKER = 'data-gpe-cards';
+const REVIEW_MARKER = 'data-gpe-review';
 
 /**
  * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
@@ -240,6 +245,38 @@ async function injectStorePage(appid: number, displayName: string) {
 	await injectAbout(appid, 0, page, page);
 }
 
+/** Steam's own Activity (or our news list), Friends who play and Trading cards of the matched game. */
+function injectSocial(appid: number, resolved: number) {
+	const doc = getLibraryDocument();
+	if (inScope('activity', true, appid)) {
+		const mode = getNewsMode();
+		const news = <NewsPanel appid={resolved} mode={getListMode()} count={getNewsCount()} />;
+		const box = getStatusBox();
+		mountInLeftColumn({
+			doc,
+			marker: NEWS_MARKER,
+			appid,
+			order: 20,
+			boxed: mode === 'steam',
+			render: () => (mode === 'steam' ? <SteamSection name="activity" appid={appid} real={resolved} fallback={news} more={{ showTextBox: box }} /> : news),
+		});
+	}
+	// both draw nothing when there is nothing to show, as on a Steam game's page
+	if (inScope('friends', true, appid)) mountInRightColumn({ doc, marker: FRIENDS_MARKER, appid, order: 0.5, render: () => <SteamSection name="friends" appid={appid} real={resolved} /> });
+	if (getCardsBox()) mountInRightColumn({ doc, marker: CARDS_MARKER, appid, order: COLUMN_END, render: () => <SteamSection name="cards" appid={appid} real={resolved} /> });
+	if (getReviewBox()) mountInRightColumn({ doc, marker: REVIEW_MARKER, appid, order: COLUMN_END + 1, render: () => <SteamSection name="review" appid={appid} real={resolved} /> });
+}
+
+/** After one of their settings changed: these sections of the open page only, the rest stays as it is. */
+export function refreshSocial() {
+	const appid = getCurrentAppid();
+	const resolved = appid && isShortcutApp(appid) ? getOverride(appid) : 0;
+	if (!appid || !resolved || !getNonSteamWidgets()) return;
+	for (const m of [NEWS_MARKER, FRIENDS_MARKER, CARDS_MARKER, REVIEW_MARKER]) removeHosts(getLibraryDocument(), m);
+	injectSocial(appid, resolved);
+	redoNewsChip();
+}
+
 /** `appid` = the library page's own (pseudo) appid; `resolved` = the real Steam game it was matched to. */
 function injectMatched(appid: number, resolved: number) {
 	void replaceFiller(appid, resolved);
@@ -257,17 +294,7 @@ function injectMatched(appid: number, resolved: number) {
 	injectAchievements(appid, achGame(appid) ?? resolved);
 	if (!widgets) return;
 
-	if (getNewsEnabled()) {
-		const mode = getNewsMode();
-		const count = getNewsCount();
-		mountInLeftColumn({
-			doc,
-			marker: NEWS_MARKER,
-			appid,
-			order: 20,
-			render: () => <NewsPanel appid={resolved} mode={mode} count={count} />,
-		});
-	}
+	injectSocial(appid, resolved);
 
 	// Steam's own Community Content widget for the matched game, last in the left column like on a real game's page
 	if (getCommunityHubEnabled() && getNativeCommunityContent()) {
@@ -336,6 +363,9 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, ABOUT_MARKER);
 		removeHosts(doc, ACH_MARKER);
 		removeHosts(doc, HUB_MARKER);
+		removeHosts(doc, FRIENDS_MARKER);
+		removeHosts(doc, CARDS_MARKER);
+		removeHosts(doc, REVIEW_MARKER);
 		removeHosts(doc, INFO_MARKER);
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
 		if (!isShortcutApp(appid) || achGame(appid) === undefined) removePlaybarAchievements(doc);

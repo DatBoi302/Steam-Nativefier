@@ -213,6 +213,7 @@ export const playbarScopeOn = (): boolean => playbarFor(shownIsShortcut());
 
 /** The page picture and the list show the same kind of game: chosen above the list or under the picture. */
 export const shownIsShortcut = (): boolean => scope !== 'steam';
+/** Steam | Non-Steam over the page's header: it drops in while the mouse is on the picture, and is gone again after it (extra.css). */
 export function PageKind() {
 	useBump();
 	return (

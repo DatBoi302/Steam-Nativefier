@@ -1,7 +1,7 @@
 /** Styles of the "Plugins & themes" window (homebrewWindow.tsx). Movement: 340 ms, one curve, the same for the cards, the list and the details. */
 export const HOMEBREW_CSS = `
 .hb-host { --acc: var(--gpe-accent, #df600c); --bg: #121214; --side: #0e0e10; --card: #1a1a1e; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.13); --tx: #e8eaed; --mut: #a0a6ae; --dim: #868c95; --ok: #7fc45a; --move: 340ms cubic-bezier(.2,0,0,1);
-	position: fixed; inset: 0; display: grid; place-items: center; font: 13px/1.4 "Motiva Sans", "Segoe UI", Arial, sans-serif; color: var(--tx); -webkit-font-smoothing: antialiased; background: rgba(6,6,8,.62); backdrop-filter: blur(5px); animation: hb-fade 200ms ease backwards; }
+	position: fixed; inset: 0; display: grid; place-items: center; font: 13px/1.4 var(--gpe-font, "Motiva Sans", "Segoe UI", Arial, sans-serif); color: var(--tx); -webkit-font-smoothing: antialiased; background: rgba(6,6,8,.62); backdrop-filter: blur(5px); animation: hb-fade 200ms ease backwards; }
 .hb-host *, .hb-host *::before, .hb-host *::after { box-sizing: border-box; }
 .hb-host.leaving { opacity: 0; transition: opacity 180ms ease; pointer-events: none; }
 .hb-host.leaving .hb-w { scale: .985; transition: scale 180ms ease-in; }
@@ -18,11 +18,11 @@ export const HOMEBREW_CSS = `
 .hb-w > header { display: flex; align-items: center; gap: 14px; padding: 18px 20px 0; background: none; }
 .hb-w h1 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; color: var(--tx); text-transform: none; letter-spacing: 0; }
 .hb-w h1 small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--mut); }
-.hb-find { display: flex; align-items: center; gap: 8px; width: 250px; height: 34px; padding: 0 11px; border-radius: 8px; background: rgba(255,255,255,.05); box-shadow: 0 0 0 1px var(--line); color: var(--mut); transition: box-shadow 150ms ease-out, opacity 200ms ease-out; }
-.hb-find:focus-within { box-shadow: 0 0 0 1px var(--acc); }
+.hb-find { display: flex; align-items: center; gap: 8px; width: 250px; height: 34px; padding: 0 11px; look: field; }
+.hb-find:focus-within { box-shadow: 0 0 0 1px var(--acc); } .hb-find > svg { opacity: .7; }
 .hb-find.off { opacity: 0; pointer-events: none; }
-.hb-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0 !important; background: none; color: var(--tx); }
-.hb-host .hb-find input::placeholder { color: var(--dim) !important; opacity: 1 !important; }
+.hb-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0 !important; background: none; }
+.hb-host .hb-find input::placeholder { color: inherit !important; opacity: .55 !important; }
 .hb-x { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; transition: background-color 120ms ease-out; }
 .hb-x:hover { background: rgba(255,255,255,.08); }
 
@@ -36,11 +36,9 @@ export const HOMEBREW_CSS = `
 .hb-dot.in { scale: 1; opacity: 1; }
 
 .hb-bar { display: flex; align-items: center; gap: 6px; height: 56px; flex: none; padding: 0 20px; overflow: hidden; }
-.hb-host .hb-chip { flex: none; height: 30px; border: 0; border-radius: 8px; padding: 0 11px; background: rgba(255,255,255,.05); color: var(--mut); white-space: nowrap; transition: background-color 150ms ease-out, color 150ms ease-out, scale 120ms ease-out; }
-.hb-host .hb-chip:hover { color: var(--tx); background: rgba(255,255,255,.1); }
-.hb-host .hb-chip:active { scale: .96; }
-.hb-host .hb-chip.on { color: #fff; background: color-mix(in srgb, var(--acc) 38%, transparent); }
-.hb-host .hb-chip.danger { color: #fff; background: #a32a2a; }
+.hb-host .hb-chip { flex: none; height: 30px; padding: 0 11px; white-space: nowrap; look: button; }
+.hb-host .hb-chip.on { look: chosen; }
+.hb-host .hb-chip.danger { color: #fff !important; background: #a32a2a; }
 .hb-gap { width: 1px; height: 18px; margin: 0 6px; background: var(--line2); }
 .hb-host .hb-chip i { font-style: normal; font-weight: 400; opacity: .6; margin-left: 3px; font-variant-numeric: tabular-nums; }
 /* too narrow for all of them: whole ones drop out, none is cut in half */
@@ -50,7 +48,7 @@ export const HOMEBREW_CSS = `
 .hb-dim { color: var(--dim); font-variant-numeric: tabular-nums; }
 
 .hb-w main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.hb-list { position: absolute; inset: 0 auto 0 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; transition: width var(--move); }
+.hb-list { position: absolute; inset: 0 auto 0 0; overflow: hidden auto; transition: width var(--move); }
 .hb-c { position: absolute; left: 0; top: 0; display: flex; gap: 12px; padding: 13px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); overflow: hidden; cursor: pointer; contain: layout paint style; transition: background-color 150ms ease-out, box-shadow 200ms ease-out; }
 .hb-c:hover { background: #202025; box-shadow: 0 0 0 1px var(--line2); }
 .hb-c.sel { z-index: 2; background: #202025; box-shadow: inset 0 0 0 2px var(--acc); }
@@ -69,20 +67,17 @@ export const HOMEBREW_CSS = `
 .hb-c.side .hb-ds { height: 0; margin: 0; opacity: 0; }
 .hb-ft { display: flex; align-items: center; gap: 8px; margin-top: auto; height: 30px; }
 .hb-ft > span:first-child { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hb-host .hb-b { position: relative; flex: none; display: inline-grid; place-items: center; min-width: 82px; height: 30px; padding: 0 13px; border: 0; border-radius: 8px; background: rgba(255,255,255,.09); font-weight: 500; white-space: nowrap; overflow: hidden; transition: background-color 150ms ease-out, scale 120ms ease-out; }
-.hb-host .hb-b:hover { background: rgba(255,255,255,.16); }
-.hb-host .hb-b:active { scale: .96; }
-.hb-host .hb-b.pri { background: var(--acc); color: var(--gpe-accent-ink, #fff); }
-.hb-host .hb-b.pri:hover { background: color-mix(in srgb, var(--acc) 86%, #fff); }
-.hb-host .hb-b:disabled:not(.run, .ok) { opacity: .45; }
-.hb-host .hb-b.ok { background: none; color: var(--ok); scale: 1; }
+.hb-host .hb-b { position: relative; flex: none; display: inline-grid; place-items: center; min-width: 82px; height: 30px; padding: 0 13px; white-space: nowrap; overflow: hidden; look: button; }
+.hb-host .hb-b.pri { look: main; }
+.hb-host .hb-b.ok { border-color: transparent; background: none; box-shadow: none; color: var(--ok) !important; scale: 1; filter: none; }
+.hb-host .hb-b.ok:disabled { opacity: 1; }
 .hb-host .hb-b.can > span { grid-area: 1 / 1; transition: opacity .15s; }
 .hb-host .hb-b.can > span:last-child { opacity: 0; color: var(--tx); }
 .hb-host .hb-b.can:is(:hover, :focus-visible) { background: rgba(255,255,255,.1); }
 .hb-host .hb-b.can:is(:hover, :focus-visible) > span:first-child { opacity: 0; }
 .hb-host .hb-b.can:is(:hover, :focus-visible) > span:last-child { opacity: 1; }
 .hb-host .hb-b.big { min-width: 108px; height: 36px; }
-.hb-host .hb-b.run { background: rgba(255,255,255,.09); scale: 1; cursor: default; font-variant-numeric: tabular-nums; }
+.hb-host .hb-b.run { scale: 1; filter: none; cursor: default; font-variant-numeric: tabular-nums; }
 .hb-b.run::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--acc) 60%, transparent); transform: translateX(calc(var(--p) - 100%)); transition: transform 300ms ease-out; }
 .hb-b.run.wait::before { transform: none; animation: hb-wait 1.1s ease-in-out infinite alternate; }
 @keyframes hb-wait { from { opacity: .25; } to { opacity: .8; } }
@@ -100,7 +95,7 @@ export const HOMEBREW_CSS = `
 .hb-db > *:nth-child(2) { animation-delay: 40ms; }
 .hb-db > *:nth-child(3) { animation-delay: 80ms; }
 .hb-db > *:nth-child(n+4) { animation-delay: 120ms; }
-.hb-db { flex: 1; min-height: 0; overflow: hidden auto; padding: 16px 18px 24px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+.hb-db { flex: 1; min-height: 0; overflow: hidden auto; padding: 16px 18px 24px; }
 .hb-big { height: clamp(220px, 40vh, 460px); margin-bottom: 14px; border-radius: 8px; overflow: hidden; background: #1c1c20; }
 .hb-db > * { max-width: 1000px; margin-inline: auto; }
 .hb-big img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 8px; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; opacity: 0; transition: opacity 300ms ease-out; }

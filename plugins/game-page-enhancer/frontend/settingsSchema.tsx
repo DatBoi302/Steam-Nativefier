@@ -43,7 +43,7 @@ import { setValveFlags } from './steamTweaks';
 import { syncStoreMeta } from './storeMeta';
 import { featureScope, ownScope, perKind, val } from './settingsBind';
 import * as C from './settingsCards';
-import { refreshAchievementsSection } from './libraryLinks';
+import { refreshSocial, refreshAchievementsSection } from './libraryLinks';
 import { applyPlaybarLayout } from './playbarHost';
 import { PlaybarChips, PlaybarScope } from './playbarSettings';
 import { lineCard, oneChoice } from './settingsGroup';
@@ -173,6 +173,9 @@ const widgets: Card = {
 		},
 		{ id: 'foldMem', t: 'sw', label: 'Remember folded widgets', keywords: 'persistent default', tip: 'Each game remembers which widgets you folded. Turn it off and every visit starts with all widgets open. A game can override this from its gear menu.', bind: val(P.getCollapsePersist, P.setCollapsePersist, true) },
 		{ id: 'community', t: 'sw', label: 'Community content', tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.', bind: val(P.getCommunityHubEnabled, P.setCommunityHubEnabled, true, refreshCurrentPage) },
+		{ id: 'friendsBox', t: 'sw', label: 'Friends who play', keywords: 'friends playing own wishlist', tip: 'Steam’s own box: friends who are playing, have played, or want the matched game.', bind: val(P.getFriendsBox, P.setFriendsBox, true, refreshSocial) },
+		{ id: 'cardsBox', t: 'sw', label: 'Trading cards', keywords: 'badge', tip: 'Steam’s own box for the matched game. A copy that is not Steam’s earns no cards.', bind: val(P.getCardsBox, P.setCardsBox, P.OWNER_BOXES, refreshSocial) },
+		{ id: 'reviewBox', t: 'sw', label: 'My review', keywords: 'recommend rating', tip: 'Steam’s own box for the matched game. Steam takes reviews only from owners.', bind: val(P.getReviewBox, P.setReviewBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'aboutOpen', t: 'seg', label: 'Open About by default', tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', refreshCurrentPage) },
 		{ id: 'nativeInfo', t: 'sw', label: 'Steam’s own Game Info panel', tip: 'Matched non-Steam pages show the About panel with Steam’s own Game Info drawer. If Steam’s drawer does not appear, the plugin’s own panel is used.', bind: val(P.getNativeGameInfo, P.setNativeGameInfo, true, refreshCurrentPage) },
 		{ id: 'nativeSummary', t: 'sw', label: 'Post-game summary', tip: 'Steam’s own summary of your last session’s screenshots and clips, at the top of a non-Steam game’s page.', bind: val(P.getNativeSummary, P.setNativeSummary, true, refreshCurrentPage) },
@@ -223,28 +226,31 @@ const whenIClick: Card = {
 	rows: [
 		{ id: 'clkStore', t: 'seg', label: 'Steam top row buttons', tip: 'What a left click on Store Page, DLC, Community Hub or Guides does. Also DLC and the rest of that row. A right click always opens a menu with every choice.', opts: OPEN, bind: openMethod('native') },
 		{ id: 'clkLink', t: 'seg', label: 'Links widget', keywords: 'link buttons click', tip: 'Left click on your own links: SteamDB, PCGamingWiki, Nexus, anything you added. A right click always opens a menu with both choices.', opts: OPEN, bind: openMethod('custom') },
-		{ id: 'clkNews', t: 'seg', label: 'Activity and news feed', keywords: 'news posts click', tip: 'Left click on a post in the news list, and its “All news” link. A right click always opens a menu with both choices.', opts: OPEN, bind: openMethod('news') },
+		{ id: 'clkNews', t: 'seg', label: 'Activity and news feed', keywords: 'news posts click', tip: 'Left click on a post in the plugin’s news list, and its “All news” link. Steam’s own Activity always opens posts in Steam. A right click always opens a menu with both choices.', opts: OPEN, bind: openMethod('news') },
 	],
 };
 
 const news: Card = {
 	id: 'news',
-	title: 'News & Updates',
-	master: { id: 'newsOn', bind: val(P.getNewsEnabled, P.setNewsEnabled, true, refreshCurrentPage) },
+	title: 'Activity',
+	master: { id: 'newsOn', bind: val(P.getNewsEnabled, P.setNewsEnabled, true, refreshSocial) },
 	rows: [
 		{
 			id: 'newsContent',
 			t: 'sel',
 			label: 'Content',
-			tip: '“Update history” shows patch notes and update-like official posts. With none, the latest official announcements show instead.',
+			keywords: 'news updates friends feed official posts patch notes',
+			tip: '“Friends & News” is Steam’s own Activity, as on a Steam game’s page. The others list news only; without patch notes, “Updates” shows the latest official posts.',
 			enabled: () => P.getNewsEnabled(),
 			opts: [
-				{ v: 'all', l: 'Everything' },
-				{ v: 'news', l: 'Official posts only' },
-				{ v: 'updates', l: 'Update history' },
+				{ v: 'steam', l: 'Friends & News' },
+				{ v: 'updates', l: 'Updates' },
+				{ v: 'news', l: 'Official' },
+				{ v: 'all', l: 'All News' },
 			],
-			bind: val<string | number>(P.getNewsMode, (v) => P.setNewsMode(v as P.NewsMode), 'updates', refreshCurrentPage),
+			bind: val<string | number>(P.getNewsMode, (v) => P.setNewsMode(v as P.NewsMode), 'steam', refreshSocial),
 		},
+		{ id: 'statusBox', t: 'sw', label: 'Box to write to friends', keywords: 'say something about this game status post', tip: 'Steam’s own box on top of Activity. What you post there is seen by your friends, under the Steam version of the game.', enabled: () => P.getNewsEnabled() && P.getNewsMode() === 'steam', bind: val(P.getStatusBox, P.setStatusBox, true, refreshSocial) },
 		{ id: 'newsNew', t: 'seg', label: 'NEW chip', keywords: 'news badge activity', tip: 'Shows on the News or Activity header for posts from the last 14 days that you haven’t seen.', opts: PAGES, bind: val<string | number>(P.getNewsBadgeWho, (v) => P.setNewsBadgeWho(v as P.NewsBadgeWho), 'all', redoNewsChip) },
 		{
 			id: 'newsChip',
@@ -260,7 +266,7 @@ const news: Card = {
 			],
 			bind: val<string | number>(P.getNewsBadge, (v) => P.setNewsBadge(v as P.NewsBadge), 'viewed', redoNewsChip),
 		},
-		{ id: 'newsMax', t: 'rng', label: 'Posts to list', tip: 'The first 5 show. “Load more” shows the rest.', enabled: () => P.getNewsEnabled(), min: 5, max: 50, step: 5, bind: val(P.getNewsCount, P.setNewsCount, 15, refreshCurrentPage) },
+		{ id: 'newsMax', t: 'rng', label: 'Posts to list', tip: 'The first 5 show. “Load more” shows the rest.', enabled: () => P.getNewsEnabled() && P.getNewsMode() !== 'steam', min: 5, max: 50, step: 5, bind: val(P.getNewsCount, P.setNewsCount, 15, refreshSocial) },
 	],
 };
 
@@ -861,11 +867,14 @@ export const AREAS: Area[] = [
 				lineCard('wid', 'Widgets', [
 					{
 						r: nsWidgets,
-						chips: [chip(activity, 'News'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')],
+						chips: [chip(activity, 'Activity'), chip(row('friendsBox'), 'Friends'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')],
 						under: [
-							as(kid('newsContent'), 'News shows', { t: 'seg', opts: [{ v: 'updates', l: 'Updates' }, { v: 'news', l: 'Official' }, { v: 'all', l: 'All' }] } as Partial<Row>),
-							kid('newsMax'),
+							as(kid('newsContent'), 'Activity shows', { t: 'seg' } as Partial<Row>),
+							{ ...kid('statusBox'), hidden: () => P.getNewsMode() !== 'steam' } as Row,
+							{ ...kid('newsMax'), hidden: () => P.getNewsMode() === 'steam' } as Row,
 							as(kid('achCol'), 'Achievements stand'),
+							kid('cardsBox'),
+							kid('reviewBox'),
 						],
 					},
 					{ r: row('newsNew'), under: [kid('newsChip')] },

@@ -4,7 +4,7 @@ import { bringIntoView, getLibraryDocument, mountInLeftColumn, removeHosts } fro
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { setPageSettingsOpen } from './pageSettingsStore';
-import { getEmuAuto, getEmuAutoFields, getEmuProfile, profileOnly } from './prefs';
+import { getEmuAuto, getEmuAutoExtras, getEmuAutoFields, getEmuProfile, profileOnly } from './prefs';
 
 /**
  * Puts the Emulator widget into the left column of a non-Steam game page that has an emulator, and -- only when the user switched
@@ -47,6 +47,6 @@ export function startEmulatorSection() {
 		const row = await scanGame(appid);
 		if (getCurrentAppid() !== appid || !row) return;
 		mountInLeftColumn({ doc, marker: EMU_MARKER, appid, order: 12, render: () => <EmulatorSection appid={appid} /> });
-		if (getEmuAuto() || getEmuAutoFields().length) void autoApply(appid, row);
+		if (getEmuAuto() || getEmuAutoFields().length || getEmuAutoExtras().length) void autoApply(appid, row);
 	});
 }

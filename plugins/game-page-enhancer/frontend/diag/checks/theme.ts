@@ -6,6 +6,8 @@ import { steamClass, steamSel } from '../../steamSelectors';
 import { bareLinks } from '../../linksSection';
 import { roomFor } from '../../menuItems';
 import { applyTheme, checkFaint, contrast, readTheme, theme, themed } from '../../themeColors';
+import { HOMEBREW_CSS } from '../../homebrewCss';
+import { INSTALL_CSS } from '../../installTheme';
 import { feedRoom } from '../../ui';
 import { painted, pixel, wornWords, type Worn } from '../../steamLook';
 import { checkMaskedIcons } from '../../playbarHost';
@@ -290,6 +292,48 @@ register({
 			head.removeAttribute('data-gpe-probe');
 			feedRoom(body);
 		}
+	},
+});
+
+/** Break: `ownfont` (Steam's font whatever the theme says). */
+register({
+	id: 'theme.inherit',
+	group: 'theme',
+	title: 'Every window of ours takes font, corner, button, field and scroll bar from the theme',
+	run: async (): Promise<Result> => {
+		const doc = getLibraryDocument();
+		const view = doc.defaultView!;
+		const st = doc.head.appendChild(doc.createElement('style'));
+		const box = doc.createElement('div');
+		box.style.cssText = 'position:fixed;left:-4000px;top:0;visibility:hidden';
+		// a theme that gives each thing of Steam's a look of its own: who takes the wrong one is told apart
+		st.textContent = `* { transition: none !important; animation: none !important; } .DialogBodyText { font-family: Georgia !important; } .DialogHeader { font-family: Impact !important; }
+.DialogButton.DialogButton { font-family: Verdana !important; border-radius: 14px !important; } .DialogInput.DialogInput { font-family: Tahoma !important; border-radius: 5px !important; } .ModalPosition { border-radius: 9px !important; } ${themed(HOMEBREW_CSS)} ${themed(INSTALL_CSS)}`;
+		box.innerHTML = `<div class="gpe-sw" style="position:static"><div class="gs" data-w><h2>x</h2><p>x</p><button class="gs-btn">x</button><button class="gs-btn pri">x</button><input class="gs-inp"></div></div>
+<div class="hb-host" style="position:static"><div class="hb-w" data-w><h1>x</h1><p>x</p><button class="hb-b">x</button><button class="hb-chip">x</button><button class="hb-b pri">x</button><label class="hb-find"><input></label><div class="hb-list"></div><div class="hb-db"></div></div></div>
+<div class="gi gk" style="--gi-font:var(--gpe-font)" data-w><h1>x</h1><p>x<b>x</b></p><button class="gi-b">x</button><button class="gi-b pri">x</button><div class="gi-body"></div></div>
+<div class="gpe-signin" data-w><div class="gpe-signin-title"><b>x</b></div><button class="gpe-btn">x</button><input class="gpe-signin-paste"></div>`;
+		doc.body.appendChild(box);
+		const bad: string[] = [];
+		try {
+			applyTheme(doc);
+			const on = (e: Element) => view.getComputedStyle(e);
+			const font = (e: Element) => on(e).fontFamily.split(',')[0].replace(/"/g, '');
+			const say = (e: Element, what: string, is: string, want: string): void => void (is !== want && bad.push(`.${e.className || e.parentElement!.className} ${e.tagName.toLowerCase()}: ${what} ${is}, not ${want}`));
+			for (const e of box.querySelectorAll('[data-w]')) say(e, 'corner', on(e).borderTopLeftRadius, '9px');
+			for (const e of box.querySelectorAll('h1, h2, .gpe-signin-title b')) say(e, 'font', font(e), 'Impact');
+			for (const e of box.querySelectorAll('.gs-btn, .hb-b, .hb-chip, .gi-b, .gpe-btn')) (say(e, 'corner', on(e).borderTopLeftRadius, '14px'), !e.closest('.gs') && say(e, 'font', font(e), 'Verdana'));
+			for (const e of box.querySelectorAll('.gs-inp, .hb-find, .gpe-signin-paste')) say(e, 'corner', on(e).borderTopLeftRadius, '5px');
+			for (const e of box.querySelectorAll('.hb-w > p, .gs > p, .gi > p, p > b')) say(e, 'font', font(e), 'Georgia');
+			for (const e of box.querySelectorAll('.hb-list, .hb-db, .gi-body')) say(e, 'scroll bar', `${on(e).scrollbarWidth} ${on(e).scrollbarColor}`, 'auto auto');
+			const ink = on(box.querySelector('.gpe-signin')!).color;
+			if (theme && contrast(pixel(ink).slice(0, 3) as [number, number, number], theme.window.bg) < 4.5) bad.push(`the writing of the login window can hardly be read (${ink})`);
+		} finally {
+			box.remove();
+			st.remove();
+			applyTheme(doc);
+		}
+		return bad.length ? F(`${bad.length} not from the theme: ${bad.slice(0, 5).join('; ')}`, 'frontend/steamLook.ts wornLook, themeColors.ts words', { bad }) : P('4 windows wear a made-up theme');
 	},
 });
 

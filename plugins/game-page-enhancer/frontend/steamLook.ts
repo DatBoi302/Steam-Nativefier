@@ -11,7 +11,7 @@ import { steamClass, steamHash } from './steamSelectors';
 
 type Rgb = [number, number, number];
 /** One of Steam's elements: the words for the style sheet. */
-type Dress = { fill: string; edge: [string, string, string]; corner: string; shadow: string; ink: string; weight: string; caps: string };
+type Dress = { fill: string; edge: [string, string, string]; corner: string; shadow: string; ink: string; weight: string; caps: string; font: string };
 type Pair = { rest: Dress; over: Dress };
 /** Steam's switch, measured: size, where the knob stands off and on, and what each part is painted with. `on` null: Steam's stock blue, so ours is the accent. */
 type Switch = { w: number; h: number; r: string; off: string; on: string | null; line: string; kw: number; kh: number; kr: string; y: number; x: [number, number]; k: [string, string] };
@@ -85,6 +85,7 @@ export function dress(s: CSSStyleDeclaration): Dress {
 		ink: s.color,
 		weight: s.fontWeight,
 		caps: s.textTransform,
+		font: s.fontFamily.replace(/[{};]/g, ''),
 	};
 }
 
@@ -224,10 +225,11 @@ function readBar(win: Window, box: HTMLElement): Bar {
 	b.remove();
 	return bar;
 }
+const BARS = ':is(.gpe-sw, .hb-host, .gi, .ovp-host, .gpe-signin)';
 /** A theme may hide the bar, or show it only under the mouse. Ours tells that there is more to see, so then it gets a plain one. */
 export function plainBar(bar: Bar | undefined, bg: Rgb, { contrast }: Tools): string {
 	if (!bar || (bar.w >= 5 && contrast(painted(bar.thumb, bg), bg) >= 1.12)) return '';
-	return `.gpe-sw ::-webkit-scrollbar { display: block !important; width: 12px !important; background: none !important; } .gpe-sw ::-webkit-scrollbar-thumb { border: 3px solid transparent !important; border-radius: 6px !important; background: color-mix(in srgb, var(--gpe-tx) 32%, transparent) padding-box !important; }`;
+	return `${BARS} ::-webkit-scrollbar { display: block !important; width: 12px !important; background: none !important; } ${BARS} ::-webkit-scrollbar-thumb { border: 3px solid transparent !important; border-radius: 6px !important; background: color-mix(in srgb, var(--gpe-tx) 32%, transparent) padding-box !important; }`;
 }
 
 /** Reads the three in Steam's dialog that `readTheme` has put up out of sight. */
@@ -325,7 +327,7 @@ export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc
 			if (!drawn && contrast(under, on.bg) < 1.08) d.shadow = 'inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent)';
 			const p = `--gpe-${k}${state}`;
 			out.push(`${p}-fill: ${solid(d.fill)}; ${p}-ew: ${d.edge[0]}; ${p}-es: ${d.edge[1]}; ${p}-ec: ${d.edge[2]}; ${p}-shadow: ${d.shadow}; ${p}-ink: ${d.ink}`);
-			if (!state) out.push(`${p}-corner: ${d.corner}; ${p}-weight: ${d.weight}; ${p}-caps: ${d.caps}`);
+			if (!state) out.push(`${p}-corner: ${d.corner}; ${p}-weight: ${d.weight}; ${p}-caps: ${d.caps}${breaks.ownfont ? '' : `; ${p}-font: ${d.font}`}`);
 		}
 		// the theme says nothing about the mouse: a little lighter on dark, a little darker on light
 		out.push(`--gpe-${k}-lift: ${lit ? (contrast(paint(w[k].rest), [0, 0, 0]) > 8 ? 'brightness(.93)' : 'brightness(1.18)') : 'none'}`);
@@ -338,6 +340,13 @@ export function wornWords(worn: Worn, on: { bg: Rgb; tx: Rgb; accent: Rgb; onAcc
 			for (let i = 0; i < 16 && contrast(x, on1) < 4.5 && !breaks.look; i++) x = x.map((n, k) => n + (end[k] - n) * 0.12) as Rgb;
 			out.push(`--gpe-${to}${name}: ${css(x)}`);
 		}
+	{
+		const face = paint(w.b.rest);
+		const end: Rgb = contrast([0, 0, 0], face) > contrast([255, 255, 255], face) ? [0, 0, 0] : [255, 255, 255];
+		let x = on.accent;
+		for (let i = 0; i < 16 && contrast(x, face) < 4.5 && !breaks.look; i++) x = x.map((n, k) => n + (end[k] - n) * 0.12) as Rgb;
+		out.push(`--gpe-b-acc: ${css(x)}`);
+	}
 	const s = w.sw;
 	if (s) {
 		const n = (x: number): string => `${+x.toFixed(2)}px`;
@@ -367,6 +376,7 @@ export function wornLook(k: 'b' | 'm' | 'f'): string {
 		`border-radius: ${v('-corner', '6px')}`,
 		`font-weight: ${v('-weight', '500')}`,
 		`text-transform: ${v('-caps', 'none')}`,
+		`font-family: ${v('-font', 'inherit')}`,
 		'transition: background .15s, border-color .15s, box-shadow .15s, color .15s, filter .15s, scale .15s, opacity .15s',
 		`&:hover { ${face('-o')}; filter: ${v('-lift', 'none')} }`,
 		'&:focus-visible { outline: 2px solid var(--gpe-accent, #1a9fff); outline-offset: 2px }',

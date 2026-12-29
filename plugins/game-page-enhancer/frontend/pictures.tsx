@@ -8,7 +8,7 @@ import { useShots } from './shots';
 import { AchPic, useUnlocks } from './exampleUnlocks';
 import { useSlide } from './motion';
 import { usePrefTick } from './prefBus';
-import { headerSizes } from './pageFlags';
+import { headerHeight, headerSizes } from './pageFlags';
 import { PageKind, playbarScopeOn, playbarStats, shownIsShortcut, usePlaybarTick } from './playbarSettings';
 import { getPresetCache, presetLabel, type Preset } from './presetStore';
 import { Sym } from './symbols';
@@ -68,7 +68,7 @@ export function litBoxes(w: HTMLElement, id: string): DOMRect[] {
 }
 
 /** The frames around the lit places, plus the caption. `children` is the picture; elements carry data-f="rowId otherRowId". */
-export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap: string; k: string; foot?: ReactNode }) {
+export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap?: string; k: string; foot?: ReactNode }) {
 	const wrap = useRef<HTMLDivElement | null>(null);
 	const pool = useRef<HTMLElement | null>(null);
 	const [lit, setLit] = useState('');
@@ -139,18 +139,27 @@ export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap: 
 		if (!w || typeof ResizeObserver === 'undefined') return undefined;
 		const ro = new ResizeObserver(() => place());
 		ro.observe(w);
-		return () => ro.disconnect();
+		// a piece that grows or folds takes its frame along to where it ends
+		const end = (e: Event): void => void (!(e.target as HTMLElement).classList?.contains('gwv-foc') && place());
+		w.addEventListener('transitionend', end);
+		return () => {
+			ro.disconnect();
+			w.removeEventListener('transitionend', end);
+		};
 	}); // eslint-disable-line react-hooks/exhaustive-deps
 
 	void tick;
+	/** Why the lit setting shows nowhere: in the line under the picture, or over its lower edge when it has no such line. */
+	const note = miss ? (lit.startsWith('pb-') || wrap.current?.querySelector(`.gwv-part.off [data-f~="${CSS.escape(lit)}"]`) ? 'Switched off, so the page leaves it out.' : lit.startsWith('lk:') ? 'Hidden until you switch it on for a game.' : NOTE[lit] ?? DEFAULT_NOTE) : '';
 	return (
 		<div className="gw-sf gwv" data-pv={k}>
 			<div className="gwv-in" ref={wrap}>
 				{children}
 				<span className="gwv-focs" ref={(e) => void (pool.current = e)} aria-hidden="true" />
+				{!cap && note && <span className="gwv-miss">{note}</span>}
 			</div>
 			{foot}
-			<p className="gwv-cap">{miss ? (lit.startsWith('pb-') || wrap.current?.querySelector(`.gwv-part.off [data-f~="${CSS.escape(lit)}"]`) ? 'Switched off, so the page leaves it out.' : lit.startsWith('lk:') ? 'Hidden until you switch it on for a game.' : NOTE[lit] ?? DEFAULT_NOTE) : cap}</p>
+			{cap && <p className="gwv-cap">{note || cap}</p>}
 		</div>
 	);
 }
@@ -233,6 +242,48 @@ export const SAME: Record<string, string> = breaks.kindflash ? {} : { cloudsync:
 const STEAM_STATS = ['cloud', 'lastplayed', 'playtime', 'achievements'];
 const TABS = ['Store Page', 'Community Hub', 'Guides', 'DLC', 'Support', 'Workshop', 'Discussions'];
 
+const HERO = { most: 260, least: 96, low: 0.32 };
+const COL_GAP = 8; // .gwv-cols > div
+/**
+ * Everything that can be switched on fits on the small page, and the header keeps its height whatever is on: the room it may use is what is left once every
+ * piece has its place, also the ones that are off now. The slider's whole way is laid over that room, so each step shows; it is no true scale.
+ * The achievements are counted at the right, where they usually stand; at the left with everything on, the columns are drawn smaller instead.
+ * In a low window the header has its least, and the columns are drawn a little smaller. Sizes are read off the content, not off the place, so the answer is
+ * right while pieces still fold open or shut.
+ */
+export function fitPage(page: HTMLElement): void {
+	const hero = page.querySelector<HTMLElement>('.gwv-hero');
+	const cols = page.querySelector<HTMLElement>('.gwv-cols');
+	if (!hero || !cols) return;
+	const need = (e: Element, all: boolean): number => (e.classList.contains('gwv-part') ? (!all && e.classList.contains('off') ? 0 : (e.firstElementChild?.scrollHeight ?? 0)) : (e as HTMLElement).offsetHeight);
+	const above = (all: boolean): number => [...page.children].filter((e) => e !== hero && e !== cols).reduce((n, e) => n + need(e, all), 0);
+	const inCols = (all: boolean): number => 8 + Math.max(...[...cols.children].map((c, i) => [...c.children].filter((e) => !(all && !i && e.querySelector('[data-k=ach]'))).reduce((n, e) => n + (need(e, all) ? need(e, all) + COL_GAP : 0), 0)));
+	// a transform and not `zoom`: Steam's browser reports places inside a zoomed box wrongly, and the frames around the lit pieces are put by them
+	const draw = (z: number): void => {
+		cols.style.width = z < 1 ? `${100 / z}%` : '';
+		cols.style.boxSizing = z < 1 ? 'border-box' : '';
+		cols.style.transform = z < 1 ? `scale(${z})` : '';
+	};
+	draw(1);
+	const most = Math.min(HERO.most, Math.max(HERO.least, page.clientHeight - above(true) - inCols(true)));
+	const high = breaks.pagefull ? 400 : Math.round(most * (HERO.low + (1 - HERO.low) * Number(hero.dataset.step)));
+	hero.style.height = `${high}px`;
+	const room = page.clientHeight - above(false) - high;
+	// wider before it is drawn smaller, so its pictures grow: a few steps until it fits
+	for (let z = 1; !breaks.pagefull && inCols(false) * z > room && z > 0.7; draw(z)) z -= 0.03;
+}
+function useFit(ref: { current: HTMLElement | null }): void {
+	useLayoutEffect(() => void (ref.current && fitPage(ref.current)));
+	useEffect(() => {
+		const e = ref.current;
+		const RO = (e?.ownerDocument.defaultView as any)?.ResizeObserver;
+		if (!e || !RO) return undefined;
+		const ro = new RO(() => fitPage(e));
+		ro.observe(e);
+		return () => ro.disconnect();
+	}, [ref]);
+}
+
 /** THE game page picture: one sample page with everything the page settings can change on it. */
 /** `links`: the Links tab shows all of them, in the order they have in the hand. */
 export function PageAside({ links: given }: { links?: Preset[] } = {}) {
@@ -244,6 +295,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	const shots = useMemo(() => all && mixed(all, (u) => u), [all]);
 	const page = useRef<HTMLDivElement | null>(null);
 	useSlide(page);
+	useFit(page);
 	const logoSize = Number(rv('logoSizeOn', false) && forKind('logoWho', 'all') ? rv('logoAmount', 1.5) : 0);
 	const cols = Math.max(1, Number(rv('lkCols', 3)) || 3);
 	const links = (given ?? getPresetCache()).filter((p) => p.enabled_by_default).slice(0, given ? 60 : cols * 2);
@@ -251,12 +303,17 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	const tall = forKind('tall', 'nonsteam');
 	const high = (Number(rv('hdrH', 100)) || 100) / 100;
 	const sizes = useMemo(() => headerSizes(getLibraryDocument()), []);
+	/** Where the header stands on the slider's way, 0 (50 %) to 1 (200 %). */
+	const room = getLibraryDocument().defaultView!.innerHeight;
+	const share = (h: number): number => headerHeight(sizes.steam, h, room) / sizes.steam;
+	const step = ((tall ? share(high) : own ? sizes.plain / sizes.steam : 1) - share(0.5)) / (share(2) - share(0.5));
 	const scale = (logoSize || 1) * (rv('logoGrow', false) && tall ? high : 1);
 	// a Steam game has Steam's own sections, whatever is chosen for non-Steam pages
 	const widgets = !own || rv('nsWidgets', true);
 	const has = (k: string): boolean => widgets && (!own || !!rv(k, true));
-	const mode = rv<string>('newsContent', 'updates');
-	const posts = POSTS.filter((p) => (own && mode === 'updates' ? p[1] === 'u' : own && mode === 'news' ? p[1] === 'o' : true)).slice(0, 2);
+	const mode = own ? rv<string>('newsContent', 'steam') : 'steam';
+	const feed = mode === 'steam'; // Steam's own Activity: friends stand between the news
+	const posts = POSTS.filter((p) => (mode === 'updates' ? p[1] === 'u' : mode === 'news' ? p[1] === 'o' : feed ? p[1] !== 'p' : true)).slice(0, 2);
 	const bar = playbarScopeOn();
 	const stats = playbarStats().filter((x) => STAT_VALUE[x.id] && (bar || STEAM_STATS.includes(x.id)));
 	const tidy = bar && forKind('tidy', 'off');
@@ -282,11 +339,12 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 		</Card>
 	);
 	return (
-		<LitPane k="page" foot={<PageKind />} cap="A sample page with your own settings. Point at a setting to see where it shows.">
+		<LitPane k="page">
 			<div className="gwv-page" ref={page}>
-				<div className="gwv-hero" data-f="tall hdrH" style={{ height: 160 * (tall ? high : own ? sizes.plain / sizes.steam : 1) }}>
+				<div className="gwv-hero" data-f="tall hdrH" data-step={Math.min(1, Math.max(0, step)).toFixed(3)}>
 					{id ? <Img src={heroUrl(id, 'png')} fallback={heroUrl(id, 'jpg')} /> : null}
 					{own && <small className="gwv-tag">NON-STEAM</small>}
+					<PageKind />
 					{id ? <img className="gwv-logo" data-f="logoGrow logoSizeOn logoAmount logoWho logoOurs" src={logoUrl(id)} alt="" draggable={false} style={{ scale: String(scale) }} /> : null}
 				</div>
 				<div className="gwv-play" data-f="playbarOn pbItems">
@@ -342,14 +400,14 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 						</span>
 					))}
 				</div>
-				<Part on={own && (!widgets || !!rv('showNotice', false))}>
-					<div className="gwv-ntc" data-f="showNotice">
-						<b>This is a non-Steam game</b>
-						<span>Steam has no details to show for it.</span>
-					</div>
-				</Part>
 				<div className="gwv-cols">
 					<div>
+						<Part on={own && (!widgets || !!rv('showNotice', false))}>
+							<div className="gwv-ntc" data-f="showNotice">
+								<b>This is a non-Steam game</b>
+								<span>Steam has no details to show for it.</span>
+							</div>
+						</Part>
 						<Part on={has('nativeSummary')}>
 							<Card title="Post-Game Summary" k="post" f="nativeSummary nsWidgets">
 								<span className="gwv-shs">
@@ -360,7 +418,17 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 							</Card>
 						</Part>
 						<Part on={has('newsOn')}>
-							<Card title={own ? 'News' : 'Activity'} k="news" f="newsOn newsContent newsMax nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
+							<Card title={feed ? 'Activity' : 'News'} k="news" f="newsOn newsContent statusBox newsMax nsWidgets" chip={(own || !breaks.kindflash) && forKind('newsNew', 'all')}>
+								{feed && (!own || !!rv('statusBox', true)) && <span className="gwv-say" data-f="statusBox">Say something about this game to your friends…</span>}
+								{feed && (
+									<span className="gwv-ach" data-f="newsContent">
+										<AchPic u={won} />
+										<span>
+											A friend achieved
+											<small>{won.name}</small>
+										</span>
+									</span>
+								)}
 								{posts.map((post, i) => (
 									<span key={post[0]} className="gwv-post" data-f="newsContent clkNews linkHandling">
 										<Bit shots={shots} n={3 + i} id={id} />
@@ -407,7 +475,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 						</Part>
 						<Part on={own && widgets && !!rv('emuWidget', false)}>
 							<Card title="Steam emulator" k="ew" f="emuWidget nsWidgets">
-								{['Your profile', 'Achievement list'].map((t) => (
+								{['Your profile', 'Achievements'].map((t) => (
 									<span key={t} className="gwv-estp on">
 										<svg viewBox="0 0 24 24" aria-hidden="true">
 											<path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -417,7 +485,31 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 								))}
 							</Card>
 						</Part>
+						<Part on={has('friendsBox')}>
+							<Card title="Friends Who Play" k="friends" f="friendsBox nsWidgets">
+								<small className="gwv-sub">5 friends have played</small>
+								<span className="gwv-frs">
+									{[0, 1, 2, 3, 4].map((i) => (
+										<Bit key={i} shots={shots} n={i} id={id} />
+									))}
+								</span>
+							</Card>
+						</Part>
 						<Part on={ach && side !== 'left'}>{AchCard}</Part>
+						<Part on={own && widgets && !!rv('cardsBox', false)}>
+							<Card title="Trading Cards" k="cards" f="cardsBox nsWidgets">
+								<span className="gwv-frs tall">
+									{[4, 5, 6, 7].map((i) => (
+										<Bit key={i} shots={shots} n={i} id={id} />
+									))}
+								</span>
+							</Card>
+						</Part>
+						<Part on={own && widgets && !!rv('reviewBox', false)}>
+							<Card title="My Review" k="review" f="reviewBox nsWidgets">
+								<small className="gwv-sub">You’ve played for 6.5 hours</small>
+							</Card>
+						</Part>
 					</div>
 				</div>
 			</div>

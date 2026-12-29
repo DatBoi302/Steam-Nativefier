@@ -32,10 +32,14 @@ register({
 		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
 		const d = getLibraryDocument();
 		const was = overviewFolded.get();
+		overviewFolded.set(!was);
+		const kept = localStorage.getItem('gpe-overview-folded') === String(!was);
+		overviewFolded.set(was);
+		if (!kept) return F('folding is not saved', 'frontend/prefs.ts overviewFolded');
 		const party = peek.on;
 		const one = <T extends HTMLElement>(sel: string) => d.querySelector<T>('.gwk-lib ' + sel);
 		try {
-			overviewFolded.set(false);
+			overviewFolded.trial = false;
 			peek.on = false;
 			s.open('home.home');
 			await wait(1900); // the numbers are read a second time after 1.5 s
@@ -52,6 +56,8 @@ register({
 				d.querySelectorAll<HTMLElement>('.gwk-ib')[0].click();
 				await wait(60);
 			}
+			const rows = [...d.querySelectorAll<HTMLElement>('.gwk-lib .gwk-top li')].filter((e) => e.offsetHeight).map((e) => [e.offsetTop, e.offsetTop + e.offsetHeight]);
+			if (rows.some((r, i) => i && r[0] - rows[i - 1][1] > 2)) return F('there are dead strips between the lines of the box', 'extra.css .gwk-top li');
 			if (nums.size < 2) return F('asking for something else leaves the numbers as they are', 'libraryCards.ts drawnFact');
 			if (!overviewCard.get() && facts(readLibrary(), 0.5).length > 1 && seen.size < 2) return F('asking for something else shows the same card', 'libraryCards.ts drawnFact');
 			const before = spot();
@@ -73,7 +79,7 @@ register({
 			if (d.querySelector('.gwk-lib.folded')) return F('the handle does not bring the box back', 'libraryStats.tsx');
 			return P(`${seen.size} cards in 6 draws, nothing moves`);
 		} finally {
-			overviewFolded.set(was);
+			overviewFolded.trial = undefined;
 			peek.on = party;
 			s.close?.();
 		}
@@ -428,7 +434,6 @@ register({
 		const got = [on(2026, 2, 28), on(2026, 3, 1), on(2026, 3, 2), on(2028, 2, 29), on(2016, 2, 29)].join();
 		if (got !== '0,10,0,12,0') bad.push(`the anniversary of 29 February 2016 answers ${got} instead of 0,10,0,12,0`);
 		const was = peek.on;
-		const folded = overviewFolded.get();
 		const host = d.createElement('div');
 		host.className = 'gpe-dg';
 		host.style.cssText = 'position:fixed;left:0;top:-900px;width:560px';
@@ -436,6 +441,7 @@ register({
 		const root = createRoot(host);
 		try {
 			peek.on = true;
+			overviewFolded.trial = false;
 			s.open('home.home');
 			await wait(1200);
 			const box = d.querySelector<HTMLElement>('.gwk-lib .gwa');
@@ -454,7 +460,7 @@ register({
 			root.unmount();
 			host.remove();
 			peek.on = was;
-			overviewFolded.set(folded);
+			overviewFolded.trial = undefined;
 			s.close?.();
 		}
 	},

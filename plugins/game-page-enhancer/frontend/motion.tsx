@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Collapse } from './ui';
+import { breaks } from './diag/breaks';
 
 /**
  * The moving parts every menu of the plugin shares, so nothing jumps and it all moves alike:
@@ -151,6 +152,22 @@ export function useLast<T>(v: T | null, ms = 170): [T | null, boolean] {
 		return () => clearTimeout(t);
 	}, [v, ms]);
 	return [last.current, !v && !!last.current];
+}
+
+/**
+ * Brings `el` into view by moving the nearest list that scrolls, only as far as needed. The browser's own scrollIntoView may also move every box around it
+ * that hides what runs over (the settings window itself, Steam's page).
+ */
+export function reveal(el: HTMLElement | null | undefined, block: 'nearest' | 'center' = 'nearest', smooth = false): void {
+	const view = el?.ownerDocument.defaultView;
+	if (!el || !view) return;
+	let list = el.parentElement;
+	while (list && !(/auto|scroll/.test(view.getComputedStyle(list).overflowY) && list.scrollHeight > list.clientHeight + 1)) list = list.parentElement;
+	if (!list) return;
+	const a = el.getBoundingClientRect();
+	const b = list.getBoundingClientRect();
+	const by = block === 'center' || breaks.pushup ? (a.top + a.bottom - b.top - b.bottom) / 2 : a.top < b.top || a.height > b.height ? a.top - b.top : Math.max(0, a.bottom - b.bottom);
+	if (Math.abs(by) > 1) list.scrollBy({ top: by, behavior: smooth ? 'smooth' : 'auto' });
 }
 
 /** Children marked `data-s` slide from where they were to where they are now (the play bar's stats, the links). One with `data-held` is in the user's hand and is left alone. */

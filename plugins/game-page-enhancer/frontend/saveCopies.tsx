@@ -58,6 +58,7 @@ export function saveWhy(why?: string, what?: string): string {
 		xboxFirst: 'Xbox has not made a save for this account on this PC yet. Start the game once, close it, then bring the save back.',
 		xboxForm: 'Xbox keeps this save in a way we do not know yet, so it cannot be put back. Nothing was changed.',
 		xboxFolder: 'This is only a part of an Xbox save. Choose the folder “wgs” above it, so that Xbox’s own list stays right.',
+		slow: 'This takes longer than 15 minutes and is still going on. Open this window again later, before you repeat it.',
 		noHelper: 'The program that makes the copies could not be built on this PC.',
 	};
 	return known[why ?? ''] ?? 'That did not work.';
@@ -73,7 +74,7 @@ export async function saveJob(op: string, j: object): Promise<Answer> {
 		const a = asJson<Answer>(await backend.save_answer(s.ticket));
 		if (a.done) return a;
 	}
-	return { done: true, ok: false, why: 'failed' };
+	return { done: true, ok: false, why: 'slow' }; // the helper goes on by itself
 }
 
 const ruleOf = (appid: number) => getSaveRules()[appid >>> 0] ?? {};
@@ -181,6 +182,8 @@ function Saves({ appid, title, at: begin }: { appid: number; title: string; at?:
 	const live = useRef(true);
 	const first = useRef(begin);
 	const place = places?.[at];
+	const shown = useRef(place?.folder);
+	shown.current = place?.folder;
 	const guess = place?.source === 'guess';
 
 	const send = async (op: string, extra: object = {}) => {
@@ -188,8 +191,9 @@ function Saves({ appid, title, at: begin }: { appid: number; title: string; at?:
 		return saveJob(op, { folder: place?.folder, game: title, installs: a.installs, playing: a.playing, cap: capFor(appid) * MB, ...extra });
 	};
 	const load = async () => {
+		const of = place?.folder;
 		const r = await send('list');
-		if (!live.current) return;
+		if (!live.current || shown.current !== of) return; // another folder was chosen meanwhile
 		if (!r.ok) return setSt(null), setBad(saveWhy(r.why, r.what));
 		setBad('');
 		setSt(asState(r));
@@ -594,7 +598,6 @@ export const GK_CSS = `
 .gk-side ul { list-style: none; margin: 8px 0 18px; padding: 0; color: var(--gi-mut); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .gk-side li { padding: 2px 0; }
 .gk-side .gi-b { width: 100%; height: 40px; margin-top: auto; padding: 0 10px; font-weight: 600; }
-.gk .gi-b:not(.pri) { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 12%, transparent); }
 .gk-pl { min-width: 0; padding: 12px 16px; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
 .gk-pl:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 11%, transparent); }
 .gk-pl.on { background: color-mix(in srgb, var(--gi-acc) 13%, transparent); box-shadow: inset 0 0 0 1px var(--gi-acc); }
@@ -680,6 +683,8 @@ async function copyAfterPlaying(appid: number, wait = 8000): Promise<LastCopy | 
 }
 
 const copying = new Map<number, Promise<unknown>>();
+/** Played again and ended while the copy was still being made: that session needs its own. */
+const again = new Set<number>();
 /** The copy after playing that is still being made: a sync of the same folder waits for it. */
 export const copyDone = (appid: number): Promise<unknown> => copying.get(appid >>> 0) ?? Promise.resolve();
 
@@ -688,14 +693,21 @@ export function startSaveCopies(): void {
 	setTimeout((): void => void backend.save_startup(), 4000);
 	const G = g();
 	G.__gpeSaveWatch?.unregister?.();
-	G.__gpeSaveWatch = registered('a copy of the save after playing', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }) => {
+	G.__gpeSaveWatch = registered('a copy of the save after playing', G.SteamClient?.GameSessions, 'RegisterForAppLifetimeNotifications', (e: { unAppID: number; bRunning: boolean }): void => {
 		if (e.bRunning) return;
 		const id = (shortcutOfLaunch(e.unAppID) || e.unAppID) >>> 0;
-		if (!id || !autoFor(id) || copying.has(id)) return;
-		const job = copyAfterPlaying(id)
-			.catch((x): void => console.warn('[GamePageEnhancer] automatic copy of a save: ' + String(x)))
-			.finally(() => copying.delete(id));
-		copying.set(id, job);
+		if (!id || !autoFor(id)) return;
+		if (copying.has(id)) {
+			again.add(id);
+			return;
+		}
+		const run = async (): Promise<void> => {
+			do {
+				again.delete(id);
+				await copyAfterPlaying(id).catch((x): void => console.warn('[GamePageEnhancer] automatic copy of a save: ' + String(x)));
+			} while (again.has(id));
+		};
+		copying.set(id, run().finally((): void => void copying.delete(id)));
 	});
 }
 

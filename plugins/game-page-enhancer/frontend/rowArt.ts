@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { breaks } from './diag/breaks';
 import { picSources } from './gamePic';
 import { getOverride, isShortcutApp } from './matchStore';
-import { startAt } from './pics';
+import { missedPicture, startAt } from './pics';
 
 /**
  * The artwork of the game that is pointed at, faded into the right end of its line. One picture at a time, asked for only when the pointer stays on a line, so a
@@ -36,7 +36,7 @@ function show(row: HTMLElement, urls: string[], alive: () => boolean): void {
 	let n = startAt(urls);
 	const next = (): void => {
 		if (n >= urls.length || !alive()) return;
-		img.src = urls[n++];
+		const url = (img.src = urls[n++]);
 		// unpacked before it is put in, so nothing waits for it and it never appears in halves
 		img.decode().then(() => {
 			if (!alive()) return;
@@ -44,7 +44,7 @@ function show(row: HTMLElement, urls: string[], alive: () => boolean): void {
 			row.appendChild(box);
 			void box.offsetWidth; // it starts unseen
 			box.classList.add('on');
-		}, next);
+		}, () => (img.naturalWidth || missedPicture(url), next()));
 	};
 	next();
 }

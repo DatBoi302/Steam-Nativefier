@@ -35,7 +35,25 @@ type Upload = { id: string; name: string; size: number; demo: boolean };
 export type Job = { state: string; store?: string; done: number; total: number; title?: string; game?: string; order?: number; /** paused with the whole queue, so it keeps its place */ held?: boolean; folder?: string; exe?: string; error?: string; /** Xbox: Windows' own error */ code?: string; note?: string; part?: string; /** care.lua: work on an installed game, not a new install */ work?: string; begun?: boolean; found?: string; /** what can be started in a new version's folder */ programs?: string };
 
 /** Shortcuts asked for in the window; made when that game's install is done (the exe is only known then). */
-const wishes = new Map<number, { desk: boolean; menu: boolean; title: string }>();
+type Wish = { desk: boolean; menu: boolean; title: string };
+/** Kept on disk: a download goes on without Steam, and is often done only after a restart. */
+const WISHES = 'gpe-install-shortcuts';
+const wishes = {
+	all(): Record<string, Wish> {
+		try {
+			return JSON.parse(localStorage.getItem(WISHES) ?? '{}') ?? {};
+		} catch {
+			return {};
+		}
+	},
+	put(id: number, w?: Wish) {
+		const all = this.all();
+		if (w) all[id] = w;
+		else delete all[id];
+		if (Object.keys(all).length) localStorage.setItem(WISHES, JSON.stringify(all));
+		else localStorage.removeItem(WISHES);
+	},
+};
 const jobs = new Map<number, Job>();
 const listeners = new Set<() => void>();
 let onResult: (appid: number, r: ItchResult) => Promise<void> = async (): Promise<void> => {};
@@ -164,9 +182,9 @@ async function poll() {
 				}
 			if (j.store === 'xbox') noteXbox(j.game ?? '', j.state, j.error, j.code);
 			if (j.state === 'done') noteDone(id);
-			const w = wishes.get(id);
+			const w = wishes.all()[id];
 			if (w) {
-				wishes.delete(id);
+				wishes.put(id);
 				if (j.state === 'done' && j.exe) await backend.make_shortcuts(j.exe, w.title, w.desk, w.menu, '').catch(() => undefined);
 			}
 			await finishThen(
@@ -200,7 +218,12 @@ export const setWorkWindow = (f: typeof workWindow): void => void (workWindow = 
 export const lookAtDownloads = (): void => watch();
 
 function watch() {
-	timer ??= setInterval((): void => void poll(), 1000);
+	let tick = 0;
+	// nothing to see while downloads only wait: every fourth second is enough
+	timer ??= setInterval((): void => {
+		if (tick++ % 4 && jobs.size && [...jobs.values()].every((j) => j.state === 'queued' || j.state === 'paused')) return;
+		void poll();
+	}, 1000);
 	void poll();
 }
 
@@ -523,7 +546,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	const launcherWay = !!g.launcher && !direct;
 	const dis = (!folder && !xbox) || !pick || busy || gone || noRoom || !places || (first && playing);
 	const startInstall = async () => {
-		if (desk || menu) wishes.set(g.appid >>> 0, { desk, menu, title: g.title });
+		wishes.put(g.appid >>> 0, desk || menu ? { desk, menu, title: g.title } : undefined);
 		await download();
 	};
 	return (

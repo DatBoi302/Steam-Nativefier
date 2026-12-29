@@ -6,7 +6,8 @@ import { breaks } from './diag/breaks';
  * Link-opening preference lives in openLink.ts.
  */
 
-export type NewsMode = 'updates' | 'news' | 'all';
+/** `steam`: Steam's own Activity (news and friends). The others: our list, news only. */
+export type NewsMode = 'steam' | 'updates' | 'news' | 'all';
 
 const KEY_NEWS_ENABLED = 'gpe-news-enabled';
 const KEY_NEWS_MODE = 'gpe-news-mode';
@@ -37,13 +38,18 @@ export function setNewsEnabled(enabled: boolean) {
 	write(KEY_NEWS_ENABLED, String(enabled));
 }
 
-export function getNewsMode(): NewsMode {
+/** The filter of our own news list. It also stands in where Steam's Activity can't be drawn. */
+export function getListMode(): Exclude<NewsMode, 'steam'> {
 	const v = read(KEY_NEWS_MODE);
 	return v === 'news' || v === 'all' ? v : 'updates';
 }
 
+/** Steam's own Activity unless our list was chosen since there is a choice (after v0.5.5): a filter set before that is kept for the list. */
+export const getNewsMode = (): NewsMode => (read('gpe-activity') === 'list' ? getListMode() : 'steam');
+
 export function setNewsMode(mode: NewsMode) {
-	write(KEY_NEWS_MODE, mode);
+	if (mode !== 'steam') write(KEY_NEWS_MODE, mode);
+	write('gpe-activity', mode === 'steam' ? 'steam' : 'list');
 }
 
 export function getNewsCount(): number {
@@ -446,7 +452,7 @@ export function setNativeSummary(on: boolean) {
 export type Scope = LinksScope;
 /** A scope that can also be switched off altogether. */
 export type ScopeOrOff = Scope | 'off';
-export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound';
+export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound' | 'activity' | 'friends';
 const KEY_SCOPE = 'gpe-scope-';
 
 export function getScope(feature: ScopeFeature): Scope {
@@ -511,6 +517,8 @@ export const setNonSteamWidgets = (on: boolean) => write('gpe-nonsteam-widgets',
 
 /** The global Steam / Non-Steam / Both choice alone (what a game's `default` means). */
 export const scopeApplies = (feature: ScopeFeature, shortcut: boolean): boolean => {
+	if (feature === 'activity') return shortcut && getNewsEnabled();
+	if (feature === 'friends') return shortcut && getFriendsBox();
 	if (read(KEY_SCOPE + feature) === 'off') return false;
 	const s = getScope(feature);
 	return s === 'all' || (s === 'nonsteam') === shortcut;
@@ -569,6 +577,19 @@ export function getCommunityHubEnabled(): boolean {
 export function setCommunityHubEnabled(on: boolean) {
 	write(KEY_COMMUNITY_HUB, String(on));
 }
+
+/** The box in Steam's Activity to write to friends about the game (default on). */
+export const getStatusBox = (): boolean => read('gpe-status-box') !== 'false';
+export const setStatusBox = (on: boolean) => write('gpe-status-box', String(on));
+/** Steam's "Friends who play" on matched non-Steam pages (default on). */
+export const getFriendsBox = (): boolean => read('gpe-friends-box') !== 'false';
+export const setFriendsBox = (on: boolean) => write('gpe-friends-box', String(on));
+/** Steam's Trading cards and My review there: off unless switched on, both only do something for the Steam copy of a game. */
+export const OWNER_BOXES = false;
+export const getReviewBox = (): boolean => (read('gpe-review-box') ?? String(OWNER_BOXES)) === 'true';
+export const setReviewBox = (on: boolean) => write('gpe-review-box', String(on));
+export const getCardsBox = (): boolean => (read('gpe-cards-box') ?? String(OWNER_BOXES)) === 'true';
+export const setCardsBox = (on: boolean) => write('gpe-cards-box', String(on));
 
 const KEY_TIDY_BUTTONS = 'gpe-tidy-buttons';
 
@@ -971,7 +992,13 @@ export const artNoFallback = artFlag('gpe-art-no-fallback');
 /** On: the settings window wears the artwork of the game the Overview's box tells about, whatever is picked in About (overviewArt.ts). */
 export const influenceArt = artFlag('gpe-overview-art');
 /** The box at the right of the Overview's banner is folded away, so its picture shows. */
-export const overviewFolded = artFlag('gpe-overview-folded');
+const folded = artFlag('gpe-overview-folded');
+export const overviewFolded = {
+	/** A check tries it out here: one that is cut off half-way must not leave the owner's box open. */
+	trial: undefined as boolean | undefined,
+	get: (): boolean => overviewFolded.trial ?? folded.get(),
+	set: (v: boolean): void => void (overviewFolded.trial === undefined ? folded.set(v) : (overviewFolded.trial = v)),
+};
 /** Which card that box shows (libraryCards.ts); '' = another one each time the window opens. */
 export const overviewCard = { get: (): string => read('gpe-overview-card') ?? '', set: (v: string) => write('gpe-overview-card', v) };
 /** The year whose Steam anniversary was shown with confetti already (anniversary.tsx). */

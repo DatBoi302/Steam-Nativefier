@@ -3,8 +3,8 @@ import { ensureStyles, getLibraryDocument } from './dom';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
 import { applyLogoBox, getLogoBox } from './logoPosition';
-import { steamClass, steamSel } from './steamSelectors';
-import { getCurrentAppid, onNavigate } from './pageWatcher';
+import { steamSel } from './steamSelectors';
+import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { getDimMissing, getHeaderPct, getHeaderWho, getHideNativeNotice, getLogoDefault, getLogoScale, getNonSteamWidgets, getOwnLogo } from './prefs';
 
 /**
@@ -12,7 +12,7 @@ import { getDimMissing, getHeaderPct, getHeaderWho, getHideNativeNotice, getLogo
  *
  *   data-gpe-ns            the open page is a non-Steam game
  *   data-gpe-hide-notice   ... and Steam's "information is unavailable" box should be hidden
- *   data-gpe-hdr           ... and the taller artwork header is on (--gpe-hdr-k = how tall)
+ *   data-gpe-hdr           ... and the taller artwork header is on (--gpe-hdr-h = how tall)
  *   data-gpe-logo-scale    the logo grows with the taller header (otherwise it keeps its size)
  *   data-gpe-missing-page  ... and its exe is gone (red, not-allowed Play button)
  *
@@ -27,28 +27,89 @@ function flag(root: HTMLElement, name: string, on: boolean) {
 	else root.removeAttribute(name);
 }
 
+/** The most Steam gives the header, px. */
+const STEAM_MAX = 320;
+/** What the theme gave the header last, per kind of page: used until the new page's own header is there. */
+const known: { steam?: number; own?: number } = {};
+const header = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(steamSel('topCap', 'TopCapsule'))].find((e) => e.offsetWidth);
+const guess = (doc: Document) => Math.min(doc.defaultView!.innerWidth * 0.3, STEAM_MAX);
+
 /**
- * The header of a game page as Steam and the theme make it, without us: a Steam game's height, that of a non-Steam game (24vw), and the most it may be.
- * Steam stops at 320px and some themes lift that, so it is read from an empty header out of sight.
+ * How high the header gets. Up to Steam's own height it is simply the percentage. A theme with a taller one has less room left, so there it grows
+ * slower (150 % of 484px would be most of the window), but every step of the slider still does something.
  */
-export function headerSizes(doc: Document): { steam: number; plain: number; cap: number } {
-	const real = doc.querySelector(steamSel('topCap', 'TopCapsule'));
-	const e = doc.createElement('div');
-	e.className = real?.className ?? steamClass('topCap', 'TopCapsule'); // a theme may give the header another height by its other classes or by what it stands in
+export function headerHeight(base: number, k: number, windowHeight: number): number {
+	if (k <= 1) return base * k;
+	return Math.min(base + Math.min(base, (STEAM_MAX * STEAM_MAX) / base) * (k - 1), Math.max(base, windowHeight * 0.8));
+}
+
+/** The header of a game page as Steam and the theme make it, without us, and that of a non-Steam game (24vw). */
+export function headerSizes(doc: Document): { steam: number; plain: number } {
+	const steam = known.steam ?? known.own ?? guess(doc);
+	return { steam, plain: Math.min(doc.defaultView!.innerWidth * 0.24, steam) };
+}
+
+/** The wide pictures of the header, each with what it stands in up to the header. */
+function pictures(e: HTMLElement): HTMLElement[][] {
+	const top = e.getBoundingClientRect().top;
+	return [...e.querySelectorAll('img')]
+		.filter((i) => i.offsetWidth > e.offsetWidth * 0.5 && Math.abs(i.getBoundingClientRect().top - top) < 24)
+		.map((i) => {
+			const chain: HTMLElement[] = [];
+			for (let p: HTMLElement | null = i; p && p !== e; p = p.parentElement) chain.push(p);
+			return chain;
+		});
+}
+
+/**
+ * Measures the open page's header without our rule and gives it the height that is set. Themes set that height in every way there is (a variable, a
+ * fixed number, the height of the picture), so it is looked at and not worked out. Nothing of this is painted.
+ */
+export function fitHeader(doc: Document = getLibraryDocument(), k = getHeaderPct() / 100) {
+	const root = doc.documentElement;
+	const e = root.hasAttribute('data-gpe-hdr') && !breaks.hdrcap ? header(doc) : undefined;
+	if (!e) return;
+	const own = root.hasAttribute('data-gpe-ns');
+	const inline = e.style.transition;
+	const unset = !e.style.getPropertyValue('--header-height');
+	for (const x of e.querySelectorAll('[data-gpe-hdr-fit]')) x.removeAttribute('data-gpe-hdr-fit');
+	e.style.setProperty('transition', 'none', 'important');
+	if (unset) e.style.setProperty('--header-height', '24vw');
 	e.setAttribute('data-gpe-probe', '');
-	e.style.cssText = 'position:fixed!important;left:-4000px!important;top:0!important;width:900px;height:var(--header-height,24vw)!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important';
-	// the height the open page's header was given, however the theme picked it
-	const said = real && doc.defaultView!.getComputedStyle(real).getPropertyValue('--header-height').trim();
-	if (said) e.style.setProperty('--header-height', said, 'important');
-	(real?.parentElement ?? doc.body).appendChild(e);
-	try {
-		const max = doc.defaultView!.getComputedStyle(e).maxHeight;
-		const cap = max.endsWith('px') ? parseFloat(max) : 99999;
-		const plain = Math.min(doc.defaultView!.innerWidth * 0.24, cap);
-		return { steam: e.getBoundingClientRect().height || plain, plain, cap };
-	} finally {
-		e.remove();
+	const base = e.offsetHeight;
+	const before = pictures(e).map((c) => [c, c[0].offsetHeight] as const);
+	const room = e.parentElement!;
+	const full = room.offsetHeight;
+	e.removeAttribute('data-gpe-probe');
+	if (unset) e.style.removeProperty('--header-height');
+	// under 100px the picture it takes its height from is not there yet
+	if (base >= 100) {
+		known[own ? 'own' : 'steam'] = base;
+		setHeader(doc, own, k);
+		let now = e.offsetHeight;
+		// a theme that nails the room of the header down as well puts the rest of the page at fixed places: a taller one would lie on the news
+		if (Math.abs(now - base) > 2 && Math.abs(full - base) < 3 && room.offsetHeight === full) {
+			doc.documentElement.style.setProperty('--gpe-hdr-h', `${base}px`);
+			now = e.offsetHeight;
+		}
+		// a picture with a height of its own stays behind when the header changes
+		for (const [chain, was] of before) {
+			const late = was && Math.abs(chain[0].offsetHeight / now - was / base) > 0.05 * (was / base);
+			const inside = Math.abs(now - base) > 2 && doc.defaultView!.getComputedStyle(chain[0]).objectFit === 'contain';
+			if (late || inside) for (const x of chain) x.setAttribute('data-gpe-hdr-fit', '');
+		}
 	}
+	void e.offsetHeight;
+	e.style.removeProperty('transition');
+	if (inline) e.style.transition = inline;
+}
+
+function setHeader(doc: Document, own: boolean, k = getHeaderPct() / 100) {
+	const w = doc.defaultView!;
+	const base = breaks.hdrcap ? STEAM_MAX : (known[own ? 'own' : 'steam'] ?? known.steam ?? known.own ?? guess(doc));
+	const s = doc.documentElement.style;
+	s.setProperty('--gpe-hdr-h', `${Math.round(headerHeight(base, k, w.innerHeight))}px`);
+	s.setProperty('--gpe-hdr-base', `${Math.round(own ? Math.min(w.innerWidth * 0.24, base) : base)}px`);
 }
 
 /** Recomputes every flag for the open page (call after a preference or the install state changed). */
@@ -62,9 +123,9 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 	const who = getHeaderWho();
 	const pct = getHeaderPct();
 	// a Steam game's own header is 100 %: nothing to do there
-	const header = !!appid && (who === 'all' || who === (shortcut ? 'nonsteam' : 'steam')) && (shortcut || pct !== 100);
-	if (header) root.style.setProperty('--gpe-hdr-cap', breaks.hdrcap ? '320px' : `${headerSizes(doc).cap}px`);
-	flag(root, 'data-gpe-hdr', header);
+	const tall = !!appid && (who === 'all' || who === (shortcut ? 'nonsteam' : 'steam')) && (shortcut || pct !== 100);
+	if (tall) setHeader(doc, shortcut);
+	flag(root, 'data-gpe-hdr', tall);
 	flag(root, 'data-gpe-logo-scale', getLogoScale());
 	flag(root, 'data-gpe-missing-page', shortcut && getDimMissing() && getMissingShortcuts().has(appid as number));
 	const ownLogo = getOwnLogo();
@@ -75,11 +136,25 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 		root.style.setProperty('--gpe-logo-k', String(k));
 		root.setAttribute('data-gpe-logo-k', '1');
 	} else root.removeAttribute('data-gpe-logo-k');
-	root.style.setProperty('--gpe-hdr-k', String(pct / 100));
+	if (tall && appid === getCurrentAppid()) fitHeader(doc);
 }
 
 export function startPageFlags() {
 	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
 	onNavigate((appid) => updatePageFlags(appid));
 	onInstallStatus(() => updatePageFlags());
+	onAppPage(() => fitHeader());
+	const doc = getLibraryDocument();
+	let due = 0;
+	const again = () => {
+		if (due || !doc.documentElement.hasAttribute('data-gpe-hdr')) return;
+		due = doc.defaultView!.requestAnimationFrame(() => {
+			due = 0;
+			fitHeader(doc);
+		});
+	};
+	doc.defaultView!.addEventListener('resize', again);
+	// some themes take the header's height from its picture
+	const loaded = (ev: Event) => (ev.target as HTMLElement)?.closest?.(steamSel('topCap', 'TopCapsule')) && again();
+	doc.addEventListener('load', loaded, true);
 }

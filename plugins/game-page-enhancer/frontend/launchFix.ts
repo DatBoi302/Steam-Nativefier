@@ -4,6 +4,7 @@ import { breaks } from './diag/breaks';
 import { getRow, OWN_FAMILY, scanGame } from './emulators';
 import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getOverride, isShortcutApp, onMatchesChanged, shortcutOfLaunch } from './matchStore';
+import { onAppPage } from './pageWatcher';
 import { isStubExe, storeOrigin } from './storeOrigin';
 
 /**
@@ -21,8 +22,9 @@ import { isStubExe, storeOrigin } from './storeOrigin';
 const QUICK_MS = 60_000;
 const TRIED = 'gpe-launchfix-tried'; // { [shortcut]: 'applied' | 'applied-quick' | 'kept' | 'undone' | 'failed' | 'fine' (ran without it) | 'off' (by the user) }
 const NAME = 'gpe_launch.exe';
+const NAME_AS_EXE = '\\' + NAME;
 
-type Fixed = { exe: string; dir: string; game_dir?: string; appid: number; at: number; wrapped?: boolean };
+type Fixed = { exe: string; dir: string; game_dir?: string; appid: number; at: number; wrapped?: boolean; gone?: boolean };
 let fixed: Record<string, Fixed> = {};
 const starts = new Map<number, number>();
 const watchers = new Set<() => void>();
@@ -110,7 +112,7 @@ function toast(name: string) {
 	allowToastOverFullscreen(9000);
 	toaster.toast({
 		title: name,
-		body: 'Closed within a minute. If it quit by itself, that is fixed now: start it again.',
+		body: 'Closed within a minute. If it quit by itself, that is fixed now: start it again. Page Settings > Launch fix turns it off.',
 		logo: createElement('div', { style: { width: '100%', height: '100%', display: 'grid', placeItems: 'center', fontSize: 22 } }, '↻'),
 		duration: 9000,
 		showNewIndicator: false,
@@ -159,11 +161,21 @@ async function undo(shortcut: number, byHand = false): Promise<string> {
 		note(`${shortcut}: not undone, its saves could not be copied back. ${byHand ? 'Asked by the user' : 'Tried again after the next quick exit'}`);
 		return 'Its saves could not be copied back, so the fix stays on.';
 	}
-	if (r.exe) sc()?.Apps?.SetShortcutExe?.(shortcut, `"${r.exe.replace(/\//g, '\\')}"`);
+	// (not when the shortcut was pointed at something else by hand meanwhile)
+	if (r.exe && isLauncherExe((await shortcutExe(shortcut)) || NAME_AS_EXE)) sc()?.Apps?.SetShortcutExe?.(shortcut, `"${r.exe.replace(/\//g, '\\')}"`);
 	setTried(shortcut, byHand ? 'off' : 'undone');
 	await refresh();
 	note(`undone ${shortcut}: ${byHand ? 'turned off by the user' : 'it still closed at once'}`);
 	return '';
+}
+
+/** The launcher was deleted while the shortcut still points at it: the game could not start any more. Its page puts the shortcut back on the game. */
+async function repair(shortcut: number): Promise<void> {
+	if (!hasLaunchFix(shortcut)) return;
+	await refresh();
+	if (!fixed[String(shortcut >>> 0)]?.gone || breaks.launchgone) return;
+	note(`${shortcut}: the launcher is gone from its folder`);
+	await undo(shortcut, true);
 }
 
 /** The switch on the game page. Answers with what went wrong, '' when it is done. Nothing moves while the game runs: it has its files open. */
@@ -206,6 +218,7 @@ export function startLaunchFix() {
 		/* nothing to stop */
 	}
 	void followMatch().catch((e): void => note('match check threw: ' + String(e)));
+	onAppPage((id) => void repair(id).catch((e): void => note('repair threw: ' + String(e))));
 	onMatchesChanged(() => void followMatch().catch((e): void => note('match check threw: ' + String(e))));
 	try {
 		const reg = sc()?.GameSessions?.RegisterForAppLifetimeNotifications?.((n: { unAppID: number; bRunning: boolean }): void => void onLifetime(n).catch((e): void => note('lifetime threw: ' + String(e))));
@@ -227,6 +240,8 @@ export function startLaunchFix() {
 	},
 	apply,
 	undo,
+	refresh,
+	repair,
 	forget: (id: number) => {
 		const t = tried();
 		delete t[id];

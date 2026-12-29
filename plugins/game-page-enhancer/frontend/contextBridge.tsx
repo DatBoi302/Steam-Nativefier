@@ -36,7 +36,8 @@ function collect(from: Element | null): Bridged {
 	return out;
 }
 
-export function ContextBridge({ children }: { children: ReactNode }) {
+/** `change`: may hand a context's value on in another form, for what is rendered inside only. */
+export function ContextBridge({ children, change }: { children: ReactNode; change?: (value: any) => any }) {
 	const anchor = useRef<HTMLSpanElement | null>(null);
 	const [bridged, setBridged] = useState<Bridged | null>(null);
 	useLayoutEffect(() => {
@@ -49,6 +50,6 @@ export function ContextBridge({ children }: { children: ReactNode }) {
 	}, []);
 	if (bridged === null) return <span ref={anchor} style={{ display: 'none' }} />;
 	let node: ReactNode = children;
-	for (const b of bridged) node = createElement(b.provider, { value: b.value }, node);
+	for (const b of bridged) node = createElement(b.provider, { value: change ? change(b.value) : b.value }, node);
 	return <>{node}</>;
 }

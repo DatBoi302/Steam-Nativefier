@@ -2,6 +2,7 @@ import { ADVANCED, placement, TOPICS } from '../../emuTopics';
 import { under, type State } from '../../emuPages';
 import { breaks } from '../breaks';
 import { getLibraryDocument } from '../../dom';
+import { differences, OWN_FAMILY, type Install } from '../../emulators';
 import { ALL_ROWS, choose, chosen, ROWS, SAME } from '../../profileRows';
 import { EMU_PROFILE_DEFAULT } from '../../prefs';
 import { register } from '../runner';
@@ -20,6 +21,28 @@ export function problems(ids: string[], counts: Record<string, number>): string[
 	}
 	return out;
 }
+
+/** Break: `emumake`. */
+register({
+	id: 'emu.differs',
+	group: 'emulator profile',
+	title: 'A game whose settings folder is still empty, or lacks an extra setting, does not count as matching the profile',
+	run: () => {
+		const own = OWN_FAMILY;
+		const p = { ...EMU_PROFILE_DEFAULT, username: 'Diag', offline: 'off' as const, extra: { [`${own}|configs.main.ini|main::stats|record_playtime`]: '1' } };
+		const inst = (x: Partial<Install>): Install => ({ family: own, label: '', dir: '', rel: '.', settings: 'x', files: [], loose: [], values: {}, issues: [], ...x });
+		const main = (v?: string): Partial<Install> => ({ values: { username: 'diag', offline: false }, ini: { 'configs.main.ini': v === undefined ? {} : { 'main::stats|record_playtime': v } } });
+		const all: Array<[string, Partial<Install>, string]> = [
+			['an empty folder', { makes: ['configs.user.ini', 'configs.main.ini'] }, 'name, offline, record_playtime'],
+			['an older build without config files', {}, ''],
+			['an extra setting missing', main(), 'record_playtime'],
+			['an extra setting that differs', main('0'), 'record_playtime'],
+			['the same in other words', main('true'), ''],
+		];
+		const bad = all.map(([n, x, must]) => [n, differences(inst(x), p).join(', '), must]).filter(([, is, must]) => is !== must);
+		return bad.length ? F(bad.map(([n, is]) => `${n}: ${is || 'matches'}`).join('; '), 'frontend/emulators.ts differences, backend/emulators.lua plan') : P(`${all.length} cases`);
+	},
+});
 
 register({
 	id: 'emu.options',
@@ -68,7 +91,7 @@ register({
 			if (!doc.querySelector('.gwe-front [data-r=achAutoLists]')) return F('the achievement settings are not on the page', 'frontend/emuProfile.tsx');
 			const body = doc.querySelector<HTMLElement>('.gw-body')!;
 			const hold = doc.createElement('div'); // the page may fit: make it long enough to scroll
-			const bars = new Set<string>();
+			let first: DOMRect | undefined;
 			hold.style.cssText = 'flex:none;height:1500px';
 			body.appendChild(hold);
 			try {
@@ -77,11 +100,13 @@ register({
 					await pause(60);
 					all('.gwe-tp')[i].click();
 					await pause(330);
+					for (let k = 0; k < 20 && doc.querySelector('.gw-main .gpe-ghosts, .gw-main [data-gpe-moving]'); k++) await pause(50); // the page is still moving in
 					const name = doc.querySelector('.gwe-seg [aria-checked=true]')?.textContent;
 					if (body.scrollTop) return F(`${name} opens ${body.scrollTop} px down`, 'frontend/emuProfile.tsx show');
 					const bar = doc.querySelector('.gwe-bar2 .gs-btn')!.getBoundingClientRect();
-					bars.add(`${Math.round(bar.left)}, ${Math.round(bar.top)}`);
-					if (bars.size > 1) return F(`the way back jumps between the topics: ${[...bars].join(' / ')}`, 'extra.css gwe-bar2');
+					first ??= bar;
+					const off = Math.max(Math.abs(bar.left - first.left), Math.abs(bar.top - first.top));
+					if (off > 2) return F(`the way back jumps ${Math.round(off)} px between the topics`, 'extra.css gwe-bar2');
 					const roll = doc.querySelector<HTMLElement>('.gwe-roll');
 					if (roll) {
 						const pic = () => Math.round(doc.querySelector('.gwe-pane .gwe-est')!.getBoundingClientRect().top);

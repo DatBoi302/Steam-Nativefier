@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { getEmuProfile, type EmuProfile } from './prefs';
 import { getSteamKey, getSteamKeyFile } from './steamKey';
 import { resolveSteamId3 } from './steamUser';
@@ -23,6 +24,10 @@ export type Install = {
 	files: EmuFile[];
 	loose: EmuFile[];
 	values: Values;
+	/** Every value of its ini files, lower case: file name > `section|key`. */
+	ini?: Record<string, Record<string, string>>;
+	/** Config files it does not have and a profile makes. */
+	makes?: string[];
 	has_achievements?: boolean;
 	/** Steam was asked and lists no achievements for this game */
 	no_achievements?: boolean;
@@ -469,20 +474,35 @@ export function injectState(row: Row | undefined): InjectState {
 /** Same rule as the backend's `matches` (emulators.lua): surrounding spaces never count, names and languages ignore case. */
 const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
-/** The profile settings this install does not match yet (only settings the profile sets and the emulator has). */
+const WORDS: Record<string, boolean> = { '1': true, true: true, yes: true, on: true, '0': false, false: false, no: false, off: false };
+const sameValue = (a: string, b: string): boolean => {
+	const [x, y] = [a.trim(), b.trim()];
+	return x === y || (WORDS[x.toLowerCase()] !== undefined && WORDS[x.toLowerCase()] === WORDS[y.toLowerCase()]);
+};
+
+/** The profile settings this install does not match yet (only settings the profile sets and the emulator has, or gets a file for). The backend's `plan` in short. */
 export function differences(inst: Install, profile: EmuProfile = getEmuProfile()): string[] {
 	const want = profileRequest(profile);
 	const v = inst.values;
+	const makes = (file: string) => !breaks.emumake && !!inst.makes?.includes(file);
+	const user = makes('configs.user.ini');
 	const out: string[] = [];
-	if (want.username && v.username !== undefined && !same(v.username, want.username)) out.push('name');
+	if (want.username && (user || (v.username !== undefined && !same(v.username, want.username)))) out.push('name');
 	if (want.steamid && v.steamid !== undefined && inst.family === 'gbe' && v.steamid.trim() !== want.steamid) out.push('SteamID');
-	if (want.language && v.language !== undefined && !same(v.language, want.language)) out.push('language');
+	else if (want.steamid && user) out.push('SteamID'); // only the family that has these files can miss them
+	if (want.language && (user || (v.language !== undefined && !same(v.language, want.language)))) out.push('language');
 	if (want.overlay && v.overlay !== undefined && v.overlay !== (want.overlay === 'on')) out.push('overlay');
-	if (want.offline && v.offline !== undefined && v.offline !== (want.offline === 'on')) out.push('offline');
+	if (want.offline && (makes('configs.main.ini') || (v.offline !== undefined && v.offline !== (want.offline === 'on')))) out.push('offline');
 	if (want.popups && v.popups !== undefined && v.popups !== (want.popups === 'on')) out.push('popups');
-	if (want.saves && v.saves !== undefined && v.saves.trim() !== want.saves) out.push('save folder');
+	if (want.saves && (user || (v.saves !== undefined && v.saves.trim() !== want.saves))) out.push('save folder');
 	if (want.avatar && inst.family === 'gbe' && inst.settings && inst.avatar !== undefined && inst.avatar !== (want.avatar.mode === 'steam' ? 'steam' : 'file')) out.push('avatar');
-	return out;
+	for (const x of want.extra ?? []) {
+		if (x.family !== inst.family || breaks.emumake) continue;
+		const has = inst.ini?.[x.file.toLowerCase()];
+		const now = has?.[`${x.sec}|${x.key}`.toLowerCase()];
+		if (has ? now === undefined || !sameValue(now, String(x.val)) : makes(x.file)) out.push(x.key);
+	}
+	return [...new Set(out)];
 }
 
 /** Counted like the game page's cards: copies of one emulator are one, a setting that differs in several of them counts once; folders no DLL reads do not count. */

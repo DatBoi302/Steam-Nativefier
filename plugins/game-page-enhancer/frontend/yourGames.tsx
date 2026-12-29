@@ -17,6 +17,7 @@ import { usePrefTick } from './prefBus';
 import * as P from './prefs';
 import { breaks } from './diag/breaks';
 import { fitsSearch } from './gameSearch';
+import { useArtStamp } from './gamePic';
 import { useGlide, useHandover } from './glide';
 import { hours } from './libraryCards';
 import { Seg, Sel, Sw } from './settingsKit';
@@ -58,14 +59,6 @@ function readGames(): Game[] {
 	return out.sort((a, b) => SORT.compare(a.name, b.name));
 }
 
-const stampOf = (appid: number): number => {
-	try {
-		return (globalThis as any).appStore?.GetAppOverviewByAppID?.(appid)?.rt_custom_image_mtime ?? 0;
-	} catch {
-		return 0;
-	}
-};
-
 /** Stands in for artwork a game does not have: the mark of its store and its name on the theme's own panel, never an empty or black box. */
 export const NoArt = ({ k, name, className = '' }: { k: string; name?: string; className?: string }) => (
 	<i className={`gwy-none ${breaks.blackart ? 'black' : ''} ${className}`} style={{ ['--c' as string]: KIND_COLOR[k as GameKind] ?? 'var(--acc)' }}>
@@ -76,10 +69,11 @@ export const NoArt = ({ k, name, className = '' }: { k: string; name?: string; c
 
 /** A picture of the game's own art: tries .png then .jpg of the grid name, else its stand-in. `row`: in a list. */
 export function Pic({ appid, slot, className, alt = '', row }: { appid: number; slot: 'p' | '_hero' | '_logo'; className?: string; alt?: string; row?: boolean }) {
-	const at = (e: string) => loopback(`${appid}${slot}.${e}`, stampOf(appid));
+	const stamp = useArtStamp(appid);
+	const at = (e: string) => loopback(`${appid}${slot}.${e}`, stamp);
 	const first = () => (['png', 'jpg'] as const)[startAt([at('png'), at('jpg')])];
 	const [ext, setExt] = useState<'png' | 'jpg' | null>(first);
-	useEffect(() => setExt(first()), [appid]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => setExt(first()), [appid, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
 	if (!ext) return <NoArt k={gameKind(appid)} name={alt} className={className} />;
 	return <img className={className} alt={alt} {...picLoad(at(ext), row)} draggable={false} src={at(ext)} onError={() => setExt(ext === 'png' ? 'jpg' : null)} />;
 }

@@ -1,10 +1,11 @@
 import { loadNews } from './activityFeed';
 import { getLibraryDocument } from './dom';
-import { isShortcutApp } from './matchStore';
+import { getOverride, isShortcutApp } from './matchStore';
+import { steamSection } from './steamSections';
 import { getCurrentAppid, onAppPage } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
-import { getNewsSeen, newsBadgeOn, setNewsSeen } from './prefs';
+import { getNewsMode, getNewsSeen, inScope, newsBadgeOn, setNewsSeen } from './prefs';
 
 /**
  * The NEW chip of our News widget, on the "Activity" heading of a Steam game's own page: same setting (`newsBadgeOn`), same "seen"
@@ -34,9 +35,12 @@ function findHeading(doc: Document): HTMLElement | null {
 	return null;
 }
 
-function place(appid: number, newest: number) {
+/** The game whose news the open page's Activity shows: a Steam game itself, the matched game where Steam's Activity stands on a non-Steam page (our list has a chip of its own), else 0. */
+const newsOf = (page: number): number => (!isShortcutApp(page) ? page : getNewsMode() === 'steam' && inScope('activity', true, page) && steamSection('activity') ? getOverride(page) ?? 0 : 0);
+
+function place(appid: number, newest: number, page: number) {
 	const doc = getLibraryDocument();
-	const badge = newsBadgeOn(false);
+	const badge = newsBadgeOn(isShortcutApp(getCurrentAppid() ?? 0));
 	const recent = newest > Date.now() / 1000 - RECENT_DAYS * 86400;
 	const seen = getNewsSeen(appid);
 	const show = !badge ? false : badge === 'time' ? recent : recent && newest > seen;
@@ -56,31 +60,34 @@ function place(appid: number, newest: number) {
 			chip.remove();
 		});
 		// open for a few seconds = read; the chip itself stays for this visit
-		setTimeout(() => getCurrentAppid() === appid && badge === 'viewed' && setNewsSeen(appid, newest), 4000);
+		setTimeout(() => getCurrentAppid() === page && badge === 'viewed' && setNewsSeen(appid, newest), 4000);
 	}
 	head.appendChild(chip);
 	return true;
 }
 
-/** After the setting changed: the open page's chip comes or goes, nothing else is built again (our News widget follows by itself). */
+/** Puts the chip on the page once its Activity heading is there: the section is drawn a moment after the page. */
+function look(page: number): void {
+	const appid = newsOf(page);
+	if (!appid) return;
+	void newestPost(appid).then((newest) => {
+		if (!newest) return;
+		let tries = 0;
+		const tick = () => {
+			if (getCurrentAppid() !== page) return;
+			if (!place(appid, newest, page) && ++tries < 12) setTimeout(tick, 500);
+		};
+		tick();
+	});
+}
+
+/** After the setting changed or Activity was drawn anew: the open page's chip comes or goes, nothing else is built again (our news list follows by itself). */
 export function redoNewsChip(): void {
 	getLibraryDocument().querySelectorAll(`[${CHIP}]`).forEach((e) => e.remove());
-	const appid = getCurrentAppid();
-	if (appid && !isShortcutApp(appid)) void newestPost(appid).then((n) => n && getCurrentAppid() === appid && place(appid, n));
+	const page = getCurrentAppid();
+	if (page) look(page);
 }
 
 export function startNativeNewsChip() {
-	onAppPage((appid) => {
-		if (isShortcutApp(appid)) return;
-		void newestPost(appid).then((newest) => {
-			if (!newest) return;
-			// the Activity section renders a moment after the page: look a few times
-			let tries = 0;
-			const tick = () => {
-				if (getCurrentAppid() !== appid) return;
-				if (!place(appid, newest) && ++tries < 12) setTimeout(tick, 500);
-			};
-			tick();
-		});
-	});
+	onAppPage(look);
 }

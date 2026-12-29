@@ -1,7 +1,7 @@
 import { getLibraryDocument } from '../../dom';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
 import { getOverride } from '../../matchStore';
-import { getAchievementsEnabled, getLinksScope, getNewsEnabled, inScope } from '../../prefs';
+import { getAchievementsEnabled, getLinksScope, inScope } from '../../prefs';
 import { getPlaybarLayout } from '../../playbarHost';
 import { placeOf, scrollerOf } from '../../scrollMemory';
 import { PROBE, ringSince } from '../ring';
@@ -145,7 +145,8 @@ const PARTS: Part[] = [
 	{ id: 'links', label: 'links box', marks: ['data-gpe-links', 'data-clb-links'], skip: ({ ns }) => (getLinksScope() === 'off' ? 'the links box is switched off' : getLinksScope() === 'all' || (getLinksScope() === 'nonsteam') === ns ? null : 'the links box is set to the other kind of game') },
 	{ id: 'gameinfo', label: 'game info', marks: ['data-gpe-gameinfo'], skip: () => null },
 	{ id: 'playbar', label: 'play bar', marks: ['data-gpe-pb'], skip: () => null },
-	{ id: 'news', label: 'news', marks: ['data-gpe-news'], skip: ({ ns, matched }) => (!getNewsEnabled() ? 'news is switched off' : !ns ? 'Steam shows its own news' : !matched ? 'no Steam match, so no news' : null) },
+	{ id: 'news', label: 'activity or news', marks: ['data-gpe-news'], skip: ({ ns, matched, appid }) => (!ns ? 'Steam shows its own' : !matched ? 'no Steam match, so none' : !inScope('activity', true, appid) ? 'switched off' : null) },
+	{ id: 'friends', label: 'friends who play', marks: ['data-gpe-friends'], skip: ({ ns, matched, appid }) => (!ns ? 'Steam shows its own' : !matched ? 'no Steam match, so none' : !inScope('friends', true, appid) ? 'switched off' : null) },
 	{ id: 'ach', label: 'achievements', marks: ['data-gpe-ach'], skip: ({ ns }) => (!ns ? 'Steam draws its own' : !getAchievementsEnabled() ? 'achievements are switched off' : null), soft: 'shown only when a save or list exists' },
 	{ id: 'emu', label: 'emulator card', marks: ['data-gpe-emu'], skip: ({ ns }) => (ns ? null : 'non-Steam games only'), soft: 'shown for games with emulator files, or when set to show' },
 	{ id: 'match', label: 'match card', marks: ['data-gpe-match', 'data-gpe-notonsteam'], skip: ({ ns, matched, kind }) => (!ns ? 'non-Steam games only' : matched ? 'matched: no "find this game" panel' : 'CDE'.includes(kind) ? 'a store game has its own page' : null) },

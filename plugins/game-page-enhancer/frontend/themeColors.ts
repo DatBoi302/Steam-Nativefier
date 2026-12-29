@@ -142,7 +142,7 @@ function paint(s: CSSStyleDeclaration, under: Rgb): Rgb | null {
 }
 
 export type Seen = { window: Look; page: Look; light: boolean; worn: Worn };
-export type Look = { bg: Rgb; tx: Rgb; accent: Rgb; corner: number; font: string; from: string };
+export type Look = { bg: Rgb; tx: Rgb; accent: Rgb; corner: number; font: string; /** of the titles of Steam's windows */ title: string; from: string };
 
 /** Steam's own dialog, out of sight, with the names themes style it by. */
 const PROBE = `<div class="ModalPosition"><div class="ModalPosition_Content"><div class="DialogContent _DialogLayout GenericConfirmDialog _DialogCenterVertically"><div class="DialogContent_InnerWidth"><div class="DialogHeader">x</div><div class="DialogBody"><div class="DialogBodyText">x</div><input class="DialogInput DialogInputPlaceholder DialogTextInputBase" tabindex="-1"><a href="#" tabindex="-1">x</a><button type="button" tabindex="-1" class="DialogButton _DialogLayout Secondary Focusable">x</button><button type="button" tabindex="-1" class="DialogButton _DialogLayout Primary Focusable">x</button></div></div></div></div></div>`;
@@ -359,7 +359,7 @@ export function readTheme(doc: Document): Seen {
 			if (loudest) hit = ['the writing on the screen', loudest];
 		}
 		const r = parseFloat(of('.Secondary').borderTopLeftRadius) || 0;
-		const base = { accent: hit[1] as Rgb, corner: r, font: of('.DialogBodyText').fontFamily, from: hit[0] as string };
+		const base = { accent: hit[1] as Rgb, corner: r, font: of('.DialogBodyText').fontFamily, title: of('.DialogHeader').fontFamily, from: hit[0] as string };
 		const window = { ...base, bg: dialog, tx: text(dialog) };
 		// the page looks like the windows, unless one is light and the other dark
 		const light = pageIsLight(doc) ?? theme?.light ?? lumi(sheet) > 0.3;
@@ -384,10 +384,12 @@ function words(l: Look, worn: Worn): string {
 	for (let i = 0; i < 6 && contrast(acc, l.bg) < 2.2; i++) acc = mix(acc, light ? [0, 0, 0] : [255, 255, 255], 0.16);
 	const on = contrast([255, 255, 255], acc) >= 2.3 ? '#fff' : '#101215';
 	const deep = light ? mix(l.bg, l.tx, 0.14) : mix(l.bg, [0, 0, 0], 0.8);
-	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-tint: ${light ? 0.55 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${cornerScale(l.corner)}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${l.font ? ` --gpe-font: ${l.font.replace(/[{};]/g, '')};` : ''} --gpe-scheme: ${light ? 'light' : 'dark'}; ${wornWords(worn, { bg: l.bg, tx: l.tx, accent: acc, onAcc: on }, { contrast })}`;
+	return `--gpe-bg: ${css(l.bg)}; --gpe-tx: ${css(l.tx)}; --gpe-ink: ${css(ink)}; --gpe-deep: ${css(deep)}; --gpe-well: ${light ? 0.22 : 1}; --gpe-tint: ${light ? 0.55 : 1}; --gpe-accent: ${css(acc)}; --gpe-on-acc: ${on}; --gpe-corner: ${cornerScale(l.corner)}; --gpe-pill: ${l.corner < 1 ? 0 : 1};${breaks.ownfont ? '' : [['font', l.font], ['title', l.title]].map(([n, f]) => (f ? ` --gpe-${n}: ${f.replace(/[{};]/g, '')};` : '')).join('')} --gpe-scheme: ${light ? 'light' : 'dark'}; ${wornWords(worn, { bg: l.bg, tx: l.tx, accent: acc, onAcc: on }, { contrast })}`;
 }
 
 const ID = 'gpe-theme';
+/** The titles of our windows are written like those of Steam's. Not in the drawn game page of the settings. Steam gives every <b> its own font: ours go with what they stand in. */
+const TITLES = ':is(.gpe-sw, .hb-host, .ovp-host, .gi, .ga, .gm, .gpe-host, .gpe-emu-page-host) :is(b, strong) { font-family: inherit; } :is(.gpe-sw, .hb-host, .gi, .ga, .gpe-setup, .gpe-dg) :is(h1, h2, h3):not(.gwv-page *), .gpe-signin-title b { font-family: var(--gpe-title, inherit); } :is(.hb-host, .gi, .gpe-sw) :is(h1, h2, h3) small { font-family: var(--gpe-font, inherit); }';
 export let theme: Seen | null = null;
 
 /** Reads the theme and writes the custom properties; cheap to call again (nothing is written when nothing changed). */
@@ -411,7 +413,7 @@ export function applyTheme(doc: Document, visit = false): void {
 		doc.head.appendChild(st);
 	}
 	const own = words(theme.window, theme.worn);
-	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${own} }\n.gwv-page { ${words(theme.page, theme.worn)} --pg-ground: ${css(theme.page.bg)}; --pg-tx: ${css(theme.page.tx)}; ${pageLook(doc, own)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }\n${plainBar(theme.worn?.bar, theme.window.bg, { contrast })}`;
+	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${own} }\n${TITLES}\n.gwv-page { ${words(theme.page, theme.worn)} --pg-ground: ${css(theme.page.bg)}; --pg-tx: ${css(theme.page.tx)}; ${pageLook(doc, own)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }\n${plainBar(theme.worn?.bar, theme.window.bg, { contrast })}`;
 	if (st.textContent !== text) {
 		st.textContent = text;
 		doc.documentElement.removeAttribute('data-gpe-faint'); // another theme: look again

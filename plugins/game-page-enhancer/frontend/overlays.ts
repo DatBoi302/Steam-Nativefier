@@ -139,6 +139,8 @@ export function markFor(appid: number, slot: Slot, c: Overlays = cfg): Mark | nu
 
 /** One class per different mark: a hundred covers of one store share one rule and one picture. */
 const classes = new Map<string, string>();
+const rules: string[] = [];
+let base = 0; // how many of the sheet's rules are not marks
 let sheet: HTMLStyleElement | undefined;
 const BASE = `.gpe-ov { position: absolute; display: none; pointer-events: none; z-index: 1; background: 0 0 / 100% 100% no-repeat; }
 img ~ .gpe-ov, .gpe-ov.solo { display: block; }
@@ -151,16 +153,28 @@ export function classOf(m: Mark): string {
 	const doc = getLibraryDocument();
 	if (!sheet?.isConnected || sheet.ownerDocument !== doc) {
 		classes.clear();
+		rules.length = 0;
+		doc.getElementById('gpe-ov-css')?.remove(); // of an earlier load of this plugin
 		sheet = doc.createElement('style');
+		sheet.id = 'gpe-ov-css';
 		sheet.textContent = BASE;
 		doc.head.appendChild(sheet);
+		base = sheet.sheet!.cssRules.length;
 	}
+	// rules added while running are lost when a sheet is moved in the page: put back
+	const own = sheet.sheet!;
+	if (own.cssRules.length < base + rules.length) rules.forEach((r) => own.insertRule(r, own.cssRules.length));
 	const id = m.css + m.img;
 	let c = classes.get(id);
 	if (!c) {
-		c = `gpe-ov-${classes.size + 1}`;
+		// named after what it is, not counted: marks already on the page keep their class when the sheet is made anew, and a counted one then meant another
+		// mark (a page header wore the corner of a cover, 530 px wide)
+		let h = 5381;
+		for (let i = 0; i < id.length; i++) h = (Math.imul(h, 33) ^ id.charCodeAt(i)) >>> 0;
+		c = `gpe-ov-${h.toString(36)}`;
 		classes.set(id, c);
-		sheet.sheet!.insertRule(`.gpe-ov.${c} { ${m.css}; background-image: url("${m.img}"); }`, sheet.sheet!.cssRules.length);
+		rules.push(`.gpe-ov.${c} { ${m.css}; background-image: url("${m.img}"); }`);
+		own.insertRule(rules[rules.length - 1], own.cssRules.length);
 	}
 	return `gpe-ov ${c}`;
 }

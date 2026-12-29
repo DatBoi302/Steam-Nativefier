@@ -1,5 +1,6 @@
 import { soundMatches } from '../../matchStore';
 import { pushFailed } from '../../playtime';
+import { fitPage } from '../../pictures';
 import { asJson } from '../../bridge';
 import { candidateUrls, iconIsOfficial, markFiller, officialNews, sigOf, SLOTS, smallTwin, stillOurs, unmarkApplied, viaBackend } from '../../artwork';
 import { artRules, freshMatches, type Held, heldIn, pickSgdb, planFor, sourcesFor } from '../../autoArt';
@@ -109,7 +110,7 @@ register({
 					await sleep(150);
 					if (!doc.querySelector('.gs-row[data-r]')) continue; // a hand-made page draws its own (ui.pages checks those)
 					for (const { r, c } of rows) {
-						if (r.t === 'scopeonly' || c.fold) continue; // drawn only inside a folded "Advanced" / per kind
+						if (r.t === 'scopeonly' || c.fold || r.hidden?.()) continue; // drawn only inside a folded "Advanced" / per kind / while another line has its place
 						n++;
 						if (!doc.querySelector(`[data-r="${CSS.escape(r.id)}"]`)) missing.push(`${a.id}.${t.id}.${r.id}`);
 					}
@@ -443,6 +444,96 @@ register({
 			const [from, to] = [heights[0], heights[heights.length - 1]];
 			if (to <= from + 20) return F('the module did not open', 'frontend/modulesCard.tsx', { heights });
 			return heights.some((x) => x > from + 4 && x < to - 4) ? P(`${from} to ${to} px in steps`, { heights }) : F('it jumped open', 'frontend/ui.tsx (Fold), frontend/dom.ts (.gpe-collapse)', { heights });
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+/** Break: `pushup`. */
+register({
+	id: 'ui.line.open',
+	group: 'settings window',
+	title: 'Opening a line of the Game Page settings holds the list and the window still',
+	limitMs: 25_000,
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		s.open('layout.game');
+		try {
+			if (!(await until(() => doc.querySelectorAll('.gw-pvl .gw-arr').length > 3))) return F('the Game Page settings did not appear', 'frontend/settingsWindow.tsx');
+			await sleep(500);
+			const list = doc.querySelector<HTMLElement>('.gw-pvl')!;
+			const all: HTMLElement[] = [];
+			for (let e: HTMLElement | null = list; e; e = e.parentElement) all.push(e);
+			const was = all.map((e) => e.scrollTop);
+			const room = list.clientHeight - list.scrollHeight; // below 0: the list is longer than the window even with every line shut
+			const moved: string[] = [];
+			const lines = [...list.querySelectorAll<HTMLElement>('.gw-arr')];
+			let fits = 0;
+			for (const b of lines) {
+				b.click();
+				await sleep(720);
+				if (list.scrollHeight <= list.clientHeight + 1) fits++;
+				all.forEach((e, i) => {
+					const by = Math.round(e.scrollTop - was[i]);
+					if (Math.abs(by) > 1) moved.push(`${b.getAttribute('aria-label')}: ${i ? e.className.split(' ')[0] || e.tagName : 'the list'} by ${by} px`);
+					e.scrollTop = was[i];
+				});
+			}
+			const high = doc.defaultView!.innerHeight;
+			const data = { window: high, list: list.clientHeight, lines: lines.length, fit_when_open: fits, moved };
+			const outer = moved.filter((m) => !m.includes(': the list'));
+			if (outer.length) return F(outer.slice(0, 3).join('; '), 'frontend/motion.tsx reveal', data);
+			// in a low window the list has to move to show what was opened
+			if (moved.length && high >= 1000 && room >= 0) return F(moved.slice(0, 3).join('; '), 'frontend/settingsSchema.tsx: too much on the page; motion.tsx reveal', data);
+			return P(`${lines.length} lines opened, ${moved.length ? `${moved.length} moved the list of a low window` : 'nothing moved'}`, data);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+/** Break: `pagefull`. */
+register({
+	id: 'ui.page.fits',
+	group: 'settings window',
+	title: 'The small page in the Game Page settings has room for every box and for the highest header',
+	run: async () => {
+		const s = settings();
+		if (!s?.open) return S('the settings window is not available');
+		const doc = getLibraryDocument();
+		await fresh();
+		s.open('layout.game');
+		try {
+			if (!(await until(() => !!doc.querySelector('.gwv-page .gwv-sec')))) return F('the picture did not appear', 'frontend/pictures.tsx');
+			await sleep(600);
+			const sheet = doc.querySelector<HTMLElement>('.gwv-page')!;
+			const hero = sheet.querySelector<HTMLElement>('.gwv-hero')!;
+			const page = sheet.getBoundingClientRect();
+			const high = doc.defaultView!.innerHeight;
+			// the header at both ends of its slider, then every box on: only the picture is changed, no setting (the achievements stand on one side)
+			const was = hero.offsetHeight;
+			const still = (): number => (fitPage(sheet), parseFloat(hero.style.height));
+			hero.style.transition = 'none';
+			for (const e of sheet.querySelectorAll<HTMLElement>('.gwv-part')) e.style.transition = 'none';
+			const at = hero.dataset.step!;
+			hero.dataset.step = '0';
+			const low = still();
+			hero.dataset.step = at;
+			sheet.querySelectorAll('.gwv-part.off').forEach((e) => !e.querySelector('[data-k=ach]') && e.classList.remove('off'));
+			if (Math.abs(still() - was) > 1) return F(`the header goes from ${was} to ${still()} px when boxes are switched on`, 'frontend/pictures.tsx fitPage');
+			hero.dataset.step = '1';
+			const top = still();
+			if (high >= 960 && top - low < 60) return F(`the height slider moves the header by ${top - low} px only`, 'frontend/pictures.tsx fitPage');
+			const kind = getComputedStyle(sheet.querySelector('.gwv-kind')!);
+			if (!sheet.matches(':hover') && !sheet.contains(doc.activeElement) && kind.pointerEvents !== 'none') return F('Steam | Non-Steam lies over the header without the mouse there', 'extra.css .gwv-kind');
+			const cut = [...doc.querySelectorAll<HTMLElement>('.gwv-page .gwv-sec')].filter((e) => !e.closest('.gwv-part.off') && e.getBoundingClientRect().bottom > page.bottom + 1).map((e) => `${e.dataset.k} ${Math.round(e.getBoundingClientRect().bottom - page.bottom)} px`);
+			const data = { page: Math.round(page.height), window: high, header: [low, top], shrunk: sheet.querySelector<HTMLElement>('.gwv-cols')!.style.transform, cut };
+			if (!cut.length) return P(`all in ${data.page} px, header ${low} to ${top} px`, data);
+			return high < 960 ? S(`a low window (${high} px): ${cut.join(', ')} under the edge`) : F(`under the lower edge: ${cut.join(', ')}`, 'frontend/pictures.tsx PageAside, extra.css .gwv-page', data);
 		} finally {
 			s.close?.();
 		}
