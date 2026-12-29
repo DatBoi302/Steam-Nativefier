@@ -1,8 +1,10 @@
 import { getLibraryDocument } from '../../dom';
-import { getAllMatches, getOverride, isShortcutApp } from '../../matchStore';
+import { getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
+import { onOwnCard, ownActivityStatus } from '../../ownActivity';
+import { isLabel } from '../../steamText';
 import { getCurrentAppid, goQuietly } from '../../pageWatcher';
-import { getCardsBox, getNewsMode, getNonSteamWidgets, getReviewBox, inScope } from '../../prefs';
-import { isStandIn, sectionStatus } from '../../steamSections';
+import { getCardsBox, getNewsMode, getNonSteamWidgets, getOwnUnlocks, getReviewBox, inScope } from '../../prefs';
+import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { register } from '../runner';
 import { F, P, S } from '../types';
@@ -33,10 +35,10 @@ const matchedPage = async (): Promise<{ appid: number; real: number } | null> =>
 register({
 	id: 'steam.sections',
 	group: 'game page',
-	title: 'Steam still has the sections we borrow (Activity, Friends who play, Trading cards, My review)',
+	title: 'Steam still has the sections we borrow (Featured, Activity, Friends who play, Trading cards, My review)',
 	run: () => {
 		const s = sectionStatus();
-		return s.found.length === 4 ? P(s.found.join(', '), s) : F(`${s.problem}; found: ${s.found.join(', ') || 'none'}. Pages show our news list instead`, 'frontend/steamSections.tsx pageLayout, read', s);
+		return s.found.length === NAMES.length ? P(s.found.join(', '), s) : F(`${s.problem}; found: ${s.found.join(', ') || 'none'}. Pages show our news list instead`, 'frontend/steamSections.tsx pageLayout, read', s);
 	},
 });
 
@@ -102,5 +104,95 @@ register({
 		const data = { start, now, shown };
 		if (now !== start) return F('the click left the page', 'frontend/steamSections.tsx navigatorFor', data);
 		return shown ? P('opens over the page', data) : F('the click did nothing', 'frontend/steamSections.tsx navigatorFor, activityFeed.tsx openEventPopover', data);
+	},
+});
+
+/** A matched game with an unlock that has a date: the open page's, else the first of the library (reads only what is saved, at most 80 games). */
+const withUnlock = async (): Promise<{ appid: number; real: number; data: AchievementData } | null> => {
+	const now = openPage();
+	const all = getAllMatches().filter(([a, r]) => r > 0 && isShortcutApp(a) && g.appStore?.GetAppOverviewByAppID?.(a)).map(([appid, real]) => ({ appid, real }));
+	const recent = (x: { appid: number }): number => g.appStore.GetAppOverviewByAppID(x.appid)?.rt_last_time_played ?? 0;
+	for (const x of [...(now ? [now] : []), ...all.sort((a, b) => recent(b) - recent(a)).slice(0, 80)]) {
+		const data = await getAchievements(x.real, x.appid);
+		if (data.ok && data.found && data.list?.some((a) => a.earned && a.time)) return { ...x, data };
+	}
+	return null;
+};
+
+/** Opens one card and comes back. Break: `ownact`. */
+register({
+	id: 'page.own',
+	group: 'game page',
+	title: 'Your own unlocks stand in Activity, and never in what Steam saves',
+	limitMs: 25_000,
+	run: async () => {
+		if (!getNonSteamWidgets() || !getOwnUnlocks() || getNewsMode() !== 'steam') return S('switched off');
+		const it = await withUnlock();
+		if (!it) return S('not covered on this PC: no matched game has an unlock with a date');
+		if (getCurrentAppid() !== it.appid) goQuietly('/library/app/' + it.appid);
+		if (!inScope('activity', true, it.appid)) return S('Activity is switched off for this game');
+		let s = ownActivityStatus(it.real);
+		for (let i = 0; i < 50 && !s.shown; i++) {
+			await wait(200);
+			s = ownActivityStatus(it.real);
+		}
+		const data = { appid: it.appid, real: it.real, source: it.data.source, ...s };
+		if (s.in_steams) return F(`${s.in_steams} of our cards are in Steam’s own list, which it saves`, 'frontend/ownActivity.ts', data);
+		if (!s.held || !s.cards) return F('the unlocks did not become cards', 'frontend/ownActivity.ts fill, patchStore', data);
+		if (!s.shown) {
+			const act = g.appActivityStore.GetAppActivity(it.real);
+			const newest = Math.max(...it.data.list!.filter((a) => a.earned && a.time).map((a) => (a.time! > 1e12 ? a.time! / 1000 : a.time!)));
+			return act && !act.m_bNoMoreHistoryAvailable && newest < act.GetOldestActivityTime() ? S('the unlocks are older than what Steam has read: they come with “Load More”') : F('no card of ours is in the list', 'frontend/ownActivity.ts days', data);
+		}
+		// a click on one opens this game's list, not the empty one of a copy that is not owned
+		const mgr = g.MainWindowBrowserManager;
+		const at = (): string => mgr?.m_lastLocation?.pathname ?? '';
+		const start = at();
+		const names = new Set(it.data.list!.filter((a) => a.earned).map((a) => a.name));
+		const card = [...(host('news')?.querySelectorAll<HTMLElement>('[role=link]') ?? [])].find((e) => [...e.querySelectorAll('div')].some((d) => !d.childElementCount && names.has(d.textContent ?? '')) && onOwnCard(e));
+		if (card && isStandIn(g.appStore?.GetAppOverviewByAppID?.(it.real))) {
+			card.click();
+			for (let i = 0; i < 25 && at() === start; i++) await wait(100);
+			const now = at();
+			await wait(300);
+			if (now !== start) mgr.m_history.goBack();
+			await wait(500);
+			if (!now.includes(String(it.appid)) || (now === start && !g.__gpeAchOverlay?.isOpen?.())) return F(`a click on your card opens ${now}`, 'frontend/steamSections.tsx click, ownActivity.ts onOwnCard', data);
+			if (now === start) g.__gpeAchOverlay.close();
+		}
+		return P(`${s.shown} day${s.shown > 1 ? 's' : ''} with your unlocks (${s.with_time} of ${s.unlocked} have a date)`, data);
+	},
+});
+
+/** Break: `featfold`. */
+register({
+	id: 'page.featured',
+	group: 'game page',
+	title: 'Featured folds down to its coloured bar',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const bar = [...doc.querySelectorAll<HTMLElement>('div')].find((e) => /^[^]+$/.test(e.textContent ?? '') && e.childElementCount <= 1 && e.nextElementSibling && isLabel(e, 'featured'));
+		if (!bar) return S('not covered: Steam features nothing on the open page');
+		if (!inScope('fold', isShortcutApp(getCurrentAppid() ?? 0), getCurrentAppid() ?? 0)) return S('folding is switched off');
+		const fold = g.__gpeFold;
+		const sec = bar.closest<HTMLElement>('[data-gpe-coll]');
+		if (!sec || !bar.querySelector('.gpe-chev')) return F('Featured has no arrow', 'frontend/widgetCollapse.ts featuredBar, decorate');
+		const was = sec.hasAttribute('data-gpe-collapsed');
+		if (was) return P('folded by you');
+		bar.scrollIntoView({ block: 'center' });
+		await wait(200);
+		const open = sec.offsetHeight;
+		fold.set('featured', true);
+		await wait(900);
+		const shut = sec.offsetHeight;
+		const seen = bar.getBoundingClientRect();
+		const there = doc.elementFromPoint(seen.left + 20, seen.top + seen.height / 2);
+		const view = seen.top > 0 && seen.bottom < doc.defaultView!.innerHeight;
+		fold.set('featured', false);
+		await wait(900);
+		const data = { open, shut, bar: Math.round(seen.height), again: sec.offsetHeight };
+		if (view && !bar.contains(there)) return F('folded, its bar is gone too', 'frontend/widgetCollapse.ts KEEP_CLIP', data);
+		if (shut > seen.height + 24 || seen.height < 10) return F(`folded it is ${shut} px high, its bar ${Math.round(seen.height)}`, 'frontend/widgetCollapse.ts setFolded keep', data);
+		return Math.abs(sec.offsetHeight - open) > 2 ? F('it does not open to its old height', 'frontend/widgetCollapse.ts setFolded', data) : P(`${open} px open, ${shut} px folded`, data);
 	},
 });

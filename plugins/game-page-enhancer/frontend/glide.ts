@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { breaks } from './diag/breaks';
 import { soon } from './motion';
-import { GONE, offsetOf, pace, plan, settle, type Side, type Way } from './moves';
+import { GONE, moveTime, offsetOf, pace, plan, settle, type Side, type Way } from './moves';
 import { getPageMove } from './prefs';
 
 /**
@@ -38,6 +38,8 @@ function ghost(el: HTMLElement, css: string): HTMLElement {
 	copy.setAttribute('aria-hidden', 'true');
 	copy.inert = true;
 	copy.style.cssText += `;position:absolute;margin:0;pointer-events:none;${css}`;
+	// whatever goes wrong with its move, a copy never outlives it
+	if (!breaks.twoghosts) setTimeout(() => copy.remove(), moveTime() + 500);
 	return copy;
 }
 
@@ -90,15 +92,14 @@ export function useHandover(page: RefObject<HTMLElement | null>, list: string): 
 
 const rise = (row: HTMLElement, n: number) => row.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 300, delay: 50 + 25 * Math.min(n, 10), easing: EASE, fill: 'backwards' });
 
-let leftAt = 0;
 let next: { copy: HTMLElement; part?: string; way: Way; from: { x: number; y: number }; tops: number[][] } | null = null;
 
 /** A copy of the page as it stands is laid over it, before the page changes. */
 function leave(box: HTMLElement, way: Way, part?: string): void {
-	const win = box.ownerDocument.defaultView!;
 	if (!box.isConnected || breaks.noexit || box.closest('.leaving') || calm(box)) return;
-	if (win.performance.now() - leftAt < 30) return; // a part of a page that goes as a whole
-	leftAt = win.performance.now();
+	// a part of a page that goes as a whole: `next` stands until the page that comes has taken it. Not by the clock: on a busy PC the first copy alone took longer
+	// than any limit, a second one was made and the first stayed over the page for good.
+	if (next && !breaks.twoghosts) return;
 	const move = getPageMove();
 	const host = box.parentElement!;
 	// one that is still on its way: this one goes on from where it is seen

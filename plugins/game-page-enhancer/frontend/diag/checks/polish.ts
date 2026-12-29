@@ -195,6 +195,46 @@ register({
 	},
 });
 
+/** As fast as a hand can click, and faster, on a PC that is busy. Break: `twoghosts`. */
+register({
+	id: 'ui.fast',
+	group: 'settings window',
+	title: 'Changing settings pages fast leaves no page lying under the next one',
+	limitMs: 20_000,
+	run: async () => {
+		const s = win();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		const d = getLibraryDocument();
+		if (d.defaultView!.matchMedia('(prefers-reduced-motion: reduce)').matches) return S('Windows is set to show no animations');
+		const pages = ['home.home', 'layout.game', 'layout.links', 'opts.opts', 'lib.games', 'lib.add', 'emu.prof', 'data.bk', 'data.saves', 'about.about'];
+		const busy = (ms: number): void => {
+			for (const t = performance.now(); performance.now() - t < ms; );
+		};
+		const bad: string[] = [];
+		let most = 0;
+		try {
+			s.open('home.home');
+			await wait(900);
+			for (const [gap, load] of [[0, 0], [120, 0], [40, 45]]) {
+				for (const p of pages) {
+					s.open(p);
+					if (load) busy(load);
+					await wait(gap);
+					most = Math.max(most, d.querySelectorAll('.gw-main .gpe-ghosts').length);
+				}
+				await wait(1300);
+				const stay = d.querySelectorAll('.gw-main .gpe-ghosts').length;
+				if (stay) bad.push(`${stay} pages stay behind when changed every ${gap} ms`);
+				d.querySelectorAll('.gw-main .gpe-ghosts').forEach((e) => e.remove());
+			}
+			if (most > 1) bad.push(`${most} old pages at once`);
+			return bad.length ? F(bad.join('; '), 'frontend/glide.ts leave, ghost; frontend/moves.ts plan') : P(`${pages.length * 3} changes, never more than one page on its way out`);
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
 /** Break: `noexit`. */
 register({
 	id: 'ui.leave',

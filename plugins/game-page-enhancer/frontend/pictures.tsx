@@ -313,7 +313,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	const has = (k: string): boolean => widgets && (!own || !!rv(k, true));
 	const mode = own ? rv<string>('newsContent', 'steam') : 'steam';
 	const feed = mode === 'steam'; // Steam's own Activity: friends stand between the news
-	const posts = POSTS.filter((p) => (mode === 'updates' ? p[1] === 'u' : mode === 'news' ? p[1] === 'o' : feed ? p[1] !== 'p' : true)).slice(0, 2);
+	const posts = POSTS.filter((p) => (mode === 'updates' ? p[1] === 'u' : mode === 'news' ? p[1] === 'o' : feed ? p[1] === 'u' : true)).slice(0, feed ? 1 : 2);
 	const bar = playbarScopeOn();
 	const stats = playbarStats().filter((x) => STAT_VALUE[x.id] && (bar || STEAM_STATS.includes(x.id)));
 	const tidy = bar && forKind('tidy', 'off');
@@ -408,6 +408,28 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 								<span>Steam has no details to show for it.</span>
 							</div>
 						</Part>
+						<Part on={feed && has('newsOn') && (!own || !!rv('featBox', true))}>
+							<div className="gwv-feat" data-k="feat" data-f="featBox">
+								<b data-f="fold foldAnim foldMem">
+									FEATURED
+									{forKind('fold', 'all') && (
+										<svg viewBox="0 0 24 24" aria-hidden="true">
+											<path d="m6 9 6 6 6-6" />
+										</svg>
+									)}
+								</b>
+								<span className="gwv-post">
+									<Bit shots={shots} n={4} id={id} />
+									<span>
+										<strong>Winter event</strong>
+										<small>
+											<em className="o">Official post</em>
+											Dec 12
+										</small>
+									</span>
+								</span>
+							</div>
+						</Part>
 						<Part on={has('nativeSummary')}>
 							<Card title="Post-Game Summary" k="post" f="nativeSummary nsWidgets">
 								<span className="gwv-shs">
@@ -428,6 +450,17 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 											<small>{won.name}</small>
 										</span>
 									</span>
+								)}
+								{feed && own && (
+									<Part on={!!rv('ownUnlocks', true)}>
+										<span className="gwv-ach" data-f="ownUnlocks">
+											<AchPic u={won} />
+											<span>
+												You achieved
+												<small>{won.name}</small>
+											</span>
+										</span>
+									</Part>
 								)}
 								{posts.map((post, i) => (
 									<span key={post[0]} className="gwv-post" data-f="newsContent clkNews linkHandling">

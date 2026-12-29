@@ -157,9 +157,16 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 						</div>
 					) : (
 						<div className="gw-kids">
-							{under.filter((u) => !u.hidden?.() || flash === u.id || found === u.id).map((u) => (
+							{under.filter((u) => !u.asChip && (!u.hidden?.() || flash === u.id || found === u.id)).map((u) => (
 								<SettingRow key={u.id} r={u} card={card} flash={flash === u.id} />
 							))}
+							{under.some((u) => u.asChip) && (
+								<div className="gw-chips">
+									{(under.filter((u) => u.asChip) as Array<Row & { t: 'sw' }>).map((c) => (
+										<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} off={c.enabled ? !c.enabled() : false} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
+									))}
+								</div>
+							)}
 						</div>
 					)}
 					{List && <List />}
@@ -226,8 +233,6 @@ const TIPS: Record<string, string> = {
 	ptTrack: 'Steam keeps none for non-Steam games.',
 	newsNew: 'For posts from the last 14 days.',
 	statusBox: 'All your friends see what you post.',
-	cardsBox: 'Only the Steam copy of a game earns them.',
-	reviewBox: 'Steam takes reviews only from owners.',
 	linkHandling: 'A right click shows every choice.',
 	foldAnim: 'Fade can flash black on some PCs.',
 	bhKeep: 'The 20 newest pages.',

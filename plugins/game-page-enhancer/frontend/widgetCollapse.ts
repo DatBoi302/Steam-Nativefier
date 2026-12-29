@@ -6,6 +6,8 @@ import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { CHEVRON_CSS, chevronHTML } from './chevronMorph';
 import { isShortcutApp } from './matchStore';
 import { getCollapsedSections, getFoldStyle, inScope, pagePersists, setCollapsedSections } from './prefs';
+import { isLabel } from './steamText';
+import { breaks } from './diag/breaks';
 import { hasSteamClass, steamClass, steamSel, steamSelectorEpoch, stripSteamClasses } from './steamSelectors';
 
 /**
@@ -25,8 +27,11 @@ const COLL = 'data-gpe-coll'; // decorated section
 const FOLDED = 'data-gpe-collapsed'; // folded section
 const MOVING = 'data-gpe-moving'; // while the animation runs
 const TARGET = 'data-gpe-fold'; // where the section is GOING (set the moment it is clicked); FOLDED is only set once it has fully closed
+/** Cuts off below only: a theme can place the bar above its box (Zehn), where `overflow: hidden` would take it away with the rest. */
+const KEEP_CLIP = 'inset(-60px -20px 0 -20px)';
+const BAR = 'data-gpe-foldbar'; // Featured: the coloured bar that is its title
 const STYLE_ID = 'gpe-collapse-styles';
-const STYLE_VERSION = '12';
+const STYLE_VERSION = '13';
 const sectionSel = () => steamSel('section', 'AppDetailsSection');
 const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close button; our own settings panel (it opens and closes by itself)
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
@@ -54,6 +59,16 @@ function buildCss(): string {
 @keyframes gpeChevPop { 0% { transform: scale(1); } 30% { transform: scale(1.45); } 100% { transform: scale(1); } }
 [${COLL}] > h2 .gpe-chev:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; border-radius: 4px; }
 [${FOLDED}] > ${container} { display: none !important; }
+/* Featured: the bar is part of the box, which closes down to it. Its own colours stay; the arrow stands beside the word */
+[${FOLDED}][data-gpe-keep] > ${container} { display: block !important; height: var(--gpe-keep) !important; min-height: 0 !important; clip-path: ${KEEP_CLIP}; }
+/* where a theme makes the bar a small tag in the corner (Material), no slice of the picture is left beside it */
+[${FOLDED}][data-gpe-keep] [${BAR}] ~ * { visibility: hidden; }
+[data-gpe-keep] { position: relative; z-index: 1; } /* Zehn: the column above lies over the bar, and the bar itself lets clicks through (decorate) */
+[${BAR}] { cursor: pointer; user-select: none; -webkit-user-select: none; align-items: center; }
+[${BAR}] .gpe-chev { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; height: 12px; margin-inline-start: 8px; opacity: 0; transform: translateX(-4px); transition: opacity .2s ease, transform .4s cubic-bezier(.3,.9,.3,1); color: inherit; }
+[${BAR}] .gpe-chev .gpe-cv { width: 12px; height: 12px; --l: 3.7px; --t: 1.5px; --a: -42deg; --vy: -1.2px; }
+[${BAR}]:hover .gpe-chev, [${BAR}]:focus-within .gpe-chev, [${MOVING}] [${BAR}] .gpe-chev { opacity: .9; transform: none; }
+[${TARGET}] [${BAR}] .gpe-chev .gpe-cv { --a: 42deg; --vy: 1.2px; }
 [${COLL}] > h2 ${labelText} { transition: opacity .35s ease, letter-spacing .5s cubic-bezier(.3,.8,.3,1); }
 [${FOLDED}] > h2 ${labelText} { opacity: .68; letter-spacing: .04em; }
 [${FOLDED}] > h2:hover ${labelText} { opacity: 1; }
@@ -120,7 +135,17 @@ function saveState(appid: number) {
 
 // ---- sections ---------------------------------------------------------------------------------------------------------
 
-type Parts = { sec: HTMLElement; head: HTMLElement; body: HTMLElement };
+/** `keep`: the title stands inside the box (Featured), so this much of the box stays when it is folded. */
+type Parts = { sec: HTMLElement; head: HTMLElement; body: HTMLElement; keep?: boolean };
+
+/** Steam's Featured has no heading: its title is the coloured bar on top of the card. */
+function featuredBar(body: HTMLElement): HTMLElement | null {
+	const had = body.querySelector<HTMLElement>(`[${BAR}]`);
+	if (had) return had;
+	for (const e of body.querySelectorAll<HTMLElement>('div')) if (!e.children.length && e.nextElementSibling && isLabel(e, 'featured')) return e;
+	return null;
+}
+const barHeight = (p: Parts): number => Math.max(0, Math.ceil(p.head.getBoundingClientRect().bottom - p.body.getBoundingClientRect().top));
 
 function partsOf(sec: Element): Parts | null {
 	let head: HTMLElement | null = null;
@@ -128,6 +153,10 @@ function partsOf(sec: Element): Parts | null {
 	for (const kid of Array.from(sec.children)) {
 		if (kid.tagName === 'H2') head ??= kid as HTMLElement;
 		else if (hasSteamClass(kid, 'section', 'AppDetailsSectionContainer')) body ??= kid as HTMLElement;
+	}
+	if (!head && body && !breaks.featfold) {
+		const bar = featuredBar(body);
+		if (bar) return { sec: sec as HTMLElement, head: bar, body, keep: true };
 	}
 	return head && body ? { sec: sec as HTMLElement, head, body } : null;
 }
@@ -226,6 +255,8 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	// unfolding: the body is `display:none` while folded, so show it first and only then measure what it should grow to
 	if (!folded) sec.removeAttribute(FOLDED);
 	const full = body.offsetHeight;
+	const keep = p.keep ? barHeight(p) : 0;
+	if (p.keep) sec.style.setProperty('--gpe-keep', `${keep}px`);
 	const fx = getFoldStyle();
 	// A very tall body (the native Community Content widget) is never animated: stretching a layer that tall is what painted black / left
 	// holes in the page, and the capped-height workaround still had to snap to the real size at the end. It jumps, like before the animation existed,
@@ -239,10 +270,11 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	// backdrop blur (or a 10 000 px tall Community Content body) can paint black. The fade is opt-in (settings: Widget Fold Animation).
 	const fade = fx === 'fade' && full < 1500;
 	const open: Keyframe = { height: `${full}px`, ...edge, ...(fade ? { opacity: 1 } : {}) };
-	const closed: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
+	const closed: Keyframe = p.keep ? { height: `${keep}px`, ...edge } : { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', ...(fade ? { opacity: 0 } : {}) };
 	if (!original.has(body)) original.set(body, { overflow: body.style.overflow, box: body.style.boxSizing });
 	const prev = original.get(body)!;
-	body.style.overflow = 'hidden';
+	if (p.keep) body.style.clipPath = KEEP_CLIP;
+	else body.style.overflow = 'hidden';
 	body.style.boxSizing = 'border-box';
 	// the space the open body leaves below itself is kept between folded sections: it moves from the body to the section as one folds, so the gap never jumps (a registered custom property carries it: themes pin margins with !important, which an animation cannot beat)
 	const gap = (parseFloat(edge.paddingBottom) || 0) + (parseFloat(edge.marginBottom) || 0);
@@ -254,6 +286,7 @@ function setFolded(p: Parts, folded: boolean, animate: boolean, delay = 0) {
 	running.set(body, anim);
 	const restore = () => {
 		body.style.overflow = prev.overflow;
+		body.style.clipPath = '';
 		body.style.boxSizing = prev.box;
 		gapAnim.cancel();
 	};
@@ -279,10 +312,17 @@ function toggleSection(p: Parts, appid: number) {
 }
 
 function decorate(sec: Element, appid: number) {
-	if (sec.hasAttribute(COLL) || sec.closest(SKIP) || sec.matches(SKIP)) return;
+	if (sec.closest(SKIP)) return;
+	const done = sec.hasAttribute(COLL);
+	if (done && !sec.hasAttribute('data-gpe-keep')) return;
 	const p = partsOf(sec);
-	if (!p) return;
+	if (!p || (done && p.head.hasAttribute(BAR))) return; // Steam draws Featured's card anew when it comes back into view
 	sec.setAttribute(COLL, '1');
+	if (p.keep) {
+		sec.setAttribute('data-gpe-keep', '1');
+		p.head.setAttribute(BAR, '1');
+		p.head.style.setProperty('pointer-events', 'auto', 'important'); // Zehn's own `none` is stronger than a rule of ours
+	}
 	const doc = sec.ownerDocument;
 	const chev = doc.createElement('span');
 	chev.className = 'gpe-chev';
@@ -321,7 +361,10 @@ function teardownFold(doc: Document) {
 			p.body.style.boxSizing = '';
 		}
 		sec.querySelectorAll('.gpe-chev').forEach((c) => c.remove());
-		[COLL, FOLDED, MOVING, TARGET].forEach((a) => sec.removeAttribute(a));
+		const bar = sec.querySelector<HTMLElement>(`[${BAR}]`);
+		bar?.style.removeProperty('pointer-events');
+		bar?.removeAttribute(BAR);
+		[COLL, FOLDED, MOVING, TARGET, 'data-gpe-keep'].forEach((a) => sec.removeAttribute(a));
 	});
 }
 

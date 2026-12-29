@@ -2,24 +2,27 @@ import { Component, createElement, useEffect, useState, type ComponentType, type
 import { openEventPopover } from './activityFeed';
 import { ContextBridge } from './contextBridge';
 import { breaks } from './diag/breaks';
-import { getDisplayName } from './matchStore';
+import { getDisplayName, type AchievementData } from './matchStore';
+import { holdOwnActivity, onOwnCard, openOwnList, setOwnActivity } from './ownActivity';
 import { steamPart } from './steamParts';
 
 /**
- * Sections of a Steam game's page that Steam never shows for a non-Steam game (Activity, Friends who play, Trading cards, My review), drawn by Steam's
+ * Sections of a Steam game's page that Steam never shows for a non-Steam game (Featured, Activity, Friends who play, Trading cards, My review), drawn by Steam's
  * own components for the matched game.
  *
  * Steam does not export those components, but it does export the page layout that uses them: a plain function that returns the page as
  * elements. It is asked once for the sections we want, and the component of each is read off its answer. Nothing of Steam's page is changed.
  *
- * Two things a game that is not in the library lacks:
+ * Three things a game that is not in the library lacks:
  *  - its library entry (`GetAppOverviewByAppID`), which the sections read without looking: a stand-in answers while such a section is on
  *    screen, for that one game only, and says "a game, not in the library". An entry Steam really has always wins.
+ *  - its details (`GetAppDetails`): Featured asks them for the game's DLC and fails without an answer. The stand-in says there are none to offer.
  *  - its library page: a click on a post would go there. The section gets a navigator that opens the post on the page that is open.
  */
 
-export type SectionName = 'activity' | 'friends' | 'cards' | 'review';
-const NAMES: SectionName[] = ['activity', 'friends', 'cards', 'review'];
+export type SectionName = 'activityrollup' | 'activity' | 'friends' | 'cards' | 'review';
+/** `activityrollup` is what Steam calls Featured. */
+export const NAMES: SectionName[] = ['activityrollup', 'activity', 'friends', 'cards', 'review'];
 const g = globalThis as any;
 
 const pageLayout = steamPart<(p: any) => any>(
@@ -67,7 +70,7 @@ export const steamSection = (name: SectionName): ComponentType<any> | null => re
 
 // ---- the stand-in for a library entry --------------------------------------------------------------------------------------------------
 
-const held = new Map<number, { users: number; entry: any }>();
+const held = new Map<number, { users: number; entry: any; details: any }>();
 const STAND_IN = '__gpeStandIn';
 
 /** True for the stand-in: a game Steam has no entry for. Whoever asks "is it owned?" must not take it for one. */
@@ -84,6 +87,14 @@ function patchStore(): void {
 	ask.__gpeHeld = held;
 	ask.__gpeOrig = orig;
 	store.GetAppOverviewByAppID = ask;
+	const more = g.appDetailsStore;
+	const details = more?.GetAppDetails?.__gpeOrig ?? more?.GetAppDetails;
+	if (typeof details !== 'function') return;
+	const tell: any = function (this: any, id: number) {
+		return details.call(more, id) ?? held.get(Number(id))?.details ?? null;
+	};
+	tell.__gpeOrig = details;
+	more.GetAppDetails = tell;
 }
 
 function makeEntry(real: number, shortcut: number): any {
@@ -101,7 +112,7 @@ function makeEntry(real: number, shortcut: number): any {
 }
 
 function hold(real: number, shortcut: number): () => void {
-	const h = held.get(real) ?? { users: 0, entry: breaks.standin ? null : makeEntry(real, shortcut) };
+	const h = held.get(real) ?? { users: 0, entry: breaks.standin ? null : makeEntry(real, shortcut), details: breaks.standin ? null : { [STAND_IN]: true, unAppID: real, strDisplayName: getDisplayName(shortcut) ?? '', bAvailableContentOnStore: false, vecDLC: [] } };
 	h.users++;
 	held.set(real, h);
 	patchStore();
@@ -150,12 +161,28 @@ function navigatorFor(real: number) {
 	};
 }
 
-export function SteamSection({ name, appid, real, fallback = null, more }: { name: SectionName; appid: number; real: number; fallback?: ReactNode; more?: Record<string, unknown> }) {
+export function SteamSection({ name, appid, real, fallback = null, more, own }: { name: SectionName; appid: number; real: number; fallback?: ReactNode; more?: Record<string, unknown>; /** the owner's unlocks, for Activity */ own?: () => Promise<AchievementData> }) {
 	const Native = steamSection(name);
 	// held before the first render of Steam's part, let go when the section leaves
 	const [release] = useState(() => hold(real, appid));
 	useEffect(() => release, [release]);
+	const [leave] = useState(() => (own ? holdOwnActivity(real) : undefined));
+	useEffect(() => {
+		let on = true;
+		void own?.().then((d) => on && setOwnActivity(real, d), () => undefined);
+		return () => {
+			on = false;
+			leave?.();
+		};
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	const [nav] = useState(() => navigatorFor(real));
+	/** One's own card: Steam would open its list of a game that is not in the library, which is empty. */
+	const click = (e: { target: EventTarget; preventDefault: () => void; stopPropagation: () => void }): void => {
+		if (!own || !onOwnCard(e.target as Element) || !isStandIn(g.appStore?.GetAppOverviewByAppID?.(real))) return;
+		e.preventDefault();
+		e.stopPropagation();
+		void own().then((d) => openOwnList(appid, real, d));
+	};
 	const [details] = useState(() => Object.create(g.appDetailsStore?.GetAppDetails?.(appid) ?? {}, { unAppID: { value: real } }));
 	const note = (err: string): void => void shown.set(name, { appid, real, by: 'ours', why: err });
 	if (!Native) {
@@ -163,12 +190,12 @@ export function SteamSection({ name, appid, real, fallback = null, more }: { nam
 		return <>{fallback}</>;
 	}
 	shown.set(name, { appid, real, by: 'steam', why: '' });
-	const props = name === 'activity' ? { appid: real } : { details, ...(name === 'review' ? { overview: g.appStore?.GetAppOverviewByAppID?.(real) } : {}) };
+	const props = name === 'activity' || name === 'activityrollup' ? { appid: real } : { details, ...(name === 'review' ? { overview: g.appStore?.GetAppOverviewByAppID?.(real) } : {}) };
 	return (
 		<Guard name={name} note={note} fallback={fallback}>
 			{/* the bridge looks for Steam's tree from its parent upwards, so nothing of ours stands around it */}
 			<ContextBridge change={nav}>
-				<div className="gpe-steamsec" data-n={name} style={{ display: 'contents' }}>
+				<div className="gpe-steamsec" data-n={name} style={{ display: 'contents' }} onClickCapture={click}>
 					{createElement(Native, { ...props, ...more })}
 				</div>
 			</ContextBridge>

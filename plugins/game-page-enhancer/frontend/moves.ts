@@ -51,6 +51,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 	const h = now.frame.clientHeight;
 	const pieces = move === 'deal' ? deal(now) : [];
 	return () => {
+		if (!breaks.twoghosts) settle(); // two that were measured together: only one can be on its way
 		old.frame.dataset.gpeMoving = now.frame.dataset.gpeMoving = '1';
 		if (move === 'slide') {
 			const x = way.x * (w + 24);
@@ -90,6 +91,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 			},
 		};
 		running = mine;
+		if (!breaks.twoghosts) setTimeout(mine.end, moveTime() + 400); // also when the browser draws no frames (Steam is covered): the page that came must not stay unseen
 		// the page that went is taken out as soon as it is out of sight
 		void Promise.all(all.filter((a) => old.frame.contains((a.effect as KeyframeEffect).target)).map((a) => a.finished)).then(gone, () => undefined);
 		void Promise.all(all.map((a) => a.finished)).then(mine.end, () => undefined);

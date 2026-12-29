@@ -17,6 +17,7 @@ export const STEAM_LABELS = {
 	setBackground: ['#CustomArt_SetCustomBackground', 'Set Custom Background'],
 	setLogo: ['#CustomArt_SetCustomLogo', 'Set Custom Logo'],
 	activity: ['#AppDetails_SectionTitle_Activity', 'Activity'],
+	featured: ['#AppActivity_FeaturedEvent', 'Featured'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type SteamLabel = keyof typeof STEAM_LABELS;

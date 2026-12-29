@@ -367,7 +367,7 @@ function buildBaseCss(): string {
 		.gpe-host { display: flow-root; min-width: 0; font-size: 13px; animation: gpe-fade .22s ease-out; }
 		/* Steam's own section inside (steamSections.tsx): the host is nothing but its place, so Steam's and the theme's sizes come out as on a Steam game's page */
 		.gpe-host:has(> .gpe-steamsec) { font-size: inherit; }
-		.gpe-host:has(> .gpe-steamsec[data-n=activity]) { display: block; }
+		.gpe-host:has(> .gpe-steamsec:is([data-n=activity], [data-n=activityrollup])) { display: block; }
 		.gpe-host:has(> .gpe-steamsec:empty) { display: none; } /* Steam drew nothing: no empty tile in a theme that makes a grid of the boxes */
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */

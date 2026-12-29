@@ -588,6 +588,11 @@ export const setFriendsBox = (on: boolean) => write('gpe-friends-box', String(on
 export const OWNER_BOXES = false;
 export const getReviewBox = (): boolean => (read('gpe-review-box') ?? String(OWNER_BOXES)) === 'true';
 export const setReviewBox = (on: boolean) => write('gpe-review-box', String(on));
+/** Steam's Featured post on top of a matched page, and the owner's own unlocks between the news in Activity. */
+export const getFeaturedBox = (): boolean => read('gpe-featured-box') !== 'false';
+export const setFeaturedBox = (on: boolean) => write('gpe-featured-box', String(on));
+export const getOwnUnlocks = (): boolean => read('gpe-own-unlocks') !== 'false';
+export const setOwnUnlocks = (on: boolean) => write('gpe-own-unlocks', String(on));
 export const getCardsBox = (): boolean => (read('gpe-cards-box') ?? String(OWNER_BOXES)) === 'true';
 export const setCardsBox = (on: boolean) => write('gpe-cards-box', String(on));
 

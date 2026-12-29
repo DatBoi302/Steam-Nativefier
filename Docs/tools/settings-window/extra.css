@@ -464,6 +464,11 @@
 .gwv-page .gwv-ntc { /* native: a page in small */ margin: 0; padding: 5px 8px; border-radius: 0; background: none; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); gap: 0; }
 .gwv-page .gwv-ntc span { color: inherit; opacity: .7; }
 .gwv-page .gwv-estp { min-height: 15px; }
+.gwv-feat { /* native: a page in small */ background: color-mix(in srgb, var(--acc) 14%, var(--pg-box, transparent)); border-radius: var(--pg-box-corner, 0); overflow: hidden; }
+.gwv-feat > b { /* native: a page in small */ display: flex; align-items: center; gap: 5px; padding: 1px 8px; background: linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 45%, #0c1a28)); color: white; font-size: .82em; letter-spacing: .04em; }
+.gwv-feat > b svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.gwv-feat > .gwv-post { padding: 4px 8px; }
+.gwv-box > .gwv-part.off { margin-top: -5px; }
 .gwv-page .gwv-frs.tall i { width: 22px; height: 31px; }
 .gwv-page .gwv-lk .gwv-og { opacity: .7; right: 0; top: 0; width: 6px; height: 6px; }
 .gwv-page .gwv-lk .gwv-og svg { width: 6px; height: 6px; }

@@ -174,6 +174,8 @@ const widgets: Card = {
 		{ id: 'foldMem', t: 'sw', label: 'Remember folded widgets', keywords: 'persistent default', tip: 'Each game remembers which widgets you folded. Turn it off and every visit starts with all widgets open. A game can override this from its gear menu.', bind: val(P.getCollapsePersist, P.setCollapsePersist, true) },
 		{ id: 'community', t: 'sw', label: 'Community content', tip: 'Steam’s community screenshots, videos, artwork and guides at the bottom of matched non-Steam pages.', bind: val(P.getCommunityHubEnabled, P.setCommunityHubEnabled, true, refreshCurrentPage) },
 		{ id: 'friendsBox', t: 'sw', label: 'Friends who play', keywords: 'friends playing own wishlist', tip: 'Steam’s own box: friends who are playing, have played, or want the matched game.', bind: val(P.getFriendsBox, P.setFriendsBox, true, refreshSocial) },
+		{ id: 'ownUnlocks', t: 'sw', label: 'Your unlocks in Activity', keywords: 'own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
+		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
 		{ id: 'cardsBox', t: 'sw', label: 'Trading cards', keywords: 'badge', tip: 'Steam’s own box for the matched game. A copy that is not Steam’s earns no cards.', bind: val(P.getCardsBox, P.setCardsBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'reviewBox', t: 'sw', label: 'My review', keywords: 'recommend rating', tip: 'Steam’s own box for the matched game. Steam takes reviews only from owners.', bind: val(P.getReviewBox, P.setReviewBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'aboutOpen', t: 'seg', label: 'Open About by default', tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', refreshCurrentPage) },
@@ -829,6 +831,8 @@ const barItems: Row = { id: 'pbItems', t: 'custom', render: PlaybarScope, label:
 const achRow: Row = { ...achOnRow, d: undefined, label: 'Achievements', keywords: 'show achievements on the page', tip: 'The Achievements section on non-Steam games with a Steam page.', child: true, enabled: nsOn };
 
 /** A setting as a chip: a short title, its explanation under the mouse. */
+/** What only Steam's own Activity has. */
+const ofSteam = (): boolean => P.getNewsMode() === 'steam';
 const chip = (r: Row, label: string): Row & { t: 'sw' } => ({ ...r, label, keywords: `${r.label} ${r.keywords ?? ''}`, enabled: nsOn, child: undefined }) as Row & { t: 'sw' };
 /** The same setting with a name that fits its line; the old name stays findable. */
 const as = (r: Row, label: string, more?: Partial<Row>): Row => ({ ...r, label, keywords: `${r.label} ${r.keywords ?? ''}`, ...more }) as Row;
@@ -873,8 +877,10 @@ export const AREAS: Area[] = [
 							{ ...kid('statusBox'), hidden: () => P.getNewsMode() !== 'steam' } as Row,
 							{ ...kid('newsMax'), hidden: () => P.getNewsMode() === 'steam' } as Row,
 							as(kid('achCol'), 'Achievements stand'),
-							kid('cardsBox'),
-							kid('reviewBox'),
+							as(kid('ownUnlocks'), 'Your Unlocks', { asChip: true, enabled: ofSteam }),
+							as(kid('featBox'), 'Featured', { asChip: true, enabled: ofSteam }),
+							as(kid('cardsBox'), 'Trading Cards', { asChip: true }),
+							as(kid('reviewBox'), 'My Review', { asChip: true }),
 						],
 					},
 					{ r: row('newsNew'), under: [kid('newsChip')] },

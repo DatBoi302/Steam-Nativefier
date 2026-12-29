@@ -28,12 +28,13 @@ import {
 } from './matchStore';
 import { UnmatchedPanel } from './matchPanel';
 import { CommunityHub, getNativeCommunityContent } from './communityHub';
+import { setOwnActivity } from './ownActivity';
 import { SteamSection } from './steamSections';
 import { redoNewsChip } from './nativeNewsChip';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getListMode, getNewsCount, getNewsMode, getNonSteamWidgets, getReviewBox, getStatusBox, inScope } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getFeaturedBox, getListMode, getNewsCount, getNewsMode, getNonSteamWidgets, getOwnUnlocks, getReviewBox, getStatusBox, inScope } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 import { breaks } from './diag/breaks';
@@ -59,6 +60,7 @@ const HUB_MARKER = 'data-gpe-hub';
 const FRIENDS_MARKER = 'data-gpe-friends';
 const CARDS_MARKER = 'data-gpe-cards';
 const REVIEW_MARKER = 'data-gpe-review';
+const FEATURED_MARKER = 'data-gpe-featured';
 
 /**
  * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
@@ -208,6 +210,8 @@ export function refreshAchievementsSection() {
 	if (!appid || !isShortcutApp(appid)) return;
 	const resolved = achGame(appid);
 	if (resolved === undefined) return;
+	const match = getOverride(appid);
+	if (match) void getAchievements(resolved, appid).then((d) => setOwnActivity(match, d), () => undefined);
 	removeHosts(getLibraryDocument(), ACH_MARKER);
 	removePlaybarAchievements(getLibraryDocument());
 	injectAchievements(appid, resolved);
@@ -252,13 +256,16 @@ function injectSocial(appid: number, resolved: number) {
 		const mode = getNewsMode();
 		const news = <NewsPanel appid={resolved} mode={getListMode()} count={getNewsCount()} />;
 		const box = getStatusBox();
+		const own = () => getAchievements(achGame(appid) ?? resolved, appid);
+		// on top of the column, as on a Steam game's page; Activity leaves the featured post out, so the two go together
+		if (mode === 'steam' && getFeaturedBox()) mountInLeftColumn({ doc, marker: FEATURED_MARKER, appid, order: 1, boxed: true, render: () => <SteamSection name="activityrollup" appid={appid} real={resolved} /> });
 		mountInLeftColumn({
 			doc,
 			marker: NEWS_MARKER,
 			appid,
 			order: 20,
 			boxed: mode === 'steam',
-			render: () => (mode === 'steam' ? <SteamSection name="activity" appid={appid} real={resolved} fallback={news} more={{ showTextBox: box }} /> : news),
+			render: () => (mode === 'steam' ? <SteamSection name="activity" appid={appid} real={resolved} fallback={news} more={{ showTextBox: box }} own={getOwnUnlocks() ? own : undefined} /> : news),
 		});
 	}
 	// both draw nothing when there is nothing to show, as on a Steam game's page
@@ -272,7 +279,7 @@ export function refreshSocial() {
 	const appid = getCurrentAppid();
 	const resolved = appid && isShortcutApp(appid) ? getOverride(appid) : 0;
 	if (!appid || !resolved || !getNonSteamWidgets()) return;
-	for (const m of [NEWS_MARKER, FRIENDS_MARKER, CARDS_MARKER, REVIEW_MARKER]) removeHosts(getLibraryDocument(), m);
+	for (const m of [FEATURED_MARKER, NEWS_MARKER, FRIENDS_MARKER, CARDS_MARKER, REVIEW_MARKER]) removeHosts(getLibraryDocument(), m);
 	injectSocial(appid, resolved);
 	redoNewsChip();
 }
