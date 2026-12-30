@@ -240,7 +240,7 @@ function M.updates(force, peek)
 	return answer()
 end
 
---- Starts work on an installed game. what: "update" | "verify" | "repair" | "add" | "remove" (the last two with `dlc`, Epic and GOG). { ok, error? }
+--- Starts work on an installed game. what: "update" | "verify" | "repair" | "add" | "remove" (the last two with `dlc`; not itch.io). { ok, error? }
 function M.start(appid, store, game, what, dlc)
 	appid, game, what, dlc = tostring(appid or ""), tostring(game or ""), tostring(what or ""), tostring(dlc or "")
 	if not appid:match("^%d+$") or not ({ update = 1, verify = 1, repair = 1, add = 1, remove = 1 })[what] then
@@ -252,8 +252,11 @@ function M.start(appid, store, game, what, dlc)
 	end
 	if store == "xbox" then
 		local g = require("xbox").by_id(game)
-		if not g or what ~= "update" then
+		if not g or what ~= "update" and what ~= "add" and what ~= "remove" then
 			return { ok = false, error = "it is not installed" }
+		end
+		if what ~= "update" then
+			return require("xbox").work(appid, g, what, dlc)
 		end
 		return require("xbox").start(appid, g.id, g.title, g.family, 0, "update")
 	end
@@ -342,6 +345,10 @@ function M.details(appid, store, game)
 			end
 		end
 		return { ok = true, title = r.title, folder = folder, version = r.version, size = tonumber(r.install_size), updatable = true, dlc = #dlc > 0 and dlc or nil }
+	end
+	if store == "xbox" then
+		local g = require("xbox").by_id(game)
+		return g and { ok = true, title = g.title, folder = g.folder, version = g.version, updatable = true } or { ok = false }
 	end
 	local r = installs:get(appid)
 	if type(r) ~= "table" or r.store ~= store or r.game ~= game or not present(r) then

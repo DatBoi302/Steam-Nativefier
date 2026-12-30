@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { openFolder } from './backupFolder';
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
-import { careTitle, copyOf } from './importer';
+import { careTitle, copyOf, readInstalls } from './importer';
 import { bytesText } from './installPlaces';
 import { cancelDownload, closeItchInstall, downloadOf, downloadWhy, Glyph, onDownloads, openCard, pauseDownload, resumeDownload, setWorkWindow, XGlyph, type Job } from './itchInstall';
 import { GK_CSS, when } from './saveCopies';
@@ -18,7 +18,7 @@ import { CARE_ICONS, careGame, careState, early, KEEPER, keeper, lastWork, lookF
  */
 
 export type Details = { ok: boolean; title?: string; folder?: string; version?: string; name?: string; size?: number; updatable?: boolean; dlc?: { app: string; title: string; size?: number }[] };
-type Act = { label: string; do: 'look' | 'update' | 'repair' | 'verify' | 'pause' | 'resume' | 'cancel' | 'copies' | 'again' | 'page'; main?: boolean };
+type Act = { label: string; do: 'look' | 'update' | 'repair' | 'verify' | 'pause' | 'resume' | 'cancel' | 'copies' | 'again' | 'page' | 'ask' | 'move' | 'close' | 'stay'; main?: boolean };
 export type View = { icon: keyof typeof CARE_ICONS; tone?: 'ok' | 'warn' | 'spin'; head: string; text: string; acts: Act[]; pct?: number };
 export type CareInput = { store: CareStore; title: string; d?: Details; job?: Job; update?: Update; last?: Result; fresh?: boolean; blocked?: Work; looking?: boolean; at?: number; missed?: string };
 
@@ -177,10 +177,29 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 
 /** A game that is on this PC but was not installed from here: who looks after it, and how to change that. */
 export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean, old = false): View {
-	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: 'It was installed there, so updates, repairs and DLC come from there too.', acts: [] };
+	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: by === 'epic' ? 'So its updates, repairs and DLC come from there, and it starts through it.' : 'It was installed there, so updates, repairs and DLC come from there too.', acts: by === 'epic' ? [{ label: 'Move It Here', do: 'ask' }] : [] };
 	return { icon: 'down', head: 'You update this game yourself', text: old ? 'It was installed before updates were tracked. Reinstall it to get them here.' : `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
 }
+/** Moving an Epic game between Epic's launcher and here (backend epic_move.lua): what the window says at each step. */
+export type Move = { to: 'epic' | 'here'; at: 'ask' | 'open' | 'tool' | 'busy' | 'done' | 'error'; error?: string };
+export function moveView(m: Move, title: string): View {
+	const there = m.to === 'epic';
+	const no: Act = { label: 'Not Now', do: 'stay' };
+	if (m.at === 'ask') return { icon: 'sync', head: there ? 'Move it to Epic’s launcher?' : 'Move it here?', text: there ? 'Updates and Play go through it then, without Steam’s overlay.' : 'Nothing is downloaded again, and you can move it back.', acts: [no, { label: 'Move', do: 'move', main: true }] };
+	if (m.at === 'open') return { icon: 'warn', tone: 'warn', head: 'Epic’s launcher is open', text: 'It has to be closed for this. A download in it goes on when you open it again.', acts: [no, { label: 'Close It', do: 'close', main: true }] };
+	if (m.at === 'tool') return { icon: 'down', tone: 'spin', head: 'Getting Epic’s tool…', text: 'legendary, the small program that looks after Epic games here. Only once.', acts: [] };
+	if (m.at === 'busy') return { icon: 'sync', tone: 'spin', head: there ? 'Moving it to Epic’s launcher…' : 'Moving it here…', text: 'Its files stay where they are.', acts: [] };
+	if (m.at === 'done') return { icon: 'ok', tone: 'ok', head: there ? 'Epic’s launcher has it now' : 'It is looked after here now', text: there ? 'It shows up there the next time the launcher starts.' : 'Its updates, repairs and DLC are in this window.', acts: [{ label: 'OK', do: 'stay' }] };
+	const e = m.error ?? '';
+	const why: Record<string, string> = { stillOpen: 'Exit Epic’s launcher yourself (its icon by the clock), then try again.', signedOut: 'Sign in to Epic in Settings > Stores first.', offline: 'Epic did not answer. Try again later.', busy: 'Something is already being done with an Epic game.', running: `Close ${title} first.` };
+	return { icon: 'warn', tone: 'warn', head: 'It was not moved', text: why[e] ?? (e ? `${e[0].toUpperCase()}${e.slice(1)}.` : 'Nothing was changed.'), acts: [no, { label: 'Try Again', do: 'move' }] };
+}
 type Row = [icon: string, head: string, text: string];
+const MOVE: Row[] = [
+	[CARE_ICONS.sync, 'What changes', 'Updates, repairs, DLC and starting it are done from here, with Steam’s overlay and recording.'],
+	[ICON.shield, 'What stays', 'Every file and every save. Syncing the saves is up to Cloud Saves here then.'],
+	[CARE_ICONS.down, 'And back again', 'This window moves it back to Epic’s launcher whenever you like.'],
+];
 const CHANGE: Row[] = [
 	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
 	[ICON.shield, 'Copy your saves', '“Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
@@ -206,7 +225,7 @@ const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
 };
 
 /** Diagnostics and tests: a pretended state instead of the real one. */
-export type Pretend = Omit<CareInput, 'title'> & { by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[]; dlcState?: string };
+export type Pretend = Omit<CareInput, 'title'> & { move?: Move; by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[]; dlcState?: string };
 
 export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend }) {
 	const game = pretend ? { store: pretend.store, game: 'pretend' } : careGame(appid);
@@ -218,6 +237,8 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 	const [owned, setOwned] = useState<{ list: Dlc[]; state: string }>({ list: pretend?.dlc ?? [], state: pretend?.dlcState ?? 'asking' });
 	const [blocked, setBlocked] = useState<Work | undefined>();
 	const [bad, setBad] = useState('');
+	const [move, setMove] = useState<Move | undefined>(pretend?.move);
+	const [epicApp, setEpicApp] = useState(!!pretend);
 	const [opened] = useState(() => Math.floor(Date.now() / 1000));
 	const [round, setRound] = useState(0);
 	const [, tick] = useState(0);
@@ -239,15 +260,15 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		return () => void (on = false);
 	}, [appid, working, round]);
 	useEffect(() => {
-		if (pretend || (store !== 'epic' && store !== 'gog') || !game || (store === 'gog' && working)) return undefined;
+		if (pretend || store === 'itch' || !game || (store !== 'epic' && working)) return undefined;
 		let on = true;
 		void (async () => {
 			for (let n = 0; on && n < 100; n++) {
-				const r = asJson<{ ok: boolean; list?: Dlc[]; busy?: boolean; reason?: string }>(await (store === 'gog' ? backend.care_gog_dlc(appid >>> 0) : backend.care_dlc(game.game, round > 0 && n === 0)));
+				const r = asJson<{ ok: boolean; list?: Dlc[]; busy?: boolean; reason?: string }>(await (store === 'gog' ? backend.care_gog_dlc(appid >>> 0) : store === 'xbox' ? backend.xbox_dlc(game.game) : backend.care_dlc(game.game, round > 0 && n === 0)));
 				if (!on) return;
 				const list = Array.isArray(r?.list) ? r.list : [];
-				// GOG is asked again after every Add and Remove: what is known stays on screen meanwhile
-				if (store === 'gog' && !r?.ok) {
+				// GOG and Windows are asked again after every Add and Remove: what is known stays on screen meanwhile
+				if (store !== 'epic' && !r?.ok) {
 					if (r?.busy) await new Promise((x) => setTimeout(x, 700));
 					else return;
 					continue;
@@ -258,12 +279,48 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 			}
 		})().catch(() => on && setOwned({ list: [], state: 'offline' }));
 		return () => void (on = false);
-	}, [appid, round, store === 'gog' && working]);
+	}, [appid, round, store !== 'epic' && working, game?.game]);
+
+	useEffect(() => {
+		if (!pretend && store === 'epic') void backend.epic_move_state().then((r) => setEpicApp(!!asJson<{ launcher?: boolean }>(r)?.launcher)).catch(() => undefined);
+	}, [store]);
+	const go = async (to: Move['to'], close: boolean): Promise<void> => {
+		const end = (error?: string): void => setMove(error === 'open' ? { to, at: 'open' } : { to, at: error ? 'error' : 'done', error });
+		const later = () => new Promise((r) => setTimeout(r, 700));
+		if (running(appid)) return end('running');
+		setMove({ to, at: 'busy' });
+		try {
+			const app = game?.game ?? copy?.app ?? '';
+			let r = asJson<{ ok: boolean; error?: string }>(await backend.epic_move_start(app, to, close));
+			if (r?.error === 'notDownloaded') {
+				setMove({ to, at: 'tool' });
+				await backend.epic_module_get();
+				for (let n = 0; n < 170; n++) {
+					await later();
+					if (asJson<{ present?: boolean }>(await backend.epic_module())?.present) break;
+				}
+				setMove({ to, at: 'busy' });
+				r = asJson<{ ok: boolean; error?: string }>(await backend.epic_move_start(app, to, close));
+				if (r?.error === 'notDownloaded') return end('legendary could not be downloaded');
+			}
+			if (!r?.ok) return end(r?.error ?? 'offline');
+			for (;;) {
+				await later();
+				const s = asJson<{ done?: boolean; error?: string }>(await backend.epic_move_step());
+				if (!s?.done) continue;
+				if (!s.error) await readInstalls();
+				setRound((n) => n + 1);
+				return end(s.error);
+			}
+		} catch {
+			end('offline');
+		}
+	};
 
 	const title = d?.title ?? careTitle(appid) ?? 'This game';
 	const c = careState();
 	const last = pretend ? pretend.last : lastWork(appid);
-	const v = other ? otherView(other, store, !!(copy?.page || pretend), !pretend && early(appid)) : careView({
+	const v = move && !job ? moveView(move, title) : other ? otherView(other, store, !!(copy?.page || pretend), !pretend && early(appid)) : careView({
 		...(pretend ?? { store, d, job, update: updateFor(appid), last, fresh: !!last && last.at >= opened, looking: c.looking, at: c.at, missed: c.missed?.find((m) => m.store === store)?.why }),
 		title,
 		blocked: pretend?.blocked ?? (blocked && running(appid) ? blocked : undefined),
@@ -278,16 +335,19 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		setBad((await startWork(appid, w, of && { app: of.app, title: dlcName(of.title, title) })) ?? '');
 	};
 	const act = (a: Act['do']): void => {
+		if (a === 'ask') return setMove({ to: other ? 'here' : 'epic', at: 'ask' });
+		if (a === 'stay') return setMove(undefined);
 		if (pretend) return;
 		setBad('');
 		setBlocked(undefined);
+		if ((a === 'move' || a === 'close') && move) return void go(move.to, a === 'close');
 		if (a === 'page') return void openStorefront(store, copy?.page);
 		if (a === 'look') return setRound((n) => n + 1), void lookForUpdates(true);
 		if (a === 'pause') return void pauseDownload(appid);
 		if (a === 'resume') return void resumeDownload(appid);
 		if (a === 'cancel') return void cancelDownload(appid);
 		if (a === 'copies') return openFolder(copiesIn(last?.note) ?? '');
-		if (a !== 'again') void start(a);
+		if (a !== 'again' && a !== 'move' && a !== 'close') void start(a);
 	};
 	const sub = [STORE[store], store === 'itch' ? d?.name : d?.version && `version ${d.version}`, d?.size && bytesText(d.size)].filter(Boolean).join(', ');
 	return (
@@ -324,15 +384,15 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 						<i style={{ transform: `scaleX(${(v.pct ?? 0) / 100})` }} />
 					</div>
 				</div>
-				{(store === 'epic' || (store === 'gog' && dlc.length > 0)) && !other ? (
-					<DlcBox game={title} list={dlc} state={owned.state} busy={working || !d?.ok} go={(w, x) => void start(w, x)} retry={() => setRound((n) => n + 1)} />
+				{(store === 'epic' || dlc.length > 0) && !other ? (
+					<DlcBox game={title} list={dlc} state={owned.state} busy={working || !d?.ok || (!!move && move.at !== 'done')} go={(w, x) => void start(w, x)} retry={() => setRound((n) => n + 1)} />
 				) : (
 					<div className="gf-box">
 						<header>
-							<h2>{other ? 'Updating it from here' : 'What an update does'}</h2>
+							<h2>{other === 'epic' ? 'If you move it here' : other ? 'Updating it from here' : 'What an update does'}</h2>
 						</header>
 						<div className="gf-why">
-							{(other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
+							{(other === 'epic' ? MOVE : other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
 								<div key={head}>
 									<i className="gf-ic">
 										<Glyph d={icon} />
@@ -347,8 +407,13 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 			</div>
 			<div className="gk-ft">
 				<div>
-					<small>{other || store === 'xbox' ? '' : 'Files you changed are copied before anything replaces them.'}</small>
+					<small>{other || store === 'xbox' || epicApp ? '' : 'Files you changed are copied before anything replaces them.'}</small>
 				</div>
+				{store === 'epic' && !other && epicApp && (
+					<button type="button" className="gi-b" disabled={working || !d?.ok || !!move} onClick={() => act('ask')}>
+						Move to Epic’s Launcher
+					</button>
+				)}
 				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
 					Open Folder
 				</button>
@@ -363,7 +428,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 export const openGameFilesWindow = (appid: number, pretend?: Pretend): void => openCard(<GameFiles appid={appid} pretend={pretend} />, GK_CSS + CSS);
 setCareWindow(openGameFilesWindow);
 setWorkWindow(openGameFilesWindow);
-(globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView };
+(globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView, move: moveView };
 
 const CSS = `
 .gf .gk-hd { display: grid; grid-template-columns: 130px minmax(0, 1fr); column-gap: 18px; align-content: center; min-height: 124px; padding-top: 18px; padding-bottom: 18px; isolation: isolate; }
@@ -393,6 +458,7 @@ const CSS = `
 .gf-none { display: flex; align-items: center; gap: 16px; margin: 0; min-height: 40px; color: var(--gi-mut); font-size: 14px; }
 .gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 208px; } .gf-why > div { display: flex; flex-direction: column; min-width: 0; padding: 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
 .gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 16px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.gf .gk-ft > div:has(small:empty) { min-width: 0; }
 .gf button:focus-visible { outline: 2px solid var(--gi-fg, #fff); outline-offset: 2px; }
 @keyframes gf-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gf-spin { animation: none; } .gf-bar i { transition: none; } }

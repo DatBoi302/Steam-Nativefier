@@ -59,9 +59,10 @@ register(
 			for (const x of [null, [], 'x', {}, { achievements: null }]) want(parseXbox(x) === null, `${JSON.stringify(x)} is taken for a list`);
 			want(!!small('http://images-eds.xboxlive.com/image?url=a')?.match(/^https:.*w=200/), 'pictures are asked for at full size');
 			want(Object.keys(readKnown('{"1":{"id":"A","title":"5","n":2},"2":{"title":"x"},"y":3}')).join() === '1' && !Object.keys(readKnown('{dam')).length, 'damaged notes about games are not left out');
-			const p = asJson<{ ok: boolean; got?: { ids: string; pc: string; console: boolean; bundle: boolean; app: boolean; broken: boolean }; error?: string; lost?: string }>(await backend.xbox_live_probe(breaks.xboxloose));
+			const p = asJson<{ ok: boolean; got?: { ids: string; addons: string; dlc: boolean; pc: string; console: boolean; bundle: boolean; app: boolean; broken: boolean }; error?: string; lost?: string }>(await backend.xbox_live_probe(breaks.xboxloose));
 			want(p.got?.ids === '9DIAGOWNED01 9DIAGOWNED02', 'the list of owned games is not only what was bought: ' + (p.error ?? p.got?.ids));
 			want(p.got?.pc === 'https://a/b' && !p.got.console && !p.got.bundle && !p.got.app && !p.got.broken, 'a game for consoles only, a bundle or a program is offered: ' + JSON.stringify(p.got ?? p.error));
+			want(p.got?.addons === '9DIAGADDON01' && !!p.got.dlc, 'the add-ons that are owned are misread: ' + (p.error ?? p.got?.addons));
 			want(p.lost === '', `the list of games of ${p.lost ?? '?'} is not kept on disk (backend/owned.lua kept)`);
 			// a made-up unlock while a game with a short and one with a long list runs, on a game of the library; nothing is kept
 			const id = Object.keys(importRecords()).map(Number).find((x) => isXboxGame(x) && hasXboxList(x));

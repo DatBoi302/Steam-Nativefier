@@ -155,6 +155,18 @@ register(
 		},
 	},
 	{
+		id: 'epic.move',
+		group: 'helpers',
+		title: 'Moving a game between here and Epic’s launcher',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; state?: { launcher?: boolean; open?: boolean }; error?: string }>(await backend.epic_move_probe(breaks.epicmove));
+			if (!Array.isArray(r?.bad) && r?.error) return F(r.error, 'backend/epic_move.lua probe');
+			const bad = Array.isArray(r?.bad) ? r.bad : [];
+			if (bad.length) return F(bad.join('; '), 'backend/epic_move.lua item, backend/epic_launcher.lua without', { bad });
+			return P(r?.state?.launcher ? `records right; its launcher is here${r.state.open ? ' and open' : ''}` : 'records right; its launcher is not on this PC, so moving is not offered');
+		},
+	},
+	{
 		id: 'epic.launcher',
 		group: 'helpers',
 		title: 'Games of the Epic Games Launcher are found, by the plugin and by the program that starts them',

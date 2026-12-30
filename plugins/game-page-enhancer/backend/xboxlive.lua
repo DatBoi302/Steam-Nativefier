@@ -168,8 +168,8 @@ local STORE_CACHE = "\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalCach
 local FOR_GOOD = 20 -- years. What was bought ends in 90 years or never; what comes with a subscription ends with it
 
 --- Pure. The products in the Store app's list that are games, bought or claimed for good: { id, ... }, when it was last brought up to date.
---- `loose` (Run diagnostics) leaves the rules out.
-function M.read_entitlements(body, year, loose)
+--- `loose` (Run diagnostics) leaves the rules out. `kind` "Durable": the add-ons instead, those of a subscription too while it runs.
+function M.read_entitlements(body, year, loose, kind)
 	local t = decode((body:gsub("^\239\187\191", "")))
 	if type(t.Entitlements) ~= "table" then
 		return nil
@@ -178,7 +178,7 @@ function M.read_entitlements(body, year, loose)
 	for _, e in ipairs(t.Entitlements) do
 		local id = type(e) == "table" and tostring(e.ProductId or ""):upper() or ""
 		local ends = type(e) == "table" and tonumber(tostring(e.EndDateUtc or ""):match("^(%d%d%d%d)")) or 0
-		local fits = type(e) == "table" and e.ProductKind == "Game" and e.Status == "Active" and e.IsTrial ~= true and ends >= year + FOR_GOOD
+		local fits = type(e) == "table" and e.ProductKind == (kind or "Game") and e.Status == "Active" and e.IsTrial ~= true and ends >= year + (kind and 0 or FOR_GOOD)
 		if id:match("^%w%w%w%w%w%w%w%w%w%w%w%w$") and not seen[id] and (fits or loose) then
 			seen[id] = true
 			out[#out + 1] = id
@@ -187,8 +187,8 @@ function M.read_entitlements(body, year, loose)
 	return out, tostring(t.LastFullSync or "")
 end
 
---- The Store's ids of the games owned on Xbox and PC | nil = the Store app was never opened here (or keeps its list elsewhere now).
-function M.owned_ids()
+--- The Store's ids of the games (`kind` "Durable": add-ons) owned on Xbox and PC | nil = the Store app was never opened here (or keeps its list elsewhere now).
+function M.owned_ids(kind)
 	local home = os.getenv("LOCALAPPDATA")
 	local ok_fs, fs = pcall(require, "fs")
 	local ok, files = pcall(function()
@@ -200,7 +200,7 @@ function M.owned_ids()
 			local f = io.open(e.path, "rb")
 			local ids, when
 			if f then
-				ids, when = M.read_entitlements(f:read("*a") or "", tonumber(os.date("%Y")))
+				ids, when = M.read_entitlements(f:read("*a") or "", tonumber(os.date("%Y")), false, kind)
 				f:close()
 			end
 			-- one file for each account that was signed in there: the one brought up to date last is in use

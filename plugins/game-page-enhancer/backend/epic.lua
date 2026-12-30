@@ -303,6 +303,12 @@ function M.infos(apps)
 	return { done = done, apps = out }
 end
 
+-- for epic_move.lua: a question of its own kind in a folder of its own, its answer, where that folder is; and a short job on our own list
+M.ask, M.answer, M.run, M.clean = ask_start, ask_read, run, clean
+function M.ask_dir(kind)
+	return win(paths.data("legendary_info")) .. "-" .. kind
+end
+
 --- A game installed by this plugin is starting: gpe_store.exe needs a sign-in that is still valid, and only this side may renew it.
 --- { ok, reason? }
 function M.ready()
@@ -626,9 +632,13 @@ function M.tidy(folder)
 		return { kept = true }
 	end
 	local text = sh.read(note)
+	local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
+	local lists = folder .. "\\.egstore" -- Epic's lists of files of a game that was with its launcher once (epic_move.lua): of no use now
+	if text and fs.exists(lists) then
+		pcall(require("proc").run_wait, '"' .. comspec .. '" /d /c "del /q "' .. lists .. '\\*.manifest" "' .. lists .. '\\*.mancpn" & rmdir "' .. lists .. '\\bps" "' .. lists .. '\\Pending" & rmdir "' .. lists .. '""', 10000)
+	end
 	local ok, list = pcall(fs.list, folder)
 	if text and ok and type(list) == "table" and #list == 1 then
-		local comspec = os.getenv("ComSpec") or "C:\\Windows\\System32\\cmd.exe"
 		pcall(require("proc").run_wait, '"' .. comspec .. '" /c "del /q "' .. note .. '" & rmdir "' .. folder .. '""', 10000)
 		if fs.exists(folder) and not sh.read(note) then
 			sh.write(note, text)
@@ -644,6 +654,8 @@ function M.probe_tidy()
 		local dir = win(paths.data("downloads/probe tidy " .. k))
 		mkdir(dir)
 		sh.write(dir .. "\\" .. MARKER, "test")
+		mkdir(dir .. "\\.egstore")
+		sh.write(dir .. "\\.egstore\\AB.manifest", "test")
 		if k == "saves" then
 			sh.write(dir .. "\\save.dat", "test")
 		end

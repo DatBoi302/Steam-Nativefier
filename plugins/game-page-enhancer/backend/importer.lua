@@ -839,6 +839,31 @@ static class GpeStore
 		finally { CloseHandle(h); }
 	}
 
+	// ---- closing a store's launcher the way an installer does (Windows' Restart Manager): it ends by itself and writes what it has to. A plain
+	// "close" only reaches a window, and a launcher that this program started has none. Never by force.
+	[StructLayout(LayoutKind.Sequential)] struct RmProcess { public int id; public System.Runtime.InteropServices.ComTypes.FILETIME since; }
+	[DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+	[DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+	[DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] f, uint processes, [In] RmProcess[] p, uint services, string[] s);
+	[DllImport("rstrtmgr.dll")] static extern int RmShutdown(uint session, uint flags, IntPtr progress);
+
+	static int CloseGently(string name)
+	{
+		int bad = 0;
+		foreach (Process p in Process.GetProcessesByName(name))
+			try
+			{
+				uint session;
+				if (RmStartSession(out session, 0, new StringBuilder(64)) != 0) { bad = 1; continue; }
+				long t = p.StartTime.ToFileTimeUtc();
+				RmProcess r = new RmProcess(); r.id = p.Id; r.since.dwLowDateTime = unchecked((int)t); r.since.dwHighDateTime = (int)(t >> 32);
+				if (RmRegisterResources(session, 0, null, 1, new RmProcess[] { r }, 0, null) != 0 || RmShutdown(session, 0, IntPtr.Zero) != 0) bad = 1;
+				RmEndSession(session);
+			}
+			catch { bad = 1; }
+		return bad;
+	}
+
 	static string Field(string json, string key)
 	{
 		Match m = Regex.Match(json, "\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
@@ -1499,6 +1524,7 @@ static class GpeStore
 	[STAThread]
 	static int Main(string[] args)
 	{
+		if (args.Length == 2 && args[0] == "close") return args[1] == "epic" ? CloseGently("EpicGamesLauncher") : 2;
 		if (args.Length == 1 && args[0] == "service") { System.ServiceProcess.ServiceBase.Run(new StandIn()); return 0; }
 		if (args.Length == 2 && args[0] == "layer") return XboxLayer.Layer.Check(args[1]);
 		if (args.Length >= 2 && args[0] == "comet") return CometTool(args[1], args.Length > 2 ? args[2] : "GalaxyCommunication");

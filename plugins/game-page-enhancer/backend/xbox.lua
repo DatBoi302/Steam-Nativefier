@@ -44,7 +44,7 @@ using Windows.Management.Deployment;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")] // long paths
 
 // gpe_xbox (Steam Nativefier): installs, lists and removes games of the Microsoft Store.
-//   gpe_xbox.exe <job file> | list <out> <known families> <online 0|1> | remove <family> <copy folder> <out> | updates <out> <families> | probe <out>
+//   gpe_xbox.exe <job file> | list <out> <known families> <online 0|1> | remove <family> <copy folder> <out> | updates <out> <families> | addons <out> <game> <file of owned ids> | probe <out>
 static class GpeXbox
 {
 	static string statusFile, cancelFile, pauseFile, state = "downloading", error = "", folder = "", note = "", code = "";
@@ -121,10 +121,11 @@ static class GpeXbox
 	static volatile bool cliEnded, cliDone, cliCurrent;
 	static volatile string cliState = "", cliError = "";
 	static long cliBytes, cliSize;
+	static readonly List<Dictionary<string, object>> cliItems = new List<Dictionary<string, object>>(); // what a question listed
 
 	static bool StartCli(string arguments)
 	{
-		cliEnded = cliDone = cliCurrent = false; cliState = cliError = ""; cliBytes = cliSize = 0;
+		cliEnded = cliDone = cliCurrent = false; cliState = cliError = ""; cliBytes = cliSize = 0; cliItems.Clear();
 		ProcessStartInfo i = new ProcessStartInfo("store.exe", arguments + " --format jsonl");
 		i.UseShellExecute = false; i.CreateNoWindow = true; i.RedirectStandardOutput = i.RedirectStandardError = i.RedirectStandardInput = true;
 		i.StandardOutputEncoding = Encoding.UTF8;
@@ -155,6 +156,7 @@ static class GpeXbox
 						long.TryParse(Convert.ToString(Val(d, "bytesDownloaded")), out cliBytes);
 						long.TryParse(Convert.ToString(Val(d, "downloadSizeInBytes")), out cliSize);
 					}
+					else if (type == "item") cliItems.Add(d);
 					else if (type == "error") cliError = Val(d, "hresult") != null ? Hex(Convert.ToInt32(Val(d, "hresult"))) : (Val(d, "message") ?? Val(d, "code") ?? "unknown").ToString();
 					else if (type == "completed") { cliCurrent = (Val(d, "operationStatus") as string) == "AlreadyUpToDate"; cliDone = (Val(d, "status") as string) == "succeeded"; }
 				}
@@ -238,6 +240,13 @@ static class GpeXbox
 		if (!Regex.IsMatch(id, "^[A-Za-z0-9]{12}$") || family != "" && !Regex.IsMatch(family, "^[A-Za-z0-9.\\-]+_[a-z0-9]{13}$")) throw new Exception("not a Microsoft Store game");
 		wantFamily = family;
 		if (job.ContainsKey("discard")) { Drop(id); throw new OperationCanceledException(); }
+		if (job.ContainsKey("work") && job["work"] == "remove") // an add-on: a package of its own, without saves (those are the game's)
+		{
+			state = "removing"; Report();
+			if (Runs(job["base"])) throw new Exception("the game is running");
+			if (Find(family) != null) TakeAway(family);
+			state = "done"; return;
+		}
 
 		AppInstallItem item = Item(id);
 		AppInstallState at = item != null ? item.GetCurrentStatus().InstallState : AppInstallState.Completed;
@@ -415,7 +424,7 @@ static class GpeXbox
 				string[] s = App(a[1]); app = s[0]; exe = s[1];
 			}
 			catch { }
-			if (id == "") continue; // no product of the Store: nothing here could install or name it again
+			if (id == "" || app == "") continue; // no product of the Store: nothing here could install or name it again. Nothing to start in it: an add-on
 			Dictionary<string, object> g = new Dictionary<string, object>();
 			g["id"] = id.ToUpperInvariant(); g["family"] = a[0]; g["folder"] = a[1]; g["version"] = a[4]; g["app"] = app; g["exe"] = exe; g["config"] = a[2] == "1";
 			g["title"] = a[3] != "" && !a[3].StartsWith("ms-resource") ? a[3] : c.Length > 4 ? c[4] : a[0];
@@ -519,6 +528,74 @@ static class GpeXbox
 		return files.Count;
 	}
 
+	/// The add-ons on this PC that belong to one game and to no other: { product id, family }. Each says so in its own MicrosoftGame.config.
+	static List<string[]> AddOnsHere(string id)
+	{
+		List<string[]> r = new List<string[]>();
+		if (!Regex.IsMatch(id, "^[A-Za-z0-9]{12}$")) return r;
+		foreach (Windows.ApplicationModel.Package p in new PackageManager().FindPackagesForUserWithPackageTypes("", PackageTypes.Main))
+			try
+			{
+				string c = Where(p) + "\\MicrosoftGame.config";
+				if (p.SignatureKind != Windows.ApplicationModel.PackageSignatureKind.Store || !File.Exists(c)) continue;
+				XmlDocument x = new XmlDocument(); x.XmlResolver = null; x.Load(c);
+				XmlNodeList of = x.GetElementsByTagName("AllowedProduct"), me = x.GetElementsByTagName("StoreId");
+				if (of.Count == 1 && me.Count == 1 && string.Equals(of[0].InnerText.Trim(), id, StringComparison.OrdinalIgnoreCase) && App(Where(p))[0] == "") r.Add(new string[] { me[0].InnerText.Trim(), p.Id.FamilyName });
+			}
+			catch { }
+		return r;
+	}
+
+	static void TakeAway(string family)
+	{
+		Windows.Foundation.IAsyncOperationWithProgress<DeploymentResult, DeploymentProgress> op = new PackageManager().RemovePackageAsync(Find(family).Id.FullName);
+		for (int n = 0; op.Status == Windows.Foundation.AsyncStatus.Started && n < 6000; n++) Thread.Sleep(50);
+		if (op.Status != Windows.Foundation.AsyncStatus.Completed) throw new Exception("Windows refused" + (op.ErrorCode != null ? " (" + Hex(op.ErrorCode.HResult) + ")" : ""));
+		if (Find(family) != null) throw new Exception("Windows did not remove it");
+	}
+
+	/// The add-ons of a game that the account owns or that are on this PC, when they are a download of their own for Windows. "id, 1 = here,
+	/// size, family, name" a line, "end" last. Microsoft's command line lists every add-on that is for sale; `ownedFile` says which are owned.
+	static int AddOns(string outFile, string id, string ownedFile)
+	{
+		if (!Regex.IsMatch(id, "^[A-Za-z0-9]{12}$")) return 2;
+		HashSet<string> owned = new HashSet<string>(File.ReadAllLines(ownedFile), StringComparer.OrdinalIgnoreCase);
+		if (!StartCli("addons " + id)) { Put(outFile, "failed=noStore\n"); return 1; }
+		for (int n = 0; n < 900 && !cliEnded; n++) Thread.Sleep(50);
+		StopCli();
+		if (!cliDone) { Put(outFile, "failed=offline\n"); return 1; }
+		ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+		Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		List<string> ask = new List<string>();
+		foreach (Dictionary<string, object> d in cliItems)
+		{
+			string p = Val(d, "productId") as string ?? "", family = "";
+			foreach (object f in Arr(d, "packageFamilyNames")) family = f as string ?? "";
+			if (family == "" || names.ContainsKey(p) || !owned.Contains(p) && Find(family) == null) continue; // without a package there is nothing to download: the game unlocks it
+			names[p] = Clean(Val(d, "name") as string); ask.Add(p);
+		}
+		string s = "";
+		for (int at = 0; at < ask.Count; at += 15)
+			foreach (object o in Arr(Ask("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + string.Join(",", ask.GetRange(at, Math.Min(15, ask.Count - at)).ToArray()) + "&market=US&languages=en-US&fieldsTemplate=details"), "Products"))
+			{
+				Dictionary<string, object> p = o as Dictionary<string, object>;
+				string family = "", pid = Val(p, "ProductId") as string ?? ""; long size = 0;
+				foreach (object sku in Arr(p, "DisplaySkuAvailabilities"))
+					foreach (object k in Arr(Val(Val(sku as Dictionary<string, object>, "Sku") as Dictionary<string, object>, "Properties"), "Packages"))
+						foreach (object on in Arr(k, "PlatformDependencies"))
+						{
+							string name = Val(on as Dictionary<string, object>, "PlatformName") as string;
+							if (name != "Windows.Desktop" && name != "Windows.Universal") continue; // the others are for the console
+							family = Val(k as Dictionary<string, object>, "PackageFamilyName") as string ?? family;
+							size = Math.Max(size, Convert.ToInt64(Val(k as Dictionary<string, object>, "MaxDownloadSizeInBytes") ?? 0));
+						}
+				string title;
+				if (family != "" && names.TryGetValue(pid, out title)) s += pid.ToUpperInvariant() + "\t" + (Find(family) != null ? "1" : "0") + "\t" + size + "\t" + family + "\t" + title + "\n";
+			}
+		Put(outFile, s + "end\n");
+		return 0;
+	}
+
 	static int Remove(string family, string to, string outFile)
 	{
 		string said = "ok"; int kept = 0;
@@ -530,10 +607,10 @@ static class GpeXbox
 			if (p.SignatureKind != Windows.ApplicationModel.PackageSignatureKind.Store) throw new Exception("Windows needs this app");
 			if (Runs(family)) throw new Exception("the game is running");
 			kept = Keep(family, to);
-			Windows.Foundation.IAsyncOperationWithProgress<DeploymentResult, DeploymentProgress> op = new PackageManager().RemovePackageAsync(p.Id.FullName);
-			for (int n = 0; op.Status == Windows.Foundation.AsyncStatus.Started && n < 6000; n++) Thread.Sleep(50);
-			if (op.Status != Windows.Foundation.AsyncStatus.Completed) throw new Exception("Windows refused" + (op.ErrorCode != null ? " (" + Hex(op.ErrorCode.HResult) + ")" : ""));
-			if (Find(family) != null) throw new Exception("Windows did not remove it");
+			List<string[]> more = new List<string[]>();
+			try { Match m = Regex.Match(File.ReadAllText(Where(p) + "\\MicrosoftGame.config"), "<StoreId>\\s*([A-Za-z0-9]{12})\\s*</StoreId>"); if (m.Success) more = AddOnsHere(m.Groups[1].Value); } catch { }
+			TakeAway(family);
+			foreach (string[] a in more) try { TakeAway(a[1]); } catch { } // its add-ons are of no use without it, and nothing would show them any more
 		}
 		catch (Exception e) { said = e.Message.Replace('\n', ' ').Replace('\r', ' ').Trim(); }
 		Put(outFile, "result=" + said + "\nkept=" + kept + "\n");
@@ -611,6 +688,7 @@ static class GpeXbox
 		{
 			if (args.Length == 4 && args[0] == "list") return List(args[1], args[2], args[3] == "1");
 			if (args.Length == 4 && args[0] == "remove") return Remove(args[1], args[2], args[3]);
+			if (args.Length == 4 && args[0] == "addons") return AddOns(args[1], args[2], args[3]);
 			if (args.Length == 3 && args[0] == "updates") return Updates(args[1], args[2]);
 			if (args.Length >= 2 && args[0] == "probe") { loose = args.Length > 2 && args[2] == "loose"; return Probe(args[1]); }
 		}
@@ -847,9 +925,72 @@ function M.start(appid, id, title, family, size, work)
 	})
 end
 
+--- An add-on more or less for an installed game. `what`: "add" | "remove". It must be one `M.dlc` listed.
+function M.work(appid, g, what, id)
+	local d
+	for _, x in ipairs(M.dlc_list(read(file("xbox-dlc-" .. g.id .. ".txt"))) or {}) do
+		d = x.app == id and x or d
+	end
+	if not d or d.have ~= (what == "remove") then
+		return { ok = false, error = "unknown DLC" }
+	end
+	local exe, why = M.helper()
+	if not exe then
+		return { ok = false, error = why }
+	end
+	return require("downloads").add(appid, { store = "xbox", game = g.id, title = g.title, base = g.family, dlc = id, family = d.family, total = what == "add" and d.size or 0, work = what, folder = g.folder })
+end
+
+--- Pure. The helper's answer as a list: { { app, title, size, have, family } } | nil = not whole
+function M.dlc_list(s)
+	if not s or not s:find("end\n", 1, true) then
+		return nil
+	end
+	local out = {}
+	for id, here, size, family, title in s:gmatch("(%w+)\t(%d)\t(%d+)\t([^\t\n]+)\t([^\n]*)") do
+		if M.valid(id) and M.valid_family(family) then
+			out[#out + 1] = { app = id, title = title ~= "" and title or "Add-on", size = tonumber(size), have = here == "1", family = family }
+		end
+	end
+	table.sort(out, function(a, b) return a.title < b.title end)
+	return out
+end
+
+--- The add-ons the account owns for an installed game, and which are here. Asked in the background: again while `busy`.
+local dlc_ask -- { id, at }
+function M.dlc(id)
+	id = tostring(id or ""):upper()
+	if not M.by_id(id) then
+		return { ok = false, reason = "unknown", list = {} }
+	end
+	local out = file("xbox-dlc-" .. id .. ".txt")
+	if dlc_ask and dlc_ask.id == id then
+		local s = read(out)
+		local list = M.dlc_list(s)
+		if list then
+			dlc_ask = nil
+			return { ok = true, at = os.time(), list = list }
+		end
+		if s or read(out .. ".failed") or os.time() - dlc_ask.at > 60 then
+			logger:warn("[xbox] add-ons: " .. (s or read(out .. ".failed") or "no answer"):sub(1, 160))
+			dlc_ask = nil
+			return { ok = false, reason = "offline", list = {} }
+		end
+		return { ok = false, busy = true, list = {} }
+	end
+	local owned = require("xboxlive").owned_ids("Durable")
+	os.remove(out)
+	os.remove(out .. ".failed")
+	if not write(file("xbox-dlc-owned.txt"), table.concat(owned or {}, "\n")) or not start('addons "' .. out .. '" ' .. id .. ' "' .. file("xbox-dlc-owned.txt") .. '"') then
+		return { ok = false, reason = "offline", list = {} }
+	end
+	dlc_ask = { id = id, at = os.time() }
+	return { ok = false, busy = true, list = {} }
+end
+
 --- The lines of its job file. `M.describe`: enough to take a cancelled one away.
 function M.describe(job)
-	return { "game=" .. job.game, "family=" .. tostring(job.family or "") }
+	return { "game=" .. (job.dlc or job.game), "family=" .. tostring(job.family or ""), "base=" .. tostring(job.base or "") }
 end
 
 function M.prepare(job)

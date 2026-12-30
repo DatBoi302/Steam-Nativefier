@@ -4176,6 +4176,18 @@ function care_gog_dlc(appid)
 	return care_call("gog_dlc", string.format("%.0f", tonumber(appid) or 0))
 end
 
+--- The add-ons the account owns for an installed Xbox game, and which of them are here. Ask again while `busy`.
+---@ffi
+---@param game string its product id
+---@return string json { ok, list?, busy?, reason? }
+function xbox_dlc(game)
+	local ok, r = pcall(function() return require("xbox").dlc(game) end)
+	if not ok then
+		logger:warn("[xbox] dlc failed: " .. tostring(r):sub(1, 200))
+	end
+	return json.encode(ok and r or { ok = false, reason = "offline", list = {} })
+end
+
 --- After an update: the program the shortcut has to start from now on; no `exe` when the one it has is still right.
 ---@ffi
 ---@param exe string
@@ -4302,6 +4314,46 @@ end
 ---@return string json { ok }
 function itch_clear(appid)
 	return dl_call("clear", string.format("%.0f", tonumber(appid) or 0))
+end
+
+--- Moving an installed Epic game between this plugin and Epic's launcher (epic_move.lua), without a new download.
+local function move_call(name, ...)
+	local args = { ... }
+	local ok, r = pcall(function()
+		return require("epic_move")[name](unpack(args))
+	end)
+	if not ok then
+		logger:warn("[epic] move " .. name .. " failed: " .. tostring(r):sub(1, 200))
+	end
+	return json.encode(ok and r or { ok = false, done = true, error = "it did not work" })
+end
+
+---@ffi
+---@return string json { ok, launcher: is Epic's launcher on this PC, open: is it running }
+function epic_move_state()
+	return move_call("state")
+end
+
+---@ffi
+---@param app string
+---@param to string "epic" | "here"
+---@param close boolean Epic's launcher is asked to close first
+---@return string json { ok, error? }
+function epic_move_start(app, to, close)
+	return move_call("start", app, to, close == true or close == "true")
+end
+
+---@ffi
+---@return string json { step, done, error? }
+function epic_move_step()
+	return move_call("step")
+end
+
+---@ffi
+---@param loose boolean
+---@return string json { bad, state }
+function epic_move_probe(loose)
+	return move_call("probe", loose == true or loose == "true")
 end
 
 local function epic_call(name, ...)
@@ -4467,15 +4519,17 @@ function xbox_live_probe(loose)
 		end
 		local ids = xl.read_entitlements("\239\187\191" .. json.encode({ LastFullSync = "2026-01-01", Entitlements = {
 			own("9DIAGOWNED01"), own("9DIAGOWNED01"), own("9DIAGOWNED02", { EndDateUtc = "2115-01-01T00:00:00" }),
-			own("9DIAGPASS001", { EndDateUtc = "2027-03-01T00:00:00" }), own("9DIAGTRIAL01", { IsTrial = true }), own("9DIAGADDON01", { ProductKind = "Durable" }),
+			own("9DIAGPASS001", { EndDateUtc = "2027-03-01T00:00:00" }), own("9DIAGTRIAL01", { IsTrial = true }), own("9DIAGADDON01", { ProductKind = "Durable" }), own("9DIAGADDON02", { ProductKind = "Durable", EndDateUtc = "2020-01-01T00:00:00" }),
 			own("9DIAGBACK001", { Status = "Revoked" }), own("bad id"), "damaged",
 		} }), 2026, loose == true)
+		local addons = xl.read_entitlements(json.encode({ Entitlements = { own("9DIAGOWNED01"), own("9DIAGADDON01", { ProductKind = "Durable" }), own("9DIAGADDON02", { ProductKind = "Durable", EndDateUtc = "2020-01-01T00:00:00" }) } }), 2026, loose == true, "Durable")
+		local dlc = require("xbox").dlc_list("9DIAGADDON01\t1\t86097920\tDiag.AddOn_abcdefghjkmnp\tBonus: Hats\n9DIAGADDON02\t0\t5\tbad family\tx\nend\n") or {}
 		local function product(on, kind)
 			local packages = on and { { PlatformDependencies = { { PlatformName = on } } } } or nil
 			return xl.read_product({ ProductId = "X", ProductKind = kind or "Game", Properties = { PackageFamilyName = "Diag.Game_abc123" }, LocalizedProperties = { { ProductTitle = "Diag", Images = { { ImagePurpose = "Poster", Uri = "//a/b" } } } }, DisplaySkuAvailabilities = { { Sku = { Properties = { Packages = packages } } } } })
 		end
 		local pc = product("Windows.Desktop")
-		return { ids = table.concat(ids, " "), pc = pc and pc.cover or "", console = product("Windows.Xbox") ~= false, bundle = product(nil) ~= false, app = product("Windows.Desktop", "Application") ~= false, broken = xl.read_entitlements("{dam", 2026) ~= nil }
+		return { addons = table.concat(addons, " "), dlc = #dlc == 1 and dlc[1].have and dlc[1].size == 86097920 and dlc[1].title == "Bonus: Hats" and not require("xbox").dlc_list("half"), ids = table.concat(ids, " "), pc = pc and pc.cover or "", console = product("Windows.Xbox") ~= false, bundle = product(nil) ~= false, app = product("Windows.Desktop", "Application") ~= false, broken = xl.read_entitlements("{dam", 2026) ~= nil }
 	end)
 	local okk, lost = pcall(function()
 		return require("owned").probe_kept()
