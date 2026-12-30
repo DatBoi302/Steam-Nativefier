@@ -457,7 +457,7 @@ export function setNativeSummary(on: boolean) {
 export type Scope = LinksScope;
 /** A scope that can also be switched off altogether. */
 export type ScopeOrOff = Scope | 'off';
-export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound' | 'activity' | 'friends';
+export type ScopeFeature = 'fold' | 'tidy' | 'savemenu' | 'tiersound' | 'activity' | 'friends' | 'about';
 const KEY_SCOPE = 'gpe-scope-';
 
 export function getScope(feature: ScopeFeature): Scope {
@@ -524,6 +524,7 @@ export const setNonSteamWidgets = (on: boolean) => write('gpe-nonsteam-widgets',
 export const scopeApplies = (feature: ScopeFeature, shortcut: boolean): boolean => {
 	if (feature === 'activity') return shortcut && getNewsEnabled();
 	if (feature === 'friends') return shortcut && getFriendsBox();
+	if (feature === 'about') return getAboutOpenDefault(shortcut);
 	if (read(KEY_SCOPE + feature) === 'off') return false;
 	const s = getScope(feature);
 	return s === 'all' || (s === 'nonsteam') === shortcut;

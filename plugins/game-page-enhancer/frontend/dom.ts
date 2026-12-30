@@ -402,6 +402,7 @@ function buildBaseCss(): string {
 		.gpe-sf { position: relative; width: fit-content; cursor: pointer; --sf-r: 0%; --b: 13px; --out: 3px; }
 		.gpe-sf .avatarHolder { -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) calc(100% + var(--out) + 1px) calc(0px - var(--out) - 1px) / calc((var(--b) + 2px) * var(--n, 1)) calc(var(--b) + 2px) no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
 		.gpe-sf[data-n='2'] { --n: 2; }
+		.gpe-sf:has(> [data-s=epic]) { --b: 15px; } /* the words on Epic's shield need this much */
 		.gpe-steamsec div:has(> .gpe-sf) { box-sizing: content-box !important; padding: 4px 4px 0 0 !important; margin: -4px -4px 0 0 !important; } /* Steam's rows fade out and end at the picture's edge, where the badge stands */
 		.gpe-sf[data-round=true] { --out: 2px; --cut: calc(var(--b) / 2 + 1px); --mid: calc(var(--b) / 2 - var(--out)); }
 		.gpe-sf[data-round=true] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; } /* larger than the picture: a theme's online dot hangs over its edge */

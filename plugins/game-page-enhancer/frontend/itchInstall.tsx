@@ -3,7 +3,7 @@ import { escFor, openLayer } from './layers';
 import { startSteamDownloads, noteDone } from './steamDownloads';
 import { gamePass, noteXbox, XBOX_WHY, xboxProduct, xboxWhy } from './xbox';
 import { createRoot, type Root } from 'react-dom/client';
-import { pickFailed, pickFolder } from './backupFolder';
+import { pickFailed, pickFolder, pickGameFile } from './backupFolder';
 import { asJson } from './bridge';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { setStoreDownloads } from './libraryList';
@@ -345,6 +345,7 @@ const G = {
 	cog: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.91 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.07.07a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.07-.07a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.07-.07a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
 	drive: 'M3.5 13.5 6 6.5h12l2.5 7M3.5 13.5h17v4h-17zM17 15.5h.01',
 	x: 'M6 6l12 12M18 6 6 18',
+	away: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
 };
 
 /** Picture, name and store in one line, as in Steam's own install window; a letter tile when the game has no picture at all. */
@@ -364,6 +365,9 @@ export function GameHead({ appid, title, sub, right }: { appid?: number; title: 
 		</div>
 	);
 }
+
+/** When the user was sent to the download page of a game: from then on a new archive in Downloads is offered, also when this window was closed meanwhile. */
+const asked = new Map<number, number>();
 
 function Dialog({ g }: { g: ItchGame }) {
 	const gog = g.store === 'gog';
@@ -412,6 +416,38 @@ function Dialog({ g }: { g: ItchGame }) {
 	chosen.current = { sel, dflt, once };
 
 	useEffect(() => onDownloads(() => tick((n) => n + 1)), []);
+	// itch.io links to another site for it: the user downloads the file there and hands it over
+	const [own, setOwn] = useState<'' | 'away' | 'none'>('');
+	const picking = useRef(false);
+	const take = (f: { path: string; name: string; size: number }): void => {
+		const u = { id: 'own:' + f.path, name: f.name, size: f.size, demo: false };
+		setUploads((l) => (l?.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [...(l ?? []), u]));
+		setPick((p) => p || u.id);
+	};
+	useEffect(() => {
+		if (!own || job) return undefined;
+		const look = async (): Promise<void> => {
+			const since = asked.get(g.appid >>> 0);
+			if (!since) return;
+			const r = asJson<{ files?: Array<{ path: string; name: string; size: number }> }>(await backend.itch_new_files(since));
+			(Array.isArray(r.files) ? r.files : []).slice(0, 3).forEach(take);
+		};
+		void look();
+		const t = setInterval((): void => void look().catch((): void => undefined), 2500);
+		return () => clearInterval(t);
+	}, [own, !!job]);
+	const chooseFile = async () => {
+		if (picking.current) return;
+		picking.current = true;
+		const path = await pickGameFile(g.title);
+		picking.current = false;
+		if (!path) return;
+		const f = asJson<{ ok: boolean; path?: string; name?: string; size?: number }>(await backend.itch_own_file(path));
+		if (!f.ok) return setWhy('That is not a game download. It takes .zip, .7z, .rar, .tar.gz and .exe files.');
+		setWhy('');
+		take(f as { path: string; name: string; size: number });
+		setPick('own:' + f.path);
+	};
 	const loadPlaces = async () => {
 		if (xbox) {
 			setPlaces([]);
@@ -485,13 +521,13 @@ function Dialog({ g }: { g: ItchGame }) {
 			}
 			return;
 		}
-		const r = asJson<{ ok: boolean; reason?: string; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
+		const r = asJson<{ ok: boolean; reason?: string; external?: boolean; uploads?: Upload[] }>(await (gog ? backend.gog_installers(g.game) : backend.itch_uploads(g.game)));
 		const list = Array.isArray(r.uploads) ? r.uploads : [];
 		setUploads(list);
 		setPick(preferred(list)?.id ?? list[0]?.id ?? '');
 		if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? `${from} did not list the files.`);
 		else if (!list.length && gog) setWhy('GOG offers no Windows installer for this game.');
-		else if (!list.length) setWhy('itch.io offers no Windows download for this game here (browser game, other systems, or hosted elsewhere).');
+		else if (!list.length) setOwn(r.external ? 'away' : 'none');
 	};
 	useEffect(() => {
 		void loadFiles();
@@ -573,7 +609,7 @@ function Dialog({ g }: { g: ItchGame }) {
 									</button>
 								</>
 							)}
-							{g.page && !xbox && (
+							{g.page && !xbox && !own && (
 								<>
 									{' · '}
 									<button type="button" className="gi-ln" onClick={(e) => openInBrowser(e as never, g.page!)}>
@@ -633,7 +669,23 @@ function Dialog({ g }: { g: ItchGame }) {
 								<p className="gi-note">Asking {from}…</p>
 							</div>
 						)}
-						{!launcherWay && !epic && !xbox && uploads && (!gog || uploads.length > 1) && (
+						{own && (
+							<>
+								<p className="gi-note">{own === 'away' ? 'The download of this game is on another site.' : 'itch.io lists no Windows download for this game.'} Get the file yourself, then choose it here. It is set up like any other itch.io game.</p>
+								{g.page && (
+									<button type="button" className="gi-dv oth" onClick={(e) => (asked.set(g.appid >>> 0, Math.floor(Date.now() / 1000)), openInBrowser(e as never, g.page!), tick((n) => n + 1))}>
+										<Glyph d={G.away} />
+										Open The Download Page
+									</button>
+								)}
+								<button type="button" className="gi-dv oth" onClick={() => void chooseFile()}>
+									<Glyph d={G.folder} />
+									Choose The File…
+								</button>
+								{asked.has(g.appid >>> 0) && !uploads?.length && <p className="gi-note" role="status">Waiting for the download. It shows up here once it is in your Downloads folder.</p>}
+							</>
+						)}
+						{!launcherWay && !epic && !xbox && !!uploads && (own ? uploads.length > 0 : !gog || uploads.length > 1) && (
 							<>
 								<div className="gi-h">Which file</div>
 								{(showAllFiles ? uploads : uploads.filter((u) => u.id === pick || !preferred(uploads))).map((u) => (

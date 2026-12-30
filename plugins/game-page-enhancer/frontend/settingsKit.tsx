@@ -5,6 +5,7 @@ import { useSlider } from './motion';
 import { resetRow, rowChanged, type Act, type Bind, type Card, type Confirm, type Kind, type Opt, type Row, type ScopeSel } from './settingsModel';
 import { Fold, usePresence } from './ui';
 import { SYMBOLS, type SymbolName } from './symbols';
+import { smallLogo } from './storeGlyphs';
 
 /**
  * The controls of the settings window. They draw the SAME markup the approved mock-up (Docs/mockups/settings-v1/v3.html) draws, so the generated
@@ -551,7 +552,11 @@ export function SettingRow({ r, card, flash, also }: { r: Row; card: Card; flash
 	if (r.t === 'chips' && r.inline)
 		control = (
 			<div className="gw-cks" role="group" aria-label={r.label}>
-				{r.chips.map((c) => (
+				{r.chips.map((c) => c.logo ? (
+					<button key={c.l} type="button" className="gw-sfb" data-r={r.id} data-s={c.logo} aria-pressed={!!c.bind.get('ns')} aria-label={c.l} data-tip={c.l} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), act())}>
+						<img src={smallLogo(c.logo)} alt="" />
+					</button>
+				) : (
 					<Chip key={c.l} id={r.id} label={c.l} on={!!c.bind.get('ns')} data-tip={c.tip} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), act())} />
 				))}
 			</div>

@@ -26,6 +26,14 @@ const asPath = (r: unknown): string => {
 	if (r && typeof r === 'object') return asPath((r as any).path ?? (r as any).strPath ?? (r as any).file ?? (r as any).strFile ?? (r as any).rgPaths ?? '');
 	return '';
 };
+/** Steam's file window for the download of one game; '' when it was cancelled. */
+export async function pickGameFile(game: string): Promise<string> {
+	try {
+		return asPath(await sc()?.System?.OpenFileDialog?.({ strTitle: `The download of ${game}`, rgFilters: [{ strFileTypeName: 'Game downloads', rgExtensions: ['zip', '7z', 'rar', 'gz', 'exe'] }] }));
+	} catch {
+		return '';
+	}
+}
 export async function pickFolder(title: string, initial: string): Promise<string> {
 	pickFailed = '';
 	const dialog = sc()?.System?.OpenFileDialog;

@@ -16,6 +16,7 @@ import { needsMatch } from './needsMatch';
 import { usePrefTick } from './prefBus';
 import * as P from './prefs';
 import { breaks } from './diag/breaks';
+import { pickAll, PickedCount, pickNext, PickedList } from './picking';
 import { fitsSearch } from './gameSearch';
 import { useArtStamp } from './gamePic';
 import { useGlide, useHandover } from './glide';
@@ -196,7 +197,7 @@ export function YourGames() {
 	const [view, setView] = useState(P.getGamesView);
 	const [sort, setSort] = useState(lastSort);
 	const [q, setQ] = useState('');
-	const [picked, setPicked] = useState<number[]>([]);
+	const [chosen, setPicked] = useState<number[]>([]);
 	const [shown, setShown] = useState(PORTION);
 	const [busy, setBusy] = useState('');
 	const last = useRef<number | null>(null);
@@ -211,6 +212,7 @@ export function YourGames() {
 		const sys = consoleName(g.appid);
 		return { g, k, sys, on: (sys && !breaks.noconsole ? 'console' : k) as Shelf };
 	});
+	const picked = chosen.filter((id) => rows.some((r) => r.g.appid === id)); // one that left Steam meanwhile is not picked any more
 	const states = new Map<number, State>();
 	for (const r of rows) states.set(r.g.appid, stateOf(r.g, r.k));
 	const counts: Record<string, number> = { all: rows.length };
@@ -263,14 +265,10 @@ export function YourGames() {
 		return () => io.disconnect();
 	}, [list.length, shown]);
 
+	const shownIds = list.map((r) => r.g.appid);
 	const click = (id: number, e: React.MouseEvent) => {
-		const ids = list.map((r) => r.g.appid);
-		if (e.shiftKey && last.current !== null && ids.includes(last.current)) {
-			const a = ids.indexOf(last.current);
-			const b = ids.indexOf(id);
-			setPicked(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
-		} else if (e.ctrlKey || e.metaKey) setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-		else setPicked([id]);
+		const from = last.current;
+		setPicked((p) => pickNext(p, shownIds, id, from, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }));
 		last.current = id;
 	};
 
@@ -334,7 +332,7 @@ export function YourGames() {
 			onKeyDown={(e) => {
 				if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a' || (e.target as Element).closest('input, textarea')) return;
 				e.preventDefault();
-				setPicked(list.map((r) => r.g.appid));
+				setPicked((p) => pickAll(p, shownIds));
 			}}
 		>
 			<div className="gwy-bar">
@@ -411,29 +409,37 @@ export function YourGames() {
 										<Pic key={id} appid={id} slot="p" />
 									))}
 								</div>
-								<h2>{picked.length} games picked</h2>
+								<PickedCount ids={picked} shown={shownIds} />
 								<div className="gwy-act">
-									<button type="button" className="gs-btn pri" onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid) && !r.sys).map((r) => r.g))}>
+									<button type="button" className="gs-btn pri" disabled={!!busy} onClick={() => matchThem(rows.filter((r) => picked.includes(r.g.appid) && !r.sys).map((r) => r.g))}>
 										Find On Steam
 									</button>
-									<button type="button" className="gs-btn" title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
+									<button type="button" className="gs-btn" disabled={!!busy} title="Fills empty places. What else it may replace is set under Artwork." onClick={() => void artFor(picked)}>
 										Get Artwork
 									</button>
 									<OverlayButton ids={picked} className="gs-btn" />
 									{!picked.every(isExcluded) && (
-										<button type="button" className="gs-btn" title="Stops the search for these games" onClick={() => markOff(picked)}>
+										<button type="button" className="gs-btn" disabled={!!busy} title="Stops the search for these games" onClick={() => markOff(picked)}>
 											Not On Steam
 										</button>
 									)}
-									{ours.length > 0 && (
-										<button type="button" className="gs-btn" disabled={!!busy} title="Only games the plugin added. The games and their saves stay." onClick={() => void takeOut()}>
-											Remove {ours.length} From Steam
+									{!(breaks.pickhide && !ours.length) && (
+										<button type="button" className="gs-btn" data-do="remove" disabled={!!busy || !ours.length} title="Only games the plugin added. The games and their saves stay." onClick={() => void takeOut()}>
+											Remove {ours.length || ''} From Steam
 										</button>
 									)}
 									<button type="button" className="gs-btn gh" onClick={() => setPicked([])}>
 										Clear
 									</button>
 								</div>
+								<p className="gwy-why">{ours.length === picked.length ? '' : ours.length ? `The plugin added ${ours.length} of these ${picked.length}. The rest were in Steam before and stay.` : 'All of these were in Steam before the plugin. Remove them in Steam itself.'}</p>
+								<PickedList
+									rows={picked.map((id) => {
+										const r = rows.find((x) => x.g.appid === id)!;
+										return { id, name: r.g.name, note: r.sys || KIND_NAMES[r.k], pic: <Pic row appid={id} slot="p" />, away: !shownIds.includes(id) };
+									})}
+									onDrop={(id: number) => setPicked((p) => p.filter((x) => x !== id))}
+								/>
 							</div>
 						</div>
 					) : sel ? (

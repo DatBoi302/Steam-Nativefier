@@ -51,6 +51,7 @@ import { lineCard, oneChoice } from './settingsGroup';
 import { useNav, useUi } from './settingsKit';
 import type { Area, Card, Kind, Opt, Row, ScopeSel } from './settingsModel';
 import { SYMBOLS } from './symbols';
+import { forgetAbout } from './aboutStore';
 
 /**
  * Every setting of the plugin, declared ONCE. The settings window (settingsWindow.tsx) turns this into its pages, search, tooltips,
@@ -183,14 +184,14 @@ const widgets: Card = {
 			keywords: 'xbox epic games friends other stores badge platform avatar who play',
 			tip: 'Friends from the accounts you signed in to under Stores. A small badge on their picture tells the store. Xbox tells the hours they played, Epic their achievements.',
 			enabled: () => P.getFriendsBox(),
-			chips: ([['xbox', 'Xbox'], ['epic', 'Epic Games']] as const).map(([k, l]) => ({ l, bind: val(() => P.getFriendStores().includes(k), (on: boolean) => P.setFriendStore(k, on), true, () => (forgetStoreFriends(), refreshSocial())) })),
+			chips: ([['xbox', 'Xbox'], ['epic', 'Epic Games']] as const).map(([k, l]) => ({ l, logo: k, bind: val(() => P.getFriendStores().includes(k), (on: boolean) => P.setFriendStore(k, on), true, () => (forgetStoreFriends(), refreshSocial())) })),
 		},
 		{ id: 'ownUnlocks', t: 'sw', label: 'Include my unlocks', keywords: 'your unlocks in activity own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
 		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
 		{ id: 'workshopBox', t: 'sw', label: 'Workshop', keywords: 'mods subscribed items trending', tip: 'Steam’s own box, for games that have a Workshop: a popular item, what you subscribed to and the way there. Subscribing needs the game on Steam.', bind: val(P.getWorkshopBox, P.setWorkshopBox, true, refreshSocial) },
 		{ id: 'cardsBox', t: 'sw', label: 'Trading cards', keywords: 'badge', tip: 'Steam’s own box for the matched game. A copy that is not Steam’s earns no cards.', bind: val(P.getCardsBox, P.setCardsBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'reviewBox', t: 'sw', label: 'My review', keywords: 'recommend rating', tip: 'Steam’s own box for the matched game. Steam takes reviews only from owners.', bind: val(P.getReviewBox, P.setReviewBox, P.OWNER_BOXES, refreshSocial) },
-		{ id: 'aboutOpen', t: 'seg', label: 'Open About by default', tip: 'The panel with the game’s description, developer and features. “About” in the links row toggles it.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', refreshCurrentPage) },
+		{ id: 'aboutOpen', t: 'seg', label: 'About starts open', keywords: 'about open by default game info panel description keep', tip: 'The panel with the game’s description, developer and features. A game can have its own choice, in its settings menu under This Page.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', () => forgetAbout()) },
 		{ id: 'nativeInfo', t: 'sw', label: 'Steam’s own Game Info panel', tip: 'Matched non-Steam pages show the About panel with Steam’s own Game Info drawer. If Steam’s drawer does not appear, the plugin’s own panel is used.', bind: val(P.getNativeGameInfo, P.setNativeGameInfo, true, refreshCurrentPage) },
 		{ id: 'nativeSummary', t: 'sw', label: 'Post-game summary', tip: 'Steam’s own summary of your last session’s screenshots and clips, at the top of a non-Steam game’s page.', bind: val(P.getNativeSummary, P.setNativeSummary, true, refreshCurrentPage) },
 	],
@@ -897,7 +898,7 @@ export const AREAS: Area[] = [
 						under: ([['clkLink', 'Links box'], ['clkStore', 'Store Page, Hub, Guides'], ['clkNews', 'News']] as const).map(([id, name]) => as(kid(id), name, { enabled: handling })),
 					},
 					{ r: row('fold'), under: [kid('foldAnim'), as(kid('foldMem'), 'Remember what is folded')] },
-					{ r: as(row('aboutOpen'), 'Keep About open') },
+					{ r: row('aboutOpen') },
 				]),
 			] },
 			{ id: 'links', title: 'Links', cards: [{ ...C.myLinksCard, headless: true, lines: true }], aside: GameAside },

@@ -106,6 +106,8 @@ local function registry(path, name)
 	return ok and v or nil
 end
 
+M.registry = registry
+
 local function documents()
 	return win(registry("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", "Personal") or (text.to_utf8(os.getenv("USERPROFILE") or "") .. "\\Documents"))
 end

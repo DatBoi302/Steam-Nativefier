@@ -101,7 +101,7 @@ export type Row =
 	| (RowBase & { t: 'scopeonly' })
 	| (RowBase & { t: 'info' })
 	| (RowBase & { t: 'area'; bind: Bind<string>; btn: () => string; saveLabel?: string })
-	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean>; tip?: string }>; /** Few and short: they stand where other settings have their control. */ inline?: boolean })
+	| (RowBase & { t: 'chips'; chips: Array<{ l: string; bind: Bind<boolean>; tip?: string; /** a store: its badge is the button */ logo?: string }>; /** Few and short: they stand where other settings have their control. */ inline?: boolean })
 	| (RowBase & { t: 'go'; go: string; goLabel?: string })
 	| (RowBase & { t: 'custom'; render: ComponentType });
 

@@ -217,6 +217,24 @@ static partial class GpeFetch
 		File.WriteAllText(file + ".ok", "ok" + md5);
 	}
 
+	// a file the user downloaded themself (the author keeps it on another site): copied, theirs stays where it is
+	static void Bring(string from, string file)
+	{
+		if (!File.Exists(from)) throw new Exception("the file you chose is no longer there");
+		total = new FileInfo(from).Length;
+		done = 0;
+		DriveInfo drive = null;
+		try { drive = new DriveInfo(Path.GetPathRoot(file)); } catch (ArgumentException) { }
+		if (drive != null && drive.AvailableFreeSpace < total * 2) throw new Exception("not enough free space on " + drive.Name);
+		using (FileStream a = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read))
+		using (FileStream b = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.Read))
+		{
+			byte[] buf = new byte[1 << 20];
+			int got;
+			while ((got = a.Read(buf, 0, buf.Length)) > 0) { b.Write(buf, 0, got); done += got; CheckStop(false); }
+		}
+	}
+
 	// the folder all games of a store go into, made when it is new (here and not in the backend, which cannot write every alphabet)
 	static void MakeRoot(string root)
 	{
@@ -313,7 +331,8 @@ static partial class GpeFetch
 				foreach (string n in new string[] { name + ".exe", "UnityCrashHandler64.exe", "readme.txt" })
 					using (Stream s = z.CreateEntry(name + "/" + n).Open()) s.Write(new byte[n[0] == 'U' ? 90 : 60], 0, n[0] == 'U' ? 90 : 60);
 			Directory.CreateDirectory(dest);
-			Unzip(zip);
+			Bring(zip, zip + ".got");
+			Unzip(zip + ".got");
 			Flatten();
 			string found = Programs(dest), conf = Path.Combine(dest, "conf"), list = Path.Combine(conf, "tmp\\App.resume");
 			// an Epic install that was stopped after its last file: exactly one of the finished files is asked for again
@@ -338,6 +357,7 @@ static partial class GpeFetch
 		{
 			if (File.Exists(dest + ".list")) File.Delete(dest + ".list");
 			if (Directory.Exists(dest + ".kept")) Directory.Delete(dest + ".kept", true);
+			if (File.Exists(zip + ".got")) File.Delete(zip + ".got");
 			if (File.Exists(zip)) File.Delete(zip);
 			if (Directory.Exists(dest)) Directory.Delete(dest, true);
 		}
@@ -1471,7 +1491,9 @@ static partial class GpeFetch
 		string file = Path.GetFileName(job["file"]), pack = Path.Combine(dest, "gpe-download-" + file), md5, said;
 		long listed = 0;
 		if (job.TryGetValue("size", out said) && long.TryParse(said, out listed) && listed > 0) total = listed;
-		Fetch(delegate(long from, string which, bool again) { return Ask(job["url"], job["token"], from, which); }, pack, job.TryGetValue("md5", out md5) ? md5 : "", listed, 2);
+		string own;
+		if (job.TryGetValue("from", out own)) Bring(own, pack);
+		else Fetch(delegate(long from, string which, bool again) { return Ask(job["url"], job["token"], from, which); }, pack, job.TryGetValue("md5", out md5) ? md5 : "", listed, 2);
 
 		state = "unpacking";
 		Report();
@@ -1813,6 +1835,48 @@ function M.page(url)
 	return { ok = true, id = string.format("%.0f", tonumber(t.id)), title = tostring(t.title or ""), cover = cover, free = price == "" or not price:find("[1-9]") }
 end
 
+--- What a file of the user's own is worth here -> { ok, path, name, size } or { ok = false, why = "kind" | "gone" }.
+function M.own_file(path)
+	path = tostring(path or ""):gsub('"', ""):gsub("/", "\\")
+	local dir, name = path:match("^(%a:\\.-)\\?([^\\]+)$")
+	local fits = false
+	for _, p in ipairs(KINDS) do
+		fits = fits or (name or ""):lower():match(p) ~= nil
+	end
+	if not fits or path:find("[%c]") then
+		return { ok = false, why = "kind" }
+	end
+	for _, e in ipairs(require("text").list(dir) or {}) do
+		if e.is_file and e.name:lower() == name:lower() then
+			return { ok = true, path = path, name = e.name, size = e.size }
+		end
+	end
+	return { ok = false, why = "gone" }
+end
+
+--- The archives that came into the user's Downloads folder since `since` (unix seconds), the newest first.
+function M.new_files(since)
+	since = tonumber(since) or os.time()
+	local text = require("text")
+	local dir = require("console").registry("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}")
+		or (text.to_utf8(os.getenv("USERPROFILE") or "") .. "\\Downloads")
+	local out = {}
+	for _, e in ipairs(text.list(dir) or {}) do
+		local low, fits = e.name:lower(), false
+		for _, p in ipairs(KINDS) do
+			fits = fits or low:match(p) ~= nil
+		end
+		local at = fits and e.is_file and e.size > 0 and text.written(e.path)
+		if at and at >= since then
+			out[#out + 1] = { path = e.path, name = e.name, size = e.size, at = at }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.at > b.at
+	end)
+	return { ok = true, files = out }
+end
+
 local function safe_name(s, game)
 	s = tostring(s or ""):gsub('[<>:"/\\|%?%*%c]', " "):gsub("%s+", " "):gsub("^[%s%.]+", ""):sub(1, 80):gsub("[\194-\244][\128-\191]*$", function(l)
 		return #l == (l:byte() >= 240 and 4 or l:byte() >= 224 and 3 or 2) and l or "" -- a letter cut in half
@@ -1860,6 +1924,15 @@ function M.prepare(job)
 	if job.store == "gog" and (job.work == "verify" or job.work == "repair") then
 		local token = require("accounts").access_token("gog", 600)
 		return token and { "kind=gogfiles", "token=" .. token, "game=" .. job.game, "lang=" .. gog_lang(job.upload), "build=" .. tostring(job.build or ""), "version=" .. tostring(job.have or "") } or nil, "signedOut"
+	end
+	local own = job.store == "itch" and tostring(job.upload or ""):match("^own:(.+)$")
+	if own then -- the user's own download: nothing is asked of itch.io, and there is nothing it could be compared with later
+		local f = M.own_file(own)
+		if not f.ok then
+			return nil, f.why == "gone" and "the file you chose is no longer there" or "that file is not a game download"
+		end
+		job.got = nil
+		return { "from=" .. f.path, "file=" .. f.name:gsub('[<>:"/\\|%?%*%c]', "_"), "size=" .. string.format("%.0f", f.size) }
 	end
 	local list = job.store == "gog" and M.gog_installers(job.game) or M.uploads(job.game)
 	if not list.ok then

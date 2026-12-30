@@ -4,6 +4,7 @@ import { openLogoEditor } from './logoEditor';
 import { getSectionClasses } from './dom';
 import { applyTheme, checkFaint } from './themeColors';
 import { getOverride, isShortcutApp } from './matchStore';
+import { forgetAbout } from './aboutStore';
 import { refreshSocial } from './libraryLinks';
 import { makeLinkHandlers } from './openLink';
 import { getRow } from './emulators';
@@ -144,7 +145,7 @@ export function GameSwitch({ label, value, dflt, onSet }: { label: string; value
 }
 
 /** What a change needs: only its own part of the page. Playing the whole page again (refreshCurrentPage) flashes. */
-const APPLY: Partial<Record<ScopeFeature, (appid: number) => void>> = { fold: applyFold, tidy: tidyNow, activity: () => refreshSocial(), friends: () => refreshSocial() };
+const APPLY: Partial<Record<ScopeFeature, (appid: number) => void>> = { fold: applyFold, tidy: tidyNow, about: forgetAbout, activity: () => refreshSocial(), friends: () => refreshSocial() };
 
 function FeatureSwitch({ appid, feature, label }: { appid: number; feature: ScopeFeature; label: string }) {
 	const [v, setV] = useState(getFeatureOverride(appid, feature));
@@ -242,6 +243,7 @@ export function ManagePanel({ appid, part, onChange }: { appid: number; part: Me
 							<FeatureSwitch appid={appid} feature="friends" label="Friends who play" />
 						</>
 					)}
+					<FeatureSwitch appid={appid} feature="about" label="About starts open" />
 					<FeatureSwitch appid={appid} feature="tidy" label="Tidy page buttons" />
 					<FeatureSwitch appid={appid} feature="savemenu" label="Save location in the menu" />
 					{hasEmulator && (

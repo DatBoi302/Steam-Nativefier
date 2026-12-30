@@ -3917,10 +3917,26 @@ function itch_uploads(game)
 	return itch_call("uploads", tostring(game or ""))
 end
 
+--- A file the user downloaded themself: can it be installed? (itch.io games whose author keeps the files on another site)
+---@ffi
+---@param path string
+---@return string json { ok, path?, name?, size?, why? = "kind" | "gone" }
+function itch_own_file(path)
+	return itch_call("own_file", tostring(path or ""))
+end
+
+--- Archives that came into the Downloads folder since a moment (only asked while the install window waits for one).
+---@ffi
+---@param since number unix seconds
+---@return string json { ok, files = { path, name, size }[] }
+function itch_new_files(since)
+	return itch_call("new_files", tonumber(since) or os.time())
+end
+
 ---@ffi
 ---@param appid number the shortcut the game belongs to
 ---@param game string
----@param upload string
+---@param upload string an upload of itch.io, or "own:" and the path of a file the user downloaded
 ---@param title string names the game's new folder
 ---@param root string the folder it is made in
 ---@return string json { ok, error? }

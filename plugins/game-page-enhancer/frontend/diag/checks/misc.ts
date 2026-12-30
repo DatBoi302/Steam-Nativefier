@@ -17,6 +17,9 @@ import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
 import { shopTarget } from '../../storeAdd';
 import { removable } from '../../yourGames';
+import { pickAll, pickNext } from '../../picking';
+import { isAboutOpen } from '../../aboutStore';
+import { getFeatureOverride, setFeatureOverride } from '../../prefs';
 
 declare const backend: any;
 
@@ -368,6 +371,57 @@ register(
 			} finally {
 				delete recs['1'];
 				delete recs['2'];
+			}
+		},
+	},
+	{
+		id: 'ui.picking',
+		group: 'settings',
+		title: 'Picked games stay picked when another filter is chosen',
+		run: () => {
+			const no = { shift: false, ctrl: false };
+			const [ctrl, shift] = [{ ...no, ctrl: true }, { ...no, shift: true }];
+			const seen = [10, 11, 12, 13];
+			const got: Array<[string, number[], number[]]> = [
+				['a click', pickNext([1, 2], seen, 11, 2, no), [11]],
+				['Ctrl adds', pickNext([1, 2], seen, 11, 2, ctrl), [1, 2, 11]],
+				['Ctrl takes away', pickNext([1, 11], seen, 11, 2, ctrl), [1]],
+				['Shift, from one in the list', pickNext([1, 10], seen, 12, 10, shift), [1, 10, 11, 12]],
+				['Shift, from one outside the list', pickNext([1, 2], seen, 12, 2, shift), [1, 2, 12]],
+				['Shift with nothing picked', pickNext([], seen, 12, null, shift), [12]],
+				['Ctrl+A', pickAll([1, 11], seen), [1, 10, 11, 12, 13]],
+			];
+			const wrong = got.filter(([, a, b]) => a.join() !== b.join());
+			return wrong.length ? F(wrong.map(([n]) => n).join(', '), 'frontend/picking.tsx pickNext, pickAll', { wrong }) : P(`${got.length} ways to pick`);
+		},
+	},
+	{
+		id: 'stores.ownfile',
+		group: 'stores',
+		title: 'itch.io games hosted elsewhere: the plugin takes the file the user downloaded',
+		run: async () => {
+			const ask = async (p: string) => asJson<any>(await backend.itch_own_file(p));
+			const [exe, ini, gone] = [await ask('C:\\Windows\\explorer.exe'), await ask(breaks.stores ? 'C:\\Windows\\explorer.exe' : 'C:\\Windows\\win.ini'), await ask('C:\\Windows\\gpe-not-there.zip')];
+			const none = asJson<any>(await backend.itch_new_files(Math.floor(Date.now() / 1000) + 3600));
+			const data = { exe: exe.ok, ini: ini.why, gone: gone.why };
+			if (!exe.ok || !(exe.size > 0)) return F('a program is not taken', 'backend/itch.lua own_file', data);
+			if (ini.why !== 'kind' || gone.why !== 'gone') return F('a file that is no game download, or not there, is taken', 'backend/itch.lua own_file', data);
+			if (!none.ok || (Array.isArray(none.files) && none.files.length)) return F('files from before are offered as new', 'backend/itch.lua new_files', data);
+			return P('takes a program, refuses a text file and a missing one', data);
+		},
+	},
+	{
+		id: 'page.aboutown',
+		group: 'game page',
+		title: 'About starts open: a game’s own choice wins over the one for all games',
+		run: () => {
+			const id = 1;
+			const was = getFeatureOverride(id, 'about');
+			try {
+				const got = (['on', 'off'] as const).map((v) => (setFeatureOverride(id, 'about', v), isAboutOpen(id)));
+				return got[0] && !got[1] ? P('on and off are followed') : F('a game’s own choice is ignored', 'frontend/aboutStore.ts isAboutOpen', { got });
+			} finally {
+				setFeatureOverride(id, 'about', was);
 			}
 		},
 	},

@@ -21,7 +21,7 @@ import { BAR_ICON, BAR_STYLE, barTextClass, fillBarButton, onStoreBar } from './
 
 type Store = 'epic' | 'gog' | 'itch' | 'xbox';
 type Target = { store: Store; url: string; slug: string };
-type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number; /** the files are not on itch.io */ away?: boolean };
+type State = { url: string; phase: 'look' | 'ready' | 'busy' | 'in' | 'no' | 'signin' | 'claim'; text: string; retry?: boolean; game?: ImportGame; appid?: number; };
 
 const MARK = 'data-gpe-store-add';
 const g = globalThis as any;
@@ -77,10 +77,9 @@ async function lookUp(t: Target, again: boolean): Promise<State> {
 		if (r.reason === 'signedOut') return { url: t.url, phase: 'signin', text: 'Sign in to itch.io to add it' };
 		if (!r.ok) return no('itch.io did not answer');
 		const files = Array.isArray(r.uploads) ? r.uploads : [];
-		if (!files.length && r.external) return { url: t.url, phase: 'claim', text: 'Download is on another site · Open in browser', away: true };
-		if (!files.length) return p.free || r.owned ? no('No Windows download here', false) : { url: t.url, phase: 'claim', text: 'Buy or claim it in your browser' };
+		if (!files.length && !r.external) return p.free || r.owned ? no('No Windows download here', false) : { url: t.url, phase: 'claim', text: 'Buy or claim it in your browser' };
 		const game: ImportGame = { store: 'itch', id: p.id, title: p.title || t.slug, installed: false, cover: p.cover, page: t.url, owned: r.owned };
-		return { url: t.url, phase: 'ready', text: files.every((f) => f.demo) ? 'Add the demo to Steam' : 'Add to Steam', game };
+		return { url: t.url, phase: 'ready', text: files.length && files.every((f) => f.demo) ? 'Add the demo to Steam' : 'Add to Steam', game };
 	}
 	if (t.store === 'xbox') {
 		// what this account owns is not known here: Windows says so when it installs
@@ -145,7 +144,6 @@ async function click(): Promise<void> {
 	if (!s || !t || s.url !== t.url || s.phase === 'look' || s.phase === 'busy') return;
 	if (s.phase === 'claim') {
 		g.SteamClient?.System?.OpenInSystemBrowser?.(s.url);
-		if (s.away) return;
 		return put({ url: s.url, phase: 'no', text: 'Claimed it? Check again', retry: true });
 	}
 	if (s.phase === 'signin') {

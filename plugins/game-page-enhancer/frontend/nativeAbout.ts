@@ -1,5 +1,5 @@
 import { Millennium } from 'millennium';
-import { isAboutOpen, setAboutOpen } from './aboutStore';
+import { isAboutOpen, setAboutOpen, subscribeAbout } from './aboutStore';
 import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { isShortcutApp } from './matchStore';
@@ -9,7 +9,7 @@ import { hasSteamClass, steamSel } from './steamSelectors';
 /**
  * Steam remembers per game whether the About panel is open (a set on its page component, until it restarts), but the component itself stays
  * when one game's page follows another's, and with it the panel of the game before. So on real games the panel follows the same rule as our
- * own: per game, remembered for the session, starting from the "Keep About open" setting. The state is put on Steam's component, without its
+ * own: per game, remembered for the session, starting from the "About starts open" setting. The state is put on Steam's component, without its
  * animation; the info button is pressed only when the component is not found (that shows a short fold, and on a scrolled page it only scrolls).
  */
 
@@ -95,6 +95,10 @@ function align(appid: number) {
 }
 
 export function startNativeAbout() {
+	subscribeAbout(() => {
+		const appid = getCurrentAppid();
+		if (appid && !isShortcutApp(appid)) align(appid);
+	});
 	onNavigate((appid) => void (appid && !isShortcutApp(appid) && tellSteam(appid)));
 	onAppPage((appid) => {
 		if (!isShortcutApp(appid)) align(appid);

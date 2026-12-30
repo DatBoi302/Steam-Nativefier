@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { addConsoleGame, consoleName, type ConsoleGame, isDressing, lacks, lastLook, letShortcutGo, lookForGames, madeByUs, onConsoleGames, removeConsoleGame, setUpShortcut, shortcutLike, takeShortcut, titleOf } from './consoleGames';
 import { breaks } from './diag/breaks';
+import { PickedCount, pickNext, PickedList } from './picking';
 import { KIND_NAMES } from './gameType';
 import { fitsSearch } from './gameSearch';
 import { useGlide, useHandover } from './glide';
@@ -367,13 +368,10 @@ export function AddGames({ card }: { card: Card }) {
 		return () => io.disconnect();
 	}, [list.length, shown]);
 
+	const shownKeys = list.map((i) => i.k);
 	const click = (k: string, e: React.MouseEvent) => {
-		const ks = list.map((i) => i.k);
-		if (e.shiftKey && ks.includes(last.current)) {
-			const [a, b] = [ks.indexOf(last.current), ks.indexOf(k)].sort((m, n) => m - n);
-			setPicked(ks.slice(a, b + 1));
-		} else if (e.ctrlKey || e.metaKey) setPicked((p) => (p.includes(k) ? p.filter((y) => y !== k) : [...p, k]));
-		else setPicked([k]);
+		const from = last.current;
+		setPicked((p) => pickNext(p, shownKeys, k, from, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }));
 		last.current = k;
 	};
 	// the game in the panel stays there when it leaves the list (added, hidden)
@@ -528,18 +526,19 @@ export function AddGames({ card }: { card: Card }) {
 										<Art key={i.k} i={i} />
 									))}
 								</div>
-								<h2>{many.length} games picked</h2>
+								<PickedCount ids={many.map((i) => i.k)} shown={shownKeys} />
 								<div className="gwy-act">
 									<button type="button" className="gs-btn pri" disabled={busy || !canAdd.length} onClick={() => void work(canAdd, 'add').then(() => setPicked([]))}>
-										Add {canAdd.length} To Steam
+										Add {canAdd.length || ''} To Steam
 									</button>
-									<button type="button" className="gs-btn" disabled={busy} onClick={() => (hide(canAdd, true), setPicked([]))}>
+									<button type="button" className="gs-btn" disabled={busy || !canAdd.length} onClick={() => (hide(canAdd, true), setPicked([]))}>
 										Hide
 									</button>
 									<button type="button" className="gs-btn" onClick={() => setPicked([])}>
 										Clear
 									</button>
 								</div>
+								<PickedList rows={many.map((i) => ({ id: i.k, name: i.title, note: i.where === 'in' ? 'In Steam already' : NAMES[i.store], pic: <Art i={i} />, away: !shownKeys.includes(i.k) }))} onDrop={(k: string) => setPicked((p) => p.filter((x) => x !== k))} />
 							</div>
 						</div>
 					) : sel ? (
