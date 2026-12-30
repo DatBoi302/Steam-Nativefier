@@ -242,6 +242,32 @@ export async function loadPictures(slot: ArtSlot, target: SgdbTarget, f: SgdbFil
 	return { ok: true, data: sorted, page };
 }
 
+const stumbled = new WeakMap<HTMLVideoElement, { moved: boolean; n: number }>();
+const WAITS = [600, 1800, 4000];
+/**
+ * Lets an animated picture stand still a few seconds in: many fade in from black, so their first frame shows nothing. Call it when that frame is
+ * there. Steam's player fails on some ("PIPELINE_ERROR_DECODE") when they are moved soon after it, so they get a moment, and longer after a fall.
+ */
+export function standStill(v: HTMLVideoElement): void {
+	const s = stumbled.get(v) ?? { moved: false, n: 0 };
+	stumbled.set(v, s);
+	if (s.n >= WAITS.length) return;
+	setTimeout(() => {
+		if (!v.isConnected || !v.paused || v.error || v.readyState < 2) return;
+		s.moved = true;
+		v.currentTime = Number.isFinite(v.duration) ? Math.min(4, v.duration * 0.3) : 0;
+	}, WAITS[s.n]);
+}
+/** An error that came from moving it: the picture is loaded again. False: it is really broken. */
+export function pickUp(v: HTMLVideoElement): boolean {
+	const s = stumbled.get(v);
+	if (!s?.moved) return false;
+	s.moved = false;
+	s.n++;
+	v.load();
+	return true;
+}
+
 export const sgdbPageUrl = (slot: ArtSlot, item: SgdbItem) => `https://www.steamgriddb.com/${SGDB_SPEC[slot].page}/${item.id}`;
 
 /** The game's own page on steamgriddb.com (a Steam AppID redirects to it). */

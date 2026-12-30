@@ -3,7 +3,7 @@ import { applyTheme } from '../../themeColors';
 import { pixel, switchProbe } from '../../steamLook';
 import { steamSel } from '../../steamSelectors';
 import { fixInk, iconInk } from '../../pageButtons';
-import { fitHeader, headerHeight, headerSizes, updatePageFlags } from '../../pageFlags';
+import { fitHeader, headerHeight, headerSizes, pictures, updatePageFlags } from '../../pageFlags';
 import { getLibraryDocument } from '../../dom';
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
@@ -449,6 +449,29 @@ register({
 		const have = pixel(w.getComputedStyle(fa).color);
 		fa.style.transition = t;
 		return want.some((n, i) => Math.abs(n - have[i]) > (i === 3 ? 0.1 : 12)) ? F(`beside it ${want.join()}, ours ${have.join()}`, 'frontend/pageButtons.ts fixInk') : P(want.join());
+	},
+});
+
+/** A made-up wide logo is put in the open header for a moment. Break: `logofit`. */
+register({
+	id: 'page.logofit',
+	group: 'game page',
+	title: 'A wide logo is never stretched over the header',
+	run: () => {
+		const e = [...getLibraryDocument().querySelectorAll<HTMLElement>(steamSel('topCap', 'TopCapsule'))].find((x) => x.offsetWidth);
+		const box = e?.querySelector(steamSel('topCap', 'BoxSizerContainer'));
+		if (!e || !box) return S('no game page with a logo is open');
+		const img = e.ownerDocument.createElement('img');
+		const place = (top: number) => (img.style.cssText = `position:absolute!important;visibility:hidden;left:0;top:${top}px;width:${e.offsetWidth * 0.9}px!important;max-width:none!important;height:20px`);
+		place(0);
+		box.appendChild(img);
+		place(e.getBoundingClientRect().top - img.getBoundingClientRect().top);
+		try {
+			if (img.offsetWidth < e.offsetWidth * 0.8 || Math.abs(img.getBoundingClientRect().top - e.getBoundingClientRect().top) > 20) return S('the made-up logo could not be placed');
+			return pictures(e).some((c) => c[0] === img) ? F('it counts as the background', 'frontend/pageFlags.ts pictures') : P('left alone');
+		} finally {
+			img.remove();
+		}
 	},
 });
 

@@ -6,6 +6,7 @@ import { Ico, Stack, ZoomBtn, type StackItem } from './studioParts';
 import { PictureLists } from './studioPool';
 import { SaveBtn } from './studioSavedUi';
 import { pretty, RATIO, useStudio } from './studioState';
+import { pickUp, standStill } from './sgdb';
 
 /** The left column of the studio: the big picture (or the fanned stack of the selected ones), what it is, and either the "applied now / Steam's own" pair (browse) or the cover's actions and the two lists of pictures (style). */
 
@@ -19,10 +20,10 @@ function Media({ url, playing, onError }: { url: string; playing?: boolean; onEr
 		if (playing) void v.play().catch(() => undefined);
 		else {
 			v.pause();
-			v.currentTime = 0;
+			standStill(v);
 		}
 	}, [playing, url]);
-	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="auto" onError={onError} />;
+	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} onLoadedData={(e) => !playing && standStill(e.currentTarget)} preload="auto" onError={(e) => pickUp(e.currentTarget) || onError?.()} />;
 	return <img src={url} alt="" draggable={false} onError={onError} />;
 }
 

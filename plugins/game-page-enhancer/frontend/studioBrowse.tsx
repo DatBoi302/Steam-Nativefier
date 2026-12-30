@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
-import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem } from './sgdb';
+import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem, pickUp, standStill } from './sgdb';
 import { Btn, TextInput } from './ui';
 import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
@@ -22,11 +22,11 @@ function Media({ url, playing, onError }: { url: string; playing?: boolean; onEr
 		if (playing) void v.play().catch(() => undefined);
 		else {
 			v.pause();
-			v.currentTime = 0;
+			standStill(v);
 		}
 	}, [playing, url]);
 	// preload="metadata": a grid of animated pictures must not decode every clip at once (the big preview plays the chosen one)
-	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} preload="metadata" onError={onError} />;
+	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} onLoadedData={(e) => !playing && standStill(e.currentTarget)} preload="metadata" onError={(e) => pickUp(e.currentTarget) || onError?.()} />;
 	return <img src={url} alt="" loading="lazy" draggable={false} onError={onError} />;
 }
 

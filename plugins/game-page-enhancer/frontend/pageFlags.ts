@@ -49,11 +49,12 @@ export function headerSizes(doc: Document): { steam: number; plain: number } {
 	return { steam, plain: Math.min(doc.defaultView!.innerWidth * 0.24, steam) };
 }
 
-/** The wide pictures of the header, each with what it stands in up to the header. */
-function pictures(e: HTMLElement): HTMLElement[][] {
+/** The wide pictures of the header, each with what it stands in up to the header. Never the logo: a wide one at the top would be blown up to fill it. */
+export function pictures(e: HTMLElement): HTMLElement[][] {
 	const top = e.getBoundingClientRect().top;
+	const logo = steamSel('topCap', 'BoxSizerContainer');
 	return [...e.querySelectorAll('img')]
-		.filter((i) => i.offsetWidth > e.offsetWidth * 0.5 && Math.abs(i.getBoundingClientRect().top - top) < 24)
+		.filter((i) => (breaks.logofit || !i.closest(logo)) && i.offsetWidth > e.offsetWidth * 0.5 && Math.abs(i.getBoundingClientRect().top - top) < 24)
 		.map((i) => {
 			const chain: HTMLElement[] = [];
 			for (let p: HTMLElement | null = i; p && p !== e; p = p.parentElement) chain.push(p);
