@@ -61,6 +61,7 @@ import './playbarVersion';
 import './gameFiles';
 import './playbarPlaytime';
 import './playbarPlayers';
+import './ownedOn';
 import './playbarSize';
 import { startDateAdded } from './dateAdded';
 import { restoreAppOverviews } from './appOverviewRefresh';

@@ -69,6 +69,7 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	const show: Pretend[] = [
 		{ store: 'epic', d, at: now, dlcState: 'none' },
 		{ store: 'epic', d, job: job({ state: 'paused', begun: true }), dlc: [...'abcdefgh'].map((app) => ({ app, title: `A DLC with a rather long name ${app}`, size: 1 << 28 })) },
+		{ store: 'gog', d, at: now, dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }, { app: '2', title: 'More', size: 1 << 21 }] },
 		{ store: 'gog', d, fresh: true, last: { work: 'update', state: 'error', error: 'A long sentence about it. '.repeat(15), at: now } },
 	];
 	const doc = getLibraryDocument();

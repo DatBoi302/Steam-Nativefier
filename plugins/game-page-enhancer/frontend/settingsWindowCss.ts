@@ -1534,6 +1534,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwv-page { --acc: var(--gpe-accent, #1a9fff); } 
 .gwv-tag {  position: absolute; right: 10px; top: 9px; padding: 2px 6px; border-radius: 2px; background: rgba(0, 0, 0, .55); color: white; font-size: .73em; letter-spacing: .04em; }
 .gwv-page .gwv-play {  gap: 9px; min-height: 0; padding: 7px 12px; background: none; }
+.gwv-page .gwv-play:has(> div:nth-of-type(9)) { gap: 5px; } 
 .gwv-page .gwv-play small {  color: inherit; opacity: .6; font-size: .82em; }
 .gwv-page .gwv-play > div {  font-size: .91em; }
 .gwv-page .gwv-pl {  padding: 6px 18px; background: var(--pg-play, #4ba81f); border-width: var(--pg-play-ew, 0); border-style: var(--pg-play-es, none); border-color: var(--pg-play-ec, transparent); border-radius: var(--pg-play-corner, 2px); box-shadow: var(--pg-play-shadow, none); color: var(--pg-play-ink, #fff); font-size: 11px; }

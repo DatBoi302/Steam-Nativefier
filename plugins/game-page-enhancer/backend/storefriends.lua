@@ -59,9 +59,9 @@ end
 
 -- ---- the game on the other stores ------------------------------------------------------------------------------------------------------------
 
---- Pure. A record of the games database -> { xbox = { title numbers }, epic = bool, name = letters of the title }.
+--- Pure. A record of the games database -> { xbox = { title numbers }, epic = bool, gog / epics = { ids }, name = letters of the title }.
 function M.read_numbers(g)
-	local out = { xbox = {}, epic = false, name = "" }
+	local out = { xbox = {}, epic = false, gog = {}, epics = {}, name = "" }
 	local t = tbl(g.title)
 	out.name = text.letters(t["en-US"] or t["*"] or "")
 	for _, r in ipairs(tbl(tbl(g.game).releases)) do
@@ -70,15 +70,18 @@ function M.read_numbers(g)
 			out.xbox[#out.xbox + 1] = id
 		elseif r.platform_id == "epic" then
 			out.epic = true
+			out.epics[#out.epics + 1] = id
+		elseif r.platform_id == "gog" and id:match("^%d+$") then
+			out.gog[#out.gog + 1] = id
 		end
 	end
 	return out
 end
 
-local function numbers(appid, online)
+function M.numbers(appid, online)
 	local key = "game:" .. appid
 	local c = store():get(key)
-	if type(c) == "table" and (online == false or os.time() - (c.at or 0) < (c.ok and 30 or 1) * DAY) then
+	if type(c) == "table" and (online == false or os.time() - (c.at or 0) < (c.ok and c.gog and 30 or 1) * (c.ok and not c.gog and 0 or DAY)) then -- no `gog`: kept by an older version
 		return c
 	end
 	if online == false then
@@ -329,7 +332,7 @@ function M.of(who, appid, sandbox, online)
 	if not appid then
 		return { ok = false, why = "refused" }
 	end
-	local n = numbers(appid, online)
+	local n = M.numbers(appid, online)
 	if not n then
 		if not (who == "epic" and sandbox) then
 			return { ok = false, why = "unknown" }

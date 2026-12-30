@@ -24,19 +24,28 @@ static partial class GpeFetch
 	static string GogStr(object o, params string[] path) { object v = GogAt(o, path); return v == null ? "" : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture); }
 	static object[] GogArr(object o, params string[] path) { return GogAt(o, path) as object[] ?? new object[0]; }
 
+	// what has arrived of pieces that are not complete yet: at a low speed one takes minutes, and the bar would stand still
+	static long live;
+	[ThreadStatic] static long mine;
+	static void Arrived(int bytes) { mine += bytes; Interlocked.Add(ref live, bytes); }
+	static void Counted() { Interlocked.Add(ref live, -mine); mine = 0; }
+
 	static byte[] GogGet(string url, string token)
 	{
 		if (gogTest.Length > 0) url = gogTest + "/" + url.Substring(url.IndexOf("//") + 2);
 		for (int n = 0; ; n++)
 		{
 			CheckStop(true);
+			Counted();
 			try
 			{
 				using (HttpWebResponse r = Ask(url, token))
 				using (Stream s = r.GetResponseStream())
 				using (MemoryStream m = new MemoryStream())
 				{
-					s.CopyTo(m);
+					byte[] buf = new byte[1 << 16];
+					int got;
+					while ((got = s.Read(buf, 0, Bite(buf.Length))) > 0) { m.Write(buf, 0, got); if (token == null) Arrived(got); Brake(got); CheckStop(false); }
 					if (r.ContentLength >= 0 && m.Length != r.ContentLength) throw new IOException("the answer was cut off");
 					return m.ToArray();
 				}
@@ -73,8 +82,15 @@ static partial class GpeFetch
 	}
 
 	static string gogBuild = "", gogVersion = "", gogInstall = "";
-	/// The files of the newest public build (or of the one that is installed: by its number, else by its version), for one language, with the DLC the account owns.
-	static Dictionary<string, GogFile> GogList(string game, string lang, string token, string only, string version, bool fresh)
+	static readonly List<string> gogWith = new List<string>(), gogWithout = new List<string>(); // DLC to add, DLC to leave out
+	static readonly Dictionary<string, string> gogNames = new Dictionary<string, string>(); // owned DLC -> its name
+	static readonly Dictionary<string, List<GogFile>> gogOf = new Dictionary<string, List<GogFile>>(); // every owned DLC -> its files, also when it is not here
+	static bool gogAll; // a new install: all of it
+	static readonly Dictionary<string, bool> gogHere = new Dictionary<string, bool>();
+	/// The files of the newest public build (or of the one that is installed: by its number, else by its version), for one language. DLC the account
+	/// owns: all of it with a new install, later what is on this PC (one nobody asked for must not come along with a repair).
+	/// `ask`: only to look, so what needs GOG's own setup is no reason to stop.
+	static Dictionary<string, GogFile> GogList(string game, string lang, string token, string only, string version, bool fresh, bool ask = false)
 	{
 		object pick = null;
 		foreach (object b in GogArr(GogJson(Content + "/products/" + game + "/os/windows/builds?generation=2", null), "items"))
@@ -85,14 +101,14 @@ static partial class GpeFetch
 		object meta = GogJson(GogStr(pick, "link"), null);
 		if (GogStr(meta, "baseProductId") != game) throw new NotThisWay("another product");
 		gogInstall = GogStr(meta, "installDirectory");
-		if (fresh && GogArr(meta, "dependencies").Length > 0) throw new NotThisWay("extra components");
+		if (fresh && !ask && GogArr(meta, "dependencies").Length > 0) throw new NotThisWay("extra components");
 		List<string> dlc = new List<string>();
 		foreach (object p in GogArr(meta, "products"))
 		{
 			string id = GogStr(p, "productId");
 			if (id == game || id.Length == 0) continue;
 			// GOG gives addresses for what the account owns, and refuses the rest
-			try { GogUrl(id, token, "00000000000000000000000000000000", false); dlc.Add(id); }
+			try { GogUrl(id, token, "00000000000000000000000000000000", false); dlc.Add(id); gogNames[id] = GogStr(p, "name"); }
 			catch (WebException e) { HttpWebResponse r = e.Response as HttpWebResponse; if (r == null || (int)r.StatusCode != 401 && (int)r.StatusCode != 403 && (int)r.StatusCode != 404) throw; }
 		}
 		List<object> depots = new List<object>();
@@ -115,7 +131,7 @@ static partial class GpeFetch
 			lang = near ?? (spoken.ContainsKey("en-US") ? "en-US" : "*");
 			if (near == null && !spoken.ContainsKey(lang)) foreach (string l in spoken.Keys) lang = l;
 		}
-		Dictionary<string, GogFile> files = new Dictionary<string, GogFile>(StringComparer.OrdinalIgnoreCase);
+		List<GogFile> rows = new List<GogFile>();
 		foreach (object d in depots)
 		{
 			object[] ls = GogArr(d, "languages");
@@ -125,8 +141,8 @@ static partial class GpeFetch
 			{
 				string type = GogStr(i, "type");
 				if (type == "DepotDirectory") continue;
-				if (type != "DepotFile") throw new NotThisWay("a " + type);
-				if (Array.IndexOf(GogArr(i, "flags"), "support") >= 0) { if (fresh) throw new NotThisWay("setup files"); continue; }
+				if (type != "DepotFile") { if (ask) continue; throw new NotThisWay("a " + type); }
+				if (Array.IndexOf(GogArr(i, "flags"), "support") >= 0) { if (fresh && !ask) throw new NotThisWay("setup files"); continue; }
 				GogFile f = new GogFile();
 				f.Name = GogStr(i, "path").Replace('\\', '/').TrimStart('/');
 				f.Md5 = GogStr(i, "md5"); f.Product = GogStr(d, "productId");
@@ -140,9 +156,22 @@ static partial class GpeFetch
 					f.Size += k.Size; f.Chunks.Add(k);
 				}
 				if (f.Md5.Length == 0 && f.Chunks.Count == 1) f.Md5 = f.Chunks[0].Md5;
-				files[f.Name] = f;
+				rows.Add(f);
 			}
 		}
+		Dictionary<string, string> ofGame = Names2();
+		foreach (GogFile f in rows) if (f.Product == game) ofGame[f.Name] = "";
+		foreach (string p in dlc)
+		{
+			List<GogFile> mine_ = gogOf[p] = rows.FindAll(delegate(GogFile f) { return f.Product == p; });
+			// GOG's own mark of it; one without a mark is here when a file is that only it has (a leftover of the game can have the name of one)
+			string mark = "goggame-" + p + ".info";
+			gogHere[p] = dest != null && (File.Exists(Path.Combine(dest, mark)) || !mine_.Exists(delegate(GogFile f) { return string.Equals(f.Name, mark, StringComparison.OrdinalIgnoreCase); })
+				&& mine_.Exists(delegate(GogFile f) { return !ofGame.ContainsKey(f.Name) && File.Exists(Inside(dest, f.Name)); }));
+		}
+		Dictionary<string, GogFile> files = new Dictionary<string, GogFile>(StringComparer.OrdinalIgnoreCase);
+		foreach (GogFile f in rows)
+			if (f.Product == game || !gogWithout.Contains(f.Product) && (gogAll || Weak("dlchere") || gogHere[f.Product] || gogWith.Contains(f.Product))) files[f.Name] = f;
 		if (files.Count == 0) throw new NotThisWay("an empty list");
 		return files;
 	}
@@ -193,6 +222,7 @@ static partial class GpeFetch
 		Directory.CreateDirectory(parts);
 		File.SetAttributes(parts, FileAttributes.Directory | FileAttributes.Hidden);
 		state = "downloading"; done = total = 0;
+		Counted(); live = 0;
 		Queue<KeyValuePair<GogFile, GogChunk>> todo = new Queue<KeyValuePair<GogFile, GogChunk>>();
 		Dictionary<string, bool> mine = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 		foreach (GogFile f in want)
@@ -232,6 +262,7 @@ static partial class GpeFetch
 							File.AppendAllText(j.Key.Part + ".ok", "+" + j.Value.At + "+\n");
 						}
 						Interlocked.Add(ref done, j.Value.PackedSize);
+						Counted();
 					}
 				}
 				catch (Exception e) { lock (todo) if (failed == null) failed = e; }
@@ -239,6 +270,7 @@ static partial class GpeFetch
 			t.IsBackground = true; t.Start(); ts.Add(t);
 		}
 		foreach (Thread t in ts) t.Join();
+		live = 0;
 		if (failed is IOException) { int why = System.Runtime.InteropServices.Marshal.GetHRForException(failed) & 0xFFFF; if (why == 112 || why == 39) throw new InvalidDataException("not enough free space"); }
 		if (failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
 		state = "verifying"; Report();
@@ -272,6 +304,128 @@ static partial class GpeFetch
 		}
 	}
 
+	/// Does it bring a setup script with steps that cannot be done from here (a program run as administrator, entries in Windows' registry)?
+	static bool GogSetup(List<GogFile> its, string token)
+	{
+		foreach (GogFile f in its)
+			if (f.Name.EndsWith(".script", StringComparison.OrdinalIgnoreCase) && f.Name.StartsWith("goggame-", StringComparison.OrdinalIgnoreCase) && f.Size < 1 << 20)
+				using (MemoryStream m = new MemoryStream())
+				{
+					foreach (GogChunk c in f.Chunks) { byte[] b = GogPiece(f, c, token); m.Write(b, 0, b.Length); }
+					try { GogScript(Encoding.UTF8.GetString(m.ToArray()).TrimStart('\uFEFF')); }
+					catch (NotThisWay) { return true; }
+				}
+		return false;
+	}
+	/// One DLC comes or goes; the rest of the game is neither checked nor touched. What the user changed is copied first.
+	static void GogDlc(Dictionary<string, string> job, string id, bool add, Dictionary<string, GogFile> build, string token)
+	{
+		List<GogFile> its;
+		if (!gogOf.TryGetValue(id, out its) || its.Count == 0) throw new Exception(gogNames.ContainsKey(id) ? "this DLC has no files of its own" : "GOG says that you do not own this DLC");
+		List<GogFile> want = new List<GogFile>();
+		List<string> go = new List<string>();
+		foreach (GogFile f in its)
+		{
+			GogFile now;
+			if (build.TryGetValue(f.Name, out now)) { if (!want.Contains(now) && !GogSame(Inside(dest, now.Name), now)) want.Add(now); } // removing: the game's own file under that name comes back
+			else if (File.Exists(Inside(dest, f.Name))) go.Add(f.Name);
+		}
+		if (add && GogSetup(its, token)) throw new Exception("this DLC needs its own installer from GOG.com");
+		if (want.Count > 0) GogFetch(want, token);
+		CheckStop(true);
+		NotRunning(dest);
+		Dictionary<string, Known> was = GogListed(job["list"]);
+		Dictionary<string, GogFile> old = new Dictionary<string, GogFile>(StringComparer.OrdinalIgnoreCase);
+		foreach (GogFile f in its) old[f.Name] = f;
+		List<string> all = new List<string>(go);
+		foreach (GogFile f in want) all.Add(f.Name);
+		foreach (string n in all)
+		{
+			string p = Inside(dest, n);
+			Known k; GogFile o;
+			if (!File.Exists(p) || new FileInfo(p).Length > Huge) continue;
+			if (was.TryGetValue(n, out k) && Sha(p) == k.Hash || !add && old.TryGetValue(n, out o) && GogSame(p, o)) continue;
+			KeepFile(job, dest, n);
+		}
+		state = "installing"; Report();
+		begun = true;
+		SortedDictionary<string, bool> dirs = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		foreach (string n in go)
+		{
+			string p = Inside(dest, n);
+			for (string d = Path.GetDirectoryName(p); d.Length > dest.Length; d = Path.GetDirectoryName(d)) dirs[d] = true;
+			Away(p);
+		}
+		List<string> deep = new List<string>(dirs.Keys);
+		deep.Reverse(); // the inner ones first
+		foreach (string d in deep) if (Directory.Exists(d) && Directory.GetFileSystemEntries(d).Length == 0) Directory.Delete(d);
+		foreach (GogFile f in want)
+		{
+			string p = Inside(dest, f.Name);
+			Directory.CreateDirectory(Path.GetDirectoryName(p));
+			if (File.Exists(p)) Away(p);
+			File.Move(f.Part, p);
+			File.Delete(f.Part + ".ok");
+			Step("placed");
+		}
+		try { Directory.Delete(Path.Combine(dest, Parts), true); } catch (DirectoryNotFoundException) { }
+		if (File.Exists(job["list"])) // no list: GOG's installer put the game there before lists were kept
+		{
+			StringBuilder b = new StringBuilder();
+			foreach (string l in Read(job["list"]).Split('\n'))
+			{
+				string[] p = l.Split('\t');
+				if (p.Length == 4 && !go.Contains(p[3]) && !want.Exists(delegate(GogFile f) { return string.Equals(f.Name, p[3], StringComparison.OrdinalIgnoreCase); })) b.Append(l).Append('\n');
+			}
+			foreach (GogFile f in want) b.Append(GogLine(f.Name));
+			File.WriteAllText(job["list"] + ".new", b.ToString(), new UTF8Encoding(false));
+			File.Delete(job["list"]);
+			File.Move(job["list"] + ".new", job["list"]);
+		}
+		if (keptCount > 0) note = keptCount + (keptCount == 1 ? " changed file was" : " changed files were") + " replaced. Your version is in " + kept;
+		state = "done";
+	}
+	/// After GOG's installer updated the game: the DLC that is here gets the files of the new version too, or it would stay behind.
+	static void GogDlcAfter(Dictionary<string, string> job)
+	{
+		string game, version;
+		if (!job.TryGetValue("game", out game) || !job.TryGetValue("version", out version) || Directory.GetFiles(dest, "goggame-*.info").Length < 2) return;
+		try
+		{
+			Dictionary<string, GogFile> build = GogList(game, job["lang"], job["token"], "", version, false);
+			foreach (string id in new List<string>(gogOf.Keys)) if (gogHere[id] && gogOf[id].Count > 0) { part = "DLC"; GogDlc(job, id, true, build, job["token"]); }
+		}
+		catch (Paused) { throw; }
+		catch (Exception e) { note = "The game is up to date, its DLC may not be: " + e.Message; }
+	}
+	/// For the Game files window: "id, here (2: no, and it needs GOG's installer), size, download, name" of every owned DLC that has files.
+	static void GogDlcList(Dictionary<string, string> job)
+	{
+		string game = job["game"], token = job["token"], build, version;
+		job.TryGetValue("build", out build); job.TryGetValue("version", out version);
+		dest = job["install"].TrimEnd('\\');
+		try
+		{
+			// of the version that is installed; of the newest when GOG has no list for that one
+			try { GogList(game, job["lang"], token, build ?? "", version ?? "", string.IsNullOrEmpty(build) && string.IsNullOrEmpty(version), true); }
+			catch (Exception e) { if (e is WebException) throw; GogList(game, "en", token, "", "", true, true); }
+		}
+		finally { dest = null; } // a failure must not tidy up in the game's folder
+		Dictionary<string, bool> setup = new Dictionary<string, bool>();
+		foreach (string id in gogOf.Keys) setup[id] = !gogHere[id] && GogSetup(gogOf[id], token);
+		StringBuilder b = new StringBuilder("ok\n");
+		foreach (string id in gogOf.Keys)
+		{
+			long size = 0, packed = 0;
+			foreach (GogFile f in gogOf[id]) { size += f.Size; foreach (GogChunk c in f.Chunks) packed += c.PackedSize; }
+			if (size > 0) b.Append(id + "\t" + (gogHere[id] ? "1" : setup[id] ? "2" : "0") + "\t" + size + "\t" + packed + "\t" + gogNames[id].Replace('\t', ' ').Replace('\n', ' ') + "\n");
+		}
+		File.WriteAllText(job["answer"] + ".new", b.ToString(), new UTF8Encoding(false));
+		File.Delete(job["answer"]);
+		File.Move(job["answer"] + ".new", job["answer"]);
+		state = "done";
+	}
+
 	/// What was delivered under each name: "sha, size, time, name" lines of the list.
 	static Dictionary<string, Known> GogListed(string list)
 	{
@@ -288,15 +442,17 @@ static partial class GpeFetch
 
 	static void RunGogFiles(Dictionary<string, string> job)
 	{
-		string game = job["game"], token = job["token"], lang, work;
+		string game = job["game"], token = job["token"], lang, work, some;
 		if (!System.Text.RegularExpressions.Regex.IsMatch(game, "^\\d+$")) throw new Exception("refused name");
 		if (!job.TryGetValue("lang", out lang) || lang.Length == 0) lang = "en";
 		if (!job.TryGetValue("work", out work)) work = "";
-		bool fresh = work == "";
+		bool fresh = gogAll = work == "";
 		if (!fresh) NotRunning(dest);
 		state = "verifying"; Report();
 		string fixedTo = "", version = "";
-		if (work == "verify" || work == "repair")
+		bool oneDlc = work == "add" || work == "remove";
+		if (job.TryGetValue("dlc", out some) && some.Length > 0) (work == "remove" ? gogWithout : gogWith).Add(some); else if (oneDlc) throw new Exception("unknown DLC");
+		if (work == "verify" || work == "repair" || oneDlc)
 		{
 			// against the version that is here, never against a newer one: that would call every new file damaged
 			job.TryGetValue("build", out fixedTo); job.TryGetValue("version", out version);
@@ -306,6 +462,7 @@ static partial class GpeFetch
 		}
 		Dictionary<string, GogFile> build = GogList(game, lang, token, fixedTo, version, fresh || work == "update");
 		way = "files " + gogBuild;
+		if (oneDlc) { GogDlc(job, some, work == "add", build, token); return; }
 		Dictionary<string, Known> before = GogListed(job["list"]);
 		if (fresh)
 		{
@@ -397,15 +554,12 @@ static partial class GpeFetch
 		File.Delete(list);
 		return "ok";
 	}
+	static string GogLine(string name) { FileInfo i = new FileInfo(Inside(dest, name)); return Sha(i.FullName) + "\t" + i.Length + "\t" + i.LastWriteTimeUtc.Ticks + "\t" + name + "\n"; }
 	/// Only what GOG delivered: saves and other files in the folder are never on the list, so they are never taken away.
 	static void GogWriteList(string file, Dictionary<string, GogFile> build)
 	{
 		StringBuilder b = new StringBuilder();
-		foreach (GogFile f in build.Values)
-		{
-			FileInfo i = new FileInfo(Inside(dest, f.Name));
-			b.Append(Sha(i.FullName)).Append('\t').Append(i.Length).Append('\t').Append(i.LastWriteTimeUtc.Ticks).Append('\t').Append(f.Name).Append('\n');
-		}
+		foreach (GogFile f in build.Values) b.Append(GogLine(f.Name));
 		Directory.CreateDirectory(Path.GetDirectoryName(file));
 		File.WriteAllText(file + ".new", b.ToString(), new UTF8Encoding(false));
 		File.Delete(file);

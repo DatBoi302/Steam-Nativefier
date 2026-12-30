@@ -240,7 +240,7 @@ function M.updates(force, peek)
 	return answer()
 end
 
---- Starts work on an installed game. what: "update" | "verify" | "repair" | "add" | "remove" (the last two with `dlc`, Epic only). { ok, error? }
+--- Starts work on an installed game. what: "update" | "verify" | "repair" | "add" | "remove" (the last two with `dlc`, Epic and GOG). { ok, error? }
 function M.start(appid, store, game, what, dlc)
 	appid, game, what, dlc = tostring(appid or ""), tostring(game or ""), tostring(what or ""), tostring(dlc or "")
 	if not appid:match("^%d+$") or not ({ update = 1, verify = 1, repair = 1, add = 1, remove = 1 })[what] then
@@ -271,12 +271,16 @@ function M.start(appid, store, game, what, dlc)
 		return require("downloads").add(appid, { store = "epic", game = game, title = tostring(r.title or game), root = folder:match("^(.*)\\[^\\]+$"), folder = folder, work = what, dlc = dlc })
 	end
 	local r = installs:get(appid)
-	if store ~= "itch" and store ~= "gog" or type(r) ~= "table" or what ~= "update" and not (r.store == "gog" and (what == "verify" or what == "repair")) or r.store ~= store or r.game ~= game or not present(r) or paths.is_system_dir(r.folder) then
+	if store ~= "itch" and store ~= "gog" or type(r) ~= "table" or what ~= "update" and r.store ~= "gog" or r.store ~= store or r.game ~= game or not present(r) or paths.is_system_dir(r.folder) then
 		return { ok = false, error = "this plugin did not install that game" }
 	end
 	local root = r.folder:match("^(.*)\\[^\\]+$")
+	local one = what == "add" or what == "remove"
+	if one and (not dlc:match("^%d+$") or dlc == game) then
+		return { ok = false, error = "unknown DLC" }
+	end
 	if store == "gog" and (r.files or what ~= "update") then
-		return require("downloads").add(appid, { store = "gog", game = game, title = r.title, root = root, folder = r.folder, upload = r.upload, build = r.build, have = r.version, work = what })
+		return require("downloads").add(appid, { store = "gog", game = game, title = r.title, root = root, folder = r.folder, upload = r.upload, build = r.build, have = r.version, work = what, dlc = one and dlc or nil })
 	end
 	if store == "gog" then
 		if not require("itch").shared.read(M.list_file(appid)) then
@@ -349,6 +353,59 @@ end
 local owned = Store.new(paths.data("game_dlc.json")) -- { [Epic game] = { at, version, download, list = { { app, title, size, download } } } }
 local asking = {} -- [Epic game] = { at, step, apps }: what runs in the background now
 local DAY = 86400
+
+local function lines(s)
+	local list = {}
+	for id, here, size, packed, title in tostring(s):gmatch("(%d+)\t(%d)\t(%d+)\t(%d+)\t([^\n]*)") do
+		list[#list + 1] = { app = id, title = title ~= "" and title or "DLC " .. id, size = tonumber(size), download = tonumber(packed), have = here == "1", setup = here == "2" or nil }
+	end
+	return list
+end
+
+--- The same for a GOG game this plugin installed (`appid`), with `have` = is it on this PC. The helper asks GOG and looks into the folder (a few
+--- seconds; nothing is changed). Never kept: what is on the PC changes with every Add and Remove.
+local gog_ask -- { appid, at }
+function M.gog_dlc(appid)
+	appid = tostring(appid or "")
+	local r, sh = installs:get(appid), require("itch").shared
+	if type(r) ~= "table" or r.store ~= "gog" or not present(r) then
+		return { ok = false, reason = "unknown", list = {} }
+	end
+	local file = sh.file_of(appid, "dlc")
+	if gog_ask and gog_ask.appid == appid then
+		local said = sh.read(file)
+		if said then
+			os.remove(file)
+			gog_ask = nil
+			return { ok = true, at = os.time(), list = lines(said) }
+		end
+		local s = sh.read(file .. ".status") or ""
+		if s:match("state=error") or s:match("state=cancelled") or os.time() - gog_ask.at > 90 then
+			logger:warn("[care] GOG's DLC list: " .. (s:match("\nerror=([^\n]*)") or "no answer"):sub(1, 160))
+			gog_ask = nil
+			return { ok = false, reason = "offline", list = {} }
+		end
+		return { ok = false, busy = true, list = {} }
+	end
+	local token = require("accounts").access_token("gog", 300)
+	if not token then
+		return { ok = false, reason = "signedOut", list = {} }
+	end
+	local exe = sh.helper()
+	os.remove(file)
+	os.remove(file .. ".status")
+	pcall(function() require("fs").create_directories(paths.data("downloads")) end)
+	local sealed = exe and require("accounts").seal(table.concat({
+		"kind=gogdlc", "token=" .. token, "game=" .. r.game, "lang=" .. require("itch").gog_lang(r.upload), "build=" .. tostring(r.build or ""), "version=" .. tostring(r.version or ""),
+		"install=" .. r.folder, "answer=" .. file, "status=" .. file .. ".status", "cancel=" .. file .. ".cancel",
+	}, "\n"))
+	if not sealed or not sh.write(file .. ".job", sealed) or not require("proc").spawn_hidden('"' .. win(exe) .. '" "' .. file .. '.job"') then
+		os.remove(file .. ".job")
+		return { ok = false, reason = "offline", list = {} }
+	end
+	gog_ask = { appid = appid, at = os.time() }
+	return { ok = false, busy = true, list = {} }
+end
 
 --- The DLC the account owns for an Epic game: { ok, at, list = { { app, title, size?, download? } }, busy?, reason? }. Epic answers slowly, so it is
 --- asked in the background: ask again while `busy`. Kept for a day; `force` asks now.
@@ -446,6 +503,10 @@ function M.probe(loose)
 	want(not r.ok, "work on a game this plugin did not install")
 	r = loose and { ok = true } or M.start("1", "gog", "9", "repair")
 	want(not r.ok, "repairs a GOG game this plugin did not install")
+	r = loose and { ok = true } or M.start("1", "gog", "9", "add", "10")
+	want(not r.ok, "adds DLC to a GOG game this plugin did not install")
+	local l = lines(loose and "" or "ok\n10\t1\t2517\t99\tBonus: Hats\n11\t2\t5\t5\t\n")
+	want(#l == 2 and l[1].have and l[1].title == "Bonus: Hats" and l[1].size == 2517 and not l[2].have and l[2].setup and l[2].title == "DLC 11", "GOG's list of DLC is misread")
 	-- a check against the files of another language would call half the game damaged
 	local lang = loose and function() return "en" end or require("itch").gog_lang
 	want(lang("installer_windows_de") == "de" and lang("installer_windows_br") == "pt-BR" and lang("") == "en", "a GOG copy is checked against another language")

@@ -932,6 +932,39 @@ function store_connect_probe(loose)
 	return json.encode({ bad = bad, error = not ok and tostring(r) or not r and tostring(why) or nil })
 end
 
+--- The other stores the signed-in accounts own this Steam game on (reads the kept lists; asks GOG's games database which game it is).
+---@ffi
+---@param appid number the Steam game
+---@param online boolean false: do not look the game up
+---@return string json { ok, on?: { store, id, title?, page? }[] }
+function owned_on(appid, online)
+	local ok, r = pcall(function()
+		return require("ownedon").of(string.format("%d", appid), online)
+	end)
+	if ok then
+		return json.encode(r)
+	end
+	logger:warn("[ownedon] failed: " .. tostring(r):sub(1, 200))
+	return json.encode({ ok = false })
+end
+
+--- The lists of owned games changed: read again for the next page.
+---@ffi
+---@return string json { ok }
+function owned_on_fresh()
+	require("ownedon").fresh()
+	return json.encode({ ok = true })
+end
+
+--- Run diagnostics: which game on another store is this one, on made-up games.
+---@ffi
+---@param loose boolean one of the rules broken on purpose (has to be noticed)
+---@return string json { bad: string[], error?: string }
+function owned_on_probe(loose)
+	local ok, r = pcall(require("ownedon").probe, loose == true)
+	return json.encode({ bad = ok and r or {}, error = not ok and tostring(r) or nil })
+end
+
 --- Run diagnostics: the rules for friends of other stores, on made-up answers.
 ---@ffi
 ---@param loose boolean one of them broken on purpose (has to be noticed)
@@ -4135,6 +4168,14 @@ function care_dlc(game, force)
 	return care_call("dlc", tostring(game or ""), force == true or force == "true")
 end
 
+--- The DLC the account owns for a GOG game this plugin installed, and which of it is here. Ask again while `busy`.
+---@ffi
+---@param appid number
+---@return string json { ok, list?, busy?, reason? }
+function care_gog_dlc(appid)
+	return care_call("gog_dlc", string.format("%.0f", tonumber(appid) or 0))
+end
+
 --- After an update: the program the shortcut has to start from now on; no `exe` when the one it has is still right.
 ---@ffi
 ---@param exe string
@@ -4159,6 +4200,47 @@ end
 ---@return string json { [appid]: { state, done, total, title, game, order, folder?, exe?, error?, note?, part? } }
 function itch_status()
 	return dl_call("status")
+end
+
+--- Steam's download limit for the store downloads, kilobits per second (0 = none). A running download follows it within a second.
+---@ffi
+---@param kbit number
+---@return string json { ok }
+function store_limit(kbit)
+	local sh = require("itch").shared
+	pcall(function() require("fs").create_directories(require("paths").data("downloads")) end)
+	return json.encode({ ok = sh.write(sh.limit_file(), string.format("%d", math.max(0, tonumber(kbit) or 0))) })
+end
+
+--- Run diagnostics: a few seconds of Steam's own setup file at `kbit`, straight and the way Epic's downloads go. Asked again for the answer.
+---@ffi
+---@param kbit number
+---@param start boolean
+---@return string json { ok, runs? = { { bytes, ms }, ... }, error? }
+function store_limit_probe(kbit, start)
+	local sh = require("itch").shared
+	local dir = require("paths").data("brake-test"):gsub("/", "\\")
+	if start then
+		local exe = sh.helper()
+		pcall(function() require("fs").create_directories(dir) end)
+		os.remove(dir .. "\\answer.txt")
+		if not exe or not sh.write(dir .. "\\limit.txt", string.format("%d", kbit)) then
+			return json.encode({ ok = false, error = "the download helper could not be made" })
+		end
+		local ok = require("proc").spawn_hidden('"' .. exe .. '" --brake https://cdn.steamstatic.com/client/installer/SteamSetup.exe "' .. dir .. '\\answer.txt"')
+		return json.encode({ ok = ok and true or false })
+	end
+	local s = sh.read(dir .. "\\answer.txt")
+	if not s or s == "" then
+		return json.encode({ ok = true })
+	end
+	os.remove(dir .. "\\answer.txt")
+	os.remove(dir .. "\\limit.txt")
+	local runs = {}
+	for n, ms in s:gmatch("(%d+) (%d+)") do
+		runs[#runs + 1] = { tonumber(n), tonumber(ms) }
+	end
+	return json.encode({ ok = #runs == 2, runs = runs, error = #runs ~= 2 and s:sub(1, 160) or nil })
 end
 
 --- Run diagnostics: is a drive that is not connected recognised (`away`), and one that is (`here` = false)?

@@ -412,6 +412,13 @@ function buildBaseCss(): string {
 		.gpe-sf-b[data-s=epic] { background: none !important; border-radius: 0; } /* the shield is the badge */
 		.gpe-sf-b[data-s=epic] img { width: 100%; height: 100%; }
 		.gpe-sf[data-pic=epic] .avatar { object-view-box: inset(14.700%); } /* Epic's pictures are discs: the part that fills a square, a round theme rounds it again */
+		/* "Owned On" in the play bar (ownedOn.ts): the row is no higher than a line of text there */
+		.gpe-on { display: flex; align-items: center; gap: 5px; height: 1lh; }
+		.gpe-on-b { display: grid; place-items: center; flex: none; width: clamp(14px, 1lh, 16px); height: clamp(14px, 1lh, 16px); border-radius: 3px; cursor: pointer; transition: filter .15s ease; }
+		.gpe-on-b img { display: block; width: 70%; height: 70%; }
+		.gpe-on-b[data-s=epic] img { width: 106%; height: 106%; }
+		.gpe-on-b[data-s=epic] img, .gpe-sf-b[data-s=epic] img { filter: drop-shadow(0 0 .5px #000c); } /* the white shield keeps its edge on a light theme */
+		.gpe-on-b:hover { filter: brightness(1.25); }
 		.gpe-sec-body.gpe-sec-body { display: block; } /* Steam's section body (nativeSection.tsx) is a flex column; our section content is laid out for a block, like the copied markup */
 		h2.gpe-sec-head-right { display: flex; align-items: center; justify-content: space-between; } /* Page Settings: "All plugin settings" on the header's right */
 		@keyframes gpe-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -3,6 +3,7 @@ import { breaks } from '../breaks';
 import { lettersOf } from '../../plainText';
 import { ChromeDevToolsProtocol } from 'millennium';
 import { asJson } from '../../bridge';
+import { steamLimit } from '../../itchInstall';
 import { cleanUrl, isItchLogin } from '../../storeAdd';
 import { getArtState, viaBackend, viaBackendParts } from '../../artwork';
 import { readPlaces } from '../../installPlaces';
@@ -415,6 +416,30 @@ register(
 			const r = breaks.stores ? { ok: true, again: false } : await rpc('itch_probe_names');
 			if (!r?.ok) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/itch.lua probe_names, helper()', r ?? {});
 			return r.again === true ? P('one small file is asked for again, the rest stays') : F('such an install stops with an error at every Resume', 'gpe_fetch OneAgain (backend/itch.lua): legendary breaks off when nothing is left to download');
+		},
+	},
+	{
+		id: 'stores.limit',
+		group: 'stores',
+		title: 'Store downloads keep to Steam’s download limit',
+		limitMs: 40_000,
+		run: async () => {
+			const fake = (rate: number, off: boolean) => ({ settingsStore: { m_ClientSettings: { download_throttle_rate: rate } }, downloadsStore: { m_DownloadOverview: new Map([['0', { throttling_suspended: off }]]) } });
+			const read = [steamLimit(fake(1600, false)), steamLimit(fake(1600, true)), steamLimit(fake(0, false)), steamLimit({})];
+			if (read.join() !== '1600,0,0,0') return F('Steam’s setting is misread: ' + read.join(', '), 'frontend/itchInstall.tsx steamLimit', { read });
+			const known = (globalThis as any).settingsStore?.m_ClientSettings?.download_throttle_rate;
+			if (typeof known !== 'number') return F('Steam has no such setting any more', 'frontend/itchInstall.tsx steamLimit');
+			const kbit = 1600; // 200 KB/s: a few seconds of Steam's own setup file, straight and the way Epic's downloads go
+			let r = await rpc('store_limit_probe', kbit, true);
+			for (let i = 0; i < 100 && r?.ok && !r.runs; i++) {
+				await new Promise((ok) => setTimeout(ok, 250));
+				r = await rpc('store_limit_probe', kbit, false);
+			}
+			if (!r?.ok || !r.runs) return W('could not be tried: ' + String(r?.error ?? 'no answer'), 'backend/brake.lua BrakeTest', r ?? {});
+			const speed = (r.runs as number[][]).map(([n, ms]) => Math.round(n / ms)); // KB/s
+			const data = { limit: kbit / 8, speed, steam: known };
+			if (speed.some((s) => s > (kbit / 8) * 1.35)) return F(`${speed.join(' and ')} KB/s at a limit of ${kbit / 8}`, 'backend/brake.lua Brake, Through', data);
+			return speed.some((s) => s < (kbit / 8) * 0.5) ? W(`only ${speed.join(' and ')} KB/s at a limit of ${kbit / 8}`, 'backend/brake.lua Brake', data) : P(`${speed.join(' and ')} KB/s at a limit of ${kbit / 8}`, data);
 		},
 	},
 	{

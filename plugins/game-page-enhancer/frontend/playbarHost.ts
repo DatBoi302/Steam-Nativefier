@@ -43,6 +43,7 @@ export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope
 	{ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'] },
 	{ id: 'size', label: 'Size on disk', scopes: ['steam', 'nonsteam'] },
 	{ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'] },
+	{ id: 'owned', label: 'Owned on', scopes: ['steam', 'nonsteam'] }, // ownedOn.ts
 	{ id: 'dateadded', label: 'Date added', scopes: ['steam', 'nonsteam'] }, // shortcuts: our own record (dateAdded.tsx)
 ];
 
@@ -230,6 +231,27 @@ export function checkMaskedIcons(doc: Document) {
  * A theme that lays the bar out as a block would ignore our order. Asked from a ResizeObserver: there the styles are worked out already and the
  * answer is free. Anywhere else the question makes Steam restyle the whole page (50 ms per page change, when it was asked in every frame).
  */
+/**
+ * A theme that stacks the stats hangs them over the page, with room for the few Steam has (aerothemesteam: four). The ones after those stood behind
+ * the first box of the page: they go into a second column instead.
+ */
+export function intoColumns(section: HTMLElement, stacked: boolean): void {
+	const st = section.style;
+	if (!stacked) {
+		if (st.gridAutoFlow) st.display = st.gridAutoFlow = st.gridTemplateRows = st.columnGap = st.alignContent = st.justifyContent = '';
+		return;
+	}
+	if (st.gridAutoFlow || breaks.barrows) return;
+	const top = section.getBoundingClientRect().top;
+	let page = section.offsetParent as HTMLElement | null;
+	while (page && page.getBoundingClientRect().top <= top + 1) page = page.offsetParent as HTMLElement | null;
+	const room = page ? page.getBoundingClientRect().top - top : 0;
+	if (room < 40 || section.offsetHeight <= room) return;
+	const fit = Array.from(section.children).filter((c) => c.getBoundingClientRect().bottom - top <= room).length;
+	// a grid, not a wrapping flex column: that one does not grow wider with its second column
+	Object.assign(st, { display: 'grid', gridAutoFlow: 'column', gridTemplateRows: `repeat(${Math.max(1, fit)}, auto)`, columnGap: '28px', alignContent: 'start', justifyContent: 'start' });
+}
+
 const watched = new WeakSet<Element>();
 let sizes: ResizeObserver | undefined;
 let sizesOf: Window | undefined;
@@ -244,7 +266,11 @@ function keepFlex(section: Element): void {
 				if (!target.isConnected) {
 					sizes?.unobserve(target); // Steam made a new bar
 					watched.delete(target);
-				} else if (win.getComputedStyle(target).display === 'block') (target as HTMLElement).style.display = 'flex';
+				} else {
+					const look = win.getComputedStyle(target);
+					if (look.display === 'block') (target as HTMLElement).style.display = 'flex';
+					intoColumns(target as HTMLElement, look.flexDirection === 'column');
+				}
 		});
 	}
 	sizes!.observe(section);
@@ -379,6 +405,14 @@ export function recomputeStat(id: string) {
 	doc.querySelectorAll(`[${MARK}="${id}"]`).forEach((n) => n.remove());
 	ask(appid);
 	ensure(doc);
+}
+
+/** The same without taking the box away: it is only rebuilt when the answer is another one. */
+export function refreshStat(id: string) {
+	const appid = getCurrentAppid();
+	if (!appid) return;
+	pageFor(appid).asked.delete(id);
+	ask(appid);
 }
 
 /** After the order / hidden settings changed: re-applies them to the open page (asks for stats that just became visible). */

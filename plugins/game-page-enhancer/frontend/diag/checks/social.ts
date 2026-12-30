@@ -11,6 +11,8 @@ import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getRe
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { setFriendsMock, storeFriendsStatus } from '../../storeFriends';
+import { merge } from '../../ownedOn';
+import { intoColumns } from '../../playbarHost';
 import { breaks } from '../breaks';
 import { asJson } from '../../bridge';
 import { isAboutOpen, setAboutOpen } from '../../aboutStore';
@@ -188,6 +190,56 @@ register({
 			return P(`2 people, 3 badges, ${stores.length ? 'also from ' + stores.join(' and ') : 'both stores switched off'}`, data);
 		} finally {
 			setFriendsMock(null);
+		}
+	},
+});
+
+/** Made-up games and answers, no store is asked. Breaks: `ownedname`, `ownedself`. */
+register({
+	id: 'page.owned',
+	group: 'game page',
+	title: 'Owned On in the play bar names the right stores',
+	run: async () => {
+		const r = asJson<{ bad?: string[]; error?: string }>(await backend.owned_on_probe(breaks.ownedname === true));
+		const bad = Array.isArray(r?.bad) ? r.bad : [];
+		if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/ownedon.lua pick', r);
+		const say = (x: Partial<Parameters<typeof merge>[0]>): string => {
+			const m = merge({ shortcut: true, real: 1, steam: false, found: [], ...x });
+			return m ? (m.from ? 'from ' : '') + m.on.map((o) => o.s + (o.go ? '>' : '')).join(' ') : '-';
+		};
+		const rows: Array<[string, string, string]> = [
+			['a Steam game owned only there', say({ shortcut: false, steam: true }), '-'],
+			['a Steam game also on GOG', say({ shortcut: false, steam: true, found: [{ s: 'gog' }] }), 'steam gog'],
+			['an Epic game also on Steam', say({ steam: true, own: { s: 'epic' } }), 'steam> epic'],
+			['a game of no known store', say({}), '-'],
+			['a Game Pass game', say({ own: { s: 'xbox' } }), 'from xbox'],
+			['a store found twice', say({ found: [{ s: 'gog' }], own: { s: 'gog' } }), 'gog'],
+		];
+		const wrong = rows.filter(([, got, want]) => got !== want);
+		return wrong.length ? F(wrong.map(([n, got]) => `${n}: ${got}`).join('; '), 'frontend/ownedOn.ts merge', { wrong }) : P(`${rows.length + 4} cases`);
+	},
+});
+
+/** A bar as aerothemesteam makes it, in a corner nobody sees. Break: `barrows`. */
+register({
+	id: 'page.barrows',
+	group: 'game page',
+	title: 'Stats that a theme stacks stay clear of the first box of the page',
+	run: () => {
+		const doc = getLibraryDocument();
+		const page = doc.createElement('div');
+		page.style.cssText = 'position:fixed;left:-900px;top:300px;width:600px;height:50px;visibility:hidden';
+		page.innerHTML = `<div style="position:absolute;top:-100px"><div style="display:flex;flex-direction:column">${'<div style="height:20px;width:80px"></div>'.repeat(7)}</div></div>`;
+		doc.body.append(page);
+		try {
+			const bar = page.firstElementChild!.firstElementChild as HTMLElement;
+			intoColumns(bar, true);
+			const over = Array.from(bar.children).filter((e) => e.getBoundingClientRect().bottom > 301).length;
+			intoColumns(bar, false);
+			if (over) return F(`${over} of 7 stats stand behind the page`, 'frontend/playbarHost.ts intoColumns');
+			return bar.style.gridAutoFlow ? F('the columns stay in a theme with a row', 'frontend/playbarHost.ts intoColumns') : P('7 stats in the room for 5');
+		} finally {
+			page.remove();
 		}
 	},
 });

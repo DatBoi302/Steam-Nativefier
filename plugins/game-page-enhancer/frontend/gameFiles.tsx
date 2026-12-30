@@ -111,7 +111,7 @@ export function dlcName(dlc: string, game: string): string {
 	return rest || dlc;
 }
 
-type Dlc = { app: string; title: string; size?: number; have?: boolean };
+type Dlc = { app: string; title: string; size?: number; have?: boolean; /** GOG: only its own installer can put it there */ setup?: boolean };
 const ICON = { left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', shield: 'M12 3l7.500 2.800v5.400c0 4.600-3.100 8-7.500 9.800-4.400-1.800-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.200-4.400' };
 const PER = 6;
 
@@ -152,7 +152,7 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 					<div key={d.app} className="gf-d">
 						<div>
 							<b title={d.title}>{dlcName(d.title, game)}</b>
-							<span>{ask === d.app ? 'Remove its files?' : [d.have && 'Installed', d.size && bytesText(d.size)].filter(Boolean).join(', ') || ' '}</span>
+							<span>{ask === d.app ? 'Remove its files?' : [d.have && 'Installed', d.setup && 'Needs GOG’s own installer', !d.setup && d.size && bytesText(d.size)].filter(Boolean).join(', ') || ' '}</span>
 						</div>
 						{ask === d.app ? (
 							<>
@@ -164,7 +164,7 @@ function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dl
 								</button>
 							</>
 						) : (
-							<button type="button" className="gi-b" disabled={busy} aria-label={`${d.have ? 'Remove' : 'Add'} ${d.title}`} onClick={() => (d.have ? setAsk(d.app) : go('add', d))}>
+							<button type="button" className="gi-b" disabled={busy || d.setup} aria-label={`${d.have ? 'Remove' : 'Add'} ${d.title}`} onClick={() => (d.have ? setAsk(d.app) : go('add', d))}>
 								{d.have ? 'Remove' : 'Add'}
 							</button>
 						)}
@@ -239,20 +239,26 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		return () => void (on = false);
 	}, [appid, working, round]);
 	useEffect(() => {
-		if (pretend || store !== 'epic' || !game) return undefined;
+		if (pretend || (store !== 'epic' && store !== 'gog') || !game || (store === 'gog' && working)) return undefined;
 		let on = true;
 		void (async () => {
 			for (let n = 0; on && n < 100; n++) {
-				const r = asJson<{ ok: boolean; list?: Dlc[]; busy?: boolean; reason?: string }>(await backend.care_dlc(game.game, round > 0 && n === 0));
+				const r = asJson<{ ok: boolean; list?: Dlc[]; busy?: boolean; reason?: string }>(await (store === 'gog' ? backend.care_gog_dlc(appid >>> 0) : backend.care_dlc(game.game, round > 0 && n === 0)));
 				if (!on) return;
 				const list = Array.isArray(r?.list) ? r.list : [];
+				// GOG is asked again after every Add and Remove: what is known stays on screen meanwhile
+				if (store === 'gog' && !r?.ok) {
+					if (r?.busy) await new Promise((x) => setTimeout(x, 700));
+					else return;
+					continue;
+				}
 				setOwned({ list, state: r?.ok ? (list.length || !r.busy ? 'none' : 'asking') : r?.busy ? 'asking' : (r?.reason ?? 'offline') });
 				if (!r?.busy) return;
 				await new Promise((x) => setTimeout(x, 1500));
 			}
 		})().catch(() => on && setOwned({ list: [], state: 'offline' }));
 		return () => void (on = false);
-	}, [appid, round]);
+	}, [appid, round, store === 'gog' && working]);
 
 	const title = d?.title ?? careTitle(appid) ?? 'This game';
 	const c = careState();
@@ -318,7 +324,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 						<i style={{ transform: `scaleX(${(v.pct ?? 0) / 100})` }} />
 					</div>
 				</div>
-				{store === 'epic' && !other ? (
+				{(store === 'epic' || (store === 'gog' && dlc.length > 0)) && !other ? (
 					<DlcBox game={title} list={dlc} state={owned.state} busy={working || !d?.ok} go={(w, x) => void start(w, x)} retry={() => setRound((n) => n + 1)} />
 				) : (
 					<div className="gf-box">

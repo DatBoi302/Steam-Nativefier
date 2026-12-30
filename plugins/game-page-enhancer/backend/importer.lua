@@ -578,6 +578,28 @@ function M.on_disk(steamid3, known, list_sc, is_alive, roots)
 	return left
 end
 
+--- The base games the account owns on Epic: the launcher's catalog file, and those it does not list (bought since, or no launcher on this PC).
+--- `lib` = owned.cached(). nil: neither is there.
+function M.epic_library(lib)
+	local owned = epic_owned()
+	if lib.epic then
+		local listed, merged = {}, {}
+		for _, o in ipairs(owned or {}) do
+			listed[o.app:lower()] = true
+			merged[#merged + 1] = o
+		end
+		for _, r in ipairs(lib.epic) do
+			local t = lib.titles[r.item]
+			if not listed[r.app:lower()] and t and t.game then
+				listed[r.app:lower()] = true
+				merged[#merged + 1] = { app = r.app, ns = r.ns, item = r.item, title = t.title, cover = t.cover }
+			end
+		end
+		owned = merged
+	end
+	return owned
+end
+
 --- Every store game found, with `shortcut` (appid) when Steam already has it. `{ ok, stores = { gog = {..}, epic = {..} }, games = [..] }`.
 function M.scan(steamid3, folders)
 	local list = shortcuts(steamid3)
@@ -651,23 +673,7 @@ function M.scan(steamid3, folders)
 			by_app[r.app:lower()] = r
 		end
 	end
-	local owned = epic_owned()
-	-- Epic games the account owns that the launcher's catalog file does not list (bought since, or no launcher on this PC)
-	if lib.epic then
-		local listed, merged = {}, {}
-		for _, o in ipairs(owned or {}) do
-			listed[o.app:lower()] = true
-			merged[#merged + 1] = o
-		end
-		for _, r in ipairs(lib.epic) do
-			local t = lib.titles[r.item]
-			if not listed[r.app:lower()] and t and t.game then
-				listed[r.app:lower()] = true
-				merged[#merged + 1] = { app = r.app, ns = r.ns, item = r.item, title = t.title, cover = t.cover }
-			end
-		end
-		owned = merged
-	end
+	local owned = M.epic_library(lib)
 	local seen = {}
 	for _, o in ipairs(owned or {}) do
 		local r = by_app[o.app:lower()]

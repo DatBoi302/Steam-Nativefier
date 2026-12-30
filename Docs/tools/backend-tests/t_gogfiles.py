@@ -73,6 +73,31 @@ def update(b):
 def mine_stays(b): placed(b); put(b.game,{'old.txt':b'my notes'}); b.g.build('2','2.0',[b.g.depot(N)]); b.work('update'); need(tree(b.game).get('old.txt')==b'my notes','a changed file was taken away')
 def dlc(b):
     D={'dlc/a.bin':b'a'*10}; X={'dlc/b.bin':b'b'*10}; b.g.owned={'9','10'}; b.g.build('1','1.0',[b.g.depot(A),b.g.depot(D,'10'),b.g.depot(X,'11')],products=('9','10','11')); r=b.fresh(); need(tree(b.game)=={**A,**D},'DLC: '+r['state']+r['error'])
+D10={'goggame-10.info':b'{}','dlc/a.bin':b'a'*2500,'old.txt':b'dlc has its own'}
+def three(b,own=('9','10')): b.g.owned=set(own); b.g.build('1','1.0',[b.g.depot(A),b.g.depot(D10,'10'),b.g.depot({'goggame-11.info':b'{}','dlc/b.bin':b'b'*10},'11')],products=('9','10','11'))
+def dlc_remove(b):
+    three(b); b.fresh(); full={**A,**D10}; need(tree(b.game)==full,'install'); put(b.game,{'save.sav':b's','dlc/a.bin':b'my mod','dlc/mine.txt':b'm'}); r=b.work('remove',build='1',dlc='10')
+    need(r['state']=='done',r['error']); need(tree(b.game)=={**A,'save.sav':b's','dlc/mine.txt':b'm'},'left: %s'%sorted(tree(b.game))); need(b'my mod' in tree(b.d+r'\mine').values() if os.path.isdir(b.d+r'\mine') else False,'my changed file is gone')
+    names={l.split('\t')[3] for l in open(b.list,encoding='utf-8').read().split('\n') if l}; need(names==set(A),'the list still has it: %s'%names)
+def dlc_add(b):
+    three(b); b.fresh(); b.work('remove',build='1',dlc='10'); os.remove(b.game+r'\data\big.bin'); b.g.asked.clear(); r=b.work('add',build='1',dlc='10'); t=tree(b.game)
+    need(r['state']=='done',r['error']); need(t=={**{k:v for k,v in A.items() if k!='data/big.bin'},**D10},'not there, or the rest was touched'); need({l.split('\t')[3] for l in open(b.list,encoding='utf-8').read().split('\n') if l}==set(A)|set(D10),'the list does not know it')
+def dlc_quiet(b):
+    three(b); b.fresh(); b.work('remove',build='1',dlc='10'); need(b.work('verify',build='1')['found']=='0,0,5','a DLC that is not here counts as missing'); b.work('repair',build='1'); need(tree(b.game)==A,'a repair brought the DLC back')
+    b.g.build('2','2.0',[b.g.depot(N),b.g.depot(D10,'10')],products=('9','10')); b.work('update'); need(tree(b.game)==N,'an update brought the DLC back: %s, list %s'%(sorted(set(tree(b.game))^set(N)),open(b.list).read()))
+def dlc_update(b):
+    three(b); b.fresh(); E={'goggame-10.info':b'{}','dlc/renamed.bin':b'z'}; b.g.build('2','2.0',[b.g.depot(N),b.g.depot(E,'10')],products=('9','10')); b.work('update'); need(tree(b.game)=={**N,**E},'the DLC did not follow the update: %s'%sorted(tree(b.game)))
+def dlc_foreign(b): three(b); b.fresh(); t=tree(b.game); r=b.work('add',build='1',dlc='11'); need(r['state']=='error' and 'own' in r['error'],'a DLC that is not owned: '+r['state']); need(tree(b.game)==t,'something changed')
+def dlc_cut(b):
+    three(b); b.fresh(); b.work('remove',build='1',dlc='10'); b.g.asked.clear(); b.g.cut=1; r=b.work('add',build='1',dlc='10'); need(r['state'] in('paused','error'),'a cut connection: '+r['state']); need(tree(b.game).get('dlc/a.bin') is None,'half a DLC'); b.g.cut=10**9; r=b.work('add',build='1',dlc='10'); need(tree(b.game)=={**A,**D10},'it does not go on')
+def dlc_list(b):
+    three(b); b.fresh(); q=lambda:(b.run(kind='gogdlc',install=b.game,lang='en',build='1',answer=b.d+r'\ans'),open(b.d+r'\ans',encoding='utf-8').read())[1]
+    need(re.match('ok\n10\t1\t2517\t\\d+\t10\n$',q()),'list: '+repr(q())); b.work('remove',build='1',dlc='10'); t=tree(b.game); need('10\t0\t' in q(),'still here: '+q()); need(tree(b.game)==t,'looking changed something')
+def dlc_setup(b):
+    b.g.owned={'9','10'}; b.g.build('1','1.0',[b.g.depot(A)]); b.fresh(); b.g.builds.clear(); b.g.build('1','1.0',[b.g.depot(A),b.g.depot({**D10,'goggame-10.script':json.dumps({'actions':[{'install':{'action':'Execute'}}]}).encode()},'10')],products=('9','10')); r=b.work('add',build='1',dlc='10')
+    need(r['state']=='error' and 'installer' in r['error'],'a DLC with a setup was put there without it: '+r['state']); need(tree(b.game)==A,'something is left of it'); b.run(kind='gogdlc',install=b.game,lang='en',build='1',answer=b.d+r'\ans'); need('10\t2\t' in open(b.d+r'\ans').read(),'the list does not say so')
+def limit(b):
+    R={**A,'noise.bin':os.urandom(60000)}; open(b.d+r'\limit.txt','w').write('160'); b.g.build('1','1.0',[b.g.depot(R)]); t=time.time(); r=b.fresh(); t=time.time()-t; need(r['state']=='done' and tree(b.game)==R,r['error']); need(t>2,'60 KB at 20 KB/s took %.1f s'%t)
 def refused(b):
     for k in ({'deps':['MSVC2015']},{}):
         b.g.builds.clear(); b.g.asked.clear(); f={**A,'goggame-9.script':json.dumps({'actions':[{'install':{'action':'setRegistry'}}]}).encode()}; b.g.build('1','1.0',[b.g.depot(f if not k else A)],**k); r=b.fresh()
@@ -84,7 +109,7 @@ def remove(b):
     placed(b); put(b.game,{'save/s.sav':b's','old.txt':b'my notes'}); j=b.d+r'\rm'; open(j,'w').write(b.game+'\n'+b.list+'\n'); subprocess.run([EXE,'--gog-files-remove',j],timeout=30); t=tree(b.game); need(open(j+'.done').read()=='ok',open(j+'.done').read()); need(set(t)=={'save/s.sav','old.txt','gpe-uninstalled.txt'},'left: %s'%sorted(t))
     r=b.fresh(); need(tree(b.game).get('save/s.sav')==b's' and os.path.exists(b.game+r'\game.exe'),'installing again does not use the folder')
 def remove_all(b): placed(b); j=b.d+r'\rm'; open(j,'w').write(b.game+'\n'+b.list+'\n'); subprocess.run([EXE,'--gog-files-remove',j],timeout=30); need(not os.path.exists(b.game),'the empty folder stays')
-TESTS=dict(install='',spoiled='',resume='',verify='',repair='keep',by_version='',update='keep',mine_stays='mine',dlc='',refused='',language='',outside='',remove='',remove_all='')
+TESTS=dict(install='',spoiled='',resume='',verify='',repair='keep',by_version='',update='keep',mine_stays='mine',dlc='',dlc_remove='',dlc_add='',dlc_quiet='dlchere',dlc_update='',dlc_foreign='',dlc_cut='',dlc_list='',dlc_setup='',limit='limit',refused='',language='',outside='',remove='',remove_all='')
 def one(n,weak=''):
     b=Box(n+weak); b.weak=weak
     try: globals()[n](b); return None
@@ -92,8 +117,8 @@ def one(n,weak=''):
     finally: b.g.shutdown()
 if __name__=='__main__':
     os.makedirs(W+r'\bin'); a=src('itch.lua'); u='\n'.join(l for l in a.split('static partial class')[0].split('\n') if l.startswith('using'))
-    open(W+r'\bin\a.cs','w',encoding='utf-8').write(a); open(W+r'\bin\b.cs','w',encoding='utf-8').write(u+'\n'+src('gogfiles.lua')); EXE=W+r'\bin\gpe_fetch.exe'
-    r=subprocess.run([CSC,'/nologo','/target:winexe','/r:System.Security.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.FileSystem.dll','/out:'+EXE,W+r'\bin\a.cs',W+r'\bin\b.cs'],capture_output=True,text=True); assert os.path.exists(EXE),r.stdout[:900]
+    open(W+r'\bin\a.cs','w',encoding='utf-8').write(a); open(W+r'\bin\b.cs','w',encoding='utf-8').write(u+'\n'+src('gogfiles.lua')); open(W+r'\bin\c.cs','w',encoding='utf-8').write(u+'\n'+src('brake.lua')); EXE=W+r'\bin\gpe_fetch.exe'
+    r=subprocess.run([CSC,'/nologo','/target:winexe','/r:System.Security.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.FileSystem.dll','/out:'+EXE,W+r'\bin\a.cs',W+r'\bin\b.cs',W+r'\bin\c.cs'],capture_output=True,text=True); assert os.path.exists(EXE),r.stdout[:900]
     from concurrent.futures import ThreadPoolExecutor
     t0=time.time(); jobs=[(n,w) for n,w in TESTS.items() if not sys.argv[1:] or n in sys.argv[1:]]; jobs=[(n,'') for n,_ in jobs]+[(n,w) for n,w in jobs if w]
     with ThreadPoolExecutor(5) as x: res=list(x.map(lambda j:one(*j),jobs))

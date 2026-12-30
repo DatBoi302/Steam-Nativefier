@@ -144,11 +144,24 @@ export async function finishThen(id: number, finish: () => Promise<void>, forget
 	if (!breaks.stray) await Promise.resolve(forget()).catch(() => undefined); // the other finished ones still get their turn
 }
 
+/** Steam's own download limit in kilobits per second, 0 = none or lifted for now (Steam's button on its Downloads page). It counts for our downloads too. */
+export function steamLimit(g: any = globalThis): number {
+	if (g.downloadsStore?.m_DownloadOverview?.get?.('0')?.throttling_suspended) return 0;
+	const v = Number(g.settingsStore?.m_ClientSettings?.download_throttle_rate);
+	return v > 0 && !breaks.nolimit ? Math.floor(v) : 0;
+}
+let told = -1;
+async function tellLimit(): Promise<void> {
+	const now = steamLimit();
+	if (now !== told && asJson<{ ok: boolean }>(await backend.store_limit(now))?.ok) told = now;
+}
+
 let polling = false;
 async function poll() {
 	if (polling) return;
 	polling = true;
 	try {
+		await tellLimit();
 		const all = asJson<Record<string, Job>>(await backend.itch_status()) ?? {};
 		jobs.clear();
 		const finished: [number, Job][] = [];

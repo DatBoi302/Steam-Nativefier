@@ -181,7 +181,7 @@ static partial class GpeFetch
 					{
 						byte[] buf = new byte[1 << 17];
 						int got;
-						while ((got = from.Read(buf, 0, buf.Length)) > 0)
+						while ((got = from.Read(buf, 0, Bite(buf.Length))) > 0)
 						{
 							try { to.Write(buf, 0, got); }
 							catch (IOException e)
@@ -192,6 +192,7 @@ static partial class GpeFetch
 							have += got;
 							done += got;
 							if (done > total) total = done;
+							Brake(got);
 							CheckStop(false);
 						}
 					}
@@ -441,6 +442,7 @@ static partial class GpeFetch
 		else foreach (KeyValuePair<string, string> k in before) { FileInfo i = new FileInfo(Inside(dest, k.Key)); if (i.Exists && i.Length + "|" + i.LastWriteTimeUtc.Ticks == k.Value) own[k.Key] = null; }
 		// no list: it cannot be updated from here later, but it is installed
 		if (job.ContainsKey("list")) try { WriteList(dest, job["list"], own); if (update) File.Delete(job["list"] + ".kept"); } catch (Exception) { if (update) throw; }
+		if (update) GogDlcAfter(job);
 		state = "done";
 	}
 	static Dictionary<string, string> Names2() { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
@@ -619,6 +621,15 @@ static partial class GpeFetch
 	// Runs legendary with its own config folder and reports its "Progress: 12.3%" lines. The cancel file ends it and everything it started.
 	static int Leg(string exe, string config, string args, bool progress, string secret, List<string> output = null)
 	{
+		// a limit set while it runs unbraked: started again, it goes on from where it was
+		for (;;) { int rc = LegOnce(exe, config, args, progress, secret, output); if (rc != Again) return rc; }
+	}
+	const int Again = -77077;
+	static int LegOnce(string exe, string config, string args, bool progress, string secret, List<string> output)
+	{
+		bool braked = progress && Limit() > 0;
+		// it gives up on a connection that is silent for 10 s: at a low speed only a few may share it
+		if (braked && Limit() < 1000000) args += " --max-workers 2";
 		ProcessStartInfo psi = new ProcessStartInfo(exe, args);
 		psi.UseShellExecute = false;
 		psi.CreateNoWindow = true;
@@ -629,6 +640,7 @@ static partial class GpeFetch
 		psi.EnvironmentVariables["LEGENDARY_CONFIG_PATH"] = config;
 		psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
 		psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+		if (braked) { psi.EnvironmentVariables["HTTPS_PROXY"] = "http://127.0.0.1:" + Gate(); psi.EnvironmentVariables["NO_PROXY"] = ""; }
 		bool crash = false;
 		DataReceivedEventHandler on = delegate(object s, DataReceivedEventArgs e)
 		{
@@ -675,11 +687,13 @@ static partial class GpeFetch
 			{
 				bool pause = progress && pauseFile.Length > 0 && File.Exists(pauseFile);
 				if (begun && File.Exists(cancelFile)) pause = true;
-				if (pause || (progress && File.Exists(cancelFile)))
+				bool late = progress && !braked && legSized && Limit() > 0;
+				if (pause || late || (progress && File.Exists(cancelFile)))
 				{
 					try { using (Process k = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id) { CreateNoWindow = true, UseShellExecute = false })) k.WaitForExit(5000); } catch { }
 					try { p.Kill(); } catch { }
 					if (pause) throw new Paused();
+					if (late && !File.Exists(cancelFile)) { p.WaitForExit(5000); lastError = ""; legSized = legCrashed = false; return Again; }
 					throw new OperationCanceledException();
 				}
 			}
@@ -1395,7 +1409,7 @@ static partial class GpeFetch
 			{
 				byte[] buf = new byte[1 << 17];
 				int got;
-				while ((got = from.Read(buf, 0, buf.Length)) > 0) { f.Write(buf, 0, got); done += got; CheckStop(false); }
+				while ((got = from.Read(buf, 0, Bite(buf.Length))) > 0) { f.Write(buf, 0, got); done += got; Brake(got); CheckStop(false); }
 			}
 		}
 		long wantSize;
@@ -1430,7 +1444,8 @@ static partial class GpeFetch
 		if (job.TryGetValue("kind", out kind))
 		{
 			if (kind == "module") { RunModule(job); return; }
-			if (kind == "gogfiles") // an installed game: update | verify | repair
+			if (kind == "gogdlc") { GogDlcList(job); return; }
+			if (kind == "gogfiles") // an installed game: update | verify | repair | add | remove (one DLC)
 			{
 				dest = folder = Path.GetFullPath(job["install"]).TrimEnd('\\');
 				created = false;
@@ -1578,6 +1593,11 @@ static partial class GpeFetch
 		{
 			try { Probe(args[1], args[2]); return 0; } catch { return 1; }
 		}
+		if (args.Length == 3 && args[0] == "--brake")
+		{
+			ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+			try { BrakeTest(args[1], args[2]); return 0; } catch (Exception e) { File.WriteAllText(args[2], e.Message); return 1; }
+		}
 		if (args.Length == 4 && args[0] == "--gog-run")
 		{
 			try { return GogRun(args[1], args[2], args[3]); } catch { return 1; }
@@ -1679,7 +1699,7 @@ local function helper()
 	end
 	local dir = la .. "\\Steam Nativefier"
 	local exe, stamp = dir .. "\\gpe_fetch.exe", dir .. "\\gpe_fetch.version"
-	local mark = require("stamp")("backend/itch.lua", SOURCE, require("gogfiles").SOURCE)
+	local mark = require("stamp")("backend/itch.lua", SOURCE, require("gogfiles").SOURCE, require("brake").SOURCE)
 	if read(stamp) == mark and read(exe) then
 		return exe
 	end
@@ -1691,15 +1711,16 @@ local function helper()
 	if ok_fs then
 		pcall(fs.create_directories, dir)
 	end
-	local src, src2, tmp = dir .. "\\gpe_fetch.cs", dir .. "\\gpe_gogfiles.cs", dir .. "\\gpe_fetch.new.exe"
+	local src, src2, src3, tmp = dir .. "\\gpe_fetch.cs", dir .. "\\gpe_gogfiles.cs", dir .. "\\gpe_brake.cs", dir .. "\\gpe_fetch.new.exe"
 	local using = SOURCE:match("^(.-)\n[^\n]*\nstatic partial class") or SOURCE:match("^(.-)\nstatic partial class") -- the other half needs the same ones
-	if not write(src, SOURCE) or not write(src2, using:gsub("//[^\n]*", "") .. "\n" .. require("gogfiles").SOURCE) then
+	using = using:gsub("//[^\n]*", "") .. "\n"
+	if not write(src, SOURCE) or not write(src2, using .. require("gogfiles").SOURCE) or not write(src3, using .. require("brake").SOURCE) then
 		return nil
 	end
 	os.remove(tmp)
 	require("proc").run_wait(
 		'"' .. csc:gsub("/", "\\") .. '" /nologo /target:winexe /optimize+ /r:System.Security.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.Web.Extensions.dll '
-			.. '/r:System.IO.Compression.FileSystem.dll /out:"' .. tmp .. '" "' .. src .. '" "' .. src2 .. '"',
+			.. '/r:System.IO.Compression.FileSystem.dll /out:"' .. tmp .. '" "' .. src .. '" "' .. src2 .. '" "' .. src3 .. '"',
 		60000
 	)
 	if not read(tmp) then
@@ -1921,9 +1942,9 @@ end
 M.gog_lang = gog_lang
 
 function M.prepare(job)
-	if job.store == "gog" and (job.work == "verify" or job.work == "repair") then
+	if job.store == "gog" and (job.work == "verify" or job.work == "repair" or job.work == "add" or job.work == "remove") then
 		local token = require("accounts").access_token("gog", 600)
-		return token and { "kind=gogfiles", "token=" .. token, "game=" .. job.game, "lang=" .. gog_lang(job.upload), "build=" .. tostring(job.build or ""), "version=" .. tostring(job.have or "") } or nil, "signedOut"
+		return token and { "kind=gogfiles", "token=" .. token, "game=" .. job.game, "lang=" .. gog_lang(job.upload), "build=" .. tostring(job.build or ""), "version=" .. tostring(job.have or ""), "dlc=" .. tostring(job.dlc or "") } or nil, "signedOut"
 	end
 	local own = job.store == "itch" and tostring(job.upload or ""):match("^own:(.+)$")
 	if own then -- the user's own download: nothing is asked of itch.io, and there is nothing it could be compared with later
@@ -1962,6 +1983,10 @@ function M.prepare(job)
 			out[#out + 1] = "game=" .. job.game
 			out[#out + 1] = "lang=" .. gog_lang(job.upload)
 			out[#out + 1] = job.work and "kind=gogfiles" or nil
+		else -- its DLC follows to the new version
+			out[#out + 1] = "game=" .. job.game
+			out[#out + 1] = "lang=" .. gog_lang(job.upload)
+			out[#out + 1] = "version=" .. tostring(pick.version or "")
 		end
 	else
 		out[#out + 1] = "url=https://api.itch.io/uploads/" .. pick.id .. "/download" .. (list.key and ("?download_key_id=" .. list.key) or "")
@@ -2218,6 +2243,11 @@ function M.uninstall_state()
 end
 
 --- What epic.lua and downloads.lua share: the helper, the job list and the status files.
-M.shared = { helper = helper, jobs = jobs, file_of = file_of, status_of = status_of, running = running, safe_name = safe_name, read = read, write = write }
+--- Where Steam's download limit is kept for the helper (brake.lua).
+local function limit_file()
+	return (paths.data("downloads") .. "\\limit.txt"):gsub("/", "\\")
+end
+
+M.shared = { limit_file = limit_file, helper = helper, jobs = jobs, file_of = file_of, status_of = status_of, running = running, safe_name = safe_name, read = read, write = write }
 
 return M
