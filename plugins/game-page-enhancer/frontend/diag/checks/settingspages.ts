@@ -282,13 +282,18 @@ register({
 					if (row.startsWith('pb-') || spec === 'layout.game') bad.push(`${what}: ${row} lights nothing`);
 					continue; // elsewhere a setting with no visible effect lights nothing, and the caption says so
 				}
-				const on = [...pv.querySelectorAll<HTMLElement>('.gwv-foc[data-on]')].map((f) => f.getBoundingClientRect());
-				const want = litBoxes(pv, row);
-				if (on.length !== want.length) bad.push(`${what}: ${on.length} frames for ${want.length} places`);
-				else {
-					const off = Math.max(...want.map((a, i) => Math.max(Math.abs(on[i].left - a.left), Math.abs(on[i].top - a.top), Math.abs(on[i].right - a.right), Math.abs(on[i].bottom - a.bottom))));
-					if (off > 2) bad.push(`${what}: a frame is ${Math.round(off)} px off`);
+				let on: DOMRect[] = [];
+				let want: DOMRect[] = [];
+				let off = 0;
+				for (let i = 0; i < 2; i++) {
+					on = [...pv.querySelectorAll<HTMLElement>('.gwv-foc[data-on]')].map((f) => f.getBoundingClientRect());
+					want = litBoxes(pv, row);
+					off = on.length !== want.length ? 99 : Math.max(0, ...want.map((a, k) => Math.max(Math.abs(on[k].left - a.left), Math.abs(on[k].top - a.top), Math.abs(on[k].right - a.right), Math.abs(on[k].bottom - a.bottom))));
+					if (off <= 2) break;
+					await wait(700); // the page may still glide in; a frame that stays behind is the fault
 				}
+				if (on.length !== want.length) bad.push(`${what}: ${on.length} frames for ${want.length} places`);
+				else if (off > 2) bad.push(`${what}: a frame is ${Math.round(off)} px off`);
 				// one frame across both columns covers things the setting does not change
 				const pic = pv.getBoundingClientRect();
 				if (spec === 'layout.game' && row !== 'tall' && !row.startsWith('pb-') && on.some((a) => a.width > pic.width * 0.8 && a.height > pic.height * 0.3)) bad.push(`${what}: one frame covers most of the picture`);

@@ -258,15 +258,17 @@ const ITEM_ATTR = 'data-gpe-tucked';
  * "Browse local files", else at the end. `closeMenu` dismisses the menu before the hidden button is clicked.
  */
 export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () => void) {
-	if (menu.querySelector(`[${ITEM_ATTR}]`)) return;
+	const done = Array.from(menu.querySelectorAll(`[${ITEM_ATTR}]`));
+	if (done.length) return addTucked(menu, doc, done[done.length - 1], closeMenu); // another plugin's button can arrive after the menu was opened
 	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
-	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut');
+	// a Steam game that is not installed has only "Hide this game" and "Mark as Private"
+	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut') ?? findByLabel(items, 'hideGame');
 	// only the Manage sub-menu has those: the top-level menu and the Add to / Remove from sub-menus are left alone
 	if (!anchor) return;
 	if (doc.querySelector('[data-gpe-burger]')) {
 		const own = anchor.cloneNode(false) as HTMLElement;
 		own.setAttribute(ITEM_ATTR, 'page-settings');
-		own.textContent = 'Page Settings…';
+		own.textContent = 'Page settings…'; // Steam writes its menus like this
 		own.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(requestPageSettings, 60);
@@ -298,10 +300,10 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(sty);
 		anchor = sty;
 	}
-	if (appid && getOwnLogo() && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
+	if (appid && getOwnLogo() && !doc.querySelector('[data-gpe-native-menu]') && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
-		logo.textContent = 'Adjust Logo…';
+		logo.textContent = 'Adjust logo…';
 		logo.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(() => openLogoEditor(appid), 60);
@@ -312,7 +314,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
 		const emu = anchor.cloneNode(false) as HTMLElement;
 		emu.setAttribute(ITEM_ATTR, 'emulator');
-		emu.textContent = 'Steam Emulator Settings…';
+		emu.textContent = 'Steam emulator settings…';
 		emu.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(showEmulatorSection, 60);
@@ -320,9 +322,14 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(emu);
 		anchor = emu;
 	}
+	addTucked(menu, doc, anchor, closeMenu);
+}
+
+/** The buttons of other plugins that the tidy play bar put away. */
+function addTucked(menu: Element, doc: Document, anchor: Element, closeMenu: () => void) {
 	const ctnSel = steamSel('playbar', 'AppButtonsContainer');
 	for (const t of tidyActive() ? TUCKED : []) {
-		if (!doc.querySelector(`${ctnSel} > ${t.selector}`)) continue;
+		if (menu.querySelector(`[${ITEM_ATTR}="${t.selector}"]`) || !doc.querySelector(`${ctnSel} > ${t.selector}`)) continue;
 		const item = anchor.cloneNode(false) as HTMLElement;
 		item.setAttribute(ITEM_ATTR, t.selector);
 		item.textContent = t.label;

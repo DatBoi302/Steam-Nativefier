@@ -545,7 +545,7 @@ const menus: Card = {
 			tip: 'Two entries that pause or resume every download.',
 			bind: val(P.getDownloadMenu, P.setDownloadMenu, false, applyMenuItems),
 		},
-		{ id: 'saveMenu', t: 'sw', label: 'Saved games in the game menu', tip: 'Adds “Open save location” and “Earlier Saves” (copies of your saved game, and a way back to them) to Steam’s game menu.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
+		{ id: 'saveMenu', t: 'sw', label: 'Saves in the game menu', tip: 'Adds “Saves” to Steam’s game menu: open the save folder, or go back to an earlier copy.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
 	],
 };
 
@@ -734,7 +734,7 @@ const CX: Record<string, [string | null, string | null]> = {
 	mShops: ['Epic Games, GOG, itch.io and Xbox', null],
 	mRandom: ['Random game', null],
 	mFrom: ['Pick it from', null],
-	saveMenu: ['Open save location', null],
+	saveMenu: ['Saves in the game menu', null],
 	mNativefier: ['Steam Nativefier', null],
 	mRestart: ['Restart and Reload', null],
 	devRestart: [null, 'Developer tools on F12.'],

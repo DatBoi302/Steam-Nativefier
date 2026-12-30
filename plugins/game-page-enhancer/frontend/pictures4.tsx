@@ -117,9 +117,9 @@ function MenusPic() {
 					<h4>{WHOSE[saves] ?? 'Any Game'}</h4>
 					<ul>
 						<Li>Play</Li>
-						<Li>Manage</Li>
-						<Li f="saveMenu" on={saves !== 'off'}>Open save location</Li>
-						<Li f="saveMenu" on={saves !== 'off'}>Earlier Saves</Li>
+						<Li>Manage ›</Li>
+						<Li f="saveMenu" on={saves !== 'off'}>Saves ›</Li>
+						<Li>Artwork ›</Li>
 						<Li>Properties…</Li>
 					</ul>
 				</div>

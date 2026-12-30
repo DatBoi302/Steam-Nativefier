@@ -143,7 +143,7 @@ const MOVE: Row[] = [
 ];
 const CHANGE: Row[] = [
 	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
-	[ICON.shield, 'Copy your saves', '“Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
+	[ICON.shield, 'Copy your saves', '“Saves > Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
 	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Games > Add Games.'],
 ];
 

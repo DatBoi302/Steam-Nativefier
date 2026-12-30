@@ -34,7 +34,7 @@ local function get_patches()
 			transforms = {
 				{
 					match = [[(!(?:[\w$]+\.)?[\w$]+\.BKioskModeLocked\(\))&&this\.BuildManageSubmenu\(([\w$]+),([\w$]+),([\w$]+)\),]],
-					replace = [[\1&&this.BuildManageSubmenu(\2,\3,\4),\1&&window.__gpeLibraryMenuItems?.(\2),]],
+					replace = [[\1&&(window.__gpeManageMenu??(m=>m))(this.BuildManageSubmenu(\2,\3,\4),\2),\1&&window.__gpeLibraryMenuItems?.(\2),]],
 				},
 			},
 		},

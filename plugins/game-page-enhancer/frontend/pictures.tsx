@@ -147,6 +147,13 @@ export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap?:
 				}
 		});
 	};
+	const placeNow = useRef(place);
+	placeNow.current = place;
+	// a page that has just opened still glides in: a frame set meanwhile is set again where things came to rest
+	useEffect(() => {
+		const timers = [300, 600, 1000].map((ms) => window.setTimeout(() => placeNow.current(), ms));
+		return () => timers.forEach((t) => window.clearTimeout(t));
+	}, []);
 	useLayoutEffect(place); // after every draw: the picture may have just changed under the frame
 	useEffect(() => {
 		const w = wrap.current;

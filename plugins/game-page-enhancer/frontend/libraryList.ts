@@ -488,6 +488,7 @@ function ensureObserver() {
 const CACHE_KEY = 'gpe-missing-cache';
 const SLICE = 8; // exes checked per backend call
 let scanning: Promise<void> | undefined;
+const newer = new Map<number, boolean>(); // looked at one by one while a whole scan ran: they count more than its answer
 
 function saveCache() {
 	try {
@@ -537,6 +538,7 @@ export function refreshInstallStatus(): Promise<void> {
 			listeners.forEach((cb) => cb());
 			await new Promise((res) => setTimeout(res, 40));
 		}
+		newer.forEach((gone, id) => void (gone ? found.add(id) : found.delete(id)));
 		missing = found;
 		offlineDrives = Array.from(offline).sort();
 		checkedAt = Date.now();
@@ -548,6 +550,7 @@ export function refreshInstallStatus(): Promise<void> {
 		.catch((e: unknown) => console.warn('[GamePageEnhancer] install status check failed: ' + String(e)))
 		.finally(() => {
 			scanning = undefined;
+			newer.clear();
 			listeners.forEach((cb) => cb());
 		});
 	return scanning;
@@ -561,6 +564,7 @@ function checkOne(appid: number) {
 			if (!raw) return;
 			const r = asJson<{ ok: boolean; found?: boolean; missing?: boolean }>(raw);
 			if (!r.ok || !r.found) return;
+			if (scanning) newer.set(appid, !!r.missing);
 			if (r.missing === missing.has(appid)) return;
 			if (r.missing) missing.add(appid);
 			else missing.delete(appid);

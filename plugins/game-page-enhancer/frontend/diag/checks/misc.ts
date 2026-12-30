@@ -12,6 +12,7 @@ import { finishThen, strays } from '../../itchInstall';
 import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
 import { lastAutoCopy, saveJob } from '../../saveCopies';
 import { getSaveLocations } from '../../saveLocation';
+import { menuPlan, probeMenu } from '../../nativeMenu';
 import { probeTip } from '../../tooltip';
 import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
@@ -344,6 +345,28 @@ register(
 				}
 			}
 			return odd.length ? F(`not a folder of the game: ${odd.slice(0, 3).join(', ')}`, 'frontend/saveLocation.ts getSaveLocations; backend/rpc_functions.lua find_save_locations', { odd }) : P(`${n} folders for ${ids.length} store games`);
+		},
+	},
+	{
+		id: 'menu.groups',
+		group: 'game page',
+		title: 'A game’s menu: Saves and Artwork are sub-menus, nothing is lost',
+		run: async () => {
+			const all = ((globalThis as any).appStore?.allApps ?? []) as any[];
+			const store = Object.entries(importRecords()).filter(([, x]) => x.made).map(([id]) => Number(id));
+			const ids = [...new Set([...store.slice(0, 8), ...all.filter((a) => a.BIsShortcut?.()).slice(0, 4).map((a) => a.appid), ...all.filter((a) => !a.BIsShortcut?.() && a.app_type === 1).slice(0, 4).map((a) => a.appid)])];
+			const bad: string[] = [];
+			for (const id of ids) {
+				const m = probeMenu(id);
+				const p = menuPlan(id);
+				if (m.top > 2) bad.push(`${id}: ${m.top} lines of ours beside Manage`);
+				const lost = [...p.saves, ...p.art, ...p.files, ...p.uninstall].filter((e) => m.names.filter((n) => n === e.label).length !== 1);
+				if (lost.length) bad.push(`${id}: not there exactly once: ${lost.map((e) => e.label).join(', ')}`);
+				if (p.uninstall.length && m.manage[m.manage.length - 1] !== p.uninstall[0].label) bad.push(`${id}: Uninstall is not the last in Manage`);
+			}
+			const err = (globalThis as any).__gpeNativeMenu.status().lastError;
+			if (err) bad.push(err);
+			return bad.length ? F(bad.slice(0, 3).join('; '), 'frontend/nativeMenu.tsx items, manage', { bad }) : P(`${ids.length} games, at most two lines of ours`);
 		},
 	},
 	{

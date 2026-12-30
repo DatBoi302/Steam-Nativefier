@@ -735,7 +735,7 @@ function halfDone(appid: number): boolean {
 
 export const canUninstall = (appid: number) => {
 	const rec = mine(appid);
-	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec)) && !downloadOf(appid) && !removing.has(appid >>> 0);
+	return (downloaded(rec) || !!gogFolder(rec) || !!epicFolder(rec) || !!xboxFolder(rec)) && !downloadOf(appid) && !removing.has(appid >>> 0);
 };
 
 function shortcutPaths(appid: number): Promise<{ exe: string; dir: string } | null> {
