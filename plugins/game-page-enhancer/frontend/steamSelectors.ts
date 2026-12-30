@@ -59,6 +59,9 @@ const SPECS = {
 	dialogContent: { keys: ['DialogTitle', 'DialogContent'], fallbackKeys: ['DialogContent'] },
 	// Steam's own Settings window: its list of pages
 	pages: { keys: ['PagedSettingsDialog_PageListColumn', 'PagedSettingsDialog_PageListItem', 'PageListItem_Icon', 'Active'], fallbackKeys: ['PagedSettingsDialog_PageListItem'], probeKey: 'PagedSettingsDialog_PageListItem' },
+	// Steam's Properties window: its DLC page
+	props: { keys: ['AppProperties', 'DlcTopRow', 'DlcGrid', 'DlcHeader'], fallbackKeys: ['DlcGrid', 'DlcHeader'], probeKey: 'DlcGrid' },
+	dlc: { keys: ['DLCSection', 'DLCArt', 'Banner', 'Gloss'], fallbackKeys: ['DLCArt', 'Banner'], probeKey: 'DLCSection' },
 	modal: { keys: ['GamepadDialogContent', 'ModalPosition'], fallbackKeys: ['ModalPosition'] },
 	// the heading of a Steam dialog (the "launch with arguments" question); several modules carry the name, the one with the most hashed keys wins
 	dialogHeader: { keys: ['DialogHeader'], probeKey: 'DialogHeader' },

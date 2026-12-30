@@ -6,7 +6,9 @@ import { asJson } from './bridge';
  */
 
 export type EpicModule = { present: boolean; version: string; size: number; license: string; signedIn?: boolean };
-export type EpicInfo = { ok: boolean; reason?: string; title?: string; download?: number; disk?: number; dlc?: { app: string; title: string }[] };
+/** A part of a game that is a choice, such as Fortnite's finer textures. */
+export type EpicPack = { id: string; name: string; about: string; size: number };
+export type EpicInfo = { ok: boolean; reason?: string; title?: string; download?: number; disk?: number; dlc?: { app: string; title: string }[]; packs?: EpicPack[] };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

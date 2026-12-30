@@ -693,6 +693,8 @@ const gogFolder = (rec?: ImportRecord) => (rec?.store === 'gog' && rec.made ? fo
 const epicFolder = (rec?: ImportRecord) => (rec?.store === 'epic' ? listed('epic', rec.app ?? rec.id).find((y) => y.installed && y.own && y.folder)?.folder : undefined);
 /** The store game behind a shortcut, when its files came from a download of this plugin (GOG: care.lua knows which ones did). */
 export function careIdOf(appid: number): { store: 'epic' | 'gog' | 'itch' | 'xbox'; game: string } | undefined {
+	const made = (globalThis as any).__gpeCareId?.[appid >>> 0]; // set by hand in tests only: a store game without a shortcut
+	if (made) return made;
 	const rec = mine(appid);
 	if (!rec) return undefined;
 	if (epicFolder(rec)) return { store: 'epic', game: rec.app ?? rec.id };

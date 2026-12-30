@@ -556,6 +556,15 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 								</span>
 							</Card>
 						</Part>
+						<Part on={own && widgets && !!rv('dlcBox', true)}>
+							<Card title="DLC" k="dlc" f="dlcBox nsWidgets">
+								<span className="gwv-frs tall">
+									{[1, 3].map((i) => (
+										<Bit key={i} shots={shots} n={i} id={id} />
+									))}
+								</span>
+							</Card>
+						</Part>
 						<Part on={own && widgets && !!rv('workshopBox', true)}>
 							<Card title="Workshop" k="workshop" f="workshopBox nsWidgets">
 								<span className="gwv-post">

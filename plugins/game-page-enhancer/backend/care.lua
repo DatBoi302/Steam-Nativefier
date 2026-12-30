@@ -363,8 +363,8 @@ local DAY = 86400
 
 local function lines(s)
 	local list = {}
-	for id, here, size, packed, title in tostring(s):gmatch("(%d+)\t(%d)\t(%d+)\t(%d+)\t([^\n]*)") do
-		list[#list + 1] = { app = id, title = title ~= "" and title or "DLC " .. id, size = tonumber(size), download = tonumber(packed), have = here == "1", setup = here == "2" or nil }
+	for id, here, size, packed, pic, title in tostring(s):gmatch("(%d+)\t(%d)\t(%d+)\t(%d+)\t([^\t\n]*)\t([^\n]*)") do
+		list[#list + 1] = { app = id, title = title ~= "" and title or "DLC " .. id, size = tonumber(size), download = tonumber(packed), have = here == "1", setup = here == "2" or nil, none = here == "3" or nil, pic = pic:match("^https://[%w%.%-]+/[^%s\"<>]+$") }
 	end
 	return list
 end
@@ -432,7 +432,7 @@ function M.dlc(game, force)
 	end
 	local epic, job = require("epic"), asking[game]
 	if not job then
-		if have and have.full and not force and os.time() - (tonumber(have.at) or 0) < DAY then
+		if have and have.full and have.form == 2 and not force and os.time() - (tonumber(have.at) or 0) < DAY then
 			return answer()
 		end
 		local ok, why = epic.infos_start({ game })
@@ -453,10 +453,13 @@ function M.dlc(game, force)
 		for _, d in ipairs(have and have.list or {}) do
 			known[d.app] = d
 		end
-		have = { at = os.time(), version = g.version, download = g.download, list = g.dlc or {} }
+		have = { at = os.time(), version = g.version, download = g.download, list = epic.dressed(g.dlc or {}, game), form = 2 }
 		for _, d in ipairs(have.list) do
 			d.size, d.download = known[d.app] and known[d.app].size, known[d.app] and known[d.app].download
 			apps[#apps + 1] = d.app
+		end
+		for _, d in ipairs(epic.dressed(g.none or {}, game)) do -- the game unlocks these by itself
+			have.list[#have.list + 1] = d
 		end
 		have.full = #apps == 0
 		owned:set(game, have)
@@ -512,8 +515,12 @@ function M.probe(loose)
 	want(not r.ok, "repairs a GOG game this plugin did not install")
 	r = loose and { ok = true } or M.start("1", "gog", "9", "add", "10")
 	want(not r.ok, "adds DLC to a GOG game this plugin did not install")
-	local l = lines(loose and "" or "ok\n10\t1\t2517\t99\tBonus: Hats\n11\t2\t5\t5\t\n")
-	want(#l == 2 and l[1].have and l[1].title == "Bonus: Hats" and l[1].size == 2517 and not l[2].have and l[2].setup and l[2].title == "DLC 11", "GOG's list of DLC is misread")
+	local l = lines(loose and "" or "ok\n10\t1\t2517\t99\thttps://images.gog.com/a.jpg\tBonus: Hats\n11\t2\t5\t5\t\t\n12\t3\t0\t0\t\tSong\n")
+	want(#l == 3 and l[1].pic == "https://images.gog.com/a.jpg" and l[3].none and not l[2].pic and l[1].have and l[1].title == "Bonus: Hats" and l[1].size == 2517 and not l[2].have and l[2].setup and l[2].title == "DLC 11", "GOG's list of DLC is misread")
+	local e = require("epic").dress({ { app = loose and "x" or "a1" }, { app = "i2" } }, { dlcItemList = { { id = "i1", releaseInfo = { { appId = "a1" } }, keyImages = { { type = "Thumbnail", url = "https://c.x/t.jpg" }, { type = "DieselGameBox", url = "https://c.x/w.jpg" } } }, { id = "i2" } } }, { { catalogItemId = "i1", grantDate = "2017-07-06T17:10:52.629Z" } })
+	local pk, kn, base = require("epic").read_packs({ __required = { tags = { "core" } }, hd = { name = "(Pack) Fine Pictures (streamed)", tags = { "x", "y" } }, gone = { name = "Old", tags = { "z" } }, bad = { name = "B", tags = { "a b" } } }, { tag_disk_size = { { tag = "", size = 1 }, { tag = "core", size = 10 }, { tag = "x", size = 3 }, { tag = loose and "" or "y", size = 4 } } })
+	want(#pk == 1 and pk[1].name == "Fine Pictures" and pk[1].size == 7 and base == 11 and table.concat(kn.always, "|") == "|core", "Epic's optional packs are misread")
+	want(e[1].pic == "https://c.x/w.jpg" and os.date("%Y-%m-%d", e[1].added or 0) == "2017-07-06" and not e[2].pic, "a DLC of an Epic game has no picture or day")
 	-- a check against the files of another language would call half the game damaged
 	local lang = loose and function() return "en" end or require("itch").gog_lang
 	want(lang("installer_windows_de") == "de" and lang("installer_windows_br") == "pt-BR" and lang("") == "en", "a GOG copy is checked against another language")

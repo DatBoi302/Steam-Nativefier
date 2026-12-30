@@ -189,11 +189,93 @@ function M.info(app)
 	local text = run("info " .. app .. " --json", 90000, dir) or ""
 	end_session(dir)
 	local r = M.read_info(text)
+	if r then
+		M.packs(app, text, r)
+	end
 	if not r then
 		logger:warn("[epic] info gave no answer: " .. clean(text):sub(1, 160))
 		return { ok = false, reason = "offline" }
 	end
 	return r
+end
+
+-- ---- optional packs --------------------------------------------------------------------------------------------------------------------------
+-- Files of a game that Epic marks as a choice (Fortnite's finer textures, Cyberpunk's voices). legendary keeps a public list with their names and
+-- leaves them out when it is not told otherwise. Games without such a list are always downloaded whole.
+local CHOICE = { "Fortnite", "Ginger" } -- the games legendary has a list for (its get_sdl_appname)
+local packs = {} -- [app] = { always = { tag }, by = { [id] = { tag } } }, from the last look
+
+--- Pure. `list` = legendary's list, `manifest` = that part of `info --json`: { { id, name, about, size } }, the tags, and what the game takes without any.
+function M.read_packs(list, manifest)
+	local size, down = {}, {}
+	for _, x in ipairs(type(manifest.tag_disk_size) == "table" and manifest.tag_disk_size or {}) do
+		size[x.tag] = tonumber(x.size) or 0
+	end
+	for _, x in ipairs(type(manifest.tag_download_size) == "table" and manifest.tag_download_size or {}) do
+		down[x.tag] = tonumber(x.size) or 0
+	end
+	local function sum(tags, of)
+		local n = 0
+		for _, t in ipairs(tags) do
+			n = n + (of[t] or 0)
+		end
+		return n
+	end
+	local out, known = {}, { always = { "" }, by = {} }
+	for id, p in pairs(list) do
+		local tags = {}
+		for _, t in ipairs(type(p) == "table" and type(p.tags) == "table" and p.tags or {}) do
+			if type(t) == "string" and t:match("^[%w%-_%.]+$") then
+				tags[#tags + 1] = t
+			end
+		end
+		if id == "__required" then
+			for _, t in ipairs(tags) do
+				known.always[#known.always + 1] = t
+			end
+		elseif #tags > 0 and sum(tags, size) > 0 and tostring(id):match("^[%w_]+$") then
+			known.by[id] = tags
+			out[#out + 1] = { id = id, name = tostring(p.name or id):gsub("^%b()%s*", ""):gsub("%s*%b()$", ""), about = tostring(p.description or ""):sub(1, 300), size = sum(tags, size) }
+		end
+	end
+	table.sort(out, function(a, b) return a.name < b.name end)
+	return out, known, sum(known.always, size), sum(known.always, down)
+end
+
+function M.packs(app, text, r)
+	local name
+	for _, n in ipairs(CHOICE) do
+		name = app:sub(1, #n) == n and n or name
+	end
+	if not name then
+		return
+	end
+	pcall(function()
+		local res = require("http").request("https://heroic.legendary.gl/v1/sdl/" .. name .. ".json", { method = "GET", timeout = 8, headers = { ["User-Agent"] = "SteamNativefier" } })
+		local list, known, disk, down = M.read_packs(json.decode(res.body), json.decode(text:match("%b{}")).manifest)
+		if #list > 0 and disk > 0 then -- until now the size of everything was shown, also of what is left out
+			r.packs, r.disk, r.download, packs[app] = list, disk, down, known
+		end
+	end)
+end
+
+--- The tags for `--install-tag`, "a|b", when the user chose packs; "" = none chosen (legendary's own way then).
+local function tags_of(app, chosen)
+	local k, out = packs[app], nil
+	for id in tostring(chosen or ""):gmatch("[^,]+") do
+		if k and k.by[id] then
+			if not out then
+				out = {}
+				for _, t in ipairs(k.always) do
+					out[#out + 1] = t
+				end
+			end
+			for _, t in ipairs(k.by[id]) do
+				out[#out + 1] = t
+			end
+		end
+	end
+	return out and table.concat(out, "|") or ""
 end
 
 --- legendary's `info --json` as { ok, title, download, disk, version, dlc? }, or nil
@@ -205,13 +287,57 @@ function M.read_info(text)
 	local m = type(t.manifest) == "table" and t.manifest or {}
 	local g = type(t.game) == "table" and t.game or {}
 	-- owned DLC that is a download of its own (the rest needs none: the game asks Epic)
-	local dlc = {}
+	local dlc, none = {}, {}
 	for _, d in ipairs(type(g.owned_dlc) == "table" and g.owned_dlc or {}) do
 		if type(d) == "table" and type(d.app_name) == "string" and d.app_name:match("^[%w%-_%.]+$") then
 			dlc[#dlc + 1] = { app = d.app_name, title = tostring(d.title or d.app_name) }
+		elseif type(d) == "table" and type(d.id) == "string" and type(d.title) == "string" then
+			none[#none + 1] = { app = d.id, title = d.title, none = true }
 		end
 	end
-	return { ok = true, title = g.title, download = tonumber(m.download_size), disk = tonumber(m.disk_size), version = g.version, dlc = #dlc > 0 and dlc or nil }
+	return { ok = true, title = g.title, download = tonumber(m.download_size), disk = tonumber(m.disk_size), version = g.version, dlc = #dlc > 0 and dlc or nil, none = #none > 0 and none or nil }
+end
+
+--- Pure. Adds each DLC's picture and the day it came to the account: `meta` = Epic's metadata of the game, `rights` = the account's entitlements.
+function M.dress(list, meta, rights)
+	local days, by = {}, {}
+	for _, e in ipairs(type(rights) == "table" and rights or {}) do
+		if type(e) == "table" and e.catalogItemId then
+			local y, m, d = tostring(e.grantDate or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+			days[e.catalogItemId] = y and os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 }) or nil
+		end
+	end
+	for _, d in ipairs(type(meta) == "table" and type(meta.dlcItemList) == "table" and meta.dlcItemList or {}) do
+		if type(d) == "table" and d.id then
+			local pics, first = {}, nil
+			for _, k in ipairs(type(d.keyImages) == "table" and d.keyImages or {}) do
+				if type(k) == "table" and tostring(k.url):match("^https://[%w%.%-]+/[^%s\"<>]+$") then
+					pics[k.type or ""] = k.url
+					first = first or k.url
+				end
+			end
+			local it = { pic = pics.OfferImageWide or pics.DieselStoreFrontWide or pics.DieselGameBox or first, added = days[d.id] }
+			by[d.id] = it
+			for _, r in ipairs(type(d.releaseInfo) == "table" and d.releaseInfo or {}) do
+				by[type(r) == "table" and r.appId or ""] = it
+			end
+		end
+	end
+	for _, d in ipairs(list) do
+		local it = by[d.app] or {}
+		d.pic, d.added = it.pic, it.added
+	end
+	return list
+end
+
+--- The same with what the last question left (its own folder, see ask_start).
+function M.dressed(list, game)
+	local dir = win(paths.data("legendary_info")) .. "-dlc"
+	local function doc(p)
+		local ok, t = pcall(json.decode, shared().read(p) or "null")
+		return ok and type(t) == "table" and t or {}
+	end
+	return M.dress(list, doc(dir .. "\\metadata\\" .. game .. ".json").metadata, doc(dir .. "\\entitlements.json"))
 end
 
 --- Questions to legendary in the background (Epic takes some seconds for each, and nothing here may wait that long).
@@ -431,7 +557,7 @@ end
 
 --- Starts the install of `app` for the shortcut `appid` into a new folder under `root` (or back into `kept`, the folder an uninstall left),
 --- with the DLC whose app names are in `dlc` (comma separated).
-function M.start(appid, app, title, root, kept, dlc)
+function M.start(appid, app, title, root, kept, dlc, chosen)
 	appid, app = tostring(appid or ""), tostring(app or "")
 	root, kept = win(root):gsub("\\+$", ""), win(kept):gsub("\\+$", "")
 	local sh = shared()
@@ -460,7 +586,7 @@ function M.start(appid, app, title, root, kept, dlc)
 	end
 	mkdir(M.config_dir())
 	mkdir(root)
-	return require("downloads").add(appid, { store = "epic", game = app, title = keep_name or sh.safe_name(title, app), root = root, keep = keep_name and (root .. "\\" .. keep_name) or nil, dlc = table.concat(wanted, ",") })
+	return require("downloads").add(appid, { store = "epic", game = app, title = keep_name or sh.safe_name(title, app), root = root, keep = keep_name and (root .. "\\" .. keep_name) or nil, dlc = table.concat(wanted, ","), tags = tags_of(app, chosen) })
 end
 
 --- The lines of a job that name legendary and the game (enough to take a cancelled download away).
@@ -576,6 +702,7 @@ function M.prepare(job)
 	out[#out + 1] = "code=" .. code
 	out[#out + 1] = "keep=" .. (job.keep or "")
 	out[#out + 1] = "dlc=" .. (job.dlc or "")
+	out[#out + 1] = "tags=" .. (job.tags or "")
 	return out
 end
 

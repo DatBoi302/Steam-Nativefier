@@ -29,12 +29,14 @@ import {
 import { UnmatchedPanel } from './matchPanel';
 import { CommunityHub, getNativeCommunityContent } from './communityHub';
 import { setOwnActivity } from './ownActivity';
+import { dlcOf, loadDlc, startDlc } from './dlc';
+import { DlcSection } from './dlcBox';
 import { SteamSection } from './steamSections';
 import { redoNewsChip } from './nativeNewsChip';
 import { NewsPanel } from './newsPanel';
 import type { LinkDescriptor } from './openLink';
 import { onAppPage, getCurrentAppid, refreshCurrentPage } from './pageWatcher';
-import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getFeaturedBox, getListMode, getNewsCount, getNonSteamWidgets, getOwnUnlocks, getReviewBox, getStatusBox, getWorkshopBox, inScope } from './prefs';
+import { getAchievementColumn, getAchievementsEnabled, getArtAutoUpdate, getCardsBox, getCommunityHubEnabled, getDlcBox, getFeaturedBox, getListMode, getNewsCount, getNonSteamWidgets, getOwnUnlocks, getReviewBox, getStatusBox, getWorkshopBox, inScope } from './prefs';
 import { INFO_MARKER, mountInfoButton } from './infoButton';
 import { resolveSteamId3 } from './steamUser';
 import { breaks } from './diag/breaks';
@@ -62,6 +64,7 @@ const CARDS_MARKER = 'data-gpe-cards';
 const REVIEW_MARKER = 'data-gpe-review';
 const FEATURED_MARKER = 'data-gpe-featured';
 const WORKSHOP_MARKER = 'data-gpe-workshop';
+const DLC_MARKER = 'data-gpe-dlc';
 
 /**
  * Mirrors the native row's logic (read from Steam's own bundle, 2026-10-08):
@@ -279,6 +282,22 @@ function injectSocial(appid: number, resolved: number) {
 	if (getReviewBox()) mountInRightColumn({ doc, marker: REVIEW_MARKER, appid, order: COLUMN_END + 1, render: () => <SteamSection name="review" appid={appid} real={resolved} /> });
 }
 
+/** Steam's DLC box for a game installed from here, matched or not. What is known shows at once, the store is asked again behind it. */
+function injectDlc(appid: number) {
+	if (!getDlcBox() || !getNonSteamWidgets()) return;
+	const show = (): void => {
+		if (getCurrentAppid() !== appid || !getDlcBox() || !getNonSteamWidgets() || !dlcOf(appid)?.list.length) return;
+		mountInRightColumn({ doc: getLibraryDocument(), marker: DLC_MARKER, appid, order: COLUMN_END + 0.25, render: () => <DlcSection appid={appid} /> });
+	};
+	show();
+	void loadDlc(appid).then(show);
+}
+export function refreshDlc() {
+	const appid = getCurrentAppid();
+	removeHosts(getLibraryDocument(), DLC_MARKER);
+	if (appid && isShortcutApp(appid)) injectDlc(appid);
+}
+
 /** After one of their settings changed: these sections of the open page only, the rest stays as it is. */
 export function refreshSocial() {
 	const appid = getCurrentAppid();
@@ -365,6 +384,7 @@ function guessByName(appid: number, displayName: string) {
 }
 
 export function startLibraryLinksFeature() {
+	startDlc();
 	onAppPage((appid) => {
 		const doc = getLibraryDocument();
 		// A host left over from the previous page (React can reuse the same
@@ -379,6 +399,7 @@ export function startLibraryLinksFeature() {
 		removeHosts(doc, CARDS_MARKER);
 		removeHosts(doc, REVIEW_MARKER);
 		removeHosts(doc, WORKSHOP_MARKER);
+		removeHosts(doc, DLC_MARKER);
 		removeHosts(doc, FEATURED_MARKER);
 		removeHosts(doc, INFO_MARKER);
 		// a matched game keeps the stat remembered from last time until its achievements are loaded (no pop-in); any other page has none
@@ -388,6 +409,7 @@ export function startLibraryLinksFeature() {
 
 		if (!isShortcutApp(appid)) return; // real Steam games already have all of this natively
 		void showPostGameSummary(appid);
+		injectDlc(appid);
 
 		const resolved = getOverride(appid);
 		console.log('[GamePageEnhancer] appid=' + appid + ' match lookup -> ' + resolved);

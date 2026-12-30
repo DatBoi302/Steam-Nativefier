@@ -171,10 +171,10 @@ local FOR_GOOD = 20 -- years. What was bought ends in 90 years or never; what co
 --- `loose` (Run diagnostics) leaves the rules out. `kind` "Durable": the add-ons instead, those of a subscription too while it runs.
 function M.read_entitlements(body, year, loose, kind)
 	local t = decode((body:gsub("^\239\187\191", "")))
-	if type(t.Entitlements) ~= "table" then
+	if type(t) ~= "table" or type(t.Entitlements) ~= "table" then
 		return nil
 	end
-	local out, seen = {}, {}
+	local out, seen, days = {}, {}, {}
 	for _, e in ipairs(t.Entitlements) do
 		local id = type(e) == "table" and tostring(e.ProductId or ""):upper() or ""
 		local ends = type(e) == "table" and tonumber(tostring(e.EndDateUtc or ""):match("^(%d%d%d%d)")) or 0
@@ -182,9 +182,11 @@ function M.read_entitlements(body, year, loose, kind)
 		if id:match("^%w%w%w%w%w%w%w%w%w%w%w%w$") and not seen[id] and (fits or loose) then
 			seen[id] = true
 			out[#out + 1] = id
+			local y, m, d = tostring(e.AcquiredDateUtc or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+			days[id] = y and tonumber(y) > 2000 and os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 }) or nil
 		end
 	end
-	return out, tostring(t.LastFullSync or "")
+	return out, tostring(t.LastFullSync or ""), days
 end
 
 --- The Store's ids of the games (`kind` "Durable": add-ons) owned on Xbox and PC | nil = the Store app was never opened here (or keeps its list elsewhere now).
@@ -194,22 +196,22 @@ function M.owned_ids(kind)
 	local ok, files = pcall(function()
 		return ok_fs and home and fs.list(home .. STORE_CACHE) or {}
 	end)
-	local best, at
+	local best, at, since
 	for _, e in ipairs(ok and type(files) == "table" and files or {}) do
 		if tostring(e.path or ""):match("_PersistentEntitlementsCache%.json$") then
 			local f = io.open(e.path, "rb")
-			local ids, when
+			local ids, when, days
 			if f then
-				ids, when = M.read_entitlements(f:read("*a") or "", tonumber(os.date("%Y")), false, kind)
+				ids, when, days = M.read_entitlements(f:read("*a") or "", tonumber(os.date("%Y")), false, kind)
 				f:close()
 			end
 			-- one file for each account that was signed in there: the one brought up to date last is in use
 			if ids and (not at or when > at) then
-				best, at = ids, when
+				best, at, since = ids, when, days
 			end
 		end
 	end
-	return best
+	return best, since
 end
 
 --- Pure. One product of Microsoft's public catalogue: { id, title, cover?, family } | false = no game that runs on Windows. A bundle has no

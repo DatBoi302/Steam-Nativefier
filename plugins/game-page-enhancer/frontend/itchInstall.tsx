@@ -20,7 +20,7 @@ import { themed } from './themeColors';
 import { GamePic } from './gamePic';
 import { getOverride } from './matchStore';
 import { bytesText } from './installPlaces';
-import { downloadLegendary, epicInfo, epicModule, type EpicModule } from './epicModule';
+import { downloadLegendary, epicInfo, epicModule, type EpicModule, type EpicPack } from './epicModule';
 
 /**
  * Install for an itch.io game that is not on this PC: which file, into which folder, then the download (backend itch.lua runs it in a
@@ -424,6 +424,8 @@ function Dialog({ g }: { g: ItchGame }) {
 	const [menu, setMenu] = useState(false);
 	const [dlc, setDlc] = useState<{ app: string; title: string }[]>([]); // Epic: owned DLC that is a download of its own
 	const [withDlc, setWithDlc] = useState(true);
+	const [packs, setPacks] = useState<EpicPack[]>([]); // Epic: parts of the game that are a choice (backend epic.lua, optional packs)
+	const [wanted, setWanted] = useState<string[]>([]);
 	const job = downloadOf(g.appid);
 	const chosen = useRef({ sel, dflt, once });
 	chosen.current = { sel, dflt, once };
@@ -488,6 +490,7 @@ function Dialog({ g }: { g: ItchGame }) {
 		const list: Upload[] = r.ok ? [{ id: g.game, name: g.title, size: r.disk ?? 0, demo: false }] : [];
 		setUploads(list);
 		setDlc(Array.isArray(r.dlc) ? r.dlc : []);
+		setPacks(Array.isArray(r.packs) ? r.packs : []);
 		setPick(preferred(list)?.id ?? list[0]?.id ?? '');
 		if (!r.ok) setWhy(WHY[r.reason ?? ''] ?? 'Epic Games did not answer.');
 	};
@@ -551,7 +554,7 @@ function Dialog({ g }: { g: ItchGame }) {
 	const shown = [...(places ?? []), ...(once && !(places ?? []).some((p) => samePlace(p.path, once.path)) ? [once] : [])];
 	const target = sel === KEPT ? kept : shown.find((p) => samePlace(p.path, sel));
 	const folder = target?.path ?? '';
-	const want = uploads?.find((u) => u.id === pick)?.size ?? 0;
+	const want = (uploads?.find((u) => u.id === pick)?.size ?? 0) + packs.reduce((n, p) => n + (wanted.includes(p.id) ? p.size : 0), 0);
 	const roomFactor = epic || xbox ? 1.2 : 2;
 	const noRoom = xbox ? false /* the drive is Windows' choice: it says so itself when there is no room */ : lacksRoom(target, want, roomFactor);
 	const gone = !!target && !target.present;
@@ -566,7 +569,7 @@ function Dialog({ g }: { g: ItchGame }) {
 				: gog
 					? backend.gog_download(g.appid, g.game, pick, g.title, folder, useKept ? kept!.path : '')
 					: epic
-						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '', withDlc ? dlc.map((d) => d.app).join(',') : '')
+						? backend.epic_download(g.appid, g.game, g.title, folder, useKept ? kept!.path : '', withDlc ? dlc.map((d) => d.app).join(',') : '', wanted.join(','))
 						: backend.itch_download(g.appid, g.game, pick, g.title, folder)
 			).catch(() => '{}'),
 		);
@@ -736,6 +739,17 @@ function Dialog({ g }: { g: ItchGame }) {
 								)}
 							</div>
 						)}
+						{!!packs.length && ready && places && (
+							<div className="gi-packs">
+								{packs.map((p) => (
+									<label key={p.id} className="gi-ck" title={p.about}>
+										<Mark type="checkbox" on={wanted.includes(p.id)} set={(on) => setWanted((w) => (on ? [...w, p.id] : w.filter((x) => x !== p.id)))} />
+										<span>{p.name}</span>
+										<small>{size(p.size)}</small>
+									</label>
+								))}
+							</div>
+						)}
 						{xbox && ready && drive && (
 							<>
 								<div className="gi-h">
@@ -855,7 +869,7 @@ function Dialog({ g }: { g: ItchGame }) {
 					) : (
 						ready && (
 							<button type="button" className="gi-b pri" disabled={dis} onClick={() => void startInstall()}>
-								{busy ? 'Starting…' : gog || epic || xbox ? `Install (${size(wantUpload?.size ?? 0)}${dlc.length && withDlc ? ' + DLC' : ''})` : 'Install'}
+								{busy ? 'Starting…' : gog || epic || xbox ? `Install (${size(want)}${dlc.length && withDlc ? ' + DLC' : ''})` : 'Install'}
 							</button>
 						)
 					)}
@@ -934,6 +948,7 @@ export function closeItchInstall(_e?: unknown, now = false) {
 }
 
 export const openItchInstall = (g: ItchGame): void => (jobs.get(g.appid >>> 0)?.work ? workWindow(g.appid) : open(<Dialog g={g} />));
+(globalThis as any).__gpeInstall = openItchInstall;
 export const openItchRemoval = (r: ItchRemoval): void => open(<Remove r={r} />);
 
 /** A window in this frame for another module, with the styles it adds. */

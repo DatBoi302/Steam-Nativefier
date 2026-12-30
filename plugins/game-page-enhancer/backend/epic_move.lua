@@ -28,6 +28,16 @@ local function sh()
 	return require("itch").shared
 end
 
+--- A whole file or none: half a list would be every Epic game gone.
+local function put(p, s)
+	if not sh().write(p .. ".new", s) or sh().read(p .. ".new") ~= s then
+		os.remove(p .. ".new")
+		return false
+	end
+	os.remove(p)
+	return os.rename(p .. ".new", p) and true or sh().write(p, s)
+end
+
 local function base_name(app, r) -- as legendary names its lists of files
 	return (app .. "_" .. tostring(r.platform) .. "_" .. tostring(r.version)):gsub('[<>:"/\\|%?%*]', "") .. ".manifest"
 end
@@ -102,6 +112,7 @@ local function give(app)
 		return nil, "this plugin did not install that game"
 	end
 	local dir, cfg, items, main = win(list[1].rec.install_path), epic.config_dir(), {}, nil
+	local was = sh().read(cfg .. "\\installed.json")
 	-- all of it is looked up before anything is written
 	for _, x in ipairs(list) do
 		local okj, m = pcall(json.decode, sh().read(cfg .. "\\metadata\\" .. x.app .. ".json") or "null")
@@ -127,7 +138,14 @@ local function give(app)
 	for n = #list, 1, -1 do -- the DLC first: legendary takes them along with their game otherwise
 		epic.run("-y uninstall " .. list[n].app .. " --keep-files --skip-uninstaller", 30000)
 	end
-	if epic.installed()[app] then -- both would look after it: back to how it was
+	local now, left = epic.installed(), false
+	for _, x in ipairs(list) do
+		left = left or now[x.app] ~= nil
+	end
+	if left then -- both would look after it, or after one of its DLC: all of it back to how it was
+		if was then
+			put(cfg .. "\\installed.json", was)
+		end
 		el.forget(app)
 		return nil, "it could not be taken out of the list here"
 	end
@@ -158,13 +176,18 @@ local function adopt(app, folder)
 			end
 		end
 	end
-	local gone, why = el.forget(app) -- first the launcher: when that fails nothing has changed
-	if not gone then
-		return nil, why
+	if el.running() then -- opened meanwhile: it would write its own list over what is changed here
+		return nil, "open"
 	end
-	if not sh().write(epic.config_dir() .. "\\installed.json", raw) then
-		el.undo()
+	-- ours first: should the PC go off right here, the game has two keepers for a while, not none
+	local ours = epic.config_dir() .. "\\installed.json"
+	if not put(ours, raw) then
 		return nil, "the list here could not be written"
+	end
+	local gone, why = el.forget(app)
+	if not gone then
+		put(ours, job.before or "{}")
+		return nil, why
 	end
 	return true
 end

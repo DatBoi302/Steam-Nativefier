@@ -1,5 +1,7 @@
 import { getLibraryDocument } from '../dom';
-import { careView, dlcName, moveView, openGameFilesWindow, otherView, type CareInput, type Pretend } from '../gameFiles';
+import { careView, dlcName, moveView, openGameFilesWindow, otherView, type CareInput, type FilesPage, type Pretend } from '../gameFiles';
+import { nextWishes, type Dlc } from '../dlc';
+import { sortDlc } from '../dlcPage';
 import { stopStart } from '../importer';
 import { closeItchInstall, pretendDownload, type Job } from '../itchInstall';
 import { autoPick, keeperOf, resultOf, statOf, type Update } from '../storeUpdates';
@@ -54,6 +56,11 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	want(dlcName('Civilization VI : Rise and Fall', 'Sid Meier’s Civilization VI') === 'Rise and Fall' && dlcName('The Outer Worlds Peril on Gorgon', 'The Outer Worlds') === 'Peril on Gorgon', 'a DLC repeats the name of its game');
 	want(dlcName('Mods: The Pack', 'Harbor') === 'Mods: The Pack' && dlcName('Harbor', 'Harbor') === 'Harbor', 'a DLC loses its own name');
 
+	const [here, away]: Dlc[] = [{ app: 'a', title: 'Pack 10', have: true, added: 5, size: 1 }, { app: 'b', title: 'Pack 2', added: 9 }];
+	want(sortDlc([here, away], 'name', true)[0] === away && sortDlc([here, away], 'added', false)[0] === away && sortDlc([here, away], 'size', false)[0] === here, 'the DLC table sorts wrong');
+	want(nextWishes([], away, true)?.length === 1 && nextWishes([{ d: away, on: true }], away, false)?.length === 0, 'a tick taken back is still worked on');
+	want(nextWishes([{ d: away, on: true, doing: true }], away, false) === undefined && nextWishes([{ d: here, on: false, doing: true }], here, true)?.length === 1, 'a DLC that is being added cannot be stopped, or one that is being removed is interrupted');
+
 	const pick = (o: Partial<Parameters<typeof autoPick>[1]>, u: Partial<Update> = {}) => autoPick([{ ...update, ...u }], { on: true, playing: false, last: () => undefined, busy: () => false, idOf: () => 7, ...o }).length;
 	want(pick({}) === 1, '"Update by itself" starts nothing');
 	want(!pick({ on: false }) && !pick({ playing: true }), '"Update by itself" starts while it is off or a game runs');
@@ -74,23 +81,23 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 
 	// the same height in very different states
 	const heights: number[] = [];
-	const show: Pretend[] = [
-		{ store: 'epic', d, at: now, dlcState: 'none' },
-		{ store: 'epic', d, job: job({ state: 'paused', begun: true }), dlc: [...'abcdefgh'].map((app) => ({ app, title: `A DLC with a rather long name ${app}`, size: 1 << 28 })) },
-		{ store: 'gog', d, at: now, dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }, { app: '2', title: 'More', size: 1 << 21 }] },
+	const show: Array<Pretend & { page?: FilesPage }> = [
+		{ store: 'epic', d, at: now },
+		{ store: 'epic', d, page: 'dlc', job: job({ state: 'paused', begun: true }), dlc: [...'abcdefgh'].map((app) => ({ app, title: `A DLC with a rather long name ${app}`, size: 1 << 28, added: now, none: app === 'c' })) },
+		{ store: 'gog', d, at: now, page: 'dlc', dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }, { app: '2', title: 'More', size: 1 << 21 }] },
 		{ store: 'epic', d, by: 'epic', at: now },
-		{ store: 'epic', d, at: now, dlcState: 'none', move: { to: 'epic', at: 'ask' } },
+		{ store: 'epic', d, at: now, move: { to: 'epic', at: 'ask' } },
 		{ store: 'xbox', d, at: now, dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }] },
 		{ store: 'gog', d, fresh: true, last: { work: 'update', state: 'error', error: 'A long sentence about it. '.repeat(15), at: now } },
 	];
 	const doc = getLibraryDocument();
 	if (!doc.querySelector('.gi')) {
 		for (const s of show) {
-			openGameFilesWindow(0, s);
+			openGameFilesWindow(0, s, s.page);
 			await new Promise((r) => setTimeout(r, 120));
 			const g = doc.querySelector<HTMLElement>('.gf');
 			heights.push(g?.offsetHeight ?? 0);
-			for (const x of g?.querySelectorAll<HTMLElement>('.gf-st, .gf-box, .gi-body' + (s.move ? ', .gf-st p' : '')) ?? []) want(x.scrollHeight <= x.clientHeight + 1, `${x.className} is too small for what is in it`);
+			for (const x of g?.querySelectorAll<HTMLElement>('.gf-st, .gf-box, .gd, .gi-body' + (s.move ? ', .gf-st p' : '')) ?? []) want(x.scrollHeight <= x.clientHeight + 1, `${x.className} is too small for what is in it`);
 		}
 		closeItchInstall(undefined, true);
 		want(heights[0] > 0 && heights.every((h) => h === heights[0]), `the window changes its height: ${heights.join(', ')}`);

@@ -32,6 +32,7 @@ class H(BaseHTTPRequestHandler):
         g=s.server; p=s.path; c=200; g.keys.append((p,s.headers.get('Authorization')))
         m=re.search(r'/products/(\d+)/secure_link',p)
         if '/builds?' in p: b=json.dumps({'items':g.builds}).encode()
+        elif '/products?ids=' in p: b=json.dumps([{'id':int(i),'images':{'logo2x':'//images.gog.com/'+i+'.jpg'}} for i in p.split('=')[1].split(',')]).encode()
         elif m: c=200 if m[1] in g.owned else 403; b=json.dumps({'urls':[dict(url_format='{base_url}/store/{token}{path}',parameters=dict(base_url='https://cdn.gog.com',path='',token='t'))]}).encode()
         elif '/store/' in p:
             h=p.split('/')[-1]; g.asked.append(h); b=g.piece[h]
@@ -92,7 +93,7 @@ def dlc_cut(b):
     three(b); b.fresh(); b.work('remove',build='1',dlc='10'); b.g.asked.clear(); b.g.cut=1; r=b.work('add',build='1',dlc='10'); need(r['state'] in('paused','error'),'a cut connection: '+r['state']); need(tree(b.game).get('dlc/a.bin') is None,'half a DLC'); b.g.cut=10**9; r=b.work('add',build='1',dlc='10'); need(tree(b.game)=={**A,**D10},'it does not go on')
 def dlc_list(b):
     three(b); b.fresh(); q=lambda:(b.run(kind='gogdlc',install=b.game,lang='en',build='1',answer=b.d+r'\ans'),open(b.d+r'\ans',encoding='utf-8').read())[1]
-    need(re.match('ok\n10\t1\t2517\t\\d+\t10\n$',q()),'list: '+repr(q())); b.work('remove',build='1',dlc='10'); t=tree(b.game); need('10\t0\t' in q(),'still here: '+q()); need(tree(b.game)==t,'looking changed something')
+    need(re.match('ok\n10\t1\t2517\t\\d+\thttps://images.gog.com/10.jpg\t10\n$',q()),'list: '+repr(q())); b.work('remove',build='1',dlc='10'); t=tree(b.game); need('10\t0\t' in q(),'still here: '+q()); need(tree(b.game)==t,'looking changed something')
 def dlc_setup(b):
     b.g.owned={'9','10'}; b.g.build('1','1.0',[b.g.depot(A)]); b.fresh(); b.g.builds.clear(); b.g.build('1','1.0',[b.g.depot(A),b.g.depot({**D10,'goggame-10.script':json.dumps({'actions':[{'install':{'action':'Execute'}}]}).encode()},'10')],products=('9','10')); r=b.work('add',build='1',dlc='10')
     need(r['state']=='error' and 'installer' in r['error'],'a DLC with a setup was put there without it: '+r['state']); need(tree(b.game)==A,'something is left of it'); b.run(kind='gogdlc',install=b.game,lang='en',build='1',answer=b.d+r'\ans'); need('10\t2\t' in open(b.d+r'\ans').read(),'the list does not say so')

@@ -4523,13 +4523,13 @@ function xbox_live_probe(loose)
 			own("9DIAGBACK001", { Status = "Revoked" }), own("bad id"), "damaged",
 		} }), 2026, loose == true)
 		local addons = xl.read_entitlements(json.encode({ Entitlements = { own("9DIAGOWNED01"), own("9DIAGADDON01", { ProductKind = "Durable" }), own("9DIAGADDON02", { ProductKind = "Durable", EndDateUtc = "2020-01-01T00:00:00" }) } }), 2026, loose == true, "Durable")
-		local dlc = require("xbox").dlc_list("9DIAGADDON01\t1\t86097920\tDiag.AddOn_abcdefghjkmnp\tBonus: Hats\n9DIAGADDON02\t0\t5\tbad family\tx\nend\n") or {}
+		local dlc = require("xbox").dlc_list("9DIAGADDON01\t1\t86097920\tDiag.AddOn_abcdefghjkmnp\thttps://a.b/c\tBonus: Hats\n9DIAGADDON02\t0\t5\tbad family\t\tx\n9DIAGADDON03\t3\t0\t-\t\tSong\nend\n") or {}
 		local function product(on, kind)
 			local packages = on and { { PlatformDependencies = { { PlatformName = on } } } } or nil
 			return xl.read_product({ ProductId = "X", ProductKind = kind or "Game", Properties = { PackageFamilyName = "Diag.Game_abc123" }, LocalizedProperties = { { ProductTitle = "Diag", Images = { { ImagePurpose = "Poster", Uri = "//a/b" } } } }, DisplaySkuAvailabilities = { { Sku = { Properties = { Packages = packages } } } } })
 		end
 		local pc = product("Windows.Desktop")
-		return { addons = table.concat(addons, " "), dlc = #dlc == 1 and dlc[1].have and dlc[1].size == 86097920 and dlc[1].title == "Bonus: Hats" and not require("xbox").dlc_list("half"), ids = table.concat(ids, " "), pc = pc and pc.cover or "", console = product("Windows.Xbox") ~= false, bundle = product(nil) ~= false, app = product("Windows.Desktop", "Application") ~= false, broken = xl.read_entitlements("{dam", 2026) ~= nil }
+		return { addons = table.concat(addons, " "), dlc = #dlc == 2 and dlc[2].none and dlc[1].pic and dlc[1].have and dlc[1].size == 86097920 and dlc[1].title == "Bonus: Hats" and not require("xbox").dlc_list("half"), ids = table.concat(ids, " "), pc = pc and pc.cover or "", console = product("Windows.Xbox") ~= false, bundle = product(nil) ~= false, app = product("Windows.Desktop", "Application") ~= false, broken = xl.read_entitlements("{dam", 2026) ~= nil }
 	end)
 	local okk, lost = pcall(function()
 		return require("owned").probe_kept()
@@ -4581,7 +4581,7 @@ end
 --- Size of an Epic game before it is installed.
 ---@ffi
 ---@param app string Epic's app name
----@return string json { ok, reason?, title?, download?, disk? }
+---@return string json { ok, reason?, title?, download?, disk?, packs? }
 function epic_info(app)
 	return epic_call("info", tostring(app or ""))
 end
@@ -4593,9 +4593,10 @@ end
 ---@param root string the folder it is made in
 ---@param kept string "" or the folder an earlier uninstall kept (the game goes back into it)
 ---@param dlc string app names of the DLC to install with it, comma separated ("" = none)
+---@param packs string ids of the optional packs to install with it, comma separated ("" = none)
 ---@return string json { ok, queued?, error? }
-function epic_download(appid, app, title, root, kept, dlc)
-	return epic_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(app or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""), tostring(dlc or ""))
+function epic_download(appid, app, title, root, kept, dlc, packs)
+	return epic_call("start", string.format("%.0f", tonumber(appid) or 0), tostring(app or ""), tostring(title or ""), tostring(root or ""), tostring(kept or ""), tostring(dlc or ""), tostring(packs or ""))
 end
 
 --- An Epic game this plugin installed is starting: keeps the sign-in valid for it.

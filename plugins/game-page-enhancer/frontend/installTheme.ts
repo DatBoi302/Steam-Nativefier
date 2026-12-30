@@ -54,6 +54,7 @@ export const INSTALL_CSS = `
 .gi-h .gi-x { position: absolute; right: 0; top: 0; background: var(--gi-soft); } .gi-h .gi-x:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 14%, transparent); }
 .gi-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .gi-cks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; padding: 2px 0; }
+.gi-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 26px; padding: 12px 14px; border-radius: var(--gi-radius, 3px); background: var(--gi-soft); } .gi-packs span { flex: 1; min-width: 0; } .gi-packs small { color: var(--gi-mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gi-ck { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
 .gi-op { display: flex; align-items: flex-start; gap: 11px; padding: 11px 12px; border-radius: var(--gi-radius, 3px); background: var(--gi-soft); cursor: pointer; transition: background .15s; }
 .gi-op:hover { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 10%, transparent); }

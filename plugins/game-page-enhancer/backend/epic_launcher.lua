@@ -261,7 +261,7 @@ function M.without(log, app, loose)
 	for _ in pairs(live) do
 		count = count + 1
 	end
-	return (lines[1][1]:gsub('"entries":%d+', '"entries":' .. count)) .. "\n" .. (#out > 0 and table.concat(out, "\n") .. "\n" or "")
+	return (lines[1][1]:gsub('"entries"%s*:%s*%d+', '"entries":' .. count)) .. "\n" .. (#out > 0 and table.concat(out, "\n") .. "\n" or "")
 end
 
 local before = {} -- what the last `forget` changed: { { path, text } }
@@ -294,7 +294,10 @@ function M.forget(app)
 		pcall(fs.create_directories, text.to_acp(keep))
 	end
 	for n, b in ipairs(before) do
-		write(keep .. "\\" .. os.date("%Y-%m-%d %H-%M-%S ") .. n .. ".item", b[2])
+		if not write(keep .. "\\" .. os.date("%Y-%m-%d %H-%M-%S ") .. n .. ".item", b[2]) then
+			before = {}
+			return nil, "no copy of Epic's record could be kept"
+		end
 	end
 	if new then
 		if not write(keep .. "\\" .. os.date("%Y-%m-%d %H-%M-%S") .. " installations.jsonl", log) then

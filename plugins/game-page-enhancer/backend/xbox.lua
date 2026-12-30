@@ -571,7 +571,7 @@ static class GpeXbox
 		{
 			string p = Val(d, "productId") as string ?? "", family = "";
 			foreach (object f in Arr(d, "packageFamilyNames")) family = f as string ?? "";
-			if (family == "" || names.ContainsKey(p) || !owned.Contains(p) && Find(family) == null) continue; // without a package there is nothing to download: the game unlocks it
+			if (names.ContainsKey(p) || !owned.Contains(p) && (family == "" || Find(family) == null)) continue; // without a package there is nothing to download: the game unlocks it
 			names[p] = Clean(Val(d, "name") as string); ask.Add(p);
 		}
 		string s = "";
@@ -579,7 +579,15 @@ static class GpeXbox
 			foreach (object o in Arr(Ask("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + string.Join(",", ask.GetRange(at, Math.Min(15, ask.Count - at)).ToArray()) + "&market=US&languages=en-US&fieldsTemplate=details"), "Products"))
 			{
 				Dictionary<string, object> p = o as Dictionary<string, object>;
-				string family = "", pid = Val(p, "ProductId") as string ?? ""; long size = 0;
+				string family = "", pid = Val(p, "ProductId") as string ?? "", pic = ""; long size = 0; int best = 9;
+				foreach (object x in Arr(p, "LocalizedProperties"))
+					foreach (object i in Arr(x, "Images"))
+					{
+						int rank = Array.IndexOf(new string[] { "SuperHeroArt", "TitledHeroArt", "Hero", "BoxArt", "Tile", "Poster", "Logo" }, Val(i as Dictionary<string, object>, "ImagePurpose") as string);
+						if (rank < 0 || rank >= best) continue;
+						best = rank; pic = Val(i as Dictionary<string, object>, "Uri") as string ?? "";
+					}
+				if (pic.StartsWith("//")) pic = "https:" + pic;
 				foreach (object sku in Arr(p, "DisplaySkuAvailabilities"))
 					foreach (object k in Arr(Val(Val(sku as Dictionary<string, object>, "Sku") as Dictionary<string, object>, "Properties"), "Packages"))
 						foreach (object on in Arr(k, "PlatformDependencies"))
@@ -590,7 +598,7 @@ static class GpeXbox
 							size = Math.Max(size, Convert.ToInt64(Val(k as Dictionary<string, object>, "MaxDownloadSizeInBytes") ?? 0));
 						}
 				string title;
-				if (family != "" && names.TryGetValue(pid, out title)) s += pid.ToUpperInvariant() + "\t" + (Find(family) != null ? "1" : "0") + "\t" + size + "\t" + family + "\t" + title + "\n";
+				if (names.TryGetValue(pid, out title)) s += pid.ToUpperInvariant() + "\t" + (family == "" ? "3" : Find(family) != null ? "1" : "0") + "\t" + size + "\t" + (family == "" ? "-" : family) + "\t" + Clean(pic) + "\t" + title + "\n";
 			}
 		Put(outFile, s + "end\n");
 		return 0;
@@ -925,13 +933,15 @@ function M.start(appid, id, title, family, size, work)
 	})
 end
 
+local seen = {} -- [game id] = the last whole list
 --- An add-on more or less for an installed game. `what`: "add" | "remove". It must be one `M.dlc` listed.
 function M.work(appid, g, what, id)
 	local d
-	for _, x in ipairs(M.dlc_list(read(file("xbox-dlc-" .. g.id .. ".txt"))) or {}) do
+	-- (the file is gone while the list is asked for again, and does not know what was added since: gpe_xbox.exe looks at Windows itself)
+	for _, x in ipairs(M.dlc_list(read(file("xbox-dlc-" .. g.id .. ".txt"))) or seen[g.id] or {}) do
 		d = x.app == id and x or d
 	end
-	if not d or d.have ~= (what == "remove") then
+	if not d or d.none or d.family == g.family then
 		return { ok = false, error = "unknown DLC" }
 	end
 	local exe, why = M.helper()
@@ -947,9 +957,10 @@ function M.dlc_list(s)
 		return nil
 	end
 	local out = {}
-	for id, here, size, family, title in s:gmatch("(%w+)\t(%d)\t(%d+)\t([^\t\n]+)\t([^\n]*)") do
-		if M.valid(id) and M.valid_family(family) then
-			out[#out + 1] = { app = id, title = title ~= "" and title or "Add-on", size = tonumber(size), have = here == "1", family = family }
+	for id, here, size, family, pic, title in s:gmatch("(%w+)\t(%d)\t(%d+)\t([^\t\n]+)\t([^\t\n]*)\t([^\n]*)") do
+		local none = here == "3" and family == "-"
+		if M.valid(id) and (none or M.valid_family(family)) then
+			out[#out + 1] = { app = id, title = title ~= "" and title or "Add-on", size = tonumber(size), have = here == "1", none = none or nil, family = family, pic = pic:match("^https?://[%w%.%-]+/[^%s\"<>]+$") }
 		end
 	end
 	table.sort(out, function(a, b) return a.title < b.title end)
@@ -968,7 +979,14 @@ function M.dlc(id)
 		local s = read(out)
 		local list = M.dlc_list(s)
 		if list then
-			dlc_ask = nil
+			dlc_ask, seen[id] = nil, list
+			local days, g = select(2, require("xboxlive").owned_ids("Durable")) or {}, M.by_id(id)
+			for n = #list, 1, -1 do
+				list[n].added = days[list[n].app]
+				if g and list[n].family == g.family then
+					table.remove(list, n) -- another edition of the game itself, not a DLC
+				end
+			end
 			return { ok = true, at = os.time(), list = list }
 		end
 		if s or read(out .. ".failed") or os.time() - dlc_ask.at > 60 then
@@ -1024,7 +1042,7 @@ function M.updates()
 	end
 	local out, missed = {}, false
 	for _, g in ipairs(M.installed() or {}) do
-		local a = t:match(g.family:gsub("[%-%.]", "%%%0") .. "\t([^\n]*)\n")
+		local a = ("\n" .. t):match("\n" .. g.family:gsub("[%-%.]", "%%%0") .. "\t([^\n]*)\n")
 		out[g.id] = a == "1" or nil
 		missed = missed or a == "?"
 	end
@@ -1127,6 +1145,7 @@ function M.kept_dir()
 	return file("xbox-saves")
 end
 
+local removing -- since when; its answer goes into the one file
 function M.uninstall(id)
 	local g = M.by_id(tostring(id or ""):upper())
 	if not g then
@@ -1139,8 +1158,12 @@ function M.uninstall(id)
 	if ok_fs then
 		pcall(fs.create_directories, M.kept_dir() .. "\\" .. g.family)
 	end
+	if removing and os.time() - removing < 600 and not read(file("xbox-remove.txt")) then
+		return { ok = false, error = "another Xbox game is being uninstalled. Wait until it is done" }
+	end
 	os.remove(file("xbox-remove.txt"))
 	local ok, why = start('remove ' .. g.family .. ' "' .. M.kept_dir() .. "\\" .. g.family .. "\\" .. os.date("%Y-%m-%d %H-%M-%S") .. '" "' .. file("xbox-remove.txt") .. '"')
+	removing = ok and os.time() or nil
 	return { ok = ok, error = why }
 end
 

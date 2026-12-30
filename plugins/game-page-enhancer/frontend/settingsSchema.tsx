@@ -44,7 +44,7 @@ import { setValveFlags } from './steamTweaks';
 import { syncStoreMeta } from './storeMeta';
 import { featureScope, ownScope, perKind, val } from './settingsBind';
 import * as C from './settingsCards';
-import { refreshSocial, refreshAchievementsSection } from './libraryLinks';
+import { refreshDlc, refreshSocial, refreshAchievementsSection } from './libraryLinks';
 import { applyPlaybarLayout } from './playbarHost';
 import { PlaybarChips, PlaybarScope, playbarTally } from './playbarSettings';
 import { lineCard, oneChoice } from './settingsGroup';
@@ -189,6 +189,7 @@ const widgets: Card = {
 		{ id: 'ownUnlocks', t: 'sw', label: 'Include my unlocks', keywords: 'your unlocks in activity own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
 		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
 		{ id: 'workshopBox', t: 'sw', label: 'Workshop', keywords: 'mods subscribed items trending', tip: 'Steam’s own box, for games that have a Workshop: a popular item, what you subscribed to and the way there. Subscribing needs the game on Steam.', bind: val(P.getWorkshopBox, P.setWorkshopBox, true, refreshSocial) },
+		{ id: 'dlcBox', t: 'sw', label: 'DLC', keywords: 'add-ons addons expansion manage', tip: 'Steam’s own box, for games installed from here: the DLC you own on Epic, GOG or Xbox. “Manage” adds and removes it.', bind: val(P.getDlcBox, P.setDlcBox, true, refreshDlc) },
 		{ id: 'cardsBox', t: 'sw', label: 'Trading cards', keywords: 'badge', tip: 'Steam’s own box for the matched game. A copy that is not Steam’s earns no cards.', bind: val(P.getCardsBox, P.setCardsBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'reviewBox', t: 'sw', label: 'My review', keywords: 'recommend rating', tip: 'Steam’s own box for the matched game. Steam takes reviews only from owners.', bind: val(P.getReviewBox, P.setReviewBox, P.OWNER_BOXES, refreshSocial) },
 		{ id: 'aboutOpen', t: 'seg', label: 'About starts open', keywords: 'about open by default game info panel description keep', tip: 'The panel with the game’s description, developer and features. A game can have its own choice, in its settings menu under This Page.', opts: PAGES, bind: val<string | number>(P.getAboutScope, (v) => P.setAboutScope(v as P.ScopeOrOff), 'off', () => forgetAbout()) },
@@ -853,7 +854,7 @@ function BarChips() {
 }
 
 /** Everything that can stand on a non-Steam page: one place for all of it. */
-const PAGE_WIDGETS = () => [chip(activity, 'Activity'), chip(row('friendsBox'), 'Friends'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('featBox'), 'Featured'), chip(row('workshopBox'), 'Workshop'), chip(row('cardsBox'), 'Trading Cards'), chip(row('reviewBox'), 'My Review'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')];
+const PAGE_WIDGETS = () => [chip(activity, 'Activity'), chip(row('friendsBox'), 'Friends'), chip(achRow, 'Achievements'), chip(row('community'), 'Community'), chip(row('nativeInfo'), 'Game Info'), chip(row('nativeSummary'), 'Last Session'), chip(row('featBox'), 'Featured'), chip(row('workshopBox'), 'Workshop'), chip(row('dlcBox'), 'DLC'), chip(row('cardsBox'), 'Trading Cards'), chip(row('reviewBox'), 'My Review'), chip(row('emuWidget'), 'Emulator'), chip(showNotice, 'Steam’s Notice')];
 const tally = (of: Array<Row & { t: 'sw' }>): string => `${of.filter((c) => c.bind.get('ns')).length} of ${of.length}`;
 
 /** On a title: what stands here is the default, each game can have its own. */

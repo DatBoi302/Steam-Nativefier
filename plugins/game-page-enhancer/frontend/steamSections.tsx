@@ -22,9 +22,9 @@ import { steamPart } from './steamParts';
  *  - its library page: a click on a post would go there. The section gets a navigator that opens the post on the page that is open.
  */
 
-export type SectionName = 'activityrollup' | 'activity' | 'friends' | 'cards' | 'workshop' | 'review';
+export type SectionName = 'activityrollup' | 'activity' | 'friends' | 'cards' | 'dlc' | 'workshop' | 'review';
 /** `activityrollup` is what Steam calls Featured. */
-export const NAMES: SectionName[] = ['activityrollup', 'activity', 'friends', 'cards', 'workshop', 'review'];
+export const NAMES: SectionName[] = ['activityrollup', 'activity', 'friends', 'cards', 'dlc', 'workshop', 'review'];
 const g = globalThis as any;
 
 const pageLayout = steamPart<(p: any) => any>(
@@ -132,7 +132,10 @@ const shown = new Map<SectionName, Shown>();
 export const sectionStatus = () => ({ found: NAMES.filter((n) => !!steamSection(n)), problem: why, shown: Object.fromEntries(shown), held: [...held.keys()] });
 g.__gpeSteamSections = { status: sectionStatus };
 
-class Guard extends Component<{ name: SectionName; note: (err: string) => void; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+/** For a box that puts Steam's part up itself (dlcBox.tsx): who drew it, '' = Steam. */
+export const noteSection = (name: SectionName, appid: number, err: string): void => void shown.set(name, { appid, real: 0, by: err ? 'ours' : 'steam', why: err });
+
+export class Guard extends Component<{ name: SectionName; note: (err: string) => void; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
 	state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };

@@ -5,6 +5,10 @@ import { breaks } from './diag/breaks';
 import { careTitle, copyOf, readInstalls } from './importer';
 import { bytesText } from './installPlaces';
 import { cancelDownload, closeItchInstall, downloadOf, downloadWhy, Glyph, onDownloads, openCard, pauseDownload, resumeDownload, setWorkWindow, XGlyph, type Job } from './itchInstall';
+import { dlcOf, loadDlc, onDlc, type Dlc, type Owned } from './dlc';
+import { toStore } from './dlcBox';
+import { DLC_CSS, dlcNote, DlcPage } from './dlcPage';
+import { steamWord } from './steamWords';
 import { GK_CSS, when } from './saveCopies';
 import { openStorefront } from './storefront';
 import { getOverride } from './matchStore';
@@ -111,70 +115,7 @@ export function dlcName(dlc: string, game: string): string {
 	return rest || dlc;
 }
 
-type Dlc = { app: string; title: string; size?: number; have?: boolean; /** GOG: only its own installer can put it there */ setup?: boolean };
-const ICON = { left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', shield: 'M12 3l7.500 2.800v5.400c0 4.600-3.100 8-7.500 9.800-4.400-1.800-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.200-4.400' };
-const PER = 6;
-
-function DlcBox({ game, list, state, busy, go, retry }: { game: string; list: Dlc[]; state: string; busy: boolean; go: (w: 'add' | 'remove', d: Dlc) => void; retry: () => void }) {
-	const [page, setPage] = useState(0);
-	const [ask, setAsk] = useState('');
-	const pages = Math.max(1, Math.ceil(list.length / PER));
-	const at = Math.min(page, pages - 1);
-	const turn = (n: number): void => (setAsk(''), setPage(at + n));
-	return (
-		<div className="gf-box">
-			<header>
-				<h2>DLC You Own</h2>
-				{pages > 1 && (
-					<>
-						<span>{`${at + 1} of ${pages}`}</span>
-						<button type="button" className="gf-pg" aria-label="Previous DLC" disabled={!at} onClick={() => turn(-1)}>
-							<Glyph d={ICON.left} />
-						</button>
-						<button type="button" className="gf-pg" aria-label="More DLC" disabled={at >= pages - 1} onClick={() => turn(1)}>
-							<Glyph d={ICON.right} />
-						</button>
-					</>
-				)}
-			</header>
-			{!list.length && (
-				<p className="gf-none">
-					{state === 'asking' ? 'Asking Epic which DLC you own…' : state === 'none' ? 'None that is a download of its own.' : state === 'signedOut' ? 'Sign in to Epic in Settings > Stores to see it.' : 'Epic did not answer.'}
-					{state !== 'asking' && state !== 'none' && (
-						<button type="button" className="gi-b" onClick={retry}>
-							Try Again
-						</button>
-					)}
-				</p>
-			)}
-			<div className="gf-dl">
-				{list.slice(at * PER, at * PER + PER).map((d) => (
-					<div key={d.app} className="gf-d">
-						<div>
-							<b title={d.title}>{dlcName(d.title, game)}</b>
-							<span>{ask === d.app ? 'Remove its files?' : [d.have && 'Installed', d.setup && 'Needs GOG’s own installer', !d.setup && d.size && bytesText(d.size)].filter(Boolean).join(', ') || ' '}</span>
-						</div>
-						{ask === d.app ? (
-							<>
-								<button type="button" className="gi-b" disabled={busy} onClick={() => (setAsk(''), go('remove', d))}>
-									Remove
-								</button>
-								<button type="button" className="gi-b" autoFocus onClick={() => setAsk('')}>
-									Keep
-								</button>
-							</>
-						) : (
-							<button type="button" className="gi-b" disabled={busy || d.setup} aria-label={`${d.have ? 'Remove' : 'Add'} ${d.title}`} onClick={() => (d.have ? setAsk(d.app) : go('add', d))}>
-								{d.have ? 'Remove' : 'Add'}
-							</button>
-						)}
-					</div>
-				))}
-			</div>
-		</div>
-	);
-}
-
+const ICON = { shield: 'M12 3l7.500 2.800v5.400c0 4.600-3.100 8-7.500 9.800-4.400-1.800-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.200-4.400' };
 /** A game that is on this PC but was not installed from here: who looks after it, and how to change that. */
 export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean, old = false): View {
 	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: by === 'epic' ? 'So its updates, repairs and DLC come from there, and it starts through it.' : 'It was installed there, so updates, repairs and DLC come from there too.', acts: by === 'epic' ? [{ label: 'Move It Here', do: 'ask' }] : [] };
@@ -225,16 +166,18 @@ const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
 };
 
 /** Diagnostics and tests: a pretended state instead of the real one. */
-export type Pretend = Omit<CareInput, 'title'> & { move?: Move; by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[]; dlcState?: string };
+export type Pretend = Omit<CareInput, 'title'> & { move?: Move; by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[] };
+export type FilesPage = 'files' | 'dlc';
 
-export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend }) {
+export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; pretend?: Pretend; first?: FilesPage }) {
 	const game = pretend ? { store: pretend.store, game: 'pretend' } : careGame(appid);
 	const copy = pretend ? undefined : copyOf(appid);
 	const who = pretend ? pretend.by : keeper(appid);
 	const other = who === 'here' ? undefined : who;
 	const store = game?.store ?? copy?.store ?? 'epic';
 	const [d, setD] = useState<Details | undefined>(pretend?.d);
-	const [owned, setOwned] = useState<{ list: Dlc[]; state: string }>({ list: pretend?.dlc ?? [], state: pretend?.dlcState ?? 'asking' });
+	const [page, setPage] = useState<FilesPage>(first);
+	const owned: Owned | undefined = pretend ? (pretend.dlc ? { list: pretend.dlc, at: 1 } : undefined) : dlcOf(appid);
 	const [blocked, setBlocked] = useState<Work | undefined>();
 	const [bad, setBad] = useState('');
 	const [move, setMove] = useState<Move | undefined>(pretend?.move);
@@ -248,7 +191,9 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		const f = (): void => tick((n) => n + 1);
 		const a = onDownloads(f);
 		const b = onCare(f);
-		return () => (a(), b());
+		const c = onDlc(f);
+		if (!pretend) void loadDlc(appid);
+		return () => (a(), b(), c());
 	}, []);
 	useEffect(() => {
 		if (pretend || !game) return undefined;
@@ -259,28 +204,6 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 			.catch(() => on && setD({ ok: false }));
 		return () => void (on = false);
 	}, [appid, working, round]);
-	useEffect(() => {
-		if (pretend || store === 'itch' || !game || (store !== 'epic' && working)) return undefined;
-		let on = true;
-		void (async () => {
-			for (let n = 0; on && n < 100; n++) {
-				const r = asJson<{ ok: boolean; list?: Dlc[]; busy?: boolean; reason?: string }>(await (store === 'gog' ? backend.care_gog_dlc(appid >>> 0) : store === 'xbox' ? backend.xbox_dlc(game.game) : backend.care_dlc(game.game, round > 0 && n === 0)));
-				if (!on) return;
-				const list = Array.isArray(r?.list) ? r.list : [];
-				// GOG and Windows are asked again after every Add and Remove: what is known stays on screen meanwhile
-				if (store !== 'epic' && !r?.ok) {
-					if (r?.busy) await new Promise((x) => setTimeout(x, 700));
-					else return;
-					continue;
-				}
-				setOwned({ list, state: r?.ok ? (list.length || !r.busy ? 'none' : 'asking') : r?.busy ? 'asking' : (r?.reason ?? 'offline') });
-				if (!r?.busy) return;
-				await new Promise((x) => setTimeout(x, 1500));
-			}
-		})().catch(() => on && setOwned({ list: [], state: 'offline' }));
-		return () => void (on = false);
-	}, [appid, round, store !== 'epic' && working, game?.game]);
-
 	useEffect(() => {
 		if (!pretend && store === 'epic') void backend.epic_move_state().then((r) => setEpicApp(!!asJson<{ launcher?: boolean }>(r)?.launcher)).catch(() => undefined);
 	}, [store]);
@@ -325,14 +248,14 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		title,
 		blocked: pretend?.blocked ?? (blocked && running(appid) ? blocked : undefined),
 	});
-	const here = new Map((d?.dlc?.length ? d.dlc : []).map((x) => [x.app, x]));
-	const dlc: Dlc[] = [...owned.list.map((x) => ({ ...x, size: here.get(x.app)?.size ?? x.size, have: x.have ?? here.has(x.app) })), ...[...here.values()].filter((x) => !owned.list.some((y) => y.app === x.app)).map((x) => ({ ...x, have: true }))];
+	const dlc = !other && owned?.list.length ? owned : undefined;
+	const on: FilesPage = dlc ? page : 'files';
 
-	const start = async (w: Work, of?: Dlc): Promise<void> => {
+	const start = async (w: Work): Promise<void> => {
 		setBad('');
 		setBlocked(running(appid) ? w : undefined);
 		if (running(appid)) return;
-		setBad((await startWork(appid, w, of && { app: of.app, title: dlcName(of.title, title) })) ?? '');
+		setBad((await startWork(appid, w)) ?? '');
 	};
 	const act = (a: Act['do']): void => {
 		if (a === 'ask') return setMove({ to: other ? 'here' : 'epic', at: 'ask' });
@@ -342,7 +265,7 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 		setBlocked(undefined);
 		if ((a === 'move' || a === 'close') && move) return void go(move.to, a === 'close');
 		if (a === 'page') return void openStorefront(store, copy?.page);
-		if (a === 'look') return setRound((n) => n + 1), void lookForUpdates(true);
+		if (a === 'look') return setRound((n) => n + 1), void loadDlc(appid, true), void lookForUpdates(true);
 		if (a === 'pause') return void pauseDownload(appid);
 		if (a === 'resume') return void resumeDownload(appid);
 		if (a === 'cancel') return void cancelDownload(appid);
@@ -362,11 +285,24 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 				</span>
 				<h1 title={title}>{title}</h1>
 				<p>{sub}</p>
+				{dlc && (
+					<div className="gf-tabs" role="tablist">
+						{(['files', 'dlc'] as const).map((p) => (
+							<button key={p} type="button" role="tab" aria-selected={on === p} onClick={() => setPage(p)}>
+								{p === 'files' ? steamWord('Installed Files') : 'DLC'}
+							</button>
+						))}
+					</div>
+				)}
 				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
 					<XGlyph />
 				</button>
 			</div>
 			<div className="gi-body">
+				{on === 'dlc' && dlc ? (
+					<DlcPage appid={appid} owned={dlc} job={job} locked={working && !!job?.work && job.work !== 'add' && job.work !== 'remove' || !d?.ok || (!!move && move.at !== 'done')} name={(s) => dlcName(s, title)} toStore={() => pretend || toStore(appid)} pretend={!!pretend} />
+				) : (
+				<>
 				<div className={`gf-st ${v.tone ? `is-${v.tone}` : ''}`} role="status">
 					<i className="gf-ic">
 						<Glyph d={CARE_ICONS[v.icon]} cls={v.tone ? `gf-${v.tone}` : ''} />
@@ -384,32 +320,37 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 						<i style={{ transform: `scaleX(${(v.pct ?? 0) / 100})` }} />
 					</div>
 				</div>
-				{(store === 'epic' || dlc.length > 0) && !other ? (
-					<DlcBox game={title} list={dlc} state={owned.state} busy={working || !d?.ok || (!!move && move.at !== 'done')} go={(w, x) => void start(w, x)} retry={() => setRound((n) => n + 1)} />
-				) : (
-					<div className="gf-box">
-						<header>
-							<h2>{other === 'epic' ? 'If you move it here' : other ? 'Updating it from here' : 'What an update does'}</h2>
-						</header>
-						<div className="gf-why">
-							{(other === 'epic' ? MOVE : other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
-								<div key={head}>
-									<i className="gf-ic">
-										<Glyph d={icon} />
-									</i>
-									<b>{head}</b>
-									<span>{text}</span>
-								</div>
-							))}
-						</div>
+				<div className="gf-box">
+					<header>
+						<h2>{other === 'epic' ? 'If you move it here' : other ? 'Updating it from here' : 'What an update does'}</h2>
+					</header>
+					<div className="gf-why">
+						{(other === 'epic' ? MOVE : other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
+							<div key={head}>
+								<i className="gf-ic">
+									<Glyph d={icon} />
+								</i>
+								<b>{head}</b>
+								<span>{text}</span>
+							</div>
+						))}
 					</div>
+				</div>
+				</>
 				)}
 			</div>
 			<div className="gk-ft">
 				<div>
-					<small>{other || store === 'xbox' || epicApp ? '' : 'Files you changed are copied before anything replaces them.'}</small>
+					<small>{on === 'dlc' ? (job ? v.head : dlc ? dlcNote(appid, dlc, SHORT[store]) : '') : other || store === 'xbox' || epicApp ? '' : 'Files you changed are copied before anything replaces them.'}</small>
 				</div>
-				{store === 'epic' && !other && epicApp && (
+				{on === 'dlc' &&
+					job &&
+					v.acts.map((a) => (
+						<button key={a.label} type="button" className={`gi-b ${a.main ? 'pri' : ''}`} disabled={a.label === 'Pausing…'} onClick={() => act(a.do)}>
+							{a.label}
+						</button>
+					))}
+				{on === 'files' && store === 'epic' && !other && epicApp && (
 					<button type="button" className="gi-b" disabled={working || !d?.ok || !!move} onClick={() => act('ask')}>
 						Move to Epic’s Launcher
 					</button>
@@ -417,17 +358,17 @@ export function GameFiles({ appid, pretend }: { appid: number; pretend?: Pretend
 				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
 					Open Folder
 				</button>
-				<button type="button" className="gi-b" disabled={store === 'itch' || store === 'xbox' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' && store !== 'xbox' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
+				{on === 'files' && <button type="button" className="gi-b" disabled={store === 'itch' || store === 'xbox' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' && store !== 'xbox' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
 					Check Files
-				</button>
+				</button>}
 			</div>
 		</div>
 	);
 }
 
-export const openGameFilesWindow = (appid: number, pretend?: Pretend): void => openCard(<GameFiles appid={appid} pretend={pretend} />, GK_CSS + CSS);
-setCareWindow(openGameFilesWindow);
-setWorkWindow(openGameFilesWindow);
+export const openGameFilesWindow = (appid: number, pretend?: Pretend, first?: FilesPage): void => openCard(<GameFiles appid={appid} pretend={pretend} first={first} />, GK_CSS + CSS + DLC_CSS);
+setCareWindow((appid) => openGameFilesWindow(appid));
+setWorkWindow((appid) => openGameFilesWindow(appid));
 (globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView, move: moveView };
 
 const CSS = `
@@ -448,14 +389,7 @@ const CSS = `
 .gf-bar { position: absolute; left: 18px; right: 18px; bottom: 12px; height: 4px; overflow: hidden; border-radius: 4px; background: var(--gi-line); } .gf-bar.no { visibility: hidden; }
 .gf-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gi-acc); transform-origin: 0 0; transition: transform .4s linear; }
 .gf-box { height: 288px; } .gf-box header { display: flex; align-items: center; height: 40px; margin-bottom: 8px; }
-.gf-box h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; } .gf-box header span { color: var(--gi-mut); font-size: 13px; font-variant-numeric: tabular-nums; }
-.gf-pg { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2); background: none; color: inherit; cursor: pointer; } .gf-pg svg { width: 22px; height: 22px; }
-.gf-pg:hover:not(:disabled) { background: var(--gk-card); } .gf-pg:disabled { opacity: .3; cursor: default; }
-.gf-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 72px; gap: 10px; }
-.gf-d { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px 0 14px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
-.gf-d > div { flex: 1; min-width: 0; } .gf-d b, .gf-d span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gf-d b { font-weight: 600; font-size: 14px; }
-.gf-d span { margin-top: 2px; color: var(--gi-mut); font-size: 13px; font-variant-numeric: tabular-nums; } .gf-d .gi-b { flex: none; min-width: 84px; height: 40px; padding: 0 10px; font-weight: 600; } .gf-d .gi-b + .gi-b, .gf-d .gi-b:has(+ .gi-b) { min-width: 0; }
-.gf-none { display: flex; align-items: center; gap: 16px; margin: 0; min-height: 40px; color: var(--gi-mut); font-size: 14px; }
+.gf-box h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
 .gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 208px; } .gf-why > div { display: flex; flex-direction: column; min-width: 0; padding: 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
 .gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 16px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .gf .gk-ft > div:has(small:empty) { min-width: 0; }

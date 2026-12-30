@@ -605,6 +605,9 @@ export const getFeaturedBox = (): boolean => read('gpe-featured-box') !== 'false
 export const setFeaturedBox = (on: boolean) => write('gpe-featured-box', String(on));
 export const getOwnUnlocks = (): boolean => read('gpe-own-unlocks') !== 'false';
 export const setOwnUnlocks = (on: boolean) => write('gpe-own-unlocks', String(on));
+/** Steam's own DLC box for a store game installed from here (dlcBox.tsx). */
+export const getDlcBox = (): boolean => read('gpe-dlc-box') !== 'false';
+export const setDlcBox = (on: boolean) => write('gpe-dlc-box', String(on));
 export const getCardsBox = (): boolean => (read('gpe-cards-box') ?? String(OWNER_BOXES)) === 'true';
 export const setCardsBox = (on: boolean) => write('gpe-cards-box', String(on));
 

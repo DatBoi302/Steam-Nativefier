@@ -413,12 +413,22 @@ static partial class GpeFetch
 		finally { dest = null; } // a failure must not tidy up in the game's folder
 		Dictionary<string, bool> setup = new Dictionary<string, bool>();
 		foreach (string id in gogOf.Keys) setup[id] = !gogHere[id] && GogSetup(gogOf[id], token);
+		Dictionary<string, string> pics = new Dictionary<string, string>();
+		List<string> every = new List<string>(gogOf.Keys);
+		for (int at = 0; at < every.Count; at += 40)
+			try
+			{
+				foreach (object p in GogArr(GogJson("https://api.gog.com/products?ids=" + string.Join(",", every.GetRange(at, Math.Min(40, every.Count - at)).ToArray()), null)))
+				{ string u = GogStr(GogAt(p, "images"), "logo2x"); if (u.StartsWith("//")) u = "https:" + u; pics[GogStr(p, "id")] = u; }
+			}
+			catch { } // only pictures
 		StringBuilder b = new StringBuilder("ok\n");
 		foreach (string id in gogOf.Keys)
 		{
 			long size = 0, packed = 0;
 			foreach (GogFile f in gogOf[id]) { size += f.Size; foreach (GogChunk c in f.Chunks) packed += c.PackedSize; }
-			if (size > 0) b.Append(id + "\t" + (gogHere[id] ? "1" : setup[id] ? "2" : "0") + "\t" + size + "\t" + packed + "\t" + gogNames[id].Replace('\t', ' ').Replace('\n', ' ') + "\n");
+			string pic; pics.TryGetValue(id, out pic);
+			b.Append(id + "\t" + (size == 0 ? "3" : gogHere[id] ? "1" : setup[id] ? "2" : "0") + "\t" + size + "\t" + packed + "\t" + System.Text.RegularExpressions.Regex.Replace(pic ?? "", "\\s", "") + "\t" + gogNames[id].Replace('\t', ' ').Replace('\n', ' ') + "\n");
 		}
 		File.WriteAllText(job["answer"] + ".new", b.ToString(), new UTF8Encoding(false));
 		File.Delete(job["answer"]);

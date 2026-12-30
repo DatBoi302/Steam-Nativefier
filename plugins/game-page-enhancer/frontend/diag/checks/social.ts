@@ -3,11 +3,14 @@ import { healAddress, withPlaytime } from '../../bigPicture';
 import { appidFromPath, bigPath, inBigPicture } from '../../pageWatcher';
 import { getLibraryDocument, sweepDetached } from '../../dom';
 import { getAppInfo, getAchievements, getAllMatches, getOverride, isShortcutApp, type AchievementData } from '../../matchStore';
-import { refreshSocial } from '../../libraryLinks';
+import { refreshDlc, refreshSocial } from '../../libraryLinks';
+import { pretendDlc } from '../../dlc';
+import { steamWord } from '../../steamWords';
+import { closeItchInstall } from '../../itchInstall';
 import { feedStatus, onOwnCard, ownActivityStatus } from '../../ownActivity';
 import { isLabel } from '../../steamText';
 import { getCurrentAppid, goQuietly, refreshCurrentPage } from '../../pageWatcher';
-import { getCardsBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getFriendStores, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
+import { getCardsBox, getDlcBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getFriendStores, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
 import { setFriendsMock, storeFriendsStatus } from '../../storeFriends';
@@ -50,6 +53,44 @@ register({
 	run: () => {
 		const s = sectionStatus();
 		return s.found.length === NAMES.length ? P(s.found.join(', '), s) : F(`${s.problem}; found: ${s.found.join(', ') || 'none'}. Pages show our news list instead`, 'frontend/steamSections.tsx pageLayout, read', s);
+	},
+});
+
+/** A made-up list on the open page; nothing is asked or installed. Break: `dlcnav`, `steamsec`. */
+register({
+	id: 'page.dlc',
+	group: 'game page',
+	title: 'Steam draws its own DLC box for a store game, with the store’s pictures, and "Manage" opens our window',
+	limitMs: 15_000,
+	run: async () => {
+		const page = await matchedPage();
+		if (!page) return S('not covered on this PC: no non-Steam game is matched');
+		if (!getNonSteamWidgets() || !getDlcBox()) return S('the DLC box is switched off');
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('a window is open');
+		const pic = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+		pretendDlc(page.appid, [1, 2, 3, 4, 5, 6, 7].map((n) => ({ app: `diag${n}`, title: `Diagnostic ${n}`, pic, added: 1700000000 + n, have: n === 1 })));
+		try {
+			refreshDlc();
+			const box = (): HTMLElement | null => host('dlc');
+			for (let i = 0; i < 40 && !box()?.innerText.trim(); i++) await wait(100);
+			await wait(300);
+			const text = box()?.innerText ?? '';
+			const all = [...(box()?.querySelectorAll<HTMLElement>('*') ?? [])];
+			const facts = { ...(sectionStatus().shown as any).dlc, text: text.replace(/\s+/g, ' ').slice(0, 120), pics: box()?.querySelectorAll(`img[src="${pic}"]`).length ?? 0 };
+			if (!text) return F(`no box: ${facts.why || 'not put on the page'}`, 'frontend/dlcBox.tsx DlcSection, libraryLinks.tsx injectDlc', facts);
+			if (facts.pics !== 5 || !text.includes('7')) return F(`${facts.pics} pictures instead of 5 and "+2"; Steam draws its box from other facts now`, 'frontend/dlcBox.tsx steamDlc, patchUrls', facts);
+			const manage = all.reverse().find((e) => /\b7\b/.test(e.textContent ?? '') && !e.childElementCount);
+			if (!all.some((e) => !e.childElementCount && e.textContent === steamWord('View DLC In Store'))) return F('no way to the store', 'frontend/dlcBox.tsx, steamWords.ts', facts);
+			manage?.click();
+			for (let i = 0; i < 20 && !doc.querySelector('.gd'); i++) await wait(100);
+			const rows = doc.querySelectorAll('.gd .gd-n').length;
+			closeItchInstall(undefined, true);
+			return rows === 7 ? P('Steam’s box with the store’s pictures; "Manage" opens the list', facts) : F('"Manage" does not open the DLC list', 'frontend/dlcBox.tsx nav', { ...facts, rows });
+		} finally {
+			pretendDlc(page.appid);
+			refreshDlc();
+		}
 	},
 });
 

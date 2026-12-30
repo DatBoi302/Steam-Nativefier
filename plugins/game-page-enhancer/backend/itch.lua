@@ -759,7 +759,12 @@ static partial class GpeFetch
 			Leg(exe, config, "auth --token " + code, false, code);
 			if (!File.Exists(user)) throw new Exception(lastError.Length > 0 ? lastError : "Epic did not accept the sign-in");
 			int missed = 0;
-			string why = "";
+			string why = "", chosen, only = " --skip-sdl"; // the optional packs that were ticked; legendary remembers them for updates
+			if (job.TryGetValue("tags", out chosen) && chosen.Length > 0)
+			{
+				only = "";
+				foreach (string t in chosen.Split('|')) { if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9_.\\-]*$")) throw new Exception("refused name"); only += " --install-tag=" + t; }
+			}
 			for (int n = 0; n < items.Count; n++)
 			{
 				if (Has(config, items[n])) continue;
@@ -768,7 +773,7 @@ static partial class GpeFetch
 				lastError = "";
 				legSize = 0;
 				legSized = legCrashed = false;
-				string install = "-y install " + items[n] + (n == 0 ? " --game-folder \"" + dest + "\"" : "") + " --skip-sdl --skip-dlcs";
+				string install = "-y install " + items[n] + (n == 0 ? " --game-folder \"" + dest + "\"" + only : " --skip-sdl") + " --skip-dlcs";
 				int rc = Leg(exe, config, install, true, "");
 				if (legCrashed && !legSized && !Has(config, items[n]) && OneAgain(config, items[n]))
 				{
