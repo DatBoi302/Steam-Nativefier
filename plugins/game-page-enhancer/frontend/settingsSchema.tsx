@@ -670,7 +670,7 @@ const careRules: Card = {
 	title: 'Updates',
 	headless: true,
 	rows: [
-		{ id: 'updLook', t: 'sw', label: 'Look for updates', d: 'When Steam starts, and every six hours.', tip: 'Asks Epic, GOG, itch.io and the Microsoft Store about the games this plugin installed. Nothing is downloaded by it.', bind: val(P.getUpdatesLook, P.setUpdatesLook, true) },
+		{ id: 'updLook', t: 'sw', label: 'Check for updates', d: 'When Steam starts, and every six hours.', tip: 'Asks Epic, GOG, itch.io and the Microsoft Store about the games this plugin installed. Nothing is downloaded by it.', bind: val(P.getUpdatesLook, P.setUpdatesLook, true) },
 		{ id: 'updAuto', t: 'sw', label: 'Update by itself', d: 'Off: you press Update. On: when no game is running.', tip: 'Files you changed are copied first. GOG games always wait for you, because Windows asks for permission.', bind: val(P.getUpdatesAuto, P.setUpdatesAuto, false) },
 	],
 };

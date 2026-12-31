@@ -35,7 +35,7 @@ const copiesText = (note?: string) => {
 	const n = Number(/^(\d+) changed/.exec(note ?? '')?.[1] ?? 0);
 	return n ? `Your version of ${n === 1 ? '1 changed file' : `${n} changed files`} was copied first.` : '';
 };
-const NAME: Record<Work, string> = { update: 'Update', verify: 'Check', repair: 'Repair', add: 'Adding the DLC', remove: 'Removing the DLC' };
+const NAME: Record<Work, string> = { update: 'Update', verify: 'Verifying', repair: 'Repair', add: 'Adding the DLC', remove: 'Removing the DLC' };
 
 export function careView(i: CareInput): View {
 	const { update: u, last, store, title } = i;
@@ -47,33 +47,33 @@ export function careView(i: CareInput): View {
 		const what = (j.work ?? 'update') as Work;
 		const p = pct(j);
 		const stop: Act = { label: what === 'verify' ? 'Stop' : 'Cancel', do: 'cancel' };
-		const doing = what === 'update' ? `Updating${to && store !== 'itch' ? ` to version ${to}` : ''}` : what === 'repair' ? 'Repairing' : what === 'add' ? `Adding ${last?.dlc ?? 'the DLC'}` : what === 'remove' ? `Removing ${last?.dlc ?? 'the DLC'}` : 'Checking files';
-		if (what === 'remove' && (j.state === 'removing' || j.state === 'downloading')) return { icon: 'sync', tone: 'spin', head: doing, text: 'Only its own files are taken away. The game stays as it is.', acts: [], pct: p };
-		if (j.state === 'removing') return { icon: 'sync', tone: 'spin', head: 'Stopping…', text: 'What was downloaded for it is taken away again.', acts: [] };
-		if (j.state === 'queued') return { icon: 'pause', head: `${doing}: waiting`, text: 'It starts when the download before it is done.', acts: [{ label: 'Start now', do: 'resume' }, ...(j.begun ? [] : [stop])], pct: p };
+		const doing = what === 'update' ? `Updating${to && store !== 'itch' ? ` to version ${to}` : ''}` : what === 'repair' ? 'Repairing' : what === 'add' ? `Adding ${last?.dlc ?? 'the DLC'}` : what === 'remove' ? `Removing ${last?.dlc ?? 'the DLC'}` : 'Verifying files';
+		if (what === 'remove' && (j.state === 'removing' || j.state === 'downloading')) return { icon: 'sync', tone: 'spin', head: doing, text: 'Only its own files are removed. The game stays as it is.', acts: [], pct: p };
+		if (j.state === 'removing') return { icon: 'sync', tone: 'spin', head: 'Stopping…', text: 'Removing what was downloaded.', acts: [] };
+		if (j.state === 'queued') return { icon: 'pause', head: `${doing}: waiting`, text: 'It starts when the download before it is done.', acts: [{ label: 'Start Now', do: 'resume' }, ...(j.begun ? [] : [stop])], pct: p };
 		if (j.state === 'paused')
 			return {
 				icon: 'pause',
 				tone: 'warn',
 				head: `${NAME[what]} paused${j.total ? ` at ${p}%` : ''}`,
-				text: downloadWhy(j) || (j.begun ? 'The game is half old and half new now, so it cannot start until this is finished.' : 'Nothing of the game has been changed yet.'),
+				text: downloadWhy(j) || (j.begun ? 'The game is half old and half new now, so it cannot start until this is finished.' : 'Nothing in the game has changed yet.'),
 				acts: [...(j.begun ? [] : [stop]), { label: 'Resume', do: 'resume', main: true }],
 				pct: p,
 			};
-		if (what === 'verify') return { icon: 'sync', tone: 'spin', head: `Checking files${j.total ? `, ${p}%` : '…'}`, text: 'This only reads. Nothing is downloaded or changed.', acts: [stop], pct: p };
-		if (j.state === 'installing') return { icon: 'sync', tone: 'spin', head: doing, text: `${s}'s installer is at work. Windows may ask for your permission.`, acts: [], pct: 100 };
+		if (what === 'verify') return { icon: 'sync', tone: 'spin', head: `Verifying files${j.total ? `, ${p}%` : '…'}`, text: 'This only reads. Nothing is downloaded or changed.', acts: [stop], pct: p };
+		if (j.state === 'installing') return { icon: 'sync', tone: 'spin', head: doing, text: `${s}'s installer is running. Windows may ask for your permission.`, acts: [], pct: 100 };
 		if (j.state === 'unpacking') return { icon: 'sync', tone: 'spin', head: doing, text: 'Your saves and changed files are moving over. This part cannot be paused.', acts: [], pct: 100 };
 		if (j.state === 'verifying') return { icon: 'sync', tone: 'spin', head: doing, text: 'Looking for files you changed, to copy them first.', acts: j.begun ? [] : [stop], pct: p };
 		return { icon: 'down', head: doing, text: j.total ? `${bytesText(j.done)} of ${bytesText(j.total)}. The game can start again when it is done.` : 'Getting ready…', acts: what === 'remove' ? [] : [{ label: j.state === 'pausing' ? 'Pausing…' : 'Pause', do: 'pause' }], pct: p };
 	}
-	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'Its files are not where they were', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Look for updates', do: 'look' }] };
-	if (i.blocked) return { icon: 'warn', tone: 'warn', head: `${title} is running`, text: `Close it first, then press ${i.blocked === 'verify' ? 'Check files' : i.blocked === 'repair' ? 'Repair' : 'Update'} again.`, acts: i.blocked === 'update' || i.blocked === 'repair' ? [{ label: i.blocked === 'repair' ? 'Repair' : 'Update', do: i.blocked, main: true }] : [] };
+	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'The game’s files are missing', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Check for updates', do: 'look' }] };
+	if (i.blocked) return { icon: 'warn', tone: 'warn', head: `${title} is running`, text: `Close it first, then press ${i.blocked === 'verify' ? 'Verify Files' : i.blocked === 'repair' ? 'Repair' : 'Update'} again.`, acts: i.blocked === 'update' || i.blocked === 'repair' ? [{ label: i.blocked === 'repair' ? 'Repair' : 'Update', do: i.blocked, main: true }] : [] };
 	const ready = u && { label: 'Update', do: 'update' as const, main: true };
-	const look: Act = { label: 'Look for updates', do: 'look' };
+	const look: Act = { label: 'Check for updates', do: 'look' };
 	const bad = last?.work === 'verify' && last.state === 'done' && last.found ? last.found : undefined;
 	// what was done while the window is open; of an earlier time only damage that is still there
 	if (last && last.state !== 'running' && (i.fresh || (!u && bad && bad[0] + bad[1] > 0))) {
-		if (last.state === 'error') return { icon: 'warn', tone: 'warn', head: `${NAME[last.work]} did not work`, text: last.error ?? '', acts: last.work === 'add' || last.work === 'remove' ? [] : [{ label: 'Try again', do: last.work }] };
+		if (last.state === 'error') return { icon: 'warn', tone: 'warn', head: `${NAME[last.work]} did not work`, text: last.error ?? '', acts: last.work === 'add' || last.work === 'remove' ? [] : [{ label: 'Try Again', do: last.work }] };
 		if (bad && bad[0] + bad[1] > 0) {
 			const [d, m] = bad;
 			return {
@@ -81,11 +81,11 @@ export function careView(i: CareInput): View {
 				tone: 'warn',
 				head: [d ? `${files(d)} ${d === 1 ? 'is' : 'are'} different` : '', m ? `${d ? m.toLocaleString() : files(m)} ${m === 1 ? 'is' : 'are'} missing` : ''].filter(Boolean).join(', '),
 				text: d ? `Damaged, or changed by you or a mod. Repair copies ${d === 1 ? 'it' : `the ${d.toLocaleString()}`} first, then brings the original${d + m === 1 ? '' : 's'} back.` : `Repair downloads ${m === 1 ? 'it' : 'them'} again.`,
-				acts: [...(i.fresh ? [] : [{ ...look, label: 'Look Again' }]), { label: 'Repair', do: 'repair', main: true }],
+				acts: [...(i.fresh ? [] : [{ ...look, label: 'Check for updates' }]), { label: 'Repair', do: 'repair', main: true }],
 			};
 		}
-		const copies: Act[] = copiesIn(last.note) ? [{ label: 'Show my copies', do: 'copies' }] : [];
-		if (bad) return { icon: 'ok', tone: 'ok', head: `All ${files(bad[2])} are fine`, text: `Exactly as ${s} delivered them. Checked ${low(when(last.at))}.`, acts: [ready || look] };
+		const copies: Act[] = copiesIn(last.note) ? [{ label: 'Show My Copies', do: 'copies' }] : [];
+		if (bad) return { icon: 'ok', tone: 'ok', head: `All ${files(bad[2])} are fine`, text: `Exactly as ${s} delivered them. Verified ${low(when(last.at))}.`, acts: [ready || look] };
 		if (last.work === 'repair') return { icon: 'ok', tone: 'ok', head: last.back ? `Repaired: ${files(last.back)} ${last.back === 1 ? 'is' : 'are'} back` : 'Repaired', text: copiesText(last.note) || `Every file is as ${s} delivered it.`, acts: copies.length ? copies : [ready || look] };
 		if (last.work === 'update' && !u) return { icon: 'ok', tone: 'ok', head: shortVersion(last.offer) && store !== 'itch' ? `Updated to version ${shortVersion(last.offer)}` : 'Updated', text: copiesText(last.note) || 'Your saves and settings are as they were.', acts: copies.length ? copies : [look] };
 		if (last.work === 'add' || last.work === 'remove') return { icon: 'ok', tone: 'ok', head: `${last.dlc ?? 'The DLC'} is ${last.work === 'add' ? 'added' : 'removed'}`, text: copiesText(last.note) || (last.work === 'add' ? 'The game finds it at its next start.' : 'You still own it, and can add it again here.'), acts: copies.length ? copies : [ready || look] };
@@ -100,10 +100,10 @@ export function careView(i: CareInput): View {
 		};
 	}
 	if (i.d && !i.d.updatable) return { icon: 'warn', head: 'It cannot be updated from here yet', text: 'It was installed before this was possible. Uninstall it and install it again once; saves stay.', acts: [] };
-	if (i.looking) return { icon: 'sync', tone: 'spin', head: 'Looking for a newer version…', text: `Asking ${s}.`, acts: [] };
-	if (i.missed) return { icon: 'warn', tone: 'warn', head: `${s} could not be asked`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then look again.` : 'It gave no answer. Your game is not affected.', acts: [look] };
-	if (!i.at) return { icon: 'sync', head: 'Not looked for updates yet', text: `Ask ${s} if there is a newer version.`, acts: [{ ...look, main: true }] };
-	return { icon: 'ok', tone: 'ok', head: 'Up To Date', text: `Checked ${low(when(i.at))}.`, acts: [look] };
+	if (i.looking) return { icon: 'sync', tone: 'spin', head: 'Checking for updates…', text: `Asking ${s}.`, acts: [] };
+	if (i.missed) return { icon: 'warn', tone: 'warn', head: `Could not check ${s}`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then try again.` : 'It did not answer. Your game is not affected.', acts: [look] };
+	if (!i.at) return { icon: 'sync', head: 'Not checked for updates yet', text: `Ask ${s} if there is a newer version.`, acts: [{ ...look, main: true }] };
+	return { icon: 'ok', tone: 'ok', head: 'Up to date', text: `Checked ${low(when(i.at))}.`, acts: [look] };
 }
 
 /** "Civilization VI : Rise and Fall" in the window of Sid Meier's Civilization VI is "Rise and Fall". */
@@ -119,33 +119,33 @@ export function dlcName(dlc: string, game: string): string {
 const ICON = { shield: 'M12 3l7.500 2.800v5.400c0 4.600-3.100 8-7.500 9.800-4.400-1.800-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.200-4.400' };
 /** A game that is on this PC but was not installed from here: who looks after it, and how to change that. */
 export function otherView(by: Exclude<Keeper, 'here'>, store: CareStore, page: boolean, old = false): View {
-	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: by === 'epic' ? 'So its updates, repairs and DLC come from there, and it starts through it.' : 'It was installed there, so updates, repairs and DLC come from there too.', acts: by === 'epic' ? [{ label: 'Move It Here', do: 'ask' }] : [] };
-	return { icon: 'down', head: 'You update this game yourself', text: old ? 'It was installed before updates were tracked. Reinstall it to get them here.' : `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} page`, do: 'page', main: true }] : [] };
+	if (by !== 'hand') return { icon: 'sync', head: `${KEEPER[by].replace(' it', '')} this game`, text: by === 'epic' ? 'Updates, repairs and DLC come from there, and the game starts through it.' : 'It was installed there, so updates, repairs and DLC come from there too.', acts: by === 'epic' ? [{ label: 'Move It Here', do: 'ask' }] : [] };
+	return { icon: 'down', head: 'You update this game yourself', text: old ? 'It was installed before updates were tracked. Reinstall it to get them here.' : `It was not installed from here. New versions are on its ${SHORT[store]} page.`, acts: page ? [{ label: `Open ${SHORT[store]} Page`, do: 'page', main: true }] : [] };
 }
 /** Moving an Epic game between Epic's launcher and here (backend epic_move.lua): what the window says at each step. */
 export type Move = { to: 'epic' | 'here'; at: 'ask' | 'open' | 'tool' | 'busy' | 'done' | 'error'; error?: string };
 export function moveView(m: Move, title: string): View {
 	const there = m.to === 'epic';
 	const no: Act = { label: 'Not Now', do: 'stay' };
-	if (m.at === 'ask') return { icon: 'sync', head: there ? 'Move it to Epic’s launcher?' : 'Move it here?', text: there ? 'Updates and Play go through it then, without Steam’s overlay.' : 'Nothing is downloaded again, and you can move it back.', acts: [no, { label: 'Move', do: 'move', main: true }] };
+	if (m.at === 'ask') return { icon: 'sync', head: there ? 'Move it to Epic’s launcher?' : 'Move it here?', text: there ? 'It then updates and starts the game, without Steam’s overlay.' : 'Nothing is downloaded again, and you can move it back.', acts: [no, { label: 'Move', do: 'move', main: true }] };
 	if (m.at === 'open') return { icon: 'warn', tone: 'warn', head: 'Epic’s launcher is open', text: 'It has to be closed for this. A download in it goes on when you open it again.', acts: [no, { label: 'Close It', do: 'close', main: true }] };
-	if (m.at === 'tool') return { icon: 'down', tone: 'spin', head: 'Getting Epic’s tool…', text: 'legendary, the small program that looks after Epic games here. Only once.', acts: [] };
+	if (m.at === 'tool') return { icon: 'down', tone: 'spin', head: 'Getting Epic’s tool…', text: 'legendary, the small program that manages Epic games here. Needed only once.', acts: [] };
 	if (m.at === 'busy') return { icon: 'sync', tone: 'spin', head: there ? 'Moving it to Epic’s launcher…' : 'Moving it here…', text: 'Its files stay where they are.', acts: [] };
-	if (m.at === 'done') return { icon: 'ok', tone: 'ok', head: there ? 'Epic’s launcher has it now' : 'It is looked after here now', text: there ? 'It shows up there the next time the launcher starts.' : 'Its updates, repairs and DLC are in this window.', acts: [{ label: 'OK', do: 'stay' }] };
+	if (m.at === 'done') return { icon: 'ok', tone: 'ok', head: there ? 'Epic’s launcher has it now' : 'It is managed here now', text: there ? 'It shows up there the next time the launcher starts.' : 'Its updates, repairs and DLC are in this window.', acts: [{ label: 'OK', do: 'stay' }] };
 	const e = m.error ?? '';
 	const why: Record<string, string> = { stillOpen: 'Exit Epic’s launcher yourself (its icon by the clock), then try again.', signedOut: 'Sign in to Epic in Settings > Stores first.', offline: 'Epic did not answer. Try again later.', busy: 'Something is already being done with an Epic game.', running: `Close ${title} first.` };
 	return { icon: 'warn', tone: 'warn', head: 'It was not moved', text: why[e] ?? (e ? `${e[0].toUpperCase()}${e.slice(1)}.` : 'Nothing was changed.'), acts: [no, { label: 'Try Again', do: 'move' }] };
 }
 type Row = [icon: string, head: string, text: string];
 const MOVE: Row[] = [
-	[CARE_ICONS.sync, 'What changes', 'Updates, repairs, DLC and starting it are done from here, with Steam’s overlay and recording.'],
-	[ICON.shield, 'What stays', 'Every file and every save. Syncing the saves is up to Cloud Saves here then.'],
-	[CARE_ICONS.down, 'And back again', 'This window moves it back to Epic’s launcher whenever you like.'],
+	[CARE_ICONS.sync, 'What changes', 'Updates, repairs, DLC and Play all work from here, with Steam’s overlay and recording.'],
+	[ICON.shield, 'What stays', 'Every file and every save. Cloud Saves here can sync them.'],
+	[CARE_ICONS.down, 'You can go back', 'Installed Files moves it to Epic’s launcher again whenever you like.'],
 ];
 const CHANGE: Row[] = [
 	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
 	[ICON.shield, 'Copy your saves', 'Make a copy on the Saves page first, so nothing gets lost.'],
-	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Games > Add Games.'],
+	[CARE_ICONS.sync, 'Switch over', 'Uninstall this copy, then install the game from Settings > Games > Add Games.'],
 ];
 
 const WHY: Record<CareStore, Row[]> = {
@@ -157,17 +157,17 @@ const WHY: Record<CareStore, Row[]> = {
 	xbox: [
 		[CARE_ICONS.down, 'Windows does it', 'Windows also updates Xbox games by itself. Here you can ask for it now.'],
 		[ICON.shield, 'Your saves stay', 'An update leaves them alone. Uninstalling copies them first.'],
-		[CARE_ICONS.warn, 'Repairs', 'Checking and repairing is in Windows: Settings > Apps > the game > Advanced options.'],
+		[CARE_ICONS.warn, 'Repairs', 'Windows repairs Xbox games: Settings > Apps > the game > Advanced options.'],
 	],
 	itch: [
-		[CARE_ICONS.down, 'Old one until ready', 'The new version is downloaded next to the old one, which stays until all of it is there.'],
+		[CARE_ICONS.down, 'The old one waits', 'The new version downloads next to it, and replaces it once it is complete.'],
 		[ICON.shield, 'Your files stay', 'Saves, settings and mods move over. A file the update replaces is copied first.'],
-		[CARE_ICONS.warn, 'No list to check', 'itch.io gives no list of files, so they cannot be checked or repaired here.'],
+		[CARE_ICONS.warn, 'Cannot be verified', 'itch.io gives no list of files, so they cannot be verified or repaired here.'],
 	],
 	gog: [
 		[CARE_ICONS.down, 'GOG’s own update', 'Its installer is downloaded, checked, and updates the game where it is.'],
 		[ICON.shield, 'Your files stay', 'Saves, settings and mods are left alone. A file the update replaces is copied first.'],
-		[CARE_ICONS.sync, 'Check and repair', 'Every file is compared with GOG’s list. Only damaged ones are downloaded again.'],
+		[CARE_ICONS.sync, 'Verify and repair', 'Every file is compared with GOG’s list. Only damaged ones are downloaded again.'],
 	],
 };
 
@@ -284,7 +284,7 @@ export function GameFiles({ appid, pretend, page }: { appid: number; pretend?: P
 	const buttons = (list: Act[]) =>
 		list.map((a) =>
 			a.do === 'look' ? (
-				<button key="look" type="button" className="gi-x gf-look" title="Look for updates" aria-label="Look for updates" onClick={() => act('look')}>
+				<button key="look" type="button" className="gi-x gf-look" title="Check for updates" aria-label="Check for updates" onClick={() => act('look')}>
 					<Glyph d={SYMBOLS.refresh} />
 				</button>
 			) : (
@@ -344,18 +344,18 @@ export function GameFiles({ appid, pretend, page }: { appid: number; pretend?: P
 					<div className="gf-rows">
 						<div>
 							<span>
-								<b>Check the files</b>
-								<small>{other ? `Only for games installed from here.` : listed ? `Compares every file with what ${SHORT[store]} delivered.` : `${SHORT[store]} gives no list of files to check against.`}</small>
+								<b>Verify game files</b>
+								<small>{other ? 'Only for games installed from here.' : listed ? `Compares every file with what ${SHORT[store]} delivered.` : `${SHORT[store]} gives no list of files to compare with.`}</small>
 							</span>
 							<button type="button" className="gi-b" disabled={!listed || !!other || working || !d?.ok || !!move} onClick={() => void start('verify')}>
-								Check Files
+								Verify Files
 							</button>
 						</div>
 						{store === 'epic' && epicApp && (other === 'epic' || !other) && (
 							<div>
 								<span>
-									<b>{other ? 'Look after it here' : 'Hand it to Epic’s launcher'}</b>
-									<small>{other ? 'Updates, repairs and DLC are done from here then.' : 'Updates and Play go through it then. Nothing is downloaded again.'}</small>
+									<b>{other ? 'Move it here' : 'Move to Epic’s launcher'}</b>
+									<small>{other ? 'Updates, repairs and DLC are then done from here.' : 'It then updates and starts the game. Nothing is downloaded again.'}</small>
 								</span>
 								<button type="button" className="gi-b" disabled={working || (!other && !d?.ok) || !!move} onClick={() => act('ask')}>
 									Move

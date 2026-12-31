@@ -72,7 +72,7 @@ export const downloadText = (j: Job) => {
 	if (j.state === 'installing') return j.store === 'xbox' ? 'Installing…' : 'Installing… Windows may ask for permission';
 	if (j.store === 'xbox' && j.note && XBOX_WHY[j.note]) return XBOX_WHY[j.note];
 	if (j.state === 'unpacking') return 'Unpacking…';
-	if (j.state === 'verifying') return `Checking files${j.total ? ` ${pctOf(j)}%` : '…'}`;
+	if (j.state === 'verifying') return `Verifying files${j.total ? ` ${pctOf(j)}%` : '…'}`;
 	if (j.state === 'removing') return 'Cancelling…';
 	if (j.state === 'queued') return j.error === 'offline' ? 'Waiting for the connection' : j.error === 'drive' ? 'Waiting for its drive' : 'Waiting for its turn';
 	if (j.state === 'paused') return j.total ? `Paused at ${pctOf(j)}%` : 'Paused';

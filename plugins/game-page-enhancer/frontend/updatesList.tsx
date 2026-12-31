@@ -39,7 +39,7 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 		<div className="gwu">
 			<div className="gw-sf gwu-head">
 				<div>
-					<b>{elsewhere ? 'Not checked here' : list.length ? `${list.length} update${list.length === 1 ? '' : 's'}` : c.looking ? 'Looking…' : c.at ? 'Everything is up to date' : 'Not looked yet'}</b>
+					<b>{elsewhere ? 'Updated elsewhere' : list.length ? `${list.length} update${list.length === 1 ? '' : 's'}` : c.looking ? 'Checking…' : c.at ? 'Everything is up to date' : 'Not checked yet'}</b>
 					<span>{elsewhere ? 'Whether they have an update is not known.' : missed ? `Not asked: ${missed}` : c.at ? `Looked ${when(c.at).replace(/^(Today|Yesterday)/, (m) => m.toLowerCase())}` : 'Games this plugin installed from Epic, GOG and itch.io.'}</span>
 				</div>
 				{pages > 1 && (
@@ -53,8 +53,8 @@ export function UpdatesList({ pretend }: { pretend?: Update[] }) {
 						</button>
 					</>
 				)}
-				{rest.length > 0 && <Seg view label="Which games" value={elsewhere ? 'other' : 'here'} onChange={(v) => (setOther(v === 'other'), setPage(0))} opts={[{ v: 'here', l: `Updates ${list.length}` }, { v: 'other', l: `Not Checked ${rest.length}` }]} />}
-				<IcBtn cls="" icon="refresh" label="Look now" disabled={c.looking} onClick={() => void lookForUpdates(true)} />
+				{rest.length > 0 && <Seg view label="Which games" value={elsewhere ? 'other' : 'here'} onChange={(v) => (setOther(v === 'other'), setPage(0))} opts={[{ v: 'here', l: `Updates ${list.length}` }, { v: 'other', l: `Elsewhere ${rest.length}` }]} />}
+				<IcBtn cls="" icon="refresh" label="Check now" disabled={c.looking} onClick={() => void lookForUpdates(true)} />
 			</div>
 			<div className="gwu-list tall">
 				{elsewhere &&
