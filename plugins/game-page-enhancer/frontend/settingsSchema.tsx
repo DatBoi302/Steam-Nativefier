@@ -545,7 +545,7 @@ const menus: Card = {
 			tip: 'Two entries that pause or resume every download.',
 			bind: val(P.getDownloadMenu, P.setDownloadMenu, false, applyMenuItems),
 		},
-		{ id: 'saveMenu', t: 'sw', label: 'Saves in the game menu', tip: 'Adds “Saves” to Steam’s game menu: open the save folder, or go back to an earlier copy.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
+		{ id: 'saveMenu', t: 'sw', label: 'Saves in the game menu', tip: 'In Steam’s game menu: “Open folder > Saves” and, under Manage, “Saves” with the earlier copies.', bind: val(P.getSaveMenuEnabled, P.setSaveMenuEnabled, true), applies: featureScope('savemenu') },
 	],
 };
 

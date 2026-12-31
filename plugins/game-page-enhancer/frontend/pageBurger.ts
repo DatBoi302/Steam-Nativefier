@@ -278,7 +278,7 @@ function ensureInline(doc: Document, appid: number, fold = false) {
 	let shown = false;
 	for (const box of boxes) if (put('inline', (b) => box.insertBefore(b, box.firstChild), box.querySelector('svg')?.parentElement)) shown = true;
 	if (!shown) {
-		const left = Array.from(doc.querySelectorAll(`${steamSel('playbar', 'MenuButton')}:not([data-gpe-info], [data-gpe-collapse-all])`)).filter((e) => standing(e) === 'ok');
+		const left = Array.from(doc.querySelectorAll(`${steamSel('playbar', 'MenuButton')}:not([data-gpe-info], [data-gpe-collapse-all], [data-gpe-fromstore])`)).filter((e) => standing(e) === 'ok');
 		const last = left[left.length - 1];
 		// in a row with the others; or, when the theme has put this one somewhere by itself, right beside it
 		const beside = (b: HTMLElement): void => {

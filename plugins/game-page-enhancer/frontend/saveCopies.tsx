@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { openFolder, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
 import { consoleOf } from './consoleLaunch';
-import { GameHead, closeItchInstall, Glyph, openCard, XGlyph } from './itchInstall';
+import { openGameWindow } from './gameWindowOpen';
+import { closeItchInstall, Glyph } from './itchInstall';
 import { bytesText } from './installPlaces';
 import { gameFolder } from './importer';
 import { gameKind, KIND_NAMES } from './gameType';
@@ -162,7 +163,8 @@ export const touched = (now: string[], copy: string[]) => [...new Set([...now, .
 
 /** Where the window opens: at the comparison of one copy, or at the choice of another save. */
 export type StartAt = { folder?: string; copy?: string; pick?: boolean };
-function Saves({ appid, title, at: begin }: { appid: number; title: string; at?: StartAt }) {
+/** The page "Saves" of the game window (gameShell.tsx). */
+export function Saves({ appid, title, at: begin }: { appid: number; title: string; at?: StartAt }) {
 	const [places, setPlaces] = useState<Place[] | null>(null);
 	const [registry, setRegistry] = useState(false);
 	const [shared, setShared] = useState(false);
@@ -315,21 +317,18 @@ function Saves({ appid, title, at: begin }: { appid: number; title: string; at?:
 	};
 
 	return (
-		<div className="gi gk" role="dialog" aria-label={`Earlier saves of ${title}`}>
+		<div className="gwn-in">
 			<div className="gk-hd">
-				<h1>{back || view ? 'Which save do you want to use?' : 'Earlier Saves'}</h1>
-				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
-					<XGlyph />
-				</button>
+				<h1>{back || view ? 'Which save do you want to use?' : 'Saves'}</h1>
+				{!back && !view && <p>{has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'}</p>}
 				{back && <p>{has ? `${title} can go back to an earlier save. Compare the two first.` : `${title} has no save in its folder right now.`}</p>}
 				{view && <p>{`It goes into ${place ? placeName(place).replace(/^The/, 'the') : ''}. The other save stays where it is.`}</p>}
 			</div>
 			<div className="gi-body">
-				{!back && !view && <GameHead appid={appid} title={title} sub={has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'} />}
 				{!places && <div className="gi-spin" role="status" aria-label="Looking for the save folder" />}
 				{places && !places.length && (
 					<>
-						<p className="gi-note">{shared ? 'The emulator keeps the saves of all its games in one place, so they are not copied for one game alone. “Open save location” shows the folder.' : registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied here.' : 'No save folder is known for this game, or it has no saves on this PC yet.'}</p>
+						<p className="gi-note">{shared ? 'The emulator keeps the saves of all its games in one place, so they are not copied for one game alone. “Open folder > Saves” in its menu shows the folder.' : registry ? 'This game keeps its saves in the Windows registry, not in files, so they cannot be copied here.' : 'No save folder is known for this game, or it has no saves on this PC yet.'}</p>
 						{!shared && (
 							<div className="gi-ft in">
 								<button type="button" className="gi-b" onClick={() => void choose()}>Choose The Folder</button>
@@ -540,7 +539,7 @@ function Saves({ appid, title, at: begin }: { appid: number; title: string; at?:
 			</div>
 			<div className="gk-ft">
 				<div>
-					{view === 'pick' && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void browse()}>Choose Another Folder…</button>}
+					{view === 'pick' && <button type="button" className="gi-ln" disabled={!!busy} onClick={() => void browse()}>Choose Another Folder</button>}
 					{st && !back && !view && <span>{st.copies.length ? `${st.copies.length} ${st.copies.length === 1 ? 'copy' : 'copies'}, ${bytesText(st.total)}` : 'No copies yet'}</span>}
 					{place && !guess && !view && (
 						<small>
@@ -558,14 +557,13 @@ function Saves({ appid, title, at: begin }: { appid: number; title: string; at?:
 				{view === 'pick' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => setView('')}>Go Back</button>}
 				{!back && !view && st && (
 					<>
-						{place?.source !== 'cloud' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => (setNote(''), setBad(''), setView('pick'))}>Use Another Save…</button>}
+						{place?.source !== 'cloud' && <button type="button" className="gi-b" disabled={!!busy} onClick={() => (setNote(''), setBad(''), setView('pick'))}>Use Another Save</button>}
 						{!!st.copies.length && <button type="button" className="gi-b" onClick={() => openFolder(st.history)}>Open Folder</button>}
 						<button type="button" className="gi-b pri" disabled={!!busy || !has} onClick={() => void run('Copying and checking…', 'copy', {}, (r) => (r.stored ? 'Copied and checked.' : 'Nothing changed since the last copy, so that one is kept.'))}>
 							Make A Copy
 						</button>
 					</>
 				)}
-				{!back && !st && <button type="button" className="gi-b" onClick={closeItchInstall}>Close</button>}
 			</div>
 		</div>
 	);
@@ -630,8 +628,7 @@ export const GK_CSS = `
 `;
 
 export function openSaveCopies(appid: number, at?: StartAt): void {
-	const real = isShortcutApp(appid) ? getOverride(appid) ?? 0 : appid;
-	openCard(<Saves appid={appid} title={gameLabel(appid, real)} at={at} />, GK_CSS);
+	openGameWindow(appid, { page: 'saves', at });
 }
 
 const LAST = 'gpe-saves-last';

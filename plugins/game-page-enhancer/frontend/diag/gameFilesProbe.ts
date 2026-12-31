@@ -1,12 +1,14 @@
 import { getLibraryDocument } from '../dom';
-import { careView, dlcName, moveView, openGameFilesWindow, otherView, type CareInput, type FilesPage, type Pretend } from '../gameFiles';
+import { careView, dlcName, moveView, otherView, type CareInput, type Pretend } from '../gameFiles';
+import { callsOf } from '../attention';
+import { openGameWindow, type GamePage } from '../gameWindowOpen';
 import { nextWishes, type Dlc } from '../dlc';
 import { sortDlc } from '../dlcPage';
 import { stopStart } from '../importer';
 import { closeItchInstall, pretendDownload, type Job } from '../itchInstall';
 import { autoPick, keeperOf, resultOf, statOf, type Update } from '../storeUpdates';
 
-/** Run diagnostics: the Game files window on made-up data. No store is asked and no file is touched. */
+/** Run diagnostics: the game window's files pages on made-up data. No store is asked and no file is touched. */
 export async function probeGameFiles(): Promise<{ bad: string[]; states: number; heights?: number[] }> {
 	const bad: string[] = [];
 	const want = (ok: boolean, what: string): void => void (ok || bad.push(what));
@@ -50,8 +52,11 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 			want(at === 'tool' || at === 'busy' ? !v.acts.length : v.acts.some((a) => a.do === 'stay'), `moving to ${to}, ${at}: no way out, or a button while it works`);
 		}
 	want(otherView('epic', 'epic', false).acts.some((a) => a.do === 'ask'), 'a game of Epic’s launcher cannot be moved here');
-	want(statOf(undefined, undefined) === null, 'the play bar says something without an update');
-	want(statOf(undefined, update)?.text === '2', 'the play bar does not show an update');
+	want(statOf(undefined) === null && !!statOf(job({})), 'the play bar speaks while nothing is done, or is silent while something is');
+	const call = (i: Parameters<typeof callsOf>[0]): string => callsOf(i).map((x) => x.page).join();
+	const error = { work: 'update' as const, state: 'error', at: now };
+	want(call({}) === '' && call({ update }) === 'updates' && call({ update, job: job({}) }) === '', 'the dot on the store button does not follow a waiting update');
+	want(call({ last: error }) === 'updates' && call({ last: { ...error, seen: true } }) === '' && call({ cloud: { ask: { ok: true } as never } }) === 'cloud', 'the dot does not follow a fault, or two saves that differ');
 
 	want(dlcName('Civilization VI : Rise and Fall', 'Sid Meier’s Civilization VI') === 'Rise and Fall' && dlcName('The Outer Worlds Peril on Gorgon', 'The Outer Worlds') === 'Peril on Gorgon', 'a DLC repeats the name of its game');
 	want(dlcName('Mods: The Pack', 'Harbor') === 'Mods: The Pack' && dlcName('Harbor', 'Harbor') === 'Harbor', 'a DLC loses its own name');
@@ -81,11 +86,14 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 
 	// the same height in very different states
 	const heights: number[] = [];
-	const show: Array<Pretend & { page?: FilesPage }> = [
+	const show: Array<Pretend & { page?: GamePage }> = [
 		{ store: 'epic', d, at: now },
 		{ store: 'epic', d, page: 'dlc', job: job({ state: 'paused', begun: true }), dlc: [...'abcdefgh'].map((app) => ({ app, title: `A DLC with a rather long name ${app}`, size: 1 << 28, added: now, none: app === 'c' })) },
 		{ store: 'gog', d, at: now, page: 'dlc', dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }, { app: '2', title: 'More', size: 1 << 21 }] },
 		{ store: 'epic', d, by: 'epic', at: now },
+		{ store: 'epic', d, page: 'files', at: now },
+		{ store: 'epic', d, page: 'files', by: 'epic', at: now },
+		{ store: 'itch', d, page: 'files', at: now, fresh: true, last: { work: 'verify', state: 'done', found: [3, 1, 200], at: now } },
 		{ store: 'epic', d, at: now, move: { to: 'epic', at: 'ask' } },
 		{ store: 'xbox', d, at: now, dlc: [{ app: '1', title: 'Bonus', size: 1 << 20, have: true }] },
 		{ store: 'gog', d, fresh: true, last: { work: 'update', state: 'error', error: 'A long sentence about it. '.repeat(15), at: now } },
@@ -93,12 +101,15 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	const doc = getLibraryDocument();
 	if (!doc.querySelector('.gi')) {
 		for (const s of show) {
-			openGameFilesWindow(0, s, s.page);
+			openGameWindow(0, { page: s.page, files: s });
 			await new Promise((r) => setTimeout(r, 120));
-			const g = doc.querySelector<HTMLElement>('.gf');
+			const g = doc.querySelector<HTMLElement>('.gwn');
 			heights.push(g?.offsetHeight ?? 0);
-			for (const x of g?.querySelectorAll<HTMLElement>('.gf-st, .gf-box, .gd, .gi-body' + (s.move ? ', .gf-st p' : '')) ?? []) want(x.scrollHeight <= x.clientHeight + 1, `${x.className} is too small for what is in it`);
+			for (const x of g?.querySelectorAll<HTMLElement>('.gf-st, .gf-box, .gf-why > div, .gf-rows > div, .gd, .gi-body' + (s.move ? ', .gf-st p' : '')) ?? []) want(x.scrollHeight <= x.clientHeight + 1, `${x.className} is too small for what is in it`);
 		}
+		openGameWindow(0, { files: { store: 'epic', d, at: now } });
+		await new Promise((r) => setTimeout(r, 120));
+		want(!/ninstall this/.test(doc.querySelector('.gwn')?.textContent ?? ''), 'an Epic game installed from here is told to uninstall itself');
 		closeItchInstall(undefined, true);
 		want(heights[0] > 0 && heights.every((h) => h === heights[0]), `the window changes its height: ${heights.join(', ')}`);
 	}

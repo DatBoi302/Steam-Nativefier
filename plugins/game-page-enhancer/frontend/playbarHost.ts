@@ -39,11 +39,10 @@ export const PLAYBAR_ITEMS: Array<{ id: string; label: string; scopes: StatScope
 	{ id: 'lastplayed', label: 'Last played', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'playtime', label: 'Play time', scopes: ['steam', 'nonsteam'], native: true },
 	{ id: 'achievements', label: 'Achievements', scopes: ['steam', 'nonsteam'] },
-	{ id: 'update', label: 'Update', scopes: ['nonsteam'] }, // only while there is one (storeUpdates.ts)
+	{ id: 'update', label: 'Update', scopes: ['nonsteam'] }, // only while something is done to its files (storeUpdates.ts)
 	{ id: 'version', label: 'Version', scopes: ['steam', 'nonsteam'] },
 	{ id: 'size', label: 'Size on disk', scopes: ['steam', 'nonsteam'] },
 	{ id: 'players', label: 'Players online', scopes: ['steam', 'nonsteam'] },
-	{ id: 'owned', label: 'Owned on', scopes: ['steam', 'nonsteam'] }, // ownedOn.ts
 	{ id: 'dateadded', label: 'Date added', scopes: ['steam', 'nonsteam'] }, // shortcuts: our own record (dateAdded.tsx)
 ];
 

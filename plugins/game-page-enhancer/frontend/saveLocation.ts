@@ -197,13 +197,13 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	if (!anchor) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
 	item.setAttribute(ITEM_ATTR, '1');
-	item.textContent = 'Open save location';
+	item.textContent = 'Open save folder';
 	item.addEventListener('click', (ev) => void choose(ev, appid, doc));
 	if (after) after.after(item);
 	else anchor.before(item);
 	const copies = anchor.cloneNode(false) as HTMLElement;
 	copies.setAttribute(ITEM_ATTR, '2');
-	copies.textContent = 'Earlier saves…';
+	copies.textContent = 'Saves';
 	copies.addEventListener('click', () => {
 		closeSteamMenus(doc);
 		openSaveCopies(appid);
@@ -211,7 +211,7 @@ function decorate(menu: Element, appid: number, doc: Document) {
 	item.after(copies);
 	void getSaveLocations(appid).then((locs) => {
 		if (!locs.length) {
-			item.textContent = 'Save location (none known)';
+			item.textContent = 'Save folder (none known)';
 			item.style.opacity = '0.5';
 		}
 	});

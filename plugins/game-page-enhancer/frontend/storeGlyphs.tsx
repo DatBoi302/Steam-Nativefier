@@ -10,6 +10,9 @@ const PATHS: Record<string, string> = {
 };
 const PAD = 'M7 7h10a5 5 0 0 1 4.900 5.900l-.6 3a2.600 2.600 0 0 1-4.600 1L15 15H9l-1.700 1.900a2.600 2.600 0 0 1-4.600-1l-.6-3A5 5 0 0 1 7 7zM8 9.800v3M6.500 11.300h3M16 11.300h.1';
 export const STORE_PATHS = PATHS;
+/** A store's logo in the colour of the writing around it, the size of Steam's own round buttons. */
+export const storeMark = (s: string, cls: string): string =>
+	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28" width="22" height="22" fill="none" class="${cls}"><path fill="currentColor" d="${PATHS[s]}"></path></svg>`;
 /** A picture, not a drawing in the page: themes recolour every svg, and a store's colours have a meaning. Epic's logo is a shield with dark words cut into it. */
 export const smallLogo = (s: string): string => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${s === 'epic' ? '<path fill="#17181c" d="M3 1.500h18v17.500l-9 3.500-9-3.500z"/>' : ''}<path fill="#fff" d="${PATHS[s]}"/></svg>`);
 

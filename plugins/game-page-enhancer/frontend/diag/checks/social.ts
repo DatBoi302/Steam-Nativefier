@@ -239,7 +239,7 @@ register({
 register({
 	id: 'page.owned',
 	group: 'game page',
-	title: 'Owned On in the play bar names the right stores',
+	title: '“Also on” in the game window names the right stores',
 	run: async () => {
 		const r = asJson<{ bad?: string[]; error?: string }>(await backend.owned_on_probe(breaks.ownedname === true));
 		const bad = Array.isArray(r?.bad) ? r.bad : [];

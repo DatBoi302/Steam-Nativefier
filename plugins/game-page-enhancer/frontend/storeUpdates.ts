@@ -18,7 +18,7 @@ export type CareStore = 'epic' | 'gog' | 'itch' | 'xbox';
 export type Update = { store: CareStore; game: string; appid?: string; title?: string; folder?: string; have?: string; offer?: string; size?: number; dlc?: number };
 export type Work = 'update' | 'verify' | 'repair' | 'add' | 'remove';
 /** How the last work on a game ended. `found`: damaged, missing, all files. `back`: how many a repair had to bring back. */
-export type Result = { work: Work; state: string; found?: number[]; back?: number; note?: string; error?: string; dlc?: string; offer?: string; at: number };
+export type Result = { work: Work; state: string; found?: number[]; back?: number; note?: string; error?: string; dlc?: string; offer?: string; at: number; /** its fault was told in the window */ seen?: boolean };
 type Answer = { ok: boolean; at?: number; list?: Update[]; missed?: { store: CareStore; why: string }[]; mine?: string[]; busy?: boolean };
 
 export const STORE: Record<CareStore, string> = { epic: 'Epic Games', gog: 'GOG', itch: 'itch.io', xbox: 'Xbox' };
@@ -199,8 +199,8 @@ export type StatInfo = { icon: keyof typeof CARE_ICONS; label: string; text: str
 export const shortVersion = (v?: string): string => (v && v.length <= 16 ? v : '');
 export const pct = (j: Job): number => (j.total ? Math.min(100, Math.floor((j.done / j.total) * 100)) : 0);
 
-/** What the play bar says; null: nothing to say (up to date). */
-export function statOf(j: Job | undefined, u: Update | undefined): StatInfo | null {
+/** What the play bar says while something is done to the files; null: nothing. An update that waits is the dot on the store button (attention.ts). */
+export function statOf(j: Job | undefined): StatInfo | null {
 	if (j?.work) {
 		if (j.state === 'paused') return { icon: 'pause', label: j.work === 'update' ? 'Update' : 'Files', text: `Paused${j.total ? ` at ${pct(j)}%` : ''}`, tone: 'warn' };
 		if (j.state === 'queued') return { icon: 'pause', label: j.work === 'update' ? 'Update' : 'Files', text: 'Waiting' };
@@ -208,9 +208,7 @@ export function statOf(j: Job | undefined, u: Update | undefined): StatInfo | nu
 		if (j.state === 'installing' || j.state === 'unpacking') return { icon: 'sync', label: 'Updating', text: 'Installing' };
 		return { icon: 'down', label: j.work === 'update' ? 'Updating' : 'Files', text: j.total ? `${bytesText(j.done).replace(/ [KMG]B$/, (m) => (bytesText(j.total).endsWith(m) ? '' : m))} of ${bytesText(j.total)}` : 'Starting' };
 	}
-	if (j) return null;
-	if (!u) return null;
-	return { icon: 'down', label: 'Update', text: [shortVersion(u.offer) || (u.store === 'itch' ? '' : 'New version'), u.size ? bytesText(u.size) : ''].filter(Boolean).join(', ') || 'Ready' };
+	return null;
 }
 let openWindow: (appid: number) => void = () => undefined;
 export const setCareWindow = (f: typeof openWindow): void => void (openWindow = f);
@@ -238,8 +236,8 @@ export function statBox(doc: Document, i: { d: string; label: string; text: stri
 	return el;
 }
 const build = (doc: Document, i: StatInfo): HTMLElement =>
-	statBox(doc, { d: CARE_ICONS[i.icon], label: i.label, text: i.text, color: i.tone === 'warn' ? '#f0b45a' : '', title: 'Open Game files' }, () => openGameFiles(getCurrentAppid() ?? 0));
-const infoFor = (appid: number) => (careGame(appid) ? statOf(downloadOf(appid), updateFor(appid)) : null);
+	statBox(doc, { d: CARE_ICONS[i.icon], label: i.label, text: i.text, color: i.tone === 'warn' ? '#f0b45a' : '', title: 'Open Updates' }, () => openGameFiles(getCurrentAppid() ?? 0));
+const infoFor = (appid: number) => (careGame(appid) ? statOf(downloadOf(appid)) : null);
 function refreshStat(): void {
 	const id = getCurrentAppid();
 	if (id) setStat('update', id, infoFor(id));

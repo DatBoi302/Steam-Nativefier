@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { asJson } from './bridge';
 import {
-	CLOUD_ICONS, cloudWhy, known, onCloud, setAskWindow, setCloudWindow, STORE, syncNow, turn,
+	CLOUD_ICONS, cloudWhy, known, onCloud, setAskWindow, STORE, syncNow, turn,
 	type Answer, type Info, type Known, type Pick, type Side,
 } from './cloudSaves';
 import { getLibraryDocument } from './dom';
 import { cloudStoreOf, careTitle, toast } from './importer';
 import { closeItchInstall, Glyph, openCard, XGlyph } from './itchInstall';
-import { GK_CSS, ICON, openSaveCopies, when } from './saveCopies';
+import { openGameWindow } from './gameWindowOpen';
+import { GK_CSS, ICON, when } from './saveCopies';
 
 /**
- * The two windows of the cloud saves: "Which save?" (two saves that differ, nothing is preselected and the tags only state facts) and "Cloud saves"
+ * The question and the page of the cloud saves: "Which save?" (two saves that differ, nothing is preselected and the tags only state facts) and "Cloud saves"
  * (one game: on or off, the last sync). The words come from plain functions, so the diagnostics can go through every state.
  */
 type Store = 'epic' | 'gog';
@@ -164,7 +165,8 @@ export function menuView(title: string, store: Store | undefined, i: Info, k: Kn
 
 export type PretendMenu = { title: string; store?: Store; info: Info; known: Known };
 
-function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu }) {
+/** The page "Cloud Saves" of the game window (gameShell.tsx). */
+export function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu }) {
 	const store = pretend ? pretend.store : cloudStoreOf(appid);
 	const title = pretend?.title ?? careTitle(appid) ?? 'This game';
 	const [info, setInfo] = useState<Info | undefined>(pretend?.info);
@@ -189,13 +191,10 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 	const vouch = (yes: boolean): void => void act(() => backend.cloud_vouch(appid >>> 0, yes));
 	const icon = v.tone === 'ok' ? CLOUD_ICONS.ok : v.tone === 'busy' ? CLOUD_ICONS.sync : CLOUD_ICONS.warn;
 	return (
-		<div className="gi gk cw" role="dialog" aria-label={`Cloud saves of ${title}`}>
+		<div className="gwn-in cw">
 			<div className="gk-hd">
 				<h1>Cloud Saves</h1>
 				<p className="cw-one" title={v.sub}>{v.sub}</p>
-				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={() => closeItchInstall()}>
-					<XGlyph />
-				</button>
 			</div>
 			<div className="gi-body">
 				<div className="cw-row">
@@ -229,7 +228,6 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 				<div>
 					<small>{v.foot}</small>
 				</div>
-				<button type="button" className="gi-b" onClick={() => !pretend && openSaveCopies(appid)}>Earlier Saves</button>
 				<button type="button" className="gi-b pri" disabled={!v.now} onClick={() => void act(() => syncNow(appid))}>Sync Now</button>
 			</div>
 		</div>
@@ -238,7 +236,7 @@ function CloudMenu({ appid, pretend }: { appid: number; pretend?: PretendMenu })
 
 // ---- opening them -------------------------------------------------------------------------------------------------------------------------
 
-export const openCloudWindow = (appid: number, pretend?: PretendMenu): void => openCard(<CloudMenu appid={appid} pretend={pretend} />, GK_CSS + CSS);
+export const openCloudWindow = (appid: number, pretend?: PretendMenu): void => openGameWindow(appid, { page: 'cloud', cloud: pretend });
 
 /** From Cloud status: the question that waits. The answer goes back to the engine with what it was about, so other saves are asked about again. */
 export function openWhich(appid: number, pretend?: { title: string; store: Store; ask: Answer; play?: boolean; bad?: string }): void {
@@ -254,7 +252,7 @@ export function openWhich(appid: number, pretend?: { title: string; store: Store
 		back();
 		return undefined;
 	};
-	openCard(<Which title={pretend?.title ?? careTitle(appid) ?? 'This game'} store={store} first={ask} play={!!pretend?.play} bad={pretend?.bad} pick={pick} leave={back} />, GK_CSS + CSS);
+	openCard(<Which title={pretend?.title ?? careTitle(appid) ?? 'This game'} store={store} first={ask} play={!!pretend?.play} bad={pretend?.bad} pick={pick} leave={back} />, GK_CSS + CW_CSS);
 }
 
 let asking = false;
@@ -281,20 +279,19 @@ export function askBeforePlay(appid: number, a: Answer, bad: Answer | undefined,
 				shown={() => clearTimeout(there)}
 				closed={() => ((asking = false), say('close'))}
 			/>,
-			GK_CSS + CSS,
+			GK_CSS + CW_CSS,
 		);
 		asking = true;
 	});
 }
 /** At start, not while the modules load: they import each other. */
 export function startCloudWindows(): void {
-	setCloudWindow(openCloudWindow);
 	setAskWindow(askBeforePlay, () => asking && closeItchInstall());
 	(globalThis as any).__gpeCloud = { open: openCloudWindow, which: openWhich, ask: askBeforePlay, askView, menuView };
 }
 
-const CSS = `
-.cw .gi-body { flex: none; overflow: visible; }
+export const CW_CSS = `
+.cw.gi .gi-body { flex: none; overflow: visible; }
 .cw .gk-hd p { min-height: 41px; }
 .cw .gk-hd p.cw-one { min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw .gk-tag { margin: 0; } .cw-side header .gk-tag { margin-left: auto; }

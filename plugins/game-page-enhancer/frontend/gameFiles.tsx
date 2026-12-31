@@ -1,23 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { openFolder } from './backupFolder';
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
 import { careTitle, copyOf, readInstalls } from './importer';
 import { bytesText } from './installPlaces';
-import { cancelDownload, closeItchInstall, downloadOf, downloadWhy, Glyph, onDownloads, openCard, pauseDownload, resumeDownload, setWorkWindow, XGlyph, type Job } from './itchInstall';
+import { cancelDownload, downloadOf, downloadWhy, Glyph, onDownloads, pauseDownload, resumeDownload, type Job } from './itchInstall';
 import { dlcOf, loadDlc, onDlc, type Dlc, type Owned } from './dlc';
 import { toStore } from './dlcBox';
-import { DLC_CSS, dlcNote, DlcPage } from './dlcPage';
+import { dlcNote, DlcPage } from './dlcPage';
+import type { GamePage } from './gameWindowOpen';
+import { AlsoOn } from './alsoOn';
 import { steamWord } from './steamWords';
-import { GK_CSS, when } from './saveCopies';
+import { SYMBOLS } from './symbols';
+import { when } from './saveCopies';
 import { openStorefront } from './storefront';
-import { getOverride } from './matchStore';
-import { GamePic } from './gamePic';
-import { CARE_ICONS, careGame, careState, early, KEEPER, keeper, lastWork, lookForUpdates, onCare, pct, running, setCareWindow, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
+import { CARE_ICONS, careGame, careState, early, KEEPER, keeper, keepWork, lastWork, lookForUpdates, onCare, pct, running, SHORT, shortVersion, startWork, STORE, updateFor, type CareStore, type Keeper, type Result, type Update, type Work } from './storeUpdates';
 
 /**
- * "Game files": one window for a game this plugin installed. Is there a newer version, are its files as the store delivered them, which DLC
- * is on this PC. Every state keeps the same height. What it says is worked out by `careView`, apart from the window, so that Run diagnostics
+ * Three pages of the game window (gameShell.tsx) for a game this plugin installed: is there a newer version, are its files as the store
+ * delivered them, which DLC is on this PC. Every state keeps the same height. What it says is worked out by `careView`, apart from the window, so that Run diagnostics
  * can go through all of them.
  */
 
@@ -65,7 +66,7 @@ export function careView(i: CareInput): View {
 		if (j.state === 'verifying') return { icon: 'sync', tone: 'spin', head: doing, text: 'Looking for files you changed, to copy them first.', acts: j.begun ? [] : [stop], pct: p };
 		return { icon: 'down', head: doing, text: j.total ? `${bytesText(j.done)} of ${bytesText(j.total)}. The game can start again when it is done.` : 'Getting ready…', acts: what === 'remove' ? [] : [{ label: j.state === 'pausing' ? 'Pausing…' : 'Pause', do: 'pause' }], pct: p };
 	}
-	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'Its files are not where they were', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Look Again', do: 'look' }] };
+	if (i.d && !i.d.ok) return { icon: 'warn', tone: 'warn', head: 'Its files are not where they were', text: 'The folder is gone, or its drive is not connected.', acts: [{ label: 'Look for updates', do: 'look' }] };
 	if (i.blocked) return { icon: 'warn', tone: 'warn', head: `${title} is running`, text: `Close it first, then press ${i.blocked === 'verify' ? 'Check files' : i.blocked === 'repair' ? 'Repair' : 'Update'} again.`, acts: i.blocked === 'update' || i.blocked === 'repair' ? [{ label: i.blocked === 'repair' ? 'Repair' : 'Update', do: i.blocked, main: true }] : [] };
 	const ready = u && { label: 'Update', do: 'update' as const, main: true };
 	const look: Act = { label: 'Look for updates', do: 'look' };
@@ -100,9 +101,9 @@ export function careView(i: CareInput): View {
 	}
 	if (i.d && !i.d.updatable) return { icon: 'warn', head: 'It cannot be updated from here yet', text: 'It was installed before this was possible. Uninstall it and install it again once; saves stay.', acts: [] };
 	if (i.looking) return { icon: 'sync', tone: 'spin', head: 'Looking for a newer version…', text: `Asking ${s}.`, acts: [] };
-	if (i.missed) return { icon: 'warn', tone: 'warn', head: `${s} could not be asked`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then look again.` : 'It gave no answer. Your game is not affected.', acts: [{ label: 'Look Again', do: 'look' }] };
+	if (i.missed) return { icon: 'warn', tone: 'warn', head: `${s} could not be asked`, text: i.missed === 'signedOut' ? `Sign in to ${s} in Settings > Stores, then look again.` : 'It gave no answer. Your game is not affected.', acts: [look] };
 	if (!i.at) return { icon: 'sync', head: 'Not looked for updates yet', text: `Ask ${s} if there is a newer version.`, acts: [{ ...look, main: true }] };
-	return { icon: 'ok', tone: 'ok', head: 'Up To Date', text: `Looked ${low(when(i.at))}.`, acts: [{ label: 'Look Again', do: 'look' }] };
+	return { icon: 'ok', tone: 'ok', head: 'Up To Date', text: `Checked ${low(when(i.at))}.`, acts: [look] };
 }
 
 /** "Civilization VI : Rise and Fall" in the window of Sid Meier's Civilization VI is "Rise and Fall". */
@@ -143,11 +144,16 @@ const MOVE: Row[] = [
 ];
 const CHANGE: Row[] = [
 	[CARE_ICONS.down, 'Installed from here', 'Epic, GOG, itch.io and Xbox games that Steam Nativefier installs are updated right here.'],
-	[ICON.shield, 'Copy your saves', '“Saves > Earlier saves…” in the game’s menu keeps a copy, so nothing gets lost.'],
+	[ICON.shield, 'Copy your saves', 'Make a copy on the Saves page first, so nothing gets lost.'],
 	[CARE_ICONS.sync, 'Change over', 'Uninstall this copy, then install the game from Settings > Games > Add Games.'],
 ];
 
-const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
+const WHY: Record<CareStore, Row[]> = {
+	epic: [
+		[CARE_ICONS.down, 'Only what changed', 'Files that stayed the same are not downloaded again.'],
+		[ICON.shield, 'Your saves stay', 'An update leaves them alone.'],
+		[SYMBOLS.folder, 'Your changes stay', 'A file you changed is copied before anything replaces it.'],
+	],
 	xbox: [
 		[CARE_ICONS.down, 'Windows does it', 'Windows also updates Xbox games by itself. Here you can ask for it now.'],
 		[ICON.shield, 'Your saves stay', 'An update leaves them alone. Uninstalling copies them first.'],
@@ -167,22 +173,20 @@ const WHY: Record<'itch' | 'gog' | 'xbox', Row[]> = {
 
 /** Diagnostics and tests: a pretended state instead of the real one. */
 export type Pretend = Omit<CareInput, 'title'> & { move?: Move; by?: Exclude<Keeper, 'here'>;  dlc?: Dlc[] };
-export type FilesPage = 'files' | 'dlc';
-
-export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; pretend?: Pretend; first?: FilesPage }) {
+export function GameFiles({ appid, pretend, page }: { appid: number; pretend?: Pretend; page: GamePage }) {
 	const game = pretend ? { store: pretend.store, game: 'pretend' } : careGame(appid);
 	const copy = pretend ? undefined : copyOf(appid);
 	const who = pretend ? pretend.by : keeper(appid);
 	const other = who === 'here' ? undefined : who;
 	const store = game?.store ?? copy?.store ?? 'epic';
 	const [d, setD] = useState<Details | undefined>(pretend?.d);
-	const [page, setPage] = useState<FilesPage>(first);
 	const owned: Owned | undefined = pretend ? (pretend.dlc ? { list: pretend.dlc, at: 1 } : undefined) : dlcOf(appid);
 	const [blocked, setBlocked] = useState<Work | undefined>();
 	const [bad, setBad] = useState('');
 	const [move, setMove] = useState<Move | undefined>(pretend?.move);
 	const [epicApp, setEpicApp] = useState(!!pretend);
 	const [opened] = useState(() => Math.floor(Date.now() / 1000));
+	const [news] = useState(() => (pretend ? undefined : lastWork(appid))); // what went wrong while the window was closed is told once
 	const [round, setRound] = useState(0);
 	const [, tick] = useState(0);
 	const job = pretend ? pretend.job : downloadOf(appid);
@@ -194,6 +198,9 @@ export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; 
 		const c = onDlc(f);
 		if (!pretend) void loadDlc(appid);
 		return () => (a(), b(), c());
+	}, []);
+	useEffect(() => {
+		if (news?.state === 'error' && !news.seen) keepWork(appid, { ...news, seen: true });
 	}, []);
 	useEffect(() => {
 		if (pretend || !game) return undefined;
@@ -244,12 +251,14 @@ export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; 
 	const c = careState();
 	const last = pretend ? pretend.last : lastWork(appid);
 	const v = move && !job ? moveView(move, title) : other ? otherView(other, store, !!(copy?.page || pretend), !pretend && early(appid)) : careView({
-		...(pretend ?? { store, d, job, update: updateFor(appid), last, fresh: !!last && last.at >= opened, looking: c.looking, at: c.at, missed: c.missed?.find((m) => m.store === store)?.why }),
+		...(pretend ?? { store, d, job, update: updateFor(appid), last, fresh: !!last && (last.at >= opened || (news?.state === 'error' && !news.seen && last.at === news.at)), looking: c.looking, at: c.at, missed: c.missed?.find((m) => m.store === store)?.why }),
 		title,
 		blocked: pretend?.blocked ?? (blocked && running(appid) ? blocked : undefined),
 	});
 	const dlc = !other && owned?.list.length ? owned : undefined;
-	const on: FilesPage = dlc ? page : 'files';
+	const hurt = last?.work === 'verify' && last.state === 'done' && !!last.found && last.found[0] + last.found[1] > 0;
+	/** The page Installed Files tells of the work on them, else where they are. */
+	const busy = !!(job || move || bad || (blocked && running(appid)) || pretend?.blocked || hurt || (d && !d.ok) || (last && last.at >= opened && last.state !== 'running'));
 
 	const start = async (w: Work): Promise<void> => {
 		setBad('');
@@ -272,60 +281,107 @@ export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; 
 		if (a === 'copies') return openFolder(copiesIn(last?.note) ?? '');
 		if (a !== 'again' && a !== 'move' && a !== 'close') void start(a);
 	};
-	const sub = [STORE[store], store === 'itch' ? d?.name : d?.version && `version ${d.version}`, d?.size && bytesText(d.size)].filter(Boolean).join(', ');
-	return (
-		<div className="gi gk gf" role="dialog" aria-label={`Files of ${title}`}>
-			<div className="gk-hd">
-				<div className="gf-bg" aria-hidden="true">
-					<GamePic appid={appid} real={getOverride(appid) ?? 0} kind="hero" />
-				</div>
-				<span className="gi-art">
-					<em aria-hidden="true">{title.trim()[0]}</em>
-					<GamePic appid={appid} real={getOverride(appid) ?? 0} kind="wide" />
-				</span>
-				<h1 title={title}>{title}</h1>
-				<p>{sub}</p>
-				{dlc && (
-					<div className="gf-tabs" role="tablist">
-						{(['files', 'dlc'] as const).map((p) => (
-							<button key={p} type="button" role="tab" aria-selected={on === p} onClick={() => setPage(p)}>
-								{p === 'files' ? steamWord('Installed Files') : 'DLC'}
-							</button>
-						))}
-					</div>
-				)}
-				<button type="button" className="gi-x gpe-x" aria-label="Close" onClick={closeItchInstall}>
-					<XGlyph />
+	const buttons = (list: Act[]) =>
+		list.map((a) =>
+			a.do === 'look' ? (
+				<button key="look" type="button" className="gi-x gf-look" title="Look for updates" aria-label="Look for updates" onClick={() => act('look')}>
+					<Glyph d={SYMBOLS.refresh} />
 				</button>
+			) : (
+				<button key={a.label} type="button" className={`gi-b ${a.main ? 'pri' : ''}`} disabled={a.label === 'Pausing…'} onClick={() => act(a.do)}>
+					{a.label}
+				</button>
+			),
+		);
+	const status = (x: Omit<View, 'icon'> & { d: string }, acts: ReactNode) => (
+		<div className={`gf-st ${x.tone ? `is-${x.tone}` : ''}`} role="status">
+			<i className="gf-ic">
+				<Glyph d={x.d} cls={x.tone ? `gf-${x.tone}` : ''} />
+			</i>
+			<h2 title={x.head}>{x.head}</h2>
+			<p title={x.text}>{x.text}</p>
+			<div className="gf-act">{acts}</div>
+			<div className={`gf-bar ${x.pct === undefined ? 'no' : ''}`}>
+				<i style={{ transform: `scaleX(${(x.pct ?? 0) / 100})` }} />
+			</div>
+		</div>
+	);
+	const now = status({ ...v, d: CARE_ICONS[v.icon], text: bad || v.text }, buttons(v.acts));
+	if (page === 'dlc' && dlc)
+		return (
+			<div className="gwn-in gf">
+				<div className="gk-hd">
+					<h1>DLC</h1>
+				</div>
+				<div className="gi-body">
+					<DlcPage appid={appid} owned={dlc} job={job} locked={working && !!job?.work && job.work !== 'add' && job.work !== 'remove' || !d?.ok || (!!move && move.at !== 'done')} name={(s) => dlcName(s, title)} toStore={() => pretend || toStore(appid)} pretend={!!pretend} />
+				</div>
+				<div className="gk-ft">
+					<div>
+						<small>{job ? v.head : dlcNote(appid, dlc, SHORT[store])}</small>
+					</div>
+					{job && buttons(v.acts)}
+				</div>
+			</div>
+		);
+	if (page === 'files') {
+		const folder = d?.folder ?? copy?.folder ?? '';
+		const listed = store !== 'itch' && store !== 'xbox';
+		return (
+			<div className="gwn-in gf">
+				<div className="gk-hd">
+					<h1>{steamWord('Installed Files')}</h1>
+				</div>
+				<div className="gi-body">
+					{busy
+						? now
+						: status(
+								{ d: SYMBOLS.folder, head: d?.size ? bytesText(d.size) : 'On this PC', text: folder, acts: [] },
+								<button type="button" className="gi-b" disabled={!folder} onClick={() => openFolder(folder)}>
+									Open Folder
+								</button>,
+							)}
+					<div className="gf-rows">
+						<div>
+							<span>
+								<b>Check the files</b>
+								<small>{other ? `Only for games installed from here.` : listed ? `Compares every file with what ${SHORT[store]} delivered.` : `${SHORT[store]} gives no list of files to check against.`}</small>
+							</span>
+							<button type="button" className="gi-b" disabled={!listed || !!other || working || !d?.ok || !!move} onClick={() => void start('verify')}>
+								Check Files
+							</button>
+						</div>
+						{store === 'epic' && epicApp && (other === 'epic' || !other) && (
+							<div>
+								<span>
+									<b>{other ? 'Look after it here' : 'Hand it to Epic’s launcher'}</b>
+									<small>{other ? 'Updates, repairs and DLC are done from here then.' : 'Updates and Play go through it then. Nothing is downloaded again.'}</small>
+								</span>
+								<button type="button" className="gi-b" disabled={working || (!other && !d?.ok) || !!move} onClick={() => act('ask')}>
+									Move
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
+			</div>
+		);
+	}
+	const facts = [
+		['Store', STORE[store]],
+		['Version', store === 'itch' ? d?.name : d?.version],
+	].filter((x) => x[1]);
+	return (
+		<div className="gwn-in gf">
+			<div className="gk-hd">
+				<h1>Updates</h1>
 			</div>
 			<div className="gi-body">
-				{on === 'dlc' && dlc ? (
-					<DlcPage appid={appid} owned={dlc} job={job} locked={working && !!job?.work && job.work !== 'add' && job.work !== 'remove' || !d?.ok || (!!move && move.at !== 'done')} name={(s) => dlcName(s, title)} toStore={() => pretend || toStore(appid)} pretend={!!pretend} />
-				) : (
-				<>
-				<div className={`gf-st ${v.tone ? `is-${v.tone}` : ''}`} role="status">
-					<i className="gf-ic">
-						<Glyph d={CARE_ICONS[v.icon]} cls={v.tone ? `gf-${v.tone}` : ''} />
-					</i>
-					<h2 title={v.head}>{v.head}</h2>
-					<p title={bad || v.text}>{bad || v.text}</p>
-					<div className="gf-act">
-						{v.acts.map((a) => (
-							<button key={a.label} type="button" className={`gi-b ${a.main ? 'pri' : ''}`} disabled={a.label === 'Pausing…'} onClick={() => act(a.do)}>
-								{a.label}
-							</button>
-						))}
-					</div>
-					<div className={`gf-bar ${v.pct === undefined ? 'no' : ''}`}>
-						<i style={{ transform: `scaleX(${(v.pct ?? 0) / 100})` }} />
-					</div>
-				</div>
+				{now}
 				<div className="gf-box">
-					<header>
-						<h2>{other === 'epic' ? 'If you move it here' : other ? 'Updating it from here' : 'What an update does'}</h2>
-					</header>
+					<h2>{other === 'epic' ? 'If you move it here' : other ? 'Updating it from here' : 'What an update does'}</h2>
 					<div className="gf-why">
-						{(other === 'epic' ? MOVE : other || store === 'epic' ? CHANGE : WHY[store]).map(([icon, head, text]) => (
+						{(other === 'epic' ? MOVE : other || breaks.epiccards ? CHANGE : WHY[store]).map(([icon, head, text]) => (
 							<div key={head}>
 								<i className="gf-ic">
 									<Glyph d={icon} />
@@ -336,51 +392,26 @@ export function GameFiles({ appid, pretend, first = 'files' }: { appid: number; 
 						))}
 					</div>
 				</div>
-				</>
-				)}
-			</div>
-			<div className="gk-ft">
-				<div>
-					<small>{on === 'dlc' ? (job ? v.head : dlc ? dlcNote(appid, dlc, SHORT[store]) : '') : other || store === 'xbox' || epicApp ? '' : 'Files you changed are copied before anything replaces them.'}</small>
-				</div>
-				{on === 'dlc' &&
-					job &&
-					v.acts.map((a) => (
-						<button key={a.label} type="button" className={`gi-b ${a.main ? 'pri' : ''}`} disabled={a.label === 'Pausing…'} onClick={() => act(a.do)}>
-							{a.label}
-						</button>
+				<dl className="gf-facts">
+					{facts.map(([k, x]) => (
+						<div key={k}>
+							<dt>{k}</dt>
+							<dd title={x}>{x}</dd>
+						</div>
 					))}
-				{on === 'files' && store === 'epic' && !other && epicApp && (
-					<button type="button" className="gi-b" disabled={working || !d?.ok || !!move} onClick={() => act('ask')}>
-						Move to Epic’s Launcher
-					</button>
-				)}
-				<button type="button" className="gi-b" disabled={!(d?.folder ?? copy?.folder)} onClick={() => openFolder(d?.folder ?? copy?.folder ?? '')}>
-					Open Folder
-				</button>
-				{on === 'files' && <button type="button" className="gi-b" disabled={store === 'itch' || store === 'xbox' || !!other || working || !d?.ok} title={other ? 'Only for games installed from here' : store !== 'itch' && store !== 'xbox' ? undefined : `${SHORT[store]} gives no list of files to check against`} onClick={() => void start('verify')}>
-					Check Files
-				</button>}
+					{!pretend && <AlsoOn appid={appid} store={store} />}
+				</dl>
 			</div>
 		</div>
 	);
 }
 
-export const openGameFilesWindow = (appid: number, pretend?: Pretend, first?: FilesPage): void => openCard(<GameFiles appid={appid} pretend={pretend} first={first} />, GK_CSS + CSS + DLC_CSS);
-setCareWindow((appid) => openGameFilesWindow(appid));
-setWorkWindow((appid) => openGameFilesWindow(appid));
-(globalThis as any).__gpeFiles = { open: openGameFilesWindow, view: careView, other: otherView, move: moveView };
+/** Diagnostics and the console: the words of every state. */
+(globalThis as any).__gpeFiles = { view: careView, other: otherView, move: moveView };
 
-const CSS = `
-.gf .gk-hd { display: grid; grid-template-columns: 130px minmax(0, 1fr); column-gap: 18px; align-content: center; min-height: 124px; padding-top: 18px; padding-bottom: 18px; isolation: isolate; }
-.gf .gk-hd .gi-art { grid-row: 1 / 3; } .gf .gk-hd h1 { align-self: end; margin: 0; } .gf .gk-hd p { margin: 4px 0 0; }
-.gf-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; opacity: .5; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
-.gf-bg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+export const GF_CSS = `
 .gf-ic { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: color-mix(in srgb, currentColor 14%, transparent); } .gf-ic svg { width: 22px; height: 22px; }
-.is-ok { --gf-t: #7cc576; } .is-warn { --gf-t: #e5b567; } .gf-st .gf-ic { grid-row: 1 / 3; align-self: center; width: 48px; height: 48px; border-radius: 50%; color: var(--gf-t, var(--gi-mut)); } .gf .gk-hd h1, .gf .gk-hd p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gf .gk-hd p { min-height: 20px; font-variant-numeric: tabular-nums; }
-.gf .gi-body { flex: none; overflow: visible; }
-@media (max-height: 660px) { .gf .gi-body { flex: 0 1 auto; overflow-y: auto; } }
+.is-ok { --gf-t: #7cc576; } .is-warn { --gf-t: #e5b567; } .gf-st .gf-ic { grid-row: 1 / 3; align-self: center; width: 48px; height: 48px; border-radius: 50%; color: var(--gf-t, var(--gi-mut)); }
 .gf-st { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 2px 16px; align-content: center; align-items: center; height: 128px; padding: 14px 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: linear-gradient(90deg, color-mix(in srgb, var(--gf-t, transparent) 10%, transparent), transparent 55%), var(--gk-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gf-t, transparent) 24%, var(--gi-line)); }
 .gf-ok { color: var(--gpe-good, #7cc576); } .gf-warn { color: var(--gpe-warn, #e5b567); } .gf-spin { color: var(--gi-mut); animation: gf-turn 1.100s linear infinite; }
 .gf-st h2 { margin: 0; overflow: hidden; font-size: 18px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
@@ -388,12 +419,15 @@ const CSS = `
 .gf-act { display: flex; grid-area: 1 / 3 / 3 / 4; gap: 8px; } .gf-act .gi-b { min-width: 104px; height: 40px; font-weight: 600; }
 .gf-bar { position: absolute; left: 18px; right: 18px; bottom: 12px; height: 4px; overflow: hidden; border-radius: 4px; background: var(--gi-line); } .gf-bar.no { visibility: hidden; }
 .gf-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gi-acc); transform-origin: 0 0; transition: transform .4s linear; }
-.gf-box { height: 288px; } .gf-box header { display: flex; align-items: center; height: 40px; margin-bottom: 8px; }
-.gf-box h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
-.gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 208px; } .gf-why > div { display: flex; flex-direction: column; min-width: 0; padding: 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
-.gf-why .gf-ic { color: var(--gi-acc); } .gf-why b { margin-top: 14px; font-size: 16px; font-weight: 600; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
-.gf .gk-ft > div:has(small:empty) { min-width: 0; }
+.gf-look { width: 40px; height: 40px; background: var(--gi-btn, var(--gi-soft)); color: var(--gi-btn-fg, var(--gi-fg)); } .gf-look svg { width: 20px; height: 20px; transition: transform .5s cubic-bezier(.3,.8,.3,1); } .gf-look:hover svg { transform: rotate(180deg); }
+.gf-box { flex: none; } .gf-box h2 { margin: 6px 0 12px; font-size: 16px; font-weight: 600; }
+.gf-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .gf-why > div { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 176px; padding: 20px 16px 16px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); text-align: center; }
+.gf-why .gf-ic { width: 44px; height: 44px; border-radius: 50%; color: var(--gi-acc); } .gf-why b { margin-top: 12px; font-size: 16px; font-weight: 600; text-wrap: balance; } .gf-why span { margin-top: 6px; color: var(--gi-mut); font-size: 13px; line-height: 1.45; text-wrap: balance; }
+.gf-facts { display: flex; flex: none; gap: 28px; min-height: 40px; margin: 4px 0 20px; font-size: 13px; line-height: 20px; } .gf-facts > div { min-width: 0; } .gf-facts dt { color: var(--gi-mut); } .gf-facts dd { display: flex; gap: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-facts button { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; } .gf-facts button:hover { text-decoration: underline; text-underline-offset: 2px; } .gf-facts button img { width: 14px; height: 14px; padding: 2px; box-sizing: content-box; border-radius: 3px; }
+.gf-rows { display: flex; flex-direction: column; flex: none; gap: 8px; } .gf-rows > div { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 12px 18px; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
+.gf-rows span { flex: 1; min-width: 0; } .gf-rows b { display: block; font-size: 16px; font-weight: 600; } .gf-rows small { display: block; margin-top: 3px; color: var(--gi-mut); font-size: 13px; line-height: 1.4; text-wrap: pretty; } .gf-rows .gi-b { flex: none; min-width: 112px; height: 40px; font-weight: 600; }
 .gf button:focus-visible { outline: 2px solid var(--gi-fg, #fff); outline-offset: 2px; }
 @keyframes gf-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .gf-spin { animation: none; } .gf-bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gf-spin { animation: none; } .gf-bar i, .gf-look svg { transition: none; } }
 `;

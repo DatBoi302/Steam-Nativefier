@@ -31,17 +31,18 @@ const ATTR = 'data-gpe-tidy';
 type Tucked = { selector: string; label: string; order: number };
 
 const TUCKED: Tucked[] = [
-	{ selector: '.easygrid-button', label: 'SteamGridDB…', order: 2 },
-	{ selector: '.coll-plus-app-button', label: 'Collections+…', order: 3 },
+	{ selector: '.easygrid-button', label: 'SteamGridDB', order: 2 },
+	{ selector: '.coll-plus-app-button', label: 'Collections+', order: 3 },
 ];
 
-const infoSel = () => `${steamSel('playbar', 'MenuButton')}:has(.SVGIcon_Information, ${steamSel('playbar', 'InfoIcon')})`;
+const infoSel = () => `${steamSel('playbar', 'MenuButton')}:not([data-gpe-fromstore]):has(.SVGIcon_Information, ${steamSel('playbar', 'InfoIcon')})`;
 
 function buildTidyCss(): string {
 	const row = `html[${ATTR}] ${steamSel('playbar', 'AppButtonsContainer')}`;
 	const fav = steamSel('playbar', 'FavoriteButton');
 	const gear = steamSel('playbar', 'MenuButtonContainer');
 	return `
+${row} > [data-gpe-fromstore] { order: -5; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
 ${row} > [data-gpe-collapse-all] { order: -4; margin-inline-end: var(--gpe-fold-gap, 0px) !important; }
 ${row} > [data-gpe-info], ${row} > ${infoSel()} { order: -3; margin-inline-end: var(--gpe-info-gap, 0px) !important; }
 ${row} > ${fav} { order: -2; margin-inline-end: var(--gpe-heart-gap, 0px) !important; }
@@ -69,8 +70,13 @@ ${ctn} ${gear} ${btn}:hover > svg { transform: scale(1.15) rotate(50deg); }
 @keyframes gpeHeartbeat { 0% { transform: scale(1); } 25% { transform: scale(1.2); } 45% { transform: scale(1.3); } 65% { transform: scale(1.2); } 85% { transform: scale(1.1); } 100% { transform: scale(1); } }
 ${ctn} ${fav}:hover > svg { animation: gpeHeartbeat 1s infinite; }
 ${ctn} [data-gpe-info] svg, ${ctn} ${info} svg { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+${ctn} [data-gpe-fromstore] svg { transition: transform .3s ease-in-out; }
+${ctn} [data-gpe-fromstore]:hover svg { transform: scale(1.15); }
 ${ctn} [data-gpe-info] { display: flex !important; } /* a theme's "hide the info buttons" rule matches ours too */
 ${ctn}[data-gpe-glyph] > [data-gpe-collapse-all]::before { content: none !important; }
+${ctn} > [data-gpe-fromstore]::before { content: none !important; }
+${ctn} > [data-gpe-fromstore] svg.gpe-fs { display: block !important; background: none !important; mask: none !important; -webkit-mask: none !important; visibility: visible !important; opacity: 1 !important; width: 22px !important; height: 22px !important; flex: none; color: var(--gpe-btn-ink, rgba(255,255,255,.55)) !important; }
+${ctn} > [data-gpe-fromstore] svg.gpe-fs path { display: inline !important; visibility: visible !important; opacity: 1 !important; fill: currentColor !important; }
 ${ctn}[data-gpe-glyph] > [data-gpe-info]::before { content: "\\e8f2" !important; }
 ${ctn}[data-gpe-glyph] > ${fav}::before { content: "\\ee69" !important; }
 ${ctn}[data-gpe-glyph] > ${fav}${faved}::before { content: "\\ee68" !important; color: #67b3ff; }
@@ -117,7 +123,7 @@ function setRoot(root: HTMLElement, name: string, value: string) {
 export function fixInk(doc: Document) {
 	const ctn = steamSel('playbar', 'AppButtonsContainer');
 	const w = doc.defaultView;
-	const btn = Array.from(doc.querySelectorAll<HTMLElement>(`${ctn} ${steamSel('playbar', 'MenuButton')}:not([data-gpe-collapse-all], [data-gpe-info], ${steamSel('playbar', 'Favorited')})`)).find((b) => b.offsetWidth > 0 && !b.matches(':hover'));
+	const btn = Array.from(doc.querySelectorAll<HTMLElement>(`${ctn} ${steamSel('playbar', 'MenuButton')}:not([data-gpe-collapse-all], [data-gpe-info], [data-gpe-fromstore], ${steamSel('playbar', 'Favorited')})`)).find((b) => b.offsetWidth > 0 && !b.matches(':hover'));
 	if (!btn || !w) return;
 	setRoot(doc.documentElement, '--gpe-btn-ink', breaks.foldink ? '' : iconInk(btn, w));
 }
@@ -262,13 +268,15 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (done.length) return addTucked(menu, doc, done[done.length - 1], closeMenu); // another plugin's button can arrive after the menu was opened
 	const items = Array.from(menu.querySelectorAll(steamSel('ctxMenu', 'contextMenuItem')));
 	// a Steam game that is not installed has only "Hide this game" and "Mark as Private"
-	let anchor: Element | undefined = menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut') ?? findByLabel(items, 'hideGame');
+	// after our own lines there (nativeMenu.tsx), else after Steam's
+	const ours = Array.from(menu.querySelectorAll('[data-gpe-native-menu=files], [data-gpe-native-menu=saves]')).pop();
+	let anchor: Element | undefined = (ours && items.find((i) => i.contains(ours))) ?? menu.querySelector('[data-gpe-savemenu]') ?? findByLabel(items, 'browseLocalFiles') ?? findByLabel(items, 'desktopShortcut') ?? findByLabel(items, 'hideGame');
 	// only the Manage sub-menu has those: the top-level menu and the Add to / Remove from sub-menus are left alone
 	if (!anchor) return;
 	if (doc.querySelector('[data-gpe-burger]')) {
 		const own = anchor.cloneNode(false) as HTMLElement;
 		own.setAttribute(ITEM_ATTR, 'page-settings');
-		own.textContent = 'Page settings…'; // Steam writes its menus like this
+		own.textContent = 'Page settings';
 		own.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(requestPageSettings, 60);
@@ -283,7 +291,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		const real = realId ?? 0; // a game without a Steam match is browsed by its name
 		const sg = anchor.cloneNode(false) as HTMLElement;
 		sg.setAttribute(ITEM_ATTR, 'sgdb');
-		sg.textContent = 'Browse SteamGridDB…';
+		sg.textContent = 'Browse SteamGridDB';
 		sg.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid), slot: 'capsule' }), 60);
@@ -292,7 +300,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor = sg;
 		const sty = anchor.cloneNode(false) as HTMLElement;
 		sty.setAttribute(ITEM_ATTR, 'stylize');
-		sty.textContent = 'Stylize capsule…';
+		sty.textContent = 'Stylize capsule';
 		sty.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(() => openStylizer({ appid, real, name: gameLabel(appid, real), native: !isShortcutApp(appid) }), 60);
@@ -303,7 +311,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (appid && getOwnLogo() && !doc.querySelector('[data-gpe-native-menu]') && doc.querySelector(steamSel('topCap', 'BoxSizerValidRegion'))) {
 		const logo = anchor.cloneNode(false) as HTMLElement;
 		logo.setAttribute(ITEM_ATTR, 'logo');
-		logo.textContent = 'Adjust logo…';
+		logo.textContent = 'Adjust logo';
 		logo.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(() => openLogoEditor(appid), 60);
@@ -314,7 +322,7 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
 		const emu = anchor.cloneNode(false) as HTMLElement;
 		emu.setAttribute(ITEM_ATTR, 'emulator');
-		emu.textContent = 'Steam emulator settings…';
+		emu.textContent = 'Steam emulator settings';
 		emu.addEventListener('click', () => {
 			closeMenu();
 			setTimeout(showEmulatorSection, 60);
@@ -375,12 +383,12 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	};
 	const ownLogo = getOwnLogo();
 	if (logoImg && ownLogo) {
-		add('art-logo', 'Adjust Logo…', () => void openLogoEditor(appid));
+		add('art-logo', 'Adjust Logo', () => void openLogoEditor(appid));
 	}
 	if (real || shortcut) {
 		const r = logoImg?.getBoundingClientRect();
 		const onLogo = !!r && at.x !== undefined && at.y !== undefined && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
-		add('art-sgdb', 'Browse SteamGridDB…', () => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
+		add('art-sgdb', 'Browse SteamGridDB', () => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot: onLogo ? 'logo' : 'hero' }));
 	}
 	// hidden last: the clones above would inherit the inline style
 	if (logoImg && native && ownLogo) native.style.display = 'none';
@@ -402,7 +410,7 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 	if (!real && !shortcut) return;
 	const item = anchor.cloneNode(false) as HTMLElement;
 	item.setAttribute(ITEM_ATTR, 'grid-sgdb');
-	item.textContent = 'Browse SteamGridDB…';
+	item.textContent = 'Browse SteamGridDB';
 	item.addEventListener('click', () => {
 		closeMenu();
 		setTimeout(() => openSgdbBrowser({ appid, real, name: gameLabel(appid, real), native: !shortcut, slot }), 60);
@@ -410,7 +418,7 @@ export function decorateGridMenu(menu: Element, appid: number, slot: 'capsule' |
 	anchor.after(item);
 	const sty = anchor.cloneNode(false) as HTMLElement;
 	sty.setAttribute(ITEM_ATTR, 'grid-stylize');
-	sty.textContent = 'Stylize capsule…';
+	sty.textContent = 'Stylize capsule';
 	sty.addEventListener('click', () => {
 		closeMenu();
 		setTimeout(() => openStylizer({ appid, real, name: gameLabel(appid, real), native: !shortcut }), 60);

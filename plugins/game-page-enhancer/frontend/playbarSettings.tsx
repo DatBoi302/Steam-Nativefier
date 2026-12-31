@@ -199,7 +199,7 @@ export function PlaybarChips({ off, flash }: { off: boolean; flash: string | nul
 	);
 }
 /** Titles on chips, short enough for four beside each other. */
-const CHIP_NAME: Record<string, string> = { cloud: 'Cloud', cloudsync: 'Cloud', lastplayed: 'Last Played', playtime: 'Play Time', size: 'Size On Disk', players: 'Players', owned: 'Owned On', dateadded: 'Added' };
+const CHIP_NAME: Record<string, string> = { cloud: 'Cloud', cloudsync: 'Cloud', lastplayed: 'Last Played', playtime: 'Play Time', size: 'Size On Disk', players: 'Players', dateadded: 'Added' };
 
 /** What the live page picture draws: the stats of the chosen list, in order (Steam or non-Steam as last picked here). */
 export const usePlaybarTick = useBump;

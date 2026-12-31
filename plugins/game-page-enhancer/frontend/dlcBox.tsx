@@ -2,7 +2,7 @@ import { createElement, useEffect, useState } from 'react';
 import { ContextBridge } from './contextBridge';
 import { breaks } from './diag/breaks';
 import { dlcOf, loadDlc, onDlc, pretendDlc, setDlc, wishOf, type Dlc } from './dlc';
-import { openGameFilesWindow } from './gameFiles';
+import { openGameWindow } from './gameWindowOpen';
 import { careTitle, copyOf } from './importer';
 import { getDisplayName } from './matchStore';
 import { Guard, noteSection, steamSection } from './steamSections';
@@ -58,7 +58,7 @@ export function DlcSection({ appid }: { appid: number }) {
 	note('');
 	// (Steam leaves out what came on the day the game was bought, a guess at "was part of it". Here every one counts)
 	const details = { unAppID: appid, strDisplayName: getDisplayName(appid) ?? '', rtPurchased: -1, vecDLC: list.map((d) => steamDlc(appid, d)) };
-	const nav = (value: any): any => (breaks.dlcnav || typeof value?.AppProperties !== 'function' ? value : Object.create(value, { AppProperties: { value: () => openGameFilesWindow(appid, undefined, 'dlc') } }));
+	const nav = (value: any): any => (breaks.dlcnav || typeof value?.AppProperties !== 'function' ? value : Object.create(value, { AppProperties: { value: () => openGameWindow(appid, { page: 'dlc' }) } }));
 	return (
 		<Guard name="dlc" note={note} fallback={null}>
 			<ContextBridge change={nav}>

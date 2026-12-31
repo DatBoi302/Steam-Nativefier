@@ -350,7 +350,7 @@ register(
 	{
 		id: 'menu.groups',
 		group: 'game page',
-		title: 'A game’s menu: Saves and Artwork are sub-menus, nothing is lost',
+		title: 'A game’s menu: Open folder and Artwork are sub-menus, nothing is lost',
 		run: async () => {
 			const all = ((globalThis as any).appStore?.allApps ?? []) as any[];
 			const store = Object.entries(importRecords()).filter(([, x]) => x.made).map(([id]) => Number(id));
@@ -360,8 +360,11 @@ register(
 				const m = probeMenu(id);
 				const p = menuPlan(id);
 				if (m.top > 2) bad.push(`${id}: ${m.top} lines of ours beside Manage`);
-				const lost = [...p.saves, ...p.art, ...p.files, ...p.uninstall].filter((e) => m.names.filter((n) => n === e.label).length !== 1);
-				if (lost.length) bad.push(`${id}: not there exactly once: ${lost.map((e) => e.label).join(', ')}`);
+				const folder = p.folders.length ? ['Open folder > Game', ...p.folders.map((e) => `Open folder > ${e.label}`)] : ['Open game folder'];
+				const all = [...folder, ...p.art.map((e) => `Artwork > ${e.label}`), ...p.manage.map((e) => e.label), ...p.uninstall.map((e) => e.label)];
+				const lost = all.filter((e) => m.names.filter((n) => n === e).length !== 1);
+				if (!m.browsed) bad.push(`${id}: Steam’s “Browse local files” is gone and nothing opens the game’s folder`);
+				if (lost.length) bad.push(`${id}: not there exactly once: ${lost.join(', ')}`);
 				if (p.uninstall.length && m.manage[m.manage.length - 1] !== p.uninstall[0].label) bad.push(`${id}: Uninstall is not the last in Manage`);
 			}
 			const err = (globalThis as any).__gpeNativeMenu.status().lastError;

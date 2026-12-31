@@ -49,7 +49,7 @@ HOME = {'drawing': r'symbols\.tsx|nothing\.tsx|navActs\.ts|[mM]arks?\.|logo|Logo
 ONLY = {'title': r'settingsSchema'}
 AREAS = [  # first match counts
     ('homebrew', r'^homebrew'),
-    ('windows', r'^(itchInstall|installTheme|saveCopies|cloudWindows|gameFiles|setupWindow|logoEditor|overlayPicker|sgdbBrowser|storeBrowser|storeSignIn|storeBar|safetyNotice|achievementsOverlay)'),
+    ('windows', r'^(itchInstall|installTheme|saveCopies|cloudWindows|gameFiles|gameShell|alsoOn|setupWindow|logoEditor|overlayPicker|sgdbBrowser|storeBrowser|storeSignIn|storeBar|safetyNotice|achievementsOverlay)'),
     ('emulators', r'^(emu|retro|console)'),
     ('pagemenu', r'^(pageMenu|linksSection|matchPanel|artworkPanel|xboxCard|importCard|notOnSteam|launchOptionsPanel)'),
     ('gamepage', r'^(dom|ui|links|link|page|playbar|widget|native|news|about|gameInfo|achievement|activity|infoButton|community|coverFan|saveStatus|post|focusRing)'),

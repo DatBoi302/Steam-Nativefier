@@ -99,10 +99,7 @@ export function dlcNote(appid: number, owned: Owned, store: string): string {
 
 /** The looks are Steam's own classes (Properties > DLC), so a theme that changes that page changes this one. In `:where` only what stands in for them. */
 export const DLC_CSS = `
-.gf-tabs { position: absolute; right: var(--gk-pad); bottom: 14px; display: flex; gap: 4px; }
-.gf-tabs button { height: 34px; padding: 0 14px; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2); background: none; color: var(--gi-mut); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s; }
-.gf-tabs button:hover { color: var(--gi-fg); } .gf-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--gi-fg, #dcdedf) 12%, transparent); color: var(--gi-fg); } .gf .gk-hd:has(.gf-tabs) p { padding-right: 176px; }
-.gf .gi-body > .gd { position: relative; inset: auto; display: flex; flex: none; width: auto; height: 432px; min-height: 0; margin: 0 !important; padding: 0 !important; background: none !important; color: var(--gi-mut); } .gd > .DialogBody { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; height: auto; margin: 0 !important; padding: 0 !important; overflow: visible; }
+.gf .gi-body > .gd { position: relative; inset: auto; display: flex; flex: 1 1 0; width: auto; height: auto; min-height: 0; margin: 0 !important; padding: 0 !important; background: none !important; color: var(--gi-mut); } .gd > .DialogBody { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; height: auto; margin: 0 !important; padding: 0 !important; overflow: visible; }
 :where(.gd-top) { display: flex; gap: 20px; } .gd-top { align-items: flex-start; } .gd .gd-top > * { height: 42px !important; min-height: 0; box-sizing: border-box; } .gd-top input { width: 100%; height: 42px !important; box-sizing: border-box; }
 :where(.gd-t) { display: grid; grid-template-columns: auto 1fr auto auto; grid-auto-rows: max-content; margin-top: 20px; overflow-y: auto; border: 1px solid var(--gi-line); background: var(--gk-card); font-size: 13px; }
 .gd .DialogBody .gd-t { flex: 1 1 0; min-height: 0; align-content: start; } .gd .DialogBody .gd-t.no-day { grid-template-columns: auto 1fr auto; }

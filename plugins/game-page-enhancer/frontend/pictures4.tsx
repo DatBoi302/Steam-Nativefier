@@ -118,7 +118,7 @@ function MenusPic() {
 					<ul>
 						<Li>Play</Li>
 						<Li>Manage ›</Li>
-						<Li f="saveMenu" on={saves !== 'off'}>Saves ›</Li>
+						<Li f="saveMenu" on={saves !== 'off'}>Open folder ›</Li>
 						<Li>Artwork ›</Li>
 						<Li>Properties…</Li>
 					</ul>
