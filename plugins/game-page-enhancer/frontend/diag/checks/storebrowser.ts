@@ -7,7 +7,7 @@ import { breaks } from '../breaks';
 import { getAccounts } from '../../accounts';
 import { closeSignIn, openSignIn, SESSION_COOKIES, signInLog } from '../../storeSignIn';
 import { lastStorefrontFallback, lastStorefrontShow, openStorefront } from '../../storefront';
-import { getCurrentPath, goQuietly } from '../../pageWatcher';
+import { getCurrentPath, goQuietly, refreshCurrentPage } from '../../pageWatcher';
 import { isLabel } from '../../steamText';
 import { register } from '../runner';
 import { F, I, P, S, W, type Ctx, type Result } from '../types';
@@ -238,7 +238,13 @@ async function leave(): Promise<Result> {
 		tab.click();
 		const byTab = await gone();
 		if (!byTab) return F('the store view stayed over the library after a click on Steam’s Library tab', 'frontend/storeBrowser.tsx onTabClick', { by_tab: byTab });
-		const b = await openStoreBrowser('itch', 'https://itch.io/');
+		// a second page asked for while the shop still starts takes the first one's place
+		const first = openStoreBrowser('itch', 'https://itch.io/');
+		await wait(20);
+		const second = await openStoreBrowser('itch', 'https://itch.io/games');
+		const b = await first;
+		for (let t = 0; b.ok && t < 10_000 && storeBrowserNav().loading; t += 100) await wait(100); // what the browser itself says it shows
+		if (!second.ok || b.reason === 'closed' || (b.ok && !storeBrowserNav().url.includes('/games'))) return F('a page asked for while the shop starts is lost', 'frontend/storeBrowser.tsx openStoreBrowser', { first: b, second });
 		if (!b.ok) return W(`did not open again: ${b.reason}`, 'backend/storebrowser.lua', { by_tab: byTab, reason: b.reason });
 		nav(from === '/library/collections' ? '/library/home' : '/library/collections');
 		const byRoute = await gone();
@@ -281,6 +287,11 @@ register({
 				openSignIn(s);
 				await wait(400);
 				ways[s] = doc.querySelectorAll('.gpe-signin-way').length;
+				if (s === 'itch') {
+					refreshCurrentPage(); // what new achievements or a setting do in the background
+					await wait(1600);
+					if (!doc.querySelector('.gpe-signin')) return F('the sign-in closes by itself when the page behind it is drawn again', 'frontend/storeSignIn.tsx onNavigate');
+				}
 				closeSignIn();
 			}
 			if (ways.itch !== 3 || ways.xbox !== 2) return F('the sign-in does not offer its ways', 'frontend/storeSignIn.tsx phase choose', { ways });

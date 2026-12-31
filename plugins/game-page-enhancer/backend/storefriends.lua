@@ -134,7 +134,7 @@ function M.read_minutes(d)
 end
 
 local people, people_at = nil, 0
-local asking -- { key, ids, at, min }: play time is asked for a few friends at a time (all at once takes 6 s, and nothing else gets an answer)
+local asking = {} -- { [game] = { ids, at, min } }, each game its own (two pages opened in a row must not start each other over): play time is asked for a few friends at a time (all at once takes 6 s, and nothing else gets an answer)
 
 local function xbox(appid, n)
 	local xl = require("xboxlive")
@@ -162,31 +162,36 @@ local function xbox(appid, n)
 		return nil, "offline"
 	end
 	if not kept or os.time() - (kept.at or 0) > DAY then
-		if not asking or asking.key ~= key then
-			asking = { key = key, ids = {}, at = 1, min = {} }
+		local a = asking[key]
+		if not a then
+			a = { ids = {}, at = 1, min = {} }
+			if M.one_for_all then -- the fault of v0.5.5, for the check
+				asking = {}
+			end
+			asking[key] = a
 			for id in pairs(list) do
-				asking.ids[#asking.ids + 1] = id
+				a.ids[#a.ids + 1] = id
 			end
 		end
 		local part = {}
-		for i = asking.at, math.min(asking.at + XBOX_AT_ONCE - 1, #asking.ids) do
-			part[#part + 1] = asking.ids[i]
+		for i = a.at, math.min(a.at + XBOX_AT_ONCE - 1, #a.ids) do
+			part[#part + 1] = a.ids[i]
 		end
 		local d = #part > 0 and xl.minutes(part, n.xbox)
 		if d then
 			for id, m in pairs(M.read_minutes(d)) do
-				asking.min[id] = m
+				a.min[id] = m
 			end
-			asking.at = asking.at + #part
-			more = asking.at <= #asking.ids
+			a.at = a.at + #part
+			more = a.at <= #a.ids
 			if not more then
-				kept = { at = os.time(), min = asking.min }
+				kept = { at = os.time(), min = a.min }
 				store():set(key, kept)
 				store():save()
-				asking = nil
+				asking[key] = nil
 			end
 		else
-			asking = nil
+			asking[key] = nil
 		end
 	end
 	local out = {}
@@ -355,7 +360,7 @@ end
 function M.forget(who)
 	local s = store()
 	if who == "xbox" then
-		people, people_at, asking = nil, 0, nil
+		people, people_at, asking = nil, 0, {}
 	elseif who == "epic" then
 		work = nil
 	else
@@ -400,6 +405,31 @@ function M.probe(loose)
 	end
 	if #M.pick_epic(f, { name = "somegame", epic = false }, nil, loose) > 0 then
 		bad[#bad + 1] = "a game that is not on Epic is matched by its title"
+	end
+	-- two pages opened in a row, each read in parts and in turns: both must come to their end
+	local xl = require("xboxlive")
+	local was = { db, people, people_at, asking, xl.minutes }
+	local kept, calls, ready = {}, 0, {}
+	db = { get = function(_, k) return kept[k] end, set = function(_, k, v) kept[k] = v end, save = function() end }
+	people, people_at, asking, M.one_for_all = {}, os.time(), {}, loose
+	for i = 1, XBOX_AT_ONCE * 3 do
+		people["f" .. i] = { name = "f" .. i }
+	end
+	xl.minutes = function() calls = calls + 1; return { statlistscollection = {} } end
+	local ok, why = pcall(function()
+		for _ = 1, 10 do
+			for _, id in ipairs({ "1", "2" }) do
+				if not ready[id] then
+					local _, more = xbox(id, { xbox = { "9" } })
+					ready[id] = not more
+				end
+			end
+		end
+	end)
+	db, people, people_at, asking, xl.minutes = was[1], was[2], was[3], was[4], was[5]
+	M.one_for_all = nil
+	if not ok or not ready["1"] or not ready["2"] or calls ~= 6 then
+		bad[#bad + 1] = "two games read in turns start each other over (" .. (ok and calls .. " questions instead of 6" or tostring(why)) .. ")"
 	end
 	return bad
 end

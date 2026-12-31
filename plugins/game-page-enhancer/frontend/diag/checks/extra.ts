@@ -31,9 +31,9 @@ const lib = (): any => g().g_PopupManager?.GetExistingPopup?.('SP Desktop_uid0')
 type Gauge = { observers: number; intervals: number; nodes: number };
 /** Only observers and timers started from this plugin's own code count (the stack says where): other plugins' are not ours to judge. */
 const mine = (): boolean => /gamepageenhancer/i.test((new Error().stack ?? '').split('\n').slice(3).join('\n')); // lines 0-2: the message, this function, the hook itself (our own frames)
-const watch = { observers: new Set<any>(), intervals: new Set<any>(), undo: [] as Array<() => void> };
+const watch = { observers: new Map<any, unknown[]>(), intervals: new Set<any>(), undo: [] as Array<() => void> };
 const ourNodes = (): number => (lib()?.document?.querySelectorAll?.('[data-gpe-pb],[data-gpe-links],[data-clb-links],[data-gpe-gameinfo],[data-gpe-news],[data-gpe-ach],[data-gpe-emu],[data-gpe-info],[data-gpe-burger],[data-gpe-about],[data-gpe-match]').length as number) ?? 0;
-const gauge = (): Gauge => ({ observers: watch.observers.size, intervals: watch.intervals.size, nodes: ourNodes() });
+const gauge = (): Gauge => ({ observers: [...watch.observers.values()].filter((at) => at.some((n: any) => n?.isConnected !== false)).length, intervals: watch.intervals.size, nodes: ourNodes() });
 
 function hook(w: any): void {
 	if (!w || w.__gpeLeakHooked) return;
@@ -42,7 +42,7 @@ function hook(w: any): void {
 	if (P_) {
 		const { observe, disconnect } = P_;
 		P_.observe = function (this: any, ...a: unknown[]) {
-			if (mine()) watch.observers.add(this);
+			if (mine()) watch.observers.set(this, [...(watch.observers.get(this) ?? []), a[0]]); // one that watches only parts that are gone goes with them
 			return observe.apply(this, a);
 		};
 		P_.disconnect = function (this: any) {

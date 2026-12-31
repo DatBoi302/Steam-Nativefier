@@ -14,7 +14,8 @@ import { IssueIcon } from './emulatorBits';
  * a Set up / Apply made by this plugin, so a game that changed a file by itself cannot overwrite the good copy.
  */
 
-export type SnapStatus = { exists: boolean; at?: number; count?: number; settings_exists?: boolean; settings_rel?: string; missing?: string[]; changed?: string[] };
+/** `failed`: nobody answered. That is not "there is no copy": nothing may be saved over what could be there. */
+export type SnapStatus = { exists: boolean; failed?: boolean; at?: number; count?: number; settings_exists?: boolean; settings_rel?: string; missing?: string[]; changed?: string[] };
 type Res = { ok: boolean; count?: number; restored?: number; error?: string };
 /** The appid, or "appid_number" for a further copy of the emulator in the same game. */
 export type SnapKey = number | string;
@@ -23,9 +24,10 @@ const parse = <T,>(v: unknown): T => asJson<T>(v as string);
 
 export async function snapshotStatus(key: SnapKey, gameDir: string): Promise<SnapStatus> {
 	try {
-		return parse<SnapStatus>(await backend.emu_snapshot_status(key as number, gameDir, getEmuRoot()));
+		const s = parse<SnapStatus>(await backend.emu_snapshot_status(key as number, gameDir, getEmuRoot()));
+		return typeof s?.exists === 'boolean' && !(s as { error?: string }).error ? s : { exists: false, failed: true };
 	} catch {
-		return { exists: false };
+		return { exists: false, failed: true };
 	}
 }
 
@@ -67,7 +69,8 @@ export async function snapshotFill(say?: (done: number, total: number) => void):
 	if (!(await scannedOnce(say))) return { made, failed: ['your games could not be looked through'] };
 	for (const r of getRows()) {
 		for (const m of await snapshotMembers(r.appid, r.installs)) {
-			if (!m.healthy || (await snapshotStatus(m.key, r.dir)).exists) continue;
+			const st = m.healthy ? await snapshotStatus(m.key, r.dir) : null;
+			if (!st || st.exists || st.failed) continue;
 			const s = await snapshotSave(m.key, r.dir, m.settings);
 			if (s.ok) made++;
 			else failed.push(`${r.name} (${s.error ?? 'could not be copied'})`);
@@ -149,6 +152,7 @@ export async function snapshotMembers(appid: number, installs: Install[]): Promi
 	const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 	const relOf = (i: Install) => norm(i.settings!).slice(norm(dir).length + 1);
 	const base = await snapshotStatus(appid, dir);
+	if (base.failed) return []; // which copy owns the plain key is not known
 	let owner = base.exists && base.settings_rel ? list.findIndex((i) => relOf(i) === norm(base.settings_rel!)) : -1;
 	if (owner < 0) owner = 0;
 	return list.map((i, n) => {
@@ -163,7 +167,9 @@ export async function snapshotSaveAll(appid: number, installs: Install[]): Promi
 	const dir = getRow(appid)?.dir;
 	if (!dir) return false;
 	let ok = true;
-	for (const m of await snapshotMembers(appid, installs)) ok = (await snapshotSave(m.key, dir, m.settings)).ok && ok;
+	const list = await snapshotMembers(appid, installs);
+	if (!list.length && installs.some((i) => !!i.settings && i.live !== false)) return false; // nobody answered
+	for (const m of list) ok = (await snapshotSave(m.key, dir, m.settings)).ok && ok;
 	return ok;
 }
 
@@ -177,7 +183,8 @@ export async function ensureFirstSnapshot(appid: number, key: SnapKey, settingsD
 	const dir = getRow(appid)?.dir;
 	if (!dir) return;
 	const st = await snapshotStatus(key, dir);
-	if (!st.exists) await snapshotSave(key, dir, settingsDir);
+	if (st.failed) tried.delete(key);
+	else if (!st.exists) await snapshotSave(key, dir, settingsDir);
 }
 
 type LineProps = { appid: number; refreshKey: unknown; onMsg: (m: string) => void; onDone: () => Promise<void> | void };

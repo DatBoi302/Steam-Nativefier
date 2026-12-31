@@ -295,10 +295,17 @@ function ensureInline(doc: Document, appid: number, fold = false) {
 	if (!shown && page)
 		put('free', (b) => {
 			page.appendChild(b);
-			// a collection's name can stand in that corner: below it then
+			// a collection's name can stand in that corner: below it then. A theme can have a whole column of links there: beside it, further left
+			const words = Array.from(page.querySelectorAll('span, div, a')).filter((e) => !b.contains(e) && !e.children.length && e.textContent?.trim()).map((e) => e.getBoundingClientRect()).filter((q) => q.width > 4);
 			const r = b.getBoundingClientRect();
-			const under = Array.from(page.querySelectorAll('span, div, a')).filter((e) => !b.contains(e) && !e.children.length && e.textContent?.trim()).map((e) => e.getBoundingClientRect()).filter((q) => q.width > 4 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom);
-			if (under.length) b.style.top = `${14 + Math.max(...under.map((q) => q.bottom)) - r.top + 8}px`;
+			const under = (dx: number, dy: number, room = 0): DOMRect[] => words.filter((q) => q.right > r.left - dx - room && q.left < r.right - dx + room && q.bottom > r.top + dy && q.top < r.bottom + dy);
+			const first = under(0, 0);
+			if (!first.length) return;
+			const down = Math.max(...first.map((q) => q.bottom)) - r.top + 8;
+			let left = 0;
+			if (under(0, down).length) for (left = 20; left < page.clientWidth * 0.6 && under(left, 0, 28).length; ) left += 20;
+			if (left && left < page.clientWidth * 0.6) b.style.right = `${14 + left}px`;
+			else b.style.top = `${14 + down}px`;
 		});
 	sync(doc);
 }

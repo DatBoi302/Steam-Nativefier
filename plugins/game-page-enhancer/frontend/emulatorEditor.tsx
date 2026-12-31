@@ -18,6 +18,9 @@ import { Btn, Icon, InfoDot, Muted, Select, Switch, TextInput } from './ui';
  */
 
 type Loaded = { path: string; name: string; view: FileView; loose: boolean };
+type Pending = Record<string, string>;
+/** Changes that were not saved when the window closed (Esc, a click beside it, another page): there again when it opens, until Steam restarts. */
+const drafts = new Map<string, Pending>();
 const UNSET = '\u0000unset'; // pending value meaning "remove this line from the file"
 export type FieldRow = { id: string; path: string; sec: string; key: string; val: string; file: string; loose?: boolean; ghost?: boolean };
 
@@ -72,7 +75,16 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 	const copies = row?.installs.filter((i) => i.family === family && !i.shadowed && i.dir !== dir) ?? [];
 	const [files, setFiles] = useState<Loaded[] | null>(null);
 	const [group, setGroup] = useState('');
-	const [pending, setPending] = useState<Record<string, string>>({});
+	const draft = `${appid}|${dir}|${family}`;
+	const [pending, put] = useState<Pending>(() => drafts.get(draft) ?? {});
+	useEffect(() => put(drafts.get(draft) ?? {}), [draft]);
+	const setPending = (next: Pending | ((p: Pending) => Pending)): void =>
+		put((p) => {
+			const now = typeof next === 'function' ? next(p) : next;
+			if (Object.keys(now).length) drafts.set(draft, now);
+			else drafts.delete(draft);
+			return now;
+		});
 	const [msg, setMsg] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState('');
@@ -104,7 +116,6 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 		const out: Loaded[] = [];
 		for (const f of all) out.push({ path: f.path, name: f.name, loose: f.loose, view: await readFile(f.path) });
 		setFiles(out);
-		setPending({});
 	}, [inst?.dir, inst?.family, inst?.files.length, inst?.loose.length]);
 	useEffect(() => void load(), [load]);
 
@@ -174,7 +185,10 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 		setMsg(res.ok ? `Saved ${changes.length} change${changes.length === 1 ? '' : 's'}${folders}. Undo restores the originals.${all.skipped.length ? ` No matching file in ${all.skipped.join(', ')}.` : ''}` : `Could not write: ${res.failed[0]?.error ?? 'unknown error'}`);
 		setBusy(false);
 		await scanGame(appid);
-		if (res.ok) await load();
+		if (res.ok) {
+			setPending({});
+			await load();
+		}
 		onSaved?.();
 	};
 

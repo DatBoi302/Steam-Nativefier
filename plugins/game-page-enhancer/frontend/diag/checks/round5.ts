@@ -398,6 +398,7 @@ register({
 			if (!during || after || stopped.join() !== '7') return F(during ? 'a game still cannot be started after its uninstall ended' : 'a game can be started while it is being uninstalled', 'frontend/importer.ts stopStart', { stopped });
 			if (removalsKept()[id]) return F('a finished uninstall would be done again at the next start', 'frontend/importer.ts removeInBackground');
 			// going on after a reload: nothing runs and no answer was left, so the files have to say how it went
+			await backend.itch_uninstall_state(); // an answer another check left behind is read away first
 			const cut = await removal(undefined, 0.1, 1);
 			if (cut !== CUT_OFF) return F(`an uninstall cannot be picked up after a reload: ${cut ?? 'taken for done'}`, 'frontend/importer.ts removal; backend/itch.lua uninstall_state', { cut });
 			return P('written down until it is done and picked up again; a start meanwhile is stopped');

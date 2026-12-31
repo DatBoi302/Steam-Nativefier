@@ -84,6 +84,7 @@ register({
 				s.open(spec);
 				for (let i = 0; i < 30 && !d.querySelector(`.gw-pane [data-c="${first}"] .gw-line`); i++) await wait(100);
 				await wait(400);
+				for (let i = 0; i < 20 && d.getAnimations().some((x) => x.playState === 'running' && (x.effect as KeyframeEffect | null)?.target?.closest?.('.gw-pane') && x.effect?.getTiming().iterations !== Infinity); i++) await wait(100); // the rows still slide in
 				if (!d.querySelector(`.gw-pane [data-c="${first}"] .gw-line`)) {
 					bad.push(`${spec}: the page did not open`); // or the page before it is measured again and passes for this one
 					continue;
@@ -104,7 +105,7 @@ register({
 				// a button without a switch stands under the buttons that have one behind them
 				const inner = (e: HTMLElement): boolean => e.matches('.gs-ic:last-child') && !!e.closest('.gw-sf')?.querySelector('.gw-line .gs-ctl > .gs-ic + .gs-sw');
 				const ends = all('.gs-ctl > :last-child, .gw-tl > :last-child');
-				const controls = ends.filter((e) => !inner(e));
+				const controls = ends.filter((e) => !inner(e) && !e.matches('.gs-rst')); // a reset arrow with nothing behind it is small and mostly hidden
 				const lone = ends.filter(inner);
 				if (lone.length) edges('buttons', [...all('.gw-line .gs-ctl > .gs-ic:has(+ .gs-sw)').filter((e) => lone.some((l) => l.closest('.gw-sf') === e.closest('.gw-sf'))), ...lone], 'right');
 				if (!controls.length) {

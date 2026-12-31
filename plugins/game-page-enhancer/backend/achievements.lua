@@ -8,12 +8,15 @@
 	candidate files; the one with the most unlocks wins:
 	  Goldberg / GSE (gbe_fork)   %APPDATA%/{Goldberg SteamEmu Saves,GSE Saves}/<id>/achievements.json
 	                              { "ACH": { "earned": true, "earned_time": 1687334678 } }
-	  CODEX / RUNE / RLD!         <Public Documents>/Steam/{CODEX,RUNE}/<id>/achievements.ini, %APPDATA%/Steam/{CODEX,RUNE}/<id>,
-	                              %PROGRAMDATA%/Steam/RLD!/<id>   ([ACH] Achieved=1 UnlockTime=...)
-	  OnlineFix                   <Public Documents>/OnlineFix/<id>/Stats/Achievements.ini   ([ACH] achieved=true timestamp=...)
+	  CODEX / RUNE                <Public Documents>/Steam/{CODEX,RUNE}/<id>/achievements.ini, %APPDATA%/Steam/{CODEX,RUNE}/<id>
+	  Reloaded / 3DM              %PROGRAMDATA%/Steam/<group>/<id>[/stats]/achievements.ini, %PROGRAMDATA%/RLD!/<id>
+	  OnlineFix                   <Public Documents>/OnlineFix/<id>[/Stats]/Achievements.ini
 	  EMPRESS                     <Public Documents>/EMPRESS/<id>/remote/<id>/achievements.json (also under %APPDATA%)
-	  SKIDROW                     <Public Documents|%APPDATA%>/SKIDROW/<id>/SteamEmu/UserStats/achiev.ini
-	  3DM-style                   %PROGRAMDATA%/Steam/Player/<id>/stats/achievements.ini   ([Steam] ACH001 = NAME ...)
+	  SKIDROW                     <Documents|Public Documents|%LOCALAPPDATA%|%APPDATA%>/SKIDROW/<id>/SteamEmu/UserStats/achiev.ini
+	  ALI213                      <game>/Profile/<player>/Stats/Achievements.Bin, <Documents>/VALVE/<id>/<player>/Stats/Achievements.Bin
+	  TENOKE, 3DM                 <game>/SteamData/user_stats.ini, <game>/3DMGAME/<player>/stats/achievements.ini
+	  CreamAPI, Razor1911         %APPDATA%/CreamAPI/<id>/stats/CreamAPI.Achievements.cfg, %APPDATA%/.1911/<id>/achievement
+	  How each file is read: achfiles.lua. Not read: SmartSteamEmu (stats.bin holds check sums, no names) and the registry (GreenLuma, LumaPlay).
 	  + every folder Achievement Watcher watches (%APPDATA%/Achievement Watcher/cfg/userdir.db),
 	    + folders the user added in the plugin's settings, + the game's own folder,
 	    + a per-game location the user set (a file or a folder).
@@ -30,6 +33,7 @@
 ]]
 
 local json       = require("json")
+local achfiles   = require("achfiles")
 local emulators  = require("emulators")
 local galaxy     = require("galaxy")
 local epicach    = require("epicach")
@@ -80,99 +84,6 @@ local function norm(path)
 	return (path:gsub("\\", "/"):gsub("//+", "/"))
 end
 
--- --------------------------------------------------------------------------
--- progress parsers. Each returns { state = { [id] = false | unix_time(0 = unknown) }, count = n } or nil
--- --------------------------------------------------------------------------
-
-local function truthy(v)
-	if v == nil then
-		return false
-	end
-	v = tostring(v):lower()
-	return v == "1" or v == "true" or v == "yes"
-end
-
-local function parse_json_progress(text)
-	local ok, data = pcall(json.decode, text)
-	if not ok or type(data) ~= "table" then
-		return nil
-	end
-	local state, count, progress = {}, 0, {}
-	for id, v in pairs(data) do
-		if type(v) == "table" then
-			local cur, max = tonumber(v.progress or v.CurProgress), tonumber(v.max_progress or v.MaxProgress)
-			if max and max > 0 then
-				progress[id] = { cur = cur or 0, max = max }
-			end
-			local earned = v.earned
-			if earned == nil then
-				earned = v.Achieved
-			end
-			if earned == nil then
-				earned = v.achieved
-			end
-			local t = v.earned_time or v.UnlockTime or v.unlock_time or v.unlocktime or v.timestamp or v.Time
-			state[id] = truthy(earned) and (tonumber(t) or 0) or false
-			count = count + 1
-		end
-	end
-	if count == 0 then
-		return nil
-	end
-	return { state = state, count = count, progress = progress }
-end
-
-local function parse_ini_progress(text)
-	if not text:find("%[") then
-		return nil
-	end
-	local state, count, current, list_mode, progress = {}, 0, nil, false, {}
-	for line in text:gmatch("[^\r\n]+") do
-		local section = line:match("^%s*%[(.-)%]")
-		if section then
-			local low = section:lower()
-			list_mode = (low == "steam")
-			current = (low ~= "steamachievements" and low ~= "steam" and low ~= "settings") and section or nil
-			if current then
-				state[current] = false
-				count = count + 1
-			end
-		else
-			local k, v = line:match("^%s*([%w_]+)%s*=%s*(.-)%s*$")
-			if k then
-				local kl = k:lower()
-				if current then
-					if kl == "achieved" or kl == "haveachieved" then
-						if truthy(v) then
-							state[current] = state[current] or 0
-						end
-					elseif kl == "curprogress" or kl == "maxprogress" then
-						progress[current] = progress[current] or { cur = 0, max = 0 }
-						progress[current][kl == "curprogress" and "cur" or "max"] = tonumber(v) or 0
-					elseif kl == "unlocktime" or kl == "timestamp" or kl == "time" or kl == "haveachievedtime" then
-						if state[current] ~= false then
-							state[current] = tonumber(v) or state[current]
-						end
-					end
-				elseif list_mode and kl:match("^ach%d+$") and v ~= "" then
-					-- 3DM-style: "ACH001 = NAME" lists the UNLOCKED achievements
-					state[v] = 0
-					count = count + 1
-				end
-			end
-		end
-	end
-	if count == 0 then
-		return nil
-	end
-	for id, p in pairs(progress) do
-		if not (p.max and p.max > 0) then
-			progress[id] = nil
-		end
-	end
-	return { state = state, count = count, progress = progress }
-end
-
 local function parse_file(path)
 	local epic_ns, gog_own = path:match("^epic:([%w_%-]+)$"), path:match("^gog:(%d+)$")
 	if epic_ns or gog_own then
@@ -203,18 +114,7 @@ local function parse_file(path)
 		end
 		return count > 0 and { state = st, count = count, progress = {} } or nil
 	end
-	local text = read_file(path)
-	if not text or text == "" then
-		return nil
-	end
-	local first = text:match("^%s*(.)")
-	if first == "{" then
-		return parse_json_progress(text)
-	end
-	if text:match("^%s*%[%s*[{%]\"]") then
-		return nil -- a JSON array is a schema list (steam_settings/achievements.json written by "Add achievements"), never an INI save
-	end
-	return parse_ini_progress(text)
+	return achfiles.parse(read_file(path), path:match("([^/\\]+)$"))
 end
 
 -- --------------------------------------------------------------------------
@@ -267,6 +167,35 @@ local function add_root(cands, root, ids, source, keyed_only)
 end
 
 local aw_roots_cache
+
+local docs_cache
+--- The user's Documents folder, wherever Windows has it (it can be moved, or lie in OneDrive).
+local function documents()
+	if not docs_cache then
+		local ok, d = pcall(function() return require("console").documents() end)
+		docs_cache = ok and type(d) == "string" and d ~= "" and norm(d) or ((env("USERPROFILE") or "C:/Users/Default") .. "/Documents")
+	end
+	return docs_cache
+end
+
+--- `<root>/<any folder>/<rest>` for the folders that are there: some emulators put the player's name into the path.
+local function per_player(cands, root, rest, source)
+	if not (ok_fs and fs) then
+		return
+	end
+	pcall(function()
+		if not fs.exists(root) then
+			return
+		end
+		local n = 0
+		for _, e in ipairs(fs.list(root) or {}) do
+			if e.is_directory and n < 20 then
+				n = n + 1
+				table.insert(cands, { path = root .. "/" .. tostring(e.name) .. "/" .. rest, source = source })
+			end
+		end
+	end)
+end
 
 --- The GOG ids of the base game(s) in a game folder (its goggame-<id>.info files whose gameId is the rootGameId), when Galaxy is here.
 local function gog_ids(dir)
@@ -324,7 +253,7 @@ end
 --- @param opts table { custom?: string, folders?: string[], game_dirs?: string[], launch_id?: string, copy?: string }
 local function candidates(id, opts)
 	local c = {}
-	local a, pub, pd = env("APPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
+	local a, l, pub, pd = env("APPDATA"), env("LOCALAPPDATA"), "C:/Users/Public/Documents", env("PROGRAMDATA") or "C:/ProgramData"
 	local ids = { id }
 	if opts.launch_id and opts.launch_id ~= "" and opts.launch_id ~= id then
 		table.insert(ids, opts.launch_id)
@@ -345,15 +274,26 @@ local function candidates(id, opts)
 			table.insert(c, { path = a .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "emulator" })
 			table.insert(c, { path = a .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "emulator" })
 			table.insert(c, { path = a .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "emulator" })
+			table.insert(c, { path = a .. "/EMPRESS/remote/" .. id .. "/achievements.json", source = "emulator" })
 			table.insert(c, { path = a .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
+			table.insert(c, { path = a .. "/CreamAPI/" .. id .. "/stats/CreamAPI.Achievements.cfg", source = "emulator" })
+			table.insert(c, { path = a .. "/.1911/" .. id .. "/achievement", source = "emulator" })
 		end
+		if l then
+			table.insert(c, { path = l .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
+			table.insert(c, { path = l .. "/SKIDROW/" .. id .. "/achiev.ini", source = "emulator" })
+		end
+		table.insert(c, { path = documents() .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
+		per_player(c, documents() .. "/VALVE/" .. id, "Stats/Achievements.Bin", "emulator")
 		table.insert(c, { path = pub .. "/Steam/CODEX/" .. id .. "/achievements.ini", source = "emulator" })
 		table.insert(c, { path = pub .. "/Steam/RUNE/" .. id .. "/achievements.ini", source = "emulator" })
 		table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Stats/Achievements.ini", source = "emulator" })
+		table.insert(c, { path = pub .. "/OnlineFix/" .. id .. "/Achievements.ini", source = "emulator" })
 		table.insert(c, { path = pub .. "/EMPRESS/" .. id .. "/remote/" .. id .. "/achievements.json", source = "emulator" })
 		table.insert(c, { path = pub .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats/achiev.ini", source = "emulator" })
-		table.insert(c, { path = pd .. "/Steam/RLD!/" .. id .. "/achievements.ini", source = "emulator" })
-		table.insert(c, { path = pd .. "/Steam/Player/" .. id .. "/stats/achievements.ini", source = "emulator" })
+		table.insert(c, { path = pd .. "/RLD!/" .. id .. "/achievements.ini", source = "emulator" })
+		per_player(c, pd .. "/Steam", id .. "/achievements.ini", "emulator")
+		per_player(c, pd .. "/Steam", id .. "/stats/achievements.ini", "emulator")
 	end
 
 	if opts.epic then
@@ -380,6 +320,10 @@ local function candidates(id, opts)
 			table.insert(c, { path = "galaxy:" .. gid, source = "GOG Galaxy" })
 		end
 		add_root(c, dir, ids, "Game folder")
+		local here = norm(dir):gsub("/+$", "")
+		table.insert(c, { path = here .. "/SteamData/user_stats.ini", source = "Game folder" })
+		per_player(c, here .. "/Profile", "Stats/Achievements.Bin", "Game folder")
+		per_player(c, here .. "/3DMGAME", "stats/achievements.ini", "Game folder")
 		-- a gbe_fork install whose save folder was renamed (Settings -> Emulators -> Save Folder Name)
 		local ok, roots = pcall(emulators.saves_roots, dir, a)
 		if ok then
@@ -1576,6 +1520,7 @@ function M.search_roots(opts)
 	add(pub .. "/OnlineFix")
 	add(pub .. "/EMPRESS")
 	add(pd .. "/Steam/RLD!")
+	add(documents() .. "/SKIDROW")
 	for _, r in ipairs(aw_roots()) do
 		add(norm(r))
 	end

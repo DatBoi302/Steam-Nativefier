@@ -1,3 +1,4 @@
+import { noteShare } from './achievementSort';
 import { getLibraryDocument } from './dom';
 import { registerSteamPart, steamPart } from './steamParts';
 import { steamSel } from './steamSelectors';
@@ -249,6 +250,7 @@ export function seedNativeAchievements(appid: number, data: AchievementData, rea
 		}
 		seeded.set(appid, s);
 		write(appid, s);
+		noteShare(appid, data);
 		guard();
 		void seedFriends(appid, s).catch(() => undefined);
 		// colourful "grey" art: measured / converted in the background, then written again (the signature then differs)

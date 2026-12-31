@@ -349,6 +349,7 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 		await runSteps(chosen, appid, onMsg, onDone);
 		setBusy(false);
 		setChoose(false);
+		setOff({});
 	};
 
 	return (
@@ -373,7 +374,7 @@ export function SetupPanel({ appid, installs, plans, realId, onMsg, onDone, busy
 				<Btn variant="primary" tone="accent" disabled={busy || !chosen.length} onClick={() => void run()} title="Does every step above, each one backed up first">
 					{busy ? 'Setting up…' : `Set up (${chosen.length})`}
 				</Btn>
-				<Btn disabled={busy} aria-expanded={choose} onClick={() => setChoose((c) => !c)}>
+				<Btn disabled={busy} aria-expanded={choose} onClick={() => (setOff({}), setChoose((c) => !c))}>
 					{choose ? 'All steps' : 'Choose steps'}
 				</Btn>
 			</div>

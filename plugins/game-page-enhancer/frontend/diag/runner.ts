@@ -42,7 +42,7 @@ export const control = { cancel: false };
 export const lastRun: { out: Out[] } = { out: [] };
 
 /** When this is over, the checks that did not run are listed as not run; the ones marked `always` still run. */
-const BUDGET_MS = { user: 3 * 60_000, full: 8 * 60_000 };
+const BUDGET_MS = { user: 5 * 60_000, full: 8 * 60_000 };
 
 /** Why a run must not start now, or null. */
 export async function refuseReason(): Promise<string | null> {

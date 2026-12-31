@@ -278,7 +278,13 @@ export const install = (i: Item, again = false, later?: string[]): Promise<boole
 			if (!z.ok) throw new Error(whyText(z.why));
 			const on = again && state.here.get(i.id)?.at === 'on';
 			if (on) await call('Core_KillPluginBackend', i.key);
-			if (!z.star) await follow(await call('Core_InstallPlugin', r.package.url, r.package.size), show, async () => !!(await pluginHere(i.key)));
+			try {
+				if (!z.star) await follow(await call('Core_InstallPlugin', r.package.url, r.package.size), show, async () => !!(await pluginHere(i.key)));
+			} catch (e) {
+				if (on && later) later.push(i.key!); // the old version runs again
+				else if (on) await turn([i.key!], true);
+				throw e;
+			}
 			const now = (await call('Core_FindAllPlugins')) as any[];
 			// told by the file or folder it came as: some plugins call themselves something else than their page does
 			const mine = now.find((p) => String(p?.path ?? '').split(/[\\/]/).pop() === z.folder) ?? now.find((p) => !before.has(p?.data?.name));
@@ -407,12 +413,13 @@ export async function lookUp(text: string): Promise<{ item?: Item; can: boolean;
 }
 /** Is there a newer release of a plugin that came from GitHub? (Themes: Millennium looks itself.) */
 async function lookAdded(): Promise<void> {
-	const all = readAdded();
-	for (const a of all.filter((x) => x.kind === 'plugin').slice(0, 10)) {
+	const newer = new Map<string, boolean>();
+	for (const a of readAdded().filter((x) => x.kind === 'plugin').slice(0, 10)) {
 		const r = asJson<{ ok: boolean; item?: Item }>(await backend.homebrew_github(a.repo));
-		if (r.ok && r.item?.version) a.newer = r.item.version !== a.version;
+		if (r.ok && r.item?.version) newer.set(`${a.repo} ${a.version}`, r.item.version !== a.version);
 	}
-	saveAdded(all);
+	// read again: something may have been added, updated or removed meanwhile
+	if (newer.size) saveAdded(readAdded().map((a) => ({ ...a, newer: newer.get(`${a.repo} ${a.version}`) ?? a.newer })));
 }
 
 // ---------------------------------------------------------------------------------------------------------------- lists

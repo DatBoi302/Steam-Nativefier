@@ -86,6 +86,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 				if (running !== mine) return;
 				running = null;
 				gone();
+				land(now.frame, all);
 				all.forEach((a) => a.cancel());
 				delete now.frame.dataset.gpeMoving;
 			},
@@ -96,6 +97,18 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 		void Promise.all(all.filter((a) => old.frame.contains((a.effect as KeyframeEffect).target)).map((a) => a.finished)).then(gone, () => undefined);
 		void Promise.all(all.map((a) => a.finished)).then(mine.end, () => undefined);
 	};
+}
+
+/**
+ * What moved stays the layer it was: Steam's UI scale (Accessibility, 50 to 200 %) puts nearly everything between two pixels, and a layer that ends with its
+ * animation is drawn anew into the page, half a pixel further and in another sharpness. (hop.py: 11,571 pixels changed on Stores at 95 %, none since.)
+ */
+function land(frame: HTMLElement, all: Animation[]): void {
+	if (breaks.landhop) return;
+	for (const a of all) {
+		const el = (a.effect as KeyframeEffect).target as HTMLElement | null;
+		if (el && frame.contains(el)) el.style.willChange = 'translate, scale';
+	}
 }
 
 type Piece = { el: HTMLElement; at: (w: Way) => number; /** a surface with things on it: it only comes up, they are thrown */ flat: boolean };

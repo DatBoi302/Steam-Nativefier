@@ -48,7 +48,7 @@ export function openEmulatorEditor(appid: number, dir: string, family: Family) {
 	if (host) closeEmulatorEditor();
 	if (!watching) {
 		watching = true;
-		onNavigate(() => closeEmulatorEditor());
+		onNavigate((_appid, info) => void (!info.refresh && closeEmulatorEditor())); // not when the open page is only drawn again
 	}
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(appid));

@@ -403,7 +403,7 @@ function buildBaseCss(): string {
 		.gpe-sf .avatarHolder { -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) calc(100% + var(--out) + 1px) calc(0px - var(--out) - 1px) / calc((var(--b) + 2px) * var(--n, 1)) calc(var(--b) + 2px) no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
 		.gpe-sf[data-n='2'] { --n: 2; }
 		.gpe-sf:has(> [data-s=epic]) { --b: 15px; } /* the words on Epic's shield need this much */
-		.gpe-steamsec div:has(> .gpe-sf) { box-sizing: content-box !important; padding: 4px 4px 0 0 !important; margin: -4px -4px 0 0 !important; } /* Steam's rows fade out and end at the picture's edge, where the badge stands */
+		.gpe-steamsec div:has(> .gpe-sf) { overflow: clip !important; overflow-clip-margin: 4px; clip-path: inset(-4px -4px 0 0); } /* the badge stands over the picture's edge, where Steam's rows end. No padding: Steam takes a row that got higher for one with more people ("Show all (0 more)") */
 		.gpe-sf[data-round=true] { --out: 2px; --cut: calc(var(--b) / 2 + 1px); --mid: calc(var(--b) / 2 - var(--out)); }
 		.gpe-sf[data-round=true] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; } /* larger than the picture: a theme's online dot hangs over its edge */
 		.gpe-sf[data-round=true][data-n='2'] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat, radial-gradient(circle var(--cut) at calc(100% - var(--mid) - var(--b) - 9px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; -webkit-mask-composite: source-in; mask-composite: intersect; }
@@ -1070,7 +1070,7 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-setup-block { margin: 0 0 16px; }
 .gpe-setup-title { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity: .7; margin: 0 0 4px; }
 .gpe-setup-hint { font-size: 12px; opacity: .55; margin: 0 0 6px; }
-.gpe-setup-card { border: 1px solid rgba(255,255,255,.09); border-radius: 8px; background: rgba(255,255,255,.02); }
+.gpe-setup-card { font-size: 16px; border: 1px solid rgba(255,255,255,.09); border-radius: 8px; background: rgba(255,255,255,.02); }
 .gpe-setup-row { display: flex; align-items: center; gap: 16px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.06); }
 .gpe-setup-row:last-child { border-bottom: 0; }
 .gpe-setup-label { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }

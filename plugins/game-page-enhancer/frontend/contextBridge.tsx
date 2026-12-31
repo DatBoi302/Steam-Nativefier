@@ -1,4 +1,5 @@
 import { createElement, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { breaks } from './diag/breaks';
 
 /**
  * Our React roots live beside Steam's, so a Steam component rendered in one of them sees none of the React contexts Steam's own page
@@ -13,7 +14,8 @@ type Bridged = Array<{ provider: any; value: any }>;
 
 const fiberKey = (el: Element) => Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
 
-function collect(from: Element | null): Bridged {
+/** `whole`: the climb ended at the root of Steam's tree. While Steam swaps pages our host can hang on a part that was just taken out. */
+function collect(from: Element | null): { out: Bridged; whole: boolean } {
 	const out: Bridged = [];
 	let el: Element | null = from;
 	let fiber: any;
@@ -23,7 +25,9 @@ function collect(from: Element | null): Bridged {
 		else el = el.parentElement;
 	}
 	const seen = new Set<any>();
+	let top: any;
 	for (let f = fiber; f; f = f.return) {
+		top = f;
 		const t = f.type;
 		if (!t || typeof t !== 'object') continue;
 		const isProvider = t.$$typeof === Symbol.for('react.provider') || t.$$typeof === Symbol.for('react.context');
@@ -33,7 +37,7 @@ function collect(from: Element | null): Bridged {
 		seen.add(ctx);
 		out.push({ provider: ctx.Provider ?? ctx, value: f.memoizedProps.value });
 	}
-	return out;
+	return { out, whole: !!top && !!from?.isConnected && !!top.stateNode?.containerInfo };
 }
 
 /** `change`: may hand a context's value on in another form, for what is rendered inside only. */
@@ -41,12 +45,21 @@ export function ContextBridge({ children, change }: { children: ReactNode; chang
 	const anchor = useRef<HTMLSpanElement | null>(null);
 	const [bridged, setBridged] = useState<Bridged | null>(null);
 	useLayoutEffect(() => {
-		try {
-			setBridged(collect(anchor.current?.parentElement ?? null));
-		} catch (e) {
-			console.warn('[GamePageEnhancer] could not read Steam\'s contexts: ' + String(e));
-			setBridged([]);
-		}
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let tries = 0;
+		const look = (): void => {
+			try {
+				const { out, whole } = collect(anchor.current?.parentElement ?? null);
+				// a Steam part without its contexts throws and stays away until the next page: better a moment later
+				if (whole || breaks.bridgeonce || ++tries > 50) setBridged(out);
+				else timer = setTimeout(look, 100);
+			} catch (e) {
+				console.warn('[GamePageEnhancer] could not read Steam\'s contexts: ' + String(e));
+				setBridged([]);
+			}
+		};
+		look();
+		return () => clearTimeout(timer);
 	}, []);
 	if (bridged === null) return <span ref={anchor} style={{ display: 'none' }} />;
 	let node: ReactNode = children;

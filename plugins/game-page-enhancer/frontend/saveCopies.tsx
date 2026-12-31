@@ -578,7 +578,7 @@ export const ICON = {
 /** The frame both wide windows share (.gk), and what is only this one's. */
 export const GK_CSS = `
 .gk { width: min(700px, 100%); --gk-pad: 28px; --gk-card: color-mix(in srgb, var(--gi-fg, #dcdedf) 6%, transparent); }
-.gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 16px; }
+.gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 14px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
 .gk-hd h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
 .gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut) !important; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
@@ -611,7 +611,7 @@ export const GK_CSS = `
 .gk-tag { flex: none; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--gi-fg, #dcdedf) 9%, transparent); color: var(--gi-mut); font-style: normal; font-size: 12px; font-weight: 500; line-height: 17px; white-space: nowrap; }
 .gk-tag.on { background: rgba(124,197,118,.16); color: var(--gpe-good, #b5e3b0); }
 .gk-tag.warn { background: rgba(229,181,103,.16); color: var(--gpe-warn, #e9c07c); }
-.gk-safe { display: flex; flex: none; gap: 11px; padding: 13px 15px; border-radius: calc(var(--gi-radius, 3px) * 2); background: rgba(124,197,118,.11); color: #cfe9cc; font-size: 14px; line-height: 1.45; }
+.gk-safe { display: flex; flex: none; gap: 11px; padding: 13px 15px; border-radius: calc(var(--gi-radius, 3px) * 2); background: rgba(124,197,118,.11); color: var(--gi-fg); font-size: 14px; line-height: 1.45; }
 .gk-safe svg { width: 20px; height: 20px; flex: none; color: var(--gpe-good, #7cc576); }
 .gk-safe span { text-wrap: pretty; }
 .gk-parts { display: flex; flex-direction: column; gap: 6px; flex: none; }

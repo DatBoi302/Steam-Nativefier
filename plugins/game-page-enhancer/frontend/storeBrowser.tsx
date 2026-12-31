@@ -50,6 +50,7 @@ export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: 
 let nav: BrowserNav = { url: '', title: '', loading: false, canBack: false, canForward: false };
 let lastFacts: PageFacts | null = null;
 let startingUrl = '';
+let startingPrepare: Prepare | undefined; // a page asked for while the browser still starts takes the place of the first one
 /** Debug switch (`__gpeStoreBrowser.force(mode)`): the next start fails the way a missing runtime / compiler / a helper that cannot start does. */
 export type ForceMode = 'noRuntime' | 'noCsc' | 'startFail';
 let forced: ForceMode | '' = '';
@@ -319,6 +320,13 @@ export type StoreBrowserResult = { ok: boolean; reason?: string };
  */
 export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Prepare): Promise<StoreBrowserResult> {
 	const target = url ?? HOME[store];
+	if (host && phase === 'starting' && !breaks.shopsecond) {
+		startingUrl = target;
+		startingPrepare = prepare;
+		nav = { ...nav, url: target };
+		changed();
+		return { ok: true };
+	}
 	if (host && ws) {
 		sendToBrowser({ t: 'nav', url: (await prepare?.(target)) ?? target });
 		return { ok: true };
@@ -333,6 +341,7 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	teardown();
 	phase = 'starting';
 	startingUrl = target;
+	startingPrepare = prepare;
 	nav = { url: target, title: '', loading: true, canBack: false, canForward: false };
 	const h = doc.createElement('div');
 	h.setAttribute(MARK, store);
@@ -358,12 +367,17 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 		return { ok: false, reason };
 	}
 	let first: string | undefined;
-	try {
-		first = await prepare?.(startingUrl);
-	} catch (e) {
-		console.warn('[GamePageEnhancer] store sign-in hand-over failed: ' + String(e));
-	}
-	if (host !== h) return { ok: false, reason: 'closed' };
+	let asked: string;
+	do {
+		asked = startingUrl;
+		first = undefined;
+		try {
+			first = await startingPrepare?.(asked);
+		} catch (e) {
+			console.warn('[GamePageEnhancer] store sign-in hand-over failed: ' + String(e));
+		}
+		if (host !== h) return { ok: false, reason: 'closed' };
+	} while (asked !== startingUrl);
 	phase = 'ready';
 	timer = setInterval(tick, 500);
 	watch?.disconnect();
@@ -372,7 +386,7 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	view = h.querySelector('.gpe-store-view');
 	sync(true);
 	sendToBrowser({ t: 'dark', on: getItchDark() }); // before the first page, so it never flashes white
-	sendToBrowser({ t: 'nav', url: first ?? startingUrl });
+	sendToBrowser({ t: 'nav', url: first ?? asked });
 	changed();
 	return { ok: true };
 }

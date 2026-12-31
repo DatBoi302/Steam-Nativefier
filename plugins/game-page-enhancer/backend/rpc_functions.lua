@@ -883,6 +883,15 @@ function ach_copies_probe(loose)
 	return json.encode(ok and { ok = #r == 0, bad = r } or { ok = false, error = tostring(r) })
 end
 
+--- Run diagnostics: every kind of unlock file, on made-up texts.
+---@ffi
+---@param loose boolean one of them not understood (has to be noticed)
+---@return string json { bad?: string[], tried?: number, error?: string }
+function ach_files_probe(loose)
+	local ok, bad, tried = pcall(require("achfiles").probe, loose == true)
+	return json.encode(ok and { ok = #bad == 0, bad = bad, tried = tried } or { ok = false, error = tostring(bad) })
+end
+
 --- Run diagnostics: the rules for unlocks read from a GOG account, on made-up answers.
 ---@ffi
 ---@param loose boolean one of them broken on purpose (has to be noticed)

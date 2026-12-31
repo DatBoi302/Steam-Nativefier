@@ -152,16 +152,17 @@ export function isPresetEnabledFor(appid: number, p: Preset): boolean {
 }
 
 /** The links to show for a page: every preset enabled for it, filled in. A non-Steam game with no match skips `{appid}` templates (its own id is meaningless to those sites). */
+/** A link that needs the game's Steam number, on a game that is matched to none: it is not on the page, whatever is chosen. */
+export const needsMatch = (appid: number, template: string): boolean => isShortcutApp(appid) && getOverride(appid) === undefined && template.includes('{appid}');
 export function getLinksForApp(appid: number, displayName: string): LinkDescriptor[] {
 	const state = gameStateCache[String(appid)];
 	const nameForTemplate = state?.slug_override || displayName;
 	const matched = getOverride(appid);
-	const unmatchedShortcut = isShortcutApp(appid) && matched === undefined;
 	const realAppid = matched ?? appid;
 	const links: LinkDescriptor[] = [];
 	for (const p of presetCache) {
 		if (!isPresetEnabledFor(appid, p)) continue;
-		if (unmatchedShortcut && p.url_template.includes('{appid}')) continue;
+		if (needsMatch(appid, p.url_template)) continue;
 		const httpUrl = applyTemplate(p.url_template, realAppid, nameForTemplate);
 		if (httpUrl) links.push({ label: presetLabel(p.name), httpUrl });
 	}

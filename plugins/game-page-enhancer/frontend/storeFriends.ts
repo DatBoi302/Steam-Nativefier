@@ -45,6 +45,26 @@ export function join(raw: Raw[]): StoreFriend[] {
 	return out.sort((a, b) => Number(b.now) - Number(a.now) || b.min - a.min || Math.max(...b.in.map((x) => x.n ?? 0)) - Math.max(...a.in.map((x) => x.n ?? 0)) || a.name.localeCompare(b.name));
 }
 
+/** How many boxes on screen want this game. */
+const wanted = new Map<number, number>();
+let last: Promise<void> = Promise.resolve(); // one game after the other
+
+/**
+ * A store is read in parts. After each part everything else gets as long as that part took: the backend answers one call at a time.
+ * A page that was left is not read on (null); the backend keeps how far it was.
+ */
+export async function readParts<T extends { more?: boolean }>(call: () => Promise<T | undefined>, here: () => boolean, rest = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<T | undefined | null> {
+	let a: T | undefined;
+	for (let i = 0; i < 60; i++) {
+		if (!here() && !breaks.friendleft) return null;
+		const t = performance.now();
+		a = await call();
+		if (!a?.more) break;
+		await rest(Math.min(4000, Math.max(200, performance.now() - t)));
+	}
+	return a;
+}
+
 async function ask(real: number, appid: number): Promise<void> {
 	const accounts = await accountsNow();
 	const rec = importRecords()[String(appid)];
@@ -55,12 +75,11 @@ async function ask(real: number, appid: number): Promise<void> {
 	};
 	for (const store of getFriendStores()) {
 		if (!accounts?.[store]?.signedIn) continue;
-		let a: Answer | undefined;
-		// Epic reads a few profiles per call the first time in half a day
-		for (let i = 0; i < 60; i++) {
-			a = asJson<Answer>(await backend.store_friends(store, real, store === 'epic' && rec?.store === 'epic' ? rec.ns ?? '' : '', getStoreLookup()));
-			if (!a?.more) break;
-		}
+		const a = await readParts(
+			async () => asJson<Answer>(await backend.store_friends(store, real, store === 'epic' && rec?.store === 'epic' ? rec.ns ?? '' : '', getStoreLookup())) ?? undefined,
+			() => wanted.has(real),
+		);
+		if (a === null) return void cache.delete(real);
 		if (a?.ok) problems.delete(store);
 		else problems.set(store, a?.why ?? 'no answer');
 		raw.push(...rows(a?.people));
@@ -74,7 +93,7 @@ function load(real: number, appid: number): void {
 	if (mock || running.has(real) || (c && Date.now() - c.at < AGAIN)) return;
 	running.set(
 		real,
-		ask(real, appid)
+		(last = last.then(() => ask(real, appid)))
 			.catch((e) => console.warn('[GamePageEnhancer] friends of other stores: ' + String(e)))
 			.finally(() => running.delete(real)),
 	);
@@ -86,6 +105,7 @@ export function useStoreFriends(real: number, appid: number): StoreFriend[] {
 	useEffect(() => {
 		const draw = (): void => tick((n) => n + 1);
 		listeners.add(draw);
+		wanted.set(real, (wanted.get(real) ?? 0) + 1);
 		const off = onAccounts(() => {
 			cache.clear();
 			load(real, appid);
@@ -93,6 +113,9 @@ export function useStoreFriends(real: number, appid: number): StoreFriend[] {
 		load(real, appid);
 		return () => {
 			listeners.delete(draw);
+			const n = (wanted.get(real) ?? 1) - 1;
+			if (n) wanted.set(real, n);
+			else wanted.delete(real);
 			off();
 		};
 	}, [real, appid]);

@@ -45,7 +45,7 @@ export const HOMEBREW_CSS = `
 .hb-tags { display: flex; flex-wrap: wrap; gap: 6px; height: 30px; overflow: hidden; flex: 0 1 auto; min-width: 0; }
 .hb-gap { flex: none; }
 .hb-sp { flex: 1; }
-.hb-dim { color: var(--dim); font-variant-numeric: tabular-nums; }
+.hb-dim { color: var(--dim); font-variant-numeric: tabular-nums; } .hb-bar > .hb-dim { flex: none; white-space: nowrap; }
 
 .hb-w main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .hb-list { position: absolute; inset: 0 auto 0 0; overflow: hidden auto; transition: width var(--move); }

@@ -123,7 +123,7 @@ export const PAGE_MENU_CSS = `
 .gm-tri button[data-k=on] { --c: #5fd07a; } .gm-tri button[data-k=off] { --c: #ff6b61; }
 .gm-tri button:not(.on):hover { color: var(--c); background: rgba(255,255,255,.07); } .gm-tri button:hover svg { scale: 1.12; } .gm-tri button:active svg { scale: .82; } .gm-tri button.on {/* keep */ color: #fff; }
 .gm-tri button:focus-visible { outline: 2px solid var(--gpe-accent, #1a9fff); outline-offset: 1px; }
-.gm-chip { height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; look: button; } .gm-chip.on { look: chosen; }
+.gm-chip { height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; look: button; } .gm-chip.on { look: chosen; } .gm-chip.none { opacity: .45; cursor: default; }
 h3 .gm-no { margin-left: auto; color: var(--gpe-warn, #d0a64a); font-weight: 400; font-size: 12px; }
 .gm-path { margin: 4px 0 2px; font-size: 13px; color: #dcdedf; overflow-wrap: anywhere; }
 .gm-locs { margin-top: 10px; display: grid; gap: 4px; } .gm-loc { display: flex; justify-content: space-between; gap: 8px; height: 32px; align-items: center; padding: 0 10px; font-size: 12px; cursor: pointer; look: button; } .gm-loc.on { look: chosen; } .gm-loc i { font-style: normal; color: #8b9098; }

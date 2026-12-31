@@ -105,6 +105,8 @@ const CSS = `
 .gwn-pg { display: flex; min-width: 0; min-height: 0; } .gwn-in { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .gwn .gwn-in > .gi-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .gwn .gk-hd p { min-height: 20px; }
+/* the copies of a save are cards like everything else in this window */
+.gwn .gk-list { gap: 8px; margin: 0; border: 0; } .gwn .gk-row { padding: 12px 18px; border: 0; border-radius: calc(var(--gi-radius, 3px) * 2.4); background: var(--gk-card); box-shadow: inset 0 0 0 1px var(--gi-line); }
 /* a folder's path gets a line of its own, the buttons stand under it */
 .gwn .gk-ft > div:has(bdi) { flex: 1 0 100%; } .gwn .gk-ft > div:has(bdi) + .gi-b { margin-left: auto; }
 .gwn-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gwn-x svg { width: 20px; height: 20px; }

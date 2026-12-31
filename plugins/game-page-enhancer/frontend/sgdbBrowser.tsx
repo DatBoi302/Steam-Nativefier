@@ -56,8 +56,10 @@ export function openSgdbBrowser(o: SgdbOpen) {
 	if (host) closeSgdbBrowser();
 	// a game's window sits on its page; the free one on the library's main panel, which every library page shares
 	// ... unless it was opened from a window of ours (Settings > Stylizer): then it goes in front of that one
-	const over = anyWindow();
-	const parent = over ? doc.body : pageNode(doc, !o.appid) ?? doc.body;
+	// ... and over the whole window where Steam is small: beside the list of games the pictures would have no room left (200 % on 1080p)
+	const page = pageNode(doc, !o.appid);
+	const over = anyWindow() || (!!page && page.clientWidth < 900);
+	const parent = over ? doc.body : page ?? doc.body;
 	const h = doc.createElement('div');
 	h.setAttribute(MARKER, String(o.appid));
 	h.className = 'gpe-emu-page-host';

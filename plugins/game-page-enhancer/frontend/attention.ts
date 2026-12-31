@@ -1,4 +1,5 @@
 import { known } from './cloudSaves';
+import { breaks } from './diag/breaks';
 import type { GamePage } from './gameWindowOpen';
 import { downloadOf } from './itchInstall';
 import { careGame, lastWork, updateFor } from './storeUpdates';
@@ -10,6 +11,7 @@ import type { Result, Update } from './storeUpdates';
 export type Call = { page: GamePage; text: string };
 export function callsOf(i: { job?: Pick<Job, 'state' | 'error'>; update?: Update; last?: Result; cloud?: Pick<Known, 'ask'> }): Call[] {
 	const out: Call[] = [];
+	if (breaks.storedot) return out;
 	const { job, last } = i;
 	if (job) {
 		if (job.state === 'paused' && job.error) out.push({ page: 'updates', text: 'A download stopped' });

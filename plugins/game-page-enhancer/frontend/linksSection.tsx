@@ -15,7 +15,7 @@ import { Grow, useSlider } from './motion';
 import { tidyNow } from './pageButtons';
 import { applyFold } from './widgetCollapse';
 import { Sym, type SymbolName } from './symbols';
-import { getLinksForApp, getPresetCache, isPresetEnabledFor, prepareLinks, presetLabel, setPresetForGame } from './presetStore';
+import { getLinksForApp, getPresetCache, isPresetEnabledFor, needsMatch, prepareLinks, presetLabel, setPresetForGame } from './presetStore';
 import { Btn, Muted, Section } from './ui';
 
 /**
@@ -214,9 +214,10 @@ export function ManagePanel({ appid, part, onChange }: { appid: number; part: Me
 				<>
 					<div className="gm-links">
 						{presets.map((p) => {
-							const on = isPresetEnabledFor(appid, p);
+							const none = needsMatch(appid, p.url_template); // it cannot be on this page, whatever is chosen
+							const on = !none && isPresetEnabledFor(appid, p);
 							return (
-								<button key={p.name} type="button" className={`gm-chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => apply(setPresetForGame(appid, p.name, !on))}>
+								<button key={p.name} type="button" className={`gm-chip${on ? ' on' : ''}${none ? ' none' : ''}`} aria-disabled={none || undefined} title={none ? 'Needs a Steam match, and this game has none' : undefined} aria-pressed={on} onClick={() => !none && void apply(setPresetForGame(appid, p.name, !on))}>
 									{presetLabel(p.name)}
 								</button>
 							);

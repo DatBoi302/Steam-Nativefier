@@ -4,6 +4,7 @@ import { probeGameFiles } from '../gameFilesProbe';
 import { careState } from '../../storeUpdates';
 import { getUpdatesAuto, getUpdatesLook } from '../../prefs';
 import { asJson } from '../../bridge';
+import { probeSort } from '../../achievementSort';
 import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
@@ -381,6 +382,25 @@ register(
 			if (r?.error) return W('could not be tried: ' + r.error, 'backend/achievements.lua probe_copies', r);
 			const bad = Array.isArray(r?.bad) ? r.bad : [];
 			return bad.length ? F(bad.join('; '), 'backend/achievements.lua candidates, own_key; rpc_functions.lua ach_options', r) : P('a copy from a store reads its own unlocks only');
+		},
+	},
+	{
+		id: 'ach.files',
+		group: 'achievements',
+		title: 'The unlock files of every emulator are understood, and nothing locked counts as unlocked',
+		run: async () => {
+			const r = asJson<{ bad?: string[]; tried?: number; error?: string }>(await backend.ach_files_probe(breaks.stores === true));
+			const bad = Array.isArray(r?.bad) ? r.bad : [];
+			return r?.error || !r?.tried || bad.length ? F(r?.error ?? (bad.slice(0, 4).join('; ') || 'gave no answer'), 'backend/achfiles.lua parse', r ?? {}) : P(`${r.tried} kinds of file read as they should be`);
+		},
+	},
+	{
+		id: 'ach.sort',
+		group: 'achievements',
+		title: 'The library’s sort by achievement percentage knows non-Steam games, and Steam’s own numbers stay',
+		run: () => {
+			const r = probeSort();
+			return r.bad.length ? F(r.bad.join('; '), 'frontend/achievementSort.ts startAchievementSort', r) : P(`five kinds of game sorted right; ${r.known} games read so far`, r);
 		},
 	},
 	{

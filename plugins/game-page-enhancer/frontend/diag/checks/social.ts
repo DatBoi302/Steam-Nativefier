@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ContextBridge } from '../../contextBridge';
 import { hookProps } from '../../propsHook';
 import { healAddress, withPlaytime } from '../../bigPicture';
 import { appidFromPath, bigPath, inBigPicture } from '../../pageWatcher';
@@ -7,13 +10,17 @@ import { refreshDlc, refreshSocial } from '../../libraryLinks';
 import { pretendDlc } from '../../dlc';
 import { steamWord } from '../../steamWords';
 import { closeItchInstall } from '../../itchInstall';
+import { callsOf } from '../../attention';
+import { importRecords } from '../../importer';
+import { keeper } from '../../storeUpdates';
+import { STORE_MARKER } from '../../storeButton';
 import { feedStatus, onOwnCard, ownActivityStatus } from '../../ownActivity';
 import { isLabel } from '../../steamText';
 import { getCurrentAppid, goQuietly, refreshCurrentPage } from '../../pageWatcher';
 import { getCardsBox, getDlcBox, getNonSteamWidgets, getOwnUnlocks, getPlaybarHidden, getReviewBox, inScope, getFeed, getFriendStores, getWorkshopBox, setFeed, type FeedKind } from '../../prefs';
 import { isStandIn, NAMES, sectionStatus } from '../../steamSections';
 import { getFriendsGameplayRaw } from '../../friendsCompare';
-import { setFriendsMock, storeFriendsStatus } from '../../storeFriends';
+import { readParts, setFriendsMock, storeFriendsStatus } from '../../storeFriends';
 import { merge } from '../../ownedOn';
 import { intoColumns } from '../../playbarHost';
 import { breaks } from '../breaks';
@@ -193,7 +200,35 @@ register({
 	},
 });
 
-/** Made-up people on the open page, no store is asked. Breaks: `friendsadd`, `friendtwice`, `badgeshape`, `friendloose`. */
+/** A host that is not in Steam's page yet, then is. Nothing of it can be seen. Break: `bridgeonce`. */
+register({
+	id: 'page.bridge',
+	group: 'game page',
+	title: 'A part of Steam waits until its place is in Steam’s page, and then gets everything it needs from it',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const at = doc.querySelector(steamSel('appMain', 'MainPanel')) ?? doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
+		if (!at) return S('no library page is open');
+		const box = doc.createElement('div');
+		box.style.display = 'none';
+		const root = createRoot(box);
+		const drawn = (): boolean => !!box.querySelector('i');
+		try {
+			root.render(createElement(ContextBridge, null, createElement('i')));
+			await wait(350);
+			const early = drawn();
+			at.appendChild(box);
+			await wait(400);
+			if (early) return F('it is drawn before its place is in the page: Steam’s box fails and stays away', 'frontend/contextBridge.tsx', { early });
+			return drawn() ? P('waits, then draws') : F('it is not drawn after its place came into the page', 'frontend/contextBridge.tsx', { early });
+		} finally {
+			root.unmount();
+			box.remove();
+		}
+	},
+});
+
+/** Made-up people on the open page, no store is asked. Breaks: `friendsadd`, `friendtwice`, `badgeshape`, `friendloose`, `friendleft`. */
 register({
 	id: 'page.friends',
 	group: 'game page',
@@ -203,6 +238,15 @@ register({
 		const r = asJson<{ bad?: string[]; error?: string }>(await backend.store_friends_probe(breaks.friendloose === true));
 		const bad = Array.isArray(r?.bad) ? r.bad : [];
 		if (r?.error || bad.length) return F(r?.error ?? bad.join('; '), 'backend/storefriends.lua', r);
+		// read in parts: everything else gets a turn, and a page that was left is not read on
+		const parts = async (leaveAfter: number) => {
+			let asked = 0;
+			let rested = 0;
+			const a = await readParts(async () => (await wait(40), { more: ++asked < 4 }), () => asked < leaveAfter, async (ms) => void (rested += ms));
+			return { asked, rested, end: a === null ? 'left' : 'read' };
+		};
+		const [stay, leave] = [await parts(99), await parts(2)];
+		if (stay.asked !== 4 || stay.rested < 450 || leave.asked !== 2 || leave.end !== 'left') return F('friends are read without a pause, or on after the page was left', 'frontend/storeFriends.ts readParts', { stay, leave });
 		const page = await matchedPage();
 		if (!page) return S('the rules hold; no non-Steam game is matched to look at');
 		if (!getNonSteamWidgets() || !inScope('friends', true, page.appid)) return S('the rules hold; the friends box is switched off');
@@ -223,6 +267,9 @@ register({
 			const at = people();
 			const data = { real: page.real, people: at.length, badges: at.map((e) => e.querySelectorAll('.gpe-sf-b').length), count: [before, count()], stores, ...storeFriendsStatus() };
 			if (!at.length) return F('they are not in the box', 'frontend/friendsBox.tsx Box, addPeople, TakeForm', data);
+			const row = at[0]?.parentElement;
+			const tall = row ? Math.max(...[...row.children].map((e) => (e as HTMLElement).offsetTop + (e as HTMLElement).offsetHeight)) - Math.min(...[...row.children].map((e) => (e as HTMLElement).offsetTop)) : 0;
+			if (row && row.scrollHeight > tall + 1) return F(`the row of friends is ${row.scrollHeight - tall} px higher than its pictures: Steam offers to show 0 more`, 'frontend/dom.ts .gpe-steamsec div:has(> .gpe-sf)', data);
 			if (at.length !== 2) return F(`2 people stand there as ${at.length}`, 'frontend/storeFriends.ts join', data);
 			if (count() - before !== 2) return F(`Steam’s count went up by ${count() - before}, not by 2`, 'frontend/friendsBox.tsx addPeople', data);
 			if (data.badges.join() !== '2,1') return F(`badges: ${data.badges.join(', ')} instead of 2, 1`, 'frontend/friendsBox.tsx Badges', data);
@@ -232,6 +279,52 @@ register({
 		} finally {
 			setFriendsMock(null);
 		}
+	},
+});
+
+/** Opens the window and closes it; nothing is asked or started. Break: `storedot`. */
+register({
+	id: 'page.storebutton',
+	group: 'game page',
+	title: 'The store button stands in the play bar, opens the game’s window, and its dot means something',
+	limitMs: 15_000,
+	run: async () => {
+		const at = 1_700_000_000;
+		const update = { store: 'epic', game: 'x', have: '1', offer: '2' } as any;
+		const last = (seen: boolean): any => ({ work: 'update', state: 'error', at, seen });
+		const rows: Array<[string, string, string]> = (
+			[
+				['nothing', {}, ''],
+				['an update', { update }, 'updates'],
+				['a download that runs', { job: { state: 'downloading' } }, ''],
+				['paused by the user', { job: { state: 'paused' } }, ''],
+				['a download that stopped', { job: { state: 'paused', error: 'x' }, update }, 'updates'],
+				['a failed update', { last: last(false) }, 'updates'],
+				['a failure seen already', { last: last(true) }, ''],
+				['two saves', { cloud: { ask: {} } }, 'cloud'],
+				['an update and two saves', { update, cloud: { ask: {} } }, 'updates cloud'],
+			] as Array<[string, any, string]>
+		).map(([n, i, want]) => [n, callsOf(i).map((c) => c.page).join(' '), want]);
+		const wrong = rows.filter(([, got, want]) => got !== want);
+		if (wrong.length) return F(wrong.map(([n, got]) => `${n}: ${got || 'no dot'}`).join('; '), 'frontend/attention.ts callsOf', { wrong });
+		const mine = (id: number): boolean => !!g.appStore?.GetAppOverviewByAppID?.(id) && !!keeper(id);
+		const open = getCurrentAppid();
+		const id = open && mine(open) ? open : Object.keys(importRecords()).map(Number).find(mine);
+		if (!id) return S('the dot’s rules are kept; no game from a store is here to show the button');
+		if (open !== id) goQuietly('/library/app/' + id);
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('a window is open');
+		const all = (): HTMLElement[] => (getCurrentAppid() === id ? [...doc.querySelectorAll<HTMLElement>(`[${STORE_MARKER}]`)].filter((b) => b.offsetWidth) : []);
+		for (let i = 0; i < 50 && !all().length; i++) await wait(100);
+		const b = all()[0];
+		const twice = all().some((x) => x.parentElement!.querySelectorAll(`[${STORE_MARKER}]`).length > 1); // the bar itself and the one that stays at the top have one each
+		if (!b || twice) return F(b ? 'it stands there twice' : 'it is not there', 'frontend/storeButton.ts mount', { id });
+		if (!b.title || !b.querySelector('svg')) return F('it has no name or no logo', 'frontend/storeButton.ts sync, mount', { title: b.title });
+		b.click();
+		for (let i = 0; i < 20 && !doc.querySelector('.gwn'); i++) await wait(100);
+		const got = !!doc.querySelector('.gwn .gwn-sd .on');
+		closeItchInstall(undefined, true);
+		return got ? P(`${rows.length} cases for the dot; the button opens the window`, { title: b.title }) : F('a click does not open the game’s window', 'frontend/storeButton.ts go, gameShell.tsx', { id });
 	},
 });
 

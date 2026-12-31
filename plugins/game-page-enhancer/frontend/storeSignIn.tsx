@@ -216,13 +216,14 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 	const [problem, setProblem] = useState('');
 	const [paste, setPaste] = useState('');
 	/** what the running attempt offers the buttons (its address, verifier and state live in the effect) */
-	const act = useRef<{ browser: () => void; paste: (text: string) => void } | null>(null);
+	const act = useRef<{ browser: () => void; paste: (text: string) => void; key: () => void } | null>(null);
 	const body = useRef<HTMLDivElement | null>(null);
 	const view = useRef<any>(null);
 	/** itch.io only: an API key the user made on itch.io, the optional way in */
 	const [keyText, setKeyText] = useState('');
 	const useKey = async () => {
 		const key = keyText;
+		const mine = body.current?.closest('.gpe-signin-host');
 		setKeyText('');
 		setProblem('');
 		setPhase('working');
@@ -235,7 +236,7 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 		}
 		setText(r.name ?? '');
 		setPhase('done');
-		setTimeout(() => closeSignIn(), 2500);
+		setTimeout(() => isOpenCard(mine) && closeSignIn(), 2500); // not the card of another store opened since
 	};
 	const name = STORE_NAMES[store];
 	current.phase = phase;
@@ -419,7 +420,15 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 			}
 			if (!stale()) setAuto(false);
 		};
-		act.current = { browser: () => void browser(), paste };
+		// the key card needs no page: its load timeout may not throw the user out while they type
+		const key = () => {
+			shown = true;
+			clearTimeout(timer);
+			dropView();
+			setProblem('');
+			setPhase('key');
+		};
+		act.current = { browser: () => void browser(), paste, key };
 
 		return () => {
 			dead = true;
@@ -474,7 +483,7 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 					<div className="gpe-signin-ways">
 						<Way d="M3 5h18v14H3zM3 9h18" title="Sign in here" text="Name and password inside Steam. The shop is signed in as well." main onClick={() => (closeSignIn(), openSignIn(store, 'here'))} />
 						<Way d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" title="Use my browser" text="With the passwords and sign-ins saved there." disabled={!ready} onClick={() => act.current?.browser()} />
-						{store === 'itch' && <Way d="M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 12l8-8M16 7l3 3" title="Use an API key" text="Paste a key you made on itch.io." onClick={() => (setProblem(''), setPhase('key'))} />}
+						{store === 'itch' && <Way d="M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 12l8-8M16 7l3 3" title="Use an API key" text="Paste a key you made on itch.io." onClick={() => act.current?.key()} />}
 					</div>
 				)}
 				{phase === 'browser' && (
@@ -589,7 +598,7 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 						Use my browser
 					</Btn>
 					{store === 'itch' && (
-						<Btn onClick={() => (setProblem(''), setPhase('key'))}>Use an API key</Btn>
+						<Btn onClick={() => act.current?.key()}>Use an API key</Btn>
 					)}
 				</div>
 			)}
@@ -598,6 +607,7 @@ function SignIn({ store, startWith }: { store: StoreId; startWith?: Way }) {
 }
 
 let host: HTMLElement | null = null;
+const isOpenCard = (h: unknown): boolean => !!h && h === host;
 let root: Root | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 const current: { store: StoreId | null; phase: Phase | null; host: string; view: any } = { store: null, phase: null, host: '', view: null };
@@ -626,6 +636,7 @@ export function closeSignIn() {
  * is caught from the address (itch.io, Xbox: the helper stops the loopback redirect and passes it on; GOG: the success page; Epic: a JSON page read
  * through the helper). Resolves false when the browser cannot be used (the card takes over).
  */
+let endBefore: (() => void) | undefined; // a sign-in still open in the store browser: another one takes its place
 let keyWay: (() => void) | undefined; // set while itch.io's sign-in is open in the store browser: its bar offers the API key
 storeBarExtras.push({
 	render: () =>
@@ -636,6 +647,7 @@ storeBarExtras.push({
 		) : null,
 });
 async function signInInBrowser(store: StoreId): Promise<boolean> {
+	endBefore?.();
 	const verifier = random();
 	const state = random();
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
@@ -648,16 +660,18 @@ async function signInInBrowser(store: StoreId): Promise<boolean> {
 		done = true;
 		off.forEach((f) => f());
 		off = [];
+		if (endBefore === end) endBefore = undefined;
 		keyWay = undefined;
 		setStoreBanner('');
 	};
+	endBefore = end;
 	const finish = async (code: string) => {
 		if (done) return;
 		end();
 		setStoreBanner('Finishing the sign-in…');
 		browserGo(`https://${store === 'epic' ? 'store.epicgames.com/en-US/' : store === 'gog' ? 'www.gog.com/en/' : store === 'xbox' ? XBOX_HOME.slice(8) : 'itch.io/'}`); // leave the answer's address at once
-		const a = asJson<{ ok: boolean; name?: string; error?: string; xbox?: boolean }>(await backend.accounts_finish(store, code, verifier));
-		await loadAccounts();
+		const a = asJson<{ ok: boolean; name?: string; error?: string; xbox?: boolean }>(await backend.accounts_finish(store, code, verifier).catch(() => '{}'));
+		await Promise.resolve(loadAccounts()).catch(() => undefined);
 		setStoreBanner('');
 		note(a.ok ? 'signed in (store browser)' : 'sign-in failed (store browser)');
 		toastLine(a.ok ? `Signed in to ${STORE_NAMES[store]}${a.name ? ` as ${a.name}` : ''}.` : whyNot(a));
@@ -700,8 +714,9 @@ async function signInInBrowser(store: StoreId): Promise<boolean> {
 	note(`store browser ${started.ok ? 'open' : 'not started'}`);
 	if (!started.ok) {
 		end();
-		return false;
+		return started.reason === 'closed'; // the user closed it while it started: no other window in its place
 	}
+	if (done) return true;
 	if (store === 'itch')
 		keyWay = () => {
 			end();
@@ -744,7 +759,7 @@ function openCard(store: StoreId, startWith?: Way) {
 }
 
 // Steam's own navigation (a top-bar click) would leave the view floating over the next page
-onNavigate(() => closeSignIn());
+onNavigate((_appid, info) => void ((!info.refresh || breaks.refreshclose) && closeSignIn())); // not when the open page is only drawn again (new achievements, a setting)
 
 (globalThis as any).__gpeSignIn = {
 	open: openSignIn,

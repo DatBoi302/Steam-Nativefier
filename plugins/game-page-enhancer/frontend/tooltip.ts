@@ -59,6 +59,25 @@ function cutText(el: HTMLElement | null): string {
 
 const DELAY_MS = 380;
 
+const reactTitle = (el: Element): unknown => {
+	for (const k in el) if (k.startsWith('__reactProps$')) return (el as any)[k]?.title;
+	return undefined;
+};
+const fromReact = new WeakSet<Element>();
+/** The tooltip of an element now. Its `title` is moved away so the browser shows no bubble; React does not know, so a title it has dropped since is dropped here. */
+export function tipOf(el: Element): string {
+	const title = el.getAttribute('title');
+	if (title) {
+		el.setAttribute('data-gpe-tip', title);
+		el.removeAttribute('title');
+		if (reactTitle(el)) fromReact.add(el);
+	} else if (fromReact.has(el) && !reactTitle(el)) {
+		fromReact.delete(el);
+		el.removeAttribute('data-gpe-tip');
+	}
+	return el.getAttribute('data-gpe-tip') ?? '';
+}
+
 let installedDoc: Document | undefined;
 let tip: HTMLElement | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,6 +90,7 @@ function hide() {
 }
 
 function show(el: Element, text: string) {
+	if (!el.isConnected) return hide(); // gone during the delay: it would stand in the corner
 	const doc = el.ownerDocument;
 	if (!tip || !tip.isConnected) {
 		tip = doc.createElement('div');
@@ -135,6 +155,13 @@ export function probeTip(loose = false): string[] {
 		el.style.width = '30px';
 		if (!worthTelling(el, 'A name to read') || !cutText(el)) bad.push('a name that is cut off cannot be read in full');
 		el.style.cssText = el.textContent = '';
+		const props = { title: 'Before' as string | undefined };
+		(el as any).__reactProps$probe = props;
+		el.title = 'Before';
+		const was = tipOf(el);
+		if (!loose) props.title = undefined;
+		if (was !== 'Before' || el.title || tipOf(el)) bad.push('a tooltip stays after its text was taken away');
+		el.removeAttribute('data-gpe-tip');
 		if (!current) {
 			show(el, 'One line of text that is long enough to need a second one, and then a little more.');
 			const lines = tip!.offsetHeight / (parseFloat(doc.defaultView!.getComputedStyle(tip!).lineHeight) || 16);
@@ -168,12 +195,7 @@ function install(doc: Document) {
 				return;
 			}
 			if (holder === current) return;
-			const title = holder.getAttribute('title');
-			if (title) {
-				holder.setAttribute('data-gpe-tip', title);
-				holder.removeAttribute('title'); // keep the native bubble from showing
-			}
-			const text = holder.getAttribute('data-gpe-tip');
+			const text = tipOf(holder);
 			if (!text) return;
 			if (!worthTelling(holder, text)) return hide();
 			hide();

@@ -81,11 +81,10 @@ function Which({ title, store, first, play, bad: bad0, pick, leave, shown, close
 			<header>
 				<Glyph d={p === 'here' ? ICON.pc : CLOUD_ICONS.cloud} />
 				<b>{name}</b>
-				{s.tag && <i className="gk-tag warn">{s.tag}</i>}
+				{s.tag ? <i className="gk-tag warn">{s.tag}</i> : s.newer && <i className="gk-tag">Newer</i>}
 			</header>
 			<div className="cw-l">
 				<strong>{s.when}</strong>
-				{s.newer && <i className="gk-tag">Newer</i>}
 			</div>
 			<dl>
 				<dt>Size</dt>
@@ -117,7 +116,7 @@ function Which({ title, store, first, play, bad: bad0, pick, leave, shown, close
 				</div>
 				<div className={`gk-safe ${bad ? 'cw-bad' : ''}`} role="status">
 					<Glyph d={bad ? CLOUD_ICONS.warn : ICON.safe} />
-					<span>{bad || 'Nothing gets lost. The save you don’t pick is copied and checked first, and stays under Earlier saves.'}</span>
+					<span>{bad || 'Nothing gets lost. The save you don’t pick is copied and checked first, and stays under Saves.'}</span>
 				</div>
 			</div>
 			<div className="gk-ft">
@@ -291,7 +290,7 @@ export function startCloudWindows(): void {
 }
 
 export const CW_CSS = `
-.cw.gi .gi-body { flex: none; overflow: visible; }
+.cw.gi .gi-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .cw .gk-hd p { min-height: 41px; }
 .cw .gk-hd p.cw-one { min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw .gk-tag { margin: 0; } .cw-side header .gk-tag { margin-left: auto; }

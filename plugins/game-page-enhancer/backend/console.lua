@@ -111,6 +111,7 @@ M.registry = registry
 local function documents()
 	return win(registry("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", "Personal") or (text.to_utf8(os.getenv("USERPROFILE") or "") .. "\\Documents"))
 end
+M.documents = documents
 local function folder_here(p)
 	return p ~= nil and p ~= "" and text.list(p) and true or false
 end
