@@ -12,6 +12,7 @@ import { steamWord } from '../../steamWords';
 import { closeItchInstall } from '../../itchInstall';
 import { closeCursorMenu } from '../../cursorMenu';
 import { openGameWindow } from '../../gameWindowOpen';
+import { pagesOf } from '../../gameShell';
 import { moveTime } from '../../moves';
 import { postAt } from '../../nativeLinkMenu';
 import { isOurs } from '../../tooltip';
@@ -369,6 +370,36 @@ register({
 			if (most > 1 || data.left || data.moving) return F('something of the old page stays', 'frontend/glide.ts usePageMove, moves.ts plan', data);
 			if (data.off > 1) return F(`the mark stands ${data.off} px off its page`, 'frontend/gameShell.tsx .gwn-on', data);
 			return now.width === box.width && now.height === box.height ? P('one move, one mark, one page left', data) : F('the window changes its size', 'frontend/gameShell.tsx', data);
+		} finally {
+			closeItchInstall(undefined, true);
+		}
+	},
+});
+
+/** Opens the window of a game with saves and only looks. Break: `savespop`. */
+register({
+	id: 'ui.savesmove',
+	group: 'game page',
+	title: 'The page Saves moves in with its content, not empty',
+	limitMs: 15_000,
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('a window is open');
+		const two = (x: number): boolean => pagesOf(x).includes('saves') && pagesOf(x).length > 1;
+		const id = [getCurrentAppid() ?? 0, ...Object.keys(importRecords()).map(Number)].find((x) => x && g.appStore?.GetAppOverviewByAppID?.(x) && two(x));
+		if (!id) return S('no game here has the page Saves and another one');
+		openGameWindow(id, { page: pagesOf(id).find((p) => p !== 'saves') });
+		try {
+			await wait(2500);
+			const tab = [...doc.querySelectorAll<HTMLElement>('.gwn-sd button')][pagesOf(id).indexOf('saves')];
+			if (!tab) return F('the window has no page Saves', 'frontend/gameShell.tsx pagesOf');
+			const size = (): number => doc.querySelector('.gwn-pg:not(.gpe-ghosts)')?.querySelectorAll('*').length ?? 0;
+			tab.click();
+			await wait(60);
+			const first = size();
+			await wait(1500);
+			const data = { first, last: size() };
+			return first > data.last * 0.8 ? P(`${first} of ${data.last} parts are there when it moves`, data) : F(`it moves in with ${first} of ${data.last} parts, the rest pops up later`, 'frontend/saveCopies.tsx readSavesAhead, gameShell.tsx open', data);
 		} finally {
 			closeItchInstall(undefined, true);
 		}

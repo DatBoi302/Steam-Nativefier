@@ -9,6 +9,9 @@ import { gameKind } from '../../gameType';
 import { canUninstall, careIdOf, cloudStoreOf, copyOf, extraKind, importRecords, linkOffer, linkStore, passesNoOptions, unlinkStore } from '../../importer';
 import { getImportCollections } from '../../prefs';
 import { properName } from '../../renamer';
+import { newOnes } from '../../addByName';
+import { getAppInfo } from '../../matchStore';
+import { getLibraryDocument } from '../../dom';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
 import { ANY, markOfConsole } from '../../consoleMarks';
@@ -166,5 +169,41 @@ register({
 		}
 		if (!joined) return F('it is linked, but not in the collection', 'frontend/importer.ts linkStore, intoCollection', { col: !!col });
 		return inIt(col) || importRecords()[String(id)] ? F('unlinked, but still in the collection', 'frontend/importer.ts unlinkStore, removeFromCollection') : P('joined and left');
+	},
+});
+
+/** Types a name in Add Games and only looks. Break: `addname`. */
+register({
+	id: 'games.byname',
+	group: 'settings window',
+	title: 'The search of Add Games finds any game on Steam, and each game once',
+	limitMs: 45_000,
+	run: async () => {
+		const key = (t: string): string => t.toLowerCase();
+		const got = newOnes([{ appid: 1, name: 'One™' }, { appid: 2, name: 'Two' }, { appid: 3, name: 'Three' }, { appid: 1, name: 'One' }, { appid: 0, name: 'x' }], [{ title: 'two' }, { title: 'Drei', steam: 3 }], key, () => undefined);
+		if (got.length !== 1 || got[0].x.title !== 'One' || got[0].x.steam !== 1) return F('a game that is listed already is offered again, or one is missing', 'frontend/addByName.ts newOnes', { got: got.length });
+		const w = globalThis as any;
+		if (w.__gpeSettings?.isOpen?.()) return S('the settings window is open');
+		const doc = getLibraryDocument();
+		const until = async (f: () => unknown, ms: number): Promise<boolean> => {
+			for (let t = 0; t < ms; t += 100) {
+				if (f()) return true;
+				await new Promise((r) => setTimeout(r, 100));
+			}
+			return false;
+		};
+		w.__gpeSettings.open('lib.add');
+		try {
+			if (!(await until(() => doc.querySelector('.gwj[data-gpe-add=ready]'), 25_000))) return W('the games were not read in time', 'frontend/addGames.tsx useItems');
+			const box = doc.querySelector<HTMLInputElement>('.gwj .gwy-q')!;
+			const view = doc.defaultView as any;
+			Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, 'value')!.set!.call(box, '400'); // Portal's AppID
+			box.dispatchEvent(new view.Event('input', { bubbles: true }));
+			const there = await until(() => doc.querySelector('.gwj-row[data-k="folder:steam:400"]') ?? [...doc.querySelectorAll('.gwj-row b')].some((b) => b.textContent === 'Portal'), 8000);
+			if (there) return P('a game that is not here was found by its AppID');
+			return (await getAppInfo(400))?.ok ? F('Steam knows the game, the list does not show it', 'frontend/addByName.ts useSteamHits') : W('Steam gave no game for an AppID (offline?)', 'frontend/matchStore.ts getAppInfo');
+		} finally {
+			w.__gpeSettings.close();
+		}
 	},
 });

@@ -11,7 +11,7 @@ import { careTitle } from './importer';
 import { closeItchInstall, Glyph, openCard, setWorkWindow, XGlyph } from './itchInstall';
 import { usePageMove } from './glide';
 import { gameLabel, getOverride, isShortcutApp } from './matchStore';
-import { GK_CSS, ICON, Saves } from './saveCopies';
+import { forgetSavesAhead, GK_CSS, ICON, readSavesAhead, Saves } from './saveCopies';
 import { useSlider } from './motion';
 import { saveMenuOn } from './saveLocation';
 import { steamWord } from './steamWords';
@@ -60,12 +60,27 @@ function GameWindow({ appid, o }: { appid: number; o: GameWindowAt }) {
 	const pages = pagesOf(appid, o);
 	const [at, setAt] = useState<GamePage | undefined>(o.page);
 	const on = at && pages.includes(at) ? at : pages[0];
+	const [want, setWant] = useState<GamePage | undefined>(undefined); // the mark follows the click at once, the page may still be read
+	const marked = want && pages.includes(want) ? want : on;
 	const { box, bar } = useSlider(undefined, true);
 	const pane = useRef<HTMLElement>(null);
 	const leave = usePageMove(pane, String(on));
-	const open = (p: GamePage): void => {
-		if (p === on) return;
-		leave({ x: 0, y: Math.sign(pages.indexOf(p) - pages.indexOf(on)) });
+	const aim = useRef<GamePage | undefined>(undefined);
+	const ahead = useRef<Promise<void> | undefined>(undefined);
+	const now = useRef(on);
+	now.current = on;
+	useEffect(() => {
+		if (pages.includes('saves') && !o.at) ahead.current = readSavesAhead(appid, title);
+		return () => ((aim.current = undefined), forgetSavesAhead(appid));
+	}, []);
+	const open = async (p: GamePage): Promise<void> => {
+		aim.current = p;
+		setWant(p);
+		if (p === now.current) return;
+		// clicked before its saves were read: the page waits for them a moment, or it would move in empty
+		if (p === 'saves' && ahead.current) await Promise.race([ahead.current, new Promise((r) => setTimeout(r, 400))]);
+		if (aim.current !== p || p === now.current) return;
+		leave({ x: 0, y: Math.sign(pages.indexOf(p) - pages.indexOf(now.current)) });
 		setAt(p);
 	};
 	const calls = o.files || o.cloud ? [] : attention(appid).map((x) => x.page);
@@ -79,7 +94,7 @@ function GameWindow({ appid, o }: { appid: number; o: GameWindowAt }) {
 				</span>
 				<b title={title}>{title}</b>
 				{pages.map((p) => (
-					<button key={p} type="button" className={p === on ? 'on' : ''} aria-current={p === on ? 'page' : undefined} onClick={() => open(p)}>
+					<button key={p} type="button" className={p === marked ? 'on' : ''} aria-current={p === on ? 'page' : undefined} onClick={() => void open(p)}>
 						<Glyph d={PAGE[p].icon} />
 						<span>{p === 'files' ? steamWord('Installed Files') : PAGE[p].name}</span>
 						{calls.includes(p) && <i className="gwn-dot" aria-label="Needs you" />}

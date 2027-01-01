@@ -86,9 +86,9 @@ async function pickPicture(): Promise<string> {
 		return '';
 	}
 }
-export async function pickFile(title: string): Promise<string> {
+export async function pickFile(title: string, kinds?: Array<{ strFileTypeName: string; rgExtensions: string[] }>): Promise<string> {
 	try {
-		const r = await (globalThis as any).SteamClient?.System?.OpenFileDialog?.({ strTitle: title });
+		const r = await (globalThis as any).SteamClient?.System?.OpenFileDialog?.({ strTitle: title, ...(kinds ? { rgFilters: kinds } : {}) });
 		const s = typeof r === 'string' ? r : Array.isArray(r) ? r[0] : r?.path ?? r?.strPath ?? '';
 		return String(s ?? '').replace(/^"|"$/g, '');
 	} catch {

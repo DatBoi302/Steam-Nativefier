@@ -1,4 +1,6 @@
 import { scrollCheck } from './pages';
+import { getLibraryDocument } from '../../dom';
+import { readingNow, stillFrame } from '../../stillFrame';
 import { breaks } from '../breaks';
 import { lettersOf } from '../../plainText';
 import { ChromeDevToolsProtocol } from 'millennium';
@@ -696,3 +698,53 @@ register(
 );
 
 export type { Result };
+
+/** Twelve short videos made here, in a corner. Break: `stillhold`. */
+register({
+	id: 'art.still',
+	group: 'artwork',
+	title: 'Every animated SteamGridDB picture shows a still frame, and few are read at the same time',
+	limitMs: 25_000,
+	run: async () => {
+		const doc = getLibraryDocument();
+		const view = doc.defaultView as any;
+		const draw = doc.createElement('canvas');
+		draw.width = 64;
+		draw.height = 32;
+		const ink = draw.getContext('2d')!;
+		const rec = new view.MediaRecorder(draw.captureStream(25), { mimeType: 'video/webm' });
+		const parts: Blob[] = [];
+		rec.ondataavailable = (e: any) => parts.push(e.data);
+		const done = new Promise<void>((r) => (rec.onstop = () => r()));
+		rec.start();
+		for (let i = 0; i < 12; i++) {
+			ink.fillStyle = `rgb(${120 + i * 8}, 90, 60)`;
+			ink.fillRect(0, 0, 64, 32);
+			await wait(40);
+		}
+		rec.stop();
+		await done;
+		const url = view.URL.createObjectURL(new view.Blob(parts, { type: 'video/webm' }));
+		const host = doc.createElement('div');
+		host.style.cssText = 'position:fixed;left:0;bottom:0;width:24px;height:4px;opacity:.01;pointer-events:none;z-index:1';
+		doc.body.appendChild(host);
+		const all = Array.from({ length: 12 }, () => host.appendChild(doc.createElement('canvas')));
+		let bad = 0;
+		let most = 0;
+		const offs = all.map((c) => ((c.style.cssText = 'width:2px;height:2px;display:inline-block'), stillFrame(c, url, () => void bad++)));
+		try {
+			const painted = (): number => all.filter((c) => c.dataset.painted).length;
+			for (let i = 0; i < 600 && painted() + bad < 12; i++) {
+				most = Math.max(most, readingNow());
+				await wait(25);
+			}
+			const data = { painted: painted(), bad, most };
+			if (most > 4) return F(`${most} are read at the same time: Steam opens six connections to a server, the rest stays black`, 'frontend/stillFrame.ts next', data);
+			return painted() === 12 ? P(`12 of 12, at most ${most} at a time`, data) : F(`${12 - painted()} of 12 stay black`, 'frontend/stillFrame.ts read', data);
+		} finally {
+			offs.forEach((x) => x());
+			host.remove();
+			view.URL.revokeObjectURL(url);
+		}
+	},
+});

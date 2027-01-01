@@ -583,6 +583,19 @@ local MAP = {
 	},
 	cream = {},
 }
+-- VOICES38's "SteamLAN" (Ace Combat 8) reads a steam_api.ini too, with other sections. It has no code for unlocks: "earned?" is always answered with
+-- no and nothing is written (read from its DLL, 2026-12-31).
+local MAP_LAN = {
+	username = { { "main", "User", "UserName", "text" } },
+	language = { { "main", "Game", "Language", "text" } },
+}
+local function is_lan(inst, docs)
+	local d = docs and docs.main
+	if inst.lan == nil and inst.family == "skidrow" and d then
+		inst.lan = ini_get(d, "Game", "AppID") ~= nil and ini_get(d, "LAN", "DiscoveryPort") ~= nil
+	end
+	return inst.lan == true
+end
 
 -- one-line files next to a gbe install (old Goldberg and `force_*` overrides): setting -> file names that, when present, carry it
 local MAP_LOOSE = {
@@ -623,7 +636,8 @@ local function read_values(inst)
 		end
 		return docs[role] or nil
 	end
-	local map = MAP[inst.family] or {}
+	doc("main")
+	local map = is_lan(inst, docs) and MAP_LAN or MAP[inst.family] or {}
 	for setting, targets in pairs(map) do
 		for _, t in ipairs(targets) do
 			local d = doc(t[1])
@@ -933,6 +947,7 @@ local function summarize(game_dir, inst, opts)
 	local out = {
 		family = inst.family,
 		label = FAMILY_LABEL[inst.family],
+		lan = inst.lan or nil,
 		dir = inst.dir,
 		rel = inst.rel,
 		settings = inst.settings,
@@ -965,6 +980,9 @@ local function summarize(game_dir, inst, opts)
 	}
 	local function issue(sev, text, fix)
 		out.issues[#out.issues + 1] = { sev = sev, text = text, fix = fix }
+	end
+	if inst.lan then
+		issue("info", "This emulator does not save achievements: nothing the game unlocks is written anywhere, so none can be shown.")
 	end
 	if inst.family == "gbe" then
 		if not inst.dll then
@@ -1247,7 +1265,7 @@ function M.plan(dir, profile, only_rel)
 				inst.files[#inst.files + 1] = f
 				docs[f.role] = parse_ini("")
 			end
-			local map = MAP[inst.family] or {}
+			local map = is_lan(inst, docs) and MAP_LAN or MAP[inst.family] or {}
 			for setting, targets in pairs(map) do
 				local want = wanted(profile, setting)
 				if want ~= nil then
@@ -1269,7 +1287,7 @@ function M.plan(dir, profile, only_rel)
 			-- the profile's extra settings: { family, file, sec, key, val } for any key of any of an emulator's ini files. Only files the install
 				-- has (or `missing_files` may make) are written; a value that already matches changes nothing.
 				for _, x in ipairs(type(profile.extra) == "table" and profile.extra or {}) do
-					if type(x) == "table" and x.family == inst.family and type(x.file) == "string" and type(x.sec) == "string" and type(x.key) == "string" and x.val ~= nil then
+					if type(x) == "table" and x.family == inst.family and not inst.lan and type(x.file) == "string" and type(x.sec) == "string" and type(x.key) == "string" and x.val ~= nil then
 						for _, f in ipairs(inst.files) do
 							local d = docs[f.role]
 							if d and basename(f.path):lower() == x.file:lower() then
@@ -2781,7 +2799,7 @@ function M.save_target(sum, appid, launch_id)
 		local dllp = sum.dll and sum.dll.path
 		local rune = dllp and exists((dllp:gsub("%.dll$", ".rne")))
 		return target(pub .. "/Steam/" .. (rune and "RUNE" or "CODEX") .. "/" .. id, "achievements.ini", "default")
-	elseif sum.family == "skidrow" and appdata then
+	elseif sum.family == "skidrow" and appdata and not sum.lan then
 		return target(norm(appdata) .. "/SKIDROW/" .. id .. "/SteamEmu/UserStats", "achiev.ini", "default")
 	elseif sum.family == "onlinefix" then
 		return target(pub .. "/OnlineFix/" .. id .. "/Stats", "Achievements.ini", "default")

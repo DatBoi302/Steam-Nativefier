@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Media } from './studioClip';
 import { Btn } from './ui';
 import { AR, Ico, ZoomBtn } from './studioParts';
 import { savedCoverGone, useSavedCover } from './studioSaved';
@@ -55,6 +57,7 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 	const s = useStudio();
 	const cover = useSavedCover(s.savedKey, sv);
 	const src = sv.kind === 'cover' ? cover : sv.pic?.thumb ?? null;
+	const [over, setOver] = useState(false);
 	const wear = sv.cover?.wear;
 	const sel = s.savedSel.includes(sv.id);
 	const toggle = (e: { target: EventTarget; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => {
@@ -69,6 +72,8 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 			aria-checked={sel}
 			tabIndex={0}
 			onClick={toggle}
+			onPointerEnter={() => setOver(true)}
+			onPointerLeave={() => setOver(false)}
 			onKeyDown={(e) => {
 				if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
 					e.preventDefault();
@@ -76,7 +81,7 @@ function SavedCard({ sv }: { sv: SavedItem }) {
 				}
 			}}
 		>
-			{src ? <img src={src} alt="" draggable={false} /> : sv.kind === 'cover' && savedCoverGone(sv.id) ? <span style={{ display: 'grid', placeItems: 'center', height: '100%', padding: 12, textAlign: 'center', opacity: 0.7 }}>This picture could not be read</span> : <span className="gst-sc-wait" />}
+			{src ? <Media url={src} playing={over} /> : sv.kind === 'cover' && savedCoverGone(sv.id) ? <span style={{ display: 'grid', placeItems: 'center', height: '100%', padding: 12, textAlign: 'center', opacity: 0.7 }}>This picture could not be read</span> : <span className="gst-sc-wait" />}
 			<span className="gst-sc-ck" aria-hidden="true">
 				<Ico n="check" />
 			</span>

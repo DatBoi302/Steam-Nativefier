@@ -83,7 +83,7 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-item:hover { transform: translateY(-2px); outline-color: var(--st-line2); }
 .gpe-st .gst-item.sel { outline-color: var(--gpe-accent); box-shadow: 0 0 0 1px var(--gpe-accent); }
 .gpe-st .gst-item.sel:hover { outline-color: var(--gpe-accent); }
-.gpe-st .gst-item img, .gpe-st .gst-item video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.gpe-st .gst-item img, .gpe-st .gst-item canvas, .gpe-st .gst-item video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .gpe-st .gst-item.checker img { object-fit: contain; }
 .gpe-st .gst-item.flip { outline-color: #fff; }
 .gpe-st .gst-ckc { position: absolute; left: 6px; top: 6px; z-index: 2; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.85); background: rgba(0,0,0,.45); display: grid; place-items: center; opacity: 0; transform: scale(.85); transition: opacity .15s, transform .2s var(--st-ease), background-color .15s; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; cursor: pointer; }
@@ -455,8 +455,8 @@ svg.gst-i.f { fill: currentColor; stroke: none; }
 .gpe-st .gst-sc { position: relative; border-radius: 6px; overflow: hidden; background: #0b0e12; border: 1px solid var(--st-line); cursor: pointer; transition: border-color .15s, transform .2s var(--st-ease), box-shadow .2s; }
 .gpe-st .gst-sc::before { content: ''; display: block; padding-top: var(--ar, 150%); }
 .gpe-st .gst-sc:hover { border-color: var(--st-line2); transform: translateY(-2px); }
-.gpe-st .gst-sc img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.gpe-st .gst-sc.checker img { object-fit: contain; }
+.gpe-st .gst-sc img, .gpe-st .gst-sc > canvas, .gpe-st .gst-sc > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gpe-st .gst-sc.checker img, .gpe-st .gst-sc.checker > canvas, .gpe-st .gst-sc.checker > video { object-fit: contain; }
 .gpe-st .gst-sc-wait { position: absolute; inset: 0; overflow: hidden; background: rgba(255,255,255,.04); }
 .gpe-st .gst-sc-k { position: absolute; left: 7px; top: 7px; padding: 2px 8px; border-radius: 9px; background: rgba(0,0,0,.62); font-size: 10px; letter-spacing: .4px; text-transform: uppercase; opacity: 0; pointer-events: none; transition: opacity .15s, left .2s var(--st-ease); }
 .gpe-st .gst-sc:hover .gst-sc-k { opacity: 1; }

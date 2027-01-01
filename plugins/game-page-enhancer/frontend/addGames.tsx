@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { getAccounts, onAccounts, type StoreId } from './accounts';
 import { addConsoleGame, consoleName, type ConsoleGame, isDressing, lacks, lastLook, letShortcutGo, lookForGames, madeByUs, onConsoleGames, removeConsoleGame, setUpShortcut, shortcutLike, takeShortcut, titleOf } from './consoleGames';
 import { breaks } from './diag/breaks';
+import { addFound, foundNow, pickProgram, useSteamHits } from './addByName';
 import { PickedCount, pickNext, PickedList } from './picking';
 import { KIND_NAMES } from './gameType';
 import { fitsSearch } from './gameSearch';
@@ -47,6 +48,8 @@ type Item = {
 	like?: number;
 	x?: ImportGame;
 	g?: ConsoleGame;
+	/** found on Steam by the search: its program is still to be picked */
+	found?: boolean;
 };
 
 const STORES = ['folder', 'gog', 'itch', 'epic', 'xbox', 'console'];
@@ -79,7 +82,7 @@ function Shot({ srcs, store, name, row }: { srcs: string[]; store: string; name?
 /** Its picture: the game's own artwork once it is in Steam, before that Steam's or the store's. */
 function Art({ i, big, name, row }: { i: Item; big?: boolean; /** what a cover without a picture says */ name?: boolean; row?: boolean }) {
 	const id = i.x?.shortcut ?? i.g?.shortcut;
-	if (id) return <Pic appid={id >>> 0} slot={big ? '_hero' : 'p'} alt={name ? i.title : ''} row={row} />;
+	if (id && !i.found) return <Pic appid={id >>> 0} slot={big ? '_hero' : 'p'} alt={name ? i.title : ''} row={row} />;
 	const cdn = (f: string) => (i.x?.steam ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${i.x.steam}/${f}.jpg` : '');
 	return <Shot store={i.store} name={name ? i.title : undefined} row={row} srcs={[...(big ? [cdn('library_hero'), cdn('header')] : [cdn('library_600x900'), cdn('header')]), i.x?.cover ?? '', i.g?.known?.icon ?? '']} />;
 }
@@ -217,7 +220,9 @@ function Detail({ i, act }: { i: Item; act: Do }) {
 		</button>
 	);
 	const useMine = !!i.like && i.store !== 'folder';
-	const hint = job
+	const hint = i.found && i.where !== 'in'
+		? `${i.has ? `${i.has}. ` : ''}Pick the program that starts it. Its name, artwork and Steam page come by themselves.`
+		: job
 		? downloadWhy(job)
 		: i.where === 'in'
 			? g && lacks(g) ? 'Finish Setup closes the emulator together with the game and adds its achievements.' : ''
@@ -291,15 +296,17 @@ function Detail({ i, act }: { i: Item; act: Do }) {
 					) : (
 						<>
 							{useMine && <Btn l="Use The One I Have" what="use" pri tip={x ? `Play time and achievements then come from ${STORE_NAMES[x.store]}. It keeps starting what it starts now${x.installed ? '' : '; to install the game from here, add a new one'}.` : undefined} />}
-							<Btn l={i.like ? 'Add A New One' : 'Add To Steam'} what="add" pri={!useMine} />
+							<Btn l={i.found ? 'Choose Program' : i.like ? 'Add A New One' : 'Add To Steam'} what="add" pri={!useMine} />
 							{page && (
 								<button type="button" className="gs-btn" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x!.store as StoreId, page))}>
 									Store Page
 								</button>
 							)}
-							<button type="button" className="gs-btn" onClick={() => act.hide([i], true)}>
-								Hide
-							</button>
+							{!i.found && (
+								<button type="button" className="gs-btn" onClick={() => act.hide([i], true)}>
+									Hide
+								</button>
+							)}
 						</>
 					)}
 				</div>
@@ -327,6 +334,7 @@ export function AddGames({ card }: { card: Card }) {
 	const [picked, setPicked] = useState<string[]>([]);
 	const [shown, setShown] = useState(PORTION);
 	const last = useRef('');
+	const program = useRef('');
 	const grid = useRef<HTMLDivElement>(null);
 	const end = useRef<HTMLDivElement>(null);
 	const page = useRef<HTMLDivElement>(null);
@@ -344,6 +352,12 @@ export function AddGames({ card }: { card: Card }) {
 		list.sort((a, b) => val(a) - val(b)); // equal ones stay sorted by name
 	}
 	if (sort.back) list.reverse();
+
+	// what the search finds on Steam stands after the games that are here
+	const ask = text.length > 1 && (store === 'all' || store === 'folder') && show !== 'hidden' && show !== 'here';
+	const steam = useSteamHits(q, ask);
+	const extra: Item[] = ask && !loading ? foundNow(steam.hits, items.map((i) => ({ title: i.title, steam: i.x?.steam })), nameKey).map(({ x, has }) => ({ k: hiddenKey(x), title: x.title, store: 'folder', where: x.shortcut ? 'in' : 'add', state: x.shortcut ? 'In Steam' : 'On Steam', has: x.shortcut ? undefined : has, x, found: true })) : [];
+	const rows = shown >= list.length ? [...list, ...extra] : list;
 
 	useEffect(() => setShown(PORTION), [store, show, text, sort]);
 	useLayoutEffect(() => void (grid.current && (grid.current.scrollTop = 0)), [store, show, text, sort]);
@@ -368,14 +382,14 @@ export function AddGames({ card }: { card: Card }) {
 		return () => io.disconnect();
 	}, [list.length, shown]);
 
-	const shownKeys = list.map((i) => i.k);
+	const shownKeys = rows.map((i) => i.k);
 	const click = (k: string, e: React.MouseEvent) => {
 		const from = last.current;
 		setPicked((p) => pickNext(p, shownKeys, k, from, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }));
 		last.current = k;
 	};
 	// the game in the panel stays there when it leaves the list (added, hidden)
-	const sel = picked.length > 1 ? undefined : (items.find((i) => i.k === picked[0]) ?? list[0]);
+	const sel = picked.length > 1 ? undefined : ([...items, ...extra].find((i) => i.k === picked[0]) ?? rows[0]);
 	const many = picked.length > 1 ? items.filter((i) => picked.includes(i.k)) : [];
 
 	const one = async (i: Item, what: Work): Promise<void> => {
@@ -388,7 +402,7 @@ export function AddGames({ card }: { card: Card }) {
 			else if (!(await setUpShortcut(g.shortcut!, g))) throw new Error('Steam did not take the start options');
 		} else if (x) {
 			const id = x.shortcut ?? i.like;
-			if (what === 'add') await addGame(x);
+			if (what === 'add') await (i.found ? addFound(x, program.current) : addGame(x));
 			else if (what === 'remove') await undoImport([x.shortcut!]);
 			else if (id) {
 				await (what === 'use' ? linkStore(id, x) : unlinkStore(id));
@@ -424,6 +438,10 @@ export function AddGames({ card }: { card: Card }) {
 			if (!(await ui.ask({ title: 'Remove from Steam?', text: `${i.title} leaves your Steam library${n > 1 ? ` (it is there ${n} times)` : ''}. The game itself and its saves stay.`, ok: 'Remove', danger: true }))) return;
 		}
 		setPicked([i.k]);
+		if (i.found && what === 'add') {
+			program.current = await pickProgram(i.title);
+			if (!program.current) return;
+		}
 		await work([i], what);
 	};
 	const hide = (which: Item[], on: boolean) => {
@@ -447,7 +465,7 @@ export function AddGames({ card }: { card: Card }) {
 	const epic = scan?.stores?.epic;
 	const checking = items.some((i) => i.x && i.where !== 'in' && i.x.steam === undefined) && !loading;
 	const said = note || (loading || !scan ? 'Looking for your games…' : reading ? 'Reading your store libraries…' : store === 'xbox' && scan.stores?.xbox?.none ? 'Open the Microsoft Store app once: Windows then knows which games you own.' : !scan.ok ? (scan.error ?? 'The games of other stores could not be read.') : epic && !epic.ok ? (epic.reason ?? 'Epic’s library could not be read.') : checking ? 'Checking which games you own on Steam…' : store === 'console' && list.length && !hasRetroAccount() ? 'A free RetroAchievements account gives them official names and achievements.' : 'Hold Ctrl or Shift to pick several games.');
-	const none = loading || !scan ? 'Looking for your games…' : text ? 'No game fits this search.' : show === 'hidden' ? 'Nothing hidden.' : store === 'console' ? 'No console games left to add.' : 'No games left to add.';
+	const none = loading || !scan ? 'Looking for your games…' : text ? (steam.loading ? 'Looking on Steam…' : 'No game fits this search.') : show === 'hidden' ? 'Nothing hidden.' : store === 'console' ? 'No console games left to add.' : 'No games left to add.';
 	const help: [string, string] | null = loading || text || show === 'hidden' ? null : store === 'console' || store === 'folder' ? ['Choose Folders', 'inst.inst'] : ['Sign In To A Store', 'stores.acc'];
 
 	return (
@@ -459,7 +477,7 @@ export function AddGames({ card }: { card: Card }) {
 				</span>
 				<span className="gwy-sp" />
 				<IcBtn cls="" icon="refresh" label="Look again" disabled={loading || reading || busy} onClick={() => (setNote(''), void look())} />
-				<input className="gs-inp gwy-q" placeholder="Search" data-tip="Name, store or console" aria-label="Search games by name, store or console" value={q} onChange={(e) => (shot(), setQ(e.target.value))} />
+				<input className="gs-inp gwy-q" placeholder="Search" data-tip="Name, store or console. Steam is searched too: add any game by its name or AppID" aria-label="Search games by name, store or console, or any game on Steam" value={q} onChange={(e) => (shot(), setQ(e.target.value))} />
 				<Seg view cls="gwy-view" label="View" value={view} onChange={(v) => (shot(), setGamesView(v as 'covers' | 'list'), setView(v as 'covers' | 'list'))} opts={[{ v: 'covers', l: 'Covers', tip: 'Covers', sym: 'grid' }, { v: 'list', l: 'List', tip: 'List', sym: 'rows' }]} />
 			</div>
 			<div className="gwy-split">
@@ -480,7 +498,7 @@ export function AddGames({ card }: { card: Card }) {
 						</div>
 					</div>
 					<div className={`gwy-cov ${asList ? 'list' : 'tiles'}`} ref={grid} {...art}>
-						{list.slice(0, shown).map((i) => (
+						{rows.slice(0, Math.max(shown, list.length ? 0 : PORTION) + extra.length).map((i) => (
 							<div key={i.k} data-k={i.k} data-art={asList ? artOf(i) : undefined} data-store={i.store} className={`gwj-row ${picked.includes(i.k) || (!picked.length && i === sel) ? 'on' : ''} ${i.where === 'notinst' || i.where === 'hidden' ? 'gone' : ''}`}>
 								<button type="button" className="gwj-pick" title={i.title} aria-pressed={picked.includes(i.k)} onClick={(e) => click(i.k, e)}>
 									<span className="gwy-img">
@@ -496,7 +514,7 @@ export function AddGames({ card }: { card: Card }) {
 									</span>
 									<span className={i.warn ? 'gwy-st need' : 'gwj-st'}>{i.state}</span>
 								</button>
-								{i.where !== 'in' && !breaks.addnohide && <IcBtn cls="sm gwj-hide" icon={i.where === 'hidden' ? 'eye' : 'eyeoff'} label={i.where === 'hidden' ? 'Show again' : 'Hide'} onClick={() => hide([i], i.where !== 'hidden')} />}
+								{i.where !== 'in' && !i.found && !breaks.addnohide && <IcBtn cls="sm gwj-hide" icon={i.where === 'hidden' ? 'eye' : 'eyeoff'} label={i.where === 'hidden' ? 'Show again' : 'Hide'} onClick={() => hide([i], i.where !== 'hidden')} />}
 								{open(i) && (
 									<button type="button" className="gs-btn sm gwj-add" aria-label={`Add ${i.title}`} disabled={busy} onClick={() => void run(i, 'add')}>
 										{asList ? 'Add' : <Sym name="plus" size={16} />}
@@ -504,7 +522,7 @@ export function AddGames({ card }: { card: Card }) {
 								)}
 							</div>
 						))}
-						{!list.length && (
+						{!rows.length && (
 							<div className="gwy-empty" data-k={`none ${store} ${show}`}>
 								{loading || !scan ? <p>{none}</p> : <Nothing>{none}</Nothing>}
 								{help && (

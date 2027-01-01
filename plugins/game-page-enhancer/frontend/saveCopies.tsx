@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openFolder, pickFolder } from './backupFolder';
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { consoleOf } from './consoleLaunch';
 import { openGameWindow } from './gameWindowOpen';
 import { closeItchInstall, Glyph } from './itchInstall';
@@ -163,20 +164,53 @@ export const touched = (now: string[], copy: string[]) => [...new Set([...now, .
 
 /** Where the window opens: at the comparison of one copy, or at the choice of another save. */
 export type StartAt = { folder?: string; copy?: string; pick?: boolean };
+/**
+ * What the page "Saves" shows first, read when the game window opens: read only when the page opens, an empty page moved in and the rest popped up in it
+ * a moment later. Kept until the window closes.
+ */
+type Kept = { places: Place[]; registry: boolean; shared: boolean; st: State | null; seen: Record<string, State> };
+const kept = new Map<number, Kept>();
+const reading = new Map<number, Promise<void>>();
+export function readSavesAhead(appid: number, title: string): Promise<void> {
+	const now = reading.get(appid);
+	if (now) return now;
+	const p = (async () => {
+		if (breaks.savespop) return;
+		const r = await findPlaces(appid);
+		const one: Kept = { places: r.places, registry: r.registry, shared: !!r.shared, st: null, seen: {} };
+		const a = await about(appid);
+		const first = r.places[0];
+		if (first && first.source !== 'guess') {
+			const l = await saveJob('list', { folder: first.folder, game: title, installs: a.installs, playing: a.playing, cap: capFor(appid) * MB });
+			if (!l.ok) return; // the page itself says what is wrong
+			one.st = one.seen[first.folder] = asState(l);
+		}
+		if (reading.get(appid) === p) kept.set(appid, one); // the other folders' dates are read by the page
+	})().catch((): void => undefined);
+	reading.set(appid, p);
+	return p;
+}
+export function forgetSavesAhead(appid: number): void {
+	reading.delete(appid);
+	kept.delete(appid);
+}
+
 /** The page "Saves" of the game window (gameShell.tsx). */
 export function Saves({ appid, title, at: begin }: { appid: number; title: string; at?: StartAt }) {
-	const [places, setPlaces] = useState<Place[] | null>(null);
-	const [registry, setRegistry] = useState(false);
-	const [shared, setShared] = useState(false);
+	const ahead = useRef(begin ? undefined : kept.get(appid));
+	const was = ahead.current;
+	const [places, setPlaces] = useState<Place[] | null>(was?.places ?? null);
+	const [registry, setRegistry] = useState(!!was?.registry);
+	const [shared, setShared] = useState(!!was?.shared);
 	const [at, setAt] = useState(0);
-	const [st, setSt] = useState<State | null>(null);
+	const [st, setSt] = useState<State | null>(was?.st ?? null);
 	const [bad, setBad] = useState('');
 	const [note, setNote] = useState('');
 	const [busy, setBusy] = useState('');
 	const [back, setBack] = useState<Row | null>(null);
 	const [part, setPart] = useState<string | null>(''); // null: several saves in the folder, nothing chosen yet
 	const [mine, setMine] = useState('');
-	const [seen, setSeen] = useState<Record<string, State>>({}); // the other folders of this game, for their dates
+	const [seen, setSeen] = useState<Record<string, State>>(was?.seen ?? {}); // the other folders of this game, for their dates
 	const [view, setView] = useState<'' | 'pick' | 'use'>(''); // using the save of another folder or account
 	const [other, setOther] = useState<Other | null>(null);
 	const [to, setTo] = useState('');
@@ -201,19 +235,23 @@ export function Saves({ appid, title, at: begin }: { appid: number; title: strin
 		setSt(asState(r));
 		if (asState(r).copies.length) remember(r.history, appid);
 		setSeen((s) => ({ ...s, [place!.folder]: asState(r) }));
+		const k = kept.get(appid);
+		if (k && places) kept.set(appid, { ...k, places, st: of === places[0]?.folder ? asState(r) : k.st, seen: { ...k.seen, [of!]: asState(r) } });
 		const go = first.current;
 		first.current = undefined;
 		const one = go?.copy && asState(r).copies.find((c) => c.id === go.copy);
 		if (one) setBack(one), setPart(choices(touched(list(r.parts), one.parts), one.parts).length ? null : '');
 		else if (go?.pick) setView('pick');
 	};
-	const find = async () => {
-		setPlaces(null);
-		setSt(null);
-		setBad('');
-		setAt(0);
-		setSeen({});
-		setExtra([]);
+	const find = async (again = true) => {
+		if (again) {
+			setPlaces(null);
+			setSt(null);
+			setBad('');
+			setAt(0);
+			setSeen({});
+			setExtra([]);
+		}
 		const r = await findPlaces(appid).catch((): Awaited<ReturnType<typeof findPlaces>> => ({ places: [], registry: false }));
 		if (!live.current) return;
 		setShared(!!r.shared);
@@ -228,12 +266,13 @@ export function Saves({ appid, title, at: begin }: { appid: number; title: strin
 	};
 	useEffect(() => {
 		live.current = true;
-		void find();
+		void find(!was);
 		void resolveSteamId3().then((id) => live.current && /^\d+$/.test(id ?? '') && setMine(String(BigInt(id!) + 76561197960265728n)));
 		return () => void (live.current = false);
 	}, []);
 	useEffect(() => {
-		setSt(null);
+		if (!ahead.current) setSt(null);
+		ahead.current = undefined;
 		setNote('');
 		setView('');
 		if (place && !guess) void load();
@@ -317,7 +356,7 @@ export function Saves({ appid, title, at: begin }: { appid: number; title: strin
 	};
 
 	return (
-		<div className="gwn-in">
+		<div className={was ? 'gwn-in' : 'gwn-in gk-late'}>
 			<div className="gk-hd">
 				<h1>{back || view ? 'Which save do you want to use?' : 'Saves'}</h1>
 				{!back && !view && <p>{has ? `Now: ${size(st!.files, st!.bytes)}${st!.at ? `, last saved ${when(st!.at)}` : ''}` : 'Copies of your saved game, and a way back to them'}</p>}
@@ -581,6 +620,9 @@ export const GK_CSS = `
 .gk .gi-body { padding: 0 var(--gk-pad) 4px; gap: 14px; }
 .gk-hd { position: relative; padding: 24px calc(var(--gk-pad) + 40px) 14px var(--gk-pad); }
 .gk-hd h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: var(--gi-fg); text-wrap: balance; }
+/* what is read after the page opened comes in softly */
+@keyframes gk-late { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { .gk-late .gi-body > *, .gk-late .gk-ft > * { animation: gk-late .28s ease-out backwards; } }
 .gk .gk-hd p { margin: 6px 0 0; color: var(--gi-mut) !important; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .gk-hd .gi-x { position: absolute; right: 18px; top: 20px; width: 36px; height: 36px; } .gk-hd .gi-x svg { width: 20px; height: 20px; }
 .gk .gi-g { padding: 0 0 4px; border: 0; }

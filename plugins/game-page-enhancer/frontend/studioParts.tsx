@@ -257,9 +257,13 @@ export function flyTo(from: Element | null, to: Element | null, src: string, css
 	const a = from.getBoundingClientRect();
 	const b = to.getBoundingClientRect();
 	if (!a.width || !b.width) return;
-	const el = doc.createElement('img');
+	const shot = /\.webm(\?|$)/i.test(src) ? (from as Partial<HTMLCanvasElement>).getContext && (from as HTMLCanvasElement) : null; // an animated one: its still frame flies
+	const el = doc.createElement(shot ? 'canvas' : 'img');
 	el.className = 'gst-fly';
-	el.src = src;
+	if (shot) {
+		Object.assign(el, { width: shot.width, height: shot.height });
+		(el as HTMLCanvasElement).getContext('2d')?.drawImage(shot, 0, 0);
+	} else (el as HTMLImageElement).src = src;
 	Object.assign(el.style, css ?? {});
 	Object.assign(el.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` } as CSSStyleDeclaration);
 	doc.body.appendChild(el);

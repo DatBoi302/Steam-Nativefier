@@ -190,7 +190,7 @@ def whole_run(full, screen):
         out = cdp('globalThis.__gpeWhole&&{refused:__gpeWhole.refused,error:__gpeWhole.error,zip:__gpeWhole.zip&&__gpeWhole.zip.path,s:(__gpeWhole.summaryText||"").slice(0,6000),slow:(__gpeWhole.out||[]).slice().sort((a,b)=>b.ms-a.ms).slice(0,8).map(x=>x.id+" "+x.ms)}')
         if out and out != 'null':
             r = json.loads(out)
-            at = json.loads(cdp('(__gpeWhole.out||[]).map(x=>[x.id,x.at,x.ms].join(" ")).join("|")') or '""')
+            at = '|'.join(json.loads(cdp('(__gpeWhole.out||[]).slice(%d,%d).map(x=>[x.id,x.at,x.ms].join(" ")).join("|")' % (k, k + 100)) or '""') for k in range(0, 1000, 100))  # cdp.py prints 8000 characters at most
             r['at'] = [(i, int(a), int(m)) for i, a, m in (x.split(' ') for x in at.split('|') if x.count(' ') == 2 and 'undefined' not in x)]
             return {**r, 'took': time.time() - t0}
     sys.exit('FAIL: the run did not end')

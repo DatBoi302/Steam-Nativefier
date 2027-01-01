@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openInBrowser } from './openLink';
-import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem, pickUp, standStill } from './sgdb';
+import { canAnimate, getSgdbKey, loadFilters, loadPictures, sgdbGameUrl, sgdbPageUrl, type SgdbGame, type SgdbItem } from './sgdb';
+import { isVideo, Media } from './studioClip';
 import { Btn, TextInput } from './ui';
 import { Chip, Ico, Seg, ZoomBtn } from './studioParts';
 import { SavedGrid, SavedToggle, SaveBtn } from './studioSavedUi';
@@ -11,24 +12,7 @@ import { CAPSULE_ONLY, NO_STEAM_PIC } from './tipText';
 /** The SteamGridDB half of the studio: header (brand, game, search, filters, close), tabs row, the pictures, the footer with the actions. */
 
 const STYLE_NAMES: Record<string, string> = { alternate: 'Alternate', blurred: 'Blurred', white_logo: 'White logo', material: 'Material', no_logo: 'No logo', official: 'Official', white: 'White', black: 'Black', custom: 'Custom' };
-const isVideo = (u?: string | null) => !!u && /\.webm(\?|$)/i.test(u);
 const SLOT_NAMES: Record<ArtSlot, string> = { capsule: 'Capsule', wide: 'Wide', hero: 'Hero', logo: 'Logo', icon: 'Icon' };
-
-function Media({ url, playing, onError }: { url: string; playing?: boolean; onError?: () => void }) {
-	const ref = useRef<HTMLVideoElement>(null);
-	useEffect(() => {
-		const v = ref.current;
-		if (!v) return;
-		if (playing) void v.play().catch(() => undefined);
-		else {
-			v.pause();
-			standStill(v);
-		}
-	}, [playing, url]);
-	// preload="metadata": a grid of animated pictures must not decode every clip at once (the big preview plays the chosen one)
-	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} onLoadedData={(e) => !playing && standStill(e.currentTarget)} preload="metadata" onError={(e) => pickUp(e.currentTarget) || onError?.()} />;
-	return <img src={url} alt="" loading="lazy" draggable={false} onError={onError} />;
-}
 
 function Tile({ item }: { item: SgdbItem }) {
 	const s = useStudio();
@@ -50,7 +34,7 @@ function Tile({ item }: { item: SgdbItem }) {
 			held.current = false;
 			s.setHold(null);
 		} else if (select && wasPressed) {
-			if (s.ms || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) s.togglePick(item, box.current?.querySelector('img,video'));
+			if (s.ms || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) s.togglePick(item, box.current?.querySelector('img,canvas,video'));
 			else s.selectItem(item);
 		}
 	};
@@ -84,7 +68,7 @@ function Tile({ item }: { item: SgdbItem }) {
 				end(false);
 			}}
 			onPointerCancel={() => end(false)}
-			onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.ms ? s.togglePick(item, box.current?.querySelector('img,video')) : s.selectItem(item))}
+			onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), s.ms ? s.togglePick(item, box.current?.querySelector('img,canvas,video')) : s.selectItem(item))}
 		>
 			{flipped ? s.flipUrl ? <img src={s.flipUrl} alt="" draggable={false} /> : <span className="gpe-sgdb-none">Nothing set</span> : ok ? <Media url={item.thumb} playing={over} onError={() => setOk(false)} /> : <span className="gpe-sgdb-none">Could not load</span>}
 			{item.animated && !flipped && <span className="gpe-sgdb-anim" style={{ left: 'auto', right: 5 }}>animated</span>}
@@ -95,7 +79,7 @@ function Tile({ item }: { item: SgdbItem }) {
 				title={at >= 0 ? 'Remove from the selection' : 'Select several'}
 				onPointerDown={(e) => e.stopPropagation()}
 				onPointerUp={(e) => e.stopPropagation()}
-				onClick={(e) => (e.stopPropagation(), s.togglePick(item, box.current?.querySelector('img,video')))}
+				onClick={(e) => (e.stopPropagation(), s.togglePick(item, box.current?.querySelector('img,canvas,video')))}
 			>
 				{at >= 0 ? at + 1 : ''}
 			</button>

@@ -23,6 +23,11 @@ function Media({ url, playing, onError }: { url: string; playing?: boolean; onEr
 			standStill(v);
 		}
 	}, [playing, url]);
+	// its connection is given up when another picture takes its place (stillFrame.ts)
+	useEffect(() => {
+		const v = ref.current;
+		return () => (v ? (v.removeAttribute('src'), v.load()) : undefined);
+	}, [url]);
 	if (isVideo(url)) return <video key={url} ref={ref} src={url} muted loop playsInline autoPlay={playing} onLoadedData={(e) => !playing && standStill(e.currentTarget)} preload="auto" onError={(e) => pickUp(e.currentTarget) || onError?.()} />;
 	return <img src={url} alt="" draggable={false} onError={onError} />;
 }
