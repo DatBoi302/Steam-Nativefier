@@ -484,6 +484,9 @@ async function addNew(x: ImportGame, dress?: (appid: number) => Promise<unknown>
 	return appid;
 }
 
+/** Which of these the plugin added to Steam itself. */
+export const removable = (ids: number[]): number[] => ids.filter((id) => breaks.removeown || records[String(id >>> 0)]?.made);
+
 /** Removes shortcuts the importer made (never the user's own: those have no record with `made`). */
 export async function undoImport(appids: number[]) {
 	// a game that was added twice leaves completely: the other copy would show up as "still in Steam"

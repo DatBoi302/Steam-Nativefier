@@ -18,7 +18,7 @@ import { probeTip } from '../../tooltip';
 import { joinStore, readLaunch, splitStore } from '../../launchOptions';
 import { F, I, P, S, W } from '../types';
 import { shopTarget } from '../../storeAdd';
-import { removable } from '../../yourGames';
+import { removable } from '../../importer';
 import { pickAll, pickNext } from '../../picking';
 import { isAboutOpen } from '../../aboutStore';
 import { getFeatureOverride, setFeatureOverride } from '../../prefs';
@@ -425,7 +425,7 @@ register(
 				recs['1'] = { ...rec, made: true } as any;
 				recs['2'] = { ...rec, made: false, linked: true } as any;
 				const got = removable([1, 2, 3]);
-				return got.join() === '1' ? P('one of three made-up ones') : F(`it would take ${got.length} of three, only one is ours`, 'frontend/yourGames.tsx removable', { got });
+				return got.join() === '1' ? P('one of three made-up ones') : F(`it would take ${got.length} of three, only one is ours`, 'frontend/importer.ts removable', { got });
 			} finally {
 				delete recs['1'];
 				delete recs['2'];

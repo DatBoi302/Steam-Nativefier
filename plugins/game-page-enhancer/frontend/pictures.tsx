@@ -613,7 +613,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 								<small className="gwv-sub">5 friends have played</small>
 								<span className="gwv-frs">
 									{[0, 1, 2, 3, 4].map((i) => {
-										const from = own ? (['xbox', 'epic'] as const)[i - 3] : undefined;
+										const from = own ? (['xbox', 'epic', 'gog'] as const)[i - 2] : undefined;
 										return (
 											<span key={i} className="gwv-mate" data-s={from && getFriendStores().includes(from) ? from : undefined}>
 												<Bit shots={shots} n={i} id={id} />

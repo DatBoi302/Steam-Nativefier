@@ -6,14 +6,14 @@ import { importRecords } from './importer';
 import { getFriendStores, getStoreLookup } from './prefs';
 
 /**
- * Friends from the signed-in Xbox and Epic accounts who played the game on screen (backend/storefriends.lua), for Steam's own box
+ * Friends from the signed-in Xbox, Epic and GOG accounts who played the game on screen (backend/storefriends.lua), for Steam's own box
  * "Friends who play" (friendsBox.tsx). Read only. A person the stores themselves say is the same one is shown once: Epic tells which Steam
  * account and which Xbox name a friend linked. Nothing is ever joined by a name that merely looks alike.
  */
 
-export type FriendStore = 'xbox' | 'epic';
-export const FRIEND_STORES: FriendStore[] = ['xbox', 'epic'];
-type Raw = { store: FriendStore; id: string; name: string; pic?: string; /** Xbox: minutes played */ min?: number; now?: boolean; /** Epic: unlocked, and of how many */ n?: number; of?: number; steam?: string; tag?: string };
+export type FriendStore = 'xbox' | 'epic' | 'gog';
+export const FRIEND_STORES: FriendStore[] = ['xbox', 'epic', 'gog'];
+type Raw = { store: FriendStore; id: string; name: string; pic?: string; /** Xbox, GOG: minutes played */ min?: number; now?: boolean; /** Epic: unlocked, and of how many */ n?: number; of?: number; steam?: string; tag?: string };
 export type StoreFriend = { key: string; name: string; pic?: string; now: boolean; min: number; steam?: string; in: Raw[] };
 type Answer = { ok: boolean; people?: Raw[]; more?: boolean; why?: string };
 
@@ -76,7 +76,7 @@ async function ask(real: number, appid: number): Promise<void> {
 	for (const store of getFriendStores()) {
 		if (!accounts?.[store]?.signedIn) continue;
 		const a = await readParts(
-			async () => asJson<Answer>(await backend.store_friends(store, real, store === 'epic' && rec?.store === 'epic' ? rec.ns ?? '' : '', getStoreLookup())) ?? undefined,
+			async () => asJson<Answer>(await backend.store_friends(store, real, rec?.store !== store ? '' : store === 'epic' ? rec.ns ?? '' : store === 'gog' ? rec.id : '', getStoreLookup())) ?? undefined,
 			() => wanted.has(real),
 		);
 		if (a === null) return void cache.delete(real);
@@ -138,13 +138,14 @@ export const storeFriendsStatus = () => ({ games: Object.fromEntries([...cache].
 
 export function tell(p: StoreFriend): string {
 	const part = (r: Raw): string => {
-		if (r.store === 'xbox') return 'Xbox' + (r.now ? ', playing now' : '') + (r.min ? `, ${r.min < 60 ? `${r.min} min` : `${(r.min / 60).toLocaleString(undefined, { maximumFractionDigits: 1 })} hours`}` : '');
+		if (r.store !== 'epic') return (r.store === 'xbox' ? 'Xbox' : 'GOG') + (r.now ? ', playing now' : '') + (r.min ? `, ${r.min < 60 ? `${r.min} min` : `${(r.min / 60).toLocaleString(undefined, { maximumFractionDigits: 1 })} hours`}` : '');
 		return 'Epic Games' + (r.n ? `, ${r.n}${r.of ? ` of ${r.of}` : ''} achievements` : '');
 	};
 	return `${p.name} · ${p.in.map(part).join(' · ')}`;
 }
 export const profileUrl = (p: StoreFriend): string => {
 	const r = p.in[0];
+	if (r.store === 'gog') return `https://www.gog.com/u/${encodeURIComponent(r.name)}`;
 	return r.store === 'xbox' ? `https://www.xbox.com/play/user/${encodeURIComponent(r.name)}` : `https://store.epicgames.com/u/${encodeURIComponent(r.id)}`;
 };
 (globalThis as any).__gpeFriends = { status: storeFriendsStatus, mock: setFriendsMock };

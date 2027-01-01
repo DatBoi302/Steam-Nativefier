@@ -1566,6 +1566,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gs .gw-cks:has(> .gw-sfb) { gap: 10px; }
 .gs .gw-sfb { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: #107c10; cursor: pointer; transition: opacity var(--t2) ease, filter var(--t2) ease, scale var(--t2) ease; }
 .gs .gw-sfb img { display: block; width: 20px; height: 20px; }
+.gs .gw-sfb[data-s=gog] { background: #86328a; }
 .gs .gw-sfb[data-s=epic] { background: none; }
 .gs .gw-sfb[data-s=epic] img { width: 32px; height: 32px; }
 .gs .gw-sfb[aria-pressed=false] { opacity: .35; filter: grayscale(1); }
@@ -2334,6 +2335,7 @@ export const SETTINGS_WINDOW_CSS = `
 
 .gwv-mate { position: relative; display: flex; }
 .gwv-mate[data-s]::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 2px; background: #107c10; animation: gw-show .2s ease-out; }
+.gwv-mate[data-s=gog]::after { background: #86328a; }
 .gwv-mate[data-s=epic]::after { background: #f2f3f5; clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%); }
 
 

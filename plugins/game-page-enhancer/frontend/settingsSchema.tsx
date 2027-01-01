@@ -1,3 +1,4 @@
+import { addedGames, removeAdded } from './consoleGames';
 import { MOVES, PACES } from './aboutPage';
 import { ArtAside, GamesPage, overlayLines, ovlOn, StorePage } from './artPage';
 import { applyOverlays } from './steamOverlay';
@@ -185,10 +186,10 @@ const widgets: Card = {
 			t: 'chips',
 			inline: true,
 			label: 'Friends also from',
-			keywords: 'xbox epic games friends other stores badge platform avatar who play',
-			tip: 'Friends from the accounts you signed in to under Stores. A small badge on their picture tells the store. Xbox tells the hours they played, Epic their achievements.',
+			keywords: 'xbox epic games gog galaxy friends other stores badge platform avatar who play',
+			tip: 'Friends from the accounts you signed in to under Stores. A small badge on their picture tells the store. Xbox tells the hours they played, Epic their achievements, GOG the hours when their profile shows them.',
 			enabled: () => P.getFriendsBox(),
-			chips: ([['xbox', 'Xbox'], ['epic', 'Epic Games']] as const).map(([k, l]) => ({ l, logo: k, bind: val(() => P.getFriendStores().includes(k), (on: boolean) => P.setFriendStore(k, on), true, () => (forgetStoreFriends(), refreshSocial())) })),
+			chips: ([['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG']] as const).map(([k, l]) => ({ l, logo: k, bind: val(() => P.getFriendStores().includes(k), (on: boolean) => P.setFriendStore(k, on), true, () => (forgetStoreFriends(), refreshSocial())) })),
 		},
 		{ id: 'ownUnlocks', t: 'sw', label: 'Include my unlocks', keywords: 'your unlocks in activity own achievements feed', tip: 'Your own unlocks stand between the news and your friends’ events. They are only on this PC: friends do not see them.', bind: val(P.getOwnUnlocks, P.setOwnUnlocks, true, refreshSocial) },
 		{ id: 'featBox', t: 'sw', label: 'Featured', keywords: 'featured spotlight event', tip: 'The post Steam puts on top of a game’s page while it has one for you.', bind: val(P.getFeaturedBox, P.setFeaturedBox, true, refreshSocial) },
@@ -627,6 +628,26 @@ const advanced: Card = {
 	],
 };
 
+const takeOut: Row = {
+	id: 'takeout',
+	t: 'btns',
+	label: 'Remove the games it added',
+	keywords: 'uninstall plugin clean up everything shortcuts collections',
+	tip: 'For when you remove the plugin: every game it added leaves your Steam library, with its artwork and collection. The games on your disk, their saves and your own shortcuts stay.',
+	enabled: () => addedGames().length > 0,
+	acts: [
+		{
+			label: 'Remove…',
+			danger: true,
+			get confirm() {
+				const n = addedGames().length;
+				return { title: `Remove ${n} ${n === 1 ? 'Game' : 'Games'} From Steam?`, text: 'They leave your Steam library, with their artwork and collections. The games on your disk, their saves and your own shortcuts stay.', ok: `Remove ${n}`, danger: true };
+			},
+			run: removeAdded,
+		},
+	],
+};
+
 const about: Card = {
 	id: 'about',
 	title: 'About',
@@ -650,6 +671,7 @@ const about: Card = {
 				},
 			],
 		},
+
 	],
 };
 
@@ -1014,6 +1036,7 @@ export const AREAS: Area[] = [
 					{ r: as(row('updLook'), 'Check for updates') },
 					{ r: as(row('updAuto'), 'Install updates automatically') },
 				]),
+				lineCard('takeout', 'Before You Remove the Plugin', [{ r: takeOut }]),
 			] },
 		],
 	},

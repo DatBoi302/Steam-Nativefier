@@ -1,7 +1,7 @@
 import { asJson } from './bridge';
 import { consoleOf, CONSOLES, endWithGame, startOptions } from './consoleLaunch';
 import { fillArt, fillIcon } from './fillerArt';
-import { addGame, addToCollection, importRecords, nameKey, STORE_NAMES, undoImport } from './importer';
+import { addGame, addToCollection, importRecords, nameKey, removable, STORE_NAMES, undoImport } from './importer';
 import { searchFolders } from './itchInstall';
 import { isExcluded, refreshOverrideCache } from './matchStore';
 import { getConsolePrograms, getConsoleUse, getHiddenEmulators, getImportCollections, setConsoleSys, setConsoleUse } from './prefs';
@@ -167,6 +167,27 @@ export async function closeWithGame(appid: number): Promise<boolean> {
 		if ((await consoleOf(appid))?.opts === next) return true;
 	}
 	return false;
+}
+
+/** The games this plugin put into Steam. */
+export const addedGames = (): number[] => removable(Object.keys(importRecords()).map(Number));
+
+/** Takes every game this plugin added out of Steam, with its artwork and collection. The games on the disk and the user's own shortcuts stay. */
+export async function removeAdded(): Promise<string> {
+	const ids = addedGames();
+	let done = 0;
+	for (const id of ids) {
+		try {
+			await undoImport([id]);
+			setRetroLink(id, null);
+			setConsoleSys(id, null);
+			done++;
+		} catch (e) {
+			console.warn('[GamePageEnhancer] remove: ' + String(e));
+		}
+	}
+	emit();
+	return done === ids.length ? `${done} ${done === 1 ? 'game' : 'games'} removed` : `${done} of ${ids.length} removed`;
 }
 
 export async function removeConsoleGame(g: ConsoleGame): Promise<void> {

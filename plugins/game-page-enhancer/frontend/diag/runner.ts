@@ -47,7 +47,8 @@ const BUDGET_MS = { user: 5 * 60_000, full: 8 * 60_000 };
 /** Why a run must not start now, or null. */
 export async function refuseReason(): Promise<string | null> {
 	if (isRunActive()) return 'A run is already going.';
-	if (breaks.fake === 'game' || (g().SteamUIStore?.RunningApps ?? []).length > 0) return 'A game is running. Close it first: the run flips through game pages.';
+	// 2 = software (Wallpaper Engine runs all day), 4 = tool
+	if (breaks.fake === 'game' || (g().SteamUIStore?.RunningApps ?? []).some((a: any) => a.app_type !== 2 && a.app_type !== 4)) return 'A game is running. Close it first: the run flips through game pages.';
 	try {
 		const dl = await new Promise<any>((res) => {
 			let u: any;

@@ -421,11 +421,13 @@ function buildBaseCss(): string {
 		.gpe-sf[data-n='2'] { --n: 2; }
 		.gpe-sf:has(> [data-s=epic]) { --b: 15px; } /* the words on Epic's shield need this much */
 		.gpe-steamsec div:has(> .gpe-sf) { overflow: clip !important; overflow-clip-margin: 4px; clip-path: inset(-4px -4px 0 0); } /* the badge stands over the picture's edge, where Steam's rows end. No padding: Steam takes a row that got higher for one with more people ("Show all (0 more)") */
+		.gpe-steamsec [style*='max-height'][style*='wrap']:has(> * .avatarHolder) > * { padding-bottom: .05px; } /* Steam rounds 35.99 px down to 35, takes the rest for one more row and offers "Show all (0 more)" */
 		.gpe-sf[data-round=true] { --out: 2px; --cut: calc(var(--b) / 2 + 1px); --mid: calc(var(--b) / 2 - var(--out)); }
 		.gpe-sf[data-round=true] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; } /* larger than the picture: a theme's online dot hangs over its edge */
 		.gpe-sf[data-round=true][data-n='2'] .avatarHolder { -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--mid) - 8px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat, radial-gradient(circle var(--cut) at calc(100% - var(--mid) - var(--b) - 9px) calc(var(--mid) + 8px), #0000 97%, #000) -8px -8px / calc(100% + 16px) calc(100% + 16px) no-repeat; mask-clip: no-clip; -webkit-mask-composite: source-in; mask-composite: intersect; }
 		.gpe-sf-b { position: absolute; z-index: 1; top: calc(0px - var(--out)); right: calc(var(--at, 0) * (var(--b) + 1px) - var(--out)); width: var(--b); height: var(--b); border-radius: var(--sf-r); display: grid; place-items: center; pointer-events: none; color: #fff !important; background: #107c10 !important; } /* a store's colours have a meaning: no theme changes them */
 		.gpe-sf-b img { width: 9px; height: 9px; display: block; }
+		.gpe-sf-b[data-s=gog] { background: #86328a !important; }
 		.gpe-sf-b[data-s=epic] { background: none !important; border-radius: 0; } /* the shield is the badge */
 		.gpe-sf-b[data-s=epic] img { width: 100%; height: 100%; }
 		.gpe-sf[data-pic=epic] .avatar { object-view-box: inset(14.700%); } /* Epic's pictures are discs: the part that fills a square, a round theme rounds it again */

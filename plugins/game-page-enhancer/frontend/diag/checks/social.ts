@@ -267,8 +267,9 @@ register({
 				{ store: 'xbox', id: '1', name: 'Check One', min: 90, now: true },
 				{ store: 'epic', id: 'a', name: 'Check 1', n: 3, of: 9, tag: 'check one' },
 				{ store: 'epic', id: 'b', name: 'Check Two' },
+				{ store: 'gog', id: 'c', name: 'Check Three', min: 5 },
 			]);
-			for (let i = 0; i < 40 && people().length < 2; i++) await wait(100);
+			for (let i = 0; i < 40 && people().length < 3; i++) await wait(100);
 			await wait(300);
 			const at = people();
 			const data = { real: page.real, people: at.length, badges: at.map((e) => e.querySelectorAll('.gpe-sf-b').length), count: [before, count()], stores, ...storeFriendsStatus() };
@@ -276,12 +277,13 @@ register({
 			const row = at[0]?.parentElement;
 			const tall = row ? Math.max(...[...row.children].map((e) => (e as HTMLElement).offsetTop + (e as HTMLElement).offsetHeight)) - Math.min(...[...row.children].map((e) => (e as HTMLElement).offsetTop)) : 0;
 			if (row && row.scrollHeight > tall + 1) return F(`the row of friends is ${row.scrollHeight - tall} px higher than its pictures: Steam offers to show 0 more`, 'frontend/dom.ts .gpe-steamsec div:has(> .gpe-sf)', data);
-			if (at.length !== 2) return F(`2 people stand there as ${at.length}`, 'frontend/storeFriends.ts join', data);
-			if (count() - before !== 2) return F(`Steam’s count went up by ${count() - before}, not by 2`, 'frontend/friendsBox.tsx addPeople', data);
-			if (data.badges.join() !== '2,1') return F(`badges: ${data.badges.join(', ')} instead of 2, 1`, 'frontend/friendsBox.tsx Badges', data);
+			if (row?.nextElementSibling && /(^|\D)0(\D|$)/.test(row.nextElementSibling.textContent ?? '')) return F('Steam offers to show 0 more friends', 'frontend/dom.ts .gpe-steamsec [style*=max-height]', data);
+			if (at.length !== 3) return F(`3 people stand there as ${at.length}`, 'frontend/storeFriends.ts join', data);
+			if (count() - before !== 3) return F(`Steam’s count went up by ${count() - before}, not by 3`, 'frontend/friendsBox.tsx addPeople', data);
+			if (data.badges.join() !== '2,1,1') return F(`badges: ${data.badges.join(', ')} instead of 2, 1, 1`, 'frontend/friendsBox.tsx Badges', data);
 			if (at.some((e) => !e.querySelector('.avatarHolder'))) return F('a picture is missing', 'frontend/friendsBox.tsx avatar', data);
 			if (at.some((e) => !e.style.getPropertyValue('--sf-r'))) return F('the badge does not take the corners of the picture', 'frontend/friendsBox.tsx useShape', data);
-			return P(`2 people, 3 badges, ${stores.length ? 'also from ' + stores.join(' and ') : 'both stores switched off'}`, data);
+			return P(`3 people, 4 badges, ${stores.length ? 'also from ' + stores.join(' and ') : 'all stores switched off'}`, data);
 		} finally {
 			setFriendsMock(null);
 		}

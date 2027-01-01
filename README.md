@@ -55,7 +55,7 @@ All three settings have a "Get a key" button that opens the right page.
 - **Finds the Steam game for you.** Each game is matched to its Steam page by store id or name. If it guesses wrong, or can't find one, you pick the right game yourself.
 - **The real page layout.** Store Page, DLC, Community Hub, Points Shop, Discussions, Guides, Workshop, Market and Support buttons, plus Steam's own Game Info drawer.
 - **Steam's own Activity**: news, updates, your unlocks and what your friends did, drawn by Steam itself. You choose what shows. Click a post to open Steam's article view, with comments and likes.
-- **Friends Who Play**, with your Xbox and Epic friends in the same box if you like.
+- **Friends Who Play**, with your Xbox, Epic and GOG friends in the same box if you like.
 - **Steam's DLC, Workshop, Trading Cards and Review boxes**, where the game has them.
 - **Community Content**: screenshots, artwork and guides from the matched game.
 - **Play time and last played**, tracked and shown in Steam's own boxes. You can set a game's total by hand, or import hours from the Non-Steam Playtimes plugin.

@@ -871,11 +871,11 @@ function gog_unlocks_probe(loose)
 	return json.encode(ok and r or { bad = {}, error = tostring(r) })
 end
 
---- Friends from the signed-in Xbox or Epic account who played the game (read only).
+--- Friends from the signed-in Xbox, Epic or GOG account who played the game (read only).
 ---@ffi
----@param who string "xbox" | "epic"
+---@param who string "xbox" | "epic" | "gog"
 ---@param appid number the Steam game
----@param sandbox string Epic's own id of the game when it is known, else ""
+---@param sandbox string the store's own id of the game when it is known, else ""
 ---@param online boolean false: do not look the game up
 ---@return string json { ok, people?, more?, why? }
 function store_friends(who, appid, sandbox, online)

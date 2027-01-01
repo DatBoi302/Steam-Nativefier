@@ -357,7 +357,7 @@ register({
 		const box = (globalThis as any).__TOASTER_INSTANCE;
 		const id = [...((globalThis as any).collectionStore?.allAppsCollection?.allApps ?? [])].find((a: any) => a.app_type === 1073741824)?.appid;
 		if (!box?.toast || !id) return S(id ? 'Steam has no toast window' : 'there is no non-Steam game');
-		if (((globalThis as any).SteamUIStore?.RunningApps ?? []).length) return S('a game is running');
+		if (((globalThis as any).SteamUIStore?.RunningApps ?? []).some((a: any) => a.app_type !== 2 && a.app_type !== 4)) return S('a game is running');
 		const real = Object.getOwnPropertyDescriptor(box, 'toast');
 		let got: any;
 		box.toast = (d: any): void => void (got = d);

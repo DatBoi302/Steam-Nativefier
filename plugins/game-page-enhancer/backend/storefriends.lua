@@ -1,5 +1,5 @@
 --[[
-	storefriends.lua: friends from the signed-in Xbox and Epic accounts who played a Steam game's other copy. Read only: nothing is sent to anybody.
+	storefriends.lua: friends from the signed-in Xbox, Epic and GOG accounts who played a Steam game's other copy. Read only: nothing is sent to anybody.
 
 	Which game it is on another store comes from GOG's public games database by the Steam number (`gamesdb.gog.com`), never from a title alone.
 	  Xbox  friends with their picture and what they play now, and the minutes each played (`MinutesPlayed`, asked with the shop's title number;
@@ -7,6 +7,8 @@
 	  Epic  no play time (refused for others), but each friend's profile lists the games they have a record in, with how many achievements.
 	        By product or profile only: the query by sandbox answers "nothing" for everybody but oneself. The address takes the sign-in as its
 	        cookie; with an Authorization header it also answers "nothing". A private profile is left out.
+	  GOG   name and picture from its chat, who is in which game now from its presence (it lists only who is online), and minutes per game from the
+	        public profile, when the friend shows them there. A game a friend merely owns is not "played" and does not count.
 	Kept in <data>/store_friends.json so a page shows them at once, also offline; signing out forgets that store's. Names never go in the log.
 ]]
 
@@ -328,9 +330,156 @@ local function epic(n, sandbox)
 	return M.pick_epic(list, n, sandbox)
 end
 
+-- ---- GOG ---------------------------------------------------------------------------------------------------------------------------------------
+
+local GOG_PAGES = 12 -- of 50 games; the most recently played come first
+
+local function digits(v)
+	return type(v) == "number" and v > 0 and string.format("%.0f", v) or type(v) == "string" and v:match("^%d+$") or nil
+end
+
+--- Pure. GOG's list of friends -> { [id] = { name, pic } }
+function M.read_gog_friends(d)
+	local out = {}
+	for _, f in ipairs(tbl(tbl(d).items)) do
+		local id = digits(f.user_id)
+		if id and str(f.username) then
+			local i = tbl(f.images)
+			out[id] = { name = f.username, pic = https(i.medium_2x) or https(i.medium) }
+		end
+	end
+	return out
+end
+
+--- Pure. Who is online -> { [id] = the game they are in }
+function M.read_gog_now(d)
+	local out = {}
+	for _, s in ipairs(tbl(tbl(d).items)) do
+		local id = digits(s.user_id)
+		if id then
+			out[id] = digits(s.game_id) or digits(tbl(s.data).game_id)
+		end
+	end
+	return out
+end
+
+--- Pure. One page of a profile, into `games` ({ [game] = minutes }, 0: played, shorter than a minute). -> how many of its games were played
+function M.read_gog_page(d, games, loose)
+	local n = 0
+	for _, it in ipairs(tbl(tbl(tbl(d)._embedded).items)) do
+		local id = digits(tbl(it.game).id)
+		local _, s = next(tbl(it.stats))
+		s = tbl(s)
+		local min = tonumber(s.playtime)
+		if id and (min and min > 0 or str(s.lastSession) or loose) then
+			games[id] = math.floor(min or 0)
+			n = n + 1
+		end
+	end
+	return n
+end
+
+local gog_now, gog_now_at = nil, 0
+local gog_work -- { ids, at, page, list }: one page of one profile in one question
+
+local function pick_gog(list, n)
+	local out = {}
+	for id, f in pairs(tbl(list)) do
+		local min, now
+		for _, g in ipairs(tbl(n.gog)) do
+			min = math.max(min or -1, tonumber(tbl(f.games)[g]) or -1)
+			now = now or tbl(gog_now)[id] == g
+		end
+		if now or min and min >= 0 then
+			out[#out + 1] = { store = "gog", id = id, name = f.name, pic = f.pic, min = min and min > 0 and min or nil, now = now or nil }
+		end
+	end
+	return out
+end
+
+--- -> people, more | nil, why
+local function gog(n)
+	if #tbl(n.gog) == 0 then
+		return {}
+	end
+	local kept = store():get("gog_people")
+	kept = type(kept) == "table" and kept or nil
+	local fresh = kept and os.time() - (kept.at or 0) < DAY / 2
+	if fresh and gog_now and os.time() - gog_now_at < PEOPLE_FOR then
+		return pick_gog(kept.list, n)
+	end
+	local token, me = require("accounts").access_token("gog")
+	if not token then
+		return nil, me
+	end
+	local function ask(url)
+		return get(url, { ["Authorization"] = "Bearer " .. token })
+	end
+	if not fresh and not gog_work then
+		local d = ask("https://chat.gog.com/users/" .. tostring(me) .. "/friends")
+		if not d then
+			if kept then
+				return pick_gog(kept.list, n)
+			end
+			return nil, "offline"
+		end
+		local list, ids = M.read_gog_friends(d), {}
+		for id in pairs(list) do
+			if #ids < 200 then
+				ids[#ids + 1] = id
+			end
+		end
+		gog_work = { ids = ids, at = 1, page = 1, list = list }
+	end
+	if not gog_now or os.time() - gog_now_at >= PEOPLE_FOR then
+		local ids = {}
+		for id in pairs(gog_work and gog_work.list or kept.list) do
+			ids[#ids + 1] = id
+		end
+		gog_now, gog_now_at = {}, os.time()
+		for i = 1, #ids, 100 do
+			for id, g in pairs(M.read_gog_now(ask("https://presence.gog.com/statuses?user_id=" .. table.concat(ids, ",", i, math.min(i + 99, #ids))))) do
+				gog_now[id] = g
+			end
+		end
+	end
+	if fresh then
+		return pick_gog(kept.list, n)
+	end
+	local w = gog_work
+	if w.at <= #w.ids then
+		local f = w.list[w.ids[w.at]]
+		local name = f.name:gsub("[^%w%-_%.~]", function(c)
+			return string.format("%%%02X", c:byte())
+		end)
+		local d, status = ask("https://www.gog.com/u/" .. name .. "/games/stats?sort=recent_playtime&order=desc&page=" .. w.page)
+		if not d and (status == 0 or status == 429 or status >= 500) then
+			gog_work = nil -- no answer is not "never played": what was known stays
+			if kept then
+				return pick_gog(kept.list, n)
+			end
+			return nil, "offline"
+		end
+		f.games = f.games or {}
+		-- (a private profile is refused: then only "playing now" can show)
+		if d and M.read_gog_page(d, f.games) > 0 and w.page < math.min(tonumber(d.pages) or 1, GOG_PAGES) then
+			w.page = w.page + 1
+		else
+			w.at, w.page = w.at + 1, 1
+		end
+		if w.at <= #w.ids then
+			return pick_gog(kept and kept.list or w.list, n), true
+		end
+	end
+	store():set("gog_people", { at = os.time(), list = w.list })
+	store():save()
+	gog_work = nil
+	return pick_gog(w.list, n)
+end
+
 -- ----------------------------------------------------------------------------------------------------------------------------------------------
 
---- who: "xbox" | "epic". `online == false` (the switch "Look games up by their store id"): the game's numbers are only read from what is kept.
+--- who: "xbox" | "epic" | "gog". `sandbox`: what the shortcut itself knows (Epic's sandbox, GOG's number). `online == false` (the switch "Look games up by their store id"): the game's numbers are only read from what is kept.
 --- -> { ok, people, more?, why? }; `more`: ask again, there are profiles left to read.
 function M.of(who, appid, sandbox, online)
 	appid = tostring(appid or ""):match("^%d+$")
@@ -339,14 +488,20 @@ function M.of(who, appid, sandbox, online)
 	end
 	local n = M.numbers(appid, online)
 	if not n then
-		if not (who == "epic" and sandbox) then
+		if not (who ~= "xbox" and sandbox) then
 			return { ok = false, why = "unknown" }
 		end
-		n = { xbox = {}, epic = false, name = "" }
+		n = { xbox = {}, gog = {}, epic = false, name = "" }
 	end
 	local list, more
 	if who == "xbox" then
 		list, more = xbox(appid, n)
+	elseif who == "gog" then
+		local ids = { digits(sandbox) }
+		for _, id in ipairs(tbl(n.gog)) do
+			ids[#ids + 1] = id
+		end
+		list, more = gog({ gog = ids })
 	else
 		list, more = epic(n, sandbox)
 	end
@@ -363,6 +518,8 @@ function M.forget(who)
 		people, people_at, asking = nil, 0, {}
 	elseif who == "epic" then
 		work = nil
+	elseif who == "gog" then
+		gog_now, gog_now_at, gog_work = nil, 0, nil
 	else
 		return
 	end
@@ -405,6 +562,19 @@ function M.probe(loose)
 	end
 	if #M.pick_epic(f, { name = "somegame", epic = false }, nil, loose) > 0 then
 		bad[#bad + 1] = "a game that is not on Epic is matched by its title"
+	end
+	local gf = M.read_gog_friends({ items = { { user_id = "7", username = "g", images = { medium = "https://images.gog.com/a.jpg" } }, { user_id = "x", username = "h" } } })
+	if not gf["7"] or not gf["7"].pic or next(gf, next(gf)) then
+		bad[#bad + 1] = "a GOG friend is misread"
+	end
+	local gn = M.read_gog_now({ items = { { user_id = "7", data = { game_id = 1744110647 } }, { user_id = "8", game_id = "12" }, { user_id = "9", data = {} } } })
+	if gn["7"] ~= "1744110647" or gn["8"] ~= "12" or gn["9"] then
+		bad[#bad + 1] = "what a GOG friend plays now is misread"
+	end
+	local gg = {}
+	M.read_gog_page({ _embedded = { items = { { game = { id = "1" }, stats = { ["7"] = { playtime = 90, lastSession = "2026-01-02T03:04:05+00:00" } } }, { game = { id = "2" }, stats = {} } } } }, gg, loose)
+	if gg["1"] ~= 90 or gg["2"] then
+		bad[#bad + 1] = "a game a GOG friend only owns counts as played"
 	end
 	-- two pages opened in a row, each read in parts and in turns: both must come to their end
 	local xl = require("xboxlive")

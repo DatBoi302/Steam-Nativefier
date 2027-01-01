@@ -346,14 +346,23 @@ local function mtime(p)
 	return ok and tonumber(t) or 0
 end
 
---- { kind = "skip" | "gog" | "game" | "none", gid?, exe?, itch? } for one folder.
+--- { kind = "steam" | "gog" | "game" | "none", gid?, exe?, itch?, epic? } for one folder.
 local function classify(path, name)
 	local entries = list(path)
 	local has = function(test)
 		return marker(entries, test) ~= nil
 	end
-	if has(function(b) return b:lower() == ".egstore" or b:lower() == "steamapps" end) then
-		return { kind = "skip" }
+	if has(function(b) return b:lower() == "steamapps" end) then
+		return { kind = "steam" }
+	end
+	local eg = marker(entries, function(b) return b:lower() == ".egstore" end)
+	if eg then
+		-- whole games only: Epic's card of the game is there and nothing waits in "Pending"
+		local inside_eg = list(eg.path)
+		local pending = marker(inside_eg, function(b) return b:lower() == "pending" end)
+		local whole = marker(inside_eg, function(b) return b:lower():match("%.mancpn$") ~= nil end) and not (pending and #list(pending.path) > 0)
+		local exe = whole and main_exe(path, name) or nil
+		return exe and { kind = "game", exe = exe, epic = true } or { kind = "none" }
 	end
 	local gog = marker(entries, function(b) return b:lower():match("^goggame%-%d+%.info$") ~= nil end)
 	if gog then
@@ -366,9 +375,9 @@ local function classify(path, name)
 	return { kind = "game", exe = exe, itch = has(function(b) return b:lower() == ".itch" or b:lower() == ".itch.toml" end) or nil }
 end
 
---- The game folders inside the folders the user chose. GOG copies the registry does not know are listed as GOG games; Epic and Steam folders
---- are left to their own readers.
-local function folder_games(folders, add, gog_ids, list_sc)
+--- The game folders inside the folders the user chose. GOG copies the registry does not know are listed as GOG games; Steam's folders are left
+--- to Steam. An Epic game is left to Epic's reader when its launcher knows the folder (`epic`, by `norm`); one it forgot is a game on the disk.
+function M.folder_games(folders, add, gog_ids, list_sc, epic)
 	local n = 0
 	local t0 = os.clock()
 	local cache = scan_cache()
@@ -378,23 +387,21 @@ local function folder_games(folders, add, gog_ids, list_sc)
 	for _, root in ipairs(folders or {}) do
 		roots[#roots + 1] = root
 	end
-	-- the list grows: the "Itch.io" and "GOG" folders our downloads go to, inside a game folder, are game folders of their own. "Epic Games" is
-	-- left out: Epic's own list knows what is in there, and the folder itself is no game.
-	local STORE_DIRS = { ["itch.io"] = true, gog = true, ["epic games"] = false }
+	-- the list grows: the "Itch.io", "GOG" and "Epic Games" folders our downloads go to, inside a game folder, are game folders of their own
+	local STORE_DIRS = { ["itch.io"] = true, gog = true, ["epic games"] = true }
 	local at = 0
 	while at < #roots do
 		at = at + 1
 		local root = tostring(roots[at] or ""):gsub("/", "\\"):gsub("\\+$", "")
 		if root ~= "" and not seen[root:lower()] and not paths.is_system_dir(root) then
 			seen[root:lower()] = true
+			local epic_root = base(root):lower() == "epic games" -- Epic's launcher can stand in there too: only what is Epic's game counts
 			for _, child in ipairs(list(root)) do
 				local name = child.path and base(child.path) or ""
 				local low = name:lower()
 				stat.kids = stat.kids + 1
-				if child.is_directory and not child.is_symlink and STORE_DIRS[low] ~= nil then
-					if STORE_DIRS[low] then
-						roots[#roots + 1] = root .. "\\" .. name
-					end
+				if child.is_directory and not child.is_symlink and STORE_DIRS[low] then
+					roots[#roots + 1] = root .. "\\" .. name
 				elseif child.is_directory and not child.is_symlink and name ~= "" and not low:match("^[%.%$]") and low ~= "steamlibrary" and low ~= "steamapps" then
 					-- `name` / `child.path` are in the Windows ANSI code page (they open files); `folder` / `title` are UTF-8 (they are compared with
 					-- the shortcuts, which Steam keeps in UTF-8, and go to the frontend)
@@ -405,7 +412,7 @@ local function folder_games(folders, add, gog_ids, list_sc)
 						stat.free = stat.free + 1
 						local key, t = norm(folder), mtime(child.path)
 						local c = cache.data[key]
-						if type(c) ~= "table" or c.t ~= t or (c.exe and not file_exists(c.exe)) then
+						if type(c) ~= "table" or c.t ~= t or c.kind == "skip" or (c.exe and not file_exists(c.exe)) then
 							stat.read = stat.read + 1
 							c = classify(child.path, name)
 							c.t = t
@@ -431,7 +438,7 @@ local function folder_games(folders, add, gog_ids, list_sc)
 								gog_ids[c.gid] = true
 								add({ store = "gog", id = c.gid, title = title, installed = true, folder = folder, exe = text.to_utf8(task.exe), args = task.args, workdir = text.to_utf8(task.dir), copy = true })
 							end
-						elseif c.kind == "game" and c.exe then
+						elseif c.kind == "game" and c.exe and not (c.epic and epic[key]) and (c.epic or not epic_root) then
 							n = n + 1
 							local exe = text.to_utf8(c.exe)
 							local dir = exe:match("^(.*)\\[^\\]+$") or folder
@@ -704,7 +711,13 @@ function M.scan(steamid3, folders)
 
 	-- the folders the user chose
 	if type(folders) == "table" and #folders > 0 then
-		local ok, n = pcall(folder_games, folders, add, gog_ids, list)
+		local known = {}
+		for _, r in ipairs(recs.epic or {}) do
+			if r.folder then
+				known[norm(r.folder)] = true
+			end
+		end
+		local ok, n = pcall(M.folder_games, folders, add, gog_ids, list, known)
 		status.folder = { ok = ok, installed = ok and n or 0, reason = not ok and tostring(n) or nil }
 	end
 

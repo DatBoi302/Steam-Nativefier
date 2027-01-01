@@ -39,6 +39,7 @@ class FS:
             e = lua.table()
             e['name'] = n
             e['is_directory'] = os.path.isdir(full)
+            e['is_file'] = os.path.isfile(full)
             e['size'] = os.path.getsize(full) if os.path.isfile(full) else 0
             e['path'] = full
             out.append(e)

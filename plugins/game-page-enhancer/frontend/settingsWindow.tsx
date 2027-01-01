@@ -426,13 +426,13 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 								<h3 id="gs-cft">{ask.title}</h3>
 								<p>{ask.text}</p>
 								<div className="gs-cf-b">
-									<button type="button" className="gs-btn" onClick={() => (cf?.done(false), setCf(null))}>
+									<button type="button" className="gs-btn" autoFocus={!!ask.danger} onClick={() => (cf?.done(false), setCf(null))}>
 										Cancel
 									</button>
 									<button
 										type="button"
 										className={`gs-btn pri ${ask.danger ? 'dn' : ''}`}
-										autoFocus
+										autoFocus={!ask.danger}
 										onClick={() => {
 											cf?.done(true);
 											setCf(null);

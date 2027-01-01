@@ -6,7 +6,7 @@ import { asJson } from './bridge';
 import { lacks, lastLook, letShortcutGo, lookForGames, setUpShortcut } from './consoleGames';
 import { type GameKind, gameKind, KIND_NAMES } from './gameType';
 import { consoleName } from './overlays';
-import { importRecords, loadImportRecords, undoImport } from './importer';
+import { loadImportRecords, removable, undoImport } from './importer';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { SuggestionList, useLiveSearch } from './liveSearch';
 import { PasteMatch } from './matchPanel';
@@ -185,9 +185,6 @@ function Picker({ g, onDone }: { g: Game; onDone: () => void }) {
 		</div>
 	);
 }
-
-/** Which of these the plugin added to Steam itself. */
-export const removable = (ids: number[]): number[] => ids.filter((id) => breaks.removeown || importRecords()[String(id >>> 0)]?.made);
 
 export function YourGames() {
 	const ui = useUi();
