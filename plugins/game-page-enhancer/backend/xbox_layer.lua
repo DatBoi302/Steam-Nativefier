@@ -198,7 +198,7 @@ function M.set(on, key, mod)
 	end
 	f = io.open(home() .. "xbox-layer.ini", "wb")
 	if not f then
-		return { ok = false, error = "xbox-layer.ini cannot be written" }
+		return { ok = false, error = "Windows or a virus scanner keeps the plugin from writing to its own folder (%LOCALAPPDATA%\\Steam Nativefier)" }
 	end
 	f:write(text)
 	f:close()

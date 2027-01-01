@@ -329,7 +329,7 @@ function injectMatched(appid: number, resolved: number) {
 
 	// Steam's own Community Content widget for the matched game, last in the left column like on a real game's page
 	if (getCommunityHubEnabled() && getNativeCommunityContent()) {
-		mountInLeftColumn({ doc, marker: HUB_MARKER, appid, order: 30, render: () => <CommunityHub appid={resolved} /> });
+		mountInLeftColumn({ doc, marker: HUB_MARKER, appid, order: 30, boxed: true, render: () => <CommunityHub appid={resolved} /> });
 	}
 }
 

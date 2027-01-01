@@ -1374,6 +1374,16 @@ local function sane_change(c)
 	return not tostring(c.new or ""):find("[\r\n]")
 end
 
+--- Writes a config that is there: whole or not at all. One that may not be written (read-only, in use) is left alone.
+local function put_config(path, bytes)
+	local f, err = io.open(path, "r+b")
+	if not f then
+		return false, tostring(err)
+	end
+	f:close()
+	return swap_bytes(path, bytes)
+end
+
 --- Writes changes (as returned by plan). Every file is backed up first (once). Returns { written, failed, backups }.
 function M.apply(changes)
 	local by_path, order, rejected = {}, {}, {}
@@ -1393,6 +1403,7 @@ function M.apply(changes)
 	local res = { written = {}, failed = rejected }
 	for _, path in ipairs(order) do
 		local cs = by_path[path]
+		local there = exists(path)
 		local ok, err = pcall(function()
 			if cs[1].kind == "delete" then
 				assert(ensure_backup(path), "could not back up " .. basename(path))
@@ -1406,7 +1417,7 @@ function M.apply(changes)
 					note_created(path)
 				end
 				local keep_nl = (read_bytes(path) or ""):find("\n", 1, true) and "\n" or ""
-				local good, werr = write_bytes(path, tostring(cs[#cs].new) .. keep_nl)
+				local good, werr = (there and put_config or write_bytes)(path, tostring(cs[#cs].new) .. keep_nl)
 				assert(good, werr)
 				return
 			end
@@ -1429,9 +1440,13 @@ function M.apply(changes)
 					ini_set(doc, c.sec, c.key, tostring(c.new))
 				end
 			end
-			local good, werr = write_bytes(path, serialize_ini(doc))
+			local good, werr = put_config(path, serialize_ini(doc))
 			assert(good, werr)
 		end)
+		if not ok and not there then
+			os.remove(path) -- what is left of it is ours
+			manifest:delete(norm(path)) -- nothing was created: a stale "created" mark would make Undo delete the user's own file later
+		end
 		if ok then
 			res.written[#res.written + 1] = path
 		else
@@ -1502,7 +1517,7 @@ function M.tidy(path, dry)
 	if not ensure_backup(path) then
 		return { ok = false, error = "could not back up the file" }
 	end
-	local good, werr = write_bytes(path, serialize_ini(doc))
+	local good, werr = put_config(path, serialize_ini(doc))
 	return { ok = good, removed = removed, error = (not good) and werr or nil }
 end
 
@@ -2454,7 +2469,7 @@ function M.snapshot_restore(key, game_dir, mode, root)
 	if not mkdirs(ss) then
 		return { ok = false, error = "could not create steam_settings" }
 	end
-	local restored, failed = 0, 0
+	local restored, failed, replaced, stamp_now = 0, 0, 0, os.date("%Y-%m-%d %H-%M-%S")
 	for _, f in ipairs(man.files) do
 		if type(f) == "table" and sane_rel(f.rel or "") then
 			local live, src = ss .. "/" .. f.rel, sd .. "/steam_settings/" .. f.rel
@@ -2470,10 +2485,15 @@ function M.snapshot_restore(key, game_dir, mode, root)
 					if sub ~= "" then
 						mkdirs(ss .. "/" .. sub)
 					end
+					-- the first original stays beside the file (.gpe-bak); what was changed since goes to replaced/, or a restore would be its end
+					local safe = true
 					if diff then
 						ensure_backup(live)
+						local now, kept = read_bytes(live), sd .. "/replaced/" .. stamp_now .. "/" .. f.rel
+						safe = now ~= nil and mkdirs(dirname(kept)) and write_bytes(kept, now) and read_bytes(kept) == now
+						replaced = replaced + (safe and 1 or 0)
 					end
-					if write_bytes(live, bytes) then
+					if safe and write_bytes(live, bytes) then
 						restored = restored + 1
 					else
 						failed = failed + 1
@@ -2484,7 +2504,7 @@ function M.snapshot_restore(key, game_dir, mode, root)
 			end
 		end
 	end
-	return { ok = failed == 0, restored = restored, failed = failed, error = failed > 0 and (failed .. " file(s) could not be written") or nil }
+	return { ok = failed == 0, restored = restored, failed = failed, kept = replaced > 0 and (sd .. "/replaced/" .. stamp_now) or nil, error = failed > 0 and (failed .. " file(s) could not be written") or nil }
 end
 
 --- Copies the snapshots of the plugin's own folder that the chosen folder does not have yet into it (the old ones stay where they were).

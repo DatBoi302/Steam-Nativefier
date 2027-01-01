@@ -16,7 +16,7 @@ import { IssueIcon } from './emulatorBits';
 
 /** `failed`: nobody answered. That is not "there is no copy": nothing may be saved over what could be there. */
 export type SnapStatus = { exists: boolean; failed?: boolean; at?: number; count?: number; settings_exists?: boolean; settings_rel?: string; missing?: string[]; changed?: string[] };
-type Res = { ok: boolean; count?: number; restored?: number; error?: string };
+type Res = { ok: boolean; count?: number; restored?: number; /** where the files that were replaced went */ kept?: string; error?: string };
 /** The appid, or "appid_number" for a further copy of the emulator in the same game. */
 export type SnapKey = number | string;
 
@@ -264,7 +264,7 @@ function SnapshotLine({ appid, snapKey, settings, healthy, folder, refreshKey, o
 				</Btn>
 			)}
 			{chg.length > 0 && (
-				<Btn className="gpe-emu-fix" disabled={busy} title="Also restores changed files (current ones are backed up)" onClick={() => void act(async () => ((r) => (r.ok ? `Restored ${r.restored} file(s) from the snapshot.` : r.error ?? 'Could not restore.'))(await snapshotRestore(snapKey, dir, 'all')))}>
+				<Btn className="gpe-emu-fix" disabled={busy} title="Also restores changed files (current ones are backed up)" onClick={() => void act(async () => ((r) => (r.ok ? `Restored ${r.restored} file(s) from the snapshot.${r.kept ? ` Your changed ones are in ${r.kept.replace(/\//g, '\\')}` : ''}` : r.error ?? 'Could not restore.'))(await snapshotRestore(snapKey, dir, 'all')))}>
 					Restore all
 				</Btn>
 			)}

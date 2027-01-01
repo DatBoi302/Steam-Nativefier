@@ -47,6 +47,7 @@ let onOpenGoto: ((a: string, x?: string) => void) | null = null;
 let closed: (() => void)[] = [];
 export const onSettingsClosed = (f: () => void): void => void closed.push(f);
 
+const isSettingsOpen = (): boolean => !!host;
 export function closeSettingsWindow() {
 	const doc = getLibraryDocument();
 	if (keys) doc.removeEventListener('keydown', keys, true);
@@ -118,7 +119,7 @@ export function openEmulatorProfile(tab: 'profile' | 'diff' | 'check' = 'profile
 	openSettingsWindow(tab === 'profile' ? 'emu.prof' : 'emu.egames');
 }
 
-(globalThis as any).__gpeSettings = { open: openSettingsWindow, close: closeSettingsWindow, profile: openEmulatorProfile };
+(globalThis as any).__gpeSettings = { open: openSettingsWindow, close: closeSettingsWindow, isOpen: isSettingsOpen, profile: openEmulatorProfile };
 
 // ---- navigation context (cards and the Overview jump to rows) ---------------------------------------------------------------------------
 

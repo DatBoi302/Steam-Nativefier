@@ -319,6 +319,22 @@ export function mountRowBeforeColumns(o: MountOptions) {
 		.catch((e: unknown) => console.warn(`[GamePageEnhancer] mount ${marker}: .ColumnContainer not found: ${String(e)}`));
 }
 
+/** What Steam calls the sections that stand in our hosts. */
+const SECTION_NAMES: Record<string, string> = {
+	'data-gpe-ach': 'achievements', 'data-gpe-news': 'activity', 'data-gpe-featured': 'activityrollup', 'data-gpe-friends': 'friends', 'data-gpe-cards': 'cards',
+	'data-gpe-dlc': 'dlc', 'data-gpe-workshop': 'workshop', 'data-gpe-review': 'review', 'data-gpe-hub': 'community',
+};
+const fiberOf = (e: Element): unknown => (e as any)[Object.keys(e).find((k) => k.startsWith('__reactFiber$')) ?? ''];
+/**
+ * Steam's wrapper around a section carries its name as a React property, and a theme that lays the page out itself (Steam-Enhanced) reads it there to
+ * tell which card it has before it. Our host is no React element of Steam's, so it gets the same note, with Steam's column above it.
+ */
+function nameSection(host: Element, marker: string, col: Element): void {
+	const name = SECTION_NAMES[marker];
+	if (!name || breaks.noname) return;
+	(host as any).__reactFiber$gpe = { memoizedProps: { name }, get return() { return fiberOf(col) ?? null; } };
+}
+
 /** Appends a section to the end of the left column (where the native "news/updates" content lives on a real game's page). */
 /** `boxed`: the host wears the wrapper Steam puts around each section (for a section Steam itself draws; the class is read off the right column, a non-Steam page has none on the left). */
 export function mountInLeftColumn(o: Omit<MountOptions, 'order'> & { order?: number; boxed?: boolean }) {
@@ -342,6 +358,7 @@ export function mountInLeftColumn(o: Omit<MountOptions, 'order'> & { order?: num
 				// sections are mounted as their data arrives, so order among OUR hosts by `order`, not by arrival
 				const later = Array.from(col.querySelectorAll(':scope > [data-gpe-order]')).find((el) => Number(el.getAttribute('data-gpe-order')) > order);
 				col.insertBefore(host, later ?? null);
+				nameSection(host, marker, col);
 				const right = boxed && doc.querySelector(steamSel('columns', 'RightColumn'));
 				if (right) wearWrapper(host, right);
 				const root = createRoot(host);
@@ -997,6 +1014,7 @@ export function mountInRightColumn(o: Omit<MountOptions, 'order'> & { order?: nu
 				if (later) col.insertBefore(host, later);
 				else if (lastEarlier) col.insertBefore(host, lastEarlier.nextSibling);
 				else col.insertBefore(host, order < COLUMN_END ? col.firstChild : null);
+				nameSection(host, marker, col);
 				wearWrapper(host, col);
 				const root = createRoot(host);
 				roots.set(host, root);

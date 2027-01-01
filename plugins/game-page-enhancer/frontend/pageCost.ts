@@ -7,6 +7,9 @@ import { breaks } from './diag/breaks';
 export type Cost = { ms: number; n: number; max: number };
 const costs = new Map<string, Cost>();
 let pages = 0;
+let paused = false;
+/** A check that tries sizes on is no page change: its work is not counted. */
+export const pauseCosts = (on: boolean): void => void (paused = on);
 export const countPage = (): void => void pages++;
 export const pageCosts = (): { pages: number; parts: Record<string, Cost> } => ({ pages, parts: Object.fromEntries(costs) });
 
@@ -18,7 +21,7 @@ export function timed<T>(part: string, work: () => T): T {
 		const ms = performance.now() - t + (breaks.slowpage ? 1000 : 0);
 		setLast(part, ms);
 		const c = costs.get(part) ?? { ms: 0, n: 0, max: 0 };
-		costs.set(part, { ms: c.ms + ms, n: c.n + 1, max: Math.max(c.max, ms) });
+		if (!paused) costs.set(part, { ms: c.ms + ms, n: c.n + 1, max: Math.max(c.max, ms) });
 	}
 }
 

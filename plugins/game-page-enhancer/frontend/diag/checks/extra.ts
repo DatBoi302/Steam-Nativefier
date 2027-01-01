@@ -15,7 +15,7 @@ import { clickMethod } from '../../openLink';
 import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
 import { breaks } from '../breaks';
-import { pageCosts } from '../../pageCost';
+import { pageCosts, pauseCosts } from '../../pageCost';
 import { asJson } from '../../bridge';
 import { register } from '../runner';
 import { restorePage } from '../sandbox';
@@ -254,7 +254,7 @@ register(
 		title: 'What our own work costs while a game page opens',
 		run: async () => {
 			const { pages, parts } = pageCosts();
-			if (pages < 5) return S(`only ${pages} game pages were opened since the plugin started: the first ones cost more`);
+			if (pages < 15) return S(`only ${pages} game pages were opened since the plugin started: the first ones cost more`);
 			const list = Object.entries(parts).map(([part, c]) => ({ part, per_page_ms: Math.round((c.ms / pages) * 10) / 10, longest_ms: Math.round(c.max), calls: c.n })).sort((a, b) => b.per_page_ms - a.per_page_ms);
 			const all = Math.round(list.reduce((n, x) => n + x.per_page_ms, 0));
 			const data = { pages, list };
@@ -490,6 +490,7 @@ register({
 		if (!e) return S('no game page is open');
 		const said: string[] = [];
 		try {
+			pauseCosts(true);
 			root.setAttribute('data-gpe-hdr', '1');
 			for (const k of [0.6, 1.5]) {
 				fitHeader(d, k);
@@ -508,6 +509,7 @@ register({
 			return P(`${Math.round(headerSizes(d).steam)} px, ${said.join(', ')}`);
 		} finally {
 			updatePageFlags();
+			pauseCosts(false);
 		}
 	},
 });

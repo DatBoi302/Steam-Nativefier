@@ -1707,10 +1707,10 @@ end
 --- Imports what the other plugin recorded under `name` into `appid` (idempotent).
 ---@ffi
 ---@param appid string
----@param name string
+---@param names string json list: every name the other plugin knows this game by
 ---@return string json { ok: boolean, minutes?: number }
-function pt_import(appid, name)
-	local ok, minutes = pcall(playtime.import, tostring(appid), tostring(name))
+function pt_import(appid, names)
+	local ok, minutes = pcall(playtime.import, tostring(appid), json.decode(tostring(names)))
 	if not ok or not minutes then
 		return json.encode({ ok = false })
 	end

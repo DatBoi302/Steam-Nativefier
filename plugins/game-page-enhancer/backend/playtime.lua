@@ -144,20 +144,60 @@ local function totals(a, now)
 	return total, recent, last
 end
 
+--- What Steam itself counted for shortcuts: { [appid] = { f, w } } minutes, from the signed-in user's localconfig.vdf (a shortcut's id stands there as
+--- a negative number). Read again when ten minutes are over.
+local steam_counts, steam_at = {}, 0
+function M.parse_steam(text)
+	local out = {}
+	for id, body in tostring(text or ""):gmatch('"(%-%d+)"%s*{([^{}]*)}') do
+		local f = tonumber(body:match('"[Pp]lay[Tt]ime"%s*"(%d+)"'))
+		if f and f > 0 then
+			out[string.format("%.0f", tonumber(id) + 4294967296)] = { f = f, w = tonumber(body:match('"[Pp]laytime2wks"%s*"(%d+)"')) or 0 }
+		end
+	end
+	return out
+end
+local function steam_now()
+	local now = os.time()
+	if now - steam_at > 600 then
+		steam_at = now
+		local who = rawget(_G, "detect_steamid3")
+		local ok, r = pcall(function()
+			return json.decode(who()).id
+		end)
+		if ok and tostring(r or ""):match("^%d+$") then
+			steam_counts = M.parse_steam(read_all(millennium.steam_path() .. "/userdata/" .. r .. "/config/localconfig.vdf"))
+		end
+	end
+	return steam_counts
+end
+
+--- Ours and Steam's count as one: the higher one, unless the user typed a number (`hand`).
+function M.join(out, steam, by_hand)
+	for id, s in pairs(steam) do
+		local o = out[id]
+		if not by_hand[id] and s.f > (o and o.f or 0) then
+			out[id] = { f = s.f, w = math.max(s.w, o and o.w or 0), l = o and o.l or 0 }
+		end
+	end
+	return out
+end
+
 --- { [appid] = { f = minutes forever, w = minutes in the last two weeks, l = last played (unix seconds) } } for every game with any time.
 function M.summary()
 	load()
-	local now, out = os.time(), {}
+	local now, out, hand = os.time(), {}, {}
 	for id, a in pairs(data) do
 		if type(a) == "table" then
 			local aa = app(id)
 			local total, recent, last = totals(aa, now)
+			hand[id] = aa.hand
 			if total > 0 then
-				out[id] = { f = math.floor(total / 60 + 0.5), w = math.floor(recent / 60 + 0.5), l = last }
+				out[id] = { f = math.floor(total / 60 + 0.5), w = math.floor(recent / 60 + 0.5), l = last, h = aa.hand }
 			end
 		end
 	end
-	return out
+	return M.join(out, steam_now(), hand)
 end
 
 local function valid_id(appid)
@@ -236,6 +276,7 @@ function M.set(appid, minutes)
 		a.zero = want
 		a.zi = 0
 	end
+	a.hand = true -- typed by the user: Steam's own count does not overrule it
 	return save()
 end
 
@@ -255,7 +296,10 @@ function M.raise(appid, minutes)
 		save()
 		return false
 	end
-	return M.set(appid, minutes)
+	local hand = a.hand
+	local done = M.set(appid, minutes)
+	a.hand = hand
+	return done and save()
 end
 
 -- ---- import from the "Non-Steam Playtimes" plugin ------------------------------------------------------------------------------
@@ -277,15 +321,20 @@ function M.other_names()
 	return out
 end
 
---- Adds the sessions the other plugin recorded for `name` to `appid`; running it twice adds nothing new. Returns the minutes now.
+--- Adds the sessions the other plugin recorded for `name` (or a list of names: a renamed game stands there under each) to `appid`; running it twice adds nothing new. Returns the minutes now.
 function M.import(appid, name)
-	if not valid_id(appid) or type(name) ~= "string" then
+	if not valid_id(appid) or (type(name) ~= "string" and type(name) ~= "table") then
 		return nil
 	end
 	local raw = read_all(OTHER)
 	local ok, d = pcall(json.decode, raw or "")
-	local list = ok and type(d) == "table" and d[name]
-	if type(list) ~= "table" then
+	local list = {}
+	for _, n in ipairs(type(name) == "table" and name or { name }) do
+		for _, s in ipairs(ok and type(d) == "table" and type(d[n]) == "table" and d[n] or {}) do
+			list[#list + 1] = s
+		end
+	end
+	if #list == 0 then
 		return nil
 	end
 	load()

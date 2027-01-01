@@ -110,12 +110,14 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 		return () => el.removeEventListener('wheel', onWheel);
 	});
 
+	const asked = useRef(0);
 	const load = useCallback(async () => {
 		if (!inst) return;
+		const mine = ++asked.current;
 		const all = [...inst.files.map((f) => ({ ...f, loose: false })), ...inst.loose.map((f) => ({ ...f, loose: true }))];
 		const out: Loaded[] = [];
 		for (const f of all) out.push({ path: f.path, name: f.name, loose: f.loose, view: await readFile(f.path) });
-		setFiles(out);
+		if (mine === asked.current) setFiles(out); // a slow read of the copy shown before must not land here
 	}, [inst?.dir, inst?.family, inst?.files.length, inst?.loose.length]);
 	useEffect(() => void load(), [load]);
 
@@ -170,6 +172,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 
 	const save = async () => {
 		setBusy(true);
+		const sent = pending;
 		const changes: Change[] = [];
 		for (const rows of groups.map.values()) {
 			for (const r of rows) {
@@ -186,7 +189,7 @@ export function EmulatorEditor({ appid, dir, family, layout, onSaved, onClose }:
 		setBusy(false);
 		await scanGame(appid);
 		if (res.ok) {
-			setPending({});
+			setPending((p) => Object.fromEntries(Object.entries(p).filter(([k, v]) => sent[k] !== v))); // what was typed while it saved stays
 			await load();
 		}
 		onSaved?.();

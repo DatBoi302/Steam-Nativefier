@@ -77,7 +77,7 @@ export function setOverlays(v: Partial<Overlays>): void {
 	if (breaks.overlays) return;
 	cfg = { ...cfg, ...v };
 	if (!trying) localStorage.setItem(KEY, JSON.stringify(cfg));
-	void loadOwn(false).then(refresh);
+	void loadOwn(false).then(refresh, () => undefined);
 	refresh();
 }
 /** The rule of some games; `null` takes it away. */
@@ -240,7 +240,7 @@ function isStyled(img: HTMLImageElement, appid: number): boolean {
 	void isCoverFile(src.replace(/\?.*$/, '')).then((yes) => {
 		styled.set(src, yes !== false);
 		if (yes === false && img.isConnected) put(img);
-	});
+	}, () => styled.delete(src)); // no answer: asked again when the picture shows next
 	return true;
 }
 

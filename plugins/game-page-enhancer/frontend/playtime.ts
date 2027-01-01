@@ -13,11 +13,12 @@ import { originalName } from './renamer';
  *  - Sessions come from Steam's own app lifetime events (launch / quit) with a heartbeat every minute while a game runs (a crash then costs at
  *    most a minute); the backend (`playtime.lua`) keeps them per shortcut appid, so renaming a game never breaks the link.
  *  - The overviews are filled by wrapping `collectionStore.OnAppOverviewChange` (Steam calls it whenever it rebuilds them) and once at start.
+ *  - Steam counts some of them too (localconfig.vdf, seen 2026-12-31: 150 of 1400): the higher count is shown, unless the user typed one.
  *  - The hours the "Non-Steam Playtimes" plugin recorded are imported once (by game name; its file is only read, never changed); names that
  *    match no game are listed in the settings.
  */
 
-type Sum = { f: number; w: number; l: number };
+type Sum = { f: number; w: number; l: number; /** typed by the user */ h?: boolean };
 const G = globalThis as any;
 const store = () => G.appStore;
 const coll = () => G.collectionStore;
@@ -254,18 +255,21 @@ export async function importOtherPlaytimes(): Promise<ImportResult> {
 			return res;
 		}
 		const byName = new Map<string, number>();
-		for (const ov of overviews()) {
+		// two entries of one name: the one played last has the hours, the other is most often a leftover
+		for (const ov of overviews().sort((a, b) => lastPlayed(0, a) - lastPlayed(0, b))) {
 			for (const n of [ov.display_name, originalName(ov.appid)]) if (typeof n === 'string' && n.trim()) byName.set(norm(n), ov.appid);
 		}
+		// a renamed game stands there under its old and its new name: both are its hours, and one import replaces the one before
+		const names = new Map<number, string[]>();
 		for (const [name, sessions] of Object.entries(r.names)) {
 			const appid = byName.get(norm(name));
-			if (!appid) {
-				if (sessions > 0) res.unmatched.push(name);
-				continue;
-			}
-			const done = asJson<{ ok: boolean }>(await backend.pt_import(String(appid), name));
+			if (appid && sessions > 0) names.set(appid, [...(names.get(appid) ?? []), name]);
+			else if (sessions > 0) res.unmatched.push(name);
+		}
+		for (const [appid, list] of names) {
+			const done = asJson<{ ok: boolean }>(await backend.pt_import(String(appid), JSON.stringify(list)));
 			if (done.ok) res.imported++;
-			else res.unmatched.push(name);
+			else res.unmatched.push(...list);
 		}
 		await refreshPlaytime();
 	} catch (e) {

@@ -427,6 +427,7 @@ function rushEnsure(appid: number) {
 	const mine = ++rush;
 	let frames = 0;
 	let before: unknown[] = [];
+	let calm = 0; // frames without a change since the bar is there
 	// the same bars with the same boxes and the same stats as a frame ago: nothing to do (every tenth frame looks properly, and `watch` hears of changes)
 	const still = (): boolean => {
 		const now: unknown[] = [page.data.size];
@@ -438,9 +439,13 @@ function rushEnsure(appid: number) {
 	const win = getLibraryDocument().defaultView;
 	const tick = () => {
 		if (mine !== rush || getCurrentAppid() !== appid || !win) return;
-		timed('play bar', () => {
-			if (frames % 10 === 0 || !still()) put(getLibraryDocument());
-		});
+		// the bar has settled: `watch` hears of changes, so a look now and then is enough (this ran 120 times per page)
+		if (calm < 20 || frames % 10 === 0)
+			timed('play bar', () => {
+				const same = still();
+				calm = same && before.length > 1 ? calm + 1 : 0;
+				if (frames % 10 === 0 || !same) put(getLibraryDocument());
+			});
 		if (++frames < 150) win.requestAnimationFrame(tick);
 	};
 	win?.requestAnimationFrame(tick);

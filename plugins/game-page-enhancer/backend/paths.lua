@@ -19,6 +19,18 @@ local millennium = require("millennium")
 local ID = "dev.hudock.gamepageenhancer"
 local ROOT = millennium.steam_path() .. "/millennium/plugins/" .. ID
 
+-- Test switch (Docs/tools/fresh_start.py): the folder named in this file is used instead, so a first start can be walked through beside the real data.
+local mark = io.open(ROOT .. "/dev_data_folder", "rb")
+if mark then
+	local other = mark:read("*a")
+	mark:close()
+	local there = io.open(other .. "/dev_fresh_ok", "rb")
+	if there then
+		there:close()
+		ROOT = other
+	end
+end
+
 local paths = {
 	ID = ID,
 	DATA = ROOT,

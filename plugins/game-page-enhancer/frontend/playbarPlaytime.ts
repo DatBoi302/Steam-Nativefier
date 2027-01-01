@@ -66,13 +66,13 @@ function steamMinutes(appid: number): Promise<number> {
 	});
 }
 
-async function ours(appid: number): Promise<{ f: number; w: number; l: number; steam: number } | null> {
+async function ours(appid: number): Promise<{ f: number; w: number; l: number; h?: boolean; steam: number } | null> {
 	if (!isShortcutApp(appid)) return null;
 	const s = playtimeSummary(appid);
 	if (!s || s.f <= 0) return null;
 	const steam = await steamMinutes(appid);
 	// Steam counted something, but less than we did (it only saw part of the sessions): ours wins and replaces Steam's box
-	return steam > 0 && s.f <= steam ? null : { ...s, steam };
+	return steam > 0 && s.f <= steam && !s.h ? null : { ...s, steam };
 }
 
 registerStat<Info>({

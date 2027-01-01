@@ -1180,6 +1180,12 @@ static class GpeStore
 		}
 	}
 
+	// The crash reporters that come with game engines: one that outlives its game is not the game, or Steam would say "Running" until it is ended by hand
+	static bool Helper(string exe)
+	{
+		return Regex.IsMatch(exe, "^(UnityCrashHandler(32|64)?|crashpad_handler|CrashReportClient|CrashSender\\d*|BsSndRpt(64)?)\\.exe$", RegexOptions.IgnoreCase);
+	}
+
 	static bool Running(string root)
 	{
 		bool any = false;
@@ -1190,7 +1196,7 @@ static class GpeStore
 			try { path = PathOf(pid); } catch { }
 			p.Dispose();
 			if (path == null || !path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
-			any = true;
+			if (!Helper(Path.GetFileName(path))) any = true;
 			Tie(pid);
 		}
 		return any;

@@ -129,6 +129,10 @@ function setHeader(doc: Document, own: boolean, k = getHeaderPct() / 100) {
 	s.setProperty('--gpe-hdr-base', `${Math.round(own ? Math.min(w.innerWidth * 0.24, base) : base)}px`);
 }
 
+function flagMissing(appid: number | null = getCurrentAppid()): void {
+	flag(getLibraryDocument().documentElement, 'data-gpe-missing-page', !!appid && isShortcutApp(appid) && getDimMissing() && getMissingShortcuts().has(appid));
+}
+
 /** Recomputes every flag for the open page (call after a preference or the install state changed). */
 export function updatePageFlags(appid: number | null = getCurrentAppid(), coming = false) {
 	const doc = getLibraryDocument();
@@ -144,7 +148,7 @@ export function updatePageFlags(appid: number | null = getCurrentAppid(), coming
 	if (tall) setHeader(doc, shortcut);
 	flag(root, 'data-gpe-hdr', tall);
 	flag(root, 'data-gpe-logo-scale', getLogoScale());
-	flag(root, 'data-gpe-missing-page', shortcut && getDimMissing() && getMissingShortcuts().has(appid as number));
+	flagMissing(appid);
 	const ownLogo = getOwnLogo();
 	applyLogoBox(ownLogo ? appid : null);
 	// the default size of custom logos: only on a page that has no logo position of its own (that one already is the size the user wants)
@@ -179,7 +183,7 @@ function followHeader(doc: Document): void {
 export function startPageFlags() {
 	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
 	onNavigate((appid, info) => updatePageFlags(appid, !info.refresh && !breaks.fitoften));
-	onInstallStatus(() => updatePageFlags());
+	onInstallStatus(() => (breaks.fitoften ? updatePageFlags() : flagMissing())); // told after every few games of the scan: nothing else here hangs on it
 	onAppPage(() => (followHeader(getLibraryDocument()), fitIfNew(getLibraryDocument())));
 	followHeader(getLibraryDocument());
 }

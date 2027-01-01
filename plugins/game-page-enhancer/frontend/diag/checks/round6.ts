@@ -92,6 +92,10 @@ register({
 		try {
 			if (!(await until(() => cards().length, 6000))) return S('no non-Steam game to list');
 			const spots = () => ['.gwy-kv', '.gwy-act', '.gwy-rules'].map((q) => Math.round(doc.querySelector(q)?.getBoundingClientRect().top ?? -1)).join(', ');
+			for (let n = 0, a = ''; n < 15 && a !== spots(); n++) { // until the page has come to rest
+				a = spots();
+				await pause(120);
+			}
 			const kinds = new Map<string, string>(); // one game of each kind: what the panel says of it, where its parts stand
 			for (const b of all('.gwy-l > .gwy-cov > button').slice(0, 40)) {
 				const id = Number(b.dataset.app);

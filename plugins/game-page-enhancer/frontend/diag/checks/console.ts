@@ -12,6 +12,7 @@ import { properName } from '../../renamer';
 import { newOnes } from '../../addByName';
 import { getAppInfo } from '../../matchStore';
 import { offerWith } from '../../launchFix';
+import { playtimeSummary } from '../../playtime';
 import { getLibraryDocument } from '../../dom';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
@@ -241,5 +242,48 @@ register({
 		} finally {
 			(find()?.querySelector('.gi-x') as HTMLElement | null)?.click();
 		}
+	},
+});
+
+/** Steam counts the time of some shortcuts itself; somebody who installs this plugin keeps those hours. Only reads. Break: `steamtime`. */
+register({
+	id: 'playtime.steam',
+	group: 'library',
+	title: 'A non-Steam game never shows less time than Steam counted for it',
+	limitMs: 20_000,
+	run: async () => {
+		const G = globalThis as any;
+		const games = [...(G.appStore?.allApps ?? [])].filter((a: any) => a.app_type === 1073741824).sort((a: any, b: any) => (b.rt_last_time_played || 0) - (a.rt_last_time_played || 0)).slice(0, 25);
+		const less: string[] = [];
+		let seen = 0;
+		for (const a of games) {
+			const min = await new Promise<number>((done) => {
+				const t = setTimeout(() => done(0), 1500);
+				const h = G.SteamClient?.Apps?.RegisterForAppDetails?.(a.appid, (d: any): void => (clearTimeout(t), setTimeout(() => h?.unregister?.(), 0), done(d?.nPlaytimeForever ?? 0)));
+			});
+			if (!min || playtimeSummary(a.appid)?.h) continue;
+			seen++;
+			const shown = breaks.steamtime ? 0 : Number(a.minutes_playtime_forever) || 0;
+			if (shown + 15 < min) less.push(`${shown} instead of ${min} minutes`); // Steam writes its file now and then, not at once
+		}
+		return less.length ? F(`${less.length} of ${seen} games: ${less[0]}`, 'backend/playtime.lua steam_now, join') : seen ? P(`${seen} games`) : I('Steam counted no time for a non-Steam game here');
+	},
+});
+
+/** Break: `noname`. */
+register({
+	id: 'page.names',
+	group: 'game pages',
+	title: 'Our boxes carry the section name Steam gives its own, for themes that sort the page by it',
+	run: () => {
+		const hosts = [...getLibraryDocument().querySelectorAll('.gpe-host:is([data-gpe-ach], [data-gpe-news], [data-gpe-friends])')];
+		if (!hosts.length) return S('no non-Steam game page is open');
+		const nameOf = (e: Element): unknown => {
+			let f: any = (e as any)[Object.keys(e).find((k) => k.startsWith('__reactFiber$')) ?? ''];
+			for (let i = 0; f && i < 6; i++, f = f.return) if (typeof f.memoizedProps?.name === 'string') return f.memoizedProps.name;
+			return undefined;
+		};
+		const bare = hosts.filter((h) => !nameOf(h)).length;
+		return bare ? F(`${bare} of ${hosts.length} boxes have no name`, 'frontend/dom.ts nameSection') : P(hosts.map(nameOf).join(', '));
 	},
 });
