@@ -4,7 +4,7 @@ import { getSpotlight } from './prefs';
  * Pointer effects for the settings windows, delegated on the window's host element (so React re-renders never lose them).
  *
  * Magnetic hover (the Stylizer's cards, studioMagnet.ts / studioFly.ts): the thing under the pointer leans toward it like a trading card.
- *   full = the pictures and marks: the avatar, the brand mark (leans and a soft light follows the pointer)
+ *   full = the pictures and marks: the avatar (leans and a soft light follows the pointer)
  *   icon = small icon buttons (Always replace, close, the ? and i dots): a bigger lean and lift, no light
  *   soft = the one button that sits beside a picture (Edit profile)
  * Not on cards, the nav or the tab bar: those only get the spotlight.
@@ -16,7 +16,6 @@ import { getSpotlight } from './prefs';
 type Kind = 'full' | 'icon' | 'soft';
 
 const TARGETS: Array<[string, Kind]> = [
-	['.gs-logo', 'full'],
 	['.gs-av', 'full'],
 	['.ep-lock', 'icon'],
 	['.ep-help-b', 'icon'],

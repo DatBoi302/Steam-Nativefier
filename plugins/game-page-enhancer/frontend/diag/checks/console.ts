@@ -11,6 +11,7 @@ import { getImportCollections } from '../../prefs';
 import { properName } from '../../renamer';
 import { newOnes } from '../../addByName';
 import { getAppInfo } from '../../matchStore';
+import { offerWith } from '../../launchFix';
 import { getLibraryDocument } from '../../dom';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
@@ -204,6 +205,41 @@ register({
 			return (await getAppInfo(400))?.ok ? F('Steam knows the game, the list does not show it', 'frontend/addByName.ts useSteamHits') : W('Steam gave no game for an AppID (offline?)', 'frontend/matchStore.ts getAppInfo');
 		} finally {
 			w.__gpeSettings.close();
+		}
+	},
+});
+
+/** The question with a made-up game; its answers go nowhere. Break: `launchask`. */
+register({
+	id: 'launch.ask',
+	group: 'games',
+	title: 'The launch fix asks before its first time and takes both answers',
+	run: async () => {
+		const doc = getLibraryDocument();
+		const find = (): Element | null => doc.querySelector('.gpe-emu-page-host:not(.leaving) .gpe-launchask');
+		if (doc.querySelector('.gpe-emu-page-host:not(.leaving)')) return S('another window is open');
+		const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+		const press = async (name: string): Promise<void> => {
+			[...(find()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name)?.click();
+			await wait(250);
+		};
+		const where = 'frontend/launchFix.ts offerWith, frontend/launchAsk.tsx';
+		const got: string[] = [];
+		try {
+			for (const name of ['I Closed It', 'Fix It']) {
+				const before = got.length;
+				offerWith('Diagnostics', async (a) => (got.push(a), ''));
+				await wait(250);
+				if (got.length !== before) return F('it was put in before there was an answer', where);
+				if (!find()) return W('the question did not show (Big Picture?)', where);
+				await press(name);
+				if (name === 'I Closed It' && find()) return F('the question stays after "I Closed It"', where);
+			}
+			const end = find()?.querySelector('h1')?.textContent;
+			await press('OK');
+			return got.join() === 'mine,fix' && end === 'Start it again' && !find() ? P('asked twice, both answers arrived') : F('an answer got lost', where, { got, end });
+		} finally {
+			(find()?.querySelector('.gi-x') as HTMLElement | null)?.click();
 		}
 	},
 });

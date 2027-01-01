@@ -122,10 +122,10 @@
 
 /* ---- pointer effects (magnetHover.ts) ---- */
 /* magnet: the picture or icon under the pointer leans toward it, a soft light follows */
-.gpe-sw .gs-logo, .gpe-sw .gs-av { position: relative; overflow: hidden; }
-.gpe-sw .gs-logo::after, .gpe-sw .gs-av::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--mg-o, 0); transition: opacity var(--t2); background: radial-gradient(circle at var(--mg-x, 50%) var(--mg-y, 50%), rgba(255,255,255,.4), transparent 62%); }
+.gpe-sw .gs-av { position: relative; overflow: hidden; }
+.gpe-sw .gs-av::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--mg-o, 0); transition: opacity var(--t2); background: radial-gradient(circle at var(--mg-x, 50%) var(--mg-y, 50%), rgba(255,255,255,.4), transparent 62%); }
 .gpe-sw .mag-on { z-index: 3; }
-.gpe-sw .gs-logo.mag-on, .gpe-sw .gs-av.mag-on { box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 20px color-mix(in srgb, var(--acc) 45%, transparent); }
+.gpe-sw .gs-av.mag-on { box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 20px color-mix(in srgb, var(--acc) 45%, transparent); }
 /* spotlight: a soft light under the pointer on the acrylic, with a warmer core */
 .gpe-sw .gs::before, .gpe-sw .ep::before { content: ""; position: absolute; inset: 0; z-index: 60; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--t3); background: radial-gradient(240px circle at var(--sp-x, 50%) var(--sp-y, 50%), color-mix(in srgb, var(--acc) 9%, transparent), transparent 70%), radial-gradient(620px circle at var(--sp-x, 50%) var(--sp-y, 50%), rgba(255,255,255,.05), transparent 65%); }
 .gpe-sw .gs.lit::before, .gpe-sw .ep.lit::before { opacity: 1; }
@@ -135,20 +135,10 @@
 
 
 /* ---- Overview: the four tiles on top, the "all good" line, the capped changed list ---- */
-.gpe-sw .gs-ov-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 0 4px; }
-.gpe-sw .gs-ov-tiles .gs-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 13px; color: inherit; font: inherit; }
-.gpe-sw .gs-ov-tiles .gs-tile b { font-size: 26px; }
-.gpe-sw .gs-ov-ok { display: flex; align-items: center; gap: 10px; padding: 16px 14px; color: var(--mut); }
-.gpe-sw .gs-ov-ok svg { width: 18px; height: 18px; flex: none; fill: none; stroke: #5fbf7a; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.gpe-sw .gs-ov-more { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 4px; border-top: 1px solid var(--line); }
+
 
 /* ---- Free games: what is free right now, under the card's rows ---- */
-.gpe-sw .gs-fo { display: grid; gap: 2px; padding: 2px 0 8px; }
-.gpe-sw .gs-fo-i { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 6px; transition: background var(--t1); }
-.gpe-sw .gs-fo-i:hover { background: rgba(255,255,255,.035); }
-.gpe-sw .gs-fo-i img { width: 92px; height: 35px; border-radius: 4px; object-fit: cover; background: rgba(255,255,255,.05); }
-.gpe-sw .gs-fo-i b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gpe-sw .gs-fo-i small { display: block; color: var(--mut); font-size: 12px; }
+
 .gpe-sw .gwu { display: grid; gap: 12px; }
 .gpe-sw .gwu-head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .gpe-sw .gwu-head > div { flex: 1; min-width: 0; }
@@ -754,7 +744,7 @@
 .gwk-c small { display: block; color: var(--mut) !important; font-size: 13px; }
 .gwk-path + .gw-line { box-shadow: inset 0 1px 0 var(--line); }
 .gs .gwk-path { margin: 0; padding: 0 14px 10px 34px; color: var(--mut) !important; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-@media (max-width: 1300px) { .gwk-stores { grid-template-columns: repeat(3, minmax(0, 1fr)); } .gwk-stores > div > small { display: none; } .gwk-g { grid-template-columns: 32px minmax(0, 1fr) 150px 76px 16px; } .gwk-g em:nth-of-type(1), .gwk-g em:nth-of-type(3) { display: none; } }
+@media (max-width: 1300px) { .gwk-stores { grid-template-columns: repeat(3, minmax(0, 1fr)); } .gwk-stores > div > small { display: none; } .gwk-g { grid-template-columns: 32px minmax(0, 1fr) 170px 76px 16px; } .gwk-g em:nth-of-type(1), .gwk-g em:nth-of-type(3) { display: none; } }
 
 /* tabs have one width: from page to page they stand in the same place */
 .gw-tabs:not(.loose) button { justify-content: center; width: 138px; padding: 0 8px; }
@@ -910,7 +900,7 @@
 .gwy-in.tl > .gwy-kv { box-sizing: border-box; margin: 10px 0 14px; }
 .gwy-kv dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gwy-kv dd.no { color: var(--dim); }
-.gwy-in.tl > .gwy-act { flex-wrap: nowrap; }
+.gwy-in.tl > .gwy-act { flex-wrap: wrap; }
 .gwy-in.tl > .gwy-act .gs-btn { min-width: 0; padding: 0 8px; white-space: nowrap; }
 .gwy-in.tl > .gwy-pick { grid-template-rows: auto minmax(110px, 1fr) auto; animation: gw-show var(--t2) ease; }
 .gwy-hits { position: relative; }
@@ -966,7 +956,7 @@
 .gs .gwy-cov.tiles .gwj-row > .gs-btn { top: 12px; right: 12px; transition: translate var(--t2) var(--ease), background-color var(--t1), scale var(--t1); display: grid; place-items: center; width: 30px; height: 30px; padding: 0; }
 .gs .gwy-cov.tiles .gwj-row > .gwj-hide { top: 48px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--tx); opacity: 0; transition: translate var(--t2) var(--ease), opacity var(--t1); }
 .gs .gwy-cov.tiles .gwj-row > .gwj-hide:only-of-type, .gs .gwy-cov.tiles .gwj-row:is(:hover, :focus-within) > .gwj-hide { opacity: 1; }
-.gwj .gwy-in > p.gwj-hint { margin: 12px 0 0; color: var(--mut); font-size: 13px; }
+.gwj .gwy-in > p.gwj-hint { margin: 12px 0 0 !important; color: var(--mut); font-size: 13px; }
 .gwj .gwy-empty p { margin: 0 0 12px; }
 .gwy .gwy-seg button { padding: 0 9px; }
 .gwy-seg .gs-n { min-width: 36px; box-sizing: border-box; } @container (min-width: 1101px) { .gwy .gwy-q { flex: 0 1 150px; width: 150px; } } @container (max-width: 985px) { .gwy .gwy-more .gs-sel { width: 130px !important; } }
@@ -1358,3 +1348,7 @@
 .gwy-pl li small { color: var(--mut); font-size: 12px; font-weight: 400; }
 .gwy-pl li[data-away] small::after { content: ' · outside this view'; color: var(--acc); }
 .gwy-pl li.more { display: block; height: auto; padding: 6px; color: var(--mut); font-size: 13px; }
+/* text on a layer is drawn a little softer: a page is one from the start, or its letters change the moment it goes (moves.ts land does it for what has moved) */
+.gpe-sw .gw-pane { will-change: translate; }
+/* a page that comes is not laid out yet: a scroll bar it will not need would flash up at its edge */
+.gpe-sw [data-gpe-moving]:not(.gpe-ghosts) ::-webkit-scrollbar-thumb { background: transparent; }

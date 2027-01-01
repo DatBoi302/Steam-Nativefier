@@ -4,7 +4,7 @@ import { checkRelease, downloadRelease, steamlessDownload } from './emulators';
 import { Sw, useUi } from './settingsKit';
 import { getUpdateChecks, setUpdateChecks } from './prefs';
 import { checkUpdates, getUpdateState, restartSteam, skipUpdate, subscribeUpdates, unskipUpdate, updateModule, updatePlugin, UPD_NAMES, type UpdId, type UpdItem } from './updates';
-import { BrandLogo } from './brandIcon';
+import { BrandOnce } from './brandIcon';
 import { openInBrowser } from './openLink';
 import { installStylizerZip } from './stylizerSettings';
 import { LEGENDARY_NAME, MODULE_NAMES, mb, type ModuleId } from './moduleNames';
@@ -250,7 +250,7 @@ export function ModulesCard() {
 								<button type="button" className="gwm-tg gw-arr" aria-expanded={open} aria-label={`About ${r.name}`}>
 									<svg viewBox="0 0 24 24" aria-hidden="true"><path d={SYMBOLS.fold} /></svg>
 								</button>
-								<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandLogo /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
+								<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandOnce place="modules" /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
 								<b>{r.name}</b>
 								<small>{r.sub}</small>
 								<span className="gwm-n">{r.ver}</span>

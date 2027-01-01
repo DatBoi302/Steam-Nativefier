@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { BrandLogo } from './brandIcon';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BrandLive } from './brandIcon';
 import { coverOf } from './coverFan';
 import { artOf, choose, gamesWithPictures, getPick, setPick, useArtGame } from './exampleGame';
 import { Img } from './coverFan';
@@ -44,7 +44,10 @@ export function AboutPage() {
 	const query = q.trim().toLowerCase();
 	// the game that was picked before stands first, or it could be far off in the row; a pick made now stays where it is
 	const [first] = useState(pick);
-	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).sort((a, b) => Number(b.appid === first) - Number(a.appid === first)).slice(0, 80);
+	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).sort((a, b) => Number(b.appid === first) - Number(a.appid === first));
+	// all of them, but a row of hundreds of covers is built as far as it was scrolled
+	const [far, setFar] = useState(60);
+	useEffect(() => setFar(60), [query]);
 	const emu = cachedRelease()?.tag;
 	const strip = useRef<HTMLDivElement | null>(null);
 	useDragStrip(strip);
@@ -52,7 +55,7 @@ export function AboutPage() {
 	return (
 		<div className="gwo">
 			<div className="gw-sf gwo-top">
-				<span className="gwo-logo" aria-hidden="true"><BrandLogo /></span>
+				<BrandLive place="about" />
 				<div>
 					<h2>Steam Nativefier</h2>
 					<p>Makes every game feel like a Steam game.</p>
@@ -96,8 +99,8 @@ export function AboutPage() {
 						<i className="gs-sp" />
 						<div className={`gs-search gwe-q ${led ? 'led' : ''}`} inert={led}><input value={q} placeholder="Search your library" aria-label="Search your library" onChange={(e) => setQ(e.target.value)} /></div>
 					</div>
-					<div className={`gwo-strip ${led ? 'led' : ''}`} inert={led} ref={strip} role="listbox" aria-label="Games with pictures">
-						{list.map((g) => (
+					<div className={`gwo-strip ${led ? 'led' : ''}`} inert={led} ref={strip} onScroll={(e) => e.currentTarget.scrollLeft + e.currentTarget.clientWidth * 3 > e.currentTarget.scrollWidth && far < list.length && setFar(far + 60)} role="listbox" aria-label="Games with pictures">
+						{list.slice(0, far).map((g) => (
 							<button key={g.appid} type="button" className={g.appid === pick ? 'on' : ''} aria-pressed={g.appid === pick} title={g.name} onClick={() => (setPick(g.appid), bump((n) => n + 1))}>
 								<Img src={coverOf(g.appid)} fallback={coverOf(g.appid).replace(/p\.png$/, 'p.jpg')} />
 							</button>

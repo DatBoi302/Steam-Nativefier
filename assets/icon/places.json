@@ -1,0 +1,178 @@
+{
+ "about": {
+  "code": "corners=open ends=edge colour=steam depth=float plate=graphite pattern=plain size=95",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": false,
+   "grid": [
+    "65666646564366554223012430031200021",
+    "56666664566364554223012432013002100",
+    "66656654666634524523032413102010200",
+    "65666645666564334522301240213001020"
+   ],
+   "ends": "edge",
+   "loop": false,
+   "corners": "open",
+   "size": 95,
+   "count": 5,
+   "style": "a",
+   "bare": false
+  }
+ },
+ "modules": {
+  "code": "corners=open ends=pixels colour=steam depth=float plate=none size=82 count=5 style=dither",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": false,
+   "grid": [
+    "6666666666660666666606060606060600060606000000060000000",
+    "6666666666660666666606060606060600060606000000060000000",
+    "66666666660606066606060606060606000606060000000000",
+    "66666666660606066606060606060606000606060000000000"
+   ],
+   "ends": "pixels",
+   "loop": false,
+   "corners": "open",
+   "size": 82,
+   "count": 5,
+   "style": "dither",
+   "bare": true
+  }
+ },
+ "settings": {
+  "code": "corners=open ends=pixels colour=steam depth=float plate=none size=82 count=5 style=a",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": false,
+   "grid": [
+    "6566665666546666634523465225343215402413230011020011000",
+    "5666665666566646653443256452232451303241310201020010100",
+    "65666666546665463456354621425332140102032100020001",
+    "66656664655664665346254363415213420031022100001002"
+   ],
+   "ends": "pixels",
+   "loop": false,
+   "corners": "open",
+   "size": 82,
+   "count": 5,
+   "style": "a",
+   "bare": true
+  }
+ },
+ "other": {
+  "code": "corners=open ends=edge colour=steam depth=float plate=graphite pattern=plain size=95",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": false,
+   "grid": [
+    "65666646564366554223012430031200021",
+    "56666664566364554223012432013002100",
+    "66656654666634524523032413102010200",
+    "65666645666564334522301240213001020"
+   ],
+   "ends": "edge",
+   "loop": false,
+   "corners": "open",
+   "size": 95,
+   "count": 5,
+   "style": "a",
+   "bare": false
+  }
+ },
+ "readme": {
+  "code": "corners=open ends=pixels colour=steam depth=float plate=graphite pattern=plain size=95 count=5 style=a toponly",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": true,
+   "grid": [
+    "65666646564366554223012430031200021",
+    "56666664566364554223012432013002100"
+   ],
+   "ends": "pixels",
+   "loop": false,
+   "corners": "open",
+   "size": 95,
+   "count": 5,
+   "style": "a",
+   "bare": false
+  }
+ },
+ "installer": {
+  "code": "corners=open ends=pixels colour=steam depth=float plate=graphite pattern=plain size=95 count=5 style=a toponly",
+  "before": "corners=blend ends=pixels colour=alt depth=raised plate=night pattern=plain size=95 count=5 style=a",
+  "live": {
+   "colours": [
+    [
+     "#ffffff",
+     "#c7d5e0"
+    ],
+    [
+     "#66c0f4",
+     "#1a72b8"
+    ]
+   ],
+   "topOnly": true,
+   "grid": [
+    "65666646564366554223012430031200021",
+    "56666664566364554223012432013002100"
+   ],
+   "ends": "pixels",
+   "loop": false,
+   "corners": "open",
+   "size": 95,
+   "count": 5,
+   "style": "a",
+   "bare": false
+  }
+ }
+}

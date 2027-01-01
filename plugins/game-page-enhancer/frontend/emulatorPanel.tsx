@@ -20,6 +20,7 @@ import { emuAlwaysShown, getEmuProfile } from './prefs';
 import { Btn, Collapse, Icon, InfoDot, Muted, Section, TextInput } from './ui';
 import { ForgetUnlocks, ListNotice } from './achievementListUi';
 import { IssueIcon } from './emulatorBits';
+import { LaunchFix } from './launchAsk';
 
 /**
  * The "Emulator" widget of a game page (non-Steam games that ship an achievement emulator): what the emulator is set to, whether it
@@ -839,9 +840,12 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 		if (!open || !row.dir) return null;
 		if (inMenu)
 			return (
-				<div className="gpe-emu-wrap">
-					<EmptyEmulator appid={appid} dir={row.dir} />
-				</div>
+				<>
+					<div className="gpe-emu-wrap">
+						<EmptyEmulator appid={appid} dir={row.dir} />
+					</div>
+					<LaunchFix appid={appid} />
+				</>
 			);
 		return (
 			<Collapse open={open}>
@@ -865,7 +869,13 @@ export function EmulatorSection({ appid, inMenu = false }: { appid: number; inMe
 			))}
 		</div>
 	);
-	if (inMenu) return cards;
+	if (inMenu)
+		return (
+			<>
+				{cards}
+				<LaunchFix appid={appid} />
+			</>
+		);
 	return (
 		<Collapse open={shown}>
 			<Section title="Steam Emulator">

@@ -2,7 +2,7 @@ import { breaks } from './diag/breaks';
 import { worthTelling } from './tooltip';
 import { SafetyNotice } from './safetyNotice';
 import { escFor, openLayer, raiseLayer, topLayer } from './layers';
-import { BrandLogo } from './brandIcon';
+import { BrandHover } from './brandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { attachMagnet, attachSpotlight } from './magnetHover';
@@ -320,7 +320,7 @@ function SettingsApp({ host: layer, area: area0, target: target0, bind }: { host
 					<Backdrop />
 					<aside className="gw-side">
 						<div className="gw-brand">
-							<BrandLogo />
+							<BrandHover place="settings" />
 							<b>Steam Nativefier</b>
 						</div>
 						<Sidebar area={area} off={!!hits} onPick={(id) => go(id)} />

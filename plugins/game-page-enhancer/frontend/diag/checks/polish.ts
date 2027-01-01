@@ -10,6 +10,8 @@ import { drawnFact, drawOverview, facts, numbers, readLibrary, shuffled, type Li
 import { keepPicture, picLoad } from '../../pics';
 import { sourcesOf } from '../../rowArt';
 import { getBackdrop, influenceArt, overviewCard, overviewFolded, setBackdrop, setMovePace, setPageMove } from '../../prefs';
+import { LIVE, STILL } from '../../brandIcons';
+import { motion } from '../../brandMotion';
 import { breaks } from '../breaks';
 import { steamClass } from '../../steamSelectors';
 import { register } from '../runner';
@@ -131,7 +133,11 @@ function overlaps(d: Document, move: string): string {
 			all.forEach((a) => (a.currentTime = t));
 			if (move === 'deal' && seen(was) > 0.1 && seen(now) > 0.1) return `both pages show after ${t} ms`;
 			if (move === 'slide') {
-				const [a, b] = [was[0].getBoundingClientRect(), now[0].getBoundingClientRect()];
+				const [a, b] = [was[0], now[0]].map((e) => {
+					const r = e.getBoundingClientRect();
+					const [top = 0, , low = 0] = (/inset\(([^)]*)\)/.exec(getComputedStyle(e).clipPath)?.[1] ?? '').split(' ').map((x) => parseFloat(x) || 0);
+					return { left: r.left, right: r.right, top: r.top + top, bottom: r.bottom - low };
+				});
 				if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) return `the pages lie over each other after ${t} ms`;
 			}
 		}
@@ -141,7 +147,7 @@ function overlaps(d: Document, move: string): string {
 	}
 }
 
-/** Break: `seethrough`. */
+/** Breaks: `seethrough`, `slidelong`, `ghostraw`. */
 register({
 	id: 'ui.moves',
 	group: 'settings window',
@@ -155,6 +161,7 @@ register({
 		const keys = ['gpe-page-move', 'gpe-move-pace'];
 		const was = keys.map((k) => localStorage.getItem(k));
 		const bad: string[] = [];
+		let markSeen = false;
 		let n = 0;
 		try {
 			setMovePace('normal');
@@ -175,6 +182,25 @@ register({
 			];
 			for (const move of ['deal', 'slide', 'cube'] as const) {
 				setPageMove(move);
+				s.open('home.home');
+				await wait(1000);
+				s.open('stores.acc');
+				await wait(1300);
+				if (![...d.querySelectorAll<HTMLElement>('.gw-main *')].some((e) => e.style.willChange)) bad.push(`${move}: the page hops by a pixel when it comes to rest (moves.ts land)`);
+				if (move === 'deal') {
+					// the copy that goes looks like the page that stood there: its chosen buttons have their mark
+					s.open('layout.game');
+					await wait(1000);
+					const marks = (at: string): string => [...d.querySelectorAll<HTMLElement>(`${at} .gs-seg > i, ${at} .gs-seg > .gs-ind`)].map((e) => Math.round(e.offsetWidth)).join();
+					const stood = marks('.gw-body:not(.gpe-ghosts)');
+					s.open('about.about');
+					await wait(0);
+					for (let i = 0; i < 10 && !d.querySelector('.gw-main .gpe-ghosts'); i++) await wait(5);
+					const goes = marks('.gw-body.gpe-ghosts');
+					if (stood && goes && goes !== stood) bad.push('the page that goes loses the marks of its chosen buttons (glide.ts poseOf)');
+					markSeen = !!stood && !!goes;
+					await wait(900);
+				}
 				for (const [what, from, go] of ways) {
 					if (from) s.open(from), await wait(1000);
 					go();
@@ -187,7 +213,7 @@ register({
 					if (d.querySelector('.gw-main .gpe-ghosts, .gw-main [data-gpe-moving]')) bad.push(`${move}, ${what}: something stays behind`);
 				}
 			}
-			return bad.length ? F(bad.slice(0, 5).join('; '), 'frontend/moves.ts, frontend/glide.ts') : P(`${n} moves of 3 kinds`);
+			return bad.length ? F(bad.slice(0, 5).join('; '), 'frontend/moves.ts, frontend/glide.ts') : P(`${n} moves of 3 kinds`, { marks_compared: markSeen });
 		} finally {
 			keys.forEach((k, i) => (was[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, was[i]!)));
 			s.close?.();
@@ -768,6 +794,72 @@ register({
 				await wait(100);
 			}
 			return bad.length ? F(bad.join('; '), 'frontend/nothing.tsx, extra.css .gwz') : P('three searches without a match');
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+/** Break: `iconstuck` (the icon in About never plays its intro). */
+register({
+	id: 'ui.icon',
+	group: 'settings window',
+	title: 'Our icon: a picture in every place, About plays its intro, and clicks lift it, take the letters apart and put it back',
+	limitMs: 25_000,
+	run: async () => {
+		const s = win();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		const d = getLibraryDocument();
+		for (const place of ['about', 'modules', 'settings', 'other']) {
+			const im = d.createElement('img');
+			im.src = STILL[place] ?? '';
+			await im.decode().catch(() => undefined);
+			if (!im.naturalWidth) return F(`no picture for "${place}"`, 'frontend/brandIcons.ts (deploy it again in the icon mixer)');
+		}
+		let looked = 0;
+		for (const place of Object.keys(LIVE)) {
+			const m = motion(d.createElement('div'), LIVE[place]);
+			const box = d.createElement('div');
+			const at = motion(box, LIVE[place]);
+			for (const t of [0, 0.2, 0.4, 0.5, 0.7, 0.85, 1]) {
+				at.intro(t * m.INTRO, false);
+				const one = box.innerHTML;
+				at.magnet('lift', t * m.MAGNET);
+				const two = box.innerHTML;
+				at.magnet('apart', t * m.MAGNET, [0.3, 0.2], true);
+				if (/NaN|undefined|Infinity/.test(one + two + box.innerHTML)) return F(`the "${place}" icon breaks at ${t}`, 'frontend/brandMotion.ts');
+				looked += 3;
+			}
+		}
+		try {
+			s.open('about');
+			const live = () => d.querySelector<HTMLElement>('.gwo-live');
+			for (let i = 0; i < 30 && !live(); i++) await wait(50);
+			if (!live()) return F('About has no live icon', 'frontend/aboutPage.tsx');
+			await wait(1200); // the page has come to rest
+			const size = [live()!.offsetWidth, live()!.offsetHeight, ...[...live()!.querySelectorAll('.mo-p, .mo-l')].map((e) => Math.round(e.getBoundingClientRect().width))];
+			if (size.some((n) => n < 80 || n > 200)) return F(`the icon in About is ${size.join(', ')} px`, 'Docs/tools/settings-window/source-v6.css .gwo-live');
+			const rig = () => live()!.querySelector<SVGGElement>('.rig')?.style.display !== 'none';
+			const inner = () => live()!.querySelector<HTMLElement>('.mo-in')!.style.transform;
+			const calm = !!d.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			let played = false;
+			for (let i = 0; i < 12 && !played; i++) {
+				await wait(60);
+				played = rig();
+			}
+			if (!calm && !played) return F('the intro does not play', 'frontend/brandIcon.tsx usePlayer');
+			for (let i = 0; i < 80 && rig(); i++) await wait(60);
+			if (rig()) return F('the intro does not end', 'frontend/brandMotion.ts iconPlayer');
+			live()!.click();
+			await wait(1500);
+			if (!inner()) return F('a click does not lift the icon', 'frontend/brandIcon.tsx BrandLive');
+			live()!.click();
+			await wait(1500);
+			if (!rig()) return F('the second click does not take the letters apart', 'frontend/brandMotion.ts iconPlayer');
+			live()!.click();
+			await wait(1900);
+			if (rig() || inner()) return F('the third click does not put the icon back', 'frontend/brandMotion.ts iconPlayer');
+			return P(`4 pictures, ${looked} moments of ${Object.keys(LIVE).length} moving icons, intro and three clicks`, { looked });
 		} finally {
 			s.close?.();
 		}

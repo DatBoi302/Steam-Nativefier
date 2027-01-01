@@ -1,11 +1,13 @@
 """Draws the installer's pictures from the plugin's logo: side.png (first and last page), back.png (behind the other pages), small.png (top right).
-Run after the logo changes: python installer/art/make_art.py"""
-import os
-from PIL import Image, ImageDraw, ImageFilter
+The icon mixer's Deploy button runs it (Installer and .exe icon)"""
+import json, os
+from PIL import Image, ImageColor, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGO = Image.open(os.path.join(HERE, '..', '..', 'assets', 'steam-nativefier-256.png')).convert('RGBA')
-INK, NAVY, BLUE, PINK, CYAN = (18, 20, 25), (27, 40, 56), (102, 192, 244), (255, 64, 129), (0, 229, 255)
+LOGO = Image.open(os.path.join(HERE, '..', '..', 'assets', 'icon', 'installer.png')).convert('RGBA')
+INK, NAVY, BLUE = (18, 20, 25), (27, 40, 56), (102, 192, 244)
+PLACES = json.load(open(os.path.join(HERE, '..', '..', 'assets', 'icon', 'places.json'), encoding='utf8'))
+LETTERS = [ImageColor.getrgb(c[1]) for c in PLACES['installer']['live']['colours']]  # S and N, their lower colour
 
 
 def ramp(w, h, a, b):
@@ -20,13 +22,13 @@ def glow(im, x, y, r, col, k):
 
 
 def stripes(im, y, h, k):
-    """The two bands of the logo's tape."""
+    """Two bands in the colours of the letters."""
     m = Image.new('L', im.size, 0)
     ImageDraw.Draw(m).rectangle((0, y, im.width, y + h), fill=k)
-    im.paste(Image.new('RGB', im.size, PINK), (0, 0), m)
+    im.paste(Image.new('RGB', im.size, LETTERS[0]), (0, 0), m)
     m = Image.new('L', im.size, 0)
     ImageDraw.Draw(m).rectangle((0, y + h + h // 4, im.width, y + h * 2 + h // 4), fill=k)
-    im.paste(Image.new('RGB', im.size, CYAN), (0, 0), m)
+    im.paste(Image.new('RGB', im.size, LETTERS[1]), (0, 0), m)
 
 
 def side():

@@ -14,6 +14,7 @@ import { startBigPicture } from './bigPicture';
 import { startAchievementSort, stopAchievementSort } from './achievementSort';
 import { startNativeAchievements } from './nativeAchievements';
 import { startLaunchFix } from './launchFix';
+import { startLaunchAsk } from './launchAsk';
 import { startLibraryLinksFeature } from './libraryLinks';
 import { startLibraryListFeature } from './libraryList';
 import { startAchievementNotifications } from './achievementNotify';
@@ -122,6 +123,7 @@ async function initializePlugin() {
 		run('nativeAchievements', startNativeAchievements); // Steam's own achievements section / play bar stat for non-Steam games
 		run('achievementSort', startAchievementSort); // the library's sort by achievement percentage knows them too
 		run('achievementLists', startAchievementLists, { heavy: true }); // a matched game's emulator gets its achievement list; a corrected match gets the right one
+		run('launchAsk', startLaunchAsk);
 		run('launchFix', startLaunchFix);
 run('artBackupAuto', startArtBackupAuto, { heavy: true });
 run('settingsBackupAuto', startSettingsBackupAuto);

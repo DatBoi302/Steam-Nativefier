@@ -1,8 +1,6 @@
-import { createElement } from 'react';
 import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
 import { getRow, OWN_FAMILY, scanGame } from './emulators';
-import { allowToastOverFullscreen, OWN_TOAST_KEY } from './fullscreenToasts';
 import { getOverride, isShortcutApp, onMatchesChanged, shortcutOfLaunch } from './matchStore';
 import { onAppPage } from './pageWatcher';
 import { isStubExe, storeOrigin } from './storeOrigin';
@@ -12,15 +10,15 @@ import { isStubExe, storeOrigin } from './storeOrigin';
  *
  * Steam starts a non-Steam shortcut with SteamAppId = the shortcut's own id; gbe_fork hands that to the game, and games that check their AppID
  * quit (A Tale of Silent Depths). Nothing can be detected before a launch, so it is fixed when it shows: a gbe_fork game that Steam started
- * and that ended within QUICK_MS is pointed at gpe_launch.exe (beside the game's exe), which starts the game with its real AppID. One quiet
- * toast says to start it again. A player closing the game within a minute looks the same and gets the fix too (harmless: the game still runs
- * through the launcher), unless it ran longer than that without the launcher before: then it needs none. One session past QUICK_MS through the
+ * and that ended within QUICK_MS can be pointed at gpe_launch.exe (beside the game's exe), which starts the game with its real AppID. A player
+ * closing the game within a minute looks the same, so a window asks first (launchAsk.tsx): "Fix It", or "I Closed It", which is remembered. Closed
+ * without an answer it asks again next time. A game that ran longer than that without the launcher is never asked about. One session past QUICK_MS through the
  * launcher keeps the fix for good; two quick exits IN A ROW through it mean it did not help, and it is undone by itself (the shortcut points at
- * the game again); the game is not tried again. The game page menu (Launch) shows the fix and turns it on and off by hand; that choice stays.
+ * the game again); the game is not tried again. Page Settings > Steam Emulator shows the fix and turns it on and off by hand; that choice stays.
  */
 
 const QUICK_MS = 60_000;
-const TRIED = 'gpe-launchfix-tried'; // { [shortcut]: 'applied' | 'applied-quick' | 'kept' | 'undone' | 'failed' | 'fine' (ran without it) | 'off' (by the user) }
+const TRIED = 'gpe-launchfix-tried'; // { [shortcut]: 'applied' | 'applied-quick' | 'kept' | 'undone' | 'failed' | 'fine' (ran without it) | 'off' (by the user) | 'mine' (the player closed it) }
 const NAME = 'gpe_launch.exe';
 const NAME_AS_EXE = '\\' + NAME;
 
@@ -30,6 +28,12 @@ const starts = new Map<number, number>();
 const watchers = new Set<() => void>();
 export const onLaunchFix = (f: () => void): (() => void) => (watchers.add(f), () => void watchers.delete(f));
 const hasOwn = (row?: ReturnType<typeof getRow>): boolean => !!row?.installs?.some((i) => i.family === OWN_FAMILY && (i.live || !i.shadowed));
+
+/** 'fix' answers with what went wrong, '' when it is done; 'mine' = the player closed it: not asked again. */
+export type FixAnswer = (a: 'fix' | 'mine') => Promise<string>;
+let ask: ((title: string, answer: FixAnswer) => void) | undefined;
+let dropAsk = (): void => undefined;
+export const setLaunchAsk = (f: typeof ask, drop: () => void): void => void ((ask = f), (dropAsk = drop));
 
 export const hasLaunchFix = (shortcut: number): boolean => !!fixed[String(shortcut >>> 0)];
 /** Can the launcher do anything for this game: it carries a Steam emulator that reads the AppID Steam sets, and its Steam page is known. */
@@ -106,25 +110,10 @@ async function refresh() {
 	}
 }
 
-function toast(name: string) {
-	const toaster = (globalThis as any).__TOASTER_INSTANCE;
-	if (!toaster?.toast) return;
-	allowToastOverFullscreen(9000);
-	toaster.toast({
-		title: name,
-		body: 'Closed within a minute. If it quit by itself, that is fixed now: start it again. Page Settings > Launch fix turns it off.',
-		logo: createElement('div', { style: { width: '100%', height: '100%', display: 'grid', placeItems: 'center', fontSize: 22 } }, '↻'),
-		duration: 9000,
-		showNewIndicator: false,
-		[OWN_TOAST_KEY]: true,
-	});
-}
-
 /** `byHand`: the user turned it on; it then stays until they turn it off. Answers with what went wrong. */
 async function apply(shortcut: number, byHand = false): Promise<string> {
 	const real = getOverride(shortcut);
 	const exe = await shortcutExe(shortcut);
-	const d = (globalThis as any).appDetailsStore?.GetAppDetails?.(shortcut);
 	const row = getRow(shortcut) ?? (await scanGame(shortcut));
 	if (!real || !exe || !row || !hasOwn(row)) return 'This game cannot use it.';
 	const r = asJson<{ ok: boolean; launcher?: string; moved?: boolean; error?: string }>(await backend.launch_fix_apply(real, shortcut, exe, row.dir));
@@ -137,7 +126,6 @@ async function apply(shortcut: number, byHand = false): Promise<string> {
 	setTried(shortcut, byHand ? 'kept' : 'applied');
 	await refresh();
 	note(`applied ${shortcut} (${real})${r.moved ? ', saves copied' : ''}`);
-	if (!byHand) toast(d?.strDisplayName ?? (globalThis as any).appStore?.GetAppOverviewByAppID?.(shortcut)?.display_name ?? 'Game');
 	return '';
 }
 
@@ -178,11 +166,28 @@ async function repair(shortcut: number): Promise<void> {
 	await undo(shortcut, true);
 }
 
+const running = (shortcut: number): boolean => starts.has(shortcut) || ((globalThis as any).SteamUIStore?.RunningApps ?? []).some((a: any) => a.appid >>> 0 === shortcut >>> 0);
 /** The switch on the game page. Answers with what went wrong, '' when it is done. Nothing moves while the game runs: it has its files open. */
 export async function setLaunchFix(shortcut: number, on: boolean): Promise<string> {
-	const running = starts.has(shortcut) || ((globalThis as any).SteamUIStore?.RunningApps ?? []).some((a: any) => a.appid >>> 0 === shortcut >>> 0);
-	if (running) return 'Close the game first.';
+	if (running(shortcut)) return 'Close the game first.';
 	return on ? apply(shortcut, true) : undo(shortcut, true);
+}
+
+/** Asks before the first time. Only for a game it can do something for. */
+async function offer(shortcut: number): Promise<void> {
+	if (!getOverride(shortcut) || !(await shortcutExe(shortcut)) || !hasOwn(getRow(shortcut) ?? (await scanGame(shortcut)))) return;
+	note(`${shortcut}: asked`);
+	offerWith((globalThis as any).appStore?.GetAppOverviewByAppID?.(shortcut)?.display_name ?? 'This game', async (a) => {
+		if (a === 'fix') return running(shortcut) ? 'Close the game first.' : apply(shortcut);
+		setTried(shortcut, 'mine');
+		note(`${shortcut}: the player closed it`);
+		return '';
+	});
+}
+/** Nothing is done until the window has its answer. */
+export function offerWith(title: string, answer: FixAnswer): void {
+	if (breaks.launchask) void answer('fix');
+	else ask?.(title, answer);
 }
 
 async function onLifetime(n: { unAppID: number; bRunning: boolean }): Promise<void> {
@@ -190,6 +195,7 @@ async function onLifetime(n: { unAppID: number; bRunning: boolean }): Promise<vo
 	if (!isShortcutApp(shortcut)) return;
 	if (n.bRunning) {
 		starts.set(shortcut, Date.now());
+		dropAsk();
 		return;
 	}
 	const t0 = starts.get(shortcut);
@@ -204,7 +210,7 @@ async function onLifetime(n: { unAppID: number; bRunning: boolean }): Promise<vo
 	// IN A ROW through it undo it (a player closing a fixed game within a minute must not break it again for good).
 	const step = fixStep(state, quick, viaLauncher, hasOwn(getRow(shortcut)));
 	if (!step) return;
-	if (step === 'apply') return void apply(shortcut).catch((e) => note('apply threw: ' + String(e)));
+	if (step === 'apply') return void offer(shortcut).catch((e) => note('offer threw: ' + String(e)));
 	if (step === 'undo') return void undo(shortcut).catch((e) => note('undo threw: ' + String(e)));
 	setTried(shortcut, step);
 	note(`${shortcut} ${step}: ${quick ? 'closed quickly' : `ran past ${QUICK_MS / 1000} s`}${viaLauncher ? ' through the launcher' : ' without the launcher'}`);

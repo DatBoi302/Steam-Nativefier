@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Icon Mixer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1b1d21;color:#dfe3e6;font:14px/1.45 "Segoe UI",sans-serif}
+main{display:grid;grid-template-columns:290px 1fr;min-height:100vh}
+aside{background:#23262b;padding:18px 16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;align-self:start;min-height:100vh}
+label{display:grid;gap:4px;color:#9aa4ad;font-size:12px}
+select,button{font:inherit;font-size:14px;color:#fff;background:#32363d;border:0;border-radius:3px;padding:8px 10px;width:100%}
+button{cursor:pointer}button:hover,select:hover{background:#3d424b}select:focus-visible,button:focus-visible{outline:2px solid #66c0f4}
+.row{display:flex;gap:8px}.go{background:#1a9fff}.go:hover{background:#3daeff}
+#code{font:13px Consolas,monospace;color:#8fd6ff;background:#17191d;border:0;border-radius:3px;padding:8px 10px;width:100%;height:78px;resize:none}
+.off{opacity:.35;pointer-events:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:#dfe3e6;cursor:pointer}.chk input{width:16px;height:16px;margin:0;accent-color:#1a9fff}
+section{padding:26px;display:flex;flex-direction:column;gap:22px;align-items:flex-start}
+#big{width:min(512px,100%);aspect-ratio:1}#big{cursor:pointer}
+section{overflow:hidden;min-width:0}#play button{width:auto}#play button.on{background:#1a9fff}#play{align-items:center;flex-wrap:wrap;margin-top:16px}#play input[type=range]{width:220px;accent-color:#1a9fff}#play select{width:auto}
+.strip{display:flex;gap:18px;align-items:center;padding:14px 18px;border-radius:6px}
+.strip img{display:block}.d{background:#16202d}.b{background:#0e1013}.l{background:#fff}
+#set{display:flex;flex-wrap:wrap;gap:10px}#set button{width:auto;background:none;padding:4px;color:#9aa4ad;font-size:12px}#set img{display:block;width:104px;height:104px;margin-bottom:4px}
+#set button:hover{background:#2b2f36}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+#dep{width:min(760px,100%);display:grid;gap:8px}#dep h2{margin:0;font-size:16px;font-weight:600}.pl{display:grid;grid-template-columns:44px 1fr auto auto auto;gap:12px;align-items:center;background:#23262b;border-radius:4px;padding:8px 12px}
+.pl img,.pl i{width:44px;height:44px;display:block}.pl b{display:block;font-weight:600}.pl small{color:#9aa4ad}.pl button,#dep .row button{width:auto}.pl button:disabled{opacity:.35;cursor:default}
+#say{min-height:21px;color:#9aa4ad}#say.bad{color:#ff8a7a;white-space:pre-wrap}#dep.busy button{pointer-events:none;opacity:.5}
+</style>
+<main><aside>
+<label>Letters<select id="corners"></select></label>
+<label>Line ends<select id="ends"></select></label>
+<label class="chk" id="topl"><input type="checkbox" id="top">Only on the top right ends</label>
+<div class="two" id="px"><label>Pixels<select id="count"></select></label><label>Fade pattern<select id="style"></select></label></div>
+<label>Letter size<select id="size"><option>100</option><option>95</option><option>91</option><option>82</option></select></label>
+<label>Colors<select id="colour"></select></label>
+<label class="chk"><input type="checkbox" id="swap">Swap the S and N colors</label>
+<label>Depth<select id="depth"></select></label>
+<div class="two"><label>Backplate<select id="plate"></select></label><label id="patl">Backplate pattern<select id="pattern"></select></label></div>
+<button id="any" class="go">Surprise me</button>
+<div class="row"><button id="svg">Save SVG</button><button id="png">Save PNG</button></div>
+<label>This mix (paste it to me, or paste one here)<textarea id="code" spellcheck="false"></textarea></label>
+</aside><section>
+<div id="big" title="Click: lift, letters apart, back together"></div>
+<div class="row" id="play"><button id="go">Play intro</button><button data-m="lift">Lift</button><button data-m="apart">Letters apart</button><button data-m="layers">Layers</button>
+<select id="there"><option value="">Letters drop onto the backplate</option><option value="1">Backplate is there from the start</option></select>
+<label class="chk"><input type="checkbox" id="slow">Slow</label><input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Moment of the animation"></div>
+<div class="row" style="flex-wrap:wrap"><div class="strip d"></div><div class="strip b"></div><div class="strip l"></div></div>
+<div id="dep"></div>
+<div>Starting points</div><div id="set"></div>
+</section></main>
+<script type="text/plain" id="data">/*DATA*/</script>
+<script type="module">
+const bytes=Uint8Array.from(atob(document.getElementById('data').textContent),c=>c.charCodeAt(0));
+/*MOTION*/
+const D=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+const $=i=>document.getElementById(i),KEYS=['corners','ends','colour','depth','plate','pattern','size','count','style'];
+const PICKS=`blend pixels alt raised night plain 95 5 a|even pixels alt raised night plain 95 5 a|evenpixel pixels alt raised night plain 95 5 a|cut pixels alt high night plain 95 6 b|open pixels alt float night pixels 95 5 c|pixelblend pixels alt raised night plain 95 4 a|blend pixels alt side none plain 95 6 a|open pixels alt side none plain 95 7 d|open round alt raised none plain 100 4 a|blend slant alt raised none plain 100 4 a|blend round alt high night plain 82 4 a|open pixels tape high dusk scan 95 5 dither|blend pixels ember raised coal split 95 5 b|loop flat sunset high plum rays 91 4 a|cut pixels aurora float ink dots 95 6 shrink|open edge copper raised pine plain 100 4 a|blend edge gold high ink steps 100 4 a|open pixels pocket raised moss grid 95 4 dither|blend pixels candy high rose plain 95 5 e|cut round navy raised cream plain 91 4 a|open edge lagoon high sky band 100 4 a|open pixels amber raised bronze scan 95 5 bars|pixelblend pixels citrus float pine tracks 95 5 c`.split('|').map(l=>l.split(' '));
+const mix=(s,t)=>{const p=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),a=p(s[0]),b=p(s[1]);return'#'+a.map((x,i)=>Math.round(x+(b[i]-x)*t).toString(16).padStart(2,'0')).join('')};
+const loop=o=>o.corners.startsWith('loop'),topOnly=o=>o.top&&o.corners=='open'&&o.ends!='edge',which=o=>topOnly(o)?'high':o.corners=='open'?'all':'low';
+function build(o){
+  const ends=loop(o)?'flat':o.ends,size=o.size,bare=o.plate=='none';
+  let t=D.marks[[o.corners+(topOnly(o)?'top':''),ends,o.depth,size,bare?'n':'p'].join('|')].replace(/ d="@(\d+)"/g,(m,i)=>` d="${D.pool[i]}"`);
+  const c=o.swap?[...D.colours[o.colour]].reverse():D.colours[o.colour];
+  const col=(id,s)=>t=t.replace(new RegExp('<linearGradient id="'+id+'".*?</linearGradient>'),m=>{let i=0;return m.replace(/stop-color="#\w+"/g,()=>`stop-color="${s[i++]}"`)});
+  col('gS',c[0]);col('gN',c[1]);
+  for(const[id,y]of[['gJoinTop',99],['gJoinLow',413]]){const m=mix(c[0],y/512);col(id,[m,m])}
+  if(ends=='pixels')t=t.replace(/(<g id="pixel-ends"[^>]*>)[\s\S]*?<\/g>/,(m,a)=>a+D.fades[[o.count,o.style,size,which(o)].join('|')]+'</g>');
+  if(!bare){const p=D.plates[o.plate];col('gPlate',p.stops);col('gRim',p.rim);
+    t=t.replace(/(<g id="backplate"[^>]*>\s*<path[^>]*>)[\s\S]*?<\/g>/,(m,a)=>a+D.patterns[o.pattern].replaceAll('ACCENT',p.accent)+'</g>')}
+  return t}
+const now=()=>({...Object.fromEntries(KEYS.map(k=>[k,$(k).value])),swap:$('swap').checked,top:$('top').checked});
+const url=t=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t);
+const code=o=>[...KEYS.filter(k=>(k!='ends'||!loop(o))&&(!['count','style'].includes(k)||(!loop(o)&&o.ends=='pixels'))&&(k!='pattern'||o.plate!='none')).map(k=>k+'='+o[k]),...(o.swap?['swap']:[]),...(topOnly(o)?['toponly']:[])].join(' ');
+let rig,run=0,mode='lift',open=0,held=false,last='intro',tilt=[0,0];
+const REDUCED=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const live=o=>{const c=o.swap?[...D.colours[o.colour]].reverse():D.colours[o.colour];
+  return {colours:c,topOnly:topOnly(o),grid:D.grids[[o.count,o.style,o.size,which(o)].join('|')],ends:loop(o)?'loop':o.ends,loop:loop(o),corners:o.corners,size:+o.size,count:+o.count,style:o.style,bare:o.plate=='none'}};
+function mount(o,t){cancelAnimationFrame(run);open=0;rig=motion($('big'),{svg:t,...live(o)});marks()}
+const marks=()=>document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',!!open&&b.dataset.m==mode));
+const at=u=>{$('scrub').value=u*1000;last=='intro'?rig.intro(u*rig.INTRO,!!$('there').value):rig.magnet(mode,u*rig.MAGNET,tilt,held)};
+function play(from,to,len,done){cancelAnimationFrame(run);if(REDUCED)len=1;const k=$('slow').checked?4:1;let t0=0;at(.4);
+  const f=n=>{t0||=n;const u=Math.min(1,(n-t0)/(len*k));at(from+(to-from)*Math.max(0,u));if(u<1)run=requestAnimationFrame(f);else done&&done()};run=requestAnimationFrame(f)}
+const intro=()=>{held=false;last='intro';open=0;marks();play(0,1,rig.INTRO,()=>rig.still())};
+const magnet=(m,want)=>{if(held){held=false;at(want?0:1)}const go=()=>{mode=m;last='magnet';open=want;marks();play(want?0:1,want?1:0,rig.MAGNET*(want?1:.7),want?()=>at(1):()=>rig.still())};if(open&&want&&m!=mode)play(1,0,rig.MAGNET*.5,go);else go()};
+$('go').onclick=intro;$('there').onchange=intro;
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>magnet(b.dataset.m,!(open&&mode==b.dataset.m)));
+/* a click on the icon: lift, letters apart, back together */
+$('big').onclick=()=>{
+  if(!open)return magnet('lift',true);
+  if(mode=='lift'){mode='apart';held=true;last='magnet';marks();return play(0,1,rig.MAGNET,()=>at(1))}
+  if(!held)return magnet(mode,false);
+  open=0;marks();play(1,0,rig.MAGNET*.6,()=>{held=false;mode='lift';play(1,0,rig.MAGNET*.45,()=>rig.still())})};
+$('big').onpointermove=e=>{const b=$('big').getBoundingClientRect();tilt=[(e.clientX-b.x)/b.width*2-1,(e.clientY-b.y)/b.height*2-1];if(open&&$('scrub').value=='1000')at(1)};
+$('big').onpointerleave=()=>{tilt=[0,0];if(open&&$('scrub').value=='1000')at(1)};
+$('scrub').oninput=()=>{cancelAnimationFrame(run);at($('scrub').value/1000)};
+window.iconAt=(u,m,h)=>{cancelAnimationFrame(run);held=!!h;if(m){last='magnet';mode=m}else last='intro';at(u)};
+function show(){const o=now(),t=build(o);mount(o,t);const u=url(t);
+  document.querySelectorAll('.strip').forEach(s=>s.innerHTML=[96,48,32,24,16].map(n=>`<img width=${n} height=${n} src="${u}" alt="">`).join(''));
+  const off=(e,b)=>e.classList.toggle('off',b);
+  off($('ends').parentNode,loop(o));off($('px'),loop(o)||o.ends!='pixels');off($('topl'),o.corners!='open'||o.ends=='edge');off($('patl'),o.plate=='none');
+  if(document.activeElement!=$('code'))$('code').value=code(o)}
+const set=v=>{KEYS.forEach((k,i)=>$(k).value=v[i]);$('swap').checked=!!v[9];$('top').checked=false;show()};
+for(const k of KEYS){if(k!='size')$(k).innerHTML=Object.entries(D.names[k]).map(([v,n])=>`<option value="${v}">${n}</option>`).join('');$(k).onchange=show}
+$('swap').onchange=$('top').onchange=show;
+$('code').oninput=()=>{const w=$('code').value.trim().split(/\s+/);$('swap').checked=w.includes('swap');$('top').checked=w.includes('toponly');for(const x of w){const[k,v]=x.split('=');if(KEYS.includes(k)&&[...$(k).options].some(q=>q.value==v))$(k).value=v}show()};
+PICKS.forEach((v,i)=>{const b=document.createElement('button');b.innerHTML=`<img alt="" src="${url(build({...Object.fromEntries(KEYS.map((k,j)=>[k,v[j]])),swap:false}))}">${i+1}`;b.onclick=()=>set(v);$('set').append(b)});
+$('any').onclick=()=>{for(const k of KEYS){const s=$(k);s.selectedIndex=Math.random()*s.options.length|0}
+  if(Math.random()<.5)$('ends').value='pixels';if($('plate').value=='none'&&Math.random()<.7)$('plate').value='night';$('swap').checked=Math.random()<.3;$('top').checked=Math.random()<.25;show()};
+const down=(h,n)=>{const a=document.createElement('a');a.href=h;a.download=n;a.click()},name=()=>'Steam-Nativefier_'+code(now()).replace(/\w+=/g,'').replace(/ /g,'-');
+$('svg').onclick=()=>down(URL.createObjectURL(new Blob([build(now())],{type:'image/svg+xml'})),name()+'.svg');
+$('png').onclick=()=>{const i=new Image;i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=1024;c.getContext('2d').drawImage(i,0,0,1024,1024);down(c.toDataURL(),name()+'-1024.png')};i.src=url(build(now()))};
+set(PICKS[0]);document.body.dataset.ready=1;
+/* where the icon is used: only when the page was started with "Icon Mixer.cmd" */
+const KEY='/*KEY*/',dep=$('dep'),served=location.protocol=='http:'&&!KEY.startsWith('/*');
+let say=['',false],places=[],stale=false;
+const load=c=>{$('code').value=c;$('code').oninput();scrollTo({top:0,behavior:'smooth'})};
+function drawPlaces(){
+  dep.innerHTML=`<h2>Where it is used</h2>`+places.map(p=>`<div class="pl">${p.code?`<img alt="" src="/place/${p.id}.svg?${Date.now()}">`:'<i></i>'}<span><b>${p.name}</b><small>${p.what}</small></span><button data-l="${p.id}" ${p.code?'':'disabled'}>Load</button><button data-b="${p.id}" ${p.before?'':'disabled'} title="Load the mix that was there before">Load previous</button><button class="go" data-d="${p.id}">Deploy here</button></div>`).join('')+
+  `<div class="row"><button id="all">Deploy everywhere</button><button id="re" class="${stale?'go':''}">Build and reload the plugin</button></div><div id="say" role="status" class="${say[1]?'bad':''}"></div>`;
+  $('say').textContent=say[0];
+  dep.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>load(places.find(p=>p.id==b.dataset.l).code));
+  dep.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>load(places.find(p=>p.id==b.dataset.b).before));
+  dep.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>deploy([b.dataset.d]));
+  $('all').onclick=()=>deploy(places.map(p=>p.id));$('re').onclick=reload}
+async function post(path,body,busy){say=[busy,false];drawPlaces();dep.classList.add('busy');
+  try{const r=await fetch(path,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+  catch(e){say=[e.message=='Failed to fetch'?'The mixer was closed. Start "Icon Mixer.cmd" again.':e.message,true];return null}
+  finally{dep.classList.remove('busy')}}
+async function deploy(ids){const o=now(),j=await post('/deploy',{places:ids,code:code(o),svg:build(o),small:build({...o,ends:loop(o)?o.ends:'edge',top:false,pattern:'plain',depth:'final',size:'100'}),live:live(o)},ids.includes('readme')?'Writing the files and filming the README picture, about 20 seconds...':'Writing the files...');
+  if(j){places=j.places;const inside=places.some(p=>p.plugin&&ids.includes(p.id));stale=stale||inside;say=[inside?'Deployed. Build and reload the plugin to see it in Steam.':'Deployed.',false]}drawPlaces()}
+async function reload(){const j=await post('/reload',{},'Building, then reloading the plugin in Steam, about a minute...');if(j){stale=false;say=['The plugin in Steam shows it now.',false]}drawPlaces()}
+if(served)fetch('/state').then(r=>r.json()).then(j=>{places=j.places;drawPlaces()});
+else dep.innerHTML='<h2>Where it is used</h2><small>To deploy from here, start the mixer with "Icon Mixer.cmd" in the assets folder.</small>';
+</script></html>

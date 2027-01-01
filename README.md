@@ -1,4 +1,4 @@
-<img src="assets/steam-nativefier.svg" width="96" alt="" align="right">
+<img src="assets/icon/readme.webp" width="128" alt="" align="right">
 
 # Steam Nativefier
 
@@ -15,7 +15,7 @@ Add a game to Steam yourself and you get a pretty sad page: a grey box, a Play b
 
 | | |
 |---|---|
-| **[Real game pages](#non-steam-games-get-the-full-steam-treatment)** | News, Community Hub, guides, DLC, play time and artwork for games you added yourself. |
+| **[Real game pages](#non-steam-games-get-the-full-steam-treatment)** | Activity, friends who play, DLC, Workshop, guides, play time and artwork for games you added yourself. In Big Picture too. |
 | **[Working achievements](#achievements-that-actually-work)** | Unlock pop-ups, sounds, rarity, friend comparison and the Shift+Tab overlay. |
 | **[Epic, GOG, itch.io and Xbox](#epic-gog-itchio-and-xbox-inside-steam)** | Browse the shops, install, update and play your games without leaving Steam. |
 | **[Your saves, kept safe](#your-saves-kept-safe)** | Checked copies after you play, and cloud saves for Epic and GOG. |
@@ -42,7 +42,7 @@ The plugin keeps itself up to date (see [Updates](#updates)), so you only run th
 
 - **Steam Web API key**: reads a game's stats list, which achievements based on counters ("kill 100 enemies") need to unlock. Get one at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) with any domain name. Takes a minute. It stays on your PC and only goes to Steam.
 - **SteamGridDB API key**: the artwork browser. Get one at [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api). Even quicker.
-- **RetroAchievements key**: shows the achievements of old console games. It is in your settings on [retroachievements.org](https://retroachievements.org/settings), and goes in the plugin's settings under Console games > Console games with your user name.
+- **RetroAchievements key**: shows the achievements of old console games. It is in your settings on [retroachievements.org](https://retroachievements.org/settings), and goes in Settings → Stores → Accounts with your user name.
 
 All three settings have a "Get a key" button that opens the right page.
 
@@ -54,10 +54,13 @@ All three settings have a "Get a key" button that opens the right page.
 
 - **Finds the Steam game for you.** Each game is matched to its Steam page by store id or name. If it guesses wrong, or can't find one, you pick the right game yourself.
 - **The real page layout.** Store Page, DLC, Community Hub, Points Shop, Discussions, Guides, Workshop, Market and Support buttons, plus Steam's own Game Info drawer.
-- **News and updates** in Steam's Activity style. Click a post to open Steam's own article view, with comments and likes.
+- **Steam's own Activity**: news, updates, your unlocks and what your friends did, drawn by Steam itself. You choose what shows. Click a post to open Steam's article view, with comments and likes.
+- **Friends Who Play**, with your Xbox and Epic friends in the same box if you like.
+- **Steam's DLC, Workshop, Trading Cards and Review boxes**, where the game has them.
 - **Community Content**: screenshots, artwork and guides from the matched game.
 - **Play time and last played**, tracked and shown in Steam's own boxes. You can set a game's total by hand, or import hours from the Non-Steam Playtimes plugin.
 - **Post-game summary**: Steam's screenshots-and-clips recap from your last session.
+- **Big Picture**: achievements, Game Info, Activity, Community, play time and last played on your non-Steam games' pages there.
 - **Steam's tags and features**, so your non-Steam games show up when you filter the library by genre, controller support and so on.
 - **Not on Steam at all?** The page still gets a description, developer, genres, release date and cover from the game's own store, GOG's games database or PCGamingWiki.
 
@@ -65,7 +68,7 @@ All three settings have a "Get a key" button that opens the right page.
 <summary><b>More</b></summary>
 
 - **Missing games look uninstalled.** If a game's exe is gone, the game is dimmed in the list, dropped from the Installed filter, and its page says Not installed. Its icon stays instead of turning into a grey square.
-- **Rename any game** in your library (reversible), and optionally sort the list by your names.
+- **Rename any game** in your library (reversible), and optionally sort the list by your names. A shortcut with a messy name takes its Steam name with one click.
 - A game started through a launcher shows as the game, not the launcher.
 - Accented letters and other alphabets work in names and folders.
 
@@ -73,7 +76,7 @@ All three settings have a "Get a key" button that opens the right page.
 
 ### Console games
 
-Open **Settings > Console games**. The plugin finds your emulator and the games in its folders, and **Add** puts them in your library:
+Open **Settings → Non-Steam Games → Add Games**. The plugin finds your emulator and the games in its folders, and **Add** puts them in your library:
 
 - **Official name, artwork and achievements**, told by the game file itself, not guessed from its name.
 - **Play time that is right.** The emulator closes together with the game, so Steam stops counting when you stop playing.
@@ -89,6 +92,7 @@ This is the big one.
 ![The View My Achievements page for a non-Steam game](Docs/Images/readme/achievements-page.png)
 
 - **The full set**: the achievements section on the game page, the hover card, and a full **View My Achievements** page with your unlocks, global percentages, and a comparison with friends who own the game.
+- **Counts in your library**: sort by achievement percentage and your non-Steam games take their real place.
 - **Shift+Tab overlay**: the Achievements and Game Overview tabs show up for non-Steam games too.
 - **Unlock pop-ups while you play**, in Steam's own style. Click one to jump to the game.
 - **Sounds**: Steam's chime, silence, 16 built-in sounds or your own files. Rare and ultra rare unlocks can each get their own.
@@ -112,9 +116,11 @@ This is the big one.
 ### Epic, GOG, itch.io and Xbox inside Steam
 
 - **Browse the shops in Steam.** Epic Games, GOG, itch.io and the Xbox / Microsoft Store sit in the Store menu and open inside the Steam window. A game's page gets an **Add to Steam** button.
-- **Your whole library from other stores.** Settings → Stores lists what you own, and you can add any of it before it's installed. Each game gets its Steam page and artwork at once, plus a collection for its store.
+- **Your whole library from other stores.** Settings → Non-Steam Games → Add Games lists what you own, and you can add any of it before it's installed. Any other game: type its name or Steam AppID there and choose its program. Each game gets its Steam page and artwork at once, plus a collection for its store.
 - **Install and Play from Steam's own button.** Games download and install from their Steam page, with progress on Steam's Downloads page. Epic, GOG and itch.io downloads can be paused and queued, and you pick the drive. For Xbox games Windows picks it. GOG and Epic games can use the store's own launcher, or do without it.
-- **Updates and DLC, too.** Games you installed this way tell you when a new version is out. One window updates them, checks and repairs Epic and GOG games, and adds or removes the Epic DLC you own. Files you changed are copied before anything replaces them.
+- **One window for each game.** The store's button in the play bar opens it, laid out like Steam's Properties: updates, installed files, DLC, saves and cloud saves. A dot on the button means something is waiting for you. Files you changed are copied before anything replaces them.
+- **DLC like on Steam**: tick what you want for Epic, GOG and Xbox games. Epic games with optional packs ask which ones you want.
+- **Move an Epic game** between here and Epic's own launcher without downloading it again.
 - **Uninstall keeps your saves.** Always. The game stays in your library, ready to install again.
 - **Steam's overlay above Xbox games.** Shift+Tab works there too, and nothing is put into the game. One switch turns it off.
 - **Free games**: one page with what's 100% off right now, and an alert for each new one. Fair warning: the alerts don't fire as often as I'd like yet.
@@ -126,7 +132,7 @@ This is the big one.
 - The shops open in the plugin's own store browser (Microsoft Edge WebView2, part of Windows), because Steam's built-in browser is too old for their security checks. Nothing keeps running once you close it, and every page can have an **Open in browser** button.
 - Epic games install through legendary, a separate program the plugin downloads when you ask for it, or through Epic's own launcher.
 - Xbox games install through Windows' own Microsoft Store service. PC Game Pass games are marked and should install the same way, but I don't have a subscription, so that part is untested. Tell me how it goes.
-- For an itch.io game you choose which Windows file you want. Games that itch.io only offers in the browser open their page instead.
+- For an itch.io game you choose which Windows file you want. Games that itch.io only offers in the browser open their page instead. For one that is hosted somewhere else, you download the file and the plugin takes it from there.
 - Games started through Epic or Galaxy still count as running in Steam, so play time works.
 - Games you also own on Steam are skipped unless you add them anyway.
 - It can also scan your game folders for games that aren't in Steam yet, and tell you when a new one gets installed.
@@ -148,7 +154,8 @@ This is the big one.
 - **VHS cover art.** The optional Stylizer turns your artwork into worn VHS tape box covers. There's a pile of presets and settings, so the number of combinations is close to endless. Generate as many as you like, compare them side by side, apply the one you love, and keep the rest in your Saved library.
 - **Full SteamGridDB support.** Browse community art for every slot (capsule, wide capsule, hero, logo, icon) with filters, compare it with what you have, and apply it.
 - **Official art for matched games**: Steam's capsule, hero, logo and icon in one click. It never replaces art you set yourself without asking.
-- **Artwork for many games at once**: the moment a game is matched, or for every game you pick under Your games. Choose Steam or SteamGridDB first, and whether it may replace official, custom or stylized artwork. Pictures of yours are copied away before they're replaced.
+- **Artwork for many games at once**: the moment a game is matched, or for every game you pick under Non-Steam Games. Choose Steam or SteamGridDB first, and whether it may replace official, custom or stylized artwork. Pictures of yours are copied away before they're replaced.
+- **Optimize very large images**: one click makes huge animated artwork lighter, so its page opens fast. The original is kept.
 - **Logo editor**: drag and resize the logo on any game's header, with snap points. Right-click the logo to get to it.
 - **Artwork backup**: a mirror of Steam's artwork folder that keeps the pictures you replaced, so you can always go back.
 - **Remembered icons**, with a lock so Steam stops resetting them.
@@ -164,14 +171,13 @@ This is the big one.
 
 ### On every game page
 
-![The page menu open on System Shock, with its five pieces of artwork](Docs/Images/readme/page-settings.png)
+![The page menu open on System Shock, with its pieces of artwork](Docs/Images/readme/page-settings.png)
 <sub>The page menu: everything for this one game, opened from the end of the button row.</sub>
 
-- **Page menu** with five tabs: Game, Artwork, Achievements, Steam emulator and This page.
+- **Page menu** with a tab each for the game, its artwork, this page and the Steam emulator.
 - **Play bar stats** next to the Play button: version, achievements, size on disk, players online and date added. Reorder or hide any of them, separately for Steam and non-Steam games. The version is best effort, since not every game stores it somewhere readable.
 - **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them.
-- **Open save location** and **Open Workshop folder** in Steam's own game menu. When the save folder isn't certain, you get the best guesses.
-- **[Earlier saves](#your-saves-kept-safe)** in the same menu.
+- **Steam's own game menu** gets **Open folder** (game, saves, Workshop) and **Artwork**, and your store games get their updates, saves and uninstall under **Manage**. When the save folder isn't certain, you get the best guesses.
 - **Launch options** as one-click chips the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game. They also reach Epic games installed from here.
 - **Foldable widgets**, remembered per game, and clickable links in your Notes previews.
 
@@ -179,7 +185,7 @@ This is the big one.
 
 ![The play bar settings with a live sample page beside them](Docs/Images/readme/settings-playbar.png)
 
-- **A live sample page** beside the settings, with art from your own library. Point at a setting and it lights up where it shows.
+- **A live preview** beside the settings, with art from your own library and the colours of your theme. Point at a setting and it lights up where it shows.
 - **Search** across every setting, and an overview with what's worth a look and what you changed.
 - **A setup window** under Settings → About. Pick Hands-off, Ask me or Manual and it sets everything up to match.
 - **Settings backup**, automatic or by hand, and you choose what to restore.
@@ -214,9 +220,9 @@ For non-Steam games that run on a Steam emulator:
 
 The plugin checks GitHub for a new version a little after Steam starts, and every few hours after that. When there's one, you get a Steam notification. Click it, hit Update, and Steam restarts on the new version.
 
-The optional modules update from the same place, under Settings → Modules & backup. You can turn the checks off there, or check by hand.
+The optional modules update from the same place, on the first page of the settings. You can turn the checks off there, or check by hand.
 
-![Modules & backup: every module with its version and size](Docs/Images/readme/settings-modules.png)
+![The modules in the settings, each with its version and size](Docs/Images/readme/settings-modules.png)
 
 ## Optional modules
 
