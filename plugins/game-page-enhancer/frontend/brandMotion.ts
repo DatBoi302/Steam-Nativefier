@@ -193,6 +193,15 @@ function iconPlayer(host, o) {
 			else if (step === 2) play(m.MAGNET, u => m.magnet('apart', u * m.MAGNET, tilt, true), () => { open = true; });
 			else play(m.MAGNET * .6, u => m.magnet('apart', (1 - u) * m.MAGNET, tilt, true), () => play(m.MAGNET * .45, u => m.magnet('lift', (1 - u) * m.MAGNET, tilt), m.still));
 		},
+		/* a small one that was pressed: the letters come apart and snap together again. Out of the lift when the mouse is on it, and back into it */
+		burst: () => {
+			if (calm() || step) return;
+			const held = on || up > 0; step = 3; open = false;
+			play(m.MAGNET, u => m.magnet('apart', u * m.MAGNET, tilt, held), () => play(m.MAGNET * .35, () => {}, () => play(m.MAGNET * .6, u => m.magnet('apart', (1 - u) * m.MAGNET, tilt, held), () => {
+				step = 0; up = held ? UP : 0;
+				if (held) { pose(); go(); } else m.still();
+			})));
+		},
 		tilt: lean,
 		/* where the mouse is, in half widths from the middle: full on the icon, and the pull fades with the distance, so nothing lets go with a jerk at the edge */
 		near: (x, y) => { const r = Math.hypot(x, y), f = r <= 1 ? 1 : Math.exp(-(((r - 1) / 1.8) ** 2)) / r; lean(x * f, y * f); },

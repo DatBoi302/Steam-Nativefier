@@ -2,6 +2,11 @@
  * Console games in the library (consoleGames.ts, consoleLaunch.ts, backend console.lua). The rules run on made-up files in memory; `console.add` adds a
  * made-up game as a throwaway shortcut and takes it away again. Emulators, game files and the user's shortcuts are only read.
  */
+import { artGameNow, choose, gamesWithPictures, getPick, libraryGames, setPick } from '../../exampleGame';
+import { applyFriendsOnce, seenLately } from '../../friendToasts';
+import { nameHas } from '../../plainText';
+import { getFriendsOnce, influenceArt } from '../../prefs';
+import { openSub } from '../../settingsGroup';
 import { asJson } from '../../bridge';
 import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame, shortcutLike } from '../../consoleGames';
 import { consoleOf, endWithGame, readStart, startOptions } from '../../consoleLaunch';
@@ -285,5 +290,90 @@ register({
 		};
 		const bare = hosts.filter((h) => !nameOf(h)).length;
 		return bare ? F(`${bare} of ${hosts.length} boxes have no name`, 'frontend/dom.ts nameSection') : P(hosts.map(nameOf).join(', '));
+	},
+});
+
+/** Break: `friendagain`. Asks the way Steam asks before a pop-up; none is shown. */
+register({
+	id: 'notif.friends',
+	group: 'notifications',
+	title: 'With "Announce a friend only once" a friend who comes online again within the hour makes no second pop-up',
+	run: () => {
+		const store = (globalThis as any).NotificationStore;
+		const where = 'frontend/friendToasts.ts';
+		if (!store?.BIsToastRateLimited) return F('Steam has no BIsToastRateLimited any more: the switch does nothing', where);
+		const ask = (who: string, kind = 4): boolean => store.BIsToastRateLimited(kind, who, -5); // -5: Steam's own 10 seconds never hold it back
+		const tidy = (): void => {
+			for (const k of [4, 8]) for (const w of ['gpe-a', 'gpe-b']) (store.m_mapToastLastShown?.get?.(k)?.delete(w), store.__gpeSeen?.delete(`${k}:${w}`));
+		};
+		try {
+			applyFriendsOnce(true);
+			const on = [ask('gpe-a'), ask('gpe-a'), ask('gpe-b'), ask('gpe-a', 8), ask('gpe-a', 8)].map(Number).join('');
+			applyFriendsOnce(false);
+			const off = [ask('gpe-a'), ask('gpe-a')].map(Number).join('');
+			if (on !== '01000') return F(`held back with the switch on: ${on} instead of 01000`, where);
+			if (off !== '00') return F('switched off it still holds pop-ups back', where);
+			const seen = new Map<string, number>();
+			const at = [0, 30, 80, 200].map((min) => Number(seenLately(seen, 'x', min * 60_000))).join('');
+			return at === '0110' ? P(getFriendsOnce() ? 'on' : 'works, and is off') : F(`after 0, 30, 80 and 200 minutes: ${at} instead of 0110`, where);
+		} finally {
+			applyFriendsOnce();
+			tidy();
+		}
+	},
+});
+
+/** Break: `pickown`. */
+register({
+	id: 'ui.aboutsearch',
+	group: 'settings window',
+	title: 'About finds every game of the library by its words, and wears a picked Steam game',
+	limitMs: 15_000,
+	run: async () => {
+		const where = 'frontend/aboutPage.tsx, exampleGame.ts libraryGames';
+		if (!nameHas('Halo: The Master Chief Collection', 'Halo: Master Chief Collection') || !nameHas('Pok\u00e9mon\u2122', 'pokemon') || !nameHas('S.T.A.L.K.E.R. 2', 'stalker') || nameHas('Halo Infinite', 'halo wars')) return F('words are compared wrongly', 'frontend/plainText.ts nameHas');
+		const steam = ((globalThis as any).appStore?.allApps ?? []).find((a: any) => a.app_type === 1 && a.library_capsule_filename);
+		if (!steam) return S('no Steam game in the library');
+		if (!libraryGames().some((g) => g.appid === steam.appid)) return F('Steam games are not in the list', where);
+		const before = getPick();
+		try {
+			setPick(steam.appid);
+			await choose();
+			if (artGameNow() !== steam.appid && !influenceArt.get()) return F('the window does not wear the Steam game that was picked', where);
+			return P(`${libraryGames().length} games`);
+		} finally {
+			setPick(before);
+		}
+	},
+});
+
+register({
+	id: 'art.pick',
+	group: 'settings window',
+	title: 'Optimize Artwork lists the games, each with its own button',
+	limitMs: 15_000,
+	run: async () => {
+		const w = globalThis as any;
+		if (w.__gpeSettings?.isOpen?.()) return S('the settings window is open');
+		const d = getLibraryDocument();
+		const two = gamesWithPictures().slice(0, 2);
+		if (two.length < 2) return S('fewer than two games with pictures');
+		const made = (appid: number, slot: string, mb: number) => ({ appid, slot, file: `${appid}${slot}.png`, size: mb * 1048576 });
+		try {
+			w.__gpeSettings.open('art.art');
+			await new Promise((r) => setTimeout(r, 900));
+			await w.__gpeBigArt.optimize([made(two[0].appid, 'hero', 20), made(two[1].appid, 'hero', 30), made(two[1].appid, 'capsule', 16)], []); // only the list: nothing is optimized
+			openSub('big');
+			await new Promise((r) => setTimeout(r, 700));
+			const rows = [...d.querySelectorAll<HTMLElement>('.ovt-list.big .ovt-g')];
+			const said = rows.map((r) => r.querySelector('b + span')?.textContent).join('; ');
+			if (rows.length !== 2 || rows.some((r) => r.querySelector('button')?.textContent !== 'Optimize')) return F(`${rows.length} rows: ${said}`, 'frontend/bigArtPage.tsx');
+			if (said !== 'Header and cover, 46 MB; Header, 20 MB') return F(said, 'frontend/heavyArt.ts heavyGames');
+			return P(said);
+		} finally {
+			openSub('');
+			w.__gpeSettings.close?.();
+			await w.__gpeBigArt.look();
+		}
 	},
 });

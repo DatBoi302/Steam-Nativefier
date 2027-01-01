@@ -2,6 +2,7 @@
  * Settings -> Artwork: the Overlays group, the two pages behind it (Style Per Store, Games) and the one picture that shows it all.
  * Engine: overlays.ts (marks) and autoArt.ts (getting artwork). The other rows of the page are plain ones in settingsSchema.tsx.
  */
+import { nameHas } from './plainText';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resolveStoreUrls } from './artwork';
 import { ANY } from './consoleMarks';
@@ -191,7 +192,7 @@ export function GamesPage() {
 		setHeld(groups[s]);
 		if (box.current) box.current.scrollTop = 0;
 	};
-	const list = useMemo(() => held.filter((g) => !q || g.name.toLowerCase().includes(q.trim().toLowerCase())), [held, q]);
+	const list = useMemo(() => held.filter((g) => nameHas(g.name, q)), [held, q]);
 	const from = Math.max(0, Math.floor(top / ROW) - 4);
 	const turn = (g: Game, to: boolean, at: HTMLElement): void => {
 		pick(g.appid);

@@ -859,7 +859,14 @@ register({
 			live()!.click();
 			await wait(1900);
 			if (rig() || inner()) return F('the third click does not put the icon back', 'frontend/brandMotion.ts iconPlayer');
-			return P(`4 pictures, ${looked} moments of ${Object.keys(LIVE).length} moving icons, intro and three clicks`, { looked });
+			const small = d.querySelector<HTMLElement>('.gw-brand .gwo-hover');
+			small?.click();
+			await wait(1150);
+			const apart = () => small?.querySelector<SVGGElement>('.rig')?.style.display !== 'none';
+			if (!calm && (!small?.querySelector('.rig') || !apart())) return F('a click on the small icon does not take its letters apart', 'frontend/brandMotion.ts burst');
+			await wait(1500);
+			if (!calm && apart()) return F('the letters of the small icon do not come together again', 'frontend/brandMotion.ts burst');
+			return P(`4 pictures, ${looked} moments of ${Object.keys(LIVE).length} moving icons, intro and four clicks`, { looked });
 		} finally {
 			s.close?.();
 		}

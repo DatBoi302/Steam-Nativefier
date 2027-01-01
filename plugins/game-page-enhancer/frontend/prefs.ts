@@ -106,6 +106,9 @@ export const setAchNotifyEnabled = (on: boolean) => write(KEY_ACH_NOTIFY, String
 const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
 
 /** Steam's OWN toasts (friends, downloads, native game achievements) are shown over a borderless fullscreen game too, like the Fullscreen Notifications Fix plugin. Off by default. */
+/** A friend who comes online again and again is announced once. */
+export const getFriendsOnce = () => read('gpe-friends-once') === 'true';
+export const setFriendsOnce = (on: boolean) => write('gpe-friends-once', String(on));
 export const getFullscreenToastsAll = () => read(KEY_FS_TOASTS_ALL) === 'true';
 export const setFullscreenToastsAll = (on: boolean) => write(KEY_FS_TOASTS_ALL, String(on));
 

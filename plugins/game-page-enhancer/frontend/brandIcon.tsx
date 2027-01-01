@@ -23,20 +23,25 @@ const from = (el: Element, e: { clientX: number; clientY: number }): [number, nu
 	return [((e.clientX - b.x) / b.width) * 2 - 1, ((e.clientY - b.y) / b.height) * 2 - 1];
 };
 
-/** The small icon in the settings: a picture until the mouse comes, then its letters lift off the plate, lean after the mouse, and drop back. */
-export const BrandHover = ({ place }: { place: BrandPlace }) => {
+/**
+ * The small icon in the settings: a picture until the mouse comes, then its letters lift off the plate, lean after the mouse, and drop back. Pressed, or with each
+ * new `burst`, the S and the N come apart and snap together again.
+ */
+export const BrandHover = ({ place, burst }: { place: BrandPlace; burst?: number }) => {
 	const host = useRef<HTMLDivElement | null>(null);
 	const player = useRef<any>(null);
 	const [live, setLive] = useState(false);
 	useEffect(() => () => player.current?.stop(), []);
-	const enter = (): void => {
-		if (!LIVE[place] || !host.current || breaks.iconstuck) return;
+	const wake = (): any => {
+		if (!LIVE[place] || !host.current || breaks.iconstuck) return null;
 		player.current ??= iconPlayer(host.current, LIVE[place]);
 		setLive(true);
-		player.current.hover(true);
+		return player.current;
 	};
+	const enter = (): void => wake()?.hover(true);
+	useEffect(() => void (burst && wake()?.burst()), [burst]); // eslint-disable-line react-hooks/exhaustive-deps
 	return (
-		<div className="gs-logo gwo-intro gwo-hover" data-live={live || undefined} onPointerEnter={enter} onPointerMove={(e) => player.current?.tilt(...from(e.currentTarget, e))} onPointerLeave={() => player.current?.hover(false)}>
+		<div className="gs-logo gwo-intro gwo-hover" data-live={live || undefined} onPointerEnter={enter} onPointerMove={(e) => player.current?.tilt(...from(e.currentTarget, e))} onPointerLeave={() => player.current?.hover(false)} onClick={burst === undefined ? () => wake()?.burst() : undefined}>
 			<img src={STILL[place]} alt="" draggable={false} />
 			<div ref={host} />
 		</div>
@@ -88,9 +93,9 @@ const BrandIntro = ({ place }: { place: BrandPlace }) => {
 	return <div className="gs-logo gwo-intro" ref={host} />;
 };
 /** The plugin's line in the modules box: still, but the first time after an update it plays the intro. */
-export const BrandOnce = ({ place }: { place: BrandPlace }) => {
+export const BrandOnce = ({ place, burst = 0 }: { place: BrandPlace; /** one more = come apart once */ burst?: number }) => {
 	const fresh = useRef(!!LIVE[place] && localStorage.getItem(SEEN) !== PLUGIN_VERSION).current;
-	return fresh ? <BrandIntro place={place} /> : <BrandHover place={place} />;
+	return fresh && !burst ? <BrandIntro place={place} /> : <BrandHover place={place} burst={burst} />;
 };
 
 /** One-colour "SN" for Millennium's plugin list (follows the text colour like the other plugins' icons). */

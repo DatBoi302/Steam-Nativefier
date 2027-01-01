@@ -1,3 +1,4 @@
+import { nameHas } from './plainText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CoverBelt } from './belt';
 import { appsOfKind, Fan, Img } from './coverFan';
@@ -100,7 +101,7 @@ export function EmuGamesPage() {
 	const states = useMemo(() => all.map(stateOf).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.row.name.localeCompare(b.row.name)), [all.length, lastScan(), JSON.stringify(getEmuProfile()), cachedRelease()?.tag]); // eslint-disable-line react-hooks/exhaustive-deps
 	const n = (k: GameFilter) => under(states, k).length;
 	const query = q.trim().toLowerCase();
-	const list = under(states, filter).filter((s) => !query || s.row.name.toLowerCase().includes(query));
+	const list = under(states, filter).filter((s) => nameHas(s.row.name, query));
 	const box = useRef<HTMLDivElement>(null);
 	const shot = useGlide(box, `${filter} ${query}`);
 	const older = states.filter((s) => s.kind === 'older');

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BrandLive } from './brandIcon';
+import { nameHas } from './plainText';
 import { coverOf } from './coverFan';
-import { artOf, choose, gamesWithPictures, getPick, setPick, useArtGame } from './exampleGame';
+import { artOf, choose, gamesWithPictures, libraryGames, getPick, setPick, useArtGame } from './exampleGame';
 import { Img } from './coverFan';
 import { GamePic } from './gamePic';
 import { followOverview } from './overviewArt';
@@ -23,6 +24,16 @@ const logos = (id: number): string[] => {
 	return [appid && `https://steamloopback.host/customimages/${appid}_logo.png`, real && `https://shared.steamstatic.com/store_item_assets/steam/apps/${real}/logo.png`].filter((x): x is string => !!x);
 };
 
+/** The user's own cover, else Steam's. */
+function Cover({ id }: { id: number }) {
+	const { appid, real } = artOf(id);
+	if (appid && !real) return <Img src={coverOf(id)} fallback={coverOf(id).replace(/p\.png$/, 'p.jpg')} />;
+	const store = (globalThis as any).appStore;
+	const o = store?.GetAppOverviewByAppID?.(real);
+	const steam = o && store.GetVerticalCapsuleURLForApp?.(o);
+	return <GamePic appid={appid} real={real} kind="cover" last={steam ? [steam] : undefined} />;
+}
+
 export const MOVES = [{ v: 'deal', l: 'Deal' }, { v: 'slide', l: 'Slide' }, { v: 'cube', l: 'Cube' }];
 export const PACES = [{ v: 'slow', l: 'Slow' }, { v: 'normal', l: 'Normal' }, { v: 'fast', l: 'Fast' }];
 
@@ -40,11 +51,15 @@ export function AboutPage() {
 	const [q, setQ] = useState('');
 	const pick = getPick();
 	const mode = pick ? 'one' : 'random';
-	const all = gamesWithPictures().sort((a, b) => a.name.localeCompare(b.name));
-	const query = q.trim().toLowerCase();
+	const query = q.trim();
 	// the game that was picked before stands first, or it could be far off in the row; a pick made now stays where it is
 	const [first] = useState(pick);
-	const list = all.filter((g) => !query || g.name.toLowerCase().includes(query)).sort((a, b) => Number(b.appid === first) - Number(a.appid === first));
+	const list = useMemo(() => {
+		const every = query || first ? libraryGames() : [];
+		const row = query ? every.filter((g) => nameHas(g.name, query)) : gamesWithPictures();
+		const mine = !query && first && !row.some((g) => g.appid === first) ? every.find((g) => g.appid === first) : undefined;
+		return [...(mine ? [mine] : []), ...row].sort((a, b) => Number(b.appid === first) - Number(a.appid === first) || a.name.localeCompare(b.name));
+	}, [query, first]);
 	// all of them, but a row of hundreds of covers is built as far as it was scrolled
 	const [far, setFar] = useState(60);
 	useEffect(() => setFar(60), [query]);
@@ -102,7 +117,7 @@ export function AboutPage() {
 					<div className={`gwo-strip ${led ? 'led' : ''}`} inert={led} ref={strip} onScroll={(e) => e.currentTarget.scrollLeft + e.currentTarget.clientWidth * 3 > e.currentTarget.scrollWidth && far < list.length && setFar(far + 60)} role="listbox" aria-label="Games with pictures">
 						{list.slice(0, far).map((g) => (
 							<button key={g.appid} type="button" className={g.appid === pick ? 'on' : ''} aria-pressed={g.appid === pick} title={g.name} onClick={() => (setPick(g.appid), bump((n) => n + 1))}>
-								<Img src={coverOf(g.appid)} fallback={coverOf(g.appid).replace(/p\.png$/, 'p.jpg')} />
+								<Cover id={g.appid} />
 							</button>
 						))}
 						{!list.length && <span className="gwo-note">No game matches that.</span>}

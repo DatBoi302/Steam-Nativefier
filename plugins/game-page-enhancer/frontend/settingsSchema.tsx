@@ -7,13 +7,15 @@ import { GameAside } from './myLinks';
 import { DiagAside, MenusAside, NotifAside, OptionsAside } from './pictures4';
 import { showTestAchievementToast } from './achievementNotify';
 import { asJson } from './bridge';
-import { bigShown, bigText, lookForBig, optimizeAll } from './heavyArt';
+import { BigNow, BigPage } from './bigArtPage';
+import { bigShown, lookForBig } from './heavyArt';
 import { openFolder, pickFolder } from './backupFolder';
 import { changeSnapshotFolder } from './emulatorSnapshot';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
 import { clearBrowserHistory } from './browserHistory';
 import { BUILTIN_SOUNDS } from './builtinSounds';
 import { startTelling } from './freeGames';
+import { applyFriendsOnce } from './friendToasts';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { applyInstallDimming, captureIconsNow, getCachedIconCount, refreshInstallStatus } from './libraryList';
 import { collectionChoices, pauseAllDownloads, resumeAllDownloads } from './libraryTools';
@@ -352,6 +354,7 @@ const achNotify: Card = {
 			],
 			bind: val<string | number>(P.getToastFsMode, (v) => P.setToastFsMode(v as P.ToastFsMode), 'wait'),
 		},
+		{ id: 'friendsOnce', t: 'sw', label: 'Announce a friend only once', keywords: 'online again repeat spam pop-up notification', tip: 'Some friends go offline and come back every few minutes. Their pop-up then shows once, and again after an hour without one.', bind: val(P.getFriendsOnce, P.setFriendsOnce, false, () => applyFriendsOnce()) },
 		{ id: 'steamFs', t: 'sw', label: 'Steam’s own toasts over fullscreen games', tip: 'Friends, downloads and achievements. Works in borderless fullscreen only, and some games minimise when it happens.', bind: val(P.getFullscreenToastsAll, P.setFullscreenToastsAll, false, applyFullscreenToastsSetting) },
 		{
 			id: 'otherSnd',
@@ -947,6 +950,7 @@ export const AREAS: Area[] = [
 					lineCard('tAch', 'Pop-Ups Global Default', [
 						{ r: as(row('toast'), 'Achievement unlocked'), under: [as(kid('fs'), 'Achievement toasts when fullscreen')] },
 						{ r: row('steamFs') },
+						{ r: row('friendsOnce') },
 					], undefined, { tip: PER_GAME }),
 					lineCard('sAch', 'Achievement Sounds', [{ r: as(row('snd'), 'Any unlock') }, { r: row('sndRare') }, { r: row('sndUltra') }], undefined, { scope: 3, scopeDef: 'ns' }),
 					lineCard('sElse', 'Other Sounds', [{ r: row('freeSnd') }, { r: row('otherSnd') }, { r: row('vol') }, { r: row('sndScan') }]),
@@ -1024,7 +1028,7 @@ export const AREAS: Area[] = [
 		title: 'Artwork',
 		icon: 'art',
 		tabs: [
-			{ id: 'art', title: 'Artwork', aside: ArtAside, subs: { stores: StorePage, games: GamesPage }, cards: [
+			{ id: 'art', title: 'Artwork', aside: ArtAside, subs: { stores: StorePage, games: GamesPage, big: BigPage }, cards: [
 				lineCard('artget', 'Getting Artwork', [
 					{ r: row('artSgdb'), under: [row('artFill')] },
 					{ r: row('artMatch') },
@@ -1034,7 +1038,7 @@ export const AREAS: Area[] = [
 				lineCard('art', 'Maintenance', [
 					{ r: row('keepArt') },
 					{ r: row('slimArt') },
-					{ r: { id: 'bigArt', t: 'btns', label: 'Very large images', keywords: 'optimize lighter slow heavy animated compress big', tip: 'Custom artwork over 15 MB. Optimize saves it as a lighter WebP that looks the same. The originals are kept in the plugin’s art_originals folder.', sub: bigText, acts: [{ label: 'Optimize', run: optimizeAll }] }, show: bigShown },
+					{ r: { id: 'bigArt', t: 'custom', label: 'Optimize artwork', keywords: 'very large images lighter slow heavy animated compress big', tip: 'Custom artwork over 15 MB makes its game page open slowly. This saves it as a lighter WebP that looks the same. The originals are kept in the plugin’s art_originals folder.', render: BigNow }, into: 'big', show: bigShown },
 					{ r: row('icons') },
 					{ r: { id: 'styLooks', t: 'btns', label: 'Saved Stylizer settings', keywords: 'stylizer vhs covers forget', tip: 'A game keeps the Stylizer settings of the cover you applied, so “Edit look” opens exactly that.', sub: () => `${looksCount()} game${looksCount() === 1 ? '' : 's'}`, acts: [{ label: 'Forget all', icon: 'trash', confirm: { title: 'Forget All Stylizer Settings?', text: 'The covers stay. “Edit Look” starts from the beginning for them.', ok: 'Forget', danger: true }, run: () => (forgetAllLooks(), 'Forgotten') }] }, show: () => looksCount() > 0 },
 				]),

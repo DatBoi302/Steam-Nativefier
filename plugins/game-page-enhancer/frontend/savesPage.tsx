@@ -1,3 +1,4 @@
+import { nameHas } from './plainText';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadSavesRoot } from './backupHome';
 import { Leaves } from './glide';
@@ -188,7 +189,7 @@ function Games({ use, bad, onPick, again }: { use: Use | null; bad: string; onPi
 		};
 	}, [all, clouds]);
 	const show: Show = asked ?? (use && !groups.copies.length ? 'all' : 'copies');
-	const list = useMemo(() => groups[show].filter((g) => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase())), [groups, show, q]);
+	const list = useMemo(() => groups[show].filter((g) => nameHas(g.name, q)), [groups, show, q]);
 	const from = Math.max(0, Math.floor(top / ROW) - 3);
 	const toTop = (): void => void (box.current && (box.current.scrollTop = 0));
 	const last = lastAutoCopy();

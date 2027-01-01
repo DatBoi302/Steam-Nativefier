@@ -183,6 +183,11 @@
 .gpe-sw .ovt-g.none .ovt-p { opacity: .7; }
 .gpe-sw .ovt-cell em.own { color: var(--tx); font-weight: 600; }
 .gpe-sw .ovt-tbl > .h.off { opacity: .4; }
+.gpe-sw .ovt-bar.big > span { flex: 1; color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gpe-sw .ovt-list.big .ovt-g { position: relative; inset: auto; }
+.gpe-sw .ovt-g > em { display: flex; align-items: center; gap: 5px; color: var(--mut); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gpe-sw .ovt-g > em.ok svg { color: var(--ok); }
+.gw-brand .gwo-hover { cursor: pointer; }
 .gs .gw-draw { transition: opacity var(--t2); }
 .gs .gw-draw.off { opacity: .4; }
 .gs .gwo-looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 10px 14px 10px 34px; border-radius: 8px; }

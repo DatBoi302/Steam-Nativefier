@@ -86,6 +86,7 @@ function stateOf(it: UpdItem | undefined): [text: string, tone: 'ok' | 'new' | '
 export function ModulesCard() {
 	const ui = useUi();
 	const [openId, setOpenId] = useState('');
+	const [bursts, setBursts] = useState(0); // the plugin's icon comes apart as its line opens
 	const [list, setList] = useState<List | null>(null);
 	const [busy, setBusy] = useState('');
 	const [msg, setMsg] = useState('');
@@ -246,11 +247,11 @@ export function ModulesCard() {
 					) : null;
 					return (
 						<div key={r.id} className={`gwm-m gw-line ${open ? 'open' : ''} ${here ? '' : 'off'}`} data-r={`mod-${r.id}`}>
-							<div className="gwm-h gw-lh has" onClick={(e) => !(e.target as HTMLElement).closest('.gwm-end button') && setOpenId(open ? '' : r.id)}>
+							<div className="gwm-h gw-lh has" onClick={(e) => !(e.target as HTMLElement).closest('.gwm-end button') && (setOpenId(open ? '' : r.id), !open && r.id === 'plugin' && setBursts((n) => n + 1))}>
 								<button type="button" className="gwm-tg gw-arr" aria-expanded={open} aria-label={`About ${r.name}`}>
 									<svg viewBox="0 0 24 24" aria-hidden="true"><path d={SYMBOLS.fold} /></svg>
 								</button>
-								<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandOnce place="modules" /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
+								<span className="gwm-ic" aria-hidden="true">{r.id === 'plugin' ? <BrandOnce place="modules" burst={bursts} /> : <svg viewBox="0 0 24 24"><path d={GLYPH[r.id] ?? GLYPH.unpacker} /></svg>}</span>
 								<b>{r.name}</b>
 								<small>{r.sub}</small>
 								<span className="gwm-n">{r.ver}</span>

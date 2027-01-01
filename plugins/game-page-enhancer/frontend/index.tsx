@@ -37,6 +37,7 @@ import { releaseAllCovers } from './stylizer';
 import { startOpenOnMonitor } from './gameWindow';
 import './setupWindow'; // opened from About and the emulator panel; it no longer opens by itself
 import { startFirstRun } from './firstRun';
+import { applyFriendsOnce } from './friendToasts';
 import { applyFullscreenToastsSetting } from './fullscreenToasts';
 import { startEmulatorSection } from './emulatorMount';
 import { startGameInfoSection } from './gameInfoMount';
@@ -144,6 +145,7 @@ run('updateChecks', startUpdateChecks); // first look after 90 s, then every 6 h
 run('releaseCovers', () => setTimeout((): void => void releaseAllCovers(), 20_000)); // cover copies a crashed art studio left in the grid folder
 run('openOnMonitor', startOpenOnMonitor);
 run('fullscreenToasts', applyFullscreenToastsSetting);
+run('friendsOnce', () => applyFriendsOnce());
 run('firstRun', startFirstRun, { heavy: true }); // installs the modules the installer asked for (backend/firstrun.lua)
 		run('saveLocationMenu', startSaveLocationMenu);
 		run('saveCopies', startSaveCopies);

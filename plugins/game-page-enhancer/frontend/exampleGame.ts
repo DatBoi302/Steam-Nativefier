@@ -28,6 +28,7 @@ export const PICTURES = ['p', '', '_hero', '_logo'] as const;
 const file = (id: number, key: string, ext: string) => `https://steamloopback.host/customimages/${id}${key}.${ext}`;
 
 let current = 0;
+let worn = 0; // the pick, when it is no example for the previews (a Steam game, or one without all four pictures): the window wears it all the same
 let epoch = 0;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -76,6 +77,13 @@ export function gamesWithPictures(): Array<{ appid: number; name: string }> {
 	return out;
 }
 
+/** Every game that can be looked for in About: the above, games that are on Steam, and Steam's own. */
+export function libraryGames(): Array<{ appid: number; name: string }> {
+	const out: Array<{ appid: number; name: string }> = [];
+	for (const a of (globalThis as any).appStore?.allApps ?? []) if (a.app_type === 1 || (a.app_type === SHORTCUT && (a.custom_images_found || (getOverride(a.appid >>> 0) ?? 0) > 0))) out.push({ appid: a.appid >>> 0, name: String(a.display_name) });
+	return out;
+}
+
 let seed = Math.floor(Math.random() * 2 ** 31);
 /** Another order each time the settings window opens. One game's place does not depend on the others, so a game that is added or removed moves nothing else. */
 export function mixed<T>(list: T[], key: (x: T) => number | string, salt = 0): T[] {
@@ -102,7 +110,9 @@ export async function choose() {
 	const pool = gamesWithPictures();
 	const pick = getPick();
 	let id = 0;
+	let own = 0;
 	if (pick && pool.some((g) => g.appid === pick) && (await complete(pick))) id = pick;
+	if (!id && pick && !breaks.pickown && (await drawable(pick))) own = pick;
 	if (!id) {
 		const last = recent();
 		const order = pool.map((g) => g.appid).filter((x) => !last.includes(x)).sort(() => Math.random() - 0.5);
@@ -118,6 +128,7 @@ export async function choose() {
 	if (my !== epoch) return;
 	if (id && id !== current && !recent().includes(id)) localStorage.setItem(KEY_RECENT, JSON.stringify([id, ...recent()].slice(0, 5)));
 	current = id;
+	worn = own;
 	emit();
 }
 
@@ -208,10 +219,11 @@ export async function setLead(ids: number[], next = false): Promise<void> {
 	}
 	put(0, false);
 }
+export const artGameNow = (): number => lead || worn || current;
 /** The game whose artwork the window wears; `led` = it is the one the Overview's box tells about. */
 export function useArtGame(): { id: number; led: boolean } {
 	const id = useExampleGame();
-	return lead ? { id: lead, led: true } : { id, led: false };
+	return lead ? { id: lead, led: true } : { id: worn || id, led: false };
 }
 
 export function useExampleGame(): number {
