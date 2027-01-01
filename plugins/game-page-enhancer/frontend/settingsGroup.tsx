@@ -143,9 +143,9 @@ function OneLine({ card, line }: { card: Card; line: Line }) {
 					{tuck && which}
 					{tuck && panel?.()}
 					{!under ? null : line.tight ? (
-						<div className="gw-chips three">
+						<div className={`gw-chips ${under.length % 4 ? 'three' : ''}`}>
 							{(under as Array<Row & { t: 'sw' }>).map((c) => (
-								<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
+								<Chip key={c.id} id={c.id} label={c.label} on={!!c.bind.get('ns')} off={c.enabled ? !c.enabled() : false} flash={flash === c.id} onClick={() => (c.bind.set(!c.bind.get('ns'), 'ns'), ui.saved())} />
 							))}
 						</div>
 					) : (
@@ -238,7 +238,7 @@ const TIPS: Record<string, string> = {
 	updLook: 'When Steam starts, and every six hours.',
 	updAuto: 'Not GOG, and only while no game is running.',
 	gogDirect: 'Achievements may not count then.',
-	xbLayer: 'From the next start of a game.',
+	stOvl: 'One game on its own: in its Properties.',
 	artMatch: 'Only for newly matched games.',
 	artFill: 'Off: what your source lacks stays empty.',
 	artRep: 'A copy of custom and stylized ones is kept.',

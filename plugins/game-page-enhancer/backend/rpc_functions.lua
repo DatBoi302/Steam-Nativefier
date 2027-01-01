@@ -4600,6 +4600,9 @@ end
 ---@param folder string
 ---@return string json { kept }
 function store_tidy(folder)
+	pcall(function()
+		require("comet").point() -- a GOG game that is gone is no longer "ours" for the launcher
+	end)
 	return epic_call("tidy", tostring(folder or ""))
 end
 

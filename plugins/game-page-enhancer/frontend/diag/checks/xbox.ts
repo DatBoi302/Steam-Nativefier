@@ -2,7 +2,8 @@ import { asJson } from '../../bridge';
 import { kindFrom } from '../../gameType';
 import { importRecords, lastImportScan } from '../../importer';
 import { splitStore } from '../../launchOptions';
-import { getXboxLayer } from '../../prefs';
+import { getOverlayFor, OVERLAY_STORES } from '../../prefs';
+import { overlayStep, readOverlay } from '../../steamOverlay';
 import { lastXbox, readProduct, startWhy, XBOX_WHY, xboxIdIn, xboxPage, xboxRefresh, xboxWhy, overlayKey } from '../../xbox';
 import { accountsNow } from '../../accounts';
 import { hasXboxList, isXboxGame, parseXbox, readKnown, refreshXbox, setXboxMock, small, xboxData } from '../../xboxLive';
@@ -118,11 +119,36 @@ register(
 			const k = breaks.xbox ? { key: 0, mod: 0 } : overlayKey();
 			const facts = { ...s, steam: k };
 			if (!s.ok || !s.layer) return F('the starter gave no answer', 'gpe_store.exe layer (backend/xbox_layer.lua)', facts);
-			if (s.on !== (getXboxLayer() ? 1 : 0) || s.key !== k.key || s.mod !== k.mod) return F('the starter does not know the switch or the shortcut of Steam', 'frontend/xbox.ts syncXboxLayer, xbox-layer.ini', facts);
+			if (s.on !== 1 || s.key !== k.key || s.mod !== k.mod) return F('the starter does not know the shortcut of Steam', 'frontend/xbox.ts syncXboxLayer, xbox-layer.ini', facts);
 			if (s.layer !== 'ok') return W(`this PC cannot show it: ${s.layer}`, 'backend/xbox_layer.lua Ready', facts);
-			if (!getXboxLayer()) return I('switched off', facts);
+			if (!getOverlayFor('xbox')) return I('switched off', facts);
 			if (/did not open|not possible|ended:|belongs to another/.test(s.last ?? '')) return W('it did not work in the last Xbox game', 'xbox-layer.txt in the report data', facts);
 			return P('can be shown, shortcut as in Steam', facts);
+		},
+	},
+	{
+		id: 'stores.overlay',
+		group: 'stores',
+		title: "Steam's overlay: the default of a store reaches Steam's own switch, one the user set stays",
+		limitMs: 30_000,
+		run: async () => {
+			const bad: string[] = [];
+			const is = (what: string, got: string, want: string): void => void (got !== want && bad.push(`${what}: ${got}`));
+			is('switched off for a store', overlayStep(true, true, false), 'flip');
+			is('switched on again', overlayStep(false, false, true), 'flip');
+			is('already so', overlayStep(true, true, true), 'leave');
+			is('off in Properties, store off', overlayStep(false, true, false), 'theirs');
+			is('then the store on again', overlayStep(false, false, true, false), 'theirs');
+			is('on in Properties, store off to on', overlayStep(true, false, true), 'theirs');
+			if (bad.length) return F(bad.join('; '), 'frontend/steamOverlay.ts overlayStep');
+			const seen = { on: 0, off: 0, silent: 0 };
+			await Promise.all(Object.entries(importRecords()).filter(([, r]) => (OVERLAY_STORES as readonly string[]).includes(r.store)).slice(0, 60).map(async ([k]) => {
+				const v = await readOverlay(Number(k));
+				seen[v === undefined ? 'silent' : v ? 'on' : 'off']++;
+			}));
+			const facts = { ...seen, defaults: Object.fromEntries(OVERLAY_STORES.map((s) => [s, getOverlayFor(s)])) };
+			if (seen.silent && !seen.on && !seen.off) return F('Steam does not say whether a game has the overlay', 'frontend/steamOverlay.ts readOverlay', facts);
+			return P(`${seen.on} game(s) with it, ${seen.off} without`, facts);
 		},
 	},
 	{

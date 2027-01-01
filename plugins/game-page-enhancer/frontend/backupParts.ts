@@ -29,6 +29,7 @@ const ICON_PREFIXES = ['gpe-icon-', 'gpe-art-applied'];
 const NEVER = ['gpe-missing-cache', 'gpe-gbe-release', 'gpe-artbackup-last', 'gpe-setbackup-last', 'gpe-setbackup-hash']; // caches that rebuild themselves
 NEVER.push('gpe-xbox-titles'); // asked again
 NEVER.push('gpe-friends-seen'); // when which friend was last announced
+NEVER.push('gpe-steamovl-done'); // what was put into Steam's own switches on this PC
 NEVER.push('gpe-diag-last'); // what the last diagnostics run found on this PC
 NEVER.push('gpe-saves-of'); // which folder of copies is whose, found again
 NEVER.push('gpe-saves-last'); // says how the last copy went on this PC only

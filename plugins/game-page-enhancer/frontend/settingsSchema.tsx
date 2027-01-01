@@ -1,6 +1,6 @@
 import { MOVES, PACES } from './aboutPage';
 import { ArtAside, GamesPage, overlayLines, ovlOn, StorePage } from './artPage';
-import { syncXboxLayer } from './xbox';
+import { applyOverlays } from './steamOverlay';
 import { YourGames } from './yourGames';
 import { setRowReader } from './pictures';
 import { GameAside } from './myLinks';
@@ -646,7 +646,7 @@ const about: Card = {
 					label: 'Reset…',
 					danger: true,
 					confirm: { title: 'Reset Display Preferences?', text: 'Forgets how this window looks and the settings you changed. Matches, links, saved icons, fold memory and the emulator profile stay. API keys and backup folders are cleared.', ok: 'Reset', danger: true },
-					run: () => (P.resetPrefs(), refreshCurrentPage(), 'Preferences reset'),
+					run: () => (P.resetPrefs(), void applyOverlays(), refreshCurrentPage(), 'Preferences reset'),
 				},
 			],
 		},
@@ -662,12 +662,14 @@ const importAccounts: Card = {
 	keywords: 'sign in log in login account epic gog itch itch.io xbox store token sign out',
 };
 const importList: Card = { id: 'importlist', title: 'Add Games', headless: true, fill: true, custom: AddGames, keywords: 'emulator rom iso retro console games playstation gamecube nintendo 3ds add games import gog epic itch xbox other stores library install not installed hidden' };
+const overlayOn = (get: () => boolean, set: (on: boolean) => void) => val(get, (on: boolean) => { set(on); void applyOverlays(); }, true);
 const xboxCard: Card = {
 	id: 'xboxgames',
-	title: 'Xbox Games',
-	keywords: 'xbox microsoft store game pass overlay shift tab in-game',
+	title: 'Steam Overlay',
+	keywords: 'overlay shift tab in-game',
 	rows: [
-		{ id: 'xbLayer', t: 'sw', label: 'Steam overlay', d: 'For Xbox games, from the next start.', tip: 'Steam cannot put its overlay into these games, so it is shown above them. Nothing is changed in the game. Switch it off if a game does not like it.', bind: val(P.getXboxLayer, (on: boolean) => { P.setXboxLayer(on); syncXboxLayer(); }, true) },
+		{ id: 'stOvl', t: 'sw', label: 'Steam overlay', bind: overlayOn(P.getOverlayAll, P.setOverlayAll) },
+		...([['epic', 'Epic Games'], ['gog', 'GOG'], ['itch', 'itch.io'], ['xbox', 'Xbox']] as const).map(([s, label]): Row => ({ id: 'stOvl-' + s, t: 'sw', label, keywords: 'steam overlay shift tab ' + s + (s === 'xbox' ? ' microsoft store game pass' : ''), enabled: P.getOverlayAll, bind: overlayOn(() => P.getOverlayStore(s), (on) => P.setOverlayStore(s, on)) })),
 	],
 };
 const careRules: Card = {
@@ -710,7 +712,8 @@ for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achM
 /** The concept's own words for a row: its label where it is shorter in its new group, and the one visible line under it. */
 const CX: Record<string, [string | null, string | null]> = {
 	retroUser: ['RetroAchievements user name', 'On retroachievements.org, for old console games.'],
-	keyRetro: ['RetroAchievements key', 'Free, in your settings there.'],
+	keyRetro: ['RetroAchievements key', 'Free, in your settings there.'],
+
 	achAutoLists: [null, 'Once a game’s Steam page is certain.'],
 	achDirs: [null, 'More places to look, for every game.'],
 	keySteam: [null, 'Optional, for achievements that count something.'],
@@ -971,12 +974,12 @@ export const AREAS: Area[] = [
 				cards: [
 					lineCard('launch', 'Global Launch Options', [
 						{ r: row('loOpts') },
-						{ r: row('loChips'), panel: () => <C.FlagChips /> },
+						{ r: row('loChips'), tuck: true, tally: C.flagTally, panel: () => <C.FlagChips /> },
 						{ r: as(row('loWhich'), 'Affected games') },
 						{ r: as(row('loAccept'), 'Automatically accept launch arguments') },
 					], undefined, { tip: PER_GAME }),
 					lineCard('pt', 'Play Time', [{ r: row('ptTrack'), under: [kid('ptImp')] }]),
-					lineCard('startstores', 'Games From Stores', [{ r: row('gogDirect') }, { r: as(row('xbLayer'), 'Steam overlay in Xbox games') }]),
+					lineCard('startstores', 'Games From Stores', [{ r: row('gogDirect') }, { r: row('stOvl'), tight: true, under: P.OVERLAY_STORES.map((s) => kid('stOvl-' + s)) }]),
 					lineCard('lbl', 'Steam’s Library List', [{ r: row('missing') }, { r: row('sortNew') }]),
 					lineCard('lbl2', 'Details From Online', [{ r: row('storeLookup') }, { r: row('tags') }]),
 				],

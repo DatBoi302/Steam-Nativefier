@@ -834,9 +834,15 @@ export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', St
 /** itch.io's own dark theme in the store browser. */
 export const getItchDark = (): boolean => read('gpe-itch-dark') === 'true';
 export const setItchDark = (on: boolean) => write('gpe-itch-dark', String(on));
-/** Steam's overlay above Xbox games (it cannot get into them). */
-export const getXboxLayer = (): boolean => read('gpe-xbox-layer') !== 'false';
-export const setXboxLayer = (on: boolean) => write('gpe-xbox-layer', String(on));
+/** Steam's overlay in the games of each store: the default, put into Steam's own switch of every game (steamOverlay.ts). */
+export const OVERLAY_STORES = ['epic', 'gog', 'itch', 'xbox'] as const;
+export type OverlayStore = (typeof OVERLAY_STORES)[number];
+const ovlKey = (s: OverlayStore): string => (s === 'xbox' ? 'gpe-xbox-layer' : 'gpe-steamovl-' + s);
+export const getOverlayAll = (): boolean => read('gpe-steamovl') !== 'false';
+export const setOverlayAll = (on: boolean) => write('gpe-steamovl', String(on));
+export const getOverlayStore = (s: OverlayStore): boolean => read(ovlKey(s)) !== 'false';
+export const setOverlayStore = (s: OverlayStore, on: boolean) => write(ovlKey(s), String(on));
+export const getOverlayFor = (s: OverlayStore): boolean => getOverlayAll() && getOverlayStore(s);
 export const getUpdatesLook = (): boolean => read('gpe-upd-look') !== 'false';
 export const setUpdatesLook = (on: boolean) => write('gpe-upd-look', String(on));
 export const getUpdatesAuto = (): boolean => read('gpe-upd-auto') === 'true';
@@ -1160,7 +1166,7 @@ export function setCollapsedSections(appid: number, sections: Record<string, tru
 export { PLUGIN_VERSION } from './appversion'; // generated from millennium.toml
 
 /** Things that are the user's data or remembered work, not display preferences: saved icons / locks, the missing-exe cache, which news were seen, per-game fold memory and the emulator profile survive "Reset Preferences". */
-const KEEP_ON_RESET = ['gpe-icon-', 'gpe-art-applied', 'gpe-renames', 'gpe-feature-game', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile'];
+const KEEP_ON_RESET = ['gpe-icon-', 'gpe-art-applied', 'gpe-renames', 'gpe-feature-game', 'gpe-missing-cache', 'gpe-news-seen', 'gpe-collapse-state', 'gpe-collapse-page', 'gpe-emu-show', 'gpe-emu-profile', 'gpe-steamovl-done'];
 
 /** Forgets every UI preference this plugin stores in localStorage (`gpe-*`). Presets, AppID matches and backups live in the backend and are untouched. */
 export function resetPrefs() {

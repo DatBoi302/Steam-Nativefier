@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ENGINE_CHIPS, GENERIC_CHIPS, hasChip, toggleChip, type ChipSet } from './launchOptions';
-import { Chip } from './settingsGroup';
+import { Chip, openLine } from './settingsGroup';
 import { EmuGamesPage } from './emuPages';
 import { EmuProfilePage } from './emuProfile';
 import { AboutPage } from './aboutPage';
@@ -50,9 +50,15 @@ export const emuGamesCard: Card = wrap('emugames', 'Games with the Steam emulato
 /** Options most games know, or those of one engine. Which engine is only a view, it is saved nowhere. */
 const FLAG_SETS: ChipSet[] = [GENERIC_CHIPS, ...Object.values(ENGINE_CHIPS)];
 let flagSet = GENERIC_CHIPS.id;
+/** How many of the shown options are in the text: the chips may be folded away. */
+export const flagTally = (): string => {
+	const now = P.getLaunchGlobal();
+	const n = new Set(FLAG_SETS.flatMap((s) => s.chips.filter((c) => hasChip(now, c)).map((c) => c.label))).size;
+	return n ? `${n} on` : '';
+};
 export function FlagEngine() {
 	const [, tick] = useState(0);
-	return <Sel label="Options of" value={flagSet} opts={FLAG_SETS.map((s) => ({ v: s.id, l: s.id === GENERIC_CHIPS.id ? 'Most Games' : s.name }))} onChange={(v) => ((flagSet = String(v)), tick((n) => n + 1), notifyPrefChanged())} />;
+	return <Sel label="Options of" value={flagSet} opts={FLAG_SETS.map((s) => ({ v: s.id, l: s.id === GENERIC_CHIPS.id ? 'Most Games' : s.name }))} onChange={(v) => ((flagSet = String(v)), tick((n) => n + 1), openLine('loChips'), notifyPrefChanged())} />;
 }
 export function FlagChips() {
 	usePrefTick();

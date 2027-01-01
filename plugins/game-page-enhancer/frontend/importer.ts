@@ -20,6 +20,7 @@ import { joinStore, readLaunch, splitStore } from './launchOptions';
 import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
+import { applyOverlays } from './steamOverlay';
 import { identifyStore, matchByStoreId } from './storeOrigin';
 import { Glyph } from './storeGlyphs';
 
@@ -458,6 +459,7 @@ async function addNew(x: ImportGame, dress?: (appid: number) => Promise<unknown>
 	await intoCollection(appid, rec);
 	records[String(appid)] = rec;
 	await backend.import_remember(appid, JSON.stringify(rec));
+	void applyOverlays(appid);
 	x.shortcut = appid;
 	x.shortcut_name = x.title;
 	x.imported = true;
@@ -1104,6 +1106,7 @@ export async function startImporter() {
 	startStoreUpdates();
 	watchEpicStarts();
 	watchXboxStarts();
+	void applyOverlays(); // after a reset, a restored backup or an interrupted change
 	watchStarts();
 	resumeRemovals();
 	// games added before their icons and logos were looked after
