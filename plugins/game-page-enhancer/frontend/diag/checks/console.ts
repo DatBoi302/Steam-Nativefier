@@ -6,14 +6,16 @@ import { asJson } from '../../bridge';
 import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame, shortcutLike } from '../../consoleGames';
 import { consoleOf, endWithGame, readStart, startOptions } from '../../consoleLaunch';
 import { gameKind } from '../../gameType';
-import { canUninstall, careIdOf, cloudStoreOf, copyOf, extraKind, importRecords, linkOffer, passesNoOptions } from '../../importer';
+import { canUninstall, careIdOf, cloudStoreOf, copyOf, extraKind, importRecords, linkOffer, linkStore, passesNoOptions, unlinkStore } from '../../importer';
+import { getImportCollections } from '../../prefs';
+import { properName } from '../../renamer';
 import { isExcluded } from '../../matchStore';
 import { knownAs, retroLink, setRetroMock } from '../../retro';
 import { ANY, markOfConsole } from '../../consoleMarks';
 import { ownStore } from '../../overlays';
 import { breaks } from '../breaks';
 import { register } from '../runner';
-import { F, I, P, type Result, W } from '../types';
+import { F, I, P, type Result, S, W } from '../types';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const DOL = 'C:\\No\\Dolphin.exe';
@@ -61,6 +63,8 @@ register({
 		if (linkOffer(7, 'Blood West', [x({ shortcut: 9 })], {})) bad.push('a game another shortcut starts is offered');
 		if (linkOffer(7, 'Blood West', [x({})], { 9: { store: 'epic', id: 'a1', made: true } })) bad.push('a game that is in the library already is offered');
 		if (linkOffer(7, 'Blood', [x({})], {})) bad.push('half a name is enough');
+		if (properName('DREDGE_v1.2', 'DREDGE™', 'Dredge') !== 'DREDGE' || properName('x', undefined, 'Dredge') !== 'Dredge') bad.push('a wrong name is not offered the right one');
+		if (properName('DREDGE', 'DREDGE™') || properName('Mine')) bad.push('a name is offered where nothing is wrong');
 		const kinds = ['Portal Demo', 'Demon Souls', 'Foo Playtest', 'Foo Soundtrack', 'Ghost Recon', 'The Editor'].map((t) => extraKind(t) || '-').join();
 		if (kinds !== 'demo,-,test,tool,-,-') bad.push(`demos and tools told by name: ${kinds}`);
 		const g = (o: object) => ({ id: 'r', file: '', name: 'Mother 1+2 (Japan)', title: 'Mother 1+2', size: 1, emu: '', exe: '', ...o }) as any;
@@ -137,5 +141,30 @@ register({
 		if (gone.length) return W(`the game file of ${gone.join(', ')} is not where the shortcut looks`, 'moved or deleted: remove it and add it again (Settings > Console games)', data);
 		if (open.length) return W(`${open.join(', ')}: the emulator stays open after the game`, 'Settings > Console games > Finish setup', data);
 		return l.programs.length ? P(`${l.programs.length} emulator(s), ${l.games.length} game(s), ${data.inSteam} in Steam`, data) : I('no emulator found on this PC');
+	},
+});
+
+/** The test shortcut is linked to a made-up itch.io game and let go again. Break: `linkcol`. */
+register({
+	id: 'games.linkcol',
+	group: 'game page',
+	title: 'A shortcut linked to a store joins that store’s collection, and leaves it when it is unlinked',
+	limitMs: 20_000,
+	run: async (c) => {
+		if (!getImportCollections()) return S('collections per store are switched off');
+		const id = await c.throwaway();
+		if (!id) return S('the test shortcut could not be made');
+		const inIt = (col?: string): boolean => !!col && !!(globalThis as any).collectionStore?.GetCollection?.(col)?.allApps?.some((a: any) => a.appid === id);
+		let col: string | undefined;
+		let joined = false;
+		try {
+			await linkStore(id, { store: 'itch', id: 'gpe-diag', title: 'Test', installed: true });
+			col = importRecords()[String(id)]?.collection;
+			joined = inIt(col);
+		} finally {
+			await unlinkStore(id);
+		}
+		if (!joined) return F('it is linked, but not in the collection', 'frontend/importer.ts linkStore, intoCollection', { col: !!col });
+		return inIt(col) || importRecords()[String(id)] ? F('unlinked, but still in the collection', 'frontend/importer.ts unlinkStore, removeFromCollection') : P('joined and left');
 	},
 });

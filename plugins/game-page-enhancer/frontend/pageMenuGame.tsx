@@ -4,13 +4,13 @@ import { GamePic } from './gamePic';
 import { gameKind, KIND_NAMES } from './gameType';
 import { importRecords, linkOffer, linkStore, onImportChange, unlinkStore } from './importer';
 import { SuggestionList, useLiveSearch } from './liveSearch';
-import { getAppInfo, getMatchInfo, isExcluded, parseAppId, refreshOverrideCache, type GuessCandidate } from './matchStore';
+import { getAppInfo, getMatchInfo, isExcluded, onMatchesChanged, parseAppId, refreshOverrideCache, type GuessCandidate } from './matchStore';
 import { makeLinkHandlers } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { recomputeStat } from './playbarHost';
 import { formatDuration, minutesOf, parseDuration, setPlaytimeMinutes } from './playtime';
 import { getManualVersion, setManualVersion } from './prefs';
-import { originalName, renamedTo, setRename } from './renamer';
+import { originalName, properName, renamedTo, setRename } from './renamer';
 import { InfoDot } from './ui';
 
 /** The Game tab of the page menu: the Steam page card (summary first; Change opens the search in place) and the Details lines (value + Rename / Edit that turns into its field). */
@@ -123,7 +123,7 @@ export function SteamPageCard({ appid, name, shortcut }: { appid: number; name: 
 	);
 }
 
-function Line({ label, value, action, edit, onSave, onAuto, autoLabel, placeholder, check, children }: { label: string; value: ReactNode; action: string; edit: string; onSave: (text: string) => string | void; onAuto?: () => void; autoLabel?: string; placeholder?: string; check?: (t: string) => string; children?: ReactNode }) {
+function Line({ label, value, action, edit, onSave, onAuto, autoLabel, placeholder, check, extra, children }: { extra?: ReactNode; label: string; value: ReactNode; action: string; edit: string; onSave: (text: string) => string | void; onAuto?: () => void; autoLabel?: string; placeholder?: string; check?: (t: string) => string; children?: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [text, setText] = useState(edit);
 	const [msg, setMsg] = useState('');
@@ -133,6 +133,7 @@ function Line({ label, value, action, edit, onSave, onAuto, autoLabel, placehold
 			<div className="gm-ln">
 				<span className="gm-lbl">{label}</span>
 				<b>{value}</b>
+				{extra}
 				<button type="button" className="gm-btn2 sm" onClick={() => setOpen(true)}>
 					{action}
 				</button>
@@ -197,6 +198,10 @@ export function DetailsCard({ appid, shortcut }: { appid: number; shortcut: bool
 	const [, bump] = useState(0);
 	const real = originalName(appid) ?? '';
 	const shown = renamedTo(appid) ?? real;
+	useEffect(() => onMatchesChanged(() => bump((n) => n + 1)), []);
+	useEffect(() => onImportChange(() => bump((n) => n + 1)), []);
+	const steam = shortcut && !isExcluded(appid) ? getMatchInfo(appid)?.name : undefined;
+	const right = shortcut ? properName(shown, steam, importRecords()[String(appid >>> 0)]?.title) : '';
 	const ver = getManualVersion(appid);
 	const mins = minutesOf(appid);
 	return (
@@ -208,6 +213,13 @@ export function DetailsCard({ appid, shortcut }: { appid: number; shortcut: bool
 				action="Edit"
 				edit={shown}
 				placeholder="Name in your library"
+				extra={
+					right && (
+						<button type="button" className="gm-btn2 sm" data-gpe-rightname="" title={`“${right}”, as ${steam ? 'its Steam page' : 'its store'} calls it. Edit brings the old name back.`} onClick={() => (setRename(appid, right), bump((n) => n + 1))}>
+							{steam ? 'Use Steam’s Name' : 'Use Store’s Name'}
+						</button>
+					)
+				}
 				check={(t) => (t.trim() ? '' : 'Type a name.')}
 				onSave={(t) => (setRename(appid, t), bump((n) => n + 1))}
 				onAuto={renamedTo(appid) !== undefined ? () => (setRename(appid, null), bump((n) => n + 1)) : undefined}

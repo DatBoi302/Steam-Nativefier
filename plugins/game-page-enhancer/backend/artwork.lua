@@ -87,8 +87,32 @@ function M.sizes(steamid3, appid)
 	return out
 end
 
---- Copies a custom art file into <data>/art_originals/ before it is replaced by a lighter copy. An existing copy is kept (the first
---- original wins). Returns the copy's path, or nil.
+--- Every custom picture over `from` bytes: { { appid, slot, file, size } }, the largest first.
+function M.heavy(steamid3, from)
+	local out = {}
+	if not ok_fs or not tostring(steamid3 or ""):match("^%d+$") then
+		return out
+	end
+	local ok, entries = pcall(fs.list, millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid")
+	if not ok or type(entries) ~= "table" then
+		return out
+	end
+	for _, e in ipairs(entries) do
+		local name, size = tostring(e.name), tonumber(e.size) or 0
+		local id, rest, ext = name:match("^(%d+)([%a_]*)%.(%w+)$")
+		local slot = ({ p = "capsule", [""] = "wide", _hero = "hero", _logo = "logo" })[rest]
+		if slot and size > (tonumber(from) or 0) and IMAGE_EXTS[ext:lower()] then
+			out[#out + 1] = { appid = tonumber(id), slot = slot, file = name, size = size }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.size > b.size
+	end)
+	return out
+end
+
+--- Copies a custom art file into <data>/art_originals/ before it is replaced by a lighter copy. A copy of the same size is that picture
+--- already; another picture of the same name gets a copy of its own. Returns the copy's path, or nil.
 function M.keep_original(steamid3, name, every)
 	name = tostring(name or "")
 	if not tostring(steamid3 or ""):match("^%d+$") or not name:match("^[%w_%-]+%.%w+$") then
@@ -98,8 +122,16 @@ function M.keep_original(steamid3, name, every)
 	local dir = require("paths").data("art_originals") -- `paths` is declared further down this file
 	pcall(fs.create_directories, dir)
 	local dst = dir .. "/" .. name
-	if every then
-		-- a picture about to be replaced for good: always its own copy, whatever was kept before
+	local function size_of(path)
+		local h = io.open(path, "rb")
+		local n = h and h:seek("end")
+		if h then
+			h:close()
+		end
+		return n
+	end
+	local kept = size_of(dst)
+	if every or (kept and kept ~= size_of(src)) then
 		dst = dir .. "/" .. name:gsub("(%.%w+)$", "-" .. os.date("%Y%m%d-%H%M%S") .. "%1")
 	end
 	local f = io.open(dst, "rb")
@@ -116,15 +148,21 @@ function M.keep_original(steamid3, name, every)
 		i:close()
 		return nil
 	end
+	local whole = true
 	while true do
 		local block = i:read(1048576)
 		if not block then
 			break
 		end
-		o:write(block)
+		whole = o:write(block) and whole
 	end
 	i:close()
 	o:close()
+	-- a full drive: half a copy is no copy, the picture stays as it is
+	if not whole or size_of(dst) ~= size_of(src) then
+		os.remove(dst)
+		return nil
+	end
 	return dst
 end
 

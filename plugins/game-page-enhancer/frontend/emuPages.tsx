@@ -120,6 +120,8 @@ export function EmuGamesPage() {
 			else if (s.blockers.includes('list')) finish(await runAddLists([s.row], setBusy), 'list');
 			else if (s.blockers.includes('path')) finish(await runFixPaths([s.row], setBusy), 'save path');
 			else open(s.row.appid);
+		} catch {
+			setMsg('Stopped: the plugin gave no answer. Scan again to see what is left.');
 		} finally {
 			setBusy('');
 		}
@@ -130,16 +132,26 @@ export function EmuGamesPage() {
 		if (!older.length) return;
 		if (!(await ui.ask({ title: `Update ${older.length} game${older.length === 1 ? '' : 's'}?`, text: 'Their emulator DLL is replaced by the newest build. Each file is copied to .gpe-bak first; every game’s page has Undo.', ok: `Update ${older.length}` }))) return;
 		setMsg('');
-		finish(await runReplaceDlls(older.map((s) => s.row), setBusy), 'DLL');
-		setBusy('');
+		try {
+			finish(await runReplaceDlls(older.map((s) => s.row), setBusy), 'DLL');
+		} catch {
+			setMsg('Stopped: the plugin gave no answer. Scan again to see what is left.');
+		} finally {
+			setBusy('');
+		}
 	};
 	const preview = async (row: Row) => {
 		if (openId === row.appid) return setOpenId(0);
 		setOpenId(row.appid);
-		if (plan[row.appid]) return;
-		setPlan((s) => ({ ...s, [row.appid]: 'busy' }));
-		const items = (await planFor(row.dir, undefined, getEmuProfile())).filter((i) => i.changes.length);
-		setPlan((s) => ({ ...s, [row.appid]: items.flatMap((i) => i.changes) }));
+		// read anew each time: the profile or the files may have changed since
+		setPlan((s) => ({ ...s, [row.appid]: s[row.appid] ?? 'busy' }));
+		try {
+			const items = (await planFor(row.dir, undefined, getEmuProfile())).filter((i) => i.changes.length);
+			setPlan((s) => ({ ...s, [row.appid]: items.flatMap((i) => i.changes) }));
+		} catch {
+			setOpenId((id) => (id === row.appid ? 0 : id));
+			setMsg('The plugin gave no answer. Try again in a moment.');
+		}
 	};
 
 	useEffect(() => {

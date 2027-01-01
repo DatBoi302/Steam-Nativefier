@@ -353,19 +353,20 @@ export function ArtworkEditor({ appid, real, native, trailing }: { appid: number
 									<button
 										type="button"
 										className="gm-lk"
+										title="A picture this large makes the page open slowly. A lighter one looks the same, and the original is kept."
 										disabled={busy}
 										onClick={async () => {
 											const file = art?.[info.slot];
 											if (!file) return;
 											setBusy(true);
 											const was = sizes[info.slot] ?? 0;
-											const r = await lightenArt(appid, info, file, (d, t) => mark(info.slot, { text: `Making it lighter… ${Math.round((100 * d) / t)} %` }));
+											const r = await lightenArt(appid, info, file, (d, t) => mark(info.slot, { text: `Optimizing… ${Math.round((100 * d) / t)} %` }));
 											await refresh();
 											setBusy(false);
-											mark(info.slot, r === 'done' ? { text: `Made lighter (was ${Math.round(was / 1048576)} MB).`, tone: 'ok' } : r === 'small' ? { text: 'This picture cannot get much smaller.' } : { text: 'Could not make it lighter. Nothing was changed.', tone: 'bad' });
+											mark(info.slot, r === 'done' ? { text: `Optimized (was ${Math.round(was / 1048576)} MB).`, tone: 'ok' } : r === 'small' ? { text: 'This picture cannot get much smaller.' } : { text: 'Could not optimize it. Nothing was changed.', tone: 'bad' });
 										}}
 									>
-										Lighter · {Math.round((sizes[info.slot] ?? 0) / 1048576)} MB
+										Optimize · {Math.round((sizes[info.slot] ?? 0) / 1048576)} MB
 									</button>
 								)}
 								{info.slot === 'icon' && native && (

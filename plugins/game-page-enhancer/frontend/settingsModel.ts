@@ -105,8 +105,6 @@ export type Row =
 	| (RowBase & { t: 'go'; go: string; goLabel?: string })
 	| (RowBase & { t: 'custom'; render: ComponentType });
 
-export type RowType = Row['t'];
-
 export interface Card {
 	id: string;
 	title: string;

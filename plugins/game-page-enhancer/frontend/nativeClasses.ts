@@ -76,9 +76,6 @@ function resolveNat(name: string, prefer?: string): string {
 	return name;
 }
 
-/** Several native classes joined: `natAll('A', 'B')`. */
-export const natAll = (...names: string[]) => names.map((n) => nat(n)).join(' ');
-
 // debugging aid: lets a CDP session probe the CSS modules (`__gpeFind(m => m.Highlight)`), see the millennium-plugin-dev skill
 (globalThis as any).__gpeFind = (pred: (m: Bag) => boolean) => findClassModule(pred);
 
@@ -167,9 +164,6 @@ export function ncStatus(): { groups: Record<string, boolean>; anchors: Record<s
 	}
 	return { groups, anchors };
 }
-
-/** Several classes of one group joined: `ncAll('list', 'A', 'B')`. */
-export const ncAll = (group: string, ...names: string[]) => names.map((n) => nc(group, n)).join(' ');
 
 type MenuLook = { bg: string; border: string; radius: string };
 let menuLook: MenuLook | undefined;

@@ -7,6 +7,7 @@ import { GameAside } from './myLinks';
 import { DiagAside, MenusAside, NotifAside, OptionsAside } from './pictures4';
 import { showTestAchievementToast } from './achievementNotify';
 import { asJson } from './bridge';
+import { bigShown, bigText, lookForBig, optimizeAll } from './heavyArt';
 import { openFolder, pickFolder } from './backupFolder';
 import { changeSnapshotFolder } from './emulatorSnapshot';
 import { notifyPrefChanged, usePrefTick } from './prefBus';
@@ -87,6 +88,7 @@ export const ICONS: Record<string, string> = {
 /** Sound files in the user's sounds folder; filled when the window opens and by the Scan button. */
 const dyn = { sounds: [] as string[], dirs: '' };
 export async function loadDynamic() {
+	void lookForBig().catch(() => undefined);
 	try {
 		dyn.sounds = (await scanSounds()).files.map((f) => f.name);
 	} catch {
@@ -242,7 +244,7 @@ const whenIClick: Card = {
 	rows: [
 		{ id: 'clkStore', t: 'seg', label: 'Steam top row buttons', tip: 'What a left click on Store Page, DLC, Community Hub or Guides does. Also DLC and the rest of that row. A right click always opens a menu with every choice.', opts: OPEN, bind: openMethod('native') },
 		{ id: 'clkLink', t: 'seg', label: 'Links widget', keywords: 'link buttons click', tip: 'Left click on your own links: SteamDB, PCGamingWiki, Nexus, anything you added. A right click always opens a menu with both choices.', opts: OPEN, bind: openMethod('custom') },
-		{ id: 'clkNews', t: 'seg', label: 'Activity and news feed', keywords: 'news posts click', tip: 'Left click on a post in the plugin’s news list, and its “All news” link. Steam’s own Activity always opens posts in Steam. A right click always opens a menu with both choices.', opts: OPEN, bind: openMethod('news') },
+		{ id: 'clkNews', t: 'seg', label: 'Activity and news feed', keywords: 'news posts click', tip: 'What a left click on a post in Activity or the news feed does. A right click always opens a menu with every choice.', opts: OPEN, bind: openMethod('news') },
 	],
 };
 
@@ -1032,6 +1034,7 @@ export const AREAS: Area[] = [
 				lineCard('art', 'Maintenance', [
 					{ r: row('keepArt') },
 					{ r: row('slimArt') },
+					{ r: { id: 'bigArt', t: 'btns', label: 'Very large images', keywords: 'optimize lighter slow heavy animated compress big', tip: 'Custom artwork over 15 MB. Optimize saves it as a lighter WebP that looks the same. The originals are kept in the plugin’s art_originals folder.', sub: bigText, acts: [{ label: 'Optimize', run: optimizeAll }] }, show: bigShown },
 					{ r: row('icons') },
 					{ r: { id: 'styLooks', t: 'btns', label: 'Saved Stylizer settings', keywords: 'stylizer vhs covers forget', tip: 'A game keeps the Stylizer settings of the cover you applied, so “Edit look” opens exactly that.', sub: () => `${looksCount()} game${looksCount() === 1 ? '' : 's'}`, acts: [{ label: 'Forget all', icon: 'trash', confirm: { title: 'Forget All Stylizer Settings?', text: 'The covers stay. “Edit Look” starts from the beginning for them.', ok: 'Forget', danger: true }, run: () => (forgetAllLooks(), 'Forgotten') }] }, show: () => looksCount() > 0 },
 				]),

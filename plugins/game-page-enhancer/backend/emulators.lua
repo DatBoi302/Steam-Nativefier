@@ -108,8 +108,17 @@ end
 local function swap_bytes(path, bytes)
 	local ok, err = write_bytes(path .. ".gpe-new", bytes)
 	if ok then
-		os.remove(path)
+		local old = path .. ".gpe-old"
+		os.remove(old)
+		local had = os.rename(path, old)
 		ok, err = os.rename(path .. ".gpe-new", path)
+		if had then
+			if ok then
+				os.remove(old)
+			else
+				os.rename(old, path)
+			end
+		end
 	end
 	if not ok then
 		os.remove(path .. ".gpe-new")
@@ -357,7 +366,7 @@ local function ensure_backup(path)
 	if not bytes then
 		return false
 	end
-	local ok = write_bytes(bak, bytes)
+	local ok = swap_bytes(bak, bytes) -- half a copy must never pass for the original
 	if ok then
 		manifest:set(norm(path), { at = os.time(), size = #bytes, created = false })
 	end

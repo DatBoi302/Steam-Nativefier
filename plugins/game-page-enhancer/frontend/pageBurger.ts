@@ -109,7 +109,10 @@ const shows = (e: Element, w = 1): boolean => {
 /** The button in the colour of the writing beside it, whatever the theme made of that. */
 function tint(b: HTMLElement, beside: Element | null | undefined): void {
 	const c = beside && getComputedStyle(beside).color;
-	if (c) b.style.setProperty('--gpe-row', c.replace(/rgba\((.+),[^,]+\)/, 'rgb($1)'));
+	if (!c) return;
+	const now = c.replace(/rgba\((.+),[^,]+\)/, 'rgb($1)');
+	if (b.parentElement?.hasAttribute(HOST)) ink = now;
+	b.style.setProperty('--gpe-row', now);
 }
 
 const FOLD_MS = 900; // themes have arranged the page by now
@@ -197,26 +200,54 @@ const strayRow = (row: Element, page: Element | null): boolean => {
 
 /** Puts the button at the end of the tab row (`.LinksSectionBody`), where Steam's own row or ours has just rendered. False: no row to use. */
 const measured = new WeakMap<Element, string>();
+const rowsOf = (doc: Document): HTMLElement[] => {
+	const col = steamSel('columns', 'ColumnContainer');
+	return Array.from(doc.querySelectorAll<HTMLElement>(steamSel('links', 'LinksSectionBody'))).filter((r) => !r.closest(col)); // the tab row only (the columns have link widgets of their own)
+};
+let ink = ''; // the colour it had on the last page: right from the first picture on
+const settledNow = (): boolean => Date.now() - pageStart > (rowHides ? 120 : FOLD_MS); // a theme that hid the row on the last page hides it on this one: no detour over the row first
+const keyOf = (row: Element, appid: number): string => `${appid} ${settledNow()} ${row.childElementCount} ${row.querySelectorAll('a, [role="link"], [role="button"]').length}`;
+const same = (row: Element, appid: number): boolean => {
+	const b = row.querySelector(`[${MARK}]`);
+	return !!b && measured.get(b) === keyOf(row, appid);
+};
+function place(doc: Document, row: HTMLElement): HTMLElement {
+	const b = make(doc);
+	if (ink) b.style.setProperty('--gpe-row', ink);
+	row.setAttribute(HOST, '1');
+	row.appendChild(b);
+	return b;
+}
+/**
+ * Asking for a size while a page is being built makes Steam lay out everything at once, up to 390 ms on this PC, and it does it again right after. So
+ * the button is put up without a question, and looked at once the picture is drawn: the same answers are free then.
+ */
+const looks = new Set<() => void>();
+function afterPicture(doc: Document, run: () => void): void {
+	if (breaks.burgernow) return run();
+	looks.add(run);
+	if (looks.size > 1) return;
+	const go = (): void => {
+		const all = [...looks];
+		looks.clear();
+		all.forEach((f) => f());
+	};
+	const view = doc.defaultView ?? window;
+	view.requestAnimationFrame(() => view.setTimeout(go, 0));
+	setTimeout(go, 400); // Steam is covered: no pictures are drawn
+}
 /** `quick`: something changed somewhere on the page. Measuring makes Steam lay the page out at once, so a row with the same links is left alone. */
 function ensure(doc: Document, appid: number, quick = false): boolean {
 	if (getCurrentAppid() !== appid) return false;
 	// already standing in for a row the theme hides: nothing to measure again
 	if (doc.querySelector('.gpe-burger[data-fold]')) return true;
-	// a theme that hid the row on the last page hides it on this one: no detour over the row first
-	const settled = Date.now() - pageStart > (rowHides ? 120 : FOLD_MS);
+	const settled = settledNow();
 	const page = doc.querySelector(steamSel('appMain', 'AppDetailsMain'));
-	const colSel = steamSel('columns', 'ColumnContainer');
 	let rows = 0;
 	let hidden = 0;
-	doc.querySelectorAll<HTMLElement>(steamSel('links', 'LinksSectionBody')).forEach((row) => {
-		if (row.closest(colSel)) return; // the tab row only (the columns have link widgets of their own)
-		let b = row.querySelector<HTMLElement>(`[${MARK}]`);
-		if (!b) {
-			b = make(doc);
-			row.setAttribute(HOST, '1');
-			row.appendChild(b);
-		}
-		const key = `${appid} ${settled} ${row.childElementCount} ${row.querySelectorAll('a, [role="link"], [role="button"]').length}`;
+	rowsOf(doc).forEach((row) => {
+		const b = row.querySelector<HTMLElement>(`[${MARK}]`) ?? place(doc, row);
+		const key = keyOf(row, appid);
 		if (quick && measured.get(b) === key) return void rows++;
 		measured.set(b, key);
 		// links that come or go later change where the button belongs
@@ -344,13 +375,26 @@ let fresh = true; // a new page, not the same one looked at again
 function watch(doc: Document, appid: number) {
 	watcher?.disconnect();
 	const started = pageStart;
+	let full = false;
+	let rows: HTMLElement[] = [];
 	const check = (quick = true): void => {
 		queued = 0;
 		if (getCurrentAppid() !== appid) {
 			watcher?.disconnect();
 			return;
 		}
-		if (!timed('page menu button', () => ensure(doc, appid, quick)) && Date.now() - started >= NO_ROW_MS) ensureInline(doc, appid);
+		// the rows of a moment ago are all still there, each with its button and as many links: nothing to look for in the whole page
+		if (quick && rows.length && !breaks.burgernow && rows.every((r) => r.isConnected && same(r, appid))) return;
+		rows = rowsOf(doc);
+		if (!doc.querySelector('.gpe-burger[data-fold]')) for (const row of rows) if (!row.querySelector(`[${MARK}]`)) place(doc, row);
+		// the first look of a page counts more than the quick ones that come while it waits
+		full ||= !quick;
+		afterPicture(doc, () => {
+			const q = !full;
+			full = false;
+			if (getCurrentAppid() !== appid) return;
+			if (!timed('page menu button', () => ensure(doc, appid, q)) && Date.now() - started >= NO_ROW_MS) ensureInline(doc, appid);
+		});
 	};
 	const view = doc.defaultView ?? window;
 	watcher = new MutationObserver(() => {
@@ -384,6 +428,6 @@ export function startPageBurger() {
 		}
 		fresh = false;
 		timers = [0, 300, 650, 1200, 2500, NO_ROW_MS].map((ms) => setTimeout(() => watch(doc, appid), ms));
-		timers.push(...[1500, 3000, 6000].map((ms) => setTimeout(() => again(doc, appid), ms)));
+		timers.push(...[1500, 3000, 6000].map((ms) => setTimeout(() => afterPicture(doc, () => timed('page menu button', () => again(doc, appid))), ms)));
 	});
 }

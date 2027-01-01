@@ -4,7 +4,6 @@ import { getNativeHeaderClass, getSectionClasses } from './dom';
 import { applyMenuLook, nc } from './nativeClasses';
 import { NativeSection, NativeSectionBoundary, useNativeSectionParts } from './nativeSection';
 import { steamClass } from './steamSelectors';
-import { applyTemplate, previewTemplate, TOKEN_PATTERN } from './presetStore';
 
 /** Keeps something mounted for `ms` after `open` turns false so it can play an exit animation (`mounted` = render it, `leaving` = style it out). */
 export function usePresence(open: boolean, ms = 110) {
@@ -502,72 +501,6 @@ export const URL_TOKENS: Array<[string, string]> = [
 	['{nexus}', "This game's address on Nexus Mods, looked up for you (falls back to {compact}). The built-in Nexus Mods button uses it; use it for your own Nexus links: https://www.nexusmods.com/games/{nexus}/mods?sort=downloads"],
 	['{appid}', "The game's Steam AppID (the matched Steam game for a non-Steam game). For ID-based sites: https://www.protondb.com/app/{appid}"],
 ];
-
-/** Tooltip of a token chip: what it means, plus what it turns into for this game. */
-export function tokenTip(token: string, text: string, gameName: string, appid: number): string {
-	const example = applyTemplate(token, appid, gameName);
-	return example ? `${text}
-For ${gameName}: ${example}` : text;
-}
-
-/**
- * A URL input with clickable token chips under it: clicking a chip inserts that
- * token at the cursor (hover a chip for what it means).
- */
-export function UrlTemplateField({ value, onChange, placeholder, gameName = 'Half-Life 2', appid = 220 }: { value: string; onChange: (v: string) => void; placeholder?: string; gameName?: string; appid?: number }) {
-	const ref = useRef<HTMLInputElement | null>(null);
-	const insert = (token: string) => {
-		const el = ref.current;
-		const start = el?.selectionStart ?? value.length;
-		const end = el?.selectionEnd ?? value.length;
-		onChange(value.slice(0, start) + token + value.slice(end));
-		// restore focus/caret after React re-renders the controlled input
-		setTimeout(() => {
-			el?.focus();
-			el?.setSelectionRange(start + token.length, start + token.length);
-		}, 0);
-	};
-	return (
-		<div>
-			<div className="gpe-input-wrap">
-					<input ref={ref} type="text" spellCheck={false} className="gpe-input" value={value} onChange={(e) => onChange(e.target.value)} />
-					{!value && placeholder && <span className="gpe-ph">{placeholder}</span>}
-				</div>
-			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
-				{URL_TOKENS.map(([token, text]) => (
-					<span key={token} className="gpe-chip" title={tokenTip(token, text, gameName, appid)} onClick={() => insert(token)}>
-						{token}
-					</span>
-				))}
-			</div>
-		</div>
-	);
-}
-
-/** Live preview of a URL template filled in for a sample/current game, so it can be compared against a real link. Hidden until the template has a token. */
-export function LinkPreview({ template, gameName, appid }: { template: string; gameName: string; appid: number }) {
-	const [url, setUrl] = useState<string | null>(null);
-	useEffect(() => {
-		if (!TOKEN_PATTERN.test(template)) {
-			setUrl(null);
-			return undefined;
-		}
-		let cancelled = false;
-		const timer = setTimeout(() => previewTemplate(template, appid, gameName).then((u) => !cancelled && setUrl(u)), 200);
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	}, [template, gameName, appid]);
-	if (!url) return null;
-	return (
-		<div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.4 }}>
-			<span style={{ opacity: 0.6 }}>Preview for “{gameName}”: </span>
-			<code style={{ wordBreak: 'break-all', opacity: 0.9 }}>{url}</code>
-		</div>
-	);
-}
-
 
 /** A small (i): the long explanation behind a setting or a name sits in its tooltip, the row stays one line tall. */
 export function InfoDot({ text }: { text: string }) {

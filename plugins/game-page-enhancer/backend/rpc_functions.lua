@@ -252,18 +252,6 @@ function set_override(shortcut_appid, appid, name)
 	return overrides:set(key, { appid = appid, source = "manual", name = name ~= nil and tostring(name) or nil })
 end
 
---- Store an automatically-guessed AppID, distinct from a manual override so the
---- UI can show "guessed" vs "you set this" differently.
----@ffi
----@param shortcut_appid number
----@param appid number
----@param confidence number 0-1 confidence score from the matching heuristic
----@param name string|nil the matched Steam game's title (shown in the UI)
----@return boolean ok
-function set_guessed_appid(shortcut_appid, appid, confidence, name)
-	return overrides:set(tostring(shortcut_appid), { appid = appid, source = "guessed", confidence = confidence, name = name })
-end
-
 -- A shortcut whose name genuinely can't be matched (a launcher exe, a
 -- private mod, a typo'd name) would otherwise get re-queried against the
 -- store-search API on every single page visit forever, since the frontend's
@@ -461,20 +449,6 @@ end
 -- Custom Link Buttons RPC surface (moved from dev.hudock.notesenhancer)
 -- --------------------------------------------------------------------------
 
---- Slugify a game name into a best-guess URL path segment, e.g.
---- "Baldur's Gate 3" -> "baldurs-gate-3". Deliberately conservative --
---- this is a starting suggestion, always user-overridable, never applied silently.
----@ffi
----@param name string
----@return string slug
-function guess_slug(name)
-	local slug = require("text").fold(name)
-	slug = slug:gsub("'", "")
-	slug = slug:gsub("[^%w]+", "-")
-	slug = slug:gsub("^-+", ""):gsub("-+$", "")
-	return slug
-end
-
 --- List all globally-defined preset link templates.
 ---@ffi
 ---@return string json presets
@@ -560,16 +534,6 @@ function delete_preset(name)
 		presets_store:set("game_state", games_state)
 	end
 	return presets_store:set("presets", kept)
-end
-
---- Per-game record: explicit per-preset on/off overrides, plus an optional
---- manual slug/query override for when the auto-guessed one is wrong.
----@ffi
----@param app_key string the game's own AppID, stringified (native or non-Steam pseudo-appid) -- works uniformly for any game page
----@return string json record { preset_overrides: table<string,boolean>, slug_override: string|nil }
-function get_game_preset_state(app_key)
-	local all = presets_store:get("game_state", {})
-	return json.encode(all[app_key] or { preset_overrides = {}, slug_override = nil })
 end
 
 ---@ffi
@@ -1513,6 +1477,16 @@ end
 function art_sizes(steamid3, appid)
 	local ok, sizes = pcall(artwork.sizes, steamid3, appid)
 	return json.encode({ ok = ok, sizes = ok and sizes or {} })
+end
+
+--- Custom pictures that are so big that their game's page opens slowly.
+---@ffi
+---@param steamid3 string
+---@param from number only files over this many bytes
+---@return string json { ok: boolean, list: { { appid, slot, file, size } } }
+function art_heavy(steamid3, from)
+	local ok, list = pcall(artwork.heavy, steamid3, from)
+	return json.encode({ ok = ok, list = ok and list or {} })
 end
 
 --- Keeps a copy of a custom art file in the plugin folder (art_originals) before it is replaced by a lighter copy.
@@ -2697,19 +2671,6 @@ function get_achievement_schema_count(appid)
 	return json.encode({ ok = ok and true or false, count = (ok and type(list) == "table") and #list or 0 })
 end
 
---- The version a Windows exe carries in its file properties (a.b.c.d), for the play-bar Version stat of non-Steam games.
----@ffi
----@param path string
----@return string json { ok: boolean, version?: string }
-function get_exe_version(path)
-	local p = tostring(path or ""):gsub('^"', ""):gsub('"$', ""):gsub("\\", "/")
-	if not p:lower():match("%.exe$") and not p:lower():match("%.dll$") then
-		return json.encode({ ok = false })
-	end
-	local ok, v = pcall(emulators.file_version, p)
-	return json.encode({ ok = ok and v ~= nil, version = ok and v or nil })
-end
-
 local latest_cache = {}
 
 --- The newest PUBLIC build of a Steam game and when it was published (key-less, from api.steamcmd.net which mirrors Steam's own app info; only the AppID is sent).
@@ -2801,25 +2762,6 @@ function emu_add_icons(settings_dir, urls_json, sequential)
 		end
 	end
 	return json.encode({ ok = true, done = done, failed = failed, fast = fast, handled = handled })
-end
-
---- Debug aid: how a game folder looks to the emulator scan (entries seen at the top level, installs found).
----@ffi
----@param dir string
----@return string json
-function emu_debug_dir(dir)
-	local ok_fs2, fs2 = pcall(require, "fs")
-	local ok, entries = pcall(fs2.list, tostring(dir))
-	local names = {}
-	if ok and type(entries) == "table" then
-		for i, e in ipairs(entries) do
-			if i <= 60 then
-				names[#names + 1] = tostring(e.name)
-			end
-		end
-	end
-	local okd, found = pcall(emulators.detect, tostring(dir))
-	return json.encode({ list_ok = ok, list_err = (not ok) and tostring(entries) or nil, count = (ok and type(entries) == "table") and #entries or 0, names = names, detect_ok = okd, detect = okd and #found or tostring(found) })
 end
 
 -- --------------------------------------------------------------------------
@@ -4397,12 +4339,6 @@ function epic_module_state()
 	return epic_call("module_state")
 end
 
----@ffi
----@return string json { ok }
-function epic_module_cancel()
-	return epic_call("module_cancel")
-end
-
 --- comet, the optional program that lets GOG games earn achievements without GOG Galaxy (comet.lua).
 ---@ffi
 ---@param what string "module" | "module_start" | "module_state" | "direct_on" | "direct_off" (start GOG games without Galaxy) | "service_on" | "service_off" | "service_state" | "ready"
@@ -4686,22 +4622,6 @@ local function cloud_call(name, ...)
 		return json.encode({ ok = false, done = true, error = "failed" })
 	end
 	return json.encode(r)
-end
-
---- Looks at the saves of Epic or GOG games, here and in the store's cloud. Changes nothing. The answer comes from `cloud_found`.
----@ffi
----@param store string "epic" | "gog"
----@param ids string json list of the store's game ids, "" = all
----@return string json { ok, error?, count? }
-function cloud_look(store, ids)
-	return cloud_call("look", tostring(store or ""), tostring(ids or ""))
-end
-
----@ffi
----@param store string
----@return string json { done, error?, games? }
-function cloud_found(store)
-	return cloud_call("found", tostring(store or ""))
 end
 
 local function keep_call(name, ...)

@@ -11,8 +11,9 @@ export const SLIM_FROM = 8 * 1024 * 1024;
 /** "Make lighter" is offered for files above this: an 8-15 MB file is usually one this plugin made lighter already. */
 export const LIGHTEN_FROM = 15 * 1024 * 1024;
 const QUALITY = 0.75;
-/** Never wider than this (Steam shows the hero at most ~2560 px wide on a 4K screen at 150 %); height follows. */
-const MAX_W = 2560;
+/** Never wider than this (Steam shows the hero at most ~2560 px wide on a 4K screen at 150 %); height follows. A logo never fills the header. */
+export const MAX_W = 2560;
+export const MAX_LOGO = 1440;
 
 const b64ToBytes = (b64: string): Uint8Array => {
 	const bin = atob(b64);
@@ -90,7 +91,7 @@ export interface Slim {
  * A lighter copy of `b64`, or null when it is small already, cannot be read, or would not get at least 25 % smaller.
  * `onProgress(done, total)` is called per frame (a 241-frame hero takes ~15-30 s).
  */
-export async function slimPicture(b64: string, onProgress?: (done: number, total: number) => void): Promise<Slim | null> {
+export async function slimPicture(b64: string, onProgress?: (done: number, total: number) => void, maxW = MAX_W): Promise<Slim | null> {
 	try {
 		const g = globalThis as any;
 		if (!g.ImageDecoder || !g.OffscreenCanvas) return null;
@@ -112,7 +113,7 @@ export async function slimPicture(b64: string, onProgress?: (done: number, total
 				const { image } = await dec.decode({ frameIndex: i });
 				try {
 					if (!canvas) {
-						const s = Math.min(1, MAX_W / image.displayWidth);
+						const s = Math.min(1, maxW / image.displayWidth);
 						canvas = new OffscreenCanvas(Math.max(1, Math.round(image.displayWidth * s)), Math.max(1, Math.round(image.displayHeight * s)));
 						ctx = canvas.getContext('2d');
 						if (!ctx) return null;

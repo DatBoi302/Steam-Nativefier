@@ -126,10 +126,6 @@ export const SYMBOLS = {
 } as const;
 export type SymbolName = keyof typeof SYMBOLS;
 
-/** The same as text, for boxes that are not drawn by React (the play bar: lines of 2, like Steam's). */
-export const symbolText = (name: SymbolName): string =>
-	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${SYMBOLS[name]}"/></svg>`;
-
 export function Sym({ name, size = 16, className }: { name: SymbolName; size?: number; className?: string }) {
 	return (
 		<svg viewBox="0 0 24 24" width={size} height={size} className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

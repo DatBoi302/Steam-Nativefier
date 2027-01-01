@@ -5,7 +5,7 @@ import { ChromeDevToolsProtocol } from 'millennium';
 import { asJson } from '../../bridge';
 import { steamLimit } from '../../itchInstall';
 import { cleanUrl, isItchLogin } from '../../storeAdd';
-import { getArtState, viaBackend, viaBackendParts } from '../../artwork';
+import { SLOTS, getArtState, viaBackend, viaBackendParts, writeArt } from '../../artwork';
 import { readPlaces } from '../../installPlaces';
 import { getOverride } from '../../matchStore';
 import { fixStep } from '../../launchFix';
@@ -239,7 +239,7 @@ const STORE_IMG = 'https://shared.fastly.steamstatic.com/store_item_assets/steam
 
 register(
 	{
-		id: 'art.write',
+		id: 'art.write', // break: `artgone`
 		group: 'artwork',
 		title: 'Custom picture: write, read back, clear (test shortcut)',
 		limitMs: 20_000,
@@ -251,13 +251,30 @@ register(
 			const has = async (): Promise<boolean> => !!(await getArtState(id))?.capsule;
 			let seen = false;
 			let gone = false;
+			let back = 'not tried';
+			const real = sc.SetCustomArtworkForApp;
 			try {
 				await sc.SetCustomArtworkForApp(id, PNG1, 'png', 0);
 				for (let i = 0; i < 12 && !seen; i++) {
 					await wait(250);
 					seen = await has();
 				}
+				// Steam refuses the next one: the picture that was there must come back
+				if (seen) {
+					sc.SetCustomArtworkForApp = (a: number, b: string, ext: string, t: number) => (ext === 'jpg' ? Promise.reject(new Error('refused on purpose')) : real.call(sc, a, b, ext, t));
+					if (sc.SetCustomArtworkForApp !== real) {
+						const slot = SLOTS.find((x) => x.slot === 'capsule')!;
+						await writeArt(id, slot, PNG1, 'jpg', true).catch(() => undefined);
+						sc.SetCustomArtworkForApp = real;
+						back = 'lost';
+						for (let i = 0; i < 12 && back === 'lost'; i++) {
+							await wait(250);
+							if (await has()) back = 'kept';
+						}
+					}
+				}
 			} finally {
+				sc.SetCustomArtworkForApp = real;
 				try {
 					await sc.ClearCustomArtworkForApp(id, 0);
 				} catch {
@@ -269,7 +286,8 @@ register(
 				gone = !(await has());
 			}
 			if (!seen) return F('Steam took the picture but the plugin could not find the file afterwards', 'frontend/artwork.ts getArtState / backend/artwork.lua art_state (grid folder)', { written: false });
-			return gone ? P('written, found by the plugin and cleared', { written: true, cleared: true }) : F('the test picture is still there after clearing', 'frontend/artwork.ts: ClearCustomArtworkForApp (the cleanup step will remove the file)', { written: true, cleared: false });
+			if (back === 'lost') return F('a picture that Steam refuses leaves the place empty: the one before is gone', 'frontend/artwork.ts writeArt', { back });
+			return gone ? P('written, found by the plugin and cleared', { written: true, cleared: true, after_a_refusal: back }) : F('the test picture is still there after clearing', 'frontend/artwork.ts: ClearCustomArtworkForApp (the cleanup step will remove the file)', { written: true, cleared: false });
 		},
 	},
 	{

@@ -24,7 +24,7 @@ function sync(): void {
 	for (const b of Array.from(getLibraryDocument().querySelectorAll<HTMLElement>(`[${STORE_MARKER}]`))) {
 		const store = SHORT[b.getAttribute(STORE_MARKER) as keyof typeof SHORT] ?? '';
 		const text = [store, ...calls.map((c) => c.text)].join(' · ');
-		if (b.title !== text) b.title = text;
+		if (b.title !== text && b.getAttribute('data-gpe-tip') !== text) b.title = text; // (tooltip.ts has taken the title away: given back, the browser would show its own bubble)
 		b.setAttribute('aria-label', text);
 		b.toggleAttribute('data-call', calls.length > 0);
 	}

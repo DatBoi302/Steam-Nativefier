@@ -1,8 +1,5 @@
-import { useState } from 'react';
 import { addAchievements, addIcons, applyChanges, cachedRelease, checkRelease, downloadRelease, replaceDll, scanGame, type Change, type Install, type Row } from './emulators';
 import { getOverride } from './matchStore';
-import { Drop } from './motion';
-import { Btn, Muted } from './ui';
 
 /**
  * "Achievement check" of the Emulators tab: which games CANNOT record an unlock yet, found from the library scan alone (nothing is read or written
@@ -48,8 +45,6 @@ export const TITLES: Record<BlockerId, { title: string; hint: string; action?: s
 	path: { title: 'Unlocks would save inside the game folder', hint: 'The template’s example save path is still in the config; removing it brings back the normal save folder.', action: 'Fix The Save Paths' },
 	stub: { title: 'Wrapped in Steam’s copy protection', hint: 'Open the game’s page: its Emulator widget can unpack the exe.' },
 };
-
-const go = (appid: number) => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
 
 export type Result = { done: number; failed: string[] };
 
@@ -120,90 +115,3 @@ export async function runReplaceDlls(rows: Row[], onProgress: (m: string) => voi
 	return res;
 }
 
-export function AchievementCheck({ rows }: { rows: Row[] }) {
-	const [armed, setArmed] = useState<BlockerId | null>(null);
-	const [busy, setBusy] = useState('');
-	const [msg, setMsg] = useState('');
-	const withBlockers = rows.map((r) => ({ row: r, list: blockersOf(r) }));
-	const blocked = withBlockers.filter((x) => x.list.length);
-	const ready = rows.length - blocked.length;
-	const order: BlockerId[] = ['dll', 'list', 'path', 'stub'];
-	const groups = order.map((id) => ({ id, items: withBlockers.filter((x) => x.list.some((b) => b.id === id)) })).filter((g) => g.items.length);
-
-	const run = async (id: BlockerId) => {
-		if (armed !== id) {
-			setArmed(id);
-			setTimeout(() => setArmed((a) => (a === id ? null : a)), 4000);
-			return;
-		}
-		setArmed(null);
-		const todo = groups
-			.find((g) => g.id === id)!
-			.items.filter((x) => x.list.find((b) => b.id === id)?.fixable)
-			.map((x) => x.row);
-		if (!todo.length) return;
-		setMsg('');
-		const on = (m: string) => setBusy(m);
-		let r: Result;
-		try {
-			r = id === 'dll' ? await runReplaceDlls(todo, on) : id === 'list' ? await runAddLists(todo, on) : await runFixPaths(todo, on);
-		} catch (e) {
-			r = { done: 0, failed: [String((e as Error)?.message ?? e)] };
-		}
-		setBusy('');
-		const what = id === 'dll' ? 'DLL' : id === 'list' ? 'list' : 'save path';
-		setMsg(`${r.done} ${what}${r.done === 1 ? '' : 's'} done${r.failed.length ? `; not done: ${r.failed.slice(0, 6).join('; ')}${r.failed.length > 6 ? ` and ${r.failed.length - 6} more` : ''}` : ''}. Every changed file is kept as a .gpe-bak; Undo is on each game’s page.`);
-	};
-
-	if (!rows.length) return null;
-	return (
-		<div className="gpe-emu-card" style={{ margin: '8px 4px' }}>
-			<div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-				<span style={{ fontWeight: 600 }}>Achievement check</span>
-				<span className={`gpe-emu-status ${blocked.length ? 'diff' : 'ok'}`} style={{ marginLeft: 0 }}>
-					{blocked.length ? `${blocked.length} cannot save unlocks yet` : 'every game can save unlocks'}
-				</span>
-				<Muted style={{ flex: 1, minWidth: 200 }}>
-					{ready} of {rows.length} games have everything the scan can check (an emulator DLL, an achievement list, a sane save path).
-				</Muted>
-			</div>
-			{groups.map((g) => {
-				const t = TITLES[g.id];
-				const fixable = g.items.filter((x) => x.list.find((b) => b.id === g.id)?.fixable);
-				return (
-					<div key={g.id} style={{ borderTop: '1px solid rgba(255,255,255,.07)', marginTop: 10, paddingTop: 8 }}>
-						<div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-							<b style={{ fontSize: 13 }}>{t.title}</b>
-							<span style={{ opacity: 0.6, fontSize: 12 }}>
-								{g.items.length} game{g.items.length === 1 ? '' : 's'}
-							</span>
-							<span style={{ flex: 1 }} />
-							{t.action && fixable.length > 0 && (
-								<Btn tone={armed === g.id ? 'amber' : undefined} disabled={!!busy} onClick={() => void run(g.id)} title={t.hint}>
-									{busy ? 'Working…' : armed === g.id ? `${t.action} in ${fixable.length}? Click again` : `${t.action} (${fixable.length})`}
-								</Btn>
-							)}
-						</div>
-						<Muted style={{ margin: '2px 0 4px' }}>{t.hint}</Muted>
-						<Drop className="gpe-drop-s" head="Show the games">
-							<div className="gpe-emu-previewlist">
-								{g.items.map((x) => {
-									const b = x.list.find((y) => y.id === g.id)!;
-									return (
-										<div key={x.row.appid} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 0' }} title={b.text}>
-											<a style={{ cursor: 'pointer' }} onClick={() => go(x.row.appid)}>
-												{x.row.name}
-											</a>
-											<span style={{ opacity: 0.55, fontSize: 11 }}>{b.fixable ? '' : g.id === 'list' ? 'needs a Steam match first' : 'fix it on the game’s page'}</span>
-										</div>
-									);
-								})}
-							</div>
-						</Drop>
-					</div>
-				);
-			})}
-			{(busy || msg) && <Muted style={{ marginTop: 8 }}>{busy || msg}</Muted>}
-		</div>
-	);
-}

@@ -67,10 +67,6 @@ export const isLive = (): boolean => live;
 let preview = false;
 export const shown = (): boolean => live || preview;
 let onShown: (on: boolean) => void = () => undefined;
-export function whenShown(f: typeof onShown): void {
-	onShown = f;
-	f(shown());
-}
 function show(): void {
 	setPlaybarAbsent('cloudsync', !shown() && !pretended);
 	onShown(shown());

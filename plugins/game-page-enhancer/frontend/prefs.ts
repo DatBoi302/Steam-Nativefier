@@ -62,10 +62,6 @@ export function getNewsCount(): number {
 	return Number.isFinite(n) && n >= 1 && n <= 50 ? Math.round(n) : 15;
 }
 
-export function setNewsCount(count: number) {
-	write(KEY_NEWS_COUNT, String(count));
-}
-
 export type NewsBadge = 'viewed' | 'click' | 'time';
 /** Which game pages have the NEW chip. Up to v0.5.5 "never show" was one of the NewsBadge choices. */
 export type NewsBadgeWho = 'off' | 'steam' | 'nonsteam' | 'all';
@@ -128,7 +124,6 @@ export const getToastOverTracked = () => getToastFsMode() === 'now';
 export const getGameMonitor = (appid: number): string => read('gpe-gamemon-' + appid) ?? '';
 export const setGameMonitor = (appid: number, key: string) => (key ? write('gpe-gamemon-' + appid, key) : localStorage.removeItem('gpe-gamemon-' + appid));
 
-const KEY_ACH_SOUND_FILE = 'gpe-ach-sound-file';
 const KEY_ACH_SOUND_VOL = 'gpe-ach-sound-volume';
 const KEY_ACH_SOUND_CHOICE = 'gpe-ach-sound-choice';
 /** The folder the emulator snapshots (steam_settings copies) are kept in: empty = the plugin's own folder. */
@@ -141,8 +136,6 @@ export const setFreeSound = (v: string) => write('gpe-free-sound', v);
 
 const KEY_NOTIF_SCOPE = 'gpe-notif-sound-scope';
 
-/** Path of a sound file typed in by hand (used when the source switch is on "File Path"). */
-export const getAchSoundFile = () => read(KEY_ACH_SOUND_FILE) ?? '';
 /** Volume of a custom sound, 0-100 (default 70). Steam's own sound has no volume control. */
 export const getAchSoundVolume = () => {
 	const raw = read(KEY_ACH_SOUND_VOL);

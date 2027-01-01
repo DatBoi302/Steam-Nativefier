@@ -354,8 +354,15 @@ export async function loadOwn(all: boolean): Promise<void> {
 	const used = [...Object.values(cfg.pick), ...Object.values(cfg.games).map((g) => g.l ?? '')].filter((c) => c.startsWith('own:')).map((c) => c.slice(4));
 	if (!all && (ownAsked || !used.some((f) => !own.has(f)))) return;
 	ownAsked = true;
-	const r = asJson<{ ok: boolean; path: string; files: string[] }>(await backend.overlay_folder());
-	const files = Array.isArray(r.files) ? r.files.slice(0, 60) : [];
+	const r = asJson<{ ok: boolean; path: string; files: string[] }>(
+		await backend.overlay_folder().catch((e: unknown) => {
+			ownAsked = false; // no answer yet: asked again with the next change
+			throw e;
+		}),
+	);
+	// a very full folder is not read whole, but what a game wears always is
+	const found = Array.isArray(r.files) ? r.files : [];
+	const files = [...new Set([...found.filter((f) => used.includes(f)), ...found.slice(0, 60)])];
 	for (const f of [...own.keys()]) if (!files.includes(f)) own.delete(f);
 	for (const f of files) {
 		if (own.has(f) || !(all || used.includes(f))) continue;

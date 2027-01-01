@@ -4,6 +4,7 @@ import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
 import { applyLogoBox, getLogoBox } from './logoPosition';
 import { steamSel } from './steamSelectors';
+import { timed } from './pageCost';
 import { getCurrentAppid, onAppPage, onNavigate } from './pageWatcher';
 import { getDimMissing, getHeaderPct, getHeaderWho, getHideNativeNotice, getLogoDefault, getLogoScale, getNonSteamWidgets, getOwnLogo } from './prefs';
 
@@ -66,10 +67,25 @@ export function pictures(e: HTMLElement): HTMLElement[][] {
  * Measures the open page's header without our rule and gives it the height that is set. Themes set that height in every way there is (a variable, a
  * fixed number, the height of the picture), so it is looked at and not worked out. Nothing of this is painted.
  */
-export function fitHeader(doc: Document = getLibraryDocument(), k = getHeaderPct() / 100) {
+export const fitHeader = (doc: Document = getLibraryDocument(), k = getHeaderPct() / 100): void => timed('page header', () => fit(doc, k));
+/** What the last measuring depended on: the same header with the same pictures in the same window needs no second one. */
+let fitted: { e: HTMLElement; of: string } | null = null;
+const shape = (doc: Document, e: HTMLElement): string => {
+	const logo = steamSel('topCap', 'BoxSizerContainer');
+	const w = doc.defaultView!;
+	return [getCurrentAppid(), w.innerWidth, w.innerHeight, getHeaderPct(), ...[...e.querySelectorAll('img')].filter((i) => !i.closest(logo)).map((i) => `${i.currentSrc} ${i.naturalHeight}`)].join('|');
+};
+/** The page has come, or a picture in it: measured only when that can change the answer. */
+const fitIfNew = (doc: Document): void =>
+	timed('page header', () => {
+		const e = doc.documentElement.hasAttribute('data-gpe-hdr') ? header(doc) : undefined;
+		if (e && (breaks.fitoften || fitted?.e !== e || fitted.of !== shape(doc, e))) fit(doc, getHeaderPct() / 100);
+	});
+function fit(doc: Document, k: number): void {
 	const root = doc.documentElement;
 	const e = root.hasAttribute('data-gpe-hdr') && !breaks.hdrcap ? header(doc) : undefined;
 	if (!e) return;
+	fitted = { e, of: shape(doc, e) };
 	const own = root.hasAttribute('data-gpe-ns');
 	const inline = e.style.transition;
 	const unset = !e.style.getPropertyValue('--header-height');
@@ -114,7 +130,7 @@ function setHeader(doc: Document, own: boolean, k = getHeaderPct() / 100) {
 }
 
 /** Recomputes every flag for the open page (call after a preference or the install state changed). */
-export function updatePageFlags(appid: number | null = getCurrentAppid()) {
+export function updatePageFlags(appid: number | null = getCurrentAppid(), coming = false) {
 	const doc = getLibraryDocument();
 	ensureStyles(doc);
 	const root = doc.documentElement;
@@ -137,7 +153,8 @@ export function updatePageFlags(appid: number | null = getCurrentAppid()) {
 		root.style.setProperty('--gpe-logo-k', String(k));
 		root.setAttribute('data-gpe-logo-k', '1');
 	} else root.removeAttribute('data-gpe-logo-k');
-	if (tall && appid === getCurrentAppid()) fitHeader(doc);
+	// `coming`: the page that is left is still there, its header says nothing about the next one
+	if (tall && !coming && appid === getCurrentAppid()) fitHeader(doc);
 }
 
 const followed = new WeakSet<Document>();
@@ -150,7 +167,7 @@ function followHeader(doc: Document): void {
 		if (due || !doc.documentElement.hasAttribute('data-gpe-hdr')) return;
 		due = doc.defaultView!.requestAnimationFrame(() => {
 			due = 0;
-			fitHeader(doc);
+			fitIfNew(doc);
 		});
 	};
 	doc.defaultView.addEventListener('resize', again);
@@ -161,8 +178,8 @@ function followHeader(doc: Document): void {
 
 export function startPageFlags() {
 	window.addEventListener('gpe-logo-changed', () => updatePageFlags());
-	onNavigate((appid) => updatePageFlags(appid));
+	onNavigate((appid, info) => updatePageFlags(appid, !info.refresh && !breaks.fitoften));
 	onInstallStatus(() => updatePageFlags());
-	onAppPage(() => (followHeader(getLibraryDocument()), fitHeader()));
+	onAppPage(() => (followHeader(getLibraryDocument()), fitIfNew(getLibraryDocument())));
 	followHeader(getLibraryDocument());
 }

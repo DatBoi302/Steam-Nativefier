@@ -115,9 +115,8 @@ export function NewsRow({ item, appid, index, leaving }: { item: NewsItem; appid
 	const n = (name: string) => nat(name, ACTIVITY);
 	// Plain httpUrl only (no steam:// form): the community announcement page loads fine in a Steam
 	// browser tab, whereas the store's /news/.../view/ URL sat on "Loading..." forever there.
-	const link = makeLinkHandlers({ label: item.title, httpUrl: item.url }, 'news');
+	const link = makeLinkHandlers({ label: item.title, httpUrl: item.url, inSteam: item.eid ? () => openEventPopover(appid, item.eid!) : undefined }, 'news');
 	const open = () => {
-		if (item.eid && openEventPopover(appid, item.eid)) return;
 		link.onClick({ preventDefault() {} } as React.MouseEvent);
 	};
 	const card = [n('PartnerEventMediumImage'), n('PartnerEvent'), item.patchnotes && n('PartnerEventUpdate'), n('Event')].filter(Boolean).join(' ');

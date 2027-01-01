@@ -127,14 +127,6 @@ export async function snapshotRestoreAll(keys: SnapKey[], gameDir: string): Prom
 	return { ok, restored, error: errors.size ? [...errors].join('; ') : undefined };
 }
 
-export async function snapshotDrop(key: number): Promise<boolean> {
-	try {
-		return !!parse<{ ok: boolean }>(await backend.emu_snapshot_drop(key, getEmuRoot())).ok;
-	} catch {
-		return false;
-	}
-}
-
 const when = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString() : '');
 const names = (l: string[] = []) => l.slice(0, 3).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '');
 

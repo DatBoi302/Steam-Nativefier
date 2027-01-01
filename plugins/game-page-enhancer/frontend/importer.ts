@@ -79,8 +79,6 @@ export type ImportScan = { ok: boolean; error?: string; stores?: Record<string, 
 export type ImportRecord = { store: string; id: string; made: boolean; /** the user's own shortcut, linked to its store by them: name, play time and achievements only. It is never started, updated, moved or removed as ours */ linked?: boolean; remote?: boolean; page?: string; title?: string; app?: string; ns?: string; item?: string; family?: string; collection?: string; collectionMade?: boolean; at?: number; filled?: boolean; icon?: string; logo?: boolean };
 
 export const STORE_NAMES: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', xbox: 'Xbox', folder: 'Folder', console: 'Console games' };
-/** "from GOG", "from your game folders" */
-export const fromWhere = (store: string) => (store === 'folder' ? 'your game folders' : STORE_NAMES[store] ?? store);
 /** Games found by the folder scan: their exe is a guess, so they are never added without the user's click. */
 const isFolderGame = (x: ImportGame) => x.store === 'folder' || x.store === 'itch';
 export const hiddenKey = (x: ImportGame) => x.store + ':' + x.id;
@@ -260,6 +258,16 @@ export async function addToCollection(appid: number, name: string): Promise<{ id
 		console.warn('[GamePageEnhancer] import: collection: ' + String(e));
 		return undefined;
 	}
+}
+
+/** Into the collection of its store, when that is switched on. */
+async function intoCollection(appid: number, rec: ImportRecord): Promise<void> {
+	if (!getImportCollections() || rec.store === 'folder') return;
+	const col = await addToCollection(appid, STORE_NAMES[rec.store] ?? rec.store);
+	if (!col) return;
+	rec.collection = col.id;
+	// "made" passes on: a collection the importer made stays its own while its games are the importer's
+	rec.collectionMade = col.made || Object.values(records).some((r) => r !== rec && r.collection === col.id && r.collectionMade);
 }
 
 /** Takes the game out of the collection; a collection the importer made that is now empty goes too. */
@@ -446,14 +454,7 @@ async function addNew(x: ImportGame, dress?: (appid: number) => Promise<unknown>
 	if (args) sc().Apps.SetShortcutLaunchOptions(appid, args);
 	if (x.store === 'epic' || x.galaxy) await iconOutside(appid, x.exe);
 	const rec: ImportRecord = { store: x.store, id: x.id, made: true, title: x.title, app: x.app, ns: x.ns, item: x.item, family: x.family, at: Math.floor(Date.now() / 1000), remote: remote || undefined, page: x.page };
-	if (getImportCollections() && x.store !== 'folder') {
-		const col = await addToCollection(appid, STORE_NAMES[x.store] ?? x.store);
-		if (col) {
-			rec.collection = col.id;
-			// "made" passes on: a collection the importer made stays its own while its games are the importer's
-			rec.collectionMade = col.made || Object.values(records).some((r) => r.collection === col.id && r.collectionMade);
-		}
-	}
+	await intoCollection(appid, rec);
 	records[String(appid)] = rec;
 	await backend.import_remember(appid, JSON.stringify(rec));
 	x.shortcut = appid;
@@ -999,7 +1000,7 @@ async function relinked(appid: number): Promise<void> {
 	emit();
 }
 
-/** The user says: this shortcut is that store's game. Nothing about the shortcut itself changes. */
+/** The user says: this shortcut is that store's game. It joins the store's collection; nothing about the shortcut itself changes. */
 export async function linkStore(appid: number, x: ImportGame): Promise<void> {
 	const id = appid >>> 0;
 	if (records[String(id)] || !LINKABLE.includes(x.store)) return;
@@ -1012,13 +1013,19 @@ export async function linkStore(appid: number, x: ImportGame): Promise<void> {
 		throw e;
 	}
 	x.shortcut = id;
+	if (!breaks.linkcol) {
+		await intoCollection(id, rec);
+		if (rec.collection && records[String(id)] === rec) await Promise.resolve(backend.import_remember(id, JSON.stringify(rec))).catch(() => null);
+	}
 	await relinked(id);
 	void Promise.resolve(backend.pt_inherit()).catch(() => null); // its play time in the store counts from now on
 }
 
 export async function unlinkStore(appid: number): Promise<void> {
 	const id = appid >>> 0;
-	if (!records[String(id)]?.linked) return;
+	const rec = records[String(id)];
+	if (!rec?.linked) return;
+	await removeFromCollection(id, rec);
 	delete records[String(id)];
 	await backend.import_remember(id, '');
 	await relinked(id);

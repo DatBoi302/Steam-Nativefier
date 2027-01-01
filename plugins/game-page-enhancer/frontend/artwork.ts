@@ -3,7 +3,7 @@ import { asJson } from './bridge';
 import { forgetIcon, rememberNewIcon } from './libraryList';
 import { breaks } from './diag/breaks';
 import { getSlimArt, isIconLocked } from './prefs';
-import { SLIM_FROM, slimPicture } from './slimArt';
+import { MAX_LOGO, MAX_W, SLIM_FROM, slimPicture } from './slimArt';
 import { setSteamIcon } from './steamIcon';
 import { resolveSteamId3 } from './steamUser';
 
@@ -49,7 +49,6 @@ export const SLOTS: SlotInfo[] = [
 
 export type ArtState = Partial<Record<ArtSlot, string>>;
 
-/** Which slots of `appid` hold custom artwork right now (file names), read from Steam's grid folder. */
 /** Byte sizes of a game's custom art files, by slot ({} when unknown). */
 export async function getArtSizes(appid: number): Promise<Partial<Record<ArtSlot, number>>> {
 	try {
@@ -61,6 +60,17 @@ export async function getArtSizes(appid: number): Promise<Partial<Record<ArtSlot
 	}
 }
 
+/** A custom picture as Steam has it now. */
+async function readCustom(file: string): Promise<string | null> {
+	const res = await fetch(`https://steamloopback.host/customimages/${file.replace(/^.*[\\/]/, '')}?t=${Date.now()}`);
+	if (!res.ok) return null;
+	const a = new Uint8Array(await res.arrayBuffer());
+	let bin = '';
+	for (let i = 0; i < a.length; i += 0x8000) bin += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000) as unknown as number[]);
+	return btoa(bin);
+}
+const widest = (slot: SlotInfo): number => (slot.slot === 'logo' ? MAX_LOGO : MAX_W);
+
 /**
  * Replaces a big custom art file the game already has with a lighter copy (same file name). The original is copied to the plugin's
  * `art_originals` folder first; nothing is written when that copy fails or the picture would not get smaller.
@@ -68,12 +78,9 @@ export async function getArtSizes(appid: number): Promise<Partial<Record<ArtSlot
 export async function lightenArt(target: number, slot: SlotInfo, file: string, onProgress?: (done: number, total: number) => void): Promise<'done' | 'small' | 'failed'> {
 	try {
 		const name = file.replace(/^.*[\\/]/, '');
-		const res = await fetch(`https://steamloopback.host/customimages/${name}?t=${Date.now()}`);
-		if (!res.ok) return 'failed';
-		const a = new Uint8Array(await res.arrayBuffer());
-		let bin = '';
-		for (let i = 0; i < a.length; i += 0x8000) bin += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000) as unknown as number[]);
-		const s = await slimPicture(btoa(bin), onProgress);
+		const was = await readCustom(name);
+		if (!was) return 'failed';
+		const s = await slimPicture(was, onProgress, widest(slot));
 		if (!s) return 'small';
 		const id3 = await resolveSteamId3();
 		if (!id3 || !asJson<{ ok: boolean }>(await backend.art_keep_original(id3, name, false)).ok) return 'failed';
@@ -374,22 +381,33 @@ function noteWrite(target: number, set?: { slot: SlotInfo; b64: string; ext: str
  */
 export async function writeArt(target: number, slot: SlotInfo, b64: string, ext: string, replacing: boolean, current?: string, onSlim?: (done: number, total: number) => void): Promise<void> {
 	if (slot.slot !== 'icon' && b64.length > (SLIM_FROM * 4) / 3 && getSlimArt()) {
-		const s = await slimPicture(b64, onSlim);
+		const s = await slimPicture(b64, onSlim, widest(slot));
 		if (s) {
 			console.log(`[GamePageEnhancer] ${slot.slot} of ${target} made lighter: ${Math.round(s.before / 1048576)} MB -> ${Math.round(s.after / 1048576)} MB (${s.frames} frames)`);
 			b64 = s.b64;
 		}
 	}
+	let old: { b64: string; ext: string } | null = null; // cleared before the new one is written: it comes back if Steam refuses that one
 	if (replacing) {
 		const want = ext.toLowerCase() === 'jpeg' ? 'jpg' : ext.toLowerCase();
 		// the caller usually knows the file already (the artwork panel holds the slot list): no extra backend call then
 		const cur = current ?? (await getArtState(target))?.[slot.slot];
 		if (!cur || cur.split('.').pop()?.toLowerCase() !== want) {
+			const was = cur ? await readCustom(cur).catch(() => null) : null;
+			if (was) old = { b64: was, ext: cur!.split('.').pop()!.toLowerCase() };
 			await sc().Apps.ClearCustomArtworkForApp(target, slot.type);
 			noteWrite(target, undefined, slot);
 		}
 	}
-	await sc().Apps.SetCustomArtworkForApp(target, b64, ext, slot.type);
+	try {
+		await sc().Apps.SetCustomArtworkForApp(target, b64, ext, slot.type);
+	} catch (e) {
+		if (old && !breaks.artgone) {
+			await sc().Apps.SetCustomArtworkForApp(target, old.b64, old.ext, slot.type);
+			noteWrite(target, { slot, ...old });
+		}
+		throw e;
+	}
 	noteWrite(target, { slot, b64, ext });
 }
 

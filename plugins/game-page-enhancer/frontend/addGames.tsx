@@ -290,7 +290,7 @@ function Detail({ i, act }: { i: Item; act: Do }) {
 						</button>
 					) : (
 						<>
-							{useMine && <Btn l="Use The One I Have" what="use" pri />}
+							{useMine && <Btn l="Use The One I Have" what="use" pri tip={x ? `Play time and achievements then come from ${STORE_NAMES[x.store]}. It keeps starting what it starts now${x.installed ? '' : '; to install the game from here, add a new one'}.` : undefined} />}
 							<Btn l={i.like ? 'Add A New One' : 'Add To Steam'} what="add" pri={!useMine} />
 							{page && (
 								<button type="button" className="gs-btn" onClick={() => ((globalThis as any).__gpeSettings?.close?.(), void openStorefront(x!.store as StoreId, page))}>

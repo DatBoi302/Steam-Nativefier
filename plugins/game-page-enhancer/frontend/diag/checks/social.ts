@@ -10,6 +10,11 @@ import { refreshDlc, refreshSocial } from '../../libraryLinks';
 import { pretendDlc } from '../../dlc';
 import { steamWord } from '../../steamWords';
 import { closeItchInstall } from '../../itchInstall';
+import { closeCursorMenu } from '../../cursorMenu';
+import { openGameWindow } from '../../gameWindowOpen';
+import { moveTime } from '../../moves';
+import { postAt } from '../../nativeLinkMenu';
+import { isOurs } from '../../tooltip';
 import { callsOf } from '../../attention';
 import { importRecords } from '../../importer';
 import { keeper } from '../../storeUpdates';
@@ -319,12 +324,80 @@ register({
 		const b = all()[0];
 		const twice = all().some((x) => x.parentElement!.querySelectorAll(`[${STORE_MARKER}]`).length > 1); // the bar itself and the one that stays at the top have one each
 		if (!b || twice) return F(b ? 'it stands there twice' : 'it is not there', 'frontend/storeButton.ts mount', { id });
-		if (!b.title || !b.querySelector('svg')) return F('it has no name or no logo', 'frontend/storeButton.ts sync, mount', { title: b.title });
+		if (!(b.title || b.dataset.gpeTip) || !b.querySelector('svg')) return F('it has no name or no logo', 'frontend/storeButton.ts sync, mount', { title: b.title });
+		if (!isOurs(b)) return F('its tooltip is the browser’s', 'frontend/tooltip.ts SCOPES');
 		b.click();
 		for (let i = 0; i < 20 && !doc.querySelector('.gwn'); i++) await wait(100);
 		const got = !!doc.querySelector('.gwn .gwn-sd .on');
 		closeItchInstall(undefined, true);
 		return got ? P(`${rows.length} cases for the dot; the button opens the window`, { title: b.title }) : F('a click does not open the game’s window', 'frontend/storeButton.ts go, gameShell.tsx', { id });
+	},
+});
+
+/** The window with made-up files. Break: `gwnjump`. */
+register({
+	id: 'ui.gamewindow',
+	group: 'game page',
+	title: 'The pages of a game’s window change with one move, and nothing of the old one stays',
+	limitMs: 12_000,
+	run: async () => {
+		const doc = getLibraryDocument();
+		if (doc.querySelector('.gi')) return S('a window is open');
+		if (doc.defaultView!.matchMedia('(prefers-reduced-motion: reduce)').matches) return S('Windows shows no animations');
+		const id = getCurrentAppid() ?? 0x80000000 + 7;
+		openGameWindow(id, { files: { store: 'gog', d: { ok: true, title: 'A game', version: '1' } } as any });
+		try {
+			for (let i = 0; i < 20 && !doc.querySelector('.gwn-pg'); i++) await wait(50);
+			await wait(300);
+			const tabs = [...doc.querySelectorAll<HTMLElement>('.gwn-sd button')];
+			if (tabs.length < 2) return F('the window has fewer than two pages', 'frontend/gameShell.tsx pagesOf');
+			const copies = (): number => doc.querySelectorAll('.gwn > .gpe-ghosts').length;
+			const top = (): number => doc.querySelector('.gwn-on')!.getBoundingClientRect().top;
+			const box = doc.querySelector('.gwn')!.getBoundingClientRect();
+			tabs[1].click();
+			await wait(60);
+			const during = copies();
+			tabs[0].click(); // caught halfway
+			await wait(20);
+			tabs[1].click();
+			await wait(60);
+			const most = copies();
+			await wait(moveTime() + 700);
+			const data = { during, most, left: copies(), moving: !!doc.querySelector('.gwn [data-gpe-moving]'), off: Math.round(Math.abs(top() - tabs[1].getBoundingClientRect().top)) };
+			const now = doc.querySelector('.gwn')!.getBoundingClientRect();
+			if (!during) return F('the page changes without a move', 'frontend/glide.ts usePageMove, gameShell.tsx open', data);
+			if (most > 1 || data.left || data.moving) return F('something of the old page stays', 'frontend/glide.ts usePageMove, moves.ts plan', data);
+			if (data.off > 1) return F(`the mark stands ${data.off} px off its page`, 'frontend/gameShell.tsx .gwn-on', data);
+			return now.width === box.width && now.height === box.height ? P('one move, one mark, one page left', data) : F('the window changes its size', 'frontend/gameShell.tsx', data);
+		} finally {
+			closeItchInstall(undefined, true);
+		}
+	},
+});
+
+/** Right-clicks one post on a matched page; nothing is opened. Break: `postmenu`. */
+register({
+	id: 'page.posts',
+	group: 'game page',
+	title: 'A right click on a post in Activity offers Steam, the browser and the link',
+	limitMs: 15_000,
+	run: async () => {
+		const page = await matchedPage();
+		if (!page) return S('not covered on this PC: no non-Steam game is matched');
+		if (!getNonSteamWidgets() || !inScope('activity', true, page.appid)) return S('Activity is switched off');
+		const doc = getLibraryDocument();
+		const posts = (): HTMLElement[] => [...(host('news')?.querySelectorAll<HTMLElement>('[role="button"]') ?? [])].filter((e) => e.offsetHeight > 60 && e.querySelector('img'));
+		for (let i = 0; i < 30 && !posts().length; i++) await wait(200);
+		const el = posts()[0];
+		if (!el) return S('no post stands in Activity of this game');
+		const r = el.getBoundingClientRect();
+		el.dispatchEvent(new (doc.defaultView as any).MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 20, clientY: Math.min(r.top + 20, 600) }));
+		await wait(150);
+		const rows = [...doc.querySelectorAll<HTMLElement>('.gpe-cm [role="menuitem"]')].map((x) => x.innerText.replace(/\s+/g, ' '));
+		const link = postAt(el)?.link.httpUrl ?? '';
+		closeCursorMenu(true);
+		const data = { rows, link };
+		return rows.length === 3 && /^https:\/\//.test(link) ? P('the menu is there', data) : F('no menu for a post: Steam draws them another way now', 'frontend/nativeLinkMenu.ts postAt', data);
 	},
 });
 

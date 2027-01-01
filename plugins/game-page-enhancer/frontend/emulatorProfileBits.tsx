@@ -82,11 +82,15 @@ export function ApplyAll({ list, ask, label, idle, plain }: { list: Diff; ask: U
 		let failed = 0;
 		for (let i = 0; i < list.length; i++) {
 			setBusy(`Writing ${i + 1} of ${list.length}…`);
-			const items: PlanItem[] = (await planFor(list[i].row.dir, undefined, p)).filter((x) => x.changes.length);
-			const res = await applyChanges(items.flatMap((x) => x.changes));
-			files += res.written.length;
-			failed += res.failed.length;
-			await scanGame(list[i].row.appid);
+			try {
+				const items: PlanItem[] = (await planFor(list[i].row.dir, undefined, p)).filter((x) => x.changes.length);
+				const res = await applyChanges(items.flatMap((x) => x.changes));
+				files += res.written.length;
+				failed += res.failed.length;
+				await scanGame(list[i].row.appid);
+			} catch {
+				failed++; // the backend starts again after a reload: the other games still get their turn
+			}
 		}
 		setBusy('');
 		ui.saved(`Updated ${files} file${files === 1 ? '' : 's'}${failed ? `, ${failed} could not be written` : ''}`);

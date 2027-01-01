@@ -11,7 +11,7 @@ import { getPageMove } from './prefs';
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const GHOSTS = 'gpe-ghosts';
 
-let left: { copy: HTMLElement; h: number; top: number } | undefined;
+let left: { copy: HTMLElement; pose: (copy: HTMLElement) => void; h: number; top: number } | undefined;
 
 /** Where the page goes to, in steps: a tab to the right is x 1, an area further down is y 1. Set while the new page is drawn. */
 export type { Way } from './moves';
@@ -30,6 +30,7 @@ const visible = (frame: HTMLElement): HTMLElement[] => {
 	}
 	return out;
 };
+const placeOf = (box: HTMLElement): string => `left:${box.offsetLeft}px;top:${box.offsetTop}px;width:${box.offsetWidth}px;height:${box.offsetHeight}px`;
 /** A copy of something that is about to go: only a picture, nobody can press or read it. */
 function ghost(el: HTMLElement, css: string): HTMLElement {
 	const copy = el.cloneNode(true) as HTMLElement;
@@ -41,6 +42,45 @@ function ghost(el: HTMLElement, css: string): HTMLElement {
 	// whatever goes wrong with its move, a copy never outlives it
 	if (!breaks.twoghosts) setTimeout(() => copy.remove(), moveTime() + 500);
 	return copy;
+}
+
+/**
+ * A copy starts every animation anew and knows nothing of what a script has moved (the mark behind a chosen button): it would be another picture than
+ * the page it stands for, and the page would twitch before it goes. Read while the page is still there; the answer is used once the copy is in the document.
+ */
+function poseOf(el: HTMLElement): (copy: HTMLElement) => void {
+	if (breaks.ghostraw) return () => undefined;
+	const list = (e: Element): Element[] => Array.from(e.querySelectorAll('*')).filter((x) => !x.closest('.' + GHOSTS) || e.classList.contains(GHOSTS));
+	const name = (a: Animation): string => (a as CSSAnimation).animationName ?? '';
+	const fx = (a: Animation): KeyframeEffect => a.effect as KeyframeEffect;
+	const now = el.getAnimations({ subtree: true }).filter((a) => a.effect && fx(a).target);
+	const at = new Map(list(el).map((e, i) => [e, i]));
+	const view = el.ownerDocument.defaultView!;
+	const times = new Map<string, CSSNumberish | null>();
+	const styles: Array<[number, string, string]> = [];
+	// everything fits, so no bar shows; in a copy a hair of rounding is enough to draw one
+	for (const [e, i] of at) if ((e as HTMLElement).offsetWidth - e.clientWidth > 4 && e.scrollHeight <= e.clientHeight && view.getComputedStyle(e).overflowY === 'auto') styles.push([i, 'overflowY', 'hidden']);
+	for (const a of now) {
+		const i = at.get(fx(a).target!);
+		if (i === undefined) continue;
+		if (name(a)) times.set(`${i} ${name(a)} ${fx(a).pseudoElement ?? ''}`, a.currentTime);
+		else if (!fx(a).pseudoElement && !(a as CSSTransition).transitionProperty) {
+			const c = view.getComputedStyle(fx(a).target!) as any;
+			for (const k of Object.keys(fx(a).getKeyframes().slice(-1)[0] ?? {})) if (!/^(offset|computedOffset|easing|composite)$/.test(k)) styles.push([i, k, c[k]]);
+		}
+	}
+	return (copy) => {
+		const to = list(copy);
+		for (const [i, k, v] of styles) if (to[i]) (to[i] as any).style[k] = v;
+		const mine = copy.getAnimations({ subtree: true }).filter((a) => name(a) && a.effect);
+		if (!mine.length) return;
+		const place = new Map(to.map((e, i) => [e, i]));
+		for (const a of mine) {
+			const t = times.get(`${place.get(fx(a).target!)} ${name(a)} ${fx(a).pseudoElement ?? ''}`);
+			if (t !== undefined) a.currentTime = t;
+			else if (Number.isFinite(Number(fx(a).getComputedTiming().endTime))) a.finish(); // it was over
+		}
+	};
 }
 
 /**
@@ -57,6 +97,7 @@ export function useHandover(page: RefObject<HTMLElement | null>, list: string): 
 		const to = el.querySelector<HTMLElement>(list);
 		if (old && was && to && stage.way?.current && !calm(el)) {
 			el.appendChild(old.copy);
+			old.pose(old.copy);
 			const way = stage.way.current;
 			soon(() => {
 				was.scrollTop = old.top;
@@ -81,7 +122,7 @@ export function useHandover(page: RefObject<HTMLElement | null>, list: string): 
 			// still in the document here: React takes a page out after its layout effects are undone
 			const at = el.getBoundingClientRect();
 			const top = el.querySelector(list)?.scrollTop ?? 0;
-			const mine = { copy: ghost(el, `background:none;left:0;top:0;z-index:3;width:${at.width}px;height:${at.height}px`), h: at.height, top };
+			const mine = { pose: poseOf(el), copy: ghost(el, `background:none;left:0;top:0;z-index:3;width:${at.width}px;height:${at.height}px`), h: at.height, top };
 			left = mine;
 			setTimeout((): void => {
 				if (left === mine) left = undefined;
@@ -107,14 +148,16 @@ function leave(box: HTMLElement, way: Way, part?: string): void {
 	const tops = Array.from(box.querySelectorAll<HTMLElement>('*')).flatMap((e, i) => (e.scrollTop ? [[i, e.scrollTop]] : []));
 	tops.push([-1, box.scrollTop]);
 	const whole = move === 'cube' && !part; // a side of the cube has its surface
-	const css = `z-index:2;${whole ? '' : 'background:none;border-color:transparent;'}left:${box.offsetLeft}px;top:${box.offsetTop}px;width:${box.offsetWidth}px;height:${box.offsetHeight}px`;
+	const css = `z-index:2;${whole ? '' : 'background:none;border-color:transparent;'}`;
 	settle();
-	const copy = ghost(box, css);
+	const pose = poseOf(box);
+	const copy = ghost(box, css + placeOf(box));
 	copy.querySelectorAll('img').forEach((i) => ((i.decoding = 'sync'), (i.loading = 'eager')));
 	// what stays is there already: seen twice, see-through things light up for a moment
 	const goes = part && breaks.pvtwice ? null : whole ? null : copy.querySelector<HTMLElement>(part ?? ':scope > .gw-pane');
 	if (goes) (copy.style.visibility = 'hidden'), (goes.style.visibility = 'visible');
 	host.appendChild(copy);
+	pose(copy);
 	const mine = { copy, part, way, from, tops };
 	next = mine;
 	setTimeout((): void => {
@@ -162,6 +205,41 @@ export function Leaves({ part, step }: { part?: string; step?: () => number }): 
 		};
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	return null;
+}
+
+/**
+ * The same move for a window with pages of its own (gameShell.tsx): the returned `go(way)` right before the page changes, `key` says that it has.
+ * `frame` stays and cuts off, its children move.
+ */
+export function usePageMove(frame: RefObject<HTMLElement | null>, key: string): (way: Way) => void {
+	const old = useRef<{ copy: HTMLElement; way: Way; from: { x: number; y: number } } | null>(null);
+	useLayoutEffect(() => {
+		const n = old.current;
+		old.current = null;
+		const now = frame.current;
+		if (!n) return;
+		if (!now) return n.copy.remove();
+		const side = (f: HTMLElement): Side => ({ frame: f, inside: kids(f) });
+		soon(() => plan(getPageMove(), side(n.copy), side(now), n.way, () => n.copy.remove(), n.from));
+	}, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+	return (way) => {
+		const box = frame.current;
+		if (!box?.isConnected || old.current || breaks.gwnjump || calm(box)) return;
+		const from = getPageMove() === 'slide' ? offsetOf(box.firstElementChild) : { x: 0, y: 0 };
+		const tops = Array.from(box.querySelectorAll<HTMLElement>('*')).flatMap((e, i) => (e.scrollTop ? [[i, e.scrollTop]] : []));
+		settle();
+		const pose = poseOf(box);
+		const copy = ghost(box, `z-index:2;${placeOf(box)}`);
+		box.parentElement!.appendChild(copy);
+		pose(copy);
+		const all = copy.querySelectorAll<HTMLElement>('*');
+		for (const [i, y] of tops) all[i]?.scrollTo(0, y);
+		const mine = { copy, way, from };
+		old.current = mine;
+		setTimeout((): void => {
+			if (old.current === mine) (old.current = null), copy.remove(); // the page stayed the same
+		}, 0);
+	};
 }
 
 export function useGlide(list: RefObject<HTMLElement | null>, key: string): () => void {

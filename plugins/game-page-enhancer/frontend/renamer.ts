@@ -9,6 +9,7 @@
  * user's own sort name is remembered and restored on reset.
  */
 
+import { breaks } from './diag/breaks';
 import { registered } from './steamParts';
 
 const KEY = 'gpe-renames';
@@ -47,6 +48,13 @@ const apps = (): Map<number, any> | null => store()?.m_mapApps ?? null;
 export function originalName(appid: number): string | undefined {
 	const ov = store()?.GetAppOverviewByAppID?.(appid);
 	return ov?.[MARK] ?? ov?.display_name;
+}
+
+/** The proper name of a game that is called something else in the library: its Steam page's, else its store's. '' = nothing to put right. Pure. */
+export function properName(shown: string, steam?: string, store?: string): string {
+	const tidy = (t?: string): string => (t ?? '').replace(/[™®©]/g, '').replace(/\s+/g, ' ').trim();
+	const right = tidy(steam) || tidy(store);
+	return breaks.nameoffer || !right || right === tidy(shown) ? '' : right;
 }
 
 export const renamedTo = (appid: number): string | undefined => readAll()[String(appid)]?.name;

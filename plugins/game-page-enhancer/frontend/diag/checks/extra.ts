@@ -10,6 +10,7 @@ import { otherTerms } from '../../sgdb';
 import { lostWords, steamDate, steamWord } from '../../steamWords';
 import { overGameNow, showOverTrackedGame } from '../../fullscreenToasts';
 import { getToastOverTracked, getNonSteamWidgets, playbarFor } from '../../prefs';
+import { readBig } from '../../heavyArt';
 import { clickMethod } from '../../openLink';
 import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
 import { probeRelease } from '../../appOverviewRefresh';
@@ -202,8 +203,10 @@ register(
 			const h = a.heavy_over_15mb ?? {};
 			const total = Object.values<number>(h).reduce((x, y) => x + y, 0);
 			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, largest_mb: a.largest_mb };
+			const seen = await readBig();
+			if (seen.length !== total - (h.icon ?? 0)) return F(`Settings > Artwork knows ${seen.length} of ${total} very large pictures`, 'backend/artwork.lua heavy, frontend/heavyArt.ts', data);
 			return total
-				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the largest is ${a.largest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: the artwork panel of that game has "Make lighter" next to it (frontend/slimArt.ts)', data)
+				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the largest is ${a.largest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: Settings > Artwork > Maintenance has "Optimize" for all of them, the artwork panel for one (frontend/heavyArt.ts, slimArt.ts)', data)
 				: P(`all ${a.files} custom pictures are under 15 MB (largest ${a.largest_mb} MB)`, data);
 		},
 	},

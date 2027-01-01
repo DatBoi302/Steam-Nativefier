@@ -73,14 +73,9 @@ const changed = () => listeners.forEach((l) => l());
 
 export const isStoreBrowserOpen = () => !!host;
 export const storeBrowserNav = () => nav;
-export const storeBrowserFacts = () => lastFacts;
 export const onStoreBrowser = (cb: () => void): (() => void) => {
 	listeners.add(cb);
 	return () => void listeners.delete(cb);
-};
-export const onStorePage = (cb: (f: PageFacts) => void): (() => void) => {
-	pageListeners.add(cb);
-	return () => void pageListeners.delete(cb);
 };
 /** itch.io's OAuth answer (the address the helper caught before it loaded): { url } with the access token in its fragment. */
 export const onStoreRedirect = (cb: (url: string) => void): (() => void) => {

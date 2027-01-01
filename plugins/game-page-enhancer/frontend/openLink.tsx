@@ -23,6 +23,8 @@ export type LinkDescriptor = {
 	httpUrl: string;
 	/** A real `steam://` command, when one exists -- enables true in-window navigation via ExecuteSteamURL. */
 	steamUrl?: string;
+	/** Steam has a view of its own for it (a post opens over the page): used instead of a browser tab. */
+	inSteam?: () => boolean;
 };
 
 /** Which group of buttons a click belongs to: the native-style Store/Community/... row, the custom Links box, or News posts (each has its own default). */
@@ -179,7 +181,7 @@ function copyLink(e: ClickLike, text: string) {
 }
 
 function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) {
-	if (method === 'steam') openInSteam(e, link);
+	if (method === 'steam') link.inSteam?.() || openInSteam(e, link);
 	else openInBrowser(e, link.httpUrl);
 }
 

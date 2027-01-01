@@ -26,6 +26,7 @@ const SCOPES = [
 	'[data-gpe-pb]',
 	'[data-gpe-logo-editor]',
 	'[data-gpe-collapse-all]',
+	'[data-gpe-fromstore]',
 	'.gpe-chev',
 	'[data-clb-links]',
 	'.PlayButtonContainer[data-gpe-missing="1"]',

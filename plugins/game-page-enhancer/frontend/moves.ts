@@ -50,14 +50,26 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 	const w = now.frame.clientWidth;
 	const h = now.frame.clientHeight;
 	const pieces = move === 'deal' ? deal(now) : [];
+	// a page longer than its frame is as high as the frame while it moves, or what is out of sight would lie over the other page
+	const cut = new Map<HTMLElement, string>();
+	if (move === 'slide' && !breaks.slidelong)
+		for (const { frame, inside } of [old, now]) {
+			const f = frame.getBoundingClientRect();
+			for (const e of inside) {
+				const r = e.getBoundingClientRect();
+				const k1 = r.height / (e.offsetHeight || r.height) || 1;
+				if (r.bottom > f.bottom + 1 || r.top < f.top - 1) cut.set(e, `inset(${Math.max(0, f.top - r.top) / k1}px -60px ${Math.max(0, r.bottom - f.bottom) / k1}px -60px)`);
+			}
+		}
+	const within = (e: HTMLElement): Keyframe => (cut.has(e) ? { clipPath: cut.get(e) } : {});
 	return () => {
 		if (!breaks.twoghosts) settle(); // two that were measured together: only one can be on its way
 		old.frame.dataset.gpeMoving = now.frame.dataset.gpeMoving = '1';
 		if (move === 'slide') {
 			const x = way.x * (w + 24);
 			const y = way.y * (h + 24);
-			for (const e of old.inside) go(e, [{ translate: `${from.x}px ${from.y}px` }, { translate: `${from.x - x}px ${from.y - y}px` }], 500, GLIDE);
-			for (const e of now.inside) go(e, [{ translate: `${from.x + x}px ${from.y + y}px` }, { translate: '0px 0px' }], 500, GLIDE);
+			for (const e of old.inside) go(e, [{ translate: `${from.x}px ${from.y}px`, ...within(e) }, { translate: `${from.x - x}px ${from.y - y}px`, ...within(e) }], 500, GLIDE);
+			for (const e of now.inside) go(e, [{ translate: `${from.x + x}px ${from.y + y}px`, ...within(e) }, { translate: '0px 0px', ...within(e) }], 500, GLIDE);
 		} else if (move === 'cube') {
 			const side = way.x ? w : h;
 			const turn = (deg: number): string => `perspective(${side * 2.4}px) translateZ(${-side / 2}px) ${way.x ? 'rotateY' : 'rotateX'}(${deg}deg) translateZ(${side / 2}px)`;
@@ -101,7 +113,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 
 /**
  * What moved stays the layer it was: Steam's UI scale (Accessibility, 50 to 200 %) puts nearly everything between two pixels, and a layer that ends with its
- * animation is drawn anew into the page, half a pixel further and in another sharpness. (hop.py: 11,571 pixels changed on Stores at 95 %, none since.)
+ * animation is drawn anew into the page, half a pixel further and in another sharpness. (hops.py: 11,571 pixels changed on Stores at 95 %, none since.)
  */
 function land(frame: HTMLElement, all: Animation[]): void {
 	if (breaks.landhop) return;
