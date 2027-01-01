@@ -3,9 +3,9 @@
  * made-up game as a throwaway shortcut and takes it away again. Emulators, game files and the user's shortcuts are only read.
  */
 import { artGameNow, choose, gamesWithPictures, getPick, libraryGames, setPick } from '../../exampleGame';
-import { applyFriendsOnce, seenLately } from '../../friendToasts';
+import { applyFriendsOnce, loadSeen, seenLately } from '../../friendToasts';
 import { nameHas } from '../../plainText';
-import { getFriendsOnce, influenceArt } from '../../prefs';
+import { getFriendsOnce, getFriendsSeen, influenceArt, setFriendsSeen } from '../../prefs';
 import { openSub } from '../../settingsGroup';
 import { asJson } from '../../bridge';
 import { addConsoleGame, type ConsoleGame, isDressing, lookForGames, removeConsoleGame, shortcutLike } from '../../consoleGames';
@@ -297,13 +297,15 @@ register({
 register({
 	id: 'notif.friends',
 	group: 'notifications',
-	title: 'With "Announce a friend only once" a friend who comes online again within the hour makes no second pop-up',
+	title: 'With "Limit friend pop-ups" a friend who comes online again within the hour makes no second pop-up, also after a reload',
 	run: () => {
 		const store = (globalThis as any).NotificationStore;
 		const where = 'frontend/friendToasts.ts';
 		if (!store?.BIsToastRateLimited) return F('Steam has no BIsToastRateLimited any more: the switch does nothing', where);
 		const ask = (who: string, kind = 4): boolean => store.BIsToastRateLimited(kind, who, -5); // -5: Steam's own 10 seconds never hold it back
+		const kept = getFriendsSeen();
 		const tidy = (): void => {
+			setFriendsSeen(kept ?? '[]');
 			for (const k of [4, 8]) for (const w of ['gpe-a', 'gpe-b']) (store.m_mapToastLastShown?.get?.(k)?.delete(w), store.__gpeSeen?.delete(`${k}:${w}`));
 		};
 		try {
@@ -314,8 +316,10 @@ register({
 			if (on !== '01000') return F(`held back with the switch on: ${on} instead of 01000`, where);
 			if (off !== '00') return F('switched off it still holds pop-ups back', where);
 			const seen = new Map<string, number>();
-			const at = [0, 30, 80, 200].map((min) => Number(seenLately(seen, 'x', min * 60_000))).join('');
-			return at === '0110' ? P(getFriendsOnce() ? 'on' : 'works, and is off') : F(`after 0, 30, 80 and 200 minutes: ${at} instead of 0110`, where);
+			const at = [0, 30, 50, 80].map((min) => Number(seenLately(seen, 'x', min * 60_000))).join('');
+			const after = [loadSeen('[["4:x",1000]]', 30 * 60_000).size, loadSeen('[["4:x",1000]]', 90 * 60_000).size, loadSeen('no', 0).size].join('');
+			if (after !== '100') return F(`after a reload the times are not known: ${after} instead of 100`, where);
+			return at === '0110' ? P(getFriendsOnce() ? 'on' : 'works, and is off') : F(`after 0, 30, 50 and 80 minutes: ${at} instead of 0110`, where);
 		} finally {
 			applyFriendsOnce();
 			tidy();

@@ -109,6 +109,9 @@ const KEY_FS_TOASTS_ALL = 'gpe-fullscreen-toasts-all';
 /** A friend who comes online again and again is announced once. */
 export const getFriendsOnce = () => read('gpe-friends-once') === 'true';
 export const setFriendsOnce = (on: boolean) => write('gpe-friends-once', String(on));
+/** When each friend was last announced (`friendToasts.ts`). */
+export const getFriendsSeen = () => read('gpe-friends-seen');
+export const setFriendsSeen = (times: string) => write('gpe-friends-seen', times);
 export const getFullscreenToastsAll = () => read(KEY_FS_TOASTS_ALL) === 'true';
 export const setFullscreenToastsAll = (on: boolean) => write(KEY_FS_TOASTS_ALL, String(on));
 

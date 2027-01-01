@@ -1944,7 +1944,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwj .gwy-head.loose > div { display: flex; gap: 22px; }
 .loose .gwj-all { right: 0; }
 
-.gwy-cov.tiles > .gwj-row { display: block; height: auto; margin: -6px -6px 0; padding: 6px 6px 0; border-radius: 6px; background: none; box-shadow: none; contain-intrinsic-size: auto 216px; }
+.gwy-cov.tiles > .gwj-row { display: block; container-type: inline-size; height: auto; margin: -6px -6px 0; padding: 6px 6px 0; border-radius: 6px; background: none; box-shadow: none; contain-intrinsic-size: auto 216px; }
 .gs .gwy-cov.tiles .gwj-pick { grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; width: 100%; height: auto; padding: 0; }
 .gwy-cov.tiles :is(.gwy-img, .gwj-ti) { grid-column: 1 / -1; }
 .gwy-cov.tiles .gwj-has { position: absolute; top: 12px; left: 12px; transition: translate var(--t2) var(--ease); background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--tx); }
@@ -1953,9 +1953,11 @@ export const SETTINGS_WINDOW_CSS = `
 .gwy-cov.tiles .gwy-st.need { overflow: hidden; text-overflow: ellipsis; }
 
 .gs .gwy-cov.tiles .gwj-row:hover :is(.gwj-has, .gs-btn) { translate: 0 -3px; }
-.gs .gwy-cov.tiles .gwj-row > .gs-btn { top: 12px; right: 12px; transition: translate var(--t2) var(--ease), background-color var(--t1), scale var(--t1); display: grid; place-items: center; width: 30px; height: 30px; padding: 0; }
-.gs .gwy-cov.tiles .gwj-row > .gwj-hide { top: 48px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--tx); opacity: 0; transition: translate var(--t2) var(--ease), opacity var(--t1); }
-.gs .gwy-cov.tiles .gwj-row > .gwj-hide:only-of-type, .gs .gwy-cov.tiles .gwj-row:is(:hover, :focus-within) > .gwj-hide { opacity: 1; }
+
+.gs .gwy-cov.tiles .gwj-row > .gs-btn { top: 12px; right: 12px; transition: translate var(--t2) var(--ease), opacity var(--t1), background-color var(--t1), filter var(--t1), scale var(--t1); display: grid; place-items: center; width: 30px; height: 30px; padding: 0; opacity: 0; }
+.gs .gwy-cov.tiles .gwj-row > .gwj-hide { background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--tx); }
+.gs .gwy-cov.tiles .gwj-row > .gwj-add { top: calc(100cqw * 1.5 - 38px); right: 14px; left: 14px; width: auto; height: 36px; font-size: 14px; }
+.gs .gwy-cov.tiles .gwj-row:is(:hover, :focus-within) > .gs-btn { opacity: 1; }
 .gwj .gwy-in > p.gwj-hint { margin: 12px 0 0 !important; color: var(--mut); font-size: 13px; }
 .gwj .gwy-empty p { margin: 0 0 12px; }
 .gwy .gwy-seg button { padding: 0 9px; }

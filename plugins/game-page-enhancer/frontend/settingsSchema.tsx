@@ -354,7 +354,7 @@ const achNotify: Card = {
 			],
 			bind: val<string | number>(P.getToastFsMode, (v) => P.setToastFsMode(v as P.ToastFsMode), 'wait'),
 		},
-		{ id: 'friendsOnce', t: 'sw', label: 'Announce a friend only once', keywords: 'online again repeat spam pop-up notification', tip: 'Some friends go offline and come back every few minutes. Their pop-up then shows once, and again after an hour without one.', bind: val(P.getFriendsOnce, P.setFriendsOnce, false, () => applyFriendsOnce()) },
+		{ id: 'friendsOnce', t: 'sw', label: 'Limit friend pop-ups', keywords: 'online again repeat spam announce once status notification toast', tip: 'A friend who comes online or starts a game is announced once an hour at most. Some friends go offline and come back every few minutes.', bind: val(P.getFriendsOnce, P.setFriendsOnce, false, () => applyFriendsOnce()) },
 		{ id: 'steamFs', t: 'sw', label: 'Steam’s own toasts over fullscreen games', tip: 'Friends, downloads and achievements. Works in borderless fullscreen only, and some games minimise when it happens.', bind: val(P.getFullscreenToastsAll, P.setFullscreenToastsAll, false, applyFullscreenToastsSetting) },
 		{
 			id: 'otherSnd',

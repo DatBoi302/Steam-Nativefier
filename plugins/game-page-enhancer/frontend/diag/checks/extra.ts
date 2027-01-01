@@ -18,6 +18,7 @@ import { breaks } from '../breaks';
 import { pageCosts, pauseCosts } from '../../pageCost';
 import { asJson } from '../../bridge';
 import { register } from '../runner';
+import { toast } from '../../importer';
 import { restorePage } from '../sandbox';
 import { F, I, P, S, W, type Check } from '../types';
 
@@ -345,6 +346,32 @@ register({
 		if (!second) return F('the second toast has no time of its own', src);
 		if (overGameNow() || f.m_unFocusedOverlayAppID) return F('it does not end, or names a game that is closed', src);
 		return P('the time is added up, and a closed game is not put back');
+	},
+});
+/** Nothing is shown: Steam's toast window is held for the moment of the check. Break: `toastbare`. */
+register({
+	id: 'toast.game',
+	group: 'library',
+	title: 'A toast about a game shows its picture and the mark of its store, and no folder',
+	run: async () => {
+		const box = (globalThis as any).__TOASTER_INSTANCE;
+		const id = [...((globalThis as any).collectionStore?.allAppsCollection?.allApps ?? [])].find((a: any) => a.app_type === 1073741824)?.appid;
+		if (!box?.toast || !id) return S(id ? 'Steam has no toast window' : 'there is no non-Steam game');
+		if (((globalThis as any).SteamUIStore?.RunningApps ?? []).length) return S('a game is running');
+		const real = Object.getOwnPropertyDescriptor(box, 'toast');
+		let got: any;
+		box.toast = (d: any): void => void (got = d);
+		try {
+			toast('Ready to play', 'Test', 'epic', id, null);
+			for (let i = 0; i < 20 && !got; i++) await new Promise((r) => setTimeout(r, 50));
+		} finally {
+			if (real) Object.defineProperty(box, 'toast', real);
+			else delete box.toast;
+		}
+		const where = 'frontend/importer.ts toast';
+		if (!got) return F('the toast does not come', where);
+		if (!got.logo?.props?.src) return F('it has no picture', where);
+		return got.subtext?.props?.children?.[0] ? P('picture and mark') : F('the store has no mark', where);
 	},
 });
 register({

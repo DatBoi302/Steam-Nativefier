@@ -140,7 +140,7 @@ register({
 	},
 });
 
-/** Breaks: `addhop`, `addstore`, `addicons`, `addempty`, `addnohide`, `tabjump`. Presses nothing that adds, links or hides a game. */
+/** Breaks: `addhop`, `addstore`, `addicons`, `addempty`, `addnohide`, `addtop`, `tabjump`. Presses nothing that adds, links or hides a game. */
 register({
 	id: 'ui.add',
 	group: 'settings window',
@@ -180,6 +180,12 @@ register({
 			await pause(400);
 			const bare = rows().find((r) => !r.querySelector('.gwj-hide'));
 			if (bare) return F(`"${bare.querySelector('b')?.textContent}" cannot be hidden`, where);
+			// over a cover: Add is wide and low, Hide is in the corner above, far from it
+			const tile = doc.querySelector('.gwy-cov.tiles') && rows().find((r) => r.querySelectorAll(':scope > .gs-btn').length === 2);
+			if (tile) {
+				const [pic, hideAt, add] = ['.gwy-img', ':scope > .gwj-hide', ':scope > .gs-btn:not(.gwj-hide)'].map((q) => tile.querySelector(q)!.getBoundingClientRect());
+				if (add.width < pic.width * 0.7 || add.bottom > pic.bottom || add.top < pic.top + pic.height * 0.7 || hideAt.bottom > pic.top + pic.height * 0.3) return F(`on a cover Add is ${Math.round(add.width)} px wide, ${Math.round(add.top - pic.top)} px from the top; Hide ${Math.round(hideAt.top - pic.top)} px`, 'extra.css .gwj-add');
+			}
 			// the tab beside it: the page turns into the other one, what both have stays where it is
 			const pane = doc.querySelector('.gw-pane');
 			const stay = () => ['.gwy-seg', '.gwy-more', '.gwy-q', '.gwy-view', '.gwy-det-w'].map((c) => doc.querySelector(`.gwy ${c}`)?.getBoundingClientRect()).map((r) => (r ? `${Math.round(r.right === 0 ? 0 : r.left)},${Math.round(r.top)}` : '-'));

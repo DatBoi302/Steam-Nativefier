@@ -224,6 +224,7 @@ const TIPS: Record<string, string> = {
 	bhKeep: 'The 20 newest pages.',
 	steamFs: 'Borderless only. Some games minimize.',
 	fs: 'Toasts can minimize some fullscreen games.',
+	friendsOnce: '“Is now online” at most once an hour per friend.',
 	sndRare: 'Under 10 % of players.',
 	sndUltra: 'Under 2 % of players.',
 	vol: 'Not for Steam’s own sounds.',

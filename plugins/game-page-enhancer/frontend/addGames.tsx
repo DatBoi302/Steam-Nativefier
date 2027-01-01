@@ -509,15 +509,15 @@ export function AddGames({ card }: { card: Card }) {
 										{i.has && <i className="gs-badge gwj-has" data-tip={i.has}>In Steam</i>}
 									</span>
 									<span className="gwy-st gwg-st" style={{ ['--c' as string]: COLOR[i.store] }}>
-										<Glyph k={glyph(i.store)} size={13} />
+										<Glyph k={i.found ? 'steam' : glyph(i.store)} size={13} />
 										<em>{i.g ? consoleName(i.g) : NAMES[i.store]}</em>
 									</span>
 									<span className={i.warn ? 'gwy-st need' : 'gwj-st'}>{i.state}</span>
 								</button>
 								{i.where !== 'in' && !i.found && !breaks.addnohide && <IcBtn cls="sm gwj-hide" icon={i.where === 'hidden' ? 'eye' : 'eyeoff'} label={i.where === 'hidden' ? 'Show again' : 'Hide'} onClick={() => hide([i], i.where !== 'hidden')} />}
 								{open(i) && (
-									<button type="button" className="gs-btn sm gwj-add" aria-label={`Add ${i.title}`} disabled={busy} onClick={() => void run(i, 'add')}>
-										{asList ? 'Add' : <Sym name="plus" size={16} />}
+									<button type="button" className={`gs-btn ${asList ? 'sm' : 'pri'} ${breaks.addtop ? '' : 'gwj-add'}`} aria-label={`Add ${i.title}`} disabled={busy} onClick={() => void run(i, 'add')}>
+										Add
 									</button>
 								)}
 							</div>

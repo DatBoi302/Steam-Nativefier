@@ -68,7 +68,7 @@ function reacting(doc: Document, state: string): string[] {
 function lacking(root: Element | null, hover: string, press: string, where: string, found: Map<string, string>) {
 	const win = root?.ownerDocument.defaultView;
 	root?.querySelectorAll<HTMLButtonElement>('button, a, summary, [role=button]').forEach((e) => {
-		if (e.disabled || e.getBoundingClientRect().width < 4 || e.closest('.gwv')) return;
+		if (e.disabled || e.getBoundingClientRect().width < 4 || e.closest('.gwv, .gwo-live')) return; // the big icon follows the pointer by script: `ui.icon`
 		const row = e.closest(ROWS);
 		const chosen = e.matches('.on, [aria-selected=true], [aria-checked=true]');
 		const miss = [

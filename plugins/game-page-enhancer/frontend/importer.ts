@@ -21,6 +21,7 @@ import { breaks } from './diag/breaks';
 import { onAppPage } from './pageWatcher';
 import { resolveSteamId3 } from './steamUser';
 import { identifyStore, matchByStoreId } from './storeOrigin';
+import { Glyph } from './storeGlyphs';
 
 /**
  * The importer: games from other stores (GOG and Epic installs, the Epic library, and what the signed-in GOG / Epic / itch.io accounts
@@ -549,18 +550,18 @@ function install(rec: ImportRecord, appid: number) {
 		openItchInstall({ appid, game: rec.id, title, page: rec.page });
 		return;
 	}
-	const launcher = () => openLauncher(rec, title);
+	const launcher = () => openLauncher(rec, title, appid);
 	if (rec.store === 'xbox') return openItchInstall({ appid, game: rec.id, title, store: 'xbox', family: rec.family, launcher: { name: 'Microsoft Store', run: launcher } });
 	if (rec.store === 'gog') return openItchInstall({ appid, game: rec.id, title, store: 'gog', launcher: { name: last?.stores?.gog?.galaxy ? 'GOG Galaxy' : 'GOG’s website', run: launcher } });
 	if (rec.store === 'epic') return openItchInstall({ appid, game: rec.app ?? rec.id, title, store: 'epic', launcher: { name: 'Epic Games', run: launcher } });
 	launcher();
 }
 
-function openLauncher(rec: ImportRecord, title: string) {
+function openLauncher(rec: ImportRecord, title: string, appid: number) {
 	// a store's launcher can take half a minute to start when it is closed: say something is happening
-	if (rec.store === 'xbox') toast('Opening the Microsoft Store', title, 'Get it there; Play appears here when it is installed', undefined, null);
-	else if (rec.store === 'gog') toast(last?.stores?.gog?.galaxy ? 'Opening GOG Galaxy' : 'Opening GOG', title, 'Install it there; Play appears here when it is done', undefined, null);
-	else toast('Opening Epic Games', title, 'Epic’s installer opens in a moment', undefined, null);
+	if (rec.store === 'xbox') toast('Opening the Microsoft Store', title, 'Get it there; Play appears here when it is installed', appid, null);
+	else if (rec.store === 'gog') toast(last?.stores?.gog?.galaxy ? 'Opening GOG Galaxy' : 'Opening GOG', title, 'Install it there; Play appears here when it is done', appid, null);
+	else toast('Opening Epic Games', title, 'Epic’s installer opens in a moment', appid, null);
 	void backend.import_install(rec.store, rec.store === 'epic' ? (rec.app ?? rec.id) : rec.id, rec.ns ?? '', rec.item ?? '');
 }
 
@@ -620,7 +621,7 @@ function watchXboxStarts() {
 			.then((a) => {
 				const r = asJson<{ game?: string; result?: string; at?: number }>(a);
 				const why = r.game === rec.id && Date.now() / 1000 - (r.at ?? 0) < 30 ? startWhy(r.result) : undefined;
-				if (why) toast('Not started', rec.title ?? 'Xbox game', why, undefined, null);
+				if (why) toast('Not started', rec.title ?? 'Xbox game', why, shortcutOfLaunch(e.unAppID) || e.unAppID, null);
 			})
 			.catch(() => null);
 	});
@@ -632,14 +633,14 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	if (!rec) return;
 	const title = rec.title ?? 'itch.io game';
 	const open = () => (globalThis as any).SteamUIStore?.Navigate?.(`/library/app/${appid}`);
-	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', undefined, null);
-	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' || r.store === 'epic' || r.store === 'xbox' ? 'Not Installed' : 'Download failed', title, r.error ? (r.store === 'xbox' && !breaks.xbox ? whyText('xbox', r.error) : r.error) : 'Try Install again', undefined, open);
+	if (r.state === 'cancelled') return toast('Download cancelled', title, 'Nothing was kept', appid, null);
+	if (r.state !== 'done' || !r.folder) return toast(r.store === 'gog' || r.store === 'epic' || r.store === 'xbox' ? 'Not Installed' : 'Download failed', title, r.error ? (r.store === 'xbox' && !breaks.xbox ? whyText('xbox', r.error) : r.error) : 'Try Install again', appid, open);
 	if (r.store === 'gog' || r.store === 'epic' || r.store === 'xbox') {
 		// its installer registered it (Epic: legendary's list of installed games): the shortcut finds the game that way
 		await scanImport();
 		applyInstallStates();
 		emit();
-		return toast('Ready to play', title, r.store === 'xbox' ? 'From the Microsoft Store' : (r.note ?? r.folder), undefined, open);
+		return toast('Ready to play', title, r.note || r.store, appid, open);
 	}
 	if (!r.exe) {
 		toast('Downloaded', title, 'No program to start was found: the folder is open', undefined, null);
@@ -656,7 +657,7 @@ async function itchDownloaded(appid: number, r: ItchResult) {
 	await backend.import_remember(appid, JSON.stringify(rec));
 	applyInstallStates();
 	emit();
-	toast('Ready to play', title, r.folder, undefined, open);
+	toast('Ready to play', title, 'itch', appid, open);
 }
 
 /** An update ended: when the new version calls its program something else, the shortcut starts that one. */
@@ -918,7 +919,7 @@ function watchStarts(): void {
 	const G = globalThis as any;
 	G.__gpeStarts?.unregister?.();
 	G.__gpeStarts = registered('no start while a game is being uninstalled', sc().Apps, 'RegisterForGameActionStart', (action: number, game: string | number, what: string) => {
-		if (stopStart(action, game, what, (a) => sc().Apps.CancelGameAction(a))) toast('Not started', records[String(appidOf(game) >>> 0)]?.title ?? 'Game', removing.has(appidOf(game) >>> 0) ? 'It is being uninstalled' : 'Its update is not finished yet', undefined, null);
+		if (stopStart(action, game, what, (a) => sc().Apps.CancelGameAction(a))) toast('Not started', records[String(appidOf(game) >>> 0)]?.title ?? 'Game', removing.has(appidOf(game) >>> 0) ? 'It is being uninstalled' : 'Its update is not finished yet', appidOf(game) >>> 0, null);
 	});
 }
 
@@ -939,7 +940,7 @@ export function removeInBackground(appid: number, title: string, run: () => Prom
 		removing.delete(id);
 		keepRemoval(id);
 		setStoreRemoving(removing);
-		if (bad) toast('Could not uninstall', title, `${bad[0].toUpperCase()}${bad.slice(1)}`, undefined, null);
+		if (bad) toast('Could not uninstall', title, `${bad[0].toUpperCase()}${bad.slice(1)}`, appid, null);
 	});
 	removals = job;
 	return job;
@@ -957,9 +958,9 @@ export async function uninstallGame(appid: number) {
 	if (epic) return openItchRemoval({ appid, title: rec.title ?? 'Epic game', folder: epic, epic: true, run: () => begin(appid, { kind: 'epic', folder: epic, exe: exeOf('epic', rec.app ?? rec.id) }) });
 	if (!downloaded(rec)) return;
 	const title = rec.title ?? 'itch.io game';
-	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', undefined, null);
+	if (!(await itchInstalled(appid))) return toast('Already uninstalled', title, 'Its files were gone; Install downloads it again', appid, null);
 	const p = await shortcutPaths(appid);
-	if (!p?.exe || !p.dir || !p.exe.toLowerCase().startsWith(p.dir.toLowerCase() + '\\')) return toast('Cannot uninstall', title, 'Its shortcut no longer points into its download folder', undefined, null);
+	if (!p?.exe || !p.dir || !p.exe.toLowerCase().startsWith(p.dir.toLowerCase() + '\\')) return toast('Cannot uninstall', title, 'Its shortcut no longer points into its download folder', appid, null);
 	openItchRemoval({ appid, title, folder: p.dir, run: () => begin(appid, { kind: 'itch', folder: p.dir, exe: p.exe }) });
 }
 
@@ -1044,15 +1045,27 @@ registerImportRecords(() => records);
 const WATCH_MS = 15 * 60_000;
 let watching = false;
 
+/** The cover the library shows for a game, else its icon. */
+const gamePic = (appid: number): string | undefined => {
+	const store = g().appStore;
+	const o = store?.GetAppOverviewByAppID?.(appid);
+	return o && (store.GetCustomVerticalCapsuleURLs?.(o)?.[0] ?? store.GetIconURLForApp?.(o));
+};
 type Toaster = { toast: (data: Record<string, unknown>) => unknown };
-export function toast(title: string, body: string, subtext: string, cover?: string, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('stores.games')) {
+/** The store's mark and name as the third line of a toast. */
+const STORE_LINE: Record<string, string> = { gog: 'GOG', epic: 'Epic Games', itch: 'itch.io', xbox: 'Microsoft Store' };
+const storeLine = (k: string) => createElement('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } }, createElement(Glyph, { k, size: 12 }), STORE_LINE[k]);
+
+/** `cover`: a picture's address, or the appid of the game whose picture it shows. `subtext`: a text, or a store's id for its mark and name. */
+export function toast(title: string, body: string, subtext: string, cover?: string | number, onClick: (() => void) | null = () => (globalThis as any).__gpeSettings?.open?.('stores.games')) {
 	if (/fail|not installed|could not|error|cancel/i.test(title)) noteAction('toast', `${title} | ${body} | ${subtext}`); // kept for Run diagnostics
+	const pic = breaks.toastbare ? undefined : typeof cover === 'number' ? gamePic(cover) : cover;
 	const show = () =>
 		((globalThis as any).__TOASTER_INSTANCE as Toaster | undefined)?.toast({
 			title,
 			body,
-			subtext,
-			...(cover ? { logo: createElement('img', { src: cover, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', display: 'block' } }) } : {}),
+			subtext: STORE_LINE[subtext] ? storeLine(subtext) : subtext,
+			...(pic ? { logo: createElement('img', { src: pic, alt: '', style: { width: '100%', height: '100%', borderRadius: 3, objectFit: 'cover', objectPosition: '50% 20%', display: 'block' } }) } : {}),
 			duration: 10000,
 			showNewIndicator: false,
 			...(onClick ? { onClick } : {}),
