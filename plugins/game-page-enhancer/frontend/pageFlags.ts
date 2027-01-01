@@ -2,6 +2,7 @@ import { breaks } from './diag/breaks';
 import { ensureStyles, getLibraryDocument } from './dom';
 import { getMissingShortcuts, onInstallStatus } from './libraryList';
 import { isShortcutApp } from './matchStore';
+import { applyHeroPos } from './heroPosition';
 import { applyLogoBox, getLogoBox } from './logoPosition';
 import { steamSel } from './steamSelectors';
 import { timed } from './pageCost';
@@ -195,6 +196,7 @@ export function updatePageFlags(appid: number | null = getCurrentAppid(), coming
 	flagMissing(appid);
 	const ownLogo = getOwnLogo();
 	applyLogoBox(ownLogo ? appid : null);
+	applyHeroPos(appid);
 	// the default size of custom logos: only on a page that has no logo position of its own (that one already is the size the user wants)
 	const k = appid ? getLogoDefault(shortcut ? 'nonsteam' : 'steam') : 0;
 	if (k > 0 && !(ownLogo && appid && getLogoBox(appid))) {

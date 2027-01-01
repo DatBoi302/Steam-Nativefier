@@ -72,6 +72,19 @@ local function pins(blob)
 	end
 	return table.concat(t, ";")
 end
+--- What a start needs to know of the packed files, without keeping the megabyte they are.
+local known
+local function packed()
+	if not known then
+		local ok, blob = pcall(require, "webview2_blob")
+		if not ok or type(blob) ~= "table" then
+			return nil
+		end
+		known = { stamp = blob.version .. "/" .. blob.src_sha, pins = pins(blob) }
+		package.loaded["webview2_blob"] = nil
+	end
+	return known
+end
 local function run(cmd, wait)
 	return proc.run_wait('cmd.exe /d /s /c "' .. cmd .. '"', wait or 30000)
 end
@@ -100,14 +113,15 @@ end
 --- Unpacks the DLLs and builds the helper when this build's version is not installed yet. Returns true, or nil and a one-line reason.
 --- `sim` = "noCsc" is the debug switch (frontend `__gpeStoreBrowser.force`): the compiler is treated as missing, the real branch below answers.
 function M.install(sim)
-	local ok, blob = pcall(require, "webview2_blob")
-	if not ok or type(blob) ~= "table" then
+	local need = packed()
+	if not need then
 		return nil, "the browser files are missing from this build"
 	end
-	local stamp = blob.version .. "/" .. blob.src_sha
+	local stamp = need.stamp
 	if sim ~= "noCsc" and (read(STAMP) or "") == stamp and exists(EXE) then
 		return true
 	end
+	local blob = require("webview2_blob")
 	local launcher = require("launcher")
 	local csc = sim ~= "noCsc" and launcher.csc and launcher.csc()
 	if not csc then
@@ -154,16 +168,13 @@ function M.install(sim)
 	return true
 end
 
---- Starts the helper (or finds the running one) and returns { ok, port, secret, runtime } or { ok = false, reason }.
+--- Starts the helper (or finds the running one) and returns { ok, port, secret, runtime }, { ok, starting = true } (ask `started` until it is there:
+--- waiting here would hold up everything else the plugin asks for) or { ok = false, reason }.
 --- `sim` is the debug switch of the fallback paths (`__gpeStoreBrowser.force`): "noCsc" (no compiler), "noRuntime" (the helper is told the WebView2
 --- runtime is missing and fails the way it does without one), "startFail" (the helper cannot be started). Each takes the real branch's own answer.
 function M.start(force, sim)
 	if sim ~= "noCsc" and sim ~= "noRuntime" and sim ~= "startFail" then
 		sim = nil
-	end
-	local okb, blob = pcall(require, "webview2_blob")
-	if not okb then
-		return { ok = false, reason = "the browser files are missing from this build" }
 	end
 	local st = state()
 	if st and st.port and not force and not sim and proc.alive(st.pid) then
@@ -173,25 +184,26 @@ function M.start(force, sim)
 	if not installed then
 		return { ok = false, reason = err }
 	end
-	M.stop()
+	os.remove(STATE) -- the helper ends one that is left from before by itself
 	mkdir(DATA)
-	local cmd = '"' .. w(EXE) .. '" run "' .. w(DATA) .. '" ' .. tostring(proc.self_pid()) .. ' "' .. pins(blob) .. '"' .. (sim == "noRuntime" and " noRuntime" or "")
+	local cmd = '"' .. w(EXE) .. '" run "' .. w(DATA) .. '" ' .. tostring(proc.self_pid()) .. ' "' .. packed().pins .. '"' .. (sim == "noRuntime" and " noRuntime" or "")
 	if sim == "startFail" or not proc.spawn_hidden(cmd, w(TOOLS)) then
 		return { ok = false, reason = "the browser could not be started" }
 	end
-	for _ = 1, 100 do -- up to 20 s: the first start sets the profile up
-		proc.sleep(200)
-		st = state()
-		if st and st.error then
-			os.remove(STATE)
-			return { ok = false, reason = tostring(st.error) }
-		end
-		if st and st.port then
-			return { ok = true, port = st.port, secret = st.secret, runtime = st.runtime, pid = st.pid }
-		end
+	return { ok = true, starting = true }
+end
+
+--- The answer of a helper that is starting; the same as `start` gives.
+function M.started()
+	local st = state()
+	if st and st.error then
+		os.remove(STATE)
+		return { ok = false, reason = tostring(st.error) }
 	end
-	M.stop()
-	return { ok = false, reason = "the browser did not start in time" }
+	if st and st.port then
+		return { ok = true, port = st.port, secret = st.secret, runtime = st.runtime, pid = st.pid }
+	end
+	return { ok = true, starting = true }
 end
 
 --- For Run diagnostics: what the helper's own probe finds (pins, runtime, processes of ours, profile size) plus what is installed.

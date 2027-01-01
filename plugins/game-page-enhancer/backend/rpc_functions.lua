@@ -477,6 +477,32 @@ function save_preset(name, url_template, enabled_by_default)
 	return presets_store:set("presets", presets)
 end
 
+local function link_address(name)
+	for _, p in ipairs(presets_store:get("presets", {})) do
+		if p.name == name then
+			return p.url_template
+		end
+	end
+end
+
+--- Starts the program (or opens the file) a saved link stands for.
+---@ffi
+---@param name string the link's name
+---@param folder boolean open the folder it is in instead
+---@return string json { ok: boolean, error: string|nil }
+function open_link_file(name, folder)
+	return json.encode(require("linkprog").open(link_address(name), folder == true))
+end
+
+--- The icon of the program a saved link starts.
+---@ffi
+---@param name string
+---@return string base64 of a PNG, "" without one
+function link_file_icon(name)
+	local ok, r = pcall(require("linkprog").icon, link_address(name))
+	return ok and r or ""
+end
+
 --- Sets the order of the link buttons (settings: drag to re-order). Presets not named keep their relative order at the end.
 ---@ffi
 ---@param names_json string json array of preset names, first = shown first
@@ -3848,6 +3874,13 @@ end
 ---@return string json
 function storebrowser_status()
 	return storebrowser_call("status")
+end
+
+--- Whether the helper that `storebrowser_start` left starting is there by now.
+---@ffi
+---@return string json as storebrowser_start
+function storebrowser_started()
+	return storebrowser_call("started")
 end
 
 --- The `find` pattern of each served-code patch, from the one list Millennium also uses (backend/patch_specs.lua). For Run diagnostics (read-only).

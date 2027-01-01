@@ -160,6 +160,7 @@ register({
 			await pause(300);
 			const big = all('.gwj .gwy-l svg, .gwj .gwy-bar svg').filter((e) => !e.closest('.gwy-none')).map((e) => e.getBoundingClientRect()).find((r) => r.width > 24 || r.height > 24);
 			if (big) return F(`a symbol is ${Math.round(big.width)} x ${Math.round(big.height)} px`, 'Docs/tools/settings-window/extra.css: another page uses the same class names');
+			await until(() => all('.gwj .gwy-seg button').length === 7, 2000); // while pages move past each other both are there
 			let tabs = all('.gwj .gwy-seg button');
 			if (tabs.length !== 7) return F(`${tabs.length} store filters instead of 7`, where);
 			const mute = tabs.findIndex((b) => !b.textContent!.replace(b.querySelector('.gs-n')?.textContent ?? '', '').trim());

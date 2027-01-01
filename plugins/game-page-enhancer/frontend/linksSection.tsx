@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLogoBox, setLogoBox } from './logoPosition';
 import { openLogoEditor } from './logoEditor';
+import { openHeroEditor } from './heroEditor';
+import { getHeroPos, setHeroPos } from './heroPosition';
 import { getSectionClasses } from './dom';
 import { applyTheme, checkFaint } from './themeColors';
 import { getOverride, isShortcutApp } from './matchStore';
 import { forgetAbout } from './aboutStore';
 import { refreshSocial } from './libraryLinks';
+import { LinkIcon } from './linkIcon';
 import { makeLinkHandlers } from './openLink';
 import { getRow } from './emulators';
 import { getCollapsePersist, getEmuShow, getEmuShowDefault, getFeatureOverride, getNonSteamWidgets, getOwnLogo, getPagePersist, scopeApplies, setEmuShow, setFeatureOverride, setPagePersist, type PagePersist, type ScopeFeature } from './prefs';
@@ -96,7 +99,10 @@ export function LinksGrid({ appid, displayName, columns }: { appid: number; disp
 				<div key={l.label} className="gpe-cell">
 					<div className={`${c.Anchor} Panel`} role="link" tabIndex={0} style={{ display: 'block' }} {...makeLinkHandlers(l)}>
 						<div className={c.Link}>
-							<span className={c.Text}>{l.label}</span>
+							<span className={c.Text}>
+								{(l.file ?? l.from) && <LinkIcon link={(l.file ?? l.from)!} />}
+								{l.label}
+							</span>
 						</div>
 					</div>
 				</div>
@@ -192,6 +198,24 @@ export function LogoButtons({ appid }: { appid: number }) {
 				</Btn>
 			)}
 			{msg && <Muted style={{ flexBasis: '100%' }}>{msg}</Muted>}
+		</>
+	);
+}
+
+/** "Move Header" / "Reset header position": which part of the header picture shows. */
+export function HeroButtons({ appid }: { appid: number }) {
+	const [custom, setCustom] = useState(!!getHeroPos(appid));
+	const [none, setNone] = useState(false);
+	useEffect(() => {
+		const on = () => setCustom(!!getHeroPos(appid));
+		window.addEventListener('gpe-hero-changed', on);
+		return () => window.removeEventListener('gpe-hero-changed', on);
+	}, [appid]);
+	return (
+		<>
+			<Btn onClick={() => setNone(!openHeroEditor(appid))}>Move Header</Btn>
+			{custom && <Btn onClick={() => setHeroPos(appid, null)}>Reset header position</Btn>}
+			{none && <Muted style={{ flexBasis: '100%' }}>This page has no header picture to move.</Muted>}
 		</>
 	);
 }

@@ -157,6 +157,7 @@ This is the big one.
 - **Artwork for many games at once**: the moment a game is matched, or for every game you pick under Non-Steam Games. Choose Steam or SteamGridDB first, and whether it may replace official, custom or stylized artwork. Pictures of yours are copied away before they're replaced.
 - **Optimize very large images**: one click makes huge animated artwork lighter, so its page opens fast. The original is kept.
 - **Logo editor**: drag and resize the logo on any game's header, with snap points. Right-click the logo to get to it.
+- **Header position**: drag and zoom the header picture of any game until the right part shows.
 - **Artwork backup**: a mirror of Steam's artwork folder that keeps the pictures you replaced, so you can always go back.
 - **Remembered icons**, with a lock so Steam stops resetting them.
 
@@ -176,7 +177,7 @@ This is the big one.
 
 - **Page menu** with a tab each for the game, its artwork, this page and the Steam emulator.
 - **Play bar stats** next to the Play button: version, achievements, size on disk, players online and date added. Reorder or hide any of them, separately for Steam and non-Steam games. The version is best effort, since not every game stores it somewhere readable.
-- **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them.
+- **Links box** that takes you straight to the game on SteamDB, PCGamingWiki, Nexus Mods, HowLongToBeat, ProtonDB, IsThereAnyDeal and more. Add your own for one game or for all of them: web pages, or programs on your PC such as a game's mod manager. Icons are optional.
 - **Steam's own game menu** gets **Open folder** (game, saves, Workshop) and **Artwork**, and your store games get their updates, saves and uninstall under **Manage**. When the save folder isn't certain, you get the best guesses.
 - **Launch options** as one-click chips the game's engine understands (Unity, Unreal, Source, Godot, Electron), plus "open on this monitor" per game. They also reach Epic games installed from here.
 - **Foldable widgets**, remembered per game, and clickable links in your Notes previews.

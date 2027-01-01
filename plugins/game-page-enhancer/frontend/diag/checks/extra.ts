@@ -6,11 +6,16 @@ import { fixInk, iconInk } from '../../pageButtons';
 import { avifWriter, canAvif } from '../../avif';
 import { fitHeader, headerAnswer, headerHeight, headerSizes, pictures, updatePageFlags } from '../../pageFlags';
 import { getLibraryDocument } from '../../dom';
+import { heroImage } from '../../heroEditor';
+import { getHeroPos, moved, PLAIN, showHeroPos, zoomed, type HeroPos } from '../../heroPosition';
+import { programOf, readLink } from '../../presetStore';
+import { getCurrentAppid } from '../../pageWatcher';
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
 import { lostWords, steamDate, steamWord } from '../../steamWords';
 import { overGameNow, showOverTrackedGame } from '../../fullscreenToasts';
-import { getToastOverTracked, getNonSteamWidgets, playbarFor } from '../../prefs';
+import { refreshCurrentPage } from '../../pageWatcher';
+import { getLinkIcons, setLinkIcons, getToastOverTracked, getNonSteamWidgets, playbarFor } from '../../prefs';
 import { readBig } from '../../heavyArt';
 import { clickMethod } from '../../openLink';
 import { formatLastPlayed, lastPlayedBox, playTimeBox } from '../../playbarPlaytime';
@@ -571,6 +576,80 @@ register({
 		} finally {
 			pauseCosts(false);
 		}
+	},
+});
+
+/** Break: `heropos`. Tried on and taken off before anything is painted. */
+register({
+	id: 'page.heropos',
+	group: 'game page',
+	title: 'A moved header picture shows the part that was chosen',
+	run: () => {
+		const img = heroImage();
+		const id = getCurrentAppid();
+		if (!img || !id) return S('no game page with a header picture is open');
+		const at = () => ((c) => `${c.objectPosition} ${(c as any).objectViewBox}`)(img.ownerDocument.defaultView!.getComputedStyle(img));
+		const bad: string[] = [];
+		const f = { w: 1000, h: 500, iw: 1500, ih: 500 };
+		if (moved(PLAIN, f, 250, 90).x !== 0 || moved(PLAIN, f, 250, 90).y !== 50) bad.push('dragging does not follow the hand');
+		const spot = (p: HeroPos) => (300 + (p.x / 100) * (1500 * p.z - 1000)) / p.z;
+		if (Math.abs(spot(zoomed({ x: 20, y: 50, z: 1 }, f, 2, 300, 100)) - spot({ x: 20, y: 50, z: 1 })) > 0.01) bad.push('zooming moves the spot under the mouse');
+		try {
+			showHeroPos({ x: 0, y: 100, z: 2 });
+			if (at() !== '0% 100% inset(50% 50% 0% 0%)') bad.push(`the page shows ${at()}`);
+		} finally {
+			showHeroPos(getHeroPos(id));
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/heroPosition.ts, dom.ts data-gpe-hero-pos') : P(getHeroPos(id) ? 'this game has a place of its own' : 'this game shows Steam’s place');
+	},
+});
+
+/** Breaks: `linkfile`, `linkicon`. Nothing is started: a link of ours to a file that is not there, then to one every Windows has (only its icon is read). */
+register({
+	id: 'links.file',
+	group: 'game page',
+	title: 'A link can start a program, and links have their icons',
+	run: async () => {
+		const bad: string[] = [];
+		const reads: Array<[string, string | null]> = [
+			['C:\\Mod Tools\\MO2.exe', '"C:\\Mod Tools\\MO2.exe"'],
+			['"D:/a b/run.bat" -x "1 2"', '"D:\\a b\\run.bat" -x "1 2"'],
+			['C:\\Mod Tools\\MO2.exe --game Skyrim', '"C:\\Mod Tools\\MO2.exe" --game Skyrim'],
+			['C:\\bad|name.exe', null],
+			['"notepad"', null],
+		];
+		for (const [typed, want] of reads) if (readLink(typed) !== want) bad.push(`${typed} is read as ${readLink(typed)}`);
+		if (programOf('https://example.com/a.exe') || !programOf(reads[0][1]!)) bad.push('programs and web addresses are mixed up');
+		const name = 'Nativefier Test Link';
+		try {
+			await backend.save_preset(name, '"C:\\gpe-not-there\\none.exe"', false);
+			const r = asJson<{ ok: boolean; error?: string }>(await backend.open_link_file(name, false));
+			if (r.ok || !/gone/.test(r.error ?? '')) bad.push(`a program that is gone answers ${JSON.stringify(r)}`);
+			await backend.save_preset(name, '"C:\\Windows\\notepad.exe"', false);
+			if (!(await backend.link_file_icon(name)).startsWith('iVBOR')) bad.push('no icon is read from a program');
+		} finally {
+			await backend.delete_preset(name);
+		}
+		const box = getLibraryDocument().querySelector('.gpe-grid');
+		const n = box?.querySelectorAll('.gpe-cell').length ?? 0;
+		const was = localStorage.getItem('gpe-link-icons');
+		try {
+			// off and on for a moment, whatever is set: they are off for most people
+			for (const on of n ? [false, true] : []) {
+				if (getLinkIcons() !== on) setLinkIcons(on);
+				refreshCurrentPage();
+				await wait(600);
+				const icons = getLibraryDocument().querySelectorAll('.gpe-grid .gpe-li').length;
+				if (on ? icons < n : icons) bad.push(on ? `${icons} of ${n} links have room for an icon` : 'links have icons although they are off');
+			}
+		} finally {
+			if (localStorage.getItem('gpe-link-icons') !== was) {
+				if (was === null) localStorage.removeItem('gpe-link-icons');
+				else localStorage.setItem('gpe-link-icons', was);
+				refreshCurrentPage();
+			}
+		}
+		return bad.length ? F(bad.join('; '), 'frontend/presetStore.ts readLink, backend/linkprog.lua, frontend/linkIcon.tsx') : P(n ? `${n} links on this page, icons come and go` : 'no links on the open page: icons not tried');
 	},
 });
 

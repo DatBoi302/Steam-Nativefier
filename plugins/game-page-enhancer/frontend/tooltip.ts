@@ -25,6 +25,7 @@ const SCOPES = [
 	'[data-gpe-emu]',
 	'[data-gpe-pb]',
 	'[data-gpe-logo-editor]',
+	'[data-gpe-hero-editor]',
 	'[data-gpe-collapse-all]',
 	'[data-gpe-fromstore]',
 	'.gpe-chev',

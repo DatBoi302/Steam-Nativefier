@@ -470,6 +470,8 @@ register({
 			const all: HTMLElement[] = [];
 			for (let e: HTMLElement | null = list; e; e = e.parentElement) all.push(e);
 			const was = all.map((e) => e.scrollTop);
+			// in a narrow window the page is one column and scrolls as a whole: that is the list then
+			const scroller = doc.defaultView!.getComputedStyle(list).overflowY === 'visible' ? list.closest('.gw-body') : list;
 			const room = list.clientHeight - list.scrollHeight; // below 0: the list is longer than the window even with every line shut
 			const moved: string[] = [];
 			const lines = [...list.querySelectorAll<HTMLElement>('.gw-arr')];
@@ -480,7 +482,7 @@ register({
 				if (list.scrollHeight <= list.clientHeight + 1) fits++;
 				all.forEach((e, i) => {
 					const by = Math.round(e.scrollTop - was[i]);
-					if (Math.abs(by) > 1) moved.push(`${b.getAttribute('aria-label')}: ${i ? e.className.split(' ')[0] || e.tagName : 'the list'} by ${by} px`);
+					if (Math.abs(by) > 1) moved.push(`${b.getAttribute('aria-label')}: ${e === scroller ? 'the list' : e.className.split(' ')[0] || e.tagName} by ${by} px`);
 					e.scrollTop = was[i];
 				});
 			}

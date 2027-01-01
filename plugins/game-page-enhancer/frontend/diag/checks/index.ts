@@ -37,7 +37,7 @@ const DEV = `ui.party ui.influence ui.nothing ui.cast ui.backdrop ui.moves ui.ac
 	stylizer.pool stylizer.sizes stylizer.made emu.ready emu.options kind.rule links.plain itch.login-route itch.key itch.view art.fresh art.icon.official art.match
 	achievements.allhidden diag.ids sb.fallbacks shortcut.names set.fresh module.fresh fresh.folders acct.fresh`.split(/\s+/);
 /** These make things fail on purpose. */
-const PROVOKES = 'itch.key sb.fallbacks backend.mistakes files.names diag.hears itch.names install.names'.split(' ');
+const PROVOKES = 'links.file itch.key sb.fallbacks backend.mistakes files.names diag.hears itch.names install.names'.split(' ');
 /** Quick, and what a report is read for first: never dropped when the time is up. */
 const ALWAYS = 'env.versions diag.hears page.errors steam.parts steam.globals steam.sections err.recent leak.after'.split(' ');
 

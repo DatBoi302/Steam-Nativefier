@@ -442,6 +442,10 @@ function buildBaseCss(): string {
 		:is(.gpe-sw, .gm, .gi, .hb, .ga, .ovp, .gpe-host, .gpe-emu-page, .gpe-dg, .gpe-ck) button::before { content: none; }
 		.gpe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(112px, calc((100% - (var(--gpe-cols, 3) - 1) * 6px) / var(--gpe-cols, 3))), 1fr)); gap: 6px; } /* the chosen column count, fewer when a cell would be under 112 px (a theme's narrow column) */
 		.gpe-grid > .gpe-cell { min-width: 0; overflow: hidden; }
+		.gpe-li { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; opacity: .9; }
+		.gpe-grid.gpe-grid.gpe-grid.gpe-grid .gpe-cell > div > div:has(.gpe-li) { justify-content: flex-start !important; text-align: left !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* with icons the names start on one line */
+		.gpe-grid.gpe-grid[data-dress] .gpe-cell > div > div:has(.gpe-li) { padding-left: 6px !important; }
+		.gpe-grid.gpe-grid .gpe-cell > div > div > span:has(.gpe-li) { padding-left: 0 !important; padding-right: 0 !important; text-align: left !important; } .gpe-li > img { display: block; width: 14px; height: 14px; border-radius: 2px; object-fit: contain; }
 		.gpe-grid[data-dress] .gpe-cell > div > div { look: button; }
 		${breaks.linkink ? '' : '.gpe-grid:is([data-dress=full], [data-dress]:hover) .gpe-cell > div > div:is([data-dress=full] *, :hover) > span { color: inherit !important; }'} /* on a button the button's own ink counts, not the page's */
 		.gpe-grid[data-dress=hover] .gpe-cell > div > div:not(:hover) { background: none; border-color: transparent; box-shadow: none; }
@@ -711,6 +715,7 @@ function buildBaseCss(): string {
 .gpe-emu-flabel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; }
 .gpe-emu-ro { opacity: .65; font-size: 12px; }
 .gpe-emu-fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+html[data-gpe-hero-pos] ${topCap} img${steamSel('topCap', 'ImgSrc')}:not(${steamSel('topCap', 'ImgBlur')}) { object-fit: cover !important; object-position: var(--gpe-hero-at) !important; object-view-box: var(--gpe-hero-cut) !important; }
 html[data-gpe-logo-pos] ${boxContainer} ${boxSizer} { left: var(--gpe-logo-l) !important; top: var(--gpe-logo-t) !important; width: var(--gpe-logo-w) !important; height: var(--gpe-logo-h) !important; }
 html[data-gpe-logo-pos] ${boxContainer} ${titleLogo} { object-position: 50% 50% !important; }
 html[data-gpe-logo-k] ${boxContainer} ${boxSizer}:has(img${titleLogo}[src*="customimages"]) { transform: scale(var(--gpe-logo-k)); transform-origin: center bottom; }
@@ -718,7 +723,10 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${bottomLeft}:has(img${titleLog
 html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${upperLeft}:has(img${titleLogo}[src*="customimages"]) { transform-origin: left top; }
 html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${upperCenter}:has(img${titleLogo}[src*="customimages"]) { transform-origin: center top; }
 html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleLogo}[src*="customimages"]) { transform-origin: center center; }
-.gpe-logoed { position: fixed; z-index: 70; pointer-events: none; }
+.gpe-logoed { position: fixed; z-index: 70; pointer-events: none; color: #fff; }
+.gpe-heroed-area { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); }
+.gpe-heroed-area.drag { cursor: grabbing; }
+.gpe-heroed .gpe-slider { width: 190px; }
 .gpe-logoed-box { position: absolute; border: 1.5px dashed #fff; background: rgba(0,0,0,.14); box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: auto; cursor: move; touch-action: none; }
 .gpe-logoed-box.drag { background: rgba(0,0,0,.22); }
 .gpe-logoed-box.anim { transition: left .22s cubic-bezier(.2,.8,.25,1), top .22s cubic-bezier(.2,.8,.25,1); }
@@ -732,12 +740,12 @@ html[data-gpe-logo-k] ${boxContainer} ${boxSizer}${centerCenter}:has(img${titleL
 .gpe-logoed-h.side.vert::after { top: 50%; left: 3px; height: 26px; width: 4px; transform: translateY(-50%); }
 .gpe-logoed-box:hover .gpe-logoed-h.side::after, .gpe-logoed-box.drag .gpe-logoed-h.side::after { opacity: .9; }
 .gpe-logoed.through .gpe-logoed-box, .gpe-logoed.through .gpe-logoed-dot, .gpe-logoed.through .gpe-logoed-h { pointer-events: none; }
-.gpe-logoed-hint { position: absolute; left: 50%; top: calc(22% + 48px); transform: translateX(-50%); padding: 3px 10px; border-radius: 6px; background: rgba(12,16,22,.7); font-size: 11px; opacity: .85; pointer-events: none; white-space: nowrap; }
+.gpe-logoed-hint { position: absolute; left: 50%; top: calc(22% + 48px); transform: translateX(-50%); padding: 3px 10px; border-radius: 6px; background: rgba(12,16,22,.86); color: #fff; font-size: 11px; pointer-events: none; white-space: nowrap; }
 .gpe-logoed-dot { position: absolute; width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.95); background: rgba(255,255,255,.55); box-shadow: 0 0 0 2px rgba(0,0,0,.45); transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; transition: transform .12s, background-color .12s, box-shadow .12s; }
 .gpe-logoed-dot:hover { transform: translate(-50%, -50%) scale(1.35); background: #fff; }
 .gpe-logoed-dot.on { background: var(--gpe-accent, #4c9be8); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gpe-accent, #4c9be8) 35%, transparent); }
 .gpe-logoed-bar { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(12,16,22,.86); pointer-events: auto; white-space: nowrap; }
-.gpe-logoed-status { font-size: 12px; opacity: .85; margin-right: 6px; }
+.gpe-logoed-status { color: #fff; font-size: 12px; margin-right: 6px; }
 .gpe-nos { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 6px; }
 .gpe-nos-store { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .gpe-nos-store.one { grid-template-columns: minmax(0, 1fr); }

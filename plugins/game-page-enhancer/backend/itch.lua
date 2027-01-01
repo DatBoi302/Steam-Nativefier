@@ -1596,9 +1596,60 @@ static partial class GpeFetch
 		return 0;
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern bool AllowSetForegroundWindow(int pid);
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+
+	static object Ask(object o, string name, System.Reflection.BindingFlags how, params object[] a) { return o.GetType().InvokeMember(name, how, null, o, a); }
+
+	// Opens a file as a double click on the desktop does. Steam ends every program started below it when it closes, so Explorer starts this one.
+	static int ShellOpen(string file, string args, string dir)
+	{
+		mouse_event(1, 0, 0, 0, UIntPtr.Zero); // a move by nothing: Windows then lets this program say who may come to the front
+		AllowSetForegroundWindow(-1);
+		try
+		{
+			object windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39")));
+			object[] a = new object[] { 0, null, 8, 0, 1 };
+			System.Reflection.ParameterModifier m = new System.Reflection.ParameterModifier(5);
+			m[3] = true;
+			object desk = windows.GetType().InvokeMember("FindWindowSW", System.Reflection.BindingFlags.InvokeMethod, null, windows, a, new System.Reflection.ParameterModifier[] { m }, null, null);
+			object app = Ask(Ask(desk, "Document", System.Reflection.BindingFlags.GetProperty), "Application", System.Reflection.BindingFlags.GetProperty);
+			Ask(app, "ShellExecute", System.Reflection.BindingFlags.InvokeMethod, file, args, dir, "", 1);
+			return 0;
+		}
+		catch { }
+		// no Explorer (another shell): started from here, it then ends with Steam
+		ProcessStartInfo i = new ProcessStartInfo(file, args);
+		i.UseShellExecute = true;
+		i.WorkingDirectory = dir;
+		using (Process.Start(i)) { }
+		return 10;
+	}
+
+	// What Explorer shows for a file: also for scripts and shortcuts, and for Windows' own programs, which keep their icons elsewhere
+	static int SaveFileIcon(string file, string png)
+	{
+		using (System.Drawing.Icon i = System.Drawing.Icon.ExtractAssociatedIcon(file))
+		{
+			if (i == null) return 1;
+			using (System.Drawing.Bitmap b = i.ToBitmap()) b.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+		}
+		return 0;
+	}
+
 	static int Main(string[] args)
 	{
 		if (args.Length < 1) return 2;
+		if (args.Length == 2 && args[0] == "--shell-open")
+		{
+			try { string[] l = Encoding.UTF8.GetString(Convert.FromBase64String(args[1])).Split('\n'); return ShellOpen(l[0], l[1], l[2]); } catch { return 1; }
+		}
+		if (args.Length == 3 && args[0] == "--file-icon")
+		{
+			try { return SaveIcon(args[1], args[2]) == 0 ? 0 : SaveFileIcon(args[1], args[2]); } catch { return 1; }
+		}
 		if (args.Length == 3 && args[0] == "--icon")
 		{
 			try { return SaveIcon(args[1], args[2]); } catch { return 1; }
@@ -2117,6 +2168,32 @@ function M.gog_start(appid, game, installer, title, root, kept)
 	return require("downloads").add(appid, { store = "gog", game = game, upload = tostring(installer or ""), title = keep_name or safe_name(title, game), root = root })
 end
 
+--- Opens a file with Explorer's help, so it does not end with Steam. True when it was handed over.
+function M.shell_open(file, args, dir)
+	local tool = helper()
+	if not tool then
+		return false
+	end
+	local data = require("base64").encode(require("text").to_utf8(file .. "\n" .. args .. "\n" .. dir))
+	local _, code = require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --shell-open ' .. data, 15000)
+	return code == 0 or code == 10
+end
+
+--- The first icon of a program as a PNG file; `any`: else what Explorer shows for the file. True when there is one.
+function M.exe_icon(exe, png, any)
+	local tool = helper()
+	if not tool or exe:find('["%c]') then
+		return false
+	end
+	os.remove(png .. ".new")
+	require("proc").run_wait('"' .. tool:gsub("/", "\\") .. (any and '" --file-icon "' or '" --icon "') .. exe:gsub("/", "\\") .. '" "' .. png .. '.new"', 10000)
+	if not read(png .. ".new") then
+		return false
+	end
+	os.remove(png)
+	return os.rename(png .. ".new", png) and true or false
+end
+
 --- { ok, path } of the game's list icon as a PNG file: from its program, else the picture given.
 function M.icon(appid, exe, b64)
 	if not appid:match("^%d+$") then
@@ -2128,17 +2205,8 @@ function M.icon(appid, exe, b64)
 	end
 	local png = (paths.data("icons") .. "\\itch_" .. appid .. ".png"):gsub("/", "\\")
 	if exe ~= "" then
-		local tool = helper()
-		if not tool or exe:find('["%c]') then
-			return { ok = false }
-		end
-		os.remove(png .. ".new")
-		require("proc").run_wait('"' .. tool:gsub("/", "\\") .. '" --icon "' .. exe:gsub("/", "\\") .. '" "' .. png .. '.new"', 10000)
-		if not read(png .. ".new") then
-			return { ok = false }
-		end
-		os.remove(png)
-		return { ok = os.rename(png .. ".new", png) and true or false, path = png }
+		local ok = M.exe_icon(exe, png)
+		return { ok = ok, path = ok and png or nil }
 	end
 	local data = b64 ~= "" and require("base64").decode(b64)
 	if type(data) ~= "string" or data:sub(2, 4) ~= "PNG" then

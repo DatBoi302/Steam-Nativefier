@@ -1,8 +1,8 @@
 import { BAR_ICON, fillBarButton } from '../../storeBar';
 import { asJson } from '../../bridge';
-import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, storeAddress, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
+import { askBrowser, browserGo, closeStoreBrowser, isStoreBrowserOpen, openStoreBrowser, sendToBrowser, storeAddress, storeBrowserNav, storeBrowserRect, storeBrowserState, storeBrowserWhere } from '../../storeBrowser';
 import { getLibraryDocument } from '../../dom';
-import { getItchDark } from '../../prefs';
+import { getItchDark, setStoreZoom } from '../../prefs';
 import { breaks } from '../breaks';
 import { getAccounts } from '../../accounts';
 import { closeSignIn, openSignIn, SESSION_COOKIES, signInLog } from '../../storeSignIn';
@@ -110,6 +110,64 @@ register({
 		if (!dark?.now || !light || light.now || light.color === dark.color) return W('dark itch.io does nothing: the site changed its own dark theme, or the browser helper did not switch it', 'vendor/webview2/gpe_browser.cs DARK (class dark_theme on the body)', data);
 		if (!during.probe?.webviewProcesses) return W('opened, but no browser process of ours was seen (the check may be blind)', 'backend/storebrowser.lua status probe', data);
 		return P(`opened in ${opened} ms, itch.io, GOG and Epic loaded, closed with nothing left (${during.probe.webviewProcesses} processes while open)`, data);
+	},
+});
+
+register({
+	id: 'sb.manners',
+	group: 'store browser',
+	title: 'The store browser starts without holding the plugin up, keeps its zoom, and rests while out of sight',
+	limitMs: 40_000,
+	run: async (): Promise<Result> => {
+		if (isStoreBrowserOpen()) return S('the store browser is open now (it is not closed under the user)');
+		if (outOfSight()) return outOfSight()!;
+		const before = localStorage.getItem('gpe-store-zoom');
+		const bad: string[] = [];
+		const data: Record<string, unknown> = {};
+		setStoreZoom(1.1);
+		try {
+			const open = openStoreBrowser('itch', 'https://itch.io/');
+			// how long the plugin's back end keeps another question waiting meanwhile
+			let held = 0;
+			let there = false;
+			void open.finally(() => (there = true));
+			while (!there) {
+				const t = Date.now();
+				await backend.list_presets();
+				held = Math.max(held, Date.now() - t + (breaks.storewait ? 1000 : 0));
+				await wait(40);
+			}
+			data.held_ms = held;
+			const r = await open;
+			if (!r.ok) return W(`did not open: ${r.reason}`, 'sb.roundtrip says more', data);
+			const look = async (ok: (w: any) => boolean, ms: number): Promise<any> => {
+				let w: any = null;
+				for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if ((w = await askBrowser({ t: 'where' })) && ok(w)) break;
+				return w;
+			};
+			const a = await look((w) => w.visible, 9000);
+			data.zoom = a?.zoom;
+			if (!a?.visible) return W('the shop did not come into view', 'sb.placement says more', data);
+			if (Math.abs(a.zoom - 1.1) > 0.01) bad.push(`the zoom is ${a.zoom}, not the 1.1 that was kept`);
+			sendToBrowser({ t: 'hide', soon: !breaks.storerest });
+			const b = await look((w) => w.resting, 5000);
+			if (!b?.resting) bad.push('out of sight it goes on working');
+			sendToBrowser({ t: 'show' });
+			const c = await look((w) => w.visible && !w.resting, 3000);
+			if (!c?.visible || c.resting) bad.push('it does not wake up when it is shown again');
+			if (held > 600) bad.push(`the plugin answered nothing for ${held} ms while the browser started (right after an update that is the helper being built, once)`);
+		} finally {
+			closeStoreBrowser();
+			if (before === null) localStorage.removeItem('gpe-store-zoom');
+			else localStorage.setItem('gpe-store-zoom', before);
+			// the next check counts what is left running
+			for (let i = 0; i < 12; i++) {
+				const p = (await status()).probe;
+				if (!p?.helperProcesses && !p?.webviewProcesses) break;
+				await wait(500);
+			}
+		}
+		return bad.length ? F(bad.join('; '), 'vendor/webview2/gpe_browser.cs Rest / Wake / zoom, backend/storebrowser.lua start', data) : P(`others waited ${data.held_ms} ms at most, zoom kept, rests and wakes`, data);
 	},
 });
 

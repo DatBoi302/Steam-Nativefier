@@ -1,6 +1,7 @@
 import { breaks } from './diag/breaks';
 import { getLibraryDocument } from './dom';
 import { findByLabel } from './steamText';
+import { heroImage, openHeroEditor } from './heroEditor';
 import { openLogoEditor } from './logoEditor';
 import { onAppPage } from './pageWatcher';
 import { getRow } from './emulators';
@@ -320,6 +321,17 @@ export function decorateManageMenu(menu: Element, doc: Document, closeMenu: () =
 		anchor.after(logo);
 		anchor = logo;
 	}
+	if (appid && !doc.querySelector('[data-gpe-native-menu]') && heroImage()) {
+		const hero = anchor.cloneNode(false) as HTMLElement;
+		hero.setAttribute(ITEM_ATTR, 'hero');
+		hero.textContent = 'Adjust header';
+		hero.addEventListener('click', () => {
+			closeMenu();
+			setTimeout(() => openHeroEditor(appid), 60);
+		});
+		anchor.after(hero);
+		anchor = hero;
+	}
 	if (appid && getRow(appid)?.installs.length && doc.querySelector('[data-gpe-emu]')) {
 		const emu = anchor.cloneNode(false) as HTMLElement;
 		emu.setAttribute(ITEM_ATTR, 'emulator');
@@ -386,6 +398,7 @@ export function decorateArtMenu(menu: Element, doc: Document, at: { x?: number; 
 	if (logoImg && ownLogo) {
 		add('art-logo', 'Adjust Logo', () => void openLogoEditor(appid));
 	}
+	if (heroImage()) add('art-hero', 'Adjust Header', () => void openHeroEditor(appid));
 	if (real || shortcut) {
 		const r = logoImg?.getBoundingClientRect();
 		const onLogo = !!r && at.x !== undefined && at.y !== undefined && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;

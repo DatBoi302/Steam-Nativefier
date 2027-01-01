@@ -1,6 +1,7 @@
 import { MenuGroup, MenuItem, MenuSeparator } from 'millennium';
 import { cloneElement, isValidElement } from 'react';
 import { getLibraryDocument } from './dom';
+import { heroImage, openHeroEditor } from './heroEditor';
 import { openLogoEditor } from './logoEditor';
 import { getCurrentAppid } from './pageWatcher';
 import { getOwnLogo } from './prefs';
@@ -49,6 +50,7 @@ export function menuPlan(appid: number, browse?: (e?: unknown) => void): MenuPla
 			{ key: 'sgdb', label: 'Browse SteamGridDB', run: () => openSgdbBrowser({ ...game, slot: menuSlot(appid) }) },
 			{ key: 'stylize', label: 'Stylize capsule', run: () => openStylizer(game) },
 			...on(logoHere(appid), { key: 'logo', label: 'Adjust logo', run: () => void openLogoEditor(appid) }),
+			...on(getCurrentAppid() === appid && heroImage(), { key: 'hero', label: 'Adjust header', run: () => void openHeroEditor(appid) }),
 		],
 		manage: [
 			...on(keeper(appid), { key: 'files', label: 'Updates', run: () => openGameFiles(appid) }),

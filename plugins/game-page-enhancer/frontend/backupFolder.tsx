@@ -34,6 +34,14 @@ export async function pickGameFile(game: string): Promise<string> {
 		return '';
 	}
 }
+/** Steam's file window for a program a link shall start; '' when it was cancelled. */
+export async function pickProgram(): Promise<string> {
+	try {
+		return asPath(await sc()?.System?.OpenFileDialog?.({ strTitle: 'A program or file to open from the game page', rgFilters: [{ strFileTypeName: 'Programs', rgExtensions: ['exe', 'bat', 'cmd', 'lnk', 'jar', 'ahk'] }, { strFileTypeName: 'All files', rgExtensions: ['*'] }] }));
+	} catch {
+		return '';
+	}
+}
 export async function pickFolder(title: string, initial: string): Promise<string> {
 	pickFailed = '';
 	const dialog = sc()?.System?.OpenFileDialog;

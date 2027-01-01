@@ -7,7 +7,7 @@ import { ensureStyles, getLibraryDocument } from './dom';
 import { openInBrowser } from './openLink';
 import { breaks } from './diag/breaks';
 import { historyOpener, record, showHistoryMenu } from './browserHistory';
-import { getBrowserHistory, getItchDark, setItchDark } from './prefs';
+import { getBrowserHistory, getItchDark, getStoreZoom, setItchDark, setStoreZoom } from './prefs';
 import { getCurrentPath, goQuietly, onLocation, onNavigate } from './pageWatcher';
 import { steamSel } from './steamSelectors';
 import { isLabel } from './steamText';
@@ -48,6 +48,17 @@ let phase: Phase = 'starting';
 let helperVisible = false;
 export const storeBrowserState = () => ({ phase, shown, helperVisible, covered: covered(), steamCovered: !!host?.ownerDocument.hidden, path: getCurrentPath(), connected: ws?.readyState === WebSocket.OPEN });
 let nav: BrowserNav = { url: '', title: '', loading: false, canBack: false, canForward: false };
+let opened = false; // the first page shows; until then the panel says what is opening
+let notice = '';
+let noticeEnd: ReturnType<typeof setTimeout> | undefined;
+/** A line in the bar for a few seconds, in place of the page's title. */
+function say(text: string) {
+	notice = text;
+	clearTimeout(noticeEnd);
+	noticeEnd = setTimeout(() => ((notice = ''), changed()), 6000);
+	changed();
+}
+let typeAddress: (() => void) | null = null;
 let lastFacts: PageFacts | null = null;
 let startingUrl = '';
 let startingPrepare: Prepare | undefined; // a page asked for while the browser still starts takes the place of the first one
@@ -152,11 +163,29 @@ function sync(force = false) {
 		sendToBrowser({ t: want ? 'show' : 'hide' });
 	}
 }
+let header: Element | null = null;
+/** Steam's own top bar (tabs, window buttons): the widest low box around the Library tab. Some themes let the page begin behind it. */
+function findHeader(doc: Document): Element | null {
+	const wide = (doc.defaultView?.innerWidth ?? 0) * 0.6;
+	const all = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
+	for (let n = all.nextNode() as Element | null; n; n = all.nextNode() as Element | null) {
+		if (n.childElementCount || !isLabel(n, 'libraryTab') || n.closest('.gpe-store-host') || !n.getBoundingClientRect().height) continue;
+		let best: Element | null = null;
+		for (let p = n.parentElement; p && p !== doc.body; p = p.parentElement) {
+			const r = p.getBoundingClientRect();
+			if (r.height > 140) break;
+			if (r.top < 40 && r.width > wide) best = p;
+		}
+		if (best) return best;
+	}
+	return null;
+}
 /** Covers the whole library window under Steam's top bar (the game list too), like Steam's own store view: from the top of the main panel to the window's edges. */
 function place(doc: Document) {
 	if (!host) return;
 	if (host.parentElement !== doc.body) doc.body.appendChild(host);
-	const top = Math.round(pageNode(doc)?.getBoundingClientRect().top ?? 0);
+	const bar = header?.isConnected ? header.getBoundingClientRect() : null;
+	const top = Math.round(Math.max(pageNode(doc)?.getBoundingClientRect().top ?? 0, bar && bar.height < 140 ? bar.bottom : 0));
 	if (host.style.top !== `${top}px`) host.style.top = `${top}px`;
 	const w = doc.defaultView;
 	// the shop is a window of its own over Steam's: it leaves the edges free that resize Steam's window
@@ -187,7 +216,7 @@ onNavigate((_appid, info) => void (!info.refresh && onLeave()));
 onLocation(onLeave);
 
 function teardown() {
-	banner = '';
+	banner = notice = '';
 	host?.ownerDocument.removeEventListener('click', onTabClick, true);
 	if (timer) clearInterval(timer);
 	timer = null;
@@ -237,6 +266,17 @@ function onMessage(m: any) {
 			break;
 		case 'vis':
 			helperVisible = !!m.v;
+			if (helperVisible && !opened) ((opened = true), changed());
+			break;
+		case 'blocked':
+			say('No downloads in here. “Open in browser” on the right does it.');
+			break;
+		case 'zoom':
+			if (m.z >= 0.25 && m.z <= 5) setStoreZoom(m.z);
+			break;
+		case 'key':
+			if (m.k === 'close') closeStoreBrowser();
+			else typeAddress?.();
 			break;
 		case 'snap':
 			if (view) view.style.backgroundImage = `url(data:image/jpeg;base64,${m.data})`;
@@ -305,6 +345,18 @@ async function connect(port: number, secret: string): Promise<boolean> {
 	});
 }
 
+type Started = { ok: boolean; starting?: boolean; port?: number; secret?: string; reason?: string };
+/** Starts the helper and asks until it is there. Asked from here in short steps: the plugin's back end goes on answering everything else. */
+async function startHelper(force: boolean, mine: () => boolean): Promise<Started> {
+	let r = asJson<Started>(await backend.storebrowser_start(force, forced).catch(() => '{}'));
+	for (const end = Date.now() + 20_000; r.ok && r.starting && mine(); ) {
+		if (Date.now() > end) return { ok: false, reason: 'the browser did not start in time' };
+		await new Promise((res) => setTimeout(res, 60));
+		r = asJson<Started>(await backend.storebrowser_started().catch(() => '{}'));
+	}
+	return r;
+}
+
 const reasonText = (r: string) => (r || 'it could not start').replace(/\.$/, '');
 /** Runs once the helper answers and before the first page: carries a store sign-in over and returns the address to open (or nothing: the asked one). */
 export type Prepare = (target: string) => Promise<string | undefined>;
@@ -335,6 +387,7 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	ensureStyles(doc);
 	teardown();
 	phase = 'starting';
+	opened = false;
 	startingUrl = target;
 	startingPrepare = prepare;
 	nav = { url: target, title: '', loading: true, canBack: false, canForward: false };
@@ -344,18 +397,20 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	openLayer(h, { view: true });
 	host = h;
 	doc.addEventListener('click', onTabClick, true);
+	header = findHeader(doc);
 	place(doc);
 	root = createRoot(h);
 	root.render(<Panel store={store} />);
 	changed();
-	let r = asJson<{ ok: boolean; port?: number; secret?: string; reason?: string }>(await backend.storebrowser_start(false, forced).catch(() => '{}'));
+	let r = await startHelper(false, () => host === h);
 	let connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
-	if (r.ok && !connected) {
+	if (host === h && r.ok && !connected) {
 		// a stale helper (crashed, or from before a Steam restart): start a fresh one
-		r = asJson(await backend.storebrowser_start(true, forced).catch(() => '{}'));
+		r = await startHelper(true, () => host === h);
 		connected = r.ok && !!r.port && (await connect(r.port, r.secret ?? ''));
 	}
-	if (!host || host !== h) return { ok: false, reason: 'closed' }; // closed while starting
+	if (!host) void backend.storebrowser_stop(); // closed while it was starting: nobody will ever talk to it
+	if (host !== h) return { ok: false, reason: 'closed' };
 	if (!connected) {
 		const reason = reasonText(r.reason ?? 'it did not answer');
 		teardown();
@@ -380,6 +435,7 @@ export async function openStoreBrowser(store: ShopId, url?: string, prepare?: Pr
 	watch.observe(doc.body, { childList: true });
 	view = h.querySelector('.gpe-store-view');
 	sync(true);
+	if (!breaks.storezoom) sendToBrowser({ t: 'zoom', z: getStoreZoom() });
 	sendToBrowser({ t: 'dark', on: getItchDark() }); // before the first page, so it never flashes white
 	sendToBrowser({ t: 'nav', url: first ?? asked });
 	changed();
@@ -421,6 +477,10 @@ export function storeAddress(text: string, store: ShopId): string {
 function Field({ store, title, where, url, busy }: { store: ShopId; title: string; where: string; url: string; busy: boolean }) {
 	const [typing, setTyping] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		typeAddress = () => phase === 'ready' && !banner && setTyping(true);
+		return () => void (typeAddress = null);
+	}, []);
 	useEffect(() => {
 		if (!typing) return;
 		box.current?.focus();
@@ -493,7 +553,7 @@ function Panel({ store }: { store: ShopId }) {
 				<Btn d={IC.back} label="Back" disabled={!nav.canBack || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'back' })} />
 				<Btn d={IC.fwd} label="Forward" disabled={!nav.canForward || phase !== 'ready'} onClick={() => sendToBrowser({ t: 'forward' })} />
 				<Btn d={nav.loading ? IC.stop : IC.reload} label={nav.loading ? 'Stop' : 'Reload'} disabled={phase !== 'ready'} onClick={() => sendToBrowser({ t: nav.loading ? 'stop' : 'reload' })} />
-				<Field store={now} title={banner || nav.title || STORE_NAMES[now]} where={banner ? 'Sign-in' : where} url={nav.url} busy={nav.loading && phase === 'ready'} />
+				<Field store={now} title={banner || notice || nav.title || STORE_NAMES[now]} where={banner ? 'Sign-in' : where} url={nav.url} busy={nav.loading && phase === 'ready'} />
 				{storeBarExtras.map((x, i) => (
 					<span key={i} className="gpe-store-extra">
 						{x.render(nav)}
@@ -505,7 +565,7 @@ function Panel({ store }: { store: ShopId }) {
 				<Btn d={IC.close} label="Close" onClick={closeStoreBrowser} />
 			</div>
 			<div className="gpe-store-view">
-				{phase === 'starting' && <span className="gpe-store-note">Starting the store browser…</span>}
+				{(phase === 'starting' || (phase === 'ready' && !opened)) && <span className="gpe-store-note">Opening {STORE_NAMES[now]}…</span>}
 				{phase === 'lost' && (
 					<span className="gpe-store-note">
 						The store browser stopped.{' '}

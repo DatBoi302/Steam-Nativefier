@@ -143,7 +143,7 @@ register({
 	id: 'theme.button',
 	group: 'theme',
 	title: 'The page menu\u2019s button can be seen and pressed also when a theme hides the tab row, the play bar\u2019s buttons, or makes the row only as wide as its links',
-	limitMs: 40_000,
+	limitMs: 50_000,
 	run: async (c): Promise<Result> => {
 		if (!(await onGamePage(c))) return S('no game page could be opened');
 		const doc = getLibraryDocument();
@@ -170,7 +170,7 @@ register({
 			for (const [what, css, want] of [
 				['the row hidden', `${row} { display: none !important; }`, 'inline'],
 				['the play bar cut off too', `${row} { display: none !important; } ${bar} { width: 0 !important; min-width: 0 !important; overflow: hidden !important; flex: none !important; padding: 0 !important; }`, 'free'],
-				['a short row without links', `${main} ${row} { width: fit-content !important; min-width: 300px; margin-right: auto !important; } ${main} ${row} :is(a, [role=link], [role=button]):not(.gpe-burger) { visibility: hidden !important; }`, 'inline'],
+				['a short row without links', `${main} ${row} { width: fit-content !important; min-width: 300px; max-width: 300px !important; margin-right: auto !important; } ${main} ${row} :is(a, [role=link], [role=button]):not(.gpe-burger) { visibility: hidden !important; }`, 'inline'],
 				['a row as wide as its links', `${main} ${row}:not(${steamSel('columns', 'ColumnContainer')} *) { width: fit-content !important; }`, ''],
 				['the row below the edge of a small window', `${main} { padding-top: 1600px !important; }`, ''],
 			] as const) {

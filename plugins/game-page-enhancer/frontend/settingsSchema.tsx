@@ -238,6 +238,7 @@ const linksBox: Card = {
 			opts: [2, 3, 4].map((n) => ({ v: n, l: String(n) })),
 			bind: val<string | number>(P.getLinkColumns, (v) => P.setLinkColumns(+v), 3, refreshCurrentPage),
 		},
+		{ id: 'lkIcons', t: 'sw', label: 'Icons', keywords: 'favicon favicons logo picture of the site program', tip: 'The site’s own small picture before each link, or the icon of the program it starts. Steam asks each site for it.', bind: val(P.getLinkIcons, P.setLinkIcons, false, refreshCurrentPage) },
 	],
 };
 
@@ -923,7 +924,7 @@ export const AREAS: Area[] = [
 						],
 					},
 					{ r: row('newsNew'), under: [kid('newsChip')] },
-					{ r: as(row('lkShow'), 'Links box'), under: [kid('lkCols'), { ...link('addLinks', 'Your own links', '', 'layout.links'), child: true, goLabel: 'Edit Links' } as Row] },
+					{ r: as(row('lkShow'), 'Links box'), under: [kid('lkCols'), kid('lkIcons'), { ...link('addLinks', 'Your own links', '', 'layout.links'), child: true, goLabel: 'Edit Links' } as Row] },
 					{
 						r: as(linkHandling, 'Left click on links'),
 						under: ([['clkLink', 'Links box'], ['clkStore', 'Store Page, Hub, Guides'], ['clkNews', 'News']] as const).map(([id, name]) => as(kid(id), name, { enabled: handling })),

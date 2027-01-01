@@ -1,3 +1,4 @@
+import { asJson } from './bridge';
 import { showCursorMenu } from './cursorMenu';
 import { isShortcutApp } from './matchStore';
 import { getCurrentAppid } from './pageWatcher';
@@ -25,6 +26,10 @@ export type LinkDescriptor = {
 	steamUrl?: string;
 	/** Steam has a view of its own for it (a post opens over the page): used instead of a browser tab. */
 	inSteam?: () => boolean;
+	/** A link that starts a program or opens a file on this PC: the saved link it stands for. */
+	file?: { name: string; url_template: string };
+	/** The saved link a web address was filled in from. */
+	from?: { name: string; url_template: string };
 };
 
 /** Which group of buttons a click belongs to: the native-style Store/Community/... row, the custom Links box, or News posts (each has its own default). */
@@ -180,12 +185,31 @@ function copyLink(e: ClickLike, text: string) {
 	void copyText(text, resolveWindow(e)).then((ok) => ok || console.warn('[GamePageEnhancer] copy failed'));
 }
 
-function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor) {
+/** Starts the program of a saved link, or opens the folder it is in. What went wrong is said where it can be read: in a toast. */
+export function openFile(file: { name: string }, folder = false): Promise<boolean> {
+	return backend.open_link_file(file.name, folder).then(asJson<{ ok: boolean; error?: string }>).then(
+		(r) => {
+			if (!r.ok && r.error !== 'cancelled') void import('./importer').then((m) => m.toast(`Could not open ${file.name}`, r.error ?? '', '', undefined, null));
+			return r.ok;
+		},
+		() => false,
+	);
+}
+
+function openWithMethod(e: ClickLike, method: OpenMethod, link: LinkDescriptor): void {
+	if (link.file) return void openFile(link.file);
 	if (method === 'steam') link.inSteam?.() || openInSteam(e, link);
 	else openInBrowser(e, link.httpUrl);
 }
 
 function showLinkMenu(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }, link: LinkDescriptor, kind: LinkKind) {
+	const file = link.file;
+	if (file)
+		return showCursorMenu(e, [
+			{ label: 'Open', tag: 'Default', onSelect: () => void openFile(file) },
+			{ label: 'Open Folder', onSelect: () => void openFile(file, true) },
+			{ label: 'Copy Path', onSelect: () => copyLink(e, /^"([^"]+)"/.exec(file.url_template)?.[1] ?? '') },
+		]);
 	const preferred = clickMethod(kind);
 	showCursorMenu(e, [
 		{ label: 'Open in Steam', tag: preferred === 'steam' ? 'Default' : undefined, onSelect: () => openWithMethod(e, 'steam', link) },

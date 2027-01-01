@@ -256,6 +256,10 @@ export function setLinkColumns(n: number) {
 	write(KEY_LINK_COLUMNS, String(n));
 }
 
+/** The picture of its site before each link (default off: showing them asks the sites for it). */
+export const getLinkIcons = (): boolean => read('gpe-link-icons') === 'true';
+export const setLinkIcons = (on: boolean) => write('gpe-link-icons', String(on));
+
 export type LinksScope = 'all' | 'nonsteam' | 'steam';
 const KEY_LINKS_SCOPE = 'gpe-links-scope';
 const KEY_ABOUT_OPEN = 'gpe-about-open-default';
@@ -834,6 +838,9 @@ export const setArtBackupLastRun = (t: number) => write('gpe-artbackup-last', St
 /** itch.io's own dark theme in the store browser. */
 export const getItchDark = (): boolean => read('gpe-itch-dark') === 'true';
 export const setItchDark = (on: boolean) => write('gpe-itch-dark', String(on));
+/** How far the shops are zoomed (Ctrl + wheel in them), 1 = 100 %. */
+export const getStoreZoom = (): number => Number(read('gpe-store-zoom')) || 1;
+export const setStoreZoom = (z: number) => write('gpe-store-zoom', String(z));
 /** Steam's overlay in the games of each store: the default, put into Steam's own switch of every game (steamOverlay.ts). */
 export const OVERLAY_STORES = ['epic', 'gog', 'itch', 'xbox'] as const;
 export type OverlayStore = (typeof OVERLAY_STORES)[number];

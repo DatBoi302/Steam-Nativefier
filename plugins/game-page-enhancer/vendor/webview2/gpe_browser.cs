@@ -62,13 +62,20 @@ class HostForm : Form
 	protected override bool ShowWithoutActivation { get { return true; } }
 }
 
+/// Windows Forms does not tell a control that its window was hidden: the page went on drawing behind a minimised Steam.
+class View : WebView2
+{
+	public void TellVisible() { OnVisibleChanged(EventArgs.Empty); }
+}
+
 static class Browser
 {
 	static string dir, profile, logFile, stateFile, secret;
 	static int steamPid, port;
 	static HostForm form;
-	static WebView2 web;
+	static View web;
 	static CoreWebView2Environment env;
+	static CoreWebView2 core; // kept: after a page crashed the control gives it out no more, though it works
 	static IntPtr owner = IntPtr.Zero;
 	static Rectangle rel = Rectangle.Empty; // the panel's content area, in physical pixels of Steam's window client area
 	static int panelW, panelH; // the size of Steam's window client area as the PANEL counts it (innerWidth x devicePixelRatio): 0 = not told
@@ -125,6 +132,8 @@ static class Browser
 		profile = Path.Combine(dir, "profile");
 		try { if (File.Exists(logFile) && new FileInfo(logFile).Length > 200000) File.Delete(logFile); } catch { }
 		Log("start pid " + Process.GetCurrentProcess().Id);
+		// one at a time: a helper left from before holds the profile
+		foreach (var p in Process.GetProcessesByName("gpe_browser")) using (p) if (p.Id != Process.GetCurrentProcess().Id) try { p.Kill(); p.WaitForExit(3000); } catch { }
 		try { File.Delete(stateFile); } catch { }
 		if (a.Length > 4) sim = a[4];
 		var bad = BadPins(a[3]);
@@ -145,7 +154,7 @@ static class Browser
 		if (string.IsNullOrEmpty(rt)) return Fail("the WebView2 runtime is missing");
 		form = new HostForm { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 200, 200), BackColor = Color.FromArgb(23, 26, 33) };
 		var _h = form.Handle;
-		web = new WebView2 { Dock = DockStyle.Fill };
+		web = new View { Dock = DockStyle.Fill, DefaultBackgroundColor = form.BackColor }; // no white flash before the first page; white again after it, pages count on that
 		form.Controls.Add(web);
 		form.Load += async (s, e) => { };
 		var init = Init(rt);
@@ -178,9 +187,9 @@ static class Browser
 	{
 		try
 		{
-			env = await CoreWebView2Environment.CreateAsync(null, profile);
+			env = await CoreWebView2Environment.CreateAsync(null, profile, new CoreWebView2EnvironmentOptions("--disk-cache-size=104857600")); // 100 MB: without a limit it grew to several hundred
 			await web.EnsureCoreWebView2Async(env);
-			var c = web.CoreWebView2;
+			var c = core = web.CoreWebView2;
 			c.Settings.AreDevToolsEnabled = false;
 			c.Settings.IsStatusBarEnabled = true;
 			c.Settings.IsPasswordAutosaveEnabled = true; // offers to save a sign-in, fills it next time (kept in our own profile)
@@ -211,17 +220,50 @@ static class Browser
 					return;
 				}
 				Send(NavState(false));
+				if (web.DefaultBackgroundColor != Color.White) web.DefaultBackgroundColor = Color.White;
 				try
 				{
 					string r = await c.ExecuteScriptAsync("(function(){var m=function(n){var e=document.querySelector('meta[name=\"'+n+'\"],meta[property=\"'+n+'\"]');return e?e.content:''};return JSON.stringify({itchPath:m('itch:path'),ogTitle:m('og:title'),ogImage:m('og:image'),canonical:(document.querySelector('link[rel=canonical]')||{}).href||''})})()");
 					string inner = json.Deserialize<string>(r);
 					Send(new Dictionary<string, object> { { "t", "page" }, { "url", c.Source }, { "facts", json.DeserializeObject(inner) } });
 				}
-				catch (Exception ex) { Log("facts: " + ex.Message); }
+				catch (Exception ex) { if (!quitting) Log("facts: " + ex.Message); }
 			};
 			c.NewWindowRequested += (s, e) => { e.Handled = true; try { c.Navigate(e.Uri); } catch { } };
 			c.DownloadStarting += (s, e) => { e.Cancel = true; Send(new Dictionary<string, object> { { "t", "blocked" }, { "what", "download" }, { "url", e.DownloadOperation.Uri } }); };
-			c.ProcessFailed += (s, e) => { Log("process failed " + e.ProcessFailedKind); Send(new Dictionary<string, object> { { "t", "error" }, { "msg", "the browser process failed: " + e.ProcessFailedKind } }); };
+			c.DOMContentLoaded += (s, e) => { if (gogToken == null) Reveal(); };
+			c.ProcessFailed += (s, e) =>
+			{
+				Log("process failed " + e.ProcessFailedKind);
+				// a page that crashed is loaded again, once; without the browser itself nothing works: the panel then says so and offers to open it again
+				bool page = e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited, again = page && clock.ElapsedMilliseconds - lastCrash > 15000;
+				if (page) lastCrash = clock.ElapsedMilliseconds;
+				if (again) form.BeginInvoke((Action)(() => { try { c.Reload(); } catch { Quit(); } }));
+				else if (page || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) form.BeginInvoke((Action)Quit);
+			};
+			c.PermissionRequested += (s, e) =>
+			{
+				// a shop needs none of these, and Edge's question would hang over Steam
+				var k = e.PermissionKind;
+				if (k == CoreWebView2PermissionKind.Notifications || k == CoreWebView2PermissionKind.Geolocation || k == CoreWebView2PermissionKind.Camera || k == CoreWebView2PermissionKind.Microphone) e.State = CoreWebView2PermissionState.Deny;
+			};
+			c.ContextMenuRequested += (s, e) => Menu(e);
+			web.ZoomFactorChanged += (s, e) =>
+			{
+				// what the user zooms to counts for this page only, unless it is set from here
+				double z = Math.Round(web.ZoomFactor, 2);
+				if (Math.Abs(z - zoom) < 0.01) return;
+				zoom = z;
+				web.ZoomFactor = z;
+				Send(new Dictionary<string, object> { { "t", "zoom" }, { "z", z } });
+			};
+			web.KeyDown += (s, e) =>
+			{
+				if (!e.Control || e.Alt || e.Shift) return;
+				if (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0) { e.Handled = true; web.ZoomFactor = 1; }
+				else if (e.KeyCode == Keys.L) { e.Handled = true; Native.SetForegroundWindow(owner); Send(new Dictionary<string, object> { { "t", "key" }, { "k", "address" } }); }
+				else if (e.KeyCode == Keys.W) { e.Handled = true; Native.SetForegroundWindow(owner); Send(new Dictionary<string, object> { { "t", "key" }, { "k", "close" } }); }
+			};
 			FindOwner();
 			StartHooks();
 			StartServer(runtime);
@@ -234,9 +276,56 @@ static class Browser
 		}
 	}
 
+	static long lastCrash = -60000, hiddenSince = NEVER;
+	const long NEVER = long.MinValue;
+	static double zoom = 1;
+	static bool painted, asleep;
+	static long wantSince;
+	/// The first page is there: only now our window covers the panel, which said "Opening" until then.
+	static void Reveal() { if (!painted) { painted = true; Place(); } }
+
+	// Entries of Edge's menu that do nothing here (no downloads, no second window) or belong to another program
+	static readonly HashSet<string> useless = new HashSet<string> { "openLinkInNewWindow", "saveAs", "saveLinkAs", "saveImageAs", "saveMediaAs", "saveFrameAs", "share", "webCapture", "webSelect", "print", "other", "inspectElement" };
+	static void Menu(CoreWebView2ContextMenuRequestedEventArgs e)
+	{
+		try
+		{
+			var items = e.MenuItems;
+			for (int i = items.Count - 1; i >= 0; i--) if (useless.Contains(items[i].Name)) items.RemoveAt(i);
+			string link = e.ContextMenuTarget.HasLinkUri ? e.ContextMenuTarget.LinkUri : "";
+			if (link.StartsWith("https://") || link.StartsWith("http://"))
+			{
+				var it = env.CreateContextMenuItem("Open link in your browser", null, CoreWebView2ContextMenuItemKind.Command);
+				it.CustomItemSelected += (s, x) => { try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); } catch (Exception ex) { Log("open link: " + ex.Message); } };
+				items.Insert(0, it);
+			}
+			// no line at an end, no two in a row
+			for (int i = items.Count - 1; i >= 0; i--)
+				if (items[i].Kind == CoreWebView2ContextMenuItemKind.Separator && (i == 0 || i == items.Count - 1 || items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator)) items.RemoveAt(i);
+		}
+		catch (Exception ex) { Log("menu: " + ex.Message); }
+	}
+
+	/// Out of sight for a while (Steam minimised, a game running): the page stops working and gives memory back. Showing it wakes it up by itself.
+	static async void Rest()
+	{
+		if (form.Visible || !painted) { hiddenSince = NEVER; return; }
+		if (hiddenSince == NEVER) hiddenSince = clock.ElapsedMilliseconds;
+		if (asleep || clock.ElapsedMilliseconds - hiddenSince < 15000) return;
+		asleep = true;
+		try { web.TellVisible(); core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; bool ok = await core.TrySuspendAsync(); Log("resting: " + ok); } catch (Exception e) { Log("rest: " + e.Message); }
+	}
+	static void Wake()
+	{
+		hiddenSince = NEVER;
+		if (!asleep) return;
+		asleep = false;
+		try { core.Resume(); core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; } catch (Exception e) { Log("wake: " + e.Message); }
+	}
+
 	static Dictionary<string, object> NavState(bool? loading)
 	{
-		var c = web.CoreWebView2;
+		var c = core;
 		var d = new Dictionary<string, object> { { "t", "nav" }, { "url", c.Source }, { "title", c.DocumentTitle }, { "canBack", c.CanGoBack }, { "canForward", c.CanGoForward } };
 		if (loading.HasValue) d["loading"] = loading.Value;
 		return d;
@@ -284,7 +373,7 @@ static class Browser
 		{
 			using (var ms = new MemoryStream())
 			{
-				await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, ms);
+				await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, ms);
 				Send(new Dictionary<string, object> { { "t", "snap" }, { "data", Convert.ToBase64String(ms.ToArray()) } });
 			}
 		}
@@ -298,13 +387,13 @@ static class Browser
 	static void Place()
 	{
 		PlaceInner();
-		if (form != null && form.Visible != lastVis) { lastVis = form.Visible; Send(new Dictionary<string, object> { { "t", "vis" }, { "v", lastVis } }); }
+		if (form != null && form.Visible != lastVis) { lastVis = form.Visible; if (lastVis) Wake(); Send(new Dictionary<string, object> { { "t", "vis" }, { "v", lastVis } }); }
 	}
 	static void PlaceInner()
 	{
 		if (quitting || form == null) return;
 		if (!FindOwner()) { form.Hide(); return; }
-		if (!wantShow || rel.Width < 2 || rel.Height < 2 || Native.IsIconic(owner)) { if (form.Visible) form.Hide(); return; }
+		if (!wantShow || !painted || rel.Width < 2 || rel.Height < 2 || Native.IsIconic(owner)) { if (form.Visible) form.Hide(); return; }
 		var p = new Native.POINT { X = 0, Y = 0 };
 		Native.ClientToScreen(owner, ref p);
 		// the panel counts in the pixels Steam's page has; when Steam's window is scaled differently from our own view of it (another monitor's
@@ -440,7 +529,7 @@ static class Browser
 	{
 		try
 		{
-			var c = web.CoreWebView2;
+			var c = core;
 			string id = S(m, "id");
 			switch (S(m, "t"))
 			{
@@ -452,15 +541,16 @@ static class Browser
 					Native.GetClientRect(owner, out cr); Native.ClientToScreen(owner, ref o);
 					Native.RECT fr; Native.GetWindowRect(form.Handle, out fr);
 					uint dpi = 0; try { dpi = Native.GetDpiForWindow(owner); } catch { }
-					Send(new Dictionary<string, object> { { "t", "where" }, { "id", id }, { "visible", form.Visible }, { "scale", placedScale }, { "dpi", (int)dpi },
+					Send(new Dictionary<string, object> { { "t", "where" }, { "id", id }, { "visible", form.Visible }, { "zoom", web.ZoomFactor }, { "resting", asleep }, { "scale", placedScale }, { "dpi", (int)dpi },
 						{ "ownerX", o.X }, { "ownerY", o.Y }, { "ownerW", cr.Right - cr.Left }, { "ownerH", cr.Bottom - cr.Top },
 						{ "x", fr.Left }, { "y", fr.Top }, { "w", fr.Right - fr.Left }, { "h", fr.Bottom - fr.Top },
 						{ "relX", rel.X }, { "relY", rel.Y }, { "relW", rel.Width }, { "relH", rel.Height } });
 					break;
 				}
-				case "show": wantShow = true; Place(); break;
-				case "hide": wantShow = false; Place(); break;
+				case "show": if (!wantShow) wantSince = clock.ElapsedMilliseconds; wantShow = true; Place(); break;
+				case "hide": wantShow = false; Place(); if (S(m, "soon") == "True") hiddenSince = clock.ElapsedMilliseconds - 15000; break; // soon: for Run diagnostics, which does not wait for the rest
 				case "nav": { string u = S(m, "url"); if (u.StartsWith("https://") || u.StartsWith("http://")) c.Navigate(u); break; }
+				case "zoom": { double z; if (double.TryParse(S(m, "z").Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z) && z >= 0.25 && z <= 5) { zoom = z; web.ZoomFactor = z; } break; }
 				case "back": if (c.CanGoBack) c.GoBack(); break;
 				case "forward": if (c.CanGoForward) c.GoForward(); break;
 				case "reload": c.Reload(); break;
@@ -517,7 +607,9 @@ static class Browser
 		}
 		if (!everConnected && now - lastSeen > 30000) { Log("nobody connected"); Quit(); return; }
 		if (everConnected && now - lastSeen > 8000) { Log("pings stopped"); Quit(); return; }
+		if (!painted && wantShow && now - wantSince > 6000) Reveal(); // a page that takes its time is shown as it is
 		Place();
+		Rest();
 	}
 
 	static void Quit()

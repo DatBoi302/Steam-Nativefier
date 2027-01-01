@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { breaks } from './diag/breaks';
 import { useGlide } from './motion';
-import { openInBrowser } from './openLink';
+import { pickProgram } from './backupFolder';
+import { openFile, openInBrowser } from './openLink';
 import { refreshCurrentPage } from './pageWatcher';
 import { PageAside } from './pictures';
-import { addPreset, applyTemplate, getPresetCache, presetLabel, previewTemplate, readLink, refreshPresetCache, TOKEN_PATTERN, type Preset } from './presetStore';
+import { LinkIcon } from './linkIcon';
+import { addPreset, applyTemplate, fileName, getPresetCache, presetLabel, previewTemplate, programOf, readLink, refreshPresetCache, TOKEN_PATTERN, type Preset } from './presetStore';
 import { CHEV, InfoDot, Seg, useUi } from './settingsKit';
 import { Sym } from './symbols';
 import { Collapse, URL_TOKENS } from './ui';
@@ -24,7 +26,8 @@ let asked: ForGame | null = null;
 export const addLinkFor = (g: ForGame): void => void (asked = g);
 
 const every = (p: Preset): boolean => p.enabled_by_default ?? false;
-const domain = (u: string): string => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('?')[0];
+const domain = (u: string): string => (programOf(u) ? fileName(programOf(u)!) : site(u));
+const site = (u: string): string => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].split('?')[0];
 /** A link's own name in `data-r` and `data-f`: pointing at the line frames the button in the picture. */
 export const linkMark = (name: string): string => `lk${breaks.linkmark ? '-' : ':'}${encodeURIComponent(name)}`;
 
@@ -85,9 +88,10 @@ function AddLink({ reload, note, say }: { reload: () => Promise<void>; note: Not
 		if (game) input.current?.focus();
 	}, []);
 	const url = readLink(addr);
-	const filled = !!url && TOKEN_PATTERN.test(url);
-	// a plain address is about one game (a manual, a map), one with a {word} fits them all
-	const where: Where = picked ?? (game && !filled ? 'game' : 'every');
+	const file = url && programOf(url);
+	const filled = !!url && !file && TOKEN_PATTERN.test(url);
+	// a plain address is about one game (a manual, a map, its mod manager), one with a {word} fits them all
+	const where: Where = picked ?? (game && !filled ? 'game' : file ? 'pick' : 'every');
 	useEffect(() => {
 		let dead = false;
 		setSeen('');
@@ -96,8 +100,8 @@ function AddLink({ reload, note, say }: { reload: () => Promise<void>; note: Not
 	}, [addr]);
 	const type = (v: string) => (setAddr(v), say(null));
 	const add = () => {
-		if (!url) return input.current?.focus(), say({ text: 'That is not a web address.', bad: true });
-		const label = name.trim() || domain(url);
+		if (!url) return input.current?.focus(), say({ text: 'That is no web address, and no file.', bad: true });
+		const label = name.trim() || domain(url).replace(/\.(exe|com|bat|cmd|lnk|ahk|jar)$/i, '');
 		if (getPresetCache().some((p) => p.name.toLowerCase() === label.toLowerCase() || presetLabel(p.name).toLowerCase() === label.toLowerCase())) return say({ text: `“${label}” is taken. Give it another name.`, bad: true });
 		const done = where === 'game' && game ? addPreset(label, url, false, game.appid) : backend.save_preset(label, url, where === 'every').then(() => undefined);
 		void done.then(reload).then(() => {
@@ -108,7 +112,7 @@ function AddLink({ reload, note, say }: { reload: () => Promise<void>; note: Not
 		});
 	};
 	const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && add();
-	const line = note?.text ?? (seen ? `${at.name}: ${seen}` : filled ? 'Looking it up…' : 'Click one to add each game’s own name, spelled that way.');
+	const line = note?.text ?? (seen ? `${at.name}: ${seen}` : filled ? 'Looking it up…' : file ? `Opens ${fileName(file)}. Words after the path are passed on to it.` : 'Click one to add each game’s own name, spelled that way.');
 	return (
 		<section className="gw-grp gwl-fix">
 			<h2>
@@ -120,7 +124,10 @@ function AddLink({ reload, note, say }: { reload: () => Promise<void>; note: Not
 			</h2>
 			<div className="gw-sf gwl-new">
 				<div className="gwl-add">
-					<input ref={input} className="gs-inp" aria-label="Address" placeholder="Paste a web address" spellCheck={false} value={addr} onChange={(e) => type(e.target.value)} onKeyDown={enter} />
+					<input ref={input} className="gs-inp" aria-label="Address" placeholder="Paste a web address, or pick a program" spellCheck={false} value={addr} onChange={(e) => type(e.target.value)} onKeyDown={enter} />
+					<button type="button" className="gs-btn gwl-pick" aria-label="Pick a program or file" data-tip="Pick A Program" onClick={() => void pickProgram().then((p) => p && type(readLink(p) ?? p))}>
+						<Sym name="folder" />
+					</button>
 					<input className="gs-inp" aria-label="Name" placeholder="Name" value={name} onChange={(e) => (setName(e.target.value), say(null))} onKeyDown={enter} />
 					<button type="button" className="gs-btn pri" onClick={add}>
 						Add
@@ -305,7 +312,7 @@ export function MyLinks() {
 	/** True: saved, or nothing to save. */
 	const edit = async (p: Preset, url: string): Promise<boolean> => {
 		const t = readLink(url);
-		if (!t) return say({ text: 'That is not a web address. The old one is back.', bad: true }), false;
+		if (!t) return say({ text: 'That is no web address, and no file. The old one is back.', bad: true }), false;
 		if (t === p.url_template) return true;
 		await backend.save_preset(p.name, t, every(p));
 		await reload();
@@ -390,7 +397,10 @@ function Line({ p, open, held, toggle, down, keys, reg, regGrip, edit, setEvery,
 				</button>
 				<div className="gs-row">
 					<div className="gs-lab">
-						<b className="t">{label}</b>
+						<b className="t">
+							<LinkIcon link={p} />
+							{label}
+						</b>
 						<small>{domain(p.url_template)}</small>
 					</div>
 					<div className="gs-ctl">
@@ -399,7 +409,7 @@ function Line({ p, open, held, toggle, down, keys, reg, regGrip, edit, setEvery,
 								<Sym name="trash" />
 							</button>
 						)}
-						<button type="button" className="gwl-ib" aria-label={`Open ${label} for ${SAMPLE_GAME}`} data-tip="Try It" onClick={(e) => ((u) => u && openInBrowser(e, u))(applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME))}>
+						<button type="button" className="gwl-ib" aria-label={programOf(p.url_template) ? `Open ${label}` : `Open ${label} for ${SAMPLE_GAME}`} data-tip="Try It" onClick={(e) => programOf(p.url_template) ? void openFile(p) : ((u) => u && openInBrowser(e, u))(applyTemplate(p.url_template, SAMPLE_APPID, SAMPLE_GAME))}>
 							<Sym name="external" />
 						</button>
 						<button type="button" className="gwl-grip" ref={regGrip} aria-label={`Move ${label}: drag, or press Up or Down`} onKeyDown={keys}>
@@ -432,7 +442,7 @@ function Line({ p, open, held, toggle, down, keys, reg, regGrip, edit, setEvery,
 							)}
 						</div>
 					</div>
-					{own && <Tokens input={input} value={url} set={setUrl} />}
+					{own && !programOf(p.url_template) && <Tokens input={input} value={url} set={setUrl} />}
 				</div>
 			</Collapse>
 		</div>

@@ -1,4 +1,5 @@
 import { asJson } from './bridge';
+import { breaks } from './diag/breaks';
 import { getOverride, isShortcutApp, retryLoad } from './matchStore';
 import type { LinkDescriptor } from './openLink';
 import { foldAccents } from './plainText';
@@ -112,9 +113,19 @@ export function applyTemplate(template: string, appid: number, displayName: stri
 
 export const TOKEN_PATTERN = /\{(query|plus|slug|underscore|compact|nexus|appid)\}/;
 
-/** What was typed as a link: an address with or without {tokens}; the https:// may be left out. Null when it is no web address. */
+/** The file a link starts, null for a web address. Such a link is kept as `"C:\\path\\file.exe" arguments`. */
+export const programOf = (address: string): string | null => (breaks.linkfile ? null : /^"((?:[a-z]:[\\/]|\\\\)[^"]+)"/i.exec(address)?.[1] ?? null);
+export const fileName = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+/** A path as it was typed or picked, with or without quotes; what follows a program's name is what it gets told. */
+function readFile(t: string): string | null {
+	const [, path, args] = /^"([^"]+)"\s*(.*)$/.exec(t) ?? /^([^"]+?\.(?:exe|com|bat|cmd|lnk|ahk|jar))(?:\s+(.*))?$/i.exec(t) ?? [, t, ''];
+	return path && /^(?:[a-z]:[\\/]|\\\\)[^"<>|?*]*$/i.test(path) ? `"${path.replace(/\//g, '\\')}"${args ? ` ${args}` : ''}` : null;
+}
+
+/** What was typed as a link: a file on this PC, or an address with or without {tokens}; the https:// may be left out. Null when it is neither. */
 export function readLink(typed: string): string | null {
 	const t = typed.trim();
+	if (/^"|^[a-z]:[\\/]|^\\\\/i.test(t)) return readFile(t);
 	const url = /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[\w.-]+:\d+(\/|$)/.test(t) ? t : `https://${t.replace(/^\/\//, '')}`;
 	return /^https?:\/\/[^\s/]*[^\s/.][^\s]*$/i.test(url) && /^https?:\/\/([^/?#]*\.[^/?#]+|localhost|[^/?#]*\{)/i.test(url) ? url : null;
 }
@@ -163,8 +174,12 @@ export function getLinksForApp(appid: number, displayName: string): LinkDescript
 	for (const p of presetCache) {
 		if (!isPresetEnabledFor(appid, p)) continue;
 		if (needsMatch(appid, p.url_template)) continue;
+		if (programOf(p.url_template)) {
+			links.push({ label: presetLabel(p.name), httpUrl: '', file: p });
+			continue;
+		}
 		const httpUrl = applyTemplate(p.url_template, realAppid, nameForTemplate);
-		if (httpUrl) links.push({ label: presetLabel(p.name), httpUrl });
+		if (httpUrl) links.push({ label: presetLabel(p.name), httpUrl, from: p });
 	}
 	return links;
 }

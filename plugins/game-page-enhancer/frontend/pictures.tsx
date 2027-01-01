@@ -9,6 +9,7 @@ import { useShots } from './shots';
 import { AchPic, useUnlocks } from './exampleUnlocks';
 import { useSlide } from './motion';
 import { usePrefTick } from './prefBus';
+import { LinkIcon } from './linkIcon';
 import { headerHeight, headerSizes } from './pageFlags';
 import { PageKind, playbarScopeOn, playbarStats, shownIsShortcut, usePlaybarTick } from './playbarSettings';
 import { getPresetCache, presetLabel, type Preset } from './presetStore';
@@ -278,7 +279,17 @@ const COL_GAP = 8; // .gwv-cols > div
  * In a low window the header has its least, and the columns are drawn a little smaller. Sizes are read off the content, not off the place, so the answer is
  * right while pieces still fold open or shut.
  */
+/** The answer for each page, with what it was found for: a page is drawn again far more often than its content changes. */
+const fitted = new WeakMap<HTMLElement, { key: string; z: number }>();
+const stands = new WeakMap<HTMLElement, string>();
 export function fitPage(page: HTMLElement): void {
+	// drawn again and nothing in it has another size: it stands as it should
+	const now = (): string => [page.clientWidth, page.clientHeight, page.querySelector<HTMLElement>('.gwv-hero')?.dataset.step, page.querySelector<HTMLElement>('.gwv-cols')?.style.transform, ...[...page.querySelectorAll('.gwv-part, .gwv-part > *, .gwv-cols > div > *, :scope > *')].map((e) => `${e.classList.contains('off')}${e.scrollHeight}`), page.querySelector<HTMLElement>('.gwv-hero')?.style.height].join();
+	if (!breaks.pagefull && stands.get(page) === now()) return;
+	fitNow(page);
+	stands.set(page, now());
+}
+function fitNow(page: HTMLElement): void {
 	const hero = page.querySelector<HTMLElement>('.gwv-hero');
 	const cols = page.querySelector<HTMLElement>('.gwv-cols');
 	if (!hero || !cols) return;
@@ -298,8 +309,21 @@ export function fitPage(page: HTMLElement): void {
 	const high = breaks.pagefull ? 400 : Math.round(most * (HERO.low + (1 - HERO.low) * Number(hero.dataset.step)));
 	hero.style.height = `${high}px`;
 	const room = page.clientHeight - above(false) - high;
-	// wider before it is drawn smaller, so its pictures grow: a few steps until it fits
-	for (let z = 1; !breaks.pagefull && inCols(false) * z > room && z > 0.7; draw(z)) z -= 0.03;
+	const full = inCols(false);
+	if (breaks.pagefull || full <= room) return;
+	const key = [cols.clientWidth, room, ...[...cols.children].flatMap((c) => [...c.children].map((e) => need(e, false)))].join();
+	const known = fitted.get(page);
+	if (known?.key === key) return draw(known.z);
+	// wider before it is drawn smaller, so its pictures grow: the largest of ten sizes that fits, found by halving (each try is a layout)
+	let [fits, not] = [10, 0];
+	while (fits - not > 1) {
+		const i = (fits + not) >> 1;
+		draw(1 - 0.03 * i);
+		if (inCols(false) * (1 - 0.03 * i) > room) not = i;
+		else fits = i;
+	}
+	draw(1 - 0.03 * fits);
+	fitted.set(page, { key, z: 1 - 0.03 * fits });
 }
 function useFit(ref: { current: HTMLElement | null }): void {
 	useLayoutEffect(() => void (ref.current && fitPage(ref.current)));
@@ -587,6 +611,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 									{links.map((p) => (
 										<span key={p.name} data-s={`lk${p.name}`} data-f={`lk:${encodeURIComponent(p.name)}`}>
 											<span>
+												{rv('lkIcons', false) ? <LinkIcon link={p} /> : null}
 												{presetLabel(p.name).replace(/([a-z]{2})(?=[A-Z][a-zA-Z])/g, '$1\u200b')}
 												{browser('clkLink') && <Mark />}
 											</span>
