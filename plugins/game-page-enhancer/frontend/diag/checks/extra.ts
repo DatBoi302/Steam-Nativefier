@@ -3,7 +3,8 @@ import { applyTheme } from '../../themeColors';
 import { pixel, switchProbe } from '../../steamLook';
 import { steamSel } from '../../steamSelectors';
 import { fixInk, iconInk } from '../../pageButtons';
-import { fitHeader, headerHeight, headerSizes, pictures, updatePageFlags } from '../../pageFlags';
+import { avifWriter, canAvif } from '../../avif';
+import { fitHeader, headerAnswer, headerHeight, headerSizes, pictures, updatePageFlags } from '../../pageFlags';
 import { getLibraryDocument } from '../../dom';
 import { bigIcons } from '../../libraryList';
 import { otherTerms } from '../../sgdb';
@@ -99,7 +100,8 @@ export const leakAfter: Check = {
 		const after = gauge();
 		const grew = { observers: after.observers - before.observers, intervals: after.intervals - before.intervals, nodes: after.nodes - before.nodes };
 		const data = { before, after, grew };
-		const bad = [grew.nodes > 0 && `${grew.nodes} of the plugin's page parts stay on a page that is not a game page`, grew.intervals > 5 && `${grew.intervals} more timers keep running`, grew.observers > 20 && `${grew.observers} more observers are still watching`].filter(Boolean);
+		const onGame = /\/app\/\d/.test(String(c.shared.startPath ?? '')); // the run began on a game page: our parts belong there
+		const bad = [grew.nodes > 0 && !onGame && `${grew.nodes} of the plugin's page parts stay on a page that is not a game page`, grew.intervals > 5 && `${grew.intervals} more timers keep running`, grew.observers > 20 && `${grew.observers} more observers are still watching`].filter(Boolean);
 		return bad.length ? W(bad.join('; '), 'a feature that mounts on a game page must remove its observer, timer and nodes when the page closes (frontend/dom.ts mount*, the feature file); see frontend/diag/checks/extra.ts', data) : P(`nothing left behind (observers ${grew.observers >= 0 ? '+' : ''}${grew.observers}, timers ${grew.intervals >= 0 ? '+' : ''}${grew.intervals}, page parts +${Math.max(0, grew.nodes)})`, data);
 	},
 };
@@ -204,7 +206,7 @@ register(
 			const h = a.heavy_over_15mb ?? {};
 			const total = Object.values<number>(h).reduce((x, y) => x + y, 0);
 			const data = { files: a.files, total_mb: a.mb, heavy_over_15mb: h, largest_mb: a.largest_mb };
-			const seen = await readBig();
+			const seen = await readBig(15 * 1024 * 1024);
 			if (seen.length !== total - (h.icon ?? 0)) return F(`Settings > Artwork knows ${seen.length} of ${total} very large pictures`, 'backend/artwork.lua heavy, frontend/heavyArt.ts', data);
 			return total
 				? W(`${total} custom picture(s) over 15 MB (${Object.entries(h).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}; the largest is ${a.largest_mb} MB)`, 'big animated artwork makes the first load of that game page slow: Settings > Artwork > Maintenance has "Optimize" for all of them, the artwork panel for one (frontend/heavyArt.ts, slimArt.ts)', data)
@@ -501,6 +503,73 @@ register({
 			return pictures(e).some((c) => c[0] === img) ? F('it counts as the background', 'frontend/pageFlags.ts pictures') : P('left alone');
 		} finally {
 			img.remove();
+		}
+	},
+});
+
+/** Break: `avifcut`. Six made-up frames, nothing is stored. */
+register({
+	id: 'art.avif',
+	group: 'artwork',
+	title: 'An animated picture becomes AVIF with every frame, its length and its colours',
+	limitMs: 15_000,
+	run: async () => {
+		if (!(await canAvif(320, 120))) return W('Steam cannot write AVIF here: animated artwork is saved as WebP, which is four times larger', 'frontend/avif.ts canAvif');
+		const c = new OffscreenCanvas(320, 120);
+		const x = c.getContext('2d')!;
+		const to = avifWriter(320, 120);
+		try {
+			for (let i = 0; i < 6; i++) {
+				x.fillStyle = '#c03020';
+				x.fillRect(0, 0, 320, 120);
+				x.fillStyle = '#2060d0';
+				x.fillRect(i * 40, 20, 60, 80);
+				await to.add(c, i < 3 ? 40 : 100);
+			}
+			const file = await to.end();
+			if (!file) return F('no file came out', 'frontend/avif.ts muxAvif');
+			const dec = new (globalThis as any).ImageDecoder({ data: file, type: 'image/avif' });
+			try {
+				await dec.tracks.ready;
+				await dec.completed;
+				const t = dec.tracks.selectedTrack;
+				if (t.frameCount !== 6) return F(`${t.frameCount} of 6 frames`, 'frontend/avif.ts muxAvif');
+				if (t.repetitionCount !== Infinity) return F(`it plays ${t.repetitionCount} times and stops`, 'frontend/avif.ts muxAvif elst');
+				const { image } = await dec.decode({ frameIndex: 5 });
+				x.clearRect(0, 0, 320, 120);
+				x.drawImage(image, 0, 0);
+				const ms = Math.round((image.duration ?? 0) / 1000);
+				image.close();
+				const at = (px: number): number[] => [...x.getImageData(px, 60, 1, 1).data.slice(0, 3)];
+				const off = (a: number[], b: number[]): number => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+				const [red, blue] = [at(20), at(230)];
+				if (off(red, [192, 48, 32]) > 12 || off(blue, [32, 96, 208]) > 12) return F(`the colours changed: ${red} and ${blue}`, 'frontend/avif.ts colr');
+				return ms === 100 ? P(`6 frames, ${file.length} bytes`) : F(`a frame of 100 ms stays ${ms} ms`, 'frontend/avif.ts stts');
+			} finally {
+				dec.close();
+			}
+		} finally {
+			to.close();
+		}
+	},
+});
+
+/** Break: `hdrkept`. */
+register({
+	id: 'page.hdrkept',
+	group: 'game page',
+	title: 'The header height kept from a page before is the one measuring gives',
+	run: () => {
+		const d = getLibraryDocument();
+		try {
+			pauseCosts(true);
+			headerAnswer(d);
+			const r = headerAnswer(d);
+			if (!r) return S('no game page whose header we set is open');
+			if (!r.kept) return P('this header is measured on each page: a picture in it needs help');
+			return Math.abs(parseFloat(r.kept) - parseFloat(r.measured)) <= 1 ? P(r.kept) : F(`${r.kept} kept, ${r.measured} measured`, 'frontend/pageFlags.ts alike: something more decides the height');
+		} finally {
+			pauseCosts(false);
 		}
 	},
 });

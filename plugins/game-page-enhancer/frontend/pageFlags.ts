@@ -79,13 +79,54 @@ const shape = (doc: Document, e: HTMLElement): string => {
 const fitIfNew = (doc: Document): void =>
 	timed('page header', () => {
 		const e = doc.documentElement.hasAttribute('data-gpe-hdr') ? header(doc) : undefined;
-		if (e && (breaks.fitoften || fitted?.e !== e || fitted.of !== shape(doc, e))) fit(doc, getHeaderPct() / 100);
+		if (e && (breaks.fitoften || fitted?.e !== e || fitted.of !== shape(doc, e)) && !knownAnswer(doc, e, getHeaderPct() / 100)) fit(doc, getHeaderPct() / 100);
 	});
+/**
+ * What came out for a header like this one: same kind of page, window, style sheets and shape of pictures. Measuring makes Steam lay the whole page
+ * out three times (20 ms of a page change), and the answer is nearly always the one of the page before. Only answers without a picture that
+ * needs help are kept: those pictures have to be marked on each page.
+ */
+const answers = new Map<string, { base: number; height: string }>();
+const sheet = (s: CSSStyleSheet): string => {
+	if ((s.ownerNode as Element | null)?.id?.startsWith('gpe-')) return '';
+	try {
+		return `${s.href ?? ''} ${s.cssRules.length}`; // another theme, or an option of one
+	} catch {
+		return s.href ?? ''; // from another place: it may not be read
+	}
+};
+const alike = (doc: Document, e: HTMLElement, k: number): string => {
+	const logo = steamSel('topCap', 'BoxSizerContainer');
+	const w = doc.defaultView!;
+	const pics = [...e.querySelectorAll('img')].filter((i) => !i.closest(logo)).map((i) => `${i.naturalWidth}x${i.naturalHeight} ${i.className}`);
+	return [doc.documentElement.hasAttribute('data-gpe-ns'), k, w.innerWidth, w.innerHeight, e.offsetWidth, e.className, doc.documentElement.className, doc.body.className, ...[...doc.styleSheets].map(sheet), ...pics].join('|');
+};
+/** For a check: what is kept for the open page, and what measuring says. Both in px, null = nothing is kept. */
+export function headerAnswer(doc: Document = getLibraryDocument()): { kept: string | null; measured: string } | null {
+	const e = doc.documentElement.hasAttribute('data-gpe-hdr') ? header(doc) : undefined;
+	if (!e) return null;
+	const k = getHeaderPct() / 100;
+	const kept = answers.get(alike(doc, e, k))?.height ?? null;
+	fit(doc, k);
+	return { kept, measured: doc.documentElement.style.getPropertyValue('--gpe-hdr-h') };
+}
+function knownAnswer(doc: Document, e: HTMLElement, k: number): boolean {
+	const a = breaks.fitoften ? undefined : answers.get(alike(doc, e, k));
+	if (!a || e.querySelector('[data-gpe-hdr-fit]')) return false;
+	fitted = { e, of: shape(doc, e) };
+	const own = doc.documentElement.hasAttribute('data-gpe-ns');
+	known[own ? 'own' : 'steam'] = a.base;
+	setHeader(doc, own, k);
+	doc.documentElement.style.setProperty('--gpe-hdr-h', a.height);
+	return true;
+}
 function fit(doc: Document, k: number): void {
 	const root = doc.documentElement;
 	const e = root.hasAttribute('data-gpe-hdr') && !breaks.hdrcap ? header(doc) : undefined;
 	if (!e) return;
 	fitted = { e, of: shape(doc, e) };
+	const like = alike(doc, e, k);
+	let marked = false;
 	const own = root.hasAttribute('data-gpe-ns');
 	const inline = e.style.transition;
 	const unset = !e.style.getPropertyValue('--header-height');
@@ -113,8 +154,11 @@ function fit(doc: Document, k: number): void {
 		for (const [chain, was] of before) {
 			const late = was && Math.abs(chain[0].offsetHeight / now - was / base) > 0.05 * (was / base);
 			const inside = Math.abs(now - base) > 2 && doc.defaultView!.getComputedStyle(chain[0]).objectFit === 'contain';
-			if (late || inside) for (const x of chain) x.setAttribute('data-gpe-hdr-fit', '');
+			if (late || inside) for (const x of chain) (x.setAttribute('data-gpe-hdr-fit', ''), (marked = true));
 		}
+		if (answers.size > 60) answers.clear();
+		if (marked) answers.delete(like);
+		else answers.set(like, { base, height: breaks.hdrkept ? '200px' : root.style.getPropertyValue('--gpe-hdr-h') });
 	}
 	void e.offsetHeight;
 	e.style.removeProperty('transition');

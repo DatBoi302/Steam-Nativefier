@@ -3,13 +3,16 @@
  * take 5-10 s; the same frames saved as lossy WebP at quality 0.75 are ~10 MB and look the same side by side.
  * Done with what Steam's own Chromium has: ImageDecoder reads the frames (animated WebP, GIF, APNG or a still), a canvas encodes each one as
  * WebP, and the frames are put back into an animated WebP file here (the container is a few RIFF chunks). No program, no download.
+ * An animation without see-through parts becomes AVIF instead (avif.ts): four to six times smaller again, and lighter to play.
  * Any failure returns null and the caller writes the original: a picture is never lost because of this.
  */
 
+import { avifWriter, canAvif } from './avif';
+
 /** Pictures above this are worth the work (a typical hero is 0.5-3 MB). */
 export const SLIM_FROM = 8 * 1024 * 1024;
-/** "Make lighter" is offered for files above this: an 8-15 MB file is usually one this plugin made lighter already. */
-export const LIGHTEN_FROM = 15 * 1024 * 1024;
+/** "Make lighter" is offered for files above this. */
+export const LIGHTEN_FROM = SLIM_FROM;
 const QUALITY = 0.75;
 /** Never wider than this (Steam shows the hero at most ~2560 px wide on a 4K screen at 150 %); height follows. A logo never fills the header. */
 export const MAX_W = 2560;
@@ -33,6 +36,7 @@ function mimeOf(a: Uint8Array): string | null {
 	if (t(0, 4) === 'GIF8') return 'image/gif';
 	if (a[0] === 0x89 && t(1, 3) === 'PNG') return 'image/png';
 	if (a[0] === 0xff && a[1] === 0xd8) return 'image/jpeg';
+	if (t(4, 4) === 'ftyp' && /^avi[fs]$/.test(t(8, 4))) return 'image/avif';
 	return null;
 }
 
@@ -92,6 +96,74 @@ export interface Slim {
  * `onProgress(done, total)` is called per frame (a 241-frame hero takes ~15-30 s).
  */
 export async function slimPicture(b64: string, onProgress?: (done: number, total: number) => void, maxW = MAX_W): Promise<Slim | null> {
+	return (await asAvif(b64, onProgress, maxW)) ?? (await asWebp(b64, onProgress, maxW));
+}
+
+/** null: not an animation, see-through, or Steam cannot write it here. */
+async function asAvif(b64: string, onProgress: ((done: number, total: number) => void) | undefined, maxW: number): Promise<Slim | null> {
+	const g = globalThis as any;
+	let dec: any;
+	let to: ReturnType<typeof avifWriter> | undefined;
+	try {
+		if (!g.ImageDecoder || !g.OffscreenCanvas) return null;
+		const bytes = b64ToBytes(b64);
+		if (bytes.length < SLIM_FROM) return null;
+		const type = mimeOf(bytes);
+		if (!type || type === 'image/avif' || !(await g.ImageDecoder.isTypeSupported(type))) return null;
+		dec = new g.ImageDecoder({ data: bytes, type });
+		await dec.tracks.ready;
+		await dec.completed;
+		const total: number = dec.tracks.selectedTrack?.frameCount ?? 1;
+		if (total < 2) return null;
+		let canvas: OffscreenCanvas | null = null;
+		let ctx: OffscreenCanvasRenderingContext2D;
+		const small = new OffscreenCanvas(160, 90); // enough to see that something is see-through
+		const look = small.getContext('2d', { willReadFrequently: true })!;
+		for (let i = 0; i < total; i++) {
+			const { image } = await dec.decode({ frameIndex: i });
+			try {
+				look.clearRect(0, 0, 160, 90);
+				look.drawImage(image, 0, 0, 160, 90);
+				const px = look.getImageData(0, 0, 160, 90).data;
+				for (let p = 3; p < px.length; p += 4) if (px[p] < 250) return null;
+				if (!canvas) {
+					const s = Math.min(1, maxW / image.displayWidth);
+					const even = (n: number): number => Math.max(2, Math.round((n * s) / 2) * 2);
+					canvas = new OffscreenCanvas(even(image.displayWidth), even(image.displayHeight));
+					if (!(await canAvif(canvas.width, canvas.height))) return null;
+					ctx = canvas.getContext('2d')!;
+					to = avifWriter(canvas.width, canvas.height);
+				}
+				ctx!.drawImage(image, 0, 0, canvas.width, canvas.height);
+				await to!.add(canvas, (image.duration ?? 100000) / 1000);
+			} finally {
+				image.close();
+			}
+			onProgress?.(i + 1, total);
+		}
+		const out = await to!.end();
+		if (!out || out.length > bytes.length * 0.75) return null;
+		// read it back whole, the last frame too: what Steam cannot show is never handed to it
+		const check = new g.ImageDecoder({ data: out, type: 'image/avif' });
+		try {
+			await check.tracks.ready;
+			await check.completed;
+			if (check.tracks.selectedTrack?.frameCount !== total) return null;
+			(await check.decode({ frameIndex: total - 1 })).image.close();
+		} finally {
+			check.close();
+		}
+		return { b64: bytesToB64(out), before: bytes.length, after: out.length, frames: total };
+	} catch (e) {
+		console.warn('[GamePageEnhancer] no AVIF of this picture: ' + String(e));
+		return null;
+	} finally {
+		to?.close();
+		dec?.close();
+	}
+}
+
+async function asWebp(b64: string, onProgress: ((done: number, total: number) => void) | undefined, maxW: number): Promise<Slim | null> {
 	try {
 		const g = globalThis as any;
 		if (!g.ImageDecoder || !g.OffscreenCanvas) return null;

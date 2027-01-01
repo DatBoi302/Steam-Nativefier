@@ -9,7 +9,7 @@ import { resolveSteamId3 } from './steamUser';
  * original is kept in the plugin's `art_originals` folder. A picture that cannot get smaller is not offered again.
  */
 export type Big = { appid: number; slot: ArtSlot; file: string; size: number };
-const KEY_ASIS = 'gpe-art-asis';
+const KEY_ASIS = 'gpe-art-asis2'; // 2: animations can become AVIF since 2027-01, so those that did not get smaller before are tried again
 const mark = (b: Big): string => `${b.file}:${b.size}`;
 const asIs = (): string[] => {
 	try {
@@ -35,9 +35,9 @@ const mb = (n: number): number => Math.round(n / 1048576);
 const nameOf = (id: number): string | undefined => (globalThis as any).appStore?.GetAppOverviewByAppID?.(id)?.display_name;
 
 /** Every one on this PC, also those of games that are gone. */
-export async function readBig(): Promise<Big[]> {
+export async function readBig(from = LIGHTEN_FROM): Promise<Big[]> {
 	const id3 = await resolveSteamId3();
-	return id3 ? asJson<{ list?: Big[] }>(await backend.art_heavy(id3, LIGHTEN_FROM)).list ?? [] : [];
+	return id3 ? asJson<{ list?: Big[] }>(await backend.art_heavy(id3, from)).list ?? [] : [];
 }
 export async function lookForBig(): Promise<void> {
 	if (run) return;

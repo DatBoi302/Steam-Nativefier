@@ -1064,7 +1064,7 @@ export const AREAS: Area[] = [
 				lineCard('art', 'Maintenance', [
 					{ r: row('keepArt') },
 					{ r: row('slimArt') },
-					{ r: { id: 'bigArt', t: 'custom', label: 'Optimize artwork', keywords: 'very large images lighter slow heavy animated compress big', tip: 'Custom artwork over 15 MB makes its game page open slowly. This saves it as a lighter WebP that looks the same. The originals are kept in the plugin’s art_originals folder.', render: BigNow }, into: 'big', show: bigShown },
+					{ r: { id: 'bigArt', t: 'custom', label: 'Optimize artwork', keywords: 'very large images lighter slow heavy animated compress big', tip: 'Custom artwork over 8 MB makes its game page open slowly. This saves it much smaller, in a newer format that looks the same. The originals are kept in the plugin’s art_originals folder.', render: BigNow }, into: 'big', show: bigShown },
 					{ r: row('icons') },
 					{ r: { id: 'styLooks', t: 'btns', label: 'Saved Stylizer settings', keywords: 'stylizer vhs covers forget', tip: 'A game keeps the Stylizer settings of the cover you applied, so “Edit look” opens exactly that.', sub: () => `${looksCount()} game${looksCount() === 1 ? '' : 's'}`, acts: [{ label: 'Forget all', icon: 'trash', confirm: { title: 'Forget All Stylizer Settings?', text: 'The covers stay. “Edit Look” starts from the beginning for them.', ok: 'Forget', danger: true }, run: () => (forgetAllLooks(), 'Forgotten') }] }, show: () => looksCount() > 0 },
 				]),

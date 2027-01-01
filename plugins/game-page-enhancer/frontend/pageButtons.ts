@@ -252,8 +252,9 @@ export function startPageButtons() {
 	onAppPage(() => {
 		applyTidyButtons();
 		const doc = getLibraryDocument();
+		const on = getCurrentAppid();
 		// the play bar is built a moment after the page opens
-		for (const ms of [500, 1800, 4000]) setTimeout(() => settle(doc), ms);
+		for (const ms of [500, 1800, 4000]) setTimeout(() => getCurrentAppid() === on && settle(doc), ms); // a page that was left has nothing to settle: the next one asks for itself
 	});
 }
 

@@ -93,7 +93,8 @@ function M.heavy(steamid3, from)
 	if not ok_fs or not tostring(steamid3 or ""):match("^%d+$") then
 		return out
 	end
-	local ok, entries = pcall(fs.list, millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid")
+	local dir = millennium.steam_path() .. "/userdata/" .. steamid3 .. "/config/grid"
+	local ok, entries = pcall(fs.list, dir)
 	if not ok or type(entries) ~= "table" then
 		return out
 	end

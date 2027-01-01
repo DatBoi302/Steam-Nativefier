@@ -1001,7 +1001,7 @@ export const getSizeFeed = (): boolean => SIZE_FEED_AVAILABLE && read(KEY_SIZE_F
 const KEY_ART_AUTO = 'gpe-art-auto-update';
 
 /** When a game page opens, refresh the official artwork this plugin applied if Steam's picture changed since (never touches custom art). Off by default. */
-/** Big artwork (over 8 MB, mostly animated) is saved as a lighter WebP before Steam stores it: on unless switched off. */
+/** Big artwork (over 8 MB, mostly animated) is saved lighter (slimArt.ts) before Steam stores it: on unless switched off. */
 export const getSlimArt = (): boolean => read('gpe-art-slim') !== 'false';
 export const setSlimArt = (on: boolean) => write('gpe-art-slim', String(on));
 const KEY_ART_MATCH = 'gpe-art-on-match';
