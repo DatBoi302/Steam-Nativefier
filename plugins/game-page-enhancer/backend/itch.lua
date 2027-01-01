@@ -545,15 +545,24 @@ static partial class GpeFetch
 			{
 				// what stays (saved games) is found again by the next install
 				string left = Path.GetDirectoryName(exe);
+				for (int w = 0; w < 100 && UninstallerRuns(); w++) Thread.Sleep(100); // its last files go after these two
+				// GOG's setup helpers (DirectX, Visual C++): its uninstaller leaves them lying there, 40 MB and more
+				try { string redist = Path.Combine(left, "__redist"); if (Directory.Exists(redist)) Directory.Delete(redist, true); } catch { }
+				try { if (Directory.Exists(left) && Directory.GetFiles(left, "*", SearchOption.AllDirectories).Length == 0) Directory.Delete(left, true); } catch { } // no saved game in it
 				try { if (Directory.Exists(left)) File.WriteAllText(Path.Combine(left, Leftover), "Steam Nativefier uninstalled this GOG game and kept its saved games here. Installing it again uses this folder."); } catch { }
 				return 0;
 			}
-			bool busy = false;
-			foreach (Process p in Process.GetProcesses())
-				using (p) if (IsUninstaller(p.ProcessName)) busy = true;
-			quiet = busy ? 0 : quiet + 1;
+			quiet = UninstallerRuns() ? 0 : quiet + 1;
 		}
 		return 1;
+	}
+
+	static bool UninstallerRuns()
+	{
+		bool busy = false;
+		foreach (Process p in Process.GetProcesses())
+			using (p) if (IsUninstaller(p.ProcessName)) busy = true;
+		return busy;
 	}
 
 	static bool IsUninstaller(string name)

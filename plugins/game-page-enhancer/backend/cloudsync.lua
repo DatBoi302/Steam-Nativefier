@@ -1147,6 +1147,9 @@ local function context(store, id)
 	elseif store == "gog" then
 		local ok, theirs = pcall(require("galaxy").installed_all)
 		ctx.theirs = ok and type(theirs) == "table" and theirs or {}
+		for id in pairs(require("care").gog_ours()) do
+			ctx.theirs[id] = nil -- installed from here: it starts without Galaxy, which then syncs nothing
+		end
 		ctx.direct = require("comet").is_direct()
 		for _, g in ipairs(require("stores").records().gog or {}) do
 			ctx.ours[g.id] = g.folder

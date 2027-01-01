@@ -2,7 +2,7 @@ import { asJson } from './bridge';
 import { breaks } from './diag/breaks';
 import { appidFor, careIdOf, copies, copyOf } from './importer';
 import { bytesText } from './installPlaces';
-import { downloadOf, downloadWhy, lookAtDownloads, onDownloads, onWorkDone, type Job } from './itchInstall';
+import { downloadOf, downloadWhy, lookAtDownloads, onDownloads, onInstallDone, onWorkDone, type Job } from './itchInstall';
 import { getUpdatesAuto, getUpdatesLook } from './prefs';
 import { registerStat, setStat } from './playbarHost';
 import { getCurrentAppid } from './pageWatcher';
@@ -36,6 +36,12 @@ const emit = (): void => {
 	listeners.forEach((f) => f());
 	refreshStat();
 };
+/** Run diagnostics: as it is before the first answer; call what comes back to have it as it was. */
+export function forgetMine(): () => void {
+	const { mine } = known;
+	known = { ...known, mine: undefined };
+	return () => void (known.mine ??= mine);
+}
 export const careState = () => ({ ...known, looking });
 
 const KEY = 'gpe-care-last';
@@ -81,8 +87,8 @@ export type Keeper = 'here' | 'epic' | 'gog' | 'hand';
 export function keeperOf(copy: { store: CareStore; launcher: boolean } | undefined, ours: boolean, asked: boolean): Keeper | undefined {
 	if (ours) return 'here';
 	if (!copy) return undefined;
-	if (copy.launcher && (copy.store === 'epic' || copy.store === 'gog')) return copy.store;
-	return asked ? 'hand' : undefined; // whose install it is comes with the first answer of the backend
+	if (copy.launcher && copy.store === 'epic') return 'epic';
+	return asked ? (copy.launcher && copy.store === 'gog' ? 'gog' : 'hand') : undefined; // (Galaxy takes up what GOG's installer put there, also when it ran from here) whose install it is comes with the first answer of the backend
 }
 export const keeper = (appid: number): Keeper | undefined => keeperOf(copyOf(appid), !!careGame(appid), !!known.mine);
 export const KEEPER: Record<Exclude<Keeper, 'here'>, string> = { epic: 'Epic Games Launcher updates it', gog: 'GOG Galaxy updates it', hand: 'You update it yourself' };
@@ -173,6 +179,7 @@ export function startStoreUpdates(): void {
 		emit();
 		void ask(false, true).then(emit).catch(() => undefined);
 	});
+	onInstallDone(() => void (breaks.minestale || ask(false, true).then(emit).catch(() => undefined)));
 	onDownloads(refreshStat);
 	void ask(false, true).then(emit).catch(() => undefined);
 	const look = (): void => {

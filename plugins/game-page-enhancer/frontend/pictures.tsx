@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { coverOf, Img } from './coverFan';
 import { breaks } from './diag/breaks';
-import { FEED_DEFAULT, getFeed, getFriendStores } from './prefs';
+import { FEED_DEFAULT, getFeed, getFoldStyle, getFriendStores } from './prefs';
 import { getLibraryDocument } from './dom';
 import { mixed, useStar } from './exampleGame';
 import { getOverride } from './matchStore';
@@ -13,6 +13,7 @@ import { headerHeight, headerSizes } from './pageFlags';
 import { PageKind, playbarScopeOn, playbarStats, shownIsShortcut, usePlaybarTick } from './playbarSettings';
 import { getPresetCache, presetLabel, type Preset } from './presetStore';
 import { Sym } from './symbols';
+import { DURATION, EASE } from './widgetCollapse';
 
 /**
  * Round 3: the live pictures beside the settings. A picture reads the owner's real values (through the row's own bind), redraws when a
@@ -35,7 +36,7 @@ const NOTE: Record<string, string> = {
 	updAuto: 'Off: you press Update yourself.',
 	updList: 'Games with a newer version, and the ones that are not checked.',
 	importCol: 'A collection in Steam for each store: GOG, Epic Games, and so on.',
-	gogDirect: 'Off: games that GOG Galaxy knows start through it.',
+	gogDirect: 'Off: games installed with GOG Galaxy start through it.',
 	xbLayer: 'Shown over the game; nothing in the game is changed.',
 	achAutoLists: 'This changes how unlocks are found, nothing on the page itself.',
 	achDirs: 'This changes where unlocks are looked for, nothing on the page itself.',
@@ -49,10 +50,15 @@ const NOTE: Record<string, string> = {
 };
 const DEFAULT_NOTE = 'This setting changes something you cannot see in this picture.';
 
+/** What only non-Steam pages have from us: with a Steam game in the picture it lights nothing, for those boxes are Steam's own there. */
+const NS_ONLY = new Set('nsWidgets newsOn newsContent ownUnlocks statusBox friendsBox friendsFrom achOn achCol community nativeInfo nativeSummary featBox workshopBox dlcBox cardsBox reviewBox emuWidget showNotice ptTrack ptImp'.split(' '));
+const notHere = (w: HTMLElement | null, id: string): boolean => !breaks.kindlit && NS_ONLY.has(id) && !shownIsShortcut() && !!w?.closest('[data-pv=page]');
+
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Where the frames of a setting belong, in window pixels: never past the picture's own edge, where they would be cut off. */
 export function litBoxes(w: HTMLElement, id: string): DOMRect[] {
+	if (notHere(w, id)) return [];
 	const all = [...w.querySelectorAll<HTMLElement>(`[data-f~="${CSS.escape(id)}"]`)].filter((e) => e.getClientRects().length && !e.closest('.gwv-part.off'));
 	const els = all.filter((e) => !all.some((o) => o !== e && o.contains(e))); // a part of something framed needs no frame of its own
 	const groups = new Map<Element | null, DOMRect[]>();
@@ -171,7 +177,7 @@ export function LitPane({ children, cap, k, foot }: { children: ReactNode; cap?:
 
 	void tick;
 	/** Why the lit setting shows nowhere: in the line under the picture, or over its lower edge when it has no such line. */
-	const note = miss ? (lit.startsWith('pb-') || wrap.current?.querySelector(`.gwv-part.off [data-f~="${CSS.escape(lit)}"]`) ? 'Switched off, so the page leaves it out.' : lit.startsWith('lk:') ? 'Hidden until you switch it on for a game.' : NOTE[lit] ?? DEFAULT_NOTE) : '';
+	const note = miss ? (notHere(wrap.current, lit) ? 'Only on the pages of non-Steam games.' : lit.startsWith('pb-') || wrap.current?.querySelector(`.gwv-part.off [data-f~="${CSS.escape(lit)}"]`) ? 'Switched off, so the page leaves it out.' : lit.startsWith('lk:') ? 'Hidden until you switch it on for a game.' : NOTE[lit] ?? DEFAULT_NOTE) : '';
 	return (
 		<div className="gw-sf gwv" data-pv={k}>
 			<div className="gwv-in" ref={wrap}>
@@ -304,6 +310,66 @@ function useFit(ref: { current: HTMLElement | null }): void {
 	}, [ref]);
 }
 
+/** Picking how widgets fold shows it: the largest widget of the picture folds and opens again that way, at the page's own speed. The chosen one plays again when pressed. */
+function useFoldShow(page: { current: HTMLElement | null }): void {
+	useEffect(() => {
+		const doc = page.current?.ownerDocument;
+		if (!doc) return undefined;
+		let stop: (() => void) | undefined;
+		const play = (): void => {
+			stop?.();
+			const p = page.current;
+			if (!p || breaks.foldshow || !forKind('fold', 'all')) return;
+			const all = [...p.querySelectorAll<HTMLElement>('.gwv-sec')].filter((e) => !e.closest('.gwv-part.off'));
+			const sec = all.sort((a, b) => b.offsetHeight - a.offsetHeight)[0];
+			const box = sec?.querySelector<HTMLElement>('.gwv-box');
+			if (!box) return;
+			const fx = reduced() ? 'instant' : getFoldStyle();
+			const pad = getComputedStyle(box);
+			const open: Keyframe = { height: `${box.offsetHeight}px`, paddingTop: pad.paddingTop, paddingBottom: pad.paddingBottom, ...(fx === 'fade' ? { opacity: 1 } : {}) };
+			const shut: Keyframe = { height: '0px', paddingTop: '0px', paddingBottom: '0px', ...(fx === 'fade' ? { opacity: 0 } : {}) };
+			const move = fx === 'instant' ? 0 : DURATION;
+			const [t0, rest] = [150, 500];
+			const total = t0 + move + rest + move;
+			const at = (ms: number): number => ms / total;
+			const frames = (a: Keyframe, b: Keyframe): Keyframe[] => [
+				{ ...a, offset: 0 },
+				{ ...a, offset: at(t0), easing: EASE },
+				{ ...b, offset: at(t0 + move) },
+				{ ...b, offset: at(t0 + move + rest), easing: EASE },
+				{ ...a, offset: 1 },
+			];
+			const was = box.style.cssText;
+			box.style.overflow = 'hidden';
+			box.style.boxSizing = 'border-box';
+			const arrow = sec.querySelector('b > svg');
+			const anims = [box.animate(frames(open, shut), { duration: total }), arrow?.animate(frames({ rotate: '0deg' }, { rotate: '-180deg' }), { duration: total })];
+			// the frames around the titles would stay behind while the titles move
+			p.dataset.folds = fx;
+			const end = (): void => {
+				anims.forEach((a) => a?.cancel());
+				box.style.cssText = was;
+				delete p.dataset.folds;
+				stop = undefined;
+			};
+			stop = end;
+			anims[0]!.onfinish = end;
+		};
+		const on = (e: Event): void => {
+			const k = (e as KeyboardEvent).key;
+			if (k && !k.startsWith('Arrow')) return;
+			if ((e.target as HTMLElement | null)?.closest?.('[data-r=foldAnim] [role=radio]')) doc.defaultView!.setTimeout(play); // the choice is written first
+		};
+		doc.addEventListener('click', on);
+		doc.addEventListener('keydown', on);
+		return () => {
+			doc.removeEventListener('click', on);
+			doc.removeEventListener('keydown', on);
+			stop?.();
+		};
+	}, [page]);
+}
+
 /** THE game page picture: one sample page with everything the page settings can change on it. */
 /** `links`: the Links tab shows all of them, in the order they have in the hand. */
 export function PageAside({ links: given }: { links?: Preset[] } = {}) {
@@ -316,6 +382,7 @@ export function PageAside({ links: given }: { links?: Preset[] } = {}) {
 	const page = useRef<HTMLDivElement | null>(null);
 	useSlide(page);
 	useFit(page);
+	useFoldShow(page);
 	const logoSize = Number(rv('logoSizeOn', false) && forKind('logoWho', 'all') ? rv('logoAmount', 1.5) : 0);
 	const cols = Math.max(1, Number(rv('lkCols', 3)) || 3);
 	const links = (given ?? getPresetCache()).filter((p) => p.enabled_by_default).slice(0, given ? 60 : cols * 2);

@@ -2353,5 +2353,6 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw .gw-pane { will-change: translate; }
 
 .gpe-sw [data-gpe-moving]:not(.gpe-ghosts) ::-webkit-scrollbar-thumb { background: transparent; }
+.gwv-in:has([data-folds]) .gwv-foc { opacity: 0; }
 
 `;

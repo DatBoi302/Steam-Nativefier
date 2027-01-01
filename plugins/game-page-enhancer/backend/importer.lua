@@ -643,6 +643,9 @@ function M.scan(steamid3, folders)
 	-- the owner's PC pointed at empty folders or at another game copied over the install)
 	local gog_n = 0
 	local via_galaxy = ok_gx and galaxy.present() and galaxy.installed_all() or {}
+	for id in pairs(require("care").gog_ours()) do
+		via_galaxy[id] = nil -- installed from here, though Galaxy has taken it up
+	end
 	local gog_ids = {}
 	for _, r in ipairs(recs.gog or {}) do
 		gog_ids[tostring(r.id)] = true
@@ -1483,8 +1486,10 @@ static class GpeStore
 			return 0;
 		}
 		string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\", known = GogFolder(id);
+		string ours = Ini("own." + id, "comet.ini"); // installed from here (comet.lua)
+		bool own = ours != "" && string.Equals(Path.GetFullPath(ours).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase);
 		// the switch "Start GOG games without GOG Galaxy" is on, or it is a copy Galaxy has no entry for (installed by this plugin, file by file) is started directly
-		if (galaxy != null && Ini("direct", "comet.ini") != "1" && known != null && string.Equals(Path.GetFullPath(known).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase))
+		if (galaxy != null && !own && Ini("direct", "comet.ini") != "1" && known != null && string.Equals(Path.GetFullPath(known).TrimEnd('\\') + "\\", root, StringComparison.OrdinalIgnoreCase))
 		{
 			string run = "/command=runGame /gameId=" + id + " /path=\"" + root.TrimEnd('\\') + "\"";
 			if (!Detached("\"" + galaxy + "\" " + run, Path.GetDirectoryName(galaxy)))

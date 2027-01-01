@@ -7,7 +7,7 @@ import { register } from '../runner';
 import { ALL_SPECS, settingsWalk } from './walk';
 import { onGamePage } from './pages';
 import { litBoxes } from '../../pictures';
-import { getAchievementsEnabled, getBrowserHistoryKeep, getBrowserHistoryList, getNewsBadgeWho, setBrowserHistoryList, getScanInstalls } from '../../prefs';
+import { getAchievementsEnabled, getBrowserHistoryKeep, getBrowserHistoryList, getFoldStyle, getNewsBadgeWho, getNonSteamWidgets, setBrowserHistoryList, getScanInstalls } from '../../prefs';
 import { record } from '../../browserHistory';
 import { testBar } from '../../playbarHost';
 import { AREA_ALIAS, AREAS } from '../../settingsSchema';
@@ -307,7 +307,7 @@ register({
 	},
 });
 
-/** Break: `kindflash` (NEW at once, the box after a reload). */
+/** Breaks: `kindflash` (NEW at once, the box after a reload), `kindlit`. */
 register({
 	id: 'ui.kind',
 	group: 'settings window',
@@ -328,10 +328,57 @@ register({
 			pick()[1 - at].click();
 			await wait(400);
 			const [c1, n1] = [cloud(), chips()];
+			/** Frames in the picture while the mouse is on the line of the non-Steam widgets. */
+			const lit = async (): Promise<number> => {
+				const r = d.querySelector<HTMLElement>('.gw-pvl [data-r="nsWidgets"], .gw-cl [data-r="nsWidgets"]');
+				r?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+				await wait(400);
+				const n = d.querySelectorAll('.gwv-foc[data-on]').length;
+				r?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+				await wait(250);
+				return n;
+			};
+			const isSteam = (): boolean => pick().findIndex((b) => b.getAttribute('aria-checked') === 'true') === 0;
+			const seen: Record<string, number> = { [isSteam() ? 'steam' : 'ns']: await lit() };
 			pick()[at].click();
-			await wait(200);
-			const bad = [c0 && c1 && c0 !== c1 && 'Cloud is built anew', getNewsBadgeWho() === 'all' && n0 !== n1 && 'NEW comes and goes'].filter(Boolean);
-			return bad.length ? F(bad.join('; '), 'frontend/pictures.tsx') : P('Cloud and NEW stay');
+			await wait(400);
+			seen[isSteam() ? 'steam' : 'ns'] = await lit();
+			const bad = [c0 && c1 && c0 !== c1 && 'Cloud is built anew', getNewsBadgeWho() === 'all' && n0 !== n1 && 'NEW comes and goes', seen.steam !== 0 && `non-Steam widgets light ${seen.steam} places on a Steam game`, !seen.ns && getNonSteamWidgets() && 'non-Steam widgets light nothing on a non-Steam game'].filter(Boolean);
+			return bad.length ? F(bad.join('; '), 'frontend/pictures.tsx') : P('Cloud and NEW stay; non-Steam widgets light up on non-Steam games only');
+		} finally {
+			s.close?.();
+		}
+	},
+});
+
+/** Break: `foldshow`. Presses the choice that is on, so nothing is changed. */
+register({
+	id: 'ui.foldshow',
+	group: 'settings window',
+	title: 'Picking a fold animation plays it in the picture',
+	limitMs: 15_000,
+	run: async () => {
+		const s = (globalThis as any).__gpeSettings;
+		const d = getLibraryDocument();
+		try {
+			s.open('layout.game');
+			await wait(1500);
+			if (!d.querySelector('.gwv-sec > b > svg')) return S('widgets do not fold on the kind of page that is shown');
+			const row = (): HTMLElement | null => d.querySelector<HTMLElement>('[data-r=foldAnim]');
+			if (!row()?.getClientRects().length) d.querySelector<HTMLElement>('[data-r=fold] [aria-expanded=false], [data-r=fold][aria-expanded=false]')?.click();
+			await wait(500);
+			const now = row()?.querySelector<HTMLElement>('[role=radio][aria-checked=true]');
+			if (!now) return F('the line for the animation was not found', 'frontend/settingsSchema.tsx');
+			const tall = (): number => Math.min(...[...d.querySelectorAll<HTMLElement>('.gwv-sec')].filter((e) => !e.closest('.gwv-part.off')).map((e) => e.querySelector<HTMLElement>('.gwv-box')?.offsetHeight ?? 99));
+			const before = tall();
+			now.click();
+			await wait(850);
+			const mid = tall();
+			await wait(1200);
+			const after = tall();
+			const left = d.querySelector('[data-folds]') ? 'it does not end' : '';
+			const bad = [mid > 1 && `nothing folded (${mid} px)`, Math.abs(after - before) > 1 && `${before} px before, ${after} px after`, left].filter(Boolean);
+			return bad.length ? F(bad.join('; '), 'frontend/pictures.tsx useFoldShow') : P(`folded and opened again (${getFoldStyle()})`);
 		} finally {
 			s.close?.();
 		}

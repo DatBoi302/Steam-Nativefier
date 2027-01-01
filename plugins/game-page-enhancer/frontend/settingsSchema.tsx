@@ -685,7 +685,7 @@ const importOpts: Card = {
 	rows: [
 		{ id: 'importCol', t: 'sw', label: 'Put added games in a collection per store', tip: 'Games added from GOG go into a “GOG” collection, from Epic into “Epic Games”. The collection is made when it is missing.', bind: val(P.getImportCollections, P.setImportCollections, true) },
 		{ id: 'importExtras', t: 'sw', label: 'List demos, playtests and tools', keywords: 'soundtrack beta trial leave out', bind: val(() => !P.getImportWithout().length, (v: boolean) => P.setImportWithout(v ? [] : ['demo', 'test', 'tool']), true) },
-		{ id: 'gogDirect', t: 'sw', label: 'Start GOG games without GOG Galaxy', tip: 'Off: a game GOG Galaxy knows is started through it. On: the game starts right away. Achievements then only count in games that work with the Comet module.', bind: val(P.getGogDirect, P.setGogDirect, false) },
+		{ id: 'gogDirect', t: 'sw', label: 'Start GOG games without GOG Galaxy', tip: 'Off: a game installed with GOG Galaxy starts through it. On: it starts right away, like the ones installed from here. Achievements then only count in games that work with the Comet module.', bind: val(P.getGogDirect, P.setGogDirect, false) },
 	],
 };
 
@@ -710,7 +710,7 @@ for (const c of [headerLogo, widgets, playTime, linksBox, whenIClick, news, achM
 /** The concept's own words for a row: its label where it is shorter in its new group, and the one visible line under it. */
 const CX: Record<string, [string | null, string | null]> = {
 	retroUser: ['RetroAchievements user name', 'On retroachievements.org, for old console games.'],
-	keyRetro: ['RetroAchievements key', 'Free, in your settings there.'],
+	keyRetro: ['RetroAchievements key', 'Free, in your settings there.'],
 	achAutoLists: [null, 'Once a game’s Steam page is certain.'],
 	achDirs: [null, 'More places to look, for every game.'],
 	keySteam: [null, 'Optional, for achievements that count something.'],

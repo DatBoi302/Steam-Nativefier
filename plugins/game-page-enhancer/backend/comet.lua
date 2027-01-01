@@ -32,16 +32,24 @@ local function point()
 	if not la then
 		return
 	end
+	local own = {}
 	local want = opts:get("direct", false) == true and "direct=1\n" or ""
 	if prog.present() then
 		want = want .. "exe=" .. prog.path() .. "\nsignin=" .. win(require("accounts").vault("gog")) .. "\ndata=" .. win(paths.data("comet_data")) .. "\n"
 	end
+	for id, folder in pairs(require("care").gog_ours()) do
+		own[#own + 1] = "own." .. id .. "=" .. folder .. "\n"
+	end
+	table.sort(own)
+	want = want .. table.concat(own)
 	local p, sh = la .. "\\Steam Nativefier\\comet.ini", require("itch").shared
 	if (sh.read(p) or "") ~= want then
 		pcall(function() require("fs").create_directories(la .. "\\Steam Nativefier") end)
 		sh.write(p, want)
 	end
 end
+
+M.point = point -- (care.lua: a GOG game was installed from here)
 
 local SERVICE = "GalaxyCommunication"
 
@@ -139,6 +147,11 @@ function M.check(loose)
 	end
 	if (text:find("direct=1", 1, true) ~= nil) ~= (opts:get("direct", false) == true) then
 		bad[#bad + 1] = "the launcher does not follow the switch"
+	end
+	for id, folder in pairs(loose and { ["1"] = "Q:\\Gone" } or require("care").gog_ours()) do
+		if not text:find("own." .. id .. "=" .. folder, 1, true) then
+			bad[#bad + 1] = "a GOG game installed from here would start through GOG Galaxy"
+		end
 	end
 	local service = M.service()
 	if loose then

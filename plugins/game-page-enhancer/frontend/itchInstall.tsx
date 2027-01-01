@@ -205,6 +205,7 @@ async function poll() {
 				() => onResult(id, { state: j.state as ItchResult['state'], store: j.store, folder: j.folder, exe: j.exe, error: j.error, note: j.note }),
 				() => backend.itch_clear(id),
 			);
+			if (!tries.has(id)) installDone();
 		}
 		for (const id of strays([...jobs.keys()], inSteam, performance.now() > 90_000 && ((globalThis as any).appStore?.allApps?.length ?? 0) > 0)) {
 			if (jobs.get(id)!.state === 'removing') continue;
@@ -226,6 +227,9 @@ async function poll() {
 /** Work on an installed game (update, check, repair, DLC): who keeps how it went, and the window that shows it (gameFiles.tsx). */
 let workDone: (id: number, j: Job) => void = () => undefined;
 export const onWorkDone = (f: typeof workDone): void => void (workDone = f);
+/** A new install, or the end of one: whose copy it is has to be asked again, or its window says that GOG Galaxy looks after it. */
+export let installDone: () => void = () => undefined;
+export const onInstallDone = (f: () => void): void => void (installDone = f);
 let workWindow: (id: number) => void = () => undefined;
 export const setWorkWindow = (f: typeof workWindow): void => void (workWindow = f);
 export const lookAtDownloads = (): void => watch();

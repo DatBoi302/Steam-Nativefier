@@ -17,6 +17,7 @@ local bad = {}
 local function want(got, must, what) if got ~= must then bad[#bad + 1] = what .. ": " .. tostring(got) end end
 local care, itch, epic, dl = require("care"), require("itch"), require("epic"), require("downloads")
 local told, code = nil, 0
+require("comet").point = function() end -- (it writes the file of the real launcher)
 local acc = require("accounts")
 acc.exchange_code = function() code = code + 1; return "c0de" end
 acc.seal = function(t) told = t; return "sealed" end
@@ -60,8 +61,10 @@ care.installed("6", { store = "gog", game = "77", title = "Alone", refresh = W .
 want(#care.updates(false, true).list, 0, "still offered after the update")
 care.installed("6", { store = "gog", game = "77", title = "Alone", got = { id = "en", version = "1" } }, W .. "\\Alone")
 want(#look().list, 1, "GOG update found again")
+want(care.gog_ours()["77"], W .. "\\Alone", "a GOG game installed here is left to Galaxy")
 os.remove(W .. "\\Alone\\goggame-77.info")
 want(#care.updates(false, true).list, 0, "an uninstalled game stays in the kept list")
+want(care.gog_ours()["77"], nil, "an uninstalled GOG game still counts as ours")
 want(#look().list, 0, "an uninstalled GOG game is offered an update")
 want(care.start(6, "gog", "77", "update").ok, false, "an uninstalled GOG game is updated")
 want(care.details(6, "gog", "77").ok, false, "an uninstalled GOG game has files")

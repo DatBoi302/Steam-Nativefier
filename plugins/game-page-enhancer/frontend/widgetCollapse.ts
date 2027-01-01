@@ -37,10 +37,10 @@ const SKIP = '.Rollup, .gpe-settings-section'; // carousels with their own close
 export const COLLAPSE_ALL_MARKER = 'data-gpe-collapse-all';
 const ALL_FOLDED = 'data-gpe-all-folded';
 
-const DURATION = 440;
+export const DURATION = 440;
 /** Taller than this (px) and a section is not animated, see setFolded. */
 const TALL_BODY = 4000;
-const EASE = 'cubic-bezier(.45,.05,.2,1)';
+export const EASE = 'cubic-bezier(.45,.05,.2,1)';
 
 function buildCss(): string {
 	const container = steamSel('section', 'AppDetailsSectionContainer');

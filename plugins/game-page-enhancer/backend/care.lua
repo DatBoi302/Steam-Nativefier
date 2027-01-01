@@ -45,6 +45,18 @@ function M.gog_files()
 	return out
 end
 
+--- The GOG games installed from here -> { [id] = folder }. GOG's installer tells Galaxy of every game and Galaxy takes it up as its own: these stay ours,
+--- and start without it (comet.lua tells the launcher), with Steam's overlay and our cloud saves.
+function M.gog_ours()
+	local out = {}
+	for _, r in pairs(installs.data or {}) do
+		if type(r) == "table" and r.store == "gog" and present(r) then
+			out[tostring(r.game)] = win(r.folder)
+		end
+	end
+	return out
+end
+
 --- What came with an itch.io install, one line per file (written by the helper).
 function M.list_file(appid)
 	return win(paths.data("downloads")) .. "\\itch-" .. appid .. ".list"
@@ -86,6 +98,9 @@ function M.installed(appid, job, folder, way)
 	end
 	local g, build = job.got, tostring(way or ""):match("^files (%d+)$")
 	installs:set(tostring(appid), { store = job.store, game = job.game, title = job.title, folder = win(folder), upload = g.id, md5 = g.md5, size = g.size, name = g.name, version = g.version, files = build and true or nil, build = build, demo = g.demo, at = os.time() })
+	if job.store == "gog" then
+		require("comet").point() -- the launcher starts it itself, not through GOG Galaxy
+	end
 end
 
 --- The newer upload of an itch.io install, or nil. The same upload with other contents; or, when the author took that one away, the only one left.

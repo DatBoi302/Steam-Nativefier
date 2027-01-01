@@ -5,8 +5,8 @@ import { openGameWindow, type GamePage } from '../gameWindowOpen';
 import { nextWishes, type Dlc } from '../dlc';
 import { sortDlc } from '../dlcPage';
 import { stopStart } from '../importer';
-import { closeItchInstall, pretendDownload, type Job } from '../itchInstall';
-import { autoPick, keeperOf, resultOf, statOf, type Update } from '../storeUpdates';
+import { closeItchInstall, installDone, pretendDownload, type Job } from '../itchInstall';
+import { autoPick, careState, forgetMine, keeperOf, resultOf, statOf, type Update } from '../storeUpdates';
 
 /** Run diagnostics: the game window's files pages on made-up data. No store is asked and no file is touched. */
 export async function probeGameFiles(): Promise<{ bad: string[]; states: number; heights?: number[] }> {
@@ -39,7 +39,7 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	want(!res({ state: 'cancelled' }), 'a cancelled job counts as done');
 	const who = (store: 'epic' | 'gog' | 'itch', launcher: boolean, ours = false, asked = true) => keeperOf({ store, launcher }, ours, asked);
 	want(who('epic', true) === 'epic' && who('gog', true) === 'gog' && who('gog', false) === 'hand' && who('itch', false) === 'hand', 'a game installed elsewhere is not marked');
-	want(who('epic', false, true) === 'here' && !who('itch', false, false, false) && !keeperOf(undefined, false, true), 'a game is marked although it is updated here, not installed, or not known yet');
+	want(who('epic', false, true) === 'here' && !who('itch', false, false, false) && !who('gog', true, false, false) && !keeperOf(undefined, false, true), 'a game is marked although it is updated here, not installed, or not known yet');
 	for (const by of ['epic', 'gog', 'hand'] as const) {
 		const v = otherView(by, by === 'epic' ? 'epic' : 'gog', true);
 		want(!!v.head && !!v.text && !/undefined|NaN|null/.test(v.head + v.text), `updated by ${by}: no words for it`);
@@ -58,6 +58,11 @@ export async function probeGameFiles(): Promise<{ bad: string[]; states: number;
 	want(call({}) === '' && call({ update }) === 'updates' && call({ update, job: job({}) }) === '', 'the dot on the store button does not follow a waiting update');
 	want(call({ last: error }) === 'updates' && call({ last: { ...error, seen: true } }) === '' && call({ cloud: { ask: { ok: true } as never } }) === 'cloud', 'the dot does not follow a fault, or two saves that differ');
 
+	const back = forgetMine();
+	installDone();
+	for (let i = 0; i < 40 && !careState().mine; i++) await new Promise((r) => setTimeout(r, 100));
+	want(!!careState().mine, 'after an install nobody asks whose copy it is: a GOG game installed here counts as GOG Galaxy’s');
+	back();
 	want(dlcName('Civilization VI : Rise and Fall', 'Sid Meier’s Civilization VI') === 'Rise and Fall' && dlcName('The Outer Worlds Peril on Gorgon', 'The Outer Worlds') === 'Peril on Gorgon', 'a DLC repeats the name of its game');
 	want(dlcName('Mods: The Pack', 'Harbor') === 'Mods: The Pack' && dlcName('Harbor', 'Harbor') === 'Harbor', 'a DLC loses its own name');
 

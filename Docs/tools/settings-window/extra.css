@@ -1359,3 +1359,4 @@
 .gpe-sw .gw-pane { will-change: translate; }
 /* a page that comes is not laid out yet: a scroll bar it will not need would flash up at its edge */
 .gpe-sw [data-gpe-moving]:not(.gpe-ghosts) ::-webkit-scrollbar-thumb { background: transparent; }
+.gwv-in:has([data-folds]) .gwv-foc { opacity: 0; }
