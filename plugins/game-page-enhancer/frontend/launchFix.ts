@@ -244,6 +244,8 @@ export function startLaunchFix() {
 		await onLifetime({ unAppID: shortcut, bRunning: false });
 		return tried()[shortcut];
 	},
+	/** the question for a made-up game; the answers go nowhere */
+	ask: (title: string) => offerWith(title, async () => ''),
 	apply,
 	undo,
 	refresh,
