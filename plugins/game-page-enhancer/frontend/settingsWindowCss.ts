@@ -1673,7 +1673,7 @@ export const SETTINGS_WINDOW_CSS = `
 .gwk-main > .gs-btn.pri { min-width: 112px; margin-left: 10px; }
 .gwk-main > span:last-child { margin: 0 0 0 2px; }
 .gs .gwk-h { display: grid; grid-template-columns: 28px 176px minmax(0, 1fr) 80px auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px 0 40px; }
-.gs .gwk-h:hover:not(:has(.gwk-sw button:hover)) { background: rgba(255,255,255,.045); }
+.gs .gwk-h:hover:not([data-sw]) { background: rgba(255,255,255,.045); }
 .gwk-h > b { font-size: 14px; font-weight: 600; }
 .gwk-h > small { overflow: hidden; color: var(--mut) !important; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gwk-h > small.bad, .gwk-path.bad, .gs .gs-dd.bad { color: var(--warn) !important; }

@@ -107,7 +107,12 @@ function motion(host, o) {
 		});
 	};
 	const REST = { S: { x: 0, rot: 0, s: 1 }, N: { x: 0, rot: 0, s: 1 }, G: 1, lift: 0, show: 1, plate: { s: 1, o: 1 }, tips: 1, reveal: 1, px: 1, pull: 0, above: 0, weave: 1, pair: 0 };
-	const flat = () => { host.firstElementChild.style.perspective = `${1100 * (host.clientWidth || 512) / 512}px`; el.inn.style.transform = ''; [el.p, el.l, el.s, el.n].forEach(e => { e.style.transform = ''; e.style.opacity = ''; }); vis(el.s, 0); vis(el.n, 0); };
+	/* the width is told, not asked for: asking in every frame, after the drawing has changed, makes the browser lay the page out each time */
+	let wide = host.clientWidth;
+	const view = host.ownerDocument.defaultView;
+	if (view && view.ResizeObserver) new view.ResizeObserver(() => { wide = host.clientWidth; }).observe(host);
+	const unit = () => (wide || 512) / 512;
+	const flat = () => { host.firstElementChild.style.perspective = `${1100 * unit()}px`; el.inn.style.transform = ''; [el.p, el.l, el.s, el.n].forEach(e => { e.style.transform = ''; e.style.opacity = ''; }); vis(el.s, 0); vis(el.n, 0); };
 
 	/* S from the left, N lying down from the right; the N draws its ends in, turns on top of the S and shoots them out behind it; both drop on the plate; the ends run out and break up */
 	const INTRO = pixels ? 2700 : 2150;
@@ -127,7 +132,7 @@ function motion(host, o) {
 	const MAGNET = 1050, shadeUp = (mx, my, b) => el.shade.setAttribute('transform', `translate(${(6 - 10 * mx) * b} ${(16 - 8 * my) * b})`);
 	const magnet = (mode, t, [mx, my] = [0, 0], held = false) => {
 		flat();
-		const unit = () => (host.clientWidth || 512) / 512, Z = (e, z, s = 1) => { e.style.transform = `translateZ(${z * unit()}px) scale(${s})`; };
+		const Z = (e, z, s = 1) => { e.style.transform = `translateZ(${z * unit()}px) scale(${s})`; };
 		/* first the way back: pixels, corner, ends; then the N lets go */
 		const loose = { ...REST, px: pixels ? 1 - ramp(t, 0, 170) : t < 60 ? 1 : 0, reveal: 1 - ramp(t, 120, 240), tips: 1 - ramp(t, 200, 320), pull: t < 420 ? inOut(ramp(t, 260, 400)) : 1 - outC(ramp(t, 520, 760)), above: t > 410, weave: 1 - ramp(t, 280, 400) };
 		if (mode === 'apart') {

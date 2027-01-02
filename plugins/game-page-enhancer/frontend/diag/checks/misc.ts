@@ -144,6 +144,33 @@ register(
 		},
 	},
 	{
+		id: 'web.alive',
+		group: 'helpers',
+		title: 'The plugin answers while a web request hangs',
+		limitMs: 15_000,
+		run: async () => {
+			const t0 = performance.now();
+			let over = 0;
+			const hang = Promise.resolve(backend.web_state(breaks.webold ? 'probe-old' : 'probe', 3)).then((r: any) => ((over = performance.now() - t0), asJson<any>(r)));
+			await new Promise((r) => setTimeout(r, 300));
+			const took: number[] = [];
+			while (!over && took.length < 12) {
+				const t = performance.now();
+				await backend.web_state('', 0);
+				took.push(Math.round(performance.now() - t));
+			}
+			const r = await hang;
+			const s = asJson<any>(await backend.web_state('', 0));
+			const worst = Math.max(...took);
+			const data = { own: s.own, why: s.why, answers_ms: took, request_ms: Math.round(over), jobs: s.jobs, stats: s.stats };
+			if (r.answered) return I('the address that never answers did answer: nothing can be said', data);
+			if (!s.own) return W('web requests go through Millennium: a slow shop holds the whole plugin up', 'backend/web.lua lib()', data);
+			if (worst > 700) return F(`another call waited ${worst} ms for it`, 'backend/jobs.lua', data);
+			if (over > 4500) return F(`a request of 3 s took ${Math.round(over)} ms`, 'backend/web.lua one', data);
+			return P(`others waited ${worst} ms at most, the request ended after ${(over / 1000).toFixed(1)} s`, data);
+		},
+	},
+	{
 		id: 'module.deaf',
 		group: 'helpers',
 		title: 'Overview while the backend does not answer',

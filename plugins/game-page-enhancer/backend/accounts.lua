@@ -312,6 +312,24 @@ end
 
 --- Renews a sign-in now. -> ok, "revoked" | "offline"
 local function renew(store, t)
+	-- another call may have renewed it while this one waited for its turn: a refresh token works once, using an old one signs the user out
+	if http.turn then
+		local had = t.access
+		http.turn()
+		local new = load_tokens(store)
+		if not new then
+			return false, "signedOut"
+		end
+		if new.access ~= had then
+			for k in pairs(t) do
+				t[k] = nil
+			end
+			for k, v in pairs(new) do
+				t[k] = v
+			end
+			return not t.revoked, t.revoked and "revoked" or nil
+		end
+	end
 	if store == "itch" then
 		-- itch tokens do not expire: only look whether the user removed our access
 		local name, status = name_of(store, t)

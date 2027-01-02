@@ -51,7 +51,8 @@ export function scrollerOf(doc: Document): HTMLElement | null {
 let leaving: number | null = null; // the game page showing right now (null: some other page)
 let restoreToken = 0;
 
-function restore(appid: number, y: number) {
+/** `sure`: the page was at its top when it was left. Then nothing is measured as long as no scroll is heard: each question makes Steam lay out a page that is still growing. */
+function restore(appid: number, y: number, sure = false) {
 	const token = ++restoreToken;
 	const doc = getLibraryDocument();
 	let touched = false;
@@ -74,6 +75,13 @@ function restore(appid: number, y: number) {
 	const step = () => timed('scroll place', look);
 	const look = () => {
 		if (token !== restoreToken || touched || leaving !== appid || Date.now() - started > 4000) return finish();
+		if (sure && known && known.y <= 2) {
+			if (Date.now() - started > 1000) return finish();
+			setTimeout(step, 100);
+			return;
+		}
+		if (sure && known) sc = known.el;
+		sure = false;
 		if (!sc?.isConnected) sc = scrollerOf(doc); // finding it makes Steam restyle the page: once
 		if (sc) known = { el: sc, y: sc.scrollTop };
 		if (sc && sc.scrollHeight - sc.clientHeight >= y - 2) {
@@ -100,6 +108,7 @@ export function startScrollMemory() {
 			if (known && known.y > 120) saved.set(leaving, { y: known.y, at: Date.now() });
 			else saved.delete(leaving);
 		}
+		const top = !!known && known.y <= 2;
 		if (known && !breaks.scrollmem) known.y = 0; // the next page has not been scrolled; what the last one told does not count for it
 		leaving = appid;
 		if (appid === null) return;
@@ -110,6 +119,6 @@ export function startScrollMemory() {
 		const returning = info.action === 'POP' || !fromLibrary;
 		if (hit && Date.now() - hit.at <= MEMORY_MS && returning) return restore(appid, hit.y);
 		// Steam re-uses the page's scroller from one game to the next and can leave it wherever the previous game was scrolled to
-		if (!returning) restore(appid, 0);
+		if (!returning) restore(appid, 0, top);
 	});
 }

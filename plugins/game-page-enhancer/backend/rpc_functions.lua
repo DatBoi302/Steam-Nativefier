@@ -1671,6 +1671,33 @@ end
 -- Play time of non-Steam games (see playtime.lua)
 -- --------------------------------------------------------------------------
 
+--- Carries on the calls that wait for the web (jobs.lua). -> the ids that are finished, for web_take.
+---@ffi
+---@return string json { done: number[] }
+function web_more()
+	return '{"done":[' .. table.concat(require("jobs").more(), ",") .. "]}"
+end
+
+--- The answer of a finished call, as the call itself would have given it.
+---@ffi
+---@param id number
+---@return string
+function web_take(id)
+	return require("jobs").take(id)
+end
+
+--- Run diagnostics: web requests (web.lua). "probe" / "probe-old": one to an address that never answers, `seconds` long; else the session's figures.
+---@ffi
+---@param what string
+---@param seconds number
+---@return string json { ok: boolean, own?: boolean, stats?: table, answered?: boolean, why?: string }
+function web_state(what, seconds)
+	local web = require("web")
+	local r = (what == "probe" or what == "probe-old") and web.probe(seconds, what == "probe-old") or web.state()
+	r.ok, r.jobs = true, require("jobs").state()
+	return json.encode(r)
+end
+
 --- Minutes forever / in the last two weeks and the last play time of every non-Steam game that has any.
 ---@ffi
 ---@return string json { ok: boolean, apps: table<string, { f: number, w: number, l: number }> }

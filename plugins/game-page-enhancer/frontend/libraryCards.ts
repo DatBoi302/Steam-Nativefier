@@ -95,6 +95,8 @@ const PLAIN_TAGS = new Set([4182, 3859, 3843, 4711, 9, 492, 597, 7368, 1685, 384
 /** Within three days of today's date, in a year before. */
 export function yearsAgo(t: number, now = Date.now()): boolean {
 	if (!t || now - t * 1000 < 300 * 864e5) return false;
+	const off = ((now / 1000 - t) / 86400) % 365.2425; // days from the same day of some year: most games are out by this, without six dates for each
+	if (Math.min(off, 365.2425 - off) > 6) return false;
 	const d = new Date(t * 1000);
 	const y = new Date(now).getFullYear();
 	return [y - 1, y, y + 1].some((x) => Math.abs(new Date(x, d.getMonth(), d.getDate(), 12).getTime() - now) < 3.5 * 864e5);

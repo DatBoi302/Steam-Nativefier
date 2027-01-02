@@ -3,8 +3,19 @@ local journal    = require("journal") -- before anything that logs: keeps what i
 local logger     = require("logger")
 local millennium = require("millennium")
 
+do -- every question to Millennium is a round trip through Steam's own process, and this answer never changes
+	local ask, known = millennium.steam_path, nil
+	millennium.steam_path = function()
+		known = known or ask()
+		return known
+	end
+end
+
 require("widepaths") -- before the rest: from here on every file access takes paths in any alphabet
-require("rpc_functions")
+require("web") -- before the rest: from here on `require("http")` is ours
+require("jobs").adopt(function() -- a call that waits for the web is set aside
+	require("rpc_functions")
+end)
 require("firstrun") -- the installer's install_request.json (see firstrun.lua)
 
 local function on_load()

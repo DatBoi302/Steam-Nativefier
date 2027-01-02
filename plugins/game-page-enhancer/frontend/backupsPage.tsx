@@ -85,7 +85,7 @@ function Line({ id, icon, name, state, warn, size, auto, open, onOpen, mode, chi
 				<b>{name}</b>
 				<small className={warn ? 'bad' : ''} role="status" data-tip={state.length > 90 ? state : undefined}>{state}</small>
 				<span className="gwm-n">{size}</span>
-				<span className="gwk-sw"><Sw on={auto.on} label={auto.label} onChange={auto.set} /></span>
+				<span className="gwk-sw" onPointerEnter={(e) => e.currentTarget.parentElement?.setAttribute('data-sw', '')} onPointerLeave={(e) => e.currentTarget.parentElement?.removeAttribute('data-sw')}><Sw on={auto.on} label={auto.label} onChange={auto.set} /></span>
 			</div>
 			<Fold>
 				{open && (
