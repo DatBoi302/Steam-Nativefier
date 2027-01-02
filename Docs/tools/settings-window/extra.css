@@ -1053,8 +1053,8 @@
 .gs .gwo-bar .gs-search { flex: 0 1 220px; width: auto; min-width: 90px; }
 .gwo-art > .gwo-strip { padding-bottom: 14px; }
 .gs .gwo-bar > .gs-ic { flex: none; width: 34px; height: 34px; } .gs .gwo-bar > .gs-ic svg { width: 19px; height: 19px; transition: rotate var(--t2) var(--ease); } .gs .gwo-bar > .gs-ic:active svg { rotate: 40deg; }
-@container (max-width: 1360px) { .gwo-bar { gap: 8px; } .gwo-set { margin-left: 0; } .gs .gwo-bar .gwo-set .gs-sel { width: 140px; } }
-@container (max-width: 1250px) { .gwo-bar { flex-wrap: wrap; } }
+@media (max-width: 1360px) { .gwo-bar { gap: 8px; } .gwo-set { margin-left: 0; } .gs .gwo-bar .gwo-set .gs-sel { width: 140px; } }
+@media (max-width: 1250px) { .gwo-bar { flex-wrap: wrap; } }
 .gs .gwo-said { margin: 0; padding: 9px 14px 10px 32px; border-top: 1px solid var(--line); color: var(--mut); font-size: 13px; animation: gwk-in var(--t2) var(--ease); }
 
 /* ---- the user's own things beside the settings: one picture under the sidebar and the top bar, who is signed in, a game's art in its line ---- */
@@ -1361,7 +1361,7 @@
 .gwy-pl li small { color: var(--mut); font-size: 12px; font-weight: 400; }
 .gwy-pl li[data-away] small::after { content: ' · outside this view'; color: var(--acc); }
 .gwy-pl li.more { display: block; height: auto; padding: 6px; color: var(--mut); font-size: 13px; }
-/* text on a layer is drawn a little softer: a page is one from the start, or its letters change the moment it goes (moves.ts land does it for what has moved) */
+/* text on a layer is drawn a little softer: a page is one from the start, or its letters change the moment it goes (moves.ts layers does it for what has moved) */
 .gpe-sw .gw-pane { will-change: translate; }
 /* a page that comes is not laid out yet: a scroll bar it will not need would flash up at its edge */
 .gpe-sw [data-gpe-moving]:not(.gpe-ghosts) ::-webkit-scrollbar-thumb { background: transparent; }

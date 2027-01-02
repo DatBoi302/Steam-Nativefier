@@ -147,6 +147,65 @@ function overlaps(d: Document, move: string): string {
 	}
 }
 
+/** Breaks: `tailhop`, `fadefull`, `latelayer`, `hostbox`. */
+register({
+	id: 'ui.landing',
+	group: 'settings window',
+	title: 'A page that comes ends in whole pixels of the screen, at its own size and its own strength',
+	limitMs: 20_000,
+	run: async () => {
+		const s = win();
+		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
+		const d = getLibraryDocument();
+		const v = d.defaultView!;
+		if (v.matchMedia('(prefers-reduced-motion: reduce)').matches) return S('Windows is set to show no animations');
+		const was = localStorage.getItem('gpe-page-move');
+		const bad = new Set<string>();
+		let parts = 0;
+		try {
+			for (const move of ['deal', 'slide'] as const) {
+				setPageMove(move);
+				s.open('home.home');
+				await wait(900);
+				s.open('menus');
+				const host = d.querySelector<HTMLElement>('.gpe-sw');
+				if (host && breaks.hostbox) host.style.containerType = 'size';
+				if (host && v.getComputedStyle(host).containerType !== 'normal') bad.add('the settings window is a CSS container: Steam crashes when its window changes size (css_to_plugin.py)');
+				if (host && breaks.hostbox) host.style.containerType = '';
+				let all: Animation[] = [];
+				for (let i = 0; i < 40 && !all.length; i++) await wait(10), (all = d.querySelector('.gw-main')!.getAnimations({ subtree: true }).filter((a) => a.id === 'gpe-move'));
+				if (!all.length) {
+					bad.add(`${move}: no page moved`);
+					continue;
+				}
+				all.forEach((a) => a.pause());
+				const mine = all.filter((a) => !((a.effect as KeyframeEffect).target as Element).closest('.gpe-ghosts'));
+				parts += mine.length;
+				for (const back of [70, 45, 25, 12, 4, 1])
+					for (const a of mine) {
+						const t = a.effect!.getComputedTiming();
+						if (Number(t.duration) < 300) continue;
+						a.currentTime = Number(t.endTime) - back;
+						const c = v.getComputedStyle((a.effect as KeyframeEffect).target as Element);
+						const off = c.translate === 'none' ? [0] : c.translate.split(' ').map((x) => parseFloat(x) * v.devicePixelRatio);
+						if (off.some((x) => Math.abs(x - Math.round(x)) > 0.02)) bad.add(`${move}: a part stands between two pixels ${back} ms before the end`);
+						if (c.scale !== 'none' && c.scale !== '1') bad.add(`${move}: a part is not at its size ${back} ms before the end`);
+					}
+				for (const a of mine) a.currentTime = Number(a.effect!.getComputedTiming().endTime) - 0.01;
+				const faint = [...new Set(mine.map((a) => (a.effect as KeyframeEffect).target as HTMLElement))].map((e) => [e, v.getComputedStyle(e).opacity, e.style.willChange] as const);
+				all.forEach((a) => a.finish());
+				await wait(60);
+				if (faint.some(([e, , layer]) => e.style.willChange !== layer)) bad.add(`${move}: parts turn into layers as the page comes to rest and jump by a pixel`);
+				for (const [e, o] of faint) if (Math.abs(Number(o) - Number(v.getComputedStyle(e).opacity)) > 0.02) bad.add(`${move}: ${e.className || e.tagName} changes its strength at the end`);
+			}
+			return bad.size ? F([...bad].slice(0, 5).join('; '), 'frontend/moves.ts steps, deal') : P(`${parts} moving parts looked at`, { scale: v.devicePixelRatio });
+		} finally {
+			was === null ? localStorage.removeItem('gpe-page-move') : localStorage.setItem('gpe-page-move', was);
+			s.close?.();
+		}
+	},
+});
+
 /** Breaks: `seethrough`, `slidelong`, `ghostraw`. */
 register({
 	id: 'ui.moves',
@@ -186,7 +245,7 @@ register({
 				await wait(1000);
 				s.open('stores.acc');
 				await wait(1300);
-				if (![...d.querySelectorAll<HTMLElement>('.gw-main *')].some((e) => e.style.willChange)) bad.push(`${move}: the page hops by a pixel when it comes to rest (moves.ts land)`);
+				if (![...d.querySelectorAll<HTMLElement>('.gw-main *')].some((e) => e.style.willChange)) bad.push(`${move}: the page hops by a pixel when it comes to rest (moves.ts layers)`);
 				if (move === 'deal') {
 					// the copy that goes looks like the page that stood there: its chosen buttons have their mark
 					s.open('layout.game');

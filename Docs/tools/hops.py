@@ -9,7 +9,9 @@ OUT = 'Docs/Delivery/hops'
 HOLD = """const V=D.defaultView;const E=V.Element.prototype;V.__A??=E.animate;V.__h=[];
 E.animate=function(f,o){const a=V.__A.call(this,f,o);if(o&&o.id==='gpe-move'){a.pause();a.currentTime=0.001;V.__h.push(a)}return a};
 __gpeSettings.open('%s');await W(330);return V.__h.length"""
-END = "const V=D.defaultView;for(const a of V.__h)a.currentTime=a.effect.getComputedTiming().endTime-0.001;await W(1500);return 1"
+# not longer: moves.ts ends every move by itself after 1070 ms, and from then on the rest would be compared with itself (it was, for a day)
+END = "const V=D.defaultView;for(const a of V.__h){const t=a.effect.getComputedTiming();a.currentTime=t.endTime-(t.duration<300?0.001:12)}await W(130);return 1"
+HELD = "return D.defaultView.__h.every(a=>a.playState==='paused')?1:0"
 LET = "const V=D.defaultView;V.Element.prototype.animate=V.__A;for(const a of V.__h)a.play();await W(700);return 1"
 
 
@@ -40,6 +42,8 @@ try:
         start = grab()
         lab.js(END)
         end = grab()
+        if lab.js(HELD) != 1:
+            sys.exit('too slow: the move was over before its end was photographed')
         lab.js(LET)
         done, own = grab(), None
         own = grab()

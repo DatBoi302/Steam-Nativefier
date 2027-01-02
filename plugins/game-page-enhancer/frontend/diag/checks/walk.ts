@@ -130,20 +130,44 @@ function unreachable(doc: Document): string[] {
 	return [...bad];
 }
 
+/** The size rules of the settings (`@media`) as they would be in a window of another size; gives back what puts them right. A page cannot make its own window smaller. */
+function sizeRules(doc: Document): { at: (w: number, h: number) => void; back: () => void } {
+	const all: Array<[MediaList, string]> = [];
+	const look = (rules: CSSRuleList): void => {
+		for (const r of Array.from(rules) as any[]) {
+			if (r.media && /(width|height)/.test(r.media.mediaText)) all.push([r.media, r.media.mediaText]);
+			else if (r.cssRules?.length && !r.selectorText) look(r.cssRules);
+		}
+	};
+	for (const s of Array.from(doc.styleSheets)) if ((s.ownerNode as Element | null)?.textContent?.includes('.gpe-sw .gs {')) look(s.cssRules);
+	const holds = (text: string, w: number, h: number): boolean =>
+		text.split(' and ').every((one) => {
+			const [, edge, side, sign, px] = /\(?(?:(max|min)-)?(width|height)\s*(:|<=|>=|<|>)\s*([\d.]+)px/.exec(one) ?? [];
+			const size = side === 'height' ? h : w;
+			const way = edge === 'max' ? '<=' : edge === 'min' ? '>=' : sign;
+			return way === '<=' ? size <= +px : way === '>=' ? size >= +px : way === '<' ? size < +px : way === '>' ? size > +px : doc.defaultView!.matchMedia(one).matches;
+		});
+	const put = (m: MediaList, text: string): void => void (m.mediaText !== text && (m.mediaText = text));
+	return { at: (w, h) => all.forEach(([m, text]) => put(m, holds(text, w, h) ? 'all' : 'not all')), back: () => all.forEach(([m, text]) => put(m, text)) };
+}
+
 /** Every screen of SCREENS on the page that is open. Asks for the layout only, so it costs milliseconds. */
 function onSmallScreens(doc: Document): string[] {
 	const h = doc.querySelector<HTMLElement>('.gpe-sw:not(.leaving)');
 	if (!h) return ['no settings window'];
 	const keep = h.style.cssText;
 	const bad: string[] = [];
+	const rules = sizeRules(doc);
 	try {
 		for (const [w, hi] of SCREENS) {
+			rules.at(w, hi);
 			h.style.cssText = `${keep};right:auto;bottom:auto;width:${w}px;height:${hi}px`;
 			if (breaks.squash) h.querySelector<HTMLElement>('.gw-pvl')?.style.setProperty('height', '30px');
 			const found = [...unreachable(doc), ...sticks(doc)];
 			if (found.length) bad.push(`${w}x${hi} ${found.slice(0, 3).join(', ')}`);
 		}
 	} finally {
+		rules.back();
 		h.style.cssText = keep;
 		h.querySelector<HTMLElement>('.gw-pvl')?.style.removeProperty('height');
 	}

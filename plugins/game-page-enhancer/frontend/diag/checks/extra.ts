@@ -638,8 +638,9 @@ register({
 			for (const on of n ? [false, true] : []) {
 				if (getLinkIcons() !== on) setLinkIcons(on);
 				refreshCurrentPage();
-				await wait(600);
-				const icons = getLibraryDocument().querySelectorAll('.gpe-grid .gpe-li').length;
+				const count = (): number => getLibraryDocument().querySelectorAll('.gpe-grid .gpe-li').length;
+				for (let i = 0; i < 30 && (i < 3 || (on ? count() < n : count() > 0)); i++) await wait(100); // the page is drawn anew
+				const icons = count();
 				if (on ? icons < n : icons) bad.push(on ? `${icons} of ${n} links have room for an icon` : 'links have icons although they are off');
 			}
 		} finally {
