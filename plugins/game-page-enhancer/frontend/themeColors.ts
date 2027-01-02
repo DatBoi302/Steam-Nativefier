@@ -413,7 +413,7 @@ export function applyTheme(doc: Document, visit = false): void {
 		doc.head.appendChild(st);
 	}
 	const own = words(theme.window, theme.worn);
-	const text = `html[data-gpe-faint] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${own} }\n${TITLES}\n.gwv-page { ${words(theme.page, theme.worn)} --pg-ground: ${css(theme.page.bg)}; --pg-tx: ${css(theme.page.tx)}; ${pageLook(doc, own)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }\n${plainBar(theme.worn?.bar, theme.window.bg, { contrast })}`;
+	const text = `html[data-gpe-faint='button'] .gpe-host ${steamSel('links', 'Text')} { color: inherit !important; }\nhtml[data-gpe-faint=''] .gpe-host ${steamSel('links', 'Text')} { color: color-mix(in srgb, var(--gpe-tx) 78%, transparent) !important; }\nhtml { ${own} }\n${TITLES}\n.gwv-page { ${words(theme.page, theme.worn)} --pg-ground: ${css(theme.page.bg)}; --pg-tx: ${css(theme.page.tx)}; ${pageLook(doc, own)} }\n${steamSel('appMain', 'AppDetailsMain')} { ${words(theme.page, theme.worn)} }\n${plainBar(theme.worn?.bar, theme.window.bg, { contrast })}`;
 	if (st.textContent !== text) {
 		st.textContent = text;
 		doc.documentElement.removeAttribute('data-gpe-faint'); // another theme: look again
@@ -437,7 +437,24 @@ export function checkFaint(doc: Document): void {
 	if (doc1.hasAttribute('data-gpe-faint')) return;
 	const link = doc.querySelector<HTMLElement>(`.gpe-host ${steamSel('links', 'Text')}`);
 	const c = link && read(getComputedStyle(link).color);
-	if (c && contrast(mix(theme.page.bg, c[0], c[1]), theme.page.bg) < (theme.light ? 2 : 3.2)) doc1.setAttribute('data-gpe-faint', '');
+	if (!c) return;
+	const page = theme.page.bg;
+	const ground = groundOf(link, page);
+	if (contrast(mix(ground, c[0], c[1]), ground) >= (theme.light ? 2 : 3.2)) return;
+	// a theme that makes buttons of the links (LCARS) gives the button its writing colour: that one, not the page's
+	const ink = read(getComputedStyle(link.parentElement!).color);
+	const button = contrast(ground, page) > 1.5 && ink && contrast(mix(ground, ink[0], ink[1]), ground) >= 3.2;
+	doc1.setAttribute('data-gpe-faint', button ? 'button' : '');
+}
+/** What a part of ours stands on: the page, and every see-through or solid box between the two. */
+function groundOf(el: HTMLElement, page: Rgb): Rgb {
+	const layers: Array<[Rgb, number]> = [];
+	for (let e: HTMLElement | null = el; e && !e.classList.contains('gpe-host'); e = e.parentElement) {
+		const b = read(getComputedStyle(e).backgroundColor);
+		if (b && b[1] > 0) layers.push(b);
+		if (b && b[1] > 0.97) break;
+	}
+	return breaks.linkground ? page : layers.reduceRight((under, [c, a]) => mix(under, c, a), page);
 }
 
 const watchers = new WeakMap<Document, MutationObserver>();

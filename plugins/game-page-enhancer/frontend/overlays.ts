@@ -17,6 +17,7 @@ import { notifyPrefChanged } from './prefBus';
 import { ANY, CONSOLE_MARKS, markOfConsole } from './consoleMarks';
 import { draw, drawPic, type Look, lookKey, LOOKS, type Mark, placeOwn, type Side, type Size, type Slot, SLOT_KEYS, slotOfShape, STORES } from './overlayArt';
 import { getConsoleSys, onConsoleSys } from './prefs';
+import { onAppPage } from './pageWatcher';
 import { onRetroLink, retroLink } from './retro';
 import { steamSel } from './steamSelectors';
 import { getLook, isCoverFile } from './stylizer';
@@ -216,7 +217,10 @@ function boxOf(img: HTMLImageElement, box: HTMLElement, slot: Slot): Box {
 		// a mark needs a box it can lie in (the header's lies in the one above), and a picture that is shown
 		// (SpaceTheme takes the anchor off the big Recent Games card: a box that holds nothing but its picture gets it back from us)
 		const loose = slot !== 'hero' && st.position === 'static' && Array.from(box.children).every((e) => /^(IMG|INPUT)$/.test(e.tagName) || e.classList.contains('gpe-ov')) && Math.abs(img.offsetWidth - box.offsetWidth) < 3;
-		const lies = slot === 'hero' || st.position !== 'static' || loose;
+		// a theme may show the header picture again inside a card of its own (drifter): the mark would lie on the card's words, not on the picture
+		const card = img.offsetParent;
+		const stray = slot === 'hero' && !breaks.herocard && !!card && !img.closest(steamSel('topCap', 'TopCapsule')) && img.getBoundingClientRect().top - card.getBoundingClientRect().top > 24;
+		const lies = slot === 'hero' ? !stray : st.position !== 'static' || loose;
 		const none = !breaks.reflection && (win.getComputedStyle(img).display === 'none' || (slot === 'wide' && isReflection(img)));
 		b = { use: lies && !none && !(slot === 'wide' && img.offsetWidth > box.offsetWidth * 1.5), radius: win.getComputedStyle(img).borderTopLeftRadius, loose };
 		if (!img.offsetWidth) return b; // not drawn yet: measured again next time
@@ -264,6 +268,25 @@ function show(img: HTMLImageElement, slot: Slot, m: Mark | null): void {
 	spent.marks++;
 	if (slot === 'hero' && /(^|;)right:/.test(m.css)) keepInView(el);
 	else if (slot === 'hero') el.style.translate = '';
+	if (slot === 'hero' && !was) {
+		// told right after Steam has laid the page out and before it is painted: measuring here would make it do so twice
+		const told = new (img.ownerDocument.defaultView as any).ResizeObserver(() => (el.isConnected ? giveWay(img.ownerDocument) : told.disconnect())) as ResizeObserver;
+		told.observe(el);
+	}
+}
+/** A theme may put the play bar's buttons into the corner of the header (lumina), or stretch the header behind the game list (Classic-Steam-Library): the mark makes room. */
+export function giveWay(doc: Document): void {
+	const marks = doc.querySelectorAll<HTMLElement>(`${steamSel('topCap', 'TopCapsule')} .gpe-ov`);
+	if (!marks.length || breaks.markover) return;
+	const buttons = [...doc.querySelectorAll(`${steamSel('playbar', 'AppButtonsContainer')} > *`)].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+	// the list's own box, not its rows: a long name reaches unseen past the edge, in Steam's own look too
+	const list = doc.querySelector(steamSel('gameList', 'GameListEntryContainer'))?.closest('.ReactVirtualized__Grid')?.getBoundingClientRect();
+	for (const m of marks) {
+		const r = m.getBoundingClientRect();
+		const over = (b: DOMRect, x: number, y: number): boolean => Math.min(b.right, r.right) - Math.max(b.left, r.left) > r.width * x && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > r.height * y;
+		const hidden = buttons.some((b) => over(b, 0, 0)) || (!!list && over(list, 0.4, 0.2));
+		m.style.visibility = hidden ? 'hidden' : '';
+	}
 }
 /** Steam draws the header a little wider than the page; at the right a mark would hang out of view. */
 function keepInView(el: HTMLElement): void {
@@ -416,6 +439,8 @@ export function startOverlays(): void {
 	onConsoleSys(refresh);
 	onRetroLink(refresh);
 	onListRows(rowsChanged);
+	// the buttons may come after the picture
+	onAppPage(() => [900, 2700].forEach((ms) => setTimeout(() => cfg.on && giveWay(getLibraryDocument()), ms)));
 	void loadOwn(false).then(() => own.size && refresh(), () => undefined);
 	if (cfg.on) refresh();
 }

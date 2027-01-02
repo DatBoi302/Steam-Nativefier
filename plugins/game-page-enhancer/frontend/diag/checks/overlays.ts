@@ -6,7 +6,7 @@ import { PICS } from '../../overlayPics';
 import { overlayRows } from '../../artPage';
 import { breaks } from '../breaks';
 import { resetRow, rowChanged } from '../../settingsModel';
-import { cut, isReflection, overlays, readAddress, readOverlays, remeasure, spent, tryOverlays } from '../../overlays';
+import { cut, giveWay, isReflection, overlays, readAddress, readOverlays, remeasure, spent, tryOverlays } from '../../overlays';
 import { goQuietly } from '../../pageWatcher';
 import { steamSel } from '../../steamSelectors';
 import { register } from '../runner';
@@ -122,6 +122,7 @@ register({
 			look('game page');
 			// another picture put into the same box, as Steam does it
 			const hero = inView().find((x) => x.slot === 'hero' && x.mark);
+			const mark = (): HTMLElement => hero!.img.parentElement!.querySelector<HTMLElement>(':scope > .gpe-ov')!;
 			if (hero) {
 				const next = hero.img.cloneNode() as HTMLImageElement;
 				hero.img.style.display = 'none';
@@ -131,6 +132,44 @@ register({
 				if (!hero.mark!.isConnected || !(next.compareDocumentPosition(hero.mark!) & 4)) bad.push('a picture that is swapped loses its mark');
 				next.remove();
 				hero.img.style.display = '';
+				// the same picture in a card of a theme's own, under a headline
+				const card = doc.body.appendChild(doc.createElement('div'));
+				card.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:260px;padding:60px 40px;opacity:0;pointer-events:none';
+				const shown = card.appendChild(doc.createElement('div')).appendChild(doc.createElement('img'));
+				shown.style.width = '500px';
+				shown.src = hero.img.src;
+				await shown.decode().catch(() => undefined);
+				await wait(150);
+				if (card.querySelector('.gpe-ov')) bad.push('a mark lies on the words of a card that shows the header picture');
+				card.remove();
+				// a theme that puts the play bar's buttons into the corner
+				const row = doc.querySelector<HTMLElement>(steamSel('playbar', 'AppButtonsContainer'));
+				const at = mark().getBoundingClientRect();
+				if (row) {
+					const style = row.getAttribute('style');
+					const first = () => [...row.children].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0);
+					const from = first();
+					// moved by what is missing: a box around it may have its own idea of where 0 is
+					if (from) row.style.cssText += `;transition:none!important;translate:${at.left - from.left}px ${at.top - from.top}px!important`;
+					giveWay(doc);
+					const over = first();
+					if (!over || Math.abs(over.left - at.left) > 5 || Math.abs(over.top - at.top) > 5) bad.push('the test could not put the buttons under the mark');
+					else if (mark().style.visibility !== 'hidden') bad.push('a mark lies on the buttons of the play bar');
+					style === null ? row.removeAttribute('style') : row.setAttribute('style', style);
+					giveWay(doc);
+					if (mark().style.visibility === 'hidden') bad.push('a mark stays away after the buttons have gone');
+					// a game with a long name, high up in the list: its row reaches past the edge, unseen
+					const entry = doc.querySelector<HTMLElement>(steamSel('gameList', 'GameListEntryContainer'));
+					if (entry) {
+						const own = entry.getAttribute('style');
+						const e = entry.getBoundingClientRect();
+						entry.style.cssText += `;width:${at.left + 40 - e.left}px!important;max-width:none!important;translate:0 ${at.top + 10 - e.top}px!important`;
+						giveWay(doc);
+						if (mark().style.visibility === 'hidden') bad.push('a long name in the list takes the mark away');
+						own === null ? entry.removeAttribute('style') : entry.setAttribute('style', own);
+						giveWay(doc);
+					}
+				}
 			}
 			const icons = doc.querySelectorAll(`${steamSel('gameList', 'GameListEntryContainer')} i.gpe-ov`).length;
 			if (icons > 0) count.icon = icons;

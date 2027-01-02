@@ -435,8 +435,9 @@ register({
 		const icon = doc.querySelector(`${steamSel('playbar', 'GameStat')}:not([data-gpe-pb]) ${steamSel('playbar', 'GameStatIcon')} > svg`);
 		const sheet = doc.getElementById('gpe-theme');
 		if (!link || !icon || !sheet) return S('no game page with links and a play bar is open');
+		const cell = link.parentElement!;
 		const bad: string[] = [];
-		const wasFaint = root.hasAttribute('data-gpe-faint');
+		const wasFaint = root.getAttribute('data-gpe-faint');
 		const [r, g, b] = readTheme(doc).page.bg.map((n) => Math.round(n < 128 ? n + 14 : n - 14));
 		const st = doc.createElement('style');
 		st.textContent = `html body ${'[data-gpe-dim]'.repeat(6)} { color: rgb(${r}, ${g}, ${b}) !important; transition: none !important; } html body ${'[data-gpe-mask]'.repeat(6)} { background-color: rgb(9, 200, 9) !important; mask-image: linear-gradient(#000, #000) !important; }`;
@@ -449,6 +450,14 @@ register({
 			link.setAttribute('data-gpe-dim', '');
 			checkFaint(doc);
 			if (!root.hasAttribute('data-gpe-faint')) bad.push('links in nearly the colour of the page stay that way');
+			// a theme that makes lilac buttons of them, with black writing
+			root.removeAttribute('data-gpe-faint');
+			link.removeAttribute('data-gpe-dim');
+			st.textContent += ` html body ${'[data-gpe-lilac]'.repeat(6)} { background: rgb(170, 160, 245) !important; color: rgb(0, 0, 0) !important; transition: none !important; } html body ${'[data-gpe-lilac]'.repeat(2)} > * { color: rgba(255, 255, 255, 0.5); transition: none !important; }`;
+			cell.setAttribute('data-gpe-lilac', '');
+			checkFaint(doc);
+			const on = doc.defaultView!.getComputedStyle(link).color;
+			if (on !== 'rgb(0, 0, 0)') bad.push(`links on a theme's light buttons are written in ${on}`);
 			checkMaskedIcons(doc);
 			root.style.removeProperty('--gpe-pb-ink');
 			icon.setAttribute('data-gpe-mask', '');
@@ -464,7 +473,9 @@ register({
 			root.style.setProperty('--gpe-pb-ink', ink);
 			if (masked === null) root.removeAttribute('data-gpe-pbmask');
 			else root.setAttribute('data-gpe-pbmask', masked);
-			root.toggleAttribute('data-gpe-faint', wasFaint);
+			cell.removeAttribute('data-gpe-lilac');
+			if (wasFaint === null) root.removeAttribute('data-gpe-faint');
+			else root.setAttribute('data-gpe-faint', wasFaint);
 		}
 		return bad.length ? F(bad.join('; '), 'frontend/themeColors.ts checkFaint, playbarHost.ts checkMaskedIcons') : P('dim links become readable, a new theme is looked at again');
 	},
