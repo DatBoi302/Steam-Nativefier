@@ -147,12 +147,12 @@ function overlaps(d: Document, move: string): string {
 	}
 }
 
-/** Breaks: `tailhop`, `fadefull`, `latelayer`, `hostbox`. */
+/** Breaks: `tailhop`, `fadefull`, `latelayer`, `hostbox`, `rowpop`, `movebar`. */
 register({
 	id: 'ui.landing',
 	group: 'settings window',
 	title: 'A page that comes ends in whole pixels of the screen, at its own size and its own strength',
-	limitMs: 20_000,
+	limitMs: 25_000,
 	run: async () => {
 		const s = win();
 		if (!s?.open) return F('the settings window is not available', 'frontend/settingsWindow.tsx');
@@ -163,11 +163,12 @@ register({
 		const bad = new Set<string>();
 		let parts = 0;
 		try {
-			for (const move of ['deal', 'slide'] as const) {
+			// Backups: rows that fade in by themselves; Non-Steam Games from below: a box that scrolls
+			for (const [move, from, to] of [['deal', 'home.home', 'menus'], ['deal', 'emu.prof', 'data'], ['deal', 'art', 'lib.games'], ['slide', 'home.home', 'menus']] as const) {
 				setPageMove(move);
-				s.open('home.home');
+				s.open(from);
 				await wait(900);
-				s.open('menus');
+				s.open(to);
 				const host = d.querySelector<HTMLElement>('.gpe-sw');
 				if (host && breaks.hostbox) host.style.containerType = 'size';
 				if (host && v.getComputedStyle(host).containerType !== 'normal') bad.add('the settings window is a CSS container: Steam crashes when its window changes size (css_to_plugin.py)');
@@ -175,12 +176,20 @@ register({
 				let all: Animation[] = [];
 				for (let i = 0; i < 40 && !all.length; i++) await wait(10), (all = d.querySelector('.gw-main')!.getAnimations({ subtree: true }).filter((a) => a.id === 'gpe-move'));
 				if (!all.length) {
-					bad.add(`${move}: no page moved`);
+					bad.add(`${move}, ${to}: no page moved`);
 					continue;
 				}
 				all.forEach((a) => a.pause());
 				const mine = all.filter((a) => !((a.effect as KeyframeEffect).target as Element).closest('.gpe-ghosts'));
 				parts += mine.length;
+				// its boxes keep their scroll bars, or the lack of them, all the way
+				const boxes = [...new Set(mine.map((a) => (a.effect as KeyframeEffect).target as HTMLElement))].filter((e) => /auto|scroll|hidden/.test(v.getComputedStyle(e).overflowY));
+				const bars = () => boxes.map((e) => e.offsetWidth - e.clientWidth);
+				const seen: number[][] = [];
+				for (const t of [150, 300, 400, 500, 600]) {
+					for (const a of mine) a.currentTime = Math.min(t, Number(a.effect!.getComputedTiming().endTime) - 1);
+					seen.push(bars());
+				}
 				for (const back of [70, 45, 25, 12, 4, 1])
 					for (const a of mine) {
 						const t = a.effect!.getComputedTiming();
@@ -195,6 +204,8 @@ register({
 				const faint = [...new Set(mine.map((a) => (a.effect as KeyframeEffect).target as HTMLElement))].map((e) => [e, v.getComputedStyle(e).opacity, e.style.willChange] as const);
 				all.forEach((a) => a.finish());
 				await wait(60);
+				const rest = bars();
+				boxes.forEach((e, i) => seen.some((x) => x[i] !== rest[i]) && bad.add(`${move}, ${to}: ${e.className} shows a scroll bar on its way only`));
 				if (faint.some(([e, , layer]) => e.style.willChange !== layer)) bad.add(`${move}: parts turn into layers as the page comes to rest and jump by a pixel`);
 				for (const [e, o] of faint) if (Math.abs(Number(o) - Number(v.getComputedStyle(e).opacity)) > 0.02) bad.add(`${move}: ${e.className || e.tagName} changes its strength at the end`);
 			}

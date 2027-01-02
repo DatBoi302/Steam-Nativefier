@@ -71,7 +71,9 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 	};
 	const w = now.frame.clientWidth;
 	const h = now.frame.clientHeight;
-	const pieces = move === 'deal' ? deal(now) : [];
+	// a box that has room for all it holds: what is thrown in it reaches past its edge for a moment, and a scroll bar would push everything aside
+	const calm: HTMLElement[] = [];
+	const pieces = move === 'deal' ? deal(now, calm) : [];
 	// a page longer than its frame is as high as the frame while it moves, or what is out of sight would lie over the other page
 	const cut = new Map<HTMLElement, string>();
 	if (move === 'slide' && !breaks.slidelong)
@@ -87,6 +89,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 	return () => {
 		if (!breaks.twoghosts) settle(); // two that were measured together: only one can be on its way
 		old.frame.dataset.gpeMoving = now.frame.dataset.gpeMoving = '1';
+		if (!breaks.movebar) for (const e of calm) e.style.overflowY = 'hidden';
 		if (move === 'slide') {
 			const x = way.x * (w + 24);
 			const y = way.y * (h + 24);
@@ -129,6 +132,7 @@ export function plan(move: PageMove, old: Side, now: Side, way: Way, gone: () =>
 				gone();
 				if (breaks.latelayer) layers(now.frame, all);
 				all.forEach((a) => a.cancel());
+				for (const e of calm) e.style.overflowY = '';
 				delete now.frame.dataset.gpeMoving;
 			},
 		};
@@ -155,7 +159,7 @@ function layers(frame: HTMLElement, all: Animation[]): void {
 
 type Piece = { el: HTMLElement; at: (w: Way) => number; /** a surface with things on it: it only comes up, they are thrown */ flat: boolean; /** how much it is seen through when it stands */ seen: string };
 /** What a page is made of, as the eye sees it: headings, cards, rows. A part that fills much of the page is taken apart. */
-function deal({ frame, inside }: Side, part = 0.2): Piece[] {
+function deal({ frame, inside }: Side, calm: HTMLElement[], part = 0.2): Piece[] {
 	const box = frame.getBoundingClientRect();
 	const view = frame.ownerDocument.defaultView!;
 	const out: Piece[] = [];
@@ -164,6 +168,8 @@ function deal({ frame, inside }: Side, part = 0.2): Piece[] {
 		if (!r.width || !r.height || r.bottom < box.top || r.top > box.bottom || out.length > 60) return;
 		const kids = Array.from(el.children).filter((k) => k instanceof (view as any).HTMLElement) as HTMLElement[];
 		const add = (flat: boolean): void => {
+			// a part that fades in by itself when it is new is still unseen now: the move brings it in, and its own strength is the one it has afterwards
+			if (!breaks.rowpop) for (const a of el.getAnimations()) if ('animationName' in a && a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
 			const y = Math.min(1, Math.max(0, (r.top - box.top) / box.height));
 			const x = Math.min(1, Math.max(0, (r.left - box.left) / box.width));
 			out.push({ el, flat, seen: view.getComputedStyle(el).opacity, at: (w) => (w.x && !w.deep ? x * 0.65 + y * 0.35 : y * 0.85 + x * 0.15) });
@@ -172,10 +178,11 @@ function deal({ frame, inside }: Side, part = 0.2): Piece[] {
 		// (a row of a list is one piece, not looked into: its inside may not be laid out yet, and asking for it does that)
 		if (depth < 7 && kids.length && !el.dataset.k && !/^(BUTTON|P|H\d|LABEL)$/.test(el.tagName) && seen > box.height * part) {
 			const c = view.getComputedStyle(el);
+			if (/auto|scroll/.test(c.overflowY) && el.scrollHeight <= el.clientHeight) calm.push(el);
 			if (!/, 0\)$|transparent/.test(c.backgroundColor) || c.boxShadow !== 'none' || parseFloat(c.borderTopWidth)) add(true);
 			for (const k of kids) look(k, depth + 1);
 		} else add(false);
 	};
 	for (const e of inside) look(e, 0);
-	return out.length > 36 && part < 0.6 ? deal({ frame, inside }, part * 1.7) : out; // each piece is a layer: a full page goes in larger parts
+	return out.length > 36 && part < 0.6 ? deal({ frame, inside }, (calm.splice(0), calm), part * 1.7) : out; // each piece is a layer: a full page goes in larger parts
 }

@@ -2361,4 +2361,10 @@ export const SETTINGS_WINDOW_CSS = `
 .gpe-sw [data-gpe-moving]:not(.gpe-ghosts) ::-webkit-scrollbar-thumb { background: transparent; }
 .gwv-in:has([data-folds]) .gwv-foc { opacity: 0; }
 
+.gwo .gwo-mem { padding: 10px 0 4px; text-align: center; }
+.gwo .gwo-mem p { margin: 0; font-size: 12px; line-height: 19px; color: var(--dim); }
+.gwo .gwo-mem button { all: unset; cursor: pointer; color: inherit; transition: color .25s; }
+.gwo .gwo-mem button:hover, .gwo .gwo-mem button:focus-visible { color: var(--tx); }
+.gwo .gwo-mem button:focus-visible { outline: 1px solid var(--mut); outline-offset: 3px; border-radius: 2px; }
+
 `;

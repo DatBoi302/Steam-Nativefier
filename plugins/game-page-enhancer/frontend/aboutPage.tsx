@@ -7,10 +7,11 @@ import { Img } from './coverFan';
 import { GamePic } from './gamePic';
 import { followOverview } from './overviewArt';
 import { useDragStrip } from './dragStrip';
-import { cachedRelease } from './emulators';
 import { openInBrowser } from './openLink';
 import { facts, readLibrary } from './libraryCards';
 import { showMove } from './glide';
+import { LINE_1, LINE_2 } from './inMemory';
+import { openKeep } from './internal/keep/show';
 import { getBackdrop, getMovePace, getPageMove, influenceArt, overviewCard, PLUGIN_VERSION, getSpotlight, setBackdrop, setMovePace, setPageMove, setSpotlight, type MovePace, type PageMove } from './prefs';
 import { IcBtn, Seg, Sel, Sw, useUi } from './settingsKit';
 import { openSetupWindow } from './setupWindow';
@@ -33,6 +34,18 @@ function Cover({ id }: { id: number }) {
 	const steam = o && store.GetVerticalCapsuleURLForApp?.(o);
 	return <GamePic appid={appid} real={real} kind="cover" last={steam ? [steam] : undefined} />;
 }
+
+/** One of the two lines at the bottom (inMemory.ts): the word in [brackets] opens the figure. */
+const memory = (line: string) =>
+	line.split(/(\[[^\]]+\])/).map((part, i) =>
+		part.startsWith('[') && part.endsWith(']') ? (
+			<button key={i} type="button" onClick={(e) => void openKeep(e.currentTarget)}>
+				{part.slice(1, -1)}
+			</button>
+		) : (
+			part
+		),
+	);
 
 export const MOVES = [{ v: 'deal', l: 'Deal' }, { v: 'slide', l: 'Slide' }, { v: 'cube', l: 'Cube' }];
 export const PACES = [{ v: 'slow', l: 'Slow' }, { v: 'normal', l: 'Normal' }, { v: 'fast', l: 'Fast' }];
@@ -63,7 +76,6 @@ export function AboutPage() {
 	// all of them, but a row of hundreds of covers is built as far as it was scrolled
 	const [far, setFar] = useState(60);
 	useEffect(() => setFar(60), [query]);
-	const emu = cachedRelease()?.tag;
 	const strip = useRef<HTMLDivElement | null>(null);
 	useDragStrip(strip);
 	const link = (u: string) => (e: React.MouseEvent) => openInBrowser(e as never, u);
@@ -73,8 +85,8 @@ export function AboutPage() {
 				<BrandLive place="about" />
 				<div>
 					<h2>Steam Nativefier</h2>
-					<p>Makes every game feel like a Steam game.</p>
-					<p className="gwo-ver">Version {PLUGIN_VERSION} by DatBoi302{emu ? `, with Steam emulator ${emu.replace(/^release-/, '').replace(/_/g, '-')}` : ''}</p>
+					<p>Every game, one library.</p>
+					<p className="gwo-ver">Version {PLUGIN_VERSION} by DatBoi302</p>
 					<div className="gwo-b">
 						<button type="button" className="gs-btn" onClick={link(REPO)}>GitHub</button>
 						<button type="button" className="gs-btn" onClick={link(REPO + '/releases')}>Release Notes</button>
@@ -144,6 +156,7 @@ export function AboutPage() {
 					</div>
 				</div>
 			</section>
+			<div className="gwo-mem">{[LINE_1, LINE_2].map((l, i) => l.trim() && <p key={i}>{memory(l)}</p>)}</div>
 		</div>
 	);
 }

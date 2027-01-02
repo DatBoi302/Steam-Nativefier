@@ -9,6 +9,7 @@ import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
 import { breaks } from '../breaks';
+import { makeFigure } from '../../internal/keep/letters';
 import { getLibraryDocument } from '../../dom';
 import { finishThen, strays } from '../../itchInstall';
 import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
@@ -141,6 +142,48 @@ register(
 			const data = { pretend_fresh: !!r.pretend_fresh, modules: mods.map((m) => ({ id: m.id, installed: !!m.installed, version: m.version, mb: m.bytes ? Math.round(m.bytes / 1048576) : 0 })) };
 			if (r.pretend_fresh) return I('“Pretend no modules” is ON: every module shows as not installed', data);
 			return P(mods.filter((m) => m.installed).map((m) => m.id).join(', ') || 'none installed', data);
+		},
+	},
+	{
+		id: 'about.figure',
+		group: 'settings window',
+		title: 'The figure behind the name in About',
+		limitMs: 10_000,
+		// drawn on a canvas nobody sees, by hand instead of by the clock: nothing opens on the screen
+		run: async () => {
+			const at = 'frontend/internal/keep/letters.ts';
+			const f = await makeFigure(getLibraryDocument().createElement('canvas'));
+			if (!f) return W('no WebGL 2 on this PC: the picture is shown without its letters', at);
+			try {
+				const go = (s: number) => {
+					for (let t = 0; t < s; t += 0.05) f.step(0.05);
+				};
+				const [w, h] = [1400, 800], stroke = (y: number) => {
+					for (let x = 0.35; x <= 0.53; x += 0.01) f.move(w * x, h * y), f.step(0.016);
+					f.leave();
+				};
+				f.size(w, h, 1);
+				f.press();
+				go(6);
+				const s0 = f.state();
+				if (s0.error) return F(`WebGL error ${s0.error}`, at);
+				if (s0.count < 1500 || s0.sign[0] < 6) return F(`${s0.count} signs of ${s0.sign[0]} px`, `${at} size`, s0);
+				stroke(0.3);
+				go(0.4);
+				const one = f.state().share[1];
+				if (one < 0.02) return F('the mouse reveals nothing', `${at} brush`, f.state());
+				go(6);
+				if (f.state().open.some(Boolean) || f.state().share[1] > 0) return F('what one stroke revealed does not heal', `${at} step`, f.state());
+				let n = 0;
+				while (!f.state().open[1] && n < 20) stroke(0.15 + 0.07 * (n++ % 10));
+				go(5);
+				const s = f.state();
+				if (!s.open[1] || s.share[1] < 0.95) return F(`not open after ${n} strokes`, `${at} step`, s);
+				if (s.open[0] || s.open[2]) return F('one of them opens the others', `${at} step`, s);
+				return P(`${s.count} signs of ${s.sign[0]} px, one stroke ${Math.round(one * 100)} %, open after ${n}`, s);
+			} finally {
+				f.end();
+			}
 		},
 	},
 	{
