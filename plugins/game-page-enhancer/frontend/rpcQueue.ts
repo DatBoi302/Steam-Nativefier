@@ -72,6 +72,7 @@ const totals: Record<Lane, { calls: number; maxWaitMs: number }> = {
 	background: { calls: 0, maxWaitMs: 0 },
 };
 let wrapped = 0;
+let muted = ''; // Run diagnostics: this call fails as if the backend did not answer
 /** last time a non-network call was queued or answered */
 let lastLocal = 0;
 let netTimer: ReturnType<typeof setTimeout> | undefined;
@@ -130,7 +131,10 @@ function enqueue(name: string, call: () => unknown): Promise<unknown> {
 				if (recent.length > HISTORY) recent.shift();
 				pump();
 			};
-			new Promise((res) => res(call())).then(
+			new Promise((res) => {
+				if (muted === name) throw new Error('no answer (diagnostics probe)');
+				res(call());
+			}).then(
 				(v) => {
 					finish(true);
 					(globalThis as any).__gpeCallDone?.(name, Date.now() - r.startedAt, v); // for Run diagnostics (diag/ring.ts)
@@ -166,6 +170,7 @@ install();
 
 // debugging aid (CDP): __gpeRpc.stats()
 (globalThis as any).__gpeRpc = {
+	mute: (name = ''): void => void (muted = name),
 	stats: () => ({
 		wrapped,
 		queued: Object.fromEntries(LANES.map((l) => [l, queues[l].length])),

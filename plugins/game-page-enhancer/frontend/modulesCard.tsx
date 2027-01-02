@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { breaks } from './diag/breaks';
 import { asJson } from './bridge';
 import { checkRelease, downloadRelease, steamlessDownload } from './emulators';
 import { Sw, useUi } from './settingsKit';
@@ -90,14 +91,35 @@ export function ModulesCard() {
 	const [list, setList] = useState<List | null>(null);
 	const [busy, setBusy] = useState('');
 	const [msg, setMsg] = useState('');
+	const [deaf, setDeaf] = useState(false); // the backend does not answer: said here, or the modules would only be missing
+	const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const gone = useRef(false);
 	const refresh = useCallback(async () => {
+		clearTimeout(again.current);
+		const late = setTimeout((): void => void (!gone.current && setDeaf(true)), 6000);
 		try {
-			setList(asJson<List>(await backend.modules_list()));
-		} catch (e) {
-			setList({ ok: false, error: String(e) });
+			const r = asJson<List>(await backend.modules_list());
+			if (gone.current) return;
+			setList(r);
+			setDeaf(false);
+		} catch {
+			if (gone.current) return;
+			setDeaf(true);
+			clearTimeout(again.current);
+			again.current = setTimeout((): void => void refresh(), 5000); // comes back by itself when the backend does
+		} finally {
+			clearTimeout(late);
 		}
 	}, []);
-	useEffect(() => void refresh(), [refresh]);
+	useEffect(() => {
+		gone.current = false;
+		void refresh();
+		return () => {
+			gone.current = true;
+			clearTimeout(again.current);
+		};
+	}, [refresh]);
+	const mute = deaf && !breaks.noanswer;
 	const [upd, setUpd] = useState(getUpdateState());
 	const [auto, setAuto] = useState(getUpdateChecks());
 	useEffect(() => {
@@ -203,13 +225,13 @@ export function ModulesCard() {
 		<div className="gwm">
 			<div className="gwm-bar">
 				<h2>Modules</h2>
-				<span className="gwm-msg" role="status" data-tip={msg.length > 70 ? msg : undefined}>{msg}</span>
+				<span className="gwm-msg" role="status" data-tip={!mute && msg.length > 70 ? msg : undefined}>{mute ? 'The plugin is not answering. Restart Steam if this stays.' : msg}</span>
 				{pending.length > 0 && (
 					<button type="button" className="gs-btn sm pri" disabled={!!busy} onClick={updateAll}>
 						Update All
 					</button>
 				)}
-				{restart && (
+				{(restart || mute) && (
 					<button type="button" className="gs-btn sm pri" onClick={restartSteam}>
 						Restart Steam
 					</button>

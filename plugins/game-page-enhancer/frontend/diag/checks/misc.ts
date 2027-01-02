@@ -9,6 +9,7 @@ import { importRecords, lastImportScan } from '../../importer';
 import { normalise, PROBE, ringLines } from '../ring';
 import { logSince, register } from '../runner';
 import { breaks } from '../breaks';
+import { getLibraryDocument } from '../../dom';
 import { finishThen, strays } from '../../itchInstall';
 import { getSaveCopiesAuto, getSaveCopiesCap } from '../../prefs';
 import { lastAutoCopy, saveJob } from '../../saveCopies';
@@ -140,6 +141,34 @@ register(
 			const data = { pretend_fresh: !!r.pretend_fresh, modules: mods.map((m) => ({ id: m.id, installed: !!m.installed, version: m.version, mb: m.bytes ? Math.round(m.bytes / 1048576) : 0 })) };
 			if (r.pretend_fresh) return I('“Pretend no modules” is ON: every module shows as not installed', data);
 			return P(mods.filter((m) => m.installed).map((m) => m.id).join(', ') || 'none installed', data);
+		},
+	},
+	{
+		id: 'module.deaf',
+		group: 'helpers',
+		title: 'Overview while the backend does not answer',
+		limitMs: 20_000,
+		run: async () => {
+			const g = globalThis as any;
+			const d = getLibraryDocument();
+			const n = (): number => d.querySelectorAll('.gwm-tg').length;
+			const said = (): string => d.querySelector('.gwm-msg')?.textContent ?? '';
+			const until = async (ok: () => boolean, ms: number): Promise<boolean> => {
+				for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (ok()) return true;
+				return ok();
+			};
+			try {
+				g.__gpeRpc.mute('modules_list');
+				g.__gpeSettings.open('home.home');
+				if (!(await until(() => /not answering/.test(said()), 3000))) return F('the modules are missing and nothing says why', 'frontend/modulesCard.tsx refresh');
+				if (![...d.querySelectorAll('.gwm-bar button')].some((b) => b.textContent === 'Restart Steam')) return F('no Restart Steam button', 'frontend/modulesCard.tsx');
+				g.__gpeRpc.mute('');
+				if (!(await until(() => n() > 1 && !said(), 8000))) return F('the modules do not come back by themselves', 'frontend/modulesCard.tsx refresh');
+				return P(`says so, and ${n()} lines came back`);
+			} finally {
+				g.__gpeRpc.mute('');
+				g.__gpeSettings.close();
+			}
 		},
 	},
 	{
